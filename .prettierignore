@@ -1,0 +1,7 @@
+dist
+node_modules
+.angular
+pnpm-lock.yaml
+docs
+apps/api/src/db/db.types.ts
+.superpowers
