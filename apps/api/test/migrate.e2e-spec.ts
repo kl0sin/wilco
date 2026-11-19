@@ -52,6 +52,9 @@ describe('application role', () => {
     ['create a table', sql`create table sneaky (id int)`],
     ['drop a table', sql`drop table organisation`],
     ['alter a table', sql`alter table organisation add column extra text`],
+    ['truncate a table', sql`truncate organisation`],
+    ['create a temporary table', sql`create temp table sneaky (id int)`],
+    ['rewrite migration history', sql`delete from kysely_migration`],
   ])('cannot %s', async (_label, statement) => {
     const db = connect(TEST_APP_URL);
     await expect(statement.execute(db)).rejects.toMatchObject({ code: '42501' });
