@@ -11,6 +11,14 @@ import { TEST_APP_URL, TEST_MIGRATION_URL, resetTestDatabase } from './support/d
 const WEB_DIST = fileURLToPath(new URL('./fixtures/web', import.meta.url));
 // The content of fixtures/outside.txt, a file next to the web root that must never be served.
 const SENTINEL = 'wilco-traversal-sentinel-7f3c';
+const NOT_FOUND = { statusCode: 404, code: 'not_found', message: 'Not found' };
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'same-origin',
+  'x-frame-options': 'DENY',
+  'content-security-policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+};
 
 // node:http sends the path exactly as given, without normalising `..`, unlike a URL-based client.
 async function getRawPath(server: Server, path: string): Promise<string> {
@@ -50,25 +58,17 @@ describe('serving the web app', () => {
     expect(response.text).toContain('<app-root>');
   });
 
-  it.each(['/api/v1/nothing-here', '/api/nothing', '/mcp'])(
+  it.each(['/api/v1/nothing-here', '/api/nothing', '/mcp', '/mcp/anything'])(
     'answers %s with a JSON 404, not the app',
     async (path) => {
-      const response = await request(app.getHttpServer()).get(path).expect(404);
+      const response = await request(app.getHttpServer()).get(path).expect(404, NOT_FOUND);
       expect(response.headers['content-type']).toContain('application/json');
-      expect(response.text).not.toContain('<app-root>');
     },
   );
 
-  it('answers a nested /mcp path with a JSON 404', async () => {
-    const response = await request(app.getHttpServer()).get('/mcp/anything').expect(404);
-    expect(response.headers['content-type']).toContain('application/json');
-    expect(response.text).not.toContain('<app-root>');
-  });
-
   it('answers a POST under /api with a JSON 404', async () => {
-    const response = await request(app.getHttpServer()).post('/api/x').expect(404);
+    const response = await request(app.getHttpServer()).post('/api/x').expect(404, NOT_FOUND);
     expect(response.headers['content-type']).toContain('application/json');
-    expect(response.text).not.toContain('<app-root>');
   });
 
   it.each(['/..%2foutside.txt', '/../outside.txt'])(
@@ -83,6 +83,29 @@ describe('serving the web app', () => {
     await request(app.getHttpServer()).get('/readyz').expect(200);
   });
 
+  it.each(['/healthz', '/', '/api/v1/nothing-here', '/api/nothing'])(
+    'sets the security headers on %s',
+    async (path) => {
+      const response = await request(app.getHttpServer()).get(path);
+      expect(response.headers).toMatchObject(SECURITY_HEADERS);
+      expect(response.headers['x-powered-by']).toBeUndefined();
+    },
+  );
+
+  it.each(['/', '/index.html', '/projects/FLT/issues/449'])(
+    'asks the browser to revalidate index.html for %s',
+    async (path) => {
+      const response = await request(app.getHttpServer()).get(path).expect(200);
+      expect(response.text).toContain('<app-root>');
+      expect(response.headers['cache-control']).toBe('no-cache');
+    },
+  );
+
+  it('lets the browser keep a hashed file for a year', async () => {
+    const response = await request(app.getHttpServer()).get('/main-ABCD1234.js').expect(200);
+    expect(response.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+  });
+
   it('does not mistake a path that only starts like a reserved one', async () => {
     const response = await request(app.getHttpServer()).get('/apiary').expect(200);
     expect(response.text).toContain('<app-root>');
@@ -90,11 +113,11 @@ describe('serving the web app', () => {
 });
 
 describe('without a web build', () => {
-  it('serves no HTML', async () => {
+  it('answers / with the JSON 404', async () => {
     const app = await createApp(loadConfig({ DATABASE_URL: TEST_APP_URL, NODE_ENV: 'test' }));
     try {
       await app.init();
-      await request(app.getHttpServer()).get('/').expect(404);
+      await request(app.getHttpServer()).get('/').expect(404, NOT_FOUND);
     } finally {
       await app.close();
     }
