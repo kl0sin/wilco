@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+
+const css = readFileSync('apps/web/src/styles/tokens.css', 'utf8');
+
+function mockupTokens(file) {
+  const html = readFileSync(`docs/design/beacon/${file}`, 'utf8');
+  const style = html.match(/<div style="(--canvas:[^"]*)"/)[1];
+  const pairs = style
+    .split(';')
+    .map((part) => part.trim())
+    .filter((part) => part.startsWith('--'));
+  return Object.fromEntries(
+    pairs.map((pair) => [
+      pair.slice(0, pair.indexOf(':')),
+      pair.slice(pair.indexOf(':') + 1).trim(),
+    ]),
+  );
+}
+
+function declarations(selector) {
+  const start = css.indexOf(selector);
+  assert.notEqual(start, -1, `${selector} is missing`);
+  const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('}', start));
+  return Object.fromEntries(
+    body
+      .split(';')
+      .map((part) => part.trim())
+      .filter((part) => part.startsWith('--'))
+      .map((part) => [part.slice(0, part.indexOf(':')), part.slice(part.indexOf(':') + 1)]),
+  );
+}
+
+const same = (a, b) =>
+  a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();
+
+for (const [file, selector] of [
+  ['board-light.html', ':root {'],
+  ['board-dark.html', ":root[data-theme='dark']"],
+  ['board-dark.html', ":root:not([data-theme='light'])"],
+]) {
+  test(`${selector} matches ${file}`, () => {
+    const actual = declarations(selector);
+    for (const [name, value] of Object.entries(mockupTokens(file))) {
+      if (name.startsWith('--face-')) continue;
+      assert.ok(name in actual, `${name} is missing`);
+      assert.ok(same(actual[name], value), `${name} should be ${value}, is ${actual[name]}`);
+    }
+  });
+}
+
+test('the font tokens exist', () => {
+  for (const name of ['--font-sans', '--font-mono', '--font-display'])
+    assert.ok(css.includes(`${name}:`));
+});

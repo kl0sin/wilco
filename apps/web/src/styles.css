@@ -1,0 +1,57 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/instrument-sans';
+@import '@fontsource-variable/martian-mono';
+@import '@fontsource-variable/big-shoulders';
+@import './styles/tokens.css';
+
+@theme inline {
+  --color-*: initial;
+  --color-canvas: var(--canvas);
+  --color-canvas-clear: var(--canvas-clear);
+  --color-card: var(--card);
+  --color-panel: var(--panel);
+  --color-field: var(--field);
+  --color-text: var(--text);
+  --color-text2: var(--text2);
+  --color-text3: var(--text3);
+  --color-hairline2: var(--hairline2);
+  --color-control-ring: var(--control-ring);
+  --color-accent: var(--accent);
+  --color-accent-mark: var(--accent-mark);
+  --color-on-accent: var(--on-accent);
+  --color-ink: var(--ink);
+  --color-ink-ring: var(--ink-ring);
+  --color-on-ink: var(--on-ink);
+  --color-meter-past: var(--meter-past);
+  --color-meter-future: var(--meter-future);
+  --color-toast-text2: var(--toast-text2);
+  --color-st-todo: var(--st-todo);
+  --color-st-reopened: var(--st-reopened);
+  --color-st-progress: var(--st-progress);
+  --color-st-review: var(--st-review);
+  --color-st-readyqa: var(--st-readyqa);
+  --color-st-inqa: var(--st-inqa);
+  --color-st-done: var(--st-done);
+  --color-st-closed: var(--st-closed);
+  --color-type-task: var(--type-task);
+  --color-type-bug: var(--type-bug);
+  --color-type-epic: var(--type-epic);
+  --color-chip-ring: var(--chip-ring);
+  --color-chip-ok: var(--chip-ok);
+  --color-chip-warn: var(--chip-warn);
+  --color-chip-branch: var(--chip-branch);
+  --color-chip-danger-bg: var(--chip-danger-bg);
+  --color-chip-danger-text: var(--chip-danger-text);
+  --color-customer: var(--customer);
+  --color-danger-text: var(--danger-text);
+  --color-tick-person: var(--tick-person);
+  --color-tick-auto: var(--tick-auto);
+  --color-strip-track: var(--strip-track);
+}
+
+body {
+  background: var(--canvas);
+  color: var(--text);
+  font-family: var(--font-sans);
+  margin: 0;
+}
