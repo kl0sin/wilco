@@ -1,9 +1,9 @@
 import { Migrator } from 'kysely/migration';
 import { createDb } from './create-db.js';
-import { migrations } from './migrations/index.js';
+import { MIGRATION_NAMES, migrations } from './migrations/index.js';
 
 export function migrationNames(): string[] {
-  return Object.keys(migrations('')).sort();
+  return [...MIGRATION_NAMES];
 }
 
 // Kysely's PostgreSQL adapter holds a session-level advisory lock for the whole run, so concurrent runs are safe.

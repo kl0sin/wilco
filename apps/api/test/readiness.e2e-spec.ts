@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config/config.js';
 import { createDb } from '../src/db/create-db.js';
+import type { DB } from '../src/db/db.types.js';
 import { migrateToLatest } from '../src/db/migrate.js';
 import { ReadinessService } from '../src/health/readiness.service.js';
 import { TEST_APP_URL, TEST_MIGRATION_URL, resetTestDatabase } from './support/db.js';
@@ -38,8 +39,8 @@ describe('ReadinessService', () => {
   });
 
   it('reports a database it cannot reach as down', async () => {
-    const db = createDb('postgres://wilco_app:wilco_app@localhost:1/wilco_test');
-    expect(await new ReadinessService(db as never).check()).toEqual({
+    const db = createDb<DB>('postgres://wilco_app:wilco_app@localhost:1/wilco_test');
+    expect(await new ReadinessService(db).check()).toEqual({
       status: 'not_ready',
       database: 'down',
       migrations: 'unknown',
@@ -48,12 +49,12 @@ describe('ReadinessService', () => {
   });
 
   it('is ready again after the server drops its connections', async () => {
-    const db = createDb(TEST_APP_URL);
-    const service = new ReadinessService(db as never);
+    const db = createDb<DB>(TEST_APP_URL);
+    const service = new ReadinessService(db);
     expect((await service.check()).status).toBe('ready');
 
     const other = createDb(TEST_APP_URL);
-    await sql`select pg_terminate_backend(pid) from pg_stat_activity where usename = current_user and pid <> pg_backend_pid()`.execute(
+    await sql`select pg_terminate_backend(pid) from pg_stat_activity where usename = current_user and datname = current_database() and pid <> pg_backend_pid()`.execute(
       other,
     );
     await other.destroy();

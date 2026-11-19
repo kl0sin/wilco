@@ -5,8 +5,7 @@
     "moduleResolution": "nodenext",
     "declaration": true,
     "outDir": "dist",
-    "rootDir": "src"
+    "rootDir": "."
   },
-  "include": ["src"],
-  "exclude": ["src/**/*.spec.ts"]
+  "include": ["src", "vitest.config.ts"]
 }
