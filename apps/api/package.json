@@ -27,6 +27,7 @@
     "@nestjs/common": "12.5.1",
     "@nestjs/core": "12.5.1",
     "@nestjs/platform-express": "12.5.1",
+    "@nestjs/serve-static": "12.1.1",
     "@wilco/contracts": "workspace:*",
     "kysely": "0.29.9",
     "pg": "8.23.1",

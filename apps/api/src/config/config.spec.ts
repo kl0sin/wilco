@@ -12,6 +12,10 @@ describe('loadConfig', () => {
     });
   });
 
+  it('treats an empty WEB_DIST as unset', () => {
+    expect(loadConfig({ ...valid, WEB_DIST: '' }).webDist).toBeUndefined();
+  });
+
   it('names every bad variable, not only the first', () => {
     const run = () => loadConfig({ PORT: 'eighty', NODE_ENV: 'staging' });
     expect(run).toThrow(ConfigError);

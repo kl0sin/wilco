@@ -1,3 +1,4 @@
+# Development setup: every password in this file and in docker/postgres/init.sql is an example value. A real deployment sets its own.
 services:
   db:
     image: postgres:18
@@ -12,6 +13,37 @@ services:
     healthcheck:
       # Over TCP, so the temporary socket-only server that runs init.sql does not count as ready.
       test: ['CMD', 'pg_isready', '-h', 'localhost', '-U', 'postgres']
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    build: .
+    command: ['node', 'apps/api/dist/migrate-cli.js']
+    environment:
+      MIGRATION_DATABASE_URL: postgres://wilco_migrator:wilco_migrator@db:5432/wilco
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build: .
+    environment:
+      DATABASE_URL: postgres://wilco_app:wilco_app@db:5432/wilco
+    ports:
+      - '3000:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      # The image has no curl, so Node asks.
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://localhost:3000/readyz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
       interval: 2s
       timeout: 5s
       retries: 30

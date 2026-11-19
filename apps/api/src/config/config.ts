@@ -45,5 +45,11 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new ConfigError([...lines.values()].join('\n'));
   }
   const { DATABASE_URL, PORT, NODE_ENV, WEB_DIST } = result.data;
-  return { databaseUrl: DATABASE_URL, port: PORT, nodeEnv: NODE_ENV, webDist: WEB_DIST };
+  // An empty WEB_DIST counts as unset, so a blank compose variable does not serve the working directory.
+  return {
+    databaseUrl: DATABASE_URL,
+    port: PORT,
+    nodeEnv: NODE_ENV,
+    webDist: WEB_DIST || undefined,
+  };
 }
