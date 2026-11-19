@@ -1,13 +1,18 @@
-FROM node:24-slim AS build
+ARG NODE_VERSION=24.22.3
+
+FROM node:${NODE_VERSION}-slim AS build
 RUN npm install --global pnpm@12.4.1
 WORKDIR /src
+# Dependencies are fetched from the lockfile alone, so a source change does not refetch them.
+COPY pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN pnpm fetch
 COPY . .
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --offline --frozen-lockfile
 RUN pnpm -r run build
 # A standalone copy of the API with production dependencies only; @wilco/contracts is copied in, not linked.
 RUN pnpm --filter @wilco/api deploy --prod /deploy/api
 
-FROM node:24-slim
+FROM node:${NODE_VERSION}-slim
 ENV NODE_ENV=production PORT=3000 WEB_DIST=/app/web
 WORKDIR /app
 # Only what runs: sources and tests stay out, since the test helpers name the migration role.

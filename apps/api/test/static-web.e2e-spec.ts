@@ -16,7 +16,8 @@ describe('serving the web app', () => {
     app = await createApp(loadConfig({ DATABASE_URL: TEST_APP_URL, NODE_ENV: 'test', WEB_DIST }));
     await app.init();
   });
-  afterAll(() => app.close());
+  // Guarded so that a failed beforeAll reports its own error, not a TypeError from here.
+  afterAll(() => app?.close());
 
   it('serves the app at the root', async () => {
     const response = await request(app.getHttpServer()).get('/').expect(200);
@@ -37,6 +38,25 @@ describe('serving the web app', () => {
     },
   );
 
+  it('answers a nested /mcp path with a JSON 404', async () => {
+    const response = await request(app.getHttpServer()).get('/mcp/anything').expect(404);
+    expect(response.headers['content-type']).toContain('application/json');
+    expect(response.text).not.toContain('<app-root>');
+  });
+
+  it('answers a POST under /api with a JSON 404', async () => {
+    const response = await request(app.getHttpServer()).post('/api/x').expect(404);
+    expect(response.headers['content-type']).toContain('application/json');
+    expect(response.text).not.toContain('<app-root>');
+  });
+
+  it('serves no file from outside the web directory', async () => {
+    const response = await request(app.getHttpServer()).get('/..%2f..%2fpackage.json');
+    // send refuses the escape, so the fallback answers with the app instead.
+    expect(response.text).not.toContain('"name"');
+    expect(response.text).toContain('<app-root>');
+  });
+
   it('keeps the health endpoints', async () => {
     await request(app.getHttpServer()).get('/healthz').expect(200, { status: 'ok' });
     await request(app.getHttpServer()).get('/readyz').expect(200);
@@ -51,8 +71,11 @@ describe('serving the web app', () => {
 describe('without a web build', () => {
   it('serves no HTML', async () => {
     const app = await createApp(loadConfig({ DATABASE_URL: TEST_APP_URL, NODE_ENV: 'test' }));
-    await app.init();
-    await request(app.getHttpServer()).get('/').expect(404);
-    await app.close();
+    try {
+      await app.init();
+      await request(app.getHttpServer()).get('/').expect(404);
+    } finally {
+      await app.close();
+    }
   });
 });

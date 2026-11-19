@@ -3,7 +3,14 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-trap 'docker compose down' EXIT
+cleanup() {
+  status=$?
+  # On failure, show what the services said before they are removed.
+  if [[ $status != 0 ]]; then docker compose logs --no-color --tail 100 || true; fi
+  docker compose down
+  exit "$status"
+}
+trap cleanup EXIT
 
 docker compose up --build -d --wait
 

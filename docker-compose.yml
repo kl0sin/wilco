@@ -19,6 +19,7 @@ services:
 
   migrate:
     build: .
+    image: wilco:dev
     command: ['node', 'apps/api/dist/migrate-cli.js']
     environment:
       MIGRATION_DATABASE_URL: postgres://wilco_migrator:wilco_migrator@db:5432/wilco
@@ -28,6 +29,7 @@ services:
 
   app:
     build: .
+    image: wilco:dev
     environment:
       DATABASE_URL: postgres://wilco_app:wilco_app@db:5432/wilco
     ports:
