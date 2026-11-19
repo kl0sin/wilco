@@ -7,7 +7,10 @@ describe('liveness', () => {
   let app: INestApplication;
   beforeAll(async () => {
     app = await createApp(
-      loadConfig({ DATABASE_URL: 'postgres://wilco_app:wilco_app@localhost:54320/wilco_test' }),
+      loadConfig({
+        DATABASE_URL: 'postgres://wilco_app:wilco_app@localhost:54320/wilco_test',
+        NODE_ENV: 'test',
+      }),
     );
     await app.init();
   });
