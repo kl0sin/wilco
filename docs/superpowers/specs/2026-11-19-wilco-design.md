@@ -81,7 +81,7 @@ Versions and the state of the alternatives are as found on 2026-11-19. Pin exact
 |---|---|---|
 | Frontend | Angular 22 (standalone, signals, zoneless), TanStack Query for server data, plain signals for interface state | NgRx SignalStore: caching, rollback and invalidation would be hand-written |
 | Interface parts | Angular CDK and Angular Aria (unstyled) with own tokens, Tailwind CSS 4 | spartan/ui, PrimeNG, Material: each brings a look to work against |
-| API | NestJS 12, plain controllers, zod 4 schemas in a shared contracts package | oRPC: its next major was in beta. nestjs-zod: did not yet support NestJS 12 |
+| API | NestJS 12, plain controllers, zod 4 schemas in a shared contracts package. The contracts use `zod/mini` to keep the web bundle small; the API's own settings use full zod | oRPC: its next major was in beta. nestjs-zod: did not yet support NestJS 12 |
 | Database | PostgreSQL 18 | PostgreSQL 17: no native `uuidv7()`. MySQL, SQLite: weaker JSON, search and queue support |
 | Query layer | Kysely 0.29 with hand-written SQL migrations run by Kysely's own migrator, and generated types (kysely-codegen) | Prisma and Drizzle: the next major of each was still a release candidate |
 | Sign-in | Better Auth inside the API process | Keycloak, Zitadel: a second service to run. Auth.js, Passport: no later OAuth server |
@@ -94,7 +94,7 @@ Versions and the state of the alternatives are as found on 2026-11-19. Pin exact
 | Editor (from phase 2) | Tiptap 3 with Markdown as the stored format | Storing editor JSON: unreadable for assistants and in history |
 | Files (from phase 2) | Local volume behind a small storage module, S3 optional | S3 only: more to run for a single instance |
 | Repository | pnpm workspaces. Turborepo is added when build times call for caching | Nx: its plugins did not yet support NestJS 12 |
-| Licence | AGPL-3.0-only, DCO sign-off, no CLA | Apache-2.0: allows closed rehosting. Fair-source licences: not open source |
+| Licence | Proposal, not a choice: AGPL-3.0-only, DCO sign-off, no CLA. The licence is not chosen yet (see section 18) | Apache-2.0: allows closed rehosting. Fair-source licences: not open source |
 
 ## 5. Concepts
 
@@ -160,6 +160,7 @@ The caller is one object passed to every service call: who (user id), how they p
 - Identifiers are UUIDv7. The client may supply the id of a new record. A create that repeats the id of a record the same caller created returns that record (any other clash is an error), which makes retried creates safe without a separate idempotency store.
 - Issues and other records that people edit have an integer `version`. An update sends the version it was based on and gets a conflict response if the record has moved on.
 - Lists use cursor pagination.
+- Unknown paths under `/api` and `/mcp`, and any other request nothing answers, get a JSON 404: `{ statusCode, code, message }`. Deep links get the web app.
 - The Angular app uses a thin typed client built on the contracts.
 
 ### Data on the client
@@ -418,7 +419,7 @@ The mockups show the finished product, so each contains parts from several phase
 
 **Desk queue and public form (phase 4).** See section 12.
 
-**Not drawn yet.** Sign-in, project list, issue list, people, tokens, project settings. Project settings gets a mockup that the owner approves before it is built, because it is where the promise of understandable configuration is tested. The others are built directly from the Beacon parts and reviewed running.
+**Not drawn yet.** Sign-in, project list, issue list, people, tokens, project settings. Project settings gets a mockup that the owner approves before it is built, because it is where the promise of understandable configuration is tested. The others are built directly from the Beacon parts and reviewed running. Until the project list arrives, the app has a status page and a not-found page as placeholders.
 
 ### Parts
 
@@ -456,12 +457,12 @@ The first adopter moves from Jira Cloud. Jira's history was not read while this 
 ## 14. Hosting, security, operations
 
 - **Package.** One container image: the API serves the built web app and `/mcp` on one port. A `docker-compose.yml` adds PostgreSQL. No Redis.
-- **Configuration.** Environment variables only, validated at start. The process refuses to start with a clear message when one is missing or wrong. The operator supplies the identity provider's credentials.
-- **Migrations.** A separate one-shot command applies them with the migration role, and the compose file runs it before the API starts. The API process never holds the migration role's credentials.
+- **Configuration.** Environment variables only, validated at start. The process refuses to start with a clear message when one is missing or wrong. The operator supplies the identity provider's credentials. Today the API validates `DATABASE_URL` (a PostgreSQL URL), `PORT` (1 to 65535), `NODE_ENV` (development, test or production) and `WEB_DIST` (a directory with `index.html`). An empty value counts as unset.
+- **Migrations.** A separate one-shot command applies them with the migration role, and the compose file runs it before the API starts. The API process never holds the migration role's credentials. It refuses to start when `MIGRATION_DATABASE_URL` is set, or when its role can create tables or temporary tables.
 - **Health.** `/healthz` for liveness. `/readyz` when the database is reachable and migrations are current.
-- **Logs.** Structured JSON on standard output.
+- **Logs.** Request and application logs are structured JSON on standard output. A refusal to start is one plain line on standard error.
 - **Runtime.** Node 24 LTS, 24.15 or newer.
-- **Public instance.** Closed sign-up, rate limits, secure cookies, trusted-proxy setting, Host and Origin checks on `/mcp`. Spam protection for the form arrives with the form.
+- **Public instance.** Closed sign-up, rate limits, secure cookies, trusted-proxy setting, Host and Origin checks on `/mcp`. Spam protection for the form arrives with the form. Every response already carries `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options` and a Content-Security-Policy that allows only the instance's own scripts. The compose file publishes its ports on loopback only, so a public instance sits behind a reverse proxy.
 - **Backups.** The operator backs up PostgreSQL and, later, the attachment volume. A restore to an earlier point also rolls history back, so backup retention is part of record retention. A backup guide is part of phase 3.
 
 ## 15. Quality bar
@@ -470,7 +471,7 @@ The first adopter moves from Jira Cloud. Jira's history was not read while this 
 - The web app is linted with ESLint and the Angular template accessibility rules. The API keeps the linter its NestJS scaffold ships with (oxlint). Prettier formats both.
 - Vitest for unit tests. Service tests run against a real PostgreSQL, not mocks, because the rules that matter (history, permissions, ordering) live in SQL and transactions.
 - Playwright for a handful of end-to-end flows, with an accessibility check on every page they visit. They sign in through the development sign-in.
-- CI on every push: install with a frozen lockfile, lint, typecheck, test, build, apply migrations to a fresh database, regenerate database types and fail on a difference. End-to-end flows join when the first real flow exists.
+- CI on every pull request and on pushes to `main`: install with a frozen lockfile, lint, typecheck, test, build, apply migrations to a fresh database, regenerate database types and fail on a difference, and build the container image. The contracts' tests are type-checked too. End-to-end flows join when the first real flow exists.
 - Tests are written with the code, service by service. No change to the write path lands without a test that reads the history it wrote.
 - Small commits on branches, conventional commit subjects, and a pull request per piece of work even while there is one developer.
 

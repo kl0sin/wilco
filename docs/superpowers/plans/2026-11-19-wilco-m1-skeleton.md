@@ -990,3 +990,27 @@ Files: `README.md`. Suggested message: `docs: write the README`.
 - `pnpm run ci` exits 0, and each of its six gates was seen to fail when it should.
 - The shell matches the mark, wordmark and selected pill of the Beacon mockups in light and dark, checked on screenshots.
 - The API refuses to start with bad settings or with the migration role, and the application role cannot change the schema.
+
+## As built (2026-11-20)
+
+Where the code departs from this plan, one line each:
+
+- The controller made the commits; implementers left the tree ready instead of committing.
+- The licence is postponed: no `LICENSE` file and no `license` field until the owner chooses.
+- The contracts use `zod/mini`, so the web bundle does not carry full zod; the API's settings use full zod.
+- The API logger is off under `NODE_ENV=test`, and every e2e test passes `NODE_ENV: 'test'`.
+- `init.sql` also revokes TEMPORARY on both databases, and the `db` healthcheck asks over TCP.
+- The migrate command prints one plain error line, and an empty `APP_DB_ROLE` falls back to the default role.
+- `ThemeService` is created by an app initializer, the favicon is replaced, and `@angular/forms` is removed.
+- The web app has a not-found page; the status sentence sits in a `role="status"` region, falls back to the database message when the database is down, and the readiness client gives up after 5 s.
+- The web modules are wired in `AppModule.forRoot(config)`.
+- The base image is pinned by Node version, and the Dockerfile has a `pnpm fetch` layer so dependencies are cached.
+- `scripts/smoke.sh` prints the service logs when it fails.
+- Compose shares one image tag between `migrate` and `app`.
+- `scripts/ci.sh` checks the Node version first.
+- The README has an extra section on what is here today.
+- Reserved paths are no longer a catch-all module: a final handler registered after `init()` answers every unmatched request with a JSON 404, and a filter gives Nest's own 404 under `/api/v1` the same body.
+- The role guard runs in the API's start-up (`DbModule.onModuleInit`), also refuses a role that can create in the database or create temporary tables, and the API refuses to start with `MIGRATION_DATABASE_URL` set.
+- Every response carries security headers and a Content-Security-Policy; critical-CSS inlining is off so the built `index.html` has no inline handler; hashed assets are cached for a year and `index.html` is revalidated.
+- Compose publishes its ports on loopback only.
+- CI builds the container image and runs on pull requests and on pushes to `main`.
