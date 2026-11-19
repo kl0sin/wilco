@@ -25,6 +25,22 @@ import { ThemeService, type ThemeChoice } from '../theme/theme.service';
       font-weight: 800;
       color: var(--text);
     }
+    .brand svg {
+      flex-shrink: 0;
+      display: block;
+    }
+    .brand rect {
+      fill: var(--accent);
+    }
+    .brand circle {
+      fill: var(--on-accent);
+    }
+    .brand path {
+      stroke: var(--on-accent);
+    }
+    .brand > span {
+      margin-top: -3px;
+    }
     [role='radiogroup'] {
       display: flex;
       gap: 4px;
@@ -47,10 +63,6 @@ import { ThemeService, type ThemeChoice } from '../theme/theme.service';
       box-shadow: inset 0 0 0 1px var(--ink-ring);
       color: var(--on-ink);
       font-weight: 600;
-    }
-    [role='radio']:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
     }
   `,
 })

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 
 const css = readFileSync('apps/web/src/styles/tokens.css', 'utf8');
@@ -53,4 +53,14 @@ for (const [file, selector] of [
 test('the font tokens exist', () => {
   for (const name of ['--font-sans', '--font-mono', '--font-display'])
     assert.ok(css.includes(`${name}:`));
+});
+
+test('no colour literal outside tokens.css', () => {
+  const literal = /#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3})\b|\b(?:rgba?|hsla?)\(/i;
+  const found = readdirSync('apps/web/src', { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => `${entry.parentPath}/${entry.name}`)
+    .filter((path) => path !== 'apps/web/src/styles/tokens.css')
+    .filter((path) => literal.test(readFileSync(path, 'utf8')));
+  assert.deepEqual(found, []);
 });

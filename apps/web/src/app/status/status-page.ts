@@ -5,21 +5,6 @@ import { ReadinessClient } from './readiness.client';
 @Component({
   selector: 'app-status-page',
   templateUrl: './status-page.html',
-  styles: `
-    h1 {
-      margin: 0;
-      font-family: var(--font-display);
-      font-size: 34px;
-      line-height: 34px;
-      font-weight: 800;
-    }
-    p {
-      margin: 0;
-      font-size: 16px;
-      line-height: 22px;
-      color: var(--text2);
-    }
-  `,
 })
 export class StatusPage {
   /** undefined while the answer is pending: the page then shows no sentence. */

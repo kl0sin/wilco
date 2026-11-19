@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --canvas: #f4f6fa;
   --canvas-clear: #f4f6fa00;
   --card: #ffffff;
@@ -50,6 +51,7 @@
 }
 
 :root[data-theme='dark'] {
+  color-scheme: dark;
   --canvas: #0a0f1e;
   --canvas-clear: #0a0f1e00;
   --card: #141b30;
@@ -99,6 +101,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
+    color-scheme: dark;
     --canvas: #0a0f1e;
     --canvas-clear: #0a0f1e00;
     --card: #141b30;
