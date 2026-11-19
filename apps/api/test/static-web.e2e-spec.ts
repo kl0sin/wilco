@@ -1,3 +1,5 @@
+import { get } from 'node:http';
+import type { AddressInfo, Server } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
@@ -7,6 +9,25 @@ import { migrateToLatest } from '../src/db/migrate.js';
 import { TEST_APP_URL, TEST_MIGRATION_URL, resetTestDatabase } from './support/db.js';
 
 const WEB_DIST = fileURLToPath(new URL('./fixtures/web', import.meta.url));
+// The content of fixtures/outside.txt, a file next to the web root that must never be served.
+const SENTINEL = 'wilco-traversal-sentinel-7f3c';
+
+// node:http sends the path exactly as given, without normalising `..`, unlike a URL-based client.
+async function getRawPath(server: Server, path: string): Promise<string> {
+  const listening = server.listening ? server : server.listen(0);
+  await new Promise((resolve) =>
+    listening.listening ? resolve(null) : listening.once('listening', resolve),
+  );
+  const { port } = listening.address() as AddressInfo;
+  return new Promise((resolve, reject) => {
+    get({ host: '127.0.0.1', port, path }, (response) => {
+      let body = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk: string) => (body += chunk));
+      response.on('end', () => resolve(body));
+    }).on('error', reject);
+  });
+}
 
 describe('serving the web app', () => {
   let app: INestApplication;
@@ -50,12 +71,12 @@ describe('serving the web app', () => {
     expect(response.text).not.toContain('<app-root>');
   });
 
-  it('serves no file from outside the web directory', async () => {
-    const response = await request(app.getHttpServer()).get('/..%2f..%2fpackage.json');
-    // send refuses the escape, so the fallback answers with the app instead.
-    expect(response.text).not.toContain('"name"');
-    expect(response.text).toContain('<app-root>');
-  });
+  it.each(['/..%2foutside.txt', '/../outside.txt'])(
+    'serves no file from outside the web directory for %s',
+    async (path) => {
+      expect(await getRawPath(app.getHttpServer(), path)).not.toContain(SENTINEL);
+    },
+  );
 
   it('keeps the health endpoints', async () => {
     await request(app.getHttpServer()).get('/healthz').expect(200, { status: 'ok' });

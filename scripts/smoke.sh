@@ -7,7 +7,7 @@ cleanup() {
   status=$?
   # On failure, show what the services said before they are removed.
   if [[ $status != 0 ]]; then docker compose logs --no-color --tail 100 || true; fi
-  docker compose down
+  docker compose down || true
   exit "$status"
 }
 trap cleanup EXIT

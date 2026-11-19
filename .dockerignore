@@ -5,5 +5,5 @@
 .superpowers
 docs
 pb.html
-.env*
-coverage
+**/.env*
+**/coverage
