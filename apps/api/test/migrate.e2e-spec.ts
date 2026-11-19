@@ -34,7 +34,9 @@ describe('application role', () => {
   it('reads and writes working tables', async () => {
     const db = connect(TEST_APP_URL);
     await sql`insert into organisation (name) values ('Fleet')`.execute(db);
-    const { rows } = await sql<{ name: string }>`select name from organisation`.execute(db);
+    const { rows } = await sql<{
+      name: string;
+    }>`select name from organisation where name = 'Fleet'`.execute(db);
     expect(rows).toEqual([{ name: 'Fleet' }]);
     await db.destroy();
   });

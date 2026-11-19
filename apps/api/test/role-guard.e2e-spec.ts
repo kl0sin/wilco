@@ -1,8 +1,16 @@
+import { sql } from 'kysely';
 import { createApp } from '../src/app.js';
 import { loadConfig } from '../src/config/config.js';
 import { RoleGuardError, assertApplicationRole } from '../src/db/role-guard.js';
 import { migrateToLatest } from '../src/db/migrate.js';
-import { TEST_APP_URL, TEST_MIGRATION_URL, connect, resetTestDatabase } from './support/db.js';
+import {
+  TEST_APP_URL,
+  TEST_MIGRATION_URL,
+  connect,
+  freshDatabase,
+  resetTestDatabase,
+  rows,
+} from './support/db.js';
 import { testEnv } from './support/env.js';
 
 describe('assertApplicationRole', () => {
@@ -32,4 +40,30 @@ describe('assertApplicationRole', () => {
       ),
     ).rejects.toThrow(RoleGuardError);
   });
+});
+
+describe('assertApplicationRole and the audit log', () => {
+  const check = async () => {
+    const db = connect(TEST_APP_URL);
+    try {
+      await assertApplicationRole(db);
+    } finally {
+      await db.destroy();
+    }
+  };
+  it('passes before the table exists and after a correct migration', async () => {
+    await resetTestDatabase();
+    await expect(check()).resolves.toBeUndefined();
+    await migrateToLatest(TEST_MIGRATION_URL);
+    await expect(check()).resolves.toBeUndefined();
+  });
+  it.each(['update', 'delete', 'truncate'])(
+    'refuses a role that may %s audit_log',
+    async (privilege) => {
+      await freshDatabase();
+      await rows(sql`grant ${sql.raw(privilege)} on audit_log to wilco_app`);
+      await expect(check()).rejects.toThrow(RoleGuardError);
+      await expect(check()).rejects.toThrow('audit_log');
+    },
+  );
 });
