@@ -11,6 +11,7 @@ import {
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import type { Config } from './config/config.js';
+import { requestContext } from './http/request-context.js';
 
 function sendError(
   response: ServerResponse,
@@ -69,15 +70,21 @@ const SECURITY_HEADERS = {
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
 };
 
-export function configureApp(app: INestApplication, _config: Config): void {
-  (app.getHttpAdapter().getInstance() as { disable(setting: string): void }).disable(
-    'x-powered-by',
-  );
+export function configureApp(app: INestApplication, config: Config): void {
+  const express = app.getHttpAdapter().getInstance() as {
+    disable(setting: string): void;
+    set(setting: string, value: unknown): void;
+    use(handler: typeof requestContext): void;
+  };
+  express.disable('x-powered-by');
   // Registered before anything else, so every response carries these, the 404s included.
   app.use((_request: unknown, response: ServerResponse, next: () => void) => {
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) response.setHeader(name, value);
     next();
   });
+  // Before Better Auth and every Nest route: they take the client address and the request id from the headers this sets.
+  express.set('trust proxy', config.trustedProxies);
+  express.use(requestContext);
   app.setGlobalPrefix('api/v1', { exclude: ['healthz', 'readyz'] });
   app.enableShutdownHooks();
   app.useGlobalFilters(new ErrorFilter());

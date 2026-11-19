@@ -1,4 +1,5 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { AuditLogService } from './audit/audit-log.service.js';
 import { CONFIG, type Config } from './config/config.js';
 import { DbModule } from './db/db.module.js';
 import { HealthController } from './health/health.controller.js';
@@ -8,7 +9,7 @@ import { StaticWebModule } from './web/static-web.module.js';
 @Module({
   imports: [DbModule],
   controllers: [HealthController],
-  providers: [ReadinessService],
+  providers: [ReadinessService, AuditLogService],
 })
 export class AppModule {
   static forRoot(config: Config): DynamicModule {

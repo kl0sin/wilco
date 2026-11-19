@@ -1,5 +1,6 @@
-import { sql, type Kysely, type RawBuilder } from 'kysely';
+import { sql, type Kysely, type RawBuilder, type Selectable } from 'kysely';
 import { createDb } from '../../src/db/create-db.js';
+import type { DB } from '../../src/db/db.types.js';
 import { migrateToLatest } from '../../src/db/migrate.js';
 
 export const TEST_MIGRATION_URL =
@@ -46,4 +47,16 @@ export async function one<T>(query: RawBuilder<T>, url = TEST_MIGRATION_URL): Pr
     throw new Error(`Expected exactly one row, got ${result.length}.`);
   }
   return result[0];
+}
+
+// Every audit entry, or those with that action, oldest first.
+export async function auditRows(action?: string): Promise<Selectable<DB['audit_log']>[]> {
+  const db = createDb<DB>(TEST_MIGRATION_URL);
+  try {
+    let query = db.selectFrom('audit_log').selectAll().orderBy('id');
+    if (action !== undefined) query = query.where('action', '=', action);
+    return await query.execute();
+  } finally {
+    await db.destroy();
+  }
 }
