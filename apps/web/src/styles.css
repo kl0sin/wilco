@@ -53,5 +53,8 @@ body {
   background: var(--canvas);
   color: var(--text);
   font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
   margin: 0;
 }

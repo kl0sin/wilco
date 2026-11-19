@@ -1,0 +1,37 @@
+<header>
+  <span class="brand">
+    <svg
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke-width="2"
+      stroke-linecap="round"
+      aria-hidden="true"
+      style="flex-shrink: 0; display: block"
+    >
+      <rect x="0" y="0" width="24" height="24" rx="6" style="fill: var(--accent)"></rect>
+      <circle cx="12" cy="12" r="2.3" style="fill: var(--on-accent)"></circle>
+      <path
+        d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12"
+        style="stroke: var(--on-accent)"
+      ></path>
+    </svg>
+    <span style="margin-top: -3px" i18n="Product name">wilco</span>
+  </span>
+  <div role="radiogroup" aria-label="Theme" i18n-aria-label>
+    @for (option of options; track option.value; let i = $index) {
+      <button
+        #radio
+        type="button"
+        role="radio"
+        [attr.aria-checked]="choice() === option.value"
+        [tabIndex]="choice() === option.value ? 0 : -1"
+        (click)="pick(option.value)"
+        (keydown)="move($event, i)"
+      >
+        {{ option.label }}
+      </button>
+    }
+  </div>
+</header>

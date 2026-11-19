@@ -1,0 +1,17 @@
+<section class="flex flex-col gap-1.5 px-6 pt-3.5 pb-5.5">
+  <h1 i18n>Status</h1>
+  @switch (state()) {
+    @case ('ready') {
+      <p i18n>The API and the database are ready.</p>
+    }
+    @case ('database') {
+      <p i18n>The API is running, but it cannot reach the database.</p>
+    }
+    @case ('migrations') {
+      <p i18n>The API is running, but the database is waiting for migrations.</p>
+    }
+    @case ('unreachable') {
+      <p i18n>The API cannot be reached.</p>
+    }
+  }
+</section>

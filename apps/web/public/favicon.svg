@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round">
+  <!-- The wilco mark from the top bar. CSS variables do not work in a standalone SVG file, so the colours are the literal light-theme values of the accent (#ff4f00) and on-accent (#0d1426) tokens in src/styles/tokens.css. -->
+  <rect x="0" y="0" width="24" height="24" rx="6" fill="#ff4f00" />
+  <circle cx="12" cy="12" r="2.3" fill="#0d1426" />
+  <path d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12" stroke="#0d1426" />
+</svg>

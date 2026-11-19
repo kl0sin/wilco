@@ -40,6 +40,18 @@ describe('ThemeService', () => {
     expect(TestBed.inject(ThemeService).choice()).toBe('system');
   });
 
+  it('follows the system when reading storage throws', () => {
+    const original = Storage.prototype.getItem;
+    Storage.prototype.getItem = () => {
+      throw new Error('blocked');
+    };
+    try {
+      expect(TestBed.inject(ThemeService).choice()).toBe('system');
+    } finally {
+      Storage.prototype.getItem = original;
+    }
+  });
+
   it('still works when storage throws', () => {
     const original = Storage.prototype.setItem;
     Storage.prototype.setItem = () => {
