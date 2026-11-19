@@ -1,18 +1,11 @@
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
-import { createApp } from '../src/app.js';
-import { loadConfig } from '../src/config/config.js';
+import { startApp } from './support/env.js';
 
 describe('liveness', () => {
   let app: INestApplication;
   beforeAll(async () => {
-    app = await createApp(
-      loadConfig({
-        DATABASE_URL: 'postgres://wilco_app:wilco_app@localhost:54320/wilco_test',
-        NODE_ENV: 'test',
-      }),
-    );
-    await app.init();
+    app = await startApp();
   });
   afterAll(() => app.close());
 

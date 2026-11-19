@@ -1,4 +1,5 @@
 import { statSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { join } from 'node:path';
 import { z } from 'zod';
 
@@ -9,6 +10,13 @@ export type Config = {
   port: number;
   nodeEnv: 'development' | 'test' | 'production';
   webDist: string | undefined;
+  baseUrl: string;
+  authSecret: string;
+  allowedEmailDomains: string[];
+  ownerEmail: string;
+  google: { clientId: string; clientSecret: string } | undefined;
+  devSignIn: boolean;
+  trustedProxies: false | number | string[];
 };
 
 export class ConfigError extends Error {
@@ -16,6 +24,44 @@ export class ConfigError extends Error {
 }
 
 const portError = 'must be an integer from 1 to 65535';
+const required = { error: 'is required' };
+
+// Better Auth's public default, which signs nothing anyone could not forge.
+const BETTER_AUTH_DEFAULT_SECRET = 'better-auth-secret-12345678901234567890';
+
+function baseUrlValid(value: string): boolean {
+  const url = URL.parse(value);
+  return (
+    url !== null &&
+    (url.protocol === 'http:' || url.protocol === 'https:') &&
+    url.username === '' &&
+    url.password === '' &&
+    url.pathname === '/' &&
+    !value.includes('?') &&
+    !value.includes('#')
+  );
+}
+
+const domainList = (value: string): string[] =>
+  value
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry !== '');
+
+function proxyEntryValid(entry: string): boolean {
+  if (['loopback', 'linklocal', 'uniquelocal'].includes(entry) || isIP(entry) !== 0) return true;
+  const [address = '', prefix = '', ...rest] = entry.split('/');
+  const family = isIP(address);
+  return (
+    rest.length === 0 &&
+    family !== 0 &&
+    /^\d{1,3}$/.test(prefix) &&
+    Number(prefix) <= (family === 4 ? 32 : 128)
+  );
+}
+
+const hopCount = (value: string): boolean => /^\d+$/.test(value);
+const proxyList = (value: string): string[] => value.split(',').map((entry) => entry.trim());
 
 // Every message is written here so that no zod default can echo a received value.
 const schema = z.object({
@@ -40,23 +86,101 @@ const schema = z.object({
       'must be a directory that contains index.html',
     )
     .optional(),
+  WILCO_BASE_URL: z
+    .string(required)
+    .refine(
+      baseUrlValid,
+      'must be an http or https origin, with no user, password, path, query or fragment',
+    )
+    .transform((value) => new URL(value).origin),
+  BETTER_AUTH_SECRET: z
+    .string(required)
+    .min(32, 'must be at least 32 characters long')
+    .refine((value) => value !== BETTER_AUTH_DEFAULT_SECRET, "must not be Better Auth's default"),
+  ALLOWED_EMAIL_DOMAINS: z
+    .string(required)
+    .transform(domainList)
+    .refine(
+      (domains) =>
+        domains.length > 0 && domains.every((domain) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain)),
+      'must be a comma-separated list of domains, such as example.com',
+    ),
+  OWNER_EMAIL: z
+    .string(required)
+    .pipe(z.email('must be an email address'))
+    .transform((value) => value.toLowerCase()),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+  DEV_SIGN_IN: z
+    .enum(['true', 'false'], { error: 'must be true or false' })
+    .default('false')
+    .transform((value) => value === 'true'),
+  TRUSTED_PROXIES: z
+    .string()
+    .refine(
+      (value) => hopCount(value) || proxyList(value).every(proxyEntryValid),
+      'must be a hop count or a comma-separated list of loopback, linklocal, uniquelocal, addresses and address ranges',
+    )
+    .transform((value) => (hopCount(value) ? Number(value) : proxyList(value)))
+    .optional(),
   // The migration role's credentials stay with the migrate command.
   MIGRATION_DATABASE_URL: z.undefined({ error: 'must not be set for the API process' }).optional(),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
   // An empty value counts as unset, so a blank compose or shell variable gets the default.
-  const result = schema.safeParse(
-    Object.fromEntries(Object.entries(env).filter(([, value]) => value !== '')),
-  );
-  if (!result.success) {
-    const lines = new Map<PropertyKey, string>();
-    for (const issue of result.error.issues) {
-      const name = issue.path[0] ?? 'environment';
-      if (!lines.has(name)) lines.set(name, `${String(name)}: ${issue.message}`);
-    }
-    throw new ConfigError([...lines.values()].join('\n'));
+  const raw = Object.fromEntries(Object.entries(env).filter(([, value]) => value !== ''));
+  const result = schema.safeParse(raw);
+  const lines = new Map<PropertyKey, string>();
+  const add = (name: PropertyKey, message: string): void => {
+    if (!lines.has(name)) lines.set(name, `${String(name)}: ${message}`);
+  };
+  for (const issue of result.error?.issues ?? [])
+    add(issue.path[0] ?? 'environment', issue.message);
+
+  // Rules that span variables read the raw strings, so they are reported even when another variable is wrong.
+  const production = raw.NODE_ENV === 'production';
+  if (production && raw.DEV_SIGN_IN === 'true') {
+    add('DEV_SIGN_IN', 'must not be true when NODE_ENV=production');
   }
-  const { DATABASE_URL, PORT, NODE_ENV, WEB_DIST } = result.data;
-  return { databaseUrl: DATABASE_URL, port: PORT, nodeEnv: NODE_ENV, webDist: WEB_DIST };
+  if (production && raw.WILCO_BASE_URL && URL.parse(raw.WILCO_BASE_URL)?.protocol !== 'https:') {
+    add('WILCO_BASE_URL', 'must use https when NODE_ENV=production');
+  }
+  if (raw.GOOGLE_CLIENT_ID && !raw.GOOGLE_CLIENT_SECRET) {
+    add('GOOGLE_CLIENT_SECRET', 'is required when GOOGLE_CLIENT_ID is set');
+  }
+  if (raw.GOOGLE_CLIENT_SECRET && !raw.GOOGLE_CLIENT_ID) {
+    add('GOOGLE_CLIENT_ID', 'is required when GOOGLE_CLIENT_SECRET is set');
+  }
+  if (raw.DEV_SIGN_IN !== 'true' && !(raw.GOOGLE_CLIENT_ID && raw.GOOGLE_CLIENT_SECRET)) {
+    add(
+      'DEV_SIGN_IN',
+      'no sign-in method is on: set DEV_SIGN_IN=true, or both GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET',
+    );
+  }
+  if (raw.OWNER_EMAIL && raw.ALLOWED_EMAIL_DOMAINS) {
+    const domain = raw.OWNER_EMAIL.slice(raw.OWNER_EMAIL.lastIndexOf('@') + 1).toLowerCase();
+    if (!domainList(raw.ALLOWED_EMAIL_DOMAINS).includes(domain)) {
+      add('OWNER_EMAIL', 'must have a domain listed in ALLOWED_EMAIL_DOMAINS');
+    }
+  }
+
+  if (!result.success || lines.size > 0) throw new ConfigError([...lines.values()].join('\n'));
+  const data = result.data;
+  return {
+    databaseUrl: data.DATABASE_URL,
+    port: data.PORT,
+    nodeEnv: data.NODE_ENV,
+    webDist: data.WEB_DIST,
+    baseUrl: data.WILCO_BASE_URL,
+    authSecret: data.BETTER_AUTH_SECRET,
+    allowedEmailDomains: data.ALLOWED_EMAIL_DOMAINS,
+    ownerEmail: data.OWNER_EMAIL,
+    google:
+      data.GOOGLE_CLIENT_ID && data.GOOGLE_CLIENT_SECRET
+        ? { clientId: data.GOOGLE_CLIENT_ID, clientSecret: data.GOOGLE_CLIENT_SECRET }
+        : undefined,
+    devSignIn: data.DEV_SIGN_IN,
+    trustedProxies: data.TRUSTED_PROXIES ?? false,
+  };
 }

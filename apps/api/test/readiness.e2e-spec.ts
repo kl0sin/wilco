@@ -1,19 +1,17 @@
 import request from 'supertest';
 import { sql } from 'kysely';
-import { createApp } from '../src/app.js';
-import { loadConfig } from '../src/config/config.js';
 import { createDb } from '../src/db/create-db.js';
 import type { DB } from '../src/db/db.types.js';
 import { migrateToLatest } from '../src/db/migrate.js';
 import { ReadinessService } from '../src/health/readiness.service.js';
 import { TEST_APP_URL, TEST_MIGRATION_URL, resetTestDatabase } from './support/db.js';
+import { startApp } from './support/env.js';
 
 describe('GET /readyz', () => {
   it('is 200 and ready when the database is migrated', async () => {
     await resetTestDatabase();
     await migrateToLatest(TEST_MIGRATION_URL);
-    const app = await createApp(loadConfig({ DATABASE_URL: TEST_APP_URL, NODE_ENV: 'test' }));
-    await app.init();
+    const app = await startApp();
     await request(app.getHttpServer())
       .get('/readyz')
       .expect(200, { status: 'ready', database: 'up', migrations: 'current' });
@@ -22,8 +20,7 @@ describe('GET /readyz', () => {
 
   it('is 503 and pending when migrations have not run', async () => {
     await resetTestDatabase();
-    const app = await createApp(loadConfig({ DATABASE_URL: TEST_APP_URL, NODE_ENV: 'test' }));
-    await app.init();
+    const app = await startApp();
     await request(app.getHttpServer())
       .get('/readyz')
       .expect(503, { status: 'not_ready', database: 'up', migrations: 'pending' });

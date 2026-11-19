@@ -14,10 +14,11 @@ import {
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../src/app.module.js';
-import { configureApp, createApp, finishApp } from '../src/app.js';
+import { configureApp, finishApp } from '../src/app.js';
 import { loadConfig } from '../src/config/config.js';
 import { migrateToLatest } from '../src/db/migrate.js';
-import { TEST_APP_URL, TEST_MIGRATION_URL, resetTestDatabase } from './support/db.js';
+import { TEST_MIGRATION_URL, resetTestDatabase } from './support/db.js';
+import { startApp, testEnv } from './support/env.js';
 
 const NOT_FOUND = { statusCode: 404, code: 'not_found', message: 'Not found' };
 const BAD_REQUEST = { statusCode: 400, code: 'bad_request', message: 'Bad request' };
@@ -93,7 +94,7 @@ class FeatureController {
 @Module({ controllers: [FeatureController] })
 class FeatureModule {}
 
-const config = loadConfig({ DATABASE_URL: TEST_APP_URL, NODE_ENV: 'test' });
+const config = loadConfig(testEnv());
 
 describe('routing', () => {
   beforeAll(async () => {
@@ -205,8 +206,7 @@ describe('routing', () => {
   describe('without a web build', () => {
     let app: INestApplication;
     beforeAll(async () => {
-      app = await createApp(config);
-      await app.init();
+      app = await startApp();
     });
     afterAll(() => app?.close());
 

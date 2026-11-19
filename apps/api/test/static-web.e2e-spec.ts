@@ -3,10 +3,9 @@ import type { AddressInfo, Server } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
-import { createApp } from '../src/app.js';
-import { loadConfig } from '../src/config/config.js';
 import { migrateToLatest } from '../src/db/migrate.js';
-import { TEST_APP_URL, TEST_MIGRATION_URL, resetTestDatabase } from './support/db.js';
+import { TEST_MIGRATION_URL, resetTestDatabase } from './support/db.js';
+import { startApp } from './support/env.js';
 
 const WEB_DIST = fileURLToPath(new URL('./fixtures/web', import.meta.url));
 // The content of fixtures/outside.txt, a file next to the web root that must never be served.
@@ -42,8 +41,7 @@ describe('serving the web app', () => {
   beforeAll(async () => {
     await resetTestDatabase();
     await migrateToLatest(TEST_MIGRATION_URL);
-    app = await createApp(loadConfig({ DATABASE_URL: TEST_APP_URL, NODE_ENV: 'test', WEB_DIST }));
-    await app.init();
+    app = await startApp({ WEB_DIST });
   });
   // Guarded so that a failed beforeAll reports its own error, not a TypeError from here.
   afterAll(() => app?.close());
@@ -131,9 +129,8 @@ describe('serving the web app', () => {
 
 describe('without a web build', () => {
   it('answers / with the JSON 404', async () => {
-    const app = await createApp(loadConfig({ DATABASE_URL: TEST_APP_URL, NODE_ENV: 'test' }));
+    const app = await startApp();
     try {
-      await app.init();
       await request(app.getHttpServer()).get('/').expect(404, NOT_FOUND);
     } finally {
       await app.close();

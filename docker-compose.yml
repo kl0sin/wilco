@@ -33,6 +33,13 @@ services:
     image: wilco:dev
     environment:
       DATABASE_URL: postgres://wilco_app:wilco_app@db:5432/wilco
+      # Overrides the image's production default: this file is the development setup.
+      NODE_ENV: development
+      WILCO_BASE_URL: http://localhost:3000
+      BETTER_AUTH_SECRET: dev-only-secret-change-me-dev-only-secret
+      ALLOWED_EMAIL_DOMAINS: example.com
+      OWNER_EMAIL: anna@example.com
+      DEV_SIGN_IN: 'true'
     ports:
       - '127.0.0.1:3000:3000'
     depends_on:

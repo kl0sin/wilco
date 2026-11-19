@@ -1,7 +1,30 @@
 import { fileURLToPath } from 'node:url';
 import { ConfigError, loadConfig } from './config.js';
 
-const valid = { DATABASE_URL: 'postgres://wilco_app:secret@localhost:54320/wilco' };
+const valid = {
+  DATABASE_URL: 'postgres://wilco_app:secret@localhost:54320/wilco',
+  WILCO_BASE_URL: 'http://localhost:3000/',
+  BETTER_AUTH_SECRET: 'fleet-test-secret-fleet-test-secret-01',
+  ALLOWED_EMAIL_DOMAINS: 'Example.com, example.org',
+  OWNER_EMAIL: 'Anna@Example.com',
+  DEV_SIGN_IN: 'true',
+};
+const production = {
+  ...valid,
+  NODE_ENV: 'production',
+  WILCO_BASE_URL: 'https://wilco.example.com',
+  DEV_SIGN_IN: 'false',
+  GOOGLE_CLIENT_ID: 'id',
+  GOOGLE_CLIENT_SECRET: 'secret',
+};
+const failure = (env: NodeJS.ProcessEnv): string => {
+  try {
+    loadConfig(env);
+    return '';
+  } catch (error) {
+    return (error as Error).message;
+  }
+};
 
 describe('loadConfig', () => {
   it('applies defaults', () => {
@@ -10,7 +33,76 @@ describe('loadConfig', () => {
       port: 3000,
       nodeEnv: 'development',
       webDist: undefined,
+      baseUrl: 'http://localhost:3000',
+      authSecret: valid.BETTER_AUTH_SECRET,
+      allowedEmailDomains: ['example.com', 'example.org'],
+      ownerEmail: 'anna@example.com',
+      google: undefined,
+      devSignIn: true,
+      trustedProxies: false,
     });
+  });
+  it('names every missing sign-in setting at once', () => {
+    const message = failure({ DATABASE_URL: valid.DATABASE_URL });
+    for (const name of [
+      'WILCO_BASE_URL',
+      'BETTER_AUTH_SECRET',
+      'ALLOWED_EMAIL_DOMAINS',
+      'OWNER_EMAIL',
+    ])
+      expect(message).toContain(name);
+  });
+  it.each<[name: string, values: string[]]>([
+    [
+      'WILCO_BASE_URL',
+      [
+        'localhost:3000',
+        'ftp://localhost',
+        'http://localhost:3000/wilco',
+        'http://localhost:3000/?a=1',
+        'http://anna:pw@localhost:3000',
+      ],
+    ],
+    ['BETTER_AUTH_SECRET', ['too-short', 'better-auth-secret-12345678901234567890']],
+    ['ALLOWED_EMAIL_DOMAINS', [' , ', 'example.com,not a domain', 'localhost']],
+    ['OWNER_EMAIL', ['anna', 'anna@example.net', 'anna@example.com.example.net']],
+    ['DEV_SIGN_IN', ['yes']],
+    ['TRUSTED_PROXIES', ['true', 'everyone', '10.0.0.0/99', '-1']],
+  ])('rejects bad values of %s', (name, values) => {
+    for (const value of values) expect(failure({ ...valid, [name]: value }), value).toContain(name);
+  });
+  it('wants https and no development sign-in in production', () => {
+    expect(loadConfig(production).baseUrl).toBe('https://wilco.example.com');
+    expect(failure({ ...production, WILCO_BASE_URL: 'http://wilco.example.com' })).toContain(
+      'WILCO_BASE_URL',
+    );
+    const message = failure({ ...production, DEV_SIGN_IN: 'true' });
+    expect(message).toContain('DEV_SIGN_IN');
+    expect(message).toContain('production');
+  });
+  it('takes Google credentials as a pair, and refuses to start with no sign-in method', () => {
+    expect(failure({ ...valid, GOOGLE_CLIENT_ID: 'id' })).toContain('GOOGLE_CLIENT_SECRET');
+    expect(failure({ ...valid, GOOGLE_CLIENT_SECRET: 'secret' })).toContain('GOOGLE_CLIENT_ID');
+    expect(loadConfig(production).google).toEqual({ clientId: 'id', clientSecret: 'secret' });
+    expect(failure({ ...valid, DEV_SIGN_IN: 'false' })).toContain('sign-in method');
+  });
+  it('reads the trusted proxies as Express wants them', () => {
+    expect(loadConfig({ ...valid, TRUSTED_PROXIES: '1' }).trustedProxies).toBe(1);
+    expect(
+      loadConfig({ ...valid, TRUSTED_PROXIES: 'loopback, 10.0.0.0/8, 2001:db8::/32' })
+        .trustedProxies,
+    ).toEqual(['loopback', '10.0.0.0/8', '2001:db8::/32']);
+  });
+  it('treats an empty sign-in value as unset', () => {
+    const config = loadConfig({
+      ...valid,
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
+      TRUSTED_PROXIES: '',
+    });
+    expect([config.google, config.trustedProxies]).toEqual([undefined, false]);
+    expect(failure({ ...valid, DEV_SIGN_IN: '' })).toContain('sign-in method');
+    expect(failure({ ...valid, WILCO_BASE_URL: '' })).toContain('WILCO_BASE_URL');
   });
 
   it('treats an empty value as unset', () => {
@@ -52,12 +144,15 @@ describe('loadConfig', () => {
   });
 
   it('never prints the value of a variable', () => {
-    expect.assertions(1);
-    try {
-      loadConfig({ DATABASE_URL: 'mysql://user:hunter2@localhost/wilco' });
-    } catch (error) {
-      expect((error as Error).message).not.toContain('hunter2');
-    }
+    const message = failure({
+      ...valid,
+      BETTER_AUTH_SECRET: 'hunter2hunter2',
+      OWNER_EMAIL: 'tom@example.net',
+      GOOGLE_CLIENT_SECRET: 'google-secret-value',
+      WILCO_BASE_URL: 'http://anna:pw@localhost:3000',
+    });
+    for (const value of ['hunter2', 'tom@example.net', 'google-secret-value', 'anna:pw'])
+      expect(message).not.toContain(value);
   });
 
   it('refuses a migration URL in the API environment', () => {
