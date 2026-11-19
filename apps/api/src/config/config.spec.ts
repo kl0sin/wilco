@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { ConfigError, loadConfig } from './config.js';
 
 const valid = { DATABASE_URL: 'postgres://wilco_app:secret@localhost:54320/wilco' };
@@ -12,8 +13,25 @@ describe('loadConfig', () => {
     });
   });
 
-  it('treats an empty WEB_DIST as unset', () => {
-    expect(loadConfig({ ...valid, WEB_DIST: '' }).webDist).toBeUndefined();
+  it('treats an empty value as unset', () => {
+    expect(
+      loadConfig({ ...valid, PORT: '', NODE_ENV: '', WEB_DIST: '', MIGRATION_DATABASE_URL: '' }),
+    ).toEqual(loadConfig(valid));
+  });
+
+  it('accepts a WEB_DIST that holds index.html', () => {
+    const webDist = fileURLToPath(new URL('../../test/fixtures/web', import.meta.url));
+    expect(loadConfig({ ...valid, WEB_DIST: webDist }).webDist).toBe(webDist);
+  });
+
+  it.each([
+    ['a directory without index.html', fileURLToPath(new URL('.', import.meta.url))],
+    ['a missing path', '/nonexistent/wilco-web'],
+    ['a file', fileURLToPath(new URL('../../test/fixtures/web/index.html', import.meta.url))],
+  ])('refuses a WEB_DIST that is %s', (_label, webDist) => {
+    expect(() => loadConfig({ ...valid, WEB_DIST: webDist })).toThrow(
+      'WEB_DIST: must be a directory that contains index.html',
+    );
   });
 
   it('names every bad variable, not only the first', () => {
@@ -40,5 +58,14 @@ describe('loadConfig', () => {
     } catch (error) {
       expect((error as Error).message).not.toContain('hunter2');
     }
+  });
+
+  it('refuses a migration URL in the API environment', () => {
+    expect(() =>
+      loadConfig({
+        ...valid,
+        MIGRATION_DATABASE_URL: 'postgres://wilco_migrator:x@localhost/wilco',
+      }),
+    ).toThrow('MIGRATION_DATABASE_URL: must not be set for the API process');
   });
 });

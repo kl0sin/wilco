@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs';
+import { join } from 'node:path';
 import { z } from 'zod';
 
 export const CONFIG: unique symbol = Symbol('CONFIG');
@@ -31,11 +33,22 @@ const schema = z.object({
       error: 'must be development, test or production',
     })
     .default('development'),
-  WEB_DIST: z.string({ error: 'must be a path' }).optional(),
+  WEB_DIST: z
+    .string({ error: 'must be a path' })
+    .refine(
+      (path) => statSync(join(path, 'index.html'), { throwIfNoEntry: false })?.isFile() === true,
+      'must be a directory that contains index.html',
+    )
+    .optional(),
+  // The migration role's credentials stay with the migrate command.
+  MIGRATION_DATABASE_URL: z.undefined({ error: 'must not be set for the API process' }).optional(),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {
-  const result = schema.safeParse(env);
+  // An empty value counts as unset, so a blank compose or shell variable gets the default.
+  const result = schema.safeParse(
+    Object.fromEntries(Object.entries(env).filter(([, value]) => value !== '')),
+  );
   if (!result.success) {
     const lines = new Map<PropertyKey, string>();
     for (const issue of result.error.issues) {
@@ -45,11 +58,5 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     throw new ConfigError([...lines.values()].join('\n'));
   }
   const { DATABASE_URL, PORT, NODE_ENV, WEB_DIST } = result.data;
-  // An empty WEB_DIST counts as unset, so a blank compose variable does not serve the working directory.
-  return {
-    databaseUrl: DATABASE_URL,
-    port: PORT,
-    nodeEnv: NODE_ENV,
-    webDist: WEB_DIST || undefined,
-  };
+  return { databaseUrl: DATABASE_URL, port: PORT, nodeEnv: NODE_ENV, webDist: WEB_DIST };
 }

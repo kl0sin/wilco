@@ -1,0 +1,62 @@
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { TEST_APP_URL, TEST_MIGRATION_URL } from './support/db.js';
+
+// Runs the built entry point, so `pnpm build` must have run first.
+const MAIN = fileURLToPath(new URL('../dist/main.js', import.meta.url));
+
+function start(env: Record<string, string>): Promise<{ code: number | null; stderr: string }> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, [MAIN], {
+      env: { PATH: process.env.PATH ?? '', ...env },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+    // A process that starts listening would never exit on its own.
+    const timer = setTimeout(() => child.kill(), 10_000);
+    child.on('error', reject);
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      resolve({ code, stderr });
+    });
+  });
+}
+
+describe('the API process', () => {
+  it('exits with 1 when it is given the migration role', async () => {
+    const { code, stderr } = await start({ DATABASE_URL: TEST_MIGRATION_URL });
+    expect(code).toBe(1);
+    expect(stderr).toBe(
+      'DATABASE_URL must use the application role, not a role that can create tables.\n',
+    );
+    // The migration role's password is its name, so this covers both.
+    expect(stderr).not.toContain('wilco_migrator');
+  });
+
+  it('exits with 1 without naming the URL when the database cannot be reached', async () => {
+    const { code, stderr } = await start({
+      DATABASE_URL: 'postgres://wilco_migrator:hunter2@127.0.0.1:1/wilco_test',
+    });
+    expect(code).toBe(1);
+    expect(stderr).toMatch(/^Cannot start: .+\n$/);
+    expect(stderr).not.toContain('wilco_migrator:');
+    expect(stderr).not.toContain('hunter2');
+  });
+
+  it('exits with 1 when its port is taken', async () => {
+    const blocker = createServer();
+    await new Promise<void>((resolve) => blocker.listen(0, resolve));
+    const address = blocker.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    try {
+      const { code, stderr } = await start({ DATABASE_URL: TEST_APP_URL, PORT: String(port) });
+      expect(code).toBe(1);
+      // Nest logs the failure too, so the line is looked for, not matched whole.
+      expect(stderr).toMatch(/^Cannot start: .*EADDRINUSE/m);
+    } finally {
+      blocker.close();
+    }
+  });
+});

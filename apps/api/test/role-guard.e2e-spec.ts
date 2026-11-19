@@ -1,4 +1,6 @@
-import { assertApplicationRole } from '../src/db/role-guard.js';
+import { createApp } from '../src/app.js';
+import { loadConfig } from '../src/config/config.js';
+import { RoleGuardError, assertApplicationRole } from '../src/db/role-guard.js';
 import { migrateToLatest } from '../src/db/migrate.js';
 import { TEST_APP_URL, TEST_MIGRATION_URL, connect, resetTestDatabase } from './support/db.js';
 
@@ -20,5 +22,13 @@ describe('assertApplicationRole', () => {
       'DATABASE_URL must use the application role',
     );
     await db.destroy();
+  });
+
+  it('stops the application from starting as the migration role', async () => {
+    await expect(
+      createApp(loadConfig({ DATABASE_URL: TEST_MIGRATION_URL, NODE_ENV: 'test' })).then((app) =>
+        app.init(),
+      ),
+    ).rejects.toThrow(RoleGuardError);
   });
 });
