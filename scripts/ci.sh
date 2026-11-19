@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# The whole CI run, the same locally and on GitHub. Leaves the db container running.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+step() { printf '\n==> %s\n' "$1"; }
+
+step 'node version'
+version=$(node -v)
+IFS=. read -r major minor _ <<<"${version#v}"
+if ((major < 24 || (major == 24 && minor < 15))); then
+  echo "ci needs Node >= 24.15.0, found $version (see .nvmrc)" >&2
+  exit 1
+fi
+echo "$version"
+
+step 'install'
+pnpm install --frozen-lockfile
+
+step 'start db'
+docker compose up -d --wait db
+
+step 'format check'
+pnpm run format:check
+
+step 'build'
+pnpm run build
+
+step 'lint'
+pnpm run lint
+
+step 'typecheck'
+pnpm run typecheck
+
+step 'token test'
+pnpm run test:tokens
+
+step 'migrate wilco_test and verify generated types'
+test_migration_url=postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco_test
+docker compose exec -T db psql -U wilco_migrator -d wilco_test -c 'drop schema public cascade; create schema public; grant usage on schema public to wilco_app'
+MIGRATION_DATABASE_URL=$test_migration_url node apps/api/dist/migrate-cli.js
+DATABASE_URL=$test_migration_url pnpm --filter @wilco/api db:types:verify
+
+step 'unit tests'
+pnpm run test
+
+step 'e2e tests'
+pnpm --filter @wilco/api test:e2e
+
+step 'ci ok'
