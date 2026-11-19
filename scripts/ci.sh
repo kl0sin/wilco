@@ -37,7 +37,7 @@ pnpm run test:tokens
 
 step 'migrate wilco_test and verify generated types'
 test_migration_url=postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco_test
-docker compose exec -T db psql -U wilco_migrator -d wilco_test -c 'drop schema public cascade; create schema public; grant usage on schema public to wilco_app'
+docker compose exec -T db psql -q -v ON_ERROR_STOP=1 -U wilco_migrator -d wilco_test -c 'set client_min_messages = warning; drop schema public cascade; create schema public; grant usage on schema public to wilco_app'
 MIGRATION_DATABASE_URL=$test_migration_url node apps/api/dist/migrate-cli.js
 DATABASE_URL=$test_migration_url pnpm --filter @wilco/api db:types:verify
 
@@ -46,5 +46,8 @@ pnpm run test
 
 step 'e2e tests'
 pnpm --filter @wilco/api test:e2e
+
+step 'build the image'
+docker build -t wilco:ci .
 
 step 'ci ok'

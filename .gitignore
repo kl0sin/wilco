@@ -3,3 +3,5 @@ dist
 .angular
 .env
 pb.html
+.env.*
+coverage

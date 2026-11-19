@@ -1,4 +1,5 @@
 # Development setup: every password in this file and in docker/postgres/init.sql is an example value. A real deployment sets its own.
+# Ports are published on the loopback interface only. A public instance sits behind a reverse proxy with its own settings.
 services:
   db:
     image: postgres:18
@@ -6,7 +7,7 @@ services:
       # Development value for the superuser; the app and the migrate command use their own roles from init.sql.
       POSTGRES_PASSWORD: postgres
     ports:
-      - '54320:5432'
+      - '127.0.0.1:54320:5432'
     volumes:
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - db-data:/var/lib/postgresql
@@ -33,7 +34,7 @@ services:
     environment:
       DATABASE_URL: postgres://wilco_app:wilco_app@db:5432/wilco
     ports:
-      - '3000:3000'
+      - '127.0.0.1:3000:3000'
     depends_on:
       migrate:
         condition: service_completed_successfully
