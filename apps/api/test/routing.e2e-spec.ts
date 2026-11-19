@@ -65,6 +65,20 @@ class FeatureController {
     throw new UnauthorizedException('no cookie');
   }
 
+  @Get('crash')
+  crash(): never {
+    throw new Error('secret detail db-secret.example.com');
+  }
+
+  @Get('library')
+  library(): never {
+    throw Object.assign(new Error('Library says no'), {
+      statusCode: 403,
+      status: 'FORBIDDEN',
+      code: 'LIB_CODE',
+    });
+  }
+
   @Get('item/:id')
   item(@Param('id') id: string): { id: string } {
     return { id };
@@ -137,6 +151,23 @@ describe('routing', () => {
           message: 'Internal server error',
         });
       expect(response.text).not.toContain('secret');
+    });
+
+    it.each([
+      ['a plain Error', '/api/v1/feature/crash', ['secret']],
+      [
+        'an error shaped like a library error',
+        '/api/v1/feature/library',
+        ['Library says no', 'LIB_CODE'],
+      ],
+    ])('answers %s with the generic 500 and nothing from it', async (_name, path, leaks) => {
+      const response = await request(app.getHttpServer()).get(path).expect(500, {
+        statusCode: 500,
+        code: 'internal_server_error',
+        message: 'Internal server error',
+      });
+      for (const leak of leaks) expect(response.text).not.toContain(leak);
+      expect(response.headers).toMatchObject(SECURITY_HEADERS);
     });
 
     it('names a 401 without a code unauthenticated', async () => {

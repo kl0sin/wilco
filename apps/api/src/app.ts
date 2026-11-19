@@ -6,6 +6,7 @@ import {
   type ExceptionFilter,
   HttpException,
   type INestApplication,
+  Logger,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
@@ -27,15 +28,28 @@ function genericBody(statusCode: number): { statusCode: number; code: string; me
   return { statusCode, code: message.toLowerCase().replaceAll(/\W+/g, '_'), message };
 }
 
-// An exception whose response carries a string `code` keeps its own body; any other gets the generic body for its status.
-@Catch(HttpException)
-class HttpErrorFilter implements ExceptionFilter {
-  catch(exception: HttpException, host: ArgumentsHost): void {
+// An HttpException whose response carries a string `code` keeps its own body; any other gets the generic body for its status. Anything else is a fault: logged here with its stack, answered with the generic 500, and nothing from it reaches the client.
+@Catch()
+class ErrorFilter implements ExceptionFilter {
+  private readonly logger = new Logger('ErrorFilter');
+
+  catch(exception: unknown, host: ArgumentsHost): void {
+    const response = host.switchToHttp().getResponse<ServerResponse>();
+    if (!(exception instanceof HttpException)) {
+      this.logger.error(
+        exception instanceof Error ? (exception.stack ?? exception.message) : String(exception),
+      );
+    }
+    if (response.headersSent) {
+      response.end();
+      return;
+    }
+    if (!(exception instanceof HttpException)) return sendError(response, genericBody(500));
     const statusCode = exception.getStatus();
-    const body = exception.getResponse() as { code?: unknown; message?: unknown };
+    const body = exception.getResponse() as { code?: unknown; message?: unknown } | null;
     sendError(
-      host.switchToHttp().getResponse<ServerResponse>(),
-      typeof body === 'object' && typeof body.code === 'string'
+      response,
+      typeof body === 'object' && body !== null && typeof body.code === 'string'
         ? {
             statusCode,
             code: body.code,
@@ -66,7 +80,7 @@ export function configureApp(app: INestApplication, _config: Config): void {
   });
   app.setGlobalPrefix('api/v1', { exclude: ['healthz', 'readyz'] });
   app.enableShutdownHooks();
-  app.useGlobalFilters(new HttpErrorFilter());
+  app.useGlobalFilters(new ErrorFilter());
 }
 
 export async function createApp(config: Config): Promise<INestApplication> {
