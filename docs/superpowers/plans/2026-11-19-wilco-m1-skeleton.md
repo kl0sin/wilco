@@ -998,7 +998,8 @@ Where the code departs from this plan, one line each:
 - The controller made the commits; implementers left the tree ready instead of committing.
 - The licence is postponed: no `LICENSE` file and no `license` field until the owner chooses.
 - The contracts use `zod/mini`, so the web bundle does not carry full zod; the API's settings use full zod.
-- The API logger is off under `NODE_ENV=test`, and every e2e test passes `NODE_ENV: 'test'`.
+- The API logger is off under `NODE_ENV=test`, and the in-process e2e tests pass `NODE_ENV: 'test'` (the test that spawns `dist/main.js` does not).
+- Settings: an empty value counts as unset, and `WEB_DIST` must contain `index.html`.
 - `init.sql` also revokes TEMPORARY on both databases, and the `db` healthcheck asks over TCP.
 - The migrate command prints one plain error line, and an empty `APP_DB_ROLE` falls back to the default role.
 - `ThemeService` is created by an app initializer, the favicon is replaced, and `@angular/forms` is removed.

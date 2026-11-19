@@ -7,5 +7,7 @@ export default defineConfig({
     include: ['**/*.e2e-spec.ts'],
     // The e2e files share one test database, so they run one at a time.
     fileParallelism: false,
+    // Fits main.e2e-spec.ts, which spawns the built API and kills it after 15 seconds.
+    testTimeout: 20_000,
   },
 });

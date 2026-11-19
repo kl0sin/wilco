@@ -161,6 +161,7 @@ The caller is one object passed to every service call: who (user id), how they p
 - Issues and other records that people edit have an integer `version`. An update sends the version it was based on and gets a conflict response if the record has moved on.
 - Lists use cursor pagination.
 - Unknown paths under `/api` and `/mcp`, and any other request nothing answers, get a JSON 404: `{ statusCode, code, message }`. Deep links get the web app.
+- An error that carries its own `code` keeps its own `statusCode`, `code` and `message`; any other answers with the generic body for its status: `{ "statusCode": 404, "code": "not_found", "message": "Not found" }` for Nest's own 404 and any request nothing answers, `{ "statusCode": 400, "code": "bad_request", "message": "Bad request" }` for malformed JSON or a malformed URL, and `{ "statusCode": 413, "code": "payload_too_large", "message": "Payload too large" }` for an oversized body.
 - The Angular app uses a thin typed client built on the contracts.
 
 ### Data on the client
@@ -460,7 +461,7 @@ The first adopter moves from Jira Cloud. Jira's history was not read while this 
 - **Configuration.** Environment variables only, validated at start. The process refuses to start with a clear message when one is missing or wrong. The operator supplies the identity provider's credentials. Today the API validates `DATABASE_URL` (a PostgreSQL URL), `PORT` (1 to 65535), `NODE_ENV` (development, test or production) and `WEB_DIST` (a directory with `index.html`). An empty value counts as unset.
 - **Migrations.** A separate one-shot command applies them with the migration role, and the compose file runs it before the API starts. The API process never holds the migration role's credentials. It refuses to start when `MIGRATION_DATABASE_URL` is set, or when its role can create tables or temporary tables.
 - **Health.** `/healthz` for liveness. `/readyz` when the database is reachable and migrations are current.
-- **Logs.** Request and application logs are structured JSON on standard output. A refusal to start is one plain line on standard error.
+- **Logs.** Application logs are structured JSON, errors on standard error and the rest on standard output. A refusal to start ends with one plain line on standard error. Request logs are not written yet.
 - **Runtime.** Node 24 LTS, 24.15 or newer.
 - **Public instance.** Closed sign-up, rate limits, secure cookies, trusted-proxy setting, Host and Origin checks on `/mcp`. Spam protection for the form arrives with the form. Every response already carries `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options` and a Content-Security-Policy that allows only the instance's own scripts. The compose file publishes its ports on loopback only, so a public instance sits behind a reverse proxy.
 - **Backups.** The operator backs up PostgreSQL and, later, the attachment volume. A restore to an earlier point also rolls history back, so backup retention is part of record retention. A backup guide is part of phase 3.

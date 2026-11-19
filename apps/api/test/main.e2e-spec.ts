@@ -1,21 +1,50 @@
 import { spawn } from 'node:child_process';
-import { createServer } from 'node:net';
+import { readdirSync, statSync } from 'node:fs';
+import { type AddressInfo, createServer } from 'node:net';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TEST_APP_URL, TEST_MIGRATION_URL } from './support/db.js';
 
 // Runs the built entry point, so `pnpm build` must have run first.
 const MAIN = fileURLToPath(new URL('../dist/main.js', import.meta.url));
+const SRC = fileURLToPath(new URL('../src', import.meta.url));
 
-function start(env: Record<string, string>): Promise<{ code: number | null; stderr: string }> {
+function assertBuildIsCurrent(): void {
+  const built = statSync(MAIN, { throwIfNoEntry: false });
+  if (!built)
+    throw new Error('dist/main.js is missing: run `pnpm --filter @wilco/api build` first.');
+  const newest = Math.max(
+    ...readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map(
+      (file) => statSync(join(SRC, file)).mtimeMs,
+    ),
+  );
+  if (built.mtimeMs < newest) {
+    throw new Error('dist/main.js is older than src: run `pnpm --filter @wilco/api build` first.');
+  }
+}
+
+// A port nothing listens on, so a process that does start never meets one running on 3000.
+async function sparePort(): Promise<string> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+  await new Promise((resolve) => server.close(resolve));
+  return String(port);
+}
+
+async function start(
+  env: Record<string, string>,
+): Promise<{ code: number | null; stderr: string }> {
+  const port = env.PORT ?? (await sparePort());
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [MAIN], {
-      env: { PATH: process.env.PATH ?? '', ...env },
+      env: { PATH: process.env.PATH ?? '', ...env, PORT: port },
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     let stderr = '';
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
-    // A process that starts listening would never exit on its own.
-    const timer = setTimeout(() => child.kill(), 10_000);
+    // A process that starts listening would never exit on its own. Shorter than the test timeout, so the test fails on its assertions instead of timing out.
+    const timer = setTimeout(() => child.kill(), 15_000);
     child.on('error', reject);
     child.on('close', (code) => {
       clearTimeout(timer);
@@ -25,6 +54,8 @@ function start(env: Record<string, string>): Promise<{ code: number | null; stde
 }
 
 describe('the API process', () => {
+  beforeAll(assertBuildIsCurrent);
+
   it('exits with 1 when it is given the migration role', async () => {
     const { code, stderr } = await start({ DATABASE_URL: TEST_MIGRATION_URL });
     expect(code).toBe(1);

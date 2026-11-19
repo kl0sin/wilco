@@ -78,6 +78,13 @@ describe('serving the web app', () => {
     },
   );
 
+  it('answers a malformed URL with the JSON 400, not the app', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/projects/%E0%A4%A')
+      .expect(400, { statusCode: 400, code: 'bad_request', message: 'Bad request' });
+    expect(response.headers).toMatchObject(SECURITY_HEADERS);
+  });
+
   it('keeps the health endpoints', async () => {
     await request(app.getHttpServer()).get('/healthz').expect(200, { status: 'ok' });
     await request(app.getHttpServer()).get('/readyz').expect(200);
@@ -101,9 +108,19 @@ describe('serving the web app', () => {
     },
   );
 
-  it('lets the browser keep a hashed file for a year', async () => {
-    const response = await request(app.getHttpServer()).get('/main-ABCD1234.js').expect(200);
-    expect(response.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+  it.each(['/main-ABCD1234.js', '/media/font-ABCD1234.woff2'])(
+    'lets the browser keep the hashed file %s for a year',
+    async (path) => {
+      const response = await request(app.getHttpServer()).get(path).expect(200);
+      expect(response.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    },
+  );
+
+  it('does not cache a file outside the hashed build output for a year', async () => {
+    const response = await request(app.getHttpServer())
+      .get('/assets/logo-ABCD1234.txt')
+      .expect(200);
+    expect(response.headers['cache-control']).not.toContain('immutable');
   });
 
   it('does not mistake a path that only starts like a reserved one', async () => {

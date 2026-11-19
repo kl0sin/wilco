@@ -1,29 +1,49 @@
-import type { ServerResponse } from 'node:http';
+import { STATUS_CODES, type ServerResponse } from 'node:http';
 import {
   type ArgumentsHost,
   Catch,
   ConsoleLogger,
   type ExceptionFilter,
+  HttpException,
   type INestApplication,
-  NotFoundException,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import type { Config } from './config/config.js';
 
-const NOT_FOUND = JSON.stringify({ statusCode: 404, code: 'not_found', message: 'Not found' });
-
-function sendNotFound(response: ServerResponse): void {
-  response.statusCode = 404;
+function sendError(
+  response: ServerResponse,
+  body: { statusCode: number; code: string; message: string },
+): void {
+  response.statusCode = body.statusCode;
   response.setHeader('Content-Type', 'application/json; charset=utf-8');
-  response.end(NOT_FOUND);
+  response.end(JSON.stringify(body));
 }
 
-// Nest answers unknown paths under the global prefix itself; this gives them the same body as every other 404.
-@Catch(NotFoundException)
-class NotFoundFilter implements ExceptionFilter {
-  catch(_exception: NotFoundException, host: ArgumentsHost): void {
-    sendNotFound(host.switchToHttp().getResponse<ServerResponse>());
+// The body for a status with no code of its own: its reason phrase, never the exception's message, so nothing internal leaks. 401 is named for what it means here.
+function genericBody(statusCode: number): { statusCode: number; code: string; message: string } {
+  const phrase = statusCode === 401 ? 'Unauthenticated' : (STATUS_CODES[statusCode] ?? 'Error');
+  const message = phrase.charAt(0) + phrase.slice(1).toLowerCase();
+  return { statusCode, code: message.toLowerCase().replaceAll(/\W+/g, '_'), message };
+}
+
+// An exception whose response carries a string `code` keeps its own body; any other gets the generic body for its status.
+@Catch(HttpException)
+class HttpErrorFilter implements ExceptionFilter {
+  catch(exception: HttpException, host: ArgumentsHost): void {
+    const statusCode = exception.getStatus();
+    const body = exception.getResponse() as { code?: unknown; message?: unknown };
+    sendError(
+      host.switchToHttp().getResponse<ServerResponse>(),
+      typeof body === 'object' && typeof body.code === 'string'
+        ? {
+            statusCode,
+            code: body.code,
+            message:
+              typeof body.message === 'string' ? body.message : genericBody(statusCode).message,
+          }
+        : genericBody(statusCode),
+    );
   }
 }
 
@@ -46,7 +66,7 @@ export function configureApp(app: INestApplication, _config: Config): void {
   });
   app.setGlobalPrefix('api/v1', { exclude: ['healthz', 'readyz'] });
   app.enableShutdownHooks();
-  app.useGlobalFilters(new NotFoundFilter());
+  app.useGlobalFilters(new HttpErrorFilter());
 }
 
 export async function createApp(config: Config): Promise<INestApplication> {
@@ -54,8 +74,12 @@ export async function createApp(config: Config): Promise<INestApplication> {
     logger: config.nodeEnv === 'test' ? false : new ConsoleLogger({ json: true }),
   });
   configureApp(app, config);
-  await app.init();
-  // Registered after init, so every Nest route and the static web handler come first; this answers only what nothing else matched.
-  app.use((_request: unknown, response: ServerResponse) => sendNotFound(response));
+  await finishApp(app);
   return app;
+}
+
+// Initialises the app, then registers the final handler after every Nest route and the static web handler, so it answers only what nothing else matched. Middleware added after this never runs.
+export async function finishApp(app: INestApplication): Promise<void> {
+  await app.init();
+  app.use((_request: unknown, response: ServerResponse) => sendError(response, genericBody(404)));
 }

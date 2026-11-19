@@ -4,4 +4,5 @@ dist
 .env
 pb.html
 .env.*
+!.env.example
 coverage

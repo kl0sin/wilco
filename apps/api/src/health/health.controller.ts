@@ -1,4 +1,5 @@
-import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import type { ServerResponse } from 'node:http';
+import { Controller, Get, Res } from '@nestjs/common';
 import type { Readiness } from '@wilco/contracts';
 import { ReadinessService } from './readiness.service.js';
 
@@ -12,10 +13,10 @@ export class HealthController {
   }
 
   @Get('readyz')
-  async readyz(): Promise<Readiness> {
+  async readyz(@Res({ passthrough: true }) response: ServerResponse): Promise<Readiness> {
     const readiness = await this.readiness.check();
-    // An object passed to an HttpException becomes the response body unchanged.
-    if (readiness.status !== 'ready') throw new ServiceUnavailableException(readiness);
+    // Not ready is an answer, not an error: the body stays the readiness report, which an error body would replace.
+    if (readiness.status !== 'ready') response.statusCode = 503;
     return readiness;
   }
 }

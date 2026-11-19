@@ -1,19 +1,78 @@
 import request from 'supertest';
-import { Controller, Get, type INestApplication, Module } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpException,
+  type INestApplication,
+  InternalServerErrorException,
+  Module,
+  NotFoundException,
+  Param,
+  UnauthorizedException,
+  Post,
+} from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from '../src/app.module.js';
-import { configureApp, createApp } from '../src/app.js';
+import { configureApp, createApp, finishApp } from '../src/app.js';
 import { loadConfig } from '../src/config/config.js';
 import { migrateToLatest } from '../src/db/migrate.js';
 import { TEST_APP_URL, TEST_MIGRATION_URL, resetTestDatabase } from './support/db.js';
 
 const NOT_FOUND = { statusCode: 404, code: 'not_found', message: 'Not found' };
+const BAD_REQUEST = { statusCode: 400, code: 'bad_request', message: 'Bad request' };
+const PAYLOAD_TOO_LARGE = {
+  statusCode: 413,
+  code: 'payload_too_large',
+  message: 'Payload too large',
+};
+const SECURITY_HEADERS = {
+  'x-content-type-options': 'nosniff',
+  'referrer-policy': 'same-origin',
+  'x-frame-options': 'DENY',
+  'content-security-policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+};
 
 @Controller('feature')
 class FeatureController {
   @Get()
   get(): { feature: true } {
     return { feature: true };
+  }
+
+  @Get('thing')
+  thing(): never {
+    throw new NotFoundException({
+      statusCode: 404,
+      code: 'thing_not_found',
+      message: 'No such thing',
+    });
+  }
+
+  @Get('gone')
+  gone(): never {
+    throw new HttpException('gone', 404);
+  }
+
+  @Get('broken')
+  broken(): never {
+    throw new InternalServerErrorException('connection to db-secret.example.com refused');
+  }
+
+  @Get('who')
+  who(): never {
+    throw new UnauthorizedException('no cookie');
+  }
+
+  @Get('item/:id')
+  item(@Param('id') id: string): { id: string } {
+    return { id };
+  }
+
+  @Post()
+  post(@Body() body: unknown): unknown {
+    return body;
   }
 }
 
@@ -28,19 +87,88 @@ describe('routing', () => {
     await migrateToLatest(TEST_MIGRATION_URL);
   });
 
-  it('reaches a route in a feature module listed in a static imports array', async () => {
-    @Module({ imports: [AppModule.forRoot(config), FeatureModule] })
-    class TestModule {}
+  describe('a module composed with configureApp and finishApp', () => {
+    let app: INestApplication;
+    beforeAll(async () => {
+      @Module({ imports: [AppModule.forRoot(config), FeatureModule] })
+      class TestModule {}
 
-    const app = await NestFactory.create(TestModule, { logger: false });
-    try {
+      app = await NestFactory.create(TestModule, { logger: false });
       configureApp(app, config);
-      await app.init();
+      await finishApp(app);
+    });
+    afterAll(() => app?.close());
+
+    it('reaches a route in a feature module listed in a static imports array', async () => {
       await request(app.getHttpServer()).get('/api/v1/feature').expect(200, { feature: true });
       await request(app.getHttpServer()).get('/api/v1/nothing').expect(404, NOT_FOUND);
-    } finally {
-      await app.close();
-    }
+    });
+
+    it('keeps the body of a deliberate 404 that carries its own code', async () => {
+      await request(app.getHttpServer())
+        .get('/api/v1/feature/thing')
+        .expect(404, { statusCode: 404, code: 'thing_not_found', message: 'No such thing' });
+    });
+
+    it('gives a 404 without a code the generic body', async () => {
+      await request(app.getHttpServer()).get('/api/v1/feature/gone').expect(404, NOT_FOUND);
+    });
+
+    it('answers an unmatched path outside /api/v1 with the JSON 404', async () => {
+      const response = await request(app.getHttpServer()).get('/elsewhere').expect(404, NOT_FOUND);
+      expect(response.headers['content-type']).toContain('application/json');
+    });
+
+    it('answers malformed JSON with the JSON 400', async () => {
+      const response = await request(app.getHttpServer())
+        .post('/api/v1/feature')
+        .set('Content-Type', 'application/json')
+        .send('{"broken":')
+        .expect(400, BAD_REQUEST);
+      expect(response.headers).toMatchObject(SECURITY_HEADERS);
+    });
+
+    it('gives a 5xx without a code the generic body, never its message', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/api/v1/feature/broken')
+        .expect(500, {
+          statusCode: 500,
+          code: 'internal_server_error',
+          message: 'Internal server error',
+        });
+      expect(response.text).not.toContain('secret');
+    });
+
+    it('names a 401 without a code unauthenticated', async () => {
+      await request(app.getHttpServer())
+        .get('/api/v1/feature/who')
+        .expect(401, { statusCode: 401, code: 'unauthenticated', message: 'Unauthenticated' });
+    });
+
+    it('answers malformed JSON outside /api/v1 with the JSON 400', async () => {
+      const response = await request(app.getHttpServer())
+        .post('/elsewhere')
+        .set('Content-Type', 'application/json')
+        .send('{"broken":')
+        .expect(400, BAD_REQUEST);
+      expect(response.headers).toMatchObject(SECURITY_HEADERS);
+    });
+
+    it('answers an oversized body with the JSON 413', async () => {
+      const response = await request(app.getHttpServer())
+        .post('/api/v1/feature')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify({ text: 'x'.repeat(200 * 1024) }))
+        .expect(413, PAYLOAD_TOO_LARGE);
+      expect(response.headers).toMatchObject(SECURITY_HEADERS);
+    });
+
+    it('answers a malformed URL with the JSON 400', async () => {
+      const response = await request(app.getHttpServer())
+        .get('/api/v1/feature/item/%E0%A4%A')
+        .expect(400, BAD_REQUEST);
+      expect(response.headers).toMatchObject(SECURITY_HEADERS);
+    });
   });
 
   describe('without a web build', () => {
