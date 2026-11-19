@@ -26,9 +26,23 @@ describe('StatusPage', () => {
       { status: 'not_ready', database: 'up', migrations: 'pending' },
       'The API is running, but the database is waiting for migrations.',
     ],
+    [
+      { status: 'not_ready', database: 'up', migrations: 'unknown' },
+      'The API is running, but the database is waiting for migrations.',
+    ],
     [null, 'The API cannot be reached.'],
   ] as const)('explains %j', async (answer, sentence) => {
     expect(await render(answer)).toContain(sentence);
+  });
+
+  it('announces the sentence in a live region', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: ReadinessClient, useValue: { get: () => Promise.resolve(null) } }],
+    });
+    const fixture = TestBed.createComponent(StatusPage);
+    await fixture.whenStable();
+    const region = (fixture.nativeElement as HTMLElement).querySelector('[role="status"]');
+    expect(region?.textContent).toContain('The API cannot be reached.');
   });
 
   it('has one page heading', async () => {

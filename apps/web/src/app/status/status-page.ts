@@ -29,10 +29,8 @@ export class StatusPage {
     if (answer === undefined) return 'pending';
     if (answer === null) return 'unreachable';
     if (answer.status === 'ready') return 'ready';
-    if (answer.database === 'down') return 'database';
-    if (answer.migrations === 'pending') return 'migrations';
-    // Any other not-ready answer (the API sends none today) is treated as the database being out of reach.
-    return 'database';
+    // A not-ready answer with the database up is about migrations, even when they are not reported as pending.
+    return answer.database === 'down' ? 'database' : 'migrations';
   });
 
   constructor() {

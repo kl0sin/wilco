@@ -39,4 +39,27 @@ describe('TopBar', () => {
     expect(TestBed.inject(ThemeService).choice()).toBe('dark');
     expect(dark?.getAttribute('aria-checked')).toBe('true');
   });
+
+  it('moves and selects with the arrow keys, wrapping around', async () => {
+    const fixture = TestBed.createComponent(TopBar);
+    await fixture.whenStable();
+    const [system, , dark] = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[role="radio"]'),
+    ];
+    system?.focus();
+    system?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    await fixture.whenStable();
+    expect(TestBed.inject(ThemeService).choice()).toBe('dark');
+    expect(dark?.getAttribute('aria-checked')).toBe('true');
+    expect(document.activeElement).toBe(dark);
+  });
+
+  it('keeps one tab stop, on the checked radio', async () => {
+    const fixture = TestBed.createComponent(TopBar);
+    await fixture.whenStable();
+    const radios = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[role="radio"]'),
+    ];
+    expect(radios.map((radio) => radio.tabIndex)).toEqual([0, -1, -1]);
+  });
 });
