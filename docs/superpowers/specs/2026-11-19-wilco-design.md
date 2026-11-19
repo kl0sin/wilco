@@ -1,0 +1,585 @@
+# wilco: product design
+
+Status: approved by the owner on 2026-11-19. "The owner" is the project's maintainer.
+
+This document covers the whole product at the level of decisions, and the first phase (the foundation) in enough detail to plan the build. Phases 2 to 5 are listed, not designed. Each gets its own short design before it starts.
+
+Section 18 lists which decisions the owner made, which are proposals, and which are still open. Anything not listed there as the owner's decision is a proposal and can change in review.
+
+## 1. Intent
+
+wilco is an open-source issue tracker that a team hosts itself and uses instead of Jira. It has Scrum and Kanban boards, a backlog with sprints, a small service desk with a public request form, a complete change history, and an MCP server so that the AI assistant a person already uses can do everyday issue work as that person.
+
+It is built by one developer in spare time. One software team will adopt it first and move its work over from Jira Cloud. After that it is open to anyone.
+
+Why build it:
+
+- Jira is slow to work in and its configuration is hard to understand. The aim is the same flexibility (types, fields and workflow per project) in a form a person can follow.
+- Assistants such as Claude Code and Codex should be able to read and change issues easily, safely and as the person who runs them.
+- A team must be able to show what happened to any issue: who changed what, when and how.
+
+## 2. Goals, non-goals, anti-goals
+
+### Goals
+
+- A team runs its daily work without Jira: board, backlog, sprint, issue page.
+- Everyday issue work (find, read, create, edit, move through the workflow, comment, link, plan a sprint) can be done by a person's assistant over MCP, as that person, under the same permissions, recorded in the same history. Administration and deletion stay in the interface.
+- Every change is kept with who made it, when and through which channel. History is never edited or deleted.
+- Issue types, statuses, workflow and fields are set per project on screens a person understands. A project can be saved as a template and new projects start from a copy.
+- Customers send a request without an account, through a public form or by email, and follow it by email.
+- Users, groups and roles give access to the organisation or to single projects.
+- One container plus PostgreSQL is enough to host it.
+- The interface has its own look (Beacon), in light and dark.
+- Work moves over from Jira with keys, dates and authors kept.
+
+### Non-goals
+
+- Test case management.
+- A model running on the server, a chat panel, automatic summaries.
+- Formal compliance features (signed exports, retention policies, access-review reports). They are deferred. The history they would rest on is in the model from the start.
+- A hosted multi-tenant service. One install serves one organisation.
+- Roadmaps, Gantt charts, dashboards and time tracking.
+- A rule builder for automation. Single built-in rules arrive with the features that need them.
+- Mobile apps.
+
+### Anti-goals
+
+These would make the product a failure even if it works:
+
+- Configuration spread over layers of shared schemes.
+- AI features that interrupt, or that a person cannot switch off.
+- Assistants acting as a shared bot, so that nobody is accountable for a change.
+- A change that leaves no history entry, or a way to rewrite history from the application.
+- An internal note that reaches a customer.
+- A generic SaaS look.
+
+## 3. Constraints
+
+- One developer, spare time, working with AI coding assistants. The surface stays small and the infrastructure boring.
+- Angular for the frontend and NestJS for the API.
+- Self-hosted and reachable from the internet, because customers use the request form and Git hosting sends webhooks.
+- The repository is meant to be public. Nothing from any adopter goes into it: no names, keys, data or branding. Mockups and examples use the invented project "Fleet" (FLT).
+- No model key is needed to run any part of the product.
+
+## 4. Approaches
+
+Three ways to get there were considered.
+
+**A. Extend an existing open-source tracker.** In November 2026 none of the trackers looked at (Plane, OpenProject, Taiga, Huly) offered boards, a small service desk, a complete history and an MCP server on one model in their open editions, and none is built on Angular and NestJS. Extending one would mean owning a large foreign codebase in another stack.
+
+**B. One process, one database (chosen).** A NestJS application serves the REST API, the MCP endpoint, background jobs and the built Angular app. PostgreSQL holds everything, including the job queue and search. One service layer is the only way to change data, so the web interface, REST, MCP, the form and email all get the same rules, permissions and history.
+
+**C. Separate services.** An API, a separate MCP server, a worker, Redis for queues and realtime, and a search engine. This scales further but costs every self-hoster four more things to run, and a separate MCP server would duplicate authentication and lose the request context that history needs.
+
+B was chosen because the product's main promises (one history, one set of permissions, easy self-hosting) all come from having a single write path in a single process. The parts that might need to move out later (queue, file storage, MCP library) each sit behind one small module.
+
+### Choices inside B
+
+Versions and the state of the alternatives are as found on 2026-11-19. Pin exact versions when the repository is set up, and recheck a runner-up before switching to it.
+
+| Area | Choice | Runner-up, and why it was not picked |
+|---|---|---|
+| Frontend | Angular 22 (standalone, signals, zoneless), TanStack Query for server data, plain signals for interface state | NgRx SignalStore: caching, rollback and invalidation would be hand-written |
+| Interface parts | Angular CDK and Angular Aria (unstyled) with own tokens, Tailwind CSS 4 | spartan/ui, PrimeNG, Material: each brings a look to work against |
+| API | NestJS 12, plain controllers, zod 4 schemas in a shared contracts package | oRPC: its next major was in beta. nestjs-zod: did not yet support NestJS 12 |
+| Database | PostgreSQL 18 | PostgreSQL 17: no native `uuidv7()`. MySQL, SQLite: weaker JSON, search and queue support |
+| Query layer | Kysely 0.29 with hand-written SQL migrations run by Kysely's own migrator, and generated types (kysely-codegen) | Prisma and Drizzle: the next major of each was still a release candidate |
+| Sign-in | Better Auth inside the API process | Keycloak, Zitadel: a second service to run. Auth.js, Passport: no later OAuth server |
+| Permissions | Fixed roles checked with CASL in the service layer | Permission schemes per project: configuration nobody asked for. A relationship engine (OpenFGA): another service |
+| MCP | Official TypeScript SDK v2 as a module inside the API | A separate server wrapping REST: second deploy, loses request context. A community NestJS wrapper: depends on one maintainer |
+| Jobs (from phase 2) | pg-boss | graphile-worker (the swap target). BullMQ: needs Redis |
+| Realtime (from phase 2) | Server-sent events | WebSocket: only needed for live co-editing or presence |
+| Search (from phase 2) | PostgreSQL full-text search and trigram | A search engine: another service to patch and back up |
+| Ordering | One rank string per issue (fractional-indexing) | Integer positions: a move renumbers many rows |
+| Editor (from phase 2) | Tiptap 3 with Markdown as the stored format | Storing editor JSON: unreadable for assistants and in history |
+| Files (from phase 2) | Local volume behind a small storage module, S3 optional | S3 only: more to run for a single instance |
+| Repository | pnpm workspaces. Turborepo is added when build times call for caching | Nx: its plugins did not yet support NestJS 12 |
+| Licence | AGPL-3.0-only, DCO sign-off, no CLA | Apache-2.0: allows closed rehosting. Fair-source licences: not open source |
+
+## 5. Concepts
+
+- **Organisation.** One per install. It owns people, groups, projects, custom field definitions and templates.
+- **Project.** Has a key (for example FLT), issues, and its own configuration: issue types, statuses, workflow transitions and switched-on fields.
+- **Template.** A saved copy of a project's configuration. A new project gets its own copy, so changing one project never changes another. Two templates ship with the product, see below.
+- **Issue.** One kind of record for all work: task, bug, epic, idea, customer request. It has a type, a status, a title, a Markdown description, an assignee, a reporter, a priority, labels, a size, an optional parent, a position in the project's order, and custom field values.
+- **Key.** Project key plus a number, for example FLT-449. Keys are the identifier people and assistants use. From phase 3, a key that changes (import, project rename) keeps resolving through an alias, and an old project key stays reserved.
+- **Status.** Belongs to a project and has a category: to do, in progress or done. Features rely on the category, never on a status name.
+- **Workflow.** The allowed transitions between a project's statuses. One workflow per project.
+- **Resolution.** A done-category status can carry a list of reasons (for example Duplicate, Won't do, No repro). Moving an issue into it asks for one. The reason is cleared when the issue leaves the done category.
+- **Size.** A built-in, optional field with the values XS, S, M, L, XL. Cards show it and sprint planning tallies it. There are no story points.
+- **Custom field.** Defined once for the organisation (name, type, options), so it means the same everywhere and can be filtered across projects. A project switches a field on and says for which issue types it is shown and required.
+- **Priority.** A built-in field on every issue with five levels: Highest, High, Medium, Low, Lowest. New issues start at Medium. It can be filtered and sorted on. The mockups do not show it yet: it sits in the Details rail of the issue page, and on cards and rows it appears as a small glyph only when it is above Medium, outside the two-chip budget.
+- **Order.** Each project has one order of issues, set by hand. Backlog, sprints and board columns are filtered views of it. Priority says how important an issue is, the order says what is worked on next, and changing one does not change the other.
+- **Board.** A view of the project's issues by status. Its columns are the project's open statuses in their order, and done-category statuses sit in a side panel. A Scrum board shows the active sprint, a Kanban board shows everything open. Whether a board can merge or hide statuses is decided in the phase 2 design.
+- **Sprint, release, epic, link, comment, attachment.** As in other trackers. They arrive in phase 2.
+- **Idea.** An issue in a project that uses an ideas workflow, linked to the delivery issues that came from it. Dedicated views arrive in phase 5.
+- **Customer request.** An ordinary issue that also knows its customer and how it arrived. See section 12.
+- **Channel.** How a change arrived: web, API, MCP, email, form, automation or import. It is stored on every history entry and shown in plain words ("over MCP").
+
+### Built-in templates
+
+| | Software team | Simple |
+|---|---|---|
+| Issue types | Task, Bug, Epic | Task |
+| Statuses, to do | To do, Reopened | To do |
+| Statuses, in progress | In progress, Code review, Ready for QA, In QA | In progress |
+| Statuses, done | Done, Closed (resolutions: Duplicate, Won't do, No repro) | Done |
+| Transitions | Any status to any status | Any status to any status |
+| Custom fields switched on | None | None |
+
+Built-in templates are files in the repository. A team that wants a strict path removes transitions in project settings.
+
+### Changing configuration that issues already use
+
+- A status or issue type that has issues can only be removed after choosing where those issues go.
+- Switching a field off hides it and keeps its values. Switching it on again brings them back.
+- Making a field required applies from the next time an issue is saved. Existing issues are not blocked.
+- A field's type cannot change after it is created. Options can be renamed. A removed option stays on the issues that have it, shown as retired.
+
+## 6. Architecture
+
+### Layout
+
+```
+apps/web            Angular application
+apps/api            NestJS application: REST, MCP, jobs, serves the built web app
+packages/contracts  zod schemas and types shared by web, api and MCP tools
+```
+
+### One write path
+
+Every change to an issue, a project or access goes through an application service in `apps/api`. The service checks permission, applies the change and writes history in one database transaction. REST controllers and MCP tools are thin: they validate input with the shared schema, build the caller, and call the service. Nothing else writes to the tables. A test fails the build if another module writes to issue tables.
+
+Better Auth owns its own tables (users, sessions, accounts). Only its sign-in and session routes are exposed. Creating, changing or removing users and tokens goes through wilco services, so those changes are checked and logged like any other.
+
+The caller is one object passed to every service call: who (user id), how they proved it (session or token, and its id), which channel, and the token's scopes if any. Permissions are worked out from it once per request.
+
+### API
+
+- REST under `/api/v1`, JSON. Request and response shapes are zod schemas in `packages/contracts`. A small validation pipe applies them. The same schemas produce the OpenAPI document and the MCP tool schemas (`z.toJSONSchema()`).
+- Identifiers are UUIDv7. The client may supply the id of a new record. A create that repeats the id of a record the same caller created returns that record (any other clash is an error), which makes retried creates safe without a separate idempotency store.
+- Issues and other records that people edit have an integer `version`. An update sends the version it was based on and gets a conflict response if the record has moved on.
+- Lists use cursor pagination.
+- The Angular app uses a thin typed client built on the contracts.
+
+### Data on the client
+
+TanStack Query holds server data. One query per project loads light rows for all open issues, and lists (later board and backlog) are computed from it. The issue page has its own query. Changes are applied optimistically and rolled back on error.
+
+### Background work and realtime (phase 2)
+
+pg-boss runs inside the API process and jobs are enqueued in the same transaction as the change that causes them. Its schema is created by the migration step, not by the running application. The API pushes "this record changed, now at version N" events to browsers over one server-sent-events stream per tab, authenticated by the session cookie.
+
+### Text
+
+Descriptions and comments are stored as Markdown (GitHub flavour). Mentions and issue references are stored as stable ids in a reserved link form, `[@Name](mention:user/<uuid>)` and `[FLT-449](issue:<uuid>)`, so they survive renames and key changes. The server turns bare keys and @handles into this form on save. Phase 1 edits Markdown in a plain text area with a rendered view. The rich editor arrives with comments in phase 2.
+
+## 7. Data model
+
+### Rules
+
+- PostgreSQL 18. Primary keys are `uuidv7()`. All times are `timestamptz` from the database clock.
+- Two database roles. A migration role owns the tables. The application role has ordinary rights on working tables and only INSERT and SELECT on the two history tables. The running API only ever connects as the application role.
+- Rows that belong to the organisation directly carry `org_id` (project, role binding, custom field, template, token, audit log). Rows under a project inherit it through `project_id`. No row-level security.
+- Issue numbers come from a counter on the project row, incremented in the create transaction. `UNIQUE (project_id, number)`. An import can set the number, and the counter then moves above the highest imported number.
+- `issue.rank` is a text key with `COLLATE "C"`, unique per project, computed only on the server. A new issue goes to the end. A move (from phase 2) sends "put X between A and B": the server locks the neighbour rows, computes the key, and retries once on a collision. Reordering does not change `version` and is not written to history.
+- Custom field values live in `issue.custom_values`, a JSON object keyed by field id. Select values are stored as option ids. Field ids are validated as UUIDs before they reach SQL.
+- Nothing that history points to is hard-deleted: issues, users, tokens, and later comments, attachments and links. Deleting an issue sets `deleted_at` and `deleted_by` and writes a history entry. Revoking a token sets `revoked_at`. Removing a person sets `disabled_at`. Foreign keys from the history tables never cascade.
+- Nothing is purged in this version. Removing stored content for a legal reason is a manual operation on the database by the operator.
+- History refers to people by id only and names are looked up when history is read, so changing one user row anonymises a person everywhere except in free text that others wrote about them.
+- Rows that can come from an import carry `source` and `external_id`, unique together, so an import cannot write the same thing twice.
+
+### Tables in phase 1
+
+Column lists show what matters to the design. The builder completes them.
+
+| Table | Purpose and notable columns |
+|---|---|
+| `organisation` | The single organisation: name, settings |
+| `user`, `session`, `account`, `verification` | Owned by Better Auth. `user` gains `kind` (internal or customer), `disabled_at` and an avatar choice |
+| `api_token` | `user_id`, `name`, hashed secret, visible prefix, `scopes`, `project_ids` (optional limit), `expires_at`, `last_used_at`, `revoked_at` |
+| `role_binding` | `principal_type` (user, later group), `principal_id`, `scope_type` (organisation or project), `scope_id`, `role` |
+| `project` | `key`, `name`, `visibility` (organisation or private), `next_issue_number`, `archived_at` |
+| `issue_type` | Per project: `name`, `icon`, `level` (epic or standard) |
+| `status` | Per project: `name`, `category`, `position`, `color`, `resolutions` |
+| `workflow_transition` | Per project: `from_status_id` (null means from any), `to_status_id`, `name` |
+| `custom_field` | Per organisation: `name`, `type` (text, number, date, checkbox, select, multi-select, user), `config` (options with id, label, colour) |
+| `custom_field_project` | Switches a field on for a project: issue types it applies to, required or not |
+| `issue` | `project_id`, `number`, `type_id`, `status_id`, `resolution`, `title`, `description`, `assignee_id`, `reporter_id`, `priority`, `labels`, `size`, `parent_id`, `rank`, `custom_values`, `version`, `created_via`, `resolved_at`, `deleted_at`, `deleted_by`, `source`, `external_id` |
+| `issue_event` | Issue history, see section 8 |
+| `audit_log` | Security and administration history, see section 8 |
+
+`issue.resolved_at` is set when an issue enters a done-category status and cleared when it leaves. `issue.created_via` is the channel the issue arrived through. It later drives the "via Desk" chip and the marking of outside text for assistants.
+
+Tables for groups, saved templates, key aliases, comments, attachments, links, sprints and releases come with the phases that need them. Comments and attachments get a visibility (internal or public) in their first migration.
+
+## 8. History
+
+Two append-only tables, written by the application in the same transaction as the change.
+
+### Issue history: `issue_event`
+
+One row per changed field. A save that changes three fields writes three rows that share a `request_id`, and the interface shows them as one entry.
+
+| Column | Meaning |
+|---|---|
+| `id` | bigint identity |
+| `issue_id`, `project_id` | What changed |
+| `occurred_at` | When it happened. For imported entries this is the original time |
+| `recorded_at` | When the row was written |
+| `actor_id`, `actor_kind` | Who. Kind is user, automation or system. `actor_id` is a user id, and is empty for automation and system |
+| `via` | Channel: web, api, mcp, email, form, automation, import |
+| `credential_kind`, `credential_id` | Session or token, and which one. No foreign key |
+| `client_name` | What the MCP client calls itself. Untrusted text, shown as a detail only |
+| `request_id` | Groups the rows of one save or one tool call |
+| `kind` | created, field_changed, transitioned, commented, comment_edited, comment_deleted, link_added, link_removed, attachment_added, attachment_removed, moved_project, deleted, restored |
+| `field_key` | Built-in field name or custom field id |
+| `old_value`, `new_value` | Raw values as JSON. For a person, the user id |
+| `old_display`, `new_display` | Readable values frozen at write time for things that can be renamed (status, type, option, sprint), so a later rename does not rewrite the past. Empty for people |
+| `visibility` | Internal or public, so an internal note and its edits stay hidden from customers |
+| `meta` | Extra detail: transition note, name of the automation rule. Never names or other personal data: raw import records are stored outside history and found through `external_id` |
+| `source`, `external_id` | Set for imported entries |
+
+History for an issue is read by `issue_id`, ordered by `(occurred_at, id)`. A change made through an assistant is the token owner's change with `via = mcp`. There is no separate actor for assistants. Whether a change came from the team or from a customer follows from the actor's `user.kind`.
+
+`client_name` comes from the request itself on the current MCP protocol revision. For older clients, which send their name only in a separate handshake, it falls back to the User-Agent header.
+
+When a description or comment is edited, the full previous text is kept in the entry.
+
+### Security and administration history: `audit_log`
+
+`id`, `occurred_at`, `org_id`, `actor_id`, `actor_kind`, `via`, `credential_kind`, `credential_id`, `ip`, `user_agent`, `action`, `target_type`, `target_id`, `outcome` (success, denied, failed), `request_id`, `details`.
+
+It records sign-ins and rejected sign-ins, role and membership changes, token creation and revocation, project configuration changes, organisation settings changes and exports. For an MCP write, `details` holds the client name, the tool name and the token's scope.
+
+### Protection
+
+- The application role cannot UPDATE, DELETE or TRUNCATE either table.
+- A trigger on each table raises an error on UPDATE, DELETE and TRUNCATE, as a second guard.
+- A test proves both.
+
+This stops the application and ordinary users. It does not stop whoever controls the database, who can disable a trigger. Closing that gap needs a signed export stored elsewhere, which is deferred with the other compliance features. Hash chaining inside the database was considered and left out, because whoever controls the database can recompute the chain.
+
+### What the person sees
+
+The issue page shows activity newest first, each change with who, what, the channel in plain words and the time. Phase 1 shows this list. Phase 2 adds comments to it, a filter between comments and history, the history strip (a row of small ticks, one group per working day of the sprint, showing when an issue changed) and CSV export.
+
+## 9. Access
+
+### Sign-in
+
+Better Auth runs inside the API, mounted at `/api/auth`, and keeps users, sessions and accounts in PostgreSQL. People sign in through an external identity provider. Google is the first provider, as the most common one. Generic OpenID Connect is added when an adopter needs another. There are no local passwords.
+
+Sign-up is closed by default:
+
+- The operator sets the allowed domains. The process refuses to start without them.
+- For Google, the account's hosted-domain claim must match an allowed domain. An email address that merely ends with the domain is not enough.
+- The operator names the first Owner by email address. That person becomes Owner at first sign-in.
+- Other people from an allowed domain become Members at first sign-in. Anyone else is rejected and the attempt is logged.
+- A disabled person cannot sign in again and is not created anew.
+
+For development and automated tests there is a second, password-less sign-in that accepts any name. It is switched on by one setting, and the process refuses to start if it is on in production mode. The `docker-compose.yml` in the repository is a development setup with example values and this sign-in switched on. A real deployment runs in production mode with its own values.
+
+One base URL is configured for the install and used for sign-in callbacks, the MCP address and links in email. The operator also sets which proxies in front of the application are trusted, and the client address used for rate limits and the audit log is taken only from those.
+
+### Avatars
+
+The photo from the sign-in account is used when there is one. A person without a photo, and actors without a photo of their own (a customer, an automation rule), get one of a small set of drawn faces, chosen from their id or name so it stays the same. A person can pick a different face.
+
+### Roles
+
+Roles are fixed. Each role maps to permissions in code.
+
+| Organisation role | Can |
+|---|---|
+| Owner | Everything, including naming other Owners and changing organisation settings |
+| Admin | Manage people and their roles, custom fields and templates. Create projects. Act as project Admin in every project, private ones included |
+| Member | See projects that are visible to the organisation and work in them as a project Member |
+
+| Project role | Can |
+|---|---|
+| Admin | Change project settings and project roles, delete and restore issues, and everything a Member can |
+| Member | Create, edit and transition any issue. Later: comment, link, attach, plan sprints |
+| Viewer | Read |
+
+A role is given to a person, for the whole organisation or one project. When several apply, the highest wins. A project is visible to the whole organisation or private to those with a role in it.
+
+Arriving later: groups as a second kind of role holder and a read-only Auditor role (phase 3, before a whole team moves in), invitations for outside guests (when first needed), and whatever roles the service desk needs (phase 4).
+
+Roles live in wilco's own `role_binding` table, not in Better Auth's organisation plugin, so there is one place that says who can do what.
+
+### Enforcement
+
+`defineAbilityFor(caller)` builds a CASL ability from the caller's role bindings, narrowed by token scopes. Services check it before every change, and list queries are limited to visible projects by one shared helper. Both exist before the first issue service is written. The Angular app uses the same rules only to hide controls it knows would fail.
+
+Disabling a person, or removing a binding that gave them access, ends their sessions and revokes their tokens at once.
+
+### Personal tokens
+
+A person creates tokens for their assistants in the user menu ("Connect your assistant"). A token has a name, a scope (`issues:read` or `issues:write`), an optional list of projects it is limited to, and an expiry. The secret is shown once, stored hashed, and starts with a recognisable prefix. A token can never do more than its owner, and never administer anything. The screen also shows a ready configuration line for Claude Code and for Codex.
+
+Requests are rate limited: sign-in per address, API and MCP per token. The limiter keeps its counters in memory, which is enough while there is one process.
+
+## 10. MCP
+
+The MCP server is a module inside the API. Its tools call the same services as the REST controllers.
+
+- **Protocol.** Streamable HTTP only, stateless, one POST endpoint at `/mcp`. It serves the current protocol revision (2026-07-28) and the older handshake-based one, which is the default behaviour of the SDK's handler. Which revision each client speaks is checked in the release smoke test, not assumed.
+- **Library.** `@modelcontextprotocol/server` 2.x with its Express adapter, kept behind one controller and one tool registry file because the SDK changes quickly. The adapter's Host and Origin checks stay on.
+- **Authentication.** A personal token as a bearer header, never in the URL.
+- **Attribution.** The assistant acts as the token's owner. History shows the person, "over MCP", and the client's name as a detail.
+- **Tool list depends on the token.** A read-only token sees only read tools.
+- **OAuth later.** OAuth for cloud connectors (phase 5) gets its own path. `/mcp` stays token-only and never points to OAuth metadata, and the metadata is never published at the site root. The reason: when this was checked in 2026, Cursor ignored a configured token once a server advertised OAuth metadata. Recheck before phase 5.
+
+### Tools
+
+Tools are named verb_noun in snake case and take issue keys, not ids. Every tool declares whether it only reads, whether it is destructive and whether it is safe to repeat. There is no delete tool. The budget for the whole product is about twenty tools.
+
+| Phase | Tools |
+|---|---|
+| 1 | `list_projects`, `get_project_schema`, `search_issues`, `get_issue`, `get_issue_history`, `find_users`, `create_issue`, `update_issue`, `transition_issue` |
+| 2 | `add_comment`, `link_issues`, `get_board`, `move_issues_to_sprint`, and the start action (a tool, a prompt and a resource) |
+| 4 | `list_requests`, `reply_to_customer` |
+
+`get_project_schema` returns a project's types, statuses, allowed transitions and fields in one call, because these differ per project. `search_issues` takes typed filters (project, status or category, assignee including "me", type, priority, label, parent, updated since, text) and returns 25 results with a cursor. In phase 1 `text` is a substring match on title and key. There is no query language.
+
+Output is compact text mirrored in structured content. Long descriptions and histories are cut with a cursor for more, because clients cap tool output. `update_issue` and `transition_issue` accept an expected version and return a readable conflict. Errors say what to do next.
+
+From phase 4, text that came from outside (an issue created through the form or email, a comment written by a customer) is wrapped and marked as untrusted in tool output, so it cannot steer an assistant. The mark follows where the text came from and is not removed by later edits. Comments written through MCP are internal unless the dedicated reply tool is used.
+
+Each release is smoke-tested against Claude Code and Codex.
+
+## 11. Interface
+
+### Beacon
+
+The look is called Beacon. The mockups are in `docs/design/beacon/` as standalone HTML files and screenshots, in light and dark. The HTML files are the reference for exact sizes, spacing, icons and the drawn faces. They contain invented data only.
+
+| Screen | Files |
+|---|---|
+| Sprint board | `board-light.html`, `board-dark.html` |
+| Issue page | `issue-light.html`, `issue-dark.html` |
+| Backlog and sprint planning | `backlog-light.html`, `backlog-dark.html` |
+| Desk queue | `desk-queue-light.html`, `desk-queue-dark.html` |
+| Public request form | `request-form-light.html`, `request-form-dark.html` |
+
+What defines it:
+
+- **Layout.** White cards with a 12 px radius and a soft shadow on a cool grey canvas. Compact headers: no large counters or charts above the content.
+- **Colour.** Navy ink for text and for the selected state. Orange is rare: the mark, today's bar in the sprint meter, the main action on a screen, and "new since your last visit". Status colours appear only on the small status glyph.
+- **Type.** Big Shoulders 800 only for the wordmark and the page heading. Instrument Sans for everything else. Martian Mono for keys and data.
+- **Keys.** The project part is quiet and the number is bold: FLT-**449**.
+- **People.** A face next to every action and person.
+- **Status.** Always a glyph plus the name, never colour alone.
+- **Chips.** Outline only. A filled tint only when something needs action. At most two chips on a card. "via Desk" is such a chip, not a channel value.
+- **Sprint meter.** A row of small bars in the sprint header, one per working day of the sprint, with today's in orange.
+- **History strip.** The row of ticks described in section 8, on cards and on the issue page.
+
+Core tokens (the full set is in the HTML files):
+
+| Token | Light | Dark |
+|---|---|---|
+| canvas | `#F4F6FA` | `#0A0F1E` |
+| card | `#FFFFFF` | `#141B30` |
+| text | `#0D1426` | `#EAEEF8` |
+| text, secondary | `#39425A` | `#BAC2D6` |
+| text, tertiary | `#525C74` | `#A7B0C6` |
+| accent | `#FF4F00` | `#FF6420` |
+| ink (selected state) | `#0D1426` | `#33416A` |
+| status: to do, closed | `#7C849A` | `#8E97AD` |
+| status: reopened | `#E0324F` | `#FF5C7A` |
+| status: in progress | `#A87800` | `#EDC044` |
+| status: code review | `#2F6FE8` | `#5B93FF` |
+| status: ready for QA | `#C81E95` | `#F06BCF` |
+| status: in QA | `#0A958F` | `#2CC4BC` |
+| status: done | `#1C9A55` | `#3CC27A` |
+
+Tokens are CSS custom properties, exposed to Tailwind through `@theme`. Dark mode follows the system and can be set by the person. A status stores which palette colour it uses, so the table above is the software template's choice.
+
+### Rules for every screen
+
+- Works with the keyboard alone. Every drag has another way to do the same thing: a "Move to" menu and Alt+Arrow.
+- Meets WCAG 2.2 AA. Text contrast at least 4.5:1, graphics 3:1.
+- Every string is wrapped for translation from the first component. English is the only language for now.
+- Filter state lives in the URL.
+- No AI button, no chat panel, no marker for changes made through an assistant.
+
+### Screens and their behaviour
+
+The mockups show the finished product, so each contains parts from several phases.
+
+**Sprint board (phase 2).** One column per open status, Done and Closed in a narrow panel on the right, Closed cards with their resolution. Under the sprint header one line counts what changed since the person's last visit, changed cards carry a dot, and J jumps to the next changed card. A card shows who did what last, the title, the key, the size, the history strip, and at most two chips: pull request state, blocked by, stuck longer than usual, via Desk. `docs/ideas.md` describes each of these. Blocked needs links (phase 2). Pull request state and the automation entries shown as "Rule" need the Git hosting integration (phase 3). Stuck needs about two sprints of history.
+
+**Issue page (phase 1, grows later).** Opens as its own page. Header with key, title, status and assignee. Description. Activity with newest entries first. A side rail with fields. A transition can carry a note, shown as a quote. Section 17 says which parts of the mockup phase 1 builds.
+
+**Starting work (phase 2).** One action takes an issue: it assigns the issue to the person, moves it to the first in-progress status, and offers one line to paste to their assistant, which then receives the issue brief. The issue page also has a quiet "Copy line for assistant" that changes nothing. The mockups label the action "Start" on the issue page and "Wilco" on the card, and `docs/ideas.md` has the assistant do the assigning. The phase 2 design settles the name and the exact split. "Start" is not used for anything else, such as beginning a sprint.
+
+**Backlog (phase 2).** Two panes: the ordered backlog on the left, sprints on the right. A field at the top adds an issue with Enter. Dragging an issue into a sprint shows where it will land. The next sprint shows a tally of sizes. A sprint has a start and an end date, and the next one begins when the current one ends, so there is no button to begin a sprint. How the first sprint starts and what happens to unfinished issues is part of the phase 2 design.
+
+**Desk queue and public form (phase 4).** See section 12.
+
+**Not drawn yet.** Sign-in, project list, issue list, people, tokens, project settings. Project settings gets a mockup that the owner approves before it is built, because it is where the promise of understandable configuration is tested. The others are built directly from the Beacon parts and reviewed running.
+
+### Parts
+
+A small set of interface parts is built in the repository on CDK and Aria: button, input, select, menu, popover, dialog, tabs, chip, status glyph, key, face, toast, and the card. No component library with its own look is used.
+
+## 12. Service desk
+
+This is phase 4 and gets its own design before it is built. The model below is a proposal that the mockups already follow.
+
+- The desk is switched on for a project. A customer request is an ordinary issue in that project, with the same keys, statuses and board, that also records its customer and how it arrived (form or email).
+- A customer is a user row of kind customer, identified by email address. They never sign in to the application and never belong to the organisation. They get an email with a private link to their request and can answer by email or on that page. The same link is how they find an earlier request.
+- The kinds of request on the form ("Something is broken", "I need help", and so on) each map to an issue type.
+- There are no desk statuses. A request waits for the team when the customer wrote last, and for the customer when the team wrote last. It is solved when its status is in the done category.
+- Two timers: first reply within 4 working hours, resolution within 3 working days. Both are computed from history. A row in the queue shows only the one due next.
+- Comments are internal by default. Replying to the customer is a separate, deliberate action.
+- The public form sits outside the application shell and ships none of the internal code. It is protected by a proof-of-work check, a hidden field, and rate limits by address and email.
+- Attachment limits on the form are configurable. The "50 MB" in the mockup is placeholder copy.
+
+Phase 1 only prepares the ground: `user.kind`, `issue.created_via`, `issue_event.visibility`, and `form` and `email` as channel values. No form, no email and no customer screens are built in phase 1.
+
+## 13. Import from Jira
+
+The first adopter moves from Jira Cloud. Jira's history was not read while this design was written, so the mapping below is a hypothesis. A trial import early in phase 1 tests it, and the `issue_event` columns are provisional until it has run. If field-by-field mapping fails, the fallback is to import current state and attach each issue's original history as a frozen record. The full import is phase 3.
+
+- wilco's own importer reads the Jira REST API with an administrator's API token: issue search with page tokens, then each issue's changelog.
+- Every raw response is stored, so mapping can be reworked without calling Jira again.
+- Each changelog item becomes an `issue_event` row with the original time in `occurred_at` and `via = import`. Items that only have display text are imported as display text.
+- Authors are kept. Each Jira account is matched to a wilco user before history is written, and an account with no match gets a disabled placeholder user, so `actor_id` always points to someone.
+- Keys are preserved. Issue numbers are set from the source and the project counter moves above them.
+- Jira's rich text (ADF) is converted to Markdown by a small converter in the repository. The original is kept beside it.
+- Jira's priority maps to `priority`, level for level. A size field maps to `size`.
+- Because history cannot be corrected once written, the mapping is settled on a throwaway instance first. A production import only appends, never writes the same item twice, and a project accepts no new issues while it is being imported.
+- Phase 1's trial is a command that imports one project's issues and history from a real Jira Cloud site into a development instance. It does not handle attachments, resuming or rate limits, and its user matching is by display name only. Those belong to phase 3.
+
+## 14. Hosting, security, operations
+
+- **Package.** One container image: the API serves the built web app and `/mcp` on one port. A `docker-compose.yml` adds PostgreSQL. No Redis.
+- **Configuration.** Environment variables only, validated at start. The process refuses to start with a clear message when one is missing or wrong. The operator supplies the identity provider's credentials.
+- **Migrations.** A separate one-shot command applies them with the migration role, and the compose file runs it before the API starts. The API process never holds the migration role's credentials.
+- **Health.** `/healthz` for liveness. `/readyz` when the database is reachable and migrations are current.
+- **Logs.** Structured JSON on standard output.
+- **Runtime.** Node 24 LTS, 24.15 or newer.
+- **Public instance.** Closed sign-up, rate limits, secure cookies, trusted-proxy setting, Host and Origin checks on `/mcp`. Spam protection for the form arrives with the form.
+- **Backups.** The operator backs up PostgreSQL and, later, the attachment volume. A restore to an earlier point also rolls history back, so backup retention is part of record retention. A backup guide is part of phase 3.
+
+## 15. Quality bar
+
+- TypeScript 6.0 in strict mode, with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, in every package.
+- The web app is linted with ESLint and the Angular template accessibility rules. The API keeps the linter its NestJS scaffold ships with (oxlint). Prettier formats both.
+- Vitest for unit tests. Service tests run against a real PostgreSQL, not mocks, because the rules that matter (history, permissions, ordering) live in SQL and transactions.
+- Playwright for a handful of end-to-end flows, with an accessibility check on every page they visit. They sign in through the development sign-in.
+- CI on every push: install with a frozen lockfile, lint, typecheck, test, build, apply migrations to a fresh database, regenerate database types and fail on a difference. End-to-end flows join when the first real flow exists.
+- Tests are written with the code, service by service. No change to the write path lands without a test that reads the history it wrote.
+- Small commits on branches, conventional commit subjects, and a pull request per piece of work even while there is one developer.
+
+## 16. Roadmap
+
+| Phase | What is built | What a team can do after it |
+|---|---|---|
+| 0. Before code | Decisions in section 18, visual direction (done) | |
+| 1. Foundation | Repository and CI, sign-in, roles, projects with configuration, issues with history, tokens and MCP, trial import | Work on issues from the browser and from an assistant |
+| 2. Team work | Backlog, sprints, Scrum and Kanban boards, epics, releases, links, comments, attachments, rich editor, search, realtime, in-app notifications, history strip and export, saved templates, deleting and restoring issues | Run sprints for one project as a pilot |
+| 3. Cut-over | Full import with key aliases, Git hosting integration (GitHub first) with its built-in rules, notifications by chat and email, groups, Auditor role, generic single sign-on if needed, backup guide, published image | Move its software projects over and make Jira read-only |
+| 4. Service desk | Public form, request kinds, incoming and outgoing email, two timers, queue | Handle customer requests |
+| 5. Finish | Ideas views, OAuth for cloud connectors | Retire Jira |
+
+Two items in `docs/ideas.md` are not placed yet: "revert my last changes" and team conventions as an MCP resource. They are placed when phase 2 is designed.
+
+## 17. Phase 1 in detail
+
+### Done means
+
+A person signs in with a company account, creates a project from the software template, and creates, edits and moves issues through the workflow, both in the browser and from Claude Code. Every change shows in the issue's activity with who, when and how. A test proves the application cannot change or remove history. `docker compose up` on a clean machine gives an instance that works with the development sign-in, and with Google once credentials are supplied. CI is green.
+
+### Milestones, in order
+
+1. **Skeleton.** Workspace, the three packages, tooling, CI without end-to-end flows, docker compose, the migrate command with both database roles, health endpoints, the Beacon tokens and the application shell (top bar, light and dark).
+2. **Sign-in and roles.** Better Auth with Google and the development sign-in, allowed domains, the named first Owner, disabling a person, organisation roles in `role_binding`, `defineAbilityFor`, the user menu, audit log for sign-ins.
+3. **Issues with history.** Create a project from a built-in template. Create and edit an issue, transitions that follow the workflow, resolution, size. The issue page. A plain issue list. Permission checks and the visible-projects helper in every service. `issue_event` on every change, and the tests for the append-only guard. The first end-to-end flow.
+4. **Trial import.** The command from section 13. Its findings may change `issue_event`, which is why it comes before anything else builds on that table.
+5. **Tokens and MCP.** The "Connect your assistant" screen, token scopes and project limits, the `/mcp` endpoint with the nine phase 1 tools, rate limits, the smoke test with Claude Code and Codex.
+6. **Project access and filters.** Project roles, private projects, the people screen (roles, disabling). Filters on the issue list, kept in the URL.
+7. **Configuration.** First the project settings mockup, approved by the owner. Then project settings (name, visibility, archiving, issue types, statuses and transitions, resolutions, fields) with the rules from section 5, and organisation settings for custom field definitions.
+
+Milestones 1 to 5 are the shortest path to the main promise: a person and their assistant working on the same issues with one history.
+
+### The issue page in phase 1
+
+From `issue-light.html`, phase 1 builds: the top bar (with only the project switcher and search field that phase 1 can back), key, title, status with transition menu, assignee, the description, the activity list of changes, and the Details rail with status, assignee, reporter, type, priority, size, labels, created date and the project's custom fields.
+
+It leaves for later: comments, the composer and the activity filter (phase 2), the history strip and CSV export (phase 2), "Next changed" and "since your last visit" (phase 2), "Start" and "Copy line for assistant" (phase 2), sprint and release fields (phase 2), linked issues (phase 2), development (phase 3).
+
+### Other screens in phase 1
+
+Sign-in. Project list and "new project". Issue list. "Connect your assistant". People. Project settings. Organisation settings for fields.
+
+### Not in phase 1
+
+Boards, backlog, sprints, reordering, comments, attachments, links, the rich editor, realtime updates, background jobs, full-text search, notifications, email, deleting issues in the interface, saved templates, groups, key aliases, the Git hosting integration, the desk.
+
+## 18. Decision record
+
+### Decided by the owner
+
+- The product: an open-source, self-hostable alternative to Jira, built in spare time, adopted first by one team.
+- Angular for the frontend, NestJS for the API.
+- Scrum and Kanban boards, a service desk, a public link for requests, an MCP server, users with roles and groups, change history, a clean and distinctive interface.
+- Test case management is out.
+- Types, fields and workflow are configurable per project and can be saved as a template. Field definitions are shared across the organisation, templates are copies.
+- Formal compliance work is deferred.
+- The instance is reachable from the internet.
+- "AI first" means the person's own assistant over MCP. No chat panel, no marking of changes made through an assistant.
+- The accepted, later and dropped ideas in `docs/ideas.md`.
+- Board layout: one column per status, Done and Closed in a side panel, cards of a fixed width.
+- The Beacon look.
+- Avatars come from the sign-in account, with a default for people who have none.
+- Issues have a priority field.
+
+### Proposals, open to change until confirmed
+
+- Approach B in section 4 (one process, one database), and everything in its table apart from Angular and NestJS.
+- The order of phases in section 16 and of milestones in section 17, including groups and the Auditor role arriving in phase 3 and saved templates in phase 2.
+- One organisation per install.
+- One workflow per project. Five fixed priority levels, the same as Jira's, so an import loses nothing. Size as a built-in field. Resolutions on done statuses.
+- The contents of the two built-in templates, and the rules for changing configuration in use.
+- The roles and what each can do, including that only Owners and Admins create projects.
+- Closed sign-up by allowed domain and a named first Owner.
+- Drawn faces as the default avatar.
+- Token scopes and limits, `/mcp` staying token-only, the tool list.
+- Safe retries through client-supplied ids and expected versions, with no separate idempotency keys.
+- Plain Markdown editing in phase 1, the rich editor in phase 2.
+- Nothing is purged, and no hash chain in history.
+- Screen behaviours in section 11: the issue opens as a page, activity newest first, the start action, no button to begin a sprint, size tally instead of points.
+- The whole service desk model in section 12.
+- Which screens get a mockup before building.
+
+### Open, with the default that applies until decided
+
+| Question | Default | Needed by |
+|---|---|---|
+| Licence | Not chosen: the owner postponed it on 2026-11-19, and the repository has no licence file until then. AGPL-3.0-only with DCO is the proposal | Before the repository is made public |
+| First sign-in provider | Google | Milestone 2 |
+| Is Jira history imported in full | Yes, if the trial import confirms it can be | Phase 3 |
+| First Git hosting integration | GitHub | Phase 3 |
+
+## 19. Left to the builder
+
+- Exact column lists, indexes and constraint names beyond what sections 7 and 8 fix.
+- File and module layout inside `apps/api` and `apps/web`.
+- The error response format and the pagination cursor format.
+- Whether the NestJS integration for Better Auth is the community adapter or a thin wrapper.
+- Names of environment variables.
+- How many drawn faces there are and how one is picked.
+- The file format of built-in templates.
+- Which end-to-end flows are covered after the first.
+
+## 20. Known unknowns
+
+- Several chosen libraries are young or have one maintainer: Angular Aria, the stable TanStack Query adapter for Angular, the MCP SDK v2, kysely-codegen, pg-boss. Each has a named fallback in section 4.
+- Whether Jira's history maps onto `issue_event` (section 13).
+- Some Jira custom field types, in particular those of its ideas product, are only partly available through the REST API.
+- Which MCP protocol revision each assistant speaks changes with their releases.
+- Market claims behind the scores in `docs/ideas.md` came from one research pass.
+- Whether drawn faces and real photos look right side by side has not been tried. The mockups show only drawn faces.
