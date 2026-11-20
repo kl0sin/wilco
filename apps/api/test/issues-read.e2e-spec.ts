@@ -1,0 +1,370 @@
+import type { HttpException } from '@nestjs/common';
+import { historyPageSchema, issueListSchema } from '@wilco/contracts';
+import { sql } from 'kysely';
+import { type CallerBinding, defineAbilityFor } from '../src/access/ability.js';
+import type { Access } from '../src/access/access.js';
+import type { Caller } from '../src/access/caller.js';
+import { IssueService } from '../src/issues/issue.service.js';
+import { ProjectService } from '../src/projects/project.service.js';
+import { auditRows, eventRows, one, rows } from './support/db.js';
+import { createIssue, type Fleet, startFleet, uuidv7 } from './support/fleet.js';
+import { client, type Person } from './support/http.js';
+
+const projectMissing = { statusCode: 404, code: 'project_not_found', message: 'Project not found' };
+const issueMissing = { statusCode: 404, code: 'issue_not_found', message: 'Issue not found' };
+const forbidden = {
+  statusCode: 403,
+  code: 'forbidden',
+  message: 'You are not allowed to do this.',
+};
+
+describe('reading issues and their history', () => {
+  let f: Fleet;
+  const as = (who: Person) => client(f.app, who);
+  const list = async (query = '') =>
+    issueListSchema.parse((await as(f.anna).get(`/projects/FLT/issues${query}`).expect(200)).body);
+  const history = async (key: string, query = '') =>
+    historyPageSchema.parse(
+      (await as(f.anna).get(`/issues/${key}/history${query}`).expect(200)).body,
+    );
+  const written = async () => ({
+    events: (await eventRows()).length,
+    issues: await rows(sql`select number, version, title, status_id from issue order by number`),
+  });
+  const answer = (run: () => Promise<unknown>) =>
+    run().then(
+      () => 'answered',
+      (error: HttpException) => error.getResponse(),
+    );
+
+  beforeAll(async () => {
+    f = await startFleet();
+  });
+  afterAll(() => f.app.close());
+  it('lists open issues first, each group by rank, a page at a time', async () => {
+    for (const title of ['One', 'Two', 'Three', 'Four', 'Five']) await createIssue(f, { title });
+    for (const key of ['FLT-2', 'FLT-4'])
+      await as(f.anna)
+        .post(`/issues/${key}/transition`, { version: 1, toStatusId: f.status('Done').id })
+        .expect(200);
+    await as(f.anna)
+      .patch('/issues/FLT-3', { version: 1, assigneeId: f.piotr.userId, size: 'S' })
+      .expect(200);
+    const all = await list();
+    expect([all.items.map((item) => item.key), all.nextCursor]).toEqual([
+      ['FLT-1', 'FLT-3', 'FLT-5', 'FLT-2', 'FLT-4'],
+      null,
+    ]);
+    expect(all.items[1]).toEqual({
+      id: expect.any(String),
+      key: 'FLT-3',
+      title: 'Three',
+      type: f.type('Task'),
+      status: f.status('To do'),
+      assignee: { id: f.piotr.userId, name: 'Piotr', image: null },
+      priority: 'medium',
+      size: 'S',
+      updatedAt: expect.any(String),
+    });
+    const pages: string[][] = [];
+    for (let cursor: string | null = ''; cursor !== null;) {
+      const page = await list(`?limit=2${cursor ? `&cursor=${cursor}` : ''}`);
+      pages.push(page.items.map((item) => item.key));
+      cursor = page.nextCursor;
+    }
+    expect(pages).toEqual([['FLT-1', 'FLT-3'], ['FLT-5', 'FLT-2'], ['FLT-4']]);
+  });
+  it('refuses a limit or a cursor it cannot use', async () => {
+    const cursor = (value: unknown) =>
+      `?cursor=${Buffer.from(JSON.stringify(value)).toString('base64url')}`;
+    const invalidCursor = {
+      statusCode: 400,
+      code: 'invalid_cursor',
+      message: 'The cursor is not valid.',
+    };
+    for (const query of ['?limit=0', '?limit=101', '?limit=ten']) {
+      expect(
+        (await as(f.anna).get(`/projects/FLT/issues${query}`).expect(400)).body.code,
+        query,
+      ).toBe('invalid_request');
+    }
+    for (const query of [
+      '?cursor=nonsense',
+      cursor([1]),
+      cursor(['a0', false]),
+      cursor([false, '']),
+      cursor([false, 'a\u0000']),
+    ])
+      await as(f.anna).get(`/projects/FLT/issues${query}`).expect(400, invalidCursor);
+    const historyCursors = [
+      '?cursor=nonsense',
+      cursor(['x', '1']),
+      cursor(['2026-11-20T10:00:00.000000Z', 'abc']),
+      cursor(['2026-02-30T10:00:00.000000Z', '1']),
+      cursor(['2026-11-20 10:00:00+00', '1']),
+      cursor(['0000-01-01T00:00:00.000000Z', '1']),
+      cursor(['2026-11-20T10:00:00.000000Z', '99999999999999999999']),
+    ];
+    for (const query of historyCursors)
+      await as(f.anna).get(`/issues/FLT-1/history${query}`).expect(400, invalidCursor);
+  });
+  it('gives history newest first, one entry per save', async () => {
+    const issue = await createIssue(f, { title: 'Sign-in loop' });
+    const edit = await as(f.anna)
+      .patch(`/issues/${issue.key}`, {
+        version: 1,
+        title: 'Sign-in loop on tablets',
+        priority: 'high',
+      })
+      .expect(200);
+    const move = await as(f.piotr)
+      .post(`/issues/${issue.key}/transition`, {
+        version: 2,
+        toStatusId: f.status('Closed').id,
+        resolution: 'Duplicate',
+        note: 'Same as the token expiry issue.',
+      })
+      .expect(200);
+    const [created] = await eventRows(issue.id);
+    const anna = { id: f.anna.userId, name: 'Anna K.', image: null };
+    const none = { oldId: null, newId: null };
+    expect(await history(issue.key)).toEqual({
+      nextCursor: null,
+      items: [
+        {
+          requestId: move.headers['x-request-id'],
+          occurredAt: expect.any(String),
+          actor: { id: f.piotr.userId, name: 'Piotr', image: null },
+          via: 'web',
+          changes: [
+            {
+              kind: 'transitioned',
+              field: 'status',
+              oldId: f.status('To do').id,
+              newId: f.status('Closed').id,
+              oldDisplay: 'To do',
+              newDisplay: 'Closed',
+              note: 'Same as the token expiry issue.',
+            },
+            {
+              kind: 'field_changed',
+              field: 'resolution',
+              ...none,
+              oldDisplay: null,
+              newDisplay: 'Duplicate',
+            },
+          ],
+        },
+        {
+          requestId: edit.headers['x-request-id'],
+          occurredAt: expect.any(String),
+          actor: anna,
+          via: 'web',
+          changes: [
+            {
+              kind: 'field_changed',
+              field: 'title',
+              ...none,
+              oldDisplay: 'Sign-in loop',
+              newDisplay: 'Sign-in loop on tablets',
+            },
+            {
+              kind: 'field_changed',
+              field: 'priority',
+              ...none,
+              oldDisplay: 'medium',
+              newDisplay: 'high',
+            },
+          ],
+        },
+        {
+          requestId: created?.request_id,
+          occurredAt: created?.occurred_at.toISOString(),
+          actor: anna,
+          via: 'web',
+          changes: [{ kind: 'created', field: null, ...none, oldDisplay: null, newDisplay: null }],
+        },
+      ],
+    });
+  });
+  it('pages history in whole entries, newest first, without losing one', async () => {
+    const issue = await createIssue(f, { title: 'Edit 0' });
+    for (let version = 1; version <= 60; version++)
+      await as(f.anna)
+        .patch(`/issues/${issue.key}`, { version, title: `Edit ${version}` })
+        .expect(200);
+    const first = await history(issue.key);
+    const second = await history(issue.key, `?cursor=${first.nextCursor}`);
+    expect([first.items.length, second.items.length, second.nextCursor]).toEqual([50, 11, null]);
+    const titles = [...first.items, ...second.items].map(
+      (entry) => entry.changes[0]?.newDisplay ?? 'created',
+    );
+    expect(titles).toEqual([
+      ...Array.from({ length: 60 }, (_, index) => `Edit ${60 - index}`),
+      'created',
+    ]);
+  });
+  it('looks people up when it is read and keeps status and type names as they were written', async () => {
+    const issue = await createIssue(f, { title: 'Renamed later' });
+    await as(f.anna)
+      .patch(`/issues/${issue.key}`, {
+        version: 1,
+        assigneeId: f.piotr.userId,
+        typeId: f.type('Bug').id,
+      })
+      .expect(200);
+    await as(f.anna)
+      .post(`/issues/${issue.key}/transition`, {
+        version: 2,
+        toStatusId: f.status('In progress').id,
+      })
+      .expect(200);
+    // Renaming arrives with milestones 6 and 7, so the test renames as the migration role.
+    await rows(sql`update "user" set name = 'Piotr N.' where id = ${f.piotr.userId}`);
+    await rows(sql`update status set name = 'Doing' where id = ${f.status('In progress').id}`);
+    await rows(sql`update issue_type set name = 'Defect' where id = ${f.type('Bug').id}`);
+    const [moved, edited] = (await history(issue.key)).items;
+    expect(moved?.changes[0]).toMatchObject({
+      newId: f.status('In progress').id,
+      newDisplay: 'In progress',
+    });
+    expect(edited?.changes).toEqual([
+      {
+        kind: 'field_changed',
+        field: 'type',
+        oldId: f.type('Task').id,
+        newId: f.type('Bug').id,
+        oldDisplay: 'Task',
+        newDisplay: 'Bug',
+      },
+      {
+        kind: 'field_changed',
+        field: 'assignee',
+        oldId: null,
+        newId: f.piotr.userId,
+        oldDisplay: null,
+        newDisplay: 'Piotr N.',
+      },
+    ]);
+    expect(JSON.stringify(await eventRows())).not.toMatch(/Anna|Piotr|example\.com/);
+  });
+  it('answers a Member exactly as it answers for a project that does not exist', async () => {
+    await rows(sql`update project set visibility = 'private' where key = 'FLT'`); // nothing in the product does this before milestone 6
+    const before = await written();
+    const same = async (
+      method: 'get' | 'post' | 'patch',
+      hidden: string,
+      missing: string,
+      body?: object,
+    ) => {
+      const call = (path: string) =>
+        method === 'get' ? as(f.piotr).get(path) : as(f.piotr)[method](path, body);
+      const [shown, absent] = [await call(hidden), await call(missing)];
+      expect([shown.status, shown.body], hidden).toEqual([absent.status, absent.body]);
+      return shown.body;
+    };
+    expect(await same('get', '/projects/FLT/issues', '/projects/NOPE/issues')).toEqual(
+      projectMissing,
+    );
+    expect(
+      await same('post', '/projects/FLT/issues', '/projects/NOPE/issues', { title: 'Sneak in' }),
+    ).toEqual(projectMissing);
+    for (const [method, path, body] of [
+      ['get', '', undefined],
+      ['get', '/history', undefined],
+      ['patch', '', { version: 1, title: 'Sneak' }],
+      ['post', '/transition', { version: 1, toStatusId: f.status('In QA').id }],
+    ] as const) {
+      expect(await same(method, `/issues/FLT-1${path}`, `/issues/FLT-999999${path}`, body)).toEqual(
+        issueMissing,
+      );
+    }
+    expect(await written()).toEqual(before);
+    await as(f.anna).get('/issues/FLT-1').expect(200); // an Owner still sees it
+  });
+  it('checks the ability on the row, not only what the caller can see', async () => {
+    // FLT is still private. Visible through an Owner's binding, refused by a Member's ability: two halves that never meet in a real request, so the service is called directly.
+    const service = f.app.get(IssueService);
+    const org = (await one(sql<{ id: string }>`select id from organisation`)).id;
+    const caller: Caller = {
+      userId: f.piotr.userId,
+      credential: { kind: 'session', id: '019aa0c0-0000-7000-8000-0000000000b0' },
+      via: 'web',
+      ip: null,
+      userAgent: null,
+      requestId: await uuidv7(),
+    };
+    const access: Access = {
+      caller,
+      ability: defineAbilityFor(caller, [
+        { scopeType: 'organisation', scopeId: org, role: 'Member' },
+      ]),
+      bindings: [{ scopeType: 'organisation', scopeId: org, role: 'Owner' }],
+    };
+    const { version } = await one(
+      sql<{ version: number }>`select version from issue where number = 1`,
+    );
+    const before = await written();
+    expect(await answer(() => service.get(access, 'FLT-1'))).toEqual(issueMissing);
+    expect(await answer(() => service.history(access, 'FLT-1', undefined))).toEqual(issueMissing);
+    expect(await answer(() => service.list(access, 'FLT', undefined, 50))).toEqual(projectMissing);
+    expect(await answer(() => service.create(access, 'FLT', { title: 'Sneak in' }))).toEqual(
+      forbidden,
+    );
+    expect(
+      await answer(() => service.update(access, 'FLT-1', { version, title: 'Sneak' })),
+    ).toEqual(forbidden);
+    expect(
+      await answer(() =>
+        service.transition(access, 'FLT-1', { version, toStatusId: f.status('In QA').id }),
+      ),
+    ).toEqual(forbidden);
+    expect(await written()).toEqual(before);
+  });
+  it('refuses every command of a caller disabled after the guard let the request in', async () => {
+    // An Owner's ability and bindings, so that the only reason left to refuse is the disabled row the command reads again (decision 2).
+    const org = (await one(sql<{ id: string }>`select id from organisation`)).id;
+    const owner: CallerBinding[] = [{ scopeType: 'organisation', scopeId: org, role: 'Owner' }];
+    const caller: Caller = {
+      userId: f.piotr.userId,
+      credential: { kind: 'session', id: '019aa0c0-0000-7000-8000-0000000000b0' },
+      via: 'web',
+      ip: null,
+      userAgent: null,
+      requestId: await uuidv7(),
+    };
+    const access: Access = { caller, ability: defineAbilityFor(caller, owner), bindings: owner };
+    const service = f.app.get(IssueService);
+    const { version } = await one(
+      sql<{ version: number }>`select version from issue where number = 1`,
+    );
+    await rows(sql`update "user" set disabled_at = now() where id = ${f.piotr.userId}`);
+    try {
+      const before = await written();
+      const audits = (await auditRows()).length;
+      expect(
+        await answer(() =>
+          f.app
+            .get(ProjectService)
+            .create(access, { key: 'LATE', name: 'Late', template: 'simple' }),
+        ),
+      ).toEqual(forbidden);
+      expect(await answer(() => service.create(access, 'FLT', { title: 'Too late' }))).toEqual(
+        forbidden,
+      );
+      expect(
+        await answer(() => service.update(access, 'FLT-1', { version, title: 'Too late' })),
+      ).toEqual(forbidden);
+      expect(
+        await answer(() =>
+          service.transition(access, 'FLT-1', { version, toStatusId: f.status('In QA').id }),
+        ),
+      ).toEqual(forbidden);
+      expect(await written()).toEqual(before);
+      expect(await rows(sql`select 1 from project where key = 'LATE'`)).toEqual([]);
+      expect(await auditRows()).toHaveLength(audits); // no audit entry either, as decision 2 says
+    } finally {
+      await rows(sql`update "user" set disabled_at = null where id = ${f.piotr.userId}`);
+    }
+  });
+});

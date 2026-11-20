@@ -2,7 +2,10 @@ import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   CreateIssue,
+  HistoryChange,
+  HistoryPage,
   Issue,
+  IssueList,
   TransitionIssue,
   IssueType,
   Priority,
@@ -20,7 +23,8 @@ import {
   type Updateable,
   sql,
 } from 'kysely';
-import { allowed, type IssueSubject } from '../access/ability.js';
+import * as z from 'zod';
+import { allowed, type IssueSubject, type ProjectSubject } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import type { Caller } from '../access/caller.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
@@ -32,6 +36,7 @@ import { parseIssueKey } from './issue-key.js';
 const refuse = {
   forbidden: () => apiError(403, 'forbidden', 'You are not allowed to do this.'),
   idConflict: () => apiError(409, 'id_conflict', 'This id is already used.'),
+  invalidCursor: () => apiError(400, 'invalid_cursor', 'The cursor is not valid.'),
   issueNotFound: () => apiError(404, 'issue_not_found', 'Issue not found'),
   projectNotFound: () => apiError(404, 'project_not_found', 'Project not found'),
   resolutionInvalid: () =>
@@ -503,6 +508,214 @@ export class IssueService {
     return loaded.issue;
   }
 
+  // A page of the project's issues: open ones first, each group by rank.
+  async list(
+    access: Access,
+    projectKey: string,
+    cursor: string | undefined,
+    limit: number,
+  ): Promise<IssueList> {
+    const after = cursor === undefined ? undefined : decodeListCursor(cursor);
+    const project = await this.db
+      .selectFrom('project')
+      .select(['id', 'visibility'])
+      .where('key', '=', projectKey)
+      .where('id', 'in', visibleProjectIds(this.db, access.bindings))
+      .executeTakeFirst();
+    if (
+      !project ||
+      !allowed(
+        access.ability,
+        'read',
+        subject('Project', {
+          id: project.id,
+          visibility: project.visibility as ProjectSubject['visibility'],
+        }),
+      )
+    )
+      throw refuse.projectNotFound();
+
+    const done = sql<boolean>`(issue.resolved_at is not null)`;
+    const found = await this.db
+      .selectFrom('issue')
+      .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
+      .innerJoin('status', 'status.id', 'issue.status_id')
+      .leftJoin('user as assignee', 'assignee.id', 'issue.assignee_id')
+      .select([
+        'issue.id',
+        'issue.number',
+        'issue.title',
+        'issue.priority',
+        'issue.size',
+        'issue.updated_at',
+        'issue.rank',
+        done.as('done'),
+        'type.id as type_id',
+        'type.name as type_name',
+        'type.icon as type_icon',
+        'type.level as type_level',
+        'status.id as status_id',
+        'status.name as status_name',
+        'status.category as status_category',
+        'status.color as status_color',
+        'status.resolutions as status_resolutions',
+        'assignee.id as assignee_id',
+        'assignee.name as assignee_name',
+        'assignee.image as assignee_image',
+      ])
+      .where('issue.project_id', '=', project.id)
+      .where('issue.deleted_at', 'is', null)
+      .$if(after !== undefined, (query) =>
+        query.where(sql<SqlBool>`(${done}, issue.rank) > (${after?.[0]}, ${after?.[1]})`),
+      )
+      .orderBy(done)
+      .orderBy('issue.rank')
+      .limit(limit + 1)
+      .execute();
+
+    const page = found.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      items: page.map((row) => ({
+        id: row.id,
+        key: `${projectKey}-${row.number}`,
+        title: row.title,
+        type: {
+          id: row.type_id,
+          name: row.type_name,
+          icon: row.type_icon,
+          level: row.type_level as IssueType['level'],
+        },
+        status: {
+          id: row.status_id,
+          name: row.status_name,
+          category: row.status_category as Issue['status']['category'],
+          color: row.status_color,
+          resolutions: row.status_resolutions,
+        },
+        assignee:
+          row.assignee_id === null
+            ? null
+            : { id: row.assignee_id, name: row.assignee_name ?? '', image: row.assignee_image },
+        priority: row.priority as Priority,
+        size: row.size as Size | null,
+        updatedAt: row.updated_at.toISOString(),
+      })),
+      nextCursor: found.length > limit && last ? encodeCursor([last.done, last.rank]) : null,
+    };
+  }
+
+  // A page of the issue's history in whole entries (the rows of one command), newest first.
+  async history(
+    access: Access,
+    issueKey: string,
+    cursor: string | undefined,
+  ): Promise<HistoryPage> {
+    const after = cursor === undefined ? undefined : decodeHistoryCursor(cursor);
+    const { id: issueId } = await this.get(access, issueKey);
+
+    // The time as PostgreSQL writes it, to the microsecond: a JavaScript `Date` would cut it to milliseconds and skip entries.
+    const time = sql<string>`to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+    const groups = await this.db
+      .selectFrom('issue_event')
+      .select(['request_id', time.as('time'), sql<string>`max(id)::text`.as('last_id')])
+      .where('issue_id', '=', issueId)
+      .groupBy(['request_id', 'occurred_at'])
+      .$if(after !== undefined, (query) =>
+        query.having(
+          sql<SqlBool>`(occurred_at, max(id)) < (${after?.[0]}::timestamptz, ${after?.[1]}::bigint)`,
+        ),
+      )
+      .orderBy('occurred_at', 'desc')
+      .orderBy(sql`max(id)`, 'desc')
+      .limit(HISTORY_PAGE + 1)
+      .execute();
+    const page = groups.slice(0, HISTORY_PAGE);
+    const last = page.at(-1);
+    if (!last) return { items: [], nextCursor: null };
+
+    const found = await this.db
+      .selectFrom('issue_event')
+      .select([
+        'request_id',
+        time.as('time'),
+        'occurred_at',
+        'actor_id',
+        'via',
+        'kind',
+        'field_key',
+        'old_value',
+        'new_value',
+        'old_display',
+        'new_display',
+        'meta',
+      ])
+      .where('issue_id', '=', issueId)
+      .where(
+        'request_id',
+        'in',
+        page.map((group) => group.request_id),
+      )
+      .orderBy('id')
+      .execute();
+
+    const ids = (field: string | null, value: unknown) =>
+      field !== null && ID_FIELDS.has(field) && typeof value === 'string' ? value : null;
+    const people = new Set<string>();
+    for (const row of found) {
+      if (row.actor_id !== null) people.add(row.actor_id);
+      if (row.field_key === 'assignee')
+        for (const value of [row.old_value, row.new_value])
+          if (typeof value === 'string') people.add(value);
+    }
+    const persons = new Map(
+      people.size === 0
+        ? []
+        : (
+            await this.db
+              .selectFrom('user')
+              .select(['id', 'name', 'image'])
+              .where('id', 'in', [...people])
+              .execute()
+          ).map((person) => [person.id, person]),
+    );
+    const nameOf = (id: string | null) => (id === null ? null : (persons.get(id)?.name ?? null));
+
+    const items = page.map((group) => {
+      const own = found.filter(
+        (row) => row.request_id === group.request_id && row.time === group.time,
+      );
+      const first = own[0];
+      if (!first) throw new Error('A history entry has no rows.');
+      const actor = first.actor_id === null ? undefined : persons.get(first.actor_id);
+      return {
+        requestId: group.request_id,
+        occurredAt: first.occurred_at.toISOString(),
+        actor: actor ? { id: actor.id, name: actor.name, image: actor.image } : null,
+        via: first.via as Via,
+        changes: own.map((row): HistoryChange => {
+          const oldId = ids(row.field_key, row.old_value);
+          const newId = ids(row.field_key, row.new_value);
+          const assignee = row.field_key === 'assignee';
+          const note = (row.meta as { note?: unknown } | null)?.note;
+          return {
+            kind: row.kind as HistoryChange['kind'],
+            field: row.field_key,
+            oldId,
+            newId,
+            oldDisplay: assignee ? nameOf(oldId) : row.old_display,
+            newDisplay: assignee ? nameOf(newId) : row.new_display,
+            ...(typeof note === 'string' ? { note } : {}),
+          };
+        }),
+      };
+    });
+    return {
+      items,
+      nextCursor: groups.length > HISTORY_PAGE ? encodeCursor([last.time, last.last_id]) : null,
+    };
+  }
+
   // Every issue answer is built here, with the database or a transaction, for the one issue the condition picks.
   private async load(db: Kysely<DB>, where: IssueCondition): Promise<Loaded | undefined> {
     const row = await db
@@ -615,6 +828,46 @@ export class IssueService {
     };
   }
 }
+
+const HISTORY_PAGE = 50;
+// The history fields whose value is an id: the answer carries it as `oldId` and `newId`.
+const ID_FIELDS = new Set(['status', 'type', 'assignee']);
+
+// A cursor is opaque to clients: base64url of a JSON array.
+const encodeCursor = (value: unknown[]): string =>
+  Buffer.from(JSON.stringify(value)).toString('base64url');
+
+// Checked in full before a query sees it: whatever fails, `JSON.parse` included, is 400 `invalid_cursor`.
+function decodeCursor<T>(cursor: string, schema: z.ZodType<T>): T {
+  try {
+    return schema.parse(JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')));
+  } catch {
+    throw refuse.invalidCursor();
+  }
+}
+
+// `[done, rank]` of the last issue sent.
+// No NUL: PostgreSQL refuses it in text.
+const listCursor = z.tuple([z.boolean(), z.string().regex(/^[^\0]+$/)]);
+const decodeListCursor = (cursor: string) => decodeCursor(cursor, listCursor);
+
+// `[occurredAt, lastId]` of the last entry sent: a time PostgreSQL wrote to the microsecond, and a `bigint`. The round trip refuses what `Date` would roll over (30 February, 24:00) but PostgreSQL refuses.
+const historyCursor = z.tuple([
+  z
+    .string()
+    // Not the year 0000, which PostgreSQL refuses.
+    .regex(/^(?!0000)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/)
+    .refine(
+      (time) =>
+        !Number.isNaN(Date.parse(time)) &&
+        new Date(time).toISOString().slice(0, 19) === time.slice(0, 19),
+    ),
+  z
+    .string()
+    .regex(/^[1-9][0-9]{0,18}$/)
+    .refine((id) => BigInt(id) <= 9223372036854775807n),
+]);
+const decodeHistoryCursor = (cursor: string) => decodeCursor(cursor, historyCursor);
 
 // A history value: JSON, and SQL null where there is none.
 const json = (value: unknown) => (value === null ? null : JSON.stringify(value));

@@ -46,6 +46,7 @@ describe('moving issues', () => {
       resolution: null,
       resolvedAt: null,
     });
+    expect(started.updatedAt > issue.updatedAt).toBe(true);
     expect(started.transitions.map((transition) => transition.name)).toEqual([
       'To do',
       'Reopened',
@@ -162,6 +163,18 @@ describe('moving issues', () => {
     });
     expect(await eventRows(issue.id)).toHaveLength(2);
   });
+  it('takes a status id in upper case like the lower-case one', async () => {
+    const issue = await createIssue(f, { title: 'Crew list sorts by surname' });
+    const started = await moved(issue.key, {
+      version: 1,
+      toStatusId: to('In progress').toUpperCase(),
+    });
+    expect([started.version, started.status.id]).toEqual([2, to('In progress')]);
+    expect((await eventRows(issue.id)).map((row) => row.new_value)).toEqual([
+      null,
+      to('In progress'),
+    ]);
+  });
   it('lets only one of two moves from the same version through', async () => {
     const issue = await createIssue(f, { title: 'Per-crew sync schedule' });
     const answers = await Promise.all([
@@ -169,6 +182,10 @@ describe('moving issues', () => {
       move(issue.key, { version: 1, toStatusId: to('Code review') }, f.piotr),
     ]);
     expect(answers.map((answer) => answer.status).sort((a, b) => a - b)).toEqual([200, 409]);
+    expect(answers.find((answer) => answer.status === 409)?.body).toEqual({
+      ...failure(409, 'version_conflict', 'This issue has changed since you loaded it.'),
+      version: 2,
+    });
     expect((await eventRows(issue.id)).filter((row) => row.kind === 'transitioned')).toHaveLength(
       1,
     );
@@ -198,6 +215,7 @@ describe('moving issues', () => {
     expect(issue.transitions.map((transition) => transition.name)).toEqual(['In progress']);
     for (const toStatusId of [id('Done'), to('Done'), '019aa0c0-0000-7000-8000-000000000999'])
       await move(issue.key, { version: 1, toStatusId }).expect(422, notAllowed);
+    expect(await eventRows(issue.id)).toHaveLength(1);
     const started = await moved(issue.key, { version: 1, toStatusId: id('In progress') });
     expect(started.transitions.map((transition) => transition.name)).toEqual(['To do', 'Finish']);
     await moved(issue.key, { version: 2, toStatusId: id('Done') });

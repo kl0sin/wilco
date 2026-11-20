@@ -1,18 +1,27 @@
 import type { ServerResponse } from 'node:http';
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Res } from '@nestjs/common';
 import {
   type CreateIssue,
   createIssueSchema,
+  type HistoryPage,
   type Issue,
+  type IssueList,
   type TransitionIssue,
   transitionIssueSchema,
   type UpdateIssue,
   updateIssueSchema,
 } from '@wilco/contracts';
+import * as z from 'zod';
 import type { Access } from '../access/access.js';
 import { CurrentAccess } from '../access/auth.guard.js';
 import { ZodPipe } from '../http/zod.pipe.js';
 import { IssueService } from './issue.service.js';
+
+const listQuery = z.object({
+  cursor: z.string().optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(50),
+});
+const historyQuery = z.object({ cursor: z.string().optional() });
 
 @Controller()
 export class IssuesController {
@@ -31,9 +40,27 @@ export class IssuesController {
     return issue;
   }
 
+  @Get('projects/:key/issues')
+  list(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Query(new ZodPipe(listQuery)) query: z.infer<typeof listQuery>,
+  ): Promise<IssueList> {
+    return this.issues.list(access, key, query.cursor, query.limit);
+  }
+
   @Get('issues/:key')
   get(@CurrentAccess() access: Access, @Param('key') key: string): Promise<Issue> {
     return this.issues.get(access, key);
+  }
+
+  @Get('issues/:key/history')
+  history(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Query(new ZodPipe(historyQuery)) query: z.infer<typeof historyQuery>,
+  ): Promise<HistoryPage> {
+    return this.issues.history(access, key, query.cursor);
   }
 
   @Patch('issues/:key')
