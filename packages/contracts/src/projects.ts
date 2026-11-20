@@ -1,4 +1,5 @@
 import * as z from 'zod/mini';
+import { personRefSchema } from './access.js';
 
 // Two to ten upper-case letters and digits, starting with a letter. The database checks the same pattern.
 export const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
@@ -17,14 +18,33 @@ export const createProjectSchema = z.strictObject({
   key: projectKeySchema,
   name: z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
   template: templateNameSchema,
+  // One sentence under the name. The API stores an empty one as null.
+  description: z.optional(z.string().check(z.trim(), z.maxLength(200), storable())),
 });
 export type CreateProject = z.infer<typeof createProjectSchema>;
 
-export const projectSchema = z.object({ id: z.uuid(), key: projectKeySchema, name: z.string() });
+export const projectSchema = z.object({
+  id: z.uuid(),
+  key: projectKeySchema,
+  name: z.string(),
+  description: z.nullable(z.string()),
+});
 export type Project = z.infer<typeof projectSchema>;
 
+const count = () => z.int().check(z.minimum(0));
+export const ACTIVITY_DAYS = 14;
+export const ASSIGNED_CAP = 100;
+
+// No total that grows with the data: only the caller's open issues are counted, and only up to ASSIGNED_CAP (the web shows 99+ for it).
 export const projectListItemSchema = z.extend(projectSchema, {
-  openIssueCount: z.int().check(z.minimum(0)),
+  // deprecated: removed when the web project list is rewritten (wave A web task)
+  openIssueCount: count(),
+  assignedToMe: count().check(z.maximum(ASSIGNED_CAP)),
+  // History rows per UTC day, oldest first; the last entry is today.
+  activity: z.array(count()).check(z.length(ACTIVITY_DAYS)),
+  lastChangeAt: z.nullable(z.iso.datetime()),
+  // Distinct people who wrote history in the last 30 days, most recent first.
+  recentActors: z.array(personRefSchema).check(z.maxLength(3)),
 });
 export type ProjectListItem = z.infer<typeof projectListItemSchema>;
 export const projectListSchema = z.array(projectListItemSchema);

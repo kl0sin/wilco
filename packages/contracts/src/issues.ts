@@ -6,6 +6,7 @@ import {
   storable,
   transitionSchema,
 } from './projects.js';
+import { personRefSchema } from './access.js';
 
 // A project key, a dash and a number without leading zeros.
 export const ISSUE_KEY = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/;
@@ -16,12 +17,6 @@ export const sizeSchema = z.enum(['XS', 'S', 'M', 'L', 'XL']);
 export type Size = z.infer<typeof sizeSchema>;
 export const viaSchema = z.enum(['web', 'api', 'mcp', 'email', 'form', 'automation', 'import']);
 export type Via = z.infer<typeof viaSchema>;
-export const personRefSchema = z.object({
-  id: z.uuid(),
-  name: z.string(),
-  image: z.nullable(z.string()),
-});
-export type PersonRef = z.infer<typeof personRefSchema>;
 
 // Ids in a body are compared with the lower-case ids the database answers.
 const idSchema = z.uuid().check(z.toLowerCase());

@@ -4,6 +4,7 @@ export {
   changeRoleSchema,
   meSchema,
   organisationRoleSchema,
+  personRefSchema,
   personSchema,
   userListItemSchema,
   userListSchema,
@@ -13,11 +14,14 @@ export {
   type Me,
   type OrganisationRole,
   type Person,
+  type PersonRef,
   type UserListItem,
 } from './access.js';
 export { apiErrorSchema, type ApiError } from './errors.js';
 export { readinessSchema, type Readiness } from './health.js';
 export {
+  ACTIVITY_DAYS,
+  ASSIGNED_CAP,
   PROJECT_KEY,
   createProjectSchema,
   issueTypeSchema,
@@ -49,7 +53,6 @@ export {
   issueListItemSchema,
   issueListSchema,
   issueSchema,
-  personRefSchema,
   prioritySchema,
   sizeSchema,
   transitionIssueSchema,
@@ -62,7 +65,6 @@ export {
   type Issue,
   type IssueList,
   type IssueListItem,
-  type PersonRef,
   type Priority,
   type Size,
   type TransitionIssue,

@@ -66,7 +66,12 @@ describe('projects', () => {
       template: 'software',
     }).expect(201);
     const fleet = projectSchema.parse(response.body);
-    expect([fleet.key, fleet.name, fleet.id[14]]).toEqual(['FLT', 'Fleet', '7']);
+    expect([fleet.key, fleet.name, fleet.description, fleet.id[14]]).toEqual([
+      'FLT',
+      'Fleet',
+      null,
+      '7',
+    ]);
     expect(shape(await detail(piotr, 'FLT'))).toEqual({
       types: [
         ['Task', 'task', 'standard'],
@@ -159,6 +164,18 @@ describe('projects', () => {
     [{ key: 'NEW', name: 'a\uD800', template: 'software' }, { name: 'invalid_format' }],
     [{ key: 'NEW', name: 'New', template: 'kanban' }, { template: 'invalid_value' }],
     [
+      { key: 'NEW', name: 'New', template: 'simple', description: 'x'.repeat(201) },
+      { description: 'too_big' },
+    ],
+    [
+      { key: 'NEW', name: 'New', template: 'simple', description: 'a\u0000b' },
+      { description: 'invalid_format' },
+    ],
+    [
+      { key: 'NEW', name: 'New', template: 'simple', description: 'a\uDFFF' },
+      { description: 'invalid_format' },
+    ],
+    [
       { key: 'NEW', name: 'New', template: 'simple', visibility: 'private' },
       { visibility: 'unrecognized_keys' },
     ],
@@ -167,15 +184,48 @@ describe('projects', () => {
     expect(response.body).toMatchObject({ statusCode: 422, code: 'validation_failed', fields });
     expect(await rows(sql`select 1 from project where name = 'New' or key = 'NEW'`)).toEqual([]);
   });
-  it('lists what the caller can see, by name, with the open issue count', async () => {
+  it('keeps a description of one sentence, and none for an empty one', async () => {
+    const sentence = '  Shared services, imported from the old tracker 😀 ';
+    const created = await create(anna, {
+      key: 'PLT',
+      name: 'Platform',
+      template: 'simple',
+      description: sentence,
+    }).expect(201);
+    expect(projectSchema.parse(created.body).description).toBe(sentence.trim());
+    await create(anna, {
+      key: 'ARC',
+      name: 'Archive',
+      template: 'simple',
+      description: ' ',
+    }).expect(201);
+    expect([
+      (await detail(piotr, 'PLT')).description,
+      (await detail(piotr, 'ARC')).description,
+    ]).toEqual([sentence.trim(), null]);
+    expect(
+      await rows(
+        sql`select key, description from project where key in ('PLT', 'ARC') order by key`,
+      ),
+    ).toEqual([
+      { key: 'ARC', description: null },
+      { key: 'PLT', description: sentence.trim() },
+    ]);
+    await expect(
+      rows(sql`update project set description = ${'x'.repeat(201)} where key = 'PLT'`),
+    ).rejects.toThrow(/project_description_check/); // the database keeps the limit too
+  });
+  it('lists what the caller can see, by name while nothing has history', async () => {
     const list = projectListSchema.parse(
       (await client(app, piotr).get('/projects').expect(200)).body,
     );
-    expect(list.map((project) => [project.name, project.key, project.openIssueCount])).toEqual([
-      ['Desk', 'DSK', 0],
-      ['Fleet', 'FLT', 0],
-      ['Lab', 'LAB', 0],
-      ['Operations', 'OPS', 0],
+    expect(list.map((project) => [project.name, project.key, project.description])).toEqual([
+      ['Archive', 'ARC', null],
+      ['Desk', 'DSK', null],
+      ['Fleet', 'FLT', null],
+      ['Lab', 'LAB', null],
+      ['Operations', 'OPS', null],
+      ['Platform', 'PLT', 'Shared services, imported from the old tracker 😀'],
     ]);
   });
   it('hides a private project from a Member as if it did not exist', async () => {
@@ -184,8 +234,8 @@ describe('projects', () => {
     for (const key of ['LAB', 'NOPE', 'lab', 'L', 'new'])
       await client(app, piotr).get(`/projects/${key}`).expect(404, notFound);
     expect([await keys(piotr), await keys(anna)]).toEqual([
-      ['DSK', 'FLT', 'OPS'],
-      ['DSK', 'FLT', 'LAB', 'OPS'],
+      ['ARC', 'DSK', 'FLT', 'OPS', 'PLT'],
+      ['ARC', 'DSK', 'FLT', 'LAB', 'OPS', 'PLT'],
     ]);
     await client(app, anna).get('/projects/LAB').expect(200);
   });

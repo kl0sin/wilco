@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest';
+import { createProjectSchema, projectListItemSchema } from './index.js';
+
+const FLT = { key: 'FLT', name: 'Fleet', template: 'simple' } as const;
+const ITEM = {
+  id: '019aa0c0-0000-7000-8000-000000000100',
+  key: 'FLT',
+  name: 'Fleet',
+  description: 'Field crew app and offline sync',
+  openIssueCount: 3,
+  assignedToMe: 3,
+  activity: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 5],
+  lastChangeAt: '2026-11-20T14:35:00.000Z',
+  recentActors: [{ id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null }],
+};
+
+describe('projects', () => {
+  it('trims a description and keeps it to 200 characters', () => {
+    expect(createProjectSchema.parse({ ...FLT, description: '  Field crew app ' })).toEqual({
+      ...FLT,
+      description: 'Field crew app',
+    });
+    expect(createProjectSchema.parse(FLT)).toEqual(FLT);
+    expect(createProjectSchema.parse({ ...FLT, description: '   ' }).description).toBe('');
+    expect(createProjectSchema.safeParse({ ...FLT, description: 'x'.repeat(200) }).success).toBe(
+      true,
+    );
+    expect(
+      createProjectSchema.safeParse({ ...FLT, description: 'x'.repeat(201) }).error?.issues[0]
+        ?.code,
+    ).toBe('too_big');
+  });
+  it('reads a list item with a capped count, fourteen days and three people at most', () => {
+    expect(projectListItemSchema.parse(ITEM)).toEqual(ITEM);
+    for (const wrong of [
+      { assignedToMe: 101 },
+      { assignedToMe: -1 },
+      { activity: ITEM.activity.slice(1) },
+      { activity: [...ITEM.activity, 0] },
+      { activity: [-1, ...ITEM.activity.slice(1)] },
+      { lastChangeAt: 'yesterday' },
+      { recentActors: Array.from({ length: 4 }, () => ITEM.recentActors[0]) },
+    ])
+      expect(
+        projectListItemSchema.safeParse({ ...ITEM, ...wrong }).success,
+        JSON.stringify(wrong),
+      ).toBe(false);
+    expect(
+      projectListItemSchema.parse({
+        ...ITEM,
+        description: null,
+        lastChangeAt: null,
+        recentActors: [],
+      }).lastChangeAt,
+    ).toBeNull();
+  });
+});

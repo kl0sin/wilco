@@ -1,8 +1,11 @@
 import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  ACTIVITY_DAYS,
+  ASSIGNED_CAP,
   type CreateProject,
   type IssueType,
+  type PersonRef,
   PROJECT_KEY,
   type Project,
   type ProjectDetail,
@@ -70,10 +73,11 @@ export class ProjectService {
           org_id: await organisationId(trx),
           key: input.key,
           name: input.name,
+          description: input.description || null,
           created_by: caller.userId,
         })
         .onConflict((conflict) => conflict.columns(['org_id', 'key']).doNothing())
-        .returning(['id', 'key', 'name'])
+        .returning(['id', 'key', 'name', 'description'])
         .executeTakeFirst();
       if (!project) throw refuse.keyTaken();
 
@@ -123,28 +127,67 @@ export class ProjectService {
     });
   }
 
-  // The projects the caller can see, by name, each with its open issues counted.
+  // The projects the caller can see, the most recently changed first, then by name. One query whatever the number of projects, issues or history rows: every figure below reads one project's range of an index (see migration 0004), and none but the deprecated `openIssueCount` counts all of a project's issues or history.
   async list(access: Access): Promise<ProjectListItem[]> {
-    return this.db
-      .selectFrom('project')
-      .select((eb) => [
-        'project.id',
-        'project.key',
-        'project.name',
-        eb
-          .selectFrom('issue')
-          .select(sql<number>`count(*)::int`.as('count'))
-          .whereRef('issue.project_id', '=', 'project.id')
-          .where('issue.resolved_at', 'is', null)
-          .where('issue.deleted_at', 'is', null)
-          .$asScalar()
-          .$notNull()
-          .as('openIssueCount'),
-      ])
-      .where('project.id', 'in', visibleProjectIds(this.db, access.bindings))
-      .orderBy(sql`lower(project.name)`)
-      .orderBy('project.key')
-      .execute();
+    const { rows } = await sql<{
+      id: string;
+      key: string;
+      name: string;
+      description: string | null;
+      visibility: ProjectSubject['visibility'];
+      openIssueCount: number;
+      assignedToMe: number;
+      activity: number[];
+      lastChangeAt: Date | null;
+      recentActors: PersonRef[] | null;
+    }>`
+      with today as (select (now() at time zone 'UTC')::date as day)
+      select p.id, p.key, p.name, p.description, p.visibility,
+        (select count(*)::int from issue i
+          where i.project_id = p.id and i.resolved_at is null and i.deleted_at is null) as "openIssueCount",
+        (select count(*)::int from (
+          select 1 from issue i join status s on s.id = i.status_id
+          where i.assignee_id = ${access.caller.userId} and i.project_id = p.id
+            and i.resolved_at is null and i.deleted_at is null and s.category <> 'done'
+          limit ${ASSIGNED_CAP}) mine) as "assignedToMe",
+        (select array_agg(coalesce(c.n, 0) order by g) from generate_series(1 - ${ACTIVITY_DAYS}::int, 0) g
+          left join (
+            select (e.occurred_at at time zone 'UTC')::date as day, count(*)::int as n from issue_event e
+            where e.project_id = p.id
+              and e.occurred_at >= (today.day + 1 - ${ACTIVITY_DAYS}::int)::timestamp at time zone 'UTC'
+            group by 1
+          ) c on c.day = today.day + g) as activity,
+        (select e.occurred_at from issue_event e
+          where e.project_id = p.id order by e.occurred_at desc limit 1) as "lastChangeAt",
+        (select json_agg(json_build_object('id', u.id, 'name', u.name, 'image', u.image) order by r.last desc, r.actor_id)
+          from (
+            select e.actor_id, max(e.occurred_at) as last from issue_event e
+            where e.project_id = p.id and e.occurred_at >= now() - interval '30 days' and e.actor_id is not null
+            group by e.actor_id order by last desc, e.actor_id limit 3
+          ) r join "user" u on u.id = r.actor_id) as "recentActors"
+      from project p cross join today
+      where p.id in (${visibleProjectIds(this.db, access.bindings)})
+      order by "lastChangeAt" desc nulls last, lower(p.name), p.key
+    `.execute(this.db);
+    return rows
+      .filter((row) =>
+        allowed(
+          access.ability,
+          'read',
+          subject('Project', { id: row.id, visibility: row.visibility }),
+        ),
+      )
+      .map((row) => ({
+        id: row.id,
+        key: row.key,
+        name: row.name,
+        description: row.description,
+        openIssueCount: row.openIssueCount,
+        assignedToMe: row.assignedToMe,
+        activity: row.activity,
+        lastChangeAt: row.lastChangeAt?.toISOString() ?? null,
+        recentActors: row.recentActors ?? [],
+      }));
   }
 
   // The project's types and statuses by position, and its transitions by the position of their target. One the caller cannot see answers like one that does not exist.
@@ -152,7 +195,7 @@ export class ProjectService {
     if (!PROJECT_KEY.test(key)) throw refuse.notFound(); // a key that cannot exist, a NUL included, never reaches the database
     const project = await this.db
       .selectFrom('project')
-      .select(['id', 'key', 'name', 'visibility'])
+      .select(['id', 'key', 'name', 'description', 'visibility'])
       .where('key', '=', key)
       .where('id', 'in', visibleProjectIds(this.db, access.bindings))
       .executeTakeFirst();
@@ -195,6 +238,7 @@ export class ProjectService {
       id: project.id,
       key: project.key,
       name: project.name,
+      description: project.description,
       types: types.map((type) => ({ ...type, level: type.level as IssueType['level'] })),
       statuses: statuses.map((status) => ({
         ...status,

@@ -15,6 +15,14 @@ export const personSchema = z.object({
 });
 export type Person = z.infer<typeof personSchema>;
 
+// A person as other records show them: no email.
+export const personRefSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  image: z.nullable(z.string()),
+});
+export type PersonRef = z.infer<typeof personRefSchema>;
+
 export const abilityRuleSchema = z.object({
   action: z.union([z.string(), z.array(z.string())]),
   subject: z.union([z.string(), z.array(z.string())]),

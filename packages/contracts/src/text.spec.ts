@@ -24,6 +24,16 @@ describe('free text', () => {
       'a project name',
       (text) => createProjectSchema.safeParse({ key: 'FLT', name: text, template: 'simple' }),
     ],
+    [
+      'a project description',
+      (text) =>
+        createProjectSchema.safeParse({
+          key: 'FLT',
+          name: 'Fleet',
+          template: 'simple',
+          description: text,
+        }),
+    ],
   ];
   it.each(cases)('refuses U+0000 and lone surrogates in %s', (_, parse) => {
     for (const text of ['a\u0000b', 'a\uD800', '\uDFFFb', 'a\uD83D'])

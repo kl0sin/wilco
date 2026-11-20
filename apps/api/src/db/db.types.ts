@@ -133,6 +133,7 @@ export interface Project {
   archived_at: Timestamp | null;
   created_at: Generated<Timestamp>;
   created_by: string;
+  description: string | null;
   id: Generated<string>;
   key: string;
   name: string;
