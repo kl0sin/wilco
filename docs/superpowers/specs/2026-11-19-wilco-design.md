@@ -252,7 +252,7 @@ When a description or comment is edited, the full previous text is kept in the e
 
 `id`, `occurred_at`, `org_id`, `actor_id`, `actor_kind`, `via`, `credential_kind`, `credential_id`, `ip`, `user_agent`, `action`, `target_type`, `target_id`, `outcome` (success, denied, failed), `request_id`, `details`.
 
-It records sign-ins and rejected sign-ins, role and membership changes, token creation and revocation, project configuration changes, organisation settings changes and exports. For an MCP write, `details` holds the client name, the tool name and the token's scope.
+It records sign-ins and rejected sign-ins, role and membership changes, token creation and revocation, project configuration changes, organisation settings changes and exports. For an MCP write, `details` holds the client name, the tool name and the token's scope. As built in milestone 2, the actions are `sign_in`, `sign_in_rejected`, `sign_out`, `user_role_changed`, `user_disabled` and `user_enabled`; later ones such as `project_created` arrive with their features.
 
 ### Protection
 
@@ -270,19 +270,19 @@ The issue page shows activity newest first, each change with who, what, the chan
 
 ### Sign-in
 
-Better Auth runs inside the API, mounted at `/api/auth`, and keeps users, sessions and accounts in PostgreSQL. People sign in through an external identity provider. Google is the first provider, as the most common one. Generic OpenID Connect is added when an adopter needs another. There are no local passwords.
+Better Auth runs inside the API, mounted at `/api/auth`, and keeps users, sessions and accounts in PostgreSQL. Its secret is `BETTER_AUTH_SECRET`. People sign in through an external identity provider. Google is the first provider, as the most common one, configured with `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Generic OpenID Connect is added when an adopter needs another. There are no local passwords.
 
 Sign-up is closed by default:
 
-- The operator sets the allowed domains. The process refuses to start without them.
+- The operator sets the allowed domains (`ALLOWED_EMAIL_DOMAINS`). The process refuses to start without them.
 - For Google, the account's hosted-domain claim must match an allowed domain. An email address that merely ends with the domain is not enough.
-- The operator names the first Owner by email address. That person becomes Owner at first sign-in.
+- The operator names the first Owner by email address (`OWNER_EMAIL`). That person becomes Owner at first sign-in.
 - Other people from an allowed domain become Members at first sign-in. Anyone else is rejected and the attempt is logged.
 - A disabled person cannot sign in again and is not created anew.
 
-For development and automated tests there is a second, password-less sign-in that accepts any name. It is switched on by one setting, and the process refuses to start if it is on in production mode. The `docker-compose.yml` in the repository is a development setup with example values and this sign-in switched on. A real deployment runs in production mode with its own values.
+For development and automated tests there is a second, password-less sign-in that accepts any name for an address in an allowed domain. It is switched on by one setting (`DEV_SIGN_IN`), and the process refuses to start if it is on in production mode. The `docker-compose.yml` in the repository is a development setup with example values and this sign-in switched on. A real deployment runs in production mode with its own values.
 
-One base URL is configured for the install and used for sign-in callbacks, the MCP address and links in email. The operator also sets which proxies in front of the application are trusted, and the client address used for rate limits and the audit log is taken only from those.
+One base URL (`WILCO_BASE_URL`) is configured for the install and used for sign-in callbacks, the MCP address and links in email. The operator also sets which proxies in front of the application are trusted (`TRUSTED_PROXIES`), and the client address used for rate limits and the audit log is taken only from those.
 
 ### Avatars
 
@@ -295,7 +295,7 @@ Roles are fixed. Each role maps to permissions in code.
 | Organisation role | Can |
 |---|---|
 | Owner | Everything, including naming other Owners and changing organisation settings |
-| Admin | Manage people and their roles, custom fields and templates. Create projects. Act as project Admin in every project, private ones included |
+| Admin | Manage people and their roles (never an Owner's), custom fields and templates. Create projects. Act as project Admin in every project, private ones included, from milestone 6 when project roles arrive |
 | Member | See projects that are visible to the organisation and work in them as a project Member |
 
 | Project role | Can |
@@ -312,7 +312,7 @@ Roles live in wilco's own `role_binding` table, not in Better Auth's organisatio
 
 ### Enforcement
 
-`defineAbilityFor(caller)` builds a CASL ability from the caller's role bindings, narrowed by token scopes. Services check it before every change, and list queries are limited to visible projects by one shared helper. Both exist before the first issue service is written. The Angular app uses the same rules only to hide controls it knows would fail.
+`defineAbilityFor(caller, bindings)` builds a CASL ability from the caller's role bindings, narrowed by token scopes. Services check it before every change, and list queries are limited to visible projects by one shared helper. Both exist before the first issue service is written. The Angular app uses the same rules only to hide controls it knows would fail.
 
 Disabling a person, or removing a binding that gave them access, ends their sessions and revokes their tokens at once.
 
@@ -458,8 +458,8 @@ The first adopter moves from Jira Cloud. Jira's history was not read while this 
 ## 14. Hosting, security, operations
 
 - **Package.** One container image: the API serves the built web app and `/mcp` on one port. A `docker-compose.yml` adds PostgreSQL. No Redis.
-- **Configuration.** Environment variables only, validated at start. The process refuses to start with a clear message when one is missing or wrong. The operator supplies the identity provider's credentials. Today the API validates `DATABASE_URL` (a PostgreSQL URL), `PORT` (1 to 65535), `NODE_ENV` (development, test or production) and `WEB_DIST` (a directory with `index.html`). An empty value counts as unset.
-- **Migrations.** A separate one-shot command applies them with the migration role, and the compose file runs it before the API starts. The API process never holds the migration role's credentials. It refuses to start when `MIGRATION_DATABASE_URL` is set, or when its role can create tables or temporary tables.
+- **Configuration.** Environment variables only, validated at start. The process refuses to start with a clear message when one is missing or wrong. The operator supplies the identity provider's credentials. Today the API validates `DATABASE_URL` (a PostgreSQL URL), `PORT` (1 to 65535), `NODE_ENV` (development, test or production), `WEB_DIST` (a directory with `index.html`) and the sign-in settings of section 9. An empty value counts as unset. It refuses to start when `BETTER_AUTH_SECRETS`, `BETTER_AUTH_TRUSTED_ORIGINS` or `BETTER_AUTH_TELEMETRY_ENDPOINT` is set, because Better Auth reads them on its own, past these settings.
+- **Migrations.** A separate one-shot command applies them with the migration role, and the compose file runs it before the API starts. The API process never holds the migration role's credentials. It refuses to start when `MIGRATION_DATABASE_URL` is set, or when its role can create tables or temporary tables, or can update, delete or truncate `audit_log`.
 - **Health.** `/healthz` for liveness. `/readyz` when the database is reachable and migrations are current.
 - **Logs.** Application logs are structured JSON, errors on standard error and the rest on standard output. A refusal to start ends with one plain line on standard error. Request logs are not written yet.
 - **Runtime.** Node 24 LTS, 24.15 or newer.
@@ -571,9 +571,9 @@ Boards, backlog, sprints, reordering, comments, attachments, links, the rich edi
 - Exact column lists, indexes and constraint names beyond what sections 7 and 8 fix.
 - File and module layout inside `apps/api` and `apps/web`.
 - The error response format and the pagination cursor format.
-- Whether the NestJS integration for Better Auth is the community adapter or a thin wrapper.
-- Names of environment variables.
-- How many drawn faces there are and how one is picked.
+- Whether the NestJS integration for Better Auth is the community adapter or a thin wrapper. Settled in milestone 2: a thin wrapper of our own.
+- Names of environment variables. Settled in milestone 2: the names in the README.
+- How many drawn faces there are and how one is picked. Settled in milestone 2: four drawn faces for people, picked by a hash of the user id.
 - The file format of built-in templates.
 - Which end-to-end flows are covered after the first.
 

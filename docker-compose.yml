@@ -1,5 +1,6 @@
 # Development setup: every password in this file and in docker/postgres/init.sql is an example value. A real deployment sets its own.
 # Ports are published on the loopback interface only. A public instance sits behind a reverse proxy with its own settings.
+# The development sign-in is on and NODE_ENV is development, so anyone who reaches port 3000 can sign in as anna@example.com, who becomes Owner. A real deployment sets its own values and runs with NODE_ENV=production, where the API refuses to start with DEV_SIGN_IN=true.
 services:
   db:
     image: postgres:18
