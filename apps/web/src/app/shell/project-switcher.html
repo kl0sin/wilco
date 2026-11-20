@@ -4,6 +4,7 @@
     class="pill trigger focus-ring"
     [cdkMenuTriggerFor]="menu"
     [cdkMenuPosition]="positions"
+    (cdkMenuOpened)="retry()"
   >
     <span class="name">{{ current()?.name }}&ngsp;</span>
     <span class="mono key">{{ key }}</span>

@@ -63,6 +63,11 @@ export class ProjectSwitcher {
     });
   }
 
+  /** A list that could not be loaded is asked for again when the menu opens. */
+  protected retry(): void {
+    if (this.store.failed()) void this.store.load();
+  }
+
   protected go(url: string): void {
     void this.router.navigateByUrl(url);
   }

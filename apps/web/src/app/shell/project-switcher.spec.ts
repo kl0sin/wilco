@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { fakeServer } from '../api/testing';
+import { fakeServer, type Reply } from '../api/testing';
 import { ProjectSwitcher, projectKeyOf } from './project-switcher';
 
 it.each([
@@ -18,26 +18,25 @@ it.each([
 
 describe('ProjectSwitcher', () => {
   const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
-  async function at(url: string) {
-    const server = fakeServer({
-      'GET /projects': {
-        status: 200,
-        body: [
-          {
-            id: '019aa0c0-0000-7000-8000-000000000100',
-            key: 'FLT',
-            name: 'Fleet',
-            openIssueCount: 3,
-          },
-          {
-            id: '019aa0c0-0000-7000-8000-000000000110',
-            key: 'OPS',
-            name: 'Operations',
-            openIssueCount: 0,
-          },
-        ],
+  const LIST: Reply = {
+    status: 200,
+    body: [
+      {
+        id: '019aa0c0-0000-7000-8000-000000000100',
+        key: 'FLT',
+        name: 'Fleet',
+        openIssueCount: 3,
       },
-    });
+      {
+        id: '019aa0c0-0000-7000-8000-000000000110',
+        key: 'OPS',
+        name: 'Operations',
+        openIssueCount: 0,
+      },
+    ],
+  };
+  async function at(url: string, replies: Reply | Reply[] = LIST) {
+    const server = fakeServer({ 'GET /projects': replies });
     vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
     TestBed.configureTestingModule({
       providers: [provideRouter([{ path: '**', component: ProjectSwitcher }])],
@@ -75,5 +74,16 @@ describe('ProjectSwitcher', () => {
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     (items[1] as HTMLElement).click();
     expect(navigate).toHaveBeenCalledWith('/projects/OPS');
+  });
+  it('asks again when it is opened after the list could not be loaded', async () => {
+    const { harness, trigger } = await at('/projects/FLT', ['offline', LIST]);
+    expect(trigger?.textContent?.replace(/\s+/g, ' ').trim()).toBe('FLT');
+    trigger?.click();
+    await harness.fixture.whenStable();
+    expect(
+      [...(menu()?.querySelectorAll('[role="menuitem"]') ?? [])].map((item) =>
+        item.textContent?.replace(/\s+/g, ' ').trim(),
+      ),
+    ).toEqual(['Fleet FLT', 'Operations OPS', 'All projects']);
   });
 });

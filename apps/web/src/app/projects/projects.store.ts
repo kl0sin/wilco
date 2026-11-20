@@ -1,4 +1,4 @@
-import { Injectable, PendingTasks, inject, signal } from '@angular/core';
+import { Injectable, PendingTasks, computed, inject, signal } from '@angular/core';
 import {
   projectListSchema,
   projectSchema,
@@ -7,24 +7,42 @@ import {
   type ProjectListItem,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
+import { SessionStore } from '../session/session.store';
+
+interface Answer {
+  /** The person the list was asked for: nobody else sees it, so a sign-out hides it at once. */
+  personId: string | null;
+  projects: ProjectListItem[] | null;
+  failed: boolean;
+}
 
 /** The projects the person can see. Requests run as pending tasks, so `whenStable()` waits for them. */
 @Injectable({ providedIn: 'root' })
 export class ProjectsStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
-  private readonly list = signal<ProjectListItem[] | null>(null);
-  private readonly failure = signal(false);
+  private readonly session = inject(SessionStore);
+  private readonly personId = computed(() => this.session.person()?.id ?? null);
+  private readonly answer = signal<Answer>({ personId: null, projects: null, failed: false });
+  private readonly mine = computed(() => {
+    const answer = this.answer();
+    return answer.personId === this.personId() ? answer : null;
+  });
   /** null until the first answer. */
-  readonly projects = this.list.asReadonly();
-  readonly failed = this.failure.asReadonly();
+  readonly projects = computed(() => this.mine()?.projects ?? null);
+  readonly failed = computed(() => this.mine()?.failed ?? false);
 
   /** Asks every time it is called. */
   load(): Promise<void> {
     return this.pending(async () => {
+      const personId = this.personId();
       const result = await this.api.get('/projects', projectListSchema);
-      this.failure.set(!result.ok);
-      if (result.ok) this.list.set(result.data);
+      const kept = this.answer().personId === personId ? this.answer().projects : null;
+      this.answer.set(
+        result.ok
+          ? { personId, projects: result.data, failed: false }
+          : { personId, projects: kept, failed: true },
+      );
     });
   }
 

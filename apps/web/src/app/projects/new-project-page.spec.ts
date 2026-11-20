@@ -1,3 +1,4 @@
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { fakeServer, type Reply } from '../api/testing';
@@ -136,5 +137,81 @@ describe('NewProjectPage', () => {
     await type('name', 'Fleet');
     await submit();
     expect(TestBed.inject(ToastService).message()).toBe(sentence);
+  });
+});
+
+describe('NewProjectPage, sending and saying', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('sends one create however often it is submitted while the first is on its way', async () => {
+    const { el, type, submit, posts } = await render();
+    await type('name', 'Fleet');
+    const form = el.querySelector('form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit'));
+    form.dispatchEvent(new Event('submit'));
+    await submit();
+    expect(posts()).toHaveLength(1);
+  });
+  it('marks the form busy while the create is on its way', async () => {
+    const { el, type } = await render();
+    await type('name', 'Fleet');
+    const form = el.querySelector('form') as HTMLFormElement;
+    form.dispatchEvent(new Event('submit'));
+    TestBed.inject(ApplicationRef).tick();
+    expect(form.getAttribute('aria-busy')).toBe('true');
+  });
+  it('announces the errors, marks the fields and moves to the first one', async () => {
+    const { el, field, type, submit } = await render();
+    expect([...el.querySelectorAll('.said')].map((p) => p.getAttribute('aria-live'))).toEqual([
+      'polite',
+      'polite',
+    ]);
+    expect(field('name').getAttribute('aria-invalid')).toBeNull();
+    await type('key', 'f');
+    await submit();
+    expect([
+      field('name').getAttribute('aria-invalid'),
+      field('key').getAttribute('aria-invalid'),
+      document.activeElement,
+    ]).toEqual(['true', 'true', field('name')]);
+  });
+  it('moves to the key when the server says it is taken', async () => {
+    const { field, type, submit } = await render({
+      status: 409,
+      body: { statusCode: 409, code: 'project_key_taken', message: 'Taken.' },
+    });
+    await type('name', 'Fleet');
+    await submit();
+    expect([field('key').getAttribute('aria-invalid'), document.activeElement]).toEqual([
+      'true',
+      field('key'),
+    ]);
+  });
+  it('drops an error as soon as the field it is about is edited', async () => {
+    const { type, submit, said } = await render();
+    await submit();
+    expect([said('name'), said('key')]).toEqual([
+      'Give the project a name of up to 100 characters.',
+      'Use 2 to 10 capital letters and digits, starting with a letter.',
+    ]);
+    await type('name', 'Fleet');
+    expect([said('name'), said('key')]).toEqual(['', '']);
+    await submit();
+    await type('key', 'x');
+    await submit();
+    expect(said('key')).toBe('Use 2 to 10 capital letters and digits, starting with a letter.');
+    await type('key', 'xy');
+    expect(said('key')).toBe('');
+  });
+  it('keeps the caret where it was when the key is upper-cased', async () => {
+    const { field, type } = await render();
+    await type('key', 'FLT');
+    field('key').value = 'FLxT';
+    field('key').setSelectionRange(3, 3);
+    field('key').dispatchEvent(new Event('input'));
+    expect([field('key').value, field('key').selectionStart, field('key').selectionEnd]).toEqual([
+      'FLXT',
+      3,
+      3,
+    ]);
   });
 });

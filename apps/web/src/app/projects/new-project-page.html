@@ -1,31 +1,35 @@
 <div class="page">
   <h1 class="page-title" i18n>New project</h1>
-  <form (submit)="submit($event)" novalidate>
+  <form (submit)="submit($event)" novalidate [attr.aria-busy]="busy() || null">
     <div class="row">
       <label for="project-name" i18n>Name</label>
       <input
+        #nameInput
         id="project-name"
         class="field focus-ring"
         name="name"
         autocomplete="off"
         [value]="name()"
         [attr.aria-describedby]="'name-said'"
+        [attr.aria-invalid]="nameError() ? 'true' : null"
         (input)="typeName($any($event.target).value)"
       />
-      <p id="name-said" class="said">{{ nameError() }}</p>
+      <p id="name-said" class="said" [attr.aria-live]="'polite'">{{ nameError() }}</p>
     </div>
     <div class="row">
       <label for="project-key" i18n>Key</label>
       <input
+        #keyInput
         id="project-key"
         class="field mono focus-ring"
         name="key"
         autocomplete="off"
         [value]="key()"
         [attr.aria-describedby]="'key-said'"
+        [attr.aria-invalid]="keyError() ? 'true' : null"
         (input)="typeKey($any($event.target))"
       />
-      <p id="key-said" class="said">{{ keyError() }}</p>
+      <p id="key-said" class="said" [attr.aria-live]="'polite'">{{ keyError() }}</p>
     </div>
     <fieldset>
       <legend i18n>Template</legend>
