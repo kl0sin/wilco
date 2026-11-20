@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Projects, empty, Beacon light</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:wght@600..900&amp;family=Instrument+Sans:wdth,wght@75..100,400..700&amp;family=Martian+Mono:wdth,wght@75..112.5,400..700&amp;display=swap"><style>
+*{box-sizing:border-box} body{margin:0} a{color:inherit}
+.app{min-height:100vh;background:var(--canvas);color:var(--text);font-family:'Instrument Sans',system-ui,sans-serif;font-size:14px;line-height:20px;-webkit-font-smoothing:antialiased;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.mono{font-family:'Martian Mono',ui-monospace,monospace;font-stretch:87.5%;font-variant-numeric:tabular-nums}
+.bar{display:flex;align-items:center;gap:8px 24px;min-height:64px;padding:0 24px;position:relative;z-index:2}
+.mark{display:flex;align-items:center;gap:8px;font-family:'Big Shoulders',system-ui,sans-serif;font-size:28px;line-height:28px;font-weight:800;color:var(--text);text-decoration:none}
+.mark span{margin-top:-3px}
+.nav{display:flex;gap:4px}
+.nav a{display:flex;align-items:center;height:32px;padding:0 14px;border-radius:999px;color:var(--text2);text-decoration:none;font-weight:500}
+.nav a[aria-current]{background:var(--ink);color:var(--on-ink);font-weight:600}
+.grow{flex:1}
+h1{font-family:'Big Shoulders',system-ui,sans-serif;font-size:44px;line-height:44px;font-weight:800;letter-spacing:-.005em;margin:0;color:var(--text)}
+.lead{font-size:16px;line-height:24px;color:var(--text2);margin:8px 0 0}
+.card{background:var(--card);border-radius:16px;box-shadow:var(--card-shadow)}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:36px;padding:0 18px;border-radius:999px;border:0;font:inherit;font-weight:600;font-size:14px;text-decoration:none;cursor:pointer}
+.pill.accent{background:var(--accent);color:var(--on-accent)}
+.pill.ink{background:var(--ink);color:var(--on-ink);box-shadow:inset 0 0 0 1px var(--ink-ring)}
+.pill.line{background:none;color:var(--text);box-shadow:inset 0 0 0 1px var(--control-ring)}
+.field{display:block;width:100%;height:40px;padding:0 14px;border:0;border-radius:10px;background:var(--field);box-shadow:inset 0 0 0 1px var(--control-ring);font:inherit;font-size:14px;color:var(--text)}
+label.l{display:block;font-weight:600;margin:0 0 6px}
+.hint{font-size:12px;line-height:16px;color:var(--text3);margin:6px 0 0}
+.chip{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:600;box-shadow:inset 0 0 0 1px var(--chip-ring);color:var(--text2)}
+.key{font-family:'Martian Mono',ui-monospace,monospace;font-stretch:87.5%;font-size:12px;color:var(--text3)} .key b{color:var(--text);font-weight:700}
+.said{color:var(--danger-text)}
+
+.wrap{width:1152px;max-width:100%;margin:0 auto;padding:16px 24px 48px;position:relative;z-index:1}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:28px}
+.list{overflow:hidden}
+.row{display:grid;grid-template-columns:48px minmax(0,1.6fr) 170px 200px 84px;align-items:center;gap:20px;padding:16px 24px;text-decoration:none;color:inherit;position:relative}
+.row+.row{box-shadow:inset 0 1px 0 var(--hairline2)}
+.row:hover{background:var(--field)}
+.kc{display:flex}
+.kp{font-size:13px;font-weight:700;color:var(--text);height:32px;min-width:52px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;box-shadow:inset 0 0 0 1px var(--chip-ring);letter-spacing:.02em}
+.nm{display:flex;flex-direction:column;gap:2px;min-width:0}
+.nm b{font-size:16px;line-height:22px;font-weight:650}
+.nm span{color:var(--text3);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.act{display:flex;align-items:center;gap:16px}.mine{display:flex}
+.mixt{color:var(--text2)} .mixt b{color:var(--text)} .mixt i{font-style:normal;color:var(--text3);margin-left:8px}
+.wh{color:var(--text3);font-size:13px}
+.row>span:last-child{justify-self:end}
+.cols{display:grid;grid-template-columns:48px minmax(0,1.6fr) 170px 200px 84px;gap:20px;padding:0 24px 8px;color:var(--text3);font-size:12px}
+</style></head>
+<body><div class="app" style="--canvas: #F4F6FA; --canvas-clear: #F4F6FA00; --card: #FFFFFF; --panel: #FFFFFF; --field: #FFFFFF; --text: #0D1426; --text2: #39425A; --text3: #525C74; --hairline2: #0D142629; --card-shadow: 0 0 0 1px #0D14260F, 0 1px 2px #0D142608, 0 3px 10px #0D142605; --hover-shadow: 0 0 0 1.5px #0D1426, 0 2px 4px #0D142608, 0 10px 24px #0D14260D; --panel-shadow: 0 0 0 1px #0D14260F, 0 1px 2px #0D142608; --control-ring: #838BA0; --accent: #FF4F00; --accent-mark: #E04400; --on-accent: #0D1426; --ink: #0D1426; --ink-ring: #0D1426; --on-ink: #F4F6FA; --meter-past: #0D1426B3; --meter-future: #6E7891; --toast-text2: #B7BFD2; --toast-shadow: 0 12px 32px #0D142640; --st-todo: #7C849A; --st-reopened: #E0324F; --st-progress: #A87800; --st-review: #2F6FE8; --st-readyqa: #C81E95; --st-inqa: #0A958F; --st-done: #1C9A55; --st-closed: #7C849A; --type-task: #2F6FE8; --type-bug: #D92D50; --type-epic: #39425A; --chip-ring: #0D14262E; --chip-ok: #17874A; --chip-warn: #9A6E00; --chip-branch: #2F6FE8; --chip-danger-bg: #FFEBEF; --chip-danger-text: #AE173B; --customer: #975200; --danger-text: #BE1C3E; --face-anna: #D6339A; --face-anna-ink: #FFE6F6; --face-piotr: #D96500; --face-piotr-ink: #FFF0E0; --face-jan: #1E7FD6; --face-jan-ink: #E6F2FF; --face-tom: #00998A; --face-tom-ink: #DDFBF6; --face-marta: #F2A20C; --face-marta-ink: #4A2E10; --face-rule: #80858E; --face-rule-ink: #F7F7F7; --face-anna-shade: #5A0B3E; --face-piotr-shade: #5E2A00; --face-tom-shade: #00433B; --face-marta-shade: #7A4A00; --tick-person: #3F4860; --tick-auto: #6E7891; --strip-track: #E6E9F0; --face-edge: #0D142600; "><header class="bar"><a class="mark" href="#"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex-shrink:0;display:block"><rect x="0" y="0" width="24" height="24" rx="6" style="fill:var(--accent)"></rect><circle cx="12" cy="12" r="2.3" style="fill:var(--on-accent)"></circle><path d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12" style="stroke:var(--on-accent)"></path></svg><span>wilco</span></a><nav class="nav" aria-label="Main"><a href="#" aria-current="page">Projects</a></nav><span class="grow"></span><svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true" style="display: block; flex-shrink: 0; background: var(--face-anna); border-radius: 50%; overflow: hidden;"><path d="M0 12.6V0H24V12.6C18.6 12.6 13.4 10 10.8 6.4 9 9.6 5 12.4 0 12.6Z" style="fill: var(--face-anna-shade)"></path><circle cx="8.3" cy="14.6" r="1.9" style="fill: var(--face-anna-ink)"></circle><circle cx="15.7" cy="14.6" r="1.9" style="fill: var(--face-anna-ink)"></circle><path d="M9.2 18.2q2.8 2.2 5.6 0" fill="none" stroke-width="2" stroke-linecap="round" style="stroke: var(--face-anna-ink)"></path></svg></header><main class="wrap"><div class="head"><div><h1>Projects</h1><p class="lead">Nothing here yet.</p></div></div>
+<div class="card" style="padding:56px 24px;text-align:center;box-shadow:inset 0 0 0 1.5px var(--hairline2);background:none"><div style="display:inline-flex;margin-bottom:16px"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" aria-hidden="true" style="flex-shrink:0;display:block"><rect x="0" y="0" width="24" height="24" rx="6" style="fill:var(--accent)"></rect><circle cx="12" cy="12" r="2.3" style="fill:var(--on-accent)"></circle><path d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12" style="stroke:var(--on-accent)"></path></svg></div>
+<div style="font-family:'Big Shoulders',sans-serif;font-weight:800;font-size:28px;line-height:32px">Start with your first project</div>
+<p class="lead" style="max-width:440px;margin:8px auto 24px">A project holds the issues of one team. Pick a template and you can add the first issue a minute from now.</p><a class="pill accent" href="#">New project</a></div></main></div></body></html>
