@@ -15,17 +15,18 @@ import {
 import { type Kysely, sql } from 'kysely';
 import { allowed, type ProjectSubject } from '../access/ability.js';
 import type { Access } from '../access/access.js';
+import { stillActive } from '../access/still-active.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
 import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
-import { apiError } from '../http/api-error.js';
+import { apiError, forbidden } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
 import { TEMPLATES } from './templates/index.js';
 
 const refuse = {
-  forbidden: () => apiError(403, 'forbidden', 'You are not allowed to do this.'),
+  forbidden,
   keyTaken: () =>
     apiError(409, 'project_key_taken', 'This key is already used by another project.'),
   notFound: () => apiError(404, 'project_not_found', 'Project not found'),
@@ -58,15 +59,7 @@ export class ProjectService {
     }
     const template = TEMPLATES[input.template];
     return this.db.transaction().execute(async (trx) => {
-      // The ability is the guard's: a caller disabled since then is stopped here, with nothing written. `for share` waits for a disable that is being written and then reads it, so none can commit between this read and the commit below.
-      const active = await trx
-        .selectFrom('user')
-        .select(sql<number>`1`.as('one'))
-        .where('id', '=', caller.userId)
-        .where('disabled_at', 'is', null)
-        .forShare()
-        .executeTakeFirst();
-      if (!active) throw refuse.forbidden();
+      await stillActive(trx, caller);
 
       const project = await trx
         .insertInto('project')

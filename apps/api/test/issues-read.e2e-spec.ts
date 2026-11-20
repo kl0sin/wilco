@@ -136,6 +136,7 @@ describe('reading issues and their history', () => {
           occurredAt: expect.any(String),
           actor: { id: f.piotr.userId, name: 'Piotr', image: null },
           via: 'web',
+          clientName: null,
           changes: [
             {
               kind: 'transitioned',
@@ -160,6 +161,7 @@ describe('reading issues and their history', () => {
           occurredAt: expect.any(String),
           actor: anna,
           via: 'web',
+          clientName: null,
           changes: [
             {
               kind: 'field_changed',
@@ -182,6 +184,7 @@ describe('reading issues and their history', () => {
           occurredAt: created?.occurred_at.toISOString(),
           actor: anna,
           via: 'web',
+          clientName: null,
           changes: [{ kind: 'created', field: null, ...none, oldDisplay: null, newDisplay: null }],
         },
       ],
@@ -293,6 +296,7 @@ describe('reading issues and their history', () => {
       ip: null,
       userAgent: null,
       requestId: await uuidv7(),
+      clientName: null,
     };
     const access: Access = {
       caller,
@@ -332,6 +336,7 @@ describe('reading issues and their history', () => {
       ip: null,
       userAgent: null,
       requestId: await uuidv7(),
+      clientName: null,
     };
     const access: Access = { caller, ability: defineAbilityFor(caller, owner), bindings: owner };
     const service = f.app.get(IssueService);
@@ -442,6 +447,7 @@ async function ownerAccess(userId: string): Promise<Access> {
     ip: null,
     userAgent: null,
     requestId: await uuidv7(),
+    clientName: null,
   };
   return { caller, ability: defineAbilityFor(caller, owner), bindings: owner };
 }

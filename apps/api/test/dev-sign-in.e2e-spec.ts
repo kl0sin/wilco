@@ -11,7 +11,13 @@ import { TEST_MIGRATION_URL, auditRows, freshDatabase, one, rows } from './suppo
 import { TEST_ORIGIN, startApp } from './support/env.js';
 
 const NOT_FOUND = { statusCode: 404, code: 'not_found', message: 'Not found' };
-const ORIGIN = { via: 'web', ip: null, userAgent: null, requestId: crypto.randomUUID() } as const;
+const ORIGIN = {
+  via: 'web',
+  ip: null,
+  userAgent: null,
+  requestId: crypto.randomUUID(),
+  clientName: null,
+} as const;
 
 // The session cookie's Set-Cookie entry without its value.
 const sessionCookieShape = (response: request.Response) =>

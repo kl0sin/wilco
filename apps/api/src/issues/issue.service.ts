@@ -28,15 +28,16 @@ import * as z from 'zod';
 import { allowed, type IssueSubject, type ProjectSubject } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import type { Caller } from '../access/caller.js';
+import { stillActive } from '../access/still-active.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
-import { apiError, validationFailed } from '../http/api-error.js';
+import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
 import { parseIssueKey } from './issue-key.js';
 
 const refuse = {
-  forbidden: () => apiError(403, 'forbidden', 'You are not allowed to do this.'),
+  forbidden,
   idConflict: () => apiError(409, 'id_conflict', 'This id is already used.'),
   invalidCursor: () => apiError(400, 'invalid_cursor', 'The cursor is not valid.'),
   issueNotFound: () => apiError(404, 'issue_not_found', 'Issue not found'),
@@ -111,7 +112,7 @@ export class IssueService {
         .where('id', '=', project.id)
         .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
-      await stillActive(trx, caller.userId);
+      await stillActive(trx, caller);
 
       if (input.id !== undefined) {
         // Not through `visibleProjectIds`, on purpose: an id used in any project is a clash, and the 409 says nothing about where.
@@ -259,7 +260,7 @@ export class IssueService {
         .forNoKeyUpdate('issue')
         .executeTakeFirst();
       if (!current) throw refuse.issueNotFound();
-      await stillActive(trx, caller.userId);
+      await stillActive(trx, caller);
       const issueSubject = {
         id: current.id,
         projectId: current.project_id,
@@ -400,7 +401,7 @@ export class IssueService {
         .forNoKeyUpdate('issue')
         .executeTakeFirst();
       if (!current) throw refuse.issueNotFound();
-      await stillActive(trx, caller.userId);
+      await stillActive(trx, caller);
       const issueSubject = {
         id: current.id,
         projectId: current.project_id,
@@ -650,6 +651,7 @@ export class IssueService {
         'occurred_at',
         'actor_id',
         'via',
+        'client_name',
         'kind',
         'field_key',
         'old_value',
@@ -701,6 +703,7 @@ export class IssueService {
         occurredAt: first.occurred_at.toISOString(),
         actor: actor ? { id: actor.id, name: actor.name, image: httpsImage(actor.image) } : null,
         via: first.via as Via,
+        clientName: first.client_name,
         changes: own.map((row): HistoryChange => {
           const oldId = ids(row.field_key, row.old_value);
           const newId = ids(row.field_key, row.new_value);
@@ -900,20 +903,9 @@ const actorColumns = (caller: Caller) => ({
   via: caller.via,
   credential_kind: caller.credential.kind,
   credential_id: caller.credential.id,
+  client_name: caller.clientName,
   request_id: caller.requestId,
 });
-
-// The ability is the guard's: a caller disabled since then is stopped here, with nothing written. `for share` waits for a disable that is being written and then reads it, so none can commit between this read and the command's own commit.
-async function stillActive(trx: Kysely<DB>, userId: string): Promise<void> {
-  const active = await trx
-    .selectFrom('user')
-    .select(sql<number>`1`.as('one'))
-    .where('id', '=', userId)
-    .where('disabled_at', 'is', null)
-    .forShare()
-    .executeTakeFirst();
-  if (!active) throw refuse.forbidden();
-}
 
 // Someone who can be assigned: an active person of the organisation.
 function findAssignee(trx: Kysely<DB>, userId: string) {

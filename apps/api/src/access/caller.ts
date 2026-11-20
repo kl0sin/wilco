@@ -1,12 +1,21 @@
-// Tokens and the other channels widen `via` and `credential.kind` in milestone 5.
+// The channel a request came through. `api` joins when tokens reach /api/v1 (decision 17 of milestone 5 keeps them on /mcp only).
+export type Via = 'web' | 'mcp';
+export type TokenScope = 'issues:read' | 'issues:write';
 export type RequestOrigin = {
-  via: 'web';
+  via: Via;
   ip: string | null;
   userAgent: string | null;
   requestId: string;
+  // What an MCP client calls itself: untrusted, a detail in history, never used for a decision.
+  clientName: string | null;
 };
-
+export type TokenCredential = {
+  kind: 'token';
+  id: string;
+  scope: TokenScope;
+  projectIds: readonly string[] | null;
+};
 export type Caller = RequestOrigin & {
   userId: string;
-  credential: { kind: 'session'; id: string };
+  credential: { kind: 'session'; id: string } | TokenCredential;
 };

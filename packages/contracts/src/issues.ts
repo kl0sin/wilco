@@ -109,6 +109,7 @@ export const historyEntrySchema = z.object({
   occurredAt: z.iso.datetime(),
   actor: z.nullable(personRefSchema),
   via: viaSchema,
+  clientName: z.nullable(z.string()),
   changes: z.array(historyChangeSchema),
 });
 export type HistoryEntry = z.infer<typeof historyEntrySchema>;

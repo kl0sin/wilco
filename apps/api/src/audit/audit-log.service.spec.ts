@@ -15,6 +15,7 @@ const entry = (action: AuditAction, details: Record<string, unknown>) =>
       ip: null,
       userAgent: null,
       requestId: '019aa0c0-0000-7000-8000-0000000000c0',
+      clientName: null,
     },
     details,
   }) as AuditEntry;

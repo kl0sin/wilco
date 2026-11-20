@@ -17,6 +17,7 @@ const caller: Caller = {
   ip: null,
   userAgent: null,
   requestId: '019aa0c0-0000-7000-8000-0000000000c0',
+  clientName: null,
 };
 const org = (role: CallerBinding['role']): CallerBinding => ({
   scopeType: 'organisation',

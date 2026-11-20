@@ -27,6 +27,7 @@ const created: HistoryEntry = {
   occurredAt: '2026-11-10T09:00:00.000Z',
   actor: { id: ANNA.user.id, name: 'Anna K.', image: null },
   via: 'web',
+  clientName: null,
   changes: [
     { kind: 'created', field: null, oldId: null, newId: null, oldDisplay: null, newDisplay: null },
   ],

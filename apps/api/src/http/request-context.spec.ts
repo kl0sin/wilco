@@ -34,6 +34,7 @@ it('originOf reads the address, the user agent and the request id, and copes wit
     ip: '203.0.113.9',
     userAgent: 'Fleet/1.0',
     requestId,
+    clientName: null,
   });
   for (const missing of [
     undefined,

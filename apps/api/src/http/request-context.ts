@@ -27,5 +27,6 @@ export function originOf(headers: Headers | undefined): RequestOrigin {
     ip: isIP(ip) !== 0 && !ip.includes('%') ? ip : null,
     userAgent: headers?.get('user-agent')?.slice(0, 512) || null,
     requestId: UUID.test(requestId) ? requestId : randomUUID(),
+    clientName: null,
   };
 }

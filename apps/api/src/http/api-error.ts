@@ -14,3 +14,7 @@ export function apiError(
 export function validationFailed(fields: Record<string, string>): HttpException {
   return apiError(422, 'validation_failed', 'Some fields are not valid.', { fields });
 }
+
+// 403 for every refusal that must not say why: the ability's, and stillActive's.
+export const forbidden = (): HttpException =>
+  apiError(403, 'forbidden', 'You are not allowed to do this.');

@@ -11,6 +11,7 @@ const entry = (changes: HistoryChange[], extra: Partial<HistoryEntry> = {}): His
   occurredAt: '2026-11-19T10:48:00.000Z',
   actor: ANNA_REF,
   via: 'web',
+  clientName: null,
   changes,
   ...extra,
 });
