@@ -5,26 +5,29 @@
     >
   </h2>
   @if (status().resolutions.length > 0) {
-    <fieldset
-      role="radiogroup"
-      [attr.aria-describedby]="'move-said'"
-      [attr.aria-invalid]="error() ? 'true' : null"
-    >
-      <legend i18n>Resolution</legend>
-      @for (option of status().resolutions; track option) {
-        <label class="choice">
-          <input
-            type="radio"
-            name="resolution"
-            class="focus-ring"
-            [value]="option"
-            [checked]="resolution() === option"
-            (change)="choose(option)"
-          />{{ option }}
-        </label>
-      }
-    </fieldset>
-    <p id="move-said" class="said" [attr.aria-live]="'polite'">{{ error() }}</p>
+    <div>
+      <fieldset
+        role="radiogroup"
+        aria-required="true"
+        [attr.aria-describedby]="'move-said'"
+        [attr.aria-invalid]="error() ? 'true' : null"
+      >
+        <legend i18n>Resolution</legend>
+        @for (option of status().resolutions; track option) {
+          <label class="choice">
+            <input
+              type="radio"
+              name="resolution"
+              class="focus-ring"
+              [value]="option"
+              [checked]="resolution() === option"
+              (change)="choose(option)"
+            />{{ option }}
+          </label>
+        }
+      </fieldset>
+      <p id="move-said" class="said" [attr.aria-live]="'polite'">{{ error() }}</p>
+    </div>
   }
   <div>
     <label for="move-note" i18n>Note (optional)</label>

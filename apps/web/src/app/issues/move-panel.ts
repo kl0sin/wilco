@@ -80,9 +80,6 @@ const CHOOSE = $localize`Choose a resolution.`;
       font-size: 13px;
       color: var(--danger-text);
     }
-    .said:empty {
-      display: none;
-    }
     .actions {
       display: flex;
       gap: 8px;

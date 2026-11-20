@@ -17,6 +17,14 @@ type State = 'loading' | 'ready' | 'missing' | 'failed';
 
 const CONFLICT = $localize`This issue changed while you were editing. Your change was not saved.`;
 const NOT_SAVED = $localize`Your change was not saved. Try again.`;
+const GONE = $localize`This move is no longer possible. The issue was updated.`;
+/** The refusals after which the issue is read again, so the page shows it as it is now, and what the toast says. */
+const RELOAD_ON: Readonly<Record<string, string>> = {
+  version_conflict: CONFLICT,
+  transition_not_allowed: GONE,
+};
+/** The toasts a failed save shows; the page takes them away once a save worked and no refused draft is open. */
+export const SAVE_TOASTS: readonly string[] = [CONFLICT, NOT_SAVED, GONE];
 
 /** One issue with its project and its history; provided by the page. Requests run as pending tasks, so `whenStable()` waits for them. */
 @Injectable()
@@ -162,15 +170,12 @@ export class IssueStore {
           if (this.waiting === 1) this.issue.set(answer);
           else this.issue.update((issue) => issue && { ...issue, version: answer.version });
           await this.reloadHistory(run);
-          const shown = this.toasts.message();
-          if (this.run === run && (shown === CONFLICT || shown === NOT_SAVED)) {
-            this.toasts.dismiss();
-          }
           return true;
         }
         this.generation++;
-        if (result.error.code === 'version_conflict' && (await this.refresh(run))) {
-          this.toasts.show(CONFLICT);
+        const reloaded = RELOAD_ON[result.error.code];
+        if (reloaded !== undefined && (await this.refresh(run))) {
+          this.toasts.show(reloaded);
         } else if (this.run === run) {
           this.issue.set(this.confirmed);
           this.toasts.show(NOT_SAVED);

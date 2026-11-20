@@ -366,6 +366,25 @@ const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
 const menuItems = () => [
   ...(menu()?.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemradio"]') ?? []),
 ];
+const conflict: Reply = {
+  status: 409,
+  body: { statusCode: 409, code: 'version_conflict', message: 'Changed.', version: 5 },
+};
+/** Opens the status menu and picks a status, which opens the move panel. */
+async function pick(el: HTMLElement, name: string) {
+  el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
+  await vi.waitFor(() => expect(menu()).not.toBeNull());
+  menuItems()
+    .find((item) => item.textContent?.trim() === name)
+    ?.click();
+  await vi.waitFor(() =>
+    expect(el.querySelector('app-move-panel h2')?.textContent).toContain(name),
+  );
+}
+const panelButton = (el: HTMLElement, name: string) =>
+  [...el.querySelectorAll<HTMLButtonElement>('app-move-panel button')].find(
+    (button) => button.textContent?.trim() === name,
+  ) as HTMLButtonElement;
 const writes = (server: { calls: Call[] }) =>
   server.calls
     .filter((call) => call.method !== 'GET')
@@ -484,10 +503,6 @@ describe('IssuePage editing', () => {
     ]);
   });
   it('keeps the description being written when somebody else changed the issue first, and saves it once', async () => {
-    const conflict: Reply = {
-      status: 409,
-      body: { statusCode: 409, code: 'version_conflict', message: 'Changed.', version: 5 },
-    };
     const theirs = { ...issue, version: 5, title: 'Sign-in loop, as Piotr left it' };
     const { el, fixture, server, text } = await render({
       'GET /issues/FLT-449': [ok(issue), ok(theirs)],
@@ -547,29 +562,207 @@ describe('IssuePage editing', () => {
       vi.restoreAllMocks();
     }
   });
-  it('shows the title the server has, not the one typed, when somebody else changed it first', async () => {
-    const conflict: Reply = {
-      status: 409,
-      body: { statusCode: 409, code: 'version_conflict', message: 'Changed.', version: 5 },
-    };
-    const { el, fixture, text } = await render({
-      'GET /issues/FLT-449': [ok(issue), ok({ ...issue, version: 5, title: 'Piotr was here' })],
-      'PATCH /issues/FLT-449': conflict,
+  it('keeps the title being typed when somebody else changed the issue first, and saves it again', async () => {
+    const theirs = { ...issue, version: 5, title: 'Piotr was here' };
+    const { el, fixture, server } = await render({
+      'GET /issues/FLT-449': [ok(issue), ok(theirs)],
+      'PATCH /issues/FLT-449': [conflict, ok({ ...theirs, version: 6, title: 'Mine' })],
+      'GET /users': ok([]),
+    });
+    const store = fixture.debugElement.injector.get(IssueStore);
+    (el.querySelector('h1 button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    const input = () => el.querySelector<HTMLInputElement>('input[aria-label="Title"]');
+    input()!.value = 'Mine';
+    input()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    input()!.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    expect([input()?.value, store.issue()?.title, TestBed.inject(ToastService).message()]).toEqual([
+      'Mine',
+      'Piotr was here',
+      'This issue changed while you were editing. Your change was not saved.',
+    ]);
+    input()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+    expect(writes(server)).toEqual([
+      ['PATCH', '/issues/FLT-449', { version: 3, title: 'Mine' }],
+      ['PATCH', '/issues/FLT-449', { version: 5, title: 'Mine' }],
+    ]);
+    expect([input(), el.querySelector('h1 button')?.textContent?.trim()]).toEqual([null, 'Mine']);
+  });
+  it('saves nothing when the title is left after Escape', async () => {
+    const { el, fixture, server } = await render({ 'GET /users': ok([]) });
+    (el.querySelector('h1 button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    const input = el.querySelector('input[aria-label="Title"]') as HTMLInputElement;
+    input.value = 'Something else';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    input.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    expect(writes(server)).toEqual([]);
+  });
+  it('saves the title when the person moves on, and leaves focus where they went', async () => {
+    const { el, fixture, server } = await render({
+      'PATCH /issues/FLT-449': ok({ ...issue, version: 4, title: 'Moved on' }),
       'GET /users': ok([]),
     });
     (el.querySelector('h1 button') as HTMLButtonElement).click();
     await fixture.whenStable();
-    const input = el.querySelector('input[aria-label="Title"]') as HTMLInputElement;
-    input.value = 'Mine';
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    (el.querySelector('input[aria-label="Title"]') as HTMLInputElement).value = 'Moved on';
+    const labels = el.querySelector('input[aria-label="Labels"]') as HTMLInputElement;
+    labels.focus();
+    await fixture.whenStable();
+    expect([writes(server), document.activeElement]).toEqual([
+      [['PATCH', '/issues/FLT-449', { version: 3, title: 'Moved on' }]],
+      labels,
+    ]);
+  });
+  it('keeps the labels being typed when somebody else changed the issue first, until Escape', async () => {
+    const theirs = { ...issue, version: 5, labels: ['x'] };
+    const { el, fixture } = await render({
+      'GET /issues/FLT-449': [ok(issue), ok(theirs)],
+      'PATCH /issues/FLT-449': conflict,
+      'GET /users': ok([]),
+    });
+    const store = fixture.debugElement.injector.get(IssueStore);
+    const labels = el.querySelector('input[aria-label="Labels"]') as HTMLInputElement;
+    labels.value = 'mine, ours';
+    labels.dispatchEvent(new Event('input'));
+    labels.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    labels.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    expect([labels.value, store.issue()?.labels]).toEqual(['mine, ours', ['x']]);
+    labels.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+    expect(labels.value).toBe('x');
+  });
+  it('says what is wrong with too many or too long labels, and sends nothing', async () => {
+    const { el, fixture, server } = await render({ 'GET /users': ok([]) });
+    const labels = el.querySelector('input[aria-label="Labels"]') as HTMLInputElement;
+    const said = () => el.querySelector(`#${labels.getAttribute('aria-describedby')}`);
+    expect([said()?.getAttribute('aria-live'), said()?.textContent?.trim()]).toEqual([
+      'polite',
+      '',
+    ]);
+    for (const typed of [
+      Array.from({ length: 21 }, (_, i) => `l${i}`).join(', '),
+      'x'.repeat(51),
+    ]) {
+      el.querySelector<HTMLButtonElement>('h1 button')?.focus();
+      labels.value = typed;
+      labels.dispatchEvent(new Event('input'));
+      labels.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await fixture.whenStable();
+      expect([
+        said()?.textContent?.trim(),
+        labels.getAttribute('aria-invalid'),
+        document.activeElement,
+        labels.value,
+      ]).toEqual(['Up to 20 labels, each at most 50 characters.', 'true', labels, typed]);
+      labels.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+      expect([said()?.textContent?.trim(), labels.getAttribute('aria-invalid')]).toEqual([
+        '',
+        null,
+      ]);
+    }
+    expect(writes(server)).toEqual([]);
+  });
+  it('moves once however often Move is pressed', async () => {
+    const { el, fixture, server } = await render({
+      'POST /issues/FLT-449/transition': ok({
+        ...issue,
+        version: 4,
+        status: status('In progress'),
+      }),
+      'GET /users': ok([]),
+    });
+    await pick(el, 'In progress');
+    const move = panelButton(el, 'Move');
+    move.click();
+    move.click();
+    await fixture.whenStable();
+    expect([writes(server).length, el.querySelector('app-move-panel')]).toEqual([1, null]);
+  });
+  it('starts a fresh panel when another status is picked, and a late answer leaves it open', async () => {
+    const late = gate();
+    const { el, fixture, server } = await render(
+      {
+        'POST /issues/FLT-449/transition': ok({ ...issue, version: 4, status: status('Closed') }),
+        'GET /users': ok([]),
+      },
+      { held: { 'POST /issues/FLT-449/transition': late.promise } },
+    );
+    await pick(el, 'Closed');
+    el.querySelector<HTMLInputElement>('app-move-panel input[value="Duplicate"]')?.click();
+    panelButton(el, 'Move').click();
+    await pick(el, 'Done');
+    expect([
+      el.querySelector('app-move-panel h2')?.textContent?.trim(),
+      document.activeElement,
+    ]).toEqual(['Move to Done', el.querySelector('app-move-panel textarea')]);
+    late.open();
+    await fixture.whenStable();
+    expect(el.querySelector('app-move-panel h2')?.textContent?.trim()).toBe('Move to Done');
+    panelButton(el, 'Move').click();
+    await fixture.whenStable();
+    expect(writes(server).map(([, , body]) => body)).toEqual([
+      { version: 3, toStatusId: status('Closed').id, resolution: 'Duplicate' },
+      { version: 4, toStatusId: status('Done').id },
+    ]);
+  });
+  it('closes the panel and shows the issue as it is when the move is no longer possible', async () => {
+    const now = { ...issue, version: 5, transitions: [] };
+    const { el, fixture, text } = await render({
+      'GET /issues/FLT-449': [ok(issue), ok(now)],
+      'POST /issues/FLT-449/transition': {
+        status: 422,
+        body: { statusCode: 422, code: 'transition_not_allowed', message: 'No.' },
+      },
+      'GET /users': ok([]),
+    });
+    await pick(el, 'In progress');
+    panelButton(el, 'Move').click();
     await fixture.whenStable();
     expect([
-      text(el.querySelector('h1 button')),
-      el.querySelector('input[aria-label="Title"]'),
+      el.querySelector('app-move-panel'),
+      text(el.querySelector('dd')),
       TestBed.inject(ToastService).message(),
-    ]).toEqual([
-      'Piotr was here',
+    ]).toEqual([null, 'To do', 'This move is no longer possible. The issue was updated.']);
+  });
+  it('cancels the description with Escape', async () => {
+    const { el, fixture, text } = await render({ 'GET /users': ok([]) });
+    [...el.querySelectorAll('button')].find((button) => text(button) === 'Edit')?.click();
+    await fixture.whenStable();
+    el.querySelector('textarea')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    await fixture.whenStable();
+    expect([el.querySelector('textarea'), document.activeElement?.textContent?.trim()]).toEqual([
       null,
+      'Edit',
+    ]);
+  });
+  it('keeps the conflict toast while a refused draft is still open', async () => {
+    const { el, fixture, text } = await render({
+      'GET /issues/FLT-449': [ok(issue), ok({ ...issue, version: 5 })],
+      'PATCH /issues/FLT-449': [conflict, ok({ ...issue, version: 6, priority: 'low' })],
+      'GET /users': ok([]),
+    });
+    [...el.querySelectorAll('button')].find((button) => text(button) === 'Edit')?.click();
+    await fixture.whenStable();
+    const area = el.querySelector('textarea') as HTMLTextAreaElement;
+    area.value = 'Mine';
+    area.dispatchEvent(new Event('input'));
+    [...el.querySelectorAll('button')].find((button) => text(button) === 'Save')?.click();
+    await fixture.whenStable();
+    const row = [...el.querySelectorAll('dt')].find((dt) => text(dt) === 'Priority');
+    row?.nextElementSibling?.querySelector('button')?.click();
+    await fixture.whenStable();
+    menuItems()[3]?.click();
+    await fixture.whenStable();
+    expect([el.querySelector('textarea')?.value, TestBed.inject(ToastService).message()]).toEqual([
+      'Mine',
       'This issue changed while you were editing. Your change was not saved.',
     ]);
   });

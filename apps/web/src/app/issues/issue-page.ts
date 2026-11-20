@@ -13,7 +13,7 @@ import {
   untracked,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { Priority, Size, Status } from '@wilco/contracts';
+import type { Priority, Size, Status, UpdateIssue } from '@wilco/contracts';
 import { IssueKey } from '../parts/issue-key';
 import { PriorityGlyph } from '../parts/priority-glyph';
 import { SizeChip } from '../parts/size-chip';
@@ -23,12 +23,13 @@ import { TypeIcon } from '../parts/type-icon';
 import { Face } from '../people/face';
 import { SessionStore } from '../session/session.store';
 import { ActivityList } from './activity-list';
-import { IssueStore } from './issue.store';
+import { IssueStore, SAVE_TOASTS } from './issue.store';
 import { MarkdownView } from './markdown-view';
 import { MovePanel } from './move-panel';
 import { PRIORITY_NAMES } from './priority-names';
 
 const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
+const LABELS_TOO_MANY = $localize`Up to 20 labels, each at most 50 characters.`;
 const PRIORITIES: readonly Priority[] = ['highest', 'high', 'medium', 'low', 'lowest'];
 const SIZES: readonly Size[] = ['XS', 'S', 'M', 'L', 'XL'];
 /** PostgreSQL text cannot hold U+0000, and the API refuses it. */
@@ -165,9 +166,18 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
       color: inherit;
       cursor: pointer;
     }
+    .labels-box {
+      flex: 1;
+      min-width: 0;
+    }
     .labels {
       width: 100%;
       height: 28px;
+    }
+    .said {
+      margin: 0;
+      font-size: 12px;
+      color: var(--danger-text);
     }
   `,
 })
@@ -189,12 +199,22 @@ export class IssuePage {
   });
   protected readonly editingTitle = signal(false);
   protected readonly titleDraft = signal('');
+  private savingTitle = false;
+  /** What was typed into Labels and is not saved yet; null shows the issue's labels. */
+  protected readonly labelsDraft = signal<string | null>(null);
+  protected readonly labelsError = signal('');
+  private savingLabels = false;
   protected readonly editingDescription = signal(false);
   protected readonly descriptionDraft = signal('');
   private savingDescription = false;
-  /** The status being moved to, while the move panel is open. */
+  /** The status being moved to, while the move panel is open; a list of one, so another status gets a fresh panel. */
   protected readonly moving = signal<Status | null>(null);
-  private savingMove = false;
+  protected readonly panels = computed(() => {
+    const target = this.moving();
+    return target ? [target] : [];
+  });
+  /** The status whose move is on its way. */
+  private savingMove: Status | null = null;
   /** Counts the issues shown: a save that answers after the page moved on changes nothing here. */
   private visit = 0;
 
@@ -204,10 +224,14 @@ export class IssuePage {
       untracked(() => {
         this.visit++;
         this.editingTitle.set(false);
+        this.savingTitle = false;
+        this.labelsDraft.set(null);
+        this.labelsError.set('');
+        this.savingLabels = false;
         this.editingDescription.set(false);
         this.savingDescription = false;
         this.moving.set(null);
-        this.savingMove = false;
+        this.savingMove = null;
         void this.store.load(key);
       });
     });
@@ -223,31 +247,56 @@ export class IssuePage {
     this.focusSoon('#title-input', true);
   }
 
-  /** Enter and leaving the field both land here; only the first saves. A failed save shows the title the server has, as the toast says. */
-  protected saveTitle(typed: string): void {
-    if (!this.editingTitle()) return;
-    this.closeTitle();
+  /**
+   * Enter (`back` true) and leaving the field both land here; only the first saves. The field stays open with
+   * what was typed until the save worked. Focus goes back to the title only after Enter, never after a blur.
+   */
+  protected async saveTitle(typed: string, back: boolean): Promise<void> {
+    if (!this.editingTitle() || this.savingTitle) return;
     const title = clean(typed).trim();
-    if (title === '' || title === this.store.issue()?.title) return;
-    void this.store.update({ title });
+    if (title === '' || title === this.store.issue()?.title) {
+      this.closeTitle(back);
+      return;
+    }
+    const visit = this.visit;
+    this.savingTitle = true;
+    let ok: boolean;
+    try {
+      ok = await this.saved(this.store.update({ title }), visit);
+      if (ok) this.closeTitle(back);
+    } finally {
+      if (visit === this.visit) this.savingTitle = false;
+    }
+    if (ok) this.afterSave();
   }
 
-  protected closeTitle(): void {
+  protected closeTitle(back: boolean): void {
     this.editingTitle.set(false);
-    this.focusSoon('#title-button');
+    if (back) this.focusSoon('#title-button');
   }
 
   /** The panel stays open until the move is saved, so a refused move keeps the note and the resolution. */
-  protected async move(extra: { resolution?: string; note?: string }): Promise<void> {
-    const target = this.moving();
-    if (!target || this.savingMove) return;
+  protected async move(
+    target: Status,
+    extra: { resolution?: string; note?: string },
+  ): Promise<void> {
+    if (this.savingMove === target) return;
     const visit = this.visit;
-    this.savingMove = true;
+    this.savingMove = target;
+    let saved: boolean;
     try {
-      if ((await this.store.move(target.id, extra)) && visit === this.visit) this.closeMove();
+      saved = await this.saved(this.store.move(target.id, extra), visit);
+      // Only this move's own panel closes: one for another status may have opened meanwhile.
+      const reachable = this.store
+        .issue()
+        ?.transitions.some((transition) => transition.toStatusId === target.id);
+      if (visit === this.visit && this.moving() === target && (saved || !reachable)) {
+        this.closeMove();
+      }
     } finally {
-      if (visit === this.visit) this.savingMove = false;
+      if (this.savingMove === target) this.savingMove = null;
     }
+    if (saved) this.afterSave();
   }
 
   protected closeMove(): void {
@@ -256,38 +305,63 @@ export class IssuePage {
   }
 
   protected setAssignee(id: string | null): void {
-    if ((this.store.issue()?.assignee?.id ?? null) !== id)
-      void this.store.update({ assigneeId: id });
+    if ((this.store.issue()?.assignee?.id ?? null) !== id) this.pick({ assigneeId: id });
   }
 
   protected setType(id: string): void {
-    if (this.store.issue()?.type.id !== id) void this.store.update({ typeId: id });
+    if (this.store.issue()?.type.id !== id) this.pick({ typeId: id });
   }
 
   protected setPriority(priority: Priority): void {
-    if (this.store.issue()?.priority !== priority) void this.store.update({ priority });
+    if (this.store.issue()?.priority !== priority) this.pick({ priority });
   }
 
   protected setSize(size: Size | null): void {
-    if (this.store.issue()?.size !== size) void this.store.update({ size });
+    if (this.store.issue()?.size !== size) this.pick({ size });
   }
 
-  /** Split on commas, trimmed, blanks and repeats dropped; saved only when the list differs. */
-  protected saveLabels(field: HTMLInputElement): void {
+  protected typeLabels(typed: string): void {
+    this.labelsDraft.set(typed);
+    this.labelsError.set('');
+  }
+
+  /** Split on commas, trimmed, blanks and repeats dropped; saved only when the list differs. What was typed stays until it is saved. */
+  protected async saveLabels(field: HTMLInputElement): Promise<void> {
+    const typed = this.labelsDraft();
+    if (typed === null || this.savingLabels) return;
     const labels = [
       ...new Set(
-        clean(field.value)
+        clean(typed)
           .split(',')
           .map((label) => label.trim())
           .filter((label) => label !== ''),
       ),
     ];
-    field.value = labels.join(', ');
-    const current = this.store.issue()?.labels ?? [];
-    if (labels.length === current.length && labels.every((label, i) => label === current[i])) {
+    if (labels.length > 20 || labels.some((label) => label.length > 50)) {
+      this.labelsError.set(LABELS_TOO_MANY);
+      field.focus();
       return;
     }
-    void this.store.update({ labels });
+    const current = this.store.issue()?.labels ?? [];
+    if (labels.length === current.length && labels.every((label, i) => label === current[i])) {
+      this.labelsDraft.set(null);
+      return;
+    }
+    const visit = this.visit;
+    this.savingLabels = true;
+    let ok: boolean;
+    try {
+      ok = await this.saved(this.store.update({ labels }), visit);
+      if (ok) this.labelsDraft.set(null);
+    } finally {
+      if (visit === this.visit) this.savingLabels = false;
+    }
+    if (ok) this.afterSave();
+  }
+
+  protected cancelLabels(): void {
+    this.labelsDraft.set(null);
+    this.labelsError.set('');
   }
 
   protected editDescription(description: string): void {
@@ -306,18 +380,39 @@ export class IssuePage {
     }
     const visit = this.visit;
     this.savingDescription = true;
+    let ok: boolean;
     try {
-      if ((await this.store.update({ description })) && visit === this.visit) {
-        this.closeDescription();
-      }
+      ok = await this.saved(this.store.update({ description }), visit);
+      if (ok) this.closeDescription();
     } finally {
       if (visit === this.visit) this.savingDescription = false;
     }
+    if (ok) this.afterSave();
   }
 
   protected closeDescription(): void {
     this.editingDescription.set(false);
     this.focusSoon('#description-edit');
+  }
+
+  private async pick(change: Omit<UpdateIssue, 'version'>): Promise<void> {
+    if (await this.saved(this.store.update(change), this.visit)) this.afterSave();
+  }
+
+  /** True when the save worked and the page still shows that issue. */
+  private async saved(saving: Promise<boolean>, visit: number): Promise<boolean> {
+    return (await saving) && visit === this.visit;
+  }
+
+  /** A save that worked takes a failed save's toast away, unless a refused draft is still open. */
+  private afterSave(): void {
+    if (!SAVE_TOASTS.includes(this.toasts.message() ?? '')) return;
+    const draftOpen =
+      this.editingTitle() ||
+      this.labelsDraft() !== null ||
+      this.editingDescription() ||
+      this.moving() !== null;
+    if (!draftOpen) this.toasts.dismiss();
   }
 
   protected async more(): Promise<void> {

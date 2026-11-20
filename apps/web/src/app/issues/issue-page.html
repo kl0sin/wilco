@@ -34,9 +34,9 @@
                   aria-label="Title"
                   i18n-aria-label
                   [value]="titleDraft()"
-                  (keydown.enter)="saveTitle(titleInput.value)"
-                  (keydown.escape)="closeTitle()"
-                  (blur)="saveTitle(titleInput.value)"
+                  (keydown.enter)="saveTitle(titleInput.value, true)"
+                  (keydown.escape)="closeTitle(true)"
+                  (blur)="saveTitle(titleInput.value, false)"
                 />
               } @else {
                 <button
@@ -87,10 +87,10 @@
                 <span i18n>Unassigned</span>
               }
             </div>
-            @if (moving(); as target) {
+            @for (target of panels(); track target.id) {
               <app-move-panel
                 [status]="target"
-                (confirmed)="move($event)"
+                (confirmed)="move(target, $event)"
                 (cancelled)="closeMove()"
               />
             }
@@ -119,6 +119,7 @@
                   class="focus-ring"
                   [value]="descriptionDraft()"
                   (input)="descriptionDraft.set($any($event.target).value)"
+                  (keydown.escape)="closeDescription()"
                 ></textarea>
                 <div class="actions">
                   <button
@@ -313,16 +314,25 @@
               <dt i18n>Labels</dt>
               <dd>
                 @if (canUpdate()) {
-                  <input
-                    #labelsInput
-                    class="field labels focus-ring"
-                    autocomplete="off"
-                    aria-label="Labels"
-                    i18n-aria-label
-                    [value]="issue.labels.join(', ')"
-                    (keydown.enter)="saveLabels(labelsInput)"
-                    (blur)="saveLabels(labelsInput)"
-                  />
+                  <div class="labels-box">
+                    <input
+                      #labelsInput
+                      class="field labels focus-ring"
+                      autocomplete="off"
+                      aria-label="Labels"
+                      i18n-aria-label
+                      [attr.aria-describedby]="'labels-said'"
+                      [attr.aria-invalid]="labelsError() ? 'true' : null"
+                      [value]="labelsDraft() ?? issue.labels.join(', ')"
+                      (input)="typeLabels(labelsInput.value)"
+                      (keydown.enter)="saveLabels(labelsInput)"
+                      (keydown.escape)="cancelLabels()"
+                      (blur)="saveLabels(labelsInput)"
+                    />
+                    <p id="labels-said" class="said" [attr.aria-live]="'polite'">
+                      {{ labelsError() }}
+                    </p>
+                  </div>
                 } @else if (issue.labels.length > 0) {
                   {{ issue.labels.join(', ') }}
                 } @else {
