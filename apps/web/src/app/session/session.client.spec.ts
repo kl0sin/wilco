@@ -66,9 +66,13 @@ describe('SessionClient', () => {
     answer(429);
     expect(await client().googleUrl()).toBeNull();
   });
-  it('signs out', async () => {
+  it('signs out, and says whether the server confirmed it', async () => {
     const fetch = answer(200, { success: true });
-    await client().signOut();
+    expect(await client().signOut()).toBe(true);
     expect(sent(fetch)).toEqual({ url: '/api/auth/sign-out', method: 'POST', body: {} });
+    answer(500);
+    expect(await client().signOut()).toBe(false);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+    expect(await client().signOut()).toBe(false);
   });
 });

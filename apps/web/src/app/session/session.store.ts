@@ -16,6 +16,8 @@ export class SessionStore {
     return typeof answer === 'object' ? answer : null;
   });
   private first: Promise<void> | undefined;
+  /** Counts refreshes and sign-outs, so that only the answer to the latest one is kept. */
+  private seq = 0;
 
   readonly status = computed<SessionStatus>(() => {
     const answer = this.answer();
@@ -34,12 +36,17 @@ export class SessionStore {
   }
 
   async refresh(): Promise<void> {
-    this.answer.set(await this.client.me());
+    const n = ++this.seq;
+    const answer = await this.client.me();
+    if (n === this.seq) this.answer.set(answer);
   }
 
-  async signOut(): Promise<void> {
-    await this.client.signOut();
+  /** Signs out once the server confirms it; otherwise leaves the person in place and returns false. */
+  async signOut(): Promise<boolean> {
+    if (!(await this.client.signOut())) return false;
+    this.seq++;
     this.answer.set(null);
     await this.router.navigateByUrl('/sign-in');
+    return true;
   }
 }

@@ -11,6 +11,8 @@ async function render(
     methods?: AuthMethods;
     error?: string;
     dev?: DevSignInResult;
+    /** What the API gives as the address to continue at Google. */
+    googleUrl?: string | null;
     /** The session status a refresh ends in. */
     refreshed?: SessionStatus;
   } = {},
@@ -18,7 +20,11 @@ async function render(
   const client = {
     methods: () => Promise.resolve(options.methods ?? { google: true, dev: true }),
     devSignIn: vi.fn(() => Promise.resolve(options.dev ?? 'ok')),
-    googleUrl: vi.fn(() => Promise.resolve('https://accounts.example.com/start')),
+    googleUrl: vi.fn(() =>
+      Promise.resolve(
+        options.googleUrl === undefined ? 'https://accounts.example.com/start' : options.googleUrl,
+      ),
+    ),
   };
   const status = signal<SessionStatus>('signedOut');
   const store = {
@@ -119,11 +125,39 @@ describe('SignInPage', () => {
     expect(store.refresh).toHaveBeenCalledOnce();
     expect(navigate).toHaveBeenCalledWith('/');
   });
-  it('says why a development sign-in was refused and stays', async () => {
-    const { alert, navigate, submit } = await render({ dev: 'domain_not_allowed' });
+  it.each([
+    ['domain_not_allowed', 'This account is not from an allowed domain.'],
+    ['user_disabled', 'This account has been disabled.'],
+    ['failed', 'Sign-in failed. Try again.'],
+  ] as const)('says why a development sign-in answered %s and stays', async (dev, sentence) => {
+    const { alert, navigate, submit } = await render({ dev });
     await submit('tom@example.net', 'Tom R.');
-    expect(alert()).toBe('This account is not from an allowed domain.');
+    expect(alert()).toBe(sentence);
     expect(navigate).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['error', 'Something went wrong on our side. Try again in a moment.'],
+    ['signedOut', 'Sign-in failed. Try again.'],
+  ] as const)(
+    'stays when the session reads %s after a development sign-in',
+    async (refreshed, sentence) => {
+      const { alert, navigate, submit } = await render({ refreshed });
+      await submit('anna@example.com', 'Anna K.');
+      expect(alert()).toBe(sentence);
+      expect(navigate).not.toHaveBeenCalled();
+    },
+  );
+  it('moves focus to the sentence after a failed attempt', async () => {
+    const { el, submit } = await render({ dev: 'failed' });
+    await submit('anna@example.com', 'Anna K.');
+    expect(document.activeElement).toBe(el.querySelector('[role="alert"]'));
+  });
+  it('says so when Google gives no address', async () => {
+    const { fixture, google, leave, alert } = await render({ googleUrl: null });
+    google()?.click();
+    await fixture.whenStable();
+    expect(alert()).toBe('Sign-in failed. Try again.');
+    expect(leave).not.toHaveBeenCalled();
   });
   it('offers to try again only when the session could not be read', async () => {
     expect((await render()).retry()).toBeUndefined();

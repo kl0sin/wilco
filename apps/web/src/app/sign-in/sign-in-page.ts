@@ -1,4 +1,15 @@
-import { Component, InjectionToken, PendingTasks, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  InjectionToken,
+  Injector,
+  PendingTasks,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import type { AuthMethods } from '@wilco/contracts';
 import { SessionClient, type DevSignInResult } from '../session/session.client';
@@ -101,6 +112,8 @@ export class SignInPage {
   private readonly router = inject(Router);
   private readonly leave = inject(LEAVE_APP);
   private readonly tasks = inject(PendingTasks);
+  private readonly injector = inject(Injector);
+  private readonly alert = viewChild<ElementRef<HTMLElement>>('alert');
 
   protected readonly methods = signal<AuthMethods>({ google: false, dev: false });
   protected readonly problem = signal<Problem | null>(
@@ -116,36 +129,45 @@ export class SignInPage {
   }
 
   protected google(): void {
+    this.problem.set(null);
     void this.tasks.run(async () => {
       const url = await this.client.googleUrl();
       if (url) this.leave(url);
-      else this.problem.set('failed');
+      else this.fail('failed');
     });
   }
 
   /** Reads the session again after it could not be read; opens the app once it can. */
   protected retry(): void {
-    void this.tasks.run(async () => {
-      await this.store.refresh();
-      const status = this.store.status();
-      if (status === 'ready') await this.router.navigateByUrl('/');
-      else if (status === 'signedOut') this.problem.set(null);
-    });
+    this.problem.set(null);
+    void this.tasks.run(() => this.openApp());
   }
 
   protected devSignIn(event: Event): void {
     event.preventDefault();
+    this.problem.set(null);
     const data = new FormData(event.target as HTMLFormElement);
     const email = String(data.get('email') ?? '');
     const name = String(data.get('name') ?? '');
     void this.tasks.run(async () => {
       const result = await this.client.devSignIn(email, name);
-      if (result !== 'ok') {
-        this.problem.set(result);
-        return;
-      }
-      await this.store.refresh();
-      await this.router.navigateByUrl('/');
+      if (result === 'ok') await this.openApp(true);
+      else this.fail(result);
     });
+  }
+
+  /** Reads the session and opens the app when somebody is signed in; after a sign-in, nobody signed in is a failure. */
+  private async openApp(afterSignIn = false): Promise<void> {
+    await this.store.refresh();
+    const status = this.store.status();
+    if (status === 'ready') await this.router.navigateByUrl('/');
+    else if (status === 'error') this.fail('server_error');
+    else if (afterSignIn) this.fail('failed');
+  }
+
+  /** Shows the sentence and moves focus to it, so keyboard and screen reader users land on it. */
+  private fail(problem: Problem): void {
+    this.problem.set(problem);
+    afterNextRender(() => this.alert()?.nativeElement.focus(), { injector: this.injector });
   }
 }

@@ -65,11 +65,12 @@ export class SessionClient {
     }
   }
 
-  async signOut(): Promise<void> {
+  /** Whether the server confirmed the sign-out. */
+  async signOut(): Promise<boolean> {
     try {
-      await post('/api/auth/sign-out', {});
+      return (await post('/api/auth/sign-out', {})).ok;
     } catch {
-      // The session is forgotten in the browser either way.
+      return false;
     }
   }
 }

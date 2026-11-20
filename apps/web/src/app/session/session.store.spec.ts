@@ -8,7 +8,7 @@ import { ANNA } from './testing';
 function setup(me: Me | null | 'error' = ANNA) {
   const client = {
     me: vi.fn(() => Promise.resolve(me)),
-    signOut: vi.fn(() => Promise.resolve()),
+    signOut: vi.fn(() => Promise.resolve(true)),
   };
   TestBed.configureTestingModule({
     providers: [provideRouter([]), { provide: SessionClient, useValue: client }],
@@ -57,7 +57,7 @@ describe('SessionStore', () => {
     const { client, store, router } = setup();
     const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
     await store.load();
-    await store.signOut();
+    expect(await store.signOut()).toBe(true);
     expect(client.signOut).toHaveBeenCalledOnce();
     expect([store.status(), store.person(), store.role(), store.rules()]).toEqual([
       'signedOut',
@@ -66,5 +66,38 @@ describe('SessionStore', () => {
       [],
     ]);
     expect(navigate).toHaveBeenCalledWith('/sign-in');
+  });
+  it('keeps the person when the server did not confirm the sign-out', async () => {
+    const { client, store, router } = setup();
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    client.signOut.mockResolvedValue(false);
+    await store.load();
+    expect(await store.signOut()).toBe(false);
+    expect([store.status(), store.person()]).toEqual(['ready', ANNA.user]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+  it('keeps the answer of the last refresh started, whatever order the answers come in', async () => {
+    const { client, store } = setup();
+    const answers: ((me: Me | null | 'error') => void)[] = [];
+    client.me.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    const first = store.refresh();
+    const second = store.refresh();
+    answers[1]?.(ANNA);
+    await second;
+    answers[0]?.('error');
+    await first;
+    expect([store.status(), store.person()]).toEqual(['ready', ANNA.user]);
+  });
+  it('does not bring the person back when a refresh answers after the sign-out', async () => {
+    const { client, store, router } = setup();
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    await store.load();
+    let answer: (me: Me | null | 'error') => void = () => undefined;
+    client.me.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
+    const late = store.refresh();
+    await store.signOut();
+    answer(ANNA);
+    await late;
+    expect([store.status(), store.person()]).toEqual(['signedOut', null]);
   });
 });
