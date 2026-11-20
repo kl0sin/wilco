@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
+import { SAMPLES } from './samples.js';
 
 // The styleguide runs on the development server (the production build has none), with no database and no API behind it.
 test('the styleguide passes axe in light and dark', async ({ page }) => {
@@ -154,8 +155,6 @@ test('fields and line buttons keep an edge in a forced-colours theme', async ({ 
   expect(edges.length).toBeGreaterThan(3);
   expect(new Set(edges)).toEqual(new Set(['solid']));
 });
-
-const SAMPLES = ['header', 'loading', 'failed', 'retrying', 'missing', 'empty', 'empty-member'];
 
 test('every page-level sample has one h1, passes axe in light and dark, and fits 390 px', async ({
   page,
