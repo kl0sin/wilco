@@ -1,4 +1,4 @@
-import { createMongoAbility } from '@casl/ability';
+import { createMongoAbility, subject } from '@casl/ability';
 import type { INestApplication } from '@nestjs/common';
 import { meSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
@@ -58,9 +58,9 @@ describe('who am I', () => {
     expect(rules).not.toMatch(/@|[0-9a-f]{8}-[0-9a-f]{4}-/i);
   });
   it('sends the project and issue rules to the browser', async () => {
-    for (const [email, name, mayCreate] of [
-      ['anna@example.com', 'Anna K.', true],
-      ['piotr@example.com', 'Piotr', false],
+    for (const [email, name, mayCreate, mayReadPrivate] of [
+      ['anna@example.com', 'Anna K.', true, true],
+      ['piotr@example.com', 'Piotr', false, false],
     ] as const) {
       const person = await signInAs(app, email, name);
       const ability = createMongoAbility(
@@ -71,6 +71,12 @@ describe('who am I', () => {
         ability.can('read', 'Project'),
         ability.can('transition', 'Issue'),
       ]).toEqual([mayCreate, true, true]);
+      // The conditions reach the browser too, not only the actions.
+      expect([
+        ability.can('read', subject('Project', { visibility: 'organisation' })),
+        ability.can('read', subject('Project', { visibility: 'private' })),
+        ability.can('update', subject('Issue', { projectVisibility: 'private' })),
+      ]).toEqual([true, mayReadPrivate, mayReadPrivate]);
     }
   });
   it('stops a disabled person who still has a session', async () => {

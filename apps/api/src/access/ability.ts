@@ -61,8 +61,11 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
     cannot(['updateRole', 'disable'], 'User', { orgRole: 'Owner' }).because(
       'Only an Owner can change an Owner',
     );
-    can(['read', 'create'], 'Project');
-    can(['read', 'create', 'update', 'transition'], 'Issue');
+    // Organisation projects only, as `visibleProjectIds` says in SQL: private ones arrive with project roles in milestone 6 (spec section 9).
+    can(['read', 'create'], 'Project', { visibility: 'organisation' });
+    can(['read', 'create', 'update', 'transition'], 'Issue', {
+      projectVisibility: 'organisation',
+    });
   } else if (role === 'Member') {
     can('read', 'Organisation');
     can('read', 'User');

@@ -45,7 +45,8 @@ describe('visibleProjectIds', () => {
   afterAll(() => db.destroy());
   it.each<[who: string, bindings: CallerBinding[], expected: string[]]>([
     ['an Owner', [org('Owner')], ['FLT', 'OPS', 'SEC']],
-    ['an Admin', [org('Admin')], ['FLT', 'OPS', 'SEC']],
+    ['an Admin', [org('Admin')], ['FLT', 'OPS']], // private ones with project roles, milestone 6
+    ['a Member who is also an Admin', [org('Member'), org('Admin')], ['FLT', 'OPS']],
     ['a Member', [org('Member')], ['FLT', 'OPS']],
     ['somebody with no binding', [], []],
   ])(
