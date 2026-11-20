@@ -10,6 +10,19 @@ export function cookieOf(response: request.Response): string {
     .join('; ');
 }
 
+// Signs in through the development route, which sets the same session cookie as Google.
+export async function signInAs(
+  app: INestApplication,
+  email: string,
+  name: string,
+): Promise<{ cookie: string; userId: string }> {
+  const response = await request(app.getHttpServer())
+    .post('/api/auth/dev/sign-in')
+    .send({ email, name })
+    .expect(200);
+  return { cookie: cookieOf(response), userId: response.body.userId };
+}
+
 const base64url = (value: object): string =>
   Buffer.from(JSON.stringify(value)).toString('base64url');
 

@@ -7,6 +7,7 @@ import type { AuditEntry, AuditLogService } from '../audit/audit-log.service.js'
 import type { Config } from '../config/config.js';
 import type { DB } from '../db/db.types.js';
 import { originOf } from '../http/request-context.js';
+import { devSignIn } from './dev-sign-in.js';
 import { hostedDomainAllowed } from './domain-rule.js';
 
 export const AUTH: unique symbol = Symbol('AUTH');
@@ -49,6 +50,7 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
     ...(config.google
       ? ['POST /sign-in/social', 'GET /callback/google', 'POST /callback/google']
       : []),
+    ...(config.devSignIn ? ['POST /dev/sign-in'] : []),
   ]);
 
   // Nobody is signed in yet, so the actor is a person with no id. A disabled person is named as the target. Never an email address.
@@ -227,7 +229,7 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
     },
     // The built-in rule allows 3 sign-in attempts per 10 s per address. The memory store is one map per process.
     rateLimit: { enabled: config.nodeEnv !== 'test', storage: 'memory' },
-    plugins: [allowlist(open)],
+    plugins: [allowlist(open), ...(config.devSignIn ? [devSignIn({ config, audit })] : [])],
   });
 }
 
