@@ -23,6 +23,9 @@ import { LastChangePipe } from '../ui/format/last-change';
 import { NOW } from '../ui/format/now';
 import { FaceStack } from '../ui/molecules/face-stack';
 import { Split } from '../ui/layout/split';
+import { ListRow } from '../ui/molecules/list-row';
+import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
+import { StatusFlow } from '../ui/molecules/status-flow';
 import { SAMPLE_PAGES } from './styleguide-page';
 
 /** The styleguide's clock: Friday 20 November 2026, 15:00 in the viewer's zone. */
@@ -61,6 +64,10 @@ class SampleToasts {
     FaceStack,
     Split,
     LastChangePipe,
+    ListRow,
+    RadioTiles,
+    RadioTile,
+    StatusFlow,
   ],
   providers: [
     SampleToasts,
@@ -140,6 +147,9 @@ class SampleToasts {
       align-items: flex-start;
     }
     .list-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-8);
       padding: var(--space-16) var(--space-24);
       overflow-wrap: anywhere;
     }
@@ -173,9 +183,18 @@ class SampleToasts {
       font-size: var(--fs-mono-xs);
       color: var(--text3);
     }
-    .quiet {
-      color: var(--text3);
-      font-size: var(--fs-small);
+    .card-sample {
+      box-sizing: border-box;
+      max-inline-size: var(--auth-width);
+      padding: var(--space-24);
+    }
+    .provider {
+      --button-height: var(--control-xxl);
+      --button-font: var(--fs-emphasis);
+      --button-gap: var(--space-12);
+    }
+    .provider img {
+      display: block;
     }
     ul {
       display: flex;
@@ -256,6 +275,21 @@ export class Styleguide {
     { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Jan S.', image: null },
   ];
   protected readonly samplePages = SAMPLE_PAGES;
+  protected readonly tile = signal('software');
+  /** The software template's statuses, Reopened included. */
+  protected readonly flow = [
+    { name: $localize`To do`, color: 'st-todo' },
+    { name: $localize`Reopened`, color: 'st-reopened' },
+    { name: $localize`In progress`, color: 'st-progress' },
+    { name: $localize`Code review`, color: 'st-review' },
+    { name: $localize`Ready for QA`, color: 'st-readyqa' },
+    { name: $localize`In QA`, color: 'st-inqa' },
+    { name: $localize`Done`, color: 'st-done' },
+    { name: $localize`Closed`, color: 'st-closed' },
+  ];
+  protected readonly simpleFlow = this.flow.filter((status) =>
+    ['st-todo', 'st-progress', 'st-done'].includes(status.color),
+  );
   /** The last row has a long name with a long German word, to show it wraps inside the row. */
   protected readonly listRows = [
     'Fleet',

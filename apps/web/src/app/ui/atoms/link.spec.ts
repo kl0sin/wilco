@@ -26,6 +26,10 @@ describe('LinkDirective', () => {
       ['wl-link', 'wl-link--quiet'],
       ['wl-link'],
     ]);
+    // The crumb is quiet, without the underline until hovered.
+    fixture.componentInstance.tone.set('crumb');
+    await fixture.whenStable();
+    expect(classes('#toned')).toEqual(['wl-link', 'wl-link--quiet', 'wl-link--crumb']);
     fixture.componentInstance.tone.set('default');
     await fixture.whenStable();
     expect(classes('#toned')).toEqual(['wl-link']);

@@ -34,9 +34,9 @@ describe('Styleguide', () => {
 
   it('shows every status glyph with its name, the unknown token as to do', async () => {
     const { el } = await render();
-    const glyphs = [...el.querySelectorAll('app-status-glyph svg')].map((svg) =>
-      svg.getAttribute('data-glyph'),
-    );
+    const glyphs = [
+      ...el.querySelectorAll('[aria-labelledby="styleguide-glyphs"] app-status-glyph svg'),
+    ].map((svg) => svg.getAttribute('data-glyph'));
     expect(glyphs).toEqual([
       'st-todo',
       'st-reopened',
@@ -67,10 +67,11 @@ describe('Styleguide', () => {
       'Size L',
       'Size XL',
     ]);
-    expect([...el.querySelectorAll('app-issue-key')].map((key) => key.textContent)).toEqual([
-      'FLT-449',
-      'FLEETOPS10-1234',
-    ]);
+    expect(
+      [...el.querySelectorAll('[aria-labelledby="styleguide-glyphs"] app-issue-key')].map(
+        (key) => key.textContent,
+      ),
+    ).toEqual(['FLT-449', 'FLEETOPS10-1234']);
     const faces = [...el.querySelectorAll('[aria-labelledby="styleguide-glyphs"] app-face')];
     expect(faces.map((face) => face.querySelector('svg')?.getAttribute('data-face'))).toEqual([
       '1',
@@ -127,7 +128,7 @@ describe('Styleguide', () => {
     ]).toEqual(['true', 'true']);
   });
 
-  it('shows the link in both tones, on a link and on a button', async () => {
+  it('shows the link in every tone, on a link and on a button', async () => {
     const { el } = await render();
     expect(
       [...el.querySelectorAll('[aria-labelledby="styleguide-controls"] .wl-link')].map((node) => [
@@ -137,8 +138,27 @@ describe('Styleguide', () => {
     ).toEqual([
       ['A', 'wl-link'],
       ['A', 'wl-link wl-link--quiet'],
+      ['A', 'wl-link wl-link--quiet wl-link--crumb'],
       ['BUTTON', 'wl-link'],
     ]);
+  });
+
+  it('shows the new-project parts: radio tiles named by their headings, a flow, keys in three sizes', async () => {
+    const { el } = await render();
+    const section = el.querySelector('section:has(#styleguide-new-project)') as HTMLElement;
+    const radios = [...section.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(
+      radios.map((radio) => [
+        radio.checked,
+        el.querySelector(`[id="${radio.getAttribute('aria-labelledby')}"]`)?.textContent?.trim(),
+      ]),
+    ).toEqual([
+      [true, 'Software team'],
+      [false, 'Simple'],
+    ]);
+    expect(
+      [...section.querySelectorAll('app-issue-key')].map((key) => key.getAttribute('data-size')),
+    ).toEqual(['xs', 'sm', 'md']);
   });
 
   it('shows the field in every shape and state, each control named', async () => {
@@ -251,7 +271,7 @@ describe('Styleguide', () => {
       '/styleguide/pages/empty-member',
     ]);
     expect([
-      el.querySelectorAll('.wl-list > a.wl-row').length,
+      el.querySelectorAll('.wl-list > .wl-row a.wl-row-link').length,
       [...el.querySelectorAll('app-split > [main], app-split > [aside]')].length,
       [...el.querySelectorAll('.wl-skeleton')].every((node) =>
         node.closest('[aria-hidden="true"]'),

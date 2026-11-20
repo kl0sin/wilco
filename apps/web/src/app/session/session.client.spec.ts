@@ -33,7 +33,8 @@ describe('SessionClient', () => {
     }
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
     expect(await client().me()).toBe('error');
-    expect(await client().methods()).toEqual({ google: false, dev: false });
+    // Not read is not the same as none: the sign-in page offers to try again.
+    expect(await client().methods()).toBeNull();
   });
   it.each([
     [200, { userId: ANNA.user.id }, 'ok'],

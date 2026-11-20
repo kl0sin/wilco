@@ -37,8 +37,6 @@ export const ASSIGNED_CAP = 100;
 
 // No total that grows with the data: only the caller's open issues are counted, and only up to ASSIGNED_CAP (the web shows 99+ for it).
 export const projectListItemSchema = z.extend(projectSchema, {
-  // deprecated: removed when the web project list is rewritten (wave A web task)
-  openIssueCount: count(),
   assignedToMe: count().check(z.maximum(ASSIGNED_CAP)),
   // History rows per UTC day, oldest first; the last entry is today.
   activity: z.array(count()).check(z.length(ACTIVITY_DAYS)),

@@ -1,61 +1,56 @@
-import { Component, PendingTasks, inject, signal, viewChild } from '@angular/core';
-import { Router } from '@angular/router';
-import { createProjectSchema, type TemplateName } from '@wilco/contracts';
+import { Component, PendingTasks, computed, inject, signal } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
+import type { CreateProject, TemplateName } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
+import {
+  CreateProjectForm,
+  DESCRIPTION_RULE,
+  KEY_RULE,
+  NAME_RULE,
+  type ProjectErrors,
+} from './create-project-form';
 import { ProjectsStore } from './projects.store';
-import { suggestKey } from './suggest-key';
-import { ButtonDirective } from '../ui/atoms/button';
-import { InputDirective } from '../ui/atoms/input';
-import { FormField } from '../ui/molecules/form-field';
-import { PageHeader } from '../ui/molecules/page-header';
+import { TEMPLATES } from './templates';
+import { Icon } from '../ui/atoms/icon';
+import { LinkDirective } from '../ui/atoms/link';
+import { TypeIcon } from '../ui/atoms/type-icon';
 import { Page } from '../ui/layout/page';
+import { Split } from '../ui/layout/split';
+import { PageHeader } from '../ui/molecules/page-header';
 
-const KEY_RULE = $localize`Use 2 to 10 capital letters and digits, starting with a letter.`;
-const NAME_RULE = $localize`Give the project a name of up to 100 characters.`;
-
+/** The new-project page (new-project mockup): a container that sends what the form gives, puts the server's answer next to the field it is about, says in a toast what no field explains, and opens the new project. The aside says what the chosen template brings. */
 @Component({
   selector: 'app-new-project-page',
-  imports: [ButtonDirective, InputDirective, FormField, Page, PageHeader],
+  imports: [RouterLink, CreateProjectForm, Icon, LinkDirective, TypeIcon, Page, Split, PageHeader],
   templateUrl: './new-project-page.html',
   styles: `
-    form {
+    aside {
       display: flex;
       flex-direction: column;
-      gap: 16px;
-      max-width: 520px;
-    }
-    fieldset {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-      gap: 12px;
-      min-inline-size: 0;
-    }
-    legend {
-      margin-block-end: var(--space-6);
-    }
-    .tile {
-      display: flex;
-      gap: 10px;
-      padding: 14px 16px;
-      cursor: pointer;
-    }
-    /* Not stretched to the tile's height, so its focus ring is a circle. */
-    .tile input {
-      align-self: flex-start;
-    }
-    .tile:has(input:checked) {
-      box-shadow: inset 0 0 0 1.5px var(--ink);
-    }
-    .tile b {
-      display: block;
-      font-weight: 600;
-      color: var(--text);
-    }
-    .tile span {
+      gap: var(--space-24);
       color: var(--text2);
     }
-    button {
-      align-self: flex-start;
+    h2 {
+      margin-block-end: var(--space-10);
+    }
+    ul {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-8);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    li {
+      display: flex;
+      align-items: center;
+      gap: var(--space-8);
+    }
+    li > span {
+      display: flex;
+    }
+    p {
+      margin: 0;
     }
   `,
 })
@@ -64,80 +59,45 @@ export class NewProjectPage {
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
   private readonly tasks = inject(PendingTasks);
-  private readonly nameField = viewChild.required<FormField>('nameField');
-  private readonly keyField = viewChild.required<FormField>('keyField');
-  protected readonly name = signal('');
-  protected readonly key = signal('');
   protected readonly template = signal<TemplateName>('software');
-  protected readonly keyError = signal('');
-  protected readonly nameError = signal('');
+  protected readonly summary = computed(() => TEMPLATES[this.template()]);
+  protected readonly brings = computed(
+    () => $localize`With the ${this.summary().heading}:template: template`,
+  );
+  protected readonly errors = signal<ProjectErrors>({});
   /** A create is on its way: a second submit (a double click, Enter again) sends nothing. */
   protected readonly busy = signal(false);
-  private keyEdited = false;
 
-  protected typeName(value: string): void {
-    this.name.set(value);
-    this.nameError.set('');
-    if (this.keyEdited) return;
-    this.key.set(suggestKey(value) ?? '');
-    this.keyError.set('');
-  }
-
-  protected typeKey(input: HTMLInputElement): void {
-    this.keyEdited = true;
-    this.keyError.set('');
-    this.key.set(input.value.toUpperCase());
-    if (input.value === this.key()) return;
-    const { selectionStart, selectionEnd } = input;
-    input.value = this.key();
-    input.setSelectionRange(selectionStart, selectionEnd);
-  }
-
-  protected submit(event: Event): void {
-    event.preventDefault();
+  protected create(project: CreateProject): void {
     if (this.busy()) return;
-    const parsed = createProjectSchema.safeParse({
-      key: this.key(),
-      name: this.name(),
-      template: this.template(),
-    });
-    if (!parsed.success) {
-      const fields = new Set(parsed.error.issues.map((issue) => String(issue.path[0])));
-      this.keyError.set(fields.has('key') ? KEY_RULE : '');
-      this.nameError.set(fields.has('name') ? NAME_RULE : '');
-      this.focusFirstError();
-      return;
-    }
-    this.keyError.set('');
-    this.nameError.set('');
     this.busy.set(true);
+    this.errors.set({});
+    // The last try's failure is old news once a new one is on its way.
+    this.toasts.dismiss();
     this.tasks.run(async () => {
       try {
-        const result = await this.store.create(parsed.data);
+        const result = await this.store.create(project);
         if (result.ok) {
           this.toasts.dismiss();
           await this.router.navigateByUrl(`/projects/${result.data.key}`);
           return;
         }
         const { error } = result;
+        const fields = error.fields ?? {};
         if (error.code === 'project_key_taken')
-          this.keyError.set($localize`This key is already used by another project.`);
-        else if (error.fields?.['key'] || error.fields?.['name']) {
-          if (error.fields['key']) this.keyError.set(KEY_RULE);
-          if (error.fields['name']) this.nameError.set(NAME_RULE);
-        } else if (result.status === 403)
+          this.errors.set({ key: $localize`This key is already used by another project.` });
+        else if (fields['key'] || fields['name'] || fields['description'])
+          this.errors.set({
+            ...(fields['name'] ? { name: NAME_RULE } : {}),
+            ...(fields['key'] ? { key: KEY_RULE } : {}),
+            ...(fields['description'] ? { description: DESCRIPTION_RULE } : {}),
+          });
+        else if (result.status === 403)
           this.toasts.show($localize`Only Owners and Admins can create projects.`);
         else this.toasts.show($localize`The project could not be created. Try again.`);
-        this.focusFirstError();
       } finally {
         this.busy.set(false);
       }
     });
-  }
-
-  /** In the order of the form; nothing moves when the toast explains it. */
-  private focusFirstError(): void {
-    if (this.nameError()) this.nameField().focus();
-    else if (this.keyError()) this.keyField().focus();
   }
 }

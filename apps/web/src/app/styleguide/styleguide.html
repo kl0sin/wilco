@@ -155,10 +155,27 @@
     <button type="button" appButton="ink" size="xl" block i18n>Full width</button>
   </div>
 
+  <h3 i18n>
+    Page card with the provider button: 44 px, block, its font and gap set through the public button
+    tokens
+  </h3>
+  <div class="wl-card card-sample">
+    <button type="button" class="provider" appButton="line" block>
+      <img src="provider-logo.svg" alt="" width="18" height="18" /><ng-container i18n
+        >Continue with Google</ng-container
+      >
+    </button>
+  </div>
+
   <h3 i18n>Link, default and quiet, and a text button</h3>
   <ul>
     <li><a appLink href="/styleguide" i18n>All projects</a></li>
     <li><a appLink tone="quiet" href="/styleguide" i18n>Cancel</a></li>
+    <li>
+      <a appLink tone="crumb" href="/styleguide"
+        ><app-icon name="chevron-left" /><ng-container i18n>All projects</ng-container></a
+      >
+    </li>
     <li><button type="button" appLink i18n>Show earlier changes</button></li>
   </ul>
 </section>
@@ -252,10 +269,19 @@
     }
   </ul>
 
-  <h3 i18n>List: rows divided by a hairline, background on hover, the focus ring inside</h3>
+  <h3 i18n>
+    List: the name is the row's link, stretched over the row and described by the rest; rows divided
+    by a hairline, background on hover, the focus ring inside
+  </h3>
   <div class="wl-list column">
     @for (row of listRows; track row) {
-      <a class="wl-row list-row" routerLink="/styleguide">{{ row }}</a>
+      <div class="wl-row list-row">
+        <a appListRow [details]="'styleguide-row-' + $index" routerLink="/styleguide">{{
+          row
+        }}</a>&ngsp;<span class="wl-quiet" [id]="'styleguide-row-' + $index" i18n
+          >Nothing assigned to you</span
+        >
+      </div>
     }
   </div>
 
@@ -302,7 +328,7 @@
         }
       </li>
     }
-    <li class="quiet" i18n>Nothing assigned to you</li>
+    <li class="wl-quiet" i18n>Nothing assigned to you</li>
   </ul>
 
   <h3 i18n>Project tile: keys of 2 to 10 characters, each look picked by its key</h3>
@@ -325,7 +351,9 @@
   <ul>
     @for (count of [0, 1, 2, 3, 4]; track count) {
       <li class="tile">
-        <app-face-stack [people]="people.slice(0, count)" /><span class="quiet">{{ count }}</span>
+        <app-face-stack [people]="people.slice(0, count)" /><span class="wl-quiet">{{
+          count
+        }}</span>
       </li>
     }
   </ul>
@@ -340,10 +368,38 @@
   <ul class="stack">
     @for (at of changes; track at) {
       <li>
-        <time class="quiet" [attr.datetime]="at">{{ at | lastChange }}</time>
+        <time class="wl-quiet" [attr.datetime]="at">{{ at | lastChange }}</time>
       </li>
     }
-    <li class="quiet" i18n>No changes yet</li>
+    <li class="wl-quiet" i18n>No changes yet</li>
+  </ul>
+</section>
+
+<section aria-labelledby="styleguide-new-project">
+  <h2 id="styleguide-new-project" i18n>New project parts</h2>
+
+  <h3 i18n>
+    Radio tiles with status flows: hover lifts, the checked tile takes the selection ring
+  </h3>
+  <app-radio-tiles legend="Template" i18n-legend [(value)]="tile">
+    <app-radio-tile value="software" heading="Software team" i18n-heading>
+      <app-status-flow [statuses]="flow" />&ngsp;
+      <span i18n>Task, Bug and Epic. Work moves through review and QA.</span>
+    </app-radio-tile>
+    <app-radio-tile value="simple" heading="Simple" i18n-heading>
+      <app-status-flow [statuses]="simpleFlow" />&ngsp;
+      <span i18n>Tasks only. Any move is allowed.</span>
+    </app-radio-tile>
+  </app-radio-tiles>
+
+  <h3 i18n>Status flow: every status of the software workflow, wrapping</h3>
+  <div class="column"><app-status-flow [statuses]="flow" /></div>
+
+  <h3 i18n>Issue key at 11, 12 and 13 px</h3>
+  <ul>
+    <li><app-issue-key [key]="'FLT-449'" /></li>
+    <li><app-issue-key [key]="'FLT-449'" size="sm" /></li>
+    <li><app-issue-key [key]="'FLEETOPS10-1'" size="md" /></li>
   </ul>
 </section>
 

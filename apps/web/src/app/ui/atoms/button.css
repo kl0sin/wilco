@@ -1,9 +1,11 @@
-/* The look of ButtonDirective (button.ts), docs/design/design-system.md 5.1. Public component tokens, set on the element from a parent's styles: --button-height and --button-pad. A label longer than its line wraps, centred, with room above and below, so it never touches the pill's edge (a part that must stay one line, such as the project switcher, ellipsizes its own text). Hover is app-designed (no mockup draws it): a faint veil of the text colour, the same idea on every variant and in both themes. */
+/* The look of ButtonDirective (button.ts), docs/design/design-system.md 5.1. Public component tokens, set on the element from a parent's styles: --button-height, --button-pad, --button-font and --button-gap (the provider button: 44 high, 15 px, 12 between logo and words). A label longer than its line wraps, centred, with room above and below, so it never touches the pill's edge (a part that must stay one line, such as the project switcher, ellipsizes its own text). Hover is app-designed (no mockup draws it): a faint veil of the text colour, the same idea on every variant and in both themes. */
 @layer components {
   .wl-btn {
     --button-height: var(--control-lg);
     --button-pad: var(--space-18);
     --button-pad-block: var(--space-6);
+    --button-font: var(--fs-body);
+    --button-gap: var(--space-8);
     --button-fg: var(--text);
     --button-veil: color-mix(in srgb, currentColor 7%, transparent);
     --spinner-size: 14px;
@@ -13,7 +15,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: var(--space-8);
+    gap: var(--button-gap);
     min-block-size: var(--button-height);
     padding: var(--button-pad-block) var(--button-pad);
     border: 0;
@@ -21,7 +23,7 @@
     text-align: center;
     background: none;
     font: inherit;
-    font-size: var(--fs-body);
+    font-size: var(--button-font);
     line-height: var(--lh-body);
     font-weight: var(--fw-semibold);
     color: var(--button-fg);
@@ -75,6 +77,7 @@
     --button-fg: var(--on-ink);
     background-color: var(--ink);
     box-shadow: var(--ring-ink);
+    font-weight: var(--fw-semibold);
   }
 
   .wl-btn:disabled {

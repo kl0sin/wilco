@@ -1,65 +1,44 @@
 <app-page width="form">
-  <app-page-header heading="New project" i18n-heading />
-  <form (submit)="submit($event)" novalidate [attr.aria-busy]="busy() || null">
-    <app-form-field #nameField label="Name" i18n-label [error]="nameError()">
-      <input
-        appInput
-        name="name"
-        autocomplete="off"
-        [value]="name()"
-        (input)="typeName($any($event.target).value)"
-      />
-    </app-form-field>
-    <app-form-field #keyField label="Key" i18n-label [error]="keyError()">
-      <input
-        appInput
-        mono
-        name="key"
-        autocomplete="off"
-        [value]="key()"
-        (input)="typeKey($any($event.target))"
-      />
-    </app-form-field>
-    <fieldset>
-      <legend class="wl-label" i18n>Template</legend>
-      <label class="tile card">
-        <input
-          type="radio"
-          name="template"
-          [value]="'software'"
-          [checked]="template() === 'software'"
-          (change)="template.set('software')"
-        />
-        <span
-          ><b i18n>Software team</b
-          ><span i18n
-            >Task, Bug and Epic, with statuses from To do to Closed and any move allowed.</span
-          ></span
-        >
-      </label>
-      <label class="tile card">
-        <input
-          type="radio"
-          name="template"
-          [value]="'simple'"
-          [checked]="template() === 'simple'"
-          (change)="template.set('simple')"
-        />
-        <span
-          ><b i18n>Simple</b
-          ><span i18n>Tasks with To do, In progress and Done, and any move allowed.</span></span
-        >
-      </label>
-    </fieldset>
-    <button
-      type="submit"
-      appButton="accent"
-      [busy]="busy()"
-      busyLabel="Creating the project…"
-      i18n-busyLabel
-      i18n
+  <app-page-header
+    heading="New project"
+    i18n-heading
+    lead="Pick a template, name the project and choose the key that starts every issue."
+    i18n-lead
+  >
+    <a crumb appLink tone="crumb" routerLink="/"
+      ><app-icon name="chevron-left" /><ng-container i18n>All projects</ng-container></a
     >
-      Create project
-    </button>
-  </form>
+  </app-page-header>
+  <app-split>
+    <app-create-project-form
+      main
+      [busy]="busy()"
+      [errors]="errors()"
+      [(template)]="template"
+      (submitted)="create($event)"
+    />
+    <aside aside>
+      <section>
+        <h2 class="wl-heading-small">{{ brings() }}</h2>
+        <ul>
+          @for (type of summary().types; track type.icon) {
+            <li>
+              <span aria-hidden="true"><app-type-icon [icon]="type.icon" [name]="type.name" /></span
+              >{{ type.name }}
+            </li>
+          }
+        </ul>
+      </section>
+      <section>
+        <h2 class="wl-heading-small" i18n>Who sees it</h2>
+        <p i18n>Everyone in the organisation can see this project and add issues to it.</p>
+      </section>
+      <section>
+        <h2 class="wl-heading-small" i18n>Next</h2>
+        <p i18n>
+          You land on the empty issue list, where Enter in the top field adds the first issue.
+        </p>
+      </section>
+    </aside>
+  </app-split>
 </app-page>

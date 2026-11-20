@@ -4,11 +4,15 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import type { AuthMethods } from '@wilco/contracts';
 import { SessionClient, type DevSignInResult } from '../session/session.client';
 import { SessionStore, type SessionStatus } from '../session/session.store';
-import { LEAVE_APP, SignInPage, returnPath } from './sign-in-page';
+import { SignInPage } from './sign-in-page';
+import { LEAVE_APP, returnPath } from './sign-in-flow';
 
 async function render(
   options: {
-    methods?: AuthMethods;
+    /** What /auth/methods gives: the ways in, null when it could not be read, or a function for an answer the spec holds. */
+    methods?: AuthMethods | null | (() => Promise<AuthMethods | null>);
+    /** Waits for the page to settle before handing it over (false: a spec that holds an answer). */
+    settle?: boolean;
     error?: string;
     /** Where a request that met an ended session asks to go back to. */
     returnUrl?: string;
@@ -20,7 +24,14 @@ async function render(
   } = {},
 ) {
   const client = {
-    methods: () => Promise.resolve(options.methods ?? { google: true, dev: true }),
+    methods: vi.fn(
+      typeof options.methods === 'function'
+        ? options.methods
+        : () =>
+            Promise.resolve(
+              options.methods === undefined ? { google: true, dev: true } : options.methods,
+            ),
+    ),
     devSignIn: vi.fn(() => Promise.resolve(options.dev ?? 'ok')),
     googleUrl: vi.fn(() =>
       Promise.resolve(
@@ -56,12 +67,13 @@ async function render(
   });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   const fixture = TestBed.createComponent(SignInPage);
-  await fixture.whenStable();
+  if (options.settle === false) fixture.detectChanges();
+  else await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const alert = () => el.querySelector('[role="alert"]')?.textContent?.trim();
   const google = () =>
     [...el.querySelectorAll('button')].find(
-      (button) => button.textContent?.trim() === 'Sign in with Google',
+      (button) => button.textContent?.trim() === 'Continue with Google',
     );
   const submit = async (email: string, name: string) => {
     for (const [field, value] of [
@@ -82,6 +94,27 @@ async function render(
 }
 
 describe('SignInPage', () => {
+  it('greets with the lead of the mockup, a decorative backdrop and the footer', async () => {
+    const { el } = await render();
+    expect(el.querySelector('section .wl-lead')?.textContent?.trim()).toBe(
+      'Use the account your organisation gave you.',
+    );
+    const backdrop = el.querySelector('app-beacon-backdrop');
+    expect(backdrop?.getAttribute('aria-hidden')).toBe('true');
+    expect(el.querySelector('footer')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Runs on wilco Open source',
+    );
+  });
+  it('marks the development form as development only, and names it by its heading', async () => {
+    const { el } = await render();
+    const form = el.querySelector('form');
+    const heading = el.querySelector(`[id="${form?.getAttribute('aria-labelledby')}"]`);
+    expect([
+      heading?.textContent?.trim(),
+      form?.querySelector('app-chip')?.textContent?.trim(),
+    ]).toEqual(['Development sign-in', 'Development only']);
+    expect(form?.textContent).toContain('Anyone who can open this page can sign in as anyone.');
+  });
   it('has one page heading, two labelled fields and nothing to say', async () => {
     const { el, alert } = await render();
     expect([...el.querySelectorAll('h1')].map((heading) => heading.textContent?.trim())).toEqual([
@@ -108,6 +141,78 @@ describe('SignInPage', () => {
       false,
       true,
     ]);
+  });
+  it('says it is loading the ways in while they are on their way, and shows them when they come', async () => {
+    let answer: (methods: AuthMethods) => void = () => undefined;
+    const held = new Promise<AuthMethods>((resolve) => {
+      answer = resolve;
+    });
+    const { fixture, el, google, alert } = await render({ methods: () => held, settle: false });
+    expect([
+      el.querySelector('section [role="status"]')?.textContent?.trim(),
+      google(),
+      el.querySelector('form'),
+      alert(),
+    ]).toEqual(['Loading the ways to sign in…', undefined, null, undefined]);
+    answer({ google: true, dev: true });
+    await fixture.whenStable();
+    expect([el.querySelector('section [role="status"]'), google() !== undefined]).toEqual([
+      null,
+      true,
+    ]);
+  });
+  it('says the ways in could not be read, and reads them again on Try again', async () => {
+    let calls = 0;
+    const { fixture, el, client, alert, retry, google, navigate } = await render({
+      methods: () => Promise.resolve(++calls === 1 ? null : { google: true, dev: false }),
+      refreshed: 'signedOut',
+    });
+    expect([alert(), retry() !== undefined, google(), el.querySelector('form')]).toEqual([
+      'Something went wrong on our side. Try again in a moment.',
+      true,
+      undefined,
+      null,
+    ]);
+    retry()?.click();
+    await fixture.whenStable();
+    expect([client.methods.mock.calls.length, alert(), retry(), google() !== undefined]).toEqual([
+      2,
+      undefined,
+      undefined,
+      true,
+    ]);
+    expect(navigate).not.toHaveBeenCalled();
+  });
+  it('keeps saying so while the ways in still cannot be read', async () => {
+    const { fixture, alert, retry, store } = await render({ methods: null });
+    retry()?.click();
+    await fixture.whenStable();
+    expect([alert(), retry() !== undefined, store.refresh.mock.calls.length]).toEqual([
+      'Something went wrong on our side. Try again in a moment.',
+      true,
+      0,
+    ]);
+  });
+  it('says in words that this server offers no way in', async () => {
+    const { el, alert, retry } = await render({ methods: { google: false, dev: false } });
+    expect([
+      el.querySelector('section .none')?.textContent?.trim(),
+      alert(),
+      retry(),
+      el.querySelector('section [role="status"]'),
+    ]).toEqual([
+      'This server has no way to sign in turned on yet. Ask whoever runs it to turn one on.',
+      undefined,
+      undefined,
+      null,
+    ]);
+  });
+  it('says something went wrong when the app cannot be opened after signing in', async () => {
+    const { el, navigate, submit, alert } = await render();
+    navigate.mockRejectedValueOnce(new Error('Failed to fetch dynamically imported module'));
+    await submit('anna@example.com', 'Anna K.');
+    expect(alert()).toBe('Something went wrong on our side. Try again in a moment.');
+    expect(document.activeElement).toBe(el.querySelector('[role="alert"]'));
   });
   it.each([
     ['domain_not_allowed', 'This account is not from an allowed domain.'],
@@ -244,21 +349,29 @@ describe('SignInPage', () => {
             button.disabled,
             button.getAttribute('aria-busy'),
           ]);
-      if (action === 'devSignIn') form?.dispatchEvent(new Event('submit'));
-      else if (action === 'google') google()?.click();
+      if (action === 'devSignIn') {
+        for (const [field, value] of [
+          ['email', 'anna@example.com'],
+          ['name', 'Anna K.'],
+        ] as const) {
+          const input = form?.querySelector<HTMLInputElement>(`input[name="${field}"]`);
+          if (input) input.value = value;
+        }
+        form?.dispatchEvent(new Event('submit'));
+      } else if (action === 'google') google()?.click();
       else retry()?.click();
       fixture.detectChanges();
-      expect(el.querySelector('.card')?.getAttribute('aria-busy')).toBe('true');
+      expect(el.querySelector('section')?.getAttribute('aria-busy')).toBe('true');
       // The pressed button says it is busy and keeps focus; the other waits, disabled.
       expect(buttons()).toEqual([
-        ['Sign in with Google', action !== 'google', action === 'google' ? 'true' : null],
+        ['Continue with Google', action !== 'google', action === 'google' ? 'true' : null],
         ['Sign in', action !== 'devSignIn', action === 'devSignIn' ? 'true' : null],
       ]);
       finish();
       await fixture.whenStable();
-      expect(el.querySelector('.card')?.hasAttribute('aria-busy')).toBe(false);
+      expect(el.querySelector('section')?.hasAttribute('aria-busy')).toBe(false);
       expect(buttons()).toEqual([
-        ['Sign in with Google', false, null],
+        ['Continue with Google', false, null],
         ['Sign in', false, null],
       ]);
     },
@@ -269,13 +382,13 @@ describe('SignInPage after an ended session', () => {
   const ENDED = 'Your session ended. Sign in to continue.';
   it('says the session ended, and goes back where the person was after signing in', async () => {
     const { el, navigate, submit } = await render({ returnUrl: '/issues/FLT-2?tab=a' });
-    expect(el.querySelector('.card')?.textContent).toContain(ENDED);
+    expect(el.querySelector('section')?.textContent).toContain(ENDED);
     await submit('anna@example.com', 'Anna K.');
     expect(navigate).toHaveBeenCalledWith('/issues/FLT-2?tab=a');
   });
   it('says nothing about a session without a way back', async () => {
     const { el } = await render();
-    expect(el.querySelector('.card')?.textContent).not.toContain(ENDED);
+    expect(el.querySelector('section')?.textContent).not.toContain(ENDED);
   });
   it('goes back after a retry and after Google too', async () => {
     const tried = await render({ error: 'server_error', returnUrl: '/projects/FLT' });

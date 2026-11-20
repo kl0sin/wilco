@@ -1,14 +1,17 @@
 <app-stage>
-  <div class="card" [attr.aria-busy]="pending() ? true : null">
-    <app-page-header heading="Sign in" i18n-heading [lead]="sessionEnded ? ended : undefined" />
-    @if (sentence(); as sentence) {
-      <p #alert role="alert" tabindex="-1">{{ sentence }}</p>
+  <app-beacon-backdrop backdrop />
+  <section class="wl-card card" [attr.aria-busy]="flow.pending() ? true : null">
+    <app-page-header heading="Sign in" i18n-heading [lead]="lead" />
+    @if (flow.sentence(); as sentence) {
+      <p #alert class="wl-error alert" role="alert" tabindex="-1">{{ sentence }}</p>
     }
-    @if (problem() === 'server_error' || pending() === 'retry') {
+    @if (flow.offerRetry() || flow.pending() === 'retry') {
       <button
         type="button"
-        appButton="ink"
-        [busy]="pending() === 'retry'"
+        class="again"
+        appButton="line"
+        size="md"
+        [busy]="flow.pending() === 'retry'"
         busyLabel="Trying again…"
         i18n-busyLabel
         (click)="retry()"
@@ -17,43 +20,51 @@
         Try again
       </button>
     }
-    @if (methods().google) {
-      <button
-        type="button"
-        appButton="accent"
-        [busy]="pending() === 'google'"
-        busyLabel="Opening the Google sign-in…"
-        i18n-busyLabel
-        [disabled]="waits('google')"
-        (click)="google()"
-        i18n
+    @let methods = flow.methods();
+    @if (flow.loading()) {
+      <!-- The ways in are on their way: said at once, in sight with a placeholder only once the wait has lasted. -->
+      <app-page-state
+        class="loading"
+        kind="loading"
+        message="Loading the ways to sign in…"
+        i18n-message
       >
-        Sign in with Google
-      </button>
+        <span class="wl-skeleton way"></span>
+      </app-page-state>
+    } @else if (flow.noWays()) {
+      <p class="none" i18n>
+        This server has no way to sign in turned on yet. Ask whoever runs it to turn one on.
+      </p>
+    } @else if (methods.google || methods.dev) {
+      <div class="ways">
+        @if (methods.google) {
+          <button
+            type="button"
+            class="provider"
+            appButton="line"
+            block
+            [busy]="flow.pending() === 'google'"
+            busyLabel="Opening the Google sign-in…"
+            i18n-busyLabel
+            [disabled]="flow.waits('google')"
+            (click)="google()"
+          >
+            <img src="provider-logo.svg" alt="" width="18" height="18" /><ng-container i18n
+              >Continue with Google</ng-container
+            >
+          </button>
+        }
+        @if (methods.dev) {
+          <app-dev-sign-in
+            [busy]="flow.pending() === 'dev'"
+            [waiting]="flow.waits('dev')"
+            (submitted)="devSignIn($event)"
+          />
+        }
+      </div>
     }
-    @if (methods().dev) {
-      <form (submit)="devSignIn($event)" aria-labelledby="dev-heading">
-        <h2 id="dev-heading" i18n>Development sign-in</h2>
-        <app-form-field label="Email" i18n-label>
-          <input appInput type="email" name="email" autocomplete="email" />
-        </app-form-field>
-        <app-form-field label="Name" i18n-label>
-          <input appInput name="name" autocomplete="name" />
-        </app-form-field>
-        <button
-          type="submit"
-          appButton="ink"
-          size="xl"
-          block
-          [busy]="pending() === 'dev'"
-          busyLabel="Signing in…"
-          i18n-busyLabel
-          [disabled]="waits('dev')"
-          i18n
-        >
-          Sign in
-        </button>
-      </form>
-    }
-  </div>
+  </section>
+  <footer foot class="wl-quiet">
+    <span i18n>Runs on wilco</span>&ngsp;<span i18n>Open source</span>
+  </footer>
 </app-stage>

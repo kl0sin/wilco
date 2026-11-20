@@ -1,20 +1,11 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import type { ConnectedPosition } from '@angular/cdk/overlay';
 import { Component, computed, effect, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router } from '@angular/router';
-import { filter, map } from 'rxjs';
+import { Router } from '@angular/router';
 import { ProjectsStore } from '../projects/projects.store';
+import { currentUrl, projectKeyOf } from './current-url';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
-
-/** The project key of a project or issue page address. */
-export function projectKeyOf(url: string): string | null {
-  return (
-    /^\/(?:projects|issues)\/([A-Z][A-Z0-9]{1,9})(?:-[1-9][0-9]*)?(?:[/?#]|$)/.exec(url)?.[1] ??
-    null
-  );
-}
 
 @Component({
   selector: 'app-project-switcher',
@@ -50,13 +41,7 @@ export function projectKeyOf(url: string): string | null {
 export class ProjectSwitcher {
   private readonly router = inject(Router);
   private readonly store = inject(ProjectsStore);
-  private readonly url = toSignal(
-    this.router.events.pipe(
-      filter((event) => event instanceof NavigationEnd),
-      map((event) => event.urlAfterRedirects),
-    ),
-    { initialValue: this.router.url },
-  );
+  private readonly url = currentUrl();
   protected readonly key = computed(() => projectKeyOf(this.url()));
   protected readonly projects = computed(() => this.store.projects() ?? []);
   protected readonly current = computed(

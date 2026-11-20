@@ -1,9 +1,7 @@
 import type { ResolveFn, Routes } from '@angular/router';
 import { DEV_ROUTES } from './dev-routes';
 import { NotFoundPage } from './not-found/not-found-page';
-import { ProjectListPage } from './projects/project-list-page';
 import { signedIn, signedOut } from './session/session.guards';
-import { SignInPage } from './sign-in/sign-in-page';
 import { StatusPage } from './status/status-page';
 
 /** The page's key in the title: `FLT – wilco`. */
@@ -13,7 +11,7 @@ const keyTitle: ResolveFn<string> = (route) =>
 export const routes: Routes = [
   {
     path: '',
-    component: ProjectListPage,
+    loadComponent: () => import('./projects/project-list-page').then((m) => m.ProjectListPage),
     canActivate: [signedIn],
     title: $localize`Projects – wilco`,
   },
@@ -43,7 +41,7 @@ export const routes: Routes = [
   },
   {
     path: 'sign-in',
-    component: SignInPage,
+    loadComponent: () => import('./sign-in/sign-in-page').then((m) => m.SignInPage),
     canActivate: [signedOut],
     title: $localize`Sign in – wilco`,
   },

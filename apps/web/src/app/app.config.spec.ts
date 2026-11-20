@@ -29,12 +29,13 @@ describe('appConfig', () => {
         route.loadComponent !== undefined,
       ]),
     ).toEqual([
-      ['', 'Projects – wilco', 1, false],
+      // The two pages a first visit lands on are lazy too, so the initial bundle keeps their parts out.
+      ['', 'Projects – wilco', 1, true],
       ['projects/new', 'New project – wilco', 1, true],
       ['projects/:key', 'resolver', 1, true],
       ['issues/:key', 'resolver', 1, true],
       ['status', 'Status – wilco', 1, false],
-      ['sign-in', 'Sign in – wilco', 1, false],
+      ['sign-in', 'Sign in – wilco', 1, true],
       // Development only: the production build replaces dev-routes.ts with dev-routes.prod.ts.
       ['styleguide', 'Styleguide – wilco', 0, false],
       ['**', 'Page not found – wilco', 0, false],

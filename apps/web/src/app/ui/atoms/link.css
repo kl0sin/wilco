@@ -32,10 +32,19 @@
     text-decoration-color: currentColor;
   }
 
+  /* The crumb above a page heading: quiet, drawn without an underline; the underline comes on hover. */
+  .wl-link--crumb {
+    text-decoration-line: none;
+  }
+
   @media (hover: hover) {
     .wl-link:hover {
       color: var(--text);
       text-decoration-color: currentColor;
+    }
+
+    .wl-link--crumb:hover {
+      text-decoration-line: underline;
     }
   }
 }

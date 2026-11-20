@@ -16,6 +16,12 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /* One bold for a number or word picked out in running text (the count chip's number), whoever renders it: the browser's bolder would turn a 600 chip's 700 into 900. */
+  b,
+  strong {
+    font-weight: var(--fw-bold);
+  }
+
   /* Every control shows the same ring, so no new control can ship without one. */
   :focus-visible {
     outline: var(--focus-ring);

@@ -10,6 +10,7 @@ export type ChipTone = 'neutral' | 'warn' | 'count';
   styles: `
     :host {
       --chip-height: 22px;
+      --chip-warn-ring: inset 0 0 0 1px var(--chip-warn);
       display: inline-flex;
       align-items: center;
       gap: var(--space-6);
@@ -23,8 +24,10 @@ export type ChipTone = 'neutral' | 'warn' | 'count';
       color: var(--text2);
       white-space: nowrap;
     }
+    /* Ringed in its own colour, as the signin mockup draws it. */
     :host([data-tone='warn']) {
       color: var(--chip-warn);
+      box-shadow: var(--chip-warn-ring);
     }
     :host([data-tone='count']) {
       color: var(--text);

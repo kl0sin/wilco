@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { moving } from '../motion.js';
 
 // The styleguide runs on the development server (the production build has none), with no database and no API behind it.
 test('the styleguide passes axe in light and dark', async ({ page }) => {
@@ -36,18 +37,6 @@ test('says the busy label once the wait has lasted, in a live region nobody sees
   const box = await region.boundingBox();
   expect([box?.width, box?.height]).toEqual([1, 1]);
 });
-
-/** Animations that are still moving: running and longer than the 0.01 ms the reduced-motion tokens leave. */
-const moving = (page: Page) =>
-  page.evaluate(() =>
-    document
-      .getAnimations()
-      .filter(
-        (animation) =>
-          animation.playState === 'running' && Number(animation.effect?.getTiming().duration) > 1,
-      )
-      .map((animation) => (animation as CSSAnimation).animationName ?? 'transition'),
-  );
 
 /** Shows every motion the styleguide has: the spinner, the enter sample, the toast, and a busy button past its wait. */
 async function startEverything(page: Page) {
@@ -298,4 +287,72 @@ test('the empty, failed and missing states arrive without moving under reduced m
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/styleguide/pages/empty');
   expect(await moving(page)).toContain('wl-enter');
+});
+
+test('a template radio is described by its statuses and words, as a screen reader hears it', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await expect(page.getByRole('radio', { name: 'Software team' })).toHaveAccessibleDescription(
+    /^To do .*Code review .*Done.*Task, Bug and Epic\./,
+  );
+});
+
+test('the count chip’s number is bold, whoever renders the chip', async ({ page }) => {
+  await page.goto('/styleguide');
+  const number = page.locator('app-chip[data-tone="count"] b').first();
+  expect(await number.evaluate((node) => getComputedStyle(node).fontWeight)).toBe('700');
+});
+
+test('the first and last rows of a list card round with it, so its clip never cuts their ring', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  const radii = await page
+    .locator('.wl-list')
+    .first()
+    .evaluate((list) => {
+      const rows = [...list.querySelectorAll(':scope > .wl-row')];
+      const corner = (node: Element | undefined, side: 'Top' | 'Bottom') =>
+        node ? getComputedStyle(node)[`border${side}LeftRadius`] : 'none';
+      return {
+        rows: rows.length > 2,
+        card: corner(list, 'Top'),
+        firstTop: corner(rows[0], 'Top'),
+        firstBottom: corner(rows[0], 'Bottom'),
+        lastBottom: corner(rows.at(-1), 'Bottom'),
+      };
+    });
+  expect(radii).toEqual({
+    rows: true,
+    card: '16px',
+    firstTop: '16px',
+    firstBottom: '0px',
+    lastBottom: '16px',
+  });
+});
+
+test('the page card holds a 44 px block button that sets the public button tokens, as sign-in does', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  const button = page.locator('.wl-card').getByRole('button', { name: 'Continue with Google' });
+  const look = await button.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const card = node.closest('.wl-card');
+    return {
+      height: node.getBoundingClientRect().height,
+      font: style.fontSize,
+      gap: style.columnGap,
+      fills:
+        Math.round(node.getBoundingClientRect().width) ===
+        Math.round(
+          card
+            ? card.getBoundingClientRect().width -
+                2 * parseFloat(getComputedStyle(card).paddingLeft)
+            : 0,
+        ),
+    };
+  });
+  expect(look).toEqual({ height: 44, font: '15px', gap: '12px', fills: true });
 });

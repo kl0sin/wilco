@@ -1,4 +1,4 @@
-/* A list in a card (docs/design/design-system.md 5.2): rows (`a.wl-row` in a `div.wl-list`, or `li.wl-row` in a `ul.wl-list`) divided by an inset hairline, a row link that changes its background only on hover (no lift and no shadow: the card clips, and a lifted row would cut its ring), and a focus ring drawn inside the row. The row's own layout belongs to the part that renders it. */
+/* A list in a card (docs/design/design-system.md 5.2): rows (`a.wl-row` in a `div.wl-list`, or `li.wl-row` in a `ul.wl-list`) divided by an inset hairline, a row link that changes its background only on hover (no lift and no shadow: the card clips, and a lifted row would cut its ring), and a focus ring drawn inside the row. A row that holds more than its name is a `div.wl-row` whose name is the link (`a[appListRow]`, `.wl-row-link`), stretched over the row: the row takes the hover and the ring. The row's own layout belongs to the part that renders it. */
 @layer components {
   .wl-list {
     margin: 0;
@@ -14,6 +14,17 @@
     box-shadow: var(--divider);
   }
 
+  /* The first and last rows round with the card, so their inset ring and hover background follow its corners instead of being cut by its clip. */
+  .wl-row:first-child {
+    border-start-start-radius: inherit;
+    border-start-end-radius: inherit;
+  }
+
+  .wl-row:last-child {
+    border-end-start-radius: inherit;
+    border-end-end-radius: inherit;
+  }
+
   a.wl-row {
     display: block;
     color: inherit;
@@ -26,6 +37,37 @@
   }
 
   a.wl-row:focus-visible {
+    outline-offset: var(--focus-offset-inset);
+  }
+
+  div.wl-row {
+    position: relative;
+    transition: var(--transition-colors);
+  }
+
+  .wl-row-link {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  /* The link's hit area is the whole row. */
+  .wl-row-link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  div.wl-row:has(.wl-row-link:hover) {
+    background: var(--canvas);
+  }
+
+  /* The ring goes round the row, inside the card, not round the name. */
+  .wl-row-link:focus-visible {
+    outline: none;
+  }
+
+  div.wl-row:has(.wl-row-link:focus-visible) {
+    outline: var(--focus-ring);
     outline-offset: var(--focus-offset-inset);
   }
 }

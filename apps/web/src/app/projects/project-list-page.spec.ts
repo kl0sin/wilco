@@ -11,7 +11,6 @@ const FLT = {
   id: '019aa0c0-0000-7000-8000-000000000100',
   key: 'FLT',
   name: 'Fleet',
-  openIssueCount: 12,
   description: 'Field crew app and offline sync',
   assignedToMe: 3,
   activity: Array<number>(14).fill(0),
@@ -32,16 +31,20 @@ async function render(me: Me, reply: Reply, server = fakeServer({ 'GET /projects
   const el = fixture.nativeElement as HTMLElement;
   const text = (selector: string) =>
     [...el.querySelectorAll(selector)].map((node) => node.textContent?.replace(/\s+/g, ' ').trim());
-  return { fixture, el, text, create: el.querySelector('a[href="/projects/new"]') };
+  /** The names of the project links: the text each shows. */
+  const names = () =>
+    [...el.querySelectorAll('app-project-list a')].map((link) => link.textContent?.trim());
+  return { fixture, el, text, names, create: el.querySelector('a[href="/projects/new"]') };
 }
 
 describe('ProjectListPage', () => {
   afterEach(() => vi.restoreAllMocks());
-  it('shows a card per project and one main action for those who may create', async () => {
-    const { el, text, create } = await render(ANNA, { status: 200, body: [FLT] });
-    expect(text('h1')).toEqual(['Projects']);
-    expect(text('a.card')).toEqual(['Fleet FLT 12 open']);
-    expect(el.querySelector('a.card')?.getAttribute('href')).toBe('/projects/FLT');
+  it('shows a row per project and one main action for those who may create', async () => {
+    const { el, text, names, create } = await render(ANNA, { status: 200, body: [FLT] });
+    expect([text('h1'), names()]).toEqual([['Projects'], ['Fleet']]);
+    expect(el.querySelector('app-project-list a')?.getAttribute('href')).toBe('/projects/FLT');
+    // The list was on its way when the page opened, so its rows fade in.
+    expect(el.querySelector('app-project-list .wl-stagger')).not.toBeNull();
     expect([create?.textContent?.trim(), el.querySelectorAll('.wl-btn--accent').length]).toEqual([
       'New project',
       1,
@@ -73,7 +76,7 @@ describe('ProjectListPage', () => {
   });
   it('says so when the list cannot be loaded, under the heading alone, and asks again on Try again', async () => {
     const server = fakeServer({ 'GET /projects': ['offline', { status: 200, body: [FLT] }] });
-    const { el, text, fixture } = await render(ANNA, 'offline', server);
+    const { el, text, names, fixture } = await render(ANNA, 'offline', server);
     expect([text('h1'), text('.wl-lead'), text('[role="alert"]'), text('a')]).toEqual([
       ['Projects'],
       [''],
@@ -85,9 +88,9 @@ describe('ProjectListPage', () => {
     retry?.focus();
     retry?.click();
     await fixture.whenStable();
-    expect([text('[role="alert"]'), text('a.card'), text('.wl-lead')]).toEqual([
+    expect([text('[role="alert"]'), names(), text('.wl-lead')]).toEqual([
       [],
-      ['Fleet FLT 12 open'],
+      ['Fleet'],
       ['Pick a project to open its issues.'],
     ]);
     // The same heading, now with the focus Try again had.
@@ -144,5 +147,21 @@ describe('ProjectListPage', () => {
       el.querySelector('.wl-lead')?.textContent,
       el.querySelector('a'),
     ]).toEqual([['Projects'], 'Loading projects…', '', null]);
+    // Placeholder rows in the shape of the list, hidden from screen readers: the status says it.
+    expect(el.querySelector('[aria-hidden="true"] app-project-list .wl-skeleton')).not.toBeNull();
+  });
+  it('shows a list it already has at once, without fading its rows in again', async () => {
+    const server = fakeServer({ 'GET /projects': { status: 200, body: [FLT] } });
+    const first = await render(ANNA, { status: 200, body: [FLT] }, server);
+    first.fixture.destroy();
+    const again = TestBed.createComponent(ProjectListPage);
+    again.detectChanges();
+    const el = again.nativeElement as HTMLElement;
+    expect([
+      el.querySelector('[role="status"]'),
+      el.querySelector('app-project-list a')?.getAttribute('href'),
+      el.querySelector('.wl-stagger'),
+    ]).toEqual([null, '/projects/FLT', null]);
+    await again.whenStable();
   });
 });

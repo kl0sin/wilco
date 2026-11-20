@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { moving } from '../motion.js';
 
 declare global {
   interface Window {
@@ -27,6 +28,16 @@ async function countTransitions(page: Page) {
 
 async function signIn(page: Page) {
   await page.goto('/sign-in');
+  await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
+  // The backdrop is the one place that loops: under reduced motion its faces stand still at their start angles, and the pulses at their quiet pose.
+  await expect(page.locator('app-beacon-backdrop .orbit')).toHaveCount(5);
+  expect(await moving(page)).toEqual([]);
+  // Its faces fade out before the top bar, so none sits against the wordmark.
+  expect(
+    await page
+      .locator('app-beacon-backdrop .orbits')
+      .evaluate((node) => getComputedStyle(node).maskImage),
+  ).toContain('linear-gradient');
   await page.getByLabel('Email', { exact: true }).fill('anna@example.com');
   await page.getByLabel('Name', { exact: true }).fill('Anna K.');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

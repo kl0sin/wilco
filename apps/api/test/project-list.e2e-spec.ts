@@ -91,6 +91,19 @@ describe('the project list', () => {
       recentActors: [],
     });
   });
+  it('sends the fields of a list item and nothing else, so no total that grows with the data', async () => {
+    const answer = JSON.parse(await raw(f.anna)) as Record<string, unknown>[];
+    expect(Object.keys(answer[0] ?? {}).sort()).toEqual([
+      'activity',
+      'assignedToMe',
+      'description',
+      'id',
+      'key',
+      'lastChangeAt',
+      'name',
+      'recentActors',
+    ]);
+  });
   it("counts the caller's own open issues, and stops at 100", async () => {
     await issues('FLT', 150, 'To do', f.piotr.userId);
     await issues('FLT', 4, 'Done', f.piotr.userId);

@@ -17,7 +17,9 @@
       (retry)="tryAgain()"
     />
   } @else if (projects === null) {
-    <app-page-state kind="loading" message="Loading projects…" i18n-message />
+    <app-page-state kind="loading" message="Loading projects…" i18n-message>
+      <app-project-list [projects]="null" />
+    </app-page-state>
   } @else if (empty) {
     @if (mayCreate()) {
       <app-empty-state
@@ -37,16 +39,6 @@
       />
     }
   } @else {
-    <div class="grid">
-      @for (project of projects; track project.id) {
-        <a class="card" [routerLink]="['/projects', project.key]">
-          <span class="name">{{ project.name }}&ngsp;</span>
-          <span class="meta"
-            ><span class="mono">{{ project.key }}&ngsp;</span
-            ><span i18n>{{ project.openIssueCount }} open</span></span
-          >
-        </a>
-      }
-    </div>
+    <app-project-list [projects]="projects" [stagger]="stagger" />
   }
 </app-page>
