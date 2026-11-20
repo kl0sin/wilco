@@ -32,6 +32,7 @@ import { visibleProjectIds } from '../access/visible-projects.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { apiError, validationFailed } from '../http/api-error.js';
+import { httpsImage } from '../people/https-image.js';
 import { parseIssueKey } from './issue-key.js';
 
 const refuse = {
@@ -599,7 +600,11 @@ export class IssueService {
         assignee:
           row.assignee_id === null
             ? null
-            : { id: row.assignee_id, name: row.assignee_name ?? '', image: row.assignee_image },
+            : {
+                id: row.assignee_id,
+                name: row.assignee_name ?? '',
+                image: httpsImage(row.assignee_image),
+              },
         priority: row.priority as Priority,
         size: row.size as Size | null,
         updatedAt: row.updated_at.toISOString(),
@@ -694,7 +699,7 @@ export class IssueService {
       return {
         requestId: group.request_id,
         occurredAt: first.occurred_at.toISOString(),
-        actor: actor ? { id: actor.id, name: actor.name, image: actor.image } : null,
+        actor: actor ? { id: actor.id, name: actor.name, image: httpsImage(actor.image) } : null,
         via: first.via as Via,
         changes: own.map((row): HistoryChange => {
           const oldId = ids(row.field_key, row.old_value);
@@ -810,8 +815,16 @@ export class IssueService {
         assignee:
           row.assignee_id === null
             ? null
-            : { id: row.assignee_id, name: row.assignee_name ?? '', image: row.assignee_image },
-        reporter: { id: row.reporter_id, name: row.reporter_name, image: row.reporter_image },
+            : {
+                id: row.assignee_id,
+                name: row.assignee_name ?? '',
+                image: httpsImage(row.assignee_image),
+              },
+        reporter: {
+          id: row.reporter_id,
+          name: row.reporter_name,
+          image: httpsImage(row.reporter_image),
+        },
         priority: row.priority as Priority,
         labels: row.labels,
         size: row.size as Size | null,

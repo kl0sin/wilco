@@ -213,7 +213,7 @@ describe('projects', () => {
     ]);
     await expect(
       rows(sql`update project set description = ${'x'.repeat(201)} where key = 'PLT'`),
-    ).rejects.toThrow(/project_description_check/); // the database keeps the limit too
+    ).rejects.toThrow(/project_description_length/); // the database keeps the limit too
   });
   it('lists what the caller can see, by name while nothing has history', async () => {
     const list = projectListSchema.parse(

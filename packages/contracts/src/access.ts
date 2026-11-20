@@ -16,7 +16,7 @@ export const personSchema = z.object({
 export type Person = z.infer<typeof personSchema>;
 
 // A person as other records show them: no email.
-export const personRefSchema = z.object({
+export const personRefSchema = z.strictObject({
   id: z.uuid(),
   name: z.string(),
   image: z.nullable(z.string()),

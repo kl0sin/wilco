@@ -20,6 +20,7 @@ import { isOwnerEmail } from '../auth/domain-rule.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
+import { httpsImage } from './https-image.js';
 
 // Internal people with their organisation role, and only the columns the contract lists.
 const people = (db: Kysely<DB>) =>
@@ -47,7 +48,7 @@ const toItem = (row: PersonRow): UserListItem => ({
   id: row.id,
   name: row.name,
   email: row.email,
-  image: row.image,
+  image: httpsImage(row.image),
   avatar: row.avatar,
   organisationRole: organisationRoleSchema.parse(row.role),
   disabledAt: row.disabled_at?.toISOString() ?? null,

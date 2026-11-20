@@ -6,15 +6,31 @@ import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
 
 // History is append-only and stamped by the database, so rows from the past are written as imports, the one kind that keeps its own `occurred_at`.
-const midnight = sql`(date_trunc('day', now() at time zone 'UTC') at time zone 'UTC')`;
 const ZEROS = Array.from({ length: 14 }, () => 0);
+const DAY = 86_400_000;
+// The database's UTC day as `YYYY-MM-DD`, and an instant counted from that day's UTC midnight in plain timestamps, which no session time zone shifts.
+const utcDay = async () =>
+  (await one(sql<{ day: string }>`select (now() at time zone 'UTC')::date::text as day`)).day;
+const instant = (day: string, offset: string) =>
+  sql`((${day}::date)::timestamp + ${offset}::interval) at time zone 'UTC'`;
+const daysBefore = (day: string, days: number) =>
+  new Date(Date.parse(day) - days * DAY).toISOString().slice(0, 10);
+const BAD_IMAGES = [
+  'http://example.com/a.png',
+  'javascript:alert(1)',
+  'data:image/png;base64,AAAA',
+  '//example.com/a.png',
+  'not an address',
+];
 
 describe('the project list', () => {
   let f: Fleet;
   let jan: Person;
   let tom: Person;
+  const raw = async (who: Person, path = '/projects') =>
+    (await client(f.app, who).get(path).expect(200)).text;
   const list = async (who: Person): Promise<ProjectListItem[]> =>
-    projectListSchema.parse((await client(f.app, who).get('/projects').expect(200)).body);
+    projectListSchema.parse(JSON.parse(await raw(who)));
   const item = async (who: Person, key: string): Promise<ProjectListItem> => {
     const found = (await list(who)).find((project) => project.key === key);
     if (!found) throw new Error(`${key} is not in the list.`);
@@ -35,13 +51,19 @@ describe('the project list', () => {
       cross join lateral (select coalesce(max(number), 0) as last from issue where project_id = p.id) n
       cross join generate_series(1, ${count}::int) g
       where p.key = ${key}`);
-  // `count` history rows on the project's first issue, at that time, by that person or by an automation.
-  const events = (key: string, actor: string | null, at: RawBuilder<unknown>, count = 1) =>
+  // `count` history rows on the project's issue `number`, at that time, by that person or by an automation.
+  const events = (
+    key: string,
+    actor: string | null,
+    at: RawBuilder<unknown>,
+    count = 1,
+    number = 1,
+  ) =>
     rows(sql`
       insert into issue_event (issue_id, project_id, occurred_at, actor_id, actor_kind, via, request_id, kind, source, external_id)
       select i.id, i.project_id, ${at}, ${actor}, ${actor ? 'user' : 'automation'}, 'import', uuidv7(), 'field_changed', 'test', uuidv7()::text
       from issue i join project p on p.id = i.project_id, generate_series(1, ${count}::int)
-      where p.key = ${key} and i.number = 1`);
+      where p.key = ${key} and i.number = ${number}`);
 
   beforeAll(async () => {
     f = await startFleet();
@@ -88,13 +110,31 @@ describe('the project list', () => {
     ]).toEqual([100, 3, 2, 0]);
   });
   it('counts history per UTC day for fourteen days, today last', async () => {
-    await events('OPS', f.anna.userId, midnight, 2);
-    await events('OPS', f.anna.userId, sql`${midnight} - interval '1 microsecond'`);
-    await events('OPS', f.anna.userId, sql`${midnight} - interval '13 days'`);
-    await events('OPS', f.anna.userId, sql`${midnight} - interval '13 days 1 microsecond'`);
-    const ops = await item(f.piotr, 'OPS');
-    expect(ops.activity).toEqual([1, ...ZEROS.slice(0, 11), 1, 2]);
-    expect(ops.lastChangeAt).toBe(await time(midnight));
+    // Every row is placed from one reading of the day, and the answer is taken while the day stays the same, so a run across midnight UTC still knows which day the server counted.
+    const d0 = await utcDay();
+    const placed: [offset: string, daysFromD0: number, count: number][] = [
+      ['0', 0, 2],
+      ['-1 microsecond', -1, 1],
+      ['-13 days', -13, 1],
+      ['-13 days -1 microsecond', -14, 1],
+    ];
+    for (const [offset, , count] of placed)
+      await events('OPS', f.anna.userId, instant(d0, offset), count);
+    let [before, after, ops] = ['', '-', null as ProjectListItem | null];
+    while (before !== after) {
+      before = await utcDay();
+      ops = await item(f.piotr, 'OPS');
+      after = await utcDay();
+    }
+    const shift = (Date.parse(before) - Date.parse(d0)) / DAY;
+    const expected = [...ZEROS];
+    for (const [, days, count] of placed) {
+      const index = 13 + days - shift;
+      if (index >= 0 && index < 14) expected[index] = (expected[index] ?? 0) + count;
+    }
+    if (shift === 0) expect(expected).toEqual([1, ...ZEROS.slice(0, 11), 1, 2]);
+    expect(ops?.activity).toEqual(expected);
+    expect(ops?.lastChangeAt).toBe(`${d0}T00:00:00.000Z`);
   });
   it('leaves older history out of the days and the people, not out of the last change', async () => {
     const old = sql`now() - interval '40 days'`;
@@ -119,6 +159,8 @@ describe('the project list', () => {
       { id: jan.userId, name: 'Jan S.', image: null },
       { id: f.anna.userId, name: 'Anna K.', image: null },
     ];
+    const text = await raw(f.piotr);
+    expect(text).not.toMatch(/@|email/i); // checked before parsing, which would drop an unknown key
     const fleet = await item(f.piotr, 'FLT');
     expect(fleet.recentActors).toEqual(people);
     expect(fleet.lastChangeAt).toBe(
@@ -126,6 +168,33 @@ describe('the project list', () => {
     );
     await rows(sql`update "user" set disabled_at = now() where id = ${jan.userId}`);
     expect((await item(f.anna, 'FLT')).recentActors).toEqual(people); // history is history
+  });
+  it('sends https images only, in the list and in an issue', async () => {
+    await rows(
+      sql`update "user" set image = 'https://example.com/p.png' where id = ${f.piotr.userId}`,
+    );
+    await rows(
+      sql`update issue set assignee_id = ${f.piotr.userId} where number = 1 and project_id = ${f.fleet.id}`,
+    );
+    for (const image of BAD_IMAGES) {
+      await rows(sql`update "user" set image = ${image} where id = ${f.anna.userId}`);
+      const actors = (await item(f.piotr, 'FLT')).recentActors;
+      const issue = JSON.parse(await raw(f.piotr, '/issues/FLT-1'));
+      expect(
+        [
+          actors.map((person) => person.image),
+          issue.reporter,
+          issue.assignee,
+          JSON.stringify(issue).includes(image),
+        ],
+        image,
+      ).toEqual([
+        ['https://example.com/p.png', null, null],
+        { id: f.anna.userId, name: 'Anna K.', image: null },
+        { id: f.piotr.userId, name: 'Piotr', image: 'https://example.com/p.png' },
+        false,
+      ]);
+    }
   });
   it('puts the most recent change first, then the name', async () => {
     expect((await list(f.anna)).map((project) => project.key)).toEqual([
@@ -153,5 +222,23 @@ describe('the project list', () => {
       code: 'no_organisation_role',
       message: 'You have no role in this organisation.',
     });
+  });
+  it('leaves the history of a deleted issue out', async () => {
+    await client(f.app, f.anna)
+      .post('/projects', { key: 'GON', name: 'Gone', template: 'simple' })
+      .expect(201);
+    await issues('GON', 2, 'To do', null);
+    const kept = daysBefore(await utcDay(), 2);
+    await events('GON', f.anna.userId, instant(kept, '0'), 1, 2);
+    await events('GON', jan.userId, sql`now()`, 3, 1);
+    await rows(
+      sql`update issue set deleted_at = now(), deleted_by = ${f.anna.userId} where number = 1 and project_id = (select id from project where key = 'GON')`,
+    ); // nothing in the product deletes an issue yet
+    const gone = await item(f.anna, 'GON');
+    expect([
+      gone.lastChangeAt,
+      gone.recentActors.map((person) => person.id),
+      gone.activity.reduce((sum, day) => sum + day, 0),
+    ]).toEqual([`${kept}T00:00:00.000Z`, [f.anna.userId], 1]);
   });
 });

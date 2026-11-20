@@ -40,6 +40,7 @@ describe('projects', () => {
       { activity: [-1, ...ITEM.activity.slice(1)] },
       { lastChangeAt: 'yesterday' },
       { recentActors: Array.from({ length: 4 }, () => ITEM.recentActors[0]) },
+      { recentActors: [{ ...ITEM.recentActors[0], email: 'anna@example.com' }] },
     ])
       expect(
         projectListItemSchema.safeParse({ ...ITEM, ...wrong }).success,

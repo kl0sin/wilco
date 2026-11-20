@@ -15,6 +15,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import { AUTH, type Auth } from '../auth/auth.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { originOf } from '../http/request-context.js';
+import { httpsImage } from '../people/https-image.js';
 import { MembershipService } from '../people/membership.service.js';
 import { type AppAbility, type CallerBinding, defineAbilityFor, highestRole } from './ability.js';
 import type { Access } from './access.js';
@@ -125,7 +126,7 @@ export class AuthGuard implements CanActivate {
       caller,
       ability: defineAbilityFor(caller, bindings),
       bindings,
-      user: { id, name, email, image: image ?? null, avatar: avatar ?? null },
+      user: { id, name, email, image: httpsImage(image), avatar: avatar ?? null },
       organisationRole,
     };
     return true;
