@@ -1,12 +1,13 @@
 import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  CreateProject,
-  IssueType,
-  Project,
-  ProjectDetail,
-  ProjectListItem,
-  StatusCategory,
+import {
+  type CreateProject,
+  type IssueType,
+  PROJECT_KEY,
+  type Project,
+  type ProjectDetail,
+  type ProjectListItem,
+  type StatusCategory,
 } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
 import { allowed, type ProjectSubject } from '../access/ability.js';
@@ -53,12 +54,13 @@ export class ProjectService {
     }
     const template = TEMPLATES[input.template];
     return this.db.transaction().execute(async (trx) => {
-      // The ability is the guard's: a caller disabled since then is stopped here, with nothing written.
+      // The ability is the guard's: a caller disabled since then is stopped here, with nothing written. `for share` waits for a disable that is being written and then reads it, so none can commit between this read and the commit below.
       const active = await trx
         .selectFrom('user')
         .select(sql<number>`1`.as('one'))
         .where('id', '=', caller.userId)
         .where('disabled_at', 'is', null)
+        .forShare()
         .executeTakeFirst();
       if (!active) throw refuse.forbidden();
 
@@ -147,6 +149,7 @@ export class ProjectService {
 
   // The project's types and statuses by position, and its transitions by the position of their target. One the caller cannot see answers like one that does not exist.
   async getSchema(access: Access, key: string): Promise<ProjectDetail> {
+    if (!PROJECT_KEY.test(key)) throw refuse.notFound(); // a key that cannot exist, a NUL included, never reaches the database
     const project = await this.db
       .selectFrom('project')
       .select(['id', 'key', 'name', 'visibility'])

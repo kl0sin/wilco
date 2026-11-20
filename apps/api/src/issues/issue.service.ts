@@ -1,17 +1,18 @@
 import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
-import type {
-  CreateIssue,
-  HistoryChange,
-  HistoryPage,
-  Issue,
-  IssueList,
-  TransitionIssue,
-  IssueType,
-  Priority,
-  Size,
-  UpdateIssue,
-  Via,
+import {
+  type CreateIssue,
+  type HistoryChange,
+  type HistoryPage,
+  type Issue,
+  type IssueList,
+  PROJECT_KEY,
+  type TransitionIssue,
+  type IssueType,
+  type Priority,
+  type Size,
+  type UpdateIssue,
+  type Via,
 } from '@wilco/contracts';
 import { generateKeyBetween } from 'fractional-indexing';
 import {
@@ -82,6 +83,7 @@ export class IssueService {
     projectKey: string,
     input: CreateIssue,
   ): Promise<{ issue: Issue; created: boolean }> {
+    if (!PROJECT_KEY.test(projectKey)) throw refuse.projectNotFound(); // a key that cannot exist, a NUL included, never reaches the database
     const { caller } = access;
     const project = await this.db
       .selectFrom('project')
@@ -516,6 +518,7 @@ export class IssueService {
     limit: number,
   ): Promise<IssueList> {
     const after = cursor === undefined ? undefined : decodeListCursor(cursor);
+    if (!PROJECT_KEY.test(projectKey)) throw refuse.projectNotFound();
     const project = await this.db
       .selectFrom('project')
       .select(['id', 'visibility'])
@@ -887,13 +890,14 @@ const actorColumns = (caller: Caller) => ({
   request_id: caller.requestId,
 });
 
-// The ability is the guard's: a caller disabled since then is stopped here, with nothing written.
+// The ability is the guard's: a caller disabled since then is stopped here, with nothing written. `for share` waits for a disable that is being written and then reads it, so none can commit between this read and the command's own commit.
 async function stillActive(trx: Kysely<DB>, userId: string): Promise<void> {
   const active = await trx
     .selectFrom('user')
     .select(sql<number>`1`.as('one'))
     .where('id', '=', userId)
     .where('disabled_at', 'is', null)
+    .forShare()
     .executeTakeFirst();
   if (!active) throw refuse.forbidden();
 }

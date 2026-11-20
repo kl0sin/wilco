@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { Logger } from '@nestjs/common';
 import { issueSchema, projectDetailSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
@@ -178,6 +179,9 @@ describe('creating and reading issues', () => {
       [{ title: 'x', version: 3 }, { version: 'unrecognized_keys' }],
       [{ title: 'a\u0000b' }, { title: 'invalid_format' }],
       [{ title: 'x', description: 'a\u0000b' }, { description: 'invalid_format' }],
+      [{ title: 'a\uD800b' }, { title: 'invalid_format' }],
+      [{ title: 'x', description: '\uDFFF' }, { description: 'invalid_format' }],
+      [{ title: 'x', labels: ['\uD83D'] }, { 'labels.0': 'invalid_format' }],
     ];
     for (const [body, fields] of cases) {
       const response = await post(body).expect(422);
@@ -208,5 +212,52 @@ describe('creating and reading issues', () => {
       .send({ title: 'x' })
       .expect(403);
     expect(response.body.code).toBe('origin_not_allowed');
+  });
+  it('answers a project key that cannot exist like a missing project, on every route', async () => {
+    const missing = { statusCode: 404, code: 'project_not_found', message: 'Project not found' };
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    try {
+      const before = await count();
+      // A NUL, a space, lower case, too long, too short, a dash, a dot and an encoded slash: each reaches the route as the key.
+      for (const key of [
+        'A%00B',
+        'FLT%00',
+        '%20',
+        'flt',
+        'ABCDEFGHIJK',
+        'F',
+        'FL-T',
+        'FL.T',
+        'F%2FT',
+      ])
+        for (const send of [
+          () => client(f.app, f.anna).get(`/projects/${key}`),
+          () => client(f.app, f.anna).get(`/projects/${key}/issues`),
+          () => client(f.app, f.anna).post(`/projects/${key}/issues`, { title: 'x' }),
+        ])
+          expect(await send().then((response) => [response.status, response.body]), key).toEqual([
+            404,
+            missing,
+          ]);
+      // These never reach a route, whatever project they name: an encoded lone surrogate or a cut-off character cannot be decoded, and an empty key leaves no route to match.
+      for (const [path, body] of [
+        ['/projects/%ED%A0%80', { statusCode: 400, code: 'bad_request', message: 'Bad request' }],
+        [
+          '/projects/%F0%9F/issues',
+          { statusCode: 400, code: 'bad_request', message: 'Bad request' },
+        ],
+        ['/projects//issues', { statusCode: 404, code: 'not_found', message: 'Not found' }],
+      ] as const) {
+        for (const response of [
+          await client(f.app, f.anna).get(path),
+          await client(f.app, f.anna).post(path, { title: 'x' }),
+        ])
+          expect([response.status, response.body], path).toEqual([body.statusCode, body]);
+      }
+      expect(await count()).toEqual(before);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
   });
 });

@@ -6,7 +6,7 @@ import type { Access } from '../src/access/access.js';
 import type { Caller } from '../src/access/caller.js';
 import { IssueService } from '../src/issues/issue.service.js';
 import { ProjectService } from '../src/projects/project.service.js';
-import { auditRows, eventRows, one, rows } from './support/db.js';
+import { TEST_MIGRATION_URL, auditRows, connect, eventRows, one, rows } from './support/db.js';
 import { createIssue, type Fleet, startFleet, uuidv7 } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
 
@@ -367,4 +367,81 @@ describe('reading issues and their history', () => {
       await rows(sql`update "user" set disabled_at = null where id = ${f.piotr.userId}`);
     }
   });
+  it('answers a project key that cannot exist like a missing project, before the database sees it', async () => {
+    const missing = { statusCode: 404, code: 'project_not_found', message: 'Project not found' };
+    const access = await ownerAccess(f.anna.userId);
+    const before = await written();
+    // A lone surrogate cannot come through the router (see issues-create), so the services are asked directly.
+    for (const key of ['A\u0000B', '\uD800', 'FL\uDFFF', '', 'flt'])
+      for (const run of [
+        () => f.app.get(ProjectService).getSchema(access, key),
+        () => f.app.get(IssueService).list(access, key, undefined, 50),
+        () => f.app.get(IssueService).create(access, key, { title: 'x' }),
+      ])
+        expect(await answer(run), JSON.stringify(key)).toEqual(missing);
+    expect(await written()).toEqual(before);
+  });
+  it('waits for a disable that is being written, then refuses every command', async () => {
+    const access = await ownerAccess(f.piotr.userId);
+    const service = f.app.get(IssueService);
+    const version = async () =>
+      (await one(sql<{ version: number }>`select version from issue where number = 1`)).version;
+    const commands: (() => Promise<unknown>)[] = [
+      () =>
+        f.app.get(ProjectService).create(access, { key: 'RACE', name: 'Race', template: 'simple' }),
+      () => service.create(access, 'FLT', { title: 'Raced' }),
+      async () => service.update(access, 'FLT-1', { version: await version(), title: 'Raced' }),
+      async () =>
+        service.transition(access, 'FLT-1', {
+          version: await version(),
+          toStatusId: f.status('In QA').id,
+        }),
+    ];
+    const db = connect(TEST_MIGRATION_URL);
+    try {
+      for (const command of commands) {
+        const before = await written();
+        // An Admin's disable holds the person's row until it commits; the command must wait for it instead of reading the row as it was.
+        const disable = await db.startTransaction().execute();
+        let settled = false;
+        let answered: Promise<unknown> = Promise.resolve();
+        try {
+          await sql`update "user" set disabled_at = now() where id = ${f.piotr.userId}`.execute(
+            disable,
+          );
+          answered = answer(command).finally(() => (settled = true));
+          for (let tries = 0; tries < 500 && !settled; tries++) {
+            if ((await rows(sql`select 1 from pg_locks where not granted`)).length > 0) break;
+            await new Promise((resolve) => setTimeout(resolve, 10));
+          }
+        } finally {
+          const waited = !settled;
+          await disable.commit().execute();
+          expect(waited).toBe(true); // the command was still waiting when the disable committed
+        }
+        expect(await answered).toEqual(forbidden);
+        expect(await written()).toEqual(before);
+        await rows(sql`update "user" set disabled_at = null where id = ${f.piotr.userId}`);
+      }
+      expect(await rows(sql`select 1 from project where key = 'RACE'`)).toEqual([]);
+    } finally {
+      await rows(sql`update "user" set disabled_at = null where id = ${f.piotr.userId}`);
+      await db.destroy();
+    }
+  });
 });
+
+// An Owner's ability and bindings, so that the only reason left to refuse is what the command reads from the database.
+async function ownerAccess(userId: string): Promise<Access> {
+  const org = (await one(sql<{ id: string }>`select id from organisation`)).id;
+  const owner: CallerBinding[] = [{ scopeType: 'organisation', scopeId: org, role: 'Owner' }];
+  const caller: Caller = {
+    userId,
+    credential: { kind: 'session', id: '019aa0c0-0000-7000-8000-0000000000b0' },
+    via: 'web',
+    ip: null,
+    userAgent: null,
+    requestId: await uuidv7(),
+  };
+  return { caller, ability: defineAbilityFor(caller, owner), bindings: owner };
+}
