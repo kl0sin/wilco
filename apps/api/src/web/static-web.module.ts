@@ -16,7 +16,10 @@ function cacheHeaders(webDist: string) {
   };
 }
 
-// Serves the built web app, answering every other GET outside the reserved paths with its index.html so deep links work.
+// Paths the web app never answers: everything under /api and /mcp (in any letter case, as Express routes match), and a path whose last segment has a file extension, which names a file, not a page: a file missing from the build (an old chunk asked for by a tab opened before a redeploy) gets the JSON 404, not index.html with status 200. Files that exist are served before this is consulted.
+const NOT_THE_APP = /^\/(?:api|mcp)(?:\/|$)|\.[a-z0-9]+$/i;
+
+// Serves the built web app, answering every other GET with its index.html so deep links work.
 @Module({})
 export class StaticWebModule {
   static forRoot(webDist: string): DynamicModule {
@@ -25,7 +28,7 @@ export class StaticWebModule {
       imports: [
         ServeStaticModule.forRoot({
           rootPath: webDist,
-          exclude: ['/api{/*path}', '/mcp{/*path}'],
+          exclude: NOT_THE_APP,
           serveStaticOptions: { setHeaders: cacheHeaders(webDist) },
         }),
       ],

@@ -56,7 +56,24 @@ describe('serving the web app', () => {
     expect(response.text).toContain('<app-root>');
   });
 
-  it.each(['/api/v1/nothing-here', '/api/nothing', '/mcp', '/mcp/anything'])(
+  it.each(['/main-OLD12345.js', '/chunk-X.css', '/media/font-OLD12345.woff2', '/favicon.ico'])(
+    'answers the missing file %s with a JSON 404, not the app',
+    async (path) => {
+      const response = await request(app.getHttpServer()).get(path).expect(404, NOT_FOUND);
+      expect(response.headers['content-type']).toContain('application/json');
+    },
+  );
+
+  it.each([
+    ['/index.html', '<app-root>'],
+    ['/main-ABCD1234.js', ''],
+    ['/projects/FLT.v2/issues', '<app-root>'],
+  ])('still serves %s', async (path, text) => {
+    const response = await request(app.getHttpServer()).get(path).expect(200);
+    expect(response.text).toContain(text);
+  });
+
+  it.each(['/api/v1/nothing-here', '/api/nothing', '/mcp', '/mcp/anything', '/API/x', '/mcp/x.js'])(
     'answers %s with a JSON 404, not the app',
     async (path) => {
       const response = await request(app.getHttpServer()).get(path).expect(404, NOT_FOUND);
