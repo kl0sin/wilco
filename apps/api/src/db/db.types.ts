@@ -41,6 +41,21 @@ export interface Account {
   user_id: string;
 }
 
+export interface ApiToken {
+  created_at: Generated<Timestamp>;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  last_used_at: Timestamp | null;
+  name: string;
+  org_id: string;
+  prefix: string;
+  project_ids: string[] | null;
+  revoked_at: Timestamp | null;
+  scope: string;
+  secret_hash: Buffer;
+  user_id: string;
+}
+
 export interface AuditLog {
   action: string;
   actor_id: string | null;
@@ -207,6 +222,7 @@ export interface WorkflowTransition {
 
 export interface DB {
   account: Account;
+  api_token: ApiToken;
   audit_log: AuditLog;
   issue: Issue;
   issue_event: IssueEvent;
