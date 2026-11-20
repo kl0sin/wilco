@@ -125,6 +125,10 @@ const schema = z.object({
     .optional(),
   // The migration role's credentials stay with the migrate command.
   MIGRATION_DATABASE_URL: z.undefined({ error: 'must not be set for the API process' }).optional(),
+  // Better Auth reads these on its own, past the settings: the first replaces the secret, the second adds trusted origins, the third lets telemetry send.
+  BETTER_AUTH_SECRETS: z.undefined({ error: 'must not be set' }).optional(),
+  BETTER_AUTH_TRUSTED_ORIGINS: z.undefined({ error: 'must not be set' }).optional(),
+  BETTER_AUTH_TELEMETRY_ENDPOINT: z.undefined({ error: 'must not be set' }).optional(),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv): Config {

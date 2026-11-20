@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { betterAuth, type BetterAuthPlugin, type GenericEndpointContext } from 'better-auth';
 import { APIError } from 'better-auth/api';
 import type { Kysely } from 'kysely';
@@ -9,6 +10,8 @@ import { originOf } from '../http/request-context.js';
 import { hostedDomainAllowed } from './domain-rule.js';
 
 export const AUTH: unique symbol = Symbol('AUTH');
+
+const logger = new Logger('BetterAuth');
 
 export type AuthDeps = {
   db: Kysely<DB>;
@@ -95,6 +98,16 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
 
   return betterAuth({
     appName: 'wilco',
+    // Level and text only: the extra arguments can be an error whose detail names a person.
+    logger: {
+      log: (level, message) => {
+        if (level === 'error') logger.error(message);
+        else if (level === 'warn') logger.warn(message);
+        else if (level === 'debug') logger.debug(message);
+        else logger.log(message);
+      },
+    },
+    telemetry: { enabled: false }, // already the default; BETTER_AUTH_TELEMETRY_ENDPOINT is refused by loadConfig
     baseURL: config.baseUrl,
     secret: config.authSecret,
     database: { db, type: 'postgres', transaction: true },

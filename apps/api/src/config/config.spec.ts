@@ -163,4 +163,29 @@ describe('loadConfig', () => {
       }),
     ).toThrow('MIGRATION_DATABASE_URL: must not be set for the API process');
   });
+
+  it('refuses the variables Better Auth would read past the settings, all at once and without their values', () => {
+    const message = failure({
+      ...valid,
+      BETTER_AUTH_SECRETS: '1:rotated-secret-value-rotated-secret-value',
+      BETTER_AUTH_TRUSTED_ORIGINS: 'https://example.net',
+      BETTER_AUTH_TELEMETRY_ENDPOINT: 'https://telemetry.example.net',
+    });
+    expect(message.split('\n')).toEqual(
+      expect.arrayContaining([
+        'BETTER_AUTH_SECRETS: must not be set',
+        'BETTER_AUTH_TRUSTED_ORIGINS: must not be set',
+        'BETTER_AUTH_TELEMETRY_ENDPOINT: must not be set',
+      ]),
+    );
+    for (const value of ['rotated-secret-value', 'example.net'])
+      expect(message).not.toContain(value);
+  });
+
+  it.each(['BETTER_AUTH_SECRETS', 'BETTER_AUTH_TRUSTED_ORIGINS', 'BETTER_AUTH_TELEMETRY_ENDPOINT'])(
+    'refuses %s on its own',
+    (name) => {
+      expect(() => loadConfig({ ...valid, [name]: 'x' })).toThrow(`${name}: must not be set`);
+    },
+  );
 });

@@ -1,4 +1,4 @@
-import type { INestApplication } from '@nestjs/common';
+import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { sql, type Kysely } from 'kysely';
 import request from 'supertest';
@@ -15,6 +15,19 @@ import { TEST_ORIGIN, startApp, testEnv } from './support/env.js';
 
 const JAN = { sub: 'g-jan', email: 'jan@example.com', name: 'Jan S.', hd: 'example.com' };
 const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
+const NOT_FOUND = { statusCode: 404, code: 'not_found', message: 'Not found' };
+
+// The session cookie's own Set-Cookie entry, split into its name=value and its attributes.
+function sessionCookie(response: request.Response): { name: string; attributes: string[] } {
+  const entries = ([] as string[]).concat(response.headers['set-cookie'] ?? []);
+  const entry = entries.find((cookie) =>
+    /^(__Secure-)?better-auth\.session_token=[^;]+;/.test(cookie),
+  );
+  if (entry === undefined) throw new Error('no session cookie');
+  const [pair = '', ...attributes] = entry.split('; ');
+  return { name: pair.slice(0, pair.indexOf('=')), attributes };
+}
+
 const janAccount = sql<{
   updated_at: Date;
 }>`select a.updated_at from account a join "user" u on u.id = a.user_id where u.email = 'jan@example.com'`;
@@ -33,9 +46,10 @@ describe('Google sign-in', () => {
     });
     expect(response.status).toBe(302);
     expect(response.headers.location).toBe('/');
-    const cookie = String(response.headers['set-cookie']);
-    expect(cookie).toMatch(/better-auth\.session_token=[^;]+;.*HttpOnly/);
-    expect(cookie).toContain('SameSite=Lax');
+    const cookie = sessionCookie(response);
+    expect(cookie.name).toBe('better-auth.session_token');
+    expect(cookie.attributes).toEqual(expect.arrayContaining(['HttpOnly', 'SameSite=Lax']));
+    expect(cookie.attributes).not.toContain('Secure');
 
     const user = await one(
       sql<{ id: string }>`select id from "user" where email = 'jan@example.com'`,
@@ -60,7 +74,8 @@ describe('Google sign-in', () => {
       Record<'access_token' | 'refresh_token' | 'id_token', string | null>
     >`select access_token, refresh_token, id_token from account`;
     expect(await one(tokens)).toEqual({ access_token: null, refresh_token: null, id_token: null });
-    await googleSignIn(app, JAN); // a returning sign-in updates the account row
+    // A returning sign-in updates the account row.
+    expect((await googleSignIn(app, JAN)).headers.location).toBe('/');
     expect(await one(tokens)).toEqual({ access_token: null, refresh_token: null, id_token: null });
   });
   it.each([
@@ -152,8 +167,10 @@ describe('the Better Auth surface', () => {
     const endpoints = Object.values(api).filter((endpoint) => endpoint.path);
     expect(endpoints.length).toBeGreaterThan(20);
     for (const { path, options } of endpoints) {
-      for (const method of [options?.method ?? 'GET'].flat()) {
-        if (method === '*' || open.has(`${method} ${path}`)) continue;
+      const declared = [options?.method ?? 'GET'].flat();
+      // A route declared for every method is probed with the two a browser can send without a preflight.
+      for (const method of declared.includes('*') ? ['GET', 'POST'] : declared) {
+        if (open.has(`${method} ${path}`)) continue;
         const url = '/api/auth' + String(path).replace(/:\w+/g, 'x');
         const response = await request(app.getHttpServer())
           [method.toLowerCase() as 'get' | 'post'](url)
@@ -184,10 +201,13 @@ describe('the Better Auth surface', () => {
   it('checks the origin even under test', async () => {
     await post('/sign-out', {}, null).expect(403);
     await post('/sign-out', {}, 'https://example.net').expect(403);
-    await post('/sign-in/social', {
-      provider: 'google',
-      callbackURL: 'https://example.net/',
-    }).expect(403);
+    for (const urls of [
+      { callbackURL: 'https://example.net/' },
+      { callbackURL: '//example.net' },
+      { callbackURL: '/', errorCallbackURL: 'https://example.net/' },
+    ]) {
+      await post('/sign-in/social', { provider: 'google', ...urls }).expect(403);
+    }
     const session = await request(app.getHttpServer())
       .get('/api/auth/get-session')
       .set('Cookie', cookie)
@@ -252,9 +272,58 @@ describe('settings that change how Better Auth behaves', () => {
   it('marks the cookie Secure when the base URL is https', async () => {
     const app = await startApp({ WILCO_BASE_URL: 'https://wilco.example.com' });
     const response = await googleSignIn(app, JAN);
-    expect(String(response.headers['set-cookie'])).toMatch(
-      /__Secure-better-auth\.session_token=[^;]+;.*Secure/,
+    const cookie = sessionCookie(response);
+    expect(cookie.name).toBe('__Secure-better-auth.session_token');
+    expect(cookie.attributes).toEqual(
+      expect.arrayContaining(['HttpOnly', 'Secure', 'SameSite=Lax']),
     );
     await app.close();
+  });
+  it('turns away a returning person whose domain is no longer allowed, and leaves their account alone', async () => {
+    const piotr = { sub: 'g-piotr', email: 'piotr@example.org', name: 'Piotr', hd: 'example.org' };
+    const account = sql`select * from account`;
+    const first = await startApp();
+    expect((await googleSignIn(first, piotr)).headers.location).toBe('/');
+    await first.close();
+    const before = await rows(account);
+
+    const app = await startApp({ ALLOWED_EMAIL_DOMAINS: 'example.com' });
+    const response = await googleSignIn(app, piotr);
+    expect(response.headers.location).toMatch(/^\/sign-in\?error=domain_not_allowed/);
+    expect(await rows(account)).toEqual(before);
+    expect(await rows(sql`select 1 from session`)).toHaveLength(1);
+    expect((await auditRows('sign_in_rejected')).at(-1)).toMatchObject({
+      details: { reason: 'domain_not_allowed', method: 'google', hostedDomain: 'example.org' },
+    });
+    await app.close();
+  });
+  it('closes the Google routes when Google is not configured', async () => {
+    const app = await startApp({ GOOGLE_CLIENT_ID: undefined, GOOGLE_CLIENT_SECRET: undefined });
+    const server = app.getHttpServer();
+    await request(server)
+      .post('/api/auth/sign-in/social')
+      .set('Origin', TEST_ORIGIN)
+      .send({ provider: 'google', callbackURL: '/' })
+      .expect(404, NOT_FOUND);
+    await request(server).get('/api/auth/callback/google?code=abc&state=x').expect(404, NOT_FOUND);
+    await request(server)
+      .post('/api/auth/callback/google')
+      .set('Origin', TEST_ORIGIN)
+      .send({})
+      .expect(404, NOT_FOUND);
+    await app.close();
+  });
+  it('passes Better Auth messages to Nest with the level and the text only', async () => {
+    const app = await startApp();
+    const error = vi.spyOn(Logger.prototype, 'error').mockImplementation(() => {});
+    try {
+      // Better Auth calls it with extra arguments, which the inferred type of our two-argument function hides.
+      const log = app.get<Auth>(AUTH).options.logger?.log as (...args: unknown[]) => void;
+      log('error', 'insert failed', { detail: 'Key (email)=(jan@example.com) already exists.' });
+      expect(error.mock.calls).toEqual([['insert failed']]);
+    } finally {
+      error.mockRestore();
+      await app.close();
+    }
   });
 });
