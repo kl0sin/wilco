@@ -3,9 +3,10 @@ import {
   createMongoAbility,
   type ForcedSubject,
   type MongoAbility,
+  type RawRuleOf,
 } from '@casl/ability';
 import type { OrganisationRole } from '@wilco/contracts';
-import type { Caller } from './caller.js';
+import type { Caller, TokenCredential, TokenScope } from './caller.js';
 
 export type CallerBinding = { scopeType: 'organisation'; scopeId: string; role: OrganisationRole }; // project bindings join in milestone 6
 export type OrganisationSubject = { id: string };
@@ -16,6 +17,7 @@ export type IssueSubject = {
   projectId: string;
   projectVisibility: 'organisation' | 'private';
 };
+export type TokenSubject = { id: string; userId: string };
 export type AppAbilities =
   | [
       'read' | 'updateSettings' | 'nameOwner',
@@ -23,10 +25,8 @@ export type AppAbilities =
     ]
   | ['read' | 'updateRole' | 'disable', 'User' | (UserSubject & ForcedSubject<'User'>)]
   | ['read' | 'create', 'Project' | (ProjectSubject & ForcedSubject<'Project'>)]
-  | [
-      'read' | 'create' | 'update' | 'transition',
-      'Issue' | (IssueSubject & ForcedSubject<'Issue'>),
-    ];
+  | ['read' | 'create' | 'update' | 'transition', 'Issue' | (IssueSubject & ForcedSubject<'Issue'>)]
+  | ['read' | 'create' | 'revoke', 'Token' | (TokenSubject & ForcedSubject<'Token'>)];
 export type AppAbility = MongoAbility<AppAbilities>;
 
 const RANK: Record<OrganisationRole, number> = { Member: 1, Admin: 2, Owner: 3 };
@@ -43,7 +43,7 @@ export function highestRole(bindings: readonly CallerBinding[]): OrganisationRol
 //
 // Promoting someone to Owner needs `updateRole` on the target User and `nameOwner` on the Organisation.
 //
-// Actions are listed explicitly, with no `manage` and no `all`, so that milestone 5 can narrow the built rules for a token by keeping only what the token's scopes allow, before the ability is created. The caller is not read until then.
+// Every person with a role manages their own personal tokens. A token caller gets its owner's rules narrowed by `narrowForToken` below, before the ability is created: actions are listed explicitly, with no `manage` and no `all`, so that narrowing can keep only what the token's scope allows.
 export function defineAbilityFor(caller: Caller, bindings: readonly CallerBinding[]): AppAbility {
   const { can, cannot, rules } = new AbilityBuilder<AppAbility>(createMongoAbility);
 
@@ -75,8 +75,48 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
       projectVisibility: 'organisation',
     });
   }
+  if (role) can(['read', 'create', 'revoke'], 'Token', { userId: caller.userId });
 
-  return createMongoAbility<AppAbility>(rules);
+  const { credential } = caller;
+  return createMongoAbility<AppAbility>(
+    credential.kind === 'token' ? narrowForToken(rules, credential) : rules,
+  );
+}
+
+// What a token keeps of its owner's rules: reading, and with issues:write the three issue commands. Nothing else, so a token never administers anything, the Token subject included.
+const TOKEN_KEEPS: Record<TokenScope, Readonly<Record<string, readonly string[]>>> = {
+  'issues:read': { Organisation: ['read'], User: ['read'], Project: ['read'], Issue: ['read'] },
+  'issues:write': {
+    Organisation: ['read'],
+    User: ['read'],
+    Project: ['read'],
+    Issue: ['read', 'create', 'update', 'transition'],
+  },
+};
+
+// The field a project limit conditions on, per subject.
+const LIMIT_KEY: Readonly<Record<string, string>> = { Issue: 'projectId', Project: 'id' };
+
+// The owner's rules as a token may use them, inside its project limit when it has one. `visibleProjectIds` says the same limit in SQL: change both together.
+function narrowForToken(
+  rules: readonly RawRuleOf<AppAbility>[],
+  token: TokenCredential,
+): RawRuleOf<AppAbility>[] {
+  const keeps = TOKEN_KEEPS[token.scope];
+  return rules.flatMap((rule): RawRuleOf<AppAbility>[] => {
+    if (rule.inverted) return [rule]; // a `cannot` only takes away
+    const subjectType = rule.subject as string; // every rule built above names one subject
+    const actions = [rule.action].flat().filter((action) => keeps[subjectType]?.includes(action));
+    if (actions.length === 0) return [];
+    const ids = token.projectIds;
+    const key = LIMIT_KEY[subjectType];
+    if (ids === null || key === undefined)
+      return [{ ...rule, action: actions } as RawRuleOf<AppAbility>];
+    // Fail closed (decision 29 of this plan): a spread would overwrite the rule's own condition on the key, and CASL 7.1.3 has no working $and.
+    if (rule.conditions && key in rule.conditions) return [];
+    const conditions = { ...rule.conditions, [key]: { $in: [...ids] } };
+    return [{ ...rule, action: actions, conditions } as RawRuleOf<AppAbility>];
+  });
 }
 
 // Each action paired with the tagged row of its subject, never the bare type name.

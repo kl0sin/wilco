@@ -56,7 +56,7 @@ describe('visibleProjectIds', () => {
       const visible = await db
         .selectFrom('project')
         .select('key')
-        .where('id', 'in', visibleProjectIds(db, bindings))
+        .where('id', 'in', visibleProjectIds(db, { caller, bindings }))
         .orderBy('key')
         .execute();
       expect(visible.map((project) => project.key)).toEqual(expected);
@@ -78,4 +78,35 @@ describe('visibleProjectIds', () => {
       expect(readable.map((project) => project.key)).toEqual(expected);
     },
   );
+  it("limits the visible projects to the token's list in SQL, inside what the owner sees", async () => {
+    const ids = Object.fromEntries(
+      (await db.selectFrom('project').select(['key', 'id']).execute()).map((p) => [p.key, p.id]),
+    );
+    const limited = (role: CallerBinding['role'], keys: string[]) => ({
+      caller: {
+        ...caller,
+        via: 'mcp' as const,
+        credential: {
+          kind: 'token' as const,
+          id: caller.credential.id,
+          scope: 'issues:read' as const,
+          projectIds: keys.map((key) => ids[key]!),
+        },
+      },
+      bindings: [org(role)],
+    });
+    const visible = async (access: ReturnType<typeof limited>) =>
+      (
+        await db
+          .selectFrom('project')
+          .select('key')
+          .where('id', 'in', visibleProjectIds(db, access))
+          .orderBy('key')
+          .execute()
+      ).map((p) => p.key);
+    expect(await visible(limited('Owner', ['FLT', 'SEC']))).toEqual(['FLT', 'SEC']);
+    expect(await visible(limited('Member', ['FLT', 'SEC']))).toEqual(['FLT']); // SEC is private: the limit never adds
+    expect(await visible(limited('Member', ['SEC']))).toEqual([]);
+    expect(await visible({ ...limited('Owner', ['FLT']), bindings: [] })).toEqual([]);
+  });
 });

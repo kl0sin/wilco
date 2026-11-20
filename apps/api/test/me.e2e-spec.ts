@@ -57,6 +57,11 @@ describe('who am I', () => {
     expect(rules).not.toContain(person.userId);
     expect(rules).not.toMatch(/@|[0-9a-f]{8}-[0-9a-f]{4}-/i);
   });
+  it('sends no token rule to the browser, so the rules still name no one', async () => {
+    const person = await signInAs(app, 'anna@example.com', 'Anna K.');
+    const body = meSchema.parse((await me(person.cookie).expect(200)).body);
+    expect(body.rules.filter((rule) => [rule.subject].flat().includes('Token'))).toEqual([]);
+  });
   it('sends the project and issue rules to the browser', async () => {
     for (const [email, name, mayCreate, mayReadPrivate] of [
       ['anna@example.com', 'Anna K.', true, true],

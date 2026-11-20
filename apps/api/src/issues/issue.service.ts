@@ -91,7 +91,7 @@ export class IssueService {
       .selectFrom('project')
       .select(['id', 'visibility'])
       .where('key', '=', projectKey)
-      .where('id', 'in', visibleProjectIds(this.db, access.bindings))
+      .where('id', 'in', visibleProjectIds(this.db, access))
       .executeTakeFirst();
     if (!project) throw refuse.projectNotFound();
     const projectVisibility = project.visibility as Visibility;
@@ -256,7 +256,7 @@ export class IssueService {
         .where('project.key', '=', parsed.projectKey)
         .where('issue.number', '=', parsed.number)
         .where('issue.deleted_at', 'is', null)
-        .where('issue.project_id', 'in', visibleProjectIds(trx, access.bindings))
+        .where('issue.project_id', 'in', visibleProjectIds(trx, access))
         .forNoKeyUpdate('issue')
         .executeTakeFirst();
       if (!current) throw refuse.issueNotFound();
@@ -397,7 +397,7 @@ export class IssueService {
         .where('project.key', '=', parsed.projectKey)
         .where('issue.number', '=', parsed.number)
         .where('issue.deleted_at', 'is', null)
-        .where('issue.project_id', 'in', visibleProjectIds(trx, access.bindings))
+        .where('issue.project_id', 'in', visibleProjectIds(trx, access))
         .forNoKeyUpdate('issue')
         .executeTakeFirst();
       if (!current) throw refuse.issueNotFound();
@@ -504,7 +504,7 @@ export class IssueService {
       eb.and([
         eb('project.key', '=', parsed.projectKey),
         eb('issue.number', '=', parsed.number),
-        eb('issue.project_id', 'in', visibleProjectIds(this.db, access.bindings)),
+        eb('issue.project_id', 'in', visibleProjectIds(this.db, access)),
       ]),
     );
     if (!loaded || !allowed(access.ability, 'read', subject('Issue', { ...loaded.subject })))
@@ -525,7 +525,7 @@ export class IssueService {
       .selectFrom('project')
       .select(['id', 'visibility'])
       .where('key', '=', projectKey)
-      .where('id', 'in', visibleProjectIds(this.db, access.bindings))
+      .where('id', 'in', visibleProjectIds(this.db, access))
       .executeTakeFirst();
     if (
       !project ||

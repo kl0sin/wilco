@@ -164,7 +164,7 @@ export class ProjectService {
             group by e.actor_id order by last desc, e.actor_id limit 3
           ) r join "user" u on u.id = r.actor_id) as "recentActors"
       from project p cross join today
-      where p.id in (${visibleProjectIds(this.db, access.bindings)})
+      where p.id in (${visibleProjectIds(this.db, access)})
       order by "lastChangeAt" desc nulls last, lower(p.name), p.key
     `.execute(this.db);
     return rows
@@ -199,7 +199,7 @@ export class ProjectService {
       .selectFrom('project')
       .select(['id', 'key', 'name', 'description', 'visibility'])
       .where('key', '=', key)
-      .where('id', 'in', visibleProjectIds(this.db, access.bindings))
+      .where('id', 'in', visibleProjectIds(this.db, access))
       .executeTakeFirst();
     if (
       !project ||

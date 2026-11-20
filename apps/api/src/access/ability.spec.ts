@@ -7,7 +7,7 @@ import {
   type IssueSubject,
   type ProjectSubject,
 } from './ability.js';
-import type { Caller } from './caller.js';
+import type { Caller, TokenScope } from './caller.js';
 
 const ORG = '019aa0c0-0000-7000-8000-0000000000a0';
 const caller: Caller = {
@@ -239,5 +239,93 @@ describe('projects and issues', () => {
         /"manage"|"all"|"delete"/,
       );
     }
+  });
+});
+
+const token = (scope: TokenScope, projectIds: string[] | null = null): Caller => ({
+  ...caller,
+  credential: { kind: 'token', id: '019aa0c0-0000-7000-8000-0000000000d0', scope, projectIds },
+  via: 'mcp',
+});
+const issueIn = (
+  projectId: string,
+  projectVisibility: 'organisation' | 'private' = 'organisation',
+) => subject('Issue', { id: 'i-1', projectId, projectVisibility });
+const projectNamed = (id: string) =>
+  subject('Project', { id, visibility: 'organisation' as const });
+
+describe('tokens', () => {
+  const roles = ['Owner', 'Admin', 'Member'] as const;
+  it.each(roles)(
+    'narrows a token to reading, and to the three issue commands with issues:write (%s)',
+    (role) => {
+      const read = defineAbilityFor(token('issues:read'), [org(role)]);
+      const write = defineAbilityFor(token('issues:write'), [org(role)]);
+      expect(
+        ['read', 'create', 'update', 'transition'].map((action) =>
+          read.can(action as 'read', issueIn('p-a')),
+        ),
+      ).toEqual([true, false, false, false]);
+      expect(
+        ['read', 'create', 'update', 'transition'].map((action) =>
+          write.can(action as 'read', issueIn('p-a')),
+        ),
+      ).toEqual([true, true, true, true]);
+      expect([
+        read.can('read', projectNamed('p-a')),
+        read.can('read', S.org()),
+        read.can('read', 'User'),
+      ]).toEqual([true, true, true]);
+    },
+  );
+  it.each(roles)('never lets a token administer anything (%s)', (role) => {
+    for (const scope of ['issues:read', 'issues:write'] as const) {
+      const ability = defineAbilityFor(token(scope), [org(role)]);
+      expect([
+        ability.can('create', projectNamed('new')),
+        ability.can('updateRole', S.member()),
+        ability.can('disable', S.member()),
+        ability.can('nameOwner', S.org()),
+        ability.can('updateSettings', S.org()),
+        ability.can('create', subject('Token', { id: 'new', userId: caller.userId })),
+        ability.can('revoke', subject('Token', { id: 't-1', userId: caller.userId })),
+        ability.can('read', subject('Token', { id: 't-1', userId: caller.userId })),
+      ]).toEqual([false, false, false, false, false, false, false, false]);
+    }
+  });
+  it('keeps a token inside its project limit, and inside what its owner may see', () => {
+    const limited = defineAbilityFor(token('issues:write', ['p-a']), [org('Member')]);
+    expect([
+      limited.can('update', issueIn('p-a')),
+      limited.can('update', issueIn('p-b')),
+      limited.can('read', projectNamed('p-b')),
+    ]).toEqual([true, false, false]);
+    expect(limited.can('read', issueIn('p-a', 'private'))).toBe(false); // the limit never adds what the role does not give
+    expect(
+      defineAbilityFor(token('issues:write', ['p-a']), [org('Owner')]).can(
+        'read',
+        issueIn('p-s', 'private'),
+      ),
+    ).toBe(false);
+  });
+  it("lets a person with a session manage their own tokens, never another person's", () => {
+    for (const role of roles) {
+      const ability = defineAbilityFor(caller, [org(role)]);
+      expect([
+        ability.can('create', subject('Token', { id: 'new', userId: caller.userId })),
+        ability.can('revoke', subject('Token', { id: 't-1', userId: caller.userId })),
+        ability.can('revoke', subject('Token', { id: 't-2', userId: 'someone-else' })),
+        ability.can('read', subject('Token', { id: 't-2', userId: 'someone-else' })),
+      ]).toEqual([true, true, false, false]);
+    }
+    expect(
+      defineAbilityFor(caller, []).can(
+        'create',
+        subject('Token', { id: 'new', userId: caller.userId }),
+      ),
+    ).toBe(false);
+  });
+  it('gives a token of a person without a role nothing at all', () => {
+    expect(defineAbilityFor(token('issues:write'), []).rules).toEqual([]);
   });
 });
