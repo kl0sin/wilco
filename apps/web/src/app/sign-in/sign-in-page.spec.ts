@@ -108,6 +108,9 @@ describe('SignInPage', () => {
     ['domain_not_allowed', 'This account is not from an allowed domain.'],
     ['user_disabled', 'This account has been disabled.'],
     ['unable_to_get_user_info', 'Sign-in failed. Try again.'],
+    ['state_mismatch', 'Sign-in failed. Try again.'],
+    ['UNKNOWN', 'Sign-in failed. Try again.'],
+    ['<b>anything</b>', 'Sign-in failed. Try again.'],
     ['server_error', 'Something went wrong on our side. Try again in a moment.'],
   ])('explains ?error=%s', async (error, sentence) => {
     expect((await render({ error })).alert()).toBe(sentence);
@@ -190,4 +193,31 @@ describe('SignInPage', () => {
     await fixture.whenStable();
     expect([alert(), retry(), navigate.mock.calls.length]).toEqual([undefined, undefined, 0]);
   });
+  it.each(['devSignIn', 'google', 'retry'] as const)(
+    'is busy while %s is on its way',
+    async (action) => {
+      const finish = vi.fn<() => void>();
+      const pending = new Promise<void>((resolve) => finish.mockImplementation(resolve));
+      const { fixture, el, client, store, google, retry } = await render({
+        error: 'server_error',
+        googleUrl: null,
+      });
+      client.devSignIn.mockImplementationOnce(() => pending.then(() => 'failed' as const));
+      client.googleUrl.mockImplementationOnce(() => pending.then(() => null));
+      store.refresh.mockImplementationOnce(() => pending.then(() => store.status.set('error')));
+      const form = el.querySelector('form');
+      const buttons = () => [...el.querySelectorAll('button')].map((button) => button.disabled);
+      if (action === 'devSignIn') form?.dispatchEvent(new Event('submit'));
+      else if (action === 'google') google()?.click();
+      else retry()?.click();
+      fixture.detectChanges();
+      expect(form?.getAttribute('aria-busy')).toBe('true');
+      // Google and the development sign-in; "Try again" goes with the cleared sentence.
+      expect(buttons()).toEqual([true, true]);
+      finish();
+      await fixture.whenStable();
+      expect(form?.hasAttribute('aria-busy')).toBe(false);
+      expect(buttons()).not.toContain(true);
+    },
+  );
 });

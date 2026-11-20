@@ -1,5 +1,5 @@
 import { signal } from '@angular/core';
-import { TestBed } from '@angular/core/testing';
+import { DeferBlockBehavior, DeferBlockState, TestBed } from '@angular/core/testing';
 import type { Me } from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
@@ -38,5 +38,23 @@ describe('TopBar', () => {
     expect(
       (await render(ANNA.user)).querySelector('app-user-menu button[aria-haspopup="menu"]'),
     ).not.toBeNull();
+  });
+  it('still offers to sign out when the user menu cannot be loaded', async () => {
+    const signOut = vi.fn(() => Promise.resolve(true));
+    TestBed.configureTestingModule({
+      deferBlockBehavior: DeferBlockBehavior.Manual,
+      providers: [{ provide: SessionStore, useValue: { person: signal(ANNA.user), signOut } }],
+    });
+    const fixture = TestBed.createComponent(TopBar);
+    await fixture.whenStable();
+    const [menu] = await fixture.getDeferBlocks();
+    await menu?.render(DeferBlockState.Error);
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-user-menu')).toBeNull();
+    const button = [...el.querySelectorAll('button')].find(
+      (candidate) => candidate.textContent?.trim() === 'Sign out',
+    );
+    button?.click();
+    expect(signOut).toHaveBeenCalledOnce();
   });
 });

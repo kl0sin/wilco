@@ -92,6 +92,10 @@ function problemOf(error: string | null): Problem | null {
       font-weight: 600;
       cursor: pointer;
     }
+    button:disabled {
+      opacity: 0.6;
+      cursor: progress;
+    }
     .accent {
       background: var(--accent);
       color: var(--on-accent);
@@ -124,13 +128,15 @@ export class SignInPage {
     return problem ? SENTENCES[problem] : null;
   });
 
+  /** A sign-in, Google start or retry is on its way: the buttons wait for it. */
+  protected readonly busy = signal(false);
+
   constructor() {
     void this.tasks.run(async () => this.methods.set(await this.client.methods()));
   }
 
   protected google(): void {
-    this.problem.set(null);
-    void this.tasks.run(async () => {
+    this.attempt(async () => {
       const url = await this.client.googleUrl();
       if (url) this.leave(url);
       else this.fail('failed');
@@ -139,20 +145,32 @@ export class SignInPage {
 
   /** Reads the session again after it could not be read; opens the app once it can. */
   protected retry(): void {
-    this.problem.set(null);
-    void this.tasks.run(() => this.openApp());
+    this.attempt(() => this.openApp());
   }
 
   protected devSignIn(event: Event): void {
     event.preventDefault();
-    this.problem.set(null);
     const data = new FormData(event.target as HTMLFormElement);
     const email = String(data.get('email') ?? '');
     const name = String(data.get('name') ?? '');
-    void this.tasks.run(async () => {
+    this.attempt(async () => {
       const result = await this.client.devSignIn(email, name);
       if (result === 'ok') await this.openApp(true);
       else this.fail(result);
+    });
+  }
+
+  /** Runs one attempt at a time: clears the last sentence and keeps the page busy until the attempt ends. */
+  private attempt(work: () => Promise<void>): void {
+    if (this.busy()) return;
+    this.problem.set(null);
+    this.busy.set(true);
+    void this.tasks.run(async () => {
+      try {
+        await work();
+      } finally {
+        this.busy.set(false);
+      }
     });
   }
 

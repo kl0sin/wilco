@@ -43,11 +43,28 @@ import { UserMenu } from './user-menu';
     .brand > span {
       margin-top: -3px;
     }
-    app-user-menu {
+    app-user-menu,
+    .sign-out {
       margin-left: auto;
+    }
+    .sign-out {
+      border: 0;
+      border-radius: 999px;
+      padding: 0 16px;
+      height: 36px;
+      background: var(--ink);
+      color: var(--on-ink);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
     }
   `,
 })
 export class TopBar {
-  protected readonly person = inject(SessionStore).person;
+  private readonly store = inject(SessionStore);
+  protected readonly person = this.store.person;
+
+  protected signOut(): void {
+    void this.store.signOut();
+  }
 }

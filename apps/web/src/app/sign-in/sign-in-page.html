@@ -5,15 +5,27 @@
       <p #alert role="alert" tabindex="-1">{{ sentence }}</p>
     }
     @if (problem() === 'server_error') {
-      <button type="button" class="pill ink focus-ring" (click)="retry()" i18n>Try again</button>
+      <button type="button" class="pill ink focus-ring" [disabled]="busy()" (click)="retry()" i18n>
+        Try again
+      </button>
     }
     @if (methods().google) {
-      <button type="button" class="pill accent focus-ring" (click)="google()" i18n>
+      <button
+        type="button"
+        class="pill accent focus-ring"
+        [disabled]="busy()"
+        (click)="google()"
+        i18n
+      >
         Sign in with Google
       </button>
     }
     @if (methods().dev) {
-      <form (submit)="devSignIn($event)" aria-labelledby="dev-heading">
+      <form
+        (submit)="devSignIn($event)"
+        aria-labelledby="dev-heading"
+        [attr.aria-busy]="busy() || null"
+      >
         <h2 id="dev-heading" i18n>Development sign-in</h2>
         <div class="field">
           <label for="dev-email" i18n>Email</label>
@@ -30,7 +42,7 @@
           <label for="dev-name" i18n>Name</label>
           <input id="dev-name" class="pill focus-ring" name="name" autocomplete="name" required />
         </div>
-        <button type="submit" class="pill ink focus-ring" i18n>Sign in</button>
+        <button type="submit" class="pill ink focus-ring" [disabled]="busy()" i18n>Sign in</button>
       </form>
     }
   </div>

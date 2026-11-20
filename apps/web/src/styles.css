@@ -57,6 +57,8 @@ body {
   line-height: 20px;
   -webkit-font-smoothing: antialiased;
   margin: 0;
+  /* The whole viewport, so a click below short content reaches the document and closes an open menu. */
+  min-height: 100dvh;
 }
 
 /* Shared by every page: built only from tokens. */
