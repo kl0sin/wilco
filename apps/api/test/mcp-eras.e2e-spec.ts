@@ -1,0 +1,168 @@
+import { issueSchema, projectDetailSchema } from '@wilco/contracts';
+import { sql } from 'kysely';
+import { signInAs } from './support/auth.js';
+import { eventRows, rows } from './support/db.js';
+import { createIssue, type Fleet, startFleet } from './support/fleet.js';
+import { client } from './support/http.js';
+import { callTool, ERAS, mcpClient, mcpPost, tokenFor } from './support/mcp.js';
+
+const READ_TOOLS = [
+  'find_users',
+  'get_issue',
+  'get_issue_history',
+  'get_project_schema',
+  'list_projects',
+  'search_issues',
+];
+const WRITE_TOOLS = ['create_issue', 'transition_issue', 'update_issue'];
+
+describe('MCP end to end', () => {
+  let f: Fleet;
+  beforeAll(async () => {
+    f = await startFleet();
+    await createIssue(f, { title: 'Sign-in loop' });
+  });
+  afterAll(() => f.app.close());
+
+  it.each(ERAS)('lists six tools to a read token and nine to a write token (%s)', async (era) => {
+    for (const [scope, expected] of [
+      ['issues:read', READ_TOOLS],
+      ['issues:write', [...READ_TOOLS, ...WRITE_TOOLS].sort()],
+    ] as const) {
+      const mcp = await mcpClient(f.app, (await tokenFor(f.app, f.anna, { scope })).secret, era);
+      try {
+        const { tools } = await mcp.listTools();
+        expect(tools.map((tool) => tool.name).sort()).toEqual(expected);
+        for (const tool of tools) {
+          const write = WRITE_TOOLS.includes(tool.name);
+          expect([tool.name, tool.annotations]).toEqual([
+            tool.name,
+            {
+              readOnlyHint: !write,
+              destructiveHint: false,
+              idempotentHint: tool.name !== 'create_issue',
+              openWorldHint: false,
+            },
+          ]);
+          expect(tool.description?.length).toBeGreaterThan(40);
+          expect(tool.outputSchema).toBeDefined();
+        }
+        const getIssue = tools.find((tool) => tool.name === 'get_issue');
+        expect(getIssue?.inputSchema).toMatchObject({
+          properties: { key: { pattern: '^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$' } },
+          required: ['key'],
+          additionalProperties: false,
+        });
+      } finally {
+        await mcp.close();
+      }
+    }
+  });
+  it('writes the request id of the HTTP answer into the history of the call', async () => {
+    const token = await tokenFor(f.app, f.anna, { scope: 'issues:write' });
+    const response = await mcpPost(f.app)
+      .set('Authorization', `Bearer ${token.secret}`)
+      .set('User-Agent', 'raw-probe/1')
+      .send({
+        jsonrpc: '2.0',
+        id: 7,
+        method: 'tools/call',
+        params: { name: 'update_issue', arguments: { key: 'FLT-1', version: 1, priority: 'high' } },
+      })
+      .expect(200);
+    const [row] = (await eventRows()).filter((event) => event.field_key === 'priority');
+    expect(row).toMatchObject({
+      request_id: response.headers['x-request-id'],
+      client_name: 'raw-probe/1',
+      via: 'mcp',
+      credential_id: token.token.id,
+    });
+  });
+  it.each(ERAS)(
+    'answers a limited-out project or issue exactly like a missing one (%s)',
+    async (era) => {
+      const key = `OP${era === 'modern' ? 'M' : 'L'}`;
+      await client(f.app, f.anna)
+        .post('/projects', { key, name: 'Operations', template: 'simple' })
+        .expect(201);
+      const ops = projectDetailSchema.parse(
+        (await client(f.app, f.anna).get(`/projects/${key}`).expect(200)).body,
+      );
+      const mcp = await mcpClient(
+        f.app,
+        (await tokenFor(f.app, f.anna, { scope: 'issues:write', projectIds: [ops.id] })).secret,
+        era,
+      );
+      try {
+        expect((await callTool(mcp, 'list_projects')).structured).toEqual({
+          projects: [{ key: ops.key, name: 'Operations', description: null }],
+        });
+        expect(await callTool(mcp, 'get_issue', { key: 'FLT-1' })).toEqual(
+          await callTool(mcp, 'get_issue', { key: 'FLT-999' }),
+        );
+        expect(await callTool(mcp, 'get_issue_history', { key: 'FLT-1' })).toEqual(
+          await callTool(mcp, 'get_issue_history', { key: 'FLT-999' }),
+        );
+        expect(await callTool(mcp, 'get_project_schema', { project: 'FLT' })).toEqual(
+          await callTool(mcp, 'get_project_schema', { project: 'NOPE' }),
+        );
+        expect(await callTool(mcp, 'search_issues', { project: 'FLT' })).toEqual(
+          await callTool(mcp, 'search_issues', { project: 'NOPE' }),
+        );
+        expect((await callTool(mcp, 'search_issues', { text: 'Sign-in' })).structured).toEqual({
+          issues: [],
+          nextCursor: null,
+        });
+        const before = (await eventRows()).length;
+        expect(
+          (await callTool(mcp, 'create_issue', { project: 'FLT', title: 'Outside' })).structured,
+        ).toEqual({ error: { code: 'project_not_found', message: 'Project not found' } });
+        expect(
+          (await callTool(mcp, 'update_issue', { key: 'FLT-1', version: 2, title: 'Outside' }))
+            .structured,
+        ).toEqual({ error: { code: 'issue_not_found', message: 'Issue not found' } });
+        expect(
+          await callTool(mcp, 'transition_issue', { key: 'FLT-1', version: 2, to: 'Done' }),
+        ).toEqual(
+          await callTool(mcp, 'transition_issue', { key: 'FLT-999', version: 2, to: 'Done' }),
+        );
+        expect((await eventRows()).length).toBe(before);
+        expect(
+          issueSchema.parse(
+            (await callTool(mcp, 'create_issue', { project: ops.key, title: 'Inside' }))
+              .structured?.['issue'],
+          ).key,
+        ).toBe(`${ops.key}-1`);
+      } finally {
+        await mcp.close();
+      }
+    },
+  );
+  it('takes rights away on the next call once the owner is demoted', async () => {
+    // A second Owner demotes Anna; Anna's token then sees what a Member sees, at once.
+    const jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
+    await client(f.app, f.anna).patch(`/users/${jan.userId}/role`, { role: 'Owner' }).expect(200);
+    await client(f.app, f.anna)
+      .post('/projects', { key: 'SEC', name: 'Secret', template: 'simple' })
+      .expect(201);
+    await client(f.app, f.anna).post('/projects/SEC/issues', { title: 'Hidden soon' }).expect(201);
+    await rows(sql`update project set visibility = 'private' where key = 'SEC'`);
+    const mcp = await mcpClient(
+      f.app,
+      (await tokenFor(f.app, f.anna, { scope: 'issues:write' })).secret,
+      'modern',
+    );
+    try {
+      expect((await callTool(mcp, 'get_issue', { key: 'SEC-1' })).isError).toBe(false);
+      await client(f.app, jan)
+        .patch(`/users/${f.anna.userId}/role`, { role: 'Member' })
+        .expect(200);
+      expect((await callTool(mcp, 'get_issue', { key: 'SEC-1' })).structured).toEqual({
+        error: { code: 'issue_not_found', message: 'Issue not found' },
+      });
+    } finally {
+      await mcp.close();
+      await client(f.app, jan).patch(`/users/${f.anna.userId}/role`, { role: 'Owner' }).expect(200);
+    }
+  });
+});
