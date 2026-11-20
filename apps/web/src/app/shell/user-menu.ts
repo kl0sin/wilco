@@ -16,6 +16,11 @@ import { ThemeService, type ThemeChoice } from '../theme/theme.service';
   imports: [CdkMenuTrigger, CdkMenu, CdkMenuGroup, CdkMenuItem, CdkMenuItemRadio, Face],
   templateUrl: './user-menu.html',
   styles: `
+    :host {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
     .trigger {
       display: flex;
       padding: 0;
@@ -50,7 +55,6 @@ import { ThemeService, type ThemeChoice } from '../theme/theme.service';
     }
     .failed {
       margin: 0;
-      padding: 4px 10px;
       font-size: 12px;
       color: var(--danger-text);
     }
@@ -106,7 +110,7 @@ export class UserMenu {
     this.theme.set(choice);
   }
 
-  /** The menu closes on the click; when the sign-out fails it opens again and says so. */
+  /** The menu closes on the click; when the sign-out fails it opens again, and the top bar says so. */
   protected async signOut(): Promise<void> {
     if (await this.store.signOut()) return;
     this.signOutFailed.set(true);

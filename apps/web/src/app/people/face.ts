@@ -26,6 +26,9 @@ export class Face {
   readonly person = input.required<{ id: string; name: string; image: string | null }>();
   readonly size = input(22);
   protected readonly drawing = computed(() => faceIndex(this.person().id) + 1);
-  /** The photo, until it fails to load; a new person brings their photo back. */
-  protected readonly photo = linkedSignal(() => this.person().image);
+  /** An https photo, until it fails to load; a new person brings their photo back. Anything else is not shown. */
+  protected readonly photo = linkedSignal(() => {
+    const image = this.person().image;
+    return image?.startsWith('https://') ? image : null;
+  });
 }

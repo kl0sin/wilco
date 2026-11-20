@@ -76,13 +76,15 @@ describe('UserMenu', () => {
     const { trigger, settle } = await render(false);
     trigger.click();
     await settle();
-    expect(menu()?.textContent).not.toContain('Could not sign out.');
+    expect(document.querySelector('[role="alert"]')).toBeNull();
     items()[3]?.click();
     await settle();
-    expect(menu()?.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+    const alert = document.querySelector('[role="alert"]');
+    expect([alert?.textContent?.trim(), menu()?.contains(alert ?? null)]).toEqual([
       'Could not sign out. Try again.',
-    );
-    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      false,
+    ]);
+    expect([trigger.getAttribute('aria-expanded'), menu() !== null]).toEqual(['true', true]);
   });
   it('moves with the arrow keys, closes on Escape and gives focus back to the button', async () => {
     const { trigger, settle } = await render();
@@ -109,7 +111,14 @@ describe('UserMenu', () => {
     await settle();
     expect(document.activeElement).toBe(items()[0]);
   });
-  it('picks a theme with Space and stays open, with Enter and closes', async () => {
+  // A trusted Space or Enter on a <button> item is left by the CDK to the native click (eventDispatchesNativeClick), and that click closes the menu, so Space could not keep it open. jsdom only dispatches untrusted events, which take the CDK's keydown path whatever the host, so it cannot show this: the theme items must be DIV hosts.
+  it('hosts the theme items on divs, so that the CDK handles their keys itself', async () => {
+    const { trigger, settle } = await render();
+    trigger.click();
+    await settle();
+    expect(items().map((item) => item.tagName)).toEqual(['DIV', 'DIV', 'DIV', 'BUTTON']);
+  });
+  it('on the CDK keydown path, picks a theme with Space and stays open, with Enter and closes', async () => {
     const { trigger, settle } = await render();
     trigger.focus();
     press(trigger, 'Enter', 13);

@@ -18,6 +18,8 @@
     <span i18n="Product name">wilco</span>
   </span>
   @if (person()) {
-    <app-user-menu />
+    @defer (on immediate) {
+      <app-user-menu />
+    }
   }
 </header>

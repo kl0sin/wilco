@@ -27,10 +27,22 @@ describe('Face', () => {
     ).toBe('4');
   });
   it('is 22 px unless told otherwise', async () => {
-    expect((await render(ANNA.user)).host.querySelector('svg')?.getAttribute('width')).toBe('22');
-    expect((await render(ANNA.user, 30)).host.querySelector('svg')?.getAttribute('width')).toBe(
-      '30',
-    );
+    const box = async (size?: number) => {
+      const svg = (await render(ANNA.user, size)).host.querySelector('svg');
+      return [svg?.getAttribute('width'), svg?.getAttribute('height')];
+    };
+    expect(await box()).toEqual(['22', '22']);
+    expect(await box(30)).toEqual(['30', '30']);
+  });
+  it.each([
+    ['no image', null],
+    ['plain http', 'http://photos.example.com/anna.png'],
+    ['a data URL', 'data:image/png;base64,AAAA'],
+    ['a relative path', '/anna.png'],
+    ['a script URL', 'javascript:alert(1)'],
+  ])('draws the face for %s', async (_, image) => {
+    const { host } = await render({ ...ANNA.user, image });
+    expect([host.querySelector('img'), drawn(host)]).toEqual([null, '3']);
   });
   it('shows the photo when there is one, and the drawing when the photo fails', async () => {
     const { fixture, host } = await render({

@@ -1,4 +1,8 @@
 @if (person(); as person) {
+  <!-- Outside the menu: an alert is not an allowed child of role="menu". -->
+  @if (signOutFailed()) {
+    <p class="failed" role="alert" i18n>Could not sign out. Try again.</p>
+  }
   <button
     type="button"
     class="trigger focus-ring"
@@ -17,15 +21,14 @@
       </div>
       <div cdkMenuGroup aria-label="Theme" i18n-aria-label>
         @for (option of options; track option.value) {
-          <button
-            type="button"
+          <div
             class="item focus-ring"
             cdkMenuItemRadio
             [cdkMenuItemChecked]="choice() === option.value"
             (cdkMenuItemTriggered)="pick(option.value)"
           >
             {{ option.label }}
-          </button>
+          </div>
         }
       </div>
       <button
@@ -37,9 +40,6 @@
       >
         Sign out
       </button>
-      @if (signOutFailed()) {
-        <p class="failed" role="alert" i18n>Could not sign out. Try again.</p>
-      }
     </div>
   </ng-template>
 }

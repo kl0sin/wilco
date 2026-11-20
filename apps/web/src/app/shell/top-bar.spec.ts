@@ -10,7 +10,7 @@ async function render(person: Me['user'] | null) {
     providers: [
       {
         provide: SessionStore,
-        useValue: { person: signal(person), signOut: () => Promise.resolve() },
+        useValue: { person: signal(person), signOut: () => Promise.resolve(true) },
       },
     ],
   });
