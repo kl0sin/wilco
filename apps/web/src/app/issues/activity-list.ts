@@ -27,8 +27,8 @@ const VIA: Record<Via, string> = {
     }
     li {
       display: flex;
-      gap: 10px;
-      padding: 12px 16px;
+      gap: var(--space-10);
+      padding: var(--space-12) var(--space-16);
     }
     li + li {
       border-top: 1px solid var(--hairline2);
@@ -41,14 +41,14 @@ const VIA: Record<Via, string> = {
       display: flex;
       flex-wrap: wrap;
       align-items: baseline;
-      gap: 4px 6px;
+      gap: var(--space-4) var(--space-6);
     }
     .who,
     .line b {
-      font-weight: 600;
+      font-weight: var(--fw-semibold);
     }
     .via {
-      font-size: 12px;
+      font-size: var(--fs-caption);
       color: var(--text3);
     }
     time {
@@ -56,15 +56,15 @@ const VIA: Record<Via, string> = {
       color: var(--text3);
     }
     p.line {
-      margin: 4px 0 0;
+      margin: var(--space-4) 0 0;
     }
     app-status-glyph {
       vertical-align: -2px;
     }
     blockquote {
-      margin: 6px 0 0;
-      padding: 8px 14px;
-      border-radius: 8px;
+      margin: var(--space-6) 0 0;
+      padding: var(--space-8) var(--space-14);
+      border-radius: var(--radius-md);
       background: var(--canvas);
     }
   `,

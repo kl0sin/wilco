@@ -28,7 +28,7 @@ import { ThemeService, themeOptions, type ThemeChoice } from '../theme/theme.ser
     :host {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: var(--space-12);
     }
     /* As large as the face it shows: a round hit area. */
     .trigger {
@@ -38,25 +38,25 @@ import { ThemeService, themeOptions, type ThemeChoice } from '../theme/theme.ser
     .who {
       display: flex;
       flex-direction: column;
-      padding: 4px 10px 8px;
+      padding: var(--space-4) var(--space-10) var(--space-8);
     }
     .name {
-      font-size: 14px;
-      font-weight: 600;
+      font-size: var(--fs-body);
+      font-weight: var(--fw-semibold);
     }
     .email {
-      font-size: 12px;
+      font-size: var(--fs-caption);
       color: var(--text3);
     }
     .failed {
       margin: 0;
-      font-size: 12px;
+      font-size: var(--fs-caption);
       color: var(--danger-text);
     }
     [role='group'] {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: var(--space-2);
     }
   `,
 })

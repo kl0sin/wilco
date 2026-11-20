@@ -70,8 +70,8 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
       position: absolute;
       inset-block-start: 100%;
       inset-inline: 0;
-      margin: 4px 0 0;
-      min-height: 20px;
+      margin: var(--space-4) 0 0;
+      min-height: var(--space-20);
       color: var(--text2);
     }
     .empty {
@@ -89,9 +89,9 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
     li a {
       display: flex;
       align-items: center;
-      gap: 8px;
-      height: 44px;
-      padding: 0 16px;
+      gap: var(--space-8);
+      height: var(--control-xxl);
+      padding: 0 var(--space-16);
       color: var(--text);
       text-decoration: none;
       /* Inside the card: the ring stays within the row (section 2.4). */
@@ -103,13 +103,13 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
-      font-size: 14px;
-      font-weight: 550;
+      font-size: var(--fs-body);
+      font-weight: var(--fw-ui);
     }
     .status {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: var(--space-6);
       color: var(--text2);
     }
     .slot {
@@ -118,7 +118,7 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
     }
     .more {
       align-self: flex-start;
-      margin-top: 10px;
+      margin-top: var(--space-10);
     }
   `,
 })

@@ -25,21 +25,21 @@ const CHOOSE = $localize`Choose a resolution.`;
     section {
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      padding: 16px 18px;
+      gap: var(--space-12);
+      padding: var(--space-16) var(--space-18);
     }
     h2 {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: var(--space-6);
       margin: 0;
-      font-size: 14px;
-      font-weight: 600;
+      font-size: var(--fs-body);
+      font-weight: var(--fw-semibold);
     }
     fieldset {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px 16px;
+      gap: var(--space-6) var(--space-16);
     }
     legend {
       margin-block-end: var(--space-6);
@@ -47,8 +47,8 @@ const CHOOSE = $localize`Choose a resolution.`;
     .choice {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      min-height: 24px;
+      gap: var(--space-6);
+      min-height: var(--space-24);
       margin: 0;
       color: var(--text);
     }
@@ -59,7 +59,7 @@ const CHOOSE = $localize`Choose a resolution.`;
     }
     .actions {
       display: flex;
-      gap: 8px;
+      gap: var(--space-8);
     }
   `,
 })

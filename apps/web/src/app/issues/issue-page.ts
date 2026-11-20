@@ -73,8 +73,8 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
   styles: `
     .layout {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 340px;
-      gap: 24px;
+      grid-template-columns: minmax(0, 1fr) var(--rail-width);
+      gap: var(--space-24);
       align-items: start;
     }
     @media (width < 900px) {
@@ -85,7 +85,7 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
     .main {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: var(--space-12);
       min-width: 0;
     }
     .keyline,
@@ -95,13 +95,13 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
-      font-size: 13px;
+      gap: var(--space-8);
+      font-size: var(--fs-small);
     }
     .title-button {
       padding: 0;
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--radius-sm);
       background: none;
       font: inherit;
       color: inherit;
@@ -123,18 +123,18 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
     }
     h2 {
       margin: 0;
-      font-size: 14px;
-      font-weight: 600;
+      font-size: var(--fs-body);
+      font-weight: var(--fw-semibold);
     }
     section.card {
-      padding: 16px 18px;
+      padding: var(--space-16) var(--space-18);
     }
     .card-head {
       justify-content: space-between;
-      margin-bottom: 8px;
+      margin-bottom: var(--space-8);
     }
     .actions {
-      margin-top: 8px;
+      margin-top: var(--space-8);
     }
     .quiet {
       color: var(--text3);
@@ -143,23 +143,23 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
       align-self: flex-start;
     }
     .rail {
-      padding: 16px 20px 18px;
-      border-radius: 12px;
+      padding: var(--space-16) var(--space-20) var(--space-18);
+      border-radius: var(--radius-panel);
       background: var(--panel);
       box-shadow: var(--panel-shadow);
     }
     dl {
       display: grid;
       grid-template-columns: 96px minmax(0, 1fr);
-      margin: 8px 0 0;
-      font-size: 13px;
+      margin: var(--space-8) 0 0;
+      font-size: var(--fs-small);
     }
     dt,
     dd {
       display: flex;
       align-items: center;
-      gap: 6px;
-      min-height: 28px;
+      gap: var(--space-6);
+      min-height: var(--space-28);
       margin: 0;
     }
     dt {

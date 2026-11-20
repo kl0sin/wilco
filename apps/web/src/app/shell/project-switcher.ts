@@ -25,7 +25,7 @@ import { Icon } from '../ui/atoms/icon';
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
-      font-weight: 600;
+      font-weight: var(--fw-semibold);
     }
     .key {
       flex-shrink: 0;
