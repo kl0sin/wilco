@@ -75,6 +75,15 @@ describe('assertApplicationRole and the audit log', () => {
       await expect(check()).rejects.toThrow('issue_event');
     },
   );
+  it.each(['audit_log', 'issue_event'])(
+    'refuses a role that may insert every column of %s',
+    async (table) => {
+      await freshDatabase();
+      await rows(sql`grant insert on ${sql.table(table)} to wilco_app`);
+      await expect(check()).rejects.toThrow(RoleGuardError);
+      await expect(check()).rejects.toThrow(table);
+    },
+  );
   it.each([
     ['audit_log', 'action'],
     ['issue_event', 'kind'],

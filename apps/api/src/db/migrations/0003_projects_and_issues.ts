@@ -87,6 +87,7 @@ export function projectsAndIssues(appRole: string): Migration {
             external_id text,
             unique (project_id, number),
             unique (project_id, rank),
+            unique (project_id, id),
             foreign key (project_id, type_id) references issue_type (project_id, id),
             foreign key (project_id, status_id) references status (project_id, id),
             check (resolution is null or resolved_at is not null),
@@ -118,7 +119,11 @@ export function projectsAndIssues(appRole: string): Migration {
             visibility text not null default 'internal' check (visibility in ('internal', 'public')),
             meta jsonb not null default '{}',
             source text,
-            external_id text
+            external_id text,
+            foreign key (project_id, issue_id) references issue (project_id, id),
+            check ((source is null) = (external_id is null)),
+            check (source is null or via = 'import'),
+            check (occurred_at <= recorded_at)
           )
         `,
         sql`create index issue_event_issue on issue_event (issue_id, occurred_at, id)`,
@@ -136,7 +141,7 @@ export function projectsAndIssues(appRole: string): Migration {
         sql`revoke delete on project, issue, issue_type, status from ${app}`,
         // The database, not the caller, numbers a history row and says when it was written; only an import (a row with a source) brings its own occurred_at.
         sql`
-          create function stamp_issue_event() returns trigger language plpgsql as $$
+          create function stamp_issue_event() returns trigger language plpgsql set search_path = pg_catalog as $$
           begin
             new.recorded_at := now();
             if new.source is null then
@@ -145,6 +150,8 @@ export function projectsAndIssues(appRole: string): Migration {
             return new;
           end $$
         `,
+        // Neither trigger function looks anything up in public, so nothing placed there can stand in for now().
+        sql`alter function reject_history_change() set search_path = pg_catalog`,
         sql`
           create trigger issue_event_stamp before insert on issue_event
             for each row execute function stamp_issue_event()

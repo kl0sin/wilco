@@ -17,11 +17,11 @@ export async function assertApplicationRole<T>(db: Kysely<T>): Promise<void> {
       'DATABASE_URL must use the application role, not a role that can create tables.',
     );
   }
-  // History is append-only, so the role may not change it, not even one column. Until a migration creates a table, to_regclass is null, both checks answer null, and an API that waits for migrations still starts.
+  // History is append-only, so the role may not change it, not even one column, and may insert only the columns its grants name: a table-wide INSERT would let it choose the id and the time. Until a migration creates a table, to_regclass is null, both checks answer null, and an API that waits for migrations still starts.
   for (const table of ['audit_log', 'issue_event']) {
     const changeable = await sql<{ can_change: boolean }>`
       select coalesce(
-        has_table_privilege(current_user, to_regclass(${'public.' + table}), 'UPDATE, DELETE, TRUNCATE')
+        has_table_privilege(current_user, to_regclass(${'public.' + table}), 'INSERT, UPDATE, DELETE, TRUNCATE')
         or has_any_column_privilege(current_user, to_regclass(${'public.' + table}), 'UPDATE'),
         false
       ) as can_change

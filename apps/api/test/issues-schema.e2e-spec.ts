@@ -251,6 +251,55 @@ describe('history keeps the id and the time the database gives it', () => {
       await expect(asApp(statement())).rejects.toMatchObject({ code: '42501' });
     },
   );
+  const imported = (
+    s: Seed,
+    {
+      project = s.project,
+      via = 'import',
+      source = 'jira' as string | null,
+      externalId = 'X-9' as string | null,
+      occurredAt = '2000-01-01T12:00:00Z',
+    } = {},
+  ) => sql`
+    insert into issue_event (issue_id, project_id, actor_kind, via, request_id, kind, occurred_at, source, external_id)
+    values (${s.issue}, ${project}, 'user', ${via}, uuidv7(), 'created', ${occurredAt}, ${source}, ${externalId})`;
+  it.each<[what: string, statement: () => RawBuilder<unknown>, code: string]>([
+    [
+      'a source on a row that is not an import',
+      () => imported(s, { via: 'web', externalId: 'X-2' }),
+      '23514',
+    ],
+    ['a source without an external id', () => imported(s, { externalId: null }), '23514'],
+    [
+      'an imported time later than the row was written',
+      () => imported(s, { externalId: 'X-4', occurredAt: '2999-01-01T12:00:00Z' }),
+      '23514',
+    ],
+  ])('refuses %s', async (_what, statement, code) => {
+    await expect(asApp(statement())).rejects.toMatchObject({ code });
+  });
+  it('refuses a history row whose project is not the project of its issue', async () => {
+    const other = (
+      await one(
+        sql<{
+          id: string;
+        }>`insert into project (org_id, key, name, created_by) select id, 'OPS', 'Operations', ${s.anna} from organisation returning id`,
+      )
+    ).id;
+    await expect(
+      asApp(imported(s, { project: other, via: 'web', source: null, externalId: null })),
+    ).rejects.toMatchObject({ code: '23503' });
+  });
+  it('pins the search path of the history triggers', async () => {
+    expect(
+      await rows(
+        sql`select proname, proconfig from pg_proc where proname in ('reject_history_change', 'stamp_issue_event') order by proname`,
+      ),
+    ).toEqual([
+      { proname: 'reject_history_change', proconfig: ['search_path=pg_catalog'] },
+      { proname: 'stamp_issue_event', proconfig: ['search_path=pg_catalog'] },
+    ]);
+  });
   it('keeps the time an import brings, and stamps every other row', async () => {
     const write = (source: string | null) =>
       one(
