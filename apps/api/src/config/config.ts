@@ -29,6 +29,17 @@ const required = { error: 'is required' };
 // Better Auth's public default, which signs nothing anyone could not forge.
 const BETTER_AUTH_DEFAULT_SECRET = 'better-auth-secret-12345678901234567890';
 
+// Every secret this repository publishes as an example (docker-compose.yml, the README, the test environment): public, so refused in production. A unit test keeps this list in step with those files.
+export const EXAMPLE_SECRETS: ReadonlySet<string> = new Set([
+  'dev-only-secret-change-me-dev-only-secret',
+  'test-only-secret-test-only-secret-0001',
+  'test-client-secret',
+  'GOCSPX-example',
+  'wilco_app',
+  'wilco_migrator',
+  'postgres',
+]);
+
 function baseUrlValid(value: string): boolean {
   const url = URL.parse(value);
   return (
@@ -149,6 +160,21 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   }
   if (production && raw.WILCO_BASE_URL && URL.parse(raw.WILCO_BASE_URL)?.protocol !== 'https:') {
     add('WILCO_BASE_URL', 'must use https when NODE_ENV=production');
+  }
+  // An https base URL marks a real host, where nobody may sign in by typing an address.
+  if (raw.DEV_SIGN_IN === 'true' && URL.parse(raw.WILCO_BASE_URL ?? '')?.protocol === 'https:') {
+    add('DEV_SIGN_IN', 'must not be true with an https base URL');
+  }
+  if (production) {
+    const example = 'must not be an example value from this repository when NODE_ENV=production';
+    if (EXAMPLE_SECRETS.has(raw.BETTER_AUTH_SECRET ?? '')) add('BETTER_AUTH_SECRET', example);
+    if (EXAMPLE_SECRETS.has(raw.GOOGLE_CLIENT_SECRET ?? '')) add('GOOGLE_CLIENT_SECRET', example);
+    if (EXAMPLE_SECRETS.has(URL.parse(raw.DATABASE_URL ?? '')?.password ?? '')) {
+      add(
+        'DATABASE_URL',
+        'must not use an example password from this repository when NODE_ENV=production',
+      );
+    }
   }
   if (raw.GOOGLE_CLIENT_ID && !raw.GOOGLE_CLIENT_SECRET) {
     add('GOOGLE_CLIENT_SECRET', 'is required when GOOGLE_CLIENT_ID is set');

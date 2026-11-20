@@ -79,6 +79,7 @@ describe('who am I', () => {
     await request(app.getHttpServer()).post('/api/v1/x').send({}).expect(404, notFound); // no origin either: the guard never ran
   });
   it('guards every Nest route except the public ones', async () => {
+    // Reads only the top-level Express router stack: routes inside a mounted sub-router or a plain middleware (Better Auth under /api/auth, milestone 5's /mcp mount outside Nest) are not listed here, so /mcp needs an enumeration test of its own.
     const stack = (
       app.getHttpAdapter().getInstance() as {
         router: { stack: { route?: { path: string; methods: Record<string, boolean> } }[] };

@@ -44,7 +44,6 @@ const methodOf = (context: EndpointContext): 'dev' | 'google' =>
 
 export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
   const open = new Set([
-    'GET /get-session',
     'POST /sign-out',
     'GET /error',
     ...(config.google
@@ -109,6 +108,8 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
         else logger.log(message);
       },
     },
+    // A failed Google callback and Better Auth's own error page both land on the sign-in page with `?error=<code>`, in every environment; the page shows a fixed sentence for any code.
+    onAPIError: { errorURL: '/sign-in' },
     telemetry: { enabled: false }, // already the default; BETTER_AUTH_TELEMETRY_ENDPOINT is refused by loadConfig
     baseURL: config.baseUrl,
     secret: config.authSecret,
@@ -227,8 +228,12 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
         },
       },
     },
-    // The built-in rule allows 3 sign-in attempts per 10 s per address. The memory store is one map per process.
-    rateLimit: { enabled: config.nodeEnv !== 'test', storage: 'memory' },
+    // The built-in rule allows 3 sign-in attempts per 10 s per address, too few for an office behind one address, so the Google start allows 20. The development sign-in keeps the general limit of 100. The memory store is one map per process.
+    rateLimit: {
+      enabled: config.nodeEnv !== 'test',
+      storage: 'memory',
+      customRules: { '/sign-in/social': { window: 10, max: 20 } },
+    },
     plugins: [allowlist(open), ...(config.devSignIn ? [devSignIn({ config, audit })] : [])],
   });
 }

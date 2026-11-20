@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { ConfigError, loadConfig } from './config.js';
+import { ConfigError, EXAMPLE_SECRETS, loadConfig } from './config.js';
 
 const valid = {
   DATABASE_URL: 'postgres://wilco_app:secret@localhost:54320/wilco',
@@ -188,4 +189,50 @@ describe('loadConfig', () => {
       expect(() => loadConfig({ ...valid, [name]: 'x' })).toThrow(`${name}: must not be set`);
     },
   );
+
+  it('refuses the development sign-in with an https base URL', () => {
+    expect(failure({ ...valid, WILCO_BASE_URL: 'https://wilco.example.com' }).split('\n')).toEqual([
+      'DEV_SIGN_IN: must not be true with an https base URL',
+    ]);
+    expect(
+      loadConfig({ ...production, NODE_ENV: 'development', DEV_SIGN_IN: 'false' }).devSignIn,
+    ).toBe(false);
+  });
+
+  it('knows every example secret of the repository', () => {
+    const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+    const text = [
+      '../../../../docker-compose.yml',
+      '../../../../README.md',
+      '../../test/support/env.ts',
+    ]
+      .map(read)
+      .join('\n');
+    const found = [
+      ...text.matchAll(/(?:_SECRET|_PASSWORD)['"]?[=:] ?['"]?([^\s'"]+)/g),
+      ...text.matchAll(/postgres(?:ql)?:\/\/[^:@\s]+:([^@\s]+)@/g),
+      // The settings table of the README: "Example `value`" in a secret's row.
+      ...text.matchAll(/^\| `\w+_SECRET` [^\n]*Example `([^`]+)`/gm),
+    ].map((match) => match[1]);
+    expect(found.length).toBeGreaterThan(5);
+    for (const secret of found) expect(EXAMPLE_SECRETS).toContain(secret);
+  });
+
+  it.each([...EXAMPLE_SECRETS])('refuses the example secret %s in production only', (secret) => {
+    // A short one would be refused as BETTER_AUTH_SECRET for its length anyway.
+    const long = secret.length >= 32;
+    const env = {
+      ...production,
+      ...(long ? { BETTER_AUTH_SECRET: secret } : {}),
+      GOOGLE_CLIENT_SECRET: secret,
+      DATABASE_URL: `postgres://wilco_app:${secret}@db.example.com/wilco`,
+    };
+    const example = 'must not be an example value from this repository when NODE_ENV=production';
+    expect(failure(env).split('\n')).toEqual([
+      ...(long ? [`BETTER_AUTH_SECRET: ${example}`] : []),
+      `GOOGLE_CLIENT_SECRET: ${example}`,
+      'DATABASE_URL: must not use an example password from this repository when NODE_ENV=production',
+    ]);
+    expect(() => loadConfig({ ...env, NODE_ENV: 'development' })).not.toThrow();
+  });
 });

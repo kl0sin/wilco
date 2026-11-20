@@ -1,3 +1,5 @@
+import { Agent, type IncomingHttpHeaders, request as httpRequest } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { sql, type Kysely } from 'kysely';
@@ -125,6 +127,20 @@ describe('Google sign-in', () => {
       details: { reason: 'user_disabled', method: 'google' },
     });
   });
+  it('sends a failed callback and the error page to the sign-in page', async () => {
+    const server = app.getHttpServer();
+    const callback = await request(server)
+      .get('/api/auth/callback/google?code=abc&state=forged')
+      .expect(302);
+    expect(callback.headers.location).toMatch(/^\/sign-in\?error=[a-z_]+$/);
+    for (const [query, location] of [
+      ['?error=state_mismatch', '/sign-in?error=state_mismatch'],
+      ['', '/sign-in?error=UNKNOWN'],
+    ]) {
+      const error = await request(server).get(`/api/auth/error${query}`).expect(302);
+      expect(error.headers.location).toBe(location);
+    }
+  });
   it('refuses an id token sent straight to the API', async () => {
     await request(app.getHttpServer())
       .post('/api/auth/sign-in/social')
@@ -155,7 +171,6 @@ describe('the Better Auth surface', () => {
       'POST /sign-in/social',
       'GET /callback/:id',
       'POST /callback/:id',
-      'GET /get-session',
       'POST /sign-out',
       'GET /error',
       'POST /dev/sign-in',
@@ -208,11 +223,11 @@ describe('the Better Auth surface', () => {
     ]) {
       await post('/sign-in/social', { provider: 'google', ...urls }).expect(403);
     }
-    const session = await request(app.getHttpServer())
-      .get('/api/auth/get-session')
+    const me = await request(app.getHttpServer())
+      .get('/api/v1/me')
       .set('Cookie', cookie)
       .expect(200);
-    expect(session.body.user.email).toBe('jan@example.com');
+    expect(me.body.user.email).toBe('jan@example.com');
   });
   it('signs out and logs it', async () => {
     const session = await one(
@@ -231,6 +246,110 @@ describe('the Better Auth surface', () => {
   });
 });
 
+describe('the size of a body sent to the Better Auth routes', () => {
+  let app: INestApplication;
+  let cookie: string;
+  const PAYLOAD_TOO_LARGE = {
+    statusCode: 413,
+    code: 'payload_too_large',
+    message: 'Payload too large',
+  };
+
+  const agent = new Agent({ keepAlive: true });
+  const padding = (kb: number): string => JSON.stringify({ pad: 'x'.repeat(kb * 1024) });
+  // Posts a JSON body in 1 kB pieces, as a browser would, on a kept-alive connection; Node closes a `Connection: close` one after an early answer, and a client still sending then sees the connection reset. `chunked` streams it with no content-length, and with `end` false leaves it open, as a client still sending would, so the answer must come before its end.
+  const post = (
+    path: string,
+    body: string,
+    { chunked = false, end = true } = {},
+  ): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> =>
+    new Promise((resolve, reject) => {
+      const { port } = app.getHttpServer().address() as AddressInfo;
+      const client = httpRequest(
+        {
+          host: '127.0.0.1',
+          port,
+          path,
+          method: 'POST',
+          agent,
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: TEST_ORIGIN,
+            Cookie: cookie,
+            ...(chunked
+              ? { 'Transfer-Encoding': 'chunked' }
+              : { 'Content-Length': String(Buffer.byteLength(body)) }),
+          },
+        },
+        (response) => {
+          let text = '';
+          response.setEncoding('utf8');
+          response.on('data', (chunk: string) => (text += chunk));
+          response.on('end', () =>
+            resolve({ status: response.statusCode ?? 0, headers: response.headers, body: text }),
+          );
+          response.on('error', reject);
+        },
+      );
+      client.on('error', reject);
+      for (let at = 0; at < body.length; at += 1024) client.write(body.slice(at, at + 1024));
+      if (end) client.end();
+    });
+
+  beforeAll(async () => {
+    await freshDatabase();
+    app = await startApp();
+    cookie = cookieOf(await googleSignIn(app, JAN));
+  });
+  afterAll(async () => {
+    agent.destroy();
+    await app.close();
+  });
+  it('refuses a body larger than 16 kB before Better Auth reads it', async () => {
+    const sessions = await rows(sql`select * from session`);
+    const response = await post('/api/auth/sign-out', padding(1024));
+    expect([response.status, JSON.parse(response.body)]).toEqual([413, PAYLOAD_TOO_LARGE]);
+    expect(response.headers).toMatchObject({
+      'x-content-type-options': 'nosniff',
+      'x-frame-options': 'DENY',
+      'referrer-policy': 'same-origin',
+    });
+    expect(response.headers['content-security-policy']).toContain("default-src 'self'");
+    expect(await rows(sql`select * from session`)).toEqual(sessions);
+    expect(await auditRows('sign_out')).toEqual([]);
+  });
+  it('refuses a chunked body once it passes 16 kB', async () => {
+    const sessions = await rows(sql`select * from session`);
+    const response = await post('/api/auth/sign-out', padding(20), { chunked: true, end: false });
+    expect([response.status, JSON.parse(response.body)]).toEqual([413, PAYLOAD_TOO_LARGE]);
+    expect(await rows(sql`select * from session`)).toEqual(sessions);
+    expect(await auditRows('sign_out')).toEqual([]);
+  });
+  it('hands a small chunked body on to Better Auth whole', async () => {
+    const response = await post(
+      '/api/auth/dev/sign-in',
+      JSON.stringify({ email: 'tom@example.com', name: 'Tom R.', note: 'é'.repeat(3000) }),
+      { chunked: true },
+    );
+    expect(response.status).toBe(200);
+    expect(String(response.headers['set-cookie'])).toContain('session_token=');
+    expect(await rows(sql`select name from "user" where email = 'tom@example.com'`)).toEqual([
+      { name: 'Tom R.' },
+    ]);
+  });
+  it('lets an ordinary sign-in through', async () => {
+    await request(app.getHttpServer())
+      .post('/api/auth/dev/sign-in')
+      .send({ email: 'piotr@example.com', name: 'Piotr' })
+      .expect(200);
+    await request(app.getHttpServer())
+      .post('/api/auth/sign-in/social')
+      .set('Origin', TEST_ORIGIN)
+      .send({ provider: 'google', callbackURL: '/', errorCallbackURL: '/sign-in' })
+      .expect(200);
+  });
+});
+
 describe('settings that change how Better Auth behaves', () => {
   beforeEach(freshDatabase);
   it('takes the client address from a trusted proxy only', async () => {
@@ -239,7 +358,7 @@ describe('settings that change how Better Auth behaves', () => {
     expect((await auditRows('sign_in'))[0]?.ip).toBe('198.51.100.7');
     await app.close();
   });
-  it('limits sign-in attempts per address outside tests', async () => {
+  it('limits sign-in starts per address outside tests', async () => {
     // The application stays under NODE_ENV=test. Only its Better Auth instance is built as outside tests.
     const config = loadConfig(testEnv());
     const moduleRef = await Test.createTestingModule({ imports: [AppModule.forRoot(config)] })
@@ -259,18 +378,23 @@ describe('settings that change how Better Auth behaves', () => {
     configureApp(app, config);
     await app.listen(0);
     const statuses: number[] = [];
-    for (let attempt = 0; attempt < 4; attempt++) {
+    for (let attempt = 0; attempt < 21; attempt++) {
       const response = await request(app.getHttpServer())
         .post('/api/auth/sign-in/social')
         .set('Origin', TEST_ORIGIN)
         .send({ provider: 'google', callbackURL: '/' });
       statuses.push(response.status);
     }
-    expect(statuses).toEqual([200, 200, 200, 429]);
+    // Better Auth's own rule allows 3 per 10 s, too few for an office behind one address: the start allows 20.
+    expect(statuses).toEqual([...Array.from({ length: 20 }, () => 200), 429]);
     await app.close();
   });
   it('marks the cookie Secure when the base URL is https', async () => {
-    const app = await startApp({ WILCO_BASE_URL: 'https://wilco.example.com' });
+    // A real host: Google only, as loadConfig requires.
+    const app = await startApp({
+      WILCO_BASE_URL: 'https://wilco.example.com',
+      DEV_SIGN_IN: 'false',
+    });
     const response = await googleSignIn(app, JAN);
     const cookie = sessionCookie(response);
     expect(cookie.name).toBe('__Secure-better-auth.session_token');
