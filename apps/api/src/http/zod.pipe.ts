@@ -11,7 +11,8 @@ export class ZodPipe<T> implements PipeTransform<unknown, T> {
     if (result.success) return result.data;
     const { issues } = result.error;
     if (metadata?.type === 'body') {
-      const fields: Record<string, string> = {};
+      // No prototype, so a client's key such as `constructor` or `__proto__` is an ordinary entry and is reported like any other.
+      const fields: Record<string, string> = Object.create(null) as Record<string, string>;
       for (const issue of issues) {
         const path = issue.path.map(String).join('.');
         const keys =

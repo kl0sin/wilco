@@ -59,6 +59,19 @@ it('answers a body that does not fit with 422 and one code word per field, never
   expect(JSON.stringify(answer)).not.toMatch(/flt|red/);
 });
 
+it('reports an unknown key that is named like an Object member', () => {
+  const answer = thrown(() =>
+    new ZodPipe(project).transform(
+      JSON.parse('{"constructor":1,"__proto__":2,"toString":3}'),
+      body,
+    ),
+  ) as { fields: Record<string, string> };
+  expect(Object.keys(answer.fields).sort()).toEqual(
+    ['__proto__', 'constructor', 'toString', 'key', 'name'].sort(),
+  );
+  expect(JSON.stringify(answer.fields)).toContain('"__proto__":"unrecognized_keys"');
+});
+
 it('takes a body that fits, from a classic and from a mini schema', () => {
   expect(new ZodPipe(project).transform({ key: 'FLT', name: ' Fleet ' }, body)).toEqual({
     key: 'FLT',
