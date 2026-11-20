@@ -64,3 +64,33 @@ test('no colour literal outside tokens.css', () => {
     .filter((path) => literal.test(readFileSync(path, 'utf8')));
   assert.deepEqual(found, []);
 });
+
+const faces = ['anna', 'piotr', 'jan', 'tom']; // the people drawings; the customer drawing is not a person's face
+
+for (const [file, selector] of [
+  ['board-light.html', ':root {'],
+  ['board-dark.html', ":root[data-theme='dark']"],
+  ['board-dark.html', ":root:not([data-theme='light'])"],
+]) {
+  test(`face tokens in ${selector} match ${file}`, () => {
+    const actual = declarations(selector);
+    const mockup = mockupTokens(file);
+    faces.forEach((name, index) => {
+      for (const part of ['', '-ink', '-shade']) {
+        const expected = mockup[`--face-${name}${part}`];
+        const token = `--face-${index + 1}${part}`;
+        if (expected === undefined)
+          assert.ok(!(token in actual), `${token} has no value in the mockup`);
+        else
+          assert.ok(
+            token in actual && same(actual[token], expected),
+            `${token} should be ${expected}, is ${actual[token]}`,
+          );
+      }
+    });
+    assert.ok(
+      !Object.keys(actual).some((name) => name.startsWith('--face-5')),
+      'there is no fifth face',
+    );
+  });
+}

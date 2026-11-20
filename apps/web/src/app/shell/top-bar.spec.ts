@@ -1,65 +1,42 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ThemeService } from '../theme/theme.service';
+import type { Me } from '@wilco/contracts';
+import { SessionStore } from '../session/session.store';
+import { ANNA } from '../session/testing';
 import { TopBar } from './top-bar';
+
+async function render(person: Me['user'] | null) {
+  TestBed.configureTestingModule({
+    providers: [
+      {
+        provide: SessionStore,
+        useValue: { person: signal(person), signOut: () => Promise.resolve() },
+      },
+    ],
+  });
+  const fixture = TestBed.createComponent(TopBar);
+  await fixture.whenStable();
+  return fixture.nativeElement as HTMLElement;
+}
 
 describe('TopBar', () => {
   beforeEach(() => {
     localStorage.clear();
     document.documentElement.removeAttribute('data-theme');
   });
-
   it('shows the wordmark', async () => {
-    const fixture = TestBed.createComponent(TopBar);
-    await fixture.whenStable();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('wilco');
+    expect((await render(null)).textContent).toContain('wilco');
   });
-
-  it('offers three themes with the current one checked', async () => {
-    const fixture = TestBed.createComponent(TopBar);
-    await fixture.whenStable();
-    const group = (fixture.nativeElement as HTMLElement).querySelector('[role="radiogroup"]');
-    expect(group?.getAttribute('aria-label')).toBe('Theme');
-    const radios = [...(group?.querySelectorAll('[role="radio"]') ?? [])];
-    expect(radios.map((radio) => radio.textContent?.trim())).toEqual(['System', 'Light', 'Dark']);
-    expect(radios.map((radio) => radio.getAttribute('aria-checked'))).toEqual([
-      'true',
-      'false',
-      'false',
+  it('has no user menu and no theme control when nobody is signed in', async () => {
+    const el = await render(null);
+    expect([el.querySelector('app-user-menu'), el.querySelector('[role="radiogroup"]')]).toEqual([
+      null,
+      null,
     ]);
   });
-
-  it('changes the theme when a person picks one', async () => {
-    const fixture = TestBed.createComponent(TopBar);
-    await fixture.whenStable();
-    const dark = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[role="radio"]'),
-    ][2];
-    dark?.click();
-    await fixture.whenStable();
-    expect(TestBed.inject(ThemeService).choice()).toBe('dark');
-    expect(dark?.getAttribute('aria-checked')).toBe('true');
-  });
-
-  it('moves and selects with the arrow keys, wrapping around', async () => {
-    const fixture = TestBed.createComponent(TopBar);
-    await fixture.whenStable();
-    const [system, , dark] = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[role="radio"]'),
-    ];
-    system?.focus();
-    system?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
-    await fixture.whenStable();
-    expect(TestBed.inject(ThemeService).choice()).toBe('dark');
-    expect(dark?.getAttribute('aria-checked')).toBe('true');
-    expect(document.activeElement).toBe(dark);
-  });
-
-  it('keeps one tab stop, on the checked radio', async () => {
-    const fixture = TestBed.createComponent(TopBar);
-    await fixture.whenStable();
-    const radios = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('[role="radio"]'),
-    ];
-    expect(radios.map((radio) => radio.tabIndex)).toEqual([0, -1, -1]);
+  it('shows the user menu to a signed-in person', async () => {
+    expect(
+      (await render(ANNA.user)).querySelector('app-user-menu button[aria-haspopup="menu"]'),
+    ).not.toBeNull();
   });
 });

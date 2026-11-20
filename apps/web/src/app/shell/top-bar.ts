@@ -1,8 +1,10 @@
-import { Component, ElementRef, inject, viewChildren } from '@angular/core';
-import { ThemeService, type ThemeChoice } from '../theme/theme.service';
+import { Component, inject } from '@angular/core';
+import { SessionStore } from '../session/session.store';
+import { UserMenu } from './user-menu';
 
 @Component({
   selector: 'app-top-bar',
+  imports: [UserMenu],
   templateUrl: './top-bar.html',
   styles: `
     :host {
@@ -41,54 +43,11 @@ import { ThemeService, type ThemeChoice } from '../theme/theme.service';
     .brand > span {
       margin-top: -3px;
     }
-    [role='radiogroup'] {
-      display: flex;
-      gap: 4px;
+    app-user-menu {
       margin-left: auto;
-    }
-    [role='radio'] {
-      display: flex;
-      align-items: center;
-      height: 32px;
-      padding: 0 14px;
-      border: 0;
-      border-radius: 999px;
-      background: none;
-      font: inherit;
-      color: var(--text2);
-      cursor: pointer;
-    }
-    [role='radio'][aria-checked='true'] {
-      background: var(--ink);
-      box-shadow: inset 0 0 0 1px var(--ink-ring);
-      color: var(--on-ink);
-      font-weight: 600;
     }
   `,
 })
 export class TopBar {
-  private readonly theme = inject(ThemeService);
-  private readonly radios = viewChildren<ElementRef<HTMLButtonElement>>('radio');
-  protected readonly choice = this.theme.choice;
-  protected readonly options: readonly { value: ThemeChoice; label: string }[] = [
-    { value: 'system', label: $localize`System` },
-    { value: 'light', label: $localize`Light` },
-    { value: 'dark', label: $localize`Dark` },
-  ];
-
-  protected pick(choice: ThemeChoice): void {
-    this.theme.set(choice);
-  }
-
-  /** Arrow keys move and select, wrapping around, as in a native radio group. */
-  protected move(event: KeyboardEvent, index: number): void {
-    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[event.key];
-    if (step === undefined) return;
-    event.preventDefault();
-    const next = (index + step + this.options.length) % this.options.length;
-    const option = this.options[next];
-    if (!option) return;
-    this.theme.set(option.value);
-    this.radios()[next]?.nativeElement.focus();
-  }
+  protected readonly person = inject(SessionStore).person;
 }

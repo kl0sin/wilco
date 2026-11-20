@@ -17,20 +17,7 @@
     </svg>
     <span i18n="Product name">wilco</span>
   </span>
-  <div role="radiogroup" aria-label="Theme" i18n-aria-label>
-    @for (option of options; track option.value; let i = $index) {
-      <button
-        #radio
-        type="button"
-        class="focus-ring"
-        role="radio"
-        [attr.aria-checked]="choice() === option.value"
-        [tabIndex]="choice() === option.value ? 0 : -1"
-        (click)="pick(option.value)"
-        (keydown)="move($event, i)"
-      >
-        {{ option.label }}
-      </button>
-    }
-  </div>
+  @if (person()) {
+    <app-user-menu />
+  }
 </header>

@@ -42,13 +42,13 @@ module.exports = defineConfig([
     // Component templates only: src/index.html is not compiled by Angular, and route titles replace its <title>.
     files: ['src/app/**/*.html'],
     rules: {
-      // Every user-facing string is wrapped for translation; English is the only language, so no custom ids yet. SVG geometry and id references are not text.
+      // Every user-facing string is wrapped for translation; English is the only language, so no custom ids yet. SVG geometry, id references and the referrer policy are not text.
       '@angular-eslint/template/i18n': [
         'error',
         {
           checkId: false,
           checkText: true,
-          ignoreAttributes: ['d', 'stroke-linecap', 'aria-labelledby'],
+          ignoreAttributes: ['d', 'stroke-linecap', 'aria-labelledby', 'referrerpolicy'],
         },
       ],
     },
