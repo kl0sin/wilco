@@ -1,0 +1,84 @@
+import { Injectable } from '@angular/core';
+import { authMethodsSchema, meSchema, type AuthMethods, type Me } from '@wilco/contracts';
+
+export type DevSignInResult = 'ok' | 'domain_not_allowed' | 'user_disabled' | 'failed';
+
+const TIMEOUT_MS = 5000;
+const NO_METHODS: AuthMethods = { google: false, dev: false };
+
+/** The only place that calls the sign-in and session routes. */
+@Injectable({ providedIn: 'root' })
+export class SessionClient {
+  /** The signed-in person; null on 401 (nobody signed in); 'error' on any other answer, a body that does not parse, or no answer. */
+  async me(): Promise<Me | null | 'error'> {
+    try {
+      const response = await fetch('/api/v1/me', { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (response.status === 401) return null;
+      if (!response.ok) return 'error';
+      const parsed = meSchema.safeParse(await response.json());
+      return parsed.success ? parsed.data : 'error';
+    } catch {
+      return 'error';
+    }
+  }
+
+  async methods(): Promise<AuthMethods> {
+    try {
+      const response = await fetch('/api/v1/auth/methods', {
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+      if (!response.ok) return NO_METHODS;
+      const parsed = authMethodsSchema.safeParse(await response.json());
+      return parsed.success ? parsed.data : NO_METHODS;
+    } catch {
+      return NO_METHODS;
+    }
+  }
+
+  async devSignIn(email: string, name: string): Promise<DevSignInResult> {
+    try {
+      const response = await post('/api/auth/dev/sign-in', { email, name });
+      if (response.ok) return 'ok';
+      if (response.status !== 403) return 'failed';
+      const body: unknown = await response.json();
+      const code = typeof body === 'object' && body !== null && 'code' in body ? body.code : null;
+      return code === 'domain_not_allowed' || code === 'user_disabled' ? code : 'failed';
+    } catch {
+      return 'failed';
+    }
+  }
+
+  /** Where to continue at Google, or null when the API does not give an address. */
+  async googleUrl(): Promise<string | null> {
+    try {
+      const response = await post('/api/auth/sign-in/social', {
+        provider: 'google',
+        callbackURL: '/',
+        errorCallbackURL: '/sign-in',
+      });
+      if (!response.ok) return null;
+      const body: unknown = await response.json();
+      const url = typeof body === 'object' && body !== null && 'url' in body ? body.url : null;
+      return typeof url === 'string' ? url : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async signOut(): Promise<void> {
+    try {
+      await post('/api/auth/sign-out', {});
+    } catch {
+      // The session is forgotten in the browser either way.
+    }
+  }
+}
+
+function post(url: string, body: object): Promise<Response> {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+}

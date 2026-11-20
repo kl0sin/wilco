@@ -1,0 +1,33 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter, type CanActivateFn, type UrlTree } from '@angular/router';
+import type { Me } from '@wilco/contracts';
+import { SessionClient } from './session.client';
+import { signedIn, signedOut } from './session.guards';
+import { ANNA } from './testing';
+
+// Nothing is loaded beforehand, so a guard that did not wait for the first load would see nobody.
+async function run(guard: CanActivateFn, me: Me | null | 'error'): Promise<true | string> {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(me) } },
+    ],
+  });
+  const result = await TestBed.runInInjectionContext(() => guard({} as never, {} as never));
+  return result === true ? true : TestBed.inject(Router).serializeUrl(result as UrlTree);
+}
+
+describe('route guards', () => {
+  it('let a signed-in person into the app', async () =>
+    expect(await run(signedIn, ANNA)).toBe(true));
+  it('send anyone else to the sign-in page', async () =>
+    expect(await run(signedIn, null)).toBe('/sign-in'));
+  it('keep a signed-in person off the sign-in page', async () =>
+    expect(await run(signedOut, ANNA)).toBe('/'));
+  it('show the sign-in page to anyone else', async () =>
+    expect(await run(signedOut, null)).toBe(true));
+  it('send everyone to the sign-in page with a reason when the session cannot be read', async () =>
+    expect(await run(signedIn, 'error')).toBe('/sign-in?error=server_error'));
+  it('show the sign-in page when the session cannot be read', async () =>
+    expect(await run(signedOut, 'error')).toBe(true));
+});

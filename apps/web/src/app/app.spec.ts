@@ -3,6 +3,8 @@ import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { App } from './app';
 import { routes } from './app.routes';
+import { SessionClient } from './session/session.client';
+import { ANNA } from './session/testing';
 import { ReadinessClient } from './status/readiness.client';
 
 describe('App', () => {
@@ -18,6 +20,7 @@ describe('App', () => {
       providers: [
         provideRouter(routes),
         { provide: ReadinessClient, useValue: { get: () => Promise.resolve(null) } },
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
       ],
     });
     const harness = await RouterTestingHarness.create();

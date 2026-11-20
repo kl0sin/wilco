@@ -1,0 +1,74 @@
+import { TestBed } from '@angular/core/testing';
+import { SessionClient } from './session.client';
+import { ANNA } from './testing';
+
+const answer = (status: number, body?: unknown) =>
+  vi
+    .spyOn(globalThis, 'fetch')
+    .mockResolvedValue(new Response(body === undefined ? null : JSON.stringify(body), { status }));
+const sent = (fetch: ReturnType<typeof answer>) => {
+  const [url, init] = fetch.mock.calls.at(-1) ?? [];
+  return {
+    url,
+    method: init?.method ?? 'GET',
+    body: init?.body ? JSON.parse(String(init.body)) : undefined,
+  };
+};
+
+describe('SessionClient', () => {
+  const client = () => TestBed.inject(SessionClient);
+  afterEach(() => vi.restoreAllMocks());
+  it('reads the current person, nobody on a 401, and an error on any other answer', async () => {
+    const fetch = answer(200, ANNA);
+    expect(await client().me()).toEqual(ANNA);
+    expect(sent(fetch)).toEqual({ url: '/api/v1/me', method: 'GET', body: undefined });
+    answer(401, { statusCode: 401, code: 'unauthenticated', message: 'Unauthenticated' });
+    expect(await client().me()).toBeNull();
+    for (const [status, body] of [
+      [500, undefined],
+      [200, { user: 'nonsense' }],
+    ] as const) {
+      answer(status, body);
+      expect(await client().me()).toBe('error');
+    }
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+    expect(await client().me()).toBe('error');
+    expect(await client().methods()).toEqual({ google: false, dev: false });
+  });
+  it.each([
+    [200, { userId: ANNA.user.id }, 'ok'],
+    [403, { code: 'domain_not_allowed' }, 'domain_not_allowed'],
+    [403, { code: 'user_disabled' }, 'user_disabled'],
+    [429, undefined, 'failed'],
+  ] as const)(
+    'reports a development sign-in answered %i %j as %s',
+    async (status, body, result) => {
+      const fetch = answer(status, body);
+      expect(await client().devSignIn('anna@example.com', 'Anna K.')).toBe(result);
+      expect(sent(fetch)).toEqual({
+        url: '/api/auth/dev/sign-in',
+        method: 'POST',
+        body: { email: 'anna@example.com', name: 'Anna K.' },
+      });
+    },
+  );
+  it('gets the address to continue at Google, or none', async () => {
+    const fetch = answer(200, {
+      url: 'https://accounts.example.com/start?state=abc',
+      redirect: true,
+    });
+    expect(await client().googleUrl()).toBe('https://accounts.example.com/start?state=abc');
+    expect(sent(fetch)).toEqual({
+      url: '/api/auth/sign-in/social',
+      method: 'POST',
+      body: { provider: 'google', callbackURL: '/', errorCallbackURL: '/sign-in' },
+    });
+    answer(429);
+    expect(await client().googleUrl()).toBeNull();
+  });
+  it('signs out', async () => {
+    const fetch = answer(200, { success: true });
+    await client().signOut();
+    expect(sent(fetch)).toEqual({ url: '/api/auth/sign-out', method: 'POST', body: {} });
+  });
+});
