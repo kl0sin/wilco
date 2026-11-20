@@ -1,4 +1,4 @@
-import { STATUS_CODES, type ServerResponse } from 'node:http';
+import { type IncomingMessage, STATUS_CODES, type ServerResponse } from 'node:http';
 import {
   type ArgumentsHost,
   Catch,
@@ -64,6 +64,39 @@ class ErrorFilter implements ExceptionFilter {
   }
 }
 
+// Better Auth reads a request body whole, with no limit, before any check of its own; its routes take a few hundred bytes.
+const AUTH_BODY_LIMIT = 16 * 1024;
+
+// Answers 413 for a body over the limit before Better Auth sees it. A body with a content-length is judged by the header and never read: on a kept-alive connection Node discards the rest after the answer; on a closing one it drops the connection, and a client still sending may see a reset instead of the 413. A chunked body has no announced end: it is read here, counted as it arrives and handed on as text, and once it passes the limit the 413 is written and the connection dropped.
+function authBodyLimit(request: IncomingMessage, response: ServerResponse, next: () => void): void {
+  const tooLarge = (): void => sendError(response, genericBody(413));
+  const length = request.headers['content-length'];
+  if (length !== undefined) return Number(length) > AUTH_BODY_LIMIT ? tooLarge() : next();
+  if (request.headers['transfer-encoding'] === undefined) return next();
+  const chunks: Buffer[] = [];
+  let size = 0;
+  const onData = (chunk: Buffer): void => {
+    size += chunk.length;
+    if (size <= AUTH_BODY_LIMIT) {
+      chunks.push(chunk);
+      return;
+    }
+    request.off('data', onData).off('end', onEnd);
+    // Written first, then the connection is dropped, so the rest of the body is never read.
+    response.setHeader('Connection', 'close');
+    response.once('finish', () => request.destroy());
+    tooLarge();
+  };
+  const onEnd = (): void => {
+    // Better Auth takes a body that has already been read from `body`; with no content type it reads none, as before.
+    if (request.headers['content-type'] !== undefined) {
+      (request as IncomingMessage & { body?: string }).body = Buffer.concat(chunks).toString();
+    }
+    next();
+  };
+  request.on('data', onData).on('end', onEnd);
+}
+
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
@@ -77,7 +110,7 @@ export function configureApp(app: INestApplication, config: Config): void {
     disable(setting: string): void;
     set(setting: string, value: unknown): void;
     use(handler: typeof requestContext): void;
-    use(path: string, handler: ReturnType<typeof toNodeHandler>): void;
+    use(path: string, handler: ReturnType<typeof toNodeHandler> | typeof authBodyLimit): void;
   };
   express.disable('x-powered-by');
   // Registered before anything else, so every response carries these, the 404s included.
@@ -89,6 +122,7 @@ export function configureApp(app: INestApplication, config: Config): void {
   express.set('trust proxy', config.trustedProxies);
   express.use(requestContext);
   // Before the Nest routes and the final 404 handler. Better Auth's allowlist answers every route it does not open.
+  express.use('/api/auth', authBodyLimit);
   express.use('/api/auth', toNodeHandler(app.get<Auth>(AUTH)));
   app.setGlobalPrefix('api/v1', { exclude: ['healthz', 'readyz'] });
   app.enableShutdownHooks();

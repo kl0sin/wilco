@@ -198,6 +198,15 @@ describe('routing', () => {
       expect(response.headers).toMatchObject(SECURITY_HEADERS);
     });
 
+    it('keeps its own body limit, not the smaller one of the Better Auth routes', async () => {
+      const body = { text: 'x'.repeat(64 * 1024) };
+      await request(app.getHttpServer())
+        .post('/api/v1/feature')
+        .set('Content-Type', 'application/json')
+        .send(JSON.stringify(body))
+        .expect(201, body);
+    });
+
     it('answers a malformed URL with the JSON 400', async () => {
       const response = await request(app.getHttpServer())
         .get('/api/v1/feature/item/%E0%A4%A')
