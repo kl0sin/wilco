@@ -10,6 +10,7 @@ import { DbModule, KYSELY } from './db/db.module.js';
 import type { DB } from './db/db.types.js';
 import { HealthController } from './health/health.controller.js';
 import { ReadinessService } from './health/readiness.service.js';
+import { McpHandler } from './mcp/mcp.handler.js';
 import { MembershipService } from './people/membership.service.js';
 import { UsersController } from './people/users.controller.js';
 import { IssueService } from './issues/issue.service.js';
@@ -37,6 +38,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ProjectService,
     IssueService,
     TokenService,
+    McpHandler,
     // Every Nest route needs a session unless it is marked Public().
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

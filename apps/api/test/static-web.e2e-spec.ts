@@ -73,7 +73,7 @@ describe('serving the web app', () => {
     expect(response.text).toContain(text);
   });
 
-  it.each(['/api/v1/nothing-here', '/api/nothing', '/mcp', '/mcp/anything', '/API/x', '/mcp/x.js'])(
+  it.each(['/api/v1/nothing-here', '/api/nothing', '/mcp/anything', '/API/x', '/mcp/x.js'])(
     'answers %s with a JSON 404, not the app',
     async (path) => {
       const response = await request(app.getHttpServer()).get(path).expect(404, NOT_FOUND);

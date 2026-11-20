@@ -1,5 +1,3 @@
-import { Agent, type IncomingHttpHeaders, request as httpRequest } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import { type INestApplication, Logger } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { sql, type Kysely } from 'kysely';
@@ -14,6 +12,7 @@ import type { DB } from '../src/db/db.types.js';
 import { cookieOf, googleSignIn } from './support/auth.js';
 import { auditRows, freshDatabase, one, rows } from './support/db.js';
 import { TEST_ORIGIN, startApp, testEnv } from './support/env.js';
+import { rawPost } from './support/http.js';
 
 const JAN = { sub: 'g-jan', email: 'jan@example.com', name: 'Jan S.', hd: 'example.com' };
 const LOOPBACK = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
@@ -255,45 +254,11 @@ describe('the size of a body sent to the Better Auth routes', () => {
     message: 'Payload too large',
   };
 
-  const agent = new Agent({ keepAlive: true });
   const padding = (kb: number): string => JSON.stringify({ pad: 'x'.repeat(kb * 1024) });
-  // Posts a JSON body in 1 kB pieces, as a browser would, on a kept-alive connection; Node closes a `Connection: close` one after an early answer, and a client still sending then sees the connection reset. `chunked` streams it with no content-length, and with `end` false leaves it open, as a client still sending would, so the answer must come before its end.
-  const post = (
-    path: string,
-    body: string,
-    { chunked = false, end = true } = {},
-  ): Promise<{ status: number; headers: IncomingHttpHeaders; body: string }> =>
-    new Promise((resolve, reject) => {
-      const { port } = app.getHttpServer().address() as AddressInfo;
-      const client = httpRequest(
-        {
-          host: '127.0.0.1',
-          port,
-          path,
-          method: 'POST',
-          agent,
-          headers: {
-            'Content-Type': 'application/json',
-            Origin: TEST_ORIGIN,
-            Cookie: cookie,
-            ...(chunked
-              ? { 'Transfer-Encoding': 'chunked' }
-              : { 'Content-Length': String(Buffer.byteLength(body)) }),
-          },
-        },
-        (response) => {
-          let text = '';
-          response.setEncoding('utf8');
-          response.on('data', (chunk: string) => (text += chunk));
-          response.on('end', () =>
-            resolve({ status: response.statusCode ?? 0, headers: response.headers, body: text }),
-          );
-          response.on('error', reject);
-        },
-      );
-      client.on('error', reject);
-      for (let at = 0; at < body.length; at += 1024) client.write(body.slice(at, at + 1024));
-      if (end) client.end();
+  const post = (path: string, body: string, options: { chunked?: boolean; end?: boolean } = {}) =>
+    rawPost(app, path, body, {
+      ...options,
+      headers: { 'Content-Type': 'application/json', Origin: TEST_ORIGIN, Cookie: cookie },
     });
 
   beforeAll(async () => {
@@ -301,10 +266,7 @@ describe('the size of a body sent to the Better Auth routes', () => {
     app = await startApp();
     cookie = cookieOf(await googleSignIn(app, JAN));
   });
-  afterAll(async () => {
-    agent.destroy();
-    await app.close();
-  });
+  afterAll(() => app.close());
   it('refuses a body larger than 16 kB before Better Auth reads it', async () => {
     const sessions = await rows(sql`select * from session`);
     const response = await post('/api/auth/sign-out', padding(1024));

@@ -14,6 +14,7 @@ import type { OrganisationRole, Person } from '@wilco/contracts';
 import { fromNodeHeaders } from 'better-auth/node';
 import { AUTH, type Auth } from '../auth/auth.js';
 import { CONFIG, type Config } from '../config/config.js';
+import { NO_ROLE } from '../http/error-body.js';
 import { originOf } from '../http/request-context.js';
 import { httpsImage } from '../people/https-image.js';
 import { MembershipService } from '../people/membership.service.js';
@@ -77,12 +78,7 @@ const refuse = {
       code: 'unauthenticated',
       message: 'Sign in to continue.',
     }),
-  noRole: () =>
-    new ForbiddenException({
-      statusCode: 403,
-      code: 'no_organisation_role',
-      message: 'You have no role in this organisation.',
-    }),
+  noRole: () => new ForbiddenException({ ...NO_ROLE }),
   origin: () =>
     new ForbiddenException({
       statusCode: 403,

@@ -260,7 +260,6 @@ describe('routing', () => {
       ['GET', '/api/v1/x'],
       ['GET', '/api/x'],
       ['POST', '/api/x'],
-      ['GET', '/mcp'],
       ['GET', '/mcp/x'],
       ['DELETE', '/anything'],
     ] as const)('answers %s %s with the JSON 404', async (method, path) => {

@@ -14,12 +14,14 @@ import {
   type CallerBinding,
   defineAbilityFor,
 } from '../access/ability.js';
+import type { Access } from '../access/access.js';
 import type { Caller, RequestOrigin } from '../access/caller.js';
 import { type AuditEntry, AuditLogService, byCaller } from '../audit/audit-log.service.js';
 import { isOwnerEmail } from '../auth/domain-rule.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
+import { containsPattern } from '../db/like.js';
 import { httpsImage } from './https-image.js';
 
 // Internal people with their organisation role, and only the columns the contract lists.
@@ -195,6 +197,31 @@ export class MembershipService {
   async list(): Promise<UserListItem[]> {
     const rows = await people(this.db).orderBy('user.name').orderBy('user.id').execute();
     return rows.map(toItem);
+  }
+
+  // Active people with a role whose name contains the query, or, when it holds an `@`, whose whole email equals it, in any case: part of an address finds nobody, and the email is never answered (decision 26 of milestone 5). A read: nothing is written.
+  async find(
+    access: Access,
+    query: string,
+    limit: number,
+  ): Promise<{ id: string; name: string }[]> {
+    const rows = await people(this.db)
+      .where('user.disabled_at', 'is', null)
+      .where((eb) =>
+        eb.or([
+          eb('user.name', 'ilike', containsPattern(query)),
+          ...(query.includes('@')
+            ? [eb(sql`lower(${eb.ref('user.email')})`, '=', sql`lower(${query})`)]
+            : []),
+        ]),
+      )
+      .orderBy('user.name')
+      .orderBy('user.id')
+      .limit(limit)
+      .execute();
+    return rows
+      .filter((row) => allowed(access.ability, 'read', userSubject(row)))
+      .map(({ id, name }) => ({ id, name }));
   }
 
   changeRole(caller: Caller, userId: string, role: OrganisationRole): Promise<UserListItem> {

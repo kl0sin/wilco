@@ -1,0 +1,78 @@
+import type { CallToolResult } from '@modelcontextprotocol/server';
+import { HttpException, type Logger } from '@nestjs/common';
+
+export type ToolOutcome = { text: string; structured: Record<string, unknown> };
+
+type ErrorBody = {
+  code: string;
+  message: string;
+  fields?: Record<string, string>;
+  version?: number;
+};
+
+// What the model is told to do after each coded error (decision 15 of this plan). Errors a tool raises itself carry the whole sentence in their message and have no entry.
+const NEXT: Record<string, (body: ErrorBody) => string> = {
+  project_not_found: () => 'Call list_projects to see the keys you can use.',
+  issue_not_found: () => 'Check the key, or call search_issues.',
+  version_conflict: (body) => `Call get_issue, then apply your change to version ${body.version}.`,
+  invalid_cursor: () => 'Start again without a cursor.',
+  validation_failed: (body) => `Check these fields: ${Object.keys(body.fields ?? {}).join(', ')}.`,
+  id_conflict: () => 'Leave out id, or use a new one.',
+  transition_not_allowed: () => 'Call get_issue to see the moves allowed now.',
+  forbidden: () => 'Your token or your role does not allow this.',
+};
+
+// The services name fields by their own keys; the model is told the argument names it sent.
+const FIELD_ARGS: Record<string, string> = {
+  assigneeId: 'assignee',
+  typeId: 'type',
+  toStatusId: 'to',
+};
+
+const INTERNAL = 'Internal error. Try again later.';
+
+// The body of a coded HttpException, its fields renamed to the tool's arguments; null for any other error.
+function codedBody(error: unknown): ErrorBody | null {
+  if (!(error instanceof HttpException)) return null;
+  const response = error.getResponse() as Record<string, unknown> | string;
+  if (typeof response !== 'object' || response === null) return null;
+  const { code, message, fields, version } = response;
+  if (typeof code !== 'string' || typeof message !== 'string') return null;
+  const body: ErrorBody = { code, message };
+  if (typeof fields === 'object' && fields !== null)
+    body.fields = Object.fromEntries(
+      Object.entries(fields as Record<string, string>).map(([key, value]) => [
+        FIELD_ARGS[key] ?? key,
+        value,
+      ]),
+    );
+  if (typeof version === 'number') body.version = version;
+  return body;
+}
+
+// A coded error as an isError result that says what to do next; anything else answered as an internal error whose message never reaches the client. Logged with its stack, as the REST error filter does: every uncoded error and every status of 500 or more.
+export function toolError(error: unknown, logger: Logger): CallToolResult {
+  let body = codedBody(error);
+  if (!body || (error instanceof HttpException && error.getStatus() >= 500))
+    logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
+  if (!body) body = { code: 'internal_error', message: INTERNAL };
+  const next = NEXT[body.code]?.(body) ?? '';
+  return {
+    isError: true,
+    content: [{ type: 'text', text: `${body.message} ${next}`.trim() }],
+    structuredContent: { error: body },
+  };
+}
+
+// Runs one tool call: its outcome becomes text plus structured content, a coded HttpException an isError result that says what to do next, anything else a logged internal error whose message never reaches the client.
+export async function runTool(
+  work: () => Promise<ToolOutcome>,
+  logger: Logger,
+): Promise<CallToolResult> {
+  try {
+    const { text, structured } = await work();
+    return { content: [{ type: 'text', text }], structuredContent: structured };
+  } catch (error) {
+    return toolError(error, logger);
+  }
+}

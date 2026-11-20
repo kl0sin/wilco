@@ -101,12 +101,12 @@ describe('who am I', () => {
     await request(app.getHttpServer()).get('/healthz').expect(200, { status: 'ok' });
     await request(app.getHttpServer()).get('/readyz').expect(200);
     const notFound = { statusCode: 404, code: 'not_found', message: 'Not found' };
-    for (const path of ['/api/v1/x', '/api/x', '/mcp'])
+    for (const path of ['/api/v1/x', '/api/x', '/mcp/x'])
       await request(app.getHttpServer()).get(path).expect(404, notFound);
     await request(app.getHttpServer()).post('/api/v1/x').send({}).expect(404, notFound); // no origin either: the guard never ran
   });
   it('guards every Nest route except the public ones', async () => {
-    // Reads only the top-level Express router stack: routes inside a mounted sub-router or a plain middleware (Better Auth under /api/auth, milestone 5's /mcp mount outside Nest) are not listed here, so /mcp needs an enumeration test of its own.
+    // Reads only the top-level Express router stack: routes inside a mounted sub-router or a plain middleware (Better Auth under /api/auth, milestone 5's /mcp mount outside Nest) are not listed here, so /mcp has its own enumeration test in mcp-http.e2e-spec.ts.
     const stack = (
       app.getHttpAdapter().getInstance() as {
         router: { stack: { route?: { path: string; methods: Record<string, boolean> } }[] };

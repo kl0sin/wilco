@@ -1,0 +1,105 @@
+import type { Logger } from '@nestjs/common';
+import { apiError, validationFailed } from '../http/api-error.js';
+import { runTool } from './tool-result.js';
+
+const error = vi.fn();
+const logger = { error } as unknown as Logger;
+
+describe('tool results', () => {
+  it('turns an outcome into text and structured content', async () => {
+    expect(
+      await runTool(async () => ({ text: 'FLT  Fleet', structured: { projects: [] } }), logger),
+    ).toEqual({
+      content: [{ type: 'text', text: 'FLT  Fleet' }],
+      structuredContent: { projects: [] },
+    });
+  });
+  it.each([
+    [
+      apiError(404, 'project_not_found', 'Project not found'),
+      'Project not found Call list_projects to see the keys you can use.',
+      { code: 'project_not_found', message: 'Project not found' },
+    ],
+    [
+      apiError(409, 'version_conflict', 'This issue has changed since you loaded it.', {
+        version: 5,
+      }),
+      'This issue has changed since you loaded it. Call get_issue, then apply your change to version 5.',
+      {
+        code: 'version_conflict',
+        message: 'This issue has changed since you loaded it.',
+        version: 5,
+      },
+    ],
+    [
+      validationFailed({ title: 'too_small', 'labels.1': 'too_big' }),
+      'Some fields are not valid. Check these fields: title, labels.1.',
+      {
+        code: 'validation_failed',
+        message: 'Some fields are not valid.',
+        fields: { title: 'too_small', 'labels.1': 'too_big' },
+      },
+    ],
+    [
+      apiError(
+        422,
+        'unknown_status',
+        'FLT-449 cannot move to "Doing". It can move to: In progress, Done.',
+      ),
+      'FLT-449 cannot move to "Doing". It can move to: In progress, Done.',
+      {
+        code: 'unknown_status',
+        message: 'FLT-449 cannot move to "Doing". It can move to: In progress, Done.',
+      },
+    ],
+  ])('says what to do next after a coded error (%#)', async (error, text, structured) => {
+    expect(await runTool(() => Promise.reject(error), logger)).toEqual({
+      isError: true,
+      content: [{ type: 'text', text }],
+      structuredContent: { error: structured },
+    });
+  });
+  it('logs any other error and never sends its message', async () => {
+    const result = await runTool(
+      () => Promise.reject(new Error('relation "issue" leaked wilco_secret')),
+      logger,
+    );
+    expect(result).toEqual({
+      isError: true,
+      content: [{ type: 'text', text: 'Internal error. Try again later.' }],
+      structuredContent: {
+        error: { code: 'internal_error', message: 'Internal error. Try again later.' },
+      },
+    });
+    expect(JSON.stringify(result)).not.toMatch(/relation|wilco_secret/);
+    expect(error).toHaveBeenCalledTimes(1);
+  });
+  it('logs a coded error of status 500 or more, as the REST error filter does, and still answers its body', async () => {
+    const logged = vi.fn();
+    const own = { error: logged } as unknown as Logger;
+    const result = await runTool(
+      () => Promise.reject(apiError(503, 'unavailable', 'Try again later.')),
+      own,
+    );
+    expect(result).toMatchObject({
+      structuredContent: { error: { code: 'unavailable', message: 'Try again later.' } },
+    });
+    expect(logged).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining('Try again later.'));
+    logged.mockClear();
+    await runTool(() => Promise.reject(apiError(404, 'project_not_found', 'Not found')), own);
+    expect(logged).not.toHaveBeenCalled();
+  });
+  it('names the fields as the tool takes them, not as the service does', async () => {
+    const result = await runTool(
+      () => Promise.reject(validationFailed({ assigneeId: 'unknown', typeId: 'unknown' })),
+      logger,
+    );
+    expect(result).toMatchObject({
+      content: [
+        { type: 'text', text: 'Some fields are not valid. Check these fields: assignee, type.' },
+      ],
+      structuredContent: { error: { fields: { assignee: 'unknown', type: 'unknown' } } },
+    });
+  });
+});

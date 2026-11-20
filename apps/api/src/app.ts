@@ -1,4 +1,4 @@
-import { type IncomingMessage, STATUS_CODES, type ServerResponse } from 'node:http';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   type ArgumentsHost,
   Catch,
@@ -13,23 +13,9 @@ import { toNodeHandler } from 'better-auth/node';
 import { AppModule } from './app.module.js';
 import { AUTH, type Auth } from './auth/auth.js';
 import type { Config } from './config/config.js';
+import { genericBody, sendError } from './http/error-body.js';
 import { requestContext } from './http/request-context.js';
-
-function sendError(
-  response: ServerResponse,
-  body: { statusCode: number; code: string; message: string; [key: string]: unknown },
-): void {
-  response.statusCode = body.statusCode;
-  response.setHeader('Content-Type', 'application/json; charset=utf-8');
-  response.end(JSON.stringify(body));
-}
-
-// The body for a status with no code of its own: its reason phrase, never the exception's message, so nothing internal leaks. 401 is named for what it means here.
-function genericBody(statusCode: number): { statusCode: number; code: string; message: string } {
-  const phrase = statusCode === 401 ? 'Unauthenticated' : (STATUS_CODES[statusCode] ?? 'Error');
-  const message = phrase.charAt(0) + phrase.slice(1).toLowerCase();
-  return { statusCode, code: message.toLowerCase().replaceAll(/\W+/g, '_'), message };
-}
+import { McpHandler } from './mcp/mcp.handler.js';
 
 // An HttpException whose response carries a string `code` keeps its own body whole, with `statusCode` taken from the exception and a `message` always present; any other gets the generic body for its status. Anything else is a fault: logged here with its stack, answered with the generic 500, and nothing from it reaches the client.
 @Catch()
@@ -112,6 +98,7 @@ export function configureApp(app: INestApplication, config: Config): void {
     set(setting: string, value: unknown): void;
     use(handler: typeof requestContext): void;
     use(path: string, handler: ReturnType<typeof toNodeHandler> | typeof authBodyLimit): void;
+    use(path: string, handler: McpHandler['middleware']): void;
   };
   express.disable('x-powered-by');
   // Registered before anything else, so every response carries these, the 404s included.
@@ -125,6 +112,8 @@ export function configureApp(app: INestApplication, config: Config): void {
   // Before the Nest routes and the final 404 handler. Better Auth's allowlist answers every route it does not open.
   express.use('/api/auth', authBodyLimit);
   express.use('/api/auth', toNodeHandler(app.get<Auth>(AUTH)));
+  // Before setGlobalPrefix and finishApp, so Nest's body parser never reads an /mcp body: the SDK reads it itself, under its own limit.
+  express.use('/mcp', app.get(McpHandler).middleware);
   app.setGlobalPrefix('api/v1', { exclude: ['healthz', 'readyz'] });
   app.enableShutdownHooks();
   app.useGlobalFilters(new ErrorFilter());
