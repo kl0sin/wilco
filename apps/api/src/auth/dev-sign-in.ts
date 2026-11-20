@@ -41,13 +41,17 @@ export const devSignIn = ({
         }
         const internal = ctx.context.internalAdapter;
         const email = ctx.body.email.toLowerCase();
+        const create = () =>
+          internal
+            .createUser({ email, name: ctx.body.name, emailVerified: true }, { method: 'dev' })
+            // Two first sign-ins at once: the loser's insert hits the unique address, and the winner's row is the person.
+            .catch(async (error: unknown) => {
+              const existing = (await internal.findUserByEmail(email))?.user;
+              if (existing === undefined) throw error;
+              return existing;
+            });
         // A person who exists keeps their stored name.
-        const user =
-          (await internal.findUserByEmail(email))?.user ??
-          (await internal.createUser(
-            { email, name: ctx.body.name, emailVerified: true },
-            { method: 'dev' },
-          ));
+        const user = (await internal.findUserByEmail(email))?.user ?? (await create());
         const session = await internal.createSession(user.id);
         if (!session) throw new APIError('INTERNAL_SERVER_ERROR', { message: 'No session.' });
         await setSessionCookie(ctx, { session, user });

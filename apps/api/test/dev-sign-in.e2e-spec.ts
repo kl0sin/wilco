@@ -1,10 +1,13 @@
 import type { INestApplication } from '@nestjs/common';
 import { sql } from 'kysely';
 import request from 'supertest';
+import { AuditLogService } from '../src/audit/audit-log.service.js';
 import { AUTH, type Auth } from '../src/auth/auth.js';
+import { createDb } from '../src/db/create-db.js';
+import type { DB } from '../src/db/db.types.js';
 import { MembershipService } from '../src/people/membership.service.js';
 import { cookieOf, googleSignIn } from './support/auth.js';
-import { auditRows, freshDatabase, one, rows } from './support/db.js';
+import { TEST_MIGRATION_URL, auditRows, freshDatabase, one, rows } from './support/db.js';
 import { TEST_ORIGIN, startApp } from './support/env.js';
 
 const NOT_FOUND = { statusCode: 404, code: 'not_found', message: 'Not found' };
@@ -97,6 +100,25 @@ describe('development sign-in', () => {
       expect(JSON.stringify(entry)).not.toContain('tom@');
     },
   );
+  it('turns away a person whose domain is no longer allowed', async () => {
+    const narrower = await startApp({ ALLOWED_EMAIL_DOMAINS: 'example.com' });
+    const snapshot = () =>
+      rows(
+        sql`select (select json_agg(u) from "user" u) as users, (select json_agg(a) from account a) as accounts, (select count(*) from session) as sessions`,
+      );
+    try {
+      const before = await snapshot();
+      const response = await request(narrower.getHttpServer())
+        .post('/api/auth/dev/sign-in')
+        .send({ email: 'piotr@example.org', name: 'Piotr' })
+        .expect(403);
+      expect(response.body.code).toBe('domain_not_allowed');
+      expect(String(response.headers['set-cookie'] ?? '')).not.toContain('session_token');
+      expect(await snapshot()).toEqual(before);
+    } finally {
+      await narrower.close();
+    }
+  });
   it('turns away a disabled person', async () => {
     await rows(sql`update "user" set disabled_at = now() where email = 'piotr@example.org'`);
     const { id } = await one(
@@ -145,15 +167,22 @@ describe('development sign-in', () => {
 });
 
 describe('membership under concurrency', () => {
-  it('gives each person one binding and the owner one Owner, however the first sign-ins overlap', async () => {
-    await freshDatabase();
-    const app = await startApp();
-    const people = await rows(
+  let app: INestApplication;
+  const addPeople = () =>
+    rows(
       sql<{
         id: string;
         email: string;
       }>`insert into "user" (name, email) values ('Anna K.', 'anna@example.com'), ('Piotr', 'piotr@example.org') returning id, email`,
     );
+
+  beforeEach(async () => {
+    await freshDatabase();
+    app = await startApp();
+  });
+  afterEach(() => app.close());
+  it('gives each person one binding and the owner one Owner, however the first sign-ins overlap', async () => {
+    const people = await addPeople();
     const membership = app.get(MembershipService);
     const roles = await Promise.all(
       [...people, ...people, ...people].map((person) => membership.ensure(person, ORIGIN)),
@@ -176,7 +205,64 @@ describe('membership under concurrency', () => {
     expect((await auditRows('user_role_changed')).slice(2)).toMatchObject([
       { target_id: anna.id, details: { from: 'Member', to: 'Owner' } },
     ]);
-    await app.close();
+  });
+  it.each(['Admin', 'Owner'])('never demotes a person who is %s', async (role) => {
+    const piotr = (await addPeople()).find((person) => person.email === 'piotr@example.org');
+    if (piotr === undefined) throw new Error('no Piotr');
+    const membership = app.get(MembershipService);
+    await membership.ensure(piotr, ORIGIN);
+    await rows(sql`update role_binding set role = ${role} where principal_id = ${piotr.id}`);
+    expect(await membership.ensure(piotr, ORIGIN)).toBe(role);
+    expect(await rows(sql`select role from role_binding where principal_id = ${piotr.id}`)).toEqual(
+      [{ role }],
+    );
+    expect(await auditRows('user_role_changed')).toHaveLength(1);
+  });
+  it('lets two first sign-ins of the same new address both through', async () => {
+    const signIn = (email: string) =>
+      request(app.getHttpServer()).post('/api/auth/dev/sign-in').send({ email, name: 'Jan S.' });
+    // On a fresh app, the requests behind the first one wait for Better Auth to set itself up, then look the address up at the same moment.
+    const [, ...responses] = await Promise.all([
+      signIn('piotr@example.org'),
+      signIn('jan@example.com'),
+      signIn('jan@example.com'),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    for (const response of responses) expect(cookieOf(response)).toContain('session_token=');
+    const users = await rows(
+      sql<{ id: string }>`select id from "user" where email = 'jan@example.com'`,
+    );
+    expect(users).toHaveLength(1);
+    const jan = users[0]?.id;
+    expect(await rows(sql`select role from role_binding where principal_id = ${jan}`)).toEqual([
+      { role: 'Member' },
+    ]);
+    expect(
+      (await auditRows('user_role_changed')).filter((entry) => entry.target_id === jan),
+    ).toHaveLength(1);
+  });
+  it('takes a lock that does not hold up an audit entry on another connection', async () => {
+    const db = createDb<DB>(TEST_MIGRATION_URL);
+    try {
+      await db.transaction().execute(async (trx) => {
+        // Taken exactly as ensure takes it.
+        await trx.selectFrom('organisation').select('id').forNoKeyUpdate().execute();
+        const entry = app.get(AuditLogService).record({
+          action: 'sign_in_rejected',
+          outcome: 'denied',
+          actor: { kind: 'user', userId: null, credential: null },
+          origin: ORIGIN,
+          details: { reason: 'domain_not_allowed', method: 'dev', hostedDomain: 'example.net' },
+        });
+        const timeout = new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('the audit entry waited for the lock')), 2000),
+        );
+        await Promise.race([entry, timeout]);
+      });
+    } finally {
+      await db.destroy();
+    }
+    expect(await auditRows('sign_in_rejected')).toHaveLength(1);
   });
 });
 
@@ -184,24 +270,32 @@ describe('sign-in methods that are switched off', () => {
   it('have no routes', async () => {
     await freshDatabase();
     const noDev = await startApp({ DEV_SIGN_IN: 'false' });
-    const response = await request(noDev.getHttpServer())
-      .post('/api/auth/dev/sign-in')
-      .send({ email: 'anna@example.com', name: 'Anna K.' })
-      .expect(404);
-    expect(response.body).toEqual(NOT_FOUND);
-    const endpoints = Object.values(noDev.get<Auth>(AUTH).api as Record<string, { path?: string }>);
-    expect(endpoints.some((endpoint) => endpoint.path === '/dev/sign-in')).toBe(false);
-    expect(await rows(sql`select 1 from "user"`)).toEqual([]);
-    await noDev.close();
+    try {
+      const response = await request(noDev.getHttpServer())
+        .post('/api/auth/dev/sign-in')
+        .send({ email: 'anna@example.com', name: 'Anna K.' })
+        .expect(404);
+      expect(response.body).toEqual(NOT_FOUND);
+      const endpoints = Object.values(
+        noDev.get<Auth>(AUTH).api as Record<string, { path?: string }>,
+      );
+      expect(endpoints.some((endpoint) => endpoint.path === '/dev/sign-in')).toBe(false);
+      expect(await rows(sql`select 1 from "user"`)).toEqual([]);
+    } finally {
+      await noDev.close();
+    }
     const noGoogle = await startApp({
       GOOGLE_CLIENT_ID: undefined,
       GOOGLE_CLIENT_SECRET: undefined,
     });
-    await request(noGoogle.getHttpServer())
-      .post('/api/auth/sign-in/social')
-      .set('Origin', TEST_ORIGIN)
-      .send({ provider: 'google', callbackURL: '/' })
-      .expect(404);
-    await noGoogle.close();
+    try {
+      await request(noGoogle.getHttpServer())
+        .post('/api/auth/sign-in/social')
+        .set('Origin', TEST_ORIGIN)
+        .send({ provider: 'google', callbackURL: '/' })
+        .expect(404);
+    } finally {
+      await noGoogle.close();
+    }
   });
 });
