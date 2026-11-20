@@ -201,6 +201,9 @@ describe('editing issues', () => {
       [{ version: 1, title: 'a\u0000b' }, { title: 'invalid_format' }],
       [{ version: 1, description: 'a\u0000b' }, { description: 'invalid_format' }],
       [{ version: 1, labels: ['a\u0000b'] }, { 'labels.0': 'invalid_format' }],
+      [{ version: 1, title: 'a\uD800' }, { title: 'invalid_format' }],
+      [{ version: 1, description: '\uDFFF' }, { description: 'invalid_format' }],
+      [{ version: 1, labels: ['\uD83D'] }, { 'labels.0': 'invalid_format' }],
     ];
     for (const [body, fields] of cases) {
       expect((await patch(issue.key, body).expect(422)).body, JSON.stringify(body)).toEqual({

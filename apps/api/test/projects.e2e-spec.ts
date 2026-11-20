@@ -155,6 +155,8 @@ describe('projects', () => {
     [{ key: 'NEWNEWNEWNE', name: 'New', template: 'software' }, { key: 'invalid_format' }],
     [{ key: 'NEW', name: '   ', template: 'software' }, { name: 'too_small' }],
     [{ key: 'NEW', name: 'x'.repeat(101), template: 'software' }, { name: 'too_big' }],
+    [{ key: 'NEW', name: 'a\u0000b', template: 'software' }, { name: 'invalid_format' }],
+    [{ key: 'NEW', name: 'a\uD800', template: 'software' }, { name: 'invalid_format' }],
     [{ key: 'NEW', name: 'New', template: 'kanban' }, { template: 'invalid_value' }],
     [
       { key: 'NEW', name: 'New', template: 'simple', visibility: 'private' },

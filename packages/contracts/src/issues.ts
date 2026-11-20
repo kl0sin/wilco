@@ -1,5 +1,11 @@
 import * as z from 'zod/mini';
-import { issueTypeSchema, projectKeySchema, statusSchema, transitionSchema } from './projects.js';
+import {
+  issueTypeSchema,
+  projectKeySchema,
+  statusSchema,
+  storable,
+  transitionSchema,
+} from './projects.js';
 
 // A project key, a dash and a number without leading zeros.
 export const ISSUE_KEY = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/;
@@ -17,14 +23,12 @@ export const personRefSchema = z.object({
 });
 export type PersonRef = z.infer<typeof personRefSchema>;
 
-// PostgreSQL text cannot hold U+0000, so a string that carries it is refused here, not by the database.
-const noNul = () => z.regex(/^[^\u0000]*$/);
 // Ids in a body are compared with the lower-case ids the database answers.
 const idSchema = z.uuid().check(z.toLowerCase());
-const titleSchema = z.string().check(z.trim(), z.minLength(1), z.maxLength(255), noNul());
-const descriptionSchema = z.string().check(z.maxLength(50_000), noNul());
+const titleSchema = z.string().check(z.trim(), z.minLength(1), z.maxLength(255), storable());
+const descriptionSchema = z.string().check(z.maxLength(50_000), storable());
 const labelsSchema = z
-  .array(z.string().check(z.trim(), z.minLength(1), z.maxLength(50), noNul()))
+  .array(z.string().check(z.trim(), z.minLength(1), z.maxLength(50), storable()))
   .check(z.maxLength(20));
 const versionSchema = z.int().check(z.positive());
 
@@ -49,7 +53,7 @@ export const transitionIssueSchema = z.strictObject({
   version: versionSchema,
   toStatusId: idSchema,
   resolution: z.optional(z.string().check(z.minLength(1))),
-  note: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(2000), noNul())),
+  note: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(2000), storable())),
 });
 export type TransitionIssue = z.infer<typeof transitionIssueSchema>;
 

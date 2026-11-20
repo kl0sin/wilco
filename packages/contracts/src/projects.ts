@@ -4,6 +4,9 @@ import * as z from 'zod/mini';
 export const PROJECT_KEY = /^[A-Z][A-Z0-9]{1,9}$/;
 export const projectKeySchema = z.string().check(z.regex(PROJECT_KEY));
 
+// PostgreSQL stores neither U+0000 nor a lone UTF-16 surrogate (`String.prototype.isWellFormed` false), so free text that carries either is refused here, as `invalid_format`, not by the database.
+export const storable = () => z.regex(/^[^\u0000\p{Cs}]*$/u);
+
 export const templateNameSchema = z.enum(['software', 'simple']);
 export type TemplateName = z.infer<typeof templateNameSchema>;
 
@@ -12,7 +15,7 @@ export type StatusCategory = z.infer<typeof statusCategorySchema>;
 
 export const createProjectSchema = z.strictObject({
   key: projectKeySchema,
-  name: z.string().check(z.trim(), z.minLength(1), z.maxLength(100)),
+  name: z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
   template: templateNameSchema,
 });
 export type CreateProject = z.infer<typeof createProjectSchema>;

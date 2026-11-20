@@ -229,6 +229,7 @@ describe('moving issues', () => {
       [{ version: 1, toStatusId: to('Done'), note: 'x'.repeat(2001) }, { note: 'too_big' }],
       [{ version: 1, toStatusId: to('Closed'), resolution: '' }, { resolution: 'too_small' }],
       [{ version: 1, toStatusId: to('Done'), note: 'a\u0000b' }, { note: 'invalid_format' }],
+      [{ version: 1, toStatusId: to('Done'), note: '\uD800' }, { note: 'invalid_format' }],
       [
         { version: 1, toStatusId: to('Done'), statusId: to('Done') },
         { statusId: 'unrecognized_keys' },
