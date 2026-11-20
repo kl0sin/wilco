@@ -83,7 +83,10 @@ describe('assertApplicationRole and the audit log', () => {
       await freshDatabase();
       await rows(sql`grant insert on ${sql.table(table)} to wilco_app`);
       await expect(check()).rejects.toThrow(RoleGuardError);
-      await expect(check()).rejects.toThrow(table);
+      // A database still at 0002 grants a table-wide INSERT on audit_log, so the message also points an operator who has just upgraded at the migrations.
+      await expect(check()).rejects.toThrow(
+        `DATABASE_URL must use the application role, not a role that can change ${table}. If wilco was just upgraded, run the migrations first (the \`migrate\` service) and start again.`,
+      );
     },
   );
   it.each([

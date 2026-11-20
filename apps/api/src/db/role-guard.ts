@@ -17,7 +17,7 @@ export async function assertApplicationRole<T>(db: Kysely<T>): Promise<void> {
       'DATABASE_URL must use the application role, not a role that can create tables.',
     );
   }
-  // History is append-only, so the role may not change it, not even one column, and may insert only the columns its grants name: a table-wide INSERT would let it choose the id and the time. Until a migration creates a table, to_regclass is null, both checks answer null, and an API that waits for migrations still starts.
+  // History is append-only, so the role may not change it, not even one column, and may insert only the columns its grants name: a table-wide INSERT would let it choose the id and the time. Until a migration creates a table, to_regclass is null and both checks answer null, so an empty database passes. A database still at 0002 does not: there the application role still holds the table-wide INSERT on audit_log that the default privileges gave it, which 0003 narrows to columns, so an M2 install started before its migrations fails closed here, and the message says to run them.
   for (const table of ['audit_log', 'issue_event']) {
     const changeable = await sql<{ can_change: boolean }>`
       select coalesce(
@@ -28,7 +28,7 @@ export async function assertApplicationRole<T>(db: Kysely<T>): Promise<void> {
     `.execute(db);
     if (changeable.rows[0]?.can_change !== false) {
       throw new RoleGuardError(
-        `DATABASE_URL must use the application role, not a role that can change ${table}.`,
+        `DATABASE_URL must use the application role, not a role that can change ${table}. If wilco was just upgraded, run the migrations first (the \`migrate\` service) and start again.`,
       );
     }
   }
