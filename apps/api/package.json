@@ -25,6 +25,7 @@
     "@nestjs/serve-static": "12.1.1",
     "@wilco/contracts": "workspace:*",
     "better-auth": "1.7.26",
+    "fractional-indexing": "4.0.0",
     "kysely": "0.29.9",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",

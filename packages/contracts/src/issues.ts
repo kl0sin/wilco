@@ -1,0 +1,116 @@
+import * as z from 'zod/mini';
+import { issueTypeSchema, projectKeySchema, statusSchema, transitionSchema } from './projects.js';
+
+// A project key, a dash and a number without leading zeros.
+export const ISSUE_KEY = /^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$/;
+
+export const prioritySchema = z.enum(['highest', 'high', 'medium', 'low', 'lowest']);
+export type Priority = z.infer<typeof prioritySchema>;
+export const sizeSchema = z.enum(['XS', 'S', 'M', 'L', 'XL']);
+export type Size = z.infer<typeof sizeSchema>;
+export const viaSchema = z.enum(['web', 'api', 'mcp', 'email', 'form', 'automation', 'import']);
+export type Via = z.infer<typeof viaSchema>;
+export const personRefSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  image: z.nullable(z.string()),
+});
+export type PersonRef = z.infer<typeof personRefSchema>;
+
+const titleSchema = z.string().check(z.trim(), z.minLength(1), z.maxLength(255));
+const descriptionSchema = z.string().check(z.maxLength(50_000));
+const labelsSchema = z
+  .array(z.string().check(z.trim(), z.minLength(1), z.maxLength(50)))
+  .check(z.maxLength(20));
+const versionSchema = z.int().check(z.positive());
+
+export const createIssueSchema = z.strictObject({
+  id: z.optional(z.uuidv7()),
+  title: titleSchema,
+  description: z.optional(descriptionSchema),
+  typeId: z.optional(z.uuid()),
+  assigneeId: z.optional(z.nullable(z.uuid())),
+  priority: z.optional(prioritySchema),
+  labels: z.optional(labelsSchema),
+  size: z.optional(z.nullable(sizeSchema)),
+});
+export type CreateIssue = z.infer<typeof createIssueSchema>;
+
+export const updateIssueSchema = z.extend(z.partial(z.omit(createIssueSchema, { id: true })), {
+  version: versionSchema,
+});
+export type UpdateIssue = z.infer<typeof updateIssueSchema>;
+
+export const transitionIssueSchema = z.strictObject({
+  version: versionSchema,
+  toStatusId: z.uuid(),
+  resolution: z.optional(z.string().check(z.minLength(1))),
+  note: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(2000))),
+});
+export type TransitionIssue = z.infer<typeof transitionIssueSchema>;
+
+export const issueSchema = z.object({
+  id: z.uuid(),
+  key: z.string().check(z.regex(ISSUE_KEY)),
+  projectKey: projectKeySchema,
+  title: z.string(),
+  description: z.string(),
+  type: issueTypeSchema,
+  status: statusSchema,
+  resolution: z.nullable(z.string()),
+  assignee: z.nullable(personRefSchema),
+  reporter: personRefSchema,
+  priority: prioritySchema,
+  labels: z.array(z.string()),
+  size: z.nullable(sizeSchema),
+  parentId: z.nullable(z.uuid()),
+  version: z.int(),
+  createdVia: viaSchema,
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  resolvedAt: z.nullable(z.iso.datetime()),
+  transitions: z.array(transitionSchema), // the moves allowed from the current status, by the position of their target
+});
+export type Issue = z.infer<typeof issueSchema>;
+
+export const issueListItemSchema = z.pick(issueSchema, {
+  id: true,
+  key: true,
+  title: true,
+  type: true,
+  status: true,
+  assignee: true,
+  priority: true,
+  size: true,
+  updatedAt: true,
+});
+export type IssueListItem = z.infer<typeof issueListItemSchema>;
+export const issueListSchema = z.object({
+  items: z.array(issueListItemSchema),
+  nextCursor: z.nullable(z.string()),
+});
+export type IssueList = z.infer<typeof issueListSchema>;
+
+export const historyChangeSchema = z.object({
+  kind: z.enum(['created', 'field_changed', 'transitioned']),
+  field: z.nullable(z.string()),
+  oldId: z.nullable(z.string()),
+  newId: z.nullable(z.string()),
+  oldDisplay: z.nullable(z.string()),
+  newDisplay: z.nullable(z.string()),
+  note: z.optional(z.string()),
+});
+export type HistoryChange = z.infer<typeof historyChangeSchema>;
+export const historyEntrySchema = z.object({
+  requestId: z.uuid(),
+  occurredAt: z.iso.datetime(),
+  actor: z.nullable(personRefSchema),
+  via: viaSchema,
+  changes: z.array(historyChangeSchema),
+});
+export type HistoryEntry = z.infer<typeof historyEntrySchema>;
+export const historyPageSchema = z.object({
+  items: z.array(historyEntrySchema),
+  nextCursor: z.nullable(z.string()),
+});
+export type HistoryPage = z.infer<typeof historyPageSchema>;
