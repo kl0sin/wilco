@@ -23,7 +23,7 @@ Checked for this plan on 2026-11-20 (Node 24.22.3, TypeScript 6.0.3 with the thr
 - `packages/contracts`: `issueListQuery` parses one value as a string and several as an array (the transform `[v].flat()`), refuses `[]`, 21 values, `status[]`, `priority=urgent`, `limit=0`, `limit=abc`, `text` twice and a NUL, lower-cases an upper-case uuid, defaults `limit` to 50 (`z._default` over `z.coerce.number()` in `zod/mini`); `userListItemSchema` takes an item without `email`. The web's `parseFilters`, `filterParams`, `filtersKey`, `hasFilters` (Task 15) and `rowActions` (Task 13), compiled and run there against the contracts: 13 cases pass.
 - Found while checking, and fixed in the listings: `readersOf` over an empty set of projects answered every Owner and Admin (the Owner/Admin branch did not require a project in the set), which would have let `find_users` of a token limited to nothing list them; the branch now requires one (Task 2 pins it). The labels query's tie-break between two spellings is `collate "C"`, so it does not depend on the database's collation.
 
-Since then (the plan check, 2026-11-20): every API listing of Tasks 1 to 8 and every inline fragment for an existing API spec file was applied and run on a scratch PostgreSQL 18, the whole API e2e suite included; what was run and what was not is in "Checked against the code" at the end of this plan. Still not run, each pinned by a named test or step: every web spec and the Playwright flows (no Angular test run); whether Angular writes query keys in the order of the `queryParams` object (decision 42, verified in Task 15 Step 1). The inline fragments use those files' own helpers as they were at `2facde2`; if Task 0 reports a helper renamed, adapt the fragment, not the assertion. Where a listing and a library disagree, stop and report instead of bending either.
+Since then (the plan check, 2026-11-20): every API listing of Tasks 1 to 8 and the inline fragments for existing API spec files (all but two, named at the end) were applied together and run on a scratch PostgreSQL 18, the whole API e2e suite included, in the state after Task 8 (each task's own intermediate run was not repeated); what was run and what was not is in "Checked against the code" at the end of this plan. Still not run, each pinned by a named test or step: every web spec and the Playwright flows (no Angular test run); whether Angular writes query keys in the order of the `queryParams` object (decision 42, verified in Task 15 Step 1). The inline fragments use those files' own helpers as they were at `2facde2`; if Task 0 reports a helper renamed, adapt the fragment, not the assertion. Where a listing and a library disagree, stop and report instead of bending either.
 
 ## Global Constraints
 
@@ -81,7 +81,7 @@ Each is binding for the tasks below. Departures from the decisions file are mark
 12. **Where the web parts live.** `people/` is a new feature (people screen and members screen: both are about who may do what; the members screen is reached from the issue list by a link, never an import). `issues/filters.ts` holds the pure filter functions. New `ui/` parts: `app-filter-menu` (molecule), `app-filter-pill` (molecule), `app-result-summary` (atom); the role badge is `app-chip` with the role name (no `role` tone, R2 4.3): **Departure (small)** from design system 5.5's "`app-chip tone="role"`".
 13. **No molecule builds on a molecule** (design system 6.4, the boundary test). 5.5 has the filter pill building on the face stack and the multi-select menu: instead the pill renders `app-face` atoms for its faces and takes the menu as a `TemplateRef` input (`menu`), which the page gets from its `app-filter-menu` and passes in; the page composes the two. The people row and the member row, which hold a select and a menu, are feature-local organisms in `people/`.
 14. **Select with search, and what the rows need of a select.** The members screen's "Add person" needs a single choice over many people with a search field (decision 40). The select menu (M5 Task 16 contract) gains `searchable = input(false)`: a text field, a sibling before the `role="listbox"` element and never inside it, that filters the options by name; arrow keys move from it into the listbox. The people and member rows also need three inputs M5's contract lacks: `label` (the trigger's name when no form field names it: "Role of Piotr"), `busy` (`aria-busy`, the old label kept while a change runs) and `placeholder` (shown when `value` matches no option, so `Select<string | null>` starts empty for "Add person"); and M5's `disabled` is pinned as `aria-disabled="true"` on a trigger that stays focusable, refuses to open and is described by `disabledReason` (decision 39). These extend the M5 contract: the controller tells milestone 5's web tasks if they have not landed.
-15. **Shared controls.** Decision 51: whichever milestone builds first. If milestone 5's web Tasks 15 and 16 have landed when Task 10 starts, Task 10 only adds what this milestone needs (`searchable`, the menu directives, the default tone of the confirm dialog if missing); otherwise it builds `ConfirmDialog`, the danger tone and `Select` to the M5 plan's contracts (M5 Task 15 and Task 16 Interfaces), so milestone 5's web tasks then reuse them.
+15. **Shared controls.** Decision 51: whichever milestone builds first. If milestone 5's web Tasks 15 and 16 have landed when Task 10 starts, Task 10 only adds what this milestone needs (`searchable`, `label`, `busy` and `placeholder` on the select and its pinned `disabled`, decision 14; the menu directives; the default tone of the confirm dialog if missing); otherwise it builds `ConfirmDialog`, the danger tone and `Select` to the M5 plan's contracts (M5 Task 15 and Task 16 Interfaces), so milestone 5's web tasks then reuse them.
 16. **`ApiClient` gains `put` and `delete`.** `delete(path)` answers `ApiResult<null>` through a parser that accepts the empty body of a 204; nothing else in `ApiClient` changes.
 17. **Browser flows are three files** (`e2e/flows/people.spec.ts`, `private-project.spec.ts`, `filters.spec.ts`), each with run-unique people (`jan.<run>@example.com`) or keys, because `scripts/e2e.sh` keeps the database between runs: no flow changes Anna K.'s role or a person another run uses, so the last-Owner state stays as it is. `pnpm run e2e` then reports the existing passes plus three.
 18. **Mockup names.** `people-light/dark`, `people-members-light/dark`, `filters-light/dark` (each with a 390 px PNG of the light file), the amended `new-project-light/dark` and `controls-light/dark`, as decisions 51 to 53 name them.
@@ -120,11 +120,11 @@ apps/web/src/app/
   api/api-client.ts (+ .spec.ts)                 (changed) put, delete
   ui/atoms/menu.ts (+ .spec.ts)                  appMenuPanel, appMenuItem, MENU_POSITIONS (the third user extracts them)
   ui/atoms/result-summary.ts (+ .spec.ts)        app-result-summary
-  ui/molecules/select.ts (+ .spec.ts)            (changed, or built per M5 Task 16) searchable
+  ui/molecules/select.ts (+ .spec.ts)            (changed, or built per M5 Task 16) searchable, label, busy, placeholder
   ui/molecules/confirm-dialog.ts, button and link danger tone   (built per M5 Task 15 if missing)
   ui/molecules/filter-menu.ts (+ .spec.ts)       app-filter-menu
   ui/molecules/filter-pill.ts (+ .spec.ts)       app-filter-pill
-  shell/user-menu.*, shell/project-switcher.*    (changed) use the menu directives
+  shell/user-menu.*, shell/project-switcher.*, issues/issue-page.html   (changed) use the menu directives
   shell/top-bar.*                                (changed) "People" in the nav
   styleguide/…                                   (changed) a section per new part
   issues/issue-page.ts, issue.store.ts (+ specs) (changed) rights from the project's role; assignees from the project's people
@@ -1455,7 +1455,7 @@ export async function stillActive(
      const allowedKeys = AUDIT_DETAIL_KEYS[entry.action];
 ```
 
-`people/membership.service.ts`, this task's part (taken from the plan check's tree; Task 7's diff of the same file is against `wilco-m5` and so already shows these lines, apply only what is not there yet):
+`people/membership.service.ts`, this task's part (taken from the plan check's tree; Task 2 added `toBinding` and `bindingsOf` by prose, and Task 7's diff of the same file holds only Task 7's lines, starting from the file as Tasks 2 and 3 leave it):
 
 ```diff
 --- a/apps/api/src/people/membership.service.ts
@@ -3731,7 +3731,7 @@ it('answers nothing for a token whose owner lost every role', async () => {
 });
 ```
 
-`find_users` within a token's projects is pinned end to end by Task 8 (`finds through find_users only people who read a project the token reads`, and a token limited to nothing finding nobody); the M5 `find_users` cases in `mcp-read.e2e-spec.ts` stay as they are (every person there reads FLT).
+`find_users` within a token's projects is pinned end to end by Task 8 (`finds through find_users only people who read a project the token reads`, and a token limited to no existing project finding nobody; `[]` itself is pinned in Task 2); the M5 `find_users` cases in `mcp-read.e2e-spec.ts` stay as they are (every person there reads FLT).
 
 - [ ] **Step 2: Run them to see them fail**
 
@@ -3756,39 +3756,23 @@ Expected: FAIL: a Member gets emails; the role-less token answers 403; `authenti
  });
 ```
 
-`people/membership.service.ts` (the `Denied` hunks were Task 3's, `bindingsOf` Task 2's; hunks 1 and 2 are the import blocks, of which Tasks 2 and 3 already applied their names: here add `administersAll`, `readersOf` and `visibleProjectIds`; hunks 3, 6 and 7 are `toItem`, `list` and `find`):
+`people/membership.service.ts`, from the file as Tasks 2 and 3 leave it (the `Denied` and import changes were Task 3's, `bindingsOf` and `toBinding` Task 2's): hunk 1 adds `administersAll`, `readersOf` and `visibleProjectIds` to the imports; the others are `toItem`, `list` and `find`. Checked: Task 3's diff, Task 2's prose and this diff, applied in turn to `wilco-m5`'s file, give the checked tree's file:
 
 ```diff
 --- a/apps/api/src/people/membership.service.ts
 +++ b/apps/api/src/people/membership.service.ts
-@@ -1,11 +1,5 @@
- import { subject } from '@casl/ability';
--import {
--  ConflictException,
--  ForbiddenException,
--  Inject,
--  Injectable,
--  NotFoundException,
--} from '@nestjs/common';
-+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
- import { organisationRoleSchema, type OrganisationRole, type UserListItem } from '@wilco/contracts';
- import { type Kysely, sql, type Transaction } from 'kysely';
- import {
-@@ -13,10 +7,13 @@
+@@ -8,9 +8,11 @@
    type AppAbility,
    type CallerBinding,
    defineAbilityFor,
 +  administersAll,
-+  toBinding,
+   toBinding,
  } from '../access/ability.js';
 +import { readersOf, visibleProjectIds } from '../access/visible-projects.js';
  import type { Access } from '../access/access.js';
  import type { Caller, RequestOrigin } from '../access/caller.js';
--import { type AuditEntry, AuditLogService, byCaller } from '../audit/audit-log.service.js';
-+import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
+ import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
  import { isOwnerEmail } from '../auth/domain-rule.js';
- import { CONFIG, type Config } from '../config/config.js';
- import { KYSELY } from '../db/db.module.js';
 @@ -46,10 +43,11 @@
      .where('user.kind', '=', 'internal');
  type PersonRow = Awaited<ReturnType<ReturnType<typeof people>['executeTakeFirstOrThrow']>>;
@@ -3895,7 +3879,7 @@ Expected: FAIL: a Member gets emails; the role-less token answers 403; `authenti
 
 The `/mcp` handler's `highestRole` check stays as a second line (decision 29); its 403 branch is now reachable only by a race between `authenticate` and the check, which no test can hold.
 
-Edge cases this task pins: emails for Owners and Admins, none (no key, not `null`) for Members; `find_users` within the token's projects, a token limited to nothing finding nobody (the matrix's `[]` rows and `readersOf` over no project in Task 2; Task 8 pins a limit naming no existing project end to end), an email still matched only whole (M5's cases unchanged); a role-less token indistinguishable from an unknown one.
+Edge cases this task pins: emails for Owners and Admins, none (no key, not `null`) for Members; `find_users` within the token's projects, a token whose limit names no project finding nobody (the matrix's `[]` rows and `readersOf` over no project in Task 2; Task 8 pins a limit naming no existing project end to end), an email still matched only whole (M5's cases unchanged); a role-less token indistinguishable from an unknown one.
 
 - [ ] **Step 4: Run the tests**
 
@@ -4391,9 +4375,9 @@ Files: `docs/design/beacon/{people,people-members,filters,new-project,controls}-
 ### Task 10: Shared controls: confirm dialog, danger tone, select with search, menu directives
 
 **Files:**
-- Create (only what Task 0 reported missing): `apps/web/src/app/ui/molecules/confirm-dialog.ts` (+ `.spec.ts`), `apps/web/src/app/ui/molecules/select.ts` (+ `.spec.ts`), the danger tone in `ui/atoms/button.ts`, `button.css`, `link.ts`, `link.css` (+ specs), each exactly as milestone 5's plan Tasks 15 and 16 specify them (Interfaces, specs, edge cases), so milestone 5's web tasks reuse them (decision 15 of this plan)
+- Create (only what Task 0 reported missing): `apps/web/src/app/ui/molecules/confirm-dialog.ts` (+ `.spec.ts`), `apps/web/src/app/ui/molecules/select.ts` (+ `.spec.ts`), the danger tone in `ui/atoms/button.ts`, `button.css`, `link.ts`, `link.css` (+ specs), each as milestone 5's plan Tasks 15 and 16 specify them (Interfaces, specs, edge cases), so milestone 5's web tasks reuse them (decision 15 of this plan), with two differences: `'danger'` is added to the existing `ButtonVariant` and `LinkTone` unions, keeping wave A's `'crumb'` link tone (`link.ts` is `'default' | 'quiet' | 'crumb'`; M5's contract predates it), and the select has the inputs of decision 14 of this plan
 - Create: `apps/web/src/app/ui/atoms/menu.ts` (+ `.spec.ts`)
-- Modify: `apps/web/src/app/ui/molecules/select.ts` (`searchable`), `apps/web/src/app/shell/user-menu.*`, `apps/web/src/app/shell/project-switcher.*` (the menu directives), the styleguide, `e2e/styleguide/styleguide.spec.ts`
+- Modify: `apps/web/src/app/ui/molecules/select.ts` (`searchable`, `label`, `busy`, `placeholder`), `apps/web/src/app/shell/user-menu.*`, `apps/web/src/app/shell/project-switcher.*`, `apps/web/src/app/issues/issue-page.html` (the menu directives: its assignee, type, priority and size menus use `.menu-panel` and `.menu-item` too; `issue-page.spec.ts` unchanged), `apps/web/src/styles/legacy.css`, the styleguide, `e2e/styleguide/styleguide.spec.ts`
 
 **Interfaces:**
 - Consumes: milestone 5's plan Task 15 (`ConfirmDialog.confirm({ heading, body, action, tone }): Promise<boolean>`, `ButtonVariant` with `'danger'`, `LinkTone` with `'danger'`) and Task 16 (`Select<T>` with `options`, `value = model.required<T>()`, `disabled`, `disabledReason`), `@angular/cdk/menu`, `@angular/cdk/listbox`, `@angular/cdk/dialog` (CDK 22.3.0), the menu open motion of design system 4.2.
@@ -4409,16 +4393,20 @@ export class MenuItem {
   readonly tone = input<'default' | 'danger'>('default');
 }
 
-// ui/molecules/select.ts: one input more (decision 14 of this plan)
+// ui/molecules/select.ts: four inputs more (decision 14 of this plan)
 readonly searchable = input(false);
-// with searchable: a text field (appInput, label "Find", the placeholder the page passes as `searchLabel`) above the listbox; typing filters the options by label, case-insensitively; ArrowDown moves into the listbox, Escape clears then closes; "No match" when nothing is left.
+// with searchable: a text field (appInput, label "Find", the placeholder the page passes as `searchLabel`), a sibling before the role="listbox" element, never inside it; typing filters the options by label, case-insensitively; ArrowDown moves into the listbox, Escape clears then closes; "No match" when nothing is left.
 readonly searchLabel = input<string>();
+readonly label = input<string>(); // the trigger's aria-label when no form field names it ("Role of Piotr")
+readonly busy = input(false); // aria-busy on the trigger, the old label kept, the listbox does not open
+readonly placeholder = input<string>(); // the trigger's text when `value` matches no option (Select<string | null> starts at null)
+// M5's `disabled`, pinned: aria-disabled="true" (never the native attribute), the trigger stays in the tab order, refuses to open, and is described by `disabledReason` through aria-describedby.
 ```
 
 - [ ] **Step 1: Write the failing specs**
 
 - `menu.spec.ts`: `gives a CDK menu the panel look and its items the item look`, `paints a danger item from its token and keeps its text as the name`, `keeps the CDK roles (menu, menuitem) and the keyboard (arrows, Escape returns focus)`.
-- `select.spec.ts` (added): `filters the options as the person types and says when nothing is left`, `moves from the field into the listbox with Arrow Down and chooses with Enter`, `clears the field on the first Escape and closes on the second, keeping the value`, `has no search field unless searchable`.
+- `select.spec.ts` (added): `filters the options as the person types and says when nothing is left`, `moves from the field into the listbox with Arrow Down and chooses with Enter`, `clears the field on the first Escape and closes on the second, keeping the value`, `has no search field unless searchable`, `keeps the search field outside the listbox role`, `takes its name from label without a form field`, `is busy with the old label and does not open`, `shows the placeholder while no option has the value`, `keeps a disabled select focusable and explains it` (aria-disabled, no native disabled, Enter and Space do nothing, the reason in aria-describedby).
 - `user-menu.spec.ts` and `project-switcher.spec.ts` keep passing unchanged (same roles and names).
 - If Task 0 reported them missing: the specs of milestone 5's Tasks 15 and 16 for `ConfirmDialog`, the danger tone and `Select`, and a `confirm-dialog.spec.ts` case `shows the action in the default tone when asked` (milestone 6's role promotions use it).
 
@@ -4429,20 +4417,20 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-To the contracts above and in design system 5.5, with the look of `controls-*.html`. `.menu-panel` and its item rules move from `legacy.css` into `ui/atoms/menu.ts`'s global style (a `styles` file imported once by `styles.css`, as `list.css` is), the user menu and the switcher put `appMenuPanel`/`appMenuItem` on their CDK elements instead of the local classes, and `MENU_POSITIONS` replaces their positions. The search field of the select is an `input[appInput]` inside the overlay, labelled by `searchLabel`; options that do not match are removed from the listbox (not hidden), so `CdkListbox`'s active option and type-ahead see only what is shown. Add each new state to the styleguide; the styleguide e2e opens the searchable select and the menu panel before its axe scan.
+To the contracts above and in design system 5.5, with the look of `controls-*.html`. `.menu-panel` and its item rules move from `legacy.css` into `ui/atoms/menu.ts`'s global style (a `styles` file imported once by `styles.css`, as `list.css` is), the user menu, the switcher and the issue page's four rail menus put `appMenuPanel`/`appMenuItem` on their CDK elements instead of the local classes (grep `menu-panel` and `menu-item` in `apps/web/src`: nothing may be left), and `MENU_POSITIONS` replaces their positions. The search field of the select is an `input[appInput]` inside the overlay, a sibling before the listbox, labelled by `searchLabel`; options that do not match are removed from the listbox (not hidden), so `CdkListbox`'s active option and type-ahead see only what is shown. Add each new state to the styleguide; the styleguide e2e opens the searchable select and the menu panel before its axe scan.
 
-Edge cases this task pins: a select with one option, with none matching the search, with a long Polish label wrapping at 390 px, a disabled select with its reason, Escape twice; a danger menu item; the user menu and the switcher unchanged for a keyboard and a screen reader.
+Edge cases this task pins: a select with one option, with none matching the search, with a long Polish label wrapping at 390 px, a disabled select with its reason (focusable, does not open), a busy select, a select with no value yet (the placeholder), Escape twice; a danger menu item; the user menu, the switcher and the issue page's menus unchanged for a keyboard and a screen reader and in look; the `crumb` link tone unchanged.
 
 - [ ] **Step 4: Run the tests**
 
 Run: `pnpm --filter @wilco/web test && pnpm --filter @wilco/web lint && pnpm run test:tokens && pnpm --filter @wilco/web build && pnpm --filter @wilco/e2e exec playwright test --project styleguide && pnpm --filter @wilco/e2e typecheck && pnpm run format:check`
 Expected: all pass, no budget warning; state the initial bundle size before and after.
 
-Browser check: `/styleguide` on `ng serve` in Chrome, light and dark, 1280 and 390 px, each part against `controls-*.png` side by side; the keyboard alone through every state; reduced motion on; the user menu and the project switcher used once with the keyboard to see nothing changed.
+Browser check: `/styleguide` on `ng serve` in Chrome, light and dark, 1280 and 390 px, each part against `controls-*.png` side by side; the keyboard alone through every state; reduced motion on; the user menu, the project switcher and the issue page's four rail menus (assignee, type, priority, size) used once with the keyboard and compared with a screenshot taken before the change, to see nothing changed.
 
 - [ ] **Step 5: Checkpoint**
 
-Files: `apps/web/src/app/ui/**`, `apps/web/src/app/shell/**`, `apps/web/src/app/styleguide/**`, `apps/web/src/styles/**`, `e2e/styleguide/styleguide.spec.ts`. Suggested message: `feat(web): menu directives and a select with search, and the dialog and danger tone where missing`.
+Files: `apps/web/src/app/ui/**`, `apps/web/src/app/shell/**`, `apps/web/src/app/issues/issue-page.html`, `apps/web/src/app/styleguide/**`, `apps/web/src/styles/**`, `e2e/styleguide/styleguide.spec.ts`. Suggested message: `feat(web): menu directives and a select with search, and the dialog and danger tone where missing`.
 
 ---
 
@@ -4464,7 +4452,7 @@ export class FilterMenu {
   readonly label = input.required<string>();          // names the menu ("Status")
   readonly options = input.required<readonly FilterOption[]>();
   readonly values = model<readonly string[]>([]);      // checked values, in the URL's spelling
-  readonly searchable = input(false);                  // a field above the items (assignee, label)
+  readonly searchable = input(false);                  // a field above the menu (assignee, label): a sibling before the role="menu" element in the panel, never inside it
   readonly notFound = input<readonly string[]>([]);    // checked values no option names: listed as "<value> (not found)", unchecking removes them
   readonly menu = viewChild.required<TemplateRef<unknown>>('menu');
 }
@@ -4490,8 +4478,8 @@ export class ResultSummary {
 
 - [ ] **Step 1: Write the failing specs**
 
-- `filter-menu.spec.ts`: `is a menu of checkbox items named by its label`, `toggles a value with Space and Enter and stays open`, `filters the items by the search field and moves into them with Arrow Down`, `lists a value no option names as "(not found)" and removes it when unchecked`, `closes with Escape and returns focus to the pill`, `has unique ids with two on one page`.
-- `filter-pill.spec.ts`: `is a button that opens its menu, named by the label alone when inactive`, `names the active values in full and shows two and "+N"`, `shows a clear button only while active and emits cleared`, `renders a group of pressed face toggles named "Show issues assigned to Anna K." and emits toggled`, `never shows a count`, `cuts a long value with an ellipsis and keeps the full name`.
+- `filter-menu.spec.ts`: `is a menu of checkbox items named by its label`, `toggles a value with Space and Enter and stays open`, `filters the items by the search field and moves into them with Arrow Down`, `keeps the search field outside the menu role and types into it without moving focus`, `lists a value no option names as "(not found)" and removes it when unchecked`, `closes with Escape and returns focus to the pill`, `has unique ids with two on one page`.
+- `filter-pill.spec.ts`: `is a button that opens its menu, named by the label alone when inactive`, `names the active values in full and shows two and "+N"`, `shows a clear button only while active and emits cleared`, `renders a group of pressed face toggles named "Show issues assigned to Anna K." and emits toggled`, `names the group pill's menu button like a pill, with its values` ("Assignee" inactive, "Assignee: Anna K., Piotr" active), `never shows a count`, `cuts a long value with an ellipsis and keeps the full name`.
 - `result-summary.spec.ts`: `shows the text and announces a change once`, `says nothing when the text is null`, `shows "Updating…" only after --delay-busy and never announces it`, `announces the same sentence again after it changed and came back`.
 
 Key events carry `keyCode` (CDK reads it), and queries are local helpers on `document`, as milestone 5's Task 15 says.
@@ -4503,16 +4491,16 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-To the contracts and `controls-*.html`, `filters-*.html`. The pill is 32 px (`--control-md`), padding `0 var(--space-12) 0 var(--space-14)`, 13 px at 550 (the board mockups); its value text has a maximum inline size and an ellipsis; the group pill is `role="group"` with `aria-label` the label, face toggles `button[aria-pressed]` with `app-face` size 24 decorative inside and the accessible name "Show issues assigned to <name>"; the chevron button opens the menu (`[cdkMenuTriggerFor]="menu()"`). Menus open with the menu open motion; nothing moves on a value change.
+To the contracts and `controls-*.html`, `filters-*.html`. The pill is 32 px (`--control-md`), padding `0 var(--space-12) 0 var(--space-14)`, 13 px at 550 (the board mockups); its value text has a maximum inline size and an ellipsis; the group pill is `role="group"` with `aria-label` the label, face toggles `button[aria-pressed]` with `app-face` size 24 decorative inside and the accessible name "Show issues assigned to <name>"; the chevron button (`aria-haspopup="menu"`) opens the menu (`[cdkMenuTriggerFor]="menu()"`) and is named like a plain pill ("Assignee", or "Assignee: <values>"). The searchable menu's panel is `<div appMenuPanel>` holding `<input appInput aria-label="Find a status|person|label">` and then `<div cdkMenu aria-label="…">`: a textbox is not an allowed child of `role="menu"` (axe `aria-required-children`; `user-menu.html` keeps its alert outside the menu for the same reason). Arrow Down in the field calls the menu's `focusFirstItem()`; typing stays in the field. Stop rule: if CDK's menu takes the field's keys or its focus on open, make the searchable variant a `cdkListbox` with `cdkListboxMultiple` (`aria-multiselectable`, the combobox-and-listbox pattern) instead, keep the plain variant a menu, and report it. Menus open with the menu open motion; nothing moves on a value change.
 
-Edge cases this task pins: no value, one, two, five (+3), a 100-character value, a `(not found)` value, two menus on one page, Escape, the group with no face, with "Me" only, with three.
+Edge cases this task pins: no value, one, two, five (+3), a 100-character value, a `(not found)` value, two menus on one page, Escape, the group with no face, with "Me" only, with three, the group's chevron named with its values, typing in the search field with the menu open.
 
 - [ ] **Step 4: Run the tests**
 
 Run: as Task 10 Step 4.
-Expected: all pass; the styleguide scan covers an open filter menu.
+Expected: all pass; the styleguide scan covers an open plain filter menu and an open searchable one.
 
-Browser check: `/styleguide` as in Task 10, against `controls-*.png` and `filters-*.png`; VoiceOver (or NVDA) reads the pill as "Status: In progress, Code review, menu button" and each item as a checked or unchecked menu item checkbox.
+Browser check: `/styleguide` as in Task 10, against `controls-*.png` and `filters-*.png`; VoiceOver (or NVDA) reads the pill as "Status: In progress, Code review, menu button", the group's chevron as "Assignee: Anna K., menu button", the search field as an edit field, and each item as a checked or unchecked menu item checkbox; typing in the open searchable menu's field with the keyboard alone filters without the focus jumping.
 
 - [ ] **Step 5: Checkpoint**
 
@@ -4528,14 +4516,16 @@ Files: `apps/web/src/app/ui/**`, `apps/web/src/app/styleguide/**`, `e2e/stylegui
 
 **Interfaces:**
 - Consumes: `ProjectDetail.role`, `ProjectDetail.visibility`, `projectPeopleSchema`, `createProjectSchema` with `visibility` (Task 4), `RadioTiles`, `RadioTile`, `LinkDirective`.
-- Produces: `ApiClient.put(path, body, parser)`, `ApiClient.delete(path): Promise<ApiResult<null>>` (decision 16 of this plan); `IssuePage.canUpdate`/`canMove` and `IssueListPage.mayAdd` from the project's role (`role !== 'Viewer'`), never `SessionStore.can` (decision 6; decision 2 of this plan); `IssueStore.people: PersonRef[]` from `GET /projects/:key/people` (decision 20); on the issue list header, the line "Private. Visible to its members and to organisation Owners and Admins." for a private project (decision 11) and a "Members" link to `/projects/<key>/members` (decision 40); the new-project form's "Who sees it" tiles (decision 10).
+- Produces: `ApiClient.put(path, body, parser)`, `ApiClient.delete(path): Promise<ApiResult<null>>` (decision 16 of this plan); `IssuePage.canUpdate`/`canMove` and `IssueListPage.mayAdd` from the project's role (`role !== 'Viewer'`), never `SessionStore.can` (decision 6; decision 2 of this plan); both stores reading the project detail again after a 403 `forbidden`, so a role lowered while the page is open takes the controls away (the client refreshes only `/me` on a 403, which no longer carries project rights); `IssueStore.people: PersonRef[]` from `GET /projects/:key/people` (decision 20); on the issue list header, the line "Private. Visible to its members and to organisation Owners and Admins." for a private project (decision 11); the new-project form's "Who sees it" tiles (decision 10). The header's "Members" link lands in Task 14 with its route, so no build links to the not-found page in between.
 
 - [ ] **Step 1: Write the failing specs**
 
 - `api-client.spec.ts`: `sends PUT with a JSON body`, `answers a DELETE's 204 as ok with null data`, `refreshes the session on a 403 forbidden from PUT and DELETE as from the others`.
 - `issue-page.spec.ts`: `shows no edit or move controls to a Viewer although the session may update issues elsewhere` (the session `ANNA` rules, the project detail with `role: 'Viewer'`), `shows them to a Member of a private project whose session rules are a Member's` (`PIOTR` rules, `role: 'Member'`).
-- `issue.store.spec.ts`: `loads the assignees from the project's people, after the issue`, `keeps working with "Unassigned" only when the people could not be loaded`.
-- `issue-list-page.spec.ts`: `offers quick add by the project's role, not the session's rules` (Viewer: no field, "No issues yet."), `says a private project is private, and who sees it`, `links to the project's members`.
+- `issue-page.spec.ts` (more): `hides the edit controls after a 403 forbidden and says why` (the PATCH answers 403 `forbidden`, the store reads `GET /projects/FLT` again with `role: 'Viewer'`, the controls go, the toast "You can no longer change issues in this project.", the confirmed value is back).
+- `issue.store.spec.ts`: `loads the assignees from the project's people, after the issue`, `keeps working with "Unassigned" only when the people could not be loaded`, `reads the project again after a 403 forbidden and puts back the confirmed issue`.
+- `issue-list-page.spec.ts`: `offers quick add by the project's role, not the session's rules` (Viewer: no field, "No issues yet."), `says a private project is private, and who sees it`, `removes quick add after a 403 forbidden` (the POST answers 403, the store reads the project again with `role: 'Viewer'`).
+- The fake routes: `issue-page.spec.ts` has 23 `'GET /users'` routes and `issue.store.spec.ts` one (`ok(PEOPLE)`), and the fake server answers 404 to any route it does not know (`api/testing.ts`). Every `'GET /users'` route in these two specs becomes `'GET /projects/FLT/people'`, its body `PersonRef`s (`{ id, name, image }`, no disabled people); grep both files for `GET /users` afterwards, nothing may be left.
 - `create-project-form.spec.ts`: `asks who sees the project, everyone by default, and sends the choice`, `explains Private`.
 - `issues/testing.ts`: `FLEET` gains `visibility: 'organisation'` and `role: 'Admin'` (Task 4 already added them if the fixtures were touched there).
 
@@ -4562,22 +4552,24 @@ delete(path: string): Promise<ApiResult<null>> {
 const NOTHING: Parser<null> = { safeParse: () => ({ success: true, data: null }) };
 ```
 
-`IssuePage`: `canUpdate = computed(() => mayWork(this.store.project()?.role))` and `canMove` the same; `IssueListPage.mayAdd` likewise. One exported function in `issues/project-role.ts`, used by both pages (both are in `issues/`): `export const mayWork = (role: ProjectRole | undefined): boolean => role === 'Member' || role === 'Admin';`. A page that no longer uses `SessionStore` stops injecting it.
+`IssuePage`: `canUpdate = computed(() => mayWork(this.store.project()?.role))` and `canMove` the same; `IssueListPage.mayAdd` likewise. One exported function in `issues/project-role.ts`, used by both pages (both are in `issues/`): `export const mayWork = (role: ProjectRole | undefined): boolean => role === 'Member' || role === 'Admin';`. Both pages keep injecting `SessionStore`: the issue page for its drafts (`person()`), the list page for `assignee=me` in Task 15.
+
+After a 403 `forbidden` (the role was lowered while the page was open; `ApiClient` has already refreshed `/me`): `IssueStore.enqueue` reads `GET /projects/:key` again into `project`, so `role` and the controls follow, puts back `confirmed`, and the page toasts "You can no longer change issues in this project." instead of "Your change was not saved. Try again."; `IssueListStore.add` reads the project detail again, so quick add goes, and the page keeps its "Only people with access can add issues here." toast.
 
 `IssueStore.load`: the people request moves after the issue (it needs the issue's project key) into the `Promise.all` with the project and the history: `this.api.get(`/projects/${encodeURIComponent(issue.data.projectKey)}/people`, projectPeopleSchema)`; `people` is `PersonRef[]` (the server already leaves out disabled people and people who cannot read the project); `applied()` reads `{ id, name, image }` from it as before.
 
-`IssueListPage` header: under the heading, when `store.project()?.visibility === 'private'`, a `[lead]` line "Private. Visible to its members and to organisation Owners and Admins."; in `[actions]`, before the quick add, `<a appLink [routerLink]="['/projects', key(), 'members']" i18n>Members</a>`.
+`IssueListPage` header: under the heading, when `store.project()?.visibility === 'private'`, a `[lead]` line "Private. Visible to its members and to organisation Owners and Admins.".
 
 `CreateProjectForm`: a second `app-radio-tiles` after the template, `legend` "Who sees it", value `visibility = model<Visibility>('organisation')`, tiles `organisation` ("Everyone in the organisation", "Every member of the organisation can see and work in it.") and `private` ("Private", "Visible to its members and to organisation Owners and Admins."); `submitted` carries `visibility`. The page's aside "Who sees it" paragraph follows the choice.
 
-Edge cases this task pins: a Viewer in a private project, a Member whose session rules would allow but whose project role does not (and the reverse: an organisation Member with an Admin binding in a private project sees the controls), the people request failing, a 204 with no body, a private project's line, the visibility default.
+Edge cases this task pins: a Viewer in a private project, a Member whose session rules would allow but whose project role does not (and the reverse: an organisation Member with an Admin binding in a private project sees the controls), a role lowered while the page is open (the first 403 takes the controls away, no second attempt), the people request failing, a 204 with no body, a private project's line, the visibility default.
 
 - [ ] **Step 4: Run the tests**
 
 Run: `pnpm --filter @wilco/web test && pnpm --filter @wilco/web lint && pnpm --filter @wilco/web build && pnpm run format:check`
 Expected: all pass, no budget warning.
 
-Browser check: on the dev stack, Anna creates "Secret" as private (the tile, against `new-project-*.png`); Piotr, given Viewer in it with `curl -X PUT` as Anna (the screen arrives in Task 14), sees the issue list without quick add and the issue page without edit controls; the private line and the Members link against `filters-*.png`'s header frame; light and dark, 1280 and 390 px, keyboard only.
+Browser check: on the dev stack, Anna creates "Secret" as private (the tile, against `new-project-*.png`); Piotr, given Viewer in it with `curl -X PUT` as Anna (the screen arrives in Task 14), sees the issue list without quick add and the issue page without edit controls; with Piotr as Member and the issue page open, Anna lowers him to Viewer with `curl -X PUT`, Piotr saves a title: one 403, the toast, the controls gone; the private line against `filters-*.png`'s header frame; light and dark, 1280 and 390 px, keyboard only.
 
 - [ ] **Step 5: Checkpoint**
 
@@ -4619,7 +4611,7 @@ export class PeopleStore {
 ```ts
 import type { OrganisationRole, UserListItem } from '@wilco/contracts';
 
-/** What a people row offers its viewer. `roles` empty: the role shows as a badge, with `reason` as its description when there is one. */
+/** What a people row offers its viewer. `roles` empty: the role shows as a badge, with `reason` as visible text under it when there is one. */
 export type RowActions = {
   readonly roles: readonly OrganisationRole[];
   /** The select is shown but cannot be used (the last active Owner's own row). */
@@ -4661,7 +4653,7 @@ export function rowActions(
 ```
 
 ```ts
-import { LAST_OWNER_REASON, OWNER_ONLY_REASON, rowActions } from './row-actions.js';
+import { LAST_OWNER_REASON, OWNER_ONLY_REASON, rowActions } from './row-actions';
 
 const ANNA = 'a';
 const person = (
@@ -4750,8 +4742,8 @@ describe('rowActions, one case per row of R2 table 3.1', () => {
 ```
 
 - `people.store.spec.ts`: `loads the people once`, `replaces the row with the server's answer and never changes it before`, `maps 409 last_owner, 403 forbidden and 404 to their reasons, everything else to failed`, `keeps one request per row and lets other rows change meanwhile`, `drops an answer for a list loaded again meanwhile`.
-- `person-row.spec.ts`: `names the select "Role of Piotr" and says the role with it`, `shows a badge with its reason as the description when the role cannot change`, `disables the last Owner's select but keeps it focusable, with the reason in aria-describedby`, `offers "More for Piotr" with Disable or Enable as rowActions says`, `marks "You" and "Disabled 12 Nov" in text`, `is busy while its change runs and keeps the old value`.
-- `people-page.spec.ts`: `shows Owners and Admins the lead with Copy link and the emails`, `copies the sign-in address and says "Copied" inline`, `shows Members the list without lead, emails or controls`, `filters by name, and by email for Owners and Admins, and writes ?q= without a history entry`, `says "Nobody matches "xyz"." with Clear search`, `confirms a disable, a promotion to Owner, a demotion of another Owner and a self-demotion with decision 39's words, and nothing else`, `toasts "Piotr is now an Admin." after the server answered`, `reloads the list after 409 last_owner and 404, refreshes the session and reloads after 403`, `refreshes the session after a self-demotion`, `returns focus to the row's trigger after the dialog`.
+- `person-row.spec.ts`: `names the select "Role of Piotr" and says the role with it`, `shows a badge with its reason as text in the row when the role cannot change` (a description on a chip, a generic element outside the tab order, is read by no screen reader in browse mode), `disables the last Owner's select but keeps it focusable, with the reason in aria-describedby`, `offers "More for Piotr" with Disable or Enable as rowActions says`, `marks "You" and "Disabled 12 Nov" in text`, `is busy while its change runs and keeps the old value`.
+- `people-page.spec.ts`: `shows Owners and Admins the lead with Copy link and the emails`, `copies the sign-in address and says "Copied" inline`, `shows Members the list without lead, emails or controls`, `filters by name, and by email for Owners and Admins, and writes ?q= without a history entry`, `says "Nobody matches "xyz"." with Clear search, and announces it through the summary`, `confirms a disable, a promotion to Owner, a demotion of another Owner and a self-demotion with decision 39's words, and nothing else`, `toasts "Piotr is now an Admin." after the server answered`, `reloads the list after 409 last_owner, 404 and 403` (after a 403 the client has already refreshed the session: the page does not ask again), `refreshes the session after a self-demotion` (a 200, so nobody else does), `returns focus to the row's trigger after the dialog`.
 - `top-bar.spec.ts`: `shows "People" in the nav for everyone signed in, current on /people`.
 - `app.config.spec.ts`: `/people` is lazy, guarded, titled "People – wilco".
 
@@ -4762,16 +4754,16 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-To `people-*.png`. One `h1` "People" in `app-page-header`; for Owners and Admins the lead "People from your allowed domains join by signing in at <origin>/sign-in" with "Copy link" (`location.origin + '/sign-in'`, CDK `Clipboard`, the inline "Copied" of milestone 5's copy button if it exists, otherwise an inline status beside the button, `role="status"`); the search `input[appInput][shape=pill]` labelled "Find by name or email" (Members: "Find by name"), filtering on input in the browser (ponytail: about 2,000 people, then `q` and a cursor, decision 36), `?q=` written with `replaceUrl`; a `ul.wl-list` of `li.wl-row` `PersonRow`s labelled by a visually hidden heading; `app-result-summary` says "Showing people matching anna" (never a total). `PersonRow` takes `person`, `actions: RowActions`, `you: boolean`, `busy: boolean` and emits `role`, `disable`, `enable`; `rowActions` gets `activeOwners` counted from the loaded list. Confirmations through `ConfirmDialog` with decision 39's headings, bodies and actions (danger for disabling and self-demotion); no dialog for Admin and Member changes of someone else and for Enable ("Tom R. can sign in again. Their old assistant tokens stay revoked."). Errors as decision 38 and R2 3.12 say; `SessionStore.refresh()` after a self-demotion and after a 403. The route is lazy; the nav link uses `routerLinkActive` with `ariaCurrentWhenActive="page"` like "Projects".
+To `people-*.png`. One `h1` "People" in `app-page-header`; for Owners and Admins the lead "People from your allowed domains join by signing in at <origin>/sign-in" with "Copy link" (`location.origin + '/sign-in'`, CDK `Clipboard`, the inline "Copied" of milestone 5's copy button if it exists, otherwise an inline status beside the button, `role="status"`); the search `input[appInput][shape=pill]` labelled "Find by name or email" (Members: "Find by name"), filtering on input in the browser (ponytail: about 2,000 people, then `q` and a cursor, decision 36), `?q=` written with `replaceUrl`; a `ul.wl-list` of `li.wl-row` `PersonRow`s labelled by a visually hidden heading; `app-result-summary` says "Showing people matching anna" (never a total), and "Nobody matches "xyz"." when the search leaves nobody, so the empty result is announced too. `PersonRow` takes `person`, `actions: RowActions`, `you: boolean`, `busy: boolean` and emits `role`, `disable`, `enable`; `rowActions` gets `activeOwners` counted from the loaded list. Confirmations through `ConfirmDialog` with decision 39's headings, bodies and actions (danger for disabling and self-demotion); no dialog for Admin and Member changes of someone else and for Enable ("Tom R. can sign in again. Their old assistant tokens stay revoked."). `PersonRow` renders `actions.reason` as visible small text under the badge or the disabled select (`.wl-caption`, `--text3`), the select's `aria-describedby` pointing at it when there is a select. `rowActions` takes `(caller: { id, role }, person, activeOwners)` rather than decision 38's `(callerRole, callerId, person, activeOwnerCount)`: the same inputs, one object for the caller (a small departure in form only). Errors as decision 38 and R2 3.12 say; after a 403 the page reloads its list (`ApiClient` has already refreshed the session); `SessionStore.refresh()` only after a self-demotion, which answers 200. The route is lazy; the nav link "People" gets `peopleCurrent = computed(() => this.path() === '/people' ? 'page' : null)` beside `projectsCurrent` in `top-bar.ts`, bound with `[attr.aria-current]` as "Projects" is.
 
-Edge cases this task pins: every row of R2 3.1, the last active Owner, a self-demotion, a race ending in 409, a 404, a 403, an offline failure keeping the old value, hundreds of rows (a spec with 500 people renders and filters), long names wrapping to two lines, two people with the same name (emails tell them apart for Owners and Admins), 390 px stacking.
+Edge cases this task pins: every row of R2 3.1, the last active Owner, a self-demotion, a race ending in 409, a 404, a 403, an offline failure keeping the old value, hundreds of rows (a spec with 500 people renders and filters), long names wrapping to two lines, two people with the same name (emails tell them apart for Owners and Admins), a reason heard by a screen reader as text in the row, a search with no result announced, 390 px stacking.
 
 - [ ] **Step 4: Run the tests**
 
 Run: `pnpm --filter @wilco/web test && pnpm --filter @wilco/web lint && pnpm run test:tokens && pnpm --filter @wilco/web build && pnpm run format:check`
 Expected: all pass; the initial bundle unchanged (lazy route) and stated.
 
-Browser check: on the dev stack as Anna and as Piotr (a second browser profile), against `people-*.png` side by side, light and dark, 1280 and 390 px, keyboard only (Tab order per row: role select, then "More for Piotr"), VoiceOver or NVDA on the select and the dialogs; then on the built app served by the API (CSP), the copy link working.
+Browser check: on the dev stack as Anna and as Piotr (a second browser profile), against `people-*.png` side by side, light and dark, 1280 and 390 px, keyboard only (Tab order per row: role select, then "More for Piotr"), VoiceOver or NVDA on the select, the dialogs, Jan's view of Anna's row (the reason read as text) and a search with no result; then on the built app served by the API (CSP), the copy link working.
 
 - [ ] **Step 5: Checkpoint**
 
@@ -4783,7 +4775,7 @@ Files: `apps/web/src/app/people/**`, `apps/web/src/app/app.routes.ts`, `apps/web
 
 **Files:**
 - Create: `apps/web/src/app/people/members.store.ts` (+ `.spec.ts`), `apps/web/src/app/people/members-page.ts`, `.html` (+ `.spec.ts`), `apps/web/src/app/people/member-row.ts` (+ `.spec.ts`)
-- Modify: `apps/web/src/app/app.routes.ts` (+ `app.config.spec.ts`)
+- Modify: `apps/web/src/app/app.routes.ts` (+ `app.config.spec.ts`), `apps/web/src/app/issues/issue-list-page.html` (+ `.spec.ts`) (the header's "Members" link, moved here from Task 12 so it lands with its route)
 
 **Interfaces:**
 - Consumes: `GET /projects/:key` (`role`, `visibility`, `name`), `GET`, `PUT`, `DELETE /projects/:key/members[/:userId]`, `GET /users` (the add picker: it must offer people who cannot read the project yet; only `administer` callers reach it, decision 20), `projectMemberListSchema`, `projectMemberSchema`, `projectDetailSchema`, `userListSchema`, `ApiClient.put`, `ApiClient.delete` (Task 12), `Select` with `searchable` (Task 10), `ConfirmDialog`, `MenuPanel`, `MenuItem`, `Chip`, the page parts, `SessionStore.person`.
@@ -4792,8 +4784,9 @@ Files: `apps/web/src/app/people/**`, `apps/web/src/app/app.routes.ts`, `apps/web
 - [ ] **Step 1: Write the failing specs**
 
 - `members.store.spec.ts`: `loads the project and its members`, `answers missing for a 404 of either`, `replaces or adds the member with the server's answer`, `removes the row on 204`, `maps 403 to forbidden and 422 to unknown`.
-- `member-row.spec.ts`: `names the select "Role of Piotr in Secret"`, `shows a badge to someone who cannot administer`, `offers "Remove" in "More for Piotr"`, `shows decision 4's note on a Viewer row of an organisation project`.
-- `members-page.spec.ts`: `shows the lead "Organisation Owners and Admins can administer every project."`, `offers Add person and the role selects only with role Admin`, `lists in the add picker the active people who are not members, searchable by name`, `confirms a removal only when it ends access, with decision 40's words, and "You will no longer see Secret." for yourself`, `goes to the project list with "You are no longer a member of Secret." after removing yourself from a private project`, `shows "Project not found" for a hidden or missing key`, `reloads after a 403 and refreshes the session`.
+- `member-row.spec.ts`: `names the select "Role of Piotr in Secret"`, `shows a badge to someone who cannot administer`, `offers "Remove" in "More for Piotr"`, `shows decision 4's note on a Viewer row of an organisation project`, `shows a disabled member's role as a badge and still offers Remove`.
+- `members-page.spec.ts`: `shows the lead "Organisation Owners and Admins can administer every project."`, `offers Add person and the role selects only with role Admin`, `lists in the add picker the active people who are not members, searchable by name`, `adds through one inline row: a person, a role and Add`, `tells two people of the same name apart with (1) and (2), and names the one added in the toast`, `confirms a removal only when it ends access, with decision 40's words, and "You will no longer see Secret." for yourself`, `confirms lowering yourself with "Make yourself a Member of Secret?"`, `hides the controls after the caller lowers their own role` (the store reads `GET /projects/SEC` again with the list), `goes to the project list with "You are no longer a member of Secret." after removing yourself from a private project`, `shows "Project not found" for a hidden or missing key, and for a key that cannot exist without asking the server`, `reloads after a 403` (the client has already refreshed the session).
+- `issue-list-page.spec.ts` (moved from Task 12): `links to the project's members`.
 - `app.config.spec.ts`: the route, lazy and guarded.
 
 - [ ] **Step 2: Run them to see them fail**
@@ -4803,19 +4796,19 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-To `people-members-*.png`. Crumb back to the issue list ("<project name>"), h1 "Members"; the lead; rows by name; for a project Admin (role `Admin`) a role select per row (Admin, Member, Viewer), a "More for <name>" menu with "Remove", and "Add person" opening the searchable select over `GET /users` without the current members and without disabled people, then a role (Viewer by default) and "Add"; badges otherwise. "Ends access" for the confirmation is computed as the server does (decision 10 of this plan): the project is private and the person is not an organisation Owner or Admin (the members' list answers no organisation role, so the page reads it from `GET /users`, which an Admin has loaded for the picker). After a self-removal that ends access, navigate to `/` with a done toast. Errors: 403 refreshes the session and reloads; 404 shows the missing state; 422 `userId: unknown` toasts "<name> cannot be added. They may have been disabled." and reloads the picker.
+To `people-members-*.png`. Crumb back to the issue list ("<project name>"), h1 "Members"; the lead; rows by name; for a project Admin (role `Admin`) a role select per row (Admin, Member, Viewer; `label` "Role of Piotr in Secret", `busy` while its change runs), a "More for <name>" menu with "Remove", and "Add person" as one inline row under the list: a searchable `Select<string | null>` with `placeholder` "Choose a person" over `GET /users` without the current members and without disabled people, a role `Select` (Viewer by default) and an "Add" button, disabled until a person is chosen; badges otherwise. A disabled member (`disabledAt` set) shows their role as a badge with "Disabled 12 Nov", never a select (the server refuses a change for someone who is not active, 422 `userId: unknown`), and keeps "Remove" in the menu. Two people of the same name in the picker: options carry the name only (a project Admin who is an organisation Member gets no emails, decision 35), so two equal labels get " (1)", " (2)" in list order, and the done toast "Piotr is now a Viewer of Secret." names the person added; owner question in "Plan check log" (S3). After any PUT or DELETE whose `userId` is the caller's own (`SessionStore.person().id`), the store reads `GET /projects/:key` with the list, so a self-demotion takes the controls away; a self-demotion is confirmed in the danger tone with decision 20 of this plan's words. `MembersStore.load` answers `missing` without a request when the route key fails `PROJECT_KEY` (so `..` never reaches an API path). On the issue list's header, in `[actions]` before the quick add, `<a appLink [routerLink]="['/projects', key(), 'members']" i18n>Members</a>`. "Ends access" for the confirmation is computed as the server does (decision 10 of this plan): the project is private and the person is not an organisation Owner or Admin (the members' list answers no organisation role, so the page reads it from `GET /users`, which an Admin has loaded for the picker). After a self-removal that ends access, navigate to `/` with a done toast. Errors: 403 reloads (the client has already refreshed the session); 404 shows the missing state; 422 `userId: unknown` toasts "<name> cannot be added. They may have been disabled." and reloads the picker.
 
-Edge cases this task pins: an organisation project (the note on Viewer rows), a private one, the last explicit Admin removed (allowed), self-removal, a hidden key, a Viewer's read-only view, a person disabled meanwhile, 390 px.
+Edge cases this task pins: an organisation project (the note on Viewer rows), a private one, the last explicit Admin removed (allowed), self-removal, a self-demotion (the controls go), a hidden key, a key that cannot exist (no request), a Viewer's read-only view, a person disabled meanwhile, a disabled member (badge, Remove kept), two people of the same name in the picker, 390 px.
 
 - [ ] **Step 4: Run the tests**
 
 Run: as Task 13 Step 4.
 
-Browser check: on the dev stack, Anna on `/projects/SEC/members` adds Piotr as Viewer, changes him to Member, removes him (confirm), against `people-members-*.png`; Piotr's read-only view; light and dark, 1280 and 390 px, keyboard only; the built app (CSP).
+Browser check: on the dev stack, Anna opens Members from Secret's issue list, on `/projects/SEC/members` adds Piotr as Viewer, changes him to Member, removes him (confirm), against `people-members-*.png`; a disabled member's row; Piotr's read-only view; Jan made project Admin lowers himself to Member and sees the controls go; light and dark, 1280 and 390 px, keyboard only; the built app (CSP).
 
 - [ ] **Step 5: Checkpoint**
 
-Files: `apps/web/src/app/people/**`, `apps/web/src/app/app.routes.ts`, `apps/web/src/app/app.config.spec.ts`. Suggested message: `feat(web): the members screen of a project`.
+Files: `apps/web/src/app/people/**`, `apps/web/src/app/app.routes.ts`, `apps/web/src/app/app.config.spec.ts`, `apps/web/src/app/issues/issue-list-page.*`. Suggested message: `feat(web): the members screen of a project`.
 
 ---
 
@@ -5026,7 +5019,7 @@ Add to `filters.spec.ts`: `matches an issue on status, type, priority, assignee 
 
 - `issue-list.store.spec.ts`: `asks the list with the filters as repeated keys`, `keeps the rows while a refresh runs and replaces them when it answers`, `drops an answer older than the latest refresh`, `keeps the old rows and answers false when a refresh fails`, `sends the filters with the cursor on Show more and drops the cursor on a filter change`, `inserts a created issue only when it matches the filters`.
 - `filter-bar.spec.ts`: `shows the pills in the URL's key order after the text field`, `names a pill by its values in the project's names, and a missing one "(not found)"`, `pushes one history entry for the first change after a menu opens and replaces for the next`, `debounces the text by 250 ms and pushes on the first change after focus`, `shows Clear filters only with a filter, and pushes when used`, `offers Me and Unassigned on top of the project's people, loaded on first open or at once when the URL names ids`, `reads "Assignee: 1 person" until the people arrive`, `shows "Me" and the selected people as face toggles`.
-- `issue-list-page.spec.ts`: `opens with the filters of a pasted URL and rewrites a malformed one with replaceUrl`, `does not reload for an equal canonical filter`, `skips the view transition on a query-only change` (the existing `shouldSkipTransition`), `says "Nothing matches these filters." with Clear filters, and "No issues yet." without filters`, `announces the summary once after a refresh, never a total`, `says "Updating…" only after --delay-busy`, `toasts "The issues could not be updated. Try again." and keeps the filters and the rows`, `says "Added FLT-12. It is hidden by your filters." when the new issue does not match`, `wraps the bar at 390 px with the text field first`.
+- `issue-list-page.spec.ts`: `opens with the filters of a pasted URL and rewrites a malformed one with replaceUrl`, `does not reload for an equal canonical filter`, `skips the view transition on a query-only change` (the existing `shouldSkipTransition`), `says "Nothing matches these filters." with Clear filters, and "No issues yet." without filters`, `announces "Nothing matches these filters." when a refresh empties the list`, `announces the summary once after a refresh, never a total`, `says "Updating…" only after --delay-busy`, `toasts "The issues could not be updated. Try again." and keeps the filters and the rows`, `says "Added FLT-12. It is hidden by your filters." when the new issue does not match`, `wraps the bar at 390 px with the text field first`.
 
 - [ ] **Step 2: Run them to see them fail**
 
@@ -5035,16 +5028,16 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-To `filters-*.png` and decision 47. The page derives `filters = computed(() => parseFilters(this.params()))` from `toSignal(route.queryParamMap)`, compares by `filtersKey`, and on a key change calls `store.load(key, filters)`, on a filter change only `store.refresh(filters)`; when `filterParams(parseFilters(url))` differs from the address it navigates once with `replaceUrl: true`. The store builds the query with `URLSearchParams` (`append` per value, in `filterParams`'s order). Menus get their options from the loaded `ProjectDetail` (statuses with their glyph, types with their icon), the five priorities with `PRIORITY_NAMES`, the project's people (`GET /projects/:key/people`, decision 46: at once when the URL names an id, else on the Assignee menu's first open) with "Me" and "Unassigned" on top, the project's labels (`GET /projects/:key/labels`, on the Label menu's first open). A status or type the URL names that the project does not have is listed "(not found)"; a person not among the project's people is "(not found)" without a name. One history entry per gesture: the first change after a menu opens pushes (no `replaceUrl`), later toggles while it stays open replace; the text field pushes on its first change after focus and replaces after, debounced 250 ms; Clear filters pushes. The list keeps `aria-label="Issues"`, gets `aria-busy` while refreshing; rows swap without motion; the summary is `app-result-summary`. Escaping is Angular's: the text is never bound to `innerHTML` or the title.
+To `filters-*.png` and decision 47. The page derives `filters = computed(() => parseFilters(this.params()))` from `toSignal(route.queryParamMap)`, compares by `filtersKey`, and on a key change calls `store.load(key, filters)`, on a filter change only `store.refresh(filters)`; when `filterParams(parseFilters(url))` differs from the address it navigates once with `replaceUrl: true`. The store builds the query with `URLSearchParams` (`append` per value, in `filterParams`'s order). Menus get their options from the loaded `ProjectDetail` (statuses with their glyph, types with their icon), the five priorities with `PRIORITY_NAMES`, the project's people (`GET /projects/:key/people`, decision 46: at once when the URL names an id, else on the Assignee menu's first open) with "Me" and "Unassigned" on top, the project's labels (`GET /projects/:key/labels`, on the Label menu's first open). A status or type the URL names that the project does not have is listed "(not found)"; a person not among the project's people is "(not found)" without a name. One history entry per gesture: the first change after a menu opens pushes (no `replaceUrl`), later toggles while it stays open replace; the text field pushes on its first change after focus and replaces after, debounced 250 ms; Clear filters pushes. The list keeps `aria-label="Issues"`, gets `aria-busy` while refreshing; rows swap without motion; the summary is `app-result-summary`, given ``store.items().length === 0 ? $localize`Nothing matches these filters.` : summary(...)``, so an emptied list is announced as empty. The page reads `session.person()?.id` for `matches(issue, filters, me)` (it kept `SessionStore` in Task 12). Escaping is Angular's: the text is never bound to `innerHTML` or the title. A crafted link can put up to 100 characters of its own text on a pill with "(not found)" (content, never markup): the pill's ellipsis already cuts it, and nothing more is done.
 
-Edge cases this task pins: a pasted URL with every key, malformed values, 25 labels (capped at 20 and rewritten), an unknown key (ignored and dropped from the address), a renamed status ("(not found)"), `assignee=me` meaning the viewer, Back restoring the previous filter set, a reload keeping it, an empty result, a refresh failing, quick add hidden by the filters, two quick changes (the older answer dropped), 390 px.
+Edge cases this task pins: a pasted URL with every key, malformed values, 25 labels (capped at 20 and rewritten), an unknown key (ignored and dropped from the address), a renamed status ("(not found)"), `assignee=me` meaning the viewer, Back restoring the previous filter set, a reload keeping it, an empty result (announced as empty), a refresh failing, quick add hidden by the filters, two quick changes (the older answer dropped), a crafted "(not found)" value (escaped, cut by the pill's ellipsis), 390 px.
 
 - [ ] **Step 4: Run the tests**
 
 Run: `pnpm --filter @wilco/web test && pnpm --filter @wilco/web lint && pnpm run test:tokens && pnpm --filter @wilco/web build && pnpm run format:check`
 Expected: all pass; the issue list chunk size before and after stated.
 
-Browser check: on the dev stack with Fleet holding twenty issues, against `filters-*.png` side by side, light and dark, 1280 and 390 px; keyboard only (Tab: text field, pills, Clear filters, list; Enter, Space or Arrow Down opens a menu; Escape returns to the pill); VoiceOver or NVDA hears the summary once per change and never "Updating…"; Back and Forward step through filter sets; the built app (CSP).
+Browser check: on the dev stack with Fleet holding twenty issues, against `filters-*.png` side by side, light and dark, 1280 and 390 px; keyboard only (Tab: text field, pills, Clear filters, list; Enter, Space or Arrow Down opens a menu; Escape returns to the pill); VoiceOver or NVDA hears the summary once per change, "Nothing matches these filters." when a change empties the list, and never "Updating…"; Back and Forward step through filter sets; the built app (CSP).
 
 - [ ] **Step 5: Checkpoint**
 
@@ -5066,7 +5059,8 @@ Files: `apps/web/src/app/issues/**`. Suggested message: `feat(web): filters on t
 A shared helper at the top of each file (no new support file: three lines):
 
 ```ts
-const run = Date.now().toString(36);
+const run = Date.now().toString(36); // emails and names take it as it is
+const tail = run.slice(-6).toUpperCase(); // keys: `S${tail}`, `F${tail}`, within ^[A-Z][A-Z0-9]{1,9}$
 async function signIn(page: Page, email: string, name: string): Promise<void> {
   await page.goto('/sign-in');
   await page.getByLabel('Email', { exact: true }).fill(email);
@@ -5076,11 +5070,22 @@ async function signIn(page: Page, email: string, name: string): Promise<void> {
 }
 ```
 
-`people.spec.ts`: Jan (`jan.${run}@example.com`, "Jan S. <run>") and Piotr (`piotr.${run}@example.com`) sign in once each in their own context, so they exist; Anna signs in and opens People from the nav; `checkAccessibility(page, 'the people list')`; Anna's own select is disabled with its reason only when she is the only active Owner (read the list: assert the reason is in `aria-describedby` exactly when no other row shows an active Owner); she makes Jan an Admin (no dialog; the toast "Jan S. <run> is now an Admin."); opens "More for Piotr <run>", Disable, the dialog (`checkAccessibility(page, 'the disable dialog')`), "Disable Piotr <run>"; the row says "Disabled"; Enable, the toast; Piotr's context then signs in again (enable ended his sessions) and opens People: the read-only list, no emails (`expect(page.getByText(\`anna@example.com\`)).toHaveCount(0)`), no select; `checkAccessibility(page, 'the people list for a Member')`. In `finally`, Anna's context restores Jan to Member and enables Piotr through the API, so a failed run leaves no Admin behind.
+`people.spec.ts`: Jan (`jan.${run}@example.com`, "Jan S. <run>") and Piotr (`piotr.${run}@example.com`) sign in once each in their own context, so they exist; Anna signs in and opens People from the nav; `checkAccessibility(page, 'the people list')`; Anna's own select is disabled with its reason only when she is the only active Owner (read the list: assert the reason is in `aria-describedby` exactly when no other row shows an active Owner); she makes Jan an Admin (no dialog; the toast "Jan S. <run> is now an Admin."); opens "More for Piotr <run>", Disable, the dialog (`checkAccessibility(page, 'the disable dialog')`), "Disable Piotr <run>"; the row says "Disabled"; Enable, the toast; Piotr's context then signs in again (the disable ended his sessions) and opens People: the read-only list, no emails (`expect(page.getByText(\`anna@example.com\`)).toHaveCount(0)`), no select; `checkAccessibility(page, 'the people list for a Member')`. In `finally`, Anna's context restores Jan to Member and enables Piotr through the API, so a failed run leaves no Admin behind.
 
-`private-project.spec.ts`: Anna creates "Secret <run>" with key `S<run tail>` as Private (the tile); Piotr (`piotr.p.${run}@example.com`) opens `/projects/<key>`: "Project not found"; Anna opens Members from the issue list, Add person, searches Piotr, Viewer, Add; `checkAccessibility(page, 'the members screen')`; Piotr reloads: the issue list without quick add, an issue (created by Anna) without edit controls; Anna removes Piotr (the dialog with "Piotr … will no longer see Secret …", `checkAccessibility`), Piotr reloads: "Project not found".
+`private-project.spec.ts`: Anna creates "Secret <run>" with key `S${tail}` as Private (the tile); Piotr (`piotr.p.${run}@example.com`, named "Piotr P. <run>": the kept database holds a Piotr from every earlier run) opens `/projects/<key>`: "Project not found"; Anna opens Members from the issue list, Add person, searches "Piotr P. <run>", Viewer, Add; `checkAccessibility(page, 'the members screen')`; Piotr reloads: the issue list without quick add, an issue (created by Anna) without edit controls; Anna removes Piotr (the dialog with "Piotr … will no longer see Secret …", `checkAccessibility`), Piotr reloads: "Project not found".
 
-`filters.spec.ts`: Anna creates a project `F<run tail>` and, through `page.request` with wilco's Origin, six issues (two bugs, one assigned to Anna, one high priority, one labelled `sso`, one done); opens `/projects/<key>?type=Bug&assignee=me` pasted; the list shows the one matching issue and the summary; toggles Status "To do" in the menu (the URL gains `status=To%20do`), toggles Assignee off; `page.goBack()` restores `assignee=me`; Clear filters: all issues, no query; a filter with no match: "Nothing matches these filters."; reload keeps the filters; `checkAccessibility` with a menu open and on the empty result.
+`filters.spec.ts`: Anna creates a project `F${tail}` from the `software` template (it has "To do", "Done" and the type "Bug"; `simple` has no Bug) and, through `page.request` with wilco's Origin, six issues:
+
+| Title | Type | Assignee | Priority | Labels | Status |
+|---|---|---|---|---|---|
+| Bug one | Bug | Anna | medium | | To do |
+| Bug two | Bug | none | high | | To do |
+| Task three | Task | Anna | medium | | To do |
+| Task four | Task | none | high | | To do |
+| Task five | Task | none | medium | `sso` | To do |
+| Task six | Task | Anna | medium | | Done |
+
+then opens `/projects/<key>?type=Bug&assignee=me` pasted; the list shows "Bug one" alone and the summary; toggles Status "To do" in the menu (the URL gains `status=To%20do`), toggles Assignee off; `page.goBack()` restores `assignee=me`; Clear filters: all issues, no query; a filter with no match: "Nothing matches these filters."; reload keeps the filters; `checkAccessibility` with a menu open and on the empty result.
 
 - [ ] **Step 2: Run them**
 
@@ -5101,16 +5106,16 @@ Files: `e2e/flows/{people,private-project,filters}.spec.ts`. Suggested message: 
 - Modify: `README.md`, `docs/superpowers/specs/2026-11-19-wilco-design.md`, `docs/design/design-system.md`
 
 **Interfaces:**
-- Consumes: the decisions of this plan and of `decisions.md`, the owner's rulings on its eight owner questions (the defaults when none was given).
+- Consumes: the decisions of this plan and of `decisions.md`, the owner's rulings on its eight owner questions and on this plan's decision 19 and the same-name picker (S3 in the plan check log) (the defaults when none was given).
 - Produces: documents that say what exists after milestone 6.
 
 - [ ] **Step 1: README**
 
-One paragraph per line. "What is here today": project roles (Admin, Member, Viewer), private projects chosen at creation, the members screen, the people screen, filters on the issue list in the URL. A section "Who sees what": the organisation roles and project roles, "the highest wins", that organisation Owners and Admins see and administer every project ("Private" hides a project from organisation Members only), that a token never does more than its owner and its project limit. "The audit log": refused issue commands (403) and project member changes are recorded, with the number of tokens a removal revoked. "Known limits": web sessions have no rate limit, so a Viewer's deliberate script can append refused-command entries without bound (decision 31; the fix when needed is a per-person limit); removing a binding ends that access at once and revokes only the person's tokens limited to that project, sessions live on (decision 32); the people list is loaded whole (about 2,000 people); visibility cannot be changed after creation until project settings (milestone 7); `assignee=me` in a shared link means its reader. The README's paragraph that sent an Owner to `PATCH /api/v1/users/:id/role` points to the people screen.
+One paragraph per line. "What is here today": project roles (Admin, Member, Viewer), private projects chosen at creation, the members screen, the people screen, filters on the issue list in the URL. A section "Who sees what": the organisation roles and project roles, "the highest wins", that organisation Owners and Admins see and administer every project ("Private" hides a project from organisation Members only), that a token never does more than its owner and its project limit. "The audit log": refused issue commands (403) and project member changes are recorded, with the number of tokens a removal revoked. "Known limits": web sessions have no rate limit, so a Viewer's deliberate script can append refused-command entries without bound (decision 31; the fix when needed is a per-person limit); removing a binding ends that access at once and revokes only the person's tokens limited to that project, sessions live on (decision 32); lowering an organisation Owner or Admin to Member revokes no token: their tokens limited to a private project they lost read nothing, and read again if they are raised back (decision 19 of this plan, unless the owner ruled otherwise); the people list is loaded whole (about 2,000 people); visibility cannot be changed after creation until project settings (milestone 7); `assignee=me` in a shared link means its reader. The README's paragraph that sent an Owner to `PATCH /api/v1/users/:id/role` points to the people screen.
 
 - [ ] **Step 2: Spec**
 
-Each paragraph stays one line: section 7 (`role_binding` for projects: the three roles, the index); section 8 (the new audit actions); section 9 (what each project role can do in phase 1, `administer`, Admins in private projects, assignment and `find_users` limited to readers, binding removal, the email rule, the no-role token 401); section 10 (`find_users` within the token's projects); section 11 (the addresses `/people`, `/projects/<key>/members`, the issue list's query keys; People built after its mockup); section 17 ("Milestones" item 6 as built); section 18 (the eight owner questions with their rulings or defaults).
+Each paragraph stays one line: section 7 (`role_binding` for projects: the three roles, the index); section 8 (the new audit actions); section 9 (what each project role can do in phase 1, `administer`, Admins in private projects, assignment and `find_users` limited to readers, binding removal, the email rule, the no-role token 401); section 10 (`find_users` within the token's projects); section 11 (the addresses `/people`, `/projects/<key>/members`, the issue list's query keys; People built after its mockup); section 17 ("Milestones" item 6 as built); section 18 (the ten owner questions, the eight of `decisions.md` and this plan's two, with their rulings or defaults).
 
 - [ ] **Step 3: Design system**
 
@@ -5131,7 +5136,7 @@ Files: `README.md`, `docs/superpowers/specs/2026-11-19-wilco-design.md`, `docs/d
 
 ### Task 18: As built (controller)
 
-After the last task and the whole-branch review, the controller appends an "As built" section to this plan, in the form of M3's: "Departures and rulings" (where the code departs from this plan or settled what it left open, from the milestone's ledger and the task reports, the plan above not rewritten) and "Carried forward" (what milestone 7 or later inherits). It records at least: the owner's rulings on decisions 10, 11, 31, 32, 35, 37, 40 and 51; the EXPLAIN numbers of Task 6 Step 4 and any index added; whether Express parsed repeated keys as R3 read it; whether Angular kept the query keys' order; whether milestone 5's web parts had landed or Task 10 built them; the initial bundle size before and after; any test seen failing only intermittently. Carried forward at least: resolutions only on done statuses and the composite FK against moving issues (milestone 7, decision 34); changing visibility and what happens to Members who lose implicit access (milestone 7, decision 10); an Admin listing or revoking other people's tokens (decision 33); a per-person limit on refused commands (decision 31).
+After the last task and the whole-branch review, the controller appends an "As built" section to this plan, in the form of M3's: "Departures and rulings" (where the code departs from this plan or settled what it left open, from the milestone's ledger and the task reports, the plan above not rewritten) and "Carried forward" (what milestone 7 or later inherits). It records at least: the owner's rulings on decisions 10, 11, 31, 32, 35, 37, 40 and 51, on this plan's decision 19 (no revocation on demotion) and on the same-name picker (S3 in the plan check log); that `narrowForToken`'s fail-closed branch is unreachable by the rules as built and untested; that `lostRights` compares explicit bindings, so an Admin losing a creator's binding mid-write is refused once (Task 3); the EXPLAIN numbers of Task 6 Step 4 and any index added; whether Express parsed repeated keys as R3 read it; whether Angular kept the query keys' order; whether milestone 5's web parts had landed or Task 10 built them; the initial bundle size before and after; any test seen failing only intermittently. Carried forward at least: resolutions only on done statuses and the composite FK against moving issues (milestone 7, decision 34); changing visibility and what happens to Members who lose implicit access (milestone 7, decision 10); an Admin listing or revoking other people's tokens (decision 33); a per-person limit on refused commands (decision 31).
 
 Edge cases: none (a record). Browser check: no UI.
 
@@ -5157,3 +5162,84 @@ From decision 54, unchanged: groups as role holders and the read-only Auditor (p
 ## As built
 
 Written by Task 18 when the milestone is done.
+
+## Plan check log
+
+From `.superpowers/research/m6/plan-check-fresh.md` (fresh), `plan-check-api.md` (api) and `plan-check-web-security.md` (web, S, E). Each finding was checked against `wilco-m5` at `2facde2`, the web working tree, or by running the revised fragments (see the next section).
+
+- fresh-1 (blocker): accepted in substance, with api-F1's fix instead of the service-level block: `project_ids = '{}'` breaks `api_token_project_ids_check`; the case now sets `array[gen_random_uuid()]` (run: passes) and is retitled "limited to no existing project"; `[]` stays pinned in memory by the matrix and in SQL by `visible-projects.e2e-spec.ts` (Task 2).
+- fresh-2 (blocker): accepted with api-F2's fix (Jan creates SEC), which was run; the extra `delete from role_binding` is not needed.
+- fresh-3 (blocker): accepted: the `scope_type = 'organisation'` filter alone leaves LAB's creator binding at Admin; Task 4 also deletes Piotr's project bindings (run: passes).
+- fresh-4 (blocker): accepted: an Admin's issue rule has no condition, so the wrong-type half is `true` too; the case is Member only plus one Admin pin (run: unit suite 542 pass).
+- fresh-5 (blocker): accepted: the API reads `@wilco/contracts` from `dist`; Task 2's Step 2 and Step 4 build it first.
+- fresh-6 (blocker): accepted: the private `readableProject` uses `ProjectSubject` until Task 6.
+- fresh-7 (blocker): accepted: the instruction rested on a wrong reason; `ownerAccess` stays and the case passes unchanged (run).
+- fresh-8 (blocker): accepted (same as api-F3, first case): `token-auth` added to Task 4 with `expect.arrayContaining`.
+- fresh-9 (blocker): accepted (same as api-F4): `getProjectSchemaOutput` in `mcp-read`.
+- fresh-10 (blocker): accepted: Task 4 Step 4 names every web fixture a grep finds (including `api-client.spec.ts`, `project-list.spec.ts`, `new-project-page.spec.ts`), and asks for the grep again.
+- fresh-11 (blocker): accepted (same as api-F3, second case): `token-auth` added to Task 7, `toBeNull()`.
+- fresh-12 (blocker): accepted: "lists everyone" calls as Anna (run: passes with the Member case).
+- fresh-13 (should): accepted: Task 4's cases are appended at the end of `projects.e2e-spec.ts`.
+- fresh-14 (should): accepted: Task 12 replaces every `'GET /users'` route (23 in `issue-page.spec.ts`, 1 in `issue.store.spec.ts`, not eleven).
+- fresh-15 (should): accepted: the `me` case signs in Piotr with a project binding; noted as a pin that does not fail first (run: passes).
+- fresh-16 (should): accepted (same as web-W4): the issue page's menus take the directives in Task 10.
+- fresh-17 (should): accepted, merged with web-W3: `disabled` pinned as `aria-disabled`, focusable, with a spec.
+- fresh-18 (should): accepted as plan decision 19, a marked Departure from decision 32 (same as api-F5, S2); owner question.
+- fresh-19 (should): accepted: Task 3 has its own `membership.service.ts` diff, taken from the checked tree and applied to `wilco-m5` with `patch -l` (clean).
+- fresh-20 (should): accepted: `issues-update.e2e-spec.ts` in Task 3's Files with a fragment; a pin (run: passes).
+- fresh-21 (nit): accepted: the bound Member is its own case (run: passes).
+- fresh-22 (nit): accepted: `from: ProjectRole`; `role` of a removal stays nullable (a refused removal of a non-member) and the comment says so (run: typecheck clean).
+- fresh-23 (nit): accepted: "and find_users" dropped from the title and Review Focus 1.
+- fresh-24 (nit): accepted: the "Members" link moves to Task 14.
+- fresh-25 (nit): accepted: `'./row-actions'`.
+- fresh-26 (nit): accepted: the form of `rowActions`' arguments is noted in Task 13.
+- fresh-27 (nit): accepted: Task 18 records the fail-closed branch as unreachable and untested.
+- fresh-28 (nit): accepted (same as web-W11): `peopleCurrent` beside `projectsCurrent`.
+- fresh-29 (nit): accepted: the keys are `S`/`F` plus the run's last six characters upper-cased (emails keep `run` as it is); "the disable ended his sessions" (same as E1).
+- fresh-30 (nit): accepted: a role-less person case in `project-members` (run: passes).
+- fresh-31 (nit): accepted in part: the confusing sentence is replaced; the case stays (it adds Tom and the name filter, and was run).
+- fresh-32 (nit): accepted as a note in Task 3 and Task 18; no code change.
+- api-F1 (important): accepted, see fresh-1.
+- api-F2 (important): accepted, see fresh-2.
+- api-F3 (important): accepted, see fresh-8 and fresh-11.
+- api-F4 (minor): accepted, see fresh-9.
+- api-F5 (owner's call): accepted as option (a), plan decision 19; owner question.
+- api-F6 (minor): accepted: Task 0 names both `visible-projects` rows and lists `ownerAccess` and `project-list` as "expected to pass unchanged".
+- api-F7 (nit): accepted: the queries table's labels row.
+- api-F8 (nit): no change, as the report says (34 ms, under Task 6's 200 ms; the `ponytail:` comment names `pg_trgm`).
+- web-W1 (should): accepted: both stores read the project again after a 403 `forbidden`, with specs, an edge case and a browser step in Task 12.
+- web-W2 (should): accepted: the search field is a sibling of the menu (Task 11) and of the listbox (Task 10), with a spec, an axe scan of the open searchable menu, and a stop rule (fall back to `cdkListbox` multiple, and report).
+- web-W3 (should): accepted: `label`, `busy`, `placeholder` (no type change: `Select<string | null>`), plan decision 14; Add person is one inline row, drawn in Task 9.
+- web-W4 (should): accepted, see fresh-16.
+- web-W5 (should): accepted: a disabled member shows a badge and keeps Remove; spec and mockup frame.
+- web-W6 (should): accepted: the store reads the project after the caller's own change; the copy is plan decision 20.
+- web-W7 (should): accepted: the reason is visible text in the row; spec renamed, mockup frame 3 changed.
+- web-W8 (should): accepted: the empty result goes through the summary on the issue list and the people search.
+- web-W9 (should): accepted: the chevron is named like a pill; spec and screen-reader check.
+- web-W10 (should): accepted: `'danger'` is added to the existing unions, `crumb` kept.
+- web-W11 (nit): accepted, see fresh-28.
+- web-W12 (nit): accepted: no second `/me` after a 403 in Tasks 13 and 14; the explicit refresh stays after a self-demotion (200).
+- web-W13 (nit): accepted: both issue pages keep `SessionStore` (Task 12).
+- web-W14 (nit): accepted: `MembersStore.load` checks `PROJECT_KEY` before any request.
+- web-W15 (nit): accepted as a note and an edge case in Task 15; no cap: the pill's ellipsis already cuts the value and Angular escapes it.
+- S1 (should): accepted: member commands take the organisation row `for share` first; Global Constraints' lock order, the `command()` comment and `membership.service.ts`'s comment updated; race test `waits for an organisation role change in flight, and revokes by the role it committed` (run: fails without the line, passes with it; nothing takes a project or issue row and then the organisation row, checked by grep of every row lock in `apps/api/src`).
+- S2 (should): accepted, see fresh-18 (option b of the report, the narrower rule, until the owner rules).
+- S3 (nit): accepted as the cheapest fix (" (1)", " (2)" on equal labels, the toast naming the person) and raised as an owner question: the other choice widens decision 35.
+- E1 (nit): accepted, see fresh-29.
+- E2 (nit): accepted: "Piotr P. <run>".
+- E3 (nit): accepted: the six issues are a table, from the `software` template.
+- E4 (checked): no change.
+
+## Checked against the code (2026-11-20)
+
+Run, in a clone of the plan check's tree (`m6-spikes/revise/repo` in the session scratchpad: `wilco-m5` at `2facde2` with every API listing of Tasks 1 to 8 applied) on the scratch PostgreSQL 18.4 of the plan check (port 55433, database `m6check`), Node 24, with this revision's changes applied: every inline fragment for an existing API spec (`ability.spec.ts`, `audit-log.service.spec.ts`, `visible-projects`, `me`, `issues-read`, `issues-create`, `issues-update`, `projects`, `mcp-read`, `token-auth`, `mcp-eras`, `people`, `mcp-http`, `packages/contracts/src/projects.spec.ts`), the revised `access-leaks` line, the two new `project-members` cases, the organisation lock in `ProjectMembersService.command` and the `AuditDetails` type.
+
+- `pnpm exec vitest run --config vitest.config.e2e.ts --exclude 'test/zz-*'`: `Test Files 37 passed (37)`, `Tests 809 passed (809)` (the plan check had 14 failures with no flip applied).
+- `pnpm exec vitest run` (API unit): 542 passed. `packages/contracts` `vitest run`: 17 passed.
+- `tsc --noEmit` over `apps/api`: no error. `oxlint --type-aware src/ test/`: no warning outside the scratch `zz-*` spikes. `prettier --check src test`: clean.
+- The S1 race case failed before the organisation lock was added (`expected false to be true`) and passed after it, with `access-races` and the rest of `project-members` (18 tests).
+- Task 3's `membership.service.ts` diff applied with `patch -l` to `wilco-m5`'s file, cleanly; then Task 2's `bindingsOf` prose and Task 7's trimmed diff, cleanly, giving the checked tree's file (whitespace-normalised). Task 3's `audit-log.service.ts` diff applied to `wilco-m5`'s file gives the checked tree's file.
+- The whole-file listings of Tasks 1 to 8 match the run tree after whitespace normalisation (`project-members.service.ts`, `project-members`, `access-leaks`, `access-races`, `issue-filters`, `ability.ts`, `visible-projects.ts`, `still-active.ts`, `access-matrix.ts`, `ability-matrix.spec.ts`, `access-agreement`, `project-access-schema`).
+- `prettier --check` on this plan: clean.
+
+Not run: each task's own intermediate "all pass" step (only the state after Task 8 was run); the intermediate-state findings fresh-5 (contracts built before Task 2's tests) and fresh-6 (`ProjectSubject` kept until Task 6) are confirmed by reading the code only; two Task 4 fragments were not applied (the `project-list.e2e-spec.ts` pin of `visibility` and `role`, and the `createProjectSchema` case for a missing visibility and `'secret'`); anything in `apps/web` (no Angular test, no build, no Playwright run): the web changes of this revision (W1 to W15, fresh-10, 14, 16, 17, 24, 25, 28) are read against the code only, and W2's search field beside a `CdkMenu` carries a stop rule because CDK's focus handling there is unverified; the Task 16 flows; the contracts' web-facing fixtures of Task 4 Step 4 (named by grep, not edited); Task 6 Step 4's EXPLAIN (the plan check measured it: `plan-check-api.md`); `db:types` (the plan check found it unchanged). Neither repository was edited apart from this plan; docker, port 3000, port 54320, `wilco_test` and `wilco_test_m5` were not touched.
