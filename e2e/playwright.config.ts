@@ -7,7 +7,9 @@ export default defineConfig({
   testDir: './flows',
   forbidOnly: !!process.env['CI'],
   workers: 1,
-  reporter: 'list',
+  timeout: 60_000,
+  // On CI the HTML report goes next to the traces in test-results, and the workflow keeps both when the flow fails.
+  reporter: process.env['CI'] ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: process.env['WILCO_E2E_URL'] ?? 'http://localhost:3000',
     trace: 'retain-on-failure',

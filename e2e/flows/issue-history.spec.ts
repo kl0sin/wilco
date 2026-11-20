@@ -22,12 +22,15 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
 }) => {
   await page.goto('/');
   await expect(page).toHaveURL(/\/sign-in$/);
+  // The development form shows once /auth/methods answered: scan the page that is used.
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await checkAccessibility(page, 'the sign-in page');
   await page.getByLabel('Email', { exact: true }).fill('anna@example.com');
   await page.getByLabel('Name', { exact: true }).fill('Anna K.');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await expect(page.getByText('Loading projects…')).toHaveCount(0);
   await checkAccessibility(page, 'the project list');
   await page.getByRole('link', { name: 'New project' }).click();
 
@@ -60,10 +63,19 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
 
   await page.getByRole('button', { name: 'To do', exact: true }).click();
   await page.getByRole('menuitem', { name: 'In progress', exact: true }).click();
+  // The pill shows the new status before the server answered: wait for the answer, which brings the next moves.
+  const moved = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith(`/issues/${KEY}-1/transition`),
+  );
   await page.getByRole('button', { name: 'Move', exact: true }).click();
+  expect((await moved).ok()).toBe(true);
   await expect(page.getByRole('button', { name: 'In progress', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'In progress', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Closed', exact: true }).click();
+  await expect(page.getByRole('radio', { name: 'Duplicate' })).toBeVisible();
+  await checkAccessibility(page, 'the issue page with the move panel open');
   await page.getByRole('radio', { name: 'Duplicate' }).check();
   await page
     .getByRole('textbox', { name: 'Note (optional)' })
