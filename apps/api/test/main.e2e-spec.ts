@@ -3,7 +3,7 @@ import { readdirSync, statSync } from 'node:fs';
 import { type AddressInfo, createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEST_MIGRATION_URL } from './support/db.js';
+import { TEST_MIGRATION_URL, freshDatabase } from './support/db.js';
 import { testEnv } from './support/env.js';
 
 // Runs the built entry point, so `pnpm build` must have run first.
@@ -54,6 +54,8 @@ async function start(env: NodeJS.ProcessEnv): Promise<{ code: number | null; std
 
 describe('the API process', () => {
   beforeAll(assertBuildIsCurrent);
+  // The spawned API connects to the shared test database: start it from a known state, whatever file ran before this one (vitest orders files by earlier run times, so another file's leftovers, such as a privilege that role-guard.e2e-spec grants on purpose, made the start-up guard refuse intermittently).
+  beforeAll(freshDatabase);
 
   it('exits with 1 when it is given the migration role', async () => {
     const { code, stderr } = await start(testEnv({ DATABASE_URL: TEST_MIGRATION_URL }));

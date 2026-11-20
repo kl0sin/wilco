@@ -43,6 +43,8 @@ describe('assertApplicationRole', () => {
 });
 
 describe('assertApplicationRole and the audit log', () => {
+  // These tests leave privileges granted to the application role: put the database back for the next file.
+  afterAll(freshDatabase);
   const check = async () => {
     const db = connect(TEST_APP_URL);
     try {
