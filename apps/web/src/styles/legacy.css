@@ -1,27 +1,4 @@
-/* The old unprefixed globals, moved unchanged from styles.css and imported unlayered so their cascade does not change. They leave class by class as the atoms replace them (docs/design/design-system.md 3.2): .pill* in step 6, .field in step 7, .page, .page-title and .page-lead in step 8; .card, .menu-panel, .menu-item and .mono stay until the issue pages and menus are migrated. The file is in the token test's LEGACY map and is deleted when it is empty. */
-
-/* Shared by every page: built only from tokens. */
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 14px 24px 22px;
-}
-
-.page-title {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 34px;
-  line-height: 34px;
-  font-weight: 800;
-}
-
-.page-lead {
-  margin: 0;
-  font-size: 16px;
-  line-height: 22px;
-  color: var(--text2);
-}
+/* The old unprefixed globals, moved unchanged from styles.css and imported unlayered so their cascade does not change. They leave class by class as the atoms replace them (docs/design/design-system.md 3.2): .pill* in step 6, .field in step 7, .page, .page-title and .page-lead in step 8 (gone); .card, .menu-panel, .menu-item and .mono stay until the issue pages and menus are migrated. The file is in the token test's LEGACY map and is deleted when it is empty. */
 
 .card {
   border-radius: 12px;

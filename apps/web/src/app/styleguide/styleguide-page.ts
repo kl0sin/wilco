@@ -1,0 +1,178 @@
+import { Component, input } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { ButtonDirective } from '../ui/atoms/button';
+import { Icon } from '../ui/atoms/icon';
+import { LinkDirective } from '../ui/atoms/link';
+import { Page } from '../ui/layout/page';
+import { EmptyState } from '../ui/molecules/empty-state';
+import { PageHeader } from '../ui/molecules/page-header';
+import { PageState } from '../ui/molecules/page-state';
+
+export type SamplePage =
+  'header' | 'loading' | 'failed' | 'retrying' | 'missing' | 'empty' | 'empty-member';
+
+/** The page-level samples: each is a whole page with its one h1, so the styleguide itself keeps one. */
+export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
+  { sample: 'header', name: $localize`Page header: crumb, a long heading, lead, actions` },
+  { sample: 'loading', name: $localize`Loading, with skeleton rows after 300 ms` },
+  { sample: 'failed', name: $localize`Loading failed, with Try again` },
+  { sample: 'retrying', name: $localize`Trying again: the failed state stays, Try again busy` },
+  { sample: 'missing', name: $localize`Not there, with the way back` },
+  { sample: 'empty', name: $localize`Empty, for someone who may create` },
+  { sample: 'empty-member', name: $localize`Empty, for someone who may not` },
+];
+
+/** One page-level state of section 5.2 as a whole page, at /styleguide/pages/:sample (invented data only). */
+@Component({
+  selector: 'app-styleguide-page',
+  imports: [
+    RouterLink,
+    ButtonDirective,
+    LinkDirective,
+    Icon,
+    Page,
+    PageHeader,
+    PageState,
+    EmptyState,
+  ],
+  host: { class: 'wl-styleguide' },
+  template: `
+    <app-page>
+      @switch (sample()) {
+        @case ('header') {
+          <app-page-header
+            heading="Projektverwaltungsübersichtsseite für Außendienstmitarbeiter"
+            i18n-heading
+            lead="Pick a project to open its issues. A lead wraps at the page width and keeps its measure."
+            i18n-lead
+          >
+            <a crumb appLink tone="quiet" routerLink="/styleguide"
+              ><app-icon name="chevron-left" /><ng-container i18n>All projects</ng-container></a
+            >
+            <button actions type="button" appButton="line" i18n>Settings</button>
+            <a actions appButton="accent" routerLink="/styleguide" i18n>New project</a>
+          </app-page-header>
+        }
+        @case ('loading') {
+          <app-page-header
+            heading="Projects"
+            i18n-heading
+            lead="Pick a project to open its issues."
+            i18n-lead
+          />
+          <app-page-state kind="loading" message="Loading projects…" i18n-message>
+            <div class="wl-list">
+              @for (row of rows; track row) {
+                <div class="row">
+                  <div class="wl-skeleton tile"></div>
+                  <div class="lines">
+                    <div class="wl-skeleton name" [style.--w]="row"></div>
+                    <div class="wl-skeleton line"></div>
+                  </div>
+                </div>
+              }
+            </div>
+          </app-page-state>
+        }
+        @case ('failed') {
+          <app-page-header heading="Projects" i18n-heading />
+          <app-page-state
+            kind="failed"
+            message="The projects could not be loaded."
+            i18n-message
+            (retry)="(0)"
+          />
+        }
+        @case ('retrying') {
+          <app-page-header heading="Projects" i18n-heading />
+          <app-page-state
+            kind="failed"
+            message="The projects could not be loaded."
+            i18n-message
+            [busy]="true"
+          />
+        }
+        @case ('missing') {
+          <app-page-state
+            kind="missing"
+            heading="Project not found"
+            i18n-heading
+            message="There is no project with this key, or you cannot see it."
+            i18n-message
+          >
+            <a action appLink routerLink="/styleguide" i18n>All projects</a>
+          </app-page-state>
+        }
+        @case ('empty') {
+          <app-page-header heading="Projects" i18n-heading lead="Nothing here yet." i18n-lead />
+          <app-empty-state
+            heading="Start with your first project"
+            i18n-heading
+            lead="A project holds the issues of one team. Pick a template and you can add the first issue a minute from now."
+            i18n-lead
+          >
+            <a appButton="accent" routerLink="/styleguide" i18n>New project</a>
+          </app-empty-state>
+        }
+        @case ('empty-member') {
+          <app-page-header heading="Projects" i18n-heading lead="Nothing here yet." i18n-lead />
+          <app-empty-state
+            heading="No projects yet"
+            i18n-heading
+            lead="Ask an Owner or Admin to create one."
+            i18n-lead
+          />
+        }
+        @default {
+          <app-page-header heading="No such sample" i18n-heading>
+            <a actions appLink routerLink="/styleguide" i18n>All samples</a>
+          </app-page-header>
+        }
+      }
+    </app-page>
+  `,
+  styles: `
+    :host {
+      display: block;
+      --sk-tile: 48px;
+      --sk-name: 16px;
+      --sk-line: 12px;
+    }
+    /* Skeleton rows drawn on the project row's grid: the tile, then the name and the description. */
+    .row {
+      display: flex;
+      align-items: center;
+      gap: var(--space-20);
+      padding: var(--space-16) var(--space-24);
+    }
+    .row + .row {
+      box-shadow: var(--divider);
+    }
+    .tile {
+      flex-shrink: 0;
+      inline-size: var(--sk-tile);
+      block-size: var(--sk-tile);
+      border-radius: var(--radius-lg);
+    }
+    .lines {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-8);
+      flex: 1;
+    }
+    .name {
+      inline-size: var(--w);
+      block-size: var(--sk-name);
+    }
+    .line {
+      inline-size: 70%;
+      block-size: var(--sk-line);
+    }
+  `,
+})
+export class StyleguidePage {
+  /** From the address, so anything may come: an unknown name gets the default page. */
+  readonly sample = input.required<string>();
+  /** Widths of the skeleton names, so the rows do not look stamped. */
+  protected readonly rows = ['30%', '22%', '36%'];
+}

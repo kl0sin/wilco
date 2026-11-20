@@ -1,7 +1,11 @@
-import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { ANNOUNCE_DELAY_MS } from '../atoms/announce';
 import { InputDirective } from '../atoms/input';
+
+/** What the app's polite live region says now: null before anything was said. */
+const announced = () => document.getElementById('wl-announcer')?.textContent ?? null;
+const sentenceDue = () => new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS));
 import { FormField } from './form-field';
 
 @Component({
@@ -121,44 +125,40 @@ describe('FormField', () => {
 
   it('says the error politely when its control already has focus, since focus cannot move there again', async () => {
     const { fixture, host, control } = await render();
-    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockResolvedValue();
     control('first').focus();
     host.error.set('Use 2 to 10 capital letters and digits, starting with a letter.');
     host.first().focus();
     await fixture.whenStable();
-    await vi.dynamicImportSettled();
-    expect(announce.mock.calls).toEqual([
-      ['Use 2 to 10 capital letters and digits, starting with a letter.', 'polite'],
-    ]);
-    // The same error again (Enter pressed twice): said again, the person asked again.
+    await sentenceDue();
+    expect(announced()).toBe('Use 2 to 10 capital letters and digits, starting with a letter.');
+    // The same error again (Enter pressed twice): said again, the person asked again, so the region is emptied first.
     host.first().focus();
     await fixture.whenStable();
-    await vi.dynamicImportSettled();
-    expect(announce).toHaveBeenCalledTimes(2);
+    const between = announced();
+    await sentenceDue();
+    expect([between, announced()]).toEqual([
+      '',
+      'Use 2 to 10 capital letters and digits, starting with a letter.',
+    ]);
   });
 
   it('says nothing when focus moves to the control: its description says it', async () => {
     const { fixture, host, control } = await render();
-    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockResolvedValue();
     host.error.set('Give the project a name of up to 100 characters.');
     host.first().focus();
     await fixture.whenStable();
-    await vi.dynamicImportSettled();
-    expect([document.activeElement === control('first'), announce.mock.calls.length]).toEqual([
-      true,
-      0,
-    ]);
+    await sentenceDue();
+    expect([document.activeElement === control('first'), announced()]).toEqual([true, null]);
   });
 
   it('does nothing when the field is gone before it could focus (the page moved on)', async () => {
     const { fixture, host } = await render();
-    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockResolvedValue();
     const before = document.activeElement;
     host.error.set('Give the project a name of up to 100 characters.');
     host.first().focus();
     fixture.destroy();
-    await vi.dynamicImportSettled();
-    expect([document.activeElement, announce.mock.calls.length]).toEqual([before, 0]);
+    await sentenceDue();
+    expect([document.activeElement, announced()]).toEqual([before, null]);
   });
 
   it('gives two fields with the same label their own ids', async () => {

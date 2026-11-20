@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { ThemeService } from '../theme/theme.service';
 import { Styleguide } from './styleguide';
 
 async function render() {
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const fixture = TestBed.createComponent(Styleguide);
   await fixture.whenStable();
   return { fixture, el: fixture.nativeElement as HTMLElement };
@@ -69,7 +71,7 @@ describe('Styleguide', () => {
       'FLT-449',
       'FLEETOPS10-1234',
     ]);
-    const faces = [...el.querySelectorAll('app-face')];
+    const faces = [...el.querySelectorAll('[aria-labelledby="styleguide-glyphs"] app-face')];
     expect(faces.map((face) => face.querySelector('svg')?.getAttribute('data-face'))).toEqual([
       '1',
       '2',
@@ -128,7 +130,10 @@ describe('Styleguide', () => {
   it('shows the link in both tones, on a link and on a button', async () => {
     const { el } = await render();
     expect(
-      [...el.querySelectorAll('.wl-link')].map((node) => [node.tagName, node.className]),
+      [...el.querySelectorAll('[aria-labelledby="styleguide-controls"] .wl-link')].map((node) => [
+        node.tagName,
+        node.className,
+      ]),
     ).toEqual([
       ['A', 'wl-link'],
       ['A', 'wl-link wl-link--quiet'],
@@ -189,7 +194,7 @@ describe('Styleguide', () => {
   it('replays the enter and exit motion on a sample', async () => {
     const { fixture, el } = await render();
     const toggle = button(el, 'Show the sample');
-    const sample = () => el.querySelector('.sample')?.textContent?.trim() ?? null;
+    const sample = () => el.querySelector('p.sample')?.textContent?.trim() ?? null;
     expect([sample(), toggle.getAttribute('aria-pressed')]).toEqual([null, 'false']);
     toggle.click();
     await fixture.whenStable();
@@ -229,5 +234,72 @@ describe('Styleguide', () => {
     await fixture.whenStable();
     expect(TestBed.inject(ThemeService).choice()).toBe('dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('links every page-level sample and shows the list, the split and the skeleton', async () => {
+    const { el } = await render();
+    const links = [...el.querySelectorAll('a[href^="/styleguide/pages/"]')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(links).toEqual([
+      '/styleguide/pages/header',
+      '/styleguide/pages/loading',
+      '/styleguide/pages/failed',
+      '/styleguide/pages/retrying',
+      '/styleguide/pages/missing',
+      '/styleguide/pages/empty',
+      '/styleguide/pages/empty-member',
+    ]);
+    expect([
+      el.querySelectorAll('.wl-list > a.wl-row').length,
+      [...el.querySelectorAll('app-split > [main], app-split > [aside]')].length,
+      [...el.querySelectorAll('.wl-skeleton')].every((node) =>
+        node.closest('[aria-hidden="true"]'),
+      ),
+    ]).toEqual([3, 2, true]);
+  });
+
+  it('shows the project list atoms with their edge data', async () => {
+    const { el } = await render();
+    const text = (node: Element | null | undefined) =>
+      node?.textContent?.replace(/\s+/g, ' ').trim();
+    const section = el.querySelector('[aria-labelledby="styleguide-project-atoms"]');
+    expect([...(section?.querySelectorAll('app-chip') ?? [])].map((chip) => text(chip))).toEqual([
+      'Template',
+      'Development only',
+      '1 assigned to you',
+      '3 assigned to you',
+      '99+ assigned to you',
+    ]);
+    expect(
+      [...(section?.querySelectorAll('app-project-tile text') ?? [])].map((key) => text(key)),
+    ).toContain('FLEETOPS10');
+    const strips = [...(section?.querySelectorAll('app-activity-strip') ?? [])].map((strip) =>
+      text(document.getElementById(strip.getAttribute('aria-labelledby') ?? '')),
+    );
+    expect(strips).toEqual([
+      'Active on 11 of the last 14 days',
+      'No activity in the last 14 days',
+      'Active on 3 of the last 14 days',
+      'Active on 5 of the last 14 days',
+    ]);
+    expect(
+      [...(section?.querySelectorAll('app-face-stack') ?? [])].map((stack) =>
+        stack.getAttribute('aria-label'),
+      ),
+    ).toEqual([
+      null,
+      'Recently active: Tom R.',
+      'Recently active: Tom R., Piotr',
+      'Recently active: Tom R., Piotr, Anna K.',
+      'Recently active: Tom R., Piotr, Anna K.',
+    ]);
+    expect([...(section?.querySelectorAll('time') ?? [])].map((time) => text(time))).toEqual([
+      'Today, 14:35',
+      'Yesterday',
+      'Mon 16 Nov',
+      '10 Nov',
+      '16 Nov 2025',
+    ]);
   });
 });

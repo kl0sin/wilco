@@ -1,9 +1,12 @@
 import { Component, PendingTasks, computed, inject, signal } from '@angular/core';
 import type { Readiness } from '@wilco/contracts';
+import { Page } from '../ui/layout/page';
+import { PageHeader } from '../ui/molecules/page-header';
 import { ReadinessClient } from './readiness.client';
 
 @Component({
   selector: 'app-status-page',
+  imports: [Page, PageHeader],
   templateUrl: './status-page.html',
 })
 export class StatusPage {

@@ -1,17 +1,29 @@
-<div class="page">
-  @switch (store.state()) {
+<app-page width="full">
+  <!-- While Try again runs, the failed state stays (its button busy and focused) instead of the loading state. -->
+  @switch (retry.busy() ? 'failed' : store.state()) {
     @case ('loading') {
-      <h1 class="tw:sr-only">{{ key() }}</h1>
-      <p class="page-lead" role="status" i18n>Loading the issue…</p>
+      <app-page-state kind="loading" [heading]="key()" message="Loading the issue…" i18n-message />
     }
     @case ('missing') {
-      <h1 class="page-title" i18n>Issue not found</h1>
-      <p class="page-lead" i18n>There is no issue with this key, or you cannot see it.</p>
-      <p><a appLink routerLink="/" i18n>All projects</a></p>
+      <app-page-state
+        kind="missing"
+        heading="Issue not found"
+        i18n-heading
+        message="There is no issue with this key, or you cannot see it."
+        i18n-message
+      >
+        <a action appLink routerLink="/" i18n>All projects</a>
+      </app-page-state>
     }
     @case ('failed') {
-      <h1 class="tw:sr-only">{{ key() }}</h1>
-      <p role="alert" i18n>The issue could not be loaded. Reload the page to try again.</p>
+      <app-page-state
+        kind="failed"
+        [heading]="key()"
+        message="The issue could not be loaded."
+        i18n-message
+        [busy]="retry.busy()"
+        (retry)="tryAgain()"
+      />
     }
     @case ('ready') {
       @if (store.issue(); as issue) {
@@ -21,7 +33,7 @@
               <app-type-icon [icon]="issue.type.icon" [name]="issue.type.name" />
               <app-issue-key [key]="issue.key" />
             </div>
-            <h1 class="page-title">
+            <h1 class="title">
               @if (!canUpdate()) {
                 {{ issue.title }}
               } @else if (editingTitle()) {
@@ -146,7 +158,7 @@
               }
             </section>
             <h2 i18n>Activity</h2>
-            <p class="page-lead" i18n>
+            <p class="wl-lead" i18n>
               Every change is kept with who made it, when and how. Entries cannot be edited or
               deleted.
             </p>
@@ -372,4 +384,4 @@
       }
     }
   }
-</div>
+</app-page>

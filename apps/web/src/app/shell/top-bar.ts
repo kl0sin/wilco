@@ -3,10 +3,11 @@ import { SessionStore } from '../session/session.store';
 import { ProjectSwitcher } from './project-switcher';
 import { UserMenu } from './user-menu';
 import { ButtonDirective } from '../ui/atoms/button';
+import { Mark } from '../ui/atoms/mark';
 
 @Component({
   selector: 'app-top-bar',
-  imports: [ProjectSwitcher, UserMenu, ButtonDirective],
+  imports: [ProjectSwitcher, UserMenu, ButtonDirective, Mark],
   templateUrl: './top-bar.html',
   styles: `
     /* Its own view-transition group: the bar stays still while the page under it changes. */
@@ -30,19 +31,6 @@ import { ButtonDirective } from '../ui/atoms/button';
       line-height: 28px;
       font-weight: 800;
       color: var(--text);
-    }
-    .brand svg {
-      flex-shrink: 0;
-      display: block;
-    }
-    .brand rect {
-      fill: var(--accent);
-    }
-    .brand circle {
-      fill: var(--on-accent);
-    }
-    .brand path {
-      stroke: var(--on-accent);
     }
     .brand > span {
       margin-top: -3px;

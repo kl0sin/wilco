@@ -17,6 +17,8 @@ import { SessionStore } from '../session/session.store';
 import { ButtonDirective } from '../ui/atoms/button';
 import { InputDirective } from '../ui/atoms/input';
 import { FormField } from '../ui/molecules/form-field';
+import { PageHeader } from '../ui/molecules/page-header';
+import { Stage } from '../ui/layout/stage';
 
 /** Leaves the app for another address (Google's sign-in). Replaced in tests. */
 export const LEAVE_APP = new InjectionToken<(url: string) => void>('LEAVE_APP', {
@@ -51,12 +53,11 @@ export function returnPath(value: string | null): string {
 
 @Component({
   selector: 'app-sign-in-page',
-  imports: [ButtonDirective, InputDirective, FormField],
+  imports: [ButtonDirective, InputDirective, FormField, Stage, PageHeader],
   templateUrl: './sign-in-page.html',
   styles: `
-    .page {
-      align-items: center;
-      padding-top: 32px;
+    app-page-header {
+      --page-header-space: 0;
     }
     .card {
       display: flex;
@@ -98,6 +99,7 @@ export class SignInPage {
   protected readonly problem = signal<Problem | null>(problemOf(this.query.get('error')));
   /** A request met an ended session: the page says so, and signing in goes back there. */
   protected readonly sessionEnded = this.query.has('returnUrl');
+  protected readonly ended = $localize`Your session ended. Sign in to continue.`;
   private readonly returnUrl = returnPath(this.query.get('returnUrl'));
   protected readonly sentence = computed(() => {
     const problem = this.problem();

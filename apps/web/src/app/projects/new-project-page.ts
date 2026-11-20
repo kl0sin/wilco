@@ -7,13 +7,15 @@ import { suggestKey } from './suggest-key';
 import { ButtonDirective } from '../ui/atoms/button';
 import { InputDirective } from '../ui/atoms/input';
 import { FormField } from '../ui/molecules/form-field';
+import { PageHeader } from '../ui/molecules/page-header';
+import { Page } from '../ui/layout/page';
 
 const KEY_RULE = $localize`Use 2 to 10 capital letters and digits, starting with a letter.`;
 const NAME_RULE = $localize`Give the project a name of up to 100 characters.`;
 
 @Component({
   selector: 'app-new-project-page',
-  imports: [ButtonDirective, InputDirective, FormField],
+  imports: [ButtonDirective, InputDirective, FormField, Page, PageHeader],
   templateUrl: './new-project-page.html',
   styles: `
     form {
@@ -21,7 +23,6 @@ const NAME_RULE = $localize`Give the project a name of up to 100 characters.`;
       flex-direction: column;
       gap: 16px;
       max-width: 520px;
-      margin-top: 16px;
     }
     fieldset {
       display: grid;

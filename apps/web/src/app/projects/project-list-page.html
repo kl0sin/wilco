@@ -1,35 +1,52 @@
-<div class="page">
-  <div class="head">
-    <h1 class="page-title" i18n>Projects</h1>
-    @if (mayCreate()) {
-      <a appButton="accent" routerLink="/projects/new" i18n>New project</a>
+<app-page>
+  @let projects = store.projects();
+  @let known = !store.failed() && projects !== null;
+  @let empty = known && projects?.length === 0;
+  <!-- One header in every state, so its h1 stays the same element; the lead and the action come once the answer is known. -->
+  <app-page-header heading="Projects" i18n-heading [lead]="lead()">
+    @if (known && !empty && mayCreate()) {
+      <a actions appButton="accent" routerLink="/projects/new" i18n>New project</a>
     }
-  </div>
+  </app-page-header>
   @if (store.failed()) {
-    <p role="alert" i18n>The projects could not be loaded. Reload the page to try again.</p>
-  } @else if (store.projects() === null) {
-    <p class="page-lead" i18n>Loading projects…</p>
-  } @else if (store.projects(); as projects) {
-    @if (projects.length === 0) {
-      @if (mayCreate()) {
-        <p class="page-lead" i18n>
-          No projects yet. Create the first one to start tracking issues.
-        </p>
-      } @else {
-        <p class="page-lead" i18n>No projects yet. Ask an Owner or Admin to create one.</p>
-      }
+    <app-page-state
+      kind="failed"
+      message="The projects could not be loaded."
+      i18n-message
+      [busy]="retry.busy()"
+      (retry)="tryAgain()"
+    />
+  } @else if (projects === null) {
+    <app-page-state kind="loading" message="Loading projects…" i18n-message />
+  } @else if (empty) {
+    @if (mayCreate()) {
+      <app-empty-state
+        heading="Start with your first project"
+        i18n-heading
+        lead="A project holds the issues of one team. Pick a template and you can add the first issue a minute from now."
+        i18n-lead
+      >
+        <a appButton="accent" routerLink="/projects/new" i18n>New project</a>
+      </app-empty-state>
     } @else {
-      <div class="grid">
-        @for (project of projects; track project.id) {
-          <a class="card" [routerLink]="['/projects', project.key]">
-            <span class="name">{{ project.name }}&ngsp;</span>
-            <span class="meta"
-              ><span class="mono">{{ project.key }}&ngsp;</span
-              ><span i18n>{{ project.openIssueCount }} open</span></span
-            >
-          </a>
-        }
-      </div>
+      <app-empty-state
+        heading="No projects yet"
+        i18n-heading
+        lead="Ask an Owner or Admin to create one."
+        i18n-lead
+      />
     }
+  } @else {
+    <div class="grid">
+      @for (project of projects; track project.id) {
+        <a class="card" [routerLink]="['/projects', project.key]">
+          <span class="name">{{ project.name }}&ngsp;</span>
+          <span class="meta"
+            ><span class="mono">{{ project.key }}&ngsp;</span
+            ><span i18n>{{ project.openIssueCount }} open</span></span
+          >
+        </a>
+      }
+    </div>
   }
-</div>
+</app-page>

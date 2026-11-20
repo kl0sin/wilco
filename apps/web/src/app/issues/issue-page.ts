@@ -24,6 +24,9 @@ import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { ToastService } from '../toasts/toast.service';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { Face } from '../ui/atoms/face';
+import { Retry } from '../ui/atoms/retry';
+import { Page } from '../ui/layout/page';
+import { PageState } from '../ui/molecules/page-state';
 import { dropDraft, keepDraft, readDraft } from '../session/drafts';
 import { SessionStore } from '../session/session.store';
 import { ActivityList } from './activity-list';
@@ -62,6 +65,8 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
     MarkdownView,
     ActivityList,
     MovePanel,
+    Page,
+    PageState,
   ],
   providers: [IssueStore],
   templateUrl: './issue-page.html',
@@ -107,6 +112,14 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
     .title-input {
       --input-font: var(--fw-display) var(--fs-display-compact) / var(--lh-display-compact)
         var(--font-display);
+    }
+    .title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: var(--fs-display-compact);
+      line-height: var(--lh-display-compact);
+      font-weight: var(--fw-display);
+      overflow-wrap: anywhere;
     }
     h2 {
       margin: 0;
@@ -225,6 +238,7 @@ export class IssuePage {
   });
   /** The status whose move is on its way. */
   private savingMove: Status | null = null;
+  protected readonly retry = new Retry();
   /** Counts the issues shown: a save that answers after the page moved on changes nothing here. */
   private visit = 0;
 
@@ -232,20 +246,32 @@ export class IssuePage {
     effect(() => {
       const key = this.key();
       untracked(() => {
-        this.visit++;
-        this.editingTitle.set(false);
-        this.savingTitle = false;
-        this.labelsDraft.set(null);
-        this.labelsError.set('');
-        this.savingLabels = false;
-        this.editingDescription.set(false);
-        this.savingDescription = false;
-        this.moving.set(null);
-        this.savingMove = null;
-        const visit = this.visit;
-        void this.store.load(key).then(() => this.reopenDraft(key, visit));
+        // Another issue: a Try again still on its way for the last one no longer holds the failed state up.
+        this.retry.forget();
+        void this.open(key);
       });
     });
+  }
+
+  /** Shows the issue with this key, from a clean page: nothing being edited, the last visit's saves ignored. */
+  private open(key: string): Promise<void> {
+    this.visit++;
+    this.editingTitle.set(false);
+    this.savingTitle = false;
+    this.labelsDraft.set(null);
+    this.labelsError.set('');
+    this.savingLabels = false;
+    this.editingDescription.set(false);
+    this.savingDescription = false;
+    this.moving.set(null);
+    this.savingMove = null;
+    const visit = this.visit;
+    return this.store.load(key).then(() => this.reopenDraft(key, visit));
+  }
+
+  protected tryAgain(): void {
+    const key = this.key();
+    void this.retry.again(() => this.open(key));
   }
 
   protected statusOf(id: string): Status | null {

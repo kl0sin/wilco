@@ -1,6 +1,7 @@
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IssueKey } from '../ui/atoms/issue-key';
+import { Retry } from '../ui/atoms/retry';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
@@ -12,6 +13,10 @@ import { IssueListStore } from './issue-list.store';
 import { ButtonDirective } from '../ui/atoms/button';
 import { InputDirective } from '../ui/atoms/input';
 import { LinkDirective } from '../ui/atoms/link';
+import { Icon } from '../ui/atoms/icon';
+import { Page } from '../ui/layout/page';
+import { PageHeader } from '../ui/molecules/page-header';
+import { PageState } from '../ui/molecules/page-state';
 
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 
@@ -28,19 +33,17 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
     PriorityGlyph,
     SizeChip,
     Face,
+    Page,
+    PageHeader,
+    PageState,
+    Icon,
   ],
   providers: [IssueListStore],
   templateUrl: './issue-list-page.html',
   styles: `
-    .head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 16px;
-      flex-wrap: wrap;
-    }
     /* Shrinks below the field's 360 px when the head wraps at a narrow width, so the field stays inside the gutter. */
     .add-box {
+      position: relative;
       min-inline-size: 0;
     }
     /* The pill field with its plus inside, at the start: the quick-add until it becomes a molecule. */
@@ -51,8 +54,9 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
       max-width: 100%;
       color: var(--text2);
     }
-    .add svg {
+    .add app-icon {
       position: absolute;
+      align-items: center;
       inset-block: 0;
       inset-inline-start: var(--space-14);
       margin-block: auto;
@@ -61,13 +65,21 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
     .add input {
       --input-pad-start: var(--space-36);
     }
+    /* Under the field, out of the flow, so the field lines up with the bottom of the heading. */
     .added {
+      position: absolute;
+      inset-block-start: 100%;
+      inset-inline: 0;
       margin: 4px 0 0;
       min-height: 20px;
       color: var(--text2);
     }
+    .empty {
+      margin: 0;
+      color: var(--text2);
+    }
     ul {
-      margin: 16px 0 0;
+      margin: 0;
       padding: 0;
       list-style: none;
     }
@@ -119,6 +131,7 @@ export class IssueListPage {
   /** A create is on its way: Enter again sends nothing. */
   protected readonly busy = signal(false);
   protected readonly mayAdd = () => this.session.can('create', 'Issue');
+  protected readonly retry = new Retry();
 
   constructor() {
     effect(() => {
@@ -127,6 +140,8 @@ export class IssueListPage {
         // Another project: nothing said about the last one, and its add no longer blocks this one.
         this.added.set('');
         this.busy.set(false);
+        // …nor does a Try again still on its way for it hold the failed state up.
+        this.retry.forget();
         void this.store.load(key);
       });
     });
@@ -157,6 +172,10 @@ export class IssueListPage {
     } finally {
       if (this.key() === key) this.busy.set(false);
     }
+  }
+
+  protected tryAgain(): void {
+    void this.retry.again(() => this.store.load(this.key()));
   }
 
   protected async more(): Promise<void> {

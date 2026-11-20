@@ -1,7 +1,10 @@
-import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { ANNOUNCE_DELAY_MS } from './announce';
 import { BUSY_DELAY_MS, ButtonDirective, type ButtonSize, type ButtonVariant } from './button';
+
+/** What the app's polite live region says now: null before anything was said. */
+const announced = () => document.getElementById('wl-announcer')?.textContent ?? null;
 
 @Component({
   imports: [ButtonDirective],
@@ -163,67 +166,59 @@ describe('ButtonDirective', () => {
   it('announces its busy label politely, only once the wait has lasted', async () => {
     const { host, render: draw } = await render();
     vi.useFakeTimers();
-    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockResolvedValue();
     host.busy.set(true);
     draw();
     await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS - 1);
-    expect(announce).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(1);
-    await vi.dynamicImportSettled();
-    expect(announce.mock.calls).toEqual([['Creating project…', 'polite']]);
+    expect(announced()).toBeNull();
+    await vi.advanceTimersByTimeAsync(1 + ANNOUNCE_DELAY_MS);
+    expect(announced()).toBe('Creating project…');
   });
 
   it('announces nothing when the wait ends first', async () => {
     const { host, render: draw } = await render();
     vi.useFakeTimers();
-    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockResolvedValue();
     host.busy.set(true);
     draw();
     await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS - 1);
     host.busy.set(false);
     draw();
-    await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS);
-    await vi.dynamicImportSettled();
-    expect(announce).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS);
+    expect(announced()).toBeNull();
   });
 
-  it('announces nothing when the wait ends while the announcer loads', async () => {
+  it('announces nothing when the wait ends before the sentence is due', async () => {
     const { host, render: draw } = await render();
     vi.useFakeTimers();
-    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockResolvedValue();
     host.busy.set(true);
     draw();
     vi.advanceTimersByTime(BUSY_DELAY_MS);
     host.busy.set(false);
     draw();
-    await vi.dynamicImportSettled();
-    expect(announce).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
+    expect(announced()).toBe('');
   });
 
-  it('announces nothing when the button is gone while the announcer loads (the page moved on)', async () => {
+  it('announces nothing when the button is gone before the sentence is due (the page moved on)', async () => {
     const { fixture, host, render: draw } = await render();
     vi.useFakeTimers();
-    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockResolvedValue();
     host.busy.set(true);
     draw();
     vi.advanceTimersByTime(BUSY_DELAY_MS);
     fixture.destroy();
-    await vi.dynamicImportSettled();
-    expect(announce).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
+    expect(announced()).toBe('');
   });
 
   it('announces nothing when it has no busy label', async () => {
     const { el, host, render: draw } = await render();
     vi.useFakeTimers();
-    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockResolvedValue();
     host.busy.set(true);
     draw();
-    await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS);
-    await vi.dynamicImportSettled();
+    await vi.advanceTimersByTimeAsync(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS);
     // The link is busy too, without a label: one announcement, the submit button's.
-    expect([
-      announce.mock.calls.length,
-      el.querySelector('#link')?.getAttribute('aria-busy'),
-    ]).toEqual([1, 'true']);
+    expect([announced(), el.querySelector('#link')?.getAttribute('aria-busy')]).toEqual([
+      'Creating project…',
+      'true',
+    ]);
   });
 });

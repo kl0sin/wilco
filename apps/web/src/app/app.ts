@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { Toasts } from './toasts/toasts';
 import { TopBar } from './shell/top-bar';
+import { focusHeading } from './ui/atoms/retry';
 
 @Component({
   imports: [RouterOutlet, TopBar, Toasts],
@@ -32,10 +33,7 @@ export class App {
         // A later navigation took over, or the person (or the page) put focus somewhere meanwhile.
         if (n !== navigations || (now !== before && now !== document.body && now !== null)) return;
         const main = host.querySelector('main');
-        const target = main?.querySelector<HTMLElement>('h1') ?? main;
-        if (!target) return;
-        if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
-        target.focus();
+        if (main) focusHeading(main);
       });
   }
 }

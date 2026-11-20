@@ -65,7 +65,7 @@ export class ButtonDirective {
       const label = this.busyLabel();
       if (!this.busy() || !label) return;
       const timer = setTimeout(
-        () => void announcePolitely(injector, label, () => !destroyed && this.busy()),
+        () => announcePolitely(injector, label, () => !destroyed && this.busy()),
         BUSY_DELAY_MS,
       );
       onCleanup(() => clearTimeout(timer));

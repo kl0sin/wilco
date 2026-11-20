@@ -36,7 +36,10 @@ function importsOf(path, source) {
 
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages. */
 function refusal(from, to, toPath) {
-  if (from === to || from === '') return null;
+  if (from === '') return null;
+  // Molecules are made of atoms only: one molecule never builds on another (shared looks go to shared classes).
+  if (from === 'ui/molecules' && to === 'ui/molecules') return 'a molecule imports only atoms';
+  if (from === to) return null;
   if (from.startsWith('ui/')) {
     if (!to.startsWith('ui/')) return 'ui/ imports only ui/';
     if (from === 'ui/atoms') return 'an atom imports only atoms';
@@ -130,6 +133,7 @@ test('refuses each import the table forbids', () => {
     'ui/atoms/d.ts': ["import { F } from '../molecules/field';", 'an atom imports only atoms'],
     'ui/atoms/e.ts': ["import { P } from '../layout/page';", 'an atom imports only atoms'],
     'ui/molecules/f.ts': ["import { P } from '../layout/page';", 'a molecule imports only atoms'],
+    'ui/molecules/m.ts': ["import { F } from './field';", 'a molecule imports only atoms'],
     'session/g.ts': [
       "import { K } from '../ui/atoms/key';",
       'only toasts, of the app services, imports ui/',

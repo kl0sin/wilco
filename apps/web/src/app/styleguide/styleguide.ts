@@ -1,4 +1,5 @@
 import { Component, Injectable, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { Priority, Size } from '@wilco/contracts';
 import { ThemeService, themeOptions } from '../theme/theme.service';
 import { ToastService, type ToastTone } from '../toasts/toast.service';
@@ -13,6 +14,19 @@ import { SizeChip } from '../ui/atoms/size-chip';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { FormField } from '../ui/molecules/form-field';
+import { ActivityStrip } from '../ui/atoms/activity-strip';
+import { Chip } from '../ui/atoms/chip';
+import { Icon, type IconName } from '../ui/atoms/icon';
+import { Mark } from '../ui/atoms/mark';
+import { ProjectTile } from '../ui/atoms/project-tile';
+import { LastChangePipe } from '../ui/format/last-change';
+import { NOW } from '../ui/format/now';
+import { FaceStack } from '../ui/molecules/face-stack';
+import { Split } from '../ui/layout/split';
+import { SAMPLE_PAGES } from './styleguide-page';
+
+/** The styleguide's clock: Friday 20 November 2026, 15:00 in the viewer's zone. */
+const STYLEGUIDE_NOW = new Date(2026, 10, 20, 15, 0);
 
 /** Stands in for ToastService, which shows nothing without a session: the styleguide has none. */
 @Injectable()
@@ -38,8 +52,21 @@ class SampleToasts {
     StatusGlyph,
     TypeIcon,
     Toasts,
+    RouterLink,
+    ActivityStrip,
+    Chip,
+    Icon,
+    Mark,
+    ProjectTile,
+    FaceStack,
+    Split,
+    LastChangePipe,
   ],
-  providers: [SampleToasts, { provide: ToastService, useExisting: SampleToasts }],
+  providers: [
+    SampleToasts,
+    { provide: ToastService, useExisting: SampleToasts },
+    { provide: NOW, useValue: () => STYLEGUIDE_NOW },
+  ],
   templateUrl: './styleguide.html',
   // The production build is checked for this class: it must exist only in the styleguide's chunk.
   host: { class: 'wl-styleguide' },
@@ -107,6 +134,48 @@ class SampleToasts {
       border-radius: var(--radius-panel);
       background: var(--card);
       box-shadow: var(--card-shadow);
+    }
+    .stack {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .list-row {
+      padding: var(--space-16) var(--space-24);
+      overflow-wrap: anywhere;
+    }
+    .split-box {
+      margin: 0;
+      padding: var(--space-16);
+      border-radius: var(--radius-card);
+      box-shadow: var(--ring-frame);
+    }
+    .skeletons {
+      display: flex;
+      align-items: center;
+      gap: var(--space-20);
+      max-inline-size: var(--measure);
+    }
+    .sk-tile {
+      flex-shrink: 0;
+      inline-size: var(--space-48);
+      block-size: var(--space-48);
+    }
+    .sk-line {
+      flex: 1;
+      block-size: var(--space-16);
+    }
+    .tile {
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .key-name {
+      font-family: var(--font-mono);
+      font-size: var(--fs-mono-xs);
+      color: var(--text3);
+    }
+    .quiet {
+      color: var(--text3);
+      font-size: var(--fs-small);
     }
     ul {
       display: flex;
@@ -186,4 +255,50 @@ export class Styleguide {
     { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },
     { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Jan S.', image: null },
   ];
+  protected readonly samplePages = SAMPLE_PAGES;
+  /** The last row has a long name with a long German word, to show it wraps inside the row. */
+  protected readonly listRows = [
+    'Fleet',
+    'Desk',
+    'Außendienstmitarbeiterverwaltungsübersicht for the crews of the northern depots and harbours',
+  ];
+  protected readonly icons: readonly IconName[] = [
+    'chevron-down',
+    'chevron-left',
+    'plus',
+    'search',
+  ];
+  protected readonly counts = [1, 3, 100];
+  /** Two to ten characters; FLEETOPS10 is the longest key the API takes. */
+  protected readonly tileKeys = [
+    'FL',
+    'FLT',
+    'DSK',
+    'PLT',
+    'OPS',
+    'CREW',
+    'FLEET',
+    'DESK42',
+    'PLATFORM',
+    'FLEETOPS10',
+  ];
+  protected readonly strips: readonly (readonly number[])[] = [
+    [2, 4, 3, 0, 0, 3, 5, 2, 7, 5, 3, 0, 3, 9],
+    Array<number>(14).fill(0),
+    [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0],
+    [1, 0, 2, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 400],
+  ];
+  protected readonly rule = {
+    id: '019aa0c0-0000-7000-8000-0000000000aa',
+    name: 'Automation',
+    image: null,
+  };
+  /** Today, yesterday, four days ago, ten days ago, another year (local times). */
+  protected readonly changes = [
+    new Date(2026, 10, 20, 14, 35),
+    new Date(2026, 10, 19, 18, 2),
+    new Date(2026, 10, 16, 9, 12),
+    new Date(2026, 10, 10, 11, 0),
+    new Date(2025, 10, 16, 8, 30),
+  ].map((date) => date.toISOString());
 }

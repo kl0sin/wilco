@@ -240,6 +240,113 @@
   </div>
 </section>
 
+<section aria-labelledby="styleguide-layout">
+  <h2 id="styleguide-layout" i18n>Page layout</h2>
+
+  <h3 i18n>Page header, page states and empty states, each a page of its own (one h1 each)</h3>
+  <ul class="stack">
+    @for (page of samplePages; track page.sample) {
+      <li>
+        <a appLink [routerLink]="['/styleguide/pages', page.sample]">{{ page.name }}</a>
+      </li>
+    }
+  </ul>
+
+  <h3 i18n>List: rows divided by a hairline, background on hover, the focus ring inside</h3>
+  <div class="wl-list column">
+    @for (row of listRows; track row) {
+      <a class="wl-row list-row" routerLink="/styleguide">{{ row }}</a>
+    }
+  </div>
+
+  <h3 i18n>Split: the aside beside the main column, under it below 900 px</h3>
+  <app-split>
+    <p main class="split-box" i18n>Main column: the form, or the list.</p>
+    <p aside class="split-box" i18n>Aside: what the form will make.</p>
+  </app-split>
+
+  <h3 i18n>Skeleton: appears after 300 ms, shimmers, and stands still under reduced motion</h3>
+  <div class="skeletons" aria-hidden="true">
+    <div class="wl-skeleton sk-tile"></div>
+    <div class="wl-skeleton sk-line"></div>
+  </div>
+</section>
+
+<section aria-labelledby="styleguide-project-atoms">
+  <h2 id="styleguide-project-atoms" i18n>Project list atoms</h2>
+
+  <h3 i18n>Mark at 16, 24 and 40 px; icons at 10 to 16 px</h3>
+  <ul>
+    <li><app-mark [size]="16" /></li>
+    <li><app-mark /></li>
+    <li><app-mark [size]="40" /></li>
+    @for (icon of icons; track icon) {
+      <li><app-icon [name]="icon" [size]="10" /><app-icon [name]="icon" [size]="16" /></li>
+    }
+  </ul>
+
+  <h3 i18n>Chip: neutral, warn, and the viewer’s own count, capped at 99+, on a card as drawn</h3>
+  <ul class="sample">
+    <li><app-chip i18n>Template</app-chip></li>
+    <li><app-chip tone="warn" i18n>Development only</app-chip></li>
+    @for (count of counts; track count) {
+      <li>
+        <!-- One message with its number: the cap is a sentence of its own, the rest a plural. -->
+        @if (count > 99) {
+          <app-chip tone="count" i18n><b>99+</b> assigned to you</app-chip>
+        } @else {
+          <app-chip tone="count" i18n>{count, plural,
+            =1 {<b>1</b> assigned to you}
+            other {<b>{{ count }}</b> assigned to you}
+          }</app-chip>
+        }
+      </li>
+    }
+    <li class="quiet" i18n>Nothing assigned to you</li>
+  </ul>
+
+  <h3 i18n>Project tile: keys of 2 to 10 characters, each look picked by its key</h3>
+  <ul>
+    @for (key of tileKeys; track key) {
+      <li class="tile">
+        <app-project-tile [project]="{ id: key, key }" /><span class="key-name">{{ key }}</span>
+      </li>
+    }
+  </ul>
+
+  <h3 i18n>Activity strip: a busy fortnight, a quiet one, a quiet today, one very busy day</h3>
+  <ul>
+    @for (days of strips; track $index) {
+      <li><app-activity-strip [days]="days" /></li>
+    }
+  </ul>
+
+  <h3 i18n>Face stack: nobody, one, two, three, and four people (three shown, no +N)</h3>
+  <ul>
+    @for (count of [0, 1, 2, 3, 4]; track count) {
+      <li class="tile">
+        <app-face-stack [people]="people.slice(0, count)" /><span class="quiet">{{ count }}</span>
+      </li>
+    }
+  </ul>
+
+  <h3 i18n>Face: the rule drawing at 22 and 30 px</h3>
+  <ul>
+    <li><app-face [person]="rule" drawing="rule" /></li>
+    <li><app-face [person]="rule" drawing="rule" [size]="30" /></li>
+  </ul>
+
+  <h3 i18n>Last change, with the clock fixed at Friday 20 November 2026, 15:00</h3>
+  <ul class="stack">
+    @for (at of changes; track at) {
+      <li>
+        <time class="quiet" [attr.datetime]="at">{{ at | lastChange }}</time>
+      </li>
+    }
+    <li class="quiet" i18n>No changes yet</li>
+  </ul>
+</section>
+
 <section aria-labelledby="styleguide-motion">
   <h2 id="styleguide-motion" i18n>Motion</h2>
 

@@ -1,0 +1,31 @@
+/* A list in a card (docs/design/design-system.md 5.2): rows (`a.wl-row` in a `div.wl-list`, or `li.wl-row` in a `ul.wl-list`) divided by an inset hairline, a row link that changes its background only on hover (no lift and no shadow: the card clips, and a lifted row would cut its ring), and a focus ring drawn inside the row. The row's own layout belongs to the part that renders it. */
+@layer components {
+  .wl-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    border-radius: var(--radius-card);
+    background: var(--card);
+    box-shadow: var(--card-shadow);
+    overflow: hidden;
+  }
+
+  .wl-row + .wl-row {
+    box-shadow: var(--divider);
+  }
+
+  a.wl-row {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+    transition: var(--transition-colors);
+  }
+
+  a.wl-row:hover {
+    background: var(--canvas);
+  }
+
+  a.wl-row:focus-visible {
+    outline-offset: var(--focus-offset-inset);
+  }
+}

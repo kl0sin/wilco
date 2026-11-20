@@ -1,4 +1,3 @@
-import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -7,6 +6,7 @@ import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
+import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { NewProjectPage } from './new-project-page';
 
 async function render(
@@ -207,15 +207,14 @@ describe('NewProjectPage, sending and saying', () => {
   });
   it('says the error when the field it is about already has focus (Enter pressed in Key)', async () => {
     const { field, type, submit } = await render();
-    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockResolvedValue();
     await type('name', 'Fleet');
     await type('key', 'f');
     field('key').focus();
     await submit();
-    await vi.dynamicImportSettled();
-    expect([document.activeElement, announce.mock.calls]).toEqual([
+    await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS));
+    expect([document.activeElement, document.getElementById('wl-announcer')?.textContent]).toEqual([
       field('key'),
-      [['Use 2 to 10 capital letters and digits, starting with a letter.', 'polite']],
+      'Use 2 to 10 capital letters and digits, starting with a letter.',
     ]);
   });
   it('drops an error as soon as the field it is about is edited', async () => {

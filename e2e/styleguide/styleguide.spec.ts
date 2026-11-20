@@ -8,6 +8,10 @@ test('the styleguide passes axe in light and dark', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 2, name: 'Glyphs' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Buttons and links' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Fields' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Page layout' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Project list atoms' })).toBeVisible();
+  // The skeleton shows once the wait has lasted: scan it in sight.
+  await page.waitForTimeout(500);
   await checkAccessibility(page, 'the styleguide');
   // The states that appear on demand: a busy button past its wait, the enter sample, the toast in both tones.
   await page.getByRole('button', { name: 'Make it busy' }).click();
@@ -26,7 +30,7 @@ test('says the busy label once the wait has lasted, in a live region nobody sees
 }) => {
   await page.goto('/styleguide');
   await page.getByRole('button', { name: 'Make it busy' }).click();
-  const region = page.locator('.cdk-live-announcer-element');
+  const region = page.locator('#wl-announcer');
   await expect(region).toHaveText('Creating the project…');
   await expect(region).toHaveAttribute('aria-live', 'polite');
   const box = await region.boundingBox();
@@ -160,4 +164,138 @@ test('fields and line buttons keep an edge in a forced-colours theme', async ({ 
     .evaluateAll((controls) => controls.map((control) => getComputedStyle(control).outlineStyle));
   expect(edges.length).toBeGreaterThan(3);
   expect(new Set(edges)).toEqual(new Set(['solid']));
+});
+
+const SAMPLES = ['header', 'loading', 'failed', 'retrying', 'missing', 'empty', 'empty-member'];
+
+test('every page-level sample has one h1, passes axe in light and dark, and fits 390 px', async ({
+  page,
+}) => {
+  for (const sample of SAMPLES) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/styleguide/pages/${sample}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    // The loading sentence and the skeleton show only once the wait has lasted: scan them in sight.
+    await page.waitForTimeout(500);
+    await checkAccessibility(page, `the ${sample} sample`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      `${sample} at 390 px`,
+    ).toBeLessThanOrEqual(390);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+});
+
+test('the page header puts its actions under the heading below 640 px, beside it above', async ({
+  page,
+}) => {
+  const actionsBelow = async () =>
+    page.evaluate(() => {
+      // The heading's column: the h1 and its lead.
+      const heading = document.querySelector('h1')?.parentElement?.getBoundingClientRect();
+      const action = [...document.querySelectorAll('a')]
+        .find((link) => link.textContent?.trim() === 'New project')
+        ?.getBoundingClientRect();
+      return !!heading && !!action && action.top >= heading.bottom;
+    });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/styleguide/pages/header');
+  expect(await actionsBelow()).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await actionsBelow()).toBe(true);
+});
+
+test('with a long heading at 1280 px the actions keep one row and end at the content edge', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/styleguide/pages/header');
+  const row = await page.evaluate(() => {
+    const header = document.querySelector('app-page-header')?.getBoundingClientRect();
+    const actions = [...document.querySelectorAll('app-page-header [actions]')].map((action) =>
+      action.getBoundingClientRect(),
+    );
+    return {
+      count: actions.length,
+      tops: new Set(actions.map((action) => Math.round(action.top))).size,
+      end: Math.round(Math.max(...actions.map((action) => action.right))),
+      edge: Math.round(header?.right ?? 0),
+    };
+  });
+  expect(row).toEqual({ count: 2, tops: 1, end: row.edge, edge: row.edge });
+});
+
+test('the missing state keeps the lead’s gap under the heading, as the page header does', async ({
+  page,
+}) => {
+  const gap = () =>
+    page.evaluate(() => {
+      const h1 = document.querySelector('h1')?.getBoundingClientRect();
+      const lead = document.querySelector('p.wl-lead, .wl-lead > p')?.getBoundingClientRect();
+      return h1 && lead ? Math.round(lead.top - h1.bottom) : null;
+    });
+  // Measured at rest: the missing state's lead enters with a small rise.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/styleguide/pages/header');
+  const header = await gap();
+  await page.goto('/styleguide/pages/missing');
+  expect([header, await gap()]).toEqual([8, 8]);
+});
+
+test('the split puts its aside beside the main column, and under it below 900 px', async ({
+  page,
+}) => {
+  const places = () =>
+    page.evaluate(() => {
+      const main = document.querySelector('app-split [main]')?.getBoundingClientRect();
+      const aside = document.querySelector('app-split [aside]')?.getBoundingClientRect();
+      return main && aside
+        ? { beside: aside.left >= main.right, under: aside.top >= main.bottom }
+        : null;
+    });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/styleguide');
+  expect(await places()).toEqual({ beside: true, under: false });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await places()).toEqual({ beside: false, under: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('the skeleton waits, then shimmers; under reduced motion it waits and stands still', async ({
+  page,
+}) => {
+  const skeleton = page.locator('.wl-skeleton').first();
+  const look = () =>
+    skeleton.evaluate((node) => ({
+      opacity: getComputedStyle(node).opacity,
+      animations: node
+        .getAnimations()
+        .map((animation) => (animation as CSSAnimation).animationName),
+    }));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/styleguide/pages/loading');
+  expect((await look()).opacity).toBe('0');
+  await page.waitForTimeout(600);
+  expect(await look()).toEqual({ opacity: '1', animations: ['wl-fade-in', 'wl-shimmer'] });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/styleguide/pages/loading');
+  expect((await look()).opacity).toBe('0');
+  await page.waitForTimeout(600);
+  expect((await look()).opacity).toBe('1');
+  expect(await moving(page)).toEqual([]);
+});
+
+test('the empty, failed and missing states arrive without moving under reduced motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const sample of ['empty', 'failed', 'missing']) {
+    await page.goto(`/styleguide/pages/${sample}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await moving(page), sample).toEqual([]);
+  }
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/styleguide/pages/empty');
+  expect(await moving(page)).toContain('wl-enter');
 });

@@ -72,7 +72,7 @@ export class FormField implements FieldContext {
         if (!control) return;
         const error = this.error();
         if (control !== document.activeElement) control.focus();
-        else if (error) void announcePolitely(this.injector, error, () => control.isConnected);
+        else if (error) announcePolitely(this.injector, error, () => control.isConnected);
       },
       { injector: this.injector },
     );

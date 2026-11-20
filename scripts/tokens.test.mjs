@@ -477,16 +477,16 @@ function appFiles() {
 const LEGACY = {
   'raw values': {
     'apps/web/src/app/issues/activity-list.ts': 11,
-    'apps/web/src/app/issues/issue-list-page.ts': 15,
+    'apps/web/src/app/issues/issue-list-page.ts': 13,
     'apps/web/src/app/issues/issue-page.ts': 18,
     'apps/web/src/app/issues/move-panel.ts': 12,
-    'apps/web/src/app/projects/new-project-page.ts': 9,
-    'apps/web/src/app/projects/project-list-page.ts': 9,
+    'apps/web/src/app/projects/new-project-page.ts': 8,
+    'apps/web/src/app/projects/project-list-page.ts': 7,
     'apps/web/src/app/shell/project-switcher.ts': 1,
     'apps/web/src/app/shell/top-bar.ts': 8,
     'apps/web/src/app/shell/user-menu.ts': 7,
-    'apps/web/src/app/sign-in/sign-in-page.ts': 6,
-    'apps/web/src/styles/legacy.css': 20,
+    'apps/web/src/app/sign-in/sign-in-page.ts': 5,
+    'apps/web/src/styles/legacy.css': 13,
   },
   'inline styles': {
     'apps/web/src/app/ui/atoms/priority-glyph.html': 1,

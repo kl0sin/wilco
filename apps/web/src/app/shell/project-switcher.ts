@@ -6,6 +6,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { ProjectsStore } from '../projects/projects.store';
 import { ButtonDirective } from '../ui/atoms/button';
+import { Icon } from '../ui/atoms/icon';
 
 /** The project key of a project or issue page address. */
 export function projectKeyOf(url: string): string | null {
@@ -17,7 +18,7 @@ export function projectKeyOf(url: string): string | null {
 
 @Component({
   selector: 'app-project-switcher',
-  imports: [CdkMenuTrigger, CdkMenu, CdkMenuItem, ButtonDirective],
+  imports: [CdkMenuTrigger, CdkMenu, CdkMenuItem, ButtonDirective, Icon],
   templateUrl: './project-switcher.html',
   styles: `
     /* One line in the 64 px bar whatever the name's length: the trigger shrinks with the bar and the name ends in an ellipsis (the full name stays its accessible name); the key and chevron always show. */
@@ -35,15 +36,14 @@ export function projectKeyOf(url: string): string | null {
       text-overflow: ellipsis;
       font-weight: 600;
     }
-    .key,
-    svg {
+    .key {
       flex-shrink: 0;
     }
     .key {
       color: var(--text3);
     }
-    svg {
-      stroke: var(--text2);
+    app-icon {
+      color: var(--text2);
     }
   `,
 })
