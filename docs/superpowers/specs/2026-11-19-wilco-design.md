@@ -161,12 +161,12 @@ The caller is one object passed to every service call: who (user id), how they p
 - Issues and other records that people edit have an integer `version`. An update sends the version it was based on and gets a conflict response if the record has moved on.
 - Lists use cursor pagination.
 - Unknown paths under `/api` and `/mcp`, and any other request nothing answers, get a JSON 404: `{ statusCode, code, message }`. Deep links get the web app.
-- An error that carries its own `code` keeps its own `statusCode`, `code` and `message`; any other answers with the generic body for its status: `{ "statusCode": 404, "code": "not_found", "message": "Not found" }` for Nest's own 404 and any request nothing answers, `{ "statusCode": 400, "code": "bad_request", "message": "Bad request" }` for malformed JSON or a malformed URL, and `{ "statusCode": 413, "code": "payload_too_large", "message": "Payload too large" }` for an oversized body, on wilco's own routes (over 100 kB) and on the Better Auth routes under `/api/auth` (over 16 kB, refused before Better Auth reads the body).
+- An error that carries its own `code` keeps its own `statusCode`, `code` and `message`; any other answers with the generic body for its status: `{ "statusCode": 404, "code": "not_found", "message": "Not found" }` for Nest's own 404 and any request nothing answers, `{ "statusCode": 400, "code": "bad_request", "message": "Bad request" }` for malformed JSON or a malformed URL, and `{ "statusCode": 413, "code": "payload_too_large", "message": "Payload too large" }` for an oversized body, on wilco's own routes (over 100 kB) and on the Better Auth routes under `/api/auth` (over 16 kB, refused before Better Auth reads the body). A validation error also carries `fields` (field name to a code word, never the value sent), and a version conflict carries `version` (the current one).
 - The Angular app uses a thin typed client built on the contracts.
 
 ### Data on the client
 
-TanStack Query holds server data. One query per project loads light rows for all open issues, and lists (later board and backlog) are computed from it. The issue page has its own query. Changes are applied optimistically and rolled back on error.
+TanStack Query holds server data. One query per project loads light rows for all open issues, and lists (later board and backlog) are computed from it. The issue page has its own query. Changes are applied optimistically and rolled back on error. Phase 1 holds server data in small signal stores over a typed `fetch` client, with the same optimistic changes and rollback; TanStack Query is added with the board in phase 2, when lists start to share data.
 
 ### Background work and realtime (phase 2)
 
@@ -174,7 +174,7 @@ pg-boss runs inside the API process and jobs are enqueued in the same transactio
 
 ### Text
 
-Descriptions and comments are stored as Markdown (GitHub flavour). Mentions and issue references are stored as stable ids in a reserved link form, `[@Name](mention:user/<uuid>)` and `[FLT-449](issue:<uuid>)`, so they survive renames and key changes. The server turns bare keys and @handles into this form on save. Phase 1 edits Markdown in a plain text area with a rendered view. The rich editor arrives with comments in phase 2.
+Descriptions and comments are stored as Markdown (GitHub flavour). Mentions and issue references are stored as stable ids in a reserved link form, `[@Name](mention:user/<uuid>)` and `[FLT-449](issue:<uuid>)`, so they survive renames and key changes. Turning bare keys and @handles into this form on save arrives with mentions in phase 2. Phase 1 edits Markdown in a plain text area with a rendered view, rendered with `marked` (GitHub flavour, raw HTML shown as text) and cleaned by Angular's sanitizer. The rich editor arrives with comments in phase 2.
 
 ## 7. Data model
 
@@ -276,7 +276,7 @@ Sign-up is closed by default:
 
 - The operator sets the allowed domains (`ALLOWED_EMAIL_DOMAINS`). The process refuses to start without them.
 - For Google, the account's hosted-domain claim must match an allowed domain. An email address that merely ends with the domain is not enough.
-- The operator names the first Owner by email address (`OWNER_EMAIL`). That person becomes Owner at first sign-in on a new organisation, and is raised to Owner again at a later sign-in only when the organisation has no active Owner (an Owner who is not disabled); one rule covers both, so a first sign-in while another active Owner exists gives Member. A deliberate demotion of the named person stands while another active Owner exists, and an organisation whose Owners are all disabled or demoted recovers when the named person signs in.
+- The operator names the first Owner by email address (`OWNER_EMAIL`). That person becomes Owner at first sign-in on a new organisation, and is raised to Owner again at a later sign-in only when the organisation has no active Owner (an Owner who is not disabled); one rule covers both, so a first sign-in while another active Owner exists gives Member. A deliberate demotion of the named person stands while another active Owner exists, and an organisation whose Owners are all disabled or demoted recovers when the named person signs in, as long as that person is not disabled and their domain is still allowed.
 - Other people from an allowed domain become Members at first sign-in. Anyone else is rejected and the attempt is logged.
 - A disabled person cannot sign in again and is not created anew.
 
@@ -312,7 +312,7 @@ Roles live in wilco's own `role_binding` table, not in Better Auth's organisatio
 
 ### Enforcement
 
-`defineAbilityFor(caller, bindings)` builds a CASL ability from the caller's role bindings, narrowed by token scopes. Services check it before every change, and list queries are limited to visible projects by one shared helper. Both exist before the first issue service is written. The Angular app uses the same rules only to hide controls it knows would fail.
+`defineAbilityFor(caller, bindings)` builds a CASL ability from the caller's role bindings, narrowed by token scopes. Services check it before every change, and list queries are limited to visible projects by one shared helper. Both exist before the first issue service is written. The Angular app reads the rules that `/api/v1/me` sends and uses them only to hide controls it knows would fail, without CASL in the browser.
 
 Disabling a person, or removing a binding that gave them access, ends their sessions and revokes their tokens at once.
 
@@ -420,7 +420,7 @@ The mockups show the finished product, so each contains parts from several phase
 
 **Desk queue and public form (phase 4).** See section 12.
 
-**Not drawn yet.** Sign-in, project list, issue list, people, tokens, project settings. Project settings gets a mockup that the owner approves before it is built, because it is where the promise of understandable configuration is tested. The others are built directly from the Beacon parts and reviewed running. Until the project list arrives, the app has a status page and a not-found page as placeholders.
+**Not drawn yet.** Sign-in, project list, issue list, people, tokens, project settings. Project settings gets a mockup that the owner approves before it is built, because it is where the promise of understandable configuration is tested. The others are built directly from the Beacon parts and reviewed running: sign-in, the project list, "new project" and the issue list are built. Phase 1's addresses are `/` (project list), `/projects/new`, `/projects/<key>` (issue list), `/issues/<key>` (issue page), `/status` (a status page) and `/sign-in`, and anything else gets a not-found page. An issue is created from the field at the top of the issue list, with its title only, and its other fields are set on the issue page.
 
 ### Parts
 
@@ -471,8 +471,8 @@ The first adopter moves from Jira Cloud. Jira's history was not read while this 
 - TypeScript 6.0 in strict mode, with `noUncheckedIndexedAccess` and `exactOptionalPropertyTypes`, in every package.
 - The web app is linted with ESLint and the Angular template accessibility rules. The API keeps the linter its NestJS scaffold ships with (oxlint). Prettier formats both.
 - Vitest for unit tests. Service tests run against a real PostgreSQL, not mocks, because the rules that matter (history, permissions, ordering) live in SQL and transactions.
-- Playwright for a handful of end-to-end flows, with an accessibility check on every page they visit. They sign in through the development sign-in.
-- CI on every pull request and on pushes to `main`: install with a frozen lockfile, lint, typecheck, test, build, apply migrations to a fresh database, regenerate database types and fail on a difference, and build the container image. The contracts' tests are type-checked too. End-to-end flows join when the first real flow exists.
+- Playwright for a handful of end-to-end flows, with an accessibility check on every page they visit. They sign in through the development sign-in. The accessibility check uses axe with the WCAG 2.2 AA tags, in light and in dark.
+- CI on every pull request and on pushes to `main`: install with a frozen lockfile, lint, typecheck, test, build, apply migrations to a fresh database, regenerate database types and fail on a difference, and build the container image. The contracts' tests are type-checked too. The end-to-end flows run in CI against the compose stack, starting with the flow from sign-in to a closed issue.
 - Tests are written with the code, service by service. No change to the write path lands without a test that reads the history it wrote.
 - Small commits on branches, conventional commit subjects, and a pull request per piece of work even while there is one developer.
 
@@ -570,12 +570,12 @@ Boards, backlog, sprints, reordering, comments, attachments, links, the rich edi
 
 - Exact column lists, indexes and constraint names beyond what sections 7 and 8 fix.
 - File and module layout inside `apps/api` and `apps/web`.
-- The error response format and the pagination cursor format.
+- The error response format and the pagination cursor format. Settled in milestone 3: errors are `{ statusCode, code, message }`, with `fields` on a validation error or `version` on a version conflict; cursors are opaque base64url.
 - Whether the NestJS integration for Better Auth is the community adapter or a thin wrapper. Settled in milestone 2: a thin wrapper of our own.
 - Names of environment variables. Settled in milestone 2: the names in the README.
 - How many drawn faces there are and how one is picked. Settled in milestone 2: four drawn faces for people, picked by a hash of the user id.
-- The file format of built-in templates.
-- Which end-to-end flows are covered after the first.
+- The file format of built-in templates. Settled in milestone 3: typed TypeScript objects in `apps/api/src/projects/templates/`.
+- Which end-to-end flows are covered after the first. Settled in milestone 3: the first flow goes from sign-in to a closed issue.
 
 ## 20. Known unknowns
 

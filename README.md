@@ -1,10 +1,12 @@
 # wilco
 
-wilco is an open-source issue tracker that a team hosts itself and uses instead of Jira. The plan is Scrum and Kanban boards, a backlog with sprints, a small service desk with a public request form, a complete change history, and an MCP server so that the AI assistant a person already uses can do everyday issue work as that person. It is at an early stage: people can sign in and have roles, but there are no issues yet.
+wilco is an open-source issue tracker that a team hosts itself and uses instead of Jira. The plan is Scrum and Kanban boards, a backlog with sprints, a small service desk with a public request form, a complete change history, and an MCP server so that the AI assistant a person already uses can do everyday issue work as that person. It is at an early stage: people sign in, create projects and work on issues whose every change is kept, but there are no boards, backlog or comments yet.
 
 ## What is here today
 
-The repository holds the NestJS API, the Angular web app and the PostgreSQL setup, with the web app showing a status page behind a sign-in page. There are health endpoints (`/healthz` and `/readyz`), database migrations, a container image and CI. People sign in with Google or, in development, with the development sign-in, and have an organisation role (see [Sign-in](#sign-in)). There are no issues or boards yet. The roadmap is in section 16 of [the design](docs/superpowers/specs/2026-11-19-wilco-design.md).
+The repository holds the NestJS API, the Angular web app and the PostgreSQL setup. There are health endpoints (`/healthz` and `/readyz`), database migrations, a container image and CI. People sign in with Google or, in development, with the development sign-in, and have an organisation role (see [Sign-in](#sign-in)).
+
+A person signs in, creates a project from the software or the simple template, adds issues from the issue list, and edits and moves them on the issue page, and every change is kept in the issue's history with who, how and when. The web app's pages are the project list (`/`), a new project (`/projects/new`), a project's issue list (`/projects/<key>`), the issue page (`/issues/<key>`), the sign-in page and a status page (`/status`). The API for them is under `/api/v1/projects` and `/api/v1/issues`. There are no boards, backlog, comments or MCP yet. The roadmap is in section 16 of [the design](docs/superpowers/specs/2026-11-19-wilco-design.md).
 
 ## Run it
 
@@ -42,11 +44,11 @@ Only accounts whose Google Workspace domain (the hosted-domain claim) is in `ALL
 
 ### Who gets in, and with which role
 
-The person named in `OWNER_EMAIL` becomes Owner at their first sign-in on a new organisation, and is raised again at a later sign-in only when the organisation has no active Owner. An Owner can demote them while another active Owner exists, and the demotion stands; when every Owner has been disabled or demoted, signing in as the named person is the way back in. A named person who signs in for the first time while another active Owner exists becomes a Member. Everyone else from an allowed domain becomes a Member at their first sign-in. A disabled person cannot sign in again.
+The person named in `OWNER_EMAIL` becomes Owner at their first sign-in on a new organisation, and is raised again at a later sign-in only when the organisation has no active Owner. An Owner can demote them while another active Owner exists, and the demotion stands; when every Owner has been disabled or demoted, signing in as the named person is the way back in, as long as that person is not disabled and their domain is still in `ALLOWED_EMAIL_DOMAINS`. A named person who signs in for the first time while another active Owner exists becomes a Member. Everyone else from an allowed domain becomes a Member at their first sign-in. A disabled person cannot sign in again.
 
-- **Owner**: everything below, and the only role that can make someone Owner, change an Owner's role, or disable or enable an Owner.
-- **Admin**: lists people, changes the roles of Members and Admins, and disables and enables them. Never an Owner.
-- **Member**: lists people.
+- **Owner**: everything below, in every project, and the only role that can make someone Owner, change an Owner's role, or disable or enable an Owner.
+- **Admin**: everything a Member does, creates projects, changes the roles of Members and Admins, and disables and enables them. Never an Owner.
+- **Member**: lists people, sees the projects and creates, edits and moves their issues.
 
 Nobody can disable themselves, and the organisation always keeps at least one active Owner. Disabling a person ends their sessions at once.
 
@@ -71,10 +73,12 @@ Besides missing or wrong settings, the API refuses to start when any of these is
 
 ### The audit log
 
-The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role changes, disables and enables, with who, when, from which address and with which outcome, and refusals for lack of permission. People appear only by id, never by address or name. It is append-only: the application role cannot update, delete or truncate it, a trigger refuses the same to the table's owner, and the API refuses to start as a role that could change it. Whoever controls the database (the table's owner or a superuser) can still disable the trigger; only a signed export stored elsewhere would close that, and it is deferred.
+The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role changes, disables and enables, project creations, with who, when, from which address and with which outcome, and refusals for lack of permission. People appear only by id, never by address or name. It is append-only: the application role cannot update, delete or truncate it, a trigger refuses the same to the table's owner, and the API refuses to start as a role that could change it. Whoever controls the database (the table's owner or a superuser) can still disable the trigger; only a signed export stored elsewhere would close that, and it is deferred.
 
 ### Known limits
 
+- Every member sees every member's email address in the people list (`GET /api/v1/users`), which the assignee picker on the issue page uses.
+- An `https:` image in a description is loaded from its host by every reader's browser (the Content-Security-Policy allows `img-src https:`), so whoever writes a description can see the readers' IP addresses and when they read it. wilco does not proxy remote images yet.
 - A sign-in should not be relied on beyond seven days. Renewal while using the app is not implemented, and how long a session really lasts was not measured.
 - Better Auth prints unexpected errors in its own routes to the console, with the whole error. A database error's detail can echo an email address, so treat the API's console logs as personal data.
 - Google sign-in has never been tried against real Google, only against a stubbed token endpoint in the tests.
@@ -116,11 +120,23 @@ DATABASE_URL=postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco pnpm
 DATABASE_URL=postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco pnpm --filter @wilco/api db:types:verify
 ```
 
-`pnpm run ci` runs everything CI runs: install, format, build, lint, type checks, tests, the generated types check and the image build. It starts the `db` container and leaves it running. The e2e tests and `pnpm run ci` wipe the database `wilco_test`.
+`pnpm run ci` runs everything CI runs: install, format, build, lint, type checks, tests, the generated types check, the image build and the end-to-end flow. It starts the `db` container and leaves it running, and like `pnpm run e2e` below it needs a free port 3000 and stops the `app` container at the end. The API's e2e tests (`pnpm --filter @wilco/api test:e2e`) and `pnpm run ci` wipe the database `wilco_test`.
 
 ```sh
 pnpm run ci
 ```
+
+### End-to-end test
+
+`pnpm run e2e` builds and starts the compose stack, signs in as `anna@example.com` through the development sign-in, creates a project named Fleet with a new key every run (the development database keeps them, and nothing deletes a project), adds an issue, edits it, moves it to Closed and reads its activity, with an accessibility check (axe, WCAG 2.2 AA) on every page it visits in light and in dark. It stops the `app` container at the end, while the database keeps running with its data. It needs Docker and a free port 3000, so stop a development API first.
+
+```sh
+pnpm run e2e
+```
+
+The first run downloads Playwright's Chromium. On Linux, install the browser's system libraries once with `pnpm --filter @wilco/e2e exec playwright install --with-deps --only-shell chromium`. To use an installed Google Chrome instead, which skips the download, set `WILCO_E2E_CHANNEL=chrome`: `WILCO_E2E_CHANNEL=chrome pnpm run e2e`, and the same for `pnpm run ci`.
+
+The flow needs `anna@example.com` to be an Owner or Admin. That holds on a new database, and on a kept one unless another active Owner demoted her; then that Owner raises her again through the people API (`PATCH /api/v1/users/:id/role`), since there is no people screen yet.
 
 ## Settings
 

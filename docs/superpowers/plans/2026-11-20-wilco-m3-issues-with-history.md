@@ -3192,3 +3192,47 @@ Files: `README.md`, `docs/superpowers/specs/2026-11-19-wilco-design.md`. Suggest
 - Task 14 and Task 15: the flow needs Anna to be an Owner or Admin, which since milestone 2's fix wave holds on a kept database only while no other active Owner exists; the README says how to recover.
 - Task 15: README "Known limits" notes that every member sees every member's email in the people list, and the README and spec section 9 recovery sentence names the conditions it holds under (carried items 10 and 13).
 - Web budget baseline: milestone 2's build as merged measures an "Initial total" of 312.58 kB (the web check's figures of 395.63, 331.73 and 350.39 kB came from the older snippets, so treat them as rough). The 400 kB warning is the limit that counts: Task 9 reports the new total, and a task that pushes it over 400 kB moves code into a lazy route before going on.
+
+## As built (2026-11-20)
+
+Where the code departs from this plan or settled what it left open, taken from the milestone's ledger and task reports. The plan above is not rewritten.
+
+### Departures and rulings
+
+- Task 1 fix round, migration `0003`: `issue_event.source` is allowed only with `via = 'import'`, `occurred_at <= recorded_at` is checked, `source` and `external_id` come as a pair on `issue_event`, a composite foreign key `(project_id, issue_id)` keeps an event's project equal to its issue's, the role guard also refuses a table-wide `INSERT` grant on `issue_event`, and the trigger functions pin `search_path`. The SQL and guard text of Task 1 above is older than the migration.
+- Task 2: the error filter collects `fields` in a null-prototype object, because `fields[key] ??=` on a plain object dropped keys like `constructor` and `__proto__`; a nested unknown key is named `path.key`.
+- Task 3 fix round: an Admin gets project and issue rights only in organisation projects (`ability.ts` and `visible-projects.ts`), because spec section 9 gives private projects to Admins only through project roles in milestone 6. The Owner keeps everything.
+- Task 4: `bySession` in `auth.ts` returns only outcome, actor and origin, and `sign_in` and `sign_out` each record their own entry (the brief's fallback). Issue commands write no `audit_log` entry: `issue_event` is their record.
+- Task 6: `PATCH` checks `typeId` and `assigneeId` only when they differ from the stored value, so re-sending an unchanged assignee who was disabled meanwhile does not fail.
+- Tasks 6 and 7 (fix round): the locking reads of `update` and `transition` lock the issue row without joining `issue_type` or `status`, because with the join the loser of a race answered 404 instead of 409 (seen 5 of 5 times); names are read after the lock.
+- Task 6 fix round: ids in the contracts are lower-cased (an upper-case current id wrote a history row for no change), the create body's id included; U+0000 in a title, description, label or note answers 422 `invalid_format` instead of a database 500; a no-op with a stale version answers 409, because the version is checked first.
+- Task 8: the cursors are stricter than decision 37 lists: a list cursor's rank must not hold U+0000 and a history cursor's year must not be `0000`, both 400 `invalid_cursor`; `history` finds the issue through `get`.
+- Task 10: `PendingTasks.run` returns `void` in Angular 22, so stores register the work's promise through a small helper; the new-project form has an in-flight guard, `aria-invalid`, a live region and focus on the first invalid field; `ProjectsStore` keeps its answer per person (by the signed-in person's id), so a person signed in after another never sees the other's projects.
+- Task 11: in-flight guards on quick add and "Show more", loading lines for projects and issues, late answers for a page that was left are dropped, keys are URL-encoded; the "Added …" line and a failure toast do not survive a project switch or a successful retry.
+- Task 12: every kept link gets `rel="noopener noreferrer"` and no `target`; `data:`, `vbscript:` and `file:` links render as plain text, since Angular's sanitizer refuses only `javascript:`; when `marked` throws on deep nesting (about 2,000 nested `>`), the description falls back to its escaped source in a paragraph instead of an empty card.
+- Task 13: the move panel is keyed by the target status, so a second status gets a fresh panel; focus returns to the title button only after Enter or Escape; nothing typed is lost on a 409: the issue reloads in place, the title and labels editors stay open with the draft, the description editor and move panel keep theirs; `transition_not_allowed` reloads the workflow and closes the panel; NUL characters are stripped before sending.
+- Test-order flake, resolved: `role-guard.e2e-spec` granted privileges to `wilco_app` in `wilco_test` and left them, so `main.e2e-spec` failed whenever vitest ran it after; `role-guard` now resets the database in `afterAll` and `main.e2e-spec` starts from `freshDatabase()`.
+- Task 14: `playwright.config.ts` reads `WILCO_E2E_CHANNEL` (locally `chrome`), and `scripts/e2e.sh` skips the Chromium download when it is set. Every local run used Chrome: the bundled-Chromium path (`--only-shell`, `--with-deps`) and the GitHub workflow have not run yet.
+- Task 15: there is no people screen, so the README sends an Owner who must raise Anna again to `PATCH /api/v1/users/:id/role`.
+- Not re-reviewed separately: the fix rounds of Tasks 3, 6, 10 and 11 (each covered by tests seen failing first, and left to the whole-branch review).
+
+### Carried forward
+
+- Milestone 6: the assignee of an issue need not be able to see its project; decide with private projects.
+- Milestone 7: only done statuses may carry resolutions (a status with resolutions outside the done category would fail the check `resolution is null or resolved_at is not null` with a 500); the composite foreign key on `issue_event` (no action) would block moving an issue to another project by updating `issue.project_id`; allowed transitions are not de-duplicated by target once a project narrows its workflow.
+- The web app's retry id memory is one slot: only the last failed quick add is retried with the same id.
+- A hostile description still costs up to about 0.7 s per render at the 50,000-character cap (`'- '` repeated); memoise the rendered result per description.
+- A remote `https:` image in a description is fetched by every reader's browser, so its author sees readers' addresses and timing; documented in the README, proxy or disallow later with the owner.
+- Phase 4: history reads do not filter `issue_event.visibility`, needed when customers exist.
+- Other deferred minors:
+  - an image started against a database still at `0002` crashes at boot with the role guard's message instead of answering `/readyz` 503; `issue.created_via` and `source` have no import check;
+  - no test for the 5xx `HttpException` log line, for the `issue_pkey` 23505 path, or for "caller disabled after the guard" on project create beyond Task 8's direct calls; `apiErrorSchema` has no contracts spec; dotted names in `fields` are ambiguous;
+  - `me.e2e-spec` checks bare types only; no tests for a row missing visibility, a Project tagged as Issue, or mixed Member and Admin bindings;
+  - audit detail types stop extra keys, not values; `getSchema` reads three tables outside a transaction (harmless until milestone 7);
+  - the transition race test checks codes only, not the loser's body; no history count after `transition_not_allowed`; `updatedAt` compared as ISO strings to the millisecond; the hidden-project test compares with a key in the same project; `list` repeats the project lookup of `project.service.ts`; `history` through `get` loads transitions it does not use;
+  - toasts are capped at half the viewport width on a phone; parallel 401s each refresh and navigate; the 10 s abort also covers the body read; no spec for a 401 with a non-JSON body; identical toast text is not re-announced;
+  - caret jump on key upper-casing; the switcher loads once and never retries;
+  - the loading and failed states of the issue list have no heading; the issue list loads the project and its issues at the same time;
+  - a description `# x` renders a second `<h1>`; `DatePipe` adds about 13.7 kB to `main` (under budget);
+  - the optimistic move keeps the old transitions; the textarea styles are copied into two components; while the title field is held open after a conflict the other person's title shows only after Escape;
+  - not exercised in a browser: the assignee, type, priority and size menus, the labels input end to end, a Member's read-only issue page, 390 px for the issue page, "Show more", and the switcher's menu.
