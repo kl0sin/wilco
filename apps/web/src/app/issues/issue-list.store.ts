@@ -6,7 +6,7 @@ import {
   type IssueListItem,
   type ProjectDetail,
 } from '@wilco/contracts';
-import { ApiClient } from '../api/api-client';
+import { ApiClient, type ApiResult } from '../api/api-client';
 import { newId } from '../api/new-id';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
@@ -21,21 +21,25 @@ export class IssueListStore {
   readonly nextCursor = signal<string | null>(null);
   readonly state = signal<State>('loading');
   private key = '';
+  /** Counts loads: an answer that arrives after the next load began is for a list no longer shown. */
+  private run = 0;
   private loadingMore = false;
   /** The last attempt that failed: the same title sends the same id again (spec section 6). */
   private failed: { id: string; title: string } | null = null;
 
   load(key: string): Promise<void> {
+    const run = ++this.run;
     this.key = key;
     this.failed = null;
+    this.loadingMore = false;
     this.state.set('loading');
     return this.pending(async () => {
       const [project, page] = await Promise.all([
         this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema),
         this.api.get(`/projects/${encodeURIComponent(key)}/issues`, issueListSchema),
       ]);
-      // Another project was asked for meanwhile: its answer wins.
-      if (this.key !== key) return;
+      // Another load began meanwhile: its answer wins.
+      if (this.run !== run) return;
       if (!project.ok || !page.ok) {
         this.state.set(project.status === 404 || page.status === 404 ? 'missing' : 'failed');
         return;
@@ -47,11 +51,11 @@ export class IssueListStore {
     });
   }
 
-  /** Asks once while a page is on its way, so a second press does not repeat rows. */
-  more(): Promise<void> {
+  /** Asks once while a page is on its way, so a second press does not repeat rows. False when the page could not be loaded. */
+  more(): Promise<boolean> {
     const cursor = this.nextCursor();
-    if (cursor === null || this.loadingMore) return Promise.resolve();
-    const key = this.key;
+    if (cursor === null || this.loadingMore) return Promise.resolve(true);
+    const { key, run } = this;
     this.loadingMore = true;
     return this.pending(async () => {
       try {
@@ -59,17 +63,20 @@ export class IssueListStore {
           `/projects/${encodeURIComponent(key)}/issues?cursor=${encodeURIComponent(cursor)}`,
           issueListSchema,
         );
-        if (!page.ok || this.key !== key) return;
+        if (this.run !== run) return true;
+        if (!page.ok) return false;
         this.items.update((items) => [...items, ...page.data.items]);
         this.nextCursor.set(page.data.nextCursor);
+        return true;
       } finally {
-        this.loadingMore = false;
+        if (this.run === run) this.loadingMore = false;
       }
     });
   }
 
-  add(title: string): Promise<IssueListItem | null> {
-    const key = this.key;
+  /** Inserts the new issue only while the same list is shown. */
+  add(title: string): Promise<ApiResult<IssueListItem>> {
+    const { key, run } = this;
     const id = this.failed?.title === title ? this.failed.id : newId();
     return this.pending(async () => {
       const result = await this.api.post(
@@ -78,10 +85,10 @@ export class IssueListStore {
         issueSchema,
       );
       if (!result.ok) {
-        this.failed = { id, title };
-        return null;
+        if (this.run === run) this.failed = { id, title };
+        return result;
       }
-      this.failed = null;
+      if (this.run === run) this.failed = null;
       const { type, status, assignee, priority, size, updatedAt } = result.data;
       const item: IssueListItem = {
         id: result.data.id,
@@ -94,14 +101,17 @@ export class IssueListStore {
         size,
         updatedAt,
       };
-      if (this.key !== key) return item;
+      const answer = { ok: true, status: result.status, data: item } as const;
+      if (this.run !== run) return answer;
       this.items.update((items) => {
+        // A repeated create answers with the issue it made first, which a later page may have brought.
+        if (items.some((existing) => existing.id === item.id)) return items;
         const done = items.findIndex((existing) => existing.status.category === 'done');
         if (done >= 0) return [...items.slice(0, done), item, ...items.slice(done)];
         // With a next page and no done item loaded, it belongs further down.
         return this.nextCursor() === null ? [...items, item] : items;
       });
-      return item;
+      return answer;
     });
   }
 

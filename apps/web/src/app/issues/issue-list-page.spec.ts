@@ -32,9 +32,36 @@ const page = (items: IssueListItem[], nextCursor: string | null = null): Reply =
   body: { items, nextCursor },
 });
 
-async function render(routes: Record<string, Reply | readonly Reply[]>) {
+const TWO = { ...FLEET, id: '019aa0c0-0000-7000-8000-000000000110', key: 'TWO', name: 'Two' };
+const ferry = listItem(
+  fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000601', key: 'TWO-7', title: 'Ferry times' }),
+);
+const dock = listItem(
+  fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000602', key: 'TWO-8', title: 'Dock lights' }),
+);
+const twoRoutes = {
+  'GET /projects/TWO': { status: 200, body: TWO },
+  'GET /projects/TWO/issues': page([ferry], 'c3t'),
+  'GET /projects/TWO/issues?cursor=c3t': page([dock]),
+};
+
+/** An answer the spec lets through when it chooses. */
+function gate(): { promise: Promise<void>; open: () => void } {
+  let open = () => undefined as void;
+  const promise = new Promise<void>((resolve) => (open = resolve));
+  return { promise, open };
+}
+
+async function render(
+  routes: Record<string, Reply | readonly Reply[]>,
+  { held = {}, settle = true }: { held?: Record<string, Promise<void>>; settle?: boolean } = {},
+) {
   const server = fakeServer({ 'GET /projects/FLT': { status: 200, body: FLEET }, ...routes });
-  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    await held[`${(init?.method ?? 'GET').toUpperCase()} ${url.replace('/api/v1', '')}`];
+    return server.fetch(input, init);
+  });
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -44,7 +71,8 @@ async function render(routes: Record<string, Reply | readonly Reply[]>) {
   await TestBed.inject(SessionStore).load();
   const fixture = TestBed.createComponent(IssueListPage);
   fixture.componentRef.setInput('key', 'FLT');
-  await fixture.whenStable();
+  if (settle) await fixture.whenStable();
+  else fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
   const field = () =>
     el.querySelector<HTMLInputElement>(
@@ -54,17 +82,28 @@ async function render(routes: Record<string, Reply | readonly Reply[]>) {
     [...el.querySelectorAll('ul[aria-label="Issues"] > li')].map((row) =>
       row.textContent?.replace(/\s+/g, ' ').trim(),
     );
-  const add = async (title: string) => {
+  const press = (title: string) => {
     field().value = title;
     field().dispatchEvent(new Event('input'));
     field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  };
+  const add = async (title: string) => {
+    press(title);
     await fixture.whenStable();
+  };
+  const said = () => el.querySelector('[role="status"]')?.textContent?.trim();
+  const more = () =>
+    [...el.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Show more');
+  /** Switches to TWO and waits until it shows, while other answers may still be held. */
+  const toTwo = async () => {
+    fixture.componentRef.setInput('key', 'TWO');
+    await vi.waitFor(() => expect(el.querySelector('h1')?.textContent?.trim()).toBe('Two'));
   };
   const posts = () =>
     server.calls
       .filter((call) => call.method === 'POST')
       .map((call) => call.body as { id: string; title: string });
-  return { fixture, el, field, rows, add, posts };
+  return { fixture, el, field, rows, press, add, said, more, toTwo, posts };
 }
 
 describe('IssueListPage', () => {
@@ -179,5 +218,130 @@ describe('IssueListPage', () => {
       'GET /projects/FLT/issues': notFound,
     });
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('Project not found');
+  });
+  it('shows the new project, not a late answer for the one it left', async () => {
+    const late = gate();
+    const { fixture, rows, toTwo } = await render(twoRoutes, {
+      held: { 'GET /projects/FLT/issues': late.promise },
+      settle: false,
+    });
+    await toTwo();
+    late.open();
+    await fixture.whenStable();
+    expect(rows()).toEqual(['TWO-7 Ferry times To do']);
+  });
+  it('leaves a late next page of the old project out, and lets the new one page on', async () => {
+    const late = gate();
+    const { fixture, rows, more, toTwo } = await render(
+      {
+        'GET /projects/FLT/issues': page([loop], 'b2s'),
+        'GET /projects/FLT/issues?cursor=b2s': page([token]),
+        ...twoRoutes,
+      },
+      { held: { 'GET /projects/FLT/issues?cursor=b2s': late.promise } },
+    );
+    more()?.click();
+    await toTwo();
+    more()?.click();
+    late.open();
+    await fixture.whenStable();
+    expect(rows()).toEqual(['TWO-7 Ferry times To do', 'TWO-8 Dock lights To do']);
+  });
+  it('keeps an add that answers after the switch out of the new project', async () => {
+    const late = gate();
+    const { fixture, rows, press, said, toTwo } = await render(
+      {
+        'GET /projects/FLT/issues': page([]),
+        'POST /projects/FLT/issues': { status: 201, body: crew },
+        ...twoRoutes,
+        'GET /projects/TWO/issues': page([ferry]),
+      },
+      { held: { 'POST /projects/FLT/issues': late.promise } },
+    );
+    press('Crew switcher in the header');
+    await toTwo();
+    late.open();
+    await fixture.whenStable();
+    expect([rows(), said()]).toEqual([['TWO-7 Ferry times To do'], '']);
+  });
+  it('forgets what it said when the project changes', async () => {
+    const { fixture, add, said } = await render({
+      'GET /projects/FLT/issues': page([]),
+      'POST /projects/FLT/issues': { status: 201, body: crew },
+      ...twoRoutes,
+    });
+    await add('Crew switcher in the header');
+    fixture.componentRef.setInput('key', 'TWO');
+    await fixture.whenStable();
+    expect(said()).toBe('');
+  });
+  it('sends a new id in another project, even for the title that failed', async () => {
+    const { fixture, add, posts } = await render({
+      'GET /projects/FLT/issues': page([]),
+      'POST /projects/FLT/issues': 'offline',
+      ...twoRoutes,
+      'POST /projects/TWO/issues': 'offline',
+    });
+    await add('Keyboard shortcuts on the board');
+    fixture.componentRef.setInput('key', 'TWO');
+    await fixture.whenStable();
+    await add('Keyboard shortcuts on the board');
+    const [failed, again] = posts();
+    expect(again?.id).not.toBe(failed?.id);
+  });
+  it('does not insert a new issue that belongs on a page not loaded yet', async () => {
+    const { rows, add, said } = await render({
+      'GET /projects/FLT/issues': page([loop], 'b2s'),
+      'POST /projects/FLT/issues': { status: 201, body: crew },
+    });
+    await add('Crew switcher in the header');
+    expect([rows(), said()]).toEqual([
+      ['FLT-449 Sign-in loop with single sign-on In progress M'],
+      'Added FLT-451.',
+    ]);
+  });
+  it('does not show an issue twice when a repeated create answers with one already listed', async () => {
+    const { rows, add } = await render({
+      'GET /projects/FLT/issues': page([listItem(crew), token]),
+      'POST /projects/FLT/issues': { status: 200, body: crew },
+    });
+    await add('Crew switcher in the header');
+    expect(rows()).toEqual([
+      'FLT-451 Crew switcher in the header To do',
+      'FLT-450 Token expiry on a cold start Done',
+    ]);
+  });
+  it('takes the error away once the retry worked', async () => {
+    const { add } = await render({
+      'GET /projects/FLT/issues': page([]),
+      'POST /projects/FLT/issues': ['offline', { status: 201, body: crew }],
+    });
+    await add('Crew switcher in the header');
+    await add('Crew switcher in the header');
+    expect(TestBed.inject(ToastService).message()).toBeNull();
+  });
+  it('does not invite a retry that cannot work', async () => {
+    const { add } = await render({
+      'GET /projects/FLT/issues': page([]),
+      'POST /projects/FLT/issues': {
+        status: 403,
+        body: { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
+      },
+    });
+    await add('Crew switcher in the header');
+    expect(TestBed.inject(ToastService).message()).toBe(
+      'Only people with access can add issues here.',
+    );
+  });
+  it('says when the next page could not be loaded', async () => {
+    const { fixture, more } = await render({
+      'GET /projects/FLT/issues': page([loop], 'b2s'),
+      'GET /projects/FLT/issues?cursor=b2s': { status: 500, body: '' },
+    });
+    more()?.click();
+    await fixture.whenStable();
+    expect(TestBed.inject(ToastService).message()).toBe(
+      'More issues could not be loaded. Try again.',
+    );
   });
 });

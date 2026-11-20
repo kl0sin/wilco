@@ -98,26 +98,44 @@ export class IssueListPage {
   constructor() {
     effect(() => {
       const key = this.key();
-      untracked(() => void this.store.load(key));
+      untracked(() => {
+        // Another project: nothing said about the last one, and its add no longer blocks this one.
+        this.added.set('');
+        this.busy.set(false);
+        void this.store.load(key);
+      });
     });
   }
 
   protected async add(field: HTMLInputElement): Promise<void> {
     const title = field.value.trim();
     if (title === '' || this.busy()) return;
+    const key = this.key();
     this.busy.set(true);
     try {
-      const item = await this.store.add(title);
-      if (item === null) {
+      const result = await this.store.add(title);
+      // The person moved to another project meanwhile: this answer is not about what they see.
+      if (this.key() !== key) return;
+      if (!result.ok) {
         this.added.set('');
-        this.toasts.show($localize`The issue was not added. Press Enter to try again.`);
+        this.toasts.show(
+          result.status === 403
+            ? $localize`Only people with access can add issues here.`
+            : $localize`The issue was not added. Press Enter to try again.`,
+        );
         return;
       }
+      this.toasts.dismiss();
       // Not what the person typed meanwhile.
       if (field.value.trim() === title) field.value = '';
-      this.added.set($localize`Added ${item.key}:key:.`);
+      this.added.set($localize`Added ${result.data.key}:key:.`);
     } finally {
-      this.busy.set(false);
+      if (this.key() === key) this.busy.set(false);
     }
+  }
+
+  protected async more(): Promise<void> {
+    if (!(await this.store.more()))
+      this.toasts.show($localize`More issues could not be loaded. Try again.`);
   }
 }
