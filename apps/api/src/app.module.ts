@@ -12,15 +12,18 @@ import { HealthController } from './health/health.controller.js';
 import { ReadinessService } from './health/readiness.service.js';
 import { MembershipService } from './people/membership.service.js';
 import { UsersController } from './people/users.controller.js';
+import { ProjectService } from './projects/project.service.js';
+import { ProjectsController } from './projects/projects.controller.js';
 import { StaticWebModule } from './web/static-web.module.js';
 
 @Module({
   imports: [DbModule],
-  controllers: [HealthController, SessionController, UsersController],
+  controllers: [HealthController, SessionController, UsersController, ProjectsController],
   providers: [
     ReadinessService,
     AuditLogService,
     MembershipService,
+    ProjectService,
     // Every Nest route needs a session unless it is marked Public().
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

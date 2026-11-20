@@ -38,7 +38,18 @@ export const EXAMPLE_SECRETS: ReadonlySet<string> = new Set([
   'wilco_app',
   'wilco_migrator',
   'postgres',
+  'hunter2',
 ]);
+
+// The password of a database URL as the server receives it: percent-decoded, or as written when it does not decode.
+function databasePassword(url: string | undefined): string {
+  const password = URL.parse(url ?? '')?.password ?? '';
+  try {
+    return decodeURIComponent(password);
+  } catch {
+    return password;
+  }
+}
 
 function baseUrlValid(value: string): boolean {
   const url = URL.parse(value);
@@ -169,7 +180,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     const example = 'must not be an example value from this repository when NODE_ENV=production';
     if (EXAMPLE_SECRETS.has(raw.BETTER_AUTH_SECRET ?? '')) add('BETTER_AUTH_SECRET', example);
     if (EXAMPLE_SECRETS.has(raw.GOOGLE_CLIENT_SECRET ?? '')) add('GOOGLE_CLIENT_SECRET', example);
-    if (EXAMPLE_SECRETS.has(URL.parse(raw.DATABASE_URL ?? '')?.password ?? '')) {
+    if (EXAMPLE_SECRETS.has(databasePassword(raw.DATABASE_URL))) {
       add(
         'DATABASE_URL',
         'must not use an example password from this repository when NODE_ENV=production',

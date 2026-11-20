@@ -218,6 +218,24 @@ describe('loadConfig', () => {
     for (const secret of found) expect(EXAMPLE_SECRETS).toContain(secret);
   });
 
+  it('knows an example password also when it is percent-encoded', () => {
+    for (const password of ['hunter2', 'wilco%5Fapp', 'hunter%32']) {
+      expect(
+        failure({
+          ...production,
+          DATABASE_URL: `postgres://wilco_app:${password}@db.example.com/wilco`,
+        }),
+        password,
+      ).toContain('DATABASE_URL: must not use an example password');
+    }
+    expect(
+      failure({
+        ...production,
+        DATABASE_URL: 'postgres://wilco_app:%E0%A4%A@db.example.com/wilco',
+      }),
+    ).not.toContain('example password');
+  });
+
   it.each([...EXAMPLE_SECRETS])('refuses the example secret %s in production only', (secret) => {
     // A short one would be refused as BETTER_AUTH_SECRET for its length anyway.
     const long = secret.length >= 32;

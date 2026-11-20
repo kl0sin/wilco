@@ -3,7 +3,7 @@ import { betterAuth, type BetterAuthPlugin, type GenericEndpointContext } from '
 import { APIError } from 'better-auth/api';
 import type { Kysely } from 'kysely';
 import type { RequestOrigin } from '../access/caller.js';
-import type { AuditEntry, AuditLogService } from '../audit/audit-log.service.js';
+import type { AuditDetails, AuditLogService } from '../audit/audit-log.service.js';
 import type { Config } from '../config/config.js';
 import type { DB } from '../db/db.types.js';
 import { originOf } from '../http/request-context.js';
@@ -55,7 +55,7 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
   // Nobody is signed in yet, so the actor is a person with no id. A disabled person is named as the target. Never an email address.
   const rejected = (
     origin: RequestOrigin,
-    details: Record<string, unknown>,
+    details: AuditDetails['sign_in_rejected'],
     userId?: string,
   ): Promise<void> =>
     audit.record({
@@ -67,14 +67,9 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
       details,
     });
 
-  const bySession = (
-    action: AuditEntry['action'],
-    session: { id: string; userId: string },
-    context: EndpointContext,
-    details?: Record<string, unknown>,
-  ): Promise<void> =>
-    audit.record({
-      action,
+  // Who signed in or out, for the entry of either action.
+  const bySession = (session: { id: string; userId: string }, context: EndpointContext) =>
+    ({
       outcome: 'success',
       actor: {
         kind: 'user',
@@ -82,8 +77,7 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
         credential: { kind: 'session', id: session.id },
       },
       origin: originFrom(context),
-      ...(details === undefined ? {} : { details }),
-    });
+    }) as const;
 
   const userRow = (userId: string) =>
     db
@@ -218,12 +212,17 @@ export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
             await beforeSession({ id: user.id, email: user.email }, origin);
           },
           after: (session, context) =>
-            bySession('sign_in', session, context, { method: methodOf(context) }),
+            audit.record({
+              action: 'sign_in',
+              ...bySession(session, context),
+              details: { method: methodOf(context) },
+            }),
         },
         delete: {
           // Sessions that expire or that wilco ends itself are not sign-outs.
           after: async (session, context) => {
-            if (context?.path === '/sign-out') await bySession('sign_out', session, context);
+            if (context?.path === '/sign-out')
+              await audit.record({ action: 'sign_out', ...bySession(session, context) });
           },
         },
       },

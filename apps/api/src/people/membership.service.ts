@@ -134,10 +134,16 @@ export class MembershipService {
           .executeTakeFirst();
       const binding = await bindingOf();
       const current = binding?.role as OrganisationRole | undefined;
-      // Read under the lock, so overlapping sign-ins and role changes agree on it.
+      // Read under the lock, so overlapping sign-ins and role changes agree on it. A disabled person is raised to nothing, even when they are the named owner.
       const raise =
         owner &&
         current !== 'Owner' &&
+        (await trx
+          .selectFrom('user')
+          .select('id')
+          .where('id', '=', user.id)
+          .where('disabled_at', 'is', null)
+          .executeTakeFirst()) !== undefined &&
         (await people(trx)
           .where('role_binding.role', '=', 'Owner')
           .where('user.disabled_at', 'is', null)

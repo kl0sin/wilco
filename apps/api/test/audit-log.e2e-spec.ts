@@ -86,7 +86,7 @@ describe('AuditLogService', () => {
       action: 'user_disabled',
       outcome: 'success',
       target: { type: 'user', id: caller.userId },
-      details: { project: 'Fleet' },
+      details: {},
     });
     const organisation = await one(sql<{ id: string }>`select id from organisation`);
     const [entry] = await auditRows('user_disabled');
@@ -103,7 +103,7 @@ describe('AuditLogService', () => {
       target_id: caller.userId,
       outcome: 'success',
       request_id: origin.requestId,
-      details: { project: 'Fleet' },
+      details: {},
     });
     expect(Date.now() - new Date(entry?.occurred_at ?? 0).getTime()).toBeLessThan(60_000);
   });

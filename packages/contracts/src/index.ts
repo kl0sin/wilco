@@ -17,3 +17,26 @@ export {
 } from './access.js';
 export { apiErrorSchema, type ApiError } from './errors.js';
 export { readinessSchema, type Readiness } from './health.js';
+export {
+  PROJECT_KEY,
+  createProjectSchema,
+  issueTypeSchema,
+  projectDetailSchema,
+  projectKeySchema,
+  projectListItemSchema,
+  projectListSchema,
+  projectSchema,
+  statusCategorySchema,
+  statusSchema,
+  templateNameSchema,
+  transitionSchema,
+  type CreateProject,
+  type IssueType,
+  type Project,
+  type ProjectDetail,
+  type ProjectListItem,
+  type Status,
+  type StatusCategory,
+  type TemplateName,
+  type Transition,
+} from './projects.js';

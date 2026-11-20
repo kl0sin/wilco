@@ -249,6 +249,15 @@ describe('membership under concurrency', () => {
     await rows(sql`update role_binding set role = 'Owner' where principal_id = ${piotr.id}`);
     expect(await membership.ensure(anna, ORIGIN)).toBe('Member');
   });
+  it('does not raise the named person while they are disabled', async () => {
+    const anna = (await addPeople()).find((person) => person.email === 'anna@example.com');
+    if (anna === undefined) throw new Error('no Anna');
+    await rows(sql`update "user" set disabled_at = now() where id = ${anna.id}`);
+    expect(await app.get(MembershipService).ensure(anna, ORIGIN)).toBe('Member');
+    expect((await auditRows('user_role_changed')).map((entry) => entry.details)).toEqual([
+      { from: null, to: 'Member' },
+    ]);
+  });
   it('lets two first sign-ins of the same new address both through', async () => {
     const signIn = (email: string) =>
       request(app.getHttpServer()).post('/api/auth/dev/sign-in').send({ email, name: 'Jan S.' });

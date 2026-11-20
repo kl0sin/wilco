@@ -16,7 +16,8 @@ import { AUTH, type Auth } from '../auth/auth.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { originOf } from '../http/request-context.js';
 import { MembershipService } from '../people/membership.service.js';
-import { type AppAbility, defineAbilityFor, highestRole } from './ability.js';
+import { type AppAbility, type CallerBinding, defineAbilityFor, highestRole } from './ability.js';
+import type { Access } from './access.js';
 import type { Caller } from './caller.js';
 
 const PUBLIC = 'wilco:public';
@@ -38,6 +39,7 @@ export function originAllowed(
 export type SignedIn = {
   caller: Caller;
   ability: AppAbility;
+  bindings: readonly CallerBinding[];
   user: Person;
   organisationRole: OrganisationRole;
 };
@@ -59,6 +61,12 @@ export const CurrentCaller = createParamDecorator(
 );
 export const CurrentAbility = createParamDecorator(
   (_: unknown, context: ExecutionContext) => fromContext(context).ability,
+);
+export const CurrentAccess = createParamDecorator(
+  (_: unknown, context: ExecutionContext): Access => {
+    const { caller, ability, bindings } = fromContext(context);
+    return { caller, ability, bindings };
+  },
 );
 
 const refuse = {
@@ -116,6 +124,7 @@ export class AuthGuard implements CanActivate {
     request[SIGNED_IN] = {
       caller,
       ability: defineAbilityFor(caller, bindings),
+      bindings,
       user: { id, name, email, image: image ?? null, avatar: avatar ?? null },
       organisationRole,
     };
