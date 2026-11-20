@@ -176,6 +176,8 @@ describe('creating and reading issues', () => {
       [{ title: 'x', size: 'XXL' }, { size: 'invalid_value' }],
       [{ title: 'x', statusId: f.status('Done').id }, { statusId: 'unrecognized_keys' }],
       [{ title: 'x', version: 3 }, { version: 'unrecognized_keys' }],
+      [{ title: 'a\u0000b' }, { title: 'invalid_format' }],
+      [{ title: 'x', description: 'a\u0000b' }, { description: 'invalid_format' }],
     ];
     for (const [body, fields] of cases) {
       const response = await post(body).expect(422);

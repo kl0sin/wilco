@@ -119,6 +119,41 @@ describe('editing issues', () => {
     expect(answers.find((answer) => answer.status === 409)?.body).toEqual(conflict(2));
     expect((await changes(issue.id)).map((row) => row.new_value)).toEqual([won?.body.title]);
   });
+  it('lets only one of two type changes from the same version through', async () => {
+    const issue = await createIssue(f, { title: 'Crash on rotate' });
+    const answers = await Promise.all([
+      patch(issue.key, { version: 1, typeId: f.type('Bug').id }),
+      patch(issue.key, { version: 1, typeId: f.type('Epic').id }, f.piotr),
+    ]);
+    expect(answers.map((answer) => answer.status).sort((a, b) => a - b)).toEqual([200, 409]);
+    expect(answers.find((answer) => answer.status === 409)?.body).toEqual(conflict(2));
+    expect(await changes(issue.id)).toHaveLength(1);
+  });
+  it('clears the description, and takes ids in any case', async () => {
+    const issue = await createIssue(f, {
+      title: 'Upper-case ids',
+      description: 'Old text.',
+      assigneeId: f.piotr.userId,
+    });
+    await patch(issue.key, { version: 1, description: '' }).expect(200);
+    const same = await patch(issue.key, {
+      version: 2,
+      typeId: issue.type.id.toUpperCase(),
+      assigneeId: f.piotr.userId.toUpperCase(),
+    }).expect(200);
+    expect(same.body.version).toBe(2);
+    const assigned = await patch(issue.key, {
+      version: 2,
+      assigneeId: f.anna.userId.toUpperCase(),
+    }).expect(200);
+    expect(assigned.body.assignee.id).toBe(f.anna.userId);
+    expect(
+      (await changes(issue.id)).map((row) => [row.field_key, row.old_value, row.new_value]),
+    ).toEqual([
+      ['description', 'Old text.', ''],
+      ['assignee', f.piotr.userId, f.anna.userId],
+    ]);
+  });
   it('refuses an edit based on an old version and says which version is current', async () => {
     const issue = await createIssue(f, { title: 'Offline maps' });
     await patch(issue.key, { version: 1, title: 'Offline maps for crews' }).expect(200);
@@ -129,6 +164,11 @@ describe('editing issues', () => {
       conflict(3),
     );
     await patch(issue.key, { version: 9, title: 'Offline maps, again' }, f.piotr).expect(
+      409,
+      conflict(3),
+    );
+    // A stale version is refused even when nothing would change: the version is checked first.
+    await patch(issue.key, { version: 1, title: 'Offline maps for crews' }).expect(
       409,
       conflict(3),
     );
@@ -158,6 +198,9 @@ describe('editing issues', () => {
       [{ version: 1, statusId: f.status('Done').id }, { statusId: 'unrecognized_keys' }],
       [{ version: 1, id: issue.id }, { id: 'unrecognized_keys' }],
       [{ version: 1, labels: ['a', 'x'.repeat(51)] }, { 'labels.1': 'too_big' }],
+      [{ version: 1, title: 'a\u0000b' }, { title: 'invalid_format' }],
+      [{ version: 1, description: 'a\u0000b' }, { description: 'invalid_format' }],
+      [{ version: 1, labels: ['a\u0000b'] }, { 'labels.0': 'invalid_format' }],
     ];
     for (const [body, fields] of cases) {
       expect((await patch(issue.key, body).expect(422)).body, JSON.stringify(body)).toEqual({

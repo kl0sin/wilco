@@ -230,7 +230,7 @@ export class IssueService {
       const current = await trx
         .selectFrom('issue')
         .innerJoin('project', 'project.id', 'issue.project_id')
-        .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
+        // No join on the type: an edit that waited for this lock would recheck the new type_id against the old type row and lose the issue.
         .select([
           'issue.id',
           'issue.project_id',
@@ -239,7 +239,6 @@ export class IssueService {
           'issue.title',
           'issue.description',
           'issue.type_id',
-          'type.name as type_name',
           'issue.assignee_id',
           'issue.priority',
           'issue.labels',
@@ -318,7 +317,12 @@ export class IssueService {
         set.description = input.description;
       }
       if (type) {
-        change('type', [current.type_id, type.id], [current.type_name, type.name]);
+        const old = await trx
+          .selectFrom('issue_type')
+          .select('name')
+          .where('id', '=', current.type_id)
+          .executeTakeFirstOrThrow();
+        change('type', [current.type_id, type.id], [old.name, type.name]);
         set.type_id = type.id;
       }
       if (differs(input.assigneeId, current.assignee_id)) {
@@ -329,7 +333,7 @@ export class IssueService {
         change('priority', [current.priority, input.priority], [current.priority, input.priority]);
         set.priority = input.priority;
       }
-      if (labels !== undefined && labelsDiffer) {
+      if (labelsDiffer) {
         change('labels', [current.labels, labels], [current.labels.join(', '), labels.join(', ')]);
         set.labels = labels;
       }

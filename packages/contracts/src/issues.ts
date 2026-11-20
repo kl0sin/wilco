@@ -17,19 +17,23 @@ export const personRefSchema = z.object({
 });
 export type PersonRef = z.infer<typeof personRefSchema>;
 
-const titleSchema = z.string().check(z.trim(), z.minLength(1), z.maxLength(255));
-const descriptionSchema = z.string().check(z.maxLength(50_000));
+// PostgreSQL text cannot hold U+0000, so a string that carries it is refused here, not by the database.
+const noNul = () => z.regex(/^[^\u0000]*$/);
+// Ids in a body are compared with the lower-case ids the database answers.
+const idSchema = z.uuid().check(z.toLowerCase());
+const titleSchema = z.string().check(z.trim(), z.minLength(1), z.maxLength(255), noNul());
+const descriptionSchema = z.string().check(z.maxLength(50_000), noNul());
 const labelsSchema = z
-  .array(z.string().check(z.trim(), z.minLength(1), z.maxLength(50)))
+  .array(z.string().check(z.trim(), z.minLength(1), z.maxLength(50), noNul()))
   .check(z.maxLength(20));
 const versionSchema = z.int().check(z.positive());
 
 export const createIssueSchema = z.strictObject({
-  id: z.optional(z.uuidv7()),
+  id: z.optional(z.uuidv7().check(z.toLowerCase())),
   title: titleSchema,
   description: z.optional(descriptionSchema),
-  typeId: z.optional(z.uuid()),
-  assigneeId: z.optional(z.nullable(z.uuid())),
+  typeId: z.optional(idSchema),
+  assigneeId: z.optional(z.nullable(idSchema)),
   priority: z.optional(prioritySchema),
   labels: z.optional(labelsSchema),
   size: z.optional(z.nullable(sizeSchema)),
@@ -43,9 +47,9 @@ export type UpdateIssue = z.infer<typeof updateIssueSchema>;
 
 export const transitionIssueSchema = z.strictObject({
   version: versionSchema,
-  toStatusId: z.uuid(),
+  toStatusId: idSchema,
   resolution: z.optional(z.string().check(z.minLength(1))),
-  note: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(2000))),
+  note: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(2000), noNul())),
 });
 export type TransitionIssue = z.infer<typeof transitionIssueSchema>;
 
