@@ -1,16 +1,28 @@
-import { BadRequestException, type PipeTransform } from '@nestjs/common';
+import { type ArgumentMetadata, BadRequestException, type PipeTransform } from '@nestjs/common';
 import * as z from 'zod';
+import { validationFailed } from './api-error.js';
 
-// Validates a parameter or a body with a classic or a `zod/mini` schema. The answer names the fields that failed, never what was sent in them.
+// Validates a parameter or a body with a classic or a `zod/mini` schema. A body answers 422 with one code word per field, a path or query value 400; neither ever says what was sent.
 export class ZodPipe<T> implements PipeTransform<unknown, T> {
   constructor(private readonly schema: z.core.$ZodType<T>) {}
 
-  transform(value: unknown): T {
+  transform(value: unknown, metadata?: ArgumentMetadata): T {
     const result = z.safeParse(this.schema, value);
     if (result.success) return result.data;
-    const fields = [
-      ...new Set(result.error.issues.map((issue) => issue.path.map(String).join('.') || 'value')),
-    ];
+    const { issues } = result.error;
+    if (metadata?.type === 'body') {
+      const fields: Record<string, string> = {};
+      for (const issue of issues) {
+        const path = issue.path.map(String).join('.');
+        const keys =
+          issue.code === 'unrecognized_keys'
+            ? issue.keys.map((key) => (path ? `${path}.${key}` : key))
+            : [path || '_'];
+        for (const key of keys) fields[key] ??= issue.code;
+      }
+      throw validationFailed(fields);
+    }
+    const fields = [...new Set(issues.map((issue) => issue.path.map(String).join('.') || 'value'))];
     throw new BadRequestException({
       statusCode: 400,
       code: 'invalid_request',

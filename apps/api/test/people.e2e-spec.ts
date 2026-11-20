@@ -280,7 +280,7 @@ describe('people', () => {
     expect(await disabled()).toEqual([]);
   });
   it('refuses bad input, unknown people and callers without a session', async () => {
-    expect((await changeRole(anna, jan, 'Boss').expect(400)).body.code).toBe('invalid_request');
+    expect((await changeRole(anna, jan, 'Boss').expect(422)).body.code).toBe('validation_failed');
     const badId = await call(anna, 'patch', '/users/not-a-uuid/role', { role: 'Admin' }).expect(
       400,
     );

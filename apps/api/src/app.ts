@@ -17,7 +17,7 @@ import { requestContext } from './http/request-context.js';
 
 function sendError(
   response: ServerResponse,
-  body: { statusCode: number; code: string; message: string },
+  body: { statusCode: number; code: string; message: string; [key: string]: unknown },
 ): void {
   response.statusCode = body.statusCode;
   response.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -31,14 +31,14 @@ function genericBody(statusCode: number): { statusCode: number; code: string; me
   return { statusCode, code: message.toLowerCase().replaceAll(/\W+/g, '_'), message };
 }
 
-// An HttpException whose response carries a string `code` keeps its own body; any other gets the generic body for its status. Anything else is a fault: logged here with its stack, answered with the generic 500, and nothing from it reaches the client.
+// An HttpException whose response carries a string `code` keeps its own body whole, with `statusCode` taken from the exception and a `message` always present; any other gets the generic body for its status. Anything else is a fault: logged here with its stack, answered with the generic 500, and nothing from it reaches the client.
 @Catch()
 class ErrorFilter implements ExceptionFilter {
   private readonly logger = new Logger('ErrorFilter');
 
   catch(exception: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<ServerResponse>();
-    if (!(exception instanceof HttpException)) {
+    if (!(exception instanceof HttpException) || exception.getStatus() >= 500) {
       this.logger.error(
         exception instanceof Error ? (exception.stack ?? exception.message) : String(exception),
       );
@@ -49,11 +49,12 @@ class ErrorFilter implements ExceptionFilter {
     }
     if (!(exception instanceof HttpException)) return sendError(response, genericBody(500));
     const statusCode = exception.getStatus();
-    const body = exception.getResponse() as { code?: unknown; message?: unknown } | null;
+    const body = exception.getResponse() as Record<string, unknown> | string | null;
     sendError(
       response,
       typeof body === 'object' && body !== null && typeof body.code === 'string'
         ? {
+            ...body,
             statusCode,
             code: body.code,
             message:

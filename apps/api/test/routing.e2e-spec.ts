@@ -17,6 +17,7 @@ import { Public } from '../src/access/auth.guard.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp, finishApp } from '../src/app.js';
 import { loadConfig } from '../src/config/config.js';
+import { apiError, validationFailed } from '../src/http/api-error.js';
 import { migrateToLatest } from '../src/db/migrate.js';
 import { TEST_MIGRATION_URL, resetTestDatabase } from './support/db.js';
 import { startApp, testEnv } from './support/env.js';
@@ -83,6 +84,18 @@ class FeatureController {
     });
   }
 
+  @Get('conflict')
+  conflict(): never {
+    throw apiError(409, 'version_conflict', 'This issue has changed since you loaded it.', {
+      version: 4,
+    });
+  }
+
+  @Get('invalid')
+  invalid(): never {
+    throw validationFailed({ title: 'too_small' });
+  }
+
   @Get('item/:id')
   item(@Param('id') id: string): { id: string } {
     return { id };
@@ -126,6 +139,26 @@ describe('routing', () => {
       await request(app.getHttpServer())
         .get('/api/v1/feature/thing')
         .expect(404, { statusCode: 404, code: 'thing_not_found', message: 'No such thing' });
+    });
+
+    it('sends a coded body whole, with what it carries', async () => {
+      await request(app.getHttpServer()).get('/api/v1/feature/conflict').expect(409, {
+        statusCode: 409,
+        code: 'version_conflict',
+        message: 'This issue has changed since you loaded it.',
+        version: 4,
+      });
+    });
+
+    it('answers a validation failure with its fields', async () => {
+      await request(app.getHttpServer())
+        .get('/api/v1/feature/invalid')
+        .expect(422, {
+          statusCode: 422,
+          code: 'validation_failed',
+          message: 'Some fields are not valid.',
+          fields: { title: 'too_small' },
+        });
     });
 
     it('gives a 404 without a code the generic body', async () => {

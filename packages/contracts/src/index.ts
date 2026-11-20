@@ -15,4 +15,5 @@ export {
   type Person,
   type UserListItem,
 } from './access.js';
+export { apiErrorSchema, type ApiError } from './errors.js';
 export { readinessSchema, type Readiness } from './health.js';

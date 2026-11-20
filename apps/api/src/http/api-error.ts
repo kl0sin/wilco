@@ -1,0 +1,16 @@
+import { HttpException } from '@nestjs/common';
+
+// An error whose body the error filter sends whole: `{ statusCode, code, message }` plus what `extra` carries.
+export function apiError(
+  statusCode: number,
+  code: string,
+  message: string,
+  extra?: Record<string, unknown>,
+): HttpException {
+  return new HttpException({ statusCode, code, message, ...extra }, statusCode);
+}
+
+// 422 naming each field that failed with a code word, never its value.
+export function validationFailed(fields: Record<string, string>): HttpException {
+  return apiError(422, 'validation_failed', 'Some fields are not valid.', { fields });
+}
