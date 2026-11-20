@@ -1,0 +1,121 @@
+import { TestBed } from '@angular/core/testing';
+import { MarkdownView } from './markdown-view';
+
+// Angular's sanitizer warns on the console in development mode whenever it removes something. Those warnings are expected here: the spy keeps them out of the output, and the tests assert that only the two known ones appear.
+const KNOWN_WARNINGS = ['sanitizing unsafe URL value', 'sanitizing HTML stripped some content'];
+let warn: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  expect(
+    warn.mock.calls.filter(
+      ([message]: unknown[]) => !KNOWN_WARNINGS.some((known) => String(message).includes(known)),
+    ),
+  ).toEqual([]);
+  vi.restoreAllMocks();
+});
+
+async function render(source: string): Promise<HTMLElement> {
+  TestBed.resetTestingModule();
+  const fixture = TestBed.createComponent(MarkdownView);
+  fixture.componentRef.setInput('source', source);
+  await fixture.whenStable();
+  return fixture.nativeElement as HTMLElement;
+}
+
+function attributesOf(el: HTMLElement) {
+  return [...el.querySelectorAll('*')].flatMap((node) =>
+    [...node.attributes].map((attribute) => [attribute.name, attribute.value] as const),
+  );
+}
+
+/** The scheme a browser would use for the address, after it drops tabs, newlines and spaces as it does. */
+const schemeOf = (address: string) => new URL(address, 'https://example.com/').protocol;
+
+it('never lets script, handlers or script addresses into the page', async () => {
+  const el = await render(
+    [
+      '[click](javascript:alert(1))',
+      '<script>alert(1)</script>',
+      '<img src=x onerror=alert(1)>',
+      '![x](javascript:alert(2))',
+      '<a href="javascript:alert(3)">a</a>',
+    ].join('\n\n'),
+  );
+  const attributes = attributesOf(el);
+  expect(el.querySelector('script')).toBeNull();
+  expect(attributes.filter(([name]) => name.startsWith('on'))).toEqual([]);
+  expect(
+    attributes.filter(
+      ([name, value]) => (name === 'href' || name === 'src') && /^\s*javascript:/i.test(value),
+    ),
+  ).toEqual([]);
+  expect(el.textContent).toContain('<script>alert(1)</script>'); // shown as text
+  expect(warn).toHaveBeenCalledWith(
+    expect.stringContaining('sanitizing unsafe URL value javascript:alert(1)'),
+  );
+});
+it('shows https images only, and keeps the state of a task list readable', async () => {
+  const el = await render(
+    '![map](https://example.com/map.png)\n\n![bad](javascript:alert(2))\n\n- [x] call the crew\n- [ ] check the tablet',
+  );
+  expect([...el.querySelectorAll('img')].map((image) => image.getAttribute('src'))).toEqual([
+    'https://example.com/map.png',
+  ]);
+  expect([...el.querySelectorAll('li')].map((item) => item.textContent?.trim())).toEqual([
+    '[x] call the crew',
+    '[ ] check the tablet',
+  ]);
+  expect(el.querySelector('input')).toBeNull();
+});
+it('keeps nested lists, code, tables and long lines, with no inline style or handler', async () => {
+  const el = await render(
+    '- one\n  - two\n\n```ts\nconst a = 1 < 2;\n```\n\n| a | b |\n|:-|-:|\n| 1 | 2 |\n\n' +
+      'x'.repeat(5000),
+  );
+  expect([
+    el.querySelectorAll('ul ul li').length,
+    el.querySelector('pre code')?.textContent,
+    el.querySelectorAll('td').length,
+  ]).toEqual([1, 'const a = 1 < 2;\n', 2]);
+  expect(el.querySelector('[style], script, iframe, style')).toBeNull();
+  expect(el.textContent).toContain('x'.repeat(5000));
+});
+it('keeps disguised script and data addresses, entities and smuggled handlers harmless', async () => {
+  const el = await render(
+    [
+      '[upper](JaVaScRiPt:alert(1))',
+      '[entity](javascript&colon;alert(1))',
+      '[hex](&#x6A;avascript&#x3A;alert(1))',
+      '[angle](<javascript:alert(1)>)',
+      '[spaced](<java\tscript:alert(1)>)',
+      '[nested](javascript:javascript:alert(1))',
+      '[data](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)',
+      '[vb](vbscript:msgbox(1))',
+      '![svg](data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9ImFsZXJ0KDEpIi8+)',
+      '![quote](https://example.com/a.png"onerror="alert(1))',
+      '[bare](//example.net)',
+      '[title](https://example.com "x\\" onmouseover=\\"alert(1)")',
+      '&lt;script&gt;alert(1)&lt;/script&gt; and &#60;img src=x onerror=alert(1)&#62;',
+      '<img src="https://example.com/x.png" onerror="alert(1)">',
+      '<a href="https://example.com" target="_blank">raw</a>',
+    ].join('\n\n'),
+  );
+  const attributes = attributesOf(el);
+  expect(el.querySelector('script, iframe, object, embed, svg, form, input')).toBeNull();
+  expect(attributes.filter(([name]) => name.startsWith('on'))).toEqual([]);
+  expect(
+    attributes
+      .filter(([name]) => name === 'href' || name === 'src')
+      .map(([, value]) => schemeOf(value))
+      .filter((scheme) => ['javascript:', 'data:', 'vbscript:'].includes(scheme)),
+  ).toEqual([]);
+  expect(el.querySelector('[target]')).toBeNull();
+  expect(
+    [...el.querySelectorAll('a')]
+      .filter((link) => schemeOf(link.getAttribute('href') ?? '').startsWith('http'))
+      .map((link) => link.getAttribute('rel')),
+  ).toEqual(['noopener noreferrer', 'noopener noreferrer']);
+  expect(el.textContent).toContain('<script>alert(1)</script>');
+});

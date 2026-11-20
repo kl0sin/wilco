@@ -1,0 +1,112 @@
+<div class="page">
+  @switch (store.state()) {
+    @case ('loading') {
+      <h1 class="sr-only">{{ key() }}</h1>
+      <p class="page-lead" role="status" i18n>Loading the issue…</p>
+    }
+    @case ('missing') {
+      <h1 class="page-title" i18n>Issue not found</h1>
+      <p class="page-lead" i18n>There is no issue with this key, or you cannot see it.</p>
+      <p><a class="focus-ring" routerLink="/" i18n>All projects</a></p>
+    }
+    @case ('failed') {
+      <h1 class="sr-only">{{ key() }}</h1>
+      <p role="alert" i18n>The issue could not be loaded. Reload the page to try again.</p>
+    }
+    @case ('ready') {
+      @if (store.issue(); as issue) {
+        <div class="layout">
+          <div class="main">
+            <div class="keyline">
+              <app-type-icon [icon]="issue.type.icon" [name]="issue.type.name" />
+              <app-issue-key [key]="issue.key" />
+            </div>
+            <h1 class="page-title">{{ issue.title }}</h1>
+            <div class="row">
+              <span class="pill pill-outline"
+                ><app-status-glyph [color]="issue.status.color" />{{ issue.status.name }}</span
+              >
+              <span class="quiet" i18n>Assigned to</span>&ngsp;
+              @if (issue.assignee; as assignee) {
+                <app-face [person]="assignee" [size]="22" />{{ assignee.name }}
+              } @else {
+                <span i18n>Unassigned</span>
+              }
+            </div>
+            <section class="card">
+              <h2 i18n>Description</h2>
+              @if (issue.description) {
+                <app-markdown [source]="issue.description" />
+              } @else {
+                <p class="quiet" i18n>No description.</p>
+              }
+            </section>
+            <h2 i18n>Activity</h2>
+            <p class="page-lead" i18n>
+              Every change is kept with who made it, when and how. Entries cannot be edited or
+              deleted.
+            </p>
+            <div class="card">
+              <app-activity-list
+                [entries]="store.history()"
+                [statuses]="store.project()?.statuses ?? []"
+              />
+            </div>
+            @if (store.historyCursor()) {
+              <button type="button" class="more pill pill-outline focus-ring" (click)="more()" i18n>
+                Show earlier changes
+              </button>
+            }
+          </div>
+          <aside class="rail" aria-labelledby="details-heading">
+            <h2 id="details-heading" i18n>Details</h2>
+            <dl>
+              <dt i18n>Status</dt>
+              <dd><app-status-glyph [color]="issue.status.color" />{{ issue.status.name }}</dd>
+              <dt i18n>Assignee</dt>
+              <dd>
+                @if (issue.assignee; as assignee) {
+                  <app-face [person]="assignee" [size]="22" />{{ assignee.name }}
+                } @else {
+                  <span i18n>Unassigned</span>
+                }
+              </dd>
+              <dt i18n>Reporter</dt>
+              <dd><app-face [person]="issue.reporter" [size]="22" />{{ issue.reporter.name }}</dd>
+              <dt i18n>Type</dt>
+              <dd>
+                <app-type-icon [icon]="issue.type.icon" [name]="issue.type.name" />{{
+                  issue.type.name
+                }}
+              </dd>
+              <dt i18n>Priority</dt>
+              <dd>
+                <app-priority-glyph [priority]="issue.priority" [always]="true" />{{
+                  priorityName()
+                }}
+              </dd>
+              <dt i18n>Size</dt>
+              <dd>
+                @if (issue.size; as size) {
+                  <app-size-chip [size]="size" />
+                } @else {
+                  <span i18n>None</span>
+                }
+              </dd>
+              <dt i18n>Labels</dt>
+              <dd>
+                @if (issue.labels.length > 0) {
+                  {{ issue.labels.join(', ') }}
+                } @else {
+                  <span i18n>None</span>
+                }
+              </dd>
+              <dt i18n>Created</dt>
+              <dd class="mono">{{ issue.createdAt | date: 'EEE d MMM' }}</dd>
+            </dl>
+          </aside>
+        </div>
+      }
+    }
+  }
+</div>

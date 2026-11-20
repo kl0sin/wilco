@@ -179,6 +179,97 @@ body {
   font-weight: 600;
 }
 
+/* A rendered description: Markdown in the body type. */
+.prose {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.prose > :first-child {
+  margin-top: 0;
+}
+
+.prose h1,
+.prose h2,
+.prose h3 {
+  margin: 12px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.prose h4,
+.prose h5,
+.prose h6 {
+  margin: 12px 0 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.prose p,
+.prose ul,
+.prose ol,
+.prose pre,
+.prose table,
+.prose blockquote {
+  margin: 8px 0 0;
+}
+
+.prose ul,
+.prose ol {
+  padding-left: 20px;
+}
+
+.prose ul {
+  list-style: disc;
+}
+
+.prose ol {
+  list-style: decimal;
+}
+
+.prose code,
+.prose pre {
+  font-family: var(--font-mono);
+  background: var(--canvas);
+  border-radius: 6px;
+}
+
+.prose pre {
+  padding: 8px 14px;
+  overflow-x: auto;
+}
+
+.prose pre code {
+  background: none;
+}
+
+.prose table {
+  border-collapse: collapse;
+}
+
+.prose th,
+.prose td {
+  padding: 4px 8px;
+  border: 1px solid var(--hairline2);
+}
+
+.prose blockquote {
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--canvas);
+}
+
+.prose a {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.prose img {
+  max-width: 100%;
+}
+
 .mono {
   font-family: var(--font-mono);
   font-stretch: 87.5%;

@@ -29,6 +29,12 @@ export const routes: Routes = [
     title: keyTitle,
   },
   {
+    path: 'issues/:key',
+    loadComponent: () => import('./issues/issue-page').then((m) => m.IssuePage),
+    canActivate: [signedIn],
+    title: keyTitle,
+  },
+  {
     path: 'status',
     component: StatusPage,
     canActivate: [signedIn],

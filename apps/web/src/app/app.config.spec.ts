@@ -5,7 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer } from './api/testing';
 import { appConfig } from './app.config';
 import { routes } from './app.routes';
-import { FLEET } from './issues/testing';
+import { FLEET, fleetIssue } from './issues/testing';
 import { SessionClient } from './session/session.client';
 import { ANNA } from './session/testing';
 
@@ -31,19 +31,22 @@ describe('appConfig', () => {
       ['', 'Projects – wilco', 1, false],
       ['projects/new', 'New project – wilco', 1, true],
       ['projects/:key', 'resolver', 1, true],
+      ['issues/:key', 'resolver', 1, true],
       ['status', 'Status – wilco', 1, false],
       ['sign-in', 'Sign in – wilco', 1, false],
       ['**', 'Page not found – wilco', 0, false],
     ]);
   });
-  it('titles the issue list after the project key', () => {
-    const title = routes.find((route) => route.path === 'projects/:key')
-      ?.title as ResolveFn<string>;
+  it.each([
+    ['projects/:key', 'FLT'],
+    ['issues/:key', 'FLT-449'],
+  ])('titles %s after its key', (path, key) => {
+    const title = routes.find((route) => route.path === path)?.title as ResolveFn<string>;
     expect(
       TestBed.runInInjectionContext(() =>
-        title({ paramMap: convertToParamMap({ key: 'FLT' }) } as never, {} as never),
+        title({ paramMap: convertToParamMap({ key }) } as never, {} as never),
       ),
-    ).toBe('FLT – wilco');
+    ).toBe(`${key} – wilco`);
   });
   it('hands the key in the address to the issue list', async () => {
     const server = fakeServer({
@@ -60,5 +63,24 @@ describe('appConfig', () => {
     const harness = await RouterTestingHarness.create('/projects/FLT');
     await harness.fixture.whenStable();
     expect(harness.routeNativeElement?.querySelector('h1')?.textContent?.trim()).toBe('Fleet');
+  });
+  it('hands the key in the address to the issue page', async () => {
+    const server = fakeServer({
+      'GET /issues/FLT-449': { status: 200, body: fleetIssue() },
+      'GET /projects/FLT': { status: 200, body: FLEET },
+      'GET /issues/FLT-449/history': { status: 200, body: { items: [], nextCursor: null } },
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    TestBed.configureTestingModule({
+      providers: [
+        ...appConfig.providers,
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/issues/FLT-449');
+    await harness.fixture.whenStable();
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent?.trim()).toBe(
+      'Sign-in loop with single sign-on',
+    );
   });
 });

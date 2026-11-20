@@ -1,0 +1,108 @@
+<ng-template #line let-change>
+  @switch (change.kind) {
+    @case ('created') {
+      <ng-container i18n>created this issue</ng-container>
+    }
+    @case ('transitioned') {
+      <ng-container i18n
+        >moved this from <app-status-glyph [color]="color(change.oldId)" /><b>{{
+          change.oldDisplay
+        }}</b>
+        to <app-status-glyph [color]="color(change.newId)" /><b>{{
+          change.newDisplay
+        }}</b></ng-container
+      >
+    }
+    @default {
+      @switch (change.field) {
+        @case ('resolution') {
+          @if (change.newDisplay === null) {
+            <ng-container i18n>cleared the resolution</ng-container>
+          } @else {
+            <ng-container i18n>set the resolution to {{ change.newDisplay }}</ng-container>
+          }
+        }
+        @case ('title') {
+          <ng-container i18n
+            >changed the title from “{{ change.oldDisplay }}” to “{{
+              change.newDisplay
+            }}”</ng-container
+          >
+        }
+        @case ('description') {
+          <ng-container i18n>changed the description</ng-container>
+        }
+        @case ('type') {
+          <ng-container i18n
+            >changed the type from {{ change.oldDisplay }} to {{ change.newDisplay }}</ng-container
+          >
+        }
+        @case ('assignee') {
+          @if (change.oldDisplay === null) {
+            <ng-container i18n>assigned this to {{ change.newDisplay }}</ng-container>
+          } @else if (change.newDisplay === null) {
+            <ng-container i18n>unassigned this from {{ change.oldDisplay }}</ng-container>
+          } @else {
+            <ng-container i18n
+              >reassigned this from {{ change.oldDisplay }} to {{ change.newDisplay }}</ng-container
+            >
+          }
+        }
+        @case ('priority') {
+          <ng-container i18n
+            >changed the priority from {{ priority(change.oldDisplay) }} to
+            {{ priority(change.newDisplay) }}</ng-container
+          >
+        }
+        @case ('size') {
+          @if (change.oldDisplay === null) {
+            <ng-container i18n>set the size to {{ change.newDisplay }}</ng-container>
+          } @else if (change.newDisplay === null) {
+            <ng-container i18n>cleared the size</ng-container>
+          } @else {
+            <ng-container i18n
+              >changed the size from {{ change.oldDisplay }} to
+              {{ change.newDisplay }}</ng-container
+            >
+          }
+        }
+        @default {
+          <ng-container i18n>changed the labels</ng-container>
+        }
+      }
+    }
+  }
+</ng-template>
+
+<ol aria-label="Activity" i18n-aria-label>
+  @for (entry of entries(); track entry.requestId) {
+    <li>
+      <app-face [person]="entry.actor ?? system" [size]="22" />
+      <div class="body">
+        <div class="first">
+          <b class="who">{{ entry.actor?.name ?? system.name }}&ngsp;</b>
+          @if (entry.changes[0]; as first) {
+            <span class="line"
+              ><ng-container *ngTemplateOutlet="line; context: { $implicit: first }" />&ngsp;</span
+            >
+          }
+          <span class="via">{{ via[entry.via] }}&ngsp;</span>
+          <time class="mono" [attr.datetime]="entry.occurredAt">{{
+            entry.occurredAt | date: 'EEE d MMM, HH:mm'
+          }}</time>
+        </div>
+        @if (entry.changes[0]?.note; as note) {
+          <blockquote>{{ note }}</blockquote>
+        }
+        @for (change of rest(entry.changes); track $index) {
+          <p class="line">
+            <ng-container *ngTemplateOutlet="line; context: { $implicit: change }" />
+          </p>
+          @if (change.note; as note) {
+            <blockquote>{{ note }}</blockquote>
+          }
+        }
+      </div>
+    </li>
+  }
+</ol>
