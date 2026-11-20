@@ -295,7 +295,7 @@ Roles are fixed. Each role maps to permissions in code.
 | Organisation role | Can |
 |---|---|
 | Owner | Everything, including naming other Owners and changing organisation settings |
-| Admin | Manage people and their roles, except Owners, and custom fields and templates. Create projects. Acting as project Admin in every project, private ones included, arrives with project roles in milestone 6 |
+| Admin | Manage people and their roles, except Owners (built in milestone 2). Creating projects and managing custom fields and templates arrive with their milestones. Acting as project Admin in every project, private ones included, arrives with project roles in milestone 6 |
 | Member | See projects that are visible to the organisation and work in them as a project Member |
 
 | Project role | Can |

@@ -14,7 +14,7 @@ You need Docker with Compose.
 docker compose up
 ```
 
-This builds one image, runs the migrations once as a separate database role, and starts the app. Open http://localhost:3000. Check that it is ready at http://localhost:3000/readyz. In this setup anyone who reaches the port can sign in, as anyone, without proof: see [Sign-in](#sign-in).
+This builds one image, runs the migrations once as a separate database role, and starts the app. Open http://localhost:3000. Check that it is ready at http://localhost:3000/readyz. In this setup anyone who reaches the port can sign in with any address in an allowed domain, without proof: see [Sign-in](#sign-in).
 
 The compose file is a development setup. Every password in it and in `docker/postgres/init.sql` is an example value. A real deployment sets its own. Compose publishes its ports on loopback only (`127.0.0.1`); a public instance sits behind a reverse proxy with its own settings.
 
@@ -30,7 +30,7 @@ The stack and the development API below both use port 3000. Stop one before star
 
 People sign in with Google, or with the development sign-in where it is on. Better Auth runs inside the API at `/api/auth`. There are no passwords.
 
-**The compose file is a development setup.** The development sign-in is on and `NODE_ENV` is `development`, so anyone who can reach port 3000 can post `anna@example.com` (the configured `OWNER_EMAIL`) to the development sign-in and become Owner. That is why compose publishes its ports on loopback only. A real deployment replaces the example passwords of the two database roles and sets its own `DATABASE_URL`, sets `NODE_ENV=production` (the API then refuses to start with `DEV_SIGN_IN=true`), `WILCO_BASE_URL` with `https`, its own `BETTER_AUTH_SECRET` of at least 32 characters, its own `ALLOWED_EMAIL_DOMAINS` and `OWNER_EMAIL`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and runs behind a reverse proxy with `TRUSTED_PROXIES` set to match it.
+**The compose file is a development setup.** The development sign-in is on and `NODE_ENV` is `development`, so anyone who can reach port 3000 can post `anna@example.com` (the configured `OWNER_EMAIL`) to the development sign-in and become Owner. That is why compose publishes its ports on loopback only. A real deployment replaces the example passwords of the two database roles and sets its own `DATABASE_URL` and `MIGRATION_DATABASE_URL` (the connection string of the migrate command, which embeds the migration role's password), sets `NODE_ENV=production` (the API then refuses to start with `DEV_SIGN_IN=true`), `WILCO_BASE_URL` with `https`, its own `BETTER_AUTH_SECRET` of at least 32 characters, its own `ALLOWED_EMAIL_DOMAINS` and `OWNER_EMAIL`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and runs behind a reverse proxy with `TRUSTED_PROXIES` set to match it.
 
 ### Google
 
