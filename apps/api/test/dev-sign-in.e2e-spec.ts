@@ -39,16 +39,17 @@ describe('development sign-in', () => {
   it('makes the named person Owner at first sign-in, whatever the letter case', async () => {
     const response = await signIn('Anna@Example.com', 'Anna K.').expect(200);
     expect(await roleOf('anna@example.com')).toEqual([{ role: 'Owner' }]);
-    const session = await request(app.getHttpServer())
-      .get('/api/auth/get-session')
+    const me = await request(app.getHttpServer())
+      .get('/api/v1/me')
       .set('Cookie', cookieOf(response))
       .expect(200);
-    expect(session.body.user).toMatchObject({
-      id: response.body.userId,
-      email: 'anna@example.com',
-      name: 'Anna K.',
-      kind: 'internal',
+    expect(me.body).toMatchObject({
+      user: { id: response.body.userId, email: 'anna@example.com', name: 'Anna K.' },
+      organisationRole: 'Owner',
     });
+    expect(await rows(sql`select kind from "user" where email = 'anna@example.com'`)).toEqual([
+      { kind: 'internal' },
+    ]);
     expect(await auditRows('user_role_changed')).toMatchObject([
       {
         actor_kind: 'system',
@@ -73,15 +74,35 @@ describe('development sign-in', () => {
       { name: 'Piotr' },
     ]);
   });
-  it('raises the named person back to Owner', async () => {
-    await rows(
-      sql`update role_binding set role = 'Member' where principal_id = (select id from "user" where email = 'anna@example.com')`,
-    );
-    await signIn('anna@example.com', 'Anna K.').expect(200);
-    expect(await roleOf('anna@example.com')).toEqual([{ role: 'Owner' }]);
-    expect((await auditRows('user_role_changed')).at(-1)?.details).toEqual({
-      from: 'Member',
-      to: 'Owner',
+  describe('the named person after a demotion', () => {
+    const setRole = (email: string, role: string) =>
+      rows(
+        sql`update role_binding set role = ${role} where principal_id = (select id from "user" where email = ${email})`,
+      );
+    afterEach(async () => {
+      await setRole('anna@example.com', 'Owner');
+      await setRole('piotr@example.org', 'Member');
+      await rows(sql`update "user" set disabled_at = null where email = 'piotr@example.org'`);
+    });
+    it('stays demoted while another active Owner exists', async () => {
+      await setRole('piotr@example.org', 'Owner');
+      await setRole('anna@example.com', 'Member');
+      const entries = await auditRows('user_role_changed');
+      await signIn('anna@example.com', 'Anna K.').expect(200);
+      expect(await roleOf('anna@example.com')).toEqual([{ role: 'Member' }]);
+      expect(await auditRows('user_role_changed')).toEqual(entries);
+    });
+    it('is raised back to Owner when the organisation has no active Owner', async () => {
+      await setRole('piotr@example.org', 'Owner');
+      await rows(sql`update "user" set disabled_at = now() where email = 'piotr@example.org'`);
+      await setRole('anna@example.com', 'Member');
+      const entries = await auditRows('user_role_changed');
+      await signIn('anna@example.com', 'Anna K.').expect(200);
+      expect(await roleOf('anna@example.com')).toEqual([{ role: 'Owner' }]);
+      const added = (await auditRows('user_role_changed')).slice(entries.length);
+      expect(added).toMatchObject([
+        { actor_kind: 'system', actor_id: null, details: { from: 'Member', to: 'Owner' } },
+      ]);
     });
   });
   it.each(['tom@example.net', 'tom@example.com.example.net', 'tom@notexample.com'])(
@@ -217,6 +238,16 @@ describe('membership under concurrency', () => {
       [{ role }],
     );
     expect(await auditRows('user_role_changed')).toHaveLength(1);
+  });
+  it('makes the named person a Member at first sign-in while another active Owner exists', async () => {
+    const people = await addPeople();
+    const anna = people.find((person) => person.email === 'anna@example.com');
+    const piotr = people.find((person) => person.email === 'piotr@example.org');
+    if (anna === undefined || piotr === undefined) throw new Error('no people');
+    const membership = app.get(MembershipService);
+    await membership.ensure(piotr, ORIGIN);
+    await rows(sql`update role_binding set role = 'Owner' where principal_id = ${piotr.id}`);
+    expect(await membership.ensure(anna, ORIGIN)).toBe('Member');
   });
   it('lets two first sign-ins of the same new address both through', async () => {
     const signIn = (email: string) =>

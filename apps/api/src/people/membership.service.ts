@@ -16,6 +16,7 @@ import {
 } from '../access/ability.js';
 import type { Caller, RequestOrigin } from '../access/caller.js';
 import { type AuditEntry, AuditLogService, byCaller } from '../audit/audit-log.service.js';
+import { isOwnerEmail } from '../auth/domain-rule.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
@@ -114,12 +115,12 @@ export class MembershipService {
     }));
   }
 
-  // Gives a person their organisation role when a session is about to be created: Owner for the named owner, Member for anyone else on their first sign-in. Changes nothing for a person who already has a role, except raising the named owner back to Owner.
+  // Gives a person their organisation role when a session is about to be created: Member at their first sign-in, and nothing changes for a person who already has a role, with one exception: the named owner becomes Owner whenever the organisation has no active Owner. That makes them Owner on a new organisation, lets a deliberate demotion stand while another Owner exists, and lets a locked-out organisation recover.
   async ensure(
     user: { id: string; email: string },
     origin: RequestOrigin,
   ): Promise<OrganisationRole> {
-    const owner = user.email.toLowerCase() === this.config.ownerEmail.toLowerCase();
+    const owner = isOwnerEmail(user.email, this.config.ownerEmail);
     return this.db.transaction().execute(async (trx) => {
       // Every role change takes this lock first, so overlapping sign-ins are written one after another and a raise to Owner is logged once.
       const { id: orgId } = await lockOrganisation(trx);
@@ -133,7 +134,15 @@ export class MembershipService {
           .executeTakeFirst();
       const binding = await bindingOf();
       const current = binding?.role as OrganisationRole | undefined;
-      const wanted: OrganisationRole = owner ? 'Owner' : (current ?? 'Member');
+      // Read under the lock, so overlapping sign-ins and role changes agree on it.
+      const raise =
+        owner &&
+        current !== 'Owner' &&
+        (await people(trx)
+          .where('role_binding.role', '=', 'Owner')
+          .where('user.disabled_at', 'is', null)
+          .executeTakeFirst()) === undefined;
+      const wanted: OrganisationRole = raise ? 'Owner' : (current ?? 'Member');
       if (current === wanted) return current;
 
       if (binding) {

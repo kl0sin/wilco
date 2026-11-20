@@ -1,4 +1,4 @@
-import { hostedDomainAllowed } from './domain-rule.js';
+import { hostedDomainAllowed, isOwnerEmail } from './domain-rule.js';
 
 describe('hostedDomainAllowed', () => {
   it.each([
@@ -25,5 +25,19 @@ describe('hostedDomainAllowed', () => {
       false,
     );
     expect(hostedDomainAllowed({ hd: 'FLEETK.example.com' }, ['fleetk.example.com'])).toBe(true);
+  });
+});
+
+describe('isOwnerEmail', () => {
+  it.each([
+    ['anna@example.com', 'anna@example.com', true],
+    ['Anna@Example.COM', 'anna@example.com', true],
+    ['anna@example.org', 'anna@example.com', false],
+    ['anna@example.com ', 'anna@example.com', false],
+    ['ann\u0430@example.com', 'anna@example.com', false], // a Cyrillic a (U+0430)
+    ['\u212Aim@example.com', 'kim@example.com', false], // the Kelvin sign lower-cases to k
+    ['', 'anna@example.com', false],
+  ])('%j as %j → %s', (email, owner, expected) => {
+    expect(isOwnerEmail(email, owner)).toBe(expected);
   });
 });
