@@ -1,0 +1,52 @@
+import {
+  AbilityBuilder,
+  createMongoAbility,
+  type ForcedSubject,
+  type MongoAbility,
+} from '@casl/ability';
+import type { OrganisationRole } from '@wilco/contracts';
+import type { Caller } from './caller.js';
+
+export type CallerBinding = { scopeType: 'organisation'; scopeId: string; role: OrganisationRole }; // project bindings join in milestone 6
+export type OrganisationSubject = { id: string };
+export type UserSubject = { id: string; orgRole: OrganisationRole | null };
+export type AppAbilities =
+  | [
+      'read' | 'updateSettings' | 'nameOwner',
+      'Organisation' | (OrganisationSubject & ForcedSubject<'Organisation'>),
+    ]
+  | ['read' | 'updateRole' | 'disable', 'User' | (UserSubject & ForcedSubject<'User'>)];
+export type AppAbility = MongoAbility<AppAbilities>;
+
+const RANK: Record<OrganisationRole, number> = { Member: 1, Admin: 2, Owner: 3 };
+
+// What the caller may do with the organisation and its people.
+//
+// Services check a row from the database tagged with `subject('User', row)`, never a bare type: `ability.can('updateRole', 'User')` ignores conditions and is true for an Admin, although Admins may not change Owners. Never set `__caslSubjectType__` by hand or build a subject from a request body: since @casl/ability 7.1.1 a hand-set tag makes `can()` throw, which is a server error, not a refusal. Since 7.1.3 an object's own `constructor` property is ignored, so only `subject()` decides the type.
+//
+// Promoting someone to Owner needs `updateRole` on the target User and `nameOwner` on the Organisation.
+//
+// Actions are listed explicitly, with no `manage` and no `all`, so that milestone 5 can narrow the built rules for a token by keeping only what the token's scopes allow, before the ability is created. The caller is not read until then.
+export function defineAbilityFor(caller: Caller, bindings: readonly CallerBinding[]): AppAbility {
+  const { can, cannot, rules } = new AbilityBuilder<AppAbility>(createMongoAbility);
+
+  // Rules for the highest role only: rules of several bindings would let an Admin's `cannot` override an Owner's `can`, because later rules win.
+  let role: OrganisationRole | undefined;
+  for (const b of bindings) if (!role || RANK[b.role] > RANK[role]) role = b.role;
+
+  if (role === 'Owner') {
+    can(['read', 'updateSettings', 'nameOwner'], 'Organisation');
+    can(['read', 'updateRole', 'disable'], 'User');
+  } else if (role === 'Admin') {
+    can('read', 'Organisation');
+    can(['read', 'updateRole', 'disable'], 'User');
+    cannot(['updateRole', 'disable'], 'User', { orgRole: 'Owner' }).because(
+      'Only an Owner can change an Owner',
+    );
+  } else if (role === 'Member') {
+    can('read', 'Organisation');
+    can('read', 'User');
+  }
+
+  return createMongoAbility<AppAbility>(rules);
+}
