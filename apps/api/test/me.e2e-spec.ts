@@ -57,6 +57,22 @@ describe('who am I', () => {
     expect(rules).not.toContain(person.userId);
     expect(rules).not.toMatch(/@|[0-9a-f]{8}-[0-9a-f]{4}-/i);
   });
+  it('sends the project and issue rules to the browser', async () => {
+    for (const [email, name, mayCreate] of [
+      ['anna@example.com', 'Anna K.', true],
+      ['piotr@example.com', 'Piotr', false],
+    ] as const) {
+      const person = await signInAs(app, email, name);
+      const ability = createMongoAbility(
+        meSchema.parse((await me(person.cookie).expect(200)).body).rules as never,
+      );
+      expect([
+        ability.can('create', 'Project'),
+        ability.can('read', 'Project'),
+        ability.can('transition', 'Issue'),
+      ]).toEqual([mayCreate, true, true]);
+    }
+  });
   it('stops a disabled person who still has a session', async () => {
     const jan = await signInAs(app, 'jan@example.com', 'Jan S.');
     await rows(sql`update "user" set disabled_at = now() where id = ${jan.userId}`);

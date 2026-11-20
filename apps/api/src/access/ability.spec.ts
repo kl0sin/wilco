@@ -126,3 +126,71 @@ describe('defineAbilityFor', () => {
     allowed(admin, 'updateRole', S.org());
   });
 });
+
+const P = {
+  open: () => subject('Project', { id: 'p-open', visibility: 'organisation' as const }),
+  secret: () => subject('Project', { id: 'p-secret', visibility: 'private' as const }),
+};
+const I = {
+  open: () =>
+    subject('Issue', {
+      id: 'i-open',
+      projectId: 'p-open',
+      projectVisibility: 'organisation' as const,
+    }),
+  secret: () =>
+    subject('Issue', {
+      id: 'i-secret',
+      projectId: 'p-secret',
+      projectVisibility: 'private' as const,
+    }),
+};
+
+describe('projects and issues', () => {
+  it.each<[name: string, bindings: CallerBinding[], check: Check, expected: boolean]>([
+    ['Owner creates a project', [org('Owner')], (a) => a.can('create', P.open()), true],
+    ['Admin creates a project', [org('Admin')], (a) => a.can('create', P.open()), true],
+    ['Member cannot create a project', [org('Member')], (a) => a.can('create', P.open()), false],
+    [
+      'Member reads a project the organisation sees',
+      [org('Member')],
+      (a) => a.can('read', P.open()),
+      true,
+    ],
+    [
+      'Member cannot read a private project',
+      [org('Member')],
+      (a) => a.can('read', P.secret()),
+      false,
+    ],
+    ['Admin reads a private project', [org('Admin')], (a) => a.can('read', P.secret()), true],
+    ['Owner reads a private project', [org('Owner')], (a) => a.can('read', P.secret()), true],
+    ['nobody reads without a binding', [], (a) => a.can('read', P.open()), false],
+  ])('%s', (_name, bindings, check, expected) => {
+    expect(check(defineAbilityFor(caller, bindings))).toBe(expected);
+  });
+  it.each(['read', 'create', 'update', 'transition'] as const)(
+    'lets a Member %s issues only where the organisation sees the project',
+    (action) => {
+      const member = defineAbilityFor(caller, [org('Member')]);
+      expect([member.can(action, I.open()), member.can(action, I.secret())]).toEqual([true, false]);
+      for (const role of ['Owner', 'Admin'] as const)
+        expect(defineAbilityFor(caller, [org(role)]).can(action, I.secret())).toBe(true);
+      expect(defineAbilityFor(caller, []).can(action, I.open())).toBe(false);
+    },
+  );
+  it('answers for a bare Issue without its conditions, which is why services pass a tagged row', () => {
+    const member = defineAbilityFor(caller, [org('Member')]);
+    expect([member.can('update', 'Issue'), member.can('update', I.secret())]).toEqual([
+      true,
+      false,
+    ]);
+  });
+  it('still uses no wildcard, and gives nobody a way to delete', () => {
+    for (const role of ['Owner', 'Admin', 'Member'] as const) {
+      expect(JSON.stringify(defineAbilityFor(caller, [org(role)]).rules)).not.toMatch(
+        /"manage"|"all"|"delete"/,
+      );
+    }
+  });
+});

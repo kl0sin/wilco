@@ -1,0 +1,79 @@
+import { subject } from '@casl/ability';
+import { sql, type Kysely } from 'kysely';
+import {
+  defineAbilityFor,
+  type CallerBinding,
+  type ProjectSubject,
+} from '../src/access/ability.js';
+import type { Caller } from '../src/access/caller.js';
+import { visibleProjectIds } from '../src/access/visible-projects.js';
+import { createDb } from '../src/db/create-db.js';
+import type { DB } from '../src/db/db.types.js';
+import { TEST_APP_URL, freshDatabase, one, rows } from './support/db.js';
+
+const ORG = '019aa0c0-0000-7000-8000-0000000000a0';
+const caller: Caller = {
+  userId: '019aa0c0-0000-7000-8000-000000000001',
+  credential: { kind: 'session', id: '019aa0c0-0000-7000-8000-0000000000b0' },
+  via: 'web',
+  ip: null,
+  userAgent: null,
+  requestId: '019aa0c0-0000-7000-8000-0000000000c0',
+};
+const org = (role: CallerBinding['role']): CallerBinding => ({
+  scopeType: 'organisation',
+  scopeId: ORG,
+  role,
+});
+
+describe('visibleProjectIds', () => {
+  let db: Kysely<DB>;
+  beforeAll(async () => {
+    await freshDatabase();
+    const anna = await one(
+      sql<{
+        id: string;
+      }>`insert into "user" (name, email) values ('Anna K.', 'anna@example.com') returning id`,
+    );
+    // Nothing in the product makes a project private before milestone 6, so the test writes the column itself.
+    await rows(sql`
+      insert into project (org_id, key, name, visibility, created_by)
+      select o.id, p.key, p.name, p.visibility, ${anna.id}::uuid from organisation o,
+        (values ('FLT', 'Fleet', 'organisation'), ('OPS', 'Operations', 'organisation'), ('SEC', 'Secret', 'private')) as p (key, name, visibility)`);
+    db = createDb<DB>(TEST_APP_URL);
+  });
+  afterAll(() => db.destroy());
+  it.each<[who: string, bindings: CallerBinding[], expected: string[]]>([
+    ['an Owner', [org('Owner')], ['FLT', 'OPS', 'SEC']],
+    ['an Admin', [org('Admin')], ['FLT', 'OPS', 'SEC']],
+    ['a Member', [org('Member')], ['FLT', 'OPS']],
+    ['somebody with no binding', [], []],
+  ])(
+    'gives %s exactly the projects the ability lets them read',
+    async (_who, bindings, expected) => {
+      const visible = await db
+        .selectFrom('project')
+        .select('key')
+        .where('id', 'in', visibleProjectIds(db, bindings))
+        .orderBy('key')
+        .execute();
+      expect(visible.map((project) => project.key)).toEqual(expected);
+      const ability = defineAbilityFor(caller, bindings);
+      const all = await db
+        .selectFrom('project')
+        .select(['id', 'key', 'visibility'])
+        .orderBy('key')
+        .execute();
+      const readable = all.filter((project) =>
+        ability.can(
+          'read',
+          subject('Project', {
+            id: project.id,
+            visibility: project.visibility as ProjectSubject['visibility'],
+          }),
+        ),
+      );
+      expect(readable.map((project) => project.key)).toEqual(expected);
+    },
+  );
+});

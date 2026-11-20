@@ -10,12 +10,23 @@ import type { Caller } from './caller.js';
 export type CallerBinding = { scopeType: 'organisation'; scopeId: string; role: OrganisationRole }; // project bindings join in milestone 6
 export type OrganisationSubject = { id: string };
 export type UserSubject = { id: string; orgRole: OrganisationRole | null };
+export type ProjectSubject = { id: string; visibility: 'organisation' | 'private' };
+export type IssueSubject = {
+  id: string;
+  projectId: string;
+  projectVisibility: 'organisation' | 'private';
+};
 export type AppAbilities =
   | [
       'read' | 'updateSettings' | 'nameOwner',
       'Organisation' | (OrganisationSubject & ForcedSubject<'Organisation'>),
     ]
-  | ['read' | 'updateRole' | 'disable', 'User' | (UserSubject & ForcedSubject<'User'>)];
+  | ['read' | 'updateRole' | 'disable', 'User' | (UserSubject & ForcedSubject<'User'>)]
+  | ['read' | 'create', 'Project' | (ProjectSubject & ForcedSubject<'Project'>)]
+  | [
+      'read' | 'create' | 'update' | 'transition',
+      'Issue' | (IssueSubject & ForcedSubject<'Issue'>),
+    ];
 export type AppAbility = MongoAbility<AppAbilities>;
 
 const RANK: Record<OrganisationRole, number> = { Member: 1, Admin: 2, Owner: 3 };
@@ -42,15 +53,24 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
   if (role === 'Owner') {
     can(['read', 'updateSettings', 'nameOwner'], 'Organisation');
     can(['read', 'updateRole', 'disable'], 'User');
+    can(['read', 'create'], 'Project');
+    can(['read', 'create', 'update', 'transition'], 'Issue');
   } else if (role === 'Admin') {
     can('read', 'Organisation');
     can(['read', 'updateRole', 'disable'], 'User');
     cannot(['updateRole', 'disable'], 'User', { orgRole: 'Owner' }).because(
       'Only an Owner can change an Owner',
     );
+    can(['read', 'create'], 'Project');
+    can(['read', 'create', 'update', 'transition'], 'Issue');
   } else if (role === 'Member') {
     can('read', 'Organisation');
     can('read', 'User');
+    // `visibleProjectIds` in visible-projects.ts says the same in SQL: change both together.
+    can('read', 'Project', { visibility: 'organisation' });
+    can(['read', 'create', 'update', 'transition'], 'Issue', {
+      projectVisibility: 'organisation',
+    });
   }
 
   return createMongoAbility<AppAbility>(rules);
