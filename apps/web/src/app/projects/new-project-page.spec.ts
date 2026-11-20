@@ -11,7 +11,12 @@ import { NewProjectPage } from './new-project-page';
 async function render(
   reply: Reply | readonly Reply[] = {
     status: 201,
-    body: { id: '019aa0c0-0000-7000-8000-000000000100', key: 'FLT', name: 'Fleet' },
+    body: {
+      id: '019aa0c0-0000-7000-8000-000000000100',
+      key: 'FLT',
+      name: 'Fleet',
+      description: null,
+    },
   },
 ) {
   const server = fakeServer({
@@ -221,7 +226,12 @@ describe('NewProjectPage, sending and saying', () => {
       'offline',
       {
         status: 201,
-        body: { id: '019aa0c0-0000-7000-8000-000000000100', key: 'FLT', name: 'Fleet' },
+        body: {
+          id: '019aa0c0-0000-7000-8000-000000000100',
+          key: 'FLT',
+          name: 'Fleet',
+          description: null,
+        },
       },
     ]);
     await type('name', 'Fleet');

@@ -15,7 +15,12 @@ function setup(routes: Record<string, Reply | readonly Reply[]>) {
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   return { api: TestBed.inject(ApiClient), fetch, calls: server.calls, refresh, navigate };
 }
-const fleet = { id: '019aa0c0-0000-7000-8000-000000000100', key: 'FLT', name: 'Fleet' };
+const fleet = {
+  id: '019aa0c0-0000-7000-8000-000000000100',
+  key: 'FLT',
+  name: 'Fleet',
+  description: null,
+};
 
 describe('ApiClient', () => {
   afterEach(() => vi.restoreAllMocks());

@@ -12,6 +12,11 @@ const FLT = {
   key: 'FLT',
   name: 'Fleet',
   openIssueCount: 3,
+  description: null,
+  assignedToMe: 3,
+  activity: Array<number>(14).fill(0),
+  lastChangeAt: '2026-11-20T14:35:00.000Z',
+  recentActors: [],
 };
 
 describe('ProjectsStore', () => {
@@ -51,7 +56,10 @@ describe('ProjectsStore', () => {
         { status: 200, body: [FLT] },
         { status: 200, body: [FLT, TWO] },
       ],
-      'POST /projects': { status: 201, body: { id: TWO.id, key: 'TWO', name: 'Two' } },
+      'POST /projects': {
+        status: 201,
+        body: { id: TWO.id, key: 'TWO', name: 'Two', description: null },
+      },
     });
     let first = () => undefined as void;
     const slow = new Promise<void>((resolve) => (first = resolve));
