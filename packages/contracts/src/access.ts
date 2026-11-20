@@ -30,3 +30,13 @@ export const meSchema = z.object({
   rules: z.array(abilityRuleSchema),
 });
 export type Me = z.infer<typeof meSchema>;
+
+export const userListItemSchema = z.extend(personSchema, {
+  organisationRole: organisationRoleSchema,
+  disabledAt: z.nullable(z.iso.datetime()),
+});
+export type UserListItem = z.infer<typeof userListItemSchema>;
+export const userListSchema = z.array(userListItemSchema);
+
+export const changeRoleSchema = z.object({ role: organisationRoleSchema });
+export type ChangeRole = z.infer<typeof changeRoleSchema>;

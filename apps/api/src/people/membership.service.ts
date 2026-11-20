@@ -1,12 +1,89 @@
-import { Inject, Injectable } from '@nestjs/common';
-import { organisationRoleSchema, type OrganisationRole } from '@wilco/contracts';
-import type { Kysely } from 'kysely';
-import type { CallerBinding } from '../access/ability.js';
-import type { RequestOrigin } from '../access/caller.js';
-import { AuditLogService } from '../audit/audit-log.service.js';
+import { subject } from '@casl/ability';
+import {
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { organisationRoleSchema, type OrganisationRole, type UserListItem } from '@wilco/contracts';
+import { type Kysely, sql, type Transaction } from 'kysely';
+import { allowed, type AppAbility, type CallerBinding } from '../access/ability.js';
+import type { Caller, RequestOrigin } from '../access/caller.js';
+import { type AuditEntry, AuditLogService, byCaller } from '../audit/audit-log.service.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
+
+// Internal people with their organisation role, and only the columns the contract lists.
+const people = (db: Kysely<DB>) =>
+  db
+    .selectFrom('user')
+    .innerJoin('role_binding', (join) =>
+      join
+        .onRef('role_binding.principal_id', '=', 'user.id')
+        .on('role_binding.principal_type', '=', 'user')
+        .on('role_binding.scope_type', '=', 'organisation'),
+    )
+    .select([
+      'user.id',
+      'user.name',
+      'user.email',
+      'user.image',
+      'user.avatar',
+      'user.disabled_at',
+      'role_binding.role',
+    ])
+    .where('user.kind', '=', 'internal');
+type PersonRow = Awaited<ReturnType<ReturnType<typeof people>['executeTakeFirstOrThrow']>>;
+
+const toItem = (row: PersonRow): UserListItem => ({
+  id: row.id,
+  name: row.name,
+  email: row.email,
+  image: row.image,
+  avatar: row.avatar,
+  organisationRole: organisationRoleSchema.parse(row.role),
+  disabledAt: row.disabled_at?.toISOString() ?? null,
+});
+
+// The person as a tagged CASL subject, so the Admin's `cannot` on Owners is applied to their current role.
+const userSubject = (person: PersonRow) =>
+  subject('User', { id: person.id, orgRole: organisationRoleSchema.parse(person.role) });
+
+// A refusal for lack of permission. It carries its audit entry out of the transaction, so the entry is written after the rollback has released the organisation lock.
+class Denied extends Error {
+  constructor(readonly entry: AuditEntry) {
+    super('Denied');
+  }
+}
+
+const refuse = {
+  notFound: () =>
+    new NotFoundException({ statusCode: 404, code: 'not_found', message: 'Not found' }),
+  forbidden: () =>
+    new ForbiddenException({
+      statusCode: 403,
+      code: 'forbidden',
+      message: 'You are not allowed to do this.',
+    }),
+  self: () =>
+    new ConflictException({
+      statusCode: 409,
+      code: 'cannot_disable_self',
+      message: 'You cannot disable yourself.',
+    }),
+  lastOwner: () =>
+    new ConflictException({
+      statusCode: 409,
+      code: 'last_owner',
+      message: 'The organisation must keep at least one active Owner.',
+    }),
+};
+
+// Takes the lock every role or disable change starts with, so these changes run one after another. `no key update` does not block the organisation foreign-key check of an audit insert on another connection.
+const lockOrganisation = (trx: Transaction<DB>) =>
+  trx.selectFrom('organisation').select('id').forNoKeyUpdate().executeTakeFirstOrThrow();
 
 @Injectable()
 export class MembershipService {
@@ -39,12 +116,8 @@ export class MembershipService {
   ): Promise<OrganisationRole> {
     const owner = user.email.toLowerCase() === this.config.ownerEmail.toLowerCase();
     return this.db.transaction().execute(async (trx) => {
-      // Every role change takes this lock first, so overlapping sign-ins are written one after another and a raise to Owner is logged once. `no key update` does not block the organisation foreign-key check of an audit insert on another connection.
-      const { id: orgId } = await trx
-        .selectFrom('organisation')
-        .select('id')
-        .forNoKeyUpdate()
-        .executeTakeFirstOrThrow();
+      // Every role change takes this lock first, so overlapping sign-ins are written one after another and a raise to Owner is logged once.
+      const { id: orgId } = await lockOrganisation(trx);
       const bindingOf = () =>
         trx
           .selectFrom('role_binding')
@@ -95,5 +168,136 @@ export class MembershipService {
       );
       return wanted;
     });
+  }
+
+  // Internal people, ordered by name.
+  async list(): Promise<UserListItem[]> {
+    const rows = await people(this.db).orderBy('user.name').orderBy('user.id').execute();
+    return rows.map(toItem);
+  }
+
+  changeRole(
+    caller: Caller,
+    ability: AppAbility,
+    userId: string,
+    role: OrganisationRole,
+  ): Promise<UserListItem> {
+    return this.change(userId, async (trx, orgId, person) => {
+      const from = organisationRoleSchema.parse(person.role);
+      const touchesOwner = from === 'Owner' || role === 'Owner';
+      if (
+        !allowed(ability, 'updateRole', userSubject(person)) ||
+        (touchesOwner && !allowed(ability, 'nameOwner', subject('Organisation', { id: orgId })))
+      )
+        throw new Denied({
+          action: 'user_role_changed',
+          outcome: 'denied',
+          ...byCaller(caller),
+          target: { type: 'user', id: person.id },
+          details: { from, to: role },
+        });
+      if (role !== 'Owner' && (await this.isLastActiveOwner(trx, person))) throw refuse.lastOwner();
+      if (from === role) return;
+      await trx
+        .updateTable('role_binding')
+        .set({ role })
+        .where('principal_type', '=', 'user')
+        .where('principal_id', '=', person.id)
+        .where('scope_type', '=', 'organisation')
+        .where('scope_id', '=', orgId)
+        .execute();
+      await this.audit.record(
+        {
+          action: 'user_role_changed',
+          outcome: 'success',
+          ...byCaller(caller),
+          target: { type: 'user', id: person.id },
+          details: { from, to: role },
+        },
+        trx,
+      );
+    });
+  }
+
+  // Disabling ends the person's sessions in the same transaction, so they are out at once.
+  disable(caller: Caller, ability: AppAbility, userId: string): Promise<UserListItem> {
+    return this.change(userId, async (trx, _orgId, person) => {
+      const target = { type: 'user', id: person.id } as const;
+      if (!allowed(ability, 'disable', userSubject(person)))
+        throw new Denied({
+          action: 'user_disabled',
+          outcome: 'denied',
+          ...byCaller(caller),
+          target,
+        });
+      if (person.id === caller.userId) throw refuse.self();
+      if (await this.isLastActiveOwner(trx, person)) throw refuse.lastOwner();
+      if (person.disabled_at) return;
+      await trx
+        .updateTable('user')
+        .set({ disabled_at: sql<Date>`now()` })
+        .where('id', '=', person.id)
+        .execute();
+      await trx.deleteFrom('session').where('user_id', '=', person.id).execute();
+      await this.audit.record(
+        { action: 'user_disabled', outcome: 'success', ...byCaller(caller), target },
+        trx,
+      );
+    });
+  }
+
+  enable(caller: Caller, ability: AppAbility, userId: string): Promise<UserListItem> {
+    return this.change(userId, async (trx, _orgId, person) => {
+      const target = { type: 'user', id: person.id } as const;
+      if (!allowed(ability, 'disable', userSubject(person)))
+        throw new Denied({
+          action: 'user_enabled',
+          outcome: 'denied',
+          ...byCaller(caller),
+          target,
+        });
+      if (!person.disabled_at) return;
+      await trx
+        .updateTable('user')
+        .set({ disabled_at: null })
+        .where('id', '=', person.id)
+        .execute();
+      await this.audit.record(
+        { action: 'user_enabled', outcome: 'success', ...byCaller(caller), target },
+        trx,
+      );
+    });
+  }
+
+  // Runs one change in a transaction that first takes the organisation lock, then loads the person, so every check reads what the change will write over. Answers the person as they are afterwards.
+  private async change(
+    userId: string,
+    work: (trx: Transaction<DB>, orgId: string, person: PersonRow) => Promise<void>,
+  ): Promise<UserListItem> {
+    try {
+      return await this.db.transaction().execute(async (trx) => {
+        const { id: orgId } = await lockOrganisation(trx);
+        const person = await people(trx).where('user.id', '=', userId).executeTakeFirst();
+        if (!person) throw refuse.notFound();
+        await work(trx, orgId, person);
+        return toItem(await people(trx).where('user.id', '=', userId).executeTakeFirstOrThrow());
+      });
+    } catch (error) {
+      if (!(error instanceof Denied)) throw error;
+      // The transaction has rolled back and released its lock: only now is the entry written, on the plain connection, so the refusal is kept although the change was not, and no second connection writes while the lock is held.
+      await this.audit.record(error.entry);
+      throw refuse.forbidden();
+    }
+  }
+
+  // Whether the person is an Owner who is not disabled and no other such Owner exists, so that demoting or disabling them would leave the organisation without one.
+  private async isLastActiveOwner(trx: Transaction<DB>, person: PersonRow): Promise<boolean> {
+    if (person.role !== 'Owner' || person.disabled_at) return false;
+    const other = await people(trx)
+      .where('role_binding.role', '=', 'Owner')
+      .where('user.disabled_at', 'is', null)
+      .where('user.id', '!=', person.id)
+      .executeTakeFirst();
+    return other === undefined;
   }
 }

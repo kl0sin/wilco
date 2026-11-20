@@ -11,11 +11,12 @@ import type { DB } from './db/db.types.js';
 import { HealthController } from './health/health.controller.js';
 import { ReadinessService } from './health/readiness.service.js';
 import { MembershipService } from './people/membership.service.js';
+import { UsersController } from './people/users.controller.js';
 import { StaticWebModule } from './web/static-web.module.js';
 
 @Module({
   imports: [DbModule],
-  controllers: [HealthController, SessionController],
+  controllers: [HealthController, SessionController, UsersController],
   providers: [
     ReadinessService,
     AuditLogService,
