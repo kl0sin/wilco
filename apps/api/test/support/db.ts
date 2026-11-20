@@ -31,14 +31,26 @@ export async function freshDatabase(): Promise<void> {
   await migrateToLatest(TEST_MIGRATION_URL);
 }
 
-// Runs one statement on a new connection and closes it.
-export async function rows<T>(query: RawBuilder<T>, url = TEST_MIGRATION_URL): Promise<T[]> {
-  const db = connect(url);
-  try {
-    return (await query.execute(db)).rows;
-  } finally {
-    await db.destroy();
+// One pool per address for the helpers below, closed after each file by setup.ts. A pool per statement caused rare connect timeouts.
+const pools = new Map<string, Kysely<DB>>();
+
+function pooled(url: string): Kysely<DB> {
+  let db = pools.get(url);
+  if (db === undefined) {
+    db = createDb<DB>(url);
+    pools.set(url, db);
   }
+  return db;
+}
+
+export async function closeTestPools(): Promise<void> {
+  const open = [...pools.values()];
+  pools.clear();
+  await Promise.all(open.map((db) => db.destroy()));
+}
+
+export async function rows<T>(query: RawBuilder<T>, url = TEST_MIGRATION_URL): Promise<T[]> {
+  return (await query.execute(pooled(url))).rows;
 }
 
 export async function one<T>(query: RawBuilder<T>, url = TEST_MIGRATION_URL): Promise<T> {
@@ -51,12 +63,14 @@ export async function one<T>(query: RawBuilder<T>, url = TEST_MIGRATION_URL): Pr
 
 // Every audit entry, or those with that action, oldest first.
 export async function auditRows(action?: string): Promise<Selectable<DB['audit_log']>[]> {
-  const db = createDb<DB>(TEST_MIGRATION_URL);
-  try {
-    let query = db.selectFrom('audit_log').selectAll().orderBy('id');
-    if (action !== undefined) query = query.where('action', '=', action);
-    return await query.execute();
-  } finally {
-    await db.destroy();
-  }
+  let query = pooled(TEST_MIGRATION_URL).selectFrom('audit_log').selectAll().orderBy('id');
+  if (action !== undefined) query = query.where('action', '=', action);
+  return await query.execute();
+}
+
+// Every history row, or those of one issue, oldest first.
+export async function eventRows(issueId?: string): Promise<Selectable<DB['issue_event']>[]> {
+  let query = pooled(TEST_MIGRATION_URL).selectFrom('issue_event').selectAll().orderBy('id');
+  if (issueId !== undefined) query = query.where('issue_id', '=', issueId);
+  return await query.execute();
 }

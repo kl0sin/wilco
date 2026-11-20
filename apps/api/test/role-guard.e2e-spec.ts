@@ -66,4 +66,22 @@ describe('assertApplicationRole and the audit log', () => {
       await expect(check()).rejects.toThrow('audit_log');
     },
   );
+  it.each(['update', 'delete', 'truncate'])(
+    'refuses a role that may %s issue_event',
+    async (privilege) => {
+      await freshDatabase();
+      await rows(sql`grant ${sql.raw(privilege)} on issue_event to wilco_app`);
+      await expect(check()).rejects.toThrow(RoleGuardError);
+      await expect(check()).rejects.toThrow('issue_event');
+    },
+  );
+  it.each([
+    ['audit_log', 'action'],
+    ['issue_event', 'kind'],
+  ])('refuses a role that may update a column of %s', async (table, column) => {
+    await freshDatabase();
+    await rows(sql`grant update (${sql.ref(column)}) on ${sql.table(table)} to wilco_app`);
+    await expect(check()).rejects.toThrow(RoleGuardError);
+    await expect(check()).rejects.toThrow(table);
+  });
 });

@@ -60,11 +60,85 @@ export interface AuditLog {
   via: string;
 }
 
+export interface Issue {
+  assignee_id: string | null;
+  created_at: Generated<Timestamp>;
+  created_via: Generated<string>;
+  custom_values: Generated<Json>;
+  deleted_at: Timestamp | null;
+  deleted_by: string | null;
+  description: Generated<string>;
+  external_id: string | null;
+  id: Generated<string>;
+  labels: Generated<string[]>;
+  number: number;
+  parent_id: string | null;
+  priority: Generated<string>;
+  project_id: string;
+  rank: string;
+  reporter_id: string;
+  resolution: string | null;
+  resolved_at: Timestamp | null;
+  size: string | null;
+  source: string | null;
+  status_id: string;
+  title: string;
+  type_id: string;
+  updated_at: Generated<Timestamp>;
+  version: Generated<number>;
+}
+
+export interface IssueEvent {
+  actor_id: string | null;
+  actor_kind: string;
+  client_name: string | null;
+  credential_id: string | null;
+  credential_kind: string | null;
+  external_id: string | null;
+  field_key: string | null;
+  id: Generated<Int8>;
+  issue_id: string;
+  kind: string;
+  meta: Generated<Json>;
+  new_display: string | null;
+  new_value: Json | null;
+  occurred_at: Generated<Timestamp>;
+  old_display: string | null;
+  old_value: Json | null;
+  project_id: string;
+  recorded_at: Generated<Timestamp>;
+  request_id: string;
+  source: string | null;
+  via: string;
+  visibility: Generated<string>;
+}
+
+export interface IssueType {
+  icon: string;
+  id: Generated<string>;
+  level: string;
+  name: string;
+  position: number;
+  project_id: string;
+}
+
 export interface Organisation {
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   name: string;
   settings: Generated<Json>;
+}
+
+export interface Project {
+  archived_at: Timestamp | null;
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  id: Generated<string>;
+  key: string;
+  name: string;
+  next_issue_number: Generated<number>;
+  org_id: string;
+  visibility: Generated<string>;
 }
 
 export interface RoleBinding {
@@ -90,6 +164,16 @@ export interface Session {
   user_id: string;
 }
 
+export interface Status {
+  category: string;
+  color: string;
+  id: Generated<string>;
+  name: string;
+  position: number;
+  project_id: string;
+  resolutions: Generated<string[]>;
+}
+
 export interface User {
   avatar: string | null;
   created_at: Generated<Timestamp>;
@@ -112,12 +196,26 @@ export interface Verification {
   value: string;
 }
 
+export interface WorkflowTransition {
+  from_status_id: string | null;
+  id: Generated<string>;
+  name: string;
+  project_id: string;
+  to_status_id: string;
+}
+
 export interface DB {
   account: Account;
   audit_log: AuditLog;
+  issue: Issue;
+  issue_event: IssueEvent;
+  issue_type: IssueType;
   organisation: Organisation;
+  project: Project;
   role_binding: RoleBinding;
   session: Session;
+  status: Status;
   user: User;
   verification: Verification;
+  workflow_transition: WorkflowTransition;
 }

@@ -17,16 +17,19 @@ export async function assertApplicationRole<T>(db: Kysely<T>): Promise<void> {
       'DATABASE_URL must use the application role, not a role that can create tables.',
     );
   }
-  // The audit log is append-only. Until a migration creates it, to_regclass is null, the privilege check answers null, and an API that waits for migrations still starts.
-  const audit = await sql<{ can_change: boolean }>`
-    select coalesce(
-      has_table_privilege(current_user, to_regclass('public.audit_log'), 'UPDATE, DELETE, TRUNCATE'),
-      false
-    ) as can_change
-  `.execute(db);
-  if (audit.rows[0]?.can_change !== false) {
-    throw new RoleGuardError(
-      'DATABASE_URL must use the application role, not a role that can change audit_log.',
-    );
+  // History is append-only, so the role may not change it, not even one column. Until a migration creates a table, to_regclass is null, both checks answer null, and an API that waits for migrations still starts.
+  for (const table of ['audit_log', 'issue_event']) {
+    const changeable = await sql<{ can_change: boolean }>`
+      select coalesce(
+        has_table_privilege(current_user, to_regclass(${'public.' + table}), 'UPDATE, DELETE, TRUNCATE')
+        or has_any_column_privilege(current_user, to_regclass(${'public.' + table}), 'UPDATE'),
+        false
+      ) as can_change
+    `.execute(db);
+    if (changeable.rows[0]?.can_change !== false) {
+      throw new RoleGuardError(
+        `DATABASE_URL must use the application role, not a role that can change ${table}.`,
+      );
+    }
   }
 }
