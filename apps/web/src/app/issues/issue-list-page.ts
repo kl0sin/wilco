@@ -1,0 +1,123 @@
+import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { IssueKey } from '../parts/issue-key';
+import { PriorityGlyph } from '../parts/priority-glyph';
+import { SizeChip } from '../parts/size-chip';
+import { StatusGlyph } from '../parts/status-glyph';
+import { ToastService } from '../parts/toast.service';
+import { TypeIcon } from '../parts/type-icon';
+import { Face } from '../people/face';
+import { SessionStore } from '../session/session.store';
+import { IssueListStore } from './issue-list.store';
+
+@Component({
+  selector: 'app-issue-list-page',
+  imports: [RouterLink, IssueKey, TypeIcon, StatusGlyph, PriorityGlyph, SizeChip, Face],
+  providers: [IssueListStore],
+  templateUrl: './issue-list-page.html',
+  styles: `
+    .head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .add {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 360px;
+      max-width: 100%;
+    }
+    .add input {
+      flex: 1;
+      min-width: 0;
+      border: 0;
+      background: none;
+      font: inherit;
+      color: var(--text);
+    }
+    .added {
+      margin: 4px 0 0;
+      min-height: 20px;
+      color: var(--text2);
+    }
+    ul {
+      margin: 16px 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    li + li {
+      border-top: 1px solid var(--hairline2);
+    }
+    li a {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      height: 44px;
+      padding: 0 16px;
+      color: var(--text);
+      text-decoration: none;
+    }
+    .title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-size: 14px;
+      font-weight: 550;
+    }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--text2);
+    }
+    .slot {
+      width: 22px;
+      height: 22px;
+    }
+    .more {
+      align-self: flex-start;
+      margin-top: 10px;
+    }
+  `,
+})
+export class IssueListPage {
+  readonly key = input.required<string>();
+  protected readonly store = inject(IssueListStore);
+  private readonly session = inject(SessionStore);
+  private readonly toasts = inject(ToastService);
+  protected readonly added = signal('');
+  /** A create is on its way: Enter again sends nothing. */
+  protected readonly busy = signal(false);
+  protected readonly mayAdd = () => this.session.can('create', 'Issue');
+
+  constructor() {
+    effect(() => {
+      const key = this.key();
+      untracked(() => void this.store.load(key));
+    });
+  }
+
+  protected async add(field: HTMLInputElement): Promise<void> {
+    const title = field.value.trim();
+    if (title === '' || this.busy()) return;
+    this.busy.set(true);
+    try {
+      const item = await this.store.add(title);
+      if (item === null) {
+        this.added.set('');
+        this.toasts.show($localize`The issue was not added. Press Enter to try again.`);
+        return;
+      }
+      // Not what the person typed meanwhile.
+      if (field.value.trim() === title) field.value = '';
+      this.added.set($localize`Added ${item.key}:key:.`);
+    } finally {
+      this.busy.set(false);
+    }
+  }
+}

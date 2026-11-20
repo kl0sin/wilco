@@ -56,4 +56,17 @@ describe('ProjectListPage', () => {
       'The projects could not be loaded. Reload the page to try again.',
     ]);
   });
+  it('says it is loading until the list arrives', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => undefined));
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    const fixture = TestBed.createComponent(ProjectListPage);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Loading projects…');
+  });
 });

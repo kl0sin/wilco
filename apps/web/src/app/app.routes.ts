@@ -1,9 +1,13 @@
-import { Routes } from '@angular/router';
+import type { ResolveFn, Routes } from '@angular/router';
 import { NotFoundPage } from './not-found/not-found-page';
 import { ProjectListPage } from './projects/project-list-page';
 import { signedIn, signedOut } from './session/session.guards';
 import { SignInPage } from './sign-in/sign-in-page';
 import { StatusPage } from './status/status-page';
+
+/** The page's key in the title: `FLT – wilco`. */
+const keyTitle: ResolveFn<string> = (route) =>
+  $localize`${route.paramMap.get('key') ?? ''}:key: – wilco`;
 
 export const routes: Routes = [
   {
@@ -17,6 +21,12 @@ export const routes: Routes = [
     loadComponent: () => import('./projects/new-project-page').then((m) => m.NewProjectPage),
     canActivate: [signedIn],
     title: $localize`New project – wilco`,
+  },
+  {
+    path: 'projects/:key',
+    loadComponent: () => import('./issues/issue-list-page').then((m) => m.IssueListPage),
+    canActivate: [signedIn],
+    title: keyTitle,
   },
   {
     path: 'status',

@@ -1,10 +1,16 @@
 import { ApplicationInitStatus } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { convertToParamMap, type ResolveFn } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { fakeServer } from './api/testing';
 import { appConfig } from './app.config';
 import { routes } from './app.routes';
+import { FLEET } from './issues/testing';
 import { SessionClient } from './session/session.client';
+import { ANNA } from './session/testing';
 
 describe('appConfig', () => {
+  afterEach(() => vi.restoreAllMocks());
   it('starts loading the session when the app starts, without waiting for the answer', async () => {
     const me = vi.fn(() => new Promise<null>(() => undefined)); // never answers
     TestBed.configureTestingModule({
@@ -17,16 +23,42 @@ describe('appConfig', () => {
     expect(
       routes.map((route) => [
         route.path,
-        route.title,
+        typeof route.title === 'function' ? 'resolver' : route.title,
         route.canActivate?.length ?? 0,
         route.loadComponent !== undefined,
       ]),
     ).toEqual([
       ['', 'Projects – wilco', 1, false],
       ['projects/new', 'New project – wilco', 1, true],
+      ['projects/:key', 'resolver', 1, true],
       ['status', 'Status – wilco', 1, false],
       ['sign-in', 'Sign in – wilco', 1, false],
       ['**', 'Page not found – wilco', 0, false],
     ]);
+  });
+  it('titles the issue list after the project key', () => {
+    const title = routes.find((route) => route.path === 'projects/:key')
+      ?.title as ResolveFn<string>;
+    expect(
+      TestBed.runInInjectionContext(() =>
+        title({ paramMap: convertToParamMap({ key: 'FLT' }) } as never, {} as never),
+      ),
+    ).toBe('FLT – wilco');
+  });
+  it('hands the key in the address to the issue list', async () => {
+    const server = fakeServer({
+      'GET /projects/FLT': { status: 200, body: FLEET },
+      'GET /projects/FLT/issues': { status: 200, body: { items: [], nextCursor: null } },
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    TestBed.configureTestingModule({
+      providers: [
+        ...appConfig.providers,
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/projects/FLT');
+    await harness.fixture.whenStable();
+    expect(harness.routeNativeElement?.querySelector('h1')?.textContent?.trim()).toBe('Fleet');
   });
 });

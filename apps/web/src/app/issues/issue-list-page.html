@@ -1,0 +1,90 @@
+<div class="page">
+  @switch (store.state()) {
+    @case ('loading') {
+      <p class="page-lead" i18n>Loading issues…</p>
+    }
+    @case ('missing') {
+      <h1 class="page-title" i18n>Project not found</h1>
+      <p class="page-lead" i18n>There is no project with this key, or you cannot see it.</p>
+      <p><a class="focus-ring" routerLink="/" i18n>All projects</a></p>
+    }
+    @case ('failed') {
+      <p role="alert" i18n>The issues could not be loaded. Reload the page to try again.</p>
+    }
+    @case ('ready') {
+      <div class="head">
+        <h1 class="page-title">{{ store.project()?.name }}</h1>
+        @if (mayAdd()) {
+          <div>
+            <label class="field add">
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 14 14"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                aria-hidden="true"
+                style="flex-shrink: 0"
+              >
+                <path d="M7 2.5v9M2.5 7h9"></path>
+              </svg>
+              <input
+                #field
+                class="focus-ring"
+                maxlength="255"
+                autocomplete="off"
+                aria-label="Add an issue, press Enter"
+                i18n-aria-label
+                placeholder="Add an issue, press Enter"
+                i18n-placeholder
+                [attr.aria-busy]="busy() || null"
+                (keydown.enter)="add(field)"
+              />
+            </label>
+            <p class="added" role="status">{{ added() }}</p>
+          </div>
+        }
+      </div>
+      @if (store.items().length === 0) {
+        @if (mayAdd()) {
+          <p class="page-lead" i18n>No issues yet. Add the first one above.</p>
+        } @else {
+          <p class="page-lead" i18n>No issues yet.</p>
+        }
+      } @else {
+        <ul class="card" aria-label="Issues" i18n-aria-label>
+          @for (item of store.items(); track item.id) {
+            <li>
+              <a class="focus-ring" [routerLink]="['/issues', item.key]">
+                <app-type-icon [icon]="item.type.icon" [name]="item.type.name" />
+                <app-issue-key [key]="item.key" />&ngsp;
+                <span class="title">{{ item.title }}&ngsp;</span>
+                <span class="status"
+                  ><app-status-glyph [color]="item.status.color" />{{
+                    item.status.name
+                  }}&ngsp;</span
+                >
+                <app-priority-glyph [priority]="item.priority" />
+                @if (item.size; as size) {
+                  <app-size-chip [size]="size" />
+                }
+                @if (item.assignee; as assignee) {
+                  <app-face [person]="assignee" [size]="22" />
+                } @else {
+                  <span class="slot"></span>
+                }
+              </a>
+            </li>
+          }
+        </ul>
+      }
+      @if (store.nextCursor()) {
+        <button type="button" class="more pill pill-outline focus-ring" (click)="store.more()" i18n>
+          Show more
+        </button>
+      }
+    }
+  }
+</div>
