@@ -1,10 +1,27 @@
 import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
-import type { CreateIssue, Issue, IssueType, Priority, Size, Via } from '@wilco/contracts';
+import type {
+  CreateIssue,
+  Issue,
+  IssueType,
+  Priority,
+  Size,
+  UpdateIssue,
+  Via,
+} from '@wilco/contracts';
 import { generateKeyBetween } from 'fractional-indexing';
-import { type ExpressionBuilder, type Expression, type Kysely, type SqlBool, sql } from 'kysely';
+import {
+  type ExpressionBuilder,
+  type Expression,
+  type Insertable,
+  type Kysely,
+  type SqlBool,
+  type Updateable,
+  sql,
+} from 'kysely';
 import { allowed, type IssueSubject } from '../access/ability.js';
 import type { Access } from '../access/access.js';
+import type { Caller } from '../access/caller.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
@@ -16,6 +33,8 @@ const refuse = {
   idConflict: () => apiError(409, 'id_conflict', 'This id is already used.'),
   issueNotFound: () => apiError(404, 'issue_not_found', 'Issue not found'),
   projectNotFound: () => apiError(404, 'project_not_found', 'Project not found'),
+  versionConflict: (version: number) =>
+    apiError(409, 'version_conflict', 'This issue has changed since you loaded it.', { version }),
 };
 
 type Visibility = IssueSubject['projectVisibility'];
@@ -77,14 +96,7 @@ export class IssueService {
         .where('id', '=', project.id)
         .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
-      // The ability is the guard's: a caller disabled since then is stopped here, with nothing written.
-      const active = await trx
-        .selectFrom('user')
-        .select(sql<number>`1`.as('one'))
-        .where('id', '=', caller.userId)
-        .where('disabled_at', 'is', null)
-        .executeTakeFirst();
-      if (!active) throw refuse.forbidden();
+      await stillActive(trx, caller.userId);
 
       if (input.id !== undefined) {
         // Not through `visibleProjectIds`, on purpose: an id used in any project is a clash, and the 409 says nothing about where.
@@ -118,20 +130,7 @@ export class IssueService {
               .where('project_id', '=', project.id)
               .where('id', '=', input.typeId)
               .executeTakeFirst(),
-        input.assigneeId == null
-          ? undefined
-          : trx
-              .selectFrom('user')
-              .innerJoin('role_binding', (join) =>
-                join
-                  .onRef('role_binding.principal_id', '=', 'user.id')
-                  .on('role_binding.principal_type', '=', 'user')
-                  .on('role_binding.scope_type', '=', 'organisation'),
-              )
-              .select('user.id')
-              .where('user.id', '=', input.assigneeId)
-              .where('user.disabled_at', 'is', null)
-              .executeTakeFirst(),
+        input.assigneeId == null ? undefined : findAssignee(trx, input.assigneeId),
       ]);
       const fields: Record<string, string> = {};
       if (input.typeId !== undefined && !type) fields.typeId = 'unknown';
@@ -203,20 +202,158 @@ export class IssueService {
       await trx
         .insertInto('issue_event')
         .values({
+          ...actorColumns(caller),
           issue_id: issueId,
           project_id: project.id,
-          actor_kind: 'user',
-          actor_id: caller.userId,
-          via: caller.via,
-          credential_kind: caller.credential.kind,
-          credential_id: caller.credential.id,
-          request_id: caller.requestId,
           kind: 'created',
         })
         .execute();
       const loaded = await this.load(trx, idIs(issueId));
       if (!loaded) throw new Error('The issue just created cannot be read back.');
       return { issue: loaded.issue, created: true };
+    });
+  }
+
+  // Saves the fields that differ from what is stored, with one history row each, when `version` is still the stored one.
+  async update(access: Access, issueKey: string, input: UpdateIssue): Promise<Issue> {
+    const { caller } = access;
+    const parsed = parseIssueKey(issueKey);
+    if (!parsed) throw refuse.issueNotFound();
+    return this.db.transaction().execute(async (trx) => {
+      const current = await trx
+        .selectFrom('issue')
+        .innerJoin('project', 'project.id', 'issue.project_id')
+        .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
+        .select([
+          'issue.id',
+          'issue.project_id',
+          'project.visibility',
+          'issue.version',
+          'issue.title',
+          'issue.description',
+          'issue.type_id',
+          'type.name as type_name',
+          'issue.assignee_id',
+          'issue.priority',
+          'issue.labels',
+          'issue.size',
+        ])
+        .where('project.key', '=', parsed.projectKey)
+        .where('issue.number', '=', parsed.number)
+        .where('issue.deleted_at', 'is', null)
+        .where('issue.project_id', 'in', visibleProjectIds(trx, access.bindings))
+        .forNoKeyUpdate('issue')
+        .executeTakeFirst();
+      if (!current) throw refuse.issueNotFound();
+      await stillActive(trx, caller.userId);
+      const issueSubject = {
+        id: current.id,
+        projectId: current.project_id,
+        projectVisibility: current.visibility as Visibility,
+      };
+      if (!allowed(access.ability, 'update', subject('Issue', issueSubject)))
+        throw refuse.forbidden();
+      if (input.version !== current.version) throw refuse.versionConflict(current.version);
+
+      const differs = <T>(sent: T | undefined, stored: T): sent is T =>
+        sent !== undefined && sent !== stored;
+      const labels = input.labels === undefined ? undefined : [...new Set(input.labels)];
+      const labelsDiffer =
+        labels !== undefined &&
+        (labels.length !== current.labels.length ||
+          labels.some((label, index) => label !== current.labels[index]));
+
+      // Checked only when they change, so a stored value is never refused.
+      const newType = differs(input.typeId, current.type_id) ? input.typeId : undefined;
+      const newAssignee = differs(input.assigneeId, current.assignee_id)
+        ? input.assigneeId
+        : undefined;
+      const [type, assignee] = await Promise.all([
+        newType !== undefined
+          ? trx
+              .selectFrom('issue_type')
+              .select(['id', 'name'])
+              .where('project_id', '=', current.project_id)
+              .where('id', '=', newType)
+              .executeTakeFirst()
+          : undefined,
+        newAssignee == null ? undefined : findAssignee(trx, newAssignee),
+      ]);
+      const fields: Record<string, string> = {};
+      if (newType !== undefined && !type) fields.typeId = 'unknown';
+      if (newAssignee != null && !assignee) fields.assigneeId = 'unknown';
+      if (Object.keys(fields).length > 0) throw validationFailed(fields);
+
+      // In the fixed order of decision 10: values as JSON, SQL null where there is none.
+      const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
+      const changes: Pick<
+        Insertable<DB['issue_event']>,
+        'field_key' | 'old_value' | 'new_value' | 'old_display' | 'new_display'
+      >[] = [];
+      const set: Updateable<DB['issue']> = {};
+      const change = (
+        field: string,
+        [before, after]: [unknown, unknown],
+        [oldDisplay, newDisplay]: [string | null, string | null],
+      ) =>
+        changes.push({
+          field_key: field,
+          old_value: json(before),
+          new_value: json(after),
+          old_display: oldDisplay,
+          new_display: newDisplay,
+        });
+      if (differs(input.title, current.title)) {
+        change('title', [current.title, input.title], [current.title, input.title]);
+        set.title = input.title;
+      }
+      if (differs(input.description, current.description)) {
+        change('description', [current.description, input.description], [null, null]);
+        set.description = input.description;
+      }
+      if (type) {
+        change('type', [current.type_id, type.id], [current.type_name, type.name]);
+        set.type_id = type.id;
+      }
+      if (differs(input.assigneeId, current.assignee_id)) {
+        change('assignee', [current.assignee_id, input.assigneeId], [null, null]);
+        set.assignee_id = input.assigneeId;
+      }
+      if (differs(input.priority, current.priority)) {
+        change('priority', [current.priority, input.priority], [current.priority, input.priority]);
+        set.priority = input.priority;
+      }
+      if (labels !== undefined && labelsDiffer) {
+        change('labels', [current.labels, labels], [current.labels.join(', '), labels.join(', ')]);
+        set.labels = labels;
+      }
+      if (differs(input.size, current.size)) {
+        change('size', [current.size, input.size], [current.size, input.size]);
+        set.size = input.size;
+      }
+
+      if (changes.length > 0) {
+        await trx
+          .updateTable('issue')
+          .set((eb) => ({ ...set, version: eb('version', '+', 1), updated_at: sql`now()` }))
+          .where('id', '=', current.id)
+          .execute();
+        await trx
+          .insertInto('issue_event')
+          .values(
+            changes.map((row) => ({
+              ...actorColumns(caller),
+              ...row,
+              issue_id: current.id,
+              project_id: current.project_id,
+              kind: 'field_changed',
+            })),
+          )
+          .execute();
+      }
+      const loaded = await this.load(trx, idIs(current.id));
+      if (!loaded) throw new Error('The issue just updated cannot be read back.');
+      return loaded.issue;
     });
   }
 
@@ -353,3 +490,40 @@ const idIs =
   (id: string): IssueCondition =>
   (eb) =>
     eb('issue.id', '=', id);
+
+// The caller columns of a history row. No id and no time: the database numbers the row and the trigger stamps the transaction's now().
+const actorColumns = (caller: Caller) => ({
+  actor_kind: 'user',
+  actor_id: caller.userId,
+  via: caller.via,
+  credential_kind: caller.credential.kind,
+  credential_id: caller.credential.id,
+  request_id: caller.requestId,
+});
+
+// The ability is the guard's: a caller disabled since then is stopped here, with nothing written.
+async function stillActive(trx: Kysely<DB>, userId: string): Promise<void> {
+  const active = await trx
+    .selectFrom('user')
+    .select(sql<number>`1`.as('one'))
+    .where('id', '=', userId)
+    .where('disabled_at', 'is', null)
+    .executeTakeFirst();
+  if (!active) throw refuse.forbidden();
+}
+
+// Someone who can be assigned: an active person of the organisation.
+function findAssignee(trx: Kysely<DB>, userId: string) {
+  return trx
+    .selectFrom('user')
+    .innerJoin('role_binding', (join) =>
+      join
+        .onRef('role_binding.principal_id', '=', 'user.id')
+        .on('role_binding.principal_type', '=', 'user')
+        .on('role_binding.scope_type', '=', 'organisation'),
+    )
+    .select('user.id')
+    .where('user.id', '=', userId)
+    .where('user.disabled_at', 'is', null)
+    .executeTakeFirst();
+}

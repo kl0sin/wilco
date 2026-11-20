@@ -1,6 +1,12 @@
 import type { ServerResponse } from 'node:http';
-import { Body, Controller, Get, Param, Post, Res } from '@nestjs/common';
-import { type CreateIssue, createIssueSchema, type Issue } from '@wilco/contracts';
+import { Body, Controller, Get, Param, Patch, Post, Res } from '@nestjs/common';
+import {
+  type CreateIssue,
+  createIssueSchema,
+  type Issue,
+  type UpdateIssue,
+  updateIssueSchema,
+} from '@wilco/contracts';
 import type { Access } from '../access/access.js';
 import { CurrentAccess } from '../access/auth.guard.js';
 import { ZodPipe } from '../http/zod.pipe.js';
@@ -26,5 +32,14 @@ export class IssuesController {
   @Get('issues/:key')
   get(@CurrentAccess() access: Access, @Param('key') key: string): Promise<Issue> {
     return this.issues.get(access, key);
+  }
+
+  @Patch('issues/:key')
+  update(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(updateIssueSchema)) body: UpdateIssue,
+  ): Promise<Issue> {
+    return this.issues.update(access, key, body);
   }
 }
