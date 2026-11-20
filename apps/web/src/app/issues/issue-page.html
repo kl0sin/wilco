@@ -21,11 +21,65 @@
               <app-type-icon [icon]="issue.type.icon" [name]="issue.type.name" />
               <app-issue-key [key]="issue.key" />
             </div>
-            <h1 class="page-title">{{ issue.title }}</h1>
+            <h1 class="page-title">
+              @if (!canUpdate()) {
+                {{ issue.title }}
+              } @else if (editingTitle()) {
+                <input
+                  #titleInput
+                  id="title-input"
+                  class="title-input field focus-ring"
+                  maxlength="255"
+                  autocomplete="off"
+                  aria-label="Title"
+                  i18n-aria-label
+                  [value]="titleDraft()"
+                  (keydown.enter)="saveTitle(titleInput.value)"
+                  (keydown.escape)="closeTitle()"
+                  (blur)="saveTitle(titleInput.value)"
+                />
+              } @else {
+                <button
+                  id="title-button"
+                  type="button"
+                  class="title-button focus-ring"
+                  (click)="editTitle(issue.title)"
+                >
+                  {{ issue.title }}
+                </button>
+              }
+            </h1>
             <div class="row">
-              <span class="pill pill-outline"
-                ><app-status-glyph [color]="issue.status.color" />{{ issue.status.name }}</span
-              >
+              @if (canMove()) {
+                <button
+                  id="status-button"
+                  type="button"
+                  class="pill pill-outline focus-ring"
+                  [cdkMenuTriggerFor]="statusMenu"
+                >
+                  <app-status-glyph [color]="issue.status.color" />{{ issue.status.name }}
+                </button>
+                <ng-template #statusMenu>
+                  <div cdkMenu class="menu-panel">
+                    @for (transition of issue.transitions; track transition.id) {
+                      @if (statusOf(transition.toStatusId); as target) {
+                        <button
+                          type="button"
+                          class="menu-item focus-ring"
+                          cdkMenuItem
+                          (cdkMenuItemTriggered)="moving.set(target)"
+                        >
+                          <app-status-glyph [color]="target.color" />{{ transition.name }}
+                        </button>
+                      }
+                    }
+                  </div>
+                </ng-template>
+              } @else {
+                <span class="pill pill-outline"
+                  ><app-status-glyph [color]="issue.status.color" />{{ issue.status.name }}</span
+                >
+              }
               <span class="quiet" i18n>Assigned to</span>&ngsp;
               @if (issue.assignee; as assignee) {
                 <app-face [person]="assignee" [size]="22" />{{ assignee.name }}
@@ -33,9 +87,58 @@
                 <span i18n>Unassigned</span>
               }
             </div>
+            @if (moving(); as target) {
+              <app-move-panel
+                [status]="target"
+                (confirmed)="move($event)"
+                (cancelled)="closeMove()"
+              />
+            }
             <section class="card">
-              <h2 i18n>Description</h2>
-              @if (issue.description) {
+              <div class="card-head">
+                <h2 i18n>Description</h2>
+                @if (canUpdate() && !editingDescription()) {
+                  <button
+                    id="description-edit"
+                    type="button"
+                    class="pill pill-outline focus-ring"
+                    (click)="editDescription(issue.description)"
+                    i18n
+                  >
+                    Edit
+                  </button>
+                }
+              </div>
+              @if (editingDescription()) {
+                <textarea
+                  id="description-input"
+                  rows="12"
+                  maxlength="50000"
+                  aria-label="Description"
+                  i18n-aria-label
+                  class="focus-ring"
+                  [value]="descriptionDraft()"
+                  (input)="descriptionDraft.set($any($event.target).value)"
+                ></textarea>
+                <div class="actions">
+                  <button
+                    type="button"
+                    class="pill ink focus-ring"
+                    (click)="saveDescription()"
+                    i18n
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    class="pill pill-outline focus-ring"
+                    (click)="closeDescription()"
+                    i18n
+                  >
+                    Cancel
+                  </button>
+                </div>
+              } @else if (issue.description) {
                 <app-markdown [source]="issue.description" />
               } @else {
                 <p class="quiet" i18n>No description.</p>
@@ -65,7 +168,40 @@
               <dd><app-status-glyph [color]="issue.status.color" />{{ issue.status.name }}</dd>
               <dt i18n>Assignee</dt>
               <dd>
-                @if (issue.assignee; as assignee) {
+                @if (canUpdate()) {
+                  <button type="button" class="value focus-ring" [cdkMenuTriggerFor]="assigneeMenu">
+                    @if (issue.assignee; as assignee) {
+                      <app-face [person]="assignee" [size]="22" />{{ assignee.name }}
+                    } @else {
+                      <span i18n>Unassigned</span>
+                    }
+                  </button>
+                  <ng-template #assigneeMenu>
+                    <div cdkMenu class="menu-panel">
+                      <button
+                        type="button"
+                        class="menu-item focus-ring"
+                        cdkMenuItemRadio
+                        [cdkMenuItemChecked]="issue.assignee === null"
+                        (cdkMenuItemTriggered)="setAssignee(null)"
+                        i18n
+                      >
+                        Unassigned
+                      </button>
+                      @for (person of store.people(); track person.id) {
+                        <button
+                          type="button"
+                          class="menu-item focus-ring"
+                          cdkMenuItemRadio
+                          [cdkMenuItemChecked]="issue.assignee?.id === person.id"
+                          (cdkMenuItemTriggered)="setAssignee(person.id)"
+                        >
+                          <app-face [person]="person" [size]="22" />{{ person.name }}
+                        </button>
+                      }
+                    </div>
+                  </ng-template>
+                } @else if (issue.assignee; as assignee) {
                   <app-face [person]="assignee" [size]="22" />{{ assignee.name }}
                 } @else {
                   <span i18n>Unassigned</span>
@@ -75,19 +211,100 @@
               <dd><app-face [person]="issue.reporter" [size]="22" />{{ issue.reporter.name }}</dd>
               <dt i18n>Type</dt>
               <dd>
-                <app-type-icon [icon]="issue.type.icon" [name]="issue.type.name" />{{
-                  issue.type.name
-                }}
+                @if (canUpdate()) {
+                  <button type="button" class="value focus-ring" [cdkMenuTriggerFor]="typeMenu">
+                    <app-type-icon [icon]="issue.type.icon" [name]="issue.type.name" />{{
+                      issue.type.name
+                    }}
+                  </button>
+                  <ng-template #typeMenu>
+                    <div cdkMenu class="menu-panel">
+                      @for (type of store.project()?.types ?? []; track type.id) {
+                        <button
+                          type="button"
+                          class="menu-item focus-ring"
+                          cdkMenuItemRadio
+                          [cdkMenuItemChecked]="issue.type.id === type.id"
+                          (cdkMenuItemTriggered)="setType(type.id)"
+                        >
+                          <app-type-icon [icon]="type.icon" [name]="type.name" />{{ type.name }}
+                        </button>
+                      }
+                    </div>
+                  </ng-template>
+                } @else {
+                  <app-type-icon [icon]="issue.type.icon" [name]="issue.type.name" />{{
+                    issue.type.name
+                  }}
+                }
               </dd>
               <dt i18n>Priority</dt>
               <dd>
-                <app-priority-glyph [priority]="issue.priority" [always]="true" />{{
-                  priorityName()
-                }}
+                @if (canUpdate()) {
+                  <button type="button" class="value focus-ring" [cdkMenuTriggerFor]="priorityMenu">
+                    <app-priority-glyph [priority]="issue.priority" [always]="true" />{{
+                      priorityName()
+                    }}
+                  </button>
+                  <ng-template #priorityMenu>
+                    <div cdkMenu class="menu-panel">
+                      @for (priority of priorities; track priority) {
+                        <button
+                          type="button"
+                          class="menu-item focus-ring"
+                          cdkMenuItemRadio
+                          [cdkMenuItemChecked]="issue.priority === priority"
+                          (cdkMenuItemTriggered)="setPriority(priority)"
+                        >
+                          <app-priority-glyph [priority]="priority" [always]="true" />{{
+                            priorityNames[priority]
+                          }}
+                        </button>
+                      }
+                    </div>
+                  </ng-template>
+                } @else {
+                  <app-priority-glyph [priority]="issue.priority" [always]="true" />{{
+                    priorityName()
+                  }}
+                }
               </dd>
               <dt i18n>Size</dt>
               <dd>
-                @if (issue.size; as size) {
+                @if (canUpdate()) {
+                  <button type="button" class="value focus-ring" [cdkMenuTriggerFor]="sizeMenu">
+                    @if (issue.size; as size) {
+                      <app-size-chip [size]="size" />
+                    } @else {
+                      <span i18n>None</span>
+                    }
+                  </button>
+                  <ng-template #sizeMenu>
+                    <div cdkMenu class="menu-panel">
+                      <button
+                        type="button"
+                        class="menu-item focus-ring"
+                        cdkMenuItemRadio
+                        [cdkMenuItemChecked]="issue.size === null"
+                        (cdkMenuItemTriggered)="setSize(null)"
+                        i18n
+                      >
+                        None
+                      </button>
+                      @for (size of sizes; track size) {
+                        <button
+                          type="button"
+                          class="menu-item focus-ring"
+                          cdkMenuItemRadio
+                          [cdkMenuItemChecked]="issue.size === size"
+                          (cdkMenuItemTriggered)="setSize(size)"
+                        >
+                          {{ size }}
+                        </button>
+                      }
+                    </div>
+                  </ng-template>
+                } @else if (issue.size; as size) {
                   <app-size-chip [size]="size" />
                 } @else {
                   <span i18n>None</span>
@@ -95,7 +312,18 @@
               </dd>
               <dt i18n>Labels</dt>
               <dd>
-                @if (issue.labels.length > 0) {
+                @if (canUpdate()) {
+                  <input
+                    #labelsInput
+                    class="field labels focus-ring"
+                    autocomplete="off"
+                    aria-label="Labels"
+                    i18n-aria-label
+                    [value]="issue.labels.join(', ')"
+                    (keydown.enter)="saveLabels(labelsInput)"
+                    (blur)="saveLabels(labelsInput)"
+                  />
+                } @else if (issue.labels.length > 0) {
                   {{ issue.labels.join(', ') }}
                 } @else {
                   <span i18n>None</span>

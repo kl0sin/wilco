@@ -1,0 +1,45 @@
+<section class="card" aria-labelledby="move-heading">
+  <h2 id="move-heading">
+    <ng-container i18n
+      >Move to <app-status-glyph [color]="status().color" />{{ status().name }}</ng-container
+    >
+  </h2>
+  @if (status().resolutions.length > 0) {
+    <fieldset
+      role="radiogroup"
+      [attr.aria-describedby]="'move-said'"
+      [attr.aria-invalid]="error() ? 'true' : null"
+    >
+      <legend i18n>Resolution</legend>
+      @for (option of status().resolutions; track option) {
+        <label class="choice">
+          <input
+            type="radio"
+            name="resolution"
+            class="focus-ring"
+            [value]="option"
+            [checked]="resolution() === option"
+            (change)="choose(option)"
+          />{{ option }}
+        </label>
+      }
+    </fieldset>
+    <p id="move-said" class="said" [attr.aria-live]="'polite'">{{ error() }}</p>
+  }
+  <div>
+    <label for="move-note" i18n>Note (optional)</label>
+    <textarea
+      id="move-note"
+      rows="3"
+      maxlength="2000"
+      class="focus-ring"
+      (input)="note.set($any($event.target).value)"
+    ></textarea>
+  </div>
+  <div class="actions">
+    <button type="button" class="pill ink focus-ring" (click)="move()" i18n>Move</button>
+    <button type="button" class="pill pill-outline focus-ring" (click)="cancelled.emit()" i18n>
+      Cancel
+    </button>
+  </div>
+</section>
