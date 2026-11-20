@@ -118,7 +118,7 @@
                   i18n-aria-label
                   class="focus-ring"
                   [value]="descriptionDraft()"
-                  (input)="descriptionDraft.set($any($event.target).value)"
+                  (input)="typeDescription($any($event.target).value)"
                   (keydown.escape)="closeDescription()"
                 ></textarea>
                 <div class="actions">
@@ -170,7 +170,12 @@
               <dt i18n>Assignee</dt>
               <dd>
                 @if (canUpdate()) {
-                  <button type="button" class="value focus-ring" [cdkMenuTriggerFor]="assigneeMenu">
+                  <button
+                    type="button"
+                    class="value focus-ring"
+                    [attr.aria-label]="railNames()?.assignee"
+                    [cdkMenuTriggerFor]="assigneeMenu"
+                  >
                     @if (issue.assignee; as assignee) {
                       <app-face [person]="assignee" [size]="22" />{{ assignee.name }}
                     } @else {
@@ -213,7 +218,12 @@
               <dt i18n>Type</dt>
               <dd>
                 @if (canUpdate()) {
-                  <button type="button" class="value focus-ring" [cdkMenuTriggerFor]="typeMenu">
+                  <button
+                    type="button"
+                    class="value focus-ring"
+                    [attr.aria-label]="railNames()?.type"
+                    [cdkMenuTriggerFor]="typeMenu"
+                  >
                     <app-type-icon [icon]="issue.type.icon" [name]="issue.type.name" />{{
                       issue.type.name
                     }}
@@ -242,7 +252,12 @@
               <dt i18n>Priority</dt>
               <dd>
                 @if (canUpdate()) {
-                  <button type="button" class="value focus-ring" [cdkMenuTriggerFor]="priorityMenu">
+                  <button
+                    type="button"
+                    class="value focus-ring"
+                    [attr.aria-label]="railNames()?.priority"
+                    [cdkMenuTriggerFor]="priorityMenu"
+                  >
                     <app-priority-glyph [priority]="issue.priority" [always]="true" />{{
                       priorityName()
                     }}
@@ -273,7 +288,12 @@
               <dt i18n>Size</dt>
               <dd>
                 @if (canUpdate()) {
-                  <button type="button" class="value focus-ring" [cdkMenuTriggerFor]="sizeMenu">
+                  <button
+                    type="button"
+                    class="value focus-ring"
+                    [attr.aria-label]="railNames()?.size"
+                    [cdkMenuTriggerFor]="sizeMenu"
+                  >
                     @if (issue.size; as size) {
                       <app-size-chip [size]="size" />
                     } @else {

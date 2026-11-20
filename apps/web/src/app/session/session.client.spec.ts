@@ -63,6 +63,13 @@ describe('SessionClient', () => {
       method: 'POST',
       body: { provider: 'google', callbackURL: '/', errorCallbackURL: '/sign-in' },
     });
+    const back = answer(200, { url: 'https://accounts.example.com/start?state=abc' });
+    await client().googleUrl('/issues/FLT-2');
+    expect(sent(back).body).toEqual({
+      provider: 'google',
+      callbackURL: '/issues/FLT-2',
+      errorCallbackURL: '/sign-in',
+    });
     answer(429);
     expect(await client().googleUrl()).toBeNull();
   });

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { Me } from '@wilco/contracts';
+import { keepDraft, readDraft } from './drafts';
 import { SessionClient } from './session.client';
 import { SessionStore } from './session.store';
 import { ANNA, PIOTR } from './testing';
@@ -17,6 +18,7 @@ function setup(me: Me | null | 'error' = ANNA) {
 }
 
 describe('SessionStore', () => {
+  afterEach(() => sessionStorage.clear());
   it('has nobody before it has asked', () => {
     const { store } = setup();
     expect([store.status(), store.person(), store.role(), store.rules()]).toEqual([
@@ -132,5 +134,22 @@ describe('SessionStore', () => {
     answers[1]?.(PIOTR);
     await Promise.all([load, refresh]);
     expect([store.status(), store.role()]).toEqual(['ready', 'Member']);
+  });
+  it("keeps a person's drafts while the session ends, and drops them on sign-out or for another person", async () => {
+    const { client, store, router } = setup();
+    vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    await store.load();
+    keepDraft(ANNA.user.id, 'FLT-2', 'Anna wrote');
+    client.me.mockResolvedValue(null);
+    await store.refresh();
+    client.me.mockResolvedValue(ANNA);
+    await store.refresh();
+    expect(readDraft(ANNA.user.id, 'FLT-2')).toBe('Anna wrote');
+    client.me.mockResolvedValue(PIOTR);
+    await store.refresh();
+    expect(readDraft(ANNA.user.id, 'FLT-2')).toBeNull();
+    keepDraft(PIOTR.user.id, 'FLT-2', 'Piotr wrote');
+    await store.signOut();
+    expect(readDraft(PIOTR.user.id, 'FLT-2')).toBeNull();
   });
 });

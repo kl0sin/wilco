@@ -59,9 +59,13 @@ export class ApiClient {
     // A body that is not JSON (a proxy's error page) is not "offline": the server answered.
     const json: unknown = await response.json().catch(() => NO_BODY);
     const { status } = response;
+    // The session ended: read it again (nobody is signed in now) and sign in, coming back to this page afterwards.
     if (status === 401) {
       await this.session.refresh();
-      await this.router.navigateByUrl('/sign-in');
+      const here = this.router.url;
+      if (!here.startsWith('/sign-in')) {
+        await this.router.navigateByUrl(`/sign-in?returnUrl=${encodeURIComponent(here)}`);
+      }
     }
     if (response.ok) {
       const parsed = parser.safeParse(json);

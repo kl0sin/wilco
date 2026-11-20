@@ -4,11 +4,12 @@ import { Router, provideRouter } from '@angular/router';
 import { fakeServer, type Reply } from '../api/testing';
 import { ToastService } from '../parts/toast.service';
 import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { NewProjectPage } from './new-project-page';
 
 async function render(
-  reply: Reply = {
+  reply: Reply | readonly Reply[] = {
     status: 201,
     body: { id: '019aa0c0-0000-7000-8000-000000000100', key: 'FLT', name: 'Fleet' },
   },
@@ -26,6 +27,7 @@ async function render(
     ],
   });
   const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+  await TestBed.inject(SessionStore).load();
   const fixture = TestBed.createComponent(NewProjectPage);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
@@ -212,6 +214,25 @@ describe('NewProjectPage, sending and saying', () => {
       'FLXT',
       3,
       3,
+    ]);
+  });
+  it('takes the error away once a retry created the project', async () => {
+    const { type, submit, navigate } = await render([
+      'offline',
+      {
+        status: 201,
+        body: { id: '019aa0c0-0000-7000-8000-000000000100', key: 'FLT', name: 'Fleet' },
+      },
+    ]);
+    await type('name', 'Fleet');
+    await submit();
+    expect(TestBed.inject(ToastService).message()).toBe(
+      'The project could not be created. Try again.',
+    );
+    await submit();
+    expect([TestBed.inject(ToastService).message(), navigate.mock.calls]).toEqual([
+      null,
+      [['/projects/FLT']],
     ]);
   });
 });

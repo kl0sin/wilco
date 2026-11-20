@@ -38,6 +38,14 @@ function problemOf(error: string | null): Problem | null {
     : 'failed';
 }
 
+/** A path of this app to go back to after signing in: one `/`, no other site, not the sign-in page itself; anything else is `/`. */
+export function returnPath(value: string | null): string {
+  // Browsers drop tabs and line breaks from an address, so `/\t/x` would become `//x`: no space or control character at all.
+  return value && /^\/(?![/\\])[^\s\p{Cc}]*$/u.test(value) && !value.startsWith('/sign-in')
+    ? value
+    : '/';
+}
+
 @Component({
   selector: 'app-sign-in-page',
   templateUrl: './sign-in-page.html',
@@ -91,9 +99,11 @@ export class SignInPage {
   private readonly alert = viewChild<ElementRef<HTMLElement>>('alert');
 
   protected readonly methods = signal<AuthMethods>({ google: false, dev: false });
-  protected readonly problem = signal<Problem | null>(
-    problemOf(inject(ActivatedRoute).snapshot.queryParamMap.get('error')),
-  );
+  private readonly query = inject(ActivatedRoute).snapshot.queryParamMap;
+  protected readonly problem = signal<Problem | null>(problemOf(this.query.get('error')));
+  /** A request met an ended session: the page says so, and signing in goes back there. */
+  protected readonly sessionEnded = this.query.has('returnUrl');
+  private readonly returnUrl = returnPath(this.query.get('returnUrl'));
   protected readonly sentence = computed(() => {
     const problem = this.problem();
     return problem ? SENTENCES[problem] : null;
@@ -108,7 +118,7 @@ export class SignInPage {
 
   protected google(): void {
     this.attempt(async () => {
-      const url = await this.client.googleUrl();
+      const url = await this.client.googleUrl(this.returnUrl);
       if (url) this.leave(url);
       else this.fail('failed');
     });
@@ -149,7 +159,7 @@ export class SignInPage {
   private async openApp(afterSignIn = false): Promise<void> {
     await this.store.refresh();
     const status = this.store.status();
-    if (status === 'ready') await this.router.navigateByUrl('/');
+    if (status === 'ready') await this.router.navigateByUrl(this.returnUrl);
     else if (status === 'error') this.fail('server_error');
     else if (afterSignIn) this.fail('failed');
   }

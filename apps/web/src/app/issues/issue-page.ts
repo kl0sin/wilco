@@ -21,6 +21,7 @@ import { StatusGlyph } from '../parts/status-glyph';
 import { ToastService } from '../parts/toast.service';
 import { TypeIcon } from '../parts/type-icon';
 import { Face } from '../people/face';
+import { dropDraft, keepDraft, readDraft } from '../session/drafts';
 import { SessionStore } from '../session/session.store';
 import { ActivityList } from './activity-list';
 import { IssueStore, SAVE_TOASTS } from './issue.store';
@@ -30,6 +31,8 @@ import { PRIORITY_NAMES } from './priority-names';
 
 const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
 const LABELS_TOO_MANY = $localize`Up to 20 labels, each at most 50 characters.`;
+const UNASSIGNED = $localize`Unassigned`;
+const NONE = $localize`None`;
 const PRIORITIES: readonly Priority[] = ['highest', 'high', 'medium', 'low', 'lowest'];
 const SIZES: readonly Size[] = ['XS', 'S', 'M', 'L', 'XL'];
 /** PostgreSQL text cannot hold U+0000, and the API refuses it. */
@@ -197,6 +200,17 @@ export class IssuePage {
     const issue = this.store.issue();
     return issue ? (PRIORITY_NAMES[issue.priority] ?? '') : '';
   });
+  /** The rail's buttons say which field they change, not only its value. */
+  protected readonly railNames = computed(() => {
+    const issue = this.store.issue();
+    if (!issue) return null;
+    return {
+      assignee: $localize`Assignee: ${issue.assignee?.name ?? UNASSIGNED}:value:`,
+      type: $localize`Type: ${issue.type.name}:value:`,
+      priority: $localize`Priority: ${this.priorityName()}:value:`,
+      size: $localize`Size: ${issue.size ?? NONE}:value:`,
+    };
+  });
   protected readonly editingTitle = signal(false);
   protected readonly titleDraft = signal('');
   private savingTitle = false;
@@ -232,7 +246,8 @@ export class IssuePage {
         this.savingDescription = false;
         this.moving.set(null);
         this.savingMove = null;
-        void this.store.load(key);
+        const visit = this.visit;
+        void this.store.load(key).then(() => this.reopenDraft(key, visit));
       });
     });
   }
@@ -370,6 +385,25 @@ export class IssuePage {
     this.focusSoon('#description-input');
   }
 
+  /** What is typed is also kept for this person and issue, so it survives an ended session and comes back with the page. */
+  protected typeDescription(text: string): void {
+    this.descriptionDraft.set(text);
+    const person = this.session.person()?.id;
+    if (person) keepDraft(person, this.key(), text);
+  }
+
+  /** Opens the editor with a draft this person left on this issue, without taking focus from the page. */
+  private reopenDraft(key: string, visit: number): void {
+    const person = this.session.person()?.id;
+    if (!person || visit !== this.visit || this.store.state() !== 'ready' || !this.canUpdate()) {
+      return;
+    }
+    const draft = readDraft(person, key);
+    if (draft === null) return;
+    this.descriptionDraft.set(draft);
+    this.editingDescription.set(true);
+  }
+
   /** The editor stays open until the text is saved, so a refused save loses nothing. */
   protected async saveDescription(): Promise<void> {
     if (this.savingDescription) return;
@@ -390,7 +424,10 @@ export class IssuePage {
     if (ok) this.afterSave();
   }
 
+  /** After a save or a cancel: the kept draft goes too. */
   protected closeDescription(): void {
+    const person = this.session.person()?.id;
+    if (person) dropDraft(person, this.key());
     this.editingDescription.set(false);
     this.focusSoon('#description-edit');
   }

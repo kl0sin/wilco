@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { Me } from '@wilco/contracts';
+import { keepOnlyDraftsOf } from './drafts';
 import { SessionClient } from './session.client';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'ready' | 'error';
@@ -56,7 +57,10 @@ export class SessionStore {
   private async ask(): Promise<void> {
     const n = ++this.seq;
     const answer = await this.client.me();
-    if (n === this.seq) this.answer.set(answer);
+    if (n !== this.seq) return;
+    this.answer.set(answer);
+    // Somebody else signed in on this tab: nothing another person typed is theirs to see. An ended session (null) keeps the drafts.
+    if (answer !== null && answer !== 'error') keepOnlyDraftsOf(answer.user.id);
   }
 
   /** Signs out once the server confirms it; otherwise leaves the person in place and returns false. */
@@ -64,6 +68,7 @@ export class SessionStore {
     if (!(await this.client.signOut())) return false;
     this.seq++;
     this.answer.set(null);
+    keepOnlyDraftsOf(null);
     await this.router.navigateByUrl('/sign-in');
     return true;
   }

@@ -121,6 +121,7 @@ export class NewProjectPage {
       try {
         const result = await this.store.create(parsed.data);
         if (result.ok) {
+          this.toasts.dismiss();
           await this.router.navigateByUrl(`/projects/${result.data.key}`);
           return;
         }

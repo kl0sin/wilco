@@ -4,12 +4,14 @@ import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angul
 import type { AuthMethods } from '@wilco/contracts';
 import { SessionClient, type DevSignInResult } from '../session/session.client';
 import { SessionStore, type SessionStatus } from '../session/session.store';
-import { LEAVE_APP, SignInPage } from './sign-in-page';
+import { LEAVE_APP, SignInPage, returnPath } from './sign-in-page';
 
 async function render(
   options: {
     methods?: AuthMethods;
     error?: string;
+    /** Where a request that met an ended session asks to go back to. */
+    returnUrl?: string;
     dev?: DevSignInResult;
     /** What the API gives as the address to continue at Google. */
     googleUrl?: string | null;
@@ -43,7 +45,10 @@ async function render(
         provide: ActivatedRoute,
         useValue: {
           snapshot: {
-            queryParamMap: convertToParamMap(options.error ? { error: options.error } : {}),
+            queryParamMap: convertToParamMap({
+              ...(options.error ? { error: options.error } : {}),
+              ...(options.returnUrl === undefined ? {} : { returnUrl: options.returnUrl }),
+            }),
           },
         },
       },
@@ -220,4 +225,50 @@ describe('SignInPage', () => {
       expect(buttons()).not.toContain(true);
     },
   );
+});
+
+describe('SignInPage after an ended session', () => {
+  const ENDED = 'Your session ended. Sign in to continue.';
+  it('says the session ended, and goes back where the person was after signing in', async () => {
+    const { el, navigate, submit } = await render({ returnUrl: '/issues/FLT-2?tab=a' });
+    expect(el.querySelector('.card')?.textContent).toContain(ENDED);
+    await submit('anna@example.com', 'Anna K.');
+    expect(navigate).toHaveBeenCalledWith('/issues/FLT-2?tab=a');
+  });
+  it('says nothing about a session without a way back', async () => {
+    const { el } = await render();
+    expect(el.querySelector('.card')?.textContent).not.toContain(ENDED);
+  });
+  it('goes back after a retry and after Google too', async () => {
+    const tried = await render({ error: 'server_error', returnUrl: '/projects/FLT' });
+    tried.retry()?.click();
+    await tried.fixture.whenStable();
+    expect(tried.navigate).toHaveBeenCalledWith('/projects/FLT');
+    const google = await render({ returnUrl: '/projects/FLT' });
+    google.google()?.click();
+    await google.fixture.whenStable();
+    expect(google.client.googleUrl).toHaveBeenCalledWith('/projects/FLT');
+  });
+  it.each([
+    [null, '/'],
+    ['/issues/FLT-2', '/issues/FLT-2'],
+    ['//evil.example.com/x', '/'],
+    ['/\\evil.example.com', '/'],
+    ['https://evil.example.com', '/'],
+    ['javascript:alert(1)', '/'],
+    ['issues/FLT-2', '/'],
+    ['', '/'],
+    ['/sign-in?returnUrl=%2F', '/'],
+    ['/\t/evil.example.com', '/'],
+    ['/\n/evil.example.com', '/'],
+    ['/issues/FLT 2', '/'],
+  ])('takes %s as the way back to %s', (value, path) => {
+    expect(returnPath(value)).toBe(path);
+  });
+  it('sends Google back to a checked address only', async () => {
+    const { fixture, google, client } = await render({ returnUrl: '//evil.example.com' });
+    google()?.click();
+    await fixture.whenStable();
+    expect(client.googleUrl).toHaveBeenCalledWith('/');
+  });
 });

@@ -31,12 +31,16 @@ export class ProjectsStore {
   /** null until the first answer. */
   readonly projects = computed(() => this.mine()?.projects ?? null);
   readonly failed = computed(() => this.mine()?.failed ?? false);
+  /** Counts loads: only the answer to the latest one is kept, so a slow first load cannot undo a create's. */
+  private run = 0;
 
   /** Asks every time it is called. */
   load(): Promise<void> {
     return this.pending(async () => {
+      const run = ++this.run;
       const personId = this.personId();
       const result = await this.api.get('/projects', projectListSchema);
+      if (run !== this.run) return;
       const kept = this.answer().personId === personId ? this.answer().projects : null;
       this.answer.set(
         result.ok

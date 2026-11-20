@@ -76,16 +76,28 @@ describe('ApiClient', () => {
       error: { statusCode: 0, code: 'offline', message: 'The server could not be reached.' },
     });
   });
-  it('sends a person whose session ended to the sign-in page', async () => {
+  it('sends a person whose session ended to the sign-in page, with the way back', async () => {
     const { api, refresh, navigate } = setup({
       'GET /projects': {
         status: 401,
         body: { statusCode: 401, code: 'unauthenticated', message: 'Unauthenticated' },
       },
     });
+    vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/issues/FLT-2?tab=a&b=c');
     expect((await api.get('/projects', projectListSchema)).ok).toBe(false);
     expect(refresh).toHaveBeenCalledOnce();
-    expect(navigate).toHaveBeenCalledWith('/sign-in');
+    expect(navigate).toHaveBeenCalledWith('/sign-in?returnUrl=%2Fissues%2FFLT-2%3Ftab%3Da%26b%3Dc');
+  });
+  it('stays on the sign-in page when a second request ends there too', async () => {
+    const { api, refresh, navigate } = setup({
+      'GET /projects': {
+        status: 401,
+        body: { statusCode: 401, code: 'unauthenticated', message: 'Unauthenticated' },
+      },
+    });
+    vi.spyOn(TestBed.inject(Router), 'url', 'get').mockReturnValue('/sign-in?returnUrl=%2F');
+    await api.get('/projects', projectListSchema);
+    expect([refresh.mock.calls.length, navigate.mock.calls.length]).toEqual([1, 0]);
   });
   it('asks for the rules again after a refusal, and stays on the page', async () => {
     const { api, refresh, navigate } = setup({

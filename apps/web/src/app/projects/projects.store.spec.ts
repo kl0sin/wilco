@@ -44,4 +44,38 @@ describe('ProjectsStore', () => {
     await store.load();
     expect([store.projects(), store.failed()]).toEqual([null, true]);
   });
+  it('keeps the list a later load gave when an earlier load answers last', async () => {
+    const TWO = { ...FLT, id: '019aa0c0-0000-7000-8000-000000000110', key: 'TWO', name: 'Two' };
+    const server = fakeServer({
+      'GET /projects': [
+        { status: 200, body: [FLT] },
+        { status: 200, body: [FLT, TWO] },
+      ],
+      'POST /projects': { status: 201, body: { id: TWO.id, key: 'TWO', name: 'Two' } },
+    });
+    let first = () => undefined as void;
+    const slow = new Promise<void>((resolve) => (first = resolve));
+    let held = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const answer = server.fetch(input, init);
+      if (!held && (init?.method ?? 'GET') === 'GET') {
+        held = true;
+        await slow;
+      }
+      return answer;
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    const store = TestBed.inject(ProjectsStore);
+    const loading = store.load();
+    await store.create({ key: 'TWO', name: 'Two', template: 'software' });
+    first();
+    await loading;
+    expect(store.projects()).toEqual([FLT, TWO]);
+  });
 });

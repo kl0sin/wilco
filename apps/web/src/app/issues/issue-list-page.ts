@@ -10,6 +10,8 @@ import { Face } from '../people/face';
 import { SessionStore } from '../session/session.store';
 import { IssueListStore } from './issue-list.store';
 
+const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
+
 @Component({
   selector: 'app-issue-list-page',
   imports: [RouterLink, IssueKey, TypeIcon, StatusGlyph, PriorityGlyph, SizeChip, Face],
@@ -135,7 +137,8 @@ export class IssueListPage {
   }
 
   protected async more(): Promise<void> {
-    if (!(await this.store.more()))
-      this.toasts.show($localize`More issues could not be loaded. Try again.`);
+    const loaded = await this.store.more();
+    if (loaded === false) this.toasts.show(MORE_FAILED);
+    else if (loaded && this.toasts.message() === MORE_FAILED) this.toasts.dismiss();
   }
 }

@@ -7,6 +7,7 @@ import { fakeServer, type Call, type Reply } from '../api/testing';
 import { ToastService } from '../parts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
+import { readDraft } from '../session/drafts';
 import { ANNA, PIOTR } from '../session/testing';
 import { IssuePage } from './issue-page';
 import { IssueStore } from './issue.store';
@@ -823,6 +824,92 @@ describe('IssuePage editing', () => {
     await fixture.whenStable();
     expect(lines()).toEqual([
       'changed the title from “Sign-in loop” to “Sign-in loop with single sign-on”',
+    ]);
+  });
+});
+
+describe('IssuePage, for screen readers', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('names each button of the rail after its field and value', async () => {
+    const names = (el: HTMLElement) =>
+      [...el.querySelectorAll('aside button')].map((button) => button.getAttribute('aria-label'));
+    expect(names((await render({ 'GET /users': ok([]) })).el)).toEqual([
+      'Assignee: Piotr',
+      'Type: Bug',
+      'Priority: High',
+      'Size: M',
+    ]);
+    TestBed.resetTestingModule();
+    const empty = await render({
+      'GET /issues/FLT-449': ok({ ...issue, assignee: null, size: null }),
+      'GET /users': ok([]),
+    });
+    expect(names(empty.el)).toEqual([
+      'Assignee: Unassigned',
+      'Type: Bug',
+      'Priority: High',
+      'Size: None',
+    ]);
+  });
+});
+
+describe('IssuePage, a description draft', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
+  const write = async (text: string) => {
+    const page = await render({
+      'PATCH /issues/FLT-449': ok({ ...issue, version: 4, description: text }),
+      'GET /users': ok([]),
+    });
+    const press = (name: string) =>
+      [...page.el.querySelectorAll('button')].find((button) => page.text(button) === name)?.click();
+    press('Edit');
+    await page.fixture.whenStable();
+    const area = page.el.querySelector('textarea') as HTMLTextAreaElement;
+    area.value = text;
+    area.dispatchEvent(new Event('input'));
+    await page.fixture.whenStable();
+    return { ...page, press, area: () => page.el.querySelector('textarea') };
+  };
+  it('opens what the person was writing again when they come back to the issue', async () => {
+    await write('A long draft');
+    TestBed.resetTestingModule();
+    const back = await render({ 'GET /users': ok([]) });
+    const reopened = back.el.querySelector('textarea');
+    expect([reopened?.value, document.activeElement === reopened]).toEqual(['A long draft', false]);
+  });
+  it('opens nothing of it for another person', async () => {
+    await write('A long draft');
+    TestBed.resetTestingModule();
+    const { el } = await render({ 'GET /users': ok([]) }, { me: PIOTR });
+    expect([el.querySelector('textarea'), readDraft(ANNA.user.id, 'FLT-449')]).toEqual([
+      null,
+      null,
+    ]);
+  });
+  it('forgets the draft once it is saved or cancelled', async () => {
+    const saved = await write('Saved text');
+    saved.press('Save');
+    await saved.fixture.whenStable();
+    expect([saved.area(), readDraft(ANNA.user.id, 'FLT-449')]).toEqual([null, null]);
+    TestBed.resetTestingModule();
+    const cancelled = await write('Thrown away');
+    cancelled.press('Cancel');
+    await cancelled.fixture.whenStable();
+    expect(readDraft(ANNA.user.id, 'FLT-449')).toBeNull();
+  });
+  it('edits and saves as before when storage is blocked', async () => {
+    vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    const { press, fixture, server, area } = await write('Mine');
+    press('Save');
+    await fixture.whenStable();
+    expect([area(), writes(server)]).toEqual([
+      null,
+      [['PATCH', '/issues/FLT-449', { version: 3, description: 'Mine' }]],
     ]);
   });
 });

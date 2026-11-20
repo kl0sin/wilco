@@ -48,12 +48,12 @@ export class SessionClient {
     }
   }
 
-  /** Where to continue at Google, or null when the API does not give an address. */
-  async googleUrl(): Promise<string | null> {
+  /** Where to continue at Google, or null when the API does not give an address. Google sends the person back to `callbackURL`, a path of this app. */
+  async googleUrl(callbackURL = '/'): Promise<string | null> {
     try {
       const response = await post('/api/auth/sign-in/social', {
         provider: 'google',
-        callbackURL: '/',
+        callbackURL,
         errorCallbackURL: '/sign-in',
       });
       if (!response.ok) return null;

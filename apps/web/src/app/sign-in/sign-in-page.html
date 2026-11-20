@@ -1,6 +1,9 @@
 <section class="page">
   <div class="card" [attr.aria-busy]="busy() || null">
     <h1 class="page-title" i18n>Sign in</h1>
+    @if (sessionEnded) {
+      <p class="page-lead" i18n>Your session ended. Sign in to continue.</p>
+    }
     @if (sentence(); as sentence) {
       <p #alert role="alert" tabindex="-1">{{ sentence }}</p>
     }

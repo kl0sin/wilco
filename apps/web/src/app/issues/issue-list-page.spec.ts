@@ -344,4 +344,32 @@ describe('IssueListPage', () => {
       'More issues could not be loaded. Try again.',
     );
   });
+  it('takes the error of "Show more" away once a retry worked', async () => {
+    const { fixture, rows, more } = await render({
+      'GET /projects/FLT/issues': page([loop], 'b2s'),
+      'GET /projects/FLT/issues?cursor=b2s': [{ status: 500, body: '' }, page([token])],
+    });
+    more()?.click();
+    await fixture.whenStable();
+    more()?.click();
+    await fixture.whenStable();
+    expect([rows().length, TestBed.inject(ToastService).message()]).toEqual([2, null]);
+  });
+  it('has a heading and announces that it is loading', async () => {
+    const late = gate();
+    const { el, fixture } = await render(
+      { 'GET /projects/FLT/issues': page([]) },
+      { held: { 'GET /projects/FLT': late.promise }, settle: false },
+    );
+    expect([
+      el.querySelector('h1')?.textContent?.trim(),
+      el.querySelector('[role="status"]')?.textContent?.trim(),
+    ]).toEqual(['FLT', 'Loading issues…']);
+    late.open();
+    await fixture.whenStable();
+  });
+  it('has a heading when the issues could not be loaded', async () => {
+    const { el } = await render({ 'GET /projects/FLT/issues': { status: 500, body: '' } });
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('FLT');
+  });
 });

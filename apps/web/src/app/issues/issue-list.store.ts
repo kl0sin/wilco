@@ -51,10 +51,10 @@ export class IssueListStore {
     });
   }
 
-  /** Asks once while a page is on its way, so a second press does not repeat rows. False when the page could not be loaded. */
-  more(): Promise<boolean> {
+  /** Asks once while a page is on its way, so a second press does not repeat rows. False when the page could not be loaded, null when nothing was asked or the list moved on. */
+  more(): Promise<boolean | null> {
     const cursor = this.nextCursor();
-    if (cursor === null || this.loadingMore) return Promise.resolve(true);
+    if (cursor === null || this.loadingMore) return Promise.resolve(null);
     const { key, run } = this;
     this.loadingMore = true;
     return this.pending(async () => {
@@ -63,7 +63,7 @@ export class IssueListStore {
           `/projects/${encodeURIComponent(key)}/issues?cursor=${encodeURIComponent(cursor)}`,
           issueListSchema,
         );
-        if (this.run !== run) return true;
+        if (this.run !== run) return null;
         if (!page.ok) return false;
         this.items.update((items) => [...items, ...page.data.items]);
         this.nextCursor.set(page.data.nextCursor);

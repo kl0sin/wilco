@@ -3,6 +3,7 @@ import { provideRouter } from '@angular/router';
 import { fakeServer, type Reply } from '../api/testing';
 import { ToastService } from '../parts/toast.service';
 import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { IssueStore } from './issue.store';
 import { FLEET, fleetIssue, status } from './testing';
@@ -47,6 +48,7 @@ async function setup(routes: Record<string, Reply | readonly Reply[]>) {
       { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
     ],
   });
+  await TestBed.inject(SessionStore).load();
   const store = TestBed.inject(IssueStore);
   await store.load('FLT-449');
   const writes = () => server.calls.filter((call) => call.method !== 'GET');
