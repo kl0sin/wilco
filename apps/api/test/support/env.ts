@@ -22,9 +22,9 @@ export function testEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   return Object.fromEntries(Object.entries(env).filter(([, value]) => value !== undefined));
 }
 
-// Listens on a spare port, so that requests sent at the same moment share one server instead of each starting its own.
+// Listens on a spare port of the loopback address only, so that requests sent at the same moment share one server instead of each starting its own.
 export async function startApp(overrides?: NodeJS.ProcessEnv): Promise<INestApplication> {
   const app = await createApp(loadConfig(testEnv(overrides)));
-  await app.listen(0);
+  await app.listen(0, '127.0.0.1');
   return app;
 }

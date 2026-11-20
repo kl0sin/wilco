@@ -8,7 +8,12 @@ import {
 } from '@nestjs/common';
 import { organisationRoleSchema, type OrganisationRole, type UserListItem } from '@wilco/contracts';
 import { type Kysely, sql, type Transaction } from 'kysely';
-import { allowed, type AppAbility, type CallerBinding } from '../access/ability.js';
+import {
+  allowed,
+  type AppAbility,
+  type CallerBinding,
+  defineAbilityFor,
+} from '../access/ability.js';
 import type { Caller, RequestOrigin } from '../access/caller.js';
 import { type AuditEntry, AuditLogService, byCaller } from '../audit/audit-log.service.js';
 import { CONFIG, type Config } from '../config/config.js';
@@ -176,13 +181,8 @@ export class MembershipService {
     return rows.map(toItem);
   }
 
-  changeRole(
-    caller: Caller,
-    ability: AppAbility,
-    userId: string,
-    role: OrganisationRole,
-  ): Promise<UserListItem> {
-    return this.change(userId, async (trx, orgId, person) => {
+  changeRole(caller: Caller, userId: string, role: OrganisationRole): Promise<UserListItem> {
+    return this.change(caller, userId, async (trx, orgId, person, ability) => {
       const from = organisationRoleSchema.parse(person.role);
       const touchesOwner = from === 'Owner' || role === 'Owner';
       if (
@@ -220,8 +220,8 @@ export class MembershipService {
   }
 
   // Disabling ends the person's sessions in the same transaction, so they are out at once.
-  disable(caller: Caller, ability: AppAbility, userId: string): Promise<UserListItem> {
-    return this.change(userId, async (trx, _orgId, person) => {
+  disable(caller: Caller, userId: string): Promise<UserListItem> {
+    return this.change(caller, userId, async (trx, _orgId, person, ability) => {
       const target = { type: 'user', id: person.id } as const;
       if (!allowed(ability, 'disable', userSubject(person)))
         throw new Denied({
@@ -246,8 +246,9 @@ export class MembershipService {
     });
   }
 
-  enable(caller: Caller, ability: AppAbility, userId: string): Promise<UserListItem> {
-    return this.change(userId, async (trx, _orgId, person) => {
+  // Enabling also ends any session left over: a sign-in that passed the disabled check just before the disable could have inserted one after the disable deleted the others.
+  enable(caller: Caller, userId: string): Promise<UserListItem> {
+    return this.change(caller, userId, async (trx, _orgId, person, ability) => {
       const target = { type: 'user', id: person.id } as const;
       if (!allowed(ability, 'disable', userSubject(person)))
         throw new Denied({
@@ -262,6 +263,7 @@ export class MembershipService {
         .set({ disabled_at: null })
         .where('id', '=', person.id)
         .execute();
+      await trx.deleteFrom('session').where('user_id', '=', person.id).execute();
       await this.audit.record(
         { action: 'user_enabled', outcome: 'success', ...byCaller(caller), target },
         trx,
@@ -269,17 +271,36 @@ export class MembershipService {
     });
   }
 
-  // Runs one change in a transaction that first takes the organisation lock, then loads the person, so every check reads what the change will write over. Answers the person as they are afterwards.
+  // Runs one change in a transaction that first takes the organisation lock, then reads the caller's rights and the person, so every check reads what the change will write over. Answers the person as they are afterwards.
+  //
+  // The caller's ability is built here, under the lock, never taken from the guard: a request that passed the guard and then waited on the lock must not use rights its caller lost meanwhile. A caller who is disabled or has no role by now gets an ability with no rules, so the action's own check refuses and logs it.
   private async change(
+    caller: Caller,
     userId: string,
-    work: (trx: Transaction<DB>, orgId: string, person: PersonRow) => Promise<void>,
+    work: (
+      trx: Transaction<DB>,
+      orgId: string,
+      person: PersonRow,
+      ability: AppAbility,
+    ) => Promise<void>,
   ): Promise<UserListItem> {
     try {
       return await this.db.transaction().execute(async (trx) => {
         const { id: orgId } = await lockOrganisation(trx);
+        const self = await people(trx).where('user.id', '=', caller.userId).executeTakeFirst();
+        const bindings: CallerBinding[] =
+          self && !self.disabled_at
+            ? [
+                {
+                  scopeType: 'organisation',
+                  scopeId: orgId,
+                  role: organisationRoleSchema.parse(self.role),
+                },
+              ]
+            : [];
         const person = await people(trx).where('user.id', '=', userId).executeTakeFirst();
         if (!person) throw refuse.notFound();
-        await work(trx, orgId, person);
+        await work(trx, orgId, person, defineAbilityFor(caller, bindings));
         return toItem(await people(trx).where('user.id', '=', userId).executeTakeFirstOrThrow());
       });
     } catch (error) {

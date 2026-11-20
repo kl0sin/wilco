@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { userListItemSchema, userListSchema } from '@wilco/contracts';
-import { sql } from 'kysely';
+import { sql, type Transaction } from 'kysely';
 import request from 'supertest';
 import { signInAs } from './support/auth.js';
 import { TEST_MIGRATION_URL, auditRows, connect, freshDatabase, one, rows } from './support/db.js';
@@ -9,12 +9,16 @@ import { TEST_ORIGIN, startApp } from './support/env.js';
 type Person = { cookie: string; userId: string };
 
 describe('people', () => {
-  let app: INestApplication;
+  let app: INestApplication | undefined;
   let anna: Person;
   let piotr: Person;
   let jan: Person;
   let tom: Person;
 
+  const running = () => {
+    if (!app) throw new Error('The application is not running.');
+    return app;
+  };
   const call = (
     who: Person,
     method: 'get' | 'post' | 'patch',
@@ -22,7 +26,7 @@ describe('people', () => {
     body?: object,
     origin: string | null = TEST_ORIGIN,
   ) => {
-    const pending = request(app.getHttpServer())
+    const pending = request(running().getHttpServer())
       [method](`/api/v1${path}`)
       .set('Cookie', who.cookie);
     return (origin === null ? pending : pending.set('Origin', origin)).send(body);
@@ -38,16 +42,54 @@ describe('people', () => {
       )
     ).role;
   const disabled = () => rows(sql`select 1 from "user" where disabled_at is not null`);
+  const auditCount = async () => (await auditRows()).length;
+
+  // Holds the organisation lock on a connection of its own, starts the requests, waits until that many of them are queued on the lock, runs `beforeRelease` inside the holding transaction, then commits and answers the requests' responses. The requests are then known to have passed the guard before whatever `beforeRelease` wrote.
+  const holdingLock = async (
+    waiters: number,
+    start: () => Promise<request.Response[]>,
+    beforeRelease?: (trx: Transaction<unknown>) => Promise<unknown>,
+  ): Promise<request.Response[]> => {
+    const db = connect(TEST_MIGRATION_URL);
+    try {
+      // Wrapped in an object: a promise returned as it is would be awaited before the commit, while the requests wait for that commit.
+      const { pending } = await db.transaction().execute(async (trx) => {
+        await sql`select id from organisation for no key update`.execute(trx);
+        const pending = start();
+        await vi.waitFor(
+          async () => {
+            const waiting = await one(
+              sql<{
+                n: number;
+              }>`select count(distinct pid)::int as n from pg_locks where not granted and pid in (select pid from pg_stat_activity where datname = current_database())`,
+            );
+            expect(waiting.n).toBe(waiters);
+          },
+          { timeout: 5000, interval: 20 },
+        );
+        await beforeRelease?.(trx);
+        return { pending };
+      });
+      return await pending;
+    } finally {
+      await db.destroy();
+    }
+  };
 
   beforeEach(async () => {
     await freshDatabase();
-    app = await startApp();
-    anna = await signInAs(app, 'anna@example.com', 'Anna K.');
-    piotr = await signInAs(app, 'piotr@example.com', 'Piotr');
-    jan = await signInAs(app, 'jan@example.com', 'Jan S.');
-    tom = await signInAs(app, 'tom@example.com', 'Tom R.');
+    const started = await startApp();
+    app = started;
+    anna = await signInAs(started, 'anna@example.com', 'Anna K.');
+    piotr = await signInAs(started, 'piotr@example.com', 'Piotr');
+    jan = await signInAs(started, 'jan@example.com', 'Jan S.');
+    tom = await signInAs(started, 'tom@example.com', 'Tom R.');
   });
-  afterEach(() => app.close());
+  afterEach(async () => {
+    const closing = app;
+    app = undefined;
+    await closing?.close();
+  });
   it('lists everyone for any member', async () => {
     const response = await call(tom, 'get', '/users').expect(200);
     const list = userListSchema.parse(response.body);
@@ -101,6 +143,10 @@ describe('people', () => {
     await changeRole(piotr, anna, 'Member').expect(403);
     await changeRole(piotr, jan, 'Owner').expect(403);
     await call(piotr, 'post', `/users/${anna.userId}/disable`).expect(403);
+    await rows(sql`update "user" set disabled_at = now() where id = ${anna.userId}`);
+    await call(piotr, 'post', `/users/${anna.userId}/enable`).expect(403);
+    await rows(sql`update "user" set disabled_at = null where id = ${anna.userId}`);
+    await call(piotr, 'post', `/users/${tom.userId}/disable`).expect(200);
     expect([await roleOf(anna), await roleOf(jan)]).toEqual(['Owner', 'Admin']);
     const denied = (await auditRows()).filter((entry) => entry.outcome === 'denied');
     expect(
@@ -109,6 +155,7 @@ describe('people', () => {
       ['user_role_changed', anna.userId, piotr.userId, { from: 'Owner', to: 'Member' }],
       ['user_role_changed', jan.userId, piotr.userId, { from: 'Admin', to: 'Owner' }],
       ['user_disabled', anna.userId, piotr.userId, {}],
+      ['user_enabled', anna.userId, piotr.userId, {}],
     ]);
   });
   it('gives a Member no way to change anyone', async () => {
@@ -118,6 +165,16 @@ describe('people', () => {
     await call(tom, 'post', `/users/${jan.userId}/enable`).expect(403);
     expect(await roleOf(jan)).toBe('Member');
     expect(await disabled()).toEqual([]);
+  });
+  it('logs nothing for a refusal that protects an invariant, nor for a change that changes nothing', async () => {
+    const before = await auditCount();
+    await changeRole(anna, anna, 'Member').expect(409);
+    await call(anna, 'post', `/users/${anna.userId}/disable`).expect(409);
+    await changeRole(anna, jan, 'Member').expect(200);
+    await call(anna, 'post', `/users/${jan.userId}/enable`).expect(200);
+    await rows(sql`update "user" set disabled_at = now() where id = ${tom.userId}`);
+    await call(anna, 'post', `/users/${tom.userId}/disable`).expect(200);
+    expect(await auditCount()).toBe(before);
   });
   it('never leaves the organisation without an active Owner', async () => {
     const alone = await changeRole(anna, anna, 'Member').expect(409);
@@ -135,41 +192,16 @@ describe('people', () => {
       changeRole(anna, piotr, 'Member'),
       changeRole(piotr, anna, 'Member'),
     ]);
-    const statuses = answers.map((answer) => answer.status).sort((a, b) => a - b);
-    expect(statuses[0]).toBe(200);
-    expect([403, 409]).toContain(statuses[1]); // 403 when the loser's guard already saw the demotion, 409 when it had not
+    // The loser is a Member by the time its change runs, whether its guard ran before the demotion or after: the change reads the caller's role again under the lock.
+    expect(answers.map((answer) => answer.status).sort((a, b) => a - b)).toEqual([200, 403]);
     expect(await rows(sql`select 1 from role_binding where role = 'Owner'`)).toHaveLength(1);
   });
   it('makes simultaneous changes wait for each other on the organisation lock', async () => {
-    // The test above rarely overlaps the two transactions. Here the test holds the lock itself until both requests are queued on it, so they are known to have overlapped: without the lock they would not queue, and both could pass the last-Owner check.
+    // The test above rarely overlaps the two transactions. Here both requests are known to be queued on the lock together, each caller still an Owner: without the lock both could pass the last-Owner check.
     await setRole(piotr, 'Owner');
-    const db = connect(TEST_MIGRATION_URL);
-    let answers: request.Response[] = [];
-    try {
-      // Wrapped in an object: a promise returned as it is would be awaited before the commit, while the requests wait for that commit.
-      const { both } = await db.transaction().execute(async (trx) => {
-        await sql`select id from organisation for no key update`.execute(trx);
-        const both = Promise.all([
-          changeRole(anna, piotr, 'Member'),
-          call(piotr, 'post', `/users/${anna.userId}/disable`),
-        ]);
-        await vi.waitFor(
-          async () => {
-            const waiting = await one(
-              sql<{
-                n: number;
-              }>`select count(distinct pid)::int as n from pg_locks where not granted and pid in (select pid from pg_stat_activity where datname = current_database())`,
-            );
-            expect(waiting.n).toBe(2);
-          },
-          { timeout: 5000, interval: 20 },
-        );
-        return { both };
-      });
-      answers = await both;
-    } finally {
-      await db.destroy();
-    }
+    const answers = await holdingLock(2, () =>
+      Promise.all([changeRole(anna, anna, 'Member'), changeRole(piotr, piotr, 'Member')]),
+    );
     expect(answers.map((answer) => answer.status).sort((a, b) => a - b)).toEqual([200, 409]);
     expect(
       await rows(
@@ -177,11 +209,46 @@ describe('people', () => {
       ),
     ).toHaveLength(1);
   });
+  it.each([
+    [
+      'keeps his role after a demotion',
+      () => changeRole(piotr, piotr, 'Owner'),
+      (trx: Transaction<unknown>) =>
+        sql`update role_binding set role = 'Member' where principal_id = ${piotr.userId}`.execute(
+          trx,
+        ),
+      { role: 'Member', enabled: true },
+    ],
+    [
+      'enables himself after being disabled',
+      () => call(piotr, 'post', `/users/${piotr.userId}/enable`),
+      (trx: Transaction<unknown>) =>
+        sql`update "user" set disabled_at = now() where id = ${piotr.userId}`.execute(trx),
+      { role: 'Owner', enabled: false },
+    ],
+  ] as const)(
+    'refuses a request that passed the guard before its caller lost the right: nobody %s',
+    async (_, stale, revoke, after) => {
+      await setRole(piotr, 'Owner');
+      const before = await auditCount();
+      const [answer] = await holdingLock(1, () => stale().then((answer) => [answer]), revoke);
+      expect(answer?.status).toBe(403);
+      expect(answer?.body.code).toBe('forbidden');
+      const [row] = await rows(
+        sql<{
+          role: string;
+          enabled: boolean;
+        }>`select role, disabled_at is null as enabled from role_binding join "user" on "user".id = principal_id where principal_id = ${piotr.userId}`,
+      );
+      expect(row).toEqual(after); // as the revoking write left him
+      expect((await auditRows()).slice(before).map((entry) => entry.outcome)).toEqual(['denied']);
+    },
+  );
   it('disables a person at once, and enabling brings them back', async () => {
     await call(anna, 'post', `/users/${jan.userId}/disable`).expect(200);
     expect(await rows(sql`select 1 from session where user_id = ${jan.userId}`)).toEqual([]);
     await call(jan, 'get', '/me').expect(401);
-    await request(app.getHttpServer())
+    await request(running().getHttpServer())
       .post('/api/auth/dev/sign-in')
       .send({ email: 'jan@example.com', name: 'Jan S.' })
       .expect(403);
@@ -189,7 +256,7 @@ describe('people', () => {
     expect(list.find((person) => person.id === jan.userId)?.disabledAt).not.toBeNull();
 
     await call(anna, 'post', `/users/${jan.userId}/enable`).expect(200);
-    await signInAs(app, 'jan@example.com', 'Jan S.');
+    await signInAs(running(), 'jan@example.com', 'Jan S.');
     const byAnna = (await auditRows()).filter(
       (entry) => entry.actor_id === anna.userId && entry.target_id === jan.userId,
     );
@@ -213,11 +280,15 @@ describe('people', () => {
     expect(await disabled()).toEqual([]);
   });
   it('refuses bad input, unknown people and callers without a session', async () => {
-    await changeRole(anna, jan, 'Boss').expect(400);
-    await call(anna, 'patch', '/users/not-a-uuid/role', { role: 'Admin' }).expect(400);
-    await call(anna, 'patch', '/users/019aa0c0-0000-7000-8000-000000000000/role', {
+    expect((await changeRole(anna, jan, 'Boss').expect(400)).body.code).toBe('invalid_request');
+    const badId = await call(anna, 'patch', '/users/not-a-uuid/role', { role: 'Admin' }).expect(
+      400,
+    );
+    expect(badId.body.code).toBe('invalid_request');
+    const unknown = await call(anna, 'patch', '/users/019aa0c0-0000-7000-8000-000000000000/role', {
       role: 'Admin',
     }).expect(404);
-    await request(app.getHttpServer()).get('/api/v1/users').expect(401);
+    expect(unknown.body.code).toBe('not_found');
+    await request(running().getHttpServer()).get('/api/v1/users').expect(401);
   });
 });

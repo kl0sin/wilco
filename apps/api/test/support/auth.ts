@@ -18,8 +18,12 @@ export async function signInAs(
 ): Promise<{ cookie: string; userId: string }> {
   const response = await request(app.getHttpServer())
     .post('/api/auth/dev/sign-in')
-    .send({ email, name })
-    .expect(200);
+    .send({ email, name });
+  // Says who answered when it is not 200: the status, the body and the request id.
+  expect(
+    response.status,
+    `development sign-in answered ${response.status}, request ${String(response.headers['x-request-id'])}: ${response.text}`,
+  ).toBe(200);
   return { cookie: cookieOf(response), userId: response.body.userId };
 }
 
