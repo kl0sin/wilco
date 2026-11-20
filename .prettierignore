@@ -6,3 +6,5 @@ docs
 apps/api/src/db/db.types.ts
 .superpowers
 coverage
+test-results
+playwright-report

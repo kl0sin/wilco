@@ -7,3 +7,5 @@ docs
 pb.html
 **/.env*
 **/coverage
+**/test-results
+**/playwright-report

@@ -12,7 +12,8 @@
     "typecheck": "pnpm -r run typecheck",
     "format:check": "prettier --check .",
     "test:tokens": "node --test scripts/tokens.test.mjs",
-    "ci": "scripts/ci.sh"
+    "ci": "scripts/ci.sh",
+    "e2e": "scripts/e2e.sh"
   },
   "devDependencies": {
     "prettier": "3.10.1",

@@ -50,4 +50,7 @@ pnpm --filter @wilco/api test:e2e
 step 'build the image'
 docker build -t wilco:ci .
 
+step 'end-to-end flow'
+scripts/e2e.sh
+
 step 'ci ok'
