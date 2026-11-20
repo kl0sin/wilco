@@ -1,0 +1,37 @@
+/* The shared motion of section 4.2 of docs/design/design-system.md: transform and opacity only. Durations and offsets are tokens, so the reduced-motion block in tokens.css makes all of it instant. Looping animations (spinner, skeleton) arrive with their parts, each with its own reduced-motion pose. */
+@layer components {
+  @keyframes wl-enter {
+    from {
+      opacity: 0;
+      transform: translateY(var(--shift-sm));
+    }
+  }
+
+  @keyframes wl-exit {
+    to {
+      opacity: 0;
+      transform: translateY(var(--shift-sm));
+    }
+  }
+
+  @keyframes wl-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* Applied with animate.enter="wl-enter" and animate.leave="wl-exit". */
+  .wl-enter {
+    animation: wl-enter var(--dur-base) var(--curve-out) both;
+  }
+
+  .wl-exit {
+    animation: wl-exit var(--dur-fast) var(--curve-in) both;
+  }
+
+  /* Opacity only, so it does not stack a second movement on the page enter; with [style.--i]="$index", the eighth row and later start together. */
+  .wl-stagger > * {
+    animation: wl-fade-in var(--dur-slow) var(--curve-out) both;
+    animation-delay: calc(min(var(--i, 0), var(--stagger-max)) * var(--dur-stagger));
+  }
+}

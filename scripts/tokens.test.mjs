@@ -19,18 +19,27 @@ function mockupTokens(file) {
   );
 }
 
-function declarations(selector) {
-  const start = css.indexOf(selector);
+/** The custom properties the block that `selector` opens declares (no nested braces), comments left out. */
+export function declarations(selector, text = css) {
+  const start = text.indexOf(selector);
   assert.notEqual(start, -1, `${selector} is missing`);
-  const body = css.slice(css.indexOf('{', start) + 1, css.indexOf('}', start));
+  const body = text.slice(text.indexOf('{', start) + 1, text.indexOf('}', start));
   return Object.fromEntries(
     body
+      .replace(/\/\*[\s\S]*?\*\//g, '')
       .split(';')
       .map((part) => part.trim())
       .filter((part) => part.startsWith('--'))
       .map((part) => [part.slice(0, part.indexOf(':')), part.slice(part.indexOf(':') + 1)]),
   );
 }
+
+test('the declaration parser keeps a declaration that follows a comment', () => {
+  assert.deepEqual(declarations(':root {', ':root { /* the ring */ --a: #fff; --b: 1px; }'), {
+    '--a': ' #fff',
+    '--b': ' 1px',
+  });
+});
 
 const same = (a, b) =>
   a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();
@@ -92,5 +101,483 @@ for (const [file, selector] of [
       !Object.keys(actual).some((name) => name.startsWith('--face-5')),
       'there is no fifth face',
     );
+    // The rule face (automation) and the edge ring around faces have names of their own in the mockup.
+    for (const token of ['--face-rule', '--face-rule-ink', '--face-edge'])
+      assert.ok(
+        token in actual && same(actual[token], mockup[token]),
+        `${token} should be ${mockup[token]}, is ${actual[token]}`,
+      );
   });
 }
+
+const LIGHT = ':root {';
+const DARK = ":root[data-theme='dark']";
+const DARK_SYSTEM = ":root:not([data-theme='light'])";
+const trimmed = (block) =>
+  Object.fromEntries(Object.entries(block).map(([name, value]) => [name, value.trim()]));
+
+test('both dark blocks declare the same tokens, and the light block the same names', () => {
+  assert.deepEqual(trimmed(declarations(DARK_SYSTEM)), trimmed(declarations(DARK)));
+  assert.deepEqual(Object.keys(declarations(LIGHT)).sort(), Object.keys(declarations(DARK)).sort());
+});
+
+// Section 2.4 and 4.1 of docs/design/design-system.md: the same in both themes.
+const SCALE = [
+  ...[2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 72].map(
+    (n) => `--space-${n}`,
+  ),
+  ...['bar', 'sm', 'md', 'field', 'lg', 'xl', 'pill', 'round', 'card', 'panel', 'control'].map(
+    (name) => `--radius-${name}`,
+  ),
+  ...[
+    'mono-xs',
+    'mono-sm',
+    'mono-md',
+    'caption',
+    'small',
+    'body',
+    'emphasis',
+    'lead',
+    'name',
+    'display-page',
+    'display-section',
+    'display-brand',
+    'display-compact',
+  ].flatMap((role) => [`--fs-${role}`, `--lh-${role}`]),
+  '--lh-long',
+  ...['regular', 'medium', 'ui', 'semibold', 'strong', 'bold', 'display'].map((w) => `--fw-${w}`),
+  '--tracking-display',
+  '--tracking-key',
+  '--stretch-mono',
+  '--stretch-chip',
+  ...['sm', 'md', 'lg', 'xl', 'xxl'].map((size) => `--control-${size}`),
+  '--bar-height',
+  ...['hairline', 'control', 'chip', 'ink', 'frame', 'selected', 'invalid', 'gap', 'edge'].map(
+    (ring) => `--ring-${ring}`,
+  ),
+  '--divider',
+  '--focus-ring',
+  '--focus-offset',
+  '--focus-offset-inset',
+  ...['backdrop', 'content', 'bar', 'sticky', 'toast'].map((layer) => `--z-${layer}`),
+  '--page-wide',
+  '--page-form',
+  '--aside-width',
+  '--rail-width',
+  '--auth-width',
+  '--measure',
+  '--gutter',
+  '--gutter-narrow',
+  '--page-pad-top',
+  '--page-pad-bottom',
+  '--page-pad-bottom-form',
+  ...['press', 'fast', 'base', 'slow', 'stagger', 'shimmer', 'spin', 'pulse'].map(
+    (name) => `--dur-${name}`,
+  ),
+  '--stagger-max',
+  '--delay-busy',
+  '--curve-out',
+  '--curve-in',
+  '--curve-move',
+  '--shift-sm',
+  '--shift-md',
+  '--lift',
+  '--press-scale',
+  '--transition-colors',
+  '--transition-press',
+];
+// Section 4.3: reduced motion turns these, and only these, into an instant change.
+const REDUCED_MOTION = [
+  '--dur-press',
+  '--dur-fast',
+  '--dur-base',
+  '--dur-slow',
+  '--dur-stagger',
+  '--shift-sm',
+  '--shift-md',
+  '--lift',
+  '--press-scale',
+];
+
+/** The text of the block that `prelude` opens, braces matched; `rest` is the text without it. */
+export function cutBlock(text, prelude) {
+  const start = text.indexOf(prelude);
+  if (start === -1) return { body: null, rest: text };
+  let depth = 0;
+  for (let i = text.indexOf('{', start); i < text.length; i++) {
+    if (text[i] === '{') depth++;
+    else if (text[i] === '}' && --depth === 0)
+      return {
+        body: text.slice(text.indexOf('{', start) + 1, i),
+        rest: text.slice(0, start) + text.slice(i + 1),
+      };
+  }
+  throw new Error(`${prelude} is not closed`);
+}
+
+const declared = (text, name) =>
+  text.match(new RegExp(`(?<![\\w-])${name}\\s*:`, 'g'))?.length ?? 0;
+
+test('every scale and motion token is declared exactly once, outside the reduced-motion block', () => {
+  const { body, rest } = cutBlock(css, '@media (prefers-reduced-motion: reduce)');
+  assert.notEqual(body, null, 'the reduced-motion block is missing');
+  const wrong = SCALE.filter((name) => declared(rest, name) !== 1);
+  assert.deepEqual(wrong, [], 'declared zero or several times');
+});
+
+test('the reduced-motion block declares only the nine motion tokens', () => {
+  const { body } = cutBlock(css, '@media (prefers-reduced-motion: reduce)');
+  const names = [...(body ?? '').matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1]);
+  assert.deepEqual(names.sort(), [...REDUCED_MOTION].sort());
+});
+
+/** Every file the app's styles live in, except tokens.css: CSS files whole, and the `styles` of components. */
+function styleSources() {
+  return readdirSync('apps/web/src', { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => `${entry.parentPath}/${entry.name}`)
+    .filter((path) => path !== 'apps/web/src/styles/tokens.css')
+    .flatMap((path) => {
+      if (path.endsWith('.css')) return [{ path, css: readFileSync(path, 'utf8') }];
+      if (path.endsWith('.ts') && !path.endsWith('.spec.ts'))
+        return [{ path, css: componentStyles(readFileSync(path, 'utf8')) }];
+      return [];
+    })
+    .filter((source) => source.css !== '');
+}
+
+/** The CSS of `styles:` in a component: one template literal, or each literal of an array. */
+export const componentStyles = (ts) => literals(ts, 'styles').join('\n');
+
+/** The string literals (backtick, single or double quote) a component's metadata gives under `key`: one, or each of an array. */
+function literals(ts, key) {
+  const found = [];
+  for (const match of ts.matchAll(new RegExp(`\\b${key}:\\s*`, 'g'))) {
+    let i = match.index + match[0].length;
+    const array = ts[i] === '[';
+    if (array) i++;
+    while (true) {
+      while (/[\s,]/.test(ts[i] ?? '')) i++;
+      const quote = ts[i];
+      if (!['`', "'", '"'].includes(quote ?? '')) break;
+      let end = i + 1;
+      while (end < ts.length && ts[end] !== quote) end += ts[end] === '\\' ? 2 : 1;
+      found.push(ts.slice(i + 1, end));
+      i = end + 1;
+      if (!array) break;
+    }
+  }
+  return found;
+}
+
+test('the style scanner reads one literal and each literal of an array', () => {
+  assert.equal(componentStyles('styles: `a { b: c; }`, x: `no`'), 'a { b: c; }');
+  assert.equal(
+    componentStyles("styles: [`a[x='y'] { b: c; }`, `d { e: f; }`]"),
+    "a[x='y'] { b: c; }\nd { e: f; }",
+  );
+  assert.equal(componentStyles('template: `<p></p>`'), '');
+  assert.equal(componentStyles("styles: ':host { padding: 16px }'"), ':host { padding: 16px }');
+  assert.equal(
+    componentStyles("styles: [\":host { z-index: 5 }\", 'a { b: \\'c\\' }']"),
+    ":host { z-index: 5 }\na { b: \\'c\\' }",
+  );
+});
+
+/** The width conditions that break the rules of section 2.4: anything but the two named breakpoints. */
+export function wrongBreakpoints(text) {
+  return [...text.matchAll(/@media([^{]*)\{/g)]
+    .flatMap((match) => match[1].match(/\([^()]*width[^()]*\)/g) ?? [])
+    .filter((query) => !['(width < 640px)', '(width < 900px)'].includes(query));
+}
+
+test('the breakpoint check allows only the two named breakpoints', () => {
+  assert.deepEqual(wrongBreakpoints('@media (width < 640px) { a { b: c } }'), []);
+  assert.deepEqual(wrongBreakpoints('@media (prefers-reduced-motion: reduce) { }'), []);
+  assert.deepEqual(wrongBreakpoints('@media (max-width: 900px) { }'), ['(max-width: 900px)']);
+  assert.deepEqual(wrongBreakpoints('@media (width >= 640px) { }'), ['(width >= 640px)']);
+});
+
+test('styles use only the named breakpoints, and only tokens.css knows the theme', () => {
+  const found = styleSources().flatMap(({ path, css: text }) => [
+    ...wrongBreakpoints(text).map((query) => `${path}: ${query}`),
+    ...['prefers-color-scheme', '[data-theme']
+      .filter((word) => text.includes(word))
+      .map((word) => `${path}: ${word}`),
+  ]);
+  assert.deepEqual(found, []);
+});
+
+/** Tailwind's min-width variants of the two breakpoints, which point up (section 2.4: breakpoints point down, use `tw:max-narrow:` and `tw:max-split:`). */
+export const upwardVariants = (template) =>
+  template.match(/(?<![\w:-])tw:(?:narrow|split):[\w-]+/g) ?? [];
+
+test('the variant check finds tw:narrow: and tw:split:, not their max- forms', () => {
+  assert.deepEqual(
+    upwardVariants(
+      '<a class="tw:narrow:hidden tw:max-narrow:p-8 tw:split:flex tw:max-split:hidden"></a>',
+    ),
+    ['tw:narrow:hidden', 'tw:split:flex'],
+  );
+});
+
+test('templates use no min-width breakpoint variant', () => {
+  const found = appFiles()
+    .filter((path) => !path.endsWith('.css'))
+    .flatMap((path) => {
+      const text = readFileSync(path, 'utf8');
+      const templates = path.endsWith('.html') ? text : literals(text, 'template').join('\n');
+      return upwardVariants(templates).map((variant) => `${path}: ${variant}`);
+    });
+  assert.deepEqual(found, []);
+});
+
+test('every looping animation has a reduced-motion form in the same file', () => {
+  const found = styleSources()
+    .filter(({ css: text }) => /\binfinite\b/.test(text))
+    .filter(({ css: text }) => !text.includes('prefers-reduced-motion: reduce'))
+    .map(({ path }) => path);
+  assert.deepEqual(found, []);
+});
+
+/** The WCAG contrast ratio of two opaque `#rrggbb` colours. */
+export function contrast(a, b) {
+  const luminance = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+test('the contrast formula gives the known ratios', () => {
+  assert.equal(contrast('#000000', '#ffffff').toFixed(2), '21.00');
+  assert.equal(contrast('#ffffff', '#ffffff').toFixed(2), '1.00');
+  assert.equal(contrast('#767676', '#ffffff').toFixed(2), '4.54');
+});
+
+// Section 2.5 rule 8: [foreground, background, floor]. Text pairs need 4.5:1, rings and dots 3:1.
+const PAIRS = [
+  ['--text3', '--canvas', 4.5],
+  ['--text3', '--card', 4.5],
+  ['--chip-warn', '--card', 4.5],
+  ['--text', '--canvas', 3], // the focus ring's colour
+  ['--text', '--card', 3],
+  ['--on-ink', '--ink', 3], // the focus ring of a control on an ink surface
+  ['--control-ring', '--field', 3],
+  ['--select-ring', '--card', 3],
+  ['--select-dot', '--card', 3],
+];
+
+for (const selector of [LIGHT, DARK]) {
+  test(`declared pairs in ${selector} meet their contrast floor`, () => {
+    const block = trimmed(declarations(selector));
+    const resolve = (name) => {
+      let value = block[name];
+      for (let match; (match = value?.match(/^var\((--[\w-]+)\)$/));) value = block[match[1]];
+      assert.match(value ?? '', /^#[0-9a-f]{6}$/i, `${name} is not an opaque colour: ${value}`);
+      return value;
+    };
+    const low = PAIRS.map(([fg, bg, floor]) => [fg, bg, floor, contrast(resolve(fg), resolve(bg))])
+      .filter(([, , floor, ratio]) => ratio < floor)
+      .map(([fg, bg, floor, ratio]) => `${fg} on ${bg}: ${ratio.toFixed(2)} < ${floor}`);
+    assert.deepEqual(low, []);
+  });
+}
+
+/** Declarations that hold a raw length, duration, weight or z-index (section 2.5 rule 4). Custom properties are the component layer and may. */
+export function rawValues(text) {
+  const found = [];
+  const clean = text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/url\([^)]*\)/g, 'url()');
+  // A segment followed by `{` is a selector, a keyframe selector or an at-rule prelude; one that starts with `@` and ends in `;` is a statement such as @import.
+  for (const match of clean.matchAll(/([^{};]*)([{};]|$)/g)) {
+    const [, segment, end] = match;
+    if (end === '{' || segment.trim().startsWith('@') || !segment.includes(':')) continue;
+    const property = segment.slice(0, segment.indexOf(':')).trim();
+    const value = segment.slice(segment.indexOf(':') + 1).trim();
+    if (property.startsWith('--')) continue;
+    if (
+      /(?<![\w-])-?(?:\d*\.)?\d+(?:px|em|rem|ms|s)\b/.test(value) ||
+      (property === 'font-weight' && /^\d+$/.test(value)) ||
+      (property === 'font' && /(?:^|\s)\d{3}(?=\s|$)/.test(value)) ||
+      (property === 'z-index' && /^-?\d+$/.test(value) && value !== '0')
+    )
+      found.push(`${property}: ${value}`);
+  }
+  return found;
+}
+
+test('the raw value check finds lengths, durations, weights and z-indexes, and nothing else', () => {
+  assert.deepEqual(
+    rawValues(`
+      @import 'tailwindcss' prefix(tw);
+      @media (width < 640px) { a { padding: 0 16px; } }
+      @keyframes x { 50% { opacity: 0.5; } to { transform: translateY(var(--shift-sm)); } }
+      @theme inline { --spacing-4: var(--space-4); --breakpoint-narrow: 640px; }
+      b { --tile-size: 48px; inline-size: var(--tile-size); flex: 1 1 0; width: 100%; min-height: 100dvh; }
+      c { background: url(data:image/png;base64,AAAA) no-repeat; transition: color 120ms; }
+      d { font-weight: 600; z-index: 0; letter-spacing: 0.04em; }
+      e { z-index: 10; margin: -2px; line-height: 1.5; font-size: var(--fs-body) }
+      f { font: 600 var(--fs-body) var(--font-sans); font: inherit; font: var(--fw-ui) var(--fs-body) var(--font-sans) }
+    `),
+    [
+      'padding: 0 16px',
+      'transition: color 120ms',
+      'font-weight: 600',
+      'letter-spacing: 0.04em',
+      'z-index: 10',
+      'margin: -2px',
+      'font: 600 var(--fs-body) var(--font-sans)',
+    ],
+  );
+});
+
+/** Static `style="` attributes in a template; `[style.--name]` bindings are allowed (rule 7). */
+export const inlineStyles = (template) => template.match(/(?<![\w.[-])style="/g)?.length ?? 0;
+
+test('the inline style check counts static style attributes only', () => {
+  assert.equal(inlineStyles('<a style="x"></a><b [style.--i]="$index"></b><c [style]="s"></c>'), 1);
+});
+
+/** Patterns no file may contain, and `aria-describedby`, which only `ui/` may write (rule 9). */
+export function forbidden(path, text) {
+  const words = ['::ng-deep', 'ViewEncapsulation.None'];
+  if (!path.startsWith('apps/web/src/app/ui/')) words.push('aria-describedby');
+  return words.flatMap((word) =>
+    text
+      .split(word)
+      .slice(1)
+      .map(() => word),
+  );
+}
+
+test('the forbidden pattern check allows aria-describedby inside ui/ only', () => {
+  const text = '<input aria-describedby="x" /> ::ng-deep';
+  assert.deepEqual(forbidden('apps/web/src/app/ui/atoms/input.ts', text), ['::ng-deep']);
+  assert.deepEqual(forbidden('apps/web/src/app/projects/page.html', text), [
+    '::ng-deep',
+    'aria-describedby',
+  ]);
+});
+
+function appFiles() {
+  return readdirSync('apps/web/src', { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => `${entry.parentPath}/${entry.name}`)
+    .filter((path) => /\.(ts|html|css)$/.test(path) && !path.endsWith('.spec.ts'));
+}
+
+/** Files that break rules 4, 7 and 9 today, with the number of violations each holds. A file may not gain one, and when it loses one the map is lowered in the same change. It is empty once the issue pages are migrated (section 2.5). The glyph templates under ui/ were moved there with their inline styles, which leave with the icon data-map rewrite; no other file under ui/ is ever in it (tested below). */
+const LEGACY = {
+  'raw values': {
+    'apps/web/src/app/issues/activity-list.ts': 11,
+    'apps/web/src/app/issues/issue-list-page.ts': 16,
+    'apps/web/src/app/issues/issue-page.ts': 28,
+    'apps/web/src/app/issues/move-panel.ts': 18,
+    'apps/web/src/app/not-found/not-found-page.ts': 3,
+    'apps/web/src/app/projects/new-project-page.ts': 13,
+    'apps/web/src/app/projects/project-list-page.ts': 9,
+    'apps/web/src/app/shell/project-switcher.ts': 2,
+    'apps/web/src/app/shell/top-bar.ts': 8,
+    'apps/web/src/app/shell/user-menu.ts': 7,
+    'apps/web/src/app/sign-in/sign-in-page.ts': 8,
+    'apps/web/src/app/toasts/toasts.ts': 9,
+    'apps/web/src/styles/legacy.css': 32,
+  },
+  'inline styles': {
+    'apps/web/src/app/issues/issue-list-page.html': 1,
+    'apps/web/src/app/ui/atoms/priority-glyph.html': 1,
+    'apps/web/src/app/ui/atoms/status-glyph.html': 23,
+    'apps/web/src/app/ui/atoms/type-icon.html': 3,
+  },
+  'forbidden patterns': {
+    'apps/web/src/app/issues/issue-page.html': 1,
+    'apps/web/src/app/issues/move-panel.html': 1,
+    'apps/web/src/app/projects/new-project-page.html': 2,
+  },
+};
+
+// Section 2.5: files under ui/ are never in LEGACY. The glyph templates moved there with their inline styles are the one exception, until the icon data-map rewrite.
+const MOVED_GLYPHS = ['priority-glyph.html', 'status-glyph.html', 'type-icon.html'].map(
+  (name) => `apps/web/src/app/ui/atoms/${name}`,
+);
+
+test('no file under ui/ is in LEGACY but the moved glyph templates', () => {
+  const found = Object.values(LEGACY)
+    .flatMap((files) => Object.keys(files))
+    .filter((path) => path.startsWith('apps/web/src/app/ui/') && !MOVED_GLYPHS.includes(path));
+  assert.deepEqual(found, []);
+});
+
+function ratchet(rule, counts) {
+  const actual = Object.fromEntries(
+    Object.entries(counts)
+      .filter(([, count]) => count > 0)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  );
+  const legacy = LEGACY[rule];
+  const grew = Object.keys(actual).filter((path) => actual[path] > (legacy[path] ?? 0));
+  const shrank = Object.keys(legacy).filter((path) => (actual[path] ?? 0) < legacy[path]);
+  assert.ok(
+    grew.length === 0 && shrank.length === 0,
+    [
+      grew.length ? `${rule} grew in: ${grew.join(', ')}. New code follows the rule.` : '',
+      shrank.length ? `${rule} shrank in: ${shrank.join(', ')}. Lower the map.` : '',
+      `LEGACY['${rule}'] for the current tree:`,
+      JSON.stringify(actual, null, 2),
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  );
+}
+
+test('no raw lengths, durations, weights or z-indexes in styles beyond the legacy ones', () => {
+  ratchet(
+    'raw values',
+    Object.fromEntries(styleSources().map(({ path, css: text }) => [path, rawValues(text).length])),
+  );
+});
+
+test('no static inline styles in templates beyond the legacy ones', () => {
+  ratchet(
+    'inline styles',
+    Object.fromEntries(
+      appFiles()
+        .filter((path) => path.startsWith('apps/web/src/app/'))
+        .map((path) => {
+          const text = readFileSync(path, 'utf8');
+          const templates = path.endsWith('.html') ? text : literals(text, 'template').join('\n');
+          return [path, path.endsWith('.css') ? 0 : inlineStyles(templates)];
+        }),
+    ),
+  );
+});
+
+test('no ::ng-deep, no ViewEncapsulation.None, and aria-describedby only in ui/, beyond the legacy ones', () => {
+  ratchet(
+    'forbidden patterns',
+    Object.fromEntries(
+      appFiles().map((path) => [path, forbidden(path, readFileSync(path, 'utf8')).length]),
+    ),
+  );
+});
+
+test('a control on an ink surface rings in --on-ink, not the --text ring that matches the ink in light', () => {
+  const styles = componentStyles(readFileSync('apps/web/src/app/toasts/toasts.ts', 'utf8'));
+  const { body } = cutBlock(styles, 'button:focus-visible');
+  assert.match(body ?? '', /outline-color:\s*var\(--on-ink\)/);
+});
+
+test('each face drawing takes the colours of its own face tokens', () => {
+  const styles = componentStyles(readFileSync('apps/web/src/app/ui/atoms/face.ts', 'utf8'));
+  const tokens = declarations(LIGHT);
+  for (const n of [1, 2, 3, 4]) {
+    const expected = { '--face-base': `var(--face-${n})`, '--face-ink': `var(--face-${n}-ink)` };
+    if (`--face-${n}-shade` in tokens) expected['--face-shade'] = `var(--face-${n}-shade)`;
+    const actual = trimmed(declarations(`[data-face='${n}']`, styles));
+    assert.deepEqual(actual, expected, `face ${n}`);
+  }
+});

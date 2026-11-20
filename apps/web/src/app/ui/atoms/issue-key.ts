@@ -11,7 +11,7 @@ import { Component, computed, input } from '@angular/core';
       color: var(--text2);
     }
     b {
-      font-weight: 600;
+      font-weight: var(--fw-semibold);
       color: var(--text);
     }
   `,

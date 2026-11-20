@@ -5,6 +5,7 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer } from './api/testing';
 import { appConfig } from './app.config';
 import { routes } from './app.routes';
+import { DEV_ROUTES as PRODUCTION_DEV_ROUTES } from './dev-routes.prod';
 import { FLEET, fleetIssue } from './issues/testing';
 import { SessionClient } from './session/session.client';
 import { ANNA } from './session/testing';
@@ -34,8 +35,13 @@ describe('appConfig', () => {
       ['issues/:key', 'resolver', 1, true],
       ['status', 'Status – wilco', 1, false],
       ['sign-in', 'Sign in – wilco', 1, false],
+      // Development only: the production build replaces dev-routes.ts with dev-routes.prod.ts.
+      ['styleguide', 'Styleguide – wilco', 0, false],
       ['**', 'Page not found – wilco', 0, false],
     ]);
+  });
+  it('has no development routes in production', () => {
+    expect(PRODUCTION_DEV_ROUTES).toEqual([]);
   });
   it.each([
     ['projects/:key', 'FLT'],

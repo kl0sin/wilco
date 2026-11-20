@@ -1,12 +1,12 @@
 import { Component, effect, inject, input, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IssueKey } from '../parts/issue-key';
-import { PriorityGlyph } from '../parts/priority-glyph';
-import { SizeChip } from '../parts/size-chip';
-import { StatusGlyph } from '../parts/status-glyph';
-import { ToastService } from '../parts/toast.service';
-import { TypeIcon } from '../parts/type-icon';
-import { Face } from '../people/face';
+import { IssueKey } from '../ui/atoms/issue-key';
+import { PriorityGlyph } from '../ui/atoms/priority-glyph';
+import { SizeChip } from '../ui/atoms/size-chip';
+import { StatusGlyph } from '../ui/atoms/status-glyph';
+import { ToastService } from '../toasts/toast.service';
+import { TypeIcon } from '../ui/atoms/type-icon';
+import { Face } from '../ui/atoms/face';
 import { SessionStore } from '../session/session.store';
 import { IssueListStore } from './issue-list.store';
 
@@ -61,6 +61,8 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
       padding: 0 16px;
       color: var(--text);
       text-decoration: none;
+      /* Inside the card: the ring stays within the row (section 2.4). */
+      outline-offset: var(--focus-offset-inset);
     }
     .title {
       flex: 1;

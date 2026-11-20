@@ -1,0 +1,189 @@
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import { dirname, join, normalize } from 'node:path';
+import { test } from 'node:test';
+
+// The dependency rule of docs/design/design-system.md 6.4, over the non-spec .ts files of apps/web/src/app. Paths are relative to that folder.
+const UI = ['ui/atoms', 'ui/molecules', 'ui/layout', 'ui/format'];
+const SERVICES = ['api', 'session', 'theme', 'toasts'];
+const FEATURES = ['sign-in', 'projects', 'issues', 'status', 'not-found', 'styleguide'];
+const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
+
+/** The folder a file belongs to: `ui/atoms`, a service, a feature, `shell`, or '' for the files of the app root. */
+function area(path) {
+  const parts = path.split('/');
+  if (parts.length === 1) return '';
+  return parts[0] === 'ui' ? `${parts[0]}/${parts[1]}` : parts[0];
+}
+
+/** What a file imports: package specifiers as they are, relative ones resolved to a path. Dynamic imports count for the boundaries, not for cycles. */
+function importsOf(path, source) {
+  const found = [];
+  const add = (specifier, dynamic) =>
+    found.push({
+      dynamic,
+      target: specifier.startsWith('.')
+        ? `${normalize(join(dirname(path), specifier))}.ts`
+        : specifier,
+      package: !specifier.startsWith('.'),
+    });
+  for (const match of source.matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s*'([^']+)'/gm))
+    add(match[1], false);
+  for (const match of source.matchAll(/^\s*import\s*'([^']+)'/gm)) add(match[1], false);
+  for (const match of source.matchAll(/\bimport\(\s*'([^']+)'\s*\)/g)) add(match[1], true);
+  return found;
+}
+
+/** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages. */
+function refusal(from, to, toPath) {
+  if (from === to || from === '') return null;
+  if (from.startsWith('ui/')) {
+    if (!to.startsWith('ui/')) return 'ui/ imports only ui/';
+    if (from === 'ui/atoms') return 'an atom imports only atoms';
+    if (from === 'ui/molecules' && to !== 'ui/atoms') return 'a molecule imports only atoms';
+    if (['ui/layout', 'ui/format'].includes(from) && to !== 'ui/atoms')
+      return 'layout and format import only atoms';
+    return null;
+  }
+  if (SERVICES.includes(from)) {
+    if (SERVICES.includes(to)) return null;
+    if (from === 'toasts' && ['ui/atoms', 'ui/molecules'].includes(to)) return null;
+    return to.startsWith('ui/')
+      ? 'only toasts, of the app services, imports ui/'
+      : 'an app service imports only app services';
+  }
+  if (FEATURES.includes(from)) {
+    if (to.startsWith('ui/') || SERVICES.includes(to)) return null;
+    return FEATURES.includes(to)
+      ? 'a feature never imports another feature'
+      : `a feature does not import ${to}`;
+  }
+  if (from === 'shell') {
+    if (to.startsWith('ui/') || SERVICES.includes(to)) return null;
+    if (FEATURES.includes(to) && toPath.endsWith('.store.ts')) return null;
+    return 'the shell imports ui/, app services and feature stores only';
+  }
+  return `${from} is not in the table of section 6.4`;
+}
+
+/** Every import that breaks the rule, and every import cycle, as readable lines. */
+export function boundaryViolations(files) {
+  const found = [];
+  const graph = new Map();
+  for (const [path, source] of Object.entries(files)) {
+    const from = area(path);
+    if (from !== '' && ![...UI, ...SERVICES, ...FEATURES, 'shell'].includes(from))
+      found.push(`${path}: ${from} is not in the table of section 6.4`);
+    const edges = [];
+    for (const { target, package: pkg, dynamic } of importsOf(path, source)) {
+      if (pkg) {
+        if (from.startsWith('ui/') && DENIED_IN_UI.some((name) => target.startsWith(name)))
+          found.push(`${path} imports ${target}: ui/ never imports the router or HTTP`);
+        continue;
+      }
+      if (!dynamic) edges.push(target);
+      const why = refusal(from, area(target), target);
+      if (why !== null) found.push(`${path} imports ${target}: ${why}`);
+    }
+    graph.set(path, edges);
+  }
+  // Depth-first search; a grey node met again closes a cycle.
+  const state = new Map();
+  const visit = (path, trail) => {
+    state.set(path, 'grey');
+    for (const next of graph.get(path) ?? []) {
+      if (state.get(next) === 'grey')
+        found.push(`import cycle: ${[...trail.slice(trail.indexOf(next)), next].join(' -> ')}`);
+      else if (!state.has(next) && graph.has(next)) visit(next, [...trail, next]);
+    }
+    state.set(path, 'black');
+  };
+  for (const path of [...graph.keys()].sort()) if (!state.has(path)) visit(path, [path]);
+  return found;
+}
+
+test('allows what the table of section 6.4 allows', () => {
+  assert.deepEqual(
+    boundaryViolations({
+      'app.routes.ts': "import { A } from './projects/page';\nimport('./styleguide/routes');",
+      'ui/atoms/chip.ts': "import { Component } from '@angular/core';\nimport { K } from './key';",
+      'ui/atoms/key.ts': "import type { Size } from '@wilco/contracts';",
+      'ui/molecules/field.ts': "import { K } from '../atoms/key';",
+      'ui/layout/page.ts': "import { K } from '../atoms/key';",
+      'toasts/toasts.ts':
+        "import { K } from '../ui/atoms/key';\nimport { F } from '../ui/molecules/field';\nimport { S } from '../session/store';",
+      'session/store.ts': "import { Router } from '@angular/router';",
+      'projects/page.ts':
+        "import { F } from '../ui/molecules/field';\nimport { T } from '../toasts/toasts';\nimport { P } from './projects.store';",
+      'projects/projects.store.ts': "import { S } from '../session/store';",
+      'shell/switcher.ts': "import { P } from '../projects/projects.store';",
+    }),
+    [],
+  );
+});
+
+test('refuses each import the table forbids', () => {
+  const cases = {
+    'ui/atoms/a.ts': ["import { R } from '@angular/router';", 'never imports the router'],
+    'ui/atoms/b.ts': ["import { H } from '@angular/common/http';", 'never imports the router'],
+    'ui/atoms/c.ts': ["import { S } from '../../session/store';", 'ui/ imports only ui/'],
+    'ui/atoms/d.ts': ["import { F } from '../molecules/field';", 'an atom imports only atoms'],
+    'ui/atoms/e.ts': ["import { P } from '../layout/page';", 'an atom imports only atoms'],
+    'ui/molecules/f.ts': ["import { P } from '../layout/page';", 'a molecule imports only atoms'],
+    'session/g.ts': [
+      "import { K } from '../ui/atoms/key';",
+      'only toasts, of the app services, imports ui/',
+    ],
+    'api/h.ts': ["import { P } from '../projects/page';", 'an app service imports only app'],
+    'issues/i.ts': [
+      "import { P } from '../projects/projects.store';",
+      'a feature never imports another feature',
+    ],
+    'projects/j.ts': ["import { S } from '../shell/top-bar';", 'a feature does not import shell'],
+    'shell/k.ts': ["import { P } from '../projects/page';", 'feature stores only'],
+    'parts/l.ts': ["import { K } from '../ui/atoms/key';", 'parts is not in the table'],
+  };
+  for (const [path, [source, reason]] of Object.entries(cases)) {
+    const found = boundaryViolations({ [path]: source });
+    assert.ok(
+      found.some((line) => line.includes(reason)),
+      `${path} should be refused (${reason}), got ${JSON.stringify(found)}`,
+    );
+  }
+});
+
+test('finds an import cycle, and ignores dynamic imports for cycles', () => {
+  const found = boundaryViolations({
+    'session/a.ts': "import { B } from './b';",
+    'session/b.ts': "import { C } from './c';",
+    'session/c.ts': "import { A } from './a';",
+    'session/d.ts': "import { E } from './e';",
+    'session/e.ts': "const d = () => import('./d');",
+  });
+  assert.deepEqual(found, [
+    'import cycle: session/a.ts -> session/b.ts -> session/c.ts -> session/a.ts',
+  ]);
+});
+
+test('the web app keeps the dependency rule and has no import cycle', () => {
+  const root = 'apps/web/src/app';
+  const files = Object.fromEntries(
+    readdirSync(root, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.ts'))
+      // Specs may import test helpers from anywhere.
+      .filter((entry) => !entry.name.endsWith('.spec.ts'))
+      .map((entry) => {
+        const path = `${entry.parentPath}/${entry.name}`;
+        return [path.slice(root.length + 1), readFileSync(path, 'utf8')];
+      }),
+  );
+  assert.deepEqual(boundaryViolations(files), []);
+});
+
+test('the production build swaps the dev routes for an empty list', () => {
+  const angular = JSON.parse(readFileSync('apps/web/angular.json', 'utf8'));
+  const production = angular.projects.web.architect.build.configurations.production;
+  assert.deepEqual(production.fileReplacements, [
+    { replace: 'src/app/dev-routes.ts', with: 'src/app/dev-routes.prod.ts' },
+  ]);
+});

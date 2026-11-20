@@ -1,8 +1,8 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, input } from '@angular/core';
 import type { HistoryChange, HistoryEntry, Status, Via } from '@wilco/contracts';
-import { StatusGlyph } from '../parts/status-glyph';
-import { Face } from '../people/face';
+import { StatusGlyph } from '../ui/atoms/status-glyph';
+import { Face } from '../ui/atoms/face';
 import { PRIORITY_NAMES } from './priority-names';
 
 const VIA: Record<Via, string> = {

@@ -1,4 +1,5 @@
 import type { ResolveFn, Routes } from '@angular/router';
+import { DEV_ROUTES } from './dev-routes';
 import { NotFoundPage } from './not-found/not-found-page';
 import { ProjectListPage } from './projects/project-list-page';
 import { signedIn, signedOut } from './session/session.guards';
@@ -46,5 +47,6 @@ export const routes: Routes = [
     canActivate: [signedOut],
     title: $localize`Sign in – wilco`,
   },
+  ...DEV_ROUTES,
   { path: '**', component: NotFoundPage, title: $localize`Page not found – wilco` },
 ];

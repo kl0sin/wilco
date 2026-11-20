@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { IssueListItem } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
-import { ToastService } from '../parts/toast.service';
+import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';

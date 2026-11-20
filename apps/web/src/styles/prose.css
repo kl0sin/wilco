@@ -1,0 +1,93 @@
+/* A rendered description: Markdown in the body type. */
+@layer components {
+  .prose {
+    --prose-rule: 1px;
+    font-size: var(--fs-body);
+    line-height: var(--lh-long);
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+
+  .prose > :first-child {
+    margin-top: 0;
+  }
+
+  .prose h1,
+  .prose h2,
+  .prose h3 {
+    margin: var(--space-12) 0 0;
+    font-size: var(--fs-lead);
+    font-weight: var(--fw-semibold);
+  }
+
+  .prose h4,
+  .prose h5,
+  .prose h6 {
+    margin: var(--space-12) 0 0;
+    font-size: var(--fs-body);
+    font-weight: var(--fw-semibold);
+  }
+
+  .prose p,
+  .prose ul,
+  .prose ol,
+  .prose pre,
+  .prose table,
+  .prose blockquote {
+    margin: var(--space-8) 0 0;
+  }
+
+  .prose ul,
+  .prose ol {
+    padding-inline-start: var(--space-20);
+  }
+
+  .prose ul {
+    list-style: disc;
+  }
+
+  .prose ol {
+    list-style: decimal;
+  }
+
+  .prose code,
+  .prose pre {
+    font-family: var(--font-mono);
+    background: var(--canvas);
+    border-radius: var(--radius-sm);
+  }
+
+  .prose pre {
+    padding: var(--space-8) var(--space-14);
+    overflow-x: auto;
+  }
+
+  .prose pre code {
+    background: none;
+  }
+
+  .prose table {
+    border-collapse: collapse;
+  }
+
+  .prose th,
+  .prose td {
+    padding: var(--space-4) var(--space-8);
+    border: var(--prose-rule) solid var(--hairline2);
+  }
+
+  .prose blockquote {
+    padding: var(--space-8) var(--space-14);
+    border-radius: var(--radius-md);
+    background: var(--canvas);
+  }
+
+  .prose a {
+    color: var(--text);
+    text-decoration: underline;
+  }
+
+  .prose img {
+    max-width: 100%;
+  }
+}

@@ -11,7 +11,7 @@ import {
   type UserListItem,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
-import { ToastService } from '../parts/toast.service';
+import { ToastService } from '../toasts/toast.service';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
 

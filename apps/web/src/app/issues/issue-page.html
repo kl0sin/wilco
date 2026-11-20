@@ -1,7 +1,7 @@
 <div class="page">
   @switch (store.state()) {
     @case ('loading') {
-      <h1 class="sr-only">{{ key() }}</h1>
+      <h1 class="tw:sr-only">{{ key() }}</h1>
       <p class="page-lead" role="status" i18n>Loading the issue…</p>
     }
     @case ('missing') {
@@ -10,7 +10,7 @@
       <p><a class="focus-ring" routerLink="/" i18n>All projects</a></p>
     }
     @case ('failed') {
-      <h1 class="sr-only">{{ key() }}</h1>
+      <h1 class="tw:sr-only">{{ key() }}</h1>
       <p role="alert" i18n>The issue could not be loaded. Reload the page to try again.</p>
     }
     @case ('ready') {

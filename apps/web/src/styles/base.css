@@ -1,0 +1,29 @@
+/* Element defaults. In Tailwind's base layer, after its preflight, so every component and utility can override them. */
+@layer base {
+  body {
+    background: var(--canvas);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    -webkit-font-smoothing: antialiased;
+    margin: 0;
+    /* The whole viewport, so a click below short content reaches the document and closes an open menu. */
+    min-height: 100dvh;
+  }
+
+  time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Every control shows the same ring, so no new control can ship without one. */
+  :focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  /* The page heading (or main) that takes focus after a navigation is a target for screen readers, not a control: it shows no ring. */
+  [tabindex='-1']:focus {
+    outline: none;
+  }
+}

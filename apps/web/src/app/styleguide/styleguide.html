@@ -1,0 +1,71 @@
+<h1 i18n>Styleguide</h1>
+<fieldset>
+  <legend i18n>Theme</legend>
+  @for (option of themes; track option.value) {
+    <label
+      ><input
+        type="radio"
+        name="theme"
+        [value]="option.value"
+        [checked]="theme.choice() === option.value"
+        (change)="theme.set(option.value)"
+      />{{ option.label }}</label
+    >
+  }
+</fieldset>
+
+<section aria-labelledby="styleguide-glyphs">
+  <h2 id="styleguide-glyphs" i18n>Glyphs</h2>
+
+  <h3 i18n>Status glyph</h3>
+  <ul>
+    @for (status of statuses; track status.color) {
+      <li><app-status-glyph [color]="status.color" />{{ status.name }}</li>
+    }
+  </ul>
+
+  <h3 i18n>Type icon</h3>
+  <ul>
+    @for (type of types; track type.icon) {
+      <li><app-type-icon [icon]="type.icon" [name]="type.name" /></li>
+    }
+  </ul>
+
+  <h3 i18n>Priority glyph, in a list (High and Highest only)</h3>
+  <ul>
+    @for (priority of priorities; track priority.value) {
+      <li><app-priority-glyph [priority]="priority.value" /></li>
+    }
+  </ul>
+
+  <h3 i18n>Priority glyph, in the Details rail (always, next to the name)</h3>
+  <ul>
+    @for (priority of priorities; track priority.value) {
+      <li><app-priority-glyph [priority]="priority.value" [always]="true" />{{ priority.name }}</li>
+    }
+  </ul>
+
+  <h3 i18n>Size chip</h3>
+  <ul>
+    @for (size of sizes; track size) {
+      <li><app-size-chip [size]="size" /></li>
+    }
+  </ul>
+
+  <h3 i18n>Issue key, short and with a 10-character project key</h3>
+  <ul>
+    @for (key of keys; track key) {
+      <li><app-issue-key [key]="key" /></li>
+    }
+  </ul>
+
+  <h3 i18n>Face, the four drawings at 22 and 30 px</h3>
+  <ul>
+    @for (person of people; track person.id) {
+      <li><app-face [person]="person" /></li>
+    }
+    @for (person of people; track person.id) {
+      <li><app-face [person]="person" [size]="30" /></li>
+    }
+  </ul>
+</section>

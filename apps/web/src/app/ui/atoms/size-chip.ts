@@ -6,16 +6,18 @@ import type { Size } from '@wilco/contracts';
   template: `<span role="img" class="mono" [attr.aria-label]="label()">{{ size() }}</span>`,
   styles: `
     span {
+      --size-chip-size: 20px;
+      --size-chip-pad: 5px; /* the mockup's 0 5 */
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-width: 20px;
-      height: 20px;
-      padding: 0 4px;
+      min-width: var(--size-chip-size);
+      height: var(--size-chip-size);
+      padding: 0 var(--size-chip-pad);
       box-sizing: border-box;
-      border-radius: 6px;
-      box-shadow: inset 0 0 0 1px var(--hairline2);
-      font-weight: 600;
+      border-radius: var(--radius-sm);
+      box-shadow: var(--ring-hairline);
+      font-weight: var(--fw-semibold);
       color: var(--text2);
     }
   `,

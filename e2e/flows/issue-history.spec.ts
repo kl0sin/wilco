@@ -1,21 +1,8 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { checkAccessibility } from '../accessibility.js';
 
 // The development database is kept between runs and nothing deletes a project, so every run makes a project of its own.
 const KEY = `F${Date.now().toString(36).toUpperCase().slice(-7)}`;
-const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
-
-async function checkAccessibility(page: Page, name: string): Promise<void> {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    await page.emulateMedia({ colorScheme });
-    const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-    const found = violations.map(
-      (violation) =>
-        `${violation.id}: ${violation.nodes.map((node) => node.target.join(' ')).join(', ')}`,
-    );
-    expect(found, `${name} in ${colorScheme}`).toEqual([]);
-  }
-}
 
 test('a person creates an issue, edits it and moves it, and the activity shows each change', async ({
   page,

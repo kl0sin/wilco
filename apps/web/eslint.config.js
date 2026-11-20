@@ -31,6 +31,8 @@ module.exports = defineConfig([
           style: 'kebab-case',
         },
       ],
+      // Host bindings and listeners go in `host: {}` metadata (docs/design/design-system.md 3.4).
+      '@angular-eslint/prefer-host-metadata-property': 'error',
     },
   },
   {

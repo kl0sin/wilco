@@ -26,6 +26,14 @@ pnpm run format:check
 step 'build'
 pnpm run build
 
+step 'no styleguide in the production build'
+# The production build replaces dev-routes.ts, so no chunk carries the styleguide's host class.
+# Not `! grep`: errexit ignores a command whose status is inverted, so that form could never fail.
+if grep -rq 'wl-styleguide' apps/web/dist/web/browser; then
+  echo 'the styleguide is in the production build' >&2
+  exit 1
+fi
+
 step 'lint'
 pnpm run lint
 

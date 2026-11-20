@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import type { Status } from '@wilco/contracts';
-import { StatusGlyph } from '../parts/status-glyph';
+import { StatusGlyph } from '../ui/atoms/status-glyph';
 
 const CHOOSE = $localize`Choose a resolution.`;
 

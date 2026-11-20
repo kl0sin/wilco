@@ -1,3 +1,4 @@
+/* Colour: light, then dark by choice, then dark by the system. The test parser reads the light block up to its first closing brace, so it stays first and has no nested braces. */
 :root {
   color-scheme: light;
   --canvas: #f4f6fa;
@@ -56,9 +57,12 @@
   --face-4: #00998a;
   --face-4-ink: #ddfbf6;
   --face-4-shade: #00433b;
-  --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
-  --font-mono: 'Martian Mono Variable', ui-monospace, monospace;
-  --font-display: 'Big Shoulders Variable', system-ui, sans-serif;
+  --face-rule: #80858e;
+  --face-rule-ink: #f7f7f7;
+  --face-edge: #0d142600;
+  --tile-3-shade: color-mix(in srgb, var(--face-3), #0a2148 45%);
+  --select-ring: var(--ink-ring);
+  --select-dot: var(--ink);
 }
 
 :root[data-theme='dark'] {
@@ -119,6 +123,12 @@
   --face-4: #22c4b0;
   --face-4-ink: #03302b;
   --face-4-shade: #065a50;
+  --face-rule: #8e939c;
+  --face-rule-ink: #1e2024;
+  --face-edge: #ffffff4d;
+  --tile-3-shade: color-mix(in srgb, var(--face-3), #0a2148 45%);
+  --select-ring: var(--text2);
+  --select-dot: var(--text);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -180,5 +190,169 @@
     --face-4: #22c4b0;
     --face-4-ink: #03302b;
     --face-4-shade: #065a50;
+    --face-rule: #8e939c;
+    --face-rule-ink: #1e2024;
+    --face-edge: #ffffff4d;
+    --tile-3-shade: color-mix(in srgb, var(--face-3), #0a2148 45%);
+    --select-ring: var(--text2);
+    --select-dot: var(--text);
+  }
+}
+
+/* Scale: the same in both themes. */
+:root {
+  --font-sans: 'Instrument Sans Variable', system-ui, sans-serif;
+  --font-mono: 'Martian Mono Variable', ui-monospace, monospace;
+  --font-display: 'Big Shoulders Variable', system-ui, sans-serif;
+
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-6: 6px;
+  --space-8: 8px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-16: 16px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --space-24: 24px;
+  --space-28: 28px;
+  --space-32: 32px;
+  --space-36: 36px;
+  --space-40: 40px;
+  --space-48: 48px;
+  --space-56: 56px;
+  --space-72: 72px;
+
+  --radius-bar: 1px; /* strip and meter bars */
+  --radius-sm: 6px; /* size chip, kbd, inline code */
+  --radius-md: 8px; /* menu item, inner rows, quote, attachment */
+  --radius-field: 10px; /* text fields, drop area */
+  --radius-lg: 12px; /* panels, menus, template tile, dev banner, Gen 1 cards */
+  --radius-xl: 16px; /* Gen 2 cards */
+  --radius-pill: 999px; /* buttons, chips, toast, search field */
+  --radius-round: 50%; /* round faces, radio */
+  --radius-card: var(--radius-xl);
+  --radius-panel: var(--radius-lg);
+  --radius-control: var(--radius-field);
+
+  /* Type roles: size and line height in pairs. Not --text-*, which Tailwind uses and which would collide with --text, --text2, --text3. */
+  --fs-mono-xs: 11px;
+  --lh-mono-xs: 16px;
+  --fs-mono-sm: 12px;
+  --lh-mono-sm: 16px;
+  --fs-mono-md: 13px;
+  --lh-mono-md: 20px;
+  --fs-caption: 12px;
+  --lh-caption: 16px;
+  --fs-small: 13px;
+  --lh-small: 18px;
+  --fs-body: 14px;
+  --lh-body: 20px;
+  --lh-long: 22px; /* prose, textarea; with --fs-body */
+  --fs-emphasis: 15px;
+  --lh-emphasis: 20px;
+  --fs-lead: 16px;
+  --lh-lead: 24px;
+  --fs-name: 16px;
+  --lh-name: 22px;
+  --fs-display-page: 44px;
+  --lh-display-page: 44px;
+  --fs-display-section: 28px;
+  --lh-display-section: 32px;
+  --fs-display-brand: 28px;
+  --lh-display-brand: 28px;
+  --fs-display-compact: 34px; /* Gen 1 board and backlog h1, until they are re-mocked */
+  --lh-display-compact: 34px;
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-ui: 550;
+  --fw-semibold: 600;
+  --fw-strong: 650;
+  --fw-bold: 700;
+  --fw-display: 800;
+  --tracking-display: -0.005em; /* page h1, card title */
+  --tracking-key: 0.04em; /* key field */
+  --stretch-mono: 87.5%;
+  --stretch-chip: 92%; /* Gen 1 sans chips */
+
+  --control-sm: 28px; /* segmented tab, crumb, column head */
+  --control-md: 32px; /* nav pill, menu item, Gen 1 buttons, filters */
+  --control-lg: 36px; /* Gen 2 buttons, search and quick-add field */
+  --control-xl: 40px; /* text field, full-width submit, toast */
+  --control-xxl: 44px; /* provider button, backlog row */
+  --bar-height: 64px;
+
+  /* Rings: the inset idiom of the mockups. They resolve per theme, because the colour changes on the same :root. */
+  --ring-hairline: inset 0 0 0 1px var(--hairline2);
+  --ring-control: inset 0 0 0 1px var(--control-ring);
+  --ring-chip: inset 0 0 0 1px var(--chip-ring);
+  --ring-ink: inset 0 0 0 1px var(--ink-ring);
+  --ring-frame: inset 0 0 0 1.5px var(--hairline2); /* empty state, dev banner */
+  --ring-selected: inset 0 0 0 2px var(--select-ring); /* template tile */
+  --ring-invalid: inset 0 0 0 1.5px var(--danger-text); /* app-designed */
+  --ring-gap: 0 0 0 2px var(--card); /* face in a stack, assigned face */
+  --ring-edge: 0 0 0 1px var(--face-edge);
+  --divider: inset 0 1px 0 var(--hairline2); /* Gen 2 row divider */
+  --focus-ring: 2px solid var(--text); /* app-designed: above 14:1 on every background */
+  --focus-offset: 2px;
+  --focus-offset-inset: -2px; /* anything inside a clipping card */
+
+  --z-backdrop: 0; /* sign-in rings and orbits */
+  --z-content: 1; /* page content over a backdrop */
+  --z-bar: 2; /* top bar */
+  --z-sticky: 10; /* sticky column heads */
+  /* CDK's .cdk-overlay-container sits at 1000 and needs no token. */
+  --z-toast: 1100; /* over menus: a failure is never hidden behind an open menu */
+
+  --page-wide: 1152px; /* project list, people, tokens; border-box, includes gutters */
+  --page-form: 1040px; /* new project, settings, request form */
+  --aside-width: 300px;
+  --rail-width: 340px; /* issue page details rail */
+  --auth-width: 440px; /* sign-in card */
+  --measure: 440px; /* empty-state lead */
+  --gutter: 24px;
+  --gutter-narrow: 16px; /* below the narrow breakpoint */
+  --page-pad-top: 16px;
+  --page-pad-bottom: 48px; /* wide pages, as drawn */
+  --page-pad-bottom-form: 56px; /* form pages, as drawn */
+
+  /* Motion: app-designed, section 4 of docs/design/design-system.md. */
+  --dur-press: 80ms; /* press feedback */
+  --dur-fast: 120ms; /* hover, colour, small fades, exits */
+  --dur-base: 180ms; /* enter of menus, toasts, panels, inline errors */
+  --dur-slow: 280ms; /* page enter, list rows on first load */
+  --dur-stagger: 30ms; /* per list item */
+  --stagger-max: 8; /* items after the eighth start together */
+  --delay-busy: 300ms; /* spinner and skeleton appear only if the wait lasts */
+  --dur-shimmer: 1400ms;
+  --dur-spin: 800ms;
+  --dur-pulse: 12s; /* sign-in rings, from the mockup */
+  --curve-out: cubic-bezier(0.2, 0, 0, 1); /* enter: fast start, soft landing */
+  --curve-in: cubic-bezier(0.4, 0, 1, 1); /* exit */
+  --curve-move: cubic-bezier(0.4, 0, 0.2, 1); /* something that moves and stays */
+  --shift-sm: 4px; /* enter offset of menus, toasts, rows */
+  --shift-md: 8px; /* enter offset of pages and panels */
+  --lift: -1px; /* hover lift of a free-standing card or tile, never a list row */
+  --press-scale: 0.98;
+  /* Composed here, so they resolve on :root: the reduced-motion block below changes them, a component that overrides a duration on its host does not. */
+  --transition-colors:
+    color var(--dur-fast) var(--curve-out), background-color var(--dur-fast) var(--curve-out),
+    box-shadow var(--dur-fast) var(--curve-out);
+  --transition-press: transform var(--dur-press) var(--curve-out);
+}
+
+/* One switch for every transition, enter, exit, stagger and press. 0.01ms, not 0, so animationend and transitionend still fire. Loops have their own reduced-motion pose where they are declared. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-press: 0.01ms;
+    --dur-fast: 0.01ms;
+    --dur-base: 0.01ms;
+    --dur-slow: 0.01ms;
+    --dur-stagger: 0ms;
+    --shift-sm: 0px;
+    --shift-md: 0px;
+    --lift: 0px;
+    --press-scale: 1;
   }
 }

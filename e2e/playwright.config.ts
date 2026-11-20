@@ -16,5 +16,22 @@ export default defineConfig({
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'], ...(channel ? { channel } : {}) } },
+    // The production image on port 3000 has no styleguide, so this project runs against the development server.
+    {
+      name: 'styleguide',
+      testDir: './styleguide',
+      use: {
+        ...devices['Desktop Chrome'],
+        ...(channel ? { channel } : {}),
+        baseURL: 'http://localhost:4300',
+      },
+    },
   ],
+  // Playwright starts web servers for the whole run, not per project: the flows start it too, which costs a few seconds.
+  webServer: {
+    command: 'pnpm --filter @wilco/web exec ng serve --port 4300',
+    url: 'http://localhost:4300/styleguide',
+    reuseExistingServer: !process.env['CI'],
+    timeout: 120_000,
+  },
 });

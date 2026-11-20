@@ -1,7 +1,7 @@
 import { Component, ElementRef, PendingTasks, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { createProjectSchema, type TemplateName } from '@wilco/contracts';
-import { ToastService } from '../parts/toast.service';
+import { ToastService } from '../toasts/toast.service';
 import { ProjectsStore } from './projects.store';
 import { suggestKey } from './suggest-key';
 
@@ -42,6 +42,10 @@ const NAME_RULE = $localize`Give the project a name of up to 100 characters.`;
       gap: 10px;
       padding: 14px 16px;
       cursor: pointer;
+    }
+    /* Not stretched to the tile's height, so its focus ring is a circle. */
+    .tile input {
+      align-self: flex-start;
     }
     .tile:has(input:checked) {
       box-shadow: inset 0 0 0 1.5px var(--ink);

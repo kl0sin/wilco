@@ -14,13 +14,13 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Priority, Size, Status, UpdateIssue } from '@wilco/contracts';
-import { IssueKey } from '../parts/issue-key';
-import { PriorityGlyph } from '../parts/priority-glyph';
-import { SizeChip } from '../parts/size-chip';
-import { StatusGlyph } from '../parts/status-glyph';
-import { ToastService } from '../parts/toast.service';
-import { TypeIcon } from '../parts/type-icon';
-import { Face } from '../people/face';
+import { IssueKey } from '../ui/atoms/issue-key';
+import { PriorityGlyph } from '../ui/atoms/priority-glyph';
+import { SizeChip } from '../ui/atoms/size-chip';
+import { StatusGlyph } from '../ui/atoms/status-glyph';
+import { ToastService } from '../toasts/toast.service';
+import { TypeIcon } from '../ui/atoms/type-icon';
+import { Face } from '../ui/atoms/face';
 import { dropDraft, keepDraft, readDraft } from '../session/drafts';
 import { SessionStore } from '../session/session.store';
 import { ActivityList } from './activity-list';
@@ -66,7 +66,7 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
       gap: 24px;
       align-items: start;
     }
-    @media (max-width: 900px) {
+    @media (width < 900px) {
       .layout {
         grid-template-columns: minmax(0, 1fr);
       }

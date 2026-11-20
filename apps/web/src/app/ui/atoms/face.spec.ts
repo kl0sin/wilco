@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ANNA } from '../session/testing';
+import { ANNA } from '../../session/testing';
 import { Face } from './face';
 
 async function render(person: { id: string; name: string; image: string | null }, size?: number) {
@@ -13,10 +13,10 @@ async function render(person: { id: string; name: string; image: string | null }
 const drawn = (host: HTMLElement) => host.querySelector('svg')?.getAttribute('data-face');
 
 describe('Face', () => {
-  it('draws the face the id picks, in tokens only, named after the person', async () => {
+  it('draws the face the id picks, coloured by its stylesheet, named after the person', async () => {
     const { host } = await render(ANNA.user);
     expect(drawn(host)).toBe('3');
-    expect(host.innerHTML).toContain('var(--face-3');
+    expect(host.querySelectorAll('[style]')).toHaveLength(0);
     expect(host.innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     expect([host.getAttribute('role'), host.getAttribute('aria-label')]).toEqual([
       'img',

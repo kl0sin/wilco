@@ -1,7 +1,7 @@
 import { ApplicationRef, Component, ElementRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
-import { Toasts } from './parts/toasts';
+import { Toasts } from './toasts/toasts';
 import { TopBar } from './shell/top-bar';
 
 @Component({

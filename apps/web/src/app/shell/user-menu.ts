@@ -7,9 +7,9 @@ import {
 } from '@angular/cdk/menu';
 import type { ConnectedPosition } from '@angular/cdk/overlay';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
-import { Face } from '../people/face';
+import { Face } from '../ui/atoms/face';
 import { SessionStore } from '../session/session.store';
-import { ThemeService, type ThemeChoice } from '../theme/theme.service';
+import { ThemeService, themeOptions, type ThemeChoice } from '../theme/theme.service';
 
 @Component({
   selector: 'app-user-menu',
@@ -70,11 +70,7 @@ export class UserMenu {
     { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },
     { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -8 },
   ];
-  protected readonly options: readonly { value: ThemeChoice; label: string }[] = [
-    { value: 'system', label: $localize`System` },
-    { value: 'light', label: $localize`Light` },
-    { value: 'dark', label: $localize`Dark` },
-  ];
+  protected readonly options = themeOptions();
 
   protected pick(choice: ThemeChoice): void {
     this.theme.set(choice);

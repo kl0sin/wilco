@@ -46,6 +46,10 @@ import { ToastService } from './toast.service';
       text-decoration: underline;
       cursor: pointer;
     }
+    /* The global ring is --text, which in light is the toast's own ink fill. */
+    button:focus-visible {
+      outline-color: var(--on-ink);
+    }
   `,
 })
 export class Toasts {
