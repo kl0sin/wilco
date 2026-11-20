@@ -11,7 +11,7 @@ async function render(sample: SamplePage | string) {
   const el = fixture.nativeElement as HTMLElement;
   const texts = (selector: string) =>
     [...el.querySelectorAll(selector)].map((node) => node.textContent?.replace(/\s+/g, ' ').trim());
-  return { el, texts };
+  return { fixture, el, texts };
 }
 
 describe('StyleguidePage', () => {
@@ -50,12 +50,30 @@ describe('StyleguidePage', () => {
     expect((await render('empty-member')).texts('h2, a')).toEqual(['No projects yet']);
   });
 
+  it('counts each press of Try again on the failed sample, so a test can see the press arrived', async () => {
+    const { fixture, el, texts } = await render('failed');
+    expect(texts('.tries')).toEqual(['Tries so far: 0']);
+    el.querySelector('button')?.click();
+    el.querySelector('button')?.click();
+    await fixture.whenStable();
+    expect(texts('.tries')).toEqual(['Tries so far: 2']);
+  });
+
   it('shows trying again as the failed state with a busy Try again', async () => {
     const { el, texts } = await render('retrying');
     expect([
       texts('[role="alert"]'),
       el.querySelector('button')?.getAttribute('aria-busy'),
     ]).toEqual([['The projects could not be loaded.'], 'true']);
+  });
+
+  it('shows the stage as a page of its own: a card in its column and a foot across it, not inside a page', async () => {
+    const { el, texts } = await render('stage');
+    expect([
+      el.querySelector('app-page'),
+      texts('app-stage .wl-card h1'),
+      texts('app-stage [foot]'),
+    ]).toEqual([null, ['A stage card'], ['Runs on wilco Open source']]);
   });
 
   it('answers a sample it does not know with a page of its own, one h1 and the way back', async () => {

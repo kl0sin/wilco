@@ -1,15 +1,16 @@
-import { Component, input } from '@angular/core';
+import { Component, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { Page } from '../ui/layout/page';
+import { Stage } from '../ui/layout/stage';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 
 export type SamplePage =
-  'header' | 'loading' | 'failed' | 'retrying' | 'missing' | 'empty' | 'empty-member';
+  'header' | 'loading' | 'failed' | 'retrying' | 'missing' | 'empty' | 'empty-member' | 'stage';
 
 /** The page-level samples: each is a whole page with its one h1, so the styleguide itself keeps one. */
 export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
@@ -20,6 +21,7 @@ export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
   { sample: 'missing', name: $localize`Not there, with the way back` },
   { sample: 'empty', name: $localize`Empty, for someone who may create` },
   { sample: 'empty-member', name: $localize`Empty, for someone who may not` },
+  { sample: 'stage', name: $localize`Stage: a card in the centred column, a foot across the page` },
 ];
 
 /** One page-level state of section 5.2 as a whole page, at /styleguide/pages/:sample (invented data only). */
@@ -31,105 +33,125 @@ export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
     LinkDirective,
     Icon,
     Page,
+    Stage,
     PageHeader,
     PageState,
     EmptyState,
   ],
   host: { class: 'wl-styleguide' },
   template: `
-    <app-page>
-      @switch (sample()) {
-        @case ('header') {
+    @if (sample() === 'stage') {
+      <!-- The stage stands alone, as sign-in does: it fills the viewport under the bar, so it is not inside a page. -->
+      <app-stage>
+        <section class="wl-card stage-card">
           <app-page-header
-            heading="Projektverwaltungsübersichtsseite für Außendienstmitarbeiter"
+            heading="A stage card"
             i18n-heading
-            lead="Pick a project to open its issues. A lead wraps at the page width and keeps its measure."
+            lead="The card sits in the middle of the stage, as wide as the sign-in card at most."
             i18n-lead
-          >
-            <a crumb appLink tone="quiet" routerLink="/styleguide"
-              ><app-icon name="chevron-left" /><ng-container i18n>All projects</ng-container></a
+          />
+          <button type="button" appButton="ink" size="xl" block i18n>A block button</button>
+        </section>
+        <footer foot class="wl-quiet stage-foot">
+          <span i18n>Runs on wilco</span>&ngsp;<span i18n>Open source</span>
+        </footer>
+      </app-stage>
+    } @else {
+      <app-page>
+        @switch (sample()) {
+          @case ('header') {
+            <app-page-header
+              heading="Projektverwaltungsübersichtsseite für Außendienstmitarbeiter"
+              i18n-heading
+              lead="Pick a project to open its issues. A lead wraps at the page width and keeps its measure."
+              i18n-lead
             >
-            <button actions type="button" appButton="line" i18n>Settings</button>
-            <a actions appButton="accent" routerLink="/styleguide" i18n>New project</a>
-          </app-page-header>
-        }
-        @case ('loading') {
-          <app-page-header
-            heading="Projects"
-            i18n-heading
-            lead="Pick a project to open its issues."
-            i18n-lead
-          />
-          <app-page-state kind="loading" message="Loading projects…" i18n-message>
-            <div class="wl-list">
-              @for (row of rows; track row) {
-                <div class="row">
-                  <div class="wl-skeleton tile"></div>
-                  <div class="lines">
-                    <div class="wl-skeleton name" [style.--w]="row"></div>
-                    <div class="wl-skeleton line"></div>
+              <a crumb appLink tone="quiet" routerLink="/styleguide"
+                ><app-icon name="chevron-left" /><ng-container i18n>All projects</ng-container></a
+              >
+              <button actions type="button" appButton="line" i18n>Settings</button>
+              <a actions appButton="accent" routerLink="/styleguide" i18n>New project</a>
+            </app-page-header>
+          }
+          @case ('loading') {
+            <app-page-header
+              heading="Projects"
+              i18n-heading
+              lead="Pick a project to open its issues."
+              i18n-lead
+            />
+            <app-page-state kind="loading" message="Loading projects…" i18n-message>
+              <div class="wl-list">
+                @for (row of rows; track row) {
+                  <div class="row">
+                    <div class="wl-skeleton tile"></div>
+                    <div class="lines">
+                      <div class="wl-skeleton name" [style.--w]="row"></div>
+                      <div class="wl-skeleton line"></div>
+                    </div>
                   </div>
-                </div>
-              }
-            </div>
-          </app-page-state>
+                }
+              </div>
+            </app-page-state>
+          }
+          @case ('failed') {
+            <app-page-header heading="Projects" i18n-heading />
+            <app-page-state
+              kind="failed"
+              message="The projects could not be loaded."
+              i18n-message
+              (retry)="tries.set(tries() + 1)"
+            />
+            <p class="wl-quiet tries" i18n>Tries so far: {{ tries() }}</p>
+          }
+          @case ('retrying') {
+            <app-page-header heading="Projects" i18n-heading />
+            <app-page-state
+              kind="failed"
+              message="The projects could not be loaded."
+              i18n-message
+              [busy]="true"
+            />
+          }
+          @case ('missing') {
+            <app-page-state
+              kind="missing"
+              heading="Project not found"
+              i18n-heading
+              message="There is no project with this key, or you cannot see it."
+              i18n-message
+            >
+              <a action appLink routerLink="/styleguide" i18n>All projects</a>
+            </app-page-state>
+          }
+          @case ('empty') {
+            <app-page-header heading="Projects" i18n-heading lead="Nothing here yet." i18n-lead />
+            <app-empty-state
+              heading="Start with your first project"
+              i18n-heading
+              lead="A project holds the issues of one team. Pick a template and you can add the first issue a minute from now."
+              i18n-lead
+            >
+              <a appButton="accent" routerLink="/styleguide" i18n>New project</a>
+            </app-empty-state>
+          }
+          @case ('empty-member') {
+            <app-page-header heading="Projects" i18n-heading lead="Nothing here yet." i18n-lead />
+            <app-empty-state
+              heading="No projects yet"
+              i18n-heading
+              lead="Ask an Owner or Admin to create one."
+              i18n-lead
+            />
+          }
+          @default {
+            <app-page-header heading="No such sample" i18n-heading>
+              <a actions appLink routerLink="/styleguide" i18n>All samples</a>
+            </app-page-header>
+          }
         }
-        @case ('failed') {
-          <app-page-header heading="Projects" i18n-heading />
-          <app-page-state
-            kind="failed"
-            message="The projects could not be loaded."
-            i18n-message
-            (retry)="(0)"
-          />
-        }
-        @case ('retrying') {
-          <app-page-header heading="Projects" i18n-heading />
-          <app-page-state
-            kind="failed"
-            message="The projects could not be loaded."
-            i18n-message
-            [busy]="true"
-          />
-        }
-        @case ('missing') {
-          <app-page-state
-            kind="missing"
-            heading="Project not found"
-            i18n-heading
-            message="There is no project with this key, or you cannot see it."
-            i18n-message
-          >
-            <a action appLink routerLink="/styleguide" i18n>All projects</a>
-          </app-page-state>
-        }
-        @case ('empty') {
-          <app-page-header heading="Projects" i18n-heading lead="Nothing here yet." i18n-lead />
-          <app-empty-state
-            heading="Start with your first project"
-            i18n-heading
-            lead="A project holds the issues of one team. Pick a template and you can add the first issue a minute from now."
-            i18n-lead
-          >
-            <a appButton="accent" routerLink="/styleguide" i18n>New project</a>
-          </app-empty-state>
-        }
-        @case ('empty-member') {
-          <app-page-header heading="Projects" i18n-heading lead="Nothing here yet." i18n-lead />
-          <app-empty-state
-            heading="No projects yet"
-            i18n-heading
-            lead="Ask an Owner or Admin to create one."
-            i18n-lead
-          />
-        }
-        @default {
-          <app-page-header heading="No such sample" i18n-heading>
-            <a actions appLink routerLink="/styleguide" i18n>All samples</a>
-          </app-page-header>
-        }
-      }
-    </app-page>
+      </app-page>
+    }
   `,
   styles: `
     :host {
@@ -168,6 +190,27 @@ export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
       inline-size: 70%;
       block-size: var(--sk-line);
     }
+    .tries {
+      margin-block: var(--space-12) 0;
+    }
+    .stage-card {
+      --page-header-space: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-24);
+      padding: var(--space-36) var(--space-36) var(--space-32);
+    }
+    .stage-foot {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--space-16);
+    }
+    /* The sign-in card's narrow padding (sign-in-page.ts), so the sample at 390 px is the layout sign-in has. */
+    @media (width < 640px) {
+      .stage-card {
+        padding: var(--space-28) var(--space-20) var(--space-24);
+      }
+    }
   `,
 })
 export class StyleguidePage {
@@ -175,4 +218,6 @@ export class StyleguidePage {
   readonly sample = input.required<string>();
   /** Widths of the skeleton names, so the rows do not look stamped. */
   protected readonly rows = ['30%', '22%', '36%'];
+  /** How often Try again was pressed on the failed sample, so the keyboard test sees the press arrive. */
+  protected readonly tries = signal(0);
 }

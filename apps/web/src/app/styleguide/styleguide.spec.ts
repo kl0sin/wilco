@@ -269,6 +269,7 @@ describe('Styleguide', () => {
       '/styleguide/pages/missing',
       '/styleguide/pages/empty',
       '/styleguide/pages/empty-member',
+      '/styleguide/pages/stage',
     ]);
     expect([
       el.querySelectorAll('.wl-list > .wl-row a.wl-row-link').length,

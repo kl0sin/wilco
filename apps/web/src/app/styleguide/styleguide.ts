@@ -122,6 +122,10 @@ class SampleToasts {
       align-items: center;
       gap: var(--space-6);
     }
+    /* The theme choice is a control: its label is the 24 px target (WCAG 2.5.8), not just the text's 20 px line. */
+    label {
+      min-block-size: var(--space-24);
+    }
     .column {
       max-inline-size: var(--auth-width);
     }
