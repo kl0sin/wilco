@@ -1,0 +1,42 @@
+import * as z from 'zod/mini';
+import { projectKeySchema, storable } from './projects.js';
+
+export const tokenScopeSchema = z.enum(['issues:read', 'issues:write']);
+export type TokenScope = z.infer<typeof tokenScopeSchema>;
+// The screen's choices, in days; the API takes any whole number from 1 to 366.
+export const TOKEN_EXPIRY_DAYS = [7, 30, 90, 365] as const;
+export const MAX_ACTIVE_TOKENS = 20;
+
+export const createTokenSchema = z.strictObject({
+  name: z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
+  scope: tokenScopeSchema,
+  // Null or left out: every project the owner can see, now and later.
+  projectIds: z.optional(
+    z.nullable(z.array(z.uuid().check(z.toLowerCase())).check(z.minLength(1), z.maxLength(50))),
+  ),
+  expiresInDays: z.int().check(z.minimum(1), z.maximum(366)),
+});
+export type CreateToken = z.infer<typeof createTokenSchema>;
+
+export const tokenSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  prefix: z.string(),
+  scope: tokenScopeSchema,
+  // The limit as the owner can see it now; null for no limit.
+  projects: z.nullable(
+    z.array(z.object({ id: z.uuid(), key: projectKeySchema, name: z.string() })),
+  ),
+  // Projects of the limit the owner can no longer see: counted, never named.
+  hiddenProjects: z.int().check(z.minimum(0), z.maximum(50)),
+  createdAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+  lastUsedAt: z.nullable(z.iso.datetime()),
+  revokedAt: z.nullable(z.iso.datetime()),
+});
+export type Token = z.infer<typeof tokenSchema>;
+export const tokenListSchema = z.object({ mcpUrl: z.url(), items: z.array(tokenSchema) });
+export type TokenList = z.infer<typeof tokenListSchema>;
+// The only answer that ever carries the secret.
+export const createdTokenSchema = z.object({ token: tokenSchema, secret: z.string() });
+export type CreatedToken = z.infer<typeof createdTokenSchema>;

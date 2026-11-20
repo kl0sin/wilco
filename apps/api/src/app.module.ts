@@ -17,6 +17,7 @@ import { IssuesController } from './issues/issues.controller.js';
 import { ProjectService } from './projects/project.service.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { TokenService } from './tokens/token.service.js';
+import { TokensController } from './tokens/tokens.controller.js';
 import { StaticWebModule } from './web/static-web.module.js';
 
 @Module({
@@ -27,6 +28,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     UsersController,
     ProjectsController,
     IssuesController,
+    TokensController,
   ],
   providers: [
     ReadinessService,

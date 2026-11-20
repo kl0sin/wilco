@@ -1,11 +1,27 @@
+import { subject } from '@casl/ability';
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import {
+  type CreatedToken,
+  type CreateToken,
+  MAX_ACTIVE_TOKENS,
+  type Token,
+  type TokenList,
+  tokenScopeSchema,
+} from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
-import type { CallerBinding } from '../access/ability.js';
+import { allowed, type CallerBinding, type ProjectSubject } from '../access/ability.js';
+import type { Access } from '../access/access.js';
 import type { TokenScope } from '../access/caller.js';
+import { stillActive } from '../access/still-active.js';
+import { visibleProjectIds } from '../access/visible-projects.js';
+import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
+import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
+import { organisationId } from '../db/organisation.js';
+import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { MembershipService } from '../people/membership.service.js';
-import { TOKEN_PATTERN, hashToken } from './token-secret.js';
+import { TOKEN_PATTERN, hashToken, newTokenSecret } from './token-secret.js';
 
 export type FoundToken = {
   tokenId: string;
@@ -15,14 +31,42 @@ export type FoundToken = {
   bindings: CallerBinding[];
 };
 
-// Writes `api_token`; the only other writer will be `MembershipService.disable` (Task 5), which revokes a disabled person's tokens. Logs name a token by its id, never its secret.
+// What a token answer is made of; never the hash.
+const TOKEN_COLUMNS = [
+  'id',
+  'user_id',
+  'name',
+  'prefix',
+  'scope',
+  'project_ids',
+  'created_at',
+  'expires_at',
+  'last_used_at',
+  'revoked_at',
+] as const;
+const tokenRows = (db: Kysely<DB>) => db.selectFrom('api_token').select(TOKEN_COLUMNS);
+type TokenRow = Awaited<ReturnType<ReturnType<typeof tokenRows>['executeTakeFirstOrThrow']>>;
+
+const refuse = {
+  limit: () =>
+    apiError(
+      409,
+      'token_limit_reached',
+      `You have ${MAX_ACTIVE_TOKENS} active tokens. Revoke one to create another.`,
+    ),
+  notFound: () => apiError(404, 'token_not_found', 'Token not found'),
+};
+
+// Writes `api_token`; the only other writer is `MembershipService.disable`, which revokes a disabled person's tokens. Logs name a token by its id, never its secret.
 @Injectable()
 export class TokenService {
   private readonly logger = new Logger('TokenService');
 
   constructor(
     @Inject(KYSELY) private readonly db: Kysely<DB>,
+    @Inject(CONFIG) private readonly config: Config,
     private readonly membership: MembershipService,
+    private readonly audit: AuditLogService,
   ) {}
 
   // A live token (unrevoked, unexpired by the database clock) of a person who is not disabled, with the owner's bindings. Null for every other case, so no caller can tell them apart.
@@ -42,7 +86,7 @@ export class TokenService {
     return {
       tokenId: found.id,
       userId: found.user_id,
-      scope: found.scope as TokenScope,
+      scope: tokenScopeSchema.parse(found.scope),
       projectIds: found.project_ids,
       bindings: await this.membership.bindingsOf(found.user_id),
     };
@@ -70,5 +114,183 @@ export class TokenService {
         code: typeof code === 'string' ? code : null,
       });
     }
+  }
+
+  // The caller's tokens that are active, or ended (revoked or expired) within the last 30 days, newest first. Older ones stay in the table and are not listed.
+  async list(access: Access): Promise<TokenList> {
+    const rows = await tokenRows(this.db)
+      .where('user_id', '=', access.caller.userId)
+      .where(
+        sql<Date>`least(coalesce(revoked_at, 'infinity'), expires_at)`,
+        '>',
+        sql<Date>`now() - interval '30 days'`,
+      )
+      .orderBy('created_at', 'desc')
+      .orderBy('id', 'desc')
+      .execute();
+    const own = rows.filter((row) =>
+      allowed(access.ability, 'read', subject('Token', { id: row.id, userId: row.user_id })),
+    );
+    return {
+      mcpUrl: new URL('/mcp', this.config.baseUrl).href,
+      items: await this.toTokens(this.db, access, own),
+    };
+  }
+
+  // The secret is a local variable that leaves only in the answer: it is never stored, logged or recorded.
+  async create(access: Access, input: CreateToken): Promise<CreatedToken> {
+    const { caller } = access;
+    if (!allowed(access.ability, 'create', subject('Token', { id: 'new', userId: caller.userId })))
+      throw forbidden();
+    return this.db.transaction().execute(async (trx) => {
+      // Two creates of one person queue here, so the count below cannot let a 21st token through. `stillActive` reads the same row, so they cannot deadlock.
+      await trx
+        .selectFrom('user')
+        .select('id')
+        .where('id', '=', caller.userId)
+        .forNoKeyUpdate()
+        .execute();
+      await stillActive(trx, caller);
+      const projectIds = input.projectIds ? [...new Set(input.projectIds)] : null;
+      // Never says which one: a project the person cannot see answers like one that does not exist.
+      if (
+        projectIds &&
+        (await this.visibleProjects(trx, access, projectIds)).length !== projectIds.length
+      )
+        throw validationFailed({ projectIds: 'not_found' });
+      const { active } = await trx
+        .selectFrom('api_token')
+        .select(sql<number>`count(*)::int`.as('active'))
+        .where('user_id', '=', caller.userId)
+        .where('revoked_at', 'is', null)
+        .where('expires_at', '>', sql<Date>`now()`)
+        .executeTakeFirstOrThrow();
+      if (active >= MAX_ACTIVE_TOKENS) throw refuse.limit();
+      const { secret, prefix, hash } = newTokenSecret();
+      const row = await trx
+        .insertInto('api_token')
+        .values({
+          org_id: await organisationId(trx),
+          user_id: caller.userId,
+          name: input.name,
+          secret_hash: hash,
+          prefix,
+          scope: input.scope,
+          project_ids: projectIds,
+          // Calendar days in the database's time zone, from the database clock.
+          expires_at: sql<Date>`now() + make_interval(days => ${input.expiresInDays}::int)`,
+        })
+        .returning(TOKEN_COLUMNS)
+        .executeTakeFirstOrThrow();
+      const token = await this.toToken(trx, access, row);
+      await this.audit.record(
+        {
+          action: 'token_created',
+          outcome: 'success',
+          ...byCaller(caller),
+          target: { type: 'token', id: row.id },
+          details: { scope: input.scope, projectIds, expiresAt: token.expiresAt },
+        },
+        trx,
+      );
+      return { token, secret };
+    });
+  }
+
+  // Revokes a live token of the caller's and records it once. A token already revoked or expired is answered as it is, with nothing written; another person's token answers like a missing one.
+  async revoke(access: Access, tokenId: string): Promise<Token> {
+    return this.db.transaction().execute(async (trx) => {
+      // By owner as well as id, so nobody can lock another person's row by guessing ids. Two revokes of one token queue here.
+      const row = await tokenRows(trx)
+        .where('id', '=', tokenId)
+        .where('user_id', '=', access.caller.userId)
+        .forNoKeyUpdate()
+        .executeTakeFirst();
+      if (
+        !row ||
+        !allowed(access.ability, 'revoke', subject('Token', { id: row.id, userId: row.user_id }))
+      )
+        throw refuse.notFound();
+      const revoked = await trx
+        .updateTable('api_token')
+        .set({ revoked_at: sql<Date>`now()` })
+        .where('id', '=', row.id)
+        .where('revoked_at', 'is', null)
+        .where('expires_at', '>', sql<Date>`now()`)
+        .returning(TOKEN_COLUMNS)
+        .executeTakeFirst();
+      if (revoked)
+        await this.audit.record(
+          {
+            action: 'token_revoked',
+            outcome: 'success',
+            ...byCaller(access.caller),
+            target: { type: 'token', id: row.id },
+            details: { reason: 'by_owner' },
+          },
+          trx,
+        );
+      return this.toToken(trx, access, revoked ?? row);
+    });
+  }
+
+  private async toToken(db: Kysely<DB>, access: Access, row: TokenRow): Promise<Token> {
+    const [token] = await this.toTokens(db, access, [row]);
+    if (!token) throw new Error('A token row did not map to a token.');
+    return token;
+  }
+
+  // Rows as the contract shows them: each limit as the owner can see it now, in the token's order, and the rest only counted. Inside a transaction `db` is that transaction, so concurrent creates never wait on the pool for a second connection.
+  private async toTokens(
+    db: Kysely<DB>,
+    access: Access,
+    rows: readonly TokenRow[],
+  ): Promise<Token[]> {
+    const ids = [...new Set(rows.flatMap((row) => row.project_ids ?? []))];
+    const visible = new Map(
+      (ids.length > 0 ? await this.visibleProjects(db, access, ids) : []).map((project) => [
+        project.id,
+        project,
+      ]),
+    );
+    return rows.map((row) => {
+      const projects =
+        row.project_ids?.flatMap((id) => {
+          const project = visible.get(id);
+          return project ? [{ id: project.id, key: project.key, name: project.name }] : [];
+        }) ?? null;
+      return {
+        id: row.id,
+        name: row.name,
+        prefix: row.prefix,
+        scope: tokenScopeSchema.parse(row.scope),
+        projects,
+        hiddenProjects: (row.project_ids?.length ?? 0) - (projects?.length ?? 0),
+        createdAt: row.created_at.toISOString(),
+        expiresAt: row.expires_at.toISOString(),
+        lastUsedAt: row.last_used_at?.toISOString() ?? null,
+        revokedAt: row.revoked_at?.toISOString() ?? null,
+      };
+    });
+  }
+
+  // The projects among `ids` the caller can see, through `visibleProjectIds` and the ability on each row, as every service finds a project.
+  private async visibleProjects(db: Kysely<DB>, access: Access, ids: readonly string[]) {
+    const rows = await db
+      .selectFrom('project')
+      .select(['id', 'key', 'name', 'visibility'])
+      .where('id', 'in', [...ids])
+      .where('id', 'in', visibleProjectIds(db, access))
+      .execute();
+    return rows.filter((project) =>
+      allowed(
+        access.ability,
+        'read',
+        subject('Project', {
+          id: project.id,
+          visibility: project.visibility as ProjectSubject['visibility'],
+        }),
+      ),
+    );
   }
 }

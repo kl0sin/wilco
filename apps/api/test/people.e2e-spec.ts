@@ -1,5 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
-import { userListItemSchema, userListSchema } from '@wilco/contracts';
+import { createdTokenSchema, userListItemSchema, userListSchema } from '@wilco/contracts';
 import { sql, type Transaction } from 'kysely';
 import request from 'supertest';
 import { signInAs } from './support/auth.js';
@@ -264,6 +264,44 @@ describe('people', () => {
       ['user_disabled', 'success'],
       ['user_enabled', 'success'],
     ]);
+  });
+  it('revokes every token of a person who is disabled, and enabling brings none back', async () => {
+    const made = await Promise.all(
+      ['A', 'B'].map((name) =>
+        call(tom, 'post', '/tokens', { name, scope: 'issues:read', expiresInDays: 7 }).expect(201),
+      ),
+    );
+    const ids = made.map((response) => createdTokenSchema.parse(response.body).token.id);
+    // An expired token is no longer live: it is neither revoked nor counted, so its end stays the day it expired.
+    const expired = createdTokenSchema.parse(
+      (
+        await call(tom, 'post', '/tokens', {
+          name: 'Expired',
+          scope: 'issues:read',
+          expiresInDays: 7,
+        }).expect(201)
+      ).body,
+    ).token.id;
+    await rows(
+      sql`update api_token set created_at = now() - interval '3 days', expires_at = now() - interval '1 day' where id = ${expired}`,
+    );
+    await call(anna, 'post', `/users/${tom.userId}/disable`).expect(200);
+    expect(
+      await rows(
+        sql`select id from api_token where user_id = ${tom.userId} and revoked_at is null`,
+      ),
+    ).toEqual([{ id: expired }]);
+    expect((await auditRows('user_disabled')).at(-1)).toMatchObject({
+      target_id: tom.userId,
+      outcome: 'success',
+      details: { tokensRevoked: 2 },
+    });
+    await call(anna, 'post', `/users/${tom.userId}/enable`).expect(200);
+    expect(
+      await rows(
+        sql`select id from api_token where id in (${sql.join(ids)}) and revoked_at is null`,
+      ),
+    ).toEqual([]);
   });
   it('refuses a change that comes from another origin or from none', async () => {
     // Anna's cookie is valid, so each request passes the session check and is stopped by the origin check alone.

@@ -235,7 +235,7 @@ export class MembershipService {
     });
   }
 
-  // Disabling ends the person's sessions in the same transaction, so they are out at once.
+  // Disabling ends the person's sessions and revokes their live tokens in the same transaction, so they are out at once; enabling brings neither back. The revoke is the only write to `api_token` outside `tokens/`.
   disable(caller: Caller, userId: string): Promise<UserListItem> {
     return this.change(caller, userId, async (trx, _orgId, person, ability) => {
       const target = { type: 'user', id: person.id } as const;
@@ -255,8 +255,22 @@ export class MembershipService {
         .where('id', '=', person.id)
         .execute();
       await trx.deleteFrom('session').where('user_id', '=', person.id).execute();
+      const revoked = await trx
+        .updateTable('api_token')
+        .set({ revoked_at: sql<Date>`now()` })
+        .where('user_id', '=', person.id)
+        .where('revoked_at', 'is', null)
+        // An expired token is already ended: like `TokenService.revoke`, nothing is written for it, so its end stays the day it expired and the count holds live tokens only.
+        .where('expires_at', '>', sql<Date>`now()`)
+        .executeTakeFirst();
       await this.audit.record(
-        { action: 'user_disabled', outcome: 'success', ...byCaller(caller), target },
+        {
+          action: 'user_disabled',
+          outcome: 'success',
+          ...byCaller(caller),
+          target,
+          details: { tokensRevoked: Number(revoked.numUpdatedRows) },
+        },
         trx,
       );
     });

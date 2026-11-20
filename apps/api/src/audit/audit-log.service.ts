@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { OrganisationRole, TemplateName } from '@wilco/contracts';
+import type { OrganisationRole, TemplateName, TokenScope } from '@wilco/contracts';
 import type { Kysely } from 'kysely';
 import type { Caller, RequestOrigin } from '../access/caller.js';
 import { KYSELY } from '../db/db.module.js';
@@ -16,9 +16,12 @@ export type AuditDetails = {
   };
   sign_out: Record<string, never>;
   user_role_changed: { from: OrganisationRole | null; to: OrganisationRole };
-  user_disabled: Record<string, never>;
+  user_disabled: { tokensRevoked: number };
   user_enabled: Record<string, never>;
   project_created: { key: string; template?: TemplateName };
+  // A token's name is never recorded: a person may write anything into it.
+  token_created: { scope: TokenScope; projectIds: string[] | null; expiresAt: string };
+  token_revoked: { reason: 'by_owner' };
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -31,7 +34,7 @@ type AuditEntryOf<A extends AuditAction> = {
     credential: Caller['credential'] | null;
   };
   origin: RequestOrigin;
-  target?: { type: 'user' | 'project'; id: string };
+  target?: { type: 'user' | 'project' | 'token'; id: string };
   details?: AuditDetails[A];
 };
 export type AuditEntry = { [A in AuditAction]: AuditEntryOf<A> }[AuditAction];
@@ -42,9 +45,11 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   sign_in_rejected: ['reason', 'method', 'hostedDomain'],
   sign_out: [],
   user_role_changed: ['from', 'to'],
-  user_disabled: [],
+  user_disabled: ['tokensRevoked'],
   user_enabled: [],
   project_created: ['key', 'template'],
+  token_created: ['scope', 'projectIds', 'expiresAt'],
+  token_revoked: ['reason'],
 };
 
 export function byCaller(caller: Caller): Pick<AuditEntry, 'actor' | 'origin'> {

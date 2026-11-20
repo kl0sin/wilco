@@ -939,7 +939,7 @@ revoke(access: Access, tokenId: string): Promise<Token>;
 | any route with `Authorization: Bearer <a live token>` and no session | 401 `unauthenticated` |
 
 - Produces in `audit/audit-log.service.ts`: `AuditDetails` gains `token_created: { scope: TokenScope; projectIds: string[] | null; expiresAt: string }` and `token_revoked: { reason: 'by_owner' }`; `user_disabled` becomes `{ tokensRevoked: number }`; `AUDIT_DETAIL_KEYS` gains the matching keys; `target.type` is `'user' | 'project' | 'token'`. The token's name is never in details (decision 26).
-- Produces: `MembershipService.disable` also runs, in its transaction after deleting the sessions, `update api_token set revoked_at = now() where user_id = $person and revoked_at is null`, and records `details: { tokensRevoked }` (decision 25). `enable` restores nothing.
+- Produces: `MembershipService.disable` also runs, in its transaction after deleting the sessions, `update api_token set revoked_at = now() where user_id = $person and revoked_at is null and expires_at > now()`, and records `details: { tokensRevoked }` (decision 25; the `expires_at` condition was added in review, so an expired token keeps its end and is not counted, as `TokenService.revoke` treats it). `enable` restores nothing.
 
 - [ ] **Step 1: Write the failing tests**
 

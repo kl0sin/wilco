@@ -27,9 +27,11 @@ describe('audit details', () => {
       sign_in_rejected: ['reason', 'method', 'hostedDomain'],
       sign_out: [],
       user_role_changed: ['from', 'to'],
-      user_disabled: [],
+      user_disabled: ['tokensRevoked'],
       user_enabled: [],
       project_created: ['key', 'template'],
+      token_created: ['scope', 'projectIds', 'expiresAt'],
+      token_revoked: ['reason'],
     });
   });
   it.each<[AuditAction, Record<string, unknown>]>([
