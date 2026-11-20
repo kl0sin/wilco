@@ -16,6 +16,8 @@ export class SessionStore {
     return typeof answer === 'object' ? answer : null;
   });
   private first: Promise<void> | undefined;
+  /** The refresh started last; `load()` waits for it when an earlier answer was dropped. */
+  private latest: Promise<void> = Promise.resolve();
   /** Counts refreshes and sign-outs, so that only the answer to the latest one is kept. */
   private seq = 0;
 
@@ -29,13 +31,29 @@ export class SessionStore {
   readonly role = computed(() => this.me()?.organisationRole ?? null);
   readonly rules = computed(() => this.me()?.rules ?? []);
 
-  /** Asks once; later calls return the same promise. */
-  load(): Promise<void> {
+  /** Asks once, and resolves once the latest refresh has answered. */
+  async load(): Promise<void> {
     this.first ??= this.refresh();
-    return this.first;
+    await this.first;
+    while (this.status() === 'loading') await this.latest;
   }
 
-  async refresh(): Promise<void> {
+  /** Only hides controls: conditions are ignored, as CASL does for a bare subject type. */
+  can(action: string, subject: string): boolean {
+    return this.rules().some(
+      (rule) =>
+        !rule.inverted &&
+        [rule.action].flat().includes(action) &&
+        [rule.subject].flat().includes(subject),
+    );
+  }
+
+  refresh(): Promise<void> {
+    this.latest = this.ask();
+    return this.latest;
+  }
+
+  private async ask(): Promise<void> {
     const n = ++this.seq;
     const answer = await this.client.me();
     if (n === this.seq) this.answer.set(answer);

@@ -1,5 +1,5 @@
 <section class="page">
-  <div class="card">
+  <div class="card" [attr.aria-busy]="busy() || null">
     <h1 class="page-title" i18n>Sign in</h1>
     @if (sentence(); as sentence) {
       <p #alert role="alert" tabindex="-1">{{ sentence }}</p>
@@ -21,26 +21,22 @@
       </button>
     }
     @if (methods().dev) {
-      <form
-        (submit)="devSignIn($event)"
-        aria-labelledby="dev-heading"
-        [attr.aria-busy]="busy() || null"
-      >
+      <form (submit)="devSignIn($event)" aria-labelledby="dev-heading">
         <h2 id="dev-heading" i18n>Development sign-in</h2>
-        <div class="field">
+        <div class="row">
           <label for="dev-email" i18n>Email</label>
           <input
             id="dev-email"
-            class="pill focus-ring"
+            class="field focus-ring"
             type="email"
             name="email"
             autocomplete="email"
             required
           />
         </div>
-        <div class="field">
+        <div class="row">
           <label for="dev-name" i18n>Name</label>
-          <input id="dev-name" class="pill focus-ring" name="name" autocomplete="name" required />
+          <input id="dev-name" class="field focus-ring" name="name" autocomplete="name" required />
         </div>
         <button type="submit" class="pill ink focus-ring" [disabled]="busy()" i18n>Sign in</button>
       </form>

@@ -48,7 +48,13 @@ module.exports = defineConfig([
         {
           checkId: false,
           checkText: true,
-          ignoreAttributes: ['d', 'stroke-linecap', 'aria-labelledby', 'referrerpolicy'],
+          ignoreAttributes: [
+            'd',
+            'stroke-linecap',
+            'aria-labelledby',
+            'referrerpolicy',
+            'stroke-linejoin',
+          ],
         },
       ],
     },

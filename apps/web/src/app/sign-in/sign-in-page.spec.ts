@@ -211,12 +211,12 @@ describe('SignInPage', () => {
       else if (action === 'google') google()?.click();
       else retry()?.click();
       fixture.detectChanges();
-      expect(form?.getAttribute('aria-busy')).toBe('true');
+      expect(el.querySelector('.card')?.getAttribute('aria-busy')).toBe('true');
       // Google and the development sign-in; "Try again" goes with the cleared sentence.
       expect(buttons()).toEqual([true, true]);
       finish();
       await fixture.whenStable();
-      expect(form?.hasAttribute('aria-busy')).toBe(false);
+      expect(el.querySelector('.card')?.hasAttribute('aria-busy')).toBe(false);
       expect(buttons()).not.toContain(true);
     },
   );

@@ -22,7 +22,9 @@
       <app-user-menu />
     } @error {
       <!-- The menu's chunk could not be loaded (for example after a redeploy): signing out still works. -->
-      <button type="button" class="sign-out focus-ring" (click)="signOut()" i18n>Sign out</button>
+      <button type="button" class="sign-out pill ink focus-ring" (click)="signOut()" i18n>
+        Sign out
+      </button>
     }
   }
 </header>

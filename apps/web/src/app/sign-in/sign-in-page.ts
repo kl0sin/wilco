@@ -54,9 +54,6 @@ function problemOf(error: string | null): Problem | null {
       width: 100%;
       max-width: 400px;
       padding: 32px;
-      border-radius: 12px;
-      background: var(--card);
-      box-shadow: var(--card-shadow);
     }
     h2 {
       margin: 0;
@@ -65,7 +62,7 @@ function problemOf(error: string | null): Problem | null {
       color: var(--text2);
     }
     form,
-    .field {
+    .row {
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -74,35 +71,9 @@ function problemOf(error: string | null): Problem | null {
       font-size: 13px;
       color: var(--text2);
     }
-    .pill {
-      box-sizing: border-box;
-      height: 36px;
-      border: 0;
-      border-radius: 999px;
-      font: inherit;
-    }
-    input {
-      padding: 0 14px;
-      background: var(--field);
-      box-shadow: inset 0 0 0 1px var(--control-ring);
-      color: var(--text);
-    }
-    button {
-      padding: 0 16px;
-      font-weight: 600;
-      cursor: pointer;
-    }
     button:disabled {
       opacity: 0.6;
       cursor: progress;
-    }
-    .accent {
-      background: var(--accent);
-      color: var(--on-accent);
-    }
-    .ink {
-      background: var(--ink);
-      color: var(--on-ink);
     }
     [role='alert'] {
       margin: 0;

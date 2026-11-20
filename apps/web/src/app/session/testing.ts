@@ -10,5 +10,31 @@ export const ANNA: Me = {
     avatar: null,
   },
   organisationRole: 'Owner',
-  rules: [{ action: ['read', 'nameOwner'], subject: 'Organisation' }],
+  rules: [
+    { action: ['read', 'nameOwner'], subject: 'Organisation' },
+    { action: ['read', 'create'], subject: 'Project' },
+    { action: ['read', 'create', 'update', 'transition'], subject: 'Issue' },
+  ],
+};
+
+/** A Member. */
+export const PIOTR: Me = {
+  user: {
+    id: '019aa0c0-0000-7000-8000-000000000002',
+    name: 'Piotr',
+    email: 'piotr@example.com',
+    image: null,
+    avatar: null,
+  },
+  organisationRole: 'Member',
+  rules: [
+    { action: 'read', subject: 'Organisation' },
+    { action: 'read', subject: 'User' },
+    { action: 'read', subject: 'Project', conditions: { visibility: 'organisation' } },
+    {
+      action: ['read', 'create', 'update', 'transition'],
+      subject: 'Issue',
+      conditions: { projectVisibility: 'organisation' },
+    },
+  ],
 };

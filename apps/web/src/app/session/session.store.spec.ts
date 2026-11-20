@@ -3,7 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import type { Me } from '@wilco/contracts';
 import { SessionClient } from './session.client';
 import { SessionStore } from './session.store';
-import { ANNA } from './testing';
+import { ANNA, PIOTR } from './testing';
 
 function setup(me: Me | null | 'error' = ANNA) {
   const client = {
@@ -99,5 +99,38 @@ describe('SessionStore', () => {
     answer(ANNA);
     await late;
     expect([store.status(), store.person()]).toEqual(['signedOut', null]);
+  });
+  it('says what the rules allow, without their conditions, and nothing for nobody', async () => {
+    const { client, store } = setup();
+    expect(store.can('read', 'Project')).toBe(false);
+    await store.load();
+    expect([
+      store.can('create', 'Project'),
+      store.can('transition', 'Issue'),
+      store.can('delete', 'Issue'),
+    ]).toEqual([true, true, false]);
+    client.me.mockResolvedValue(PIOTR);
+    await store.refresh();
+    expect([
+      store.can('create', 'Project'),
+      store.can('read', 'Project'),
+      store.can('update', 'Issue'),
+    ]).toEqual([false, true, true]);
+  });
+  it('lets load() wait for a refresh that started before the first answer came', async () => {
+    const { client, store } = setup();
+    const answers: ((me: Me) => void)[] = [];
+    client.me.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+    let loaded = false;
+    const load = store.load().then(() => {
+      loaded = true;
+    });
+    const refresh = store.refresh();
+    answers[0]?.(ANNA);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect([loaded, store.status()]).toEqual([false, 'loading']);
+    answers[1]?.(PIOTR);
+    await Promise.all([load, refresh]);
+    expect([store.status(), store.role()]).toEqual(['ready', 'Member']);
   });
 });

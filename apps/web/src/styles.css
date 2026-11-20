@@ -88,3 +88,101 @@ body {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
+
+.card {
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+}
+
+.pill {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+/* The screen's one main action. */
+.pill.accent {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.pill.ink {
+  background: var(--ink);
+  color: var(--on-ink);
+  box-shadow: inset 0 0 0 1px var(--ink-ring);
+  font-weight: 600;
+}
+
+/* Not `outline`: that is a Tailwind utility. */
+.pill-outline {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--control-ring);
+  color: var(--text);
+}
+
+.field {
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--field);
+  box-shadow: inset 0 0 0 1px var(--control-ring);
+  font: inherit;
+  color: var(--text);
+}
+
+.menu-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 240px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
+  color: var(--text);
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font: inherit;
+  color: var(--text2);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-item[aria-checked='true'] {
+  background: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--ink-ring);
+  color: var(--on-ink);
+  font-weight: 600;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-stretch: 87.5%;
+  font-size: 11px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}

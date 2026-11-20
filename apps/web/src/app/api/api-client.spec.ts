@@ -1,0 +1,116 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { issueSchema, projectListSchema, projectSchema } from '@wilco/contracts';
+import { SessionStore } from '../session/session.store';
+import { ApiClient } from './api-client';
+import { fakeServer, type Reply } from './testing';
+
+function setup(routes: Record<string, Reply | readonly Reply[]>) {
+  const server = fakeServer(routes);
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  const refresh = vi.fn(() => Promise.resolve());
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), { provide: SessionStore, useValue: { refresh } }],
+  });
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+  return { api: TestBed.inject(ApiClient), fetch, calls: server.calls, refresh, navigate };
+}
+const fleet = { id: '019aa0c0-0000-7000-8000-000000000100', key: 'FLT', name: 'Fleet' };
+
+describe('ApiClient', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('sends JSON under /api/v1 and parses the answer with the contract', async () => {
+    const { api, fetch, calls } = setup({ 'POST /projects': { status: 201, body: fleet } });
+    expect(
+      await api.post(
+        '/projects',
+        { key: 'FLT', name: 'Fleet', template: 'software' },
+        projectSchema,
+      ),
+    ).toEqual({ ok: true, status: 201, data: fleet });
+    const [url, init] = fetch.mock.calls[0] ?? [];
+    expect([url, init?.method, new Headers(init?.headers).get('content-type')]).toEqual([
+      '/api/v1/projects',
+      'POST',
+      'application/json',
+    ]);
+    expect(calls).toEqual([
+      {
+        method: 'POST',
+        path: '/projects',
+        body: { key: 'FLT', name: 'Fleet', template: 'software' },
+      },
+    ]);
+  });
+  it('gives the error body of a refusal, and a word of its own when there is none', async () => {
+    const conflict = {
+      statusCode: 409,
+      code: 'version_conflict',
+      message: 'This issue has changed since you loaded it.',
+      version: 4,
+    };
+    const { api } = setup({
+      'PATCH /issues/FLT-449': { status: 409, body: conflict },
+      'GET /issues/FLT-1': { status: 502, body: '<html>Bad gateway</html>' },
+      'GET /issues/FLT-2': { status: 200, body: { nonsense: true } },
+      'GET /issues/FLT-3': 'offline',
+    });
+    expect(await api.patch('/issues/FLT-449', { version: 3, title: 'x' }, issueSchema)).toEqual({
+      ok: false,
+      status: 409,
+      error: conflict,
+    });
+    expect(await api.get('/issues/FLT-1', issueSchema)).toEqual({
+      ok: false,
+      status: 502,
+      error: { statusCode: 502, code: 'unknown', message: 'Something went wrong.' },
+    });
+    expect(await api.get('/issues/FLT-2', issueSchema)).toEqual({
+      ok: false,
+      status: 200,
+      error: { statusCode: 200, code: 'bad_response', message: 'Something went wrong.' },
+    });
+    expect(await api.get('/issues/FLT-3', issueSchema)).toEqual({
+      ok: false,
+      status: 0,
+      error: { statusCode: 0, code: 'offline', message: 'The server could not be reached.' },
+    });
+  });
+  it('sends a person whose session ended to the sign-in page', async () => {
+    const { api, refresh, navigate } = setup({
+      'GET /projects': {
+        status: 401,
+        body: { statusCode: 401, code: 'unauthenticated', message: 'Unauthenticated' },
+      },
+    });
+    expect((await api.get('/projects', projectListSchema)).ok).toBe(false);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(navigate).toHaveBeenCalledWith('/sign-in');
+  });
+  it('asks for the rules again after a refusal, and stays on the page', async () => {
+    const { api, refresh, navigate } = setup({
+      'POST /projects': {
+        status: 403,
+        body: { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
+      },
+      'PATCH /issues/FLT-1': {
+        status: 403,
+        body: { statusCode: 403, code: 'origin_not_allowed', message: 'Origin not allowed' },
+      },
+    });
+    expect(
+      (
+        await api.post(
+          '/projects',
+          { key: 'FLT', name: 'Fleet', template: 'software' },
+          projectSchema,
+        )
+      ).ok,
+    ).toBe(false);
+    expect([refresh.mock.calls.length, navigate.mock.calls.length]).toEqual([1, 0]);
+    expect((await api.patch('/issues/FLT-1', { version: 1, title: 'x' }, issueSchema)).ok).toBe(
+      false,
+    );
+    expect([refresh.mock.calls.length, navigate.mock.calls.length]).toEqual([1, 0]);
+  });
+});

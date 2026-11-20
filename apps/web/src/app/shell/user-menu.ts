@@ -29,17 +29,6 @@ import { ThemeService, type ThemeChoice } from '../theme/theme.service';
       background: none;
       cursor: pointer;
     }
-    .panel {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-      min-width: 240px;
-      padding: 8px;
-      border-radius: 12px;
-      background: var(--panel);
-      box-shadow: var(--panel-shadow);
-      color: var(--text);
-    }
     .who {
       display: flex;
       flex-direction: column;
@@ -62,25 +51,6 @@ import { ThemeService, type ThemeChoice } from '../theme/theme.service';
       display: flex;
       flex-direction: column;
       gap: 2px;
-    }
-    .item {
-      display: flex;
-      align-items: center;
-      height: 32px;
-      padding: 0 10px;
-      border: 0;
-      border-radius: 8px;
-      background: none;
-      font: inherit;
-      color: var(--text2);
-      text-align: left;
-      cursor: pointer;
-    }
-    .item[aria-checked='true'] {
-      background: var(--ink);
-      box-shadow: inset 0 0 0 1px var(--ink-ring);
-      color: var(--on-ink);
-      font-weight: 600;
     }
   `,
 })
