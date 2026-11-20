@@ -152,7 +152,7 @@ Every change to an issue, a project or access goes through an application servic
 
 Better Auth owns its own tables (users, sessions, accounts). Only its sign-in and session routes are exposed. Creating, changing or removing users and tokens goes through wilco services, so those changes are checked and logged like any other.
 
-The caller is one object passed to every service call: who (user id), how they proved it (session or token, and its id), which channel, and the token's scopes if any. Permissions are worked out from it once per request.
+The caller is one object passed to every service call: who (user id), how they proved it (session or token, and its id), which channel, and the token's scopes if any. Permissions are worked out from it once per request by the guard, and again under the organisation lock for the changes that take that lock (role changes, disabling and enabling a person), so such a change never runs on rights its caller lost while it waited.
 
 ### API
 
@@ -161,7 +161,7 @@ The caller is one object passed to every service call: who (user id), how they p
 - Issues and other records that people edit have an integer `version`. An update sends the version it was based on and gets a conflict response if the record has moved on.
 - Lists use cursor pagination.
 - Unknown paths under `/api` and `/mcp`, and any other request nothing answers, get a JSON 404: `{ statusCode, code, message }`. Deep links get the web app.
-- An error that carries its own `code` keeps its own `statusCode`, `code` and `message`; any other answers with the generic body for its status: `{ "statusCode": 404, "code": "not_found", "message": "Not found" }` for Nest's own 404 and any request nothing answers, `{ "statusCode": 400, "code": "bad_request", "message": "Bad request" }` for malformed JSON or a malformed URL, and `{ "statusCode": 413, "code": "payload_too_large", "message": "Payload too large" }` for an oversized body.
+- An error that carries its own `code` keeps its own `statusCode`, `code` and `message`; any other answers with the generic body for its status: `{ "statusCode": 404, "code": "not_found", "message": "Not found" }` for Nest's own 404 and any request nothing answers, `{ "statusCode": 400, "code": "bad_request", "message": "Bad request" }` for malformed JSON or a malformed URL, and `{ "statusCode": 413, "code": "payload_too_large", "message": "Payload too large" }` for an oversized body, on wilco's own routes (over 100 kB) and on the Better Auth routes under `/api/auth` (over 16 kB, refused before Better Auth reads the body).
 - The Angular app uses a thin typed client built on the contracts.
 
 ### Data on the client
@@ -276,7 +276,7 @@ Sign-up is closed by default:
 
 - The operator sets the allowed domains (`ALLOWED_EMAIL_DOMAINS`). The process refuses to start without them.
 - For Google, the account's hosted-domain claim must match an allowed domain. An email address that merely ends with the domain is not enough.
-- The operator names the first Owner by email address (`OWNER_EMAIL`). That person becomes Owner at first sign-in.
+- The operator names the first Owner by email address (`OWNER_EMAIL`). That person becomes Owner at first sign-in on a new organisation, and is raised to Owner again at a later sign-in only when the organisation has no active Owner (an Owner who is not disabled); one rule covers both, so a first sign-in while another active Owner exists gives Member. A deliberate demotion of the named person stands while another active Owner exists, and an organisation whose Owners are all disabled or demoted recovers when the named person signs in.
 - Other people from an allowed domain become Members at first sign-in. Anyone else is rejected and the attempt is logged.
 - A disabled person cannot sign in again and is not created anew.
 
@@ -461,7 +461,7 @@ The first adopter moves from Jira Cloud. Jira's history was not read while this 
 - **Configuration.** Environment variables only, validated at start. The process refuses to start with a clear message when one is missing or wrong. The operator supplies the identity provider's credentials. Today the API validates `DATABASE_URL` (a PostgreSQL URL), `PORT` (1 to 65535), `NODE_ENV` (development, test or production), `WEB_DIST` (a directory with `index.html`) and the sign-in settings of section 9. An empty value counts as unset. It refuses to start when `BETTER_AUTH_SECRETS`, `BETTER_AUTH_TRUSTED_ORIGINS` or `BETTER_AUTH_TELEMETRY_ENDPOINT` is set, because Better Auth reads them on its own, past these settings.
 - **Migrations.** A separate one-shot command applies them with the migration role, and the compose file runs it before the API starts. The API process never holds the migration role's credentials. It refuses to start when `MIGRATION_DATABASE_URL` is set, or when its role can create tables or temporary tables, or can update, delete or truncate `audit_log`.
 - **Health.** `/healthz` for liveness. `/readyz` when the database is reachable and migrations are current.
-- **Logs.** Application logs are structured JSON, errors on standard error and the rest on standard output. A refusal to start ends with one plain line on standard error. Request logs are not written yet.
+- **Logs.** Application logs are structured JSON, errors on standard error and the rest on standard output. A refusal to start ends with one plain line on standard error. Better Auth's HTTP layer (better-call) prints an unexpected error in a Better Auth route, whole, with its own `console.error`; that also goes to standard error, outside the JSON format, and can carry personal data (the README says so). Request logs are not written yet.
 - **Runtime.** Node 24 LTS, 24.15 or newer.
 - **Public instance.** Closed sign-up, rate limits, secure cookies, trusted-proxy setting, Host and Origin checks on `/mcp`. Spam protection for the form arrives with the form. Every response already carries `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options` and a Content-Security-Policy that allows only the instance's own scripts. The compose file publishes its ports on loopback only, so a public instance sits behind a reverse proxy.
 - **Backups.** The operator backs up PostgreSQL and, later, the attachment volume. A restore to an earlier point also rolls history back, so backup retention is part of record retention. A backup guide is part of phase 3.

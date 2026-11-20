@@ -32,6 +32,8 @@ People sign in with Google, or with the development sign-in where it is on. Bett
 
 **The compose file is a development setup.** The development sign-in is on and `NODE_ENV` is `development`, so anyone who can reach port 3000 can post `anna@example.com` (the configured `OWNER_EMAIL`) to the development sign-in and become Owner. That is why compose publishes its ports on loopback only. A real deployment replaces the example passwords of the two database roles and sets its own `DATABASE_URL` and `MIGRATION_DATABASE_URL` (the connection string of the migrate command, which embeds the migration role's password), sets `NODE_ENV=production` (the API then refuses to start with `DEV_SIGN_IN=true`), `WILCO_BASE_URL` with `https`, its own `BETTER_AUTH_SECRET` of at least 32 characters, its own `ALLOWED_EMAIL_DOMAINS` and `OWNER_EMAIL`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and runs behind a reverse proxy with `TRUSTED_PROXIES` set to match it.
 
+With `NODE_ENV=production` the API also refuses every example secret this repository publishes (in the compose file, this README and the test settings) as `BETTER_AUTH_SECRET`, `GOOGLE_CLIENT_SECRET` or the password in `DATABASE_URL`, and in any environment it refuses `DEV_SIGN_IN=true` together with an `https` `WILCO_BASE_URL`, because an `https` address marks a real host.
+
 ### Google
 
 In the Google Cloud console, create an OAuth client of type "Web application" with the authorised redirect URI `<WILCO_BASE_URL>/api/auth/callback/google`, for example `https://wilco.example.com/api/auth/callback/google`. Put its client id and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
@@ -40,7 +42,7 @@ Only accounts whose Google Workspace domain (the hosted-domain claim) is in `ALL
 
 ### Who gets in, and with which role
 
-The person named in `OWNER_EMAIL` becomes Owner at their first sign-in, and is raised back to Owner at each later one. Everyone else from an allowed domain becomes a Member at their first sign-in. A disabled person cannot sign in again.
+The person named in `OWNER_EMAIL` becomes Owner at their first sign-in on a new organisation, and is raised again at a later sign-in only when the organisation has no active Owner. An Owner can demote them while another active Owner exists, and the demotion stands; when every Owner has been disabled or demoted, signing in as the named person is the way back in. A named person who signs in for the first time while another active Owner exists becomes a Member. Everyone else from an allowed domain becomes a Member at their first sign-in. A disabled person cannot sign in again.
 
 - **Owner**: everything below, and the only role that can make someone Owner, change an Owner's role, or disable or enable an Owner.
 - **Admin**: lists people, changes the roles of Members and Admins, and disables and enables them. Never an Owner.
@@ -56,7 +58,7 @@ There is no people screen yet. The people API is there (`GET /api/v1/users`, `PA
 
 ### Behind a proxy
 
-`TRUSTED_PROXIES` names the proxies in front of the API, as a hop count or a list such as `loopback, 10.0.0.0/8`. The client address in the audit log and for the sign-in rate limit is taken from `X-Forwarded-For` only through those. Without it, the address is the socket's, so behind a proxy every entry shows the proxy's address. The sign-in rate limit (3 attempts per 10 seconds per address, kept in memory per process) then counts everyone behind the proxy as one address.
+`TRUSTED_PROXIES` names the proxies in front of the API, as a hop count or a list such as `loopback, 10.0.0.0/8`. The client address in the audit log and for the sign-in rate limit is taken from `X-Forwarded-For` only through those. Without it, the address is the socket's, so behind a proxy every entry shows the proxy's address. The sign-in rate limit (20 Google sign-in starts per 10 seconds per address, kept in memory per process) then counts everyone behind the proxy as one address. A hop count must equal the real number of proxies: a larger count lets a client choose its own address through `X-Forwarded-For`.
 
 ### What the API refuses
 
@@ -76,6 +78,7 @@ The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role chang
 - A sign-in should not be relied on beyond seven days. Renewal while using the app is not implemented, and how long a session really lasts was not measured.
 - Better Auth prints unexpected errors in its own routes to the console, with the whole error. A database error's detail can echo an email address, so treat the API's console logs as personal data.
 - Google sign-in has never been tried against real Google, only against a stubbed token endpoint in the tests.
+- A request to `/api/auth` may carry at most 16 kB of body. A larger one is answered with the JSON 413 before Better Auth reads it; wilco's own routes under `/api/v1` keep their limit of 100 kB.
 
 ## Develop
 
@@ -121,24 +124,24 @@ pnpm run ci
 
 ## Settings
 
-| Variable                      | Used by         | Meaning                                                                                                                                                                                        |
-| ----------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                | API             | PostgreSQL URL of the application role. Required                                                                                                                                               |
-| `PORT`                        | API             | Port to listen on, 1 to 65535. Default 3000                                                                                                                                                    |
-| `NODE_ENV`                    | API             | `development`, `test` or `production`. Default `development`; `test` turns the logger off                                                                                                      |
-| `WEB_DIST`                    | API             | Directory with the built web app (it must contain `index.html`). When unset, the API serves no web app                                                                                         |
-| `MIGRATION_DATABASE_URL`      | migrate command | PostgreSQL URL of the migration role. The API refuses to start when it is set                                                                                                                  |
-| `APP_DB_ROLE`                 | migrate command | The role that migrations grant table access to. Default `wilco_app`                                                                                                                            |
-| `TEST_DATABASE_URL`           | tests           | Application role URL for the test database. Default `postgres://wilco_app:wilco_app@localhost:54320/wilco_test`                                                                                |
-| `TEST_MIGRATION_DATABASE_URL` | tests           | Migration role URL for the test database. Default `postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco_test`                                                                        |
-| `WILCO_BASE_URL`              | API             | The address people open, as an origin with no path. Used for sign-in callbacks and the origin check. Must be `https` when `NODE_ENV=production`. Required. Example `https://wilco.example.com` |
-| `BETTER_AUTH_SECRET`          | API             | Signs the session cookies. At least 32 characters, and not Better Auth's public default. Required. Example: the output of `openssl rand -base64 32`                                            |
-| `ALLOWED_EMAIL_DOMAINS`       | API             | Comma-separated domains whose people may sign in. Required. Example `example.com,example.org`                                                                                                  |
-| `OWNER_EMAIL`                 | API             | The person who becomes Owner at first sign-in. Its domain must be allowed. Required. Example `anna@example.com`                                                                                |
-| `GOOGLE_CLIENT_ID`            | API             | Google OAuth client id. Set with `GOOGLE_CLIENT_SECRET`, or neither. Example `1234567890-abc.apps.googleusercontent.com`                                                                       |
-| `GOOGLE_CLIENT_SECRET`        | API             | Google OAuth client secret. Set with `GOOGLE_CLIENT_ID`, or neither. Example `GOCSPX-example`                                                                                                  |
-| `DEV_SIGN_IN`                 | API             | `true` turns on the development sign-in. Refused when `NODE_ENV=production`. Default `false`. Example `true`                                                                                   |
-| `TRUSTED_PROXIES`             | API             | Which proxies to take the client address from: a hop count, or a list of `loopback`, `linklocal`, `uniquelocal`, addresses and CIDR ranges. Default: none. Example `loopback`                  |
+| Variable                      | Used by         | Meaning                                                                                                                                                                                                            |
+| ----------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                | API             | PostgreSQL URL of the application role. Required                                                                                                                                                                   |
+| `PORT`                        | API             | Port to listen on, 1 to 65535. Default 3000                                                                                                                                                                        |
+| `NODE_ENV`                    | API             | `development`, `test` or `production`. Default `development`; `test` turns the logger off                                                                                                                          |
+| `WEB_DIST`                    | API             | Directory with the built web app (it must contain `index.html`). When unset, the API serves no web app                                                                                                             |
+| `MIGRATION_DATABASE_URL`      | migrate command | PostgreSQL URL of the migration role. The API refuses to start when it is set                                                                                                                                      |
+| `APP_DB_ROLE`                 | migrate command | The role that migrations grant table access to. Default `wilco_app`                                                                                                                                                |
+| `TEST_DATABASE_URL`           | tests           | Application role URL for the test database. Default `postgres://wilco_app:wilco_app@localhost:54320/wilco_test`                                                                                                    |
+| `TEST_MIGRATION_DATABASE_URL` | tests           | Migration role URL for the test database. Default `postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco_test`                                                                                            |
+| `WILCO_BASE_URL`              | API             | The address people open, as an origin with no path. Used for sign-in callbacks and the origin check. Must be `https` when `NODE_ENV=production`. Required. Example `https://wilco.example.com`                     |
+| `BETTER_AUTH_SECRET`          | API             | Signs the session cookies. At least 32 characters, not Better Auth's public default, and in production not an example value from this repository. Required. Example: the output of `openssl rand -base64 32`       |
+| `ALLOWED_EMAIL_DOMAINS`       | API             | Comma-separated domains whose people may sign in. Required. Example `example.com,example.org`                                                                                                                      |
+| `OWNER_EMAIL`                 | API             | The person who becomes Owner at first sign-in on a new organisation, and again at a later sign-in only when the organisation has no active Owner. Its domain must be allowed. Required. Example `anna@example.com` |
+| `GOOGLE_CLIENT_ID`            | API             | Google OAuth client id. Set with `GOOGLE_CLIENT_SECRET`, or neither. Example `1234567890-abc.apps.googleusercontent.com`                                                                                           |
+| `GOOGLE_CLIENT_SECRET`        | API             | Google OAuth client secret. Set with `GOOGLE_CLIENT_ID`, or neither. Example `GOCSPX-example`                                                                                                                      |
+| `DEV_SIGN_IN`                 | API             | `true` turns on the development sign-in. Refused when `NODE_ENV=production` or with an `https` `WILCO_BASE_URL`. Default `false`. Example `true`                                                                   |
+| `TRUSTED_PROXIES`             | API             | Which proxies to take the client address from: a hop count, or a list of `loopback`, `linklocal`, `uniquelocal`, addresses and CIDR ranges. Default: none. Example `loopback`                                      |
 
 For the API and the migrate command, an empty value counts as unset. At least one sign-in method must be on: `DEV_SIGN_IN=true`, or both Google settings.
 

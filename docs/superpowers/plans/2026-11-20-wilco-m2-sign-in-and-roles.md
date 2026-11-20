@@ -2051,3 +2051,20 @@ Files: `scripts/smoke.sh`, `docker-compose.yml`, `README.md`, `docs/superpowers/
 - Each sign-in, rejected sign-in, sign-out, role change, disable and enable has its `audit_log` entry, read back by a test.
 - The sign-in page, the face and the user menu were checked on screenshots in light and dark against the Beacon mockups, and the menu works with the keyboard alone.
 - The README's "Sign-in" section was followed on a clean copy, and section 9 of the spec names the settings.
+
+## As built (2026-11-20)
+
+Where the code departs from this plan, one line each:
+
+- Task 0 was added to the milestone before it started: error bodies keep their deliberate codes, `finishApp` registers the final 404 handler after `app.init()`, and in review the error filter was widened so that every unexpected error, not only an `HttpException`, answers the generic 500 and is logged on the server.
+- Task 8's test that expected `[403, 409]` now expects `[200, 403]`: the caller's rights are read again under the organisation lock, so the `MembershipService` methods take no ability parameter and build the ability themselves.
+- `SessionStore.signOut()` returns a boolean (false when the server did not confirm), and the user menu shows "Could not sign out. Try again." on false.
+- `SessionClient.me()` returns `Me | null | 'error'`, and the store has a `status` (`loading`, `ready`, `signedOut`, `error`); an error leads to `/sign-in?error=server_error` with a "Try again" button.
+- `allowed(ability, action, taggedSubject)` is the only way services ask the ability, and a source-scan test forbids `.can(` and `.cannot(` outside the ability files.
+- The theme items of the user menu are `div` hosts (`cdkMenuItemRadio`), so Space keeps the menu open in a real browser, and the menu is loaded lazily with `@defer (on immediate)`.
+- The face uses a photo only when its address starts with `https://`.
+- `OWNER_EMAIL` makes the named person Owner at a sign-in (the first or a later one) only when the organisation has no active Owner, so a deliberate demotion stands and a first sign-in beside another active Owner gives Member; the comparison accepts only a plain ASCII address.
+- Final fix wave: requests to `/api/auth` carry at most 16 kB of body (413 before Better Auth reads it; a chunked body is counted as it arrives).
+- Final fix wave: `GET /api/auth/get-session` is closed (the web app reads `/api/v1/me`); Better Auth's error redirects go to `/sign-in` (`onAPIError.errorURL`); the Google sign-in start allows 20 per 10 seconds per address.
+- Final fix wave: in production `loadConfig` refuses the example secrets and database passwords this repository publishes, and in any environment `DEV_SIGN_IN=true` with an `https` base URL; the cookie test for an `https` base URL runs with Google only.
+- Final fix wave: a missing file (a path whose last segment has an extension) gets the JSON 404 instead of `index.html`; the body fills the viewport; the user menu's `@defer` has an `@error` block with a plain "Sign out" button; the sign-in page disables its buttons and sets `aria-busy` on the form while a request is on its way.
