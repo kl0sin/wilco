@@ -1,5 +1,5 @@
 import { createMongoAbility, subject } from '@casl/ability';
-import { defineAbilityFor, type AppAbility, type CallerBinding } from './ability.js';
+import { allowed, defineAbilityFor, type AppAbility, type CallerBinding } from './ability.js';
 import type { Caller } from './caller.js';
 
 const ORG = '019aa0c0-0000-7000-8000-0000000000a0';
@@ -40,6 +40,7 @@ const cases: [name: string, bindings: CallerBinding[], check: Check, expected: b
   ['Admin changes a Member', [org('Admin')], (a) => a.can('updateRole', S.member()), true],
   ['Admin changes an Admin', [org('Admin')], (a) => a.can('updateRole', S.admin()), true],
   ['Admin disables a Member', [org('Admin')], (a) => a.can('disable', S.member()), true],
+  ['Admin disables an Admin', [org('Admin')], (a) => a.can('disable', S.admin()), true],
   ['Admin cannot change an Owner', [org('Admin')], (a) => a.can('updateRole', S.owner()), false],
   ['Admin cannot disable an Owner', [org('Admin')], (a) => a.can('disable', S.owner()), false],
   ['Admin cannot name Owners', [org('Admin')], (a) => a.can('nameOwner', S.org()), false],
@@ -55,6 +56,12 @@ const cases: [name: string, bindings: CallerBinding[], check: Check, expected: b
   ['Member cannot disable anyone', [org('Member')], (a) => a.can('disable', S.member()), false],
   ['Member cannot name Owners', [org('Member')], (a) => a.can('nameOwner', S.org()), false],
   [
+    'Member cannot change organisation settings',
+    [org('Member')],
+    (a) => a.can('updateSettings', S.org()),
+    false,
+  ],
+  [
     'the highest role wins',
     [org('Admin'), org('Owner')],
     (a) => a.can('updateRole', S.owner()),
@@ -67,13 +74,23 @@ const cases: [name: string, bindings: CallerBinding[], check: Check, expected: b
     true,
   ],
   ['no binding, no rights', [], (a) => a.can('read', S.org()), false],
+  ['no binding reads no people', [], (a) => a.can('read', S.member()), false],
+  ['no binding changes no role', [], (a) => a.can('updateRole', S.member()), false],
+  ['no binding disables nobody', [], (a) => a.can('disable', S.member()), false],
+  ['no binding changes no settings', [], (a) => a.can('updateSettings', S.org()), false],
+  ['no binding names no Owner', [], (a) => a.can('nameOwner', S.org()), false],
 ];
 
 describe('defineAbilityFor', () => {
   it.each(cases)('%s', (_name, bindings, check, expected) => {
-    expect(check(defineAbilityFor(caller, bindings))).toBe(expected);
+    const ability = defineAbilityFor(caller, bindings);
+    expect(check(ability)).toBe(expected);
+    // The same answer from the rules as the browser receives them through JSON.
+    const client = createMongoAbility<AppAbility>(JSON.parse(JSON.stringify(ability.rules)));
+    expect(check(client)).toBe(expected);
   });
   it('denies a row nobody tagged', () => {
+    // `as never`: the types already refuse an untagged row; the cast lets the test show what happens at run time if one slips through.
     expect(defineAbilityFor(caller, [org('Owner')]).can('read', { id: ORG } as never)).toBe(false);
   });
   it('answers for a bare type without its conditions, which is why services pass a tagged row', () => {
@@ -87,5 +104,25 @@ describe('defineAbilityFor', () => {
     const client = createMongoAbility<AppAbility>(JSON.parse(json));
     expect(client.can('updateRole', S.member())).toBe(true);
     expect(client.can('updateRole', S.owner())).toBe(false);
+  });
+  it('throws on a type tag set by hand, as a request body could carry it', () => {
+    const forged: unknown = JSON.parse('{"__caslSubjectType__":"User","orgRole":"Owner"}');
+    expect(() => defineAbilityFor(caller, [org('Owner')]).can('read', forged as never)).toThrow(
+      /Untrusted subject type value/,
+    );
+  });
+  it('ignores an own constructor property and denies the object as untagged', () => {
+    const fake: unknown = JSON.parse('{"constructor":"User","orgRole":"Owner"}');
+    expect(defineAbilityFor(caller, [org('Owner')]).can('read', fake as never)).toBe(false);
+  });
+  it('allowed() answers for tagged rows and refuses a bare type at compile time', () => {
+    const admin = defineAbilityFor(caller, [org('Admin')]);
+    expect(allowed(admin, 'updateRole', S.member())).toBe(true);
+    expect(allowed(admin, 'updateRole', S.owner())).toBe(false);
+    expect(allowed(admin, 'nameOwner', S.org())).toBe(false);
+    // @ts-expect-error a bare subject type ignores conditions, so allowed() does not take one
+    allowed(admin, 'updateRole', 'User');
+    // @ts-expect-error an action of another subject
+    allowed(admin, 'updateRole', S.org());
   });
 });

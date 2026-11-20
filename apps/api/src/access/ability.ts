@@ -22,7 +22,7 @@ const RANK: Record<OrganisationRole, number> = { Member: 1, Admin: 2, Owner: 3 }
 
 // What the caller may do with the organisation and its people.
 //
-// Services check a row from the database tagged with `subject('User', row)`, never a bare type: `ability.can('updateRole', 'User')` ignores conditions and is true for an Admin, although Admins may not change Owners. Never set `__caslSubjectType__` by hand or build a subject from a request body: since @casl/ability 7.1.1 a hand-set tag makes `can()` throw, which is a server error, not a refusal. Since 7.1.3 an object's own `constructor` property is ignored, so only `subject()` decides the type.
+// Services check, through `allowed()` below, a row from the database tagged with `subject('User', row)`, never a bare type: `ability.can('updateRole', 'User')` ignores conditions and is true for an Admin, although Admins may not change Owners. Never set `__caslSubjectType__` by hand or build a subject from a request body: since @casl/ability 7.1.1 a hand-set tag makes `can()` throw, which is a server error, not a refusal. Since 7.1.3 an object's own `constructor` property is ignored, so only `subject()` decides the type.
 //
 // Promoting someone to Owner needs `updateRole` on the target User and `nameOwner` on the Organisation.
 //
@@ -49,4 +49,16 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
   }
 
   return createMongoAbility<AppAbility>(rules);
+}
+
+// Each action paired with the tagged row of its subject, never the bare type name.
+type TaggedCheck = AppAbilities extends infer T
+  ? T extends [infer Action, infer Subject]
+    ? [action: Action, subject: Exclude<Subject, string>]
+    : never
+  : never;
+
+// The only way services and the guard ask the ability: the subject must be a row tagged with `subject(...)`, so the bare-type mistake above does not compile. `AppAbility` still accepts a bare type only because CASL's own type does, and the spec pins that trap; `ability-usage.spec.ts` fails on any `.can(` or `.cannot(` outside these files.
+export function allowed(ability: AppAbility, ...check: TaggedCheck): boolean {
+  return ability.can(...check);
 }
