@@ -1,0 +1,756 @@
+# wilco web design system
+
+This is the contract for how the web app (`apps/web`) turns the Beacon mockups (`docs/design/beacon/`) into code. It is written for the people who build wave A (sign-in, project list, new project) and for the reviewers who check them, and it has to carry the later waves too (tokens and MCP screen, people, filters, project settings, board, backlog, desk; their parts are in 5.5 and their order in section 11). Inputs: the three audits in `.superpowers/research/wave-a/`, spec sections 5, 11 and 15 (`docs/superpowers/specs/2026-11-19-wilco-design.md`), the owner's design feedback of 20 November and the code on `feat/a-design-system-and-pages`.
+
+Two words used throughout. "Gen 1" means the first mockups (board, backlog, issue, request form, desk queue); "Gen 2" means the owner-approved sign-in, projects, projects-empty and new-project mockups. Where they disagree, section 2.6 rules. Anything marked "app-designed" is not drawn in any mockup and needs a Beacon mockup, shown to the owner in light and dark, before a page depends on it.
+
+## 1. Principles
+
+1. **Tokens only in components.** A component never contains a colour, a px length, a duration, a weight or a z-index literal; it reads a token or declares a named component token on its host. Forbids `padding: 16px 18px`, `#0d1426`, `transition: 200ms`, `font-weight: 600`, `z-index: 10` anywhere outside `styles/tokens.css`.
+2. **Atoms own their accessibility.** The role, the accessible name, `aria-*` wiring, the focus ring, the busy and invalid states live in the atom, not at the call site. Forbids a page writing `aria-describedby="name-said"`, `[attr.aria-live]` or `class="focus-ring"` by hand.
+3. **One place per concern.** Each look, each rule and each behaviour has exactly one definition: one button, one field, one error line, one list divider, one "latest answer only" helper. Forbids a second `.said`, `.row`, `.head` or textarea block in a component's styles, and a page that restates an atom's CSS.
+4. **Motion explains change.** Something moves only to show where it came from, where it went, or that the app heard you; every motion has a reduced-motion form and uses only `transform` and `opacity` (plus colour fades on small controls). Forbids decorative loops outside the sign-in backdrop, animating `width`, `height`, `top`, `left` or `margin`, and any motion that ignores `prefers-reduced-motion`.
+5. **No totals that grow with data.** Show signals that stay useful at any size: recency, a 14-day shape, the last few faces, a personal count capped at "99+". Forbids "4000 closed", "1230 open", an uncapped badge, and any counter above content.
+6. **Light and dark are one design.** Every colour comes from a token declared for both themes; geometry never differs between themes. Forbids a `[data-theme]` selector or `prefers-color-scheme` query outside `tokens.css`.
+7. **Pages compose, parts present.** A page is a container (route, store, navigation); everything below it takes inputs and emits outputs. Forbids an atom or molecule that injects a store, `Router`, `ApiClient` or `ToastService`, or imports `@angular/router` or `@angular/common/http` at all (enforced in 6.4).
+8. **Mockup first.** No new screen and no new visual state ships without a Beacon mockup the owner saw; code is compared with it by screenshot. Forbids inventing a look in code and calling it Beacon.
+
+## 2. Token architecture
+
+### 2.1 Three layers
+
+| Layer | What it holds | Where | Example |
+|---|---|---|---|
+| Primitive | Raw scale steps and the mockup colours | `apps/web/src/styles/tokens.css` | `--space-16: 16px`, `--radius-lg: 12px`, `--card: #ffffff` |
+| Semantic | A role that points at a primitive | `apps/web/src/styles/tokens.css` | `--radius-card: var(--radius-xl)`, `--ring-control: inset 0 0 0 1px var(--control-ring)` |
+| Component | A part's own geometry, named, declared on its host or class | the atom's `.css` or `styles` | `--tile-size: 48px`, `--strip-gap: 3px` in `app-activity-strip` |
+
+Rules:
+
+- Components read semantic tokens first, primitives when no role exists, and never another component's tokens.
+- A value that only one part uses (a 3px bar gap, a 1.5px ring, the 48px tile) is a component token, not a new primitive. This is how the off-grid measurements of the mockups (3, 5, 7, 9, 11 px) stay exact without polluting the scale.
+- A component token gets promoted to the semantic layer the moment a second part needs it.
+- Colour primitives keep their current mockup names (`--canvas`, `--text2`, `--st-review`, `--face-1` …). They are already semantic in practice, and `scripts/tokens.test.mjs` compares them with `board-*.html` by name.
+
+### 2.2 How light and dark are declared
+
+- Colour tokens stay in the three blocks that exist today, in this order: `:root { … }` (light, `color-scheme: light`), `:root[data-theme='dark'] { … }`, and `@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) { … } }`. The test parser reads from the first `:root {` to the first `}`, so the light colour block stays first and contains no nested braces.
+- Everything that does not change with the theme (scale, type, rings, layout, motion, z-index) goes in a fourth block, `:root { … }`, after the three colour blocks, under the comment `/* Scale: the same in both themes. */`. Ring and divider tokens reference colour tokens with `var()`; they resolve per theme because the colour changes on the same `:root`.
+- The reduced-motion switch is a fifth block at the end (section 4.3).
+- Tokens stay unlayered. Tailwind's `@layer theme` defines `--font-sans` and `--font-mono` too; unlayered declarations beat any layer, so ours win explicitly, not by accident of order.
+- Theme flash fix: `index.html` gets `<meta name="color-scheme" content="light dark">` and `<script src="theme-boot.js"></script>` in `<head>`, with `apps/web/public/theme-boot.js` (three lines: read `localStorage['wilco.theme']` in a try/catch, set `data-theme` on `<html>` when it is `light` or `dark`). It must be a file, not an inline script: the API sends `script-src 'self'` (`apps/api/src/app.ts:106`). `ThemeService` keeps the same key and values.
+
+### 2.3 New colour tokens (wave A)
+
+Added to all three colour blocks, values from the mockups:
+
+| Token | Light | Dark | Used by |
+|---|---|---|---|
+| `--face-rule` | `#80858e` | `#8e939c` | rule face (sign-in orbit, later automation actors) |
+| `--face-rule-ink` | `#f7f7f7` | `#1e2024` | rule face bolt |
+| `--face-edge` | `#0d142600` | `#ffffff4d` | 1px edge ring around faces on cards and in stacks |
+| `--tile-3-shade` | `color-mix(in srgb, var(--face-3), #0a2148 45%)` | the same | project tile motif 3 rings |
+| `--select-ring` | `var(--ink-ring)` | `var(--text2)` | 2px ring of a selected tile (app-designed in dark) |
+| `--select-dot` | `var(--ink)` | `var(--text)` | checked radio dot (app-designed in dark) |
+
+The two selection tokens exist because the mockup's dark selection fails WCAG 1.4.11: in dark, `--ink` on `--card` is 1.71:1 and `--ink-ring` on `--card` is 2.86:1, and the `--field` to `--card` background swap is 1.01:1, so a chosen template would be marked only by sub-3:1 cues. The dark values (`--text2` ring 9.58:1, `--text` dot 14.71:1 on `--card`) are app-designed and are drawn into a Beacon dark mockup of new project and shown to the owner before step 12; light keeps the mockup's values. `--ink` and `--ink-ring` themselves stay equal to the board mockup, as the token test requires.
+
+The customer face (`--face-marta`, `--face-marta-ink`, `--face-marta-shade` in every mockup's token blob) is deferred with the desk and request form; the face test already skips it by design ("the customer drawing is not a person's face"), and once added the dark-parity rule covers it like any other colour.
+
+`--tile-3-shade` is not named `--face-3-shade` on purpose: the face test asserts that face 3 has no shade token (the mockup draws Jan S. without one). The provider logo on the sign-in button keeps its brand colours, so it ships as `apps/web/public/provider-logo.svg` loaded with `<img alt="">`; `public/` is outside the colour-literal scan and the colours are the provider's, not Beacon's.
+
+### 2.4 Scale tokens (fourth `:root` block)
+
+Spacing, a 2px grid that covers every on-grid value in the mockups:
+
+```css
+--space-2: 2px;  --space-4: 4px;  --space-6: 6px;  --space-8: 8px;
+--space-10: 10px; --space-12: 12px; --space-14: 14px; --space-16: 16px;
+--space-18: 18px; --space-20: 20px; --space-24: 24px; --space-28: 28px;
+--space-32: 32px; --space-36: 36px; --space-40: 40px; --space-48: 48px;
+--space-56: 56px; --space-72: 72px;
+```
+
+Names carry the pixel value, so `padding: var(--space-16) var(--space-24)` reads the same as the mockup it came from. 22 and 26 (request form, desk) are left out until those screens are built.
+
+Radius:
+
+```css
+--radius-bar: 1px;      /* strip and meter bars */
+--radius-sm: 6px;       /* size chip, kbd, inline code */
+--radius-md: 8px;       /* menu item, inner rows, quote, attachment */
+--radius-field: 10px;   /* text fields, drop area */
+--radius-lg: 12px;      /* panels, menus, template tile, dev banner, Gen 1 cards */
+--radius-xl: 16px;      /* Gen 2 cards */
+--radius-pill: 999px;   /* buttons, chips, toast, search field */
+--radius-round: 50%;    /* round faces, radio */
+/* semantic */
+--radius-card: var(--radius-xl);
+--radius-panel: var(--radius-lg);
+--radius-control: var(--radius-field);
+```
+
+Face corner radii (50%, 38%, 30%, 26%) and the tile's 30% are drawing data inside `Face` and `ProjectTile`, not tokens.
+
+Type. Sizes and line heights are pairs named by role; they avoid Tailwind's `--text-*` namespace, which would otherwise collide with the colour tokens `--text`, `--text2`, `--text3`.
+
+| Role | Size / line | Family | Where (mockup) |
+|---|---|---|---|
+| `--fs-mono-xs` / `--lh-mono-xs` | 11 / 16 | mono | keys on cards, size chip, timestamps, kbd |
+| `--fs-mono-sm` / `--lh-mono-sm` | 12 / 16 | mono | Gen 2 key, toast key |
+| `--fs-mono-md` / `--lh-mono-md` | 13 / 20 | mono | key field, key preview, Markdown editor |
+| `--fs-caption` / `--lh-caption` | 12 / 16 | sans | hint, chip, column header |
+| `--fs-small` / `--lh-small` | 13 / 18 | sans | tile text, last change, crumb, text links, aside lists |
+| `--fs-body` / `--lh-body` | 14 / 20 | sans | body, labels, buttons |
+| `--fs-body` / `--lh-long` | 14 / 22 | sans | prose, textarea |
+| `--fs-emphasis` / `--lh-emphasis` | 15 / 20 | sans | tile title, provider button, card title |
+| `--fs-lead` / `--lh-lead` | 16 / 24 | sans | Gen 2 lead |
+| `--fs-name` / `--lh-name` | 16 / 22 | sans | project row name, sprint name |
+| `--fs-display-page` / `--lh-display-page` | 44 / 44 | display | page h1 (sign-in, projects, new project, later screens) |
+| `--fs-display-section` / `--lh-display-section` | 28 / 32 | display | empty-state heading |
+| `--fs-display-brand` / `--lh-display-brand` | 28 / 28 | display | wordmark |
+| `--fs-display-compact` / `--lh-display-compact` | 34 / 34 | display | Gen 1 board and backlog h1, until they are re-mocked |
+
+```css
+--fw-regular: 400; --fw-medium: 500; --fw-ui: 550; --fw-semibold: 600;
+--fw-strong: 650; --fw-bold: 700; --fw-display: 800;
+--tracking-display: -0.005em;  /* page h1, card title */
+--tracking-key: 0.04em;        /* key field */
+--stretch-mono: 87.5%;
+--stretch-chip: 92%;           /* Gen 1 sans chips (board, backlog, issue, desk) */
+```
+
+Every mono role and every `<time>` also sets `font-variant-numeric: tabular-nums`, as the mockups do in 340 places; it is a keyword, not a token, set once in `base.css` for `time` and in each atom that uses a mono role. The issue title (36/38), the request form h1 (40/44) and the footer wordmark (16/16) are added with their screens. The tile monogram (24) is an SVG `font-size` attribute, not CSS. `--stretch-mono` only works once the fonts load their width axis: `styles.css` imports `@fontsource-variable/instrument-sans/wdth.css` and `@fontsource-variable/martian-mono/wdth.css` instead of the default entry points (both files exist in `node_modules`); check the style budget after the switch.
+
+Control heights:
+
+```css
+--control-sm: 28px;   /* segmented tab, crumb, column head */
+--control-md: 32px;   /* nav pill, menu item, Gen 1 buttons, filters */
+--control-lg: 36px;   /* Gen 2 buttons, search and quick-add field */
+--control-xl: 40px;   /* text field, full-width submit, toast */
+--control-xxl: 44px;  /* provider button, backlog row */
+--bar-height: 64px;
+```
+
+Elevation. The four shadows stay colour tokens because their values differ per theme: `--card-shadow` (card), `--panel-shadow` (panel, menu), `--hover-shadow` (lifted free-standing card or tile, never a row inside a list card), `--toast-shadow` (toast). New ring and divider tokens name the inset idiom the mockups use 170 times:
+
+```css
+--ring-hairline: inset 0 0 0 1px var(--hairline2);
+--ring-control: inset 0 0 0 1px var(--control-ring);
+--ring-chip: inset 0 0 0 1px var(--chip-ring);
+--ring-ink: inset 0 0 0 1px var(--ink-ring);
+--ring-frame: inset 0 0 0 1.5px var(--hairline2);   /* empty state, dev banner */
+--ring-selected: inset 0 0 0 2px var(--select-ring); /* template tile */
+--ring-invalid: inset 0 0 0 1.5px var(--danger-text); /* app-designed */
+--ring-gap: 0 0 0 2px var(--card);                  /* face in a stack, assigned face */
+--ring-edge: 0 0 0 1px var(--face-edge);
+--divider: inset 0 1px 0 var(--hairline2);          /* Gen 2 row divider */
+--focus-ring: 2px solid var(--text);                /* outline, app-designed */
+--focus-offset: 2px;
+--focus-offset-inset: -2px;                         /* anything inside a clipping card */
+```
+
+The focus ring moves from `--accent` to `--text`: accent reaches only 3.05:1 on light `--canvas` and 3.30:1 on `--card`, and it would put orange on every keyboard stop while the owner wants orange rare; `--text` is above 14:1 on every background in both themes. It is shown to the owner in both themes with the motion recording before wave A merges. Anything inside an `overflow: hidden` card (list rows, tiles in a card) uses `outline-offset: var(--focus-offset-inset)`, because an outward ring would be clipped.
+
+Z-index:
+
+```css
+--z-backdrop: 0;   /* sign-in rings and orbits */
+--z-content: 1;    /* page content over a backdrop */
+--z-bar: 2;        /* top bar */
+--z-sticky: 10;    /* sticky column heads (board, later) */
+/* CDK's .cdk-overlay-container sits at 1000; it is not overridden and needs no token */
+--z-toast: 1100;   /* over menus: a failure is never hidden behind an open menu */
+```
+
+Layout:
+
+```css
+--page-wide: 1152px;   /* project list, people, tokens; border-box, includes gutters */
+--page-form: 1040px;   /* new project, settings, request form */
+--aside-width: 300px;  /* new-project aside, settings aside */
+--rail-width: 340px;   /* issue page details rail */
+--auth-width: 440px;   /* sign-in card */
+--measure: 440px;      /* empty-state lead */
+--gutter: 24px;
+--gutter-narrow: 16px; /* narrow breakpoint */
+--page-pad-top: 16px;
+--page-pad-bottom: 48px;      /* wide pages: projects, as drawn */
+--page-pad-bottom-form: 56px; /* form pages: new project, as drawn */
+```
+
+The third page width is "full" (board, backlog): no max width, gutters only, and the wide bottom padding. Both drawn bottom paddings are kept, because the projects page is owner-approved at 48.
+
+Breakpoints. Custom properties cannot be read in `@media`, so breakpoints are literals with exactly two allowed values, defined once for Tailwind in `@theme` and checked by the token test everywhere else. They are named by intent and always point down (max-width), because the mockups are drawn wide and narrow is the exception; in Tailwind only the `tw:max-narrow:` and `tw:max-split:` variants are used, never the min-width `tw:narrow:` or `tw:split:`.
+
+| Name | Query | What changes |
+|---|---|---|
+| (target) | 390 px viewport | the narrowest width every page is tested at; not a query |
+| `narrow` | `(width < 640px)` | app-designed, no narrow mockup exists: gutters 24 to 16; template tiles one column; key row stacks; project row drops the "Yours" and faces columns; page-header actions wrap under the title |
+| `split` | `(width < 900px)` | app-designed: split layouts put the aside under the main column; issue rail under the content. The existing `issue-page.ts:69` query `(max-width: 900px)` means at most 900, so it becomes `(width < 900px)` when the page migrates |
+
+There is no wide breakpoint: `max-inline-size` already stops the wide container from growing and `margin-inline: auto` centres it.
+
+Motion tokens are in section 4.1.
+
+### 2.5 What the token test enforces, and how
+
+`scripts/tokens.test.mjs` keeps its three existing tests and gains these. Each runs with `node --test` in the existing `pnpm test:tokens` CI step.
+
+1. **Dark parity.** The two dark blocks declare the same names with the same values, and the light block declares the same names as the dark ones. For this to hold, step 2 moves `--font-sans`, `--font-mono` and `--font-display` out of the light colour block into the scale block (the font test only checks that they exist). Today only board tokens are checked, so a new token written twice and forgotten once would pass.
+2. **Rule and edge faces.** The face loop maps `rule` to `--face-rule` and `--face-rule-ink`, and checks `--face-edge`, against `board-light.html` and `board-dark.html`.
+3. **Scale presence.** Every name listed in 2.4 and 4.1 is declared exactly once outside the `@media (prefers-reduced-motion: reduce)` block (the parser strips that block before counting), and that block declares only the nine names listed in 4.3.
+4. **No raw values in styles.** The test reads every `.css` file under `apps/web/src` except `tokens.css` (so `styles.css` is scanned), and every `styles:` value of every `.ts` file, both a single template literal and each literal in a `styles: [ … ]` array (18 `.ts` files use inline styles today). It skips at-rule preludes (`@media (width < 640px)`, `@import … prefix(tw)`, `@theme inline`), keyframe selectors (`from`, `to`, `50%`) and the contents of `url(…)`. For each remaining declaration whose property does not start with `--`, it fails on: a number with `px`, `em`, `rem`, `ms` or `s`; a numeric `font-weight`; a numeric `z-index` other than `0`. A custom-property declaration (`--tile-size: 48px`, and every `--spacing-4: var(--space-4)` key inside `@theme`) is allowed: that is the component layer, and it is named and reviewable. Allowed without a token: `0`, percentages, unitless ratios (`opacity`, `flex`, `scale`), `1fr`, `100%`, `auto`.
+5. **Breakpoints.** Every `@media` with a width uses `width < 640px` or `width < 900px`, and no style (CSS file or `styles:` literal) other than `tokens.css` contains `prefers-color-scheme` or `[data-theme`.
+6. **Reduced motion for loops.** Every file that contains `infinite` also contains `prefers-reduced-motion: reduce`.
+7. **No static inline styles.** No `style="` in `.html` files or inline templates; `[style.--name]` bindings (dynamic component tokens such as a stagger index) are allowed.
+8. **Contrast of declared pairs.** For each theme (light block, dark block), the test resolves `var()` references inside the same block, computes the WCAG ratio of opaque token pairs and fails below the floor: text 4.5:1 for `--text3` on `--canvas` and on `--card`, `--chip-warn` on `--card`; non-text 3:1 for `--focus-ring`'s colour (`--text`) on `--canvas` and `--card`, `--control-ring` on `--field`, `--select-ring` and `--select-dot` on `--card`. Today's values pass (lowest: light `--chip-warn` on `--card` 4.56, light `--control-ring` on `--field` 3.41). `--ink` and `--ink-ring` on `--card` are deliberately not in the list: in dark they are 1.71 and 2.86, they equal the mockup, and they are only allowed where another cue (text, a filled background, the selection tokens) carries the meaning. Pairs with alpha (hairlines, shadows) are not checked; axe covers rendered text.
+9. **Forbidden patterns.** No `::ng-deep` and no `ViewEncapsulation.None` anywhere; no `aria-describedby` in a template or `.ts` outside `ui/` (the form field and the atoms own it; feature-local parts that need one ask for a `ui/` part instead). `aria-live` stays a review item (section 9), because feature-local parts such as `KeyPreview` own a live region legitimately.
+
+Rules 4, 7 and 9 start as ratchets so every commit stays green: the test holds a `LEGACY` map of file path to the number of violations it has today, fails when a file gains one, and fails when a file drops below its number without the map being lowered. Every failure message prints the full expected map for the current tree, so updating it is copy and paste. The map starts with the files the audit lists (about 105 spacing and 53 type declarations across 18 components; `status-glyph.html` 23, `face.html` 20, `type-icon.html` 3, `priority-glyph.html` 1, `issue-list-page.html` 1 inline styles) and must be empty when the issue pages are migrated. New files under `ui/` are never in it.
+
+Not enforceable by a script, and therefore on the review checklist (section 9): whether a component token should be a semantic one, whether the right semantic token was chosen (for example `--text3` for an error), and whether a value matches the mockup.
+
+### 2.6 Gen 1 against Gen 2
+
+| Thing | Ruling | Why |
+|---|---|---|
+| Card radius | 16 for page-level cards (`--radius-card`), 12 for panels, menus, tiles and Gen 1 cards inside a page (`--radius-panel`) | Gen 2 is the latest word for page cards; the board's dense cards keep 12 until re-mocked |
+| Page h1 | 44/44 with `--tracking-display`; 34/34 only as the compact header of board and backlog | Gen 2 pages; spec asks for compact headers on the board |
+| Lead | 16/24 | Gen 2 |
+| Button | 36 high, padding 0 18, gap 8, 14px 600 is `size="lg"` (default); 32 is `md` for toolbars, nav and menus | both kept as sizes of one atom |
+| Outline button | `line`: no background, `--ring-control` | Gen 2; the Gen 1 card-filled outline is the same in light and returns only if a re-mocked board needs it |
+| Form field | 40 high, radius 10 (`shape="field"`); the 36 pill (`shape="pill"`) only for search and quick-add | Gen 2 for forms, Gen 1 pill for search |
+| Key | prefix `--text3`, number 700, mono 12 (`sm`) | Gen 2; the issue pages change with it |
+| Chip | padding 0 8, gap 6, 600 | Gen 2; Gen 1 icon chips are a later `size` of the same atom |
+| Nav current | ink without ring | Gen 2 |
+| Type icons | one drawing, Gen 1 (stroke 1.6), at every place | the difference is redraw noise and status glyphs are 1.6 too |
+| Size chip padding | 0 5 | mockup |
+| Switcher chevron | 10px, `M2 3.5 5 6.5 8 3.5` | mockup |
+| Toast | mockup geometry (padding 0 18 0 16, gap 10), Dismiss kept | a message that never times out needs a way to close it |
+| Selected tile | template tile: `--ring-selected` (2px `--select-ring`) on `--card`, checked dot `--select-dot` | Gen 2 in light; dark values app-designed for 3:1 (2.3); the request form's 1.5px text ring is decided with that screen |
+| Face token names | `--face-1..4` kept, mapped to the mockup's anna, piotr, jan, tom by the test | existing, tested |
+
+## 3. Style architecture
+
+### 3.1 Files and layers
+
+Tailwind v4 already declares `@layer theme, base, components, utilities`. wilco uses that order and adds nothing to it.
+
+```
+apps/web/src/
+  styles.css              # the index: imports only, plus @theme
+  styles/
+    tokens.css            # unlayered: colour blocks, scale block, reduced-motion block
+    base.css              # @layer base: body type, the default focus ring, [tabindex='-1'] without ring
+    motion.css            # @layer components: keyframes and the shared motion classes
+    prose.css             # @layer components: .prose (rendered Markdown)
+    legacy.css            # unlayered: the old unprefixed globals, shrinking to empty (3.2)
+  app/ui/atoms/button.css # @layer components: the CSS of an attribute-directive atom, next to its .ts
+  app/ui/atoms/input.css
+  app/ui/molecules/list.css
+```
+
+`styles.css` after wave A:
+
+```css
+@import 'tailwindcss' prefix(tw);
+@import '@fontsource-variable/instrument-sans/wdth.css';
+@import '@fontsource-variable/martian-mono/wdth.css';
+@import '@fontsource-variable/big-shoulders';
+@import './styles/tokens.css';
+@import './styles/base.css';
+@import './styles/motion.css';
+@import './styles/prose.css';
+@import './styles/legacy.css'; /* unlayered, shrinking, see 3.2 */
+@import './app/ui/atoms/button.css';
+@import './app/ui/atoms/input.css';
+@import './app/ui/molecules/list.css';
+
+@theme inline {
+  --color-*: initial;            /* the existing colour map stays below */
+  --spacing: initial;
+  --spacing-*: initial;
+  --spacing-4: var(--space-4);   /* … one line per --space-* step */
+  --breakpoint-*: initial;
+  --breakpoint-narrow: 640px;    /* used only as tw:max-narrow: */
+  --breakpoint-split: 900px;     /* used only as tw:max-split: */
+  --radius-*: initial;
+  --text-*: initial;
+  --shadow-*: initial;
+  --ease-*: initial;
+  --animate-*: initial;
+}
+```
+
+Each shared CSS file wraps its own rules in `@layer components { … }` (or `base`), so the layer does not depend on how the importer handles `@import … layer()`.
+
+Cascade result: tokens (unlayered) beat Tailwind's theme layer; utilities beat shared atom CSS, so a layout utility can adjust an atom's margin; Angular component styles are unlayered and scoped, so they beat everything, which is right for a part's own internals and is why a component must never restyle an atom from outside (it sets the atom's inputs or component tokens instead).
+
+### 3.2 Where styles live
+
+| Kind | Lives in | Example |
+|---|---|---|
+| Design decisions (values) | `styles/tokens.css` | `--space-16`, `--ring-control` |
+| Element defaults | `styles/base.css` | `body` type, `:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-offset) }` |
+| Look of an attribute-directive atom | `ui/<level>/<name>.css`, global, `@layer components`, classes prefixed `wl-` | `.wl-btn`, `.wl-btn--accent`, `.wl-input` |
+| Look of a component atom, molecule, organism | the component's `styles` (or `styleUrl` above 40 lines) | `app-chip`, `app-project-tile` |
+| Page layout | the page component's `styles`, or `tw:` layout utilities | `grid-template-columns` of the project row |
+| Motion keyframes | `styles/motion.css` only | `@keyframes wl-enter` |
+
+The `wl-` prefix marks every global class, so a global class can never be mistaken for a scoped one or a Tailwind utility. The old unprefixed globals (`.page`, `.page-title`, `.page-lead`, `.card`, `.pill*`, `.field`, `.menu-panel`, `.menu-item`, `.mono`, `.focus-ring`) move unchanged in step 3 to `styles/legacy.css`, imported unlayered so their cascade does not change, and leave it class by class: `.pill*` in step 6, `.field` and `.focus-ring` in step 7, `.page`, `.page-title` and `.page-lead` in step 8; `.card`, `.menu-panel`, `.menu-item` and `.mono` stay until the issue pages and the menu directives are migrated (deferred). `legacy.css` is in the `LEGACY` ratchet and is deleted when it is empty. The global `:focus-visible` default replaces the opt-in `.focus-ring` class (48 call sites), so no new control can ship without a ring; `[tabindex='-1']:focus { outline: none }` stays.
+
+### 3.3 Tailwind
+
+- `prefix(tw)`: utilities are written `tw:flex`, `tw:gap-8`. This stops the content scan from turning plain words into rules (the last build emitted `.grid`, `.hidden`, `.transition`, `.border` from prose and TS) and makes a utility visibly different from a component class. The four `sr-only` uses become `tw:sr-only`.
+- Exposed theme keys: colours (existing map, for the rare page-level case), spacing (named steps only: `tw:p-16` is 16px, and an off-scale `tw:p-13` should compile to nothing; step 3 verifies both with a probe template before relying on it), breakpoints (`tw:max-narrow:`, `tw:max-split:`; the same probe checks that they compile to `@media (width < 640px)` and `(width < 900px)`). Everything else (radius, type, shadow, easing, animation) is reset to `initial`: those belong to atoms.
+- Allowed use: layout on elements a template owns (flex, grid, gap, padding, margin, width, alignment, `sr-only`). Not allowed: colour, type, radius or shadow utilities; utilities on an atom's host to change its look.
+- `@theme` keys must not equal the token they point at (`--radius-md: var(--radius-md)` is a cycle). That is why the scale uses `--space-*` and the Tailwind key is `--spacing-*`.
+
+### 3.4 Angular component styles
+
+- Default view encapsulation (emulated). No `::ng-deep`, no `ViewEncapsulation.None`.
+- `:host` declares the display and the component tokens; internals read them: `:host { display: grid; --tile-size: 48px; } svg { inline-size: var(--tile-size); }`.
+- A parent changes a child's geometry only through a component token that the child documents as public (for example `--button-height` on `.wl-btn`), set on the child element from the parent's styles. Anything else goes through an input.
+- Component styles stay under 4 kB; a part that grows past it is split. Step 3 makes this a build error (section 10).
+- Angular 22 makes `OnPush` the default (`ChangeDetectionStrategy.Eager` is the opt-out): nothing in `ui/` sets `Eager`. Host bindings and listeners go in `host: {}` metadata, never `@HostBinding` or `@HostListener` (the codebase uses neither today); step 3 turns on `@angular-eslint/prefer-host-metadata-property`, which the installed angular-eslint 22.8 ships.
+
+### 3.5 Component, utility class or attribute directive
+
+Decide in this order:
+
+1. **Attribute directive** when the look belongs on a native element that must stay that element: a `button` or `a` that also carries `routerLink`, `cdkMenuTriggerFor` or `type="submit"`, an `input` or `textarea` inside a form. The directive adds host classes and ARIA; its CSS is a global `ui/*.css` file. Examples: `appButton`, `appLink`, `appInput`.
+2. **Component** when the pattern owns DOM structure (an SVG, slots, several elements) or behaviour (ids, timers, keyboard). Examples: `app-form-field`, `app-project-tile`, `app-activity-strip`.
+3. **Shared class** in `@layer components` when it is pure look with no inputs, no behaviour and no ARIA, used by two or more parts. Examples: `.wl-list` with `.wl-row`, `.wl-skeleton`.
+4. **Tailwind utility** for one-off layout inside one template.
+5. **Nothing** until a second use exists, except for parts the mockups already show more than once.
+
+## 4. Motion system
+
+The mockups contain no transitions; everything here except the sign-in backdrop is app-designed and must be shown to the owner (a short screen recording of the styleguide's motion section) before wave A merges.
+
+### 4.1 Tokens (fourth `:root` block)
+
+```css
+--dur-press: 80ms;        /* press feedback */
+--dur-fast: 120ms;        /* hover, colour, small fades, exits */
+--dur-base: 180ms;        /* enter of menus, toasts, panels, inline errors */
+--dur-slow: 280ms;        /* page enter, list rows on first load */
+--dur-stagger: 30ms;      /* per list item */
+--stagger-max: 8;         /* items after the eighth start together */
+--delay-busy: 300ms;      /* spinner and skeleton appear only if the wait lasts */
+--dur-shimmer: 1400ms;
+--dur-spin: 800ms;
+--dur-pulse: 12s;         /* sign-in rings, from the mockup */
+--curve-out: cubic-bezier(0.2, 0, 0, 1);    /* enter: fast start, soft landing */
+--curve-in: cubic-bezier(0.4, 0, 1, 1);     /* exit */
+--curve-move: cubic-bezier(0.4, 0, 0.2, 1); /* something that moves and stays */
+--shift-sm: 4px;          /* enter offset of menus, toasts, rows */
+--shift-md: 8px;          /* enter offset of pages and panels */
+--lift: -1px;             /* hover lift of a free-standing card or tile, never a list row */
+--press-scale: 0.98;
+--transition-colors: color var(--dur-fast) var(--curve-out), background-color var(--dur-fast) var(--curve-out), box-shadow var(--dur-fast) var(--curve-out);
+--transition-press: transform var(--dur-press) var(--curve-out);
+```
+
+The names avoid Tailwind's `--ease-*` and `--animate-*` namespaces. `--transition-colors` and `--transition-press` are composed on `:root`, so they resolve there and are inherited as finished values: the reduced-motion block works because it overrides the durations on the same `:root`, but a component that overrides `--dur-fast` on its host does not change them. A part that needs its own timing writes its `transition` from the duration tokens directly. The orbit periods (70, 95, 120, 150 s), radii and start angles of the sign-in backdrop are component tokens of `app-beacon-backdrop`.
+
+### 4.2 Named patterns
+
+All keyframes live in `styles/motion.css` and are prefixed `wl-`.
+
+| Pattern | Implementation | Used by |
+|---|---|---|
+| enter | `@keyframes wl-enter { from { opacity: 0; transform: translateY(var(--shift-sm)); } }`; class `.wl-enter { animation: wl-enter var(--dur-base) var(--curve-out) both; }`; applied with Angular's `animate.enter="wl-enter"` | toast, inline error line, move panel, empty state, page-state messages |
+| exit | `@keyframes wl-exit { to { opacity: 0; transform: translateY(var(--shift-sm)); } }`; `.wl-exit { animation: wl-exit var(--dur-fast) var(--curve-in) both; }`; `animate.leave="wl-exit"` | toast, move panel |
+| menu open | `.menu-panel` gets `transition: opacity var(--dur-base) var(--curve-out), transform var(--dur-base) var(--curve-out)` and `@starting-style { opacity: 0; transform: translateY(calc(var(--shift-sm) * -1)); }`; closing is instant because CDK removes the overlay | project switcher, user menu, issue page menus |
+| press | `.wl-btn:active:not([aria-disabled='true']) { transform: scale(var(--press-scale)); }` with `transition: var(--transition-colors), var(--transition-press)` | every button |
+| hover | colour or background change with `--transition-colors`. Rows inside a list card change background only (`--canvas`): no lift and no hover shadow, because the card clips with `overflow: hidden` and a lifted row would cut its 1.5px ring and shift the inset dividers. Free-standing cards and template tiles add `box-shadow: var(--hover-shadow)` and `transform: translateY(var(--lift))` | buttons, links, project rows (background), template tiles (lift) |
+| list stagger | `.wl-stagger > * { animation: wl-fade-in var(--dur-slow) var(--curve-out) both; animation-delay: calc(min(var(--i, 0), var(--stagger-max)) * var(--dur-stagger)); }` with `[style.--i]="$index"`. Opacity only, no shift, so it does not stack a second movement on the page enter. The class stays on the list permanently: a CSS animation runs only when an element is inserted, and `@for (…; track project.id)` keeps existing rows' DOM, so a reload or a re-sort does not replay it. The list binds the class only when its `stagger` input is true, and the container sets that input once, to whether the store was still loading when the page first rendered: rows that arrive after a skeleton fade in, rows that are there with the page (cached data) arrive with the page enter and do not fade a second time. The longest delay is 240 ms whatever the row count. A later "load more" sets `--i` to the index within the batch that arrived | project list, later issue list and people list |
+| page transition | `provideRouter(routes, withComponentInputBinding(), ...(VIEW_TRANSITIONS ? [withViewTransitions({ skipInitialTransition: true, onViewTransitionCreated })] : []))`, where `VIEW_TRANSITIONS` is one exported boolean in `app.config.ts`: the kill switch if a browser's view-transition bug shows up after merge. The callback is `({ transition, from, to }) => { if (shouldSkipTransition(from, to, reducedMotion())) transition.skipTransition(); }`, and `shouldSkipTransition` is an exported pure function in `shell/view-transition.ts`: it walks both root snapshots (`ViewTransitionInfo.from` and `.to` are `ActivatedRouteSnapshot`s) to their leaf through `firstChild` and returns true when reduced motion is on, or when both leaves have the same `routeConfig` and equal `params` (only the query changed: filters live in the URL). CSS: `::view-transition-old(root) { animation: wl-fade-out var(--dur-fast) var(--curve-in) both; }`, `::view-transition-new(root) { animation: wl-enter-page var(--dur-slow) var(--curve-out) both; }` (`--shift-md`); the top bar has `view-transition-name: top-bar` so it stays still | every route |
+| busy | button: `aria-busy="true"` keeps the label and fades in a 14px ring spinner (`::after`, border in `currentColor`, `animation: wl-spin var(--dur-spin) linear infinite`) after `--delay-busy`; because `aria-busy` is not reliably announced, the directive also announces its `busyLabel` ("Creating project…") politely through CDK's `LiveAnnouncer` at the same moment, which also gives the frozen reduced-motion spinner its words | submit buttons |
+| loading shimmer | `.wl-skeleton { background: linear-gradient(90deg, var(--strip-track), var(--field), var(--strip-track)); background-size: 200% 100%; animation: wl-fade-in var(--dur-base) var(--delay-busy) both, wl-shimmer var(--dur-shimmer) linear infinite; border-radius: var(--radius-md); }` | page-state loading rows |
+| toast in and out | the toast host renders `@if (message(); as m)` with `animate.enter="wl-enter"` and `animate.leave="wl-exit"`, so a toast fades in when one appears and out when it is dismissed. A message replaced by another keeps the same element (`@if` has no `track`, and `ToastService` has no ids in wave A), so the text swaps without motion; a cross-fade waits for toast ids (deferred) and would render through `@for (t of current(); track t.id)` | `app-toasts` |
+| disclosure (wave B) | instant open and close with no height animation; the revealed content enters with `wl-fade-in` (opacity only). A `grid-template-rows: 0fr` to `1fr` exception was considered and rejected: it animates layout | settings sections, "Show more" in activity |
+| inline confirmation (wave B) | a short text ("Saved", "Copied") next to the control that caused it, `wl-enter` in, announced politely through `LiveAnnouncer`, removed with `wl-exit` on the next edit of the same control or after the next navigation; not a toast | settings, token screen |
+| reorder (wave B) | the move runs inside `document.startViewTransition` with `view-transition-name: row-<id>` on each row of that list only, so rows slide to their new place without animating layout; skipped under reduced motion; insert and remove use enter and exit | statuses editor |
+| ambient | sign-in only: the pulse and orbit keyframes of the mockup (`pulse`, `spin`, `unspin`), renamed `wl-pulse`, `wl-orbit`, `wl-counter-orbit`, declared in the backdrop component because nothing else uses them | `app-beacon-backdrop` |
+
+Not added: hover or press on non-interactive elements, motion on route changes inside a page (tabs, filters), parallax, or animation of numbers.
+
+### 4.3 Reduced motion: one switch, two explicit cases
+
+```css
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-press: 0.01ms; --dur-fast: 0.01ms; --dur-base: 0.01ms; --dur-slow: 0.01ms;
+    --dur-stagger: 0ms; --shift-sm: 0px; --shift-md: 0px; --lift: 0px; --press-scale: 1;
+  }
+}
+```
+
+- This one block in `tokens.css` turns every transition, enter, exit, stagger and press into an instant change. `0.01ms`, not `0`, so `animationend` and `transitionend` still fire and Angular's `animate.leave` removes the element.
+- Case 1, loops: a duration token cannot stop an `infinite` animation sensibly, so each looping part has its own `@media (prefers-reduced-motion: reduce)` block with `animation: none` and a static pose, enforced by token-test rule 6. Poses: backdrop pulses at `opacity: .07; transform: scale(.6)` and orbits frozen at their start angle (mockup); spinner a still three-quarter ring; skeleton a flat `--strip-track` block.
+- Case 2, view transitions: skipped in `onViewTransitionCreated`, so the browser does not even snapshot the page.
+
+### 4.4 Performance rules
+
+- Animate `transform` and `opacity` only. Colour, background and box-shadow may transition on controls and rows (small paint areas) with `--dur-fast`; never on a whole page or a list container.
+- No `will-change` in static CSS; the backdrop rings may set it while animating.
+- No animation library and no `@angular/animations`: native CSS, `animate.enter`/`animate.leave` (in `@angular/core` 22) and the View Transitions API (`withViewTransitions` in `@angular/router` 22) cover every pattern.
+- The backdrop is `pointer-events: none`, `aria-hidden="true"`, and contained (`contain: strict` on its box); it stops when the tab is hidden because CSS animations pause with the page.
+
+### 4.5 Who adopts it in wave A
+
+Buttons and links (hover, press, busy), menu panels (open), toasts (enter, exit), the project list (fade after a skeleton, row background hover), template tiles (hover, selected ring), form-field error line (enter), page transitions (all routes), skeleton rows (project list loading), sign-in backdrop (ambient). The issue pages get only what comes for free through the atoms; their own motion waits for their migration.
+
+### 4.6 Testing motion
+
+- Unit specs (Vitest through `ng test`) see no motion: `TestBed`'s `animationsEnabled` defaults to `false` in Angular 22, so `animate.enter` and `animate.leave` insert and remove at once. Specs assert the final DOM and never wait for `animationend` or `transitionend`.
+- `shouldSkipTransition` is unit-tested as a pure function over hand-built snapshots (same leaf with another query, other params, other route, reduced motion). jsdom has no `document.startViewTransition`, so no spec tries to observe a transition through the router.
+- Motion itself is verified only in Playwright: the styleguide's reduced-motion check (section 8) and the flows' focus check after a transitioned navigation (step 5).
+
+## 5. Component inventory
+
+Status: **exists** (today's file), **move** (exists, moves into `ui/` in wave A), **A** (new in wave A), **later** (a later wave; listed only so the system has a place for it). "App-designed" means the mockups do not draw it.
+
+### 5.1 Atoms
+
+| Part | Selector, kind | API | Projection | States | A11y contract | Tokens | Status, users |
+|---|---|---|---|---|---|---|---|
+| Button | `button[appButton]`, `a[appButton]`, directive | `appButton = input<'accent' \| 'ink' \| 'line' \| 'ghost'>('line')`, `size = input<'md' \| 'lg' \| 'xl'>('lg')` (32, 36, 40; `sm` 28 arrives with the segmented tabs in wave B), `block = input(false)`, `busy = input(false)`, `busyLabel = input<string>()` | host content | idle, hover, active, focus-visible, disabled (native), busy, `aria-pressed` (toggle), `aria-current` | host stays the native element; `busy` sets `aria-busy="true"` and `aria-disabled="true"`, keeps focus, and after `--delay-busy` announces `busyLabel` through `LiveAnnouncer`. Clicks are swallowed by a capture-phase listener, which `host: {}` cannot register: the constructor calls `host.addEventListener('click', swallow, { capture: true })` and removes it through `DestroyRef.onDestroy`; while busy, `swallow` calls `preventDefault()` (this also cancels the implicit submit when Enter is pressed in another field of the form) and `stopImmediatePropagation()` (so the consumer's `(click)` never runs). Specs cover both "click while busy" and "Enter in a field while busy". A disabled `a` is not allowed (render text instead) | `--control-*`, `--space-14/18`, `--fs-body`, `--fw-semibold`, `--radius-pill`, `--ring-control`, `--ring-ink`, `--accent`, `--ink`, motion; public component token `--button-height` | A; replaces `.pill`, `.pill.accent`, `.pill.ink`, `.pill-outline` (16 sites) and the ghost resets in user menu, toasts, issue page (4) |
+| Link | `a[appLink]`, `button[appLink]`, directive | `tone = input<'default' \| 'quiet'>('default')` | host content | idle, hover, focus-visible | underline with `text-decoration-color: var(--hairline2)`, offset 3px as component token; `display: inline-flex; align-items: center; min-block-size: var(--space-24)` so a 13px link with an 18px line still meets the 24 × 24 target of WCAG 2.5.8 | `--fs-small`, `--fw-semibold`, `--text`, `--text2` | A; crumb, Cancel, "Show more" (later), Gen 1 text buttons |
+| Input | `input[appInput]`, `textarea[appInput]`, directive | `shape = input<'field' \| 'pill'>('field')`, `mono = input(false)` | none | idle, focus-visible, invalid (`aria-invalid`), disabled, readonly | reads `FIELD_CONTEXT` (optional) and binds `id`, `aria-describedby`, `aria-invalid`, `required` from it | `--control-xl` (field), `--control-lg` (pill), `--radius-control`, `--radius-pill`, `--ring-control`, `--ring-invalid`, `--field`, `--fs-body`, `--fs-mono-md`, `--tracking-key` | A; sign-in email and name, new-project name, key and description, move-panel note, issue-page title, labels and description, quick-add (pill) |
+| Chip | `app-chip`, component | `tone = input<'neutral' \| 'warn' \| 'count'>('neutral')` | text and an optional leading icon | static | plain text; a count chip's text is the full sentence ("3 assigned to you"). On the project list the count is the viewer's open issues assigned to them only, capped at "99+", never a project total; the owner prefers signals over counts, so this chip may later give way to a face or tick signal | `--fs-caption`, `--fw-semibold`, `--radius-pill`, `--ring-chip`, `--chip-warn`, `--ring-ink`, component `--chip-height: 22px` | A; "Development only", "N assigned to you"; later `ok`, `branch`, `danger` tones for board cards |
+| Issue key | `app-issue-key`, component | `key = input.required<string>()`, `size = input<'xs' \| 'sm' \| 'md'>('sm')` | none | static | text only; prefix and number in one run so it reads as "FLT-449" | `--fs-mono-*`, `--text3`, `--text`, `--fw-bold`, `--stretch-mono` | move (`parts/issue-key.ts`); issue list, issue page, toast, key preview |
+| Face | `app-face`, component | `person = input.required<PersonRef>()`, `size = input<FaceSize>(22)` with `FaceSize = 18 \| 20 \| 22 \| 24 \| 28 \| 30 \| 32 \| 34`, `drawing = input<1 \| 2 \| 3 \| 4 \| 'rule' \| null>(null)` (override), `decorative = input(false)` | none | photo, drawing, photo failed | `role="img"` with the name; `decorative` drops role and name and sets `aria-hidden` | `--face-*`, `--face-rule*`, `--radius-round` | move (`people/face.ts`, `face-index.ts`); inline styles of `face.html` become classes; user menu, issue page, activity list, face stack, backdrop |
+| Status glyph, type icon, priority glyph, size chip | `app-status-glyph`, `app-type-icon`, `app-priority-glyph`, `app-size-chip`, components | unchanged | none | unchanged | unchanged (decorative status glyph, labelled type icon, size "Size M") | `--st-*`, `--type-*`, `--hairline2`; size chip padding becomes the mockup's 0 5 | move (`parts/`); data-map rewrite later |
+| Icon | `app-icon`, component | `name = input.required<'chevron-down' \| 'chevron-left' \| 'plus' \| 'search'>()`, `size = input<10 \| 12 \| 14 \| 16>(14)` | none | static | always `aria-hidden="true"`; the control around it carries the name | `currentColor` | A; switcher chevron (10px `M2 3.5 5 6.5 8 3.5`), crumb, quick-add plus |
+| Mark | `app-mark`, component | `size = input<16 \| 24 \| 40>(24)` | none | static | `aria-hidden`; the wordmark text or heading names it | `--accent`, `--on-accent` | A; top bar wordmark, empty state (40), later footer (16) |
+| Project tile | `app-project-tile`, component | `project = input.required<{ id: string; key: string }>()` | none | static | `aria-hidden="true"` (the row's link names the project) | `--face-N`, `--face-N-ink`, `--face-N-shade`, `--tile-3-shade`, component `--tile-size: 48px` | A; project list rows; later project switcher and settings header |
+| Activity strip | `app-activity-strip`, component | `days = input.required<readonly number[]>()` (14, oldest first, last is today) | none | active day, empty day, today active, today empty | host `role="img"` with `aria-labelledby` pointing at a `tw:sr-only` span inside it whose text is one i18n ICU message: `{active, plural, =0 {No activity in the last 14 days} =1 {Active on 1 of the last 14 days} other {Active on {{active}} of the last 14 days}}`. An ICU in element text, not a computed `aria-label`, because `$localize` has no plural forms and Polish needs them. Bounded by 14, never a total of changes. It does not say "last active today": the buckets are UTC days and the visible last-change text next to it carries recency in the viewer's zone | `--tick-person`, `--strip-track`, `--accent`, `--radius-bar`, component `--strip-gap: 3px`, `--bar-width: 3px`, `--strip-height: 20px` | A; project list; later people screen |
+| Skeleton | `.wl-skeleton`, class in `styles/motion.css` | sized by the caller | none | waiting, shown after `--delay-busy` | always inside an element with `aria-hidden="true"`; the page state carries `role="status"` and the text | `--strip-track`, `--field`, `--radius-md`, motion | A, app-designed; project list loading |
+
+Not separate atoms, by the rule in 3.5: divider (the `--divider` token and `.wl-list`), spinner (inside the busy button), label and error line (inside the form field), radio dot (inside the radio tile), nav pill (inside the top bar, one use).
+
+Later atoms (no wave A use): beacon glyph ("changed since your last visit", 14×9, 16×11, 18×12), history strip and sprint meter (board, backlog), kbd, numbered step, customer face, menu directives (`appMenuPanel`, `appMenuItem` with one `MENU_POSITIONS` constant).
+
+### 5.2 Molecules
+
+| Part | Selector, kind | API | Projection | States | A11y contract | Tokens | Status, users |
+|---|---|---|---|---|---|---|---|
+| Form field | `app-form-field`, component | `label = input.required<string>()`, `hint = input<string>()`, `error = input<string \| null>(null)`, `optional = input(false)` | one control: `input[appInput]`, `textarea[appInput]`, or a custom control that injects `FIELD_CONTEXT` | idle, invalid, optional | renders `<label [for]>`; provides `FIELD_CONTEXT` `{ id, describedBy, invalid }` with ids from a module-level counter in `field-context.ts` (`wl-field-1`, `wl-field-1-hint`, `wl-field-1-error`), chosen over CDK's `_IdGenerator` because that class is underscored (not public API) and the app has no server rendering that a counter would break; ids are per instance, so two fields with the same label on one page still get distinct ids, but such fields must sit in different `<fieldset>`s with their own `<legend>` so their names differ in context. The error line is not a live region: every error, client-side on submit or from the server through the `errors` input, is followed by the form focusing the first invalid field (`focus()` method), and the focused control's `aria-describedby` already includes the error, so it is spoken once | `--fs-body` 600 label, `--fs-caption` hint in `--text3`, `--fs-small` error in `--danger-text` (app-designed), `--space-6` gaps, enter motion for the error | A; sign-in dev form, new project; later move panel, issue page labels, settings |
+| Radio tiles | `app-radio-tiles` + `app-radio-tile`, components | group: `legend = input.required<string>()`, `value = model.required<string>()`, `name` generated; tile: `value = input.required<string>()`, `title = input.required<string>()` | tile body (description, status flow) | idle, hover, checked, focus-visible (on the tile via `:has(:focus-visible)`), disabled | a real `<fieldset>` and `<legend>`; each tile is a `<label>` around a visually hidden native `<input type="radio">` with `aria-labelledby` pointing at the title and `aria-describedby` at the body, so the name is "Software team" (not the whole tile text) and arrow keys and checked state are the browser's | `--radius-lg`, `--ring-control`, `--ring-selected`, `--select-dot`, `--field`, `--card`, `--fs-emphasis` 650 title, `--fs-small` text in `--text3`, component `--radio-size: 16px` | A; new-project templates; later request form "What is it about?" (its own selected look, ruled in 2.6) |
+| Status flow | `app-status-flow`, component | `statuses = input.required<readonly { name: string; colour: StatusColour }[]>()` | none | static | a `<ul>` with an `aria-label` ("Statuses"); each chip is glyph plus name, never colour alone | `--fs-caption`, `--text2`, `--ring-hairline`, `--radius-pill`, component `--flow-chip-height: 22px` | A; template tiles; later settings workflow summary |
+| Face stack | `app-face-stack`, component | `people = input.required<readonly PersonRef[]>()` (at most 3 shown, no "+N") | none | 0, 1, 2, 3 people | one `role="img"` on the host with "Recently active: Anna K., Piotr"; the faces inside are `decorative`; renders nothing for an empty list | `--ring-gap`, `--radius-round`, component `--stack-overlap: -4px`, face size 24 | A; project list; later people, settings |
+| Empty state | `app-empty-state`, component | `heading = input.required<string>()`, `lead = input.required<string>()` | the action (`a[appButton]`) | with or without action | heading is an `h2`; the page h1 stays in the page header | `--ring-frame`, `--radius-card`, `--fs-display-section`, `--measure`, `--space-56/24/16/8` | A; project list (may create, may not create); later issue list, people, tokens |
+| Page header | `app-page-header`, component | `heading = input<string>()`, `lead = input<string>()` | `[crumb]`, `[actions]`, and a custom heading via `ng-content select="[heading]"` (issue page) | with or without lead, crumb, actions; actions wrap under the heading at `narrow` | exactly one of `heading` and the `[heading]` slot is given (a dev-mode assertion in `ngAfterContentInit` throws otherwise); the only `h1` of the page; it is the target `RouteFocus` focuses after a navigation | `--fs-display-page`, `--tracking-display`, `--fs-lead`, `--text2`, `--space-28` margin, `--space-24` gap | A; projects, new project; later every page |
+| Page state | `app-page-state`, component | `kind = input.required<'loading' \| 'failed' \| 'missing'>()`, `heading = input.required<string>()` (the page's h1 text, rendered `tw:sr-only` while loading or failed), `retry = output<void>()` | loading placeholder (skeleton rows); `[action]` for the missing state's way back | loading, failed, missing | loading: `role="status"` with "Loading projects…"; failed: `role="alert"` and a "Try again" `button[appButton]` that emits `retry`; missing: the page projects its own `a[appButton] routerLink` back to projects (the molecule imports nothing from `@angular/router`); exactly one h1 in every state | `--fs-body`, `--text2`, enter motion | A; project list; later issue list, issue page (they have the same three branches today) |
+| List | `.wl-list` + `.wl-row`, class | none | rows | row idle, hover (background only), focus-visible (inset ring, `--focus-offset-inset`), active | rows are `<a>` or plain `<li>`; a row link has no nested interactive element; a row link that holds more than its name sets `aria-labelledby` to the name element and `aria-describedby` to the description and signal elements, so its name stays the project name, not a paragraph | `--radius-card`, `--card-shadow`, `--divider`, hover `--canvas` (app-designed: the mockup's `--field` hover equals `--card` in light and is invisible), `--transition-colors`; no lift, no hover shadow | A; project list; later issue list, people, tokens |
+| Toast item | inside `app-toasts` | `ToastService.show(text, tone: 'failure' \| 'done' = 'failure')`; the default keeps today's seven callers, all failures, unchanged | none | shown, replaced (text swaps in place), dismissed | `failure` renders `role="alert"`, `done` (a confirmation such as "FLT-449 moved") renders `role="status"`, so confirmations do not interrupt; Dismiss stays (the mockup draws none, but a message that does not time out needs a way out). The mockup's beacon glyph and lead word are deferred with the beacon glyph atom, not dropped | mockup geometry: `--control-xl`, padding `0 var(--space-18) 0 var(--space-16)`, gap `--space-10`, `--ink`, `--ring-ink`, `--toast-shadow`, `--toast-text2`, `--z-toast` | exists; geometry, motion and the two tones in A; ids and a danger look later |
+| Person label, status label, type label, priority label | `app-person`, `app-status-label` … | value input, Unassigned or None fallback built in | none | value, empty | as today's glyph rules | | later (issue page split) |
+| Select menu, inline text, load more, quick-add | | | | | | | later (issue pages) |
+
+Feature-local molecules (live in the feature folder, not `ui/`, because one screen uses them): `KeyPreview` (`projects/key-preview.ts`: "Your issues will be called FLT-1, FLT-2, FLT-3 …" with `app-issue-key size="md"`, `aria-live="polite"`, renders nothing for an invalid key), `ProjectRow` (`projects/project-row.ts`), `DevSignIn` (`sign-in/dev-sign-in.ts`, the dev banner form).
+
+### 5.3 Organisms
+
+| Part | Selector | Contract | Status, users |
+|---|---|---|---|
+| Top bar | `app-top-bar` (`shell/`) | wordmark link (`app-mark` + "wilco", 28/28, the `-3px` optical nudge as component token `--wordmark-nudge`); signed in: nav with "Projects" (`routerLinkActive`, `ariaCurrentWhenActive="page"`, ink current state without ring, Gen 2), spacer, project switcher, user menu; signed out: wordmark only. `z-index: var(--z-bar)`, `view-transition-name: top-bar`, gutter 16 at `narrow` | exists; nav and gutter in A |
+| Project switcher | `app-project-switcher` | 32px trigger with name, key in mono 11 and the 10px chevron icon (mockup), padding `0 var(--space-10)`; menu open motion | exists; geometry in A |
+| User menu | `app-user-menu` | 30px face trigger, theme radios, sign out; ghost trigger reset moves into `appButton="ghost"` | exists; button migration in A |
+| Toast host | `app-toasts` | one message, enter and exit motion, `--z-toast` | exists; motion in A |
+| Project list | `app-project-list` (`projects/project-list.ts`) | presentational: `projects = input.required<readonly ProjectListItem[]>()`, `stagger = input(false)` (set by the container, see the list stagger in 4.2); renders the column header (12px `--text3`: "Project", "Yours", "Last 14 days") and a `.wl-list` of `ProjectRow`s | A |
+| Create project form | `app-create-project-form` (`projects/create-project-form.ts`) | presentational: inputs `busy`, `errors = input<{ name?: string; key?: string }>({})`; output `submitted = output<CreateProject>()`; owns name, key with suggestion, template, description; validation with `createProjectSchema`; focuses the first invalid field | A |
+| Beacon backdrop | `app-beacon-backdrop` (`sign-in/beacon-backdrop.ts`) | decorative: rings, pulses and five orbiting decorative faces (four person drawings and the rule face, invented people only), values from the mockup; `aria-hidden`, `pointer-events: none`, `--z-backdrop`, reduced-motion pose | A |
+| Issue list, activity list, move panel | `app-issue-list-page`, `app-activity-list`, `app-move-panel` | unchanged in A beyond atom swaps | exists; split later |
+
+### 5.4 Layout primitives
+
+| Part | Selector, kind | API | Contract | Status |
+|---|---|---|---|---|
+| Page | `app-page`, component | `width = input<'wide' \| 'form' \| 'full'>('wide')` | `:host { display: block; box-sizing: border-box; inline-size: 100%; max-inline-size: var(--page-wide); margin-inline: auto; padding: var(--page-pad-top) var(--gutter) var(--page-pad-bottom); position: relative; z-index: var(--z-content); }`; `form` uses `--page-form` and `--page-pad-bottom-form`, `full` has no max; gutter becomes `--gutter-narrow` at `narrow`. It is not a landmark: `<main>` stays in `app.html` | A |
+| Split | `app-split`, component | none | two slots, `[main]` and `[aside]`; `grid-template-columns: minmax(0, 1fr) var(--aside-width)`, gap `--space-32`, `align-items: start`; one column at `split` with the aside after the main column in DOM and visual order | A; new project; later settings, issue page (with `--rail-width`) |
+| Stage | `app-stage`, component | none | centred column filling the viewport under the bar (`min-block-size: calc(100dvh - var(--bar-height))`), padding `var(--space-24) var(--space-24) var(--space-72)`, `overflow: clip`; slot `[backdrop]` behind the content, slot `[foot]` at the bottom | A; sign-in; later not-found |
+
+### 5.5 Wave B parts (contracts only)
+
+These rows exist so the next screens (tokens and MCP, people, filters in the URL, project settings) compose named parts instead of inventing them inline. All are status **later**, none is built or placed in the folder tree in wave A, and each needs the Beacon mockup named in section 11 before it is built. The CDK pieces named here are verified in the installed `@angular/cdk` 22.3.0. Level follows 3.5.
+
+| Part | Level, selector | API sketch | A11y contract | Builds on | Mockup needed |
+|---|---|---|---|---|---|
+| Checkbox | atom, `input[type=checkbox][appCheckbox]` directive | native `checked`, `indeterminate` | native checkbox; label by `<label>` or form field | `FIELD_CONTEXT` | yes |
+| Switch | atom, `button[appSwitch]` directive | `checked = model(false)` | `role="switch"`, `aria-checked`; Space and Enter toggle; the label names the setting, not the state | `appButton` geometry | yes |
+| Danger tone | atom variant | `appButton="danger"`, `appLink tone="danger"`, toast `tone` gains `'danger'` | text is the verb ("Revoke token"), never colour alone; `--danger-text` must pass the contrast rule on its background | `--danger-text`, `--chip-danger-bg` | yes |
+| Segmented tabs | molecule, `app-segmented` | `options`, `value = model.required<string>()`, `size` uses `--control-sm` | `role="tablist"` with `role="tab"` and `aria-selected`, roving tabindex with arrows when it switches panels; a radio group when it only picks a value | button `size="sm"` (added then) | drawn at 28px in the issue mockup; needs the token screen's client tabs |
+| Select menu | molecule, `app-select` | `options`, `value = model<T>()`, `disabled`, `disabledReason` | trigger `button` with `aria-haspopup="listbox"`; `CdkListbox` with `CdkOption` in an overlay; type-ahead and arrows from CDK; disabled select explains why through `aria-describedby` (last admin) | `CdkListbox`, menu open motion | yes |
+| Multi-select menu | molecule, `app-filter-menu` | `options`, `values = model<readonly T[]>()` | `CdkMenu` with `CdkMenuItemCheckbox` items, Escape closes and returns focus to the pill | `CdkMenu`, `CdkMenuTrigger` | yes |
+| Filter pill, group pill | molecule, `app-filter-pill` | `label`, `values`, faces for person filters, `clear = output()` | the pill is the menu trigger; its name includes the active values ("Assignee: Anna K., Piotr"); "Clear filters" is a `button`; no counts that grow with data | `app-face-stack`, multi-select menu | drawn in the board mockups (32px, padding 0 12 0 14 or 0 10 0 14, 13px 550); active and cleared states need a mockup |
+| Result summary | pattern inside a filtered list | `summary = input<string>()` | one polite live region per list that says what changed ("Showing issues assigned to Anna K."), never a total; rows swap without motion on a filter change | `LiveAnnouncer` | yes |
+| Dialog, confirm | molecule, `ConfirmDialog` opened through `@angular/cdk/dialog` `Dialog` | `confirm({ heading, body, action, tone }): Promise<boolean>` | `ariaModal: true`, focus trapped, `autoFocus` on the safe action, `restoreFocus` to the trigger, Escape cancels; enter motion `wl-enter`, backdrop fade | `Dialog`, danger tone | yes |
+| Secret field | molecule, `app-secret-field` | `value = input.required<string>()` | read-only mono field shown once, a "Copy" `button[appButton]` that copies with CDK `Clipboard` and confirms with the inline "Copied" pattern (4.2) | `Clipboard`, `LiveAnnouncer`, input atom | yes |
+| Code block | atom, `app-code-block` | `code = input.required<string>()`, `label` | `<pre>` in a region with `tabindex="0"` and a label so a keyboard user can scroll it; scrolls horizontally inside itself at 390 px, never the page | mono roles, tabular nums | yes |
+| Relative time | pipe, `ui/format/last-change.ts` generalised | `lastChange(date, now)` used for "last used" and "last change" | text inside `<time datetime>` | `NOW` | no (text rules in section 10) |
+| Disclosure | molecule, `app-disclosure` | `heading`, `open = model(false)` | `button` with `aria-expanded` and `aria-controls`; motion per 4.2 | button atom | yes |
+| Settings nav | organism, `app-settings-nav` | `items` | `<nav>` with a label, `aria-current="page"` on the current link; at `split` it becomes a list above the content | link atom | yes |
+| Reorderable list | molecule, `app-reorder-list` | `items`, `moved = output<{ from: number; to: number }>()` | drag with `CdkDropList` and `CdkDrag`; CDK drag-drop gives no keyboard reordering, so each row also has "Move up" and "Move down" buttons; every move is announced ("Moved to position 3") | `@angular/cdk/drag-drop`, `LiveAnnouncer`, reorder motion (4.2) | yes |
+| Colour swatch group | molecule, `app-swatch-group` | `value = model<StatusColour>()` | a radio group over the `--st-*` colours; each swatch shows glyph and name, never colour alone | radio pattern of `app-radio-tiles` | yes |
+| Transition list | organism, `app-transition-list` | `statuses`, `allowed = model<ReadonlyMap<StatusId, readonly StatusId[]>>()` | per status, a fieldset of checkboxes for its allowed targets; chosen over a checkbox grid because it reads at 390 px and needs no 2D keyboard model | checkbox, disclosure | yes |
+| Save bar | organism, `app-save-bar` | `dirty`, `busy`, `save = output()`, `discard = output()` | appears when there are unsaved changes, `role="region"` with a label; leaving with unsaved changes asks through the confirm dialog | button atom, confirm | yes |
+| Role badge | atom variant, `app-chip tone="role"` | the role name as text | plain text | chip | with the people mockup |
+| People row, token row | feature-local rows on `.wl-list` | person or token fields | same row link rules as the project row | `.wl-list`, face (28 or 32), activity strip, relative time | yes |
+
+Not part of wave B unless a screen proves it needs it: inline rename of a status (a form field in the row is enough), a colour picker beyond the `--st-*` set.
+
+## 6. Folder structure, naming and boundaries
+
+### 6.1 Structure after wave A
+
+```
+apps/web/src/app/
+  ui/                       # the design system: knows tokens, never stores, routes or HTTP
+    atoms/                  # button.ts + button.css, link.ts, input.ts + input.css, field-context.ts,
+                            # chip.ts, icon.ts, mark.ts, issue-key.ts, face.ts, face-index.ts,
+                            # status-glyph.*, type-icon.*, priority-glyph.*, size-chip.ts,
+                            # project-tile.ts, activity-strip.ts
+    molecules/              # form-field.ts, radio-tiles.ts, status-flow.ts, face-stack.ts,
+                            # empty-state.ts, page-header.ts, page-state.ts, list.css
+    layout/                 # page.ts, split.ts, stage.ts
+    format/                 # last-change.ts (pipe), now.ts (NOW token)
+  styleguide/               # dev-only routes, see section 8
+  toasts/                   # toast.service.ts and toasts.ts, moved from parts/: app-level, they inject SessionStore and Router
+  shell/                    # unchanged, plus view-transition.ts (shouldSkipTransition)
+  session/  api/  theme/  status/  not-found/          # unchanged places
+  sign-in/  projects/  issues/                          # features: pages (containers) + feature-local parts
+```
+
+`parts/` and `people/` disappear in wave A (moved into `ui/atoms`). Moving features under `features/` and services under `core/` as the component audit proposes is deferred: it is churn that makes the wave A diffs harder to review, and the boundary test below already gives the important guarantee.
+
+### 6.2 Naming
+
+- One part per file, file named after the part in kebab case, class named after the part without a suffix (`ProjectTile`, `FormField`, `ButtonDirective` is the one exception because `Button` reads like a component).
+- Selectors: elements `app-<name>`, attribute directives `[app<Name>]` (the existing ESLint selector rules).
+- Spec next to the file: `project-tile.spec.ts`.
+- Global classes `wl-`, keyframes `wl-`, component tokens `--<part>-<thing>` (`--tile-size`, `--strip-gap`).
+
+### 6.3 Public API
+
+No barrel files. A part is imported from its own file (`import { Chip } from '../ui/atoms/chip'`). Everything a file exports is its public API; helpers stay unexported. Barrels hide cycles and pull unused parts into lazy chunks.
+
+### 6.4 Dependency rule and how it is enforced
+
+| Folder | May import |
+|---|---|
+| `ui/atoms` | Angular except `@angular/router` and `@angular/common/http`, `@angular/cdk`, `@wilco/contracts` (types and constants only), other `ui/atoms` |
+| `ui/molecules` | the above plus `ui/atoms` |
+| `ui/layout`, `ui/format` | Angular (same exceptions), `ui/atoms` |
+| app services: `api`, `session`, `theme`, `toasts` | each other (no cycles), and for `toasts` (an app service that renders a component) `ui/atoms` and `ui/molecules`; never a feature |
+| features (`sign-in`, `projects`, `issues`, `status`, `not-found`), `styleguide` | anything in `ui/`, the app services, their own folder |
+| `shell` | the above plus feature stores (it is the composition root: the project switcher reads `ProjectsStore` today) |
+| a feature | never another feature's folder (shared things move to `ui/`) |
+
+Enforced by `scripts/ui-boundaries.test.mjs` (Node, no new dependency), run by the same CI step as the token test (`"test:tokens": "node --test scripts/tokens.test.mjs scripts/ui-boundaries.test.mjs"`). It reads every non-spec `.ts` under `apps/web/src/app`, resolves each relative `import … from '…'` to a path, and fails on: a `ui/` file importing outside `ui/`; a `ui/` file importing `@angular/router` or `@angular/common/http` (a deny list on package specifiers: `appLink` needs no import because `routerLink` sits on the same host, put there by the page); an app service other than `toasts` importing `ui/`; an atom importing a molecule or layout file; a molecule importing layout; a feature importing another feature; any import cycle (depth-first search over the resolved graph). Specs may import test helpers from anywhere. ESLint's `no-restricted-imports` was considered; relative paths make its patterns fragile, and `eslint-plugin-import` would be a new dependency.
+
+## 7. SOLID in this codebase
+
+- **Single responsibility.** A routed page is a container: it reads route inputs, owns the store provider, calls the store, maps outcomes to messages and navigates. Presentational organisms below it take inputs and emit outputs. Stores fetch and hold state; they do not show toasts or navigate.
+- **Open/closed.** Variants are inputs with closed union types, and variations in content are content projection or a component token, not a string switch inside a parent. A new chip tone is one union member and one CSS rule; a provider button of 44px is the button with `--button-height: var(--control-xxl)`, not a new variant.
+- **Liskov.** Attribute directives keep the native element's contract: `button[appButton]` is still a button (type, disabled, form submit), `input[appInput]` still works with `[value]` and `(input)`.
+- **Interface segregation.** A presentational part receives the three fields it shows, not the store. Stores keep their writable signals private and expose read-only `computed` signals plus the few methods callers need. No interface per store: a single implementation needs no interface.
+- **Dependency inversion.** Collaborators that tests must replace are injection tokens with a default factory, following the existing `LEAVE_APP` (`sign-in/sign-in-page.ts:19`): `NOW` (`InjectionToken<() => Date>`, default `() => new Date()`) for the "last change" text, `FIELD_CONTEXT` so the input atom does not depend on the form-field molecule. `ApiClient` is next, deferred: it should inject a fetch and a "what a 401 does" token instead of `SessionStore` and `Router`, and wave A code adds no new coupling to it in the meantime; the token shapes are decided when that work starts.
+
+### 7.1 Worked example: the new-project page
+
+Today `NewProjectPage` (`projects/new-project-page.ts:68-149`) injects the store, `Router`, `ToastService` and `PendingTasks`, holds the form signals, suggests the key, keeps the caret, validates with `createProjectSchema`, maps server codes to field errors, decides which failures become toasts, navigates, and focuses the first invalid field by `viewChild`. Its styles restate the label, the error line, the fieldset reset and the tile.
+
+After:
+
+```ts
+// projects/create-project-form.ts: presentational, no injection of app services
+export class CreateProjectForm {
+  readonly busy = input(false);
+  readonly errors = input<{ name?: string; key?: string }>({});
+  readonly submitted = output<CreateProject>();
+  // name, key (suggestKey until edited), template, description as signals; validates with
+  // createProjectSchema; on failure sets local errors and calls FormField.focus() on the first
+}
+
+// projects/new-project-page.ts: container
+export class NewProjectPage {
+  private readonly store = inject(ProjectsStore);
+  private readonly router = inject(Router);
+  private readonly toasts = inject(ToastService);
+  protected readonly busy = signal(false);
+  protected readonly errors = signal<{ name?: string; key?: string }>({});
+  protected create(project: CreateProject): void { /* store.create, map codes, navigate or toast */ }
+}
+```
+
+```html
+<app-page width="form">
+  <app-page-header i18n-heading heading="New project" i18n-lead lead="…">
+    <a crumb appLink tone="quiet" routerLink="/"><app-icon name="chevron-left" /><ng-container i18n>All projects</ng-container></a>
+  </app-page-header>
+  <app-split>
+    <app-create-project-form main [busy]="busy()" [errors]="errors()" (submitted)="create($event)" />
+    <aside aside>…</aside>
+  </app-split>
+</app-page>
+```
+
+What it buys: the form is specced without a router, a store or `fakeServer` (inputs in, `submitted` out); the page spec shrinks to the outcome mapping; the label, error line, ids and `aria-*` come from `app-form-field`; the template tiles are `app-radio-tiles`, so the request form can reuse them.
+
+### 7.2 Worked example: save outcomes instead of toasts in the store
+
+Today `IssueStore` injects `ToastService` (`issues/issue.store.ts:34`) and calls `this.toasts.show(reloaded)` or `this.toasts.show(NOT_SAVED)` inside its save queue (`issue.store.ts:178-181`). The page then has to recognise those messages by their text to take them away (`SAVE_TOASTS` at `issue.store.ts:27`, used in `issue-page.ts:446`), and every store test needs a toast service and a signed-in session because `ToastService` depends on `SessionStore` and `Router`.
+
+After: the store depends on nothing in the UI and returns what happened.
+
+```ts
+export type SaveOutcome = { ok: true } | { ok: false; reason: 'conflict' | 'gone' | 'not_saved' };
+update(change: IssueChange): Promise<SaveOutcome>;
+move(to: StatusId, note?: string): Promise<SaveOutcome>;
+```
+
+The page (container) maps `reason` to a sentence through one `Record<SaveOutcome['reason'], string>` and owns the toast (with `tone: 'failure'`); a later toast id returned by `ToastService.show` removes the text comparison. The same shape is used by `ProjectsStore.create`, which already returns an `ApiResult` and is the model to copy. This one is scheduled with the issue page split, not wave A, but wave A code follows it from the start: no new store injects `ToastService` or `Router`.
+
+## 8. Living style guide
+
+- **Route.** `/styleguide`, lazy, unguarded, no API calls. Sections: tokens (colour swatches per theme, scale, type roles, rings), atoms, molecules, layout, motion (each pattern with a replay button), each part in every state from section 5 with the edge data from section 10 (10-character key, all-zero strip, 99+, no faces, long names, long Polish and German words for wrapping).
+- **Light and dark.** The styleguide has the user menu's theme switch in its header, and the spec runs every check twice with `page.emulateMedia({ colorScheme })`, as the existing flow does. Side-by-side themes were rejected: ring tokens resolve their colour on `:root`, so a dark wrapper inside a light page would show light rings.
+- **Excluded from production by file replacement.** `app.routes.ts` spreads `...DEV_ROUTES` from `app/dev-routes.ts` (`[{ path: 'styleguide', loadChildren: () => import('./styleguide/styleguide.routes') }]`) before the `**` route. `angular.json` `production` configuration adds `"fileReplacements": [{ "replace": "src/app/dev-routes.ts", "with": "src/app/dev-routes.prod.ts" }]`, where the prod file exports `[]`. With the import gone, esbuild never sees `styleguide/`, so no chunk is emitted. The development configuration has no replacement, so `ng serve` includes the styleguide and no extra configuration is needed.
+- **Proof it is excluded.** A CI step after `pnpm run build`: `! grep -rq 'wl-styleguide' apps/web/dist/web/browser` (the string is the styleguide root's host class, present in the chunk only).
+- **How e2e reaches it.** The production compose image on port 3000 has no styleguide, so `e2e/playwright.config.ts` gains a second project, `styleguide`, with `testDir: './styleguide'`, `baseURL: 'http://localhost:4300'` and a `webServer` running `pnpm --filter @wilco/web exec ng serve --port 4300`. It needs no database and no API (the session load fails quietly and the route has no guard). The existing `chromium` project keeps running `flows/` against 3000. `scripts/e2e.sh` runs both projects.
+- **What the spec does** (`e2e/styleguide/styleguide.spec.ts`): for each section, axe with the existing WCAG 2.2 AA tags in both colour schemes; keyboard walk (Tab order, visible focus on every interactive part, Space and arrows in radio tiles, Escape in menus); `page.emulateMedia({ reducedMotion: 'reduce' })` then assert `document.getAnimations().every(a => a.playState !== 'running' || Number(a.effect?.getTiming().duration) <= 1)`; viewport 390 × 844 with `document.documentElement.scrollWidth <= 390`. These four checks gate CI.
+- **Screenshots are a PR artefact, not a gate, until the UI settles.** The spec saves (does not compare) a screenshot per section at 1280 and 390, light and dark, with reduced motion on, into the Playwright report; the PR links them next to the mockup PNGs. Pixel baselines across font rendering would cost more to maintain than they catch while every wave changes the look; committed `toHaveScreenshot` baselines are reconsidered after wave B.
+
+## 9. Quality gates per part (reviewer checklist)
+
+For every new or changed atom, molecule, organism or layout primitive:
+
+- [ ] **Mockup.** The look is in a Beacon mockup the owner saw, or the part is marked app-designed in this document and in the PR.
+- [ ] **Tokens.** No literal colour, length, weight, duration or z-index; component tokens are named after the part; a token used by two parts is semantic. Token test green without growing `LEGACY`.
+- [ ] **Spec file** (`*.spec.ts` next to it) covers: every input value and its rendered effect; outputs fire with the right payload and not when busy or disabled; the a11y contract (role, accessible name, `aria-invalid`, `aria-describedby` pointing at an element that exists, `aria-busy` with its announcement, live regions only where the contract names one, unique ids with two instances on one page); edge data (empty, one, maximum, over maximum, very long text, 10-character key, null time); no console errors. Queries by role and label, not by class. No waiting for animation events (4.6).
+- [ ] **Live regions.** A part outside `ui/` that adds `aria-live` or `role="status"` says why in the PR (token-test rule 9 covers `aria-describedby`, not this).
+- [ ] **Styleguide.** Every state is in `/styleguide` in light and dark.
+- [ ] **axe.** The styleguide section and every page that uses the part pass axe with WCAG 2.2 AA in light and dark.
+- [ ] **Keyboard.** Reachable with Tab in visual order, operable with Enter or Space (arrows inside radio tiles and menus), Escape closes what opened, focus returns to the trigger, the focus ring is visible on every theme background, nothing traps focus.
+- [ ] **Reduced motion.** With `reduce`, nothing moves and the final state is identical; any loop has a static pose.
+- [ ] **390 px.** No horizontal scroll, text wraps (`overflow-wrap: anywhere` on names and titles), targets at least 24 × 24 px, actions reachable.
+- [ ] **Light and dark screenshots** compared with the mockup PNG side by side for the page that uses the part; differences listed in the PR.
+- [ ] **i18n.** Every visible string and every `aria-label` built in code is `$localize` or `i18n`; sentences are whole, not concatenated.
+- [ ] **Boundaries.** `ui/` part injects no store, router, API client or toast service; the boundary test is green.
+- [ ] **Budget.** Component style under 4 kB and initial bundle under its error budget (both fail `ng build` from step 3); the PR states the initial size before and after.
+- [ ] **Contrast.** A new colour pair that carries meaning (a ring, a selected state, a focus indicator) is added to token-test rule 8.
+
+## 10. Wave A implementation sequence
+
+Each step is one commit (or a short series) on its own branch with a pull request, and leaves `scripts/ci.sh` green. Unit specs select by role and label, so most moves keep them passing; where a spec selects by class or tag the same commit updates it.
+
+| # | Commit | What lands | Notes and edge cases |
+|---|---|---|---|
+| 1 | `docs: design system` | this document | |
+| 2 | `feat(web): scale, motion, ring and layout tokens` | the fourth and fifth blocks in `tokens.css`; `--face-rule*`, `--face-edge`, `--tile-3-shade`, `--select-ring`, `--select-dot`; font tokens moved into the scale block; token test rules 1 to 3, 5, 6 and 8 | no DOM change; rule 3 passes with the reduced-motion block present |
+| 3 | `feat(web): style layers and Tailwind prefix` | `styles.css` as an index; the old globals moved unchanged to `legacy.css`; `base.css`, `motion.css`, `prose.css`; `prefix(tw)` and the `@theme` resets; `sr-only` to `tw:sr-only`; global `:focus-visible` (the `.focus-ring` class stays as a no-op alias until step 7); width-axis font files; `theme-boot.js` and the colour-scheme meta; token test rules 4, 7 and 9 as ratchets with today's `LEGACY` counts; `prefer-host-metadata-property` on; `angular.json` budgets made binding: `initial` `maximumError` lowered from 500 kB to 420 kB and `anyComponentStyle` `maximumError` from 8 kB to 4 kB (a component over 4 kB today is split in this step first) | check the built CSS no longer contains `.grid`, `.hidden`, `.transition`; the probe template checks `tw:p-16`, `tw:p-13` and `tw:max-narrow:`; record the initial size |
+| 4 | `refactor(web): move parts into ui/atoms` | `git mv` of `parts/*` (except `toast.service.ts` and `toasts.ts`, which go to `toasts/`) and `people/face*` into `ui/atoms`; imports updated; `face.html` and the size chip without inline styles (mockup padding 0 5); `ui-boundaries.test.mjs` with the table of 6.4; styleguide skeleton (route, production file replacement, CI grep, Playwright `styleguide` project with axe for the existing glyphs) | `LEGACY` shrinks for `face.html` |
+| 5 | `feat(web): motion foundation` | `withViewTransitions` behind `VIEW_TRANSITIONS`, `shouldSkipTransition`; toast enter and exit, the `tone` parameter with `role="alert"` or `role="status"`; menu panel `@starting-style` (added to `.menu-panel` in `legacy.css`); toast geometry from the mockup | unit spec of `shouldSkipTransition` (4.6); toast spec: a replaced message swaps its text in the same element, `done` renders `role="status"`; flows e2e: after a transitioned navigation, focus is on the new page's h1 (`RouteFocus` runs in `afterNextRender` on the live DOM while the snapshot animates) |
+| 6 | `feat(web): button and link atoms` | `ButtonDirective`, `LinkDirective`, `button.css`; all 16 pill sites and 4 ghost resets migrated; `.pill*` deleted from `styles.css`; busy on sign-in, new project and quick-add submit | busy: a click and an Enter in another field both send nothing, the consumer's `(click)` does not run, focus stays, spinner and the `busyLabel` announcement only after 300 ms; links are at least 24px high |
+| 7 | `feat(web): input and form field` | `InputDirective`, `FIELD_CONTEXT`, `FormField`; sign-in, new project, move-panel note and issue-page textareas migrated; `.said` ×3, label ×3, textarea ×2, fieldset reset ×2 deleted; `.focus-ring` alias removed | two forms on one page get distinct ids; the error line is not a live region and focus moves to the first invalid field, for client and server errors; `aria-describedby` lists hint and error |
+| 8 | `feat(web): page layout, header, state and empty state` | `Page`, `Split`, `Stage`, `PageHeader`, `PageState`, `EmptyState`, `.wl-list`, `.wl-skeleton`; not-found and status pages migrated; `.page`, `.page-title`, `.page-lead`, `.card` deleted once unused (issue pages keep `.card` via `LEGACY` until their migration) | exactly one h1 in every state; `RouteFocus` still finds it (app spec focus tests) |
+| 9 | `feat(web): project list atoms` | `Chip`, `Icon`, `Mark`, `ProjectTile`, `ActivityStrip`, `FaceStack`, `Face` `decorative` and rule drawing, `last-change` pipe with `NOW`; all in the styleguide | see edge cases below |
+| 10 | `feat(web): the project list in Beacon` | `ProjectListPage` (container) + `ProjectList` + `ProjectRow`, using the working-tree contract (`description`, `assignedToMe`, `activity`, `lastChangeAt`, `recentActors`); empty state for may-create and may-not-create; loading with skeleton rows; failed with "Try again"; top bar nav "Projects"; `openIssueCount` removed from the contract and API in the same PR | e2e flow keeps "Loading projects…" as the status text; rows fade only after a skeleton; check the initial budget (`ProjectListPage` is eager) |
+| 11 | `feat(web): sign-in in Beacon` | `Stage`, `BeaconBackdrop`, the 440 card, provider button (`--button-height: var(--control-xxl)`, logo from `public/`), `DevSignIn` banner with the warn chip, footer; `SignInFlow` service split from the page; the `sign-in` route becomes `loadComponent`, so the backdrop and `Stage` leave the initial chunk | check the initial budget; states with no mockup (session ended lead, error alert, "Try again", busy, provider-only, dev-only) drawn in Beacon first |
+| 12 | `feat(web): new project in Beacon` | `CreateProjectForm`, `RadioTiles`, `StatusFlow`, `KeyPreview`, description field, `Split` aside ("With the Software team template", "Who sees it", "Next") | template statuses and types are client constants mirroring spec section 5; the dark selection values are in the Beacon dark mockup before this step |
+| 13 | `test(e2e): styleguide keyboard and 390 px` | keyboard walks and 390 px checks for all wave A parts; screenshots saved as report artefacts | |
+
+Edge cases the project list parts must handle, each with a spec and a styleguide sample:
+
+- `lastChangeAt` null: "No changes yet" in `--text3`, no `<time>`.
+- Last change today: "Today, 14:35"; yesterday: "Yesterday"; within six days: "Mon 16 Nov"; older: "16 Nov"; another year: "16 Nov 2025". Computed in the viewer's time zone with `NOW`; the 14 `activity` buckets are UTC days, so the strip's "today" bar and the "Today" text can disagree for a viewer far from UTC around midnight. Wave A accepts and documents this; the fix (buckets in the viewer's zone) is an API change.
+- `activity` all zero: fourteen 2px track bars, the last one track too, label "No activity in the last 14 days" (the `=0` branch of the ICU in 5.1). Bar height for an active day is `7 + round(11 × count / max)` px of the 14 days, so one busy day does not flatten the rest into invisibility beyond the 7px floor.
+- `assignedToMe`: 0 shows "Nothing assigned to you" in `--text3`; 1 to 99 the count chip; 100 (the cap) shows "99+ assigned to you".
+- `recentActors` empty: the cell is empty, no image role; at most 3 faces, no "+N".
+- Key length: 2 to 3 characters at 24px (as drawn), 4 at 19px, 5 to 10 at 13px with `textLength="40"` (app-designed, shown in the styleguide with "FLEETOPS10" before it is accepted).
+- Long name or description: name wraps to two lines at most, description one line with ellipsis; the full name stays the link's accessible name and the full description its description (`aria-labelledby` and `aria-describedby`, 5.2 List).
+- At `narrow` (below 640): row becomes tile, name and description, then the strip and the last change on a second line; "Yours" and faces hidden (their information is not essential to choosing a project).
+
+### Explicitly deferred
+
+- Splitting `IssuePage` into header, status control, description card, details rail and activity section; select menu, inline-edit controller, load more, quick-add molecule, person, status, type and priority labels.
+- Store outcome types instead of toasts (7.2), toast ids and the danger look (the two roles land in step 5), fetch and unauthorised-handler tokens for `ApiClient`, `RouteFocus` out of `app.ts`, typed permissions.
+- Icon data-map rewrite of the status, type and priority glyphs and the removal of their inline styles (they stay in `LEGACY`).
+- Menu directives and one `MENU_POSITIONS` constant.
+- Moving features under `features/` and services under `core/`.
+- `light-dark()` instead of three colour blocks (needs a token-test rewrite).
+- Board, backlog, desk and request-form parts: beacon glyph (and with it the toast's glyph and lead word), history strip, sprint meter, kbd, numbered step, customer face (`--face-marta*`), drop area, the request form's selected-card look. Segmented tabs and filter pills are wave B contracts (5.5).
+- Spec section 11 still says "white cards with a 12 px radius"; it is updated to "16 px for page cards, 12 px for panels and tiles" with the next spec edit.
+
+## 11. Wave B: screens, parts and mockup prerequisites
+
+By principle 8 no part in 5.5 is built before its Beacon mockup exists in light and dark (HTML and PNG in `docs/design/beacon/`) and the owner has seen it. Each screen is one series of pull requests in the order below, and each starts with its mockup commit.
+
+| # | Screen | Mockups first | Parts from 5.5 | Notes |
+|---|---|---|---|---|
+| B1 | Shared parts | `controls-light/dark` (checkbox, switch, danger button and link, segmented tabs, select menu, confirm dialog, disclosure, inline confirmation) | Checkbox, Switch, Danger tone, Segmented tabs, Select menu, Dialog and confirm, Disclosure | built in the styleguide first; button `size="sm"` lands here |
+| B2 | Tokens and MCP, "Connect your assistant" | `tokens-light/dark`, `tokens-empty-light/dark` | Secret field, Code block, Segmented tabs (assistant clients), token row, Relative time, confirm with danger tone (revoke), Empty state | the secret is shown once; "Copied" uses the inline confirmation; the code block scrolls inside itself at 390 px |
+| B3 | People | `people-light/dark` | people row (face 28 or 32 and the activity strip), Role badge, Select menu (role), invite form (form field with email), pending-invite state, confirm (remove) | the last admin's role select is disabled with the reason in `aria-describedby` |
+| B4 | Filters in the URL (issue list, later board) | `filters-light/dark` (active, several values, cleared) | Filter pill and group pill, Multi-select menu, Result summary | query-only navigation skips the view transition (4.2); rows swap without motion; the summary never states a total |
+| B5 | Project settings | `settings-light/dark` (general, statuses, transitions) | Settings nav, Reorderable list, Colour swatch group, Transition list, Save bar, Disclosure, confirm ("move issues to …" when a status is removed) | reorder motion per 4.2; colour never alone |
+
+## 12. Critique log
+
+Two independent critiques of the first draft were applied. Ids: C1 is the first critique, C2 the second; B blocker, I improvement, M missing.
+
+| Item | Decision | Why |
+|---|---|---|
+| C1-B1 token-test rule 3 against the reduced-motion block | accepted | rule 3 counts outside the reduced-motion block and limits that block to the nine names of 4.3 |
+| C1-B2 list stagger cancelled by `afterNextRender` | accepted | the class stays permanently; `track` keeps rows' DOM, so only inserted rows animate (merged with C2-I2) |
+| C1-B3 toast cross-fade relies on a `track` that `@if` lacks | accepted | wave A states that a replaced message swaps without motion; the step 5 spec asserts that |
+| C1-I1 breakpoint direction collides with Tailwind | accepted | named by intent (`narrow`, `split`), max-width only, `tw:max-*` variants (present in the installed Tailwind); `issue-page.ts:69` normalised on migration |
+| C1-I2 boundary test misses principle 7 | accepted | deny list for `@angular/router` and `@angular/common/http` in `ui/`; `toasts` may import atoms and molecules; page state's link is now projected |
+| C1-I3 budgets not enforced | accepted in part | error budgets lowered to 420 kB and 4 kB, sign-in made lazy; the project list stays eager because it is the landing route and a lazy chunk would add a round trip to every first load |
+| C1-I4 page-transition skip rule | accepted | `shouldSkipTransition(from, to, reducedMotion)` as an exported pure function, unit-tested without the router |
+| C1-I5 busy button capture listener | accepted | `addEventListener` with `capture: true`, removed through `DestroyRef`, `preventDefault` plus `stopImmediatePropagation`, both cases specced |
+| C1-I6 composed transition shorthands | accepted | noted in 4.1 |
+| C1-I7 page header heading against the heading slot | accepted | `heading` optional, exactly one of the two, asserted in dev mode |
+| C1-I8 activity strip label plurals | accepted | an ICU message in `tw:sr-only` element text referenced by `aria-labelledby`, because Angular i18n supports ICU in element content and a computed `$localize` label has no plurals |
+| C1-I9 `ngDevMode` spread instead of file replacement | rejected | `fileReplacements` removes the import deterministically, while chunk emission for a dynamic import in a dead branch is a bundler detail; one `angular.json` entry is cheap and the CI grep stays |
+| C1-I10 YAGNI trims (button `sm`, `--z-overlay`, screenshot baselines, `FETCH` code) | accepted | all four: `sm` moves to wave B, `--z-overlay` is a comment, screenshots are a PR artefact, the `ApiClient` tokens are one sentence |
+| C1-I11 ratchet failure message | accepted | the failure prints the full expected map |
+| C1-I12 rule 4 parser scope | accepted | at-rule preludes, keyframe selectors and `url()` skipped; `styles: [ … ]` arrays parsed |
+| C1-I13 OnPush default and host metadata | accepted | `Eager` banned in `ui/`, `host: {}` only; the lint rule in the installed angular-eslint 22.8 is `prefer-host-metadata-property` (not "no-host-metadata-property"), and it is turned on |
+| C1-M1 principles 2 and 3.4 unenforced | accepted in part | rule 9 bans `::ng-deep`, `ViewEncapsulation.None` and `aria-describedby` outside `ui/`; `aria-live` is a checklist item because feature-local parts own live regions legitimately |
+| C1-M2 testing motion in Vitest | accepted | section 4.6 |
+| C1-M3 form-field id strategy | accepted | module counter over the underscored `_IdGenerator`; duplicate labels need separate fieldsets |
+| C1-M4 view transitions and `RouteFocus` | accepted | a flows e2e assertion in step 5 that focus lands on the h1 |
+| C1-M5 view-transition kill switch | accepted | one `VIEW_TRANSITIONS` boolean in `app.config.ts` |
+| C1-M6 `@theme` in the scan | accepted | `styles.css` is scanned; `@import` and `@theme` preludes are skipped and theme keys are custom properties |
+| C2-B1 dark selected state below 3:1 | accepted | `--select-ring` and `--select-dot` with app-designed dark values, mocked before step 12; contrast rule 8 |
+| C2-B2 inventory does not carry the later screens | accepted | section 5.5 contracts and section 11 sequence with mockup prerequisites |
+| C2-I1 row lift inside a clipping card | accepted | rows change background only; lift and hover shadow are for free-standing cards and tiles |
+| C2-I2 page enter plus stagger | accepted | stagger is opacity only and runs only when rows arrive after a skeleton |
+| C2-I3 row link accessible name | accepted | `aria-labelledby` on the name, `aria-describedby` on description and signals |
+| C2-I4 form-field error announced twice | accepted | no live region on the error line; every error, client or server, moves focus to the first invalid field |
+| C2-I5 toast role | accepted with a different default | `tone` adds `role="status"` for confirmations, but the default stays `failure` (`role="alert"`) because all seven current callers are failures |
+| C2-I6 `aria-busy` not announced | accepted | `busyLabel` announced through `LiveAnnouncer` |
+| C2-I7 target size at 390 px | accepted | `appLink` gets `min-block-size: var(--space-24)`; icon-only `sm` buttons follow in wave B |
+| C2-I8 focus ring colour and clipping | accepted | `--focus-ring` uses `--text`; `--focus-offset-inset` inside clipping cards; shown to the owner |
+| C2-I9 count chip contract | accepted | "open issues assigned to me only", may be replaced by a signal |
+| C2-I10 mockup fidelity nits | accepted | both bottom paddings kept (48 wide, 56 form), `tabular-nums`, `--stretch-chip: 92%`, toast glyph and lead word deferred |
+| C2-I11 `lg` breakpoint is not a query | accepted | dropped |
+| C2-I12 frozen spinner says nothing | accepted | the `busyLabel` announcement carries the words |
+| C2-I13 UTC against local "today" | accepted in part | the strip label no longer says "last active today"; the visual mismatch of the today bar stays documented until buckets are local (an API change) |
+| C2-M1 tokens and MCP screen parts | accepted | 5.5 rows and B2 |
+| C2-M2 people screen parts | accepted | 5.5 rows and B3 |
+| C2-M3 filters in the URL | accepted | 5.5 rows and B4; rows swap without motion, a result summary without totals |
+| C2-M4 project settings editors | accepted | 5.5 rows, reorder motion in 4.2, B5; transitions as a per-status list rather than a grid |
+| C2-M5 checkbox, switch, dialog, danger tones | accepted | 5.5 rows and B1 |
+| C2-M6 customer face token | accepted as a deferral | deferred with the desk and request form, stated in 2.3 |
+| C2-M7 disclosure motion | accepted | instant with an opacity enter; the `grid-template-rows` exception rejected because it animates layout |
+| C2-M8 inline "Saved" or "Copied" | accepted | the inline confirmation pattern in 4.2 |
+| C2-M9 contrast check in the token test | accepted in part | rule 8, without `--ink` and `--ink-ring` on `--card`, which equal the mockup and fail in dark by design |
+| C2-M10 wave B mockups as prerequisites | accepted | section 11 |
+
+Open: the Beacon dark mockup of the new selection values (before step 12), the `--text` focus ring and the motion recording for the owner (before wave A merges), the five wave B mockup sets of section 11, and whether any component style is over 4 kB today (found in step 3).
