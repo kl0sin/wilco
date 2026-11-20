@@ -45,3 +45,14 @@ it('originOf reads the address, the user agent and the request id, and copes wit
   }
   expect(originOf(new Headers({ 'user-agent': 'a'.repeat(2000) })).userAgent).toHaveLength(512);
 });
+
+it.each([
+  ['a string that is not an address', 'not-an-address, 198.51.100.7'],
+  ['an address with a zone id', 'fe80::1%eth0'],
+])('originOf keeps no address for %s', (_label, value) => {
+  expect(originOf(new Headers({ 'x-wilco-client-ip': value })).ip).toBeNull();
+});
+
+it('originOf keeps a plain IPv6 address', () => {
+  expect(originOf(new Headers({ 'x-wilco-client-ip': '2001:db8::7' })).ip).toBe('2001:db8::7');
+});

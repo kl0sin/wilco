@@ -9,7 +9,9 @@ import {
   Logger,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { toNodeHandler } from 'better-auth/node';
 import { AppModule } from './app.module.js';
+import { AUTH, type Auth } from './auth/auth.js';
 import type { Config } from './config/config.js';
 import { requestContext } from './http/request-context.js';
 
@@ -75,6 +77,7 @@ export function configureApp(app: INestApplication, config: Config): void {
     disable(setting: string): void;
     set(setting: string, value: unknown): void;
     use(handler: typeof requestContext): void;
+    use(path: string, handler: ReturnType<typeof toNodeHandler>): void;
   };
   express.disable('x-powered-by');
   // Registered before anything else, so every response carries these, the 404s included.
@@ -85,6 +88,8 @@ export function configureApp(app: INestApplication, config: Config): void {
   // Before Better Auth and every Nest route: they take the client address and the request id from the headers this sets.
   express.set('trust proxy', config.trustedProxies);
   express.use(requestContext);
+  // Before the Nest routes and the final 404 handler. Better Auth's allowlist answers every route it does not open.
+  express.use('/api/auth', toNodeHandler(app.get<Auth>(AUTH)));
   app.setGlobalPrefix('api/v1', { exclude: ['healthz', 'readyz'] });
   app.enableShutdownHooks();
   app.useGlobalFilters(new ErrorFilter());

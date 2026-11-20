@@ -1,0 +1,221 @@
+import { betterAuth, type BetterAuthPlugin, type GenericEndpointContext } from 'better-auth';
+import { APIError } from 'better-auth/api';
+import type { Kysely } from 'kysely';
+import type { RequestOrigin } from '../access/caller.js';
+import type { AuditEntry, AuditLogService } from '../audit/audit-log.service.js';
+import type { Config } from '../config/config.js';
+import type { DB } from '../db/db.types.js';
+import { originOf } from '../http/request-context.js';
+import { hostedDomainAllowed } from './domain-rule.js';
+
+export const AUTH: unique symbol = Symbol('AUTH');
+
+export type AuthDeps = {
+  db: Kysely<DB>;
+  config: Config;
+  audit: AuditLogService;
+  // Runs just before a session is inserted, after the disabled check. A throw stops the sign-in.
+  beforeSession: (user: { id: string; email: string }, origin: RequestOrigin) => Promise<void>;
+};
+
+type EndpointContext = GenericEndpointContext | null;
+
+const NOT_FOUND = { statusCode: 404, code: 'not_found', message: 'Not found' };
+
+// Only these routes reach Better Auth, so a route an upgrade adds stays closed. The closed ones answer like every other unmatched request.
+const allowlist = (open: ReadonlySet<string>): BetterAuthPlugin => ({
+  id: 'wilco-allowlist',
+  onRequest: async (request) => {
+    const path = new URL(request.url).pathname.replace(/^\/api\/auth/, '');
+    if (open.has(`${request.method} ${path}`)) return;
+    return { response: Response.json(NOT_FOUND, { status: 404 }) };
+  },
+});
+
+// `context.path` is the route template: `/callback/:id` for Google. Outside an endpoint (a call from Nest code) there is no context.
+const originFrom = (context: EndpointContext): RequestOrigin =>
+  originOf(context?.headers ?? context?.request?.headers);
+const methodOf = (context: EndpointContext): 'dev' | 'google' =>
+  context?.path === '/dev/sign-in' ? 'dev' : 'google';
+
+export function createAuth({ db, config, audit, beforeSession }: AuthDeps) {
+  const open = new Set([
+    'GET /get-session',
+    'POST /sign-out',
+    'GET /error',
+    ...(config.google
+      ? ['POST /sign-in/social', 'GET /callback/google', 'POST /callback/google']
+      : []),
+  ]);
+
+  // Nobody is signed in yet, so the actor is a person with no id. A disabled person is named as the target. Never an email address.
+  const rejected = (
+    origin: RequestOrigin,
+    details: Record<string, unknown>,
+    userId?: string,
+  ): Promise<void> =>
+    audit.record({
+      action: 'sign_in_rejected',
+      outcome: 'denied',
+      actor: { kind: 'user', userId: null, credential: null },
+      origin,
+      ...(userId === undefined ? {} : { target: { type: 'user', id: userId } }),
+      details,
+    });
+
+  const bySession = (
+    action: AuditEntry['action'],
+    session: { id: string; userId: string },
+    context: EndpointContext,
+    details?: Record<string, unknown>,
+  ): Promise<void> =>
+    audit.record({
+      action,
+      outcome: 'success',
+      actor: {
+        kind: 'user',
+        userId: session.userId,
+        credential: { kind: 'session', id: session.id },
+      },
+      origin: originFrom(context),
+      ...(details === undefined ? {} : { details }),
+    });
+
+  const userRow = (userId: string) =>
+    db
+      .selectFrom('user')
+      .select(['id', 'email', 'disabled_at'])
+      .where('id', '=', userId)
+      .executeTakeFirst();
+
+  // wilco never uses Google's tokens after sign-in, so none is written.
+  const withoutTokens = async <T extends object>(account: T) => ({
+    data: { ...account, accessToken: null, refreshToken: null, idToken: null },
+  });
+
+  return betterAuth({
+    appName: 'wilco',
+    baseURL: config.baseUrl,
+    secret: config.authSecret,
+    database: { db, type: 'postgres', transaction: true },
+    advanced: {
+      database: { generateId: 'uuid' }, // id left out of the insert, so the column default uuidv7() applies
+      ipAddress: { ipAddressHeaders: ['x-wilco-client-ip'] }, // set by requestContext from the socket or a trusted proxy
+      disableOriginCheck: false, // the default is true under NODE_ENV=test: keep the tests honest
+    },
+    user: {
+      fields: { emailVerified: 'email_verified', createdAt: 'created_at', updatedAt: 'updated_at' },
+      additionalFields: {
+        kind: { type: 'string', required: false, input: false, defaultValue: 'internal' },
+        disabledAt: { type: 'date', required: false, input: false, fieldName: 'disabled_at' },
+        avatar: { type: 'string', required: false, input: false },
+      },
+      // Runs for create-user, link-account and every returning sign-in with the fresh Google claims, before any row is written.
+      validateUserInfo: async ({ user, source }, context) => {
+        if (source.method !== 'oauth') return;
+        const profile = source.oauth?.profile;
+        if (!hostedDomainAllowed(profile, config.allowedEmailDomains)) {
+          const hd = profile?.hd;
+          await rejected(originFrom(context), {
+            reason: 'domain_not_allowed',
+            method: 'google',
+            hostedDomain: typeof hd === 'string' ? hd.toLowerCase().slice(0, 255) : null,
+          });
+          return {
+            error: 'domain_not_allowed',
+            errorDescription: 'This account is not from an allowed domain.',
+          };
+        }
+        // sign-in and link-account pass the stored id; create-user passes none.
+        if (user.id !== undefined && (await userRow(user.id))?.disabled_at) {
+          await rejected(
+            originFrom(context),
+            { reason: 'user_disabled', method: 'google' },
+            user.id,
+          );
+          return { error: 'user_disabled', errorDescription: 'This account has been disabled.' };
+        }
+        return;
+      },
+    },
+    session: {
+      fields: {
+        userId: 'user_id',
+        expiresAt: 'expires_at',
+        ipAddress: 'ip_address',
+        userAgent: 'user_agent',
+        createdAt: 'created_at',
+        updatedAt: 'updated_at',
+      },
+    },
+    account: {
+      encryptOAuthTokens: true, // a second line behind the hooks that drop the tokens
+      fields: {
+        userId: 'user_id',
+        accountId: 'account_id',
+        providerId: 'provider_id',
+        accessToken: 'access_token',
+        refreshToken: 'refresh_token',
+        idToken: 'id_token',
+        accessTokenExpiresAt: 'access_token_expires_at',
+        refreshTokenExpiresAt: 'refresh_token_expires_at',
+        createdAt: 'created_at',
+        updatedAt: 'updated_at',
+      },
+    },
+    verification: {
+      fields: { expiresAt: 'expires_at', createdAt: 'created_at', updatedAt: 'updated_at' },
+    },
+    // No `hd` option: every domain decision goes through hostedDomainAllowed, so it is logged.
+    socialProviders: config.google
+      ? {
+          google: {
+            clientId: config.google.clientId,
+            clientSecret: config.google.clientSecret,
+            disableIdTokenSignIn: true,
+            prompt: 'select_account',
+          },
+        }
+      : {},
+    databaseHooks: {
+      account: {
+        create: { before: withoutTokens },
+        update: { before: withoutTokens },
+      },
+      session: {
+        create: {
+          // Every sign-in path creates its session through here. The row has no id yet.
+          before: async (session, context) => {
+            const origin = originFrom(context);
+            const user = await userRow(session.userId);
+            if (!user || user.disabled_at) {
+              await rejected(
+                origin,
+                { reason: 'user_disabled', method: methodOf(context) },
+                session.userId,
+              );
+              throw new APIError('FORBIDDEN', {
+                code: 'user_disabled',
+                message: 'This account has been disabled.',
+              });
+            }
+            await beforeSession({ id: user.id, email: user.email }, origin);
+          },
+          after: (session, context) =>
+            bySession('sign_in', session, context, { method: methodOf(context) }),
+        },
+        delete: {
+          // Sessions that expire or that wilco ends itself are not sign-outs.
+          after: async (session, context) => {
+            if (context?.path === '/sign-out') await bySession('sign_out', session, context);
+          },
+        },
+      },
+    },
+    // The built-in rule allows 3 sign-in attempts per 10 s per address. The memory store is one map per process.
+    rateLimit: { enabled: config.nodeEnv !== 'test', storage: 'memory' },
+    plugins: [allowlist(open)],
+  });
+}
+
+export type Auth = ReturnType<typeof createAuth>;
