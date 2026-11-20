@@ -42,7 +42,7 @@ describe('ProjectListPage', () => {
     expect(text('h1')).toEqual(['Projects']);
     expect(text('a.card')).toEqual(['Fleet FLT 12 open']);
     expect(el.querySelector('a.card')?.getAttribute('href')).toBe('/projects/FLT');
-    expect([create?.textContent?.trim(), el.querySelectorAll('.pill.accent').length]).toEqual([
+    expect([create?.textContent?.trim(), el.querySelectorAll('.wl-btn--accent').length]).toEqual([
       'New project',
       1,
     ]);

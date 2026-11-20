@@ -2,10 +2,11 @@ import { Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SessionStore } from '../session/session.store';
 import { ProjectsStore } from './projects.store';
+import { ButtonDirective } from '../ui/atoms/button';
 
 @Component({
   selector: 'app-project-list-page',
-  imports: [RouterLink],
+  imports: [RouterLink, ButtonDirective],
   templateUrl: './project-list-page.html',
   styles: `
     .head {

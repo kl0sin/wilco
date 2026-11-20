@@ -1,6 +1,6 @@
 <h1 i18n>Styleguide</h1>
-<fieldset>
-  <legend i18n>Theme</legend>
+<fieldset class="themes">
+  <legend class="wl-label" i18n>Theme</legend>
   @for (option of themes; track option.value) {
     <label
       ><input
@@ -69,3 +69,210 @@
     }
   </ul>
 </section>
+
+<section aria-labelledby="styleguide-controls">
+  <h2 id="styleguide-controls" i18n>Buttons and links</h2>
+
+  <div id="styleguide-sizes">
+    @for (size of buttonSizes; track size.value) {
+      <h3>{{ size.name }}</h3>
+      <ul>
+        @for (variant of variants; track variant.value) {
+          <li>
+            <button type="button" [appButton]="variant.value" [size]="size.value">
+              {{ variant.name }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  <h3 i18n>States: disabled, busy (spinner after 300 ms), pressed, a link drawn as a button</h3>
+  <ul>
+    <li><button type="button" appButton="accent" disabled i18n>Disabled</button></li>
+    <li>
+      <button type="button" appButton="ink" [busy]="true" busyLabel="Saving…" i18n-busyLabel i18n>
+        Saving
+      </button>
+    </li>
+    <li>
+      <button type="button" appButton="line" [busy]="true" busyLabel="Saving…" i18n-busyLabel i18n>
+        Saving a line
+      </button>
+    </li>
+    <li>
+      <button type="button" appButton="ghost" [busy]="true" busyLabel="Saving…" i18n-busyLabel i18n>
+        Saving a ghost
+      </button>
+    </li>
+    <li><button type="button" appButton aria-pressed="true" i18n>Pressed</button></li>
+    <li><a appButton="line" href="/styleguide" i18n>A link drawn as a button</a></li>
+  </ul>
+
+  <h3 i18n>A label longer than its line wraps inside the pill</h3>
+  <div class="column">
+    <button type="button" appButton="accent" id="styleguide-long-label" i18n>
+      Benachrichtigungseinstellungen speichern und zur Vorgangsliste des Projekts zurückkehren
+    </button>
+  </div>
+
+  <h3 i18n>Busy, on demand, in a form: Enter in the field sends nothing while it is busy</h3>
+  <form class="sample-form" (submit)="$event.preventDefault(); sent.set(sent() + 1)">
+    <app-form-field label="Project name" i18n-label>
+      <input appInput name="sample-name" [value]="values.name" />
+    </app-form-field>
+    <ul>
+      <li>
+        <button
+          type="submit"
+          appButton="accent"
+          [busy]="busy()"
+          busyLabel="Creating the project…"
+          i18n-busyLabel
+          i18n
+        >
+          Create project
+        </button>
+      </li>
+      <li>
+        <button
+          type="button"
+          appButton
+          [attr.aria-pressed]="busy()"
+          (click)="busy.set(!busy())"
+          i18n
+        >
+          Make it busy
+        </button>
+      </li>
+    </ul>
+    <p id="styleguide-sent" i18n>Forms sent: {{ sent() }}</p>
+  </form>
+
+  <h3 i18n>Block, as wide as its column</h3>
+  <div class="column">
+    <button type="button" appButton="ink" size="xl" block i18n>Full width</button>
+  </div>
+
+  <h3 i18n>Link, default and quiet, and a text button</h3>
+  <ul>
+    <li><a appLink href="/styleguide" i18n>All projects</a></li>
+    <li><a appLink tone="quiet" href="/styleguide" i18n>Cancel</a></li>
+    <li><button type="button" appLink i18n>Show earlier changes</button></li>
+  </ul>
+</section>
+
+<section aria-labelledby="styleguide-fields">
+  <h2 id="styleguide-fields" i18n>Fields</h2>
+
+  <div class="fields">
+    <h3 i18n>
+      Idle: a field, a key field with its hint, an optional text area, the Markdown editor
+    </h3>
+    <app-form-field label="Name" i18n-label>
+      <input appInput [value]="values.name" />
+    </app-form-field>
+    <app-form-field
+      label="Key"
+      i18n-label
+      hint="2 to 10 capital letters and digits, starting with a letter."
+      i18n-hint
+    >
+      <input appInput mono [value]="values.key" />
+    </app-form-field>
+    <app-form-field label="Description" i18n-label optional>
+      <textarea appInput rows="3"></textarea>
+    </app-form-field>
+    <app-form-field label="Description, in Markdown" i18n-label>
+      <textarea appInput mono rows="3" [value]="values.markdown"></textarea>
+    </app-form-field>
+
+    <h3 i18n>Invalid: the error under the hint, the field ringed</h3>
+    <app-form-field
+      label="Name"
+      i18n-label
+      error="Give the project a name of up to 100 characters."
+      i18n-error
+    >
+      <input appInput />
+    </app-form-field>
+    <app-form-field
+      label="Key"
+      i18n-label
+      hint="2 to 10 capital letters and digits, starting with a letter."
+      i18n-hint
+      error="This key is already used by another project."
+      i18n-error
+    >
+      <input appInput mono [value]="values.longKey" />
+    </app-form-field>
+
+    <h3 i18n>The pill for search and quick-add, disabled, read only</h3>
+    <input
+      appInput
+      shape="pill"
+      aria-label="Search"
+      i18n-aria-label
+      placeholder="Search issues"
+      i18n-placeholder
+    />
+    <app-form-field label="Disabled" i18n-label>
+      <input appInput disabled [value]="values.name" />
+    </app-form-field>
+    <app-form-field label="Read only" i18n-label>
+      <input appInput readonly [value]="values.key" />
+    </app-form-field>
+
+    <h3 i18n>Two fields with the same label, each in its own fieldset</h3>
+    <fieldset>
+      <legend class="wl-label" i18n>Owner</legend>
+      <app-form-field label="Name" i18n-label>
+        <input appInput />
+      </app-form-field>
+    </fieldset>
+    <fieldset>
+      <legend class="wl-label" i18n>Reviewer</legend>
+      <app-form-field label="Name" i18n-label>
+        <input appInput />
+      </app-form-field>
+    </fieldset>
+  </div>
+</section>
+
+<section aria-labelledby="styleguide-motion">
+  <h2 id="styleguide-motion" i18n>Motion</h2>
+
+  <h3 i18n>Enter and exit</h3>
+  <button
+    type="button"
+    appButton
+    size="md"
+    [attr.aria-pressed]="sample()"
+    (click)="sample.set(!sample())"
+    i18n
+  >
+    Show the sample
+  </button>
+  @if (sample()) {
+    <p class="sample" animate.enter="wl-enter" animate.leave="wl-exit" i18n>
+      A part that enters and leaves
+    </p>
+  }
+
+  <h3 i18n>Toast, a failure and a confirmation</h3>
+  <ul>
+    <li>
+      <button type="button" appButton size="md" (click)="toast('failure')" i18n>
+        Show a failure
+      </button>
+    </li>
+    <li>
+      <button type="button" appButton size="md" (click)="toast('done')" i18n>
+        Show a confirmation
+      </button>
+    </li>
+  </ul>
+</section>
+
+<app-toasts />

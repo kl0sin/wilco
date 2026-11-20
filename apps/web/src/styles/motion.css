@@ -20,6 +20,33 @@
     }
   }
 
+  @keyframes wl-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  /* The busy button's spinner (button.css, which also holds its reduced-motion pose) and its label giving way to it. */
+  @keyframes wl-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  /* The text fill, not color: the spinner reads currentColor. */
+  @keyframes wl-busy-label {
+    to {
+      -webkit-text-fill-color: transparent;
+    }
+  }
+
+  @keyframes wl-enter-page {
+    from {
+      opacity: 0;
+      transform: translateY(var(--shift-md));
+    }
+  }
+
   /* Applied with animate.enter="wl-enter" and animate.leave="wl-exit". */
   .wl-enter {
     animation: wl-enter var(--dur-base) var(--curve-out) both;
@@ -33,5 +60,22 @@
   .wl-stagger > * {
     animation: wl-fade-in var(--dur-slow) var(--curve-out) both;
     animation-delay: calc(min(var(--i, 0), var(--stagger-max)) * var(--dur-stagger));
+  }
+
+  /* Page transition (withViewTransitions in app.config.ts): the old page fades out quickly, the new one rises a little. The top bar has its own name and stays still. Under reduced motion the router skips the transition, so nothing is snapshotted. */
+  ::view-transition-old(root) {
+    animation: wl-fade-out var(--dur-fast) var(--curve-in) both;
+  }
+
+  ::view-transition-new(root) {
+    animation: wl-enter-page var(--dur-slow) var(--curve-out) both;
+  }
+
+  /* The top bar keeps the browser's own cross-fade for what changes in it (the switcher appears), on the motion tokens. */
+  ::view-transition-group(top-bar),
+  ::view-transition-old(top-bar),
+  ::view-transition-new(top-bar) {
+    animation-duration: var(--dur-base);
+    animation-timing-function: var(--curve-move);
   }
 }

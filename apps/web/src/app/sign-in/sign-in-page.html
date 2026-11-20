@@ -1,5 +1,5 @@
 <section class="page">
-  <div class="card" [attr.aria-busy]="busy() || null">
+  <div class="card" [attr.aria-busy]="pending() ? true : null">
     <h1 class="page-title" i18n>Sign in</h1>
     @if (sessionEnded) {
       <p class="page-lead" i18n>Your session ended. Sign in to continue.</p>
@@ -7,16 +7,27 @@
     @if (sentence(); as sentence) {
       <p #alert role="alert" tabindex="-1">{{ sentence }}</p>
     }
-    @if (problem() === 'server_error') {
-      <button type="button" class="pill ink focus-ring" [disabled]="busy()" (click)="retry()" i18n>
+    @if (problem() === 'server_error' || pending() === 'retry') {
+      <button
+        type="button"
+        appButton="ink"
+        [busy]="pending() === 'retry'"
+        busyLabel="Trying again…"
+        i18n-busyLabel
+        (click)="retry()"
+        i18n
+      >
         Try again
       </button>
     }
     @if (methods().google) {
       <button
         type="button"
-        class="pill accent focus-ring"
-        [disabled]="busy()"
+        appButton="accent"
+        [busy]="pending() === 'google'"
+        busyLabel="Opening the Google sign-in…"
+        i18n-busyLabel
+        [disabled]="waits('google')"
         (click)="google()"
         i18n
       >
@@ -26,22 +37,25 @@
     @if (methods().dev) {
       <form (submit)="devSignIn($event)" aria-labelledby="dev-heading">
         <h2 id="dev-heading" i18n>Development sign-in</h2>
-        <div class="row">
-          <label for="dev-email" i18n>Email</label>
-          <input
-            id="dev-email"
-            class="field focus-ring"
-            type="email"
-            name="email"
-            autocomplete="email"
-            required
-          />
-        </div>
-        <div class="row">
-          <label for="dev-name" i18n>Name</label>
-          <input id="dev-name" class="field focus-ring" name="name" autocomplete="name" required />
-        </div>
-        <button type="submit" class="pill ink focus-ring" [disabled]="busy()" i18n>Sign in</button>
+        <app-form-field label="Email" i18n-label>
+          <input appInput type="email" name="email" autocomplete="email" />
+        </app-form-field>
+        <app-form-field label="Name" i18n-label>
+          <input appInput name="name" autocomplete="name" />
+        </app-form-field>
+        <button
+          type="submit"
+          appButton="ink"
+          size="xl"
+          block
+          [busy]="pending() === 'dev'"
+          busyLabel="Signing in…"
+          i18n-busyLabel
+          [disabled]="waits('dev')"
+          i18n
+        >
+          Sign in
+        </button>
       </form>
     }
   </div>

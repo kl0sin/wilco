@@ -5,7 +5,8 @@
   }
   <button
     type="button"
-    class="trigger focus-ring"
+    class="trigger"
+    appButton="ghost"
     [attr.aria-label]="label()"
     [cdkMenuTriggerFor]="menu"
     [cdkMenuPosition]="positions"
@@ -22,7 +23,7 @@
       <div cdkMenuGroup aria-label="Theme" i18n-aria-label>
         @for (option of options; track option.value) {
           <div
-            class="menu-item focus-ring"
+            class="menu-item"
             cdkMenuItemRadio
             [cdkMenuItemChecked]="choice() === option.value"
             (cdkMenuItemTriggered)="pick(option.value)"
@@ -31,13 +32,7 @@
           </div>
         }
       </div>
-      <button
-        type="button"
-        class="menu-item focus-ring"
-        cdkMenuItem
-        (cdkMenuItemTriggered)="signOut()"
-        i18n
-      >
+      <button type="button" class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="signOut()" i18n>
         Sign out
       </button>
     </div>

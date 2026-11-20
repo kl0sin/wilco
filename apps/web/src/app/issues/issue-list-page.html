@@ -7,7 +7,7 @@
     @case ('missing') {
       <h1 class="page-title" i18n>Project not found</h1>
       <p class="page-lead" i18n>There is no project with this key, or you cannot see it.</p>
-      <p><a class="focus-ring" routerLink="/" i18n>All projects</a></p>
+      <p><a appLink routerLink="/" i18n>All projects</a></p>
     }
     @case ('failed') {
       <h1 class="tw:sr-only">{{ key() }}</h1>
@@ -17,8 +17,8 @@
       <div class="head">
         <h1 class="page-title">{{ store.project()?.name }}</h1>
         @if (mayAdd()) {
-          <div>
-            <label class="field add">
+          <div class="add-box">
+            <label class="add">
               <svg
                 width="14"
                 height="14"
@@ -28,13 +28,13 @@
                 stroke-width="1.5"
                 stroke-linecap="round"
                 aria-hidden="true"
-                style="flex-shrink: 0"
               >
                 <path d="M7 2.5v9M2.5 7h9"></path>
               </svg>
               <input
                 #field
-                class="focus-ring"
+                appInput
+                shape="pill"
                 maxlength="255"
                 autocomplete="off"
                 aria-label="Add an issue, press Enter"
@@ -59,7 +59,7 @@
         <ul class="card" aria-label="Issues" i18n-aria-label>
           @for (item of store.items(); track item.id) {
             <li>
-              <a class="focus-ring" [routerLink]="['/issues', item.key]">
+              <a [routerLink]="['/issues', item.key]">
                 <app-type-icon [icon]="item.type.icon" [name]="item.type.name" />
                 <app-issue-key [key]="item.key" />&ngsp;
                 <span class="title">{{ item.title }}&ngsp;</span>
@@ -83,7 +83,7 @@
         </ul>
       }
       @if (store.nextCursor()) {
-        <button type="button" class="more pill pill-outline focus-ring" (click)="more()" i18n>
+        <button type="button" class="more" appButton="line" size="md" (click)="more()" i18n>
           Show more
         </button>
       }

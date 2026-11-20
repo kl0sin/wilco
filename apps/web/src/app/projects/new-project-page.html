@@ -1,42 +1,30 @@
 <div class="page">
   <h1 class="page-title" i18n>New project</h1>
   <form (submit)="submit($event)" novalidate [attr.aria-busy]="busy() || null">
-    <div class="row">
-      <label for="project-name" i18n>Name</label>
+    <app-form-field #nameField label="Name" i18n-label [error]="nameError()">
       <input
-        #nameInput
-        id="project-name"
-        class="field focus-ring"
+        appInput
         name="name"
         autocomplete="off"
         [value]="name()"
-        [attr.aria-describedby]="'name-said'"
-        [attr.aria-invalid]="nameError() ? 'true' : null"
         (input)="typeName($any($event.target).value)"
       />
-      <p id="name-said" class="said" [attr.aria-live]="'polite'">{{ nameError() }}</p>
-    </div>
-    <div class="row">
-      <label for="project-key" i18n>Key</label>
+    </app-form-field>
+    <app-form-field #keyField label="Key" i18n-label [error]="keyError()">
       <input
-        #keyInput
-        id="project-key"
-        class="field mono focus-ring"
+        appInput
+        mono
         name="key"
         autocomplete="off"
         [value]="key()"
-        [attr.aria-describedby]="'key-said'"
-        [attr.aria-invalid]="keyError() ? 'true' : null"
         (input)="typeKey($any($event.target))"
       />
-      <p id="key-said" class="said" [attr.aria-live]="'polite'">{{ keyError() }}</p>
-    </div>
+    </app-form-field>
     <fieldset>
-      <legend i18n>Template</legend>
+      <legend class="wl-label" i18n>Template</legend>
       <label class="tile card">
         <input
           type="radio"
-          class="focus-ring"
           name="template"
           [value]="'software'"
           [checked]="template() === 'software'"
@@ -52,7 +40,6 @@
       <label class="tile card">
         <input
           type="radio"
-          class="focus-ring"
           name="template"
           [value]="'simple'"
           [checked]="template() === 'simple'"
@@ -64,6 +51,15 @@
         >
       </label>
     </fieldset>
-    <button type="submit" class="pill accent focus-ring" i18n>Create project</button>
+    <button
+      type="submit"
+      appButton="accent"
+      [busy]="busy()"
+      busyLabel="Creating the project…"
+      i18n-busyLabel
+      i18n
+    >
+      Create project
+    </button>
   </form>
 </div>

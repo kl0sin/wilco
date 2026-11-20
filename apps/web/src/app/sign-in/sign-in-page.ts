@@ -14,6 +14,9 @@ import { ActivatedRoute, Router } from '@angular/router';
 import type { AuthMethods } from '@wilco/contracts';
 import { SessionClient, type DevSignInResult } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
+import { ButtonDirective } from '../ui/atoms/button';
+import { InputDirective } from '../ui/atoms/input';
+import { FormField } from '../ui/molecules/form-field';
 
 /** Leaves the app for another address (Google's sign-in). Replaced in tests. */
 export const LEAVE_APP = new InjectionToken<(url: string) => void>('LEAVE_APP', {
@@ -48,6 +51,7 @@ export function returnPath(value: string | null): string {
 
 @Component({
   selector: 'app-sign-in-page',
+  imports: [ButtonDirective, InputDirective, FormField],
   templateUrl: './sign-in-page.html',
   styles: `
     .page {
@@ -69,19 +73,10 @@ export function returnPath(value: string | null): string {
       font-weight: 600;
       color: var(--text2);
     }
-    form,
-    .row {
+    form {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-    }
-    label {
-      font-size: 13px;
-      color: var(--text2);
-    }
-    button:disabled {
-      opacity: 0.6;
-      cursor: progress;
+      gap: var(--space-14);
     }
     [role='alert'] {
       margin: 0;
@@ -109,15 +104,21 @@ export class SignInPage {
     return problem ? SENTENCES[problem] : null;
   });
 
-  /** A sign-in, Google start or retry is on its way: the buttons wait for it. */
-  protected readonly busy = signal(false);
+  /** The sign-in, Google start or retry on its way: its button says so, the others wait for it. */
+  protected readonly pending = signal<'google' | 'retry' | 'dev' | null>(null);
+
+  /** Whether another attempt than this one is on its way. */
+  protected waits(kind: 'google' | 'dev'): boolean {
+    const pending = this.pending();
+    return pending !== null && pending !== kind;
+  }
 
   constructor() {
     void this.tasks.run(async () => this.methods.set(await this.client.methods()));
   }
 
   protected google(): void {
-    this.attempt(async () => {
+    this.attempt('google', async () => {
       const url = await this.client.googleUrl(this.returnUrl);
       if (url) this.leave(url);
       else this.fail('failed');
@@ -126,7 +127,7 @@ export class SignInPage {
 
   /** Reads the session again after it could not be read; opens the app once it can. */
   protected retry(): void {
-    this.attempt(() => this.openApp());
+    this.attempt('retry', () => this.openApp());
   }
 
   protected devSignIn(event: Event): void {
@@ -134,7 +135,7 @@ export class SignInPage {
     const data = new FormData(event.target as HTMLFormElement);
     const email = String(data.get('email') ?? '');
     const name = String(data.get('name') ?? '');
-    this.attempt(async () => {
+    this.attempt('dev', async () => {
       const result = await this.client.devSignIn(email, name);
       if (result === 'ok') await this.openApp(true);
       else this.fail(result);
@@ -142,15 +143,15 @@ export class SignInPage {
   }
 
   /** Runs one attempt at a time: clears the last sentence and keeps the page busy until the attempt ends. */
-  private attempt(work: () => Promise<void>): void {
-    if (this.busy()) return;
+  private attempt(kind: 'google' | 'retry' | 'dev', work: () => Promise<void>): void {
+    if (this.pending()) return;
     this.problem.set(null);
-    this.busy.set(true);
+    this.pending.set(kind);
     void this.tasks.run(async () => {
       try {
         await work();
       } finally {
-        this.busy.set(false);
+        this.pending.set(null);
       }
     });
   }

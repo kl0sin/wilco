@@ -1,15 +1,19 @@
-import { Component, ElementRef, PendingTasks, inject, signal, viewChild } from '@angular/core';
+import { Component, PendingTasks, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { createProjectSchema, type TemplateName } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
 import { ProjectsStore } from './projects.store';
 import { suggestKey } from './suggest-key';
+import { ButtonDirective } from '../ui/atoms/button';
+import { InputDirective } from '../ui/atoms/input';
+import { FormField } from '../ui/molecules/form-field';
 
 const KEY_RULE = $localize`Use 2 to 10 capital letters and digits, starting with a letter.`;
 const NAME_RULE = $localize`Give the project a name of up to 100 characters.`;
 
 @Component({
   selector: 'app-new-project-page',
+  imports: [ButtonDirective, InputDirective, FormField],
   templateUrl: './new-project-page.html',
   styles: `
     form {
@@ -19,23 +23,14 @@ const NAME_RULE = $localize`Give the project a name of up to 100 characters.`;
       max-width: 520px;
       margin-top: 16px;
     }
-    .row {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    label,
-    legend {
-      font-size: 13px;
-      color: var(--text2);
-    }
     fieldset {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
       gap: 12px;
-      margin: 0;
-      padding: 0;
-      border: 0;
+      min-inline-size: 0;
+    }
+    legend {
+      margin-block-end: var(--space-6);
     }
     .tile {
       display: flex;
@@ -58,12 +53,6 @@ const NAME_RULE = $localize`Give the project a name of up to 100 characters.`;
     .tile span {
       color: var(--text2);
     }
-    .said {
-      margin: 0;
-      min-height: 20px;
-      font-size: 13px;
-      color: var(--danger-text);
-    }
     button {
       align-self: flex-start;
     }
@@ -74,8 +63,8 @@ export class NewProjectPage {
   private readonly router = inject(Router);
   private readonly toasts = inject(ToastService);
   private readonly tasks = inject(PendingTasks);
-  private readonly nameInput = viewChild.required<ElementRef<HTMLInputElement>>('nameInput');
-  private readonly keyInput = viewChild.required<ElementRef<HTMLInputElement>>('keyInput');
+  private readonly nameField = viewChild.required<FormField>('nameField');
+  private readonly keyField = viewChild.required<FormField>('keyField');
   protected readonly name = signal('');
   protected readonly key = signal('');
   protected readonly template = signal<TemplateName>('software');
@@ -147,7 +136,7 @@ export class NewProjectPage {
 
   /** In the order of the form; nothing moves when the toast explains it. */
   private focusFirstError(): void {
-    if (this.nameError()) this.nameInput().nativeElement.focus();
-    else if (this.keyError()) this.keyInput().nativeElement.focus();
+    if (this.nameError()) this.nameField().focus();
+    else if (this.keyError()) this.keyField().focus();
   }
 }

@@ -189,6 +189,30 @@ describe('SignInPage', () => {
     expect(alert()).toBe('Something went wrong on our side. Try again in a moment.');
     expect(navigate).not.toHaveBeenCalled();
   });
+  it('keeps Try again where it is while the try is on its way: busy, focused, and saying so', async () => {
+    const finish = vi.fn<() => void>();
+    const pending = new Promise<void>((resolve) => finish.mockImplementation(resolve));
+    const { fixture, store, retry, alert } = await render({ error: 'server_error' });
+    store.refresh.mockImplementationOnce(() => pending.then(() => store.status.set('error')));
+    const button = retry();
+    button?.focus();
+    button?.click();
+    fixture.detectChanges();
+    expect([
+      retry() === button,
+      button?.getAttribute('aria-busy'),
+      button?.disabled,
+      document.activeElement === button,
+      alert(),
+    ]).toEqual([true, 'true', false, true, undefined]);
+    finish();
+    await fixture.whenStable();
+    expect([retry() === button, button?.hasAttribute('aria-busy'), alert()]).toEqual([
+      true,
+      false,
+      'Something went wrong on our side. Try again in a moment.',
+    ]);
+  });
   it('clears the sentence when the try finds nobody signed in', async () => {
     const { fixture, alert, navigate, retry } = await render({
       error: 'server_error',
@@ -211,18 +235,32 @@ describe('SignInPage', () => {
       client.googleUrl.mockImplementationOnce(() => pending.then(() => null));
       store.refresh.mockImplementationOnce(() => pending.then(() => store.status.set('error')));
       const form = el.querySelector('form');
-      const buttons = () => [...el.querySelectorAll('button')].map((button) => button.disabled);
+      // Google and the development sign-in; "Try again" has its own spec above.
+      const buttons = () =>
+        [...el.querySelectorAll('button')]
+          .filter((button) => button.textContent?.trim() !== 'Try again')
+          .map((button) => [
+            button.textContent?.trim(),
+            button.disabled,
+            button.getAttribute('aria-busy'),
+          ]);
       if (action === 'devSignIn') form?.dispatchEvent(new Event('submit'));
       else if (action === 'google') google()?.click();
       else retry()?.click();
       fixture.detectChanges();
       expect(el.querySelector('.card')?.getAttribute('aria-busy')).toBe('true');
-      // Google and the development sign-in; "Try again" goes with the cleared sentence.
-      expect(buttons()).toEqual([true, true]);
+      // The pressed button says it is busy and keeps focus; the other waits, disabled.
+      expect(buttons()).toEqual([
+        ['Sign in with Google', action !== 'google', action === 'google' ? 'true' : null],
+        ['Sign in', action !== 'devSignIn', action === 'devSignIn' ? 'true' : null],
+      ]);
       finish();
       await fixture.whenStable();
       expect(el.querySelector('.card')?.hasAttribute('aria-busy')).toBe(false);
-      expect(buttons()).not.toContain(true);
+      expect(buttons()).toEqual([
+        ['Sign in with Google', false, null],
+        ['Sign in', false, null],
+      ]);
     },
   );
 });

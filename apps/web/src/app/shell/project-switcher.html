@@ -1,7 +1,9 @@
 @if (key(); as key) {
   <button
     type="button"
-    class="pill trigger focus-ring"
+    class="trigger"
+    appButton="ghost"
+    size="md"
     [cdkMenuTriggerFor]="menu"
     [cdkMenuPosition]="positions"
     (cdkMenuOpened)="retry()"
@@ -26,7 +28,7 @@
       @for (project of projects(); track project.id) {
         <button
           type="button"
-          class="menu-item focus-ring"
+          class="menu-item"
           cdkMenuItem
           [attr.aria-current]="project.key === key ? 'true' : null"
           (cdkMenuItemTriggered)="go('/projects/' + project.key)"
@@ -34,13 +36,7 @@
           {{ project.name }} <span class="mono">{{ project.key }}</span>
         </button>
       }
-      <button
-        type="button"
-        class="menu-item focus-ring"
-        cdkMenuItem
-        (cdkMenuItemTriggered)="go('/')"
-        i18n
-      >
+      <button type="button" class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="go('/')" i18n>
         All projects
       </button>
     </div>

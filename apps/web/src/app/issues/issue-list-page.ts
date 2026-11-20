@@ -9,12 +9,26 @@ import { TypeIcon } from '../ui/atoms/type-icon';
 import { Face } from '../ui/atoms/face';
 import { SessionStore } from '../session/session.store';
 import { IssueListStore } from './issue-list.store';
+import { ButtonDirective } from '../ui/atoms/button';
+import { InputDirective } from '../ui/atoms/input';
+import { LinkDirective } from '../ui/atoms/link';
 
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 
 @Component({
   selector: 'app-issue-list-page',
-  imports: [RouterLink, IssueKey, TypeIcon, StatusGlyph, PriorityGlyph, SizeChip, Face],
+  imports: [
+    RouterLink,
+    ButtonDirective,
+    LinkDirective,
+    InputDirective,
+    IssueKey,
+    TypeIcon,
+    StatusGlyph,
+    PriorityGlyph,
+    SizeChip,
+    Face,
+  ],
   providers: [IssueListStore],
   templateUrl: './issue-list-page.html',
   styles: `
@@ -25,20 +39,27 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
       gap: 16px;
       flex-wrap: wrap;
     }
+    /* Shrinks below the field's 360 px when the head wraps at a narrow width, so the field stays inside the gutter. */
+    .add-box {
+      min-inline-size: 0;
+    }
+    /* The pill field with its plus inside, at the start: the quick-add until it becomes a molecule. */
     .add {
-      display: flex;
-      align-items: center;
-      gap: 8px;
+      position: relative;
+      display: block;
       width: 360px;
       max-width: 100%;
+      color: var(--text2);
+    }
+    .add svg {
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: var(--space-14);
+      margin-block: auto;
+      pointer-events: none;
     }
     .add input {
-      flex: 1;
-      min-width: 0;
-      border: 0;
-      background: none;
-      font: inherit;
-      color: var(--text);
+      --input-pad-start: var(--space-36);
     }
     .added {
       margin: 4px 0 0;

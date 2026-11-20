@@ -7,7 +7,7 @@
     @case ('missing') {
       <h1 class="page-title" i18n>Issue not found</h1>
       <p class="page-lead" i18n>There is no issue with this key, or you cannot see it.</p>
-      <p><a class="focus-ring" routerLink="/" i18n>All projects</a></p>
+      <p><a appLink routerLink="/" i18n>All projects</a></p>
     }
     @case ('failed') {
       <h1 class="tw:sr-only">{{ key() }}</h1>
@@ -28,7 +28,8 @@
                 <input
                   #titleInput
                   id="title-input"
-                  class="title-input field focus-ring"
+                  class="title-input"
+                  appInput
                   maxlength="255"
                   autocomplete="off"
                   aria-label="Title"
@@ -42,7 +43,7 @@
                 <button
                   id="title-button"
                   type="button"
-                  class="title-button focus-ring"
+                  class="title-button"
                   (click)="editTitle(issue.title)"
                 >
                   {{ issue.title }}
@@ -54,7 +55,8 @@
                 <button
                   id="status-button"
                   type="button"
-                  class="pill pill-outline focus-ring"
+                  appButton="line"
+                  size="md"
                   [cdkMenuTriggerFor]="statusMenu"
                 >
                   <app-status-glyph [color]="issue.status.color" />{{ issue.status.name }}
@@ -65,7 +67,7 @@
                       @if (statusOf(transition.toStatusId); as target) {
                         <button
                           type="button"
-                          class="menu-item focus-ring"
+                          class="menu-item"
                           cdkMenuItem
                           (cdkMenuItemTriggered)="moving.set(target)"
                         >
@@ -76,7 +78,7 @@
                   </div>
                 </ng-template>
               } @else {
-                <span class="pill pill-outline"
+                <span class="status"
                   ><app-status-glyph [color]="issue.status.color" />{{ issue.status.name }}</span
                 >
               }
@@ -101,7 +103,8 @@
                   <button
                     id="description-edit"
                     type="button"
-                    class="pill pill-outline focus-ring"
+                    appButton="line"
+                    size="md"
                     (click)="editDescription(issue.description)"
                     i18n
                   >
@@ -116,23 +119,20 @@
                   maxlength="50000"
                   aria-label="Description"
                   i18n-aria-label
-                  class="focus-ring"
+                  appInput
+                  mono
                   [value]="descriptionDraft()"
                   (input)="typeDescription($any($event.target).value)"
                   (keydown.escape)="closeDescription()"
                 ></textarea>
                 <div class="actions">
-                  <button
-                    type="button"
-                    class="pill ink focus-ring"
-                    (click)="saveDescription()"
-                    i18n
-                  >
+                  <button type="button" appButton="ink" size="md" (click)="saveDescription()" i18n>
                     Save
                   </button>
                   <button
                     type="button"
-                    class="pill pill-outline focus-ring"
+                    appButton="line"
+                    size="md"
                     (click)="closeDescription()"
                     i18n
                   >
@@ -157,7 +157,7 @@
               />
             </div>
             @if (store.historyCursor()) {
-              <button type="button" class="more pill pill-outline focus-ring" (click)="more()" i18n>
+              <button type="button" class="more" appButton="line" size="md" (click)="more()" i18n>
                 Show earlier changes
               </button>
             }
@@ -172,7 +172,8 @@
                 @if (canUpdate()) {
                   <button
                     type="button"
-                    class="value focus-ring"
+                    class="value"
+                    appButton="ghost"
                     [attr.aria-label]="railNames()?.assignee"
                     [cdkMenuTriggerFor]="assigneeMenu"
                   >
@@ -186,7 +187,7 @@
                     <div cdkMenu class="menu-panel">
                       <button
                         type="button"
-                        class="menu-item focus-ring"
+                        class="menu-item"
                         cdkMenuItemRadio
                         [cdkMenuItemChecked]="issue.assignee === null"
                         (cdkMenuItemTriggered)="setAssignee(null)"
@@ -197,7 +198,7 @@
                       @for (person of store.people(); track person.id) {
                         <button
                           type="button"
-                          class="menu-item focus-ring"
+                          class="menu-item"
                           cdkMenuItemRadio
                           [cdkMenuItemChecked]="issue.assignee?.id === person.id"
                           (cdkMenuItemTriggered)="setAssignee(person.id)"
@@ -220,7 +221,8 @@
                 @if (canUpdate()) {
                   <button
                     type="button"
-                    class="value focus-ring"
+                    class="value"
+                    appButton="ghost"
                     [attr.aria-label]="railNames()?.type"
                     [cdkMenuTriggerFor]="typeMenu"
                   >
@@ -233,7 +235,7 @@
                       @for (type of store.project()?.types ?? []; track type.id) {
                         <button
                           type="button"
-                          class="menu-item focus-ring"
+                          class="menu-item"
                           cdkMenuItemRadio
                           [cdkMenuItemChecked]="issue.type.id === type.id"
                           (cdkMenuItemTriggered)="setType(type.id)"
@@ -254,7 +256,8 @@
                 @if (canUpdate()) {
                   <button
                     type="button"
-                    class="value focus-ring"
+                    class="value"
+                    appButton="ghost"
                     [attr.aria-label]="railNames()?.priority"
                     [cdkMenuTriggerFor]="priorityMenu"
                   >
@@ -267,7 +270,7 @@
                       @for (priority of priorities; track priority) {
                         <button
                           type="button"
-                          class="menu-item focus-ring"
+                          class="menu-item"
                           cdkMenuItemRadio
                           [cdkMenuItemChecked]="issue.priority === priority"
                           (cdkMenuItemTriggered)="setPriority(priority)"
@@ -290,7 +293,8 @@
                 @if (canUpdate()) {
                   <button
                     type="button"
-                    class="value focus-ring"
+                    class="value"
+                    appButton="ghost"
                     [attr.aria-label]="railNames()?.size"
                     [cdkMenuTriggerFor]="sizeMenu"
                   >
@@ -304,7 +308,7 @@
                     <div cdkMenu class="menu-panel">
                       <button
                         type="button"
-                        class="menu-item focus-ring"
+                        class="menu-item"
                         cdkMenuItemRadio
                         [cdkMenuItemChecked]="issue.size === null"
                         (cdkMenuItemTriggered)="setSize(null)"
@@ -315,7 +319,7 @@
                       @for (size of sizes; track size) {
                         <button
                           type="button"
-                          class="menu-item focus-ring"
+                          class="menu-item"
                           cdkMenuItemRadio
                           [cdkMenuItemChecked]="issue.size === size"
                           (cdkMenuItemTriggered)="setSize(size)"
@@ -337,7 +341,8 @@
                   <div class="labels-box">
                     <input
                       #labelsInput
-                      class="field labels focus-ring"
+                      class="labels"
+                      appInput
                       autocomplete="off"
                       aria-label="Labels"
                       i18n-aria-label
@@ -349,7 +354,7 @@
                       (keydown.escape)="cancelLabels()"
                       (blur)="saveLabels(labelsInput)"
                     />
-                    <p id="labels-said" class="said" [attr.aria-live]="'polite'">
+                    <p id="labels-said" class="wl-error" [attr.aria-live]="'polite'">
                       {{ labelsError() }}
                     </p>
                   </div>

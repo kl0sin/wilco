@@ -1,0 +1,132 @@
+/* The look of ButtonDirective (button.ts), docs/design/design-system.md 5.1. Public component tokens, set on the element from a parent's styles: --button-height and --button-pad. A label longer than its line wraps, centred, with room above and below, so it never touches the pill's edge (a part that must stay one line, such as the project switcher, ellipsizes its own text). Hover is app-designed (no mockup draws it): a faint veil of the text colour, the same idea on every variant and in both themes. */
+@layer components {
+  .wl-btn {
+    --button-height: var(--control-lg);
+    --button-pad: var(--space-18);
+    --button-pad-block: var(--space-6);
+    --button-fg: var(--text);
+    --button-veil: color-mix(in srgb, currentColor 7%, transparent);
+    --spinner-size: 14px;
+    --spinner-stroke: 2px;
+    position: relative;
+    box-sizing: border-box;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-8);
+    min-block-size: var(--button-height);
+    padding: var(--button-pad-block) var(--button-pad);
+    border: 0;
+    border-radius: var(--radius-pill);
+    text-align: center;
+    background: none;
+    font: inherit;
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    font-weight: var(--fw-semibold);
+    color: var(--button-fg);
+    text-decoration: none;
+    cursor: pointer;
+    transition: var(--transition-colors), var(--transition-press);
+  }
+
+  .wl-btn--md {
+    --button-height: var(--control-md);
+    --button-pad: var(--space-14);
+  }
+
+  .wl-btn--xl {
+    --button-height: var(--control-xl);
+  }
+
+  .wl-btn--block {
+    display: flex;
+    inline-size: 100%;
+  }
+
+  /* The screen's one main action. */
+  .wl-btn--accent {
+    --button-fg: var(--on-accent);
+    background-color: var(--accent);
+  }
+
+  .wl-btn--ink {
+    --button-fg: var(--on-ink);
+    background-color: var(--ink);
+    box-shadow: var(--ring-ink);
+  }
+
+  .wl-btn--line {
+    box-shadow: var(--ring-control);
+  }
+
+  /* No fill and no ring: a hit area that takes its type and colour from where it stands (a face, the toast, a rail value). */
+  .wl-btn--ghost {
+    --button-fg: currentColor;
+    --button-pad-block: 0;
+    font-size: inherit;
+    line-height: inherit;
+    font-weight: inherit;
+  }
+
+  /* Toggled on, or the current page: the issue mockup's pressed segment and the Gen 2 current nav pill, ink without a second cue. */
+  .wl-btn[aria-pressed='true'],
+  .wl-btn[aria-current]:not([aria-current='false']) {
+    --button-fg: var(--on-ink);
+    background-color: var(--ink);
+    box-shadow: var(--ring-ink);
+  }
+
+  .wl-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  @media (hover: hover) {
+    .wl-btn:hover:not(:disabled, [aria-disabled='true']) {
+      background-image: linear-gradient(var(--button-veil), var(--button-veil));
+    }
+  }
+
+  .wl-btn:active:not(:disabled, [aria-disabled='true']) {
+    transform: scale(var(--press-scale));
+  }
+
+  /* Busy: once the wait has lasted, the label gives way to a spinner of the same colour, so the button keeps its width. The label stays in the DOM and in the accessible name; ButtonDirective announces busyLabel at the same moment. The label fades through its text fill, not through color: a ghost's spinner is drawn in currentColor, which must stay visible. */
+  .wl-btn[aria-busy='true'] {
+    cursor: progress;
+    animation: wl-busy-label var(--dur-fast) var(--delay-busy) both;
+  }
+
+  .wl-btn[aria-busy='true']::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    box-sizing: border-box;
+    inline-size: var(--spinner-size);
+    block-size: var(--spinner-size);
+    margin: auto;
+    border: var(--spinner-stroke) solid var(--button-fg);
+    border-inline-end-color: transparent;
+    border-radius: var(--radius-round);
+    animation:
+      wl-fade-in var(--dur-base) var(--delay-busy) both,
+      wl-spin var(--dur-spin) linear infinite;
+  }
+
+  /* Windows contrast themes drop box-shadow: the line button keeps an edge as an outline (not while the focus ring is on). */
+  @media (forced-colors: active) {
+    .wl-btn--line:not(:focus-visible) {
+      --forced-edge: 1px;
+      outline: var(--forced-edge) solid;
+      outline-offset: calc(-1 * var(--forced-edge));
+    }
+  }
+
+  /* A still three-quarter ring, still after the same wait. */
+  @media (prefers-reduced-motion: reduce) {
+    .wl-btn[aria-busy='true']::after {
+      animation: wl-fade-in var(--dur-base) var(--delay-busy) both;
+    }
+  }
+}

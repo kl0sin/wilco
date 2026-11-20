@@ -7,13 +7,22 @@ import {
 } from '@angular/cdk/menu';
 import type { ConnectedPosition } from '@angular/cdk/overlay';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { ButtonDirective } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
 import { SessionStore } from '../session/session.store';
 import { ThemeService, themeOptions, type ThemeChoice } from '../theme/theme.service';
 
 @Component({
   selector: 'app-user-menu',
-  imports: [CdkMenuTrigger, CdkMenu, CdkMenuGroup, CdkMenuItem, CdkMenuItemRadio, Face],
+  imports: [
+    CdkMenuTrigger,
+    CdkMenu,
+    CdkMenuGroup,
+    CdkMenuItem,
+    CdkMenuItemRadio,
+    ButtonDirective,
+    Face,
+  ],
   templateUrl: './user-menu.html',
   styles: `
     :host {
@@ -21,13 +30,10 @@ import { ThemeService, themeOptions, type ThemeChoice } from '../theme/theme.ser
       align-items: center;
       gap: 12px;
     }
+    /* As large as the face it shows: a round hit area. */
     .trigger {
-      display: flex;
-      padding: 0;
-      border: 0;
-      border-radius: 50%;
-      background: none;
-      cursor: pointer;
+      --button-height: auto;
+      --button-pad: 0;
     }
     .who {
       display: flex;

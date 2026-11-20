@@ -3,19 +3,22 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { SessionStore } from '../session/session.store';
 
-/**
- * One error message at a time; a new one replaces the last. A message belongs to the page and the person it was shown
- * for: every completed navigation clears it, it shows only while that person is signed in, and nothing is shown to
- * nobody (a request that met an ended session answers after the sign-in page opened).
- */
+/** A failure interrupts (role="alert"); a confirmation such as "FLT-449 moved" waits its turn (role="status"). */
+export type ToastTone = 'failure' | 'done';
+
+/** One message at a time; a new one replaces the last. A message belongs to the page and the person it was shown for: every completed navigation clears it, it shows only while that person is signed in, and nothing is shown to nobody (a request that met an ended session answers after the sign-in page opened). */
 @Injectable({ providedIn: 'root' })
 export class ToastService {
   private readonly session = inject(SessionStore);
-  private readonly shown = signal<{ personId: string; text: string } | null>(null);
-  readonly message = computed(() => {
+  private readonly shown = signal<{ personId: string; text: string; tone: ToastTone } | null>(null);
+  /** The message shown to the person signed in now, with its tone. */
+  readonly current = computed(() => {
     const shown = this.shown();
-    return shown && shown.personId === this.session.person()?.id ? shown.text : null;
+    return shown && shown.personId === this.session.person()?.id
+      ? { text: shown.text, tone: shown.tone }
+      : null;
   });
+  readonly message = computed(() => this.current()?.text ?? null);
 
   constructor() {
     inject(Router)
@@ -25,9 +28,10 @@ export class ToastService {
       });
   }
 
-  show(text: string): void {
+  /** Every caller so far reports a failure, so that is the default. */
+  show(text: string, tone: ToastTone = 'failure'): void {
     const personId = this.session.person()?.id;
-    if (personId) this.shown.set({ personId, text });
+    if (personId) this.shown.set({ personId, text, tone });
   }
 
   dismiss(): void {

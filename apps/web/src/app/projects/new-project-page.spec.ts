@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
@@ -47,8 +48,11 @@ async function render(
     el.querySelector('form')?.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
   };
+  /** What the field's description says (its hint and its error, each element it points at), or nothing. */
   const said = (name: string) =>
-    el.querySelector(`#${field(name).getAttribute('aria-describedby')}`)?.textContent?.trim();
+    (field(name).getAttribute('aria-describedby')?.split(' ') ?? [])
+      .map((id) => el.querySelector(`#${id}`)?.textContent?.trim() ?? `missing ${id}`)
+      .join(' ');
   const posts = () => server.calls.filter((call) => call.method === 'POST');
   return { el, field, type, submit, said, posts, navigate };
 }
@@ -158,20 +162,26 @@ describe('NewProjectPage, sending and saying', () => {
     await submit();
     expect(posts()).toHaveLength(1);
   });
-  it('marks the form busy while the create is on its way', async () => {
-    const { el, type } = await render();
+  it('marks the form and its button busy while the create is on its way, and frees them after', async () => {
+    const { el, type, submit } = await render();
     await type('name', 'Fleet');
     const form = el.querySelector('form') as HTMLFormElement;
+    const button = el.querySelector('button[type="submit"]') as HTMLButtonElement;
     form.dispatchEvent(new Event('submit'));
     TestBed.inject(ApplicationRef).tick();
-    expect(form.getAttribute('aria-busy')).toBe('true');
-  });
-  it('announces the errors, marks the fields and moves to the first one', async () => {
-    const { el, field, type, submit } = await render();
-    expect([...el.querySelectorAll('.said')].map((p) => p.getAttribute('aria-live'))).toEqual([
-      'polite',
-      'polite',
+    expect([
+      form.getAttribute('aria-busy'),
+      button.getAttribute('aria-busy'),
+      button.disabled,
+    ]).toEqual(['true', 'true', false]);
+    await submit();
+    expect([form.hasAttribute('aria-busy'), button.hasAttribute('aria-busy')]).toEqual([
+      false,
+      false,
     ]);
+  });
+  it('marks the fields, describes them with their errors and moves to the first one, which says it once', async () => {
+    const { el, field, type, submit } = await render();
     expect(field('name').getAttribute('aria-invalid')).toBeNull();
     await type('key', 'f');
     await submit();
@@ -180,6 +190,8 @@ describe('NewProjectPage, sending and saying', () => {
       field('key').getAttribute('aria-invalid'),
       document.activeElement,
     ]).toEqual(['true', 'true', field('name')]);
+    // Not a live region: the focused field's description is how the error is heard.
+    expect(el.querySelectorAll('[aria-live]')).toHaveLength(0);
   });
   it('moves to the key when the server says it is taken', async () => {
     const { field, type, submit } = await render({
@@ -191,6 +203,19 @@ describe('NewProjectPage, sending and saying', () => {
     expect([field('key').getAttribute('aria-invalid'), document.activeElement]).toEqual([
       'true',
       field('key'),
+    ]);
+  });
+  it('says the error when the field it is about already has focus (Enter pressed in Key)', async () => {
+    const { field, type, submit } = await render();
+    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce').mockResolvedValue();
+    await type('name', 'Fleet');
+    await type('key', 'f');
+    field('key').focus();
+    await submit();
+    await vi.dynamicImportSettled();
+    expect([document.activeElement, announce.mock.calls]).toEqual([
+      field('key'),
+      [['Use 2 to 10 capital letters and digits, starting with a letter.', 'polite']],
     ]);
   });
   it('drops an error as soon as the field it is about is edited', async () => {

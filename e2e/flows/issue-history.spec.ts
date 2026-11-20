@@ -22,6 +22,8 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
   await page.getByRole('link', { name: 'New project' }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'New project' })).toBeVisible();
+  // The page change runs as a view transition; focus still lands on the new page's heading, not on the snapshot.
+  await expect(page.getByRole('heading', { level: 1, name: 'New project' })).toBeFocused();
   await page.getByLabel('Name', { exact: true }).fill('Fleet');
   await expect(page.getByLabel('Key', { exact: true })).toHaveValue('FLT');
   await page.getByLabel('Key', { exact: true }).fill(KEY);

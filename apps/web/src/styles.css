@@ -3,11 +3,16 @@
 @import '@fontsource-variable/instrument-sans/wdth.css';
 @import '@fontsource-variable/martian-mono/wdth.css';
 @import '@fontsource-variable/big-shoulders';
+/* .cdk-visually-hidden for CDK's LiveAnnouncer region: CDK loads the overlay's styles itself, not this one. */
+@import '@angular/cdk/a11y-prebuilt.css';
 @import './styles/tokens.css';
 @import './styles/base.css';
 @import './styles/motion.css';
 @import './styles/prose.css';
 @import './styles/legacy.css'; /* unlayered, shrinking, see 3.2 */
+@import './app/ui/atoms/button.css';
+@import './app/ui/atoms/link.css';
+@import './app/ui/atoms/input.css';
 
 @theme inline {
   --color-*: initial; /* the colour map below, for the rare page-level case */

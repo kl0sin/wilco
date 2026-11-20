@@ -2,7 +2,7 @@
   <div class="head">
     <h1 class="page-title" i18n>Projects</h1>
     @if (mayCreate()) {
-      <a class="pill accent focus-ring" routerLink="/projects/new" i18n>New project</a>
+      <a appButton="accent" routerLink="/projects/new" i18n>New project</a>
     }
   </div>
   @if (store.failed()) {
@@ -21,7 +21,7 @@
     } @else {
       <div class="grid">
         @for (project of projects; track project.id) {
-          <a class="card focus-ring" [routerLink]="['/projects', project.key]">
+          <a class="card" [routerLink]="['/projects', project.key]">
             <span class="name">{{ project.name }}&ngsp;</span>
             <span class="meta"
               ><span class="mono">{{ project.key }}&ngsp;</span
