@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { OrganisationRole } from '@wilco/contracts';
+import { organisationRoleSchema, type OrganisationRole } from '@wilco/contracts';
 import type { Kysely } from 'kysely';
+import type { CallerBinding } from '../access/ability.js';
 import type { RequestOrigin } from '../access/caller.js';
 import { AuditLogService } from '../audit/audit-log.service.js';
 import { CONFIG, type Config } from '../config/config.js';
@@ -14,6 +15,22 @@ export class MembershipService {
     @Inject(CONFIG) private readonly config: Config,
     private readonly audit: AuditLogService,
   ) {}
+
+  // The person's organisation bindings. A role the contract does not know throws, so the guard never builds an ability from it.
+  async bindingsOf(userId: string): Promise<CallerBinding[]> {
+    const bindings = await this.db
+      .selectFrom('role_binding')
+      .select(['scope_id', 'role'])
+      .where('principal_type', '=', 'user')
+      .where('principal_id', '=', userId)
+      .where('scope_type', '=', 'organisation')
+      .execute();
+    return bindings.map((binding) => ({
+      scopeType: 'organisation',
+      scopeId: binding.scope_id,
+      role: organisationRoleSchema.parse(binding.role),
+    }));
+  }
 
   // Gives a person their organisation role when a session is about to be created: Owner for the named owner, Member for anyone else on their first sign-in. Changes nothing for a person who already has a role, except raising the named owner back to Owner.
   async ensure(

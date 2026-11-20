@@ -13,6 +13,7 @@ import {
   Post,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import { Public } from '../src/access/auth.guard.js';
 import { AppModule } from '../src/app.module.js';
 import { configureApp, finishApp } from '../src/app.js';
 import { loadConfig } from '../src/config/config.js';
@@ -35,6 +36,8 @@ const SECURITY_HEADERS = {
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
 };
 
+// Public: these routes test the error answers, not the session guard.
+@Public()
 @Controller('feature')
 class FeatureController {
   @Get()

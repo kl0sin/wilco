@@ -20,6 +20,12 @@ export type AppAbility = MongoAbility<AppAbilities>;
 
 const RANK: Record<OrganisationRole, number> = { Member: 1, Admin: 2, Owner: 3 };
 
+export function highestRole(bindings: readonly CallerBinding[]): OrganisationRole | undefined {
+  let role: OrganisationRole | undefined;
+  for (const b of bindings) if (!role || RANK[b.role] > RANK[role]) role = b.role;
+  return role;
+}
+
 // What the caller may do with the organisation and its people.
 //
 // Services check, through `allowed()` below, a row from the database tagged with `subject('User', row)`, never a bare type: `ability.can('updateRole', 'User')` ignores conditions and is true for an Admin, although Admins may not change Owners. Never set `__caslSubjectType__` by hand or build a subject from a request body: since @casl/ability 7.1.1 a hand-set tag makes `can()` throw, which is a server error, not a refusal. Since 7.1.3 an object's own `constructor` property is ignored, so only `subject()` decides the type.
@@ -31,8 +37,7 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
   const { can, cannot, rules } = new AbilityBuilder<AppAbility>(createMongoAbility);
 
   // Rules for the highest role only: rules of several bindings would let an Admin's `cannot` override an Owner's `can`, because later rules win.
-  let role: OrganisationRole | undefined;
-  for (const b of bindings) if (!role || RANK[b.role] > RANK[role]) role = b.role;
+  const role = highestRole(bindings);
 
   if (role === 'Owner') {
     can(['read', 'updateSettings', 'nameOwner'], 'Organisation');

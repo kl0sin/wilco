@@ -1,0 +1,111 @@
+import { createMongoAbility } from '@casl/ability';
+import type { INestApplication } from '@nestjs/common';
+import { meSchema } from '@wilco/contracts';
+import { sql } from 'kysely';
+import request from 'supertest';
+import { signInAs } from './support/auth.js';
+import { freshDatabase, rows } from './support/db.js';
+import { startApp } from './support/env.js';
+
+// Routes anyone may call without a session. Adding a route to this list is a decision, not a fix for a failing test.
+const PUBLIC_ROUTES = ['GET /api/v1/auth/methods', 'GET /healthz', 'GET /readyz'];
+
+describe('who am I', () => {
+  let app: INestApplication;
+  const me = (cookie?: string) => {
+    const call = request(app.getHttpServer()).get('/api/v1/me');
+    return cookie ? call.set('Cookie', cookie) : call;
+  };
+
+  beforeAll(async () => {
+    await freshDatabase();
+    app = await startApp();
+  });
+  afterAll(() => app.close());
+  it('tells anyone which sign-in methods are on', async () => {
+    await request(app.getHttpServer())
+      .get('/api/v1/auth/methods')
+      .expect(200, { google: true, dev: true });
+    const noGoogle = await startApp({
+      GOOGLE_CLIENT_ID: undefined,
+      GOOGLE_CLIENT_SECRET: undefined,
+    });
+    await request(noGoogle.getHttpServer())
+      .get('/api/v1/auth/methods')
+      .expect(200, { google: false, dev: true });
+    await noGoogle.close();
+  });
+  it('answers 401 as JSON without a session, and with a made-up cookie', async () => {
+    const response = await me().expect(401);
+    expect(response.headers['content-type']).toContain('application/json');
+    expect(response.body.code).toBe('unauthenticated');
+    await me('better-auth.session_token=made-up.value').expect(401);
+  });
+  it.each([
+    ['anna@example.com', 'Anna K.', 'Owner', true],
+    ['piotr@example.com', 'Piotr', 'Member', false],
+  ] as const)('describes %s', async (email, name, role, mayNameOwners) => {
+    const person = await signInAs(app, email, name);
+    const body = meSchema.parse((await me(person.cookie).expect(200)).body);
+    expect(body.user).toEqual({ id: person.userId, name, email, image: null, avatar: null });
+    expect(body.organisationRole).toBe(role);
+    const ability = createMongoAbility(body.rules as never);
+    expect(ability.can('read', 'Organisation')).toBe(true);
+    expect(ability.can('nameOwner', 'Organisation')).toBe(mayNameOwners);
+    // The rules go to the browser: no ids and no addresses in them.
+    const rules = JSON.stringify(body.rules);
+    expect(rules).not.toContain(person.userId);
+    expect(rules).not.toMatch(/@|[0-9a-f]{8}-[0-9a-f]{4}-/i);
+  });
+  it('stops a disabled person who still has a session', async () => {
+    const jan = await signInAs(app, 'jan@example.com', 'Jan S.');
+    await rows(sql`update "user" set disabled_at = now() where id = ${jan.userId}`);
+    expect(await rows(sql`select 1 from session where user_id = ${jan.userId}`)).toHaveLength(1);
+    const response = await me(jan.cookie).expect(401);
+    expect(response.body.code).toBe('unauthenticated');
+  });
+  it('stops a person with no organisation role', async () => {
+    const tom = await signInAs(app, 'tom@example.com', 'Tom R.');
+    await rows(sql`delete from role_binding where principal_id = ${tom.userId}`);
+    const response = await me(tom.cookie).expect(403);
+    expect(response.body.code).toBe('no_organisation_role');
+  });
+  it('leaves health public, and an unknown path is a 404 without a session, never a 401', async () => {
+    await request(app.getHttpServer()).get('/healthz').expect(200, { status: 'ok' });
+    await request(app.getHttpServer()).get('/readyz').expect(200);
+    const notFound = { statusCode: 404, code: 'not_found', message: 'Not found' };
+    for (const path of ['/api/v1/x', '/api/x', '/mcp'])
+      await request(app.getHttpServer()).get(path).expect(404, notFound);
+    await request(app.getHttpServer()).post('/api/v1/x').send({}).expect(404, notFound); // no origin either: the guard never ran
+  });
+  it('guards every Nest route except the public ones', async () => {
+    const stack = (
+      app.getHttpAdapter().getInstance() as {
+        router: { stack: { route?: { path: string; methods: Record<string, boolean> } }[] };
+      }
+    ).router.stack;
+    // A Nest handler is one Express route with one method. Nest also adds a route for every method on each path outside the global prefix, which only answers the JSON 404; any other route of several methods (an `@All()` handler) fails here, so it gets a decision too.
+    const layers = stack.flatMap(({ route }) =>
+      route ? [{ path: route.path, methods: Object.keys(route.methods) }] : [],
+    );
+    expect(layers.filter((l) => l.methods.length !== 1).map((l) => l.path)).toEqual([
+      '/healthz',
+      '/readyz',
+    ]);
+    const routes = layers
+      .filter((l) => l.methods.length === 1)
+      .map((l) => `${l.methods[0]?.toUpperCase()} ${l.path}`);
+    expect(routes).toContain('GET /api/v1/me');
+    const open: string[] = [];
+    for (const route of routes) {
+      const [method = '', path = ''] = route.split(' ');
+      // Any path parameter gets a well-formed id, so the request reaches the route.
+      const url = path.replaceAll(/:\w+/g, '0190b5a0-0000-7000-8000-000000000000');
+      const response = await request(app.getHttpServer())[
+        method.toLowerCase() as 'get' | 'post' | 'put' | 'patch' | 'delete'
+      ](url);
+      if (response.status !== 401) open.push(route);
+    }
+    expect(open.sort()).toEqual(PUBLIC_ROUTES);
+  });
+});

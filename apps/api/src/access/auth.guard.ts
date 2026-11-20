@@ -1,0 +1,124 @@
+import type { IncomingMessage } from 'node:http';
+import {
+  type CanActivate,
+  createParamDecorator,
+  type ExecutionContext,
+  ForbiddenException,
+  Inject,
+  Injectable,
+  SetMetadata,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import type { OrganisationRole, Person } from '@wilco/contracts';
+import { fromNodeHeaders } from 'better-auth/node';
+import { AUTH, type Auth } from '../auth/auth.js';
+import { CONFIG, type Config } from '../config/config.js';
+import { originOf } from '../http/request-context.js';
+import { MembershipService } from '../people/membership.service.js';
+import { type AppAbility, defineAbilityFor, highestRole } from './ability.js';
+import type { Caller } from './caller.js';
+
+const PUBLIC = 'wilco:public';
+
+// Lets a route, or every route of a controller, through without a session.
+export const Public = (): ClassDecorator & MethodDecorator => SetMetadata(PUBLIC, true);
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+// A request that changes something must come from wilco's own pages: its Origin is exactly the origin of WILCO_BASE_URL, never one derived from the request.
+export function originAllowed(
+  method: string,
+  origin: string | undefined,
+  baseUrl: string,
+): boolean {
+  return SAFE_METHODS.has(method) || origin === new URL(baseUrl).origin;
+}
+
+export type SignedIn = {
+  caller: Caller;
+  ability: AppAbility;
+  user: Person;
+  organisationRole: OrganisationRole;
+};
+
+const SIGNED_IN = Symbol('signedIn');
+type GuardedRequest = IncomingMessage & { [SIGNED_IN]?: SignedIn };
+
+// What the guard attached to the request. A route marked Public() has nothing attached, so asking there is a fault, not an anonymous caller.
+export function signedIn(request: IncomingMessage): SignedIn {
+  const found = (request as GuardedRequest)[SIGNED_IN];
+  if (!found) throw new Error('No signed-in caller on this request: the route is public.');
+  return found;
+}
+
+const fromContext = (context: ExecutionContext): SignedIn =>
+  signedIn(context.switchToHttp().getRequest<IncomingMessage>());
+export const CurrentCaller = createParamDecorator(
+  (_: unknown, context: ExecutionContext) => fromContext(context).caller,
+);
+export const CurrentAbility = createParamDecorator(
+  (_: unknown, context: ExecutionContext) => fromContext(context).ability,
+);
+
+const refuse = {
+  unauthenticated: () =>
+    new UnauthorizedException({
+      statusCode: 401,
+      code: 'unauthenticated',
+      message: 'Sign in to continue.',
+    }),
+  noRole: () =>
+    new ForbiddenException({
+      statusCode: 403,
+      code: 'no_organisation_role',
+      message: 'You have no role in this organisation.',
+    }),
+  origin: () =>
+    new ForbiddenException({
+      statusCode: 403,
+      code: 'origin_not_allowed',
+      message: 'This request did not come from wilco.',
+    }),
+};
+
+// Runs for every Nest route that matched (an unmatched path never gets here and is answered 404). Better Auth's own routes are not Nest routes. The session and the person are read from the database on every request, so a disabled person or an ended session is stopped at once.
+@Injectable()
+export class AuthGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    @Inject(AUTH) private readonly auth: Auth,
+    @Inject(CONFIG) private readonly config: Config,
+    private readonly membership: MembershipService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    if (
+      this.reflector.getAllAndOverride<boolean>(PUBLIC, [context.getHandler(), context.getClass()])
+    )
+      return true;
+    const request = context.switchToHttp().getRequest<GuardedRequest>();
+    const headers = fromNodeHeaders(request.headers);
+    const session = await this.auth.api.getSession({ headers });
+    if (!session || session.user.disabledAt) throw refuse.unauthenticated();
+    const bindings = await this.membership.bindingsOf(session.user.id);
+    const organisationRole = highestRole(bindings);
+    if (!organisationRole) throw refuse.noRole();
+    if (!originAllowed(request.method ?? '', request.headers.origin, this.config.baseUrl))
+      throw refuse.origin();
+
+    const caller: Caller = {
+      userId: session.user.id,
+      credential: { kind: 'session', id: session.session.id },
+      ...originOf(headers),
+    };
+    const { id, name, email, image, avatar } = session.user;
+    request[SIGNED_IN] = {
+      caller,
+      ability: defineAbilityFor(caller, bindings),
+      user: { id, name, email, image: image ?? null, avatar: avatar ?? null },
+      organisationRole,
+    };
+    return true;
+  }
+}

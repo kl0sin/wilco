@@ -1,5 +1,8 @@
 import { type DynamicModule, Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import type { Kysely } from 'kysely';
+import { AuthGuard } from './access/auth.guard.js';
+import { SessionController } from './access/session.controller.js';
 import { AuditLogService } from './audit/audit-log.service.js';
 import { AUTH, createAuth } from './auth/auth.js';
 import { CONFIG, type Config } from './config/config.js';
@@ -12,8 +15,14 @@ import { StaticWebModule } from './web/static-web.module.js';
 
 @Module({
   imports: [DbModule],
-  controllers: [HealthController],
-  providers: [ReadinessService, AuditLogService, MembershipService],
+  controllers: [HealthController, SessionController],
+  providers: [
+    ReadinessService,
+    AuditLogService,
+    MembershipService,
+    // Every Nest route needs a session unless it is marked Public().
+    { provide: APP_GUARD, useClass: AuthGuard },
+  ],
 })
 export class AppModule {
   static forRoot(config: Config): DynamicModule {

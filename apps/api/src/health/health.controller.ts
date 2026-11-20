@@ -1,8 +1,10 @@
 import type { ServerResponse } from 'node:http';
 import { Controller, Get, Res } from '@nestjs/common';
 import type { Readiness } from '@wilco/contracts';
+import { Public } from '../access/auth.guard.js';
 import { ReadinessService } from './readiness.service.js';
 
+@Public()
 @Controller()
 export class HealthController {
   constructor(private readonly readiness: ReadinessService) {}
