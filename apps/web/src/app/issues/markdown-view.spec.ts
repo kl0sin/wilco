@@ -1,3 +1,4 @@
+import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MarkdownView } from './markdown-view';
 
@@ -118,4 +119,19 @@ it('keeps disguised script and data addresses, entities and smuggled handlers ha
       .map((link) => link.getAttribute('rel')),
   ).toEqual(['noopener noreferrer', 'noopener noreferrer']);
   expect(el.textContent).toContain('<script>alert(1)</script>');
+});
+it('shows a description marked cannot nest as text, without an error', async () => {
+  const handleError = vi.fn();
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [{ provide: ErrorHandler, useValue: { handleError } }],
+  });
+  const fixture = TestBed.createComponent(MarkdownView);
+  fixture.componentRef.setInput('source', '>'.repeat(3000) + ' x');
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  expect([handleError.mock.calls, el.querySelector('.prose p')?.textContent]).toEqual([
+    [],
+    '>'.repeat(3000) + ' x',
+  ]);
 });

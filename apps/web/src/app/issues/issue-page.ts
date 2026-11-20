@@ -11,14 +11,8 @@ import { Face } from '../people/face';
 import { ActivityList } from './activity-list';
 import { IssueStore } from './issue.store';
 import { MarkdownView } from './markdown-view';
+import { PRIORITY_NAMES } from './priority-names';
 
-const PRIORITY = {
-  highest: $localize`Highest`,
-  high: $localize`High`,
-  medium: $localize`Medium`,
-  low: $localize`Low`,
-  lowest: $localize`Lowest`,
-};
 const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
 
 @Component({
@@ -111,7 +105,7 @@ export class IssuePage {
   private readonly toasts = inject(ToastService);
   protected readonly priorityName = computed(() => {
     const issue = this.store.issue();
-    return issue ? PRIORITY[issue.priority] : '';
+    return issue ? (PRIORITY_NAMES[issue.priority] ?? '') : '';
   });
 
   constructor() {
@@ -122,7 +116,8 @@ export class IssuePage {
   }
 
   protected async more(): Promise<void> {
-    if (!(await this.store.moreHistory())) this.toasts.show(MORE_FAILED);
-    else if (this.toasts.message() === MORE_FAILED) this.toasts.dismiss();
+    const loaded = await this.store.moreHistory();
+    if (loaded === false) this.toasts.show(MORE_FAILED);
+    else if (loaded && this.toasts.message() === MORE_FAILED) this.toasts.dismiss();
   }
 }

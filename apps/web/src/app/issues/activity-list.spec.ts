@@ -109,6 +109,16 @@ describe('ActivityList', () => {
     ).toEqual(['st-inqa', 'st-reopened']);
     expect(el.querySelector('ol')?.getAttribute('aria-label')).toBe('Activity');
   });
+  it('says a field it does not know was changed, without naming it wrongly', async () => {
+    const unknown = {
+      ...change('field_changed', null),
+      kind: 'archived',
+    } as unknown as HistoryChange;
+    const { text } = await render([
+      entry([change('field_changed', 'component', 'App', 'API'), unknown]),
+    ]);
+    expect(text('.line')).toEqual(['changed a field', 'changed a field']);
+  });
   it('names nobody as System, and draws a status it no longer knows as to do', async () => {
     const gone = '019aa0c0-0000-7000-8000-000000000399';
     const { el, text } = await render([

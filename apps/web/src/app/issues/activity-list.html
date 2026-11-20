@@ -66,8 +66,11 @@
             >
           }
         }
-        @default {
+        @case ('labels') {
           <ng-container i18n>changed the labels</ng-container>
+        }
+        @default {
+          <ng-container i18n>changed a field</ng-container>
         }
       }
     }

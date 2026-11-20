@@ -1,4 +1,5 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
+import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { HistoryEntry } from '@wilco/contracts';
@@ -64,7 +65,15 @@ function gate(): { promise: Promise<void>; open: () => void } {
 
 async function render(
   routes: Record<string, Reply | readonly Reply[]> = {},
-  { held = {}, settle = true }: { held?: Record<string, Promise<void>>; settle?: boolean } = {},
+  {
+    held = {},
+    settle = true,
+    handleError,
+  }: {
+    held?: Record<string, Promise<void>>;
+    settle?: boolean;
+    handleError?: (error: unknown) => void;
+  } = {},
 ) {
   const server = fakeServer({
     'GET /issues/FLT-449': ok(issue),
@@ -88,6 +97,7 @@ async function render(
       provideRouter([]),
       { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
       { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+      ...(handleError ? [{ provide: ErrorHandler, useValue: { handleError } }] : []),
     ],
   });
   await TestBed.inject(SessionStore).load();
@@ -157,6 +167,44 @@ describe('IssuePage', () => {
       },
     });
     expect(text(el.querySelector('h1'))).toBe('Issue not found');
+  });
+  it('shows a description marked cannot nest as text, and the rest of the page, without an error', async () => {
+    const handleError = vi.fn();
+    const deep = '>'.repeat(3000) + ' x';
+    const { el, text } = await render(
+      { 'GET /issues/FLT-449': ok({ ...issue, description: deep }) },
+      { handleError },
+    );
+    expect([
+      handleError.mock.calls,
+      text(el.querySelector('h1')),
+      el.querySelector('.prose p')?.textContent,
+      [...el.querySelectorAll('dt')].length,
+    ]).toEqual([[], 'Sign-in loop with single sign-on', deep, 8]);
+  });
+  it('keeps the failure toast while a retry of earlier changes is on its way', async () => {
+    const { fixture, earlier } = await render({
+      'GET /issues/FLT-449/history?cursor=c1': [
+        failure,
+        ok({ items: [created], nextCursor: null }),
+      ],
+    });
+    const toasts = TestBed.inject(ToastService);
+    earlier()?.click();
+    await fixture.whenStable();
+    const late = gate();
+    const answer = vi.mocked(globalThis.fetch).getMockImplementation();
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      await late.promise;
+      return answer!(input, init);
+    });
+    earlier()?.click();
+    earlier()?.click();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(toasts.message()).toBe('Earlier changes could not be loaded. Try again.');
+    late.open();
+    await fixture.whenStable();
+    expect(toasts.message()).toBeNull();
   });
   it('says nothing is described, and that the details are empty, when they are', async () => {
     const { el, text } = await render({ 'GET /issues/FLT-449': ok(fleetIssue()) });

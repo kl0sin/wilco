@@ -3,6 +3,7 @@ import { Component, input } from '@angular/core';
 import type { HistoryChange, HistoryEntry, Status, Via } from '@wilco/contracts';
 import { StatusGlyph } from '../parts/status-glyph';
 import { Face } from '../people/face';
+import { PRIORITY_NAMES } from './priority-names';
 
 const VIA: Record<Via, string> = {
   web: $localize`web`,
@@ -12,14 +13,6 @@ const VIA: Record<Via, string> = {
   form: $localize`through the form`,
   automation: $localize`automation`,
   import: $localize`imported`,
-};
-
-const PRIORITY: Record<string, string> = {
-  highest: $localize`Highest`,
-  high: $localize`High`,
-  medium: $localize`Medium`,
-  low: $localize`Low`,
-  lowest: $localize`Lowest`,
 };
 
 @Component({
@@ -91,7 +84,7 @@ export class ActivityList {
   }
 
   protected priority(value: string | null): string {
-    return PRIORITY[value ?? ''] ?? value ?? '';
+    return PRIORITY_NAMES[value ?? ''] ?? value ?? '';
   }
 
   protected rest(changes: HistoryChange[]): HistoryChange[] {

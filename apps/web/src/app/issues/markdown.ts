@@ -30,6 +30,11 @@ const markdown = new Marked({
   },
 });
 
+/** Never throws: marked runs out of stack on deep nesting (some 2,000 `>`), and then the description is shown as plain text. */
 export function renderMarkdown(source: string): string {
-  return markdown.parse(source, { async: false });
+  try {
+    return markdown.parse(source, { async: false });
+  } catch {
+    return `<p>${escapeHtml(source)}</p>`;
+  }
 }

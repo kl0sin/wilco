@@ -43,3 +43,18 @@ it('keeps web and mail links, tells the browser to send no referrer, and makes o
   expect(html).toContain(' data vb file');
   expect(html).not.toMatch(/data:|vbscript:|file:/);
 });
+const escaped = (text: string) =>
+  text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+it.each([
+  ['a 3,000-deep quote', '>'.repeat(3000) + ' <b>x</b>'],
+  ['3,000 quoted list items', '> - '.repeat(3000) + 'x'],
+  ['a quote 50,000 characters deep', '>'.repeat(50000)],
+  ['25,000 nested list items on one line', '- '.repeat(25000) + 'x'],
+])('shows %s, which marked cannot nest, as escaped text', (_, source) => {
+  expect(renderMarkdown(source)).toBe(`<p>${escaped(source)}</p>`);
+});
+it('still renders a list nested as deep as 50,000 characters allow', () => {
+  let source = '';
+  for (let level = 0; source.length < 50000; level++) source += '  '.repeat(level) + '- x\n';
+  expect(renderMarkdown(source.slice(0, 50000))).toMatch(/^<ul>\n<li>x<ul>/);
+});
