@@ -27,10 +27,18 @@ function importsOf(path, source) {
         : specifier,
       package: !specifier.startsWith('.'),
     });
-  for (const match of source.matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s*'([^']+)'/gm))
-    add(match[1], false);
-  for (const match of source.matchAll(/^\s*import\s*'([^']+)'/gm)) add(match[1], false);
-  for (const match of source.matchAll(/\bimport\(\s*'([^']+)'\s*\)/g)) add(match[1], true);
+  // Any quote: Prettier makes them single, but the rule must not depend on it.
+  const quoted = String.raw`(['"\`])([^'"\`]+)\1`;
+  for (const match of source.matchAll(
+    new RegExp(String.raw`^\s*(?:import|export)\b[^;]*?\bfrom\s*` + quoted, 'gm'),
+  ))
+    add(match[2], false);
+  for (const match of source.matchAll(new RegExp(String.raw`^\s*import\s*` + quoted, 'gm')))
+    add(match[2], false);
+  for (const match of source.matchAll(
+    new RegExp(String.raw`\bimport\(\s*` + quoted + String.raw`\s*\)`, 'g'),
+  ))
+    add(match[2], true);
   return found;
 }
 
@@ -146,6 +154,10 @@ test('refuses each import the table forbids', () => {
     'projects/j.ts': ["import { S } from '../shell/top-bar';", 'a feature does not import shell'],
     'shell/k.ts': ["import { P } from '../projects/page';", 'feature stores only'],
     'parts/l.ts': ["import { K } from '../ui/atoms/key';", 'parts is not in the table'],
+    // Double quotes and backticks, which Prettier would rewrite but this test must not rely on.
+    'ui/atoms/n.ts': ['import { S } from "../../session/store";', 'ui/ imports only ui/'],
+    'ui/atoms/o.ts': ['import "../../session/store";', 'ui/ imports only ui/'],
+    'ui/atoms/p.ts': ['const s = () => import(`../../session/store`);', 'ui/ imports only ui/'],
   };
   for (const [path, [source, reason]] of Object.entries(cases)) {
     const found = boundaryViolations({ [path]: source });
