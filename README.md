@@ -79,7 +79,7 @@ The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role chang
 
 - Every member sees every member's email address in the people list (`GET /api/v1/users`), which the assignee picker on the issue page uses.
 - An `https:` image in a description is loaded from its host by every reader's browser (the Content-Security-Policy allows `img-src https:`), so whoever writes a description can see the readers' IP addresses and when they read it. wilco does not proxy remote images yet.
-- A sign-in should not be relied on beyond seven days. Renewal while using the app is not implemented, and how long a session really lasts was not measured.
+- A sign-in should not be relied on beyond seven days. Renewal while using the app is not implemented, and how long a session really lasts was not measured. When a session ends while the app is open, the next request sends the person to the sign-in page and back to the same page afterwards. A description being written is kept in the browser tab until it is saved or cancelled; other unsaved input (a title or labels being edited, a move's note, the new-project form) is lost.
 - Better Auth prints unexpected errors in its own routes to the console, with the whole error. A database error's detail can echo an email address, so treat the API's console logs as personal data.
 - Google sign-in has never been tried against real Google, only against a stubbed token endpoint in the tests.
 - A request to `/api/auth` may carry at most 16 kB of body. A larger one is answered with the JSON 413 before Better Auth reads it; wilco's own routes under `/api/v1` keep their limit of 100 kB.
