@@ -6,11 +6,13 @@ import {
   type HistoryPage,
   type Issue,
   type IssueList,
+  type IssueListItem,
   PROJECT_KEY,
   type TransitionIssue,
   type IssueType,
   type Priority,
   type Size,
+  type StatusCategory,
   type UpdateIssue,
   type Via,
 } from '@wilco/contracts';
@@ -31,6 +33,7 @@ import type { Caller } from '../access/caller.js';
 import { stillActive } from '../access/still-active.js';
 import { visibleProjectIds } from '../access/visible-projects.js';
 import { KYSELY } from '../db/db.module.js';
+import { containsPattern, prefixPattern } from '../db/like.js';
 import type { DB } from '../db/db.types.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
@@ -66,6 +69,21 @@ type IssueCondition = (
 ) => Expression<SqlBool>;
 // The answer, and the row `get` checks the ability on.
 type Loaded = { issue: Issue; subject: IssueSubject };
+
+// The filters of `search`, all combined with AND. `| undefined` on every field: the MCP tool hands its parsed arguments over as they are.
+export type IssueFilter = {
+  projectKey?: string | undefined;
+  status?: string | undefined; // a status name, case-insensitive
+  category?: StatusCategory | undefined;
+  assigneeId?: string | null | undefined; // null: unassigned
+  type?: string | undefined; // a type name, case-insensitive
+  priority?: Priority | undefined;
+  label?: string | undefined;
+  parentKey?: string | undefined;
+  updatedSince?: string | undefined;
+  text?: string | undefined; // part of the title, or the start of the key
+};
+export const SEARCH_PAGE = 25;
 
 const isPrimaryKeyClash = (error: unknown): boolean =>
   typeof error === 'object' &&
@@ -520,6 +538,138 @@ export class IssueService {
     limit: number,
   ): Promise<IssueList> {
     const after = cursor === undefined ? undefined : decodeListCursor(cursor);
+    const project = await this.readableProject(access, projectKey);
+
+    const done = sql<boolean>`(issue.resolved_at is not null)`;
+    const found = await listRows(this.db)
+      .select(['issue.rank', done.as('done')])
+      .where('issue.project_id', '=', project.id)
+      .where('issue.deleted_at', 'is', null)
+      .$if(after !== undefined, (query) =>
+        query.where(sql<SqlBool>`(${done}, issue.rank) > (${after?.[0]}, ${after?.[1]})`),
+      )
+      .orderBy(done)
+      .orderBy('issue.rank')
+      .limit(limit + 1)
+      .execute();
+
+    const page = found.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      items: page.map((row) => toListItem(row, projectKey)),
+      nextCursor: found.length > limit && last ? encodeCursor([last.done, last.rank]) : null,
+    };
+  }
+
+  // Visible, not deleted issues matching every filter, most recently changed first, SEARCH_PAGE a page. A read for the MCP tools, not a write path.
+  async search(
+    access: Access,
+    filter: IssueFilter,
+    cursor: string | undefined,
+  ): Promise<IssueList> {
+    const after = cursor === undefined ? undefined : decodeSearchCursor(cursor);
+    const { projectKey, status, category, assigneeId, type, priority, label, parentKey } = filter;
+    const { updatedSince, text } = filter;
+    const project =
+      projectKey === undefined ? undefined : await this.readableProject(access, projectKey);
+    // A parent that cannot exist is a filter that matches nothing, not a lookup that fails.
+    const parent = parentKey === undefined ? undefined : parseIssueKey(parentKey);
+    if (parent === null) return { items: [], nextCursor: null };
+
+    const time = utcMicroseconds('issue.updated_at');
+    const found = await listRows(this.db)
+      .innerJoin('project', 'project.id', 'issue.project_id')
+      .select([
+        'project.key as project_key',
+        'issue.project_id',
+        'project.visibility',
+        time.as('time'),
+      ])
+      .where('issue.project_id', 'in', visibleProjectIds(this.db, access))
+      .where('issue.deleted_at', 'is', null)
+      .$if(project !== undefined, (query) =>
+        query.where('issue.project_id', '=', project?.id ?? ''),
+      )
+      // Names and labels are matched case-insensitively, in SQL on both sides.
+      .$if(status !== undefined, (query) =>
+        query.where(sql<SqlBool>`lower(status.name) = lower(${status})`),
+      )
+      .$if(category !== undefined, (query) => query.where('status.category', '=', category ?? ''))
+      .$if(assigneeId === null, (query) => query.where('issue.assignee_id', 'is', null))
+      .$if(typeof assigneeId === 'string', (query) =>
+        query.where('issue.assignee_id', '=', assigneeId ?? ''),
+      )
+      .$if(type !== undefined, (query) =>
+        query.where(sql<SqlBool>`lower(type.name) = lower(${type})`),
+      )
+      .$if(priority !== undefined, (query) => query.where('issue.priority', '=', priority ?? ''))
+      .$if(label !== undefined, (query) =>
+        query.where(
+          sql<SqlBool>`exists (select from unnest(issue.labels) as l(name) where lower(l.name) = lower(${label}))`,
+        ),
+      )
+      // The parent must be visible too: a hidden one matches nothing, as a missing one does.
+      .$if(parent !== undefined, (query) =>
+        query.where('issue.parent_id', 'in', (eb) =>
+          eb
+            .selectFrom('issue as parent')
+            .innerJoin('project as parent_project', 'parent_project.id', 'parent.project_id')
+            .select('parent.id')
+            .where('parent_project.key', '=', parent?.projectKey ?? '')
+            .where('parent.number', '=', parent?.number ?? 0)
+            .where('parent.deleted_at', 'is', null)
+            .where('parent.project_id', 'in', visibleProjectIds(this.db, access)),
+        ),
+      )
+      .$if(updatedSince !== undefined, (query) =>
+        query.where(sql<SqlBool>`issue.updated_at >= ${updatedSince}::timestamptz`),
+      )
+      // Part of the title, or the start of the key ("FLT-4" finds FLT-4, FLT-40 …).
+      .$if(text !== undefined, (query) =>
+        query.where((eb) =>
+          eb.or([
+            eb('issue.title', 'ilike', containsPattern(text ?? '')),
+            eb(
+              sql<string>`project.key || '-' || issue.number`,
+              'like',
+              prefixPattern((text ?? '').toUpperCase()),
+            ),
+          ]),
+        ),
+      )
+      .$if(after !== undefined, (query) =>
+        query.where(
+          sql<SqlBool>`(issue.updated_at, issue.id) < (${after?.[0]}::timestamptz, ${after?.[1]}::uuid)`,
+        ),
+      )
+      .orderBy('issue.updated_at', 'desc')
+      .orderBy('issue.id', 'desc')
+      .limit(SEARCH_PAGE + 1)
+      .execute();
+
+    // The cursor follows the rows read, so a row the ability refuses never shifts a page. It names the last row read even when the ability refused it; today visibleProjectIds and the read rule agree, so that row was never refused. Milestone 6: once project roles can make them differ, move the per-row check into SQL, or the cursor would name a refused issue's id and time.
+    const page = found.slice(0, SEARCH_PAGE);
+    const last = page.at(-1);
+    return {
+      items: page
+        .filter((row) =>
+          allowed(
+            access.ability,
+            'read',
+            subject('Issue', {
+              id: row.id,
+              projectId: row.project_id,
+              projectVisibility: row.visibility as Visibility,
+            }),
+          ),
+        )
+        .map((row) => toListItem(row, row.project_key)),
+      nextCursor: found.length > SEARCH_PAGE && last ? encodeCursor([last.time, last.id]) : null,
+    };
+  }
+
+  // A project the caller may read, by key; any other key is not found.
+  private async readableProject(access: Access, projectKey: string): Promise<{ id: string }> {
     if (!PROJECT_KEY.test(projectKey)) throw refuse.projectNotFound();
     const project = await this.db
       .selectFrom('project')
@@ -539,79 +689,7 @@ export class IssueService {
       )
     )
       throw refuse.projectNotFound();
-
-    const done = sql<boolean>`(issue.resolved_at is not null)`;
-    const found = await this.db
-      .selectFrom('issue')
-      .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
-      .innerJoin('status', 'status.id', 'issue.status_id')
-      .leftJoin('user as assignee', 'assignee.id', 'issue.assignee_id')
-      .select([
-        'issue.id',
-        'issue.number',
-        'issue.title',
-        'issue.priority',
-        'issue.size',
-        'issue.updated_at',
-        'issue.rank',
-        done.as('done'),
-        'type.id as type_id',
-        'type.name as type_name',
-        'type.icon as type_icon',
-        'type.level as type_level',
-        'status.id as status_id',
-        'status.name as status_name',
-        'status.category as status_category',
-        'status.color as status_color',
-        'status.resolutions as status_resolutions',
-        'assignee.id as assignee_id',
-        'assignee.name as assignee_name',
-        'assignee.image as assignee_image',
-      ])
-      .where('issue.project_id', '=', project.id)
-      .where('issue.deleted_at', 'is', null)
-      .$if(after !== undefined, (query) =>
-        query.where(sql<SqlBool>`(${done}, issue.rank) > (${after?.[0]}, ${after?.[1]})`),
-      )
-      .orderBy(done)
-      .orderBy('issue.rank')
-      .limit(limit + 1)
-      .execute();
-
-    const page = found.slice(0, limit);
-    const last = page.at(-1);
-    return {
-      items: page.map((row) => ({
-        id: row.id,
-        key: `${projectKey}-${row.number}`,
-        title: row.title,
-        type: {
-          id: row.type_id,
-          name: row.type_name,
-          icon: row.type_icon,
-          level: row.type_level as IssueType['level'],
-        },
-        status: {
-          id: row.status_id,
-          name: row.status_name,
-          category: row.status_category as Issue['status']['category'],
-          color: row.status_color,
-          resolutions: row.status_resolutions,
-        },
-        assignee:
-          row.assignee_id === null
-            ? null
-            : {
-                id: row.assignee_id,
-                name: row.assignee_name ?? '',
-                image: httpsImage(row.assignee_image),
-              },
-        priority: row.priority as Priority,
-        size: row.size as Size | null,
-        updatedAt: row.updated_at.toISOString(),
-      })),
-      nextCursor: found.length > limit && last ? encodeCursor([last.done, last.rank]) : null,
-    };
+    return project;
   }
 
   // A page of the issue's history in whole entries (the rows of one command), newest first.
@@ -623,8 +701,7 @@ export class IssueService {
     const after = cursor === undefined ? undefined : decodeHistoryCursor(cursor);
     const { id: issueId } = await this.get(access, issueKey);
 
-    // The time as PostgreSQL writes it, to the microsecond: a JavaScript `Date` would cut it to milliseconds and skip entries.
-    const time = sql<string>`to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+    const time = utcMicroseconds('occurred_at');
     const groups = await this.db
       .selectFrom('issue_event')
       .select(['request_id', time.as('time'), sql<string>`max(id)::text`.as('last_id')])
@@ -870,23 +947,94 @@ function decodeCursor<T>(cursor: string, schema: z.ZodType<T>): T {
 const listCursor = z.tuple([z.boolean(), z.string().regex(/^[^\0]+$/)]);
 const decodeListCursor = (cursor: string) => decodeCursor(cursor, listCursor);
 
-// `[occurredAt, lastId]` of the last entry sent: a time PostgreSQL wrote to the microsecond, and a `bigint`. The round trip refuses what `Date` would roll over (30 February, 24:00) but PostgreSQL refuses.
+// A column's time as PostgreSQL writes it, to the microsecond, in UTC: a JavaScript `Date` would cut it to milliseconds and skip rows. Cursors carry it.
+const utcMicroseconds = (column: string) =>
+  sql<string>`to_char(${sql.ref(column)} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+// A time `utcMicroseconds` wrote. The round trip refuses what `Date` would roll over (30 February, 24:00) but PostgreSQL refuses.
+const cursorTime = z
+  .string()
+  // Not the year 0000, which PostgreSQL refuses.
+  .regex(/^(?!0000)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/)
+  .refine(
+    (time) =>
+      !Number.isNaN(Date.parse(time)) &&
+      new Date(time).toISOString().slice(0, 19) === time.slice(0, 19),
+  );
+
+// `[occurredAt, lastId]` of the last entry sent: a time and a `bigint`.
 const historyCursor = z.tuple([
-  z
-    .string()
-    // Not the year 0000, which PostgreSQL refuses.
-    .regex(/^(?!0000)\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$/)
-    .refine(
-      (time) =>
-        !Number.isNaN(Date.parse(time)) &&
-        new Date(time).toISOString().slice(0, 19) === time.slice(0, 19),
-    ),
+  cursorTime,
   z
     .string()
     .regex(/^[1-9][0-9]{0,18}$/)
     .refine((id) => BigInt(id) <= 9223372036854775807n),
 ]);
 const decodeHistoryCursor = (cursor: string) => decodeCursor(cursor, historyCursor);
+
+// `[updatedAt, id]` of the last issue `search` read.
+const searchCursor = z.tuple([cursorTime, z.uuid()]);
+const decodeSearchCursor = (cursor: string) => decodeCursor(cursor, searchCursor);
+
+// The columns of an issue list row, for `list` and `search`, mapped by `toListItem` alone.
+const listRows = (db: Kysely<DB>) =>
+  db
+    .selectFrom('issue')
+    .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
+    .innerJoin('status', 'status.id', 'issue.status_id')
+    .leftJoin('user as assignee', 'assignee.id', 'issue.assignee_id')
+    .select([
+      'issue.id',
+      'issue.number',
+      'issue.title',
+      'issue.priority',
+      'issue.size',
+      'issue.updated_at',
+      'type.id as type_id',
+      'type.name as type_name',
+      'type.icon as type_icon',
+      'type.level as type_level',
+      'status.id as status_id',
+      'status.name as status_name',
+      'status.category as status_category',
+      'status.color as status_color',
+      'status.resolutions as status_resolutions',
+      'assignee.id as assignee_id',
+      'assignee.name as assignee_name',
+      'assignee.image as assignee_image',
+    ]);
+type ListRow = Awaited<ReturnType<ReturnType<typeof listRows>['execute']>>[number];
+
+function toListItem(row: ListRow, projectKey: string): IssueListItem {
+  return {
+    id: row.id,
+    key: `${projectKey}-${row.number}`,
+    title: row.title,
+    type: {
+      id: row.type_id,
+      name: row.type_name,
+      icon: row.type_icon,
+      level: row.type_level as IssueType['level'],
+    },
+    status: {
+      id: row.status_id,
+      name: row.status_name,
+      category: row.status_category as Issue['status']['category'],
+      color: row.status_color,
+      resolutions: row.status_resolutions,
+    },
+    assignee:
+      row.assignee_id === null
+        ? null
+        : {
+            id: row.assignee_id,
+            name: row.assignee_name ?? '',
+            image: httpsImage(row.assignee_image),
+          },
+    priority: row.priority as Priority,
+    size: row.size as Size | null,
+    updatedAt: row.updated_at.toISOString(),
+  };
+}
 
 // A history value: JSON, and SQL null where there is none.
 const json = (value: unknown) => (value === null ? null : JSON.stringify(value));

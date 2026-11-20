@@ -32,7 +32,8 @@ export const searchIssuesInput = z.strictObject({
   priority: z.optional(prioritySchema),
   label: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(50), storable())),
   parent: z.optional(issueKeyInput),
-  updatedSince: z.optional(z.iso.datetime()),
+  // PostgreSQL has no year 0000; the rule reaches the model's JSON Schema as a pattern.
+  updatedSince: z.optional(z.iso.datetime().check(z.regex(/^(?!0000)/))),
   text: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable())),
   cursor: z.optional(cursorInput),
 });

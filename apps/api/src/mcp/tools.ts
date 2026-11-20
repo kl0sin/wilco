@@ -1,12 +1,23 @@
 import type { McpServer, ServerContext } from '@modelcontextprotocol/server';
 import type { Logger } from '@nestjs/common';
 import {
+  createIssueInput,
   findUsersInput,
   findUsersOutput,
+  getIssueHistoryInput,
+  getIssueHistoryOutput,
+  getIssueInput,
+  getIssueOutput,
   getProjectSchemaInput,
   getProjectSchemaOutput,
+  type Issue,
   listProjectsInput,
   listProjectsOutput,
+  searchIssuesInput,
+  searchIssuesOutput,
+  transitionIssueInput,
+  updateIssueInput,
+  writeIssueOutput,
 } from '@wilco/contracts';
 import * as z from 'zod/mini';
 import type { Access } from '../access/access.js';
@@ -17,8 +28,18 @@ import type { IssueService } from '../issues/issue.service.js';
 import type { MembershipService } from '../people/membership.service.js';
 import type { ProjectService } from '../projects/project.service.js';
 import { withJsonSchema } from './json-schema.js';
-import { cleanClientName, personLines, projectLines, schemaLines } from './text.js';
-import { runTool } from './tool-result.js';
+import {
+  cleanClientName,
+  historyLines,
+  issueLines,
+  issueText,
+  oneLine,
+  personLines,
+  projectLines,
+  schemaLines,
+  sliceText,
+} from './text.js';
+import { runTool, type ToolOutcome } from './tool-result.js';
 
 export type ToolContext = {
   access: Access; // the token's caller (clientName null), its ability and bindings, built once per request
@@ -53,6 +74,23 @@ export function callAccess(context: ToolContext, ctx: ServerContext): Access {
   return { ...context.access, caller: { ...caller, clientName } };
 }
 
+// "me" is the token's owner; an id is passed on as it is, for the service to check.
+function personId<T extends string | null | undefined>(access: Access, person: T): T | string {
+  return person === 'me' ? access.caller.userId : person;
+}
+
+// An issue as every tool answers it, its description cut by sliceText (decision 14 of this plan): the text get_issue shows, and the structured result parsed through its contract, which keeps only its own keys. update_issue and transition_issue replace the text with their one sentence.
+function shown(issue: Issue, descriptionCursor?: string): ToolOutcome {
+  const description = sliceText(issue.description, descriptionCursor);
+  return {
+    text: issueText(issue, description),
+    structured: z.parse(getIssueOutput, {
+      issue: { ...issue, description: description.text },
+      descriptionNextCursor: description.next,
+    }),
+  };
+}
+
 const READ = {
   readOnlyHint: true,
   destructiveHint: false,
@@ -62,7 +100,7 @@ const READ = {
 
 // Registers the read tools for every token and the write tools for issues:write only (decision 31). One registerTool call per tool, so each handler's arguments are typed from its own schema. Each structured result is built from its output contract, never by spreading a service object: the SDK neither strips nor refuses keys beyond the outputSchema.
 export function registerTools(server: McpServer, context: ToolContext): void {
-  const { projects, people, logger } = context;
+  const { projects, issues, people, logger } = context;
 
   server.registerTool(
     'list_projects',
@@ -121,7 +159,236 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       }, logger),
   );
 
-  // The write tools, for issues:write only (decision 31), follow this line (Task 11).
+  server.registerTool(
+    'search_issues',
+    {
+      title: 'Search issues',
+      description:
+        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none" or an id from find_users), type, priority, label, parent key, updatedSince (ISO time), text (part of the title, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language.',
+      inputSchema: withJsonSchema(searchIssuesInput),
+      outputSchema: withJsonSchema(searchIssuesOutput),
+      annotations: READ,
+    },
+    ({ project, assignee, parent, cursor, ...filter }, ctx) =>
+      runTool(async () => {
+        const access = callAccess(context, ctx);
+        const list = await issues.search(
+          access,
+          {
+            ...filter,
+            projectKey: project,
+            parentKey: parent,
+            assigneeId: assignee === 'none' ? null : personId(access, assignee),
+          },
+          cursor,
+        );
+        return {
+          text: issueLines(list),
+          structured: z.parse(searchIssuesOutput, {
+            issues: list.items,
+            nextCursor: list.nextCursor,
+          }),
+        };
+      }, logger),
+  );
+
+  server.registerTool(
+    'get_issue',
+    {
+      title: 'Get an issue',
+      description:
+        'One issue by key: its fields, its version (needed to change it) and the statuses it can move to, then its description. A long description comes in parts: pass descriptionCursor for the next.',
+      inputSchema: withJsonSchema(getIssueInput),
+      outputSchema: withJsonSchema(getIssueOutput),
+      annotations: READ,
+    },
+    ({ key, descriptionCursor }, ctx) =>
+      runTool(
+        async () => shown(await issues.get(callAccess(context, ctx), key), descriptionCursor),
+        logger,
+      ),
+  );
+
+  server.registerTool(
+    'get_issue_history',
+    {
+      title: "Get an issue's history",
+      description:
+        "What changed on an issue, newest first, 50 entries a page: who, how (web or over MCP, with the client's name), when, and what. Description changes are named, not quoted.",
+      inputSchema: withJsonSchema(getIssueHistoryInput),
+      outputSchema: withJsonSchema(getIssueHistoryOutput),
+      annotations: READ,
+    },
+    ({ key, cursor }, ctx) =>
+      runTool(async () => {
+        const page = await issues.history(callAccess(context, ctx), key, cursor);
+        return { text: historyLines(page), structured: z.parse(getIssueHistoryOutput, page) };
+      }, logger),
+  );
+
+  // The write tools, for issues:write only (decision 31): a read token is never offered them, and its narrowed ability refuses them anyway (decision 22). They resolve names through reads and call IssueService, the one write path.
   const { credential } = context.access.caller;
-  if (credential.kind !== 'token' || credential.scope !== 'issues:write') return;
+  if (credential.kind === 'token' && credential.scope === 'issues:write') {
+    server.registerTool(
+      'create_issue',
+      {
+        title: 'Create an issue',
+        description:
+          'Create an issue in a project. type is a type name from get_project_schema (default: the project\'s first standard type); assignee is "me", an id from find_users, or null. Pass a new UUIDv7 as id to make a retry safe: the same id answers the issue the first call created.',
+        inputSchema: withJsonSchema(createIssueInput),
+        outputSchema: withJsonSchema(writeIssueOutput),
+        annotations: { ...WRITE, idempotentHint: false },
+      },
+      ({ project, type, assignee, ...fields }, ctx) =>
+        runTool(async () => {
+          const access = callAccess(context, ctx);
+          const { issue, created } = await issues.create(access, project, {
+            ...fields,
+            typeId: await typeIdOf(projects, access, project, type),
+            assigneeId: personId(access, assignee),
+          });
+          const { text, structured } = shown(issue);
+          const first = created
+            ? `Created ${issue.key}: ${oneLine(issue.title)} (version ${issue.version}).`
+            : `${issue.key} already exists: your earlier call with this id created it.`;
+          return { text: `${first}\n\n${text}`, structured };
+        }, logger),
+    );
+
+    server.registerTool(
+      'update_issue',
+      {
+        title: 'Update an issue',
+        description:
+          'Change fields of an issue. version is the version you read (get_issue); if someone changed the issue since, nothing is saved and the answer says the current version. The description is replaced whole.',
+        inputSchema: withJsonSchema(updateIssueInput),
+        outputSchema: withJsonSchema(writeIssueOutput),
+        annotations: { ...WRITE, idempotentHint: true },
+      },
+      (args, ctx) =>
+        runTool(async () => {
+          const { key, version, type, assignee, ...fields } = args;
+          const access = callAccess(context, ctx);
+          // The key's project is read only for a type name, through `get`: a hidden or missing key answers issue_not_found either way.
+          const typeId =
+            type === undefined
+              ? undefined
+              : await typeIdOf(projects, access, (await issues.get(access, key)).projectKey, type);
+          const issue = await issues.update(access, key, {
+            ...fields,
+            version,
+            typeId,
+            assigneeId: personId(access, assignee),
+          });
+          const sent = UPDATE_FIELDS.filter((field) => args[field] !== undefined);
+          return {
+            text:
+              issue.version === version
+                ? `Nothing to change on ${issue.key} (version ${version}).`
+                : `Updated ${issue.key} to version ${issue.version}: ${sent.join(', ')}.`,
+            structured: shown(issue).structured,
+          };
+        }, logger),
+    );
+
+    server.registerTool(
+      'transition_issue',
+      {
+        title: 'Move an issue',
+        description:
+          'Move an issue to another status by name (get_issue lists where it can go). version is the version you read. A status that needs a resolution lists the ones it takes; note is kept in the history.',
+        inputSchema: withJsonSchema(transitionIssueInput),
+        outputSchema: withJsonSchema(writeIssueOutput),
+        annotations: { ...WRITE, idempotentHint: true },
+      },
+      ({ key, to, resolution, ...fields }, ctx) =>
+        runTool(async () => {
+          const access = callAccess(context, ctx);
+          const issue = await issues.get(access, key);
+          const target = await moveTarget(projects, access, issue, to, resolution);
+          const moved = await issues.transition(access, key, { ...fields, ...target });
+          return {
+            text: `Moved ${moved.key} from ${oneLine(issue.status.name)} to ${oneLine(moved.status.name)} (version ${moved.version}).`,
+            structured: shown(moved).structured,
+          };
+        }, logger),
+    );
+  }
+}
+
+const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: false } as const;
+
+// The fields update_issue may change, in the order of its input schema, for its answer.
+const UPDATE_FIELDS = Object.keys(updateIssueInput.shape).filter(
+  (field): field is keyof typeof updateIssueInput.shape => field !== 'key' && field !== 'version',
+);
+
+// The one matching rule for type, status and resolution names: trimmed, and in any case (decision 12 of this plan).
+function byName<T extends { name: string }>(list: readonly T[], name: string): T | undefined {
+  const wanted = name.trim().toLocaleLowerCase('en');
+  return list.find((item) => item.name.trim().toLocaleLowerCase('en') === wanted);
+}
+
+const names = (list: readonly { name: string }[]) =>
+  list.map(({ name }) => oneLine(name)).join(', ');
+
+// A type name of the project as its id; undefined when none was sent. An unknown name lists the project's types.
+async function typeIdOf(
+  projects: ProjectService,
+  access: Access,
+  projectKey: string,
+  type: string | undefined,
+): Promise<string | undefined> {
+  if (type === undefined) return undefined;
+  const schema = await projects.getSchema(access, projectKey);
+  const found = byName(schema.types, type);
+  if (!found)
+    throw apiError(
+      422,
+      'unknown_type',
+      `${oneLine(schema.name)} has no type "${type}". Its types are: ${names(schema.types)}.`,
+    );
+  return found.id;
+}
+
+// The status id and the resolution, as stored, that transition_issue sends to the service. The current status passes its own id unchecked, so the service answers same_status; any other name must be one of the issue's moves, and its resolution one its target takes.
+async function moveTarget(
+  projects: ProjectService,
+  access: Access,
+  issue: Issue,
+  to: string,
+  resolution: string | undefined,
+): Promise<{ toStatusId: string; resolution?: string }> {
+  if (byName([issue.status], to)) return { toStatusId: issue.status.id };
+  const move = byName(issue.transitions, to);
+  if (!move)
+    throw apiError(
+      422,
+      'unknown_status',
+      `${issue.key} cannot move to "${to}". It can move to: ${names(issue.transitions) || 'no other status'}.`,
+    );
+  const status = (await projects.getSchema(access, issue.projectKey)).statuses.find(
+    ({ id }) => id === move.toStatusId,
+  );
+  const offered = (status?.resolutions ?? []).map((name) => ({ name }));
+  const target = oneLine(status?.name ?? move.name);
+  if (resolution === undefined) {
+    if (offered.length > 0)
+      throw apiError(
+        422,
+        'resolution_required',
+        `${target} needs a resolution: ${names(offered)}.`,
+      );
+    return { toStatusId: move.toStatusId };
+  }
+  if (offered.length === 0)
+    throw apiError(422, 'resolution_invalid', `${target} takes no resolution.`);
+  const match = byName(offered, resolution);
+  if (!match)
+    throw apiError(
+      422,
+      'resolution_invalid',
+      `${target} takes these resolutions: ${names(offered)}.`,
+    );
+  return { toStatusId: move.toStatusId, resolution: match.name };
 }

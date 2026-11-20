@@ -1,4 +1,13 @@
-import { type ProjectDetail, prioritySchema, sizeSchema } from '@wilco/contracts';
+import {
+  type HistoryChange,
+  type HistoryPage,
+  type Issue,
+  type IssueList,
+  type ProjectDetail,
+  prioritySchema,
+  sizeSchema,
+  type Via,
+} from '@wilco/contracts';
 import { apiError } from '../http/api-error.js';
 
 // Control and format characters (bidi controls and zero-width characters among them) and lone surrogates.
@@ -10,6 +19,14 @@ export function cleanClientName(value: unknown): string | null {
   const clean = Array.from(value.replace(UNSHOWABLE, '').trim()).slice(0, 100).join('');
   return clean === '' ? null : clean;
 }
+
+// Text a person wrote, as one line: every run of control characters (line breaks among them) and line or paragraph separators becomes one space, so a title, a label or a name can never print as a field, a search result or a history entry of its own. Every stored value a tool prints goes through it, except the description slice, which is shown as written below the fields.
+export function oneLine(value: string): string {
+  return value.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, ' ');
+}
+
+// A value inside quotes on one line: JSON's escapes keep a quote inside it from closing the quotes.
+const quoted = (value: string) => JSON.stringify(oneLine(value));
 
 export const SLICE = 10_000;
 // A cut is looked for within the last LOOK_BACK characters of a slice: a blank line first, then a line break.
@@ -51,13 +68,16 @@ export function projectLines(
 ): string {
   if (projects.length === 0) return 'No projects you can see.';
   return projects
-    .map(({ key, name, description }) => `${key}  ${name}${description ? `: ${description}` : ''}`)
+    .map(
+      ({ key, name, description }) =>
+        `${key}  ${oneLine(name)}${description ? `: ${oneLine(description)}` : ''}`,
+    )
     .join('\n');
 }
 
 // A project's schema as the model reads it: types, statuses with their category and resolutions, moves, priorities and sizes.
 export function schemaLines(project: ProjectDetail): string {
-  const names = new Map(project.statuses.map((status) => [status.id, status.name]));
+  const names = new Map(project.statuses.map((status) => [status.id, oneLine(status.name)]));
   const { transitions } = project;
   const anyToAny =
     transitions.length > 0 &&
@@ -74,13 +94,13 @@ export function schemaLines(project: ProjectDetail): string {
         ),
       ];
   return [
-    `${project.name} (${project.key})`,
-    `Types: ${project.types.map(({ name, level }) => (level === 'epic' ? `${name} (epic)` : name)).join(', ')}`,
+    `${oneLine(project.name)} (${project.key})`,
+    `Types: ${project.types.map(({ name, level }) => (level === 'epic' ? `${oneLine(name)} (epic)` : oneLine(name))).join(', ')}`,
     `Statuses: ${project.statuses
       .map(({ name, category, resolutions }) =>
         resolutions.length > 0
-          ? `${name} (${category}; resolutions: ${resolutions.join(', ')})`
-          : `${name} (${category})`,
+          ? `${oneLine(name)} (${category}; resolutions: ${resolutions.map(oneLine).join(', ')})`
+          : `${oneLine(name)} (${category})`,
       )
       .join(', ')}`,
     ...moves,
@@ -91,6 +111,108 @@ export function schemaLines(project: ProjectDetail): string {
 
 // One line per person, `Anna K.  <id>`, or that nobody matched.
 export function personLines(users: readonly { id: string; name: string }[], query: string): string {
-  if (users.length === 0) return `Nobody matches "${query}".`;
-  return users.map(({ id, name }) => `${name}  ${id}`).join('\n');
+  if (users.length === 0) return `Nobody matches ${quoted(query)}.`;
+  return users.map(({ id, name }) => `${oneLine(name)}  ${id}`).join('\n');
+}
+
+const more = (cursor: string | null) =>
+  cursor === null ? [] : [`More: call again with cursor ${cursor}`];
+
+// One line per issue, `FLT-449  In progress  M  Anna K.  Sign-in loop`, size and assignee `-` when empty, then how to read on.
+export function issueLines({ items, nextCursor }: IssueList): string {
+  if (items.length === 0) return 'No issues match.';
+  return [
+    ...items.map(
+      ({ key, status, size, assignee, title }) =>
+        `${key}  ${oneLine(status.name)}  ${size ?? '-'}  ${assignee === null ? '-' : oneLine(assignee.name)}  ${oneLine(title)}`,
+    ),
+    ...more(nextCursor),
+  ].join('\n');
+}
+
+const person = (who: { id: string; name: string } | null) =>
+  who === null ? '-' : `${oneLine(who.name)} (${who.id})`;
+
+// An issue as the model reads it: its fields, its version and where it can move, then the slice of its description and how to read on.
+export function issueText(
+  issue: Issue,
+  description: { text: string; next: string | null },
+): string {
+  return [
+    `${issue.key}: ${oneLine(issue.title)}`,
+    `Type: ${oneLine(issue.type.name)}`,
+    `Status: ${oneLine(issue.status.name)}`,
+    `Resolution: ${issue.resolution === null ? '-' : oneLine(issue.resolution)}`,
+    `Assignee: ${person(issue.assignee)}`,
+    `Reporter: ${person(issue.reporter)}`,
+    `Priority: ${issue.priority}`,
+    `Size: ${issue.size ?? '-'}`,
+    `Labels: ${issue.labels.map(oneLine).join(', ') || '-'}`,
+    `Version: ${issue.version}`,
+    `Created: ${issue.createdAt}`,
+    `Updated: ${issue.updatedAt}`,
+    `Can move to: ${issue.transitions.map(({ name }) => oneLine(name)).join(', ') || '-'}`,
+    '',
+    description.text,
+    ...(description.next === null
+      ? []
+      : [`Description continues: call get_issue with descriptionCursor ${description.next}`]),
+  ].join('\n');
+}
+
+// The channel in the activity list's words (decision 24 of M3).
+const VIA: Record<Via, string> = {
+  web: 'web',
+  api: 'API',
+  mcp: 'over MCP',
+  email: 'by email',
+  form: 'through the form',
+  automation: 'automation',
+  import: 'imported',
+};
+
+// One change in the activity list's words; a description change is named, never quoted.
+function changeWords(change: HistoryChange): string {
+  const from = change.oldDisplay === null ? null : oneLine(change.oldDisplay);
+  const to = change.newDisplay === null ? null : oneLine(change.newDisplay);
+  if (change.kind === 'created') return 'created this issue';
+  if (change.kind === 'transitioned') return `moved this from ${from} to ${to}`;
+  switch (change.field) {
+    case 'resolution':
+      return to === null ? 'cleared the resolution' : `set the resolution to ${to}`;
+    case 'title':
+      return `changed the title from ${quoted(change.oldDisplay ?? '')} to ${quoted(change.newDisplay ?? '')}`;
+    case 'description':
+      return 'changed the description';
+    case 'type':
+      return `changed the type from ${from} to ${to}`;
+    case 'assignee':
+      if (from === null) return `assigned this to ${to}`;
+      return to === null ? `unassigned this from ${from}` : `reassigned this from ${from} to ${to}`;
+    case 'priority':
+      return `changed the priority from ${from} to ${to}`;
+    case 'size':
+      if (from === null) return `set the size to ${to}`;
+      return to === null ? 'cleared the size' : `changed the size from ${from} to ${to}`;
+    case 'labels':
+      return 'changed the labels';
+    default:
+      return 'changed a field';
+  }
+}
+
+// One line per change, newest entry first: `2026-11-20 14:02 UTC  Anna K., over MCP (Claude Code): moved this from To do to In progress, note "…"`.
+export function historyLines({ items, nextCursor }: HistoryPage): string {
+  if (items.length === 0) return 'No changes.';
+  return [
+    ...items.flatMap(({ occurredAt, actor, via, clientName, changes }) => {
+      const when = `${occurredAt.slice(0, 10)} ${occurredAt.slice(11, 16)} UTC`;
+      const who = `${actor === null ? 'System' : oneLine(actor.name)}, ${VIA[via]}${clientName === null ? '' : ` (${oneLine(clientName)})`}`;
+      return changes.map(
+        (change) =>
+          `${when}  ${who}: ${changeWords(change)}${change.note === undefined ? '' : `, note ${quoted(change.note)}`}`,
+      );
+    }),
+    ...more(nextCursor),
+  ].join('\n');
 }

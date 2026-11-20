@@ -59,3 +59,40 @@ describe('the one write path', () => {
     expect(files.filter((file) => file.startsWith('issues/')).some(writing)).toBe(true); // the scan sees the real writes
   });
 });
+
+// The shape of WRITES above, for api_token.
+const TOKEN_WRITES =
+  /(?:insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\(\s*(?:sql\.table\(\s*)?['"`](?:public\.)?"?api_token"?(?:\s+as\s+\w+)?['"`]|\b(?:insert\s+into|update|delete\s+from|truncate(?:\s+table)?|merge\s+into)\s+(?:only\s+)?(?:public\.)?"?api_token"?(?![\w.])/i;
+
+describe('the token write path', () => {
+  it('recognises a write to api_token in Kysely and in SQL, and nothing else', () => {
+    const writes = [
+      "db.updateTable('api_token')",
+      "trx.insertInto('api_token as t')",
+      "db.insertInto(sql.table('api_token'))",
+      'sql`update api_token set revoked_at = now()`',
+      'update "api_token" set',
+      'delete from api_token',
+      'truncate table api_token',
+    ];
+    const others = [
+      "selectFrom('api_token')",
+      'select 1 from api_token for share',
+      'update api_tokens set',
+      "updateTable('api_token_audit')",
+    ];
+    expect([
+      writes.filter((text) => !TOKEN_WRITES.test(text)),
+      others.filter((text) => TOKEN_WRITES.test(text)),
+    ]).toEqual([[], []]);
+  });
+  it('finds writes to api_token only in the token service and on disable', () => {
+    const writing = files.filter(
+      (file) =>
+        !file.startsWith('db/migrations/') &&
+        file !== 'db/db.types.ts' &&
+        TOKEN_WRITES.test(withoutComments(readFileSync(join(SRC, file), 'utf8'))),
+    );
+    expect(writing.sort()).toEqual(['people/membership.service.ts', 'tokens/token.service.ts']);
+  });
+});
