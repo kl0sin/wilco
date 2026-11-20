@@ -1,0 +1,65 @@
+<div class="page">
+  <h1 class="page-title" i18n>New project</h1>
+  <form (submit)="submit($event)" novalidate>
+    <div class="row">
+      <label for="project-name" i18n>Name</label>
+      <input
+        id="project-name"
+        class="field focus-ring"
+        name="name"
+        autocomplete="off"
+        [value]="name()"
+        [attr.aria-describedby]="'name-said'"
+        (input)="typeName($any($event.target).value)"
+      />
+      <p id="name-said" class="said">{{ nameError() }}</p>
+    </div>
+    <div class="row">
+      <label for="project-key" i18n>Key</label>
+      <input
+        id="project-key"
+        class="field mono focus-ring"
+        name="key"
+        autocomplete="off"
+        [value]="key()"
+        [attr.aria-describedby]="'key-said'"
+        (input)="typeKey($any($event.target))"
+      />
+      <p id="key-said" class="said">{{ keyError() }}</p>
+    </div>
+    <fieldset>
+      <legend i18n>Template</legend>
+      <label class="tile card">
+        <input
+          type="radio"
+          class="focus-ring"
+          name="template"
+          [value]="'software'"
+          [checked]="template() === 'software'"
+          (change)="template.set('software')"
+        />
+        <span
+          ><b i18n>Software team</b
+          ><span i18n
+            >Task, Bug and Epic, with statuses from To do to Closed and any move allowed.</span
+          ></span
+        >
+      </label>
+      <label class="tile card">
+        <input
+          type="radio"
+          class="focus-ring"
+          name="template"
+          [value]="'simple'"
+          [checked]="template() === 'simple'"
+          (change)="template.set('simple')"
+        />
+        <span
+          ><b i18n>Simple</b
+          ><span i18n>Tasks with To do, In progress and Done, and any move allowed.</span></span
+        >
+      </label>
+    </fieldset>
+    <button type="submit" class="pill accent focus-ring" i18n>Create project</button>
+  </form>
+</div>

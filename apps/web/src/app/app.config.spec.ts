@@ -15,11 +15,18 @@ describe('appConfig', () => {
   });
   it('keeps the routes in order, each with a title, the not-found page last and without a guard', () => {
     expect(
-      routes.map((route) => [route.path, route.title, route.canActivate?.length ?? 0]),
+      routes.map((route) => [
+        route.path,
+        route.title,
+        route.canActivate?.length ?? 0,
+        route.loadComponent !== undefined,
+      ]),
     ).toEqual([
-      ['', 'Status – wilco', 1],
-      ['sign-in', 'Sign in – wilco', 1],
-      ['**', 'Page not found – wilco', 0],
+      ['', 'Projects – wilco', 1, false],
+      ['projects/new', 'New project – wilco', 1, true],
+      ['status', 'Status – wilco', 1, false],
+      ['sign-in', 'Sign in – wilco', 1, false],
+      ['**', 'Page not found – wilco', 0, false],
     ]);
   });
 });

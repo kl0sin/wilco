@@ -17,6 +17,10 @@ import { ToastService } from './toast.service';
       bottom: 24px;
       left: 50%;
       transform: translateX(-50%);
+      /* Not the half viewport that left: 50% leaves to shrink-to-fit: as wide as the message, within the gutter. */
+      box-sizing: border-box;
+      width: max-content;
+      max-width: calc(100vw - 32px);
       display: flex;
       align-items: center;
       gap: 16px;

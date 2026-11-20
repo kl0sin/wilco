@@ -13,7 +13,7 @@ describe('App', () => {
   });
 
   it.each([
-    ['/', 'Status – wilco'],
+    ['/status', 'Status – wilco'],
     ['/nowhere', 'Page not found – wilco'],
   ])('titles %s as %s', async (url, title) => {
     TestBed.configureTestingModule({

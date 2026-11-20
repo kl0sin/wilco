@@ -1,10 +1,11 @@
 import { Component, inject } from '@angular/core';
 import { SessionStore } from '../session/session.store';
+import { ProjectSwitcher } from './project-switcher';
 import { UserMenu } from './user-menu';
 
 @Component({
   selector: 'app-top-bar',
-  imports: [UserMenu],
+  imports: [ProjectSwitcher, UserMenu],
   templateUrl: './top-bar.html',
   styles: `
     :host {

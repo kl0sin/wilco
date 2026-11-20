@@ -19,6 +19,7 @@
   </span>
   @if (person()) {
     @defer (on immediate) {
+      <app-project-switcher />
       <app-user-menu />
     } @error {
       <!-- The menu's chunk could not be loaded (for example after a redeploy): signing out still works. -->

@@ -1,0 +1,79 @@
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { fakeServer } from '../api/testing';
+import { ProjectSwitcher, projectKeyOf } from './project-switcher';
+
+it.each([
+  ['/projects/FLT', 'FLT'],
+  ['/issues/FLT-449', 'FLT'],
+  ['/projects/FLT?x=1', 'FLT'],
+  ['/projects/new', null],
+  ['/', null],
+  ['/issues/FLT-0', null],
+  ['/projectsX/FLT', null],
+])('projectKeyOf(%j) is %j', (url, key) => {
+  expect(projectKeyOf(url)).toBe(key);
+});
+
+describe('ProjectSwitcher', () => {
+  const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
+  async function at(url: string) {
+    const server = fakeServer({
+      'GET /projects': {
+        status: 200,
+        body: [
+          {
+            id: '019aa0c0-0000-7000-8000-000000000100',
+            key: 'FLT',
+            name: 'Fleet',
+            openIssueCount: 3,
+          },
+          {
+            id: '019aa0c0-0000-7000-8000-000000000110',
+            key: 'OPS',
+            name: 'Operations',
+            openIssueCount: 0,
+          },
+        ],
+      },
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    TestBed.configureTestingModule({
+      providers: [provideRouter([{ path: '**', component: ProjectSwitcher }])],
+    });
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url);
+    await harness.fixture.whenStable();
+    const el = harness.fixture.nativeElement as HTMLElement;
+    return {
+      harness,
+      el,
+      trigger: el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]'),
+    };
+  }
+  afterEach(() => vi.restoreAllMocks());
+  it('renders nothing away from a project', async () => {
+    expect((await at('/')).trigger).toBeNull();
+  });
+  it('names the current project and lists them all', async () => {
+    const { harness, trigger } = await at('/issues/FLT-449');
+    expect(trigger?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Fleet FLT');
+    trigger?.click();
+    await harness.fixture.whenStable();
+    const items = [...(menu()?.querySelectorAll('[role="menuitem"]') ?? [])];
+    expect(
+      items.map((item) => [
+        item.textContent?.replace(/\s+/g, ' ').trim(),
+        item.getAttribute('aria-current'),
+      ]),
+    ).toEqual([
+      ['Fleet FLT', 'true'],
+      ['Operations OPS', null],
+      ['All projects', null],
+    ]);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    (items[1] as HTMLElement).click();
+    expect(navigate).toHaveBeenCalledWith('/projects/OPS');
+  });
+});

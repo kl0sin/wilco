@@ -35,9 +35,9 @@ describe('TopBar', () => {
     ]);
   });
   it('shows the user menu to a signed-in person', async () => {
-    expect(
-      (await render(ANNA.user)).querySelector('app-user-menu button[aria-haspopup="menu"]'),
-    ).not.toBeNull();
+    const el = await render(ANNA.user);
+    expect(el.querySelector('app-user-menu button[aria-haspopup="menu"]')).not.toBeNull();
+    expect(el.querySelector('app-project-switcher')).not.toBeNull();
   });
   it('still offers to sign out when the user menu cannot be loaded', async () => {
     const signOut = vi.fn(() => Promise.resolve(true));
