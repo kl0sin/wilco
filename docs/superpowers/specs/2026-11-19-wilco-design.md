@@ -252,7 +252,7 @@ When a description or comment is edited, the full previous text is kept in the e
 
 `id`, `occurred_at`, `org_id`, `actor_id`, `actor_kind`, `via`, `credential_kind`, `credential_id`, `ip`, `user_agent`, `action`, `target_type`, `target_id`, `outcome` (success, denied, failed), `request_id`, `details`.
 
-It records sign-ins and rejected sign-ins, role and membership changes, token creation and revocation, project configuration changes, organisation settings changes and exports. For an MCP write, `details` holds the client name, the tool name and the token's scope. As built in milestone 2, the actions are `sign_in`, `sign_in_rejected`, `sign_out`, `user_role_changed`, `user_disabled` and `user_enabled`; later ones such as `project_created` arrive with their features.
+It records sign-ins and rejected sign-ins, role and membership changes, token creation and revocation, project configuration changes, organisation settings changes and exports. For an MCP write, `details` holds the client name, the tool name and the token's scope. As built in milestone 2, the actions are `sign_in`, `sign_in_rejected`, `sign_out`, `user_role_changed`, `user_disabled` and `user_enabled`; later ones arrive with their features.
 
 ### Protection
 
@@ -295,7 +295,7 @@ Roles are fixed. Each role maps to permissions in code.
 | Organisation role | Can |
 |---|---|
 | Owner | Everything, including naming other Owners and changing organisation settings |
-| Admin | Manage people and their roles (never an Owner's), custom fields and templates. Create projects. Act as project Admin in every project, private ones included, from milestone 6 when project roles arrive |
+| Admin | Manage people and their roles, except Owners, and custom fields and templates. Create projects. Acting as project Admin in every project, private ones included, arrives with project roles in milestone 6 |
 | Member | See projects that are visible to the organisation and work in them as a project Member |
 
 | Project role | Can |

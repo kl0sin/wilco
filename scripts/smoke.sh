@@ -31,7 +31,7 @@ jar=$(mktemp)
 curl -fsS -o /dev/null -c "$jar" -H 'content-type: application/json' -d '{"email":"anna@example.com","name":"Anna K."}' http://localhost:3000/api/auth/dev/sign-in || fail 'the development sign-in does not work'
 [[ $(curl -fsS -b "$jar" http://localhost:3000/api/v1/me) == *'"organisationRole":"Owner"'* ]] || fail '/api/v1/me is not Owner'
 [[ $(curl -fsS -b "$jar" http://localhost:3000/api/v1/users) == *'"email":"anna@example.com"'* ]] || fail '/api/v1/users does not list anna@example.com'
-[[ $(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -X POST http://localhost:3000/api/auth/sign-out) == 403 ]] || fail 'a sign-out without an origin is not refused'
+[[ $(curl -s -w ' %{http_code}' -b "$jar" -X POST http://localhost:3000/api/auth/sign-out) == *'"code":"MISSING_OR_NULL_ORIGIN"'*' 403' ]] || fail 'a sign-out without an origin is not refused'
 [[ $(curl -s -o /dev/null -w '%{http_code}' -b "$jar" -H 'Origin: http://localhost:3000' -X POST http://localhost:3000/api/auth/sign-out) == 200 ]] || fail 'a sign-out from the right origin does not work'
 [[ $(curl -fsS http://localhost:3000/sign-in) == *'<app-root'* ]] || fail '/sign-in does not serve the web app'
 

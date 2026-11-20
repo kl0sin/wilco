@@ -14,7 +14,7 @@ You need Docker with Compose.
 docker compose up
 ```
 
-This builds one image, runs the migrations once as a separate database role, and starts the app. Open http://localhost:3000. Check that it is ready at http://localhost:3000/readyz.
+This builds one image, runs the migrations once as a separate database role, and starts the app. Open http://localhost:3000. Check that it is ready at http://localhost:3000/readyz. In this setup anyone who reaches the port can sign in, as anyone, without proof: see [Sign-in](#sign-in).
 
 The compose file is a development setup. Every password in it and in `docker/postgres/init.sql` is an example value. A real deployment sets its own. Compose publishes its ports on loopback only (`127.0.0.1`); a public instance sits behind a reverse proxy with its own settings.
 
@@ -30,7 +30,7 @@ The stack and the development API below both use port 3000. Stop one before star
 
 People sign in with Google, or with the development sign-in where it is on. Better Auth runs inside the API at `/api/auth`. There are no passwords.
 
-**The compose file is a development setup.** The development sign-in is on and `NODE_ENV` is `development`, so anyone who can reach port 3000 can post `anna@example.com` (the configured `OWNER_EMAIL`) to the development sign-in and become Owner. That is why compose publishes its ports on loopback only. A real deployment sets `NODE_ENV=production` (the API then refuses to start with `DEV_SIGN_IN=true`), `WILCO_BASE_URL` with `https`, its own `BETTER_AUTH_SECRET` of at least 32 characters, its own `ALLOWED_EMAIL_DOMAINS` and `OWNER_EMAIL`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and runs behind a reverse proxy with `TRUSTED_PROXIES` set to match it.
+**The compose file is a development setup.** The development sign-in is on and `NODE_ENV` is `development`, so anyone who can reach port 3000 can post `anna@example.com` (the configured `OWNER_EMAIL`) to the development sign-in and become Owner. That is why compose publishes its ports on loopback only. A real deployment replaces the example passwords of the two database roles and sets its own `DATABASE_URL`, sets `NODE_ENV=production` (the API then refuses to start with `DEV_SIGN_IN=true`), `WILCO_BASE_URL` with `https`, its own `BETTER_AUTH_SECRET` of at least 32 characters, its own `ALLOWED_EMAIL_DOMAINS` and `OWNER_EMAIL`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and runs behind a reverse proxy with `TRUSTED_PROXIES` set to match it.
 
 ### Google
 
@@ -48,7 +48,7 @@ The person named in `OWNER_EMAIL` becomes Owner at their first sign-in, and is r
 
 Nobody can disable themselves, and the organisation always keeps at least one active Owner. Disabling a person ends their sessions at once.
 
-There is no people screen yet. The people API is there (`GET /api/v1/users`, `PATCH /api/v1/users/:id/role`, `POST /api/v1/users/:id/disable` and `POST /api/v1/users/:id/enable`), for the assistant and token work and the next milestones. A change through the people API, and a sign-out, must come from the origin of `WILCO_BASE_URL`.
+There is no people screen yet. The people API is there (`GET /api/v1/users`, `PATCH /api/v1/users/:id/role`, `POST /api/v1/users/:id/disable` and `POST /api/v1/users/:id/enable`). The screen for it does not exist yet. A change through the people API, and a sign-out, must come from the origin of `WILCO_BASE_URL`.
 
 ### The development sign-in
 
@@ -56,7 +56,7 @@ There is no people screen yet. The people API is there (`GET /api/v1/users`, `PA
 
 ### Behind a proxy
 
-`TRUSTED_PROXIES` names the proxies in front of the API, as a hop count or a list such as `loopback, 10.0.0.0/8`. The client address in the audit log and for the sign-in rate limit is taken from `X-Forwarded-For` only through those. Without it, the address is the socket's, so behind a proxy every entry shows the proxy's address.
+`TRUSTED_PROXIES` names the proxies in front of the API, as a hop count or a list such as `loopback, 10.0.0.0/8`. The client address in the audit log and for the sign-in rate limit is taken from `X-Forwarded-For` only through those. Without it, the address is the socket's, so behind a proxy every entry shows the proxy's address. The sign-in rate limit (3 attempts per 10 seconds per address, kept in memory per process) then counts everyone behind the proxy as one address.
 
 ### What the API refuses
 
@@ -69,12 +69,12 @@ Besides missing or wrong settings, the API refuses to start when any of these is
 
 ### The audit log
 
-The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role changes, disables and enables, with who, when, from which address and with which outcome, and refusals for lack of permission. People appear only by id, never by address or name. It is append-only: the application role cannot update, delete or truncate it, a trigger refuses the same to the table's owner, and the API refuses to start as a role that could change it.
+The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role changes, disables and enables, with who, when, from which address and with which outcome, and refusals for lack of permission. People appear only by id, never by address or name. It is append-only: the application role cannot update, delete or truncate it, a trigger refuses the same to the table's owner, and the API refuses to start as a role that could change it. Whoever controls the database (the table's owner or a superuser) can still disable the trigger; only a signed export stored elsewhere would close that, and it is deferred.
 
 ### Known limits
 
-- A sign-in lasts seven days from the sign-in itself. Using the app does not renew it yet.
-- Better Auth prints unexpected errors in its own routes to the console, with the whole error. This is tracked.
+- A sign-in should not be relied on beyond seven days. Renewal while using the app is not implemented, and how long a session really lasts was not measured.
+- Better Auth prints unexpected errors in its own routes to the console, with the whole error. A database error's detail can echo an email address, so treat the API's console logs as personal data.
 - Google sign-in has never been tried against real Google, only against a stubbed token endpoint in the tests.
 
 ## Develop
