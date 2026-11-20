@@ -1,9 +1,11 @@
 import type { ServerResponse } from 'node:http';
-import { Body, Controller, Get, Param, Patch, Post, Res } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Res } from '@nestjs/common';
 import {
   type CreateIssue,
   createIssueSchema,
   type Issue,
+  type TransitionIssue,
+  transitionIssueSchema,
   type UpdateIssue,
   updateIssueSchema,
 } from '@wilco/contracts';
@@ -41,5 +43,15 @@ export class IssuesController {
     @Body(new ZodPipe(updateIssueSchema)) body: UpdateIssue,
   ): Promise<Issue> {
     return this.issues.update(access, key, body);
+  }
+
+  @Post('issues/:key/transition')
+  @HttpCode(200)
+  transition(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(transitionIssueSchema)) body: TransitionIssue,
+  ): Promise<Issue> {
+    return this.issues.transition(access, key, body);
   }
 }

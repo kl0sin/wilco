@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type {
   CreateIssue,
   Issue,
+  TransitionIssue,
   IssueType,
   Priority,
   Size,
@@ -33,6 +34,12 @@ const refuse = {
   idConflict: () => apiError(409, 'id_conflict', 'This id is already used.'),
   issueNotFound: () => apiError(404, 'issue_not_found', 'Issue not found'),
   projectNotFound: () => apiError(404, 'project_not_found', 'Project not found'),
+  resolutionInvalid: () =>
+    apiError(422, 'resolution_invalid', 'This resolution is not offered by this status.'),
+  resolutionRequired: () => apiError(422, 'resolution_required', 'This status needs a resolution.'),
+  sameStatus: () => apiError(409, 'same_status', 'The issue is already in this status.'),
+  transitionNotAllowed: () =>
+    apiError(422, 'transition_not_allowed', 'This move is not allowed by the workflow.'),
   versionConflict: (version: number) =>
     apiError(409, 'version_conflict', 'This issue has changed since you loaded it.', { version }),
 };
@@ -285,7 +292,6 @@ export class IssueService {
       if (Object.keys(fields).length > 0) throw validationFailed(fields);
 
       // In the fixed order of decision 10: values as JSON, SQL null where there is none.
-      const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
       const changes: Pick<
         Insertable<DB['issue_event']>,
         'field_key' | 'old_value' | 'new_value' | 'old_display' | 'new_display'
@@ -353,6 +359,126 @@ export class IssueService {
       }
       const loaded = await this.load(trx, idIs(current.id));
       if (!loaded) throw new Error('The issue just updated cannot be read back.');
+      return loaded.issue;
+    });
+  }
+
+  // Moves the issue to a status the workflow reaches from its current one, with the resolution that status asks for, when `version` is still the stored one.
+  async transition(access: Access, issueKey: string, input: TransitionIssue): Promise<Issue> {
+    const { caller } = access;
+    const parsed = parseIssueKey(issueKey);
+    if (!parsed) throw refuse.issueNotFound();
+    return this.db.transaction().execute(async (trx) => {
+      const current = await trx
+        .selectFrom('issue')
+        .innerJoin('project', 'project.id', 'issue.project_id')
+        // No join on the status: a move that waited for this lock would recheck the new status_id against the old status row and lose the issue.
+        .select([
+          'issue.id',
+          'issue.project_id',
+          'project.visibility',
+          'issue.version',
+          'issue.status_id',
+          'issue.resolution',
+        ])
+        .where('project.key', '=', parsed.projectKey)
+        .where('issue.number', '=', parsed.number)
+        .where('issue.deleted_at', 'is', null)
+        .where('issue.project_id', 'in', visibleProjectIds(trx, access.bindings))
+        .forNoKeyUpdate('issue')
+        .executeTakeFirst();
+      if (!current) throw refuse.issueNotFound();
+      await stillActive(trx, caller.userId);
+      const issueSubject = {
+        id: current.id,
+        projectId: current.project_id,
+        projectVisibility: current.visibility as Visibility,
+      };
+      if (!allowed(access.ability, 'transition', subject('Issue', issueSubject)))
+        throw refuse.forbidden();
+      if (input.version !== current.version) throw refuse.versionConflict(current.version);
+      if (input.toStatusId === current.status_id) throw refuse.sameStatus();
+      const from = await trx
+        .selectFrom('status')
+        .select(['name', 'category'])
+        .where('id', '=', current.status_id)
+        .executeTakeFirstOrThrow();
+
+      // A status of this project that a transition leads to, from any status or from the current one.
+      const target = await trx
+        .selectFrom('status')
+        .select(['status.id', 'status.name', 'status.category', 'status.resolutions'])
+        .where('status.id', '=', input.toStatusId)
+        .where('status.project_id', '=', current.project_id)
+        .where((eb) =>
+          eb.exists(
+            eb
+              .selectFrom('workflow_transition as t')
+              .select('t.id')
+              .where('t.project_id', '=', current.project_id)
+              .whereRef('t.to_status_id', '=', 'status.id')
+              .where((inner) =>
+                inner.or([
+                  inner('t.from_status_id', 'is', null),
+                  inner('t.from_status_id', '=', current.status_id),
+                ]),
+              ),
+          ),
+        )
+        .executeTakeFirst();
+      if (!target) throw refuse.transitionNotAllowed();
+      if (target.resolutions.length > 0 && input.resolution === undefined)
+        throw refuse.resolutionRequired();
+      if (input.resolution !== undefined && !target.resolutions.includes(input.resolution))
+        throw refuse.resolutionInvalid();
+      const resolution = input.resolution ?? null;
+      const done = target.category === 'done';
+
+      await trx
+        .updateTable('issue')
+        .set((eb) => ({
+          status_id: target.id,
+          resolution,
+          // Set on entering the done category, cleared on leaving it, untouched between two done statuses.
+          ...(done && from.category === 'done'
+            ? {}
+            : { resolved_at: done ? sql<Date>`now()` : null }),
+          version: eb('version', '+', 1),
+          updated_at: sql`now()`,
+        }))
+        .where('id', '=', current.id)
+        .execute();
+      const by = { ...actorColumns(caller), issue_id: current.id, project_id: current.project_id };
+      await trx
+        .insertInto('issue_event')
+        .values([
+          {
+            ...by,
+            kind: 'transitioned',
+            field_key: 'status',
+            old_value: json(current.status_id),
+            new_value: json(target.id),
+            old_display: from.name,
+            new_display: target.name,
+            meta: JSON.stringify(input.note === undefined ? {} : { note: input.note }),
+          },
+          ...(resolution === current.resolution
+            ? []
+            : [
+                {
+                  ...by,
+                  kind: 'field_changed',
+                  field_key: 'resolution',
+                  old_value: json(current.resolution),
+                  new_value: json(resolution),
+                  old_display: current.resolution,
+                  new_display: resolution,
+                },
+              ]),
+        ])
+        .execute();
+      const loaded = await this.load(trx, idIs(current.id));
+      if (!loaded) throw new Error('The issue just moved cannot be read back.');
       return loaded.issue;
     });
   }
@@ -485,6 +611,9 @@ export class IssueService {
     };
   }
 }
+
+// A history value: JSON, and SQL null where there is none.
+const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
 
 const idIs =
   (id: string): IssueCondition =>
