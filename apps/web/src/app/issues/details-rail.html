@@ -1,0 +1,185 @@
+<aside class="rail" aria-labelledby="details-heading">
+  <h2 id="details-heading" i18n>Details</h2>
+  <dl>
+    <dt i18n>Status</dt>
+    <dd><app-status-glyph [color]="issue().status.color" />{{ issue().status.name }}</dd>
+    <dt i18n>Assignee</dt>
+    <dd>
+      @if (canUpdate()) {
+        <button
+          type="button"
+          class="value"
+          appButton="ghost"
+          [attr.aria-label]="names().assignee"
+          [cdkMenuTriggerFor]="assigneeMenu"
+        >
+          @if (issue().assignee; as assignee) {
+            <app-face [person]="assignee" [size]="22" />{{ assignee.name }}
+          } @else {
+            <span i18n>Unassigned</span>
+          }
+        </button>
+        <ng-template #assigneeMenu>
+          <div cdkMenu class="menu-panel">
+            <button
+              type="button"
+              class="menu-item"
+              cdkMenuItemRadio
+              [cdkMenuItemChecked]="issue().assignee === null"
+              (cdkMenuItemTriggered)="changed.emit({ assigneeId: null })"
+              i18n
+            >
+              Unassigned
+            </button>
+            @for (person of people(); track person.id) {
+              <button
+                type="button"
+                class="menu-item"
+                cdkMenuItemRadio
+                [cdkMenuItemChecked]="issue().assignee?.id === person.id"
+                (cdkMenuItemTriggered)="changed.emit({ assigneeId: person.id })"
+              >
+                <app-face [person]="person" [size]="22" />{{ person.name }}
+              </button>
+            }
+          </div>
+        </ng-template>
+      } @else if (issue().assignee; as assignee) {
+        <app-face [person]="assignee" [size]="22" />{{ assignee.name }}
+      } @else {
+        <span i18n>Unassigned</span>
+      }
+    </dd>
+    <dt i18n>Reporter</dt>
+    <dd><app-face [person]="issue().reporter" [size]="22" />{{ issue().reporter.name }}</dd>
+    <dt i18n>Type</dt>
+    <dd>
+      @if (canUpdate()) {
+        <button
+          type="button"
+          class="value"
+          appButton="ghost"
+          [attr.aria-label]="names().type"
+          [cdkMenuTriggerFor]="typeMenu"
+        >
+          <app-type-icon [icon]="issue().type.icon" [name]="issue().type.name" />{{
+            issue().type.name
+          }}
+        </button>
+        <ng-template #typeMenu>
+          <div cdkMenu class="menu-panel">
+            @for (type of project()?.types ?? []; track type.id) {
+              <button
+                type="button"
+                class="menu-item"
+                cdkMenuItemRadio
+                [cdkMenuItemChecked]="issue().type.id === type.id"
+                (cdkMenuItemTriggered)="changed.emit({ typeId: type.id })"
+              >
+                <app-type-icon [icon]="type.icon" [name]="type.name" />{{ type.name }}
+              </button>
+            }
+          </div>
+        </ng-template>
+      } @else {
+        <app-type-icon [icon]="issue().type.icon" [name]="issue().type.name" />{{
+          issue().type.name
+        }}
+      }
+    </dd>
+    <dt i18n>Priority</dt>
+    <dd>
+      @if (canUpdate()) {
+        <button
+          type="button"
+          class="value"
+          appButton="ghost"
+          [attr.aria-label]="names().priority"
+          [cdkMenuTriggerFor]="priorityMenu"
+        >
+          <app-priority-glyph [priority]="issue().priority" [always]="true" />{{ priorityName() }}
+        </button>
+        <ng-template #priorityMenu>
+          <div cdkMenu class="menu-panel">
+            @for (priority of priorities; track priority) {
+              <button
+                type="button"
+                class="menu-item"
+                cdkMenuItemRadio
+                [cdkMenuItemChecked]="issue().priority === priority"
+                (cdkMenuItemTriggered)="changed.emit({ priority })"
+              >
+                <app-priority-glyph [priority]="priority" [always]="true" />{{
+                  priorityNames[priority]
+                }}
+              </button>
+            }
+          </div>
+        </ng-template>
+      } @else {
+        <app-priority-glyph [priority]="issue().priority" [always]="true" />{{ priorityName() }}
+      }
+    </dd>
+    <dt i18n>Size</dt>
+    <dd>
+      @if (canUpdate()) {
+        <button
+          type="button"
+          class="value"
+          appButton="ghost"
+          [attr.aria-label]="names().size"
+          [cdkMenuTriggerFor]="sizeMenu"
+        >
+          @if (issue().size; as size) {
+            <app-size-chip [size]="size" />
+          } @else {
+            <span i18n>None</span>
+          }
+        </button>
+        <ng-template #sizeMenu>
+          <div cdkMenu class="menu-panel">
+            <button
+              type="button"
+              class="menu-item"
+              cdkMenuItemRadio
+              [cdkMenuItemChecked]="issue().size === null"
+              (cdkMenuItemTriggered)="changed.emit({ size: null })"
+              i18n
+            >
+              None
+            </button>
+            @for (size of sizes; track size) {
+              <button
+                type="button"
+                class="menu-item"
+                cdkMenuItemRadio
+                [cdkMenuItemChecked]="issue().size === size"
+                (cdkMenuItemTriggered)="changed.emit({ size })"
+              >
+                {{ size }}
+              </button>
+            }
+          </div>
+        </ng-template>
+      } @else if (issue().size; as size) {
+        <app-size-chip [size]="size" />
+      } @else {
+        <span i18n>None</span>
+      }
+    </dd>
+    <dt i18n>Labels</dt>
+    <dd>
+      <app-labels-property
+        [labels]="issue().labels"
+        [canEdit]="canUpdate()"
+        [draft]="labelsDraft()"
+        [error]="labelsError()"
+        (typed)="labelsTyped.emit($event)"
+        (save)="labelsSave.emit()"
+        (discard)="labelsCancel.emit()"
+      />
+    </dd>
+    <dt i18n>Created</dt>
+    <dd class="mono">{{ issue().createdAt | date: 'EEE d MMM' }}</dd>
+  </dl>
+</aside>

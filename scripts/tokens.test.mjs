@@ -495,8 +495,8 @@ function appFiles() {
 const LEGACY = {
   'raw values': {
     'apps/web/src/app/issues/activity-list.ts': 2,
+    'apps/web/src/app/issues/details-rail.ts': 1,
     'apps/web/src/app/issues/issue-list-page.ts': 4,
-    'apps/web/src/app/issues/issue-page.ts': 1,
     'apps/web/src/app/issues/move-panel.ts': 3,
     'apps/web/src/styles/legacy.css': 1,
   },
@@ -506,7 +506,7 @@ const LEGACY = {
     'apps/web/src/app/ui/atoms/type-icon.html': 3,
   },
   'forbidden patterns': {
-    'apps/web/src/app/issues/issue-page.html': 1,
+    'apps/web/src/app/issues/labels-property.ts': 1,
     'apps/web/src/app/issues/move-panel.html': 1,
   },
 };
