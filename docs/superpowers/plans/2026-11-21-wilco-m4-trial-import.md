@@ -2089,7 +2089,15 @@ From spec section 13, phase 3: attachments, comments, worklogs, links, parents, 
 
 ## As built
 
-Written by Task 11 when the milestone is done.
+Tasks 0 to 10 are on `feat/m4-import` (bdec67b, f58e0a6): API unit 657, API e2e 895 in 42 files, contracts 30; the command was run by hand against the fake Jira only. The real Jira was never contacted and the browser check does not apply (no UI).
+
+### Departures and rulings
+
+Decisions 5, 7, 12, 14, 15 and 17 stand as planned (import into an existing project only through create, only creates blocked while importing, fields with no home not written, no story points conversion, parents skipped, placeholders without a role and absent from the people screen). Decision 4's `/myself` is not stored. Decision 1 was wrong about `pnpm run import:jira --`: pnpm 12.4.1 passes the `--` through, and `runImport` drops one leading `--`. An error from `mapIssue` skips the issue and names only the error type; other failures record `failed` and keep the project locked, and a replay finishes it. Limits count title and label characters in code points and the 50 MB body cap in bytes. The findings template is `docs/release/import-trial-findings.md`.
+
+### Carried forward
+
+Resuming and retrying on 429, comments, worklogs, attachments, links and parents, user matching beyond display names and key aliases (phase 3). The findings verdict decides whether `issue_event` changes before anything else builds on it. Delete the run folders after the trial. The report's People table should list matched accounts too. Whether `begin` refuses an archived project waits for milestone 7. For the milestone 7 merge: renumber `0007_project_importing` if M7 lands first, keep `importing_since` in its `project` column-grant list, and refuse retiring a status or type or archiving a project while `importing_since` is set. Limiting name matches to people bound in the organisation changes decision 16: the owner's call. One unexplained flake: a 500 on `GET /projects/FLT` in the shared `startFleet` fixture under load from parallel workflows.
 
 ## Check log
 
