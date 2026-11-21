@@ -46,7 +46,14 @@ import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
 import { actorColumns, json } from './history-rows.js';
 import { parseIssueKey } from './issue-key.js';
-import { inBacklog, lockProject, settleSprints, stillMay, today } from './sprint-settle.js';
+import {
+  inBacklog,
+  lockProject,
+  orgZone,
+  settleSprints,
+  stillMay,
+  today,
+} from './sprint-settle.js';
 
 const refuse = {
   forbidden,
@@ -90,6 +97,8 @@ export type IssueFilter = {
   updatedSince?: string | undefined;
   text?: string | undefined; // part of the title, or the start of the key
   sprint?: 'backlog' | number | undefined; // the backlog (decision 18) or one sprint by number; needs projectKey
+  open?: boolean | undefined; // true: not done; false: done (resolved_at, M3's invariant: never a status name)
+  resolvedSince?: string | undefined; // a YYYY-MM-DD day of the organisation: done on or after it
 };
 // `rank`: open issues first, each group by rank, in one project: the issue list's order, so a filter removes rows and never reorders them. `updated`: most recently changed first (MCP). Each has its own cursor shape, so a cursor of the other order is 400 `invalid_cursor`.
 export type IssueOrder = 'rank' | 'updated';
@@ -597,13 +606,14 @@ export class IssueService {
     return loaded.issue;
   }
 
-  // Visible, not deleted issues matching every filter, `pageSize` a page, in `order`: one query for the issue list (REST, `rank`) and `search_issues` (MCP, `updated`), decision 44. The project check runs before any filter, so a filter cannot probe a hidden project. A read, not a write path.
+  // Visible, not deleted issues matching every filter, `pageSize` a page, in `order`: one query for the issue list (REST, `rank`) and `search_issues` (MCP, `updated`), decision 44. The project check runs before any filter, so a filter cannot probe a hidden project. A read, not a write path. `db` is a caller's read transaction (the board reads its cards and panel from one snapshot); that caller has settled the sprints first, as a read-only transaction cannot.
   async search(
     access: Access,
     filter: IssueFilter,
     order: IssueOrder,
     cursor: string | undefined,
     pageSize: number,
+    db: Kysely<DB> = this.db,
   ): Promise<IssueList> {
     // Decoded first, as before: a cursor that is not ours is 400 whatever the project.
     const afterRank =
@@ -611,15 +621,16 @@ export class IssueService {
     const afterTime =
       order === 'updated' && cursor !== undefined ? decodeSearchCursor(cursor) : undefined;
     const { projectKey, statuses, category, assignees, types, priorities, labels } = filter;
-    const { parentKey, updatedSince, text, sprint } = filter;
+    const { parentKey, updatedSince, text, sprint, open, resolvedSince } = filter;
     if (order === 'rank' && projectKey === undefined)
       throw new Error('The rank order is per project.');
     if (sprint !== undefined && projectKey === undefined)
       throw new Error('A sprint is per project.');
     const project =
-      projectKey === undefined ? undefined : await readableProject(this.db, access, projectKey);
+      projectKey === undefined ? undefined : await readableProject(db, access, projectKey);
     // A sprint's list is a sprint read: sprints whose last day passed end first (decision 17).
-    if (sprint !== undefined && project) await settleSprints(this.db, this.audit, project.id);
+    if (sprint !== undefined && project && !db.isTransaction)
+      await settleSprints(db, this.audit, project.id);
     // A parent that cannot exist is a filter that matches nothing, not a lookup that fails.
     const parent = parentKey === undefined ? undefined : parseIssueKey(parentKey);
     if (parent === null) return { items: [], nextCursor: null };
@@ -629,7 +640,7 @@ export class IssueService {
     const done = sql<boolean>`(issue.resolved_at is not null)`;
     const time = utcMicroseconds('issue.updated_at');
     // Every list is one bound array, never `in ()` (decision 15). Names and labels match case-insensitively, lowered in SQL on both sides.
-    const filtered = listRows(this.db)
+    const filtered = listRows(db)
       .innerJoin('project', 'project.id', 'issue.project_id')
       .select([
         'project.key as project_key',
@@ -639,7 +650,7 @@ export class IssueService {
         done.as('done'),
         time.as('time'),
       ])
-      .where('issue.project_id', 'in', visibleProjectIds(this.db, access))
+      .where('issue.project_id', 'in', visibleProjectIds(db, access))
       .where('issue.deleted_at', 'is', null)
       .$if(project !== undefined, (query) =>
         query.where('issue.project_id', '=', project?.id ?? ''),
@@ -650,6 +661,14 @@ export class IssueService {
         ),
       )
       .$if(category !== undefined, (query) => query.where('status.category', '=', category ?? ''))
+      .$if(open !== undefined, (query) =>
+        query.where('issue.resolved_at', open ? 'is' : 'is not', null),
+      )
+      .$if(resolvedSince !== undefined, (query) =>
+        query.where(
+          sql<SqlBool>`(issue.resolved_at at time zone ${orgZone})::date >= ${resolvedSince}::date`,
+        ),
+      )
       .$if(assignees !== undefined, (query) =>
         query.where(
           sql<SqlBool>`(issue.assignee_id = any(${assigned}::uuid[]) or (${unassigned}::boolean and issue.assignee_id is null))`,
@@ -678,7 +697,7 @@ export class IssueService {
             .where('parent_project.key', '=', parent?.projectKey ?? '')
             .where('parent.number', '=', parent?.number ?? 0)
             .where('parent.deleted_at', 'is', null)
-            .where('parent.project_id', 'in', visibleProjectIds(this.db, access)),
+            .where('parent.project_id', 'in', visibleProjectIds(db, access)),
         ),
       )
       .$if(updatedSince !== undefined, (query) =>
@@ -1036,7 +1055,8 @@ function decodeCursor<T>(cursor: string, schema: z.ZodType<T>): T {
 // `[done, rank]` of the last issue sent.
 // No NUL: PostgreSQL refuses it in text.
 const listCursor = z.tuple([z.boolean(), z.string().regex(/^[^\0]+$/)]);
-const decodeListCursor = (cursor: string) => decodeCursor(cursor, listCursor);
+// Exported for a read that answers an empty page without a query (the board without a sprint): its cursor is refused the same.
+export const decodeListCursor = (cursor: string) => decodeCursor(cursor, listCursor);
 
 // A column's time as PostgreSQL writes it, to the microsecond, in UTC: a JavaScript `Date` would cut it to milliseconds and skip rows. Cursors carry it.
 const utcMicroseconds = (column: string) =>

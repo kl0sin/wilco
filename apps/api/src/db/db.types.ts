@@ -75,6 +75,12 @@ export interface AuditLog {
   via: string;
 }
 
+export interface BoardVisit {
+  project_id: string;
+  seen_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface Issue {
   assignee_id: string | null;
   created_at: Generated<Timestamp>;
@@ -239,6 +245,7 @@ export interface DB {
   account: Account;
   api_token: ApiToken;
   audit_log: AuditLog;
+  board_visit: BoardVisit;
   issue: Issue;
   issue_event: IssueEvent;
   issue_type: IssueType;

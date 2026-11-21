@@ -43,4 +43,18 @@ export async function assertApplicationRole<T>(db: Kysely<T>): Promise<void> {
       );
     }
   }
+  // A visit says who looked at which board: the role may re-stamp its time and nothing else, and remove none (decision 18 of part B).
+  const visits = await sql<{ can_change: boolean }>`
+    select coalesce(
+      has_table_privilege(current_user, to_regclass('public.board_visit'), 'DELETE, TRUNCATE')
+      or has_column_privilege(current_user, to_regclass('public.board_visit'), 'user_id', 'UPDATE')
+      or has_column_privilege(current_user, to_regclass('public.board_visit'), 'project_id', 'UPDATE'),
+      false
+    ) as can_change
+  `.execute(db);
+  if (visits.rows[0]?.can_change !== false) {
+    throw new RoleGuardError(
+      'DATABASE_URL must use the application role, not a role that can change whose visit board_visit holds. If wilco was just upgraded, run the migrations first (the `migrate` service) and start again.',
+    );
+  }
 }

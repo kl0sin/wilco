@@ -1,5 +1,7 @@
 import type { INestApplication } from '@nestjs/common';
 import {
+  type Board,
+  boardSchema,
   type Issue,
   type IssueType,
   issueSchema,
@@ -123,4 +125,11 @@ export async function ownerAccess(userId: string): Promise<Access> {
     clientName: null,
   };
   return { caller, ability: defineAbilityFor(caller, owner), bindings: owner };
+}
+
+// FLT's board as the person (Anna unless named), with `query` as sent (`?scope=open&…`), parsed.
+export async function board(f: Fleet, query = '', who: Person = f.anna): Promise<Board> {
+  return boardSchema.parse(
+    (await client(f.app, who).get(`/projects/FLT/board${query}`).expect(200)).body,
+  );
 }
