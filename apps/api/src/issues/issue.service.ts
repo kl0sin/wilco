@@ -55,6 +55,12 @@ const refuse = {
   resolutionInvalid: () =>
     apiError(422, 'resolution_invalid', 'This resolution is not offered by this status.'),
   resolutionRequired: () => apiError(422, 'resolution_required', 'This status needs a resolution.'),
+  projectImporting: () =>
+    apiError(
+      409,
+      'project_importing',
+      'This project is being imported and takes no new issues until the import ends.',
+    ),
   sameStatus: () => apiError(409, 'same_status', 'The issue is already in this status.'),
   transitionNotAllowed: () =>
     apiError(422, 'transition_not_allowed', 'This move is not allowed by the workflow.'),
@@ -149,10 +155,10 @@ export class IssueService {
     }
 
     return this.db.transaction().execute(async (trx) => {
-      // Every create in the project waits for the one before it: the number, the rank and the repeat check rely on it.
-      await trx
+      // Every create in the project waits for the one before it: the number, the rank and the repeat check rely on it. An import sets `importing_since` under the same lock, so a create that waited for it sees the flag.
+      const locked = await trx
         .selectFrom('project')
-        .select('id')
+        .select(['id', 'importing_since'])
         .where('id', '=', project.id)
         .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
@@ -180,6 +186,8 @@ export class IssueService {
           return { issue: repeat.issue, created: false };
         }
       }
+      // After the repeat check: a create whose answer was lost before the import began still gets its issue, and nothing is written either way.
+      if (locked.importing_since !== null) throw refuse.projectImporting();
 
       const [type, assignee] = await Promise.all([
         input.typeId === undefined

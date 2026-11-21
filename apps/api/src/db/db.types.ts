@@ -150,6 +150,7 @@ export interface Project {
   created_by: string;
   description: string | null;
   id: Generated<string>;
+  importing_since: Timestamp | null;
   key: string;
   name: string;
   next_issue_number: Generated<number>;

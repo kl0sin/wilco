@@ -1,0 +1,1184 @@
+{
+  "issues": [
+    {
+      "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+      "id": "10001",
+      "self": "https://jira.example.net/rest/api/3/issue/10001",
+      "key": "FLT-1",
+      "fields": {
+        "summary": "Show the berth list",
+        "issuetype": {
+          "self": "https://jira.example.net/rest/api/3/issuetype/10001",
+          "id": "10001",
+          "description": "A small piece of work.",
+          "iconUrl": "https://jira.example.net/images/icons/issuetypes/task.svg",
+          "name": "Task",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "status": {
+          "self": "https://jira.example.net/rest/api/3/status/10000",
+          "description": "",
+          "iconUrl": "https://jira.example.net/",
+          "name": "To Do",
+          "id": "10000",
+          "statusCategory": {
+            "self": "https://jira.example.net/rest/api/3/statuscategory/2",
+            "id": 2,
+            "key": "new",
+            "colorName": "blue-gray",
+            "name": "To Do"
+          }
+        },
+        "resolution": null,
+        "resolutiondate": null,
+        "priority": {
+          "self": "https://jira.example.net/rest/api/3/priority/3",
+          "iconUrl": "https://jira.example.net/images/icons/priorities/medium.svg",
+          "name": "Medium",
+          "id": "3"
+        },
+        "labels": [],
+        "reporter": {
+          "self": "https://jira.example.net/rest/api/3/user?accountId=712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "accountId": "712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "avatarUrls": {
+            "48x48": "https://jira.example.net/avatars/AK.png"
+          },
+          "displayName": "Anna K.",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "assignee": null,
+        "created": "2026-02-23T08:00:00.000+0000",
+        "updated": "2026-02-23T08:00:00.000+0000",
+        "customfield_10016": null,
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "List every berth with its ETA."
+                }
+              ]
+            },
+            {
+              "type": "futureWidget",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "kept as text"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+      "id": "10002",
+      "self": "https://jira.example.net/rest/api/3/issue/10002",
+      "key": "FLT-2",
+      "fields": {
+        "summary": "Crash when a berth has no ETA",
+        "issuetype": {
+          "self": "https://jira.example.net/rest/api/3/issuetype/10004",
+          "id": "10004",
+          "description": "A problem that stops something working.",
+          "iconUrl": "https://jira.example.net/images/icons/issuetypes/bug.svg",
+          "name": "Bug",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "status": {
+          "self": "https://jira.example.net/rest/api/3/status/3",
+          "description": "",
+          "iconUrl": "https://jira.example.net/",
+          "name": "In Progress",
+          "id": "3",
+          "statusCategory": {
+            "self": "https://jira.example.net/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "resolution": null,
+        "resolutiondate": null,
+        "priority": {
+          "self": "https://jira.example.net/rest/api/3/priority/2",
+          "iconUrl": "https://jira.example.net/images/icons/priorities/high.svg",
+          "name": "High",
+          "id": "2"
+        },
+        "labels": ["backend"],
+        "reporter": {
+          "self": "https://jira.example.net/rest/api/3/user?accountId=712020:2a8b7c66-4d3e-4f1a-9b0c-piot00000002",
+          "accountId": "712020:2a8b7c66-4d3e-4f1a-9b0c-piot00000002",
+          "avatarUrls": {
+            "48x48": "https://jira.example.net/avatars/PI.png"
+          },
+          "displayName": "Piotr",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "creator": {
+          "self": "https://jira.example.net/rest/api/3/user?accountId=712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "accountId": "712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "avatarUrls": {
+            "48x48": "https://jira.example.net/avatars/AK.png"
+          },
+          "displayName": "Anna K.",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "assignee": {
+          "self": "https://jira.example.net/rest/api/3/user?accountId=712020:5c7e2b10-8a44-4e0f-b3d2-tomr00000004",
+          "accountId": "712020:5c7e2b10-8a44-4e0f-b3d2-tomr00000004",
+          "avatarUrls": {
+            "48x48": "https://jira.example.net/avatars/TR.png"
+          },
+          "displayName": "Tom R.",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-24T10:00:00.000+0100",
+        "updated": "2026-02-25T09:00:00.000+0000",
+        "customfield_10016": 2,
+        "description": null
+      }
+    },
+    {
+      "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+      "id": "10003",
+      "self": "https://jira.example.net/rest/api/3/issue/10003",
+      "key": "FLT-3",
+      "fields": {
+        "summary": "Berth planner for Harbour",
+        "issuetype": {
+          "self": "https://jira.example.net/rest/api/3/issuetype/10002",
+          "id": "10002",
+          "description": "A feature told from the user's side.",
+          "iconUrl": "https://jira.example.net/images/icons/issuetypes/story.svg",
+          "name": "Story",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "status": {
+          "self": "https://jira.example.net/rest/api/3/status/10100",
+          "description": "",
+          "iconUrl": "https://jira.example.net/",
+          "name": "Blocked",
+          "id": "10100",
+          "statusCategory": {
+            "self": "https://jira.example.net/rest/api/3/statuscategory/4",
+            "id": 4,
+            "key": "indeterminate",
+            "colorName": "yellow",
+            "name": "In Progress"
+          }
+        },
+        "resolution": null,
+        "resolutiondate": null,
+        "priority": {
+          "self": "https://jira.example.net/rest/api/3/priority/1",
+          "iconUrl": "https://jira.example.net/images/icons/priorities/highest.svg",
+          "name": "Highest",
+          "id": "1"
+        },
+        "labels": ["harbour", "planning"],
+        "reporter": {
+          "self": "https://jira.example.net/rest/api/3/user?accountId=712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "accountId": "712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "avatarUrls": {
+            "48x48": "https://jira.example.net/avatars/AK.png"
+          },
+          "displayName": "Anna K.",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "assignee": {
+          "self": "https://jira.example.net/rest/api/3/user?accountId=712020:9d3e4f55-1c2b-4a6d-8e7f-jans00000003",
+          "accountId": "712020:9d3e4f55-1c2b-4a6d-8e7f-jans00000003",
+          "emailAddress": "jan@example.org",
+          "avatarUrls": {
+            "48x48": "https://jira.example.net/avatars/JS.png"
+          },
+          "displayName": "Jan S.",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-26T09:00:00.000+0000",
+        "updated": "2026-02-27T12:00:00.000+0000",
+        "customfield_10016": null,
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Plan berths a week ahead."
+                }
+              ]
+            }
+          ]
+        },
+        "parent": {
+          "id": "10005",
+          "key": "FLT-5",
+          "self": "https://jira.example.net/rest/api/3/issue/10005",
+          "fields": {
+            "summary": "Harbour sync",
+            "status": {
+              "self": "https://jira.example.net/rest/api/3/status/6",
+              "description": "",
+              "iconUrl": "https://jira.example.net/",
+              "name": "Closed",
+              "id": "6",
+              "statusCategory": {
+                "self": "https://jira.example.net/rest/api/3/statuscategory/3",
+                "id": 3,
+                "key": "done",
+                "colorName": "green",
+                "name": "Done"
+              }
+            },
+            "priority": {
+              "self": "https://jira.example.net/rest/api/3/priority/10200",
+              "iconUrl": "https://jira.example.net/images/icons/priorities/critical.svg",
+              "name": "Critical",
+              "id": "10200"
+            },
+            "issuetype": {
+              "self": "https://jira.example.net/rest/api/3/issuetype/10000",
+              "id": "10000",
+              "description": "A large body of work.",
+              "iconUrl": "https://jira.example.net/images/icons/issuetypes/epic.svg",
+              "name": "Epic",
+              "subtask": false,
+              "hierarchyLevel": 1
+            }
+          }
+        }
+      }
+    },
+    {
+      "expand": "renderedFields,names,schema,operations,editmeta,changelog,versionedRepresentations",
+      "id": "10005",
+      "self": "https://jira.example.net/rest/api/3/issue/10005",
+      "key": "FLT-5",
+      "fields": {
+        "summary": "Harbour sync",
+        "issuetype": {
+          "self": "https://jira.example.net/rest/api/3/issuetype/10000",
+          "id": "10000",
+          "description": "A large body of work.",
+          "iconUrl": "https://jira.example.net/images/icons/issuetypes/epic.svg",
+          "name": "Epic",
+          "subtask": false,
+          "hierarchyLevel": 1
+        },
+        "status": {
+          "self": "https://jira.example.net/rest/api/3/status/6",
+          "description": "",
+          "iconUrl": "https://jira.example.net/",
+          "name": "Closed",
+          "id": "6",
+          "statusCategory": {
+            "self": "https://jira.example.net/rest/api/3/statuscategory/3",
+            "id": 3,
+            "key": "done",
+            "colorName": "green",
+            "name": "Done"
+          }
+        },
+        "resolution": {
+          "self": "https://jira.example.net/rest/api/3/resolution/10001",
+          "id": "10001",
+          "description": "This issue won't be actioned.",
+          "name": "Won't Do"
+        },
+        "resolutiondate": "2026-03-01T15:00:00.000+0000",
+        "priority": {
+          "self": "https://jira.example.net/rest/api/3/priority/10200",
+          "iconUrl": "https://jira.example.net/images/icons/priorities/critical.svg",
+          "name": "Critical",
+          "id": "10200"
+        },
+        "labels": [],
+        "reporter": {
+          "self": "https://jira.example.net/rest/api/3/user?accountId=712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "accountId": "712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "avatarUrls": {
+            "48x48": "https://jira.example.net/avatars/AK.png"
+          },
+          "displayName": "Anna K.",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "assignee": null,
+        "created": "2026-02-27T08:00:00.000+0000",
+        "updated": "2026-03-01T15:00:00.000+0000",
+        "customfield_10016": null,
+        "description": null
+      }
+    },
+    {
+      "id": "10042",
+      "self": "https://jira.example.net/rest/api/3/issue/10042",
+      "key": "FLT-7",
+      "fields": {
+        "summary": "Sync berth schedule from Harbour every 15 minutes",
+        "issuetype": {
+          "self": "https://jira.example.net/rest/api/3/issuetype/10001",
+          "id": "10001",
+          "description": "A small piece of work.",
+          "iconUrl": "https://jira.example.net/images/icons/issuetypes/task.svg",
+          "name": "Task",
+          "subtask": false,
+          "hierarchyLevel": 0
+        },
+        "status": {
+          "self": "https://jira.example.net/rest/api/3/status/10002",
+          "description": "",
+          "iconUrl": "https://jira.example.net/",
+          "name": "Done",
+          "id": "10002",
+          "statusCategory": {
+            "self": "https://jira.example.net/rest/api/3/statuscategory/3",
+            "id": 3,
+            "key": "done",
+            "colorName": "green",
+            "name": "Done"
+          }
+        },
+        "resolution": {
+          "self": "https://jira.example.net/rest/api/3/resolution/10000",
+          "id": "10000",
+          "description": "Work has been completed on this issue.",
+          "name": "Done"
+        },
+        "resolutiondate": "2026-03-09T16:40:12.004+0000",
+        "priority": {
+          "self": "https://jira.example.net/rest/api/3/priority/2",
+          "iconUrl": "https://jira.example.net/images/icons/priorities/high.svg",
+          "name": "High",
+          "id": "2"
+        },
+        "labels": ["backend", "harbour-sync"],
+        "reporter": {
+          "self": "https://jira.example.net/rest/api/3/user?accountId=712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "accountId": "712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "avatarUrls": {
+            "48x48": "https://jira.example.net/avatars/AK.png"
+          },
+          "displayName": "Anna K.",
+          "active": true,
+          "timeZone": "Europe/Warsaw",
+          "accountType": "atlassian"
+        },
+        "assignee": {
+          "self": "https://jira.example.net/rest/api/3/user?accountId=712020:5c7e2b10-8a44-4e0f-b3d2-tomr00000004",
+          "accountId": "712020:5c7e2b10-8a44-4e0f-b3d2-tomr00000004",
+          "avatarUrls": {
+            "48x48": "https://jira.example.net/avatars/TR.png"
+          },
+          "displayName": "Tom R.",
+          "active": true,
+          "timeZone": "Europe/London",
+          "accountType": "atlassian"
+        },
+        "created": "2026-03-02T09:14:05.123+0000",
+        "updated": "2026-03-09T16:40:12.004+0000",
+        "customfield_10016": 3,
+        "description": {
+          "type": "doc",
+          "version": 1,
+          "content": [
+            {
+              "type": "heading",
+              "attrs": {
+                "level": 2
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Why"
+                }
+              ]
+            },
+            {
+              "type": "paragraph",
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Berth times in Fleet are "
+                },
+                {
+                  "type": "text",
+                  "text": "often stale",
+                  "marks": [
+                    {
+                      "type": "strong"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": " because the "
+                },
+                {
+                  "type": "text",
+                  "text": "nightly",
+                  "marks": [
+                    {
+                      "type": "em"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": " job uses "
+                },
+                {
+                  "type": "text",
+                  "text": "pollHarbour()",
+                  "marks": [
+                    {
+                      "type": "code"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": ". See the "
+                },
+                {
+                  "type": "text",
+                  "text": "Harbour API notes",
+                  "marks": [
+                    {
+                      "type": "link",
+                      "attrs": {
+                        "href": "https://docs.example.net/harbour-api"
+                      }
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": " and drop the "
+                },
+                {
+                  "type": "text",
+                  "text": "CSV export",
+                  "marks": [
+                    {
+                      "type": "strike"
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "text": "."
+                },
+                {
+                  "type": "hardBreak"
+                },
+                {
+                  "type": "text",
+                  "text": "Asked by "
+                },
+                {
+                  "type": "mention",
+                  "attrs": {
+                    "id": "712020:9d3e4f55-1c2b-4a6d-8e7f-jans00000003",
+                    "text": "@Jan S.",
+                    "accessLevel": ""
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " "
+                },
+                {
+                  "type": "emoji",
+                  "attrs": {
+                    "shortName": ":ship:",
+                    "id": "1f6a2",
+                    "text": "🚢"
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": " in "
+                },
+                {
+                  "type": "inlineCard",
+                  "attrs": {
+                    "url": "https://jira.example.net/browse/HRB-12"
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": ", currently "
+                },
+                {
+                  "type": "status",
+                  "attrs": {
+                    "text": "IN REVIEW",
+                    "color": "blue",
+                    "localId": "a1"
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": ", due "
+                },
+                {
+                  "type": "date",
+                  "attrs": {
+                    "timestamp": "1772668800000"
+                  }
+                },
+                {
+                  "type": "text",
+                  "text": "."
+                }
+              ]
+            },
+            {
+              "type": "bulletList",
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Poll every 15 minutes"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Keep the last good schedule"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "bulletList",
+                      "content": [
+                        {
+                          "type": "listItem",
+                          "content": [
+                            {
+                              "type": "paragraph",
+                              "content": [
+                                {
+                                  "type": "text",
+                                  "text": "for at most 2 hours"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "orderedList",
+              "attrs": {
+                "order": 1
+              },
+              "content": [
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Add the job"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "listItem",
+                  "content": [
+                    {
+                      "type": "paragraph",
+                      "content": [
+                        {
+                          "type": "text",
+                          "text": "Remove the nightly export"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "codeBlock",
+              "attrs": {
+                "language": "typescript"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "const every = 15 * 60_000;\nsetInterval(syncBerths, every);"
+                }
+              ]
+            },
+            {
+              "type": "panel",
+              "attrs": {
+                "panelType": "warning"
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Harbour rate-limits clients above 10 requests a minute."
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "blockquote",
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Stale berths cost us a slot last week. (Piotr)"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "table",
+              "attrs": {
+                "isNumberColumnEnabled": false,
+                "layout": "default"
+              },
+              "content": [
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableHeader",
+                      "attrs": {},
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Port",
+                              "marks": [
+                                {
+                                  "type": "strong"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableHeader",
+                      "attrs": {},
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "Interval",
+                              "marks": [
+                                {
+                                  "type": "strong"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "tableRow",
+                  "content": [
+                    {
+                      "type": "tableCell",
+                      "attrs": {},
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "North quay"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "tableCell",
+                      "attrs": {},
+                      "content": [
+                        {
+                          "type": "paragraph",
+                          "content": [
+                            {
+                              "type": "text",
+                              "text": "15 min"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "rule"
+            },
+            {
+              "type": "mediaSingle",
+              "attrs": {
+                "layout": "center"
+              },
+              "content": [
+                {
+                  "type": "media",
+                  "attrs": {
+                    "type": "file",
+                    "id": "6e1d0c3a-0000-4000-8000-0000000000aa",
+                    "collection": "",
+                    "alt": "berth-schedule.png",
+                    "width": 640,
+                    "height": 360
+                  }
+                }
+              ]
+            },
+            {
+              "type": "mediaGroup",
+              "content": [
+                {
+                  "type": "media",
+                  "attrs": {
+                    "type": "file",
+                    "id": "6e1d0c3a-0000-4000-8000-0000000000bb",
+                    "collection": ""
+                  }
+                }
+              ]
+            },
+            {
+              "type": "taskList",
+              "attrs": {
+                "localId": "t1"
+              },
+              "content": [
+                {
+                  "type": "taskItem",
+                  "attrs": {
+                    "localId": "t1a",
+                    "state": "DONE"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Agree interval with Harbour"
+                    }
+                  ]
+                },
+                {
+                  "type": "taskItem",
+                  "attrs": {
+                    "localId": "t1b",
+                    "state": "TODO"
+                  },
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "Alert when sync fails twice"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "expand",
+              "attrs": {
+                "title": "Raw sample"
+              },
+              "content": [
+                {
+                  "type": "paragraph",
+                  "content": [
+                    {
+                      "type": "text",
+                      "text": "berth=N3 eta=09:40"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "changelogs": {
+    "10001": [],
+    "10002": [
+      {
+        "id": "10101",
+        "author": {
+          "accountId": "712020:5c7e2b10-8a44-4e0f-b3d2-tomr00000004",
+          "displayName": "Tom R.",
+          "active": true,
+          "accountType": "atlassian"
+        },
+        "created": "2026-02-25T09:00:00.000+0000",
+        "items": [
+          {
+            "field": "status",
+            "fieldtype": "jira",
+            "fieldId": "status",
+            "from": "10000",
+            "fromString": "To Do",
+            "to": "3",
+            "toString": "In Progress"
+          },
+          {
+            "field": "assignee",
+            "fieldtype": "jira",
+            "fieldId": "assignee",
+            "from": null,
+            "fromString": null,
+            "to": "712020:5c7e2b10-8a44-4e0f-b3d2-tomr00000004",
+            "toString": "Tom R."
+          },
+          {
+            "field": "priority",
+            "fieldtype": "jira",
+            "fieldId": "priority",
+            "from": "3",
+            "fromString": "Medium",
+            "to": "4",
+            "toString": "Low"
+          }
+        ]
+      }
+    ],
+    "10003": [
+      {
+        "id": "10102",
+        "author": {
+          "accountId": "712020:9d3e4f55-1c2b-4a6d-8e7f-jans00000003",
+          "displayName": "Jan S.",
+          "active": true,
+          "accountType": "atlassian",
+          "emailAddress": "jan@example.org"
+        },
+        "created": "2026-02-27T12:00:00.000+0000",
+        "items": [
+          {
+            "field": "status",
+            "fieldtype": "jira",
+            "fieldId": "status",
+            "from": "10000",
+            "fromString": "To Do",
+            "to": "10100",
+            "toString": "Blocked"
+          },
+          {
+            "field": "Rank",
+            "fieldtype": "custom",
+            "fieldId": "customfield_10019",
+            "from": "",
+            "fromString": "",
+            "to": "",
+            "toString": "Ranked higher"
+          },
+          {
+            "field": "issuetype",
+            "fieldtype": "jira",
+            "fieldId": "issuetype",
+            "from": "10001",
+            "fromString": "Task",
+            "to": "10002",
+            "toString": "Story"
+          }
+        ]
+      }
+    ],
+    "10005": [
+      {
+        "id": "10103",
+        "author": {
+          "accountId": "557058:f0000000-0000-4000-8000-automation01",
+          "displayName": "Automation for Jira",
+          "active": true,
+          "accountType": "app"
+        },
+        "created": "2026-02-28T07:00:00.000+0000",
+        "items": [
+          {
+            "field": "priority",
+            "fieldtype": "jira",
+            "fieldId": "priority",
+            "from": "3",
+            "fromString": "Medium",
+            "to": "10200",
+            "toString": "Critical"
+          }
+        ]
+      },
+      {
+        "id": "10104",
+        "created": "2026-03-01T15:00:00.000+0000",
+        "items": [
+          {
+            "field": "status",
+            "fieldtype": "jira",
+            "fieldId": "status",
+            "from": "10000",
+            "fromString": "To Do",
+            "to": "6",
+            "toString": "Closed"
+          },
+          {
+            "field": "resolution",
+            "fieldtype": "jira",
+            "fieldId": "resolution",
+            "from": null,
+            "fromString": null,
+            "to": "10001",
+            "toString": "Won't Do"
+          }
+        ]
+      }
+    ],
+    "10042": [
+      {
+        "id": "10201",
+        "author": {
+          "accountId": "712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "displayName": "Anna K.",
+          "active": true,
+          "accountType": "atlassian"
+        },
+        "created": "2026-03-02T09:30:00.500+0000",
+        "items": [
+          {
+            "field": "status",
+            "fieldtype": "jira",
+            "fieldId": "status",
+            "from": "10000",
+            "fromString": "To Do",
+            "to": "3",
+            "toString": "In Progress"
+          },
+          {
+            "field": "assignee",
+            "fieldtype": "jira",
+            "fieldId": "assignee",
+            "from": null,
+            "fromString": null,
+            "to": "712020:2a8b7c66-4d3e-4f1a-9b0c-piot00000002",
+            "toString": "Piotr"
+          }
+        ]
+      },
+      {
+        "id": "10202",
+        "author": {
+          "accountId": "712020:2a8b7c66-4d3e-4f1a-9b0c-piot00000002",
+          "displayName": "Piotr",
+          "active": true,
+          "accountType": "atlassian"
+        },
+        "created": "2026-03-03T11:47:18.442+0000",
+        "items": [
+          {
+            "field": "description",
+            "fieldtype": "jira",
+            "fieldId": "description",
+            "from": null,
+            "fromString": "Berth times are often stale.",
+            "to": null,
+            "toString": "h2. Why\nBerth times in Fleet are *often stale* because the _nightly_ job uses {{pollHarbour()}}.\n* Poll every 15 minutes\n* Keep the last good schedule"
+          },
+          {
+            "field": "Story point estimate",
+            "fieldtype": "custom",
+            "fieldId": "customfield_10016",
+            "from": null,
+            "fromString": null,
+            "to": null,
+            "toString": "3"
+          }
+        ]
+      },
+      {
+        "id": "10203",
+        "author": {
+          "accountId": "712020:0f6a1c9e-3b1d-4c2a-9a51-anna00000001",
+          "displayName": "Anna K.",
+          "active": true,
+          "accountType": "atlassian"
+        },
+        "created": "2026-03-04T10:55:30.000+0000",
+        "items": [
+          {
+            "field": "labels",
+            "fieldtype": "jira",
+            "fieldId": "labels",
+            "from": null,
+            "fromString": "backend",
+            "to": null,
+            "toString": "backend harbour-sync"
+          },
+          {
+            "field": "priority",
+            "fieldtype": "jira",
+            "fieldId": "priority",
+            "from": "3",
+            "fromString": "Medium",
+            "to": "2",
+            "toString": "High"
+          }
+        ]
+      },
+      {
+        "id": "10204",
+        "author": {
+          "accountId": "712020:9d3e4f55-1c2b-4a6d-8e7f-jans00000003",
+          "displayName": "Jan S.",
+          "active": true,
+          "accountType": "atlassian",
+          "emailAddress": "jan@example.org"
+        },
+        "created": "2026-03-05T13:21:09.871+0000",
+        "items": [
+          {
+            "field": "summary",
+            "fieldtype": "jira",
+            "fieldId": "summary",
+            "from": null,
+            "fromString": "Sync berth schedule from Harbour",
+            "to": null,
+            "toString": "Sync berth schedule from Harbour every 15 minutes"
+          },
+          {
+            "field": "Sprint",
+            "fieldtype": "custom",
+            "fieldId": "customfield_10020",
+            "from": "",
+            "fromString": "",
+            "to": "3",
+            "toString": "FLT Sprint 4"
+          }
+        ]
+      },
+      {
+        "id": "10205",
+        "author": {
+          "accountId": "712020:5c7e2b10-8a44-4e0f-b3d2-tomr00000004",
+          "displayName": "Tom R.",
+          "active": true,
+          "accountType": "atlassian"
+        },
+        "created": "2026-03-06T08:02:47.310+0000",
+        "items": [
+          {
+            "field": "assignee",
+            "fieldtype": "jira",
+            "fieldId": "assignee",
+            "from": "712020:2a8b7c66-4d3e-4f1a-9b0c-piot00000002",
+            "fromString": "Piotr",
+            "to": "712020:5c7e2b10-8a44-4e0f-b3d2-tomr00000004",
+            "toString": "Tom R."
+          }
+        ]
+      },
+      {
+        "id": "10206",
+        "author": {
+          "accountId": "712020:5c7e2b10-8a44-4e0f-b3d2-tomr00000004",
+          "displayName": "Tom R.",
+          "active": true,
+          "accountType": "atlassian"
+        },
+        "created": "2026-03-09T16:40:12.004+0000",
+        "items": [
+          {
+            "field": "status",
+            "fieldtype": "jira",
+            "fieldId": "status",
+            "from": "3",
+            "fromString": "In Progress",
+            "to": "10002",
+            "toString": "Done"
+          },
+          {
+            "field": "resolution",
+            "fieldtype": "jira",
+            "fieldId": "resolution",
+            "from": null,
+            "fromString": null,
+            "to": "10000",
+            "toString": "Done"
+          }
+        ]
+      }
+    ]
+  }
+}
