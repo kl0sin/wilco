@@ -1,14 +1,19 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { ApiClient } from '../api/api-client';
 import { fakeServer, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
-import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { IssueStore } from './issue.store';
 import { FLEET, fleetIssue, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
+const refused = (status: number, code: string, extra: object = {}): Reply => ({
+  status,
+  body: { statusCode: status, code, message: 'Refused.', ...extra },
+});
+const CONFLICT = refused(409, 'version_conflict', { version: 5 });
 const PEOPLE = [
   { ...ANNA.user, organisationRole: 'Owner', disabledAt: null },
   {
@@ -32,7 +37,8 @@ const PEOPLE = [
 ];
 const fresh = fleetIssue({ version: 5, title: 'Sign-in loop, as Piotr left it' });
 
-async function setup(routes: Record<string, Reply | readonly Reply[]>) {
+/** No toast service and no signed-in session: the store needs neither. `hold` keeps every write unanswered until it is released. */
+async function setup(routes: Record<string, Reply | readonly Reply[]>, hold?: Promise<void>) {
   const server = fakeServer({
     'GET /issues/FLT-449': [ok(fleetIssue()), ok(fresh)],
     'GET /projects/FLT': ok(FLEET),
@@ -40,19 +46,32 @@ async function setup(routes: Record<string, Reply | readonly Reply[]>) {
     'GET /users': ok(PEOPLE),
     ...routes,
   });
-  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  let held = 0;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    if (hold && init?.method !== undefined && init.method !== 'GET') {
+      held++;
+      await hold;
+    }
+    return server.fetch(input, init);
+  });
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
       IssueStore,
-      { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      // The API client's 401 handling needs a session client; nothing here signs in.
+      { provide: SessionClient, useValue: {} },
+      {
+        provide: ToastService,
+        useFactory: () => {
+          throw new Error('The store asked for the toast service.');
+        },
+      },
     ],
   });
-  await TestBed.inject(SessionStore).load();
   const store = TestBed.inject(IssueStore);
   await store.load('FLT-449');
   const writes = () => server.calls.filter((call) => call.method !== 'GET');
-  return { store, server, writes, toast: () => TestBed.inject(ToastService).message() };
+  return { store, server, writes, held: () => held };
 }
 
 describe('IssueStore', () => {
@@ -78,7 +97,7 @@ describe('IssueStore', () => {
       'Sign-in loop on tablets',
       'Piotr',
     ]);
-    expect(await saving).toBe(true);
+    expect(await saving).toEqual({ ok: true });
     expect(store.issue()).toEqual(answer);
     expect(writes()).toEqual([
       {
@@ -97,7 +116,7 @@ describe('IssueStore', () => {
     });
     expect(
       await Promise.all([store.update({ title: 'A' }), store.update({ priority: 'high' })]),
-    ).toEqual([true, true]);
+    ).toEqual([{ ok: true }, { ok: true }]);
     expect(writes().map((call) => (call.body as { version: number }).version)).toEqual([3, 4]);
     expect(store.issue()).toMatchObject({ version: 5, title: 'A', priority: 'high' });
   });
@@ -113,7 +132,7 @@ describe('IssueStore', () => {
       'Closed',
       'Duplicate',
     ]);
-    await moving;
+    expect(await moving).toEqual({ ok: true });
     expect(writes()).toEqual([
       {
         method: 'POST',
@@ -128,25 +147,41 @@ describe('IssueStore', () => {
     ]);
   });
   it('puts the old value back and says so when the change fails', async () => {
-    const { store, toast } = await setup({ 'PATCH /issues/FLT-449': 'offline' });
-    expect(await store.update({ title: 'Lost' })).toBe(false);
-    expect([store.issue()?.title, toast()]).toEqual([
-      'Sign-in loop with single sign-on',
-      'Your change was not saved. Try again.',
-    ]);
+    const { store } = await setup({ 'PATCH /issues/FLT-449': 'offline' });
+    expect(await store.update({ title: 'Lost' })).toEqual({ ok: false, reason: 'not_saved' });
+    expect(store.issue()?.title).toBe('Sign-in loop with single sign-on');
+  });
+  it('answers not_saved and puts the confirmed issue back for any other refusal', async () => {
+    const { store } = await setup({
+      'PATCH /issues/FLT-449': refused(422, 'validation_failed', { fields: { title: 'too_big' } }),
+    });
+    expect(await store.update({ title: 'Lost' })).toEqual({ ok: false, reason: 'not_saved' });
+    expect(store.issue()).toEqual(fleetIssue());
+  });
+  it('answers conflict after reading the issue again', async () => {
+    const { store, server } = await setup({ 'PATCH /issues/FLT-449': CONFLICT });
+    expect(await store.update({ title: 'Mine' })).toEqual({ ok: false, reason: 'conflict' });
+    expect(store.issue()).toEqual(fresh);
+    expect(server.calls.filter((call) => call.path === '/issues/FLT-449/history')).toHaveLength(2);
+  });
+  it('answers gone when the move is no longer allowed, after reading the issue again', async () => {
+    const { store } = await setup({
+      'POST /issues/FLT-449/transition': refused(422, 'transition_not_allowed'),
+    });
+    expect(await store.move(status('Done').id, {})).toEqual({ ok: false, reason: 'gone' });
+    expect(store.issue()).toEqual(fresh);
+  });
+  it("answers not_saved when the conflict's re-read failed", async () => {
+    const { store } = await setup({
+      'GET /issues/FLT-449': [ok(fleetIssue()), 'offline'],
+      'PATCH /issues/FLT-449': CONFLICT,
+    });
+    expect(await store.update({ title: 'Mine' })).toEqual({ ok: false, reason: 'not_saved' });
+    expect(store.issue()).toEqual(fleetIssue());
   });
   it('reloads and says so when somebody else changed the issue first', async () => {
-    const conflict = {
-      status: 409,
-      body: {
-        statusCode: 409,
-        code: 'version_conflict',
-        message: 'This issue has changed since you loaded it.',
-        version: 5,
-      },
-    };
-    const { store, server, toast } = await setup({
-      'POST /issues/FLT-449/transition': conflict,
+    const { store, server } = await setup({
+      'POST /issues/FLT-449/transition': CONFLICT,
       'PATCH /issues/FLT-449': ok(fresh),
     });
     expect(
@@ -154,12 +189,49 @@ describe('IssueStore', () => {
         store.move(status('In progress').id, {}),
         store.update({ priority: 'low' }),
       ]),
-    ).toEqual([false, false]);
-    expect([store.issue(), toast()]).toEqual([
-      fresh,
-      'This issue changed while you were editing. Your change was not saved.',
+    ).toEqual([
+      { ok: false, reason: 'conflict' },
+      { ok: false, reason: 'dropped' },
     ]);
+    expect(store.issue()).toEqual(fresh);
     expect(server.calls.filter((call) => call.method === 'PATCH')).toEqual([]); // the waiting change was dropped
     expect(server.calls.filter((call) => call.path === '/issues/FLT-449/history')).toHaveLength(2);
+  });
+  it('answers dropped for a change queued behind a failure, without sending it', async () => {
+    const { store, writes } = await setup({ 'PATCH /issues/FLT-449': 'offline' });
+    expect(
+      await Promise.all([store.update({ title: 'Lost' }), store.update({ priority: 'low' })]),
+    ).toEqual([
+      { ok: false, reason: 'not_saved' },
+      { ok: false, reason: 'dropped' },
+    ]);
+    expect(writes()).toHaveLength(1);
+    expect(store.issue()).toEqual(fleetIssue());
+  });
+  it('answers dropped for an answer that arrives after another issue was opened', async () => {
+    let release: () => void = () => undefined;
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    const { store, held } = await setup({ 'PATCH /issues/FLT-449': CONFLICT }, hold);
+    const saving = store.update({ title: 'Mine' });
+    await vi.waitFor(() => expect(held()).toBe(1));
+    const reload = store.load('FLT-449');
+    release();
+    await reload;
+    expect(await saving).toEqual({ ok: false, reason: 'dropped' });
+  });
+  it('injects nothing from the UI', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        IssueStore,
+        { provide: ApiClient, useValue: {} },
+        {
+          provide: ToastService,
+          useFactory: () => {
+            throw new Error('The store asked for the toast service.');
+          },
+        },
+      ],
+    });
+    expect(TestBed.inject(IssueStore)).toBeInstanceOf(IssueStore);
   });
 });

@@ -12,27 +12,26 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
-import { ToastService } from '../toasts/toast.service';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
 
-const CONFLICT = $localize`This issue changed while you were editing. Your change was not saved.`;
-const NOT_SAVED = $localize`Your change was not saved. Try again.`;
-const GONE = $localize`This move is no longer possible. The issue was updated.`;
-/** The refusals after which the issue is read again, so the page shows it as it is now, and what the toast says. */
-const RELOAD_ON: Readonly<Record<string, string>> = {
-  version_conflict: CONFLICT,
-  transition_not_allowed: GONE,
+/** Why a save was refused. `dropped`: never sent (queued behind a failure) or answered for an issue no longer shown; it has no sentence. */
+export type SaveReason = 'conflict' | 'gone' | 'not_saved' | 'dropped';
+export type SaveOutcome = { ok: true } | { ok: false; reason: SaveReason };
+
+const SAVED: SaveOutcome = { ok: true };
+const DROPPED: SaveOutcome = { ok: false, reason: 'dropped' };
+/** The refusals after which the issue is read again, so the page shows it as it is now, and what the page is told. */
+const RELOAD_ON: Readonly<Record<string, SaveReason>> = {
+  version_conflict: 'conflict',
+  transition_not_allowed: 'gone',
 };
-/** The toasts a failed save shows; the page takes them away once a save worked and no refused draft is open. */
-export const SAVE_TOASTS: readonly string[] = [CONFLICT, NOT_SAVED, GONE];
 
 /** One issue with its project and its history; provided by the page. Requests run as pending tasks, so `whenStable()` waits for them. */
 @Injectable()
 export class IssueStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
-  private readonly toasts = inject(ToastService);
   readonly issue = signal<Issue | null>(null);
   readonly project = signal<ProjectDetail | null>(null);
   readonly history = signal<HistoryEntry[]>([]);
@@ -122,15 +121,15 @@ export class IssueStore {
     });
   }
 
-  /** Shows the change at once and saves it after the changes before it. False when it was not saved, or the issue is no longer shown. */
-  update(change: Omit<UpdateIssue, 'version'>): Promise<boolean> {
+  /** Shows the change at once and saves it after the changes before it, and answers what happened to it. */
+  update(change: Omit<UpdateIssue, 'version'>): Promise<SaveOutcome> {
     this.issue.update((issue) => issue && this.applied(issue, change));
     const path = `/issues/${encodeURIComponent(this.key)}`;
     return this.enqueue((version) => this.api.patch(path, { version, ...change }, issueSchema));
   }
 
   /** A move goes only through the transition route, by the target status's id. */
-  move(toStatusId: string, extra: { resolution?: string; note?: string }): Promise<boolean> {
+  move(toStatusId: string, extra: { resolution?: string; note?: string }): Promise<SaveOutcome> {
     const target = this.project()?.statuses.find((status) => status.id === toStatusId);
     this.issue.update((issue) =>
       issue && target ? { ...issue, status: target, resolution: extra.resolution ?? null } : issue,
@@ -156,32 +155,29 @@ export class IssueStore {
     return next;
   }
 
-  private enqueue(send: (version: number) => Promise<ApiResult<Issue>>): Promise<boolean> {
+  private enqueue(send: (version: number) => Promise<ApiResult<Issue>>): Promise<SaveOutcome> {
     const { generation, run } = this;
     this.waiting++;
-    const step = this.queue.then(async () => {
+    const step = this.queue.then(async (): Promise<SaveOutcome> => {
       try {
-        if (generation !== this.generation || this.confirmed === null) return false;
+        if (generation !== this.generation || this.confirmed === null) return DROPPED;
         const result = await send(this.confirmed.version);
         // The page moved to another issue meanwhile: nothing here is about it.
-        if (this.run !== run) return false;
+        if (this.run !== run) return DROPPED;
         if (result.ok) {
           this.confirmed = result.data;
           const answer = result.data;
           if (this.waiting === 1) this.issue.set(answer);
           else this.issue.update((issue) => issue && { ...issue, version: answer.version });
           await this.reloadHistory(run);
-          return true;
+          return SAVED;
         }
         this.generation++;
-        const reloaded = RELOAD_ON[result.error.code];
-        if (reloaded !== undefined && (await this.refresh(run))) {
-          this.toasts.show(reloaded);
-        } else if (this.run === run) {
-          this.issue.set(this.confirmed);
-          this.toasts.show(NOT_SAVED);
-        }
-        return false;
+        const reason = RELOAD_ON[result.error.code];
+        if (reason !== undefined && (await this.refresh(run))) return { ok: false, reason };
+        if (this.run !== run) return DROPPED;
+        this.issue.set(this.confirmed);
+        return { ok: false, reason: 'not_saved' };
       } finally {
         if (this.run === run) this.waiting--;
       }
