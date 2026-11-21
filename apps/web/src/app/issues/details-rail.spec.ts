@@ -1,0 +1,233 @@
+import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
+import type { Issue, PersonRef } from '@wilco/contracts';
+import { DetailsRail } from './details-rail';
+import { FLEET, fleetIssue } from './testing';
+
+const ANNA_REF = { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null };
+const PIOTR = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
+const LONG = {
+  id: '019aa0c0-0000-7000-8000-000000000005',
+  name: 'Jan S. – test account for the maintenance crew',
+  image: null,
+};
+const issue = fleetIssue({
+  assignee: PIOTR,
+  priority: 'high',
+  size: 'M',
+  labels: ['auth', 'tablet'],
+});
+
+/** The text a screen reader takes from a node: aria-hidden parts left out. */
+const spoken = (node: Node | null | undefined): string => {
+  if (!node) return '';
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+  const element = node as Element;
+  if (element.getAttribute?.('aria-hidden') === 'true') return '';
+  return [...node.childNodes].map(spoken).join('');
+};
+/** What a button is called: aria-label, else the referenced elements' text, else its own. */
+const nameOf = (button: Element) =>
+  (
+    button.getAttribute('aria-label') ??
+    (button.getAttribute('aria-labelledby')
+      ? (button.getAttribute('aria-labelledby') ?? '')
+          .split(' ')
+          .map((id) => [...(document.getElementById(id)?.childNodes ?? [])].map(spoken).join(''))
+          .join(' ')
+      : spoken(button))
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+/** What a sighted person reads: the text outside visually hidden parts. */
+const seen = (node: Node | null | undefined): string => {
+  if (!node) return '';
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+  if ((node as Element).classList?.contains('tw:sr-only')) return '';
+  return [...node.childNodes].map(seen).join(' ');
+};
+const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
+const listbox = () => document.querySelector<HTMLElement>('[role="listbox"]');
+const options = () => [...(listbox()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+
+async function render(
+  shown: Issue = issue,
+  { canUpdate = true, people = [ANNA_REF, PIOTR] as readonly PersonRef[] } = {},
+) {
+  TestBed.configureTestingModule({
+    providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } }],
+  });
+  const fixture = TestBed.createComponent(DetailsRail);
+  fixture.componentRef.setInput('issue', shown);
+  fixture.componentRef.setInput('project', FLEET);
+  fixture.componentRef.setInput('people', people);
+  fixture.componentRef.setInput('canUpdate', canUpdate);
+  const changed = vi.fn();
+  fixture.componentInstance.changed.subscribe(changed);
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  const rows = () =>
+    [...el.querySelectorAll('dt')].map((dt) => [tidy(seen(dt)), tidy(seen(dt.nextElementSibling))]);
+  const control = (term: string) =>
+    [...el.querySelectorAll('dt')]
+      .find((dt) => dt.textContent?.trim() === term)
+      ?.nextElementSibling?.querySelector('button') as HTMLButtonElement;
+  const open = async (term: string) => {
+    control(term).click();
+    await fixture.whenStable();
+  };
+  return { fixture, el, changed, rows, control, open };
+}
+
+describe('DetailsRail', () => {
+  afterEach(() => {
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+    vi.unstubAllGlobals();
+  });
+
+  it('lists the rows in the mockup’s order with their values', async () => {
+    const { el, rows } = await render();
+    expect(rows()).toEqual([
+      ['Status', 'To do'],
+      ['Assignee', 'Piotr'],
+      ['Reporter', 'Anna K.'],
+      ['Type', 'Bug'],
+      ['Priority', 'High'],
+      ['Size', 'M'],
+      ['Labels', 'auth tablet'],
+      ['Created', 'Tue 10 Nov'],
+    ]);
+    // Two hairlines group who, what and when.
+    expect(
+      [...el.querySelectorAll('dl > div.group')].map((row) => row.querySelector('dt')?.textContent),
+    ).toEqual(['Type', 'Created']);
+  });
+
+  it('names each control after its field and value', async () => {
+    const { el } = await render();
+    expect([...el.querySelectorAll('aside button')].map(nameOf)).toEqual([
+      'Assignee: Piotr',
+      'Type: Bug',
+      'Priority: High',
+      'Size: Medium',
+      'Edit labels',
+    ]);
+  });
+
+  it('emits changed only for a different value', async () => {
+    const { open, changed, fixture } = await render();
+    await open('Priority');
+    options()[1]?.click(); // High, the value it has
+    await fixture.whenStable();
+    const stillOpen = listbox() !== null;
+    if (!stillOpen) await open('Priority');
+    options()[3]?.click();
+    await fixture.whenStable();
+    expect([stillOpen, changed.mock.calls]).toEqual([expect.any(Boolean), [[{ priority: 'low' }]]]);
+  });
+
+  it('offers the people with search, Unassigned first, the chosen one selected', async () => {
+    const { open, fixture } = await render();
+    await open('Assignee');
+    const search = document.querySelector<HTMLInputElement>('.cdk-overlay-container input');
+    const offered = options().map((option) => [
+      tidy(spoken(option)),
+      option.getAttribute('aria-selected'),
+    ]);
+    if (search) {
+      search.value = 'xyz';
+      search.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    await fixture.whenStable();
+    expect([
+      search?.getAttribute('aria-label') ?? search?.labels?.[0]?.textContent?.trim(),
+      offered,
+      tidy(document.querySelector('.cdk-overlay-container')?.textContent ?? ''),
+    ]).toEqual([
+      'Find a person',
+      [
+        ['Unassigned', 'false'],
+        ['Anna K.', 'false'],
+        ['Piotr', 'true'],
+      ],
+      expect.stringContaining('Nobody matches “xyz”. Check the spelling.'),
+    ]);
+  });
+
+  it('shows a person no longer offered as the assignee, and offers Unassigned alone without people', async () => {
+    const { open, control } = await render(issue, { people: [] });
+    const name = nameOf(control('Assignee'));
+    await open('Assignee');
+    expect([name, options().map((option) => tidy(spoken(option)))]).toEqual([
+      'Assignee: Piotr',
+      ['Unassigned'],
+    ]);
+  });
+
+  it('shows plain values without controls for a person who may not update', async () => {
+    const { el, rows } = await render(issue, { canUpdate: false });
+    expect([el.querySelectorAll('button').length, rows()]).toEqual([
+      0,
+      [
+        ['Status', 'To do'],
+        ['Assignee', 'Piotr'],
+        ['Reporter', 'Anna K.'],
+        ['Type', 'Bug'],
+        ['Priority', 'High'],
+        ['Size', 'M'],
+        ['Labels', 'auth tablet'],
+        ['Created', 'Tue 10 Nov'],
+      ],
+    ]);
+  });
+
+  it('says Unassigned, None and no labels as words, not blanks', async () => {
+    const { rows } = await render(fleetIssue());
+    expect(rows().filter(([term]) => ['Assignee', 'Size', 'Labels'].includes(term ?? ''))).toEqual([
+      ['Assignee', 'Unassigned'],
+      ['Size', 'None'],
+      ['Labels', 'None'],
+    ]);
+  });
+
+  it('ellipsizes a long value and keeps it whole in the name', async () => {
+    const label = 'periodic tachograph inspection and tractor licence';
+    const { el, control } = await render(fleetIssue({ assignee: LONG, labels: [label] }), {
+      people: [LONG],
+    });
+    const name = control('Assignee').querySelector('app-person-label .name') as HTMLElement;
+    const chip = el.querySelector('app-chip') as HTMLElement;
+    expect([
+      nameOf(control('Assignee')),
+      getComputedStyle(name).textOverflow,
+      chip.textContent?.trim(),
+      chip.getAttribute('title'),
+    ]).toEqual([`Assignee: ${LONG.name}`, 'ellipsis', label, label]);
+  });
+
+  it('folds into a closed Details disclosure that summarises the values on a narrow window', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width < 640px)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { el, fixture } = await render();
+    const toggle = el.querySelector<HTMLButtonElement>('aside button[aria-expanded]');
+    const summary = el.querySelector('.summary');
+    const closed = [
+      el.querySelector('aside')?.getAttribute('aria-label'),
+      toggle?.textContent?.trim(),
+      toggle?.getAttribute('aria-expanded'),
+      summary?.getAttribute('aria-hidden'),
+      tidy(seen(summary)),
+      el.querySelector('dl')?.closest('[hidden]') !== null,
+    ];
+    toggle?.click();
+    await fixture.whenStable();
+    expect([
+      ...closed,
+      el.querySelector('dl')?.closest('[hidden]'),
+      el.querySelector('.summary'),
+    ]).toEqual(['Details', 'Details', 'false', 'true', 'To do Piotr Bug High M', true, null, null]);
+  });
+});

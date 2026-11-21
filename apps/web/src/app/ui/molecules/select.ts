@@ -18,6 +18,7 @@ import {
   inject,
   input,
   model,
+  output,
   signal,
   viewChild,
 } from '@angular/core';
@@ -178,6 +179,10 @@ export type SelectLook = 'field' | 'property';
                 class="option wl-option"
                 [cdkOption]="option.value"
                 [cdkOptionTypeaheadLabel]="option.label"
+                tabindex="-1"
+                (click)="again(option.value)"
+                (keydown.enter)="again(option.value)"
+                (keydown.space)="again(option.value)"
               >
                 <span class="label">
                   @if (optionTemplate(); as drawing) {
@@ -402,6 +407,12 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   readonly busy = input(false, { transform: booleanAttribute });
   /** The trigger's text while no option has the value ("Choose a person"). */
   readonly placeholder = input<string>();
+  /** The option drawn in the trigger when the value is none of the options, and not offered in the list: a person no longer in the project who is still the assignee, a type the project no longer has. */
+  readonly fallback = input<O>();
+  /** The value is the parent's to set (the issue's Details: a choice the server refuses must not stay drawn): a choice is only told through `picked`, and the select shows the value it is given. Without it a choice also sets `value`, as two-way binding expects. */
+  readonly controlled = input(false, { transform: booleanAttribute });
+  /** Every choice, also of the value it has. */
+  readonly picked = output<T>();
   /** What the open list says while it has no option at all ("Everyone is already a member."). */
   readonly emptyLabel = input<string>();
   /** What the open list says when nothing matches what was typed, given the trimmed text ("Nobody matches “xyz”. Check the spelling."); "No match for “xyz”." when not given. */
@@ -428,8 +439,10 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   private readonly list = viewChild(CdkListbox);
   private readonly search = viewChild(SearchField);
 
-  protected readonly chosen = computed(() =>
-    this.options().find((option) => option.value === this.value()),
+  protected readonly chosen = computed(
+    () =>
+      this.options().find((option) => option.value === this.value()) ??
+      (this.fallback()?.value === this.value() ? this.fallback() : undefined),
   );
   /** The options whose label holds what was typed, in any case; the others leave the listbox, so its keyboard sees only these. */
   protected readonly shown = computed(() => {
@@ -461,6 +474,11 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
         .join(' ') || null,
   );
 
+  /** The chosen option chosen again (a click, Enter or Space): CDK's listbox tells no change for it, so the list would stay open; it closes as for any choice. Any other option's choice has already closed the list through the listbox's change. (The options' static tabindex only tells the template lint they take focus; CDK's roving tabindex sets the real one.) */
+  protected again(value: T): void {
+    if (this.open() && value === this.value()) this.choose([value]);
+  }
+
   protected toggle(): void {
     if (this.open()) this.close(true);
     else this.show();
@@ -475,7 +493,10 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
 
   protected choose(values: readonly T[]): void {
     const [value] = values;
-    if (value !== undefined) this.value.set(value);
+    if (value !== undefined) {
+      this.picked.emit(value);
+      if (!this.controlled()) this.value.set(value);
+    }
     this.close(true);
   }
 
@@ -501,7 +522,8 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   protected searchKey(event: KeyboardEvent): void {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      this.list()?.focus();
+      // After the render: what was just typed may have taken the option the listbox would focus away.
+      afterNextRender(() => this.list()?.focus(), { injector: this.injector });
     } else if (event.key === 'Enter') {
       event.preventDefault();
       const [first] = this.query().trim() ? this.shown() : [];

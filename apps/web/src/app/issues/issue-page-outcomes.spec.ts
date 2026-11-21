@@ -42,14 +42,33 @@ describe('IssuePage, what a save says', () => {
     await fixture.whenStable();
     const el = fixture.nativeElement as HTMLElement;
     const toast = () => TestBed.inject(ToastService).message();
-    const assignee = () =>
-      el.querySelector('aside button[aria-label^="Assignee"]')?.getAttribute('aria-label');
+    /** The Assignee trigger's name: its label and the value it shows (aria-labelledby). */
+    const assignee = () => {
+      const row = [...el.querySelectorAll('dt')].find(
+        (dt) => dt.textContent?.trim() === 'Assignee',
+      );
+      const ids = row?.nextElementSibling?.querySelector('button')?.getAttribute('aria-labelledby');
+      return (ids ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id))
+        .map((part) =>
+          [...(part?.childNodes ?? [])]
+            .filter((node) => node.nodeType !== Node.COMMENT_NODE)
+            .filter((node) => (node as Element).getAttribute?.('aria-hidden') !== 'true')
+            .map((node) => node.textContent)
+            .join(''),
+        )
+        .join(' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    };
     const pick = async (term: string, item: string) => {
       const row = [...el.querySelectorAll('dt')].find((dt) => dt.textContent?.trim() === term);
       row?.nextElementSibling?.querySelector('button')?.click();
       await fixture.whenStable();
-      [...document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]')]
-        .find((option) => option.textContent?.trim() === item)
+      // The rail's pickers are listboxes (wave C decision 4); an option is named by its label.
+      [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')]
+        .find((option) => option.querySelector('.tw\\:sr-only')?.textContent?.trim() === item)
         ?.click();
       await fixture.whenStable();
     };

@@ -397,7 +397,7 @@ describe('Styleguide', () => {
       [...(section?.querySelectorAll('app-disclosure button') ?? [])].map((b) =>
         b.getAttribute('aria-expanded'),
       ),
-    ).toEqual(['false', 'true']);
+    ).toEqual(['false', 'true', 'false']);
     button(el, 'Ask to revoke').click();
     await fixture.whenStable();
     const cancel = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(

@@ -22,8 +22,12 @@ import { ActivityList } from './activity-list';
     }
   `,
   styles: `
+    /* The page's grid places the section; inside it the parts keep milestone 3's 12 apart until the activity's own Beacon task. */
     :host {
-      display: contents;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-12);
+      min-inline-size: 0;
     }
     h2 {
       margin: 0;

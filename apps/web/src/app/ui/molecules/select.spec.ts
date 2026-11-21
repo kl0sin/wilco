@@ -209,6 +209,55 @@ class Coded {
   ];
 }
 
+/** A value none of the options has: a person who left the project and is still the assignee. */
+@Component({
+  imports: [Select, SelectOptionTemplate],
+  template: `
+    <app-select
+      look="property"
+      [options]="people"
+      [(value)]="person"
+      [fallback]="gone"
+      [label]="text.assignee"
+    >
+      <ng-template appSelectOption [appSelectOptionOf]="people" let-option>
+        <span class="drawn-person">{{ option.label }}</span>
+      </ng-template>
+    </app-select>
+  `,
+})
+class Departed {
+  readonly person = signal<string | null>('t');
+  protected readonly text = { assignee: 'Assignee:' };
+  protected readonly people: readonly SelectOption<string | null>[] = [
+    { value: null, label: 'Unassigned' },
+    { value: 'a', label: 'Anna K.' },
+  ];
+  protected readonly gone: SelectOption<string | null> = { value: 't', label: 'Tom R.' };
+}
+
+/** The parent sets the value: the select only tells a choice. */
+@Component({
+  imports: [Select],
+  template: `<app-select
+    look="property"
+    [options]="sizes"
+    [value]="size()"
+    controlled
+    (picked)="seen.push($event)"
+    [label]="text.size"
+  />`,
+})
+class Controlled {
+  readonly size = signal('L');
+  readonly seen: string[] = [];
+  protected readonly text = { size: 'Size:' };
+  protected readonly sizes: readonly SelectOption<string>[] = [
+    { value: 'M', label: 'Medium' },
+    { value: 'L', label: 'Large' },
+  ];
+}
+
 const listbox = () => document.querySelector<HTMLElement>('[role="listbox"]');
 const options = () => [...(listbox()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
 /** The text a screen reader takes from an element's content: aria-hidden subtrees left out, an image's aria-label in its place. */
@@ -404,6 +453,51 @@ describe('Select', () => {
     expect(nameOf(person)).toBe('Person Choose a person');
   });
 
+  it('shows a value none of its options has through its fallback, and does not offer it', async () => {
+    const { trigger, settle, fixture } = await render(Departed);
+    const shown = [nameOf(trigger), trigger?.querySelector('.drawn-person')?.textContent?.trim()];
+    trigger?.click();
+    await settle();
+    expect([...shown, options().map((option) => said(option))]).toEqual([
+      'Assignee: Tom R.',
+      'Tom R.',
+      ['Unassigned', 'Anna K.'],
+    ]);
+    // A fallback that is not the value is not drawn: the placeholder rule holds.
+    fixture.componentInstance.person.set('a');
+    await settle();
+    expect(nameOf(trigger)).toBe('Assignee: Anna K.');
+  });
+
+  it('closes, with focus on the trigger, when the chosen option is clicked or chosen with Enter', async () => {
+    const { trigger, settle, fixture, press } = await render(Controlled);
+    trigger?.click();
+    await settle();
+    options()[1]?.click();
+    await settle();
+    const clicked = [listbox(), document.activeElement === trigger];
+    trigger?.click();
+    await settle();
+    options()[1]?.focus();
+    await press(options()[1], 'Enter', 13);
+    expect([...clicked, listbox(), fixture.componentInstance.seen]).toEqual([
+      null,
+      true,
+      null,
+      ['L', 'L'],
+    ]);
+  });
+
+  it('leaves its value to its parent when controlled, and tells every choice through picked', async () => {
+    const { trigger, settle, fixture } = await render(Controlled);
+    trigger?.click();
+    await settle();
+    options()[0]?.click();
+    await settle();
+    // The parent did not take Medium: Large stays drawn.
+    expect([fixture.componentInstance.seen, nameOf(trigger)]).toEqual([['M'], 'Size: Large']);
+  });
+
   it('takes its name from label without a form field', async () => {
     const { el } = await render(Picker);
     const [, role] = [...el.querySelectorAll<HTMLButtonElement>('app-select button')];
@@ -461,6 +555,29 @@ describe('Select', () => {
       trigger,
     ]);
     expect(trigger?.textContent?.trim()).toBe('Piotr');
+  });
+
+  it('puts focus on a shown option when Arrow Down follows the typing before the list has rendered', async () => {
+    const { el, settle } = await render(Picker);
+    el.querySelector<HTMLButtonElement>('app-select button')?.click();
+    await settle();
+    type(field(), 'jan');
+    await settle();
+    // A second search that filters the chosen and the active option out, and Arrow Down in the same instant.
+    type(field(), 'pio');
+    field()?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'ArrowDown',
+        keyCode: 40,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await settle();
+    expect([
+      document.activeElement?.getAttribute('role'),
+      document.activeElement?.textContent?.trim(),
+    ]).toEqual(['option', 'Piotr']);
   });
 
   it('chooses the first option shown with Enter in the search field, and nothing while the field is empty', async () => {

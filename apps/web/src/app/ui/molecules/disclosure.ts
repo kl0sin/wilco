@@ -3,20 +3,25 @@ import { Icon } from '../atoms/icon';
 
 let disclosures = 0;
 
-/** A button that shows and hides the content projected under it (controls mockup; docs/design/design-system.md 5.5): `aria-expanded` says whether it is open and `aria-controls` names the region, which stays in the page while closed (`hidden`), so the reference always resolves. It opens and closes at once, with no height animation; the content fades in and the chevron turns (4.2). `open` binds both ways. */
+/** A button that shows and hides the content projected under it (controls mockup; docs/design/design-system.md 5.5): `aria-expanded` says whether it is open and `aria-controls` names the region, which stays in the page while closed (`hidden`), so the reference always resolves. It opens and closes at once, with no height animation; the content fades in and the chevron turns (4.2). `open` binds both ways. An element marked `summary` is shown under the toggle only while it is closed (the values of the issue's Details at 390, issue-c frame 09), and `level` makes the toggle a heading. */
 @Component({
   selector: 'app-disclosure',
   imports: [Icon],
   template: `
-    <button
-      type="button"
-      class="toggle"
-      [attr.aria-expanded]="open()"
-      [attr.aria-controls]="id"
-      (click)="open.set(!open())"
-    >
-      <app-icon name="chevron-right" [size]="12" />{{ heading() }}
-    </button>
+    <div class="head" [attr.role]="level() ? 'heading' : null" [attr.aria-level]="level()">
+      <button
+        type="button"
+        class="toggle"
+        [attr.aria-expanded]="open()"
+        [attr.aria-controls]="id"
+        (click)="open.set(!open())"
+      >
+        <app-icon name="chevron-right" [size]="12" />{{ heading() }}
+      </button>
+    </div>
+    @if (!open()) {
+      <ng-content select="[summary]" />
+    }
     <div class="body" [id]="id" [hidden]="!open()"><ng-content /></div>
   `,
   styles: `
@@ -66,6 +71,8 @@ let disclosures = 0;
 })
 export class Disclosure {
   readonly heading = input.required<string>();
+  /** Makes the toggle the heading of the section it opens, at this level (the issue's Details at 390). */
+  readonly level = input<2 | 3 | null>(null);
   readonly open = model(false);
   protected readonly id = `wl-disclosure-${++disclosures}`;
 }

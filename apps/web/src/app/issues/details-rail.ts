@@ -1,83 +1,155 @@
-import { CdkMenu, CdkMenuItemRadio, CdkMenuTrigger } from '@angular/cdk/menu';
-import { DatePipe } from '@angular/common';
-import { Component, computed, input, output, viewChild } from '@angular/core';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
+import {
+  Component,
+  DestroyRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import type {
   Issue,
-  PersonRef,
   Priority,
+  PersonRef,
   ProjectDetail,
   Size,
   UpdateIssue,
 } from '@wilco/contracts';
-import { ButtonDirective } from '../ui/atoms/button';
-import { Face } from '../ui/atoms/face';
-import { PriorityGlyph } from '../ui/atoms/priority-glyph';
+import { PersonLabel } from '../ui/atoms/person-label';
+import { PriorityLabel } from '../ui/atoms/priority-label';
 import { SizeChip } from '../ui/atoms/size-chip';
-import { StatusGlyph } from '../ui/atoms/status-glyph';
-import { TypeIcon } from '../ui/atoms/type-icon';
+import { SizeLabel } from '../ui/atoms/size-label';
+import { StatusLabel } from '../ui/atoms/status-label';
+import { TypeLabel } from '../ui/atoms/type-label';
+import { Disclosure } from '../ui/molecules/disclosure';
+import { Select, SelectOptionTemplate } from '../ui/molecules/select';
 import { LabelsProperty } from './labels-property';
-import { PRIORITY_NAMES } from '../ui/atoms/priority-label';
+import {
+  assigneeOptions,
+  personOption,
+  priorityOptions,
+  sizeOptions,
+  typeOption,
+  typeOptions,
+} from './property-options';
 
-const UNASSIGNED = $localize`Unassigned`;
-const NONE = $localize`None`;
-const PRIORITIES: readonly Priority[] = ['highest', 'high', 'medium', 'low', 'lowest'];
-const SIZES: readonly Size[] = ['XS', 'S', 'M', 'L', 'XL'];
+const NARROW = '(width < 640px)';
 
-/** The issue's Details: each field with its value, and for a person who may change the issue a menu per value and the Labels field. Emits each change; the page saves it. */
+/** The issue's Details (issue-c-rail frames 01 to 08, issue-c frames 01, 05 and 09): a card of rows, a 96 px term and its value, 28 high (36 under 640, for touch), grouped by two hairlines into who, what and when. Status and Reporter are read-only (the status's control is the header's pill); Assignee, Type, Priority and Size are property selects that open inside the rail, the people with a search; Labels are chips with Edit labels. A person who may not change the issue reads the same values without a control. Under 640 the rows fold into a closed Details disclosure that summarises the values. Emits each change only when it differs from the issue's value; the page saves it. The pickers are controlled: they show the issue's value, so a refused choice goes back with the issue the store puts back. */
 @Component({
   selector: 'app-details-rail',
   imports: [
-    CdkMenuTrigger,
-    CdkMenu,
-    CdkMenuItemRadio,
     DatePipe,
-    ButtonDirective,
-    Face,
-    PriorityGlyph,
-    SizeChip,
-    StatusGlyph,
-    TypeIcon,
+    NgTemplateOutlet,
+    Disclosure,
     LabelsProperty,
+    PersonLabel,
+    PriorityLabel,
+    Select,
+    SelectOptionTemplate,
+    SizeChip,
+    SizeLabel,
+    StatusLabel,
+    TypeLabel,
   ],
   templateUrl: './details-rail.html',
   styles: `
+    /* --rail-row is public to the rows' parts (the Labels value lines its chips and its pen up with it). */
     :host {
-      display: contents;
-    }
-    h2 {
-      margin: 0;
-      font-size: var(--fs-body);
-      font-weight: var(--fw-semibold);
+      --rail-label: 96px;
+      --rail-row: var(--control-sm);
+      --rail-rule-box: 1px;
+      display: block;
+      min-inline-size: 0;
     }
     .rail {
-      padding: var(--space-16) var(--space-20) var(--space-18);
-      border-radius: var(--radius-panel);
-      background: var(--panel);
-      box-shadow: var(--panel-shadow);
+      padding: var(--space-16) var(--space-16) var(--space-14);
+      border-radius: var(--radius-card);
+      background: var(--card);
+      box-shadow: var(--card-shadow);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+    h2 {
+      margin-block: 0 var(--space-8);
+      margin-inline: var(--space-8) 0;
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: var(--fw-semibold);
     }
     dl {
       display: grid;
-      grid-template-columns: 96px minmax(0, 1fr);
-      margin: var(--space-8) 0 0;
-      font-size: var(--fs-small);
-    }
-    dt,
-    dd {
-      display: flex;
-      align-items: center;
-      gap: var(--space-6);
-      min-height: var(--space-28);
+      gap: var(--space-2);
       margin: 0;
     }
+    dl > div {
+      display: grid;
+      grid-template-columns: var(--rail-label) minmax(0, 1fr);
+      align-items: start;
+    }
+    /* A hairline between two groups, inset to the rows' text, drawn as the rail mockup's separator row (.rl .gap): 6 above and 6 below it besides the rows' 2, so a group starts 45 under the row before it. */
+    .group {
+      position: relative;
+      margin-block-start: calc(2 * var(--space-6) + var(--rail-rule-box) + var(--space-2));
+    }
+    .group::before {
+      content: '';
+      position: absolute;
+      inset-block-start: calc(-1 * (var(--space-6) + var(--rail-rule-box) + var(--space-2)));
+      inset-inline: var(--space-8);
+      block-size: var(--rail-rule-box);
+      box-shadow: var(--divider);
+    }
     dt {
+      display: flex;
+      align-items: center;
+      min-block-size: var(--rail-row);
+      padding-inline-start: var(--space-8);
       color: var(--text2);
     }
-    /* A ghost button the height of the row, its text where a plain value would stand. */
+    dd {
+      margin: 0;
+      min-inline-size: 0;
+    }
+    /* A read-only value starts where a select's value does: both padded 8. */
     .value {
-      --button-height: var(--control-sm);
-      --button-pad: var(--space-6);
-      min-inline-size: var(--space-24);
-      margin-inline-start: calc(-1 * var(--space-6));
+      display: flex;
+      align-items: center;
+      min-block-size: var(--rail-row);
+      min-inline-size: 0;
+      padding-inline: var(--space-8);
+    }
+    app-select {
+      --select-row: var(--rail-row);
+    }
+    .created {
+      font-family: var(--font-mono);
+      font-stretch: var(--stretch-mono);
+      font-size: var(--fs-mono-xs);
+      line-height: var(--lh-mono-xs);
+      font-variant-numeric: tabular-nums;
+    }
+    app-disclosure {
+      --disclosure-indent: 0;
+    }
+    .summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-6) var(--space-14);
+      padding-block: var(--space-4);
+      padding-inline: var(--space-20) 0;
+      color: var(--text2);
+    }
+    @media (width < 640px) {
+      :host {
+        --rail-row: var(--control-lg);
+      }
+      .rail {
+        padding: var(--space-6) var(--space-16) var(--space-10);
+      }
     }
   `,
 })
@@ -87,29 +159,64 @@ export class DetailsRail {
   /** Who the issue can be assigned to. */
   readonly people = input.required<readonly PersonRef[]>();
   readonly canUpdate = input(false);
+  readonly labelsEditing = input(false);
   readonly labelsDraft = input<string | null>(null);
   readonly labelsError = input('');
   readonly changed = output<Omit<UpdateIssue, 'version'>>();
+  readonly labelsEdit = output();
   readonly labelsTyped = output<string>();
-  readonly labelsSave = output();
+  readonly labelsSave = output<{ back: boolean }>();
   readonly labelsCancel = output();
-  protected readonly priorities = PRIORITIES;
-  protected readonly priorityNames = PRIORITY_NAMES;
-  protected readonly sizes = SIZES;
-  protected readonly priorityName = computed(() => PRIORITY_NAMES[this.issue().priority] ?? '');
-  /** The rail's buttons say which field they change, not only its value. */
-  protected readonly names = computed(() => {
-    const issue = this.issue();
-    return {
-      assignee: $localize`Assignee: ${issue.assignee?.name ?? UNASSIGNED}:value:`,
-      type: $localize`Type: ${issue.type.name}:value:`,
-      priority: $localize`Priority: ${this.priorityName()}:value:`,
-      size: $localize`Size: ${issue.size ?? NONE}:value:`,
-    };
+  protected readonly detailsName = $localize`Details`;
+  protected readonly priorities = priorityOptions();
+  protected readonly sizes = sizeOptions();
+  protected readonly assignees = computed(() => assigneeOptions(this.people()));
+  protected readonly types = computed(() => typeOptions(this.project()?.types ?? []));
+  /** The assignee and the type as the trigger shows them when the pickers no longer offer them (a person who left, a type the project dropped). */
+  protected readonly assigneeShown = computed(() => {
+    const assignee = this.issue().assignee;
+    return assignee ? personOption(assignee) : undefined;
   });
+  protected readonly typeShown = computed(() => typeOption(this.issue().type));
+  protected readonly nobody = (query: string) =>
+    $localize`Nobody matches “${query}:query:”. Check the spelling.`;
+  /** Under 640 the rail is a closed disclosure (owner's default, issue-c frame 09). */
+  protected readonly narrow = signal(false);
+  protected readonly open = signal(false);
   private readonly labels = viewChild(LabelsProperty);
 
+  constructor() {
+    if (typeof matchMedia !== 'function') return;
+    const query = matchMedia(NARROW);
+    this.narrow.set(query.matches);
+    const follow = (event: MediaQueryListEvent) => this.narrow.set(event.matches);
+    query.addEventListener('change', follow);
+    inject(DestroyRef).onDestroy(() => query.removeEventListener('change', follow));
+  }
+
+  protected pickAssignee(id: string | null): void {
+    if (id !== (this.issue().assignee?.id ?? null)) this.changed.emit({ assigneeId: id });
+  }
+
+  protected pickType(id: string): void {
+    if (id !== this.issue().type.id) this.changed.emit({ typeId: id });
+  }
+
+  protected pickPriority(priority: Priority): void {
+    if (priority !== this.issue().priority) this.changed.emit({ priority });
+  }
+
+  protected pickSize(size: Size | null): void {
+    if (size !== this.issue().size) this.changed.emit({ size });
+  }
+
+  /** The Labels field while it is open, otherwise Edit labels. */
   focusLabels(): void {
     this.labels()?.focus();
+  }
+
+  /** After Enter was refused: the Labels field's error is read where focus lands, or said when the field already has it. */
+  focusLabelsError(): void {
+    this.labels()?.focusError();
   }
 }

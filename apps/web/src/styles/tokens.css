@@ -277,6 +277,8 @@
   --lh-display-brand: 28px;
   --fs-display-compact: 34px; /* Gen 1 board and backlog h1, until they are re-mocked */
   --lh-display-compact: 34px;
+  --fs-display-issue: 36px; /* the issue title (issue-c mockups, one step under the page h1) */
+  --lh-display-issue: 38px;
   --fw-regular: 400;
   --fw-medium: 500;
   --fw-ui: 550;
@@ -327,6 +329,7 @@
   --page-form: 1040px; /* new project, settings, request form */
   --aside-width: 300px;
   --rail-width: 340px; /* issue page details rail */
+  --rail-width-compact: 320px; /* the rail on a window narrower than 1280 (issue-c frame 05) */
   --auth-width: 440px; /* sign-in card */
   --measure: 440px; /* empty-state lead */
   --dialog-width: 500px; /* confirm dialog */

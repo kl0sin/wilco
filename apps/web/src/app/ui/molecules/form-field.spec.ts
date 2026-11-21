@@ -180,4 +180,22 @@ describe('FormField', () => {
       required: false,
     });
   });
+
+  it('hides its label visually and keeps it as the control’s name', async () => {
+    @Component({
+      imports: [FormField, InputDirective],
+      template: `<app-form-field label="Labels" i18n-label hideLabel
+        ><input appInput name="labels"
+      /></app-form-field>`,
+    })
+    class Hidden {}
+    const fixture = TestBed.createComponent(Hidden);
+    await fixture.whenStable();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input') as HTMLInputElement;
+    const label = input.labels?.[0];
+    expect([label?.textContent?.trim(), label?.classList.contains('tw:sr-only')]).toEqual([
+      'Labels',
+      true,
+    ]);
+  });
 });

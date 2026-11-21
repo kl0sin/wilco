@@ -37,4 +37,36 @@ describe('Chip', () => {
     await fixture.whenStable();
     expect((fixture.nativeElement as HTMLElement).getAttribute('data-tone')).toBe('neutral');
   });
+
+  it('draws a label value whole in its text, capped at its cell, and ends it in an ellipsis itself', async () => {
+    @Component({
+      imports: [Chip],
+      template: `<app-chip tone="label">{{ text }}</app-chip
+        ><app-chip tone="role" i18n>Owner</app-chip>`,
+    })
+    class Label {
+      protected readonly text = 'periodic tachograph inspection and tractor licence';
+    }
+    const fixture = TestBed.createComponent(Label);
+    await fixture.whenStable();
+    const [chip, role] = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('app-chip'),
+    ] as HTMLElement[];
+    const text = (host: HTMLElement | undefined) => getComputedStyle(host!.firstElementChild!);
+    expect([
+      chip?.getAttribute('data-tone'),
+      chip?.textContent,
+      getComputedStyle(chip!).getPropertyValue('max-inline-size'),
+      text(chip).textOverflow,
+      text(chip).overflow,
+      text(role).display,
+    ]).toEqual([
+      'label',
+      'periodic tachograph inspection and tractor licence',
+      '100%',
+      'ellipsis',
+      'hidden',
+      'contents',
+    ]);
+  });
 });

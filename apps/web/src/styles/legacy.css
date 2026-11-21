@@ -1,52 +1,9 @@
-/* The old unprefixed globals, moved unchanged from styles.css and imported unlayered so their cascade does not change. They leave class by class as the atoms replace them (docs/design/design-system.md 3.2): .pill* in step 6, .field in step 7, .page, .page-title and .page-lead in step 8 (gone); .card, .menu-panel, .menu-item and .mono stay until the issue pages and menus are migrated. The file is in the token test's LEGACY map and is deleted when it is empty. */
+/* The old unprefixed globals, moved unchanged from styles.css and imported unlayered so their cascade does not change. They leave class by class as the atoms replace them (docs/design/design-system.md 3.2): .pill* in step 6, .field in step 7, .page, .page-title and .page-lead in step 8 (gone); .menu-panel and .menu-item in wave C (the issue page's menus moved to the menu directives and the select); .card and .mono stay until the issue pages are migrated. The file is in the token test's LEGACY map and is deleted when it is empty. */
 
 .card {
   border-radius: var(--radius-panel);
   background: var(--card);
   box-shadow: var(--card-shadow);
-}
-
-.menu-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  min-width: 240px;
-  padding: var(--space-8);
-  border-radius: var(--radius-panel);
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
-  color: var(--text);
-  /* Opens by dropping in from just above; closing is instant because CDK removes the overlay. */
-  transition:
-    opacity var(--dur-base) var(--curve-out),
-    transform var(--dur-base) var(--curve-out);
-
-  @starting-style {
-    opacity: 0;
-    transform: translateY(calc(var(--shift-sm) * -1));
-  }
-}
-
-.menu-item {
-  display: flex;
-  align-items: center;
-  gap: var(--space-8);
-  height: var(--control-md);
-  padding: 0 var(--space-10);
-  border: 0;
-  border-radius: var(--radius-md);
-  background: none;
-  font: inherit;
-  color: var(--text2);
-  text-align: left;
-  cursor: pointer;
-}
-
-.menu-item[aria-checked='true'] {
-  background: var(--ink);
-  box-shadow: var(--ring-ink);
-  color: var(--on-ink);
-  font-weight: var(--fw-semibold);
 }
 
 .mono {

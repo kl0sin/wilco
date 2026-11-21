@@ -16,7 +16,7 @@ import { FIELD_CONTEXT, nextFieldId, type FieldContext } from '../atoms/field-co
   selector: 'app-form-field',
   providers: [{ provide: FIELD_CONTEXT, useExisting: FormField }],
   template: `
-    <label class="wl-label" [for]="id" [id]="labelId"
+    <label [class]="hideLabel() ? 'wl-label tw:sr-only' : 'wl-label'" [for]="id" [id]="labelId"
       >{{ label() }}
       @if (optional()) {
         <span class="optional" i18n>(optional)</span>
@@ -49,6 +49,8 @@ export class FormField implements FieldContext {
   /** The sentence that says what is wrong; null or empty when nothing is. */
   readonly error = input<string | null>(null);
   readonly optional = input(false, { transform: booleanAttribute });
+  /** Keeps the label as the control's name but out of sight, where a visible label beside it already says it (the Labels field in the issue's Details, next to its row's term). */
+  readonly hideLabel = input(false, { transform: booleanAttribute });
 
   readonly id = nextFieldId();
   readonly labelId = `${this.id}-label`;

@@ -154,6 +154,7 @@ const SCALE = [
     'display-section',
     'display-brand',
     'display-compact',
+    'display-issue',
   ].flatMap((role) => [`--fs-${role}`, `--lh-${role}`]),
   '--lh-long',
   ...['regular', 'medium', 'ui', 'semibold', 'strong', 'bold', 'display'].map((w) => `--fw-${w}`),
@@ -176,6 +177,7 @@ const SCALE = [
   '--page-form',
   '--aside-width',
   '--rail-width',
+  '--rail-width-compact',
   '--auth-width',
   '--measure',
   '--dialog-width',
@@ -495,16 +497,13 @@ function appFiles() {
 const LEGACY = {
   'raw values': {
     'apps/web/src/app/issues/activity-list.ts': 2,
-    'apps/web/src/app/issues/details-rail.ts': 1,
     'apps/web/src/app/issues/issue-list-page.ts': 4,
     'apps/web/src/app/issues/move-panel.ts': 3,
-    'apps/web/src/styles/legacy.css': 1,
   },
   'inline styles': {
     'apps/web/src/app/ui/atoms/status-glyph.html': 23,
   },
   'forbidden patterns': {
-    'apps/web/src/app/issues/labels-property.ts': 1,
     'apps/web/src/app/issues/move-panel.html': 1,
   },
 };

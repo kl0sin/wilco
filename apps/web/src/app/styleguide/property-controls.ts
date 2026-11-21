@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import type { PersonRef, Priority, Size } from '@wilco/contracts';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PRIORITY_NAMES, PriorityLabel } from '../ui/atoms/priority-label';
-import { SizeLabel } from '../ui/atoms/size-label';
+import { SIZE_NAMES, SIZE_NONE, SizeLabel } from '../ui/atoms/size-label';
 import { TypeLabel } from '../ui/atoms/type-label';
 import { Select, SelectOptionTemplate, type SelectOption } from '../ui/molecules/select';
 
@@ -244,15 +244,11 @@ export class PropertyControls {
   ).map(([icon, name]) => ({ value: icon, label: name, type: { name, icon } }));
   protected readonly size = signal<Size | null>('L');
   protected readonly sizes: readonly SizeOption[] = [
-    { value: null, label: $localize`None`, size: null },
-    ...(
-      [
-        ['XS', $localize`Extra small`],
-        ['S', $localize`Small`],
-        ['M', $localize`Medium`],
-        ['L', $localize`Large`],
-        ['XL', $localize`Extra large`],
-      ] as const
-    ).map(([size, label]) => ({ value: size, label, size })),
+    { value: null, label: SIZE_NONE, size: null },
+    ...(['XS', 'S', 'M', 'L', 'XL'] as const).map((size) => ({
+      value: size,
+      label: SIZE_NAMES[size],
+      size,
+    })),
   ];
 }

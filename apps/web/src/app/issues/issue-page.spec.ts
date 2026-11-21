@@ -5,6 +5,7 @@ import { provideRouter } from '@angular/router';
 import type { HistoryEntry, Me } from '@wilco/contracts';
 import { fakeServer, type Call, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
+import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { readDraft } from '../session/drafts';
@@ -57,6 +58,48 @@ const tokenRoutes = {
   'GET /issues/FLT-450/history': ok({ items: [created], nextCursor: null }),
 };
 const failure: Reply = { status: 500, body: '' };
+/** What a sighted person reads in a node: the text outside visually hidden parts (a select's trigger also holds its name for screen readers). */
+const seen = (node: Node | null | undefined): string =>
+  !node
+    ? ''
+    : node.nodeType === Node.TEXT_NODE
+      ? (node.textContent ?? '')
+      : (node as Element).classList?.contains('tw:sr-only')
+        ? ''
+        : [...node.childNodes].map(seen).join(' ');
+/** The text a screen reader takes from a node: aria-hidden parts left out. */
+const spoken = (node: Node | null | undefined): string =>
+  !node
+    ? ''
+    : node.nodeType === Node.TEXT_NODE
+      ? (node.textContent ?? '')
+      : (node as Element).getAttribute?.('aria-hidden') === 'true'
+        ? ''
+        : [...node.childNodes].map(spoken).join('');
+const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
+/** A button's accessible name: aria-label, else the text of what aria-labelledby points at, else its own. */
+const nameOf = (button: Element) => {
+  const ids = button.getAttribute('aria-labelledby');
+  return tidy(
+    button.getAttribute('aria-label') ??
+      (ids
+        ? ids
+            .split(' ')
+            .map((id) => [...(document.getElementById(id)?.childNodes ?? [])].map(spoken).join(''))
+            .join(' ')
+        : spoken(button)),
+  );
+};
+/** The open listbox of a rail picker (wave C decision 4: values are listboxes). */
+const options = () => [
+  ...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'),
+];
+/** Opens the Labels field in the rail with its Edit labels control, and answers the field. */
+async function editLabels(el: HTMLElement, fixture: { whenStable: () => Promise<void> }) {
+  el.querySelector<HTMLButtonElement>('button[aria-label="Edit labels"]')?.click();
+  await fixture.whenStable();
+  return el.querySelector('app-labels-property input') as HTMLInputElement;
+}
 
 /** An answer the spec lets through when it chooses. */
 function gate(): { promise: Promise<void>; open: () => void } {
@@ -137,7 +180,7 @@ describe('IssuePage', () => {
     const { el, text } = await render();
     const terms = [...el.querySelectorAll('dt')].map((term) => [
       text(term),
-      text(term.nextElementSibling) || term.nextElementSibling?.querySelector('input')?.value,
+      tidy(seen(term.nextElementSibling)),
     ]);
     expect(terms).toEqual([
       ['Status', 'To do'],
@@ -146,7 +189,7 @@ describe('IssuePage', () => {
       ['Type', 'Bug'],
       ['Priority', 'High'],
       ['Size', 'M'],
-      ['Labels', 'auth, tablet'],
+      ['Labels', 'auth tablet'],
       ['Created', 'Tue 10 Nov'],
     ]);
   });
@@ -216,9 +259,9 @@ describe('IssuePage', () => {
       text(el.querySelector('section.card p')),
       el.querySelector('.prose'),
       el.textContent?.replace(/\s+/g, ' ').includes('Assigned to Unassigned'),
-      text(el.querySelectorAll('dd')[5]),
-      el.querySelector<HTMLInputElement>('input[aria-label="Labels"]')?.value,
-    ]).toEqual(['No description.', null, true, 'None', '']);
+      tidy(seen(el.querySelectorAll('dd')[5])),
+      tidy(seen(el.querySelectorAll('dd')[6])),
+    ]).toEqual(['No description.', null, true, 'None', 'None']);
   });
   it('says the issue could not be loaded when its project or history fails, under a heading', async () => {
     for (const broken of ['GET /projects/FLT', 'GET /issues/FLT-449/history']) {
@@ -436,9 +479,9 @@ describe('IssuePage editing', () => {
     const edit = async (text: string, key: string) => {
       title().click();
       await fixture.whenStable();
-      const input = el.querySelector<HTMLInputElement>(
-        'input[aria-label="Title"]',
-      ) as HTMLInputElement;
+      const input = el.querySelector<HTMLTextAreaElement>(
+        'textarea[aria-label="Title"]',
+      ) as HTMLTextAreaElement;
       expect(document.activeElement).toBe(input);
       input.value = text;
       input.dispatchEvent(new Event('input'));
@@ -509,12 +552,12 @@ describe('IssuePage editing', () => {
       await fixture.whenStable();
     };
     await open('Assignee');
-    expect(menuItems().map((item) => item.textContent?.trim())).toEqual(['Unassigned', 'Anna K.']);
-    menuItems()[1]?.click();
+    expect(options().map((item) => tidy(spoken(item)))).toEqual(['Unassigned', 'Anna K.']);
+    options()[1]?.click();
     await fixture.whenStable();
     await open('Priority');
     expect(
-      menuItems().map((item) => [item.textContent?.trim(), item.getAttribute('aria-checked')]),
+      options().map((item) => [tidy(spoken(item)), item.getAttribute('aria-selected')]),
     ).toEqual([
       ['Highest', 'false'],
       ['High', 'true'],
@@ -522,11 +565,9 @@ describe('IssuePage editing', () => {
       ['Low', 'false'],
       ['Lowest', 'false'],
     ]);
-    menuItems()[3]?.click();
+    options()[3]?.click();
     await fixture.whenStable();
-    const labels = el.querySelector<HTMLInputElement>(
-      'input[aria-label="Labels"]',
-    ) as HTMLInputElement;
+    const labels = await editLabels(el, fixture);
     labels.value = 'auth, tablet , ,auth, sso';
     labels.dispatchEvent(new Event('input'));
     labels.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -582,7 +623,7 @@ describe('IssuePage editing', () => {
       );
       (el.querySelector('h1 button') as HTMLButtonElement).click();
       await fixture.whenStable();
-      const input = el.querySelector('input[aria-label="Title"]') as HTMLInputElement;
+      const input = el.querySelector('textarea[aria-label="Title"]') as HTMLTextAreaElement;
       input.value = 'Lost on the way';
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       await open('FLT-450', 'Token expiry on a cold start');
@@ -591,7 +632,7 @@ describe('IssuePage editing', () => {
       expect([
         fixture.debugElement.injector.get(IssueStore).issue(),
         text(el.querySelector('h1')),
-        el.querySelector('input[aria-label="Title"]'),
+        el.querySelector('textarea[aria-label="Title"]'),
         TestBed.inject(ToastService).message(),
       ]).toEqual([token, 'Token expiry on a cold start', null, null]);
       vi.restoreAllMocks();
@@ -607,7 +648,7 @@ describe('IssuePage editing', () => {
     const store = fixture.debugElement.injector.get(IssueStore);
     (el.querySelector('h1 button') as HTMLButtonElement).click();
     await fixture.whenStable();
-    const input = () => el.querySelector<HTMLInputElement>('input[aria-label="Title"]');
+    const input = () => el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Title"]');
     input()!.value = 'Mine';
     input()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     input()!.dispatchEvent(new FocusEvent('blur'));
@@ -629,7 +670,7 @@ describe('IssuePage editing', () => {
     const { el, fixture, server } = await render({ 'GET /projects/FLT/people': ok([]) });
     (el.querySelector('h1 button') as HTMLButtonElement).click();
     await fixture.whenStable();
-    const input = el.querySelector('input[aria-label="Title"]') as HTMLInputElement;
+    const input = el.querySelector('textarea[aria-label="Title"]') as HTMLTextAreaElement;
     input.value = 'Something else';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     input.dispatchEvent(new FocusEvent('blur'));
@@ -643,8 +684,9 @@ describe('IssuePage editing', () => {
     });
     (el.querySelector('h1 button') as HTMLButtonElement).click();
     await fixture.whenStable();
-    (el.querySelector('input[aria-label="Title"]') as HTMLInputElement).value = 'Moved on';
-    const labels = el.querySelector('input[aria-label="Labels"]') as HTMLInputElement;
+    (el.querySelector('textarea[aria-label="Title"]') as HTMLTextAreaElement).value = 'Moved on';
+    // Edit labels: the rail's Labels field opens only from it now (wave C decision 10).
+    const labels = el.querySelector('button[aria-label="Edit labels"]') as HTMLButtonElement;
     labels.focus();
     await fixture.whenStable();
     expect([writes(server), document.activeElement]).toEqual([
@@ -660,7 +702,7 @@ describe('IssuePage editing', () => {
       'GET /projects/FLT/people': ok([]),
     });
     const store = fixture.debugElement.injector.get(IssueStore);
-    const labels = el.querySelector('input[aria-label="Labels"]') as HTMLInputElement;
+    const labels = await editLabels(el, fixture);
     labels.value = 'mine, ours';
     labels.dispatchEvent(new Event('input'));
     labels.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -669,15 +711,105 @@ describe('IssuePage editing', () => {
     expect([labels.value, store.issue()?.labels]).toEqual(['mine, ours', ['x']]);
     labels.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await fixture.whenStable();
-    expect(labels.value).toBe('x');
+    // Escape closes the field: the chips show the server's labels.
+    expect([
+      el.querySelector('app-labels-property input'),
+      tidy(seen(el.querySelector('app-labels-property'))),
+    ]).toEqual([null, 'x']);
+  });
+  it('saves nothing from a Labels field nobody typed in, and shows the labels a reload brought', async () => {
+    // Wave C review blocker: an untouched field must not write back the labels it opened with over somebody else's.
+    const theirs = { ...issue, version: 5, labels: ['auth', 'tablet', 'sso'] };
+    const held = gate();
+    const { el, fixture, server } = await render(
+      {
+        'GET /issues/FLT-449': [ok(issue), ok(theirs)],
+        'PATCH /issues/FLT-449': conflict,
+        'GET /projects/FLT/people': ok([]),
+      },
+      { held: { 'PATCH /issues/FLT-449': held.promise } },
+    );
+    [...el.querySelectorAll('dt')]
+      .find((dt) => dt.textContent?.trim() === 'Priority')
+      ?.nextElementSibling?.querySelector('button')
+      ?.click();
+    await fixture.whenStable();
+    options()[3]?.click();
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('button[aria-label="Edit labels"]')?.click();
+    fixture.detectChanges();
+    const labels = () => el.querySelector<HTMLInputElement>('app-labels-property input');
+    const before = labels()?.value;
+    held.open();
+    await fixture.whenStable();
+    const shown = labels()?.value;
+    labels()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+    expect([before, shown, labels(), writes(server)]).toEqual([
+      'auth, tablet',
+      'auth, tablet, sso',
+      null,
+      [['PATCH', '/issues/FLT-449', { version: 3, priority: 'low' }]],
+    ]);
+  });
+  it('puts focus in the Labels field when it opens, back on Edit labels after Enter or Escape, and leaves it after the field is left', async () => {
+    const { el, fixture } = await render({
+      'PATCH /issues/FLT-449': [
+        ok({ ...issue, version: 4, labels: ['auth', 'sso'] }),
+        ok({ ...issue, version: 5, labels: ['auth', 'ux'] }),
+      ],
+      'GET /projects/FLT/people': ok([]),
+    });
+    const edit = () => el.querySelector<HTMLButtonElement>('button[aria-label="Edit labels"]');
+    const where: unknown[] = [];
+    let labels = await editLabels(el, fixture);
+    where.push(document.activeElement === labels);
+    labels.value = 'auth, sso';
+    labels.dispatchEvent(new Event('input'));
+    labels.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+    where.push(document.activeElement === edit());
+    labels = await editLabels(el, fixture);
+    labels.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+    where.push(document.activeElement === edit());
+    labels = await editLabels(el, fixture);
+    labels.value = 'auth, ux';
+    labels.dispatchEvent(new Event('input'));
+    const title = el.querySelector<HTMLButtonElement>('h1 button');
+    title?.focus();
+    labels.dispatchEvent(new FocusEvent('blur'));
+    await fixture.whenStable();
+    where.push(document.activeElement === title, el.querySelector('app-labels-property input'));
+    expect(where).toEqual([true, true, true, true, null]);
+  });
+  it('says the labels error politely when Enter is pressed in the field, which already has focus', async () => {
+    const { el, fixture, server } = await render({ 'GET /projects/FLT/people': ok([]) });
+    const labels = await editLabels(el, fixture);
+    labels.focus();
+    labels.value = Array.from({ length: 21 }, (_, i) => `l${i}`).join(', ');
+    labels.dispatchEvent(new Event('input'));
+    labels.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+    await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS));
+    expect([
+      document.activeElement === labels,
+      document.getElementById('wl-announcer')?.textContent,
+      writes(server),
+    ]).toEqual([true, 'Up to 20 labels, each at most 50 characters.', []]);
   });
   it('says what is wrong with too many or too long labels, and sends nothing', async () => {
     const { el, fixture, server } = await render({ 'GET /projects/FLT/people': ok([]) });
-    const labels = el.querySelector('input[aria-label="Labels"]') as HTMLInputElement;
-    const said = () => el.querySelector(`#${labels.getAttribute('aria-describedby')}`);
-    expect([said()?.getAttribute('aria-live'), said()?.textContent?.trim()]).toEqual([
-      'polite',
-      '',
+    const labels = await editLabels(el, fixture);
+    // The form field's error line, which the field's description names; it is no live region (wave C decision 10): focus on the field says it.
+    const said = () =>
+      (labels.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => el.querySelector(`#${id}`))
+        .find((line) => line?.classList.contains('wl-error'));
+    expect([said(), el.querySelector('app-labels-property [aria-live]')]).toEqual([
+      undefined,
+      null,
     ]);
     for (const typed of [
       Array.from({ length: 21 }, (_, i) => `l${i}`).join(', '),
@@ -697,7 +829,7 @@ describe('IssuePage editing', () => {
       labels.dispatchEvent(new Event('input'));
       await fixture.whenStable();
       expect([said()?.textContent?.trim(), labels.getAttribute('aria-invalid')]).toEqual([
-        '',
+        undefined,
         null,
       ]);
     }
@@ -794,7 +926,7 @@ describe('IssuePage editing', () => {
     const row = [...el.querySelectorAll('dt')].find((dt) => text(dt) === 'Priority');
     row?.nextElementSibling?.querySelector('button')?.click();
     await fixture.whenStable();
-    menuItems()[3]?.click();
+    options()[3]?.click(); // the rail's pickers are listboxes (wave C decision 4)
     await fixture.whenStable();
     expect([el.querySelector('textarea')?.value, TestBed.inject(ToastService).message()]).toEqual([
       'Mine',
@@ -853,7 +985,8 @@ describe('IssuePage editing', () => {
     );
     expect([
       el.querySelector('h1 button') !== null,
-      el.querySelectorAll('[aria-haspopup="menu"]').length,
+      // The status menu and the rail's four listboxes (wave C decision 4).
+      el.querySelectorAll('[aria-haspopup]').length,
     ]).toEqual([true, 5]);
   });
   it('hides the edit controls after a 403 forbidden and says why', async () => {
@@ -867,7 +1000,7 @@ describe('IssuePage editing', () => {
     });
     (el.querySelector('h1 button') as HTMLButtonElement).click();
     await fixture.whenStable();
-    const input = el.querySelector('input[aria-label="Title"]') as HTMLInputElement;
+    const input = el.querySelector('textarea[aria-label="Title"]') as HTMLTextAreaElement;
     input.value = 'Sign-in loop on tablets';
     input.dispatchEvent(new Event('input'));
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
@@ -876,7 +1009,7 @@ describe('IssuePage editing', () => {
       TestBed.inject(ToastService).message(),
       el.querySelector('h1')?.textContent?.trim(),
       el.querySelector('h1 button'),
-      el.querySelector('[aria-haspopup="menu"]'),
+      el.querySelector('[aria-haspopup]'),
       el.querySelector('input'),
       document.activeElement,
       writes(server).length,
@@ -904,9 +1037,12 @@ describe('IssuePage editing', () => {
     const cardButtons = (el: HTMLElement) =>
       [...el.querySelectorAll('app-description-card button')].map((b) => b.textContent?.trim());
     const pickPriority = async (el: HTMLElement, fixture: { whenStable: () => Promise<void> }) => {
-      el.querySelector<HTMLButtonElement>('aside button[aria-label^="Priority"]')?.click();
+      [...el.querySelectorAll('dt')]
+        .find((dt) => dt.textContent?.trim() === 'Priority')
+        ?.nextElementSibling?.querySelector('button')
+        ?.click();
       await fixture.whenStable();
-      menuItems()[3]?.click();
+      options()[3]?.click(); // the rail's pickers are listboxes (wave C decision 4)
       await fixture.whenStable();
     };
     const writeDescription = async (
@@ -998,8 +1134,8 @@ describe('IssuePage editing', () => {
     );
     earlier()?.click();
     (el.querySelector('h1 button') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(el.querySelector('input[aria-label="Title"]')).not.toBeNull());
-    const input = el.querySelector('input[aria-label="Title"]') as HTMLInputElement;
+    await vi.waitFor(() => expect(el.querySelector('textarea[aria-label="Title"]')).not.toBeNull());
+    const input = el.querySelector('textarea[aria-label="Title"]') as HTMLTextAreaElement;
     input.value = 'Sign-in loop on tablets';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await vi.waitFor(() => expect(text(el.querySelector('h1'))).toBe('Sign-in loop on tablets'));
@@ -1014,13 +1150,13 @@ describe('IssuePage editing', () => {
 describe('IssuePage, for screen readers', () => {
   afterEach(() => vi.restoreAllMocks());
   it('names each button of the rail after its field and value', async () => {
-    const names = (el: HTMLElement) =>
-      [...el.querySelectorAll('aside button')].map((button) => button.getAttribute('aria-label'));
+    const names = (el: HTMLElement) => [...el.querySelectorAll('aside button')].map(nameOf);
     expect(names((await render({ 'GET /projects/FLT/people': ok([]) })).el)).toEqual([
       'Assignee: Piotr',
       'Type: Bug',
       'Priority: High',
-      'Size: M',
+      'Size: Medium',
+      'Edit labels',
     ]);
     TestBed.resetTestingModule();
     const empty = await render({
@@ -1032,7 +1168,75 @@ describe('IssuePage, for screen readers', () => {
       'Type: Bug',
       'Priority: High',
       'Size: None',
+      'Edit labels',
     ]);
+  });
+});
+
+describe('IssuePage, its layout', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('puts Details right after the header in the page’s order', async () => {
+    const { el } = await render({ 'GET /projects/FLT/people': ok([]) });
+    // The page's h1, not one a description's Markdown draws (that one is the description card's question).
+    const order = [
+      ...el.querySelectorAll(
+        'app-issue-header h1, aside, app-description-card, app-activity-section',
+      ),
+    ];
+    expect(order.map((node) => node.tagName.toLowerCase())).toEqual([
+      'h1',
+      'aside',
+      'app-description-card',
+      'app-activity-section',
+    ]);
+  });
+  it('puts focus on the heading when a move leaves no move from the new status', async () => {
+    const closed = status('Closed');
+    const { el, fixture } = await render({
+      'POST /issues/FLT-449/transition': ok({
+        ...issue,
+        version: 4,
+        status: closed,
+        resolution: 'Duplicate',
+        transitions: [],
+      }),
+      'GET /projects/FLT/people': ok([]),
+    });
+    await pick(el, 'Closed');
+    el.querySelector<HTMLInputElement>('app-move-panel input[value="Duplicate"]')?.click();
+    panelButton(el, 'Move').click();
+    await fixture.whenStable();
+    expect([el.querySelector('#status-button'), document.activeElement]).toEqual([
+      null,
+      el.querySelector('h1'),
+    ]);
+  });
+  /** The h1 elements of the page, leaving out a heading level 1 written in the description's Markdown (`# Steps`): how the Markdown's headings map to the page's levels is the description card's own task. */
+  const pageHeadings = (el: HTMLElement) =>
+    [...el.querySelectorAll('h1')].filter((h1) => !h1.closest('.prose')).length;
+  it('keeps one h1 in every state', async () => {
+    const states: Record<string, Reply> = {
+      ready: ok(issue),
+      missing: {
+        status: 404,
+        body: { statusCode: 404, code: 'issue_not_found', message: 'Issue not found' },
+      },
+      failed: failure,
+    };
+    const counts: number[] = [];
+    for (const reply of Object.values(states)) {
+      TestBed.resetTestingModule();
+      const { el } = await render({ 'GET /issues/FLT-449': reply });
+      counts.push(pageHeadings(el));
+      vi.restoreAllMocks();
+    }
+    TestBed.resetTestingModule();
+    const loading = await render(
+      {},
+      { held: { 'GET /issues/FLT-449': gate().promise }, settle: false },
+    );
+    counts.push(pageHeadings(loading.el));
+    expect(counts).toEqual([1, 1, 1, 1]);
   });
 });
 

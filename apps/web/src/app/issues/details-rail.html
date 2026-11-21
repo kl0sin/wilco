@@ -1,185 +1,172 @@
-<aside class="rail" aria-labelledby="details-heading">
-  <h2 id="details-heading" i18n>Details</h2>
-  <dl>
-    <dt i18n>Status</dt>
-    <dd><app-status-glyph [color]="issue().status.color" />{{ issue().status.name }}</dd>
-    <dt i18n>Assignee</dt>
-    <dd>
-      @if (canUpdate()) {
-        <button
-          type="button"
-          class="value"
-          appButton="ghost"
-          [attr.aria-label]="names().assignee"
-          [cdkMenuTriggerFor]="assigneeMenu"
-        >
-          @if (issue().assignee; as assignee) {
-            <app-face [person]="assignee" [size]="22" />{{ assignee.name }}
-          } @else {
-            <span i18n>Unassigned</span>
-          }
-        </button>
-        <ng-template #assigneeMenu>
-          <div cdkMenu class="menu-panel">
-            <button
-              type="button"
-              class="menu-item"
-              cdkMenuItemRadio
-              [cdkMenuItemChecked]="issue().assignee === null"
-              (cdkMenuItemTriggered)="changed.emit({ assigneeId: null })"
-              i18n
-            >
-              Unassigned
-            </button>
-            @for (person of people(); track person.id) {
-              <button
-                type="button"
-                class="menu-item"
-                cdkMenuItemRadio
-                [cdkMenuItemChecked]="issue().assignee?.id === person.id"
-                (cdkMenuItemTriggered)="changed.emit({ assigneeId: person.id })"
-              >
-                <app-face [person]="person" [size]="22" />{{ person.name }}
-              </button>
-            }
-          </div>
-        </ng-template>
-      } @else if (issue().assignee; as assignee) {
-        <app-face [person]="assignee" [size]="22" />{{ assignee.name }}
-      } @else {
-        <span i18n>Unassigned</span>
-      }
-    </dd>
-    <dt i18n>Reporter</dt>
-    <dd><app-face [person]="issue().reporter" [size]="22" />{{ issue().reporter.name }}</dd>
-    <dt i18n>Type</dt>
-    <dd>
-      @if (canUpdate()) {
-        <button
-          type="button"
-          class="value"
-          appButton="ghost"
-          [attr.aria-label]="names().type"
-          [cdkMenuTriggerFor]="typeMenu"
-        >
-          <app-type-icon [icon]="issue().type.icon" [name]="issue().type.name" />{{
-            issue().type.name
-          }}
-        </button>
-        <ng-template #typeMenu>
-          <div cdkMenu class="menu-panel">
-            @for (type of project()?.types ?? []; track type.id) {
-              <button
-                type="button"
-                class="menu-item"
-                cdkMenuItemRadio
-                [cdkMenuItemChecked]="issue().type.id === type.id"
-                (cdkMenuItemTriggered)="changed.emit({ typeId: type.id })"
-              >
-                <app-type-icon [icon]="type.icon" [name]="type.name" />{{ type.name }}
-              </button>
-            }
-          </div>
-        </ng-template>
-      } @else {
-        <app-type-icon [icon]="issue().type.icon" [name]="issue().type.name" />{{
-          issue().type.name
-        }}
-      }
-    </dd>
-    <dt i18n>Priority</dt>
-    <dd>
-      @if (canUpdate()) {
-        <button
-          type="button"
-          class="value"
-          appButton="ghost"
-          [attr.aria-label]="names().priority"
-          [cdkMenuTriggerFor]="priorityMenu"
-        >
-          <app-priority-glyph [priority]="issue().priority" [always]="true" />{{ priorityName() }}
-        </button>
-        <ng-template #priorityMenu>
-          <div cdkMenu class="menu-panel">
-            @for (priority of priorities; track priority) {
-              <button
-                type="button"
-                class="menu-item"
-                cdkMenuItemRadio
-                [cdkMenuItemChecked]="issue().priority === priority"
-                (cdkMenuItemTriggered)="changed.emit({ priority })"
-              >
-                <app-priority-glyph [priority]="priority" [always]="true" />{{
-                  priorityNames[priority]
-                }}
-              </button>
-            }
-          </div>
-        </ng-template>
-      } @else {
-        <app-priority-glyph [priority]="issue().priority" [always]="true" />{{ priorityName() }}
-      }
-    </dd>
-    <dt i18n>Size</dt>
-    <dd>
-      @if (canUpdate()) {
-        <button
-          type="button"
-          class="value"
-          appButton="ghost"
-          [attr.aria-label]="names().size"
-          [cdkMenuTriggerFor]="sizeMenu"
-        >
-          @if (issue().size; as size) {
-            <app-size-chip [size]="size" />
-          } @else {
-            <span i18n>None</span>
-          }
-        </button>
-        <ng-template #sizeMenu>
-          <div cdkMenu class="menu-panel">
-            <button
-              type="button"
-              class="menu-item"
-              cdkMenuItemRadio
-              [cdkMenuItemChecked]="issue().size === null"
-              (cdkMenuItemTriggered)="changed.emit({ size: null })"
-              i18n
-            >
-              None
-            </button>
-            @for (size of sizes; track size) {
-              <button
-                type="button"
-                class="menu-item"
-                cdkMenuItemRadio
-                [cdkMenuItemChecked]="issue().size === size"
-                (cdkMenuItemTriggered)="changed.emit({ size })"
-              >
-                {{ size }}
-              </button>
-            }
-          </div>
-        </ng-template>
-      } @else if (issue().size; as size) {
-        <app-size-chip [size]="size" />
-      } @else {
-        <span i18n>None</span>
-      }
-    </dd>
-    <dt i18n>Labels</dt>
-    <dd>
-      <app-labels-property
-        [labels]="issue().labels"
-        [canEdit]="canUpdate()"
-        [draft]="labelsDraft()"
-        [error]="labelsError()"
-        (typed)="labelsTyped.emit($event)"
-        (save)="labelsSave.emit()"
-        (discard)="labelsCancel.emit()"
-      />
-    </dd>
-    <dt i18n>Created</dt>
-    <dd class="mono">{{ issue().createdAt | date: 'EEE d MMM' }}</dd>
-  </dl>
+<aside
+  class="rail"
+  [attr.aria-labelledby]="narrow() ? null : 'details-heading'"
+  [attr.aria-label]="narrow() ? detailsName : null"
+>
+  @if (narrow()) {
+    <app-disclosure [heading]="detailsName" [level]="2" [(open)]="open">
+      <!-- What the rows say, for the eye only: the rows behind the toggle say it to everyone (issue-c frame 09). -->
+      <span summary class="summary" aria-hidden="true">
+        <app-status-label [status]="issue().status" />
+        <app-person-label [person]="issue().assignee" [size]="20" />
+        <app-type-label [type]="issue().type" />
+        <app-priority-label [priority]="issue().priority" />
+        @if (issue().size; as size) {
+          <app-size-chip [size]="size" />
+        }
+      </span>
+      <ng-container [ngTemplateOutlet]="rows" />
+    </app-disclosure>
+  } @else {
+    <h2 id="details-heading" i18n>Details</h2>
+    <ng-container [ngTemplateOutlet]="rows" />
+  }
 </aside>
+
+<ng-template #rows>
+  <dl>
+    <div>
+      <dt i18n>Status</dt>
+      <dd>
+        <span class="value"><app-status-label [status]="issue().status" /></span>
+      </dd>
+    </div>
+    <div>
+      <dt i18n>Assignee</dt>
+      <dd>
+        @if (canUpdate()) {
+          <app-select
+            look="property"
+            [options]="assignees()"
+            [value]="issue().assignee?.id ?? null"
+            controlled
+            (picked)="pickAssignee($event)"
+            [fallback]="assigneeShown()"
+            searchable
+            searchLabel="Find a person"
+            i18n-searchLabel
+            label="Assignee:"
+            i18n-label
+            [noMatch]="nobody"
+          >
+            <ng-template
+              appSelectOption
+              [appSelectOptionOf]="assignees()"
+              let-option
+              let-inTrigger="inTrigger"
+            >
+              <app-person-label [person]="option.face" [size]="inTrigger ? 20 : 22" />
+            </ng-template>
+          </app-select>
+        } @else {
+          <span class="value"><app-person-label [person]="issue().assignee" [size]="20" /></span>
+        }
+      </dd>
+    </div>
+    <div>
+      <dt i18n>Reporter</dt>
+      <dd>
+        <span class="value"><app-person-label [person]="issue().reporter" [size]="20" /></span>
+      </dd>
+    </div>
+    <div class="group">
+      <dt i18n>Type</dt>
+      <dd>
+        @if (canUpdate()) {
+          <app-select
+            look="property"
+            [options]="types()"
+            [value]="issue().type.id"
+            controlled
+            (picked)="pickType($event)"
+            [fallback]="typeShown()"
+            label="Type:"
+            i18n-label
+          >
+            <ng-template appSelectOption [appSelectOptionOf]="types()" let-option>
+              <app-type-label [type]="option.type" />
+            </ng-template>
+          </app-select>
+        } @else {
+          <span class="value"><app-type-label [type]="issue().type" /></span>
+        }
+      </dd>
+    </div>
+    <div>
+      <dt i18n>Priority</dt>
+      <dd>
+        @if (canUpdate()) {
+          <app-select
+            look="property"
+            [options]="priorities"
+            [value]="issue().priority"
+            controlled
+            (picked)="pickPriority($event)"
+            label="Priority:"
+            i18n-label
+          >
+            <ng-template appSelectOption [appSelectOptionOf]="priorities" let-option>
+              <app-priority-label [priority]="option.value" />
+            </ng-template>
+          </app-select>
+        } @else {
+          <span class="value"><app-priority-label [priority]="issue().priority" /></span>
+        }
+      </dd>
+    </div>
+    <div>
+      <dt i18n>Size</dt>
+      <dd>
+        @if (canUpdate()) {
+          <app-select
+            look="property"
+            [options]="sizes"
+            [value]="issue().size"
+            controlled
+            (picked)="pickSize($event)"
+            label="Size:"
+            i18n-label
+          >
+            <!-- The trigger shows the chip alone, as the rail draws it; the list adds the name. -->
+            <ng-template
+              appSelectOption
+              [appSelectOptionOf]="sizes"
+              let-option
+              let-inTrigger="inTrigger"
+            >
+              <app-size-label [size]="option.size" [name]="option.label" [chipOnly]="inTrigger" />
+            </ng-template>
+          </app-select>
+        } @else {
+          <span class="value"><app-size-label [size]="issue().size" chipOnly /></span>
+        }
+      </dd>
+    </div>
+    <div>
+      <dt i18n>Labels</dt>
+      <dd>
+        <app-labels-property
+          [labels]="issue().labels"
+          [canEdit]="canUpdate()"
+          [editing]="labelsEditing()"
+          [draft]="labelsDraft()"
+          [error]="labelsError()"
+          (edit)="labelsEdit.emit()"
+          (typed)="labelsTyped.emit($event)"
+          (save)="labelsSave.emit($event)"
+          (discard)="labelsCancel.emit()"
+        />
+      </dd>
+    </div>
+    <div class="group">
+      <dt i18n>Created</dt>
+      <dd>
+        <span class="value"
+          ><time class="created" [attr.datetime]="issue().createdAt">{{
+            issue().createdAt | date: 'EEE d MMM'
+          }}</time></span
+        >
+      </dd>
+    </div>
+  </dl>
+</ng-template>

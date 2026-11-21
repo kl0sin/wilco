@@ -15,7 +15,7 @@ import type { Status, UpdateIssue } from '@wilco/contracts';
 import { LinkDirective } from '../ui/atoms/link';
 import { ToastService } from '../toasts/toast.service';
 import { refocusAfterRender } from '../ui/atoms/refocus';
-import { Retry } from '../ui/atoms/retry';
+import { Retry, focusHeading } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
 import { PageState } from '../ui/molecules/page-state';
 import { ActivitySection } from './activity-section';
@@ -47,22 +47,55 @@ const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
   providers: [IssueStore, IssueEditor],
   templateUrl: './issue-page.html',
   styles: `
+    /* issue-c frames 01, 05 and 08: the header and the body in the main column, Details beside them (32 apart), the header 28 above the body. In the page's order Details comes right after the header, so Tab goes from the status into the rail and the single column of a narrow window shows Details before the description and the history. The rail is 340 at 1280 and 320 on a smaller window (frame 05): 28 % of the page between the two, without a third breakpoint. */
     .layout {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) var(--rail-width);
-      gap: var(--space-24);
+      grid-template-columns: minmax(0, 1fr) clamp(
+          var(--rail-width-compact),
+          28%,
+          var(--rail-width)
+        );
+      grid-template-rows: auto 1fr;
+      grid-template-areas:
+        'head rail'
+        'body rail';
+      gap: var(--space-28) var(--space-32);
       align-items: start;
     }
+    app-issue-header {
+      grid-area: head;
+    }
+    app-details-rail {
+      grid-area: rail;
+      min-inline-size: 0;
+    }
+    .body {
+      grid-area: body;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-28);
+      min-inline-size: 0;
+    }
+    /* Activity sits 36 under the description (28 and 8). */
+    app-activity-section {
+      margin-block-start: var(--space-8);
+    }
+    /* Between 640 and 900 the open rail keeps its own width under the header instead of stretching to the column, so each value stays next to its chevron (app-designed, not drawn); under 640 the closed Details takes the column (frame 09). */
     @media (width < 900px) {
       .layout {
         grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: none;
+        grid-template-areas: 'head' 'rail' 'body';
+        row-gap: var(--space-24);
+      }
+      app-details-rail {
+        max-inline-size: var(--rail-width);
       }
     }
-    .main {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-12);
-      min-width: 0;
+    @media (width < 640px) {
+      app-details-rail {
+        max-inline-size: none;
+      }
     }
   `,
 })
@@ -125,23 +158,38 @@ export class IssuePage {
   ): Promise<void> {
     const result = await this.editor.move(target, extra);
     if (result === null) return;
-    if (result.closed) this.soon(() => this.header()?.focusStatus());
+    if (result.closed) this.soon(() => this.focusStatus());
     this.settle(result.outcome);
   }
 
   protected closeMove(): void {
     this.editor.closeMove();
-    this.soon(() => this.header()?.focusStatus());
+    this.soon(() => this.focusStatus());
   }
 
   protected async pick(change: Omit<UpdateIssue, 'version'>): Promise<void> {
     this.settle(await this.editor.pick(change));
   }
 
-  protected async saveLabels(): Promise<void> {
+  /** Edit labels opens the field with the labels as they are, focused (wave C decision 10). */
+  protected editLabels(): void {
+    this.editor.editLabels();
+    this.soon(() => this.rail()?.focusLabels());
+  }
+
+  /** Focus goes back to Edit labels only after Enter (`back`), never after the field was left. */
+  protected async saveLabels({ back }: { back: boolean }): Promise<void> {
     const result = await this.editor.saveLabels();
-    if (result === 'invalid') this.rail()?.focusLabels();
-    else if (result !== null) this.settle(result);
+    if (result === 'invalid') this.rail()?.focusLabelsError();
+    else if (result !== null) {
+      if (result.ok && back) this.soon(() => this.rail()?.focusLabels());
+      this.settle(result);
+    }
+  }
+
+  protected cancelLabels(): void {
+    this.editor.cancelLabels();
+    this.soon(() => this.rail()?.focusLabels());
   }
 
   protected editDescription(): void {
@@ -184,6 +232,11 @@ export class IssuePage {
     const loaded = await this.store.moreHistory();
     if (loaded === false) this.toasts.show(MORE_FAILED);
     else if (loaded && this.toasts.message() === MORE_FAILED) this.toasts.dismiss();
+  }
+
+  /** The status pill after a move panel closed; the heading when the status is no longer a control (no move left from it). */
+  private focusStatus(): void {
+    if (!this.header()?.focusStatus()) focusHeading(this.host);
   }
 
   private soon(focus: () => void): void {

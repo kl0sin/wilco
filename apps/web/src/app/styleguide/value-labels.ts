@@ -1,5 +1,6 @@
 import { Component } from '@angular/core';
 import type { PersonRef } from '@wilco/contracts';
+import { Chip } from '../ui/atoms/chip';
 import { Face } from '../ui/atoms/face';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PRIORITY_NAMES, PriorityLabel } from '../ui/atoms/priority-label';
@@ -9,7 +10,7 @@ import { TypeLabel } from '../ui/atoms/type-label';
 /** The value labels in every value and empty (issue-c-rail frames 01 and 03) in a narrow column, so long names show their ellipsis, and the sixteen face looks (frame 09). Invented data only. */
 @Component({
   selector: 'app-value-labels',
-  imports: [Face, PersonLabel, PriorityLabel, StatusLabel, TypeLabel],
+  imports: [Chip, Face, PersonLabel, PriorityLabel, StatusLabel, TypeLabel],
   template: `
     <h3 i18n>Person label, Unassigned last</h3>
     <ul>
@@ -36,6 +37,15 @@ import { TypeLabel } from '../ui/atoms/type-label';
     <ul>
       @for (priority of priorities; track priority) {
         <li><app-priority-label [priority]="priority" /></li>
+      }
+    </ul>
+
+    <h3 i18n>Label chips: a 50-character label ends in an ellipsis, its whole text kept</h3>
+    <ul>
+      @for (label of labels; track label) {
+        <li>
+          <app-chip tone="label" [title]="label">{{ label }}</app-chip>
+        </li>
       }
     </ul>
 
@@ -108,6 +118,11 @@ export class ValueLabels {
     { icon: 'epic', name: $localize`Epic` },
   ];
   protected readonly priorities = [...Object.keys(PRIORITY_NAMES), 'urgent'];
+  protected readonly labels = [
+    'auth',
+    'periodic tachograph inspection and tractor licence',
+    'Rechnungsprüfung',
+  ];
   /** Ids chosen so that each picks one of the sixteen looks: drawing 1 to 4 by row, tone 1 to 4 by column. */
   protected readonly looks: readonly PersonRef[] = [
     ['1000', '1035', '1008', '1004'],

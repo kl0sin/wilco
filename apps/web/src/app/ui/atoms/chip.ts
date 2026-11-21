@@ -1,12 +1,13 @@
 import { Component, input } from '@angular/core';
 
-export type ChipTone = 'neutral' | 'warn' | 'count' | 'role';
+export type ChipTone = 'neutral' | 'warn' | 'count' | 'role' | 'label';
 
-/** A small pill of plain text (the whole sentence, never a bare number): `neutral` for a label ("You"), `role` for a person's role ("Owner"), `warn` for "Development only", `count` for the viewer's own capped count ("3 assigned to you", "99+ assigned to you"), never a total that grows with data. */
+/** A small pill of plain text (the whole sentence, never a bare number): `neutral` for a label ("You"), `role` for a person's role ("Owner"), `warn` for "Development only", `label` for an issue's label (its text ends in an ellipsis when the cell is narrower; the caller gives the chip the whole label as `title`), `count` for the viewer's own capped count ("3 assigned to you", "99+ assigned to you"), never a total that grows with data. */
 @Component({
   selector: 'app-chip',
   host: { '[attr.data-tone]': 'tone()' },
-  template: `<ng-content />`,
+  // The text sits in its own box so the label tone can ellipsize it (a component cannot style projected text); every other tone lays it out as if the box were not there.
+  template: `<span class="text"><ng-content /></span>`,
   styles: `
     :host {
       --chip-height: 22px;
@@ -32,6 +33,22 @@ export type ChipTone = 'neutral' | 'warn' | 'count' | 'role';
     /* A person's role (people mockup): the plain chip with its word in --text. */
     :host([data-tone='role']) {
       color: var(--text);
+    }
+    .text {
+      display: contents;
+    }
+    /* An issue's label (issue-c-rail frames 01 and 07): its word in --text at 550, never wider than its cell, where it ends in an ellipsis. */
+    :host([data-tone='label']) {
+      max-inline-size: 100%;
+      min-inline-size: 0;
+      font-weight: var(--fw-ui);
+      color: var(--text);
+    }
+    :host([data-tone='label']) .text {
+      display: block;
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     :host([data-tone='count']) {
       color: var(--text);

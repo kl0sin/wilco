@@ -1,4 +1,4 @@
-/* The look of MenuPanel and MenuItem (menu.ts), controls-m6 mockup frame 04; the select's listbox panel wears .wl-menu-panel too (one panel look), and its options .wl-option. Public component token: --menu-min-width (the row "More" menu sets less, the select sets 0 or --select-menu-min). The issue page keeps the legacy .menu-panel and .menu-item of legacy.css until its rebuild (wave C). */
+/* The look of MenuPanel and MenuItem (menu.ts), controls-m6 mockup frame 04; the select's listbox panel wears .wl-menu-panel too (one panel look), and its options .wl-option. Public component token: --menu-min-width (the row "More" menu sets less, the select sets 0 or --select-menu-min). */
 @layer components {
   .wl-menu-panel {
     --menu-min-width: 240px;

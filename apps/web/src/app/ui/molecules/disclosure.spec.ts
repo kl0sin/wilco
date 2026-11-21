@@ -35,7 +35,41 @@ async function render() {
   return { fixture, el, first, second, region, key };
 }
 
+@Component({
+  imports: [Disclosure],
+  template: `
+    <app-disclosure [heading]="text.heading" [level]="2" [(open)]="open"
+      ><span summary class="summary">{{ text.summary }}</span>
+      <p>{{ text.body }}</p></app-disclosure
+    >
+  `,
+})
+class Summarised {
+  readonly open = signal(false);
+  protected readonly text = { heading: 'Details', summary: 'Reopened, Piotr', body: 'Rows' };
+}
+
 describe('Disclosure', () => {
+  it('shows its summary only while closed, and is a heading when given a level', async () => {
+    const fixture = TestBed.createComponent(Summarised);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const heading = el.querySelector('[role="heading"]');
+    const seen = [
+      heading?.getAttribute('aria-level'),
+      heading?.querySelector('button')?.textContent?.trim(),
+      el.querySelector('.summary')?.textContent,
+    ];
+    fixture.componentInstance.open.set(true);
+    await fixture.whenStable();
+    expect([...seen, el.querySelector('.summary')]).toEqual([
+      '2',
+      'Details',
+      'Reopened, Piotr',
+      null,
+    ]);
+  });
+
   it('is a button named by its heading that says in aria-expanded whether it is open', async () => {
     const { fixture, first } = await render();
     expect([first?.type, first?.textContent?.trim(), first?.getAttribute('aria-expanded')]).toEqual(

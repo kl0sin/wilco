@@ -1,7 +1,7 @@
 import { Component, ElementRef, input, output, viewChild } from '@angular/core';
 import { InputDirective } from '../ui/atoms/input';
 
-/** The issue's h1: the title as a button that opens a field in its place for a person who may edit it, text otherwise. Enter saves with focus back on the title (`back`), leaving the field saves without, Escape closes. Sends nothing itself. */
+/** The issue's h1 (issue-c frames 01, 06 and 08): the title as a button that opens a field in its place for a person who may edit it, text otherwise. Enter saves with focus back on the title (`back`), leaving the field saves without, Escape closes. The field is a text area that wraps like the heading (frames 15 and 23) and holds one line of text. Sends nothing itself. */
 @Component({
   selector: 'app-issue-title',
   imports: [InputDirective],
@@ -10,53 +10,93 @@ import { InputDirective } from '../ui/atoms/input';
       @if (!canEdit()) {
         {{ title() }}
       } @else if (editing()) {
-        <input
+        <!-- A text area in the heading's type and place that wraps as the heading does (issue-c frames 15 and 23), so the page below stays still and the whole title stays in sight; it is still one line of text: Enter saves, a line break typed or pasted becomes a space. -->
+        <textarea
           #field
           id="title-input"
           class="title-input"
           appInput
+          rows="1"
           maxlength="255"
           autocomplete="off"
           aria-label="Title"
           i18n-aria-label
           [value]="draft()"
-          (keydown.enter)="save.emit({ typed: field.value, back: true })"
+          (input)="flatten(field)"
+          (keydown.enter)="$event.preventDefault(); save.emit({ typed: field.value, back: true })"
           (keydown.escape)="closeEditor.emit({ back: true })"
           (blur)="save.emit({ typed: field.value, back: false })"
-        />
+        ></textarea>
       } @else {
         <button #button id="title-button" type="button" class="title-button" (click)="edit.emit()">
-          {{ title() }}
+          <span class="title-text">{{ title() }}</span>
         </button>
       }
     </h1>
   `,
   styles: `
     :host {
-      display: contents;
+      display: block;
+      margin-block-start: var(--space-10);
     }
+    /* Big Shoulders 36/38 (issue-c frame 01, title option A), 28/32 at 390 (frame 08). */
+    .title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: var(--fs-display-issue);
+      line-height: var(--lh-display-issue);
+      font-weight: var(--fw-display);
+      letter-spacing: var(--tracking-display);
+      text-wrap: pretty;
+      overflow-wrap: anywhere;
+    }
+    /* The button is the focus target (the global ring); the veil is painted on the text inside it, because a button is always an inline block: on an inline span box-decoration-break gives each wrapped line its own rounded veil under the pointer (frame 06). */
     .title-button {
+      display: inline;
       padding: 0;
       border: 0;
       border-radius: var(--radius-sm);
       background: none;
       font: inherit;
+      letter-spacing: inherit;
       color: inherit;
-      text-align: left;
+      text-align: start;
       cursor: text;
     }
-    /* The field takes the heading's place and type while the title is edited. */
-    .title-input {
-      --input-font: var(--fw-display) var(--fs-display-compact) / var(--lh-display-compact)
-        var(--font-display);
+    .title-text {
+      border-radius: var(--radius-sm);
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+      transition: var(--transition-colors);
     }
-    .title {
-      margin: 0;
-      font-family: var(--font-display);
-      font-size: var(--fs-display-compact);
-      line-height: var(--lh-display-compact);
-      font-weight: var(--fw-display);
+    @media (hover: hover) {
+      .title-button:hover .title-text {
+        background: var(--hover-veil);
+      }
+    }
+    /* The field takes the heading's place and type, 2 above and 4 below the text (frame 15), and grows with what is typed instead of scrolling. */
+    .title-input {
+      --input-height: auto;
+      --input-pad: var(--space-10);
+      --input-font: var(--fw-display) var(--fs-display-issue) / var(--lh-display-issue)
+        var(--font-display);
+      padding-block: var(--space-2) var(--space-4);
+      letter-spacing: var(--tracking-display);
+      text-wrap: pretty;
       overflow-wrap: anywhere;
+      overflow: hidden;
+      resize: none;
+      field-sizing: content;
+    }
+    @media (width < 640px) {
+      .title {
+        font-size: var(--fs-display-section);
+        line-height: var(--lh-display-section);
+      }
+      .title-input {
+        --input-font: var(--fw-display) var(--fs-display-section) / var(--lh-display-section)
+          var(--font-display);
+      }
     }
   `,
 })
@@ -69,10 +109,18 @@ export class IssueTitle {
   readonly save = output<{ typed: string; back: boolean }>();
   readonly closeEditor = output<{ back: boolean }>();
   private readonly button = viewChild<ElementRef<HTMLButtonElement>>('button');
-  private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
+  private readonly field = viewChild<ElementRef<HTMLTextAreaElement>>('field');
 
   focus(): void {
     this.button()?.nativeElement.focus();
+  }
+
+  /** A title is one line: a line break typed or pasted becomes a space, the caret stays where it was. */
+  protected flatten(field: HTMLTextAreaElement): void {
+    if (!field.value.includes('\n')) return;
+    const { selectionStart, selectionEnd } = field;
+    field.value = field.value.replaceAll('\n', ' ');
+    field.setSelectionRange(selectionStart, selectionEnd);
   }
 
   /** Focuses the field with the whole title selected. */

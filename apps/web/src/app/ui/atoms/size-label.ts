@@ -1,6 +1,17 @@
-import { Component, booleanAttribute, input } from '@angular/core';
+import { Component, booleanAttribute, computed, input } from '@angular/core';
 import type { Size } from '@wilco/contracts';
 import { SizeChip } from './size-chip';
+
+/** Each size in words, as its option and the trigger's name say it ("Size: Large", issue-c-rail frame 06). */
+export const SIZE_NAMES: Readonly<Record<Size, string>> = {
+  XS: $localize`Extra small`,
+  S: $localize`Small`,
+  M: $localize`Medium`,
+  L: $localize`Large`,
+  XL: $localize`Extra large`,
+};
+/** What no size is called. */
+export const SIZE_NONE = $localize`None`;
 
 /** A size as a value (issue-c-rail frames 01 and 06): its chip and its name, the chips in one column so the names line up; no size is its name alone ("None") in the quiet colour. `chipOnly` draws a size as its chip alone, as the rail's value does. */
 @Component({
@@ -11,7 +22,7 @@ import { SizeChip } from './size-chip';
       <span class="chip" [class.slot]="!chipOnly()"><app-size-chip [size]="value" /></span>
     }
     @if (!size() || !chipOnly()) {
-      <span class="name" [class.none]="!size()">{{ name() }}</span>
+      <span class="name" [class.none]="!size()">{{ shown() }}</span>
     }
   `,
   styles: `
@@ -46,7 +57,11 @@ import { SizeChip } from './size-chip';
 })
 export class SizeLabel {
   readonly size = input.required<Size | null>();
-  /** The size in words ("Large"), or what no size is called ("None"). */
-  readonly name = input.required<string>();
+  /** The size in words; by default its own ("Large", and "None" for no size). */
+  readonly name = input<string>();
   readonly chipOnly = input(false, { transform: booleanAttribute });
+  protected readonly shown = computed(() => {
+    const size = this.size();
+    return this.name() ?? (size ? SIZE_NAMES[size] : SIZE_NONE);
+  });
 }

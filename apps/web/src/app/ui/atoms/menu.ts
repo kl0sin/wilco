@@ -14,7 +14,7 @@ export const MENU_POSITIONS_START: ConnectedPosition[] = MENU_POSITIONS.map((pos
   overlayX: 'start',
 }));
 
-/** The look of a CDK menu's panel (controls-m6 mockup frame 04; docs/design/design-system.md 5.5 Menu panel): put on the element that carries `cdkMenu`, which keeps the role and the keyboard. Its CSS is `menu.css`. */
+/** The look of a CDK menu's panel (controls-m6 mockup frame 04; docs/design/design-system.md 5.5 Menu panel): put on the element that carries `cdkMenu`, which keeps the role and the keyboard, or on a wrapper around it when the panel holds more than the menu (the issue's status: a "Move to" heading outside the `menu` role that names it). Its CSS is `menu.css`. */
 @Directive({ selector: '[appMenuPanel]', host: { class: 'wl-menu-panel' } })
 export class MenuPanel {}
 

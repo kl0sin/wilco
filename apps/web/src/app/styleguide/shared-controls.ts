@@ -1,6 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { ButtonDirective } from '../ui/atoms/button';
 import { CheckboxDirective } from '../ui/atoms/checkbox';
+import { InputDirective } from '../ui/atoms/input';
 import { RadioDirective } from '../ui/atoms/radio';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { CopyButton } from '../ui/atoms/copy-button';
@@ -25,6 +26,7 @@ import { Select, type SelectOption } from '../ui/molecules/select';
     FieldGroup,
     Disclosure,
     FormField,
+    InputDirective,
     Segmented,
     Select,
     CopyButton,
@@ -151,6 +153,10 @@ import { Select, type SelectOption } from '../ui/molecules/select';
       <app-form-field label="Expires" i18n-label>
         <app-select [options]="expiries" [(value)]="expiry" />
       </app-form-field>
+      <!-- A field whose label is for screen readers only, next to a visible term (the issue's Labels). -->
+      <app-form-field label="Labels" i18n-label hideLabel optional>
+        <input appInput value="auth, tablet, sso" />
+      </app-form-field>
       <app-form-field label="Role" i18n-label>
         <app-select
           [options]="roles"
@@ -171,6 +177,11 @@ import { Select, type SelectOption } from '../ui/molecules/select';
         <p class="quiet" i18n>
           Put the token in your shell profile, and let the config name the variable instead.
         </p>
+      </app-disclosure>
+      <!-- A heading with a summary while closed, as the issue's Details at 390 (issue-c frame 09). -->
+      <app-disclosure heading="Details" i18n-heading [level]="3">
+        <span summary class="quiet" aria-hidden="true" i18n>Reopened · Piotr · Bug · Highest</span>
+        <p class="quiet" i18n>The rows of the Details rail.</p>
       </app-disclosure>
     </div>
 

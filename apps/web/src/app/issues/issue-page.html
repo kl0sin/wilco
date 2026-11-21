@@ -28,19 +28,33 @@
     @case ('ready') {
       @if (store.issue(); as issue) {
         <div class="layout">
-          <div class="main">
-            <app-issue-header
-              [issue]="issue"
-              [canUpdate]="canUpdate()"
-              [canMove]="canMove()"
-              [statuses]="store.project()?.statuses ?? []"
-              [editingTitle]="editor.editingTitle()"
-              [titleDraft]="editor.titleDraft()"
-              (editTitle)="editTitle()"
-              (saveTitle)="saveTitle($event)"
-              (closeTitle)="closeTitle($event)"
-              (startMove)="editor.startMove($event)"
-            />
+          <app-issue-header
+            [issue]="issue"
+            [canUpdate]="canUpdate()"
+            [canMove]="canMove()"
+            [statuses]="store.project()?.statuses ?? []"
+            [editingTitle]="editor.editingTitle()"
+            [titleDraft]="editor.titleDraft()"
+            (editTitle)="editTitle()"
+            (saveTitle)="saveTitle($event)"
+            (closeTitle)="closeTitle($event)"
+            (startMove)="editor.startMove($event)"
+          />
+          <app-details-rail
+            [issue]="issue"
+            [project]="store.project()"
+            [people]="store.people()"
+            [canUpdate]="canUpdate()"
+            [labelsEditing]="editor.editingLabels()"
+            [labelsDraft]="editor.labelsDraft()"
+            [labelsError]="editor.labelsError()"
+            (changed)="pick($event)"
+            (labelsEdit)="editLabels()"
+            (labelsTyped)="editor.typeLabels($event)"
+            (labelsSave)="saveLabels($event)"
+            (labelsCancel)="cancelLabels()"
+          />
+          <div class="body">
             @for (target of editor.panels(); track target.id) {
               <app-move-panel
                 [status]="target"
@@ -65,18 +79,6 @@
               (more)="more()"
             />
           </div>
-          <app-details-rail
-            [issue]="issue"
-            [project]="store.project()"
-            [people]="store.people()"
-            [canUpdate]="canUpdate()"
-            [labelsDraft]="editor.labelsDraft()"
-            [labelsError]="editor.labelsError()"
-            (changed)="pick($event)"
-            (labelsTyped)="editor.typeLabels($event)"
-            (labelsSave)="saveLabels()"
-            (labelsCancel)="editor.cancelLabels()"
-          />
         </div>
       }
     }

@@ -26,6 +26,8 @@ export class IssueEditor {
   readonly editingTitle = signal(false);
   readonly titleDraft = signal('');
   private savingTitle = false;
+  /** The Labels field is open (Edit labels, wave C decision 10). Kept apart from the draft, so a field nobody typed in shows the issue's labels as they are now and saves nothing. */
+  readonly editingLabels = signal(false);
   /** What was typed into Labels and is not saved yet; null shows the issue's labels. */
   readonly labelsDraft = signal<string | null>(null);
   readonly labelsError = signal('');
@@ -70,8 +72,7 @@ export class IssueEditor {
   /** Closes the title, labels and move editors: after a refusal that took the right to change the issue away. The description stays open, read-only without Save, so what was typed can still be read and copied (`hideDescription` closes it); its kept draft stays for when the right comes back. */
   stopEditing(): void {
     this.editingTitle.set(false);
-    this.labelsDraft.set(null);
-    this.labelsError.set('');
+    this.closeLabels();
     this.moving.set(null);
   }
 
@@ -148,15 +149,25 @@ export class IssueEditor {
     return this.settle(this.store.update(change), this.visit);
   }
 
+  /** Opens the Labels field untouched: until something is typed it shows the issue's labels and saves nothing. */
+  editLabels(): void {
+    this.editingLabels.set(true);
+  }
+
   typeLabels(typed: string): void {
+    this.editingLabels.set(true);
     this.labelsDraft.set(typed);
     this.labelsError.set('');
   }
 
-  /** Split on commas, trimmed, blanks and repeats dropped; saved only when the list differs. What was typed stays until it is saved. `invalid`: too many or too long, nothing sent. */
+  /** Split on commas, trimmed, blanks and repeats dropped; saved only when the list differs. What was typed stays until it is saved. A field nobody typed in just closes. `invalid`: too many or too long, nothing sent. */
   async saveLabels(): Promise<EditResult | 'invalid' | null> {
     const typed = this.labelsDraft();
-    if (typed === null || this.savingLabels) return null;
+    if (!this.editingLabels() || this.savingLabels) return null;
+    if (typed === null) {
+      this.closeLabels();
+      return CLOSED;
+    }
     const labels = [
       ...new Set(
         clean(typed)
@@ -171,14 +182,14 @@ export class IssueEditor {
     }
     const current = this.store.issue()?.labels ?? [];
     if (labels.length === current.length && labels.every((label, i) => label === current[i])) {
-      this.labelsDraft.set(null);
+      this.closeLabels();
       return CLOSED;
     }
     const visit = this.visit;
     this.savingLabels = true;
     try {
       const outcome = await this.settle(this.store.update({ labels }), visit);
-      if (outcome.ok) this.labelsDraft.set(null);
+      if (outcome.ok) this.closeLabels();
       return outcome;
     } finally {
       if (visit === this.visit) this.savingLabels = false;
@@ -186,6 +197,11 @@ export class IssueEditor {
   }
 
   cancelLabels(): void {
+    this.closeLabels();
+  }
+
+  private closeLabels(): void {
+    this.editingLabels.set(false);
     this.labelsDraft.set(null);
     this.labelsError.set('');
   }
