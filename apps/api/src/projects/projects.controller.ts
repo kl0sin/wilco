@@ -19,6 +19,7 @@ import {
   changeStatusSchema,
   type ChangeType,
   changeTypeSchema,
+  type ConfigChangePage,
   type CreateProject,
   createProjectSchema,
   type PersonRef,
@@ -31,6 +32,8 @@ import {
   reorderSchema,
   type Retire,
   retireSchema,
+  type SetProjectField,
+  setProjectFieldSchema,
   type SetProjectMember,
   setProjectMemberSchema,
   storable,
@@ -54,6 +57,8 @@ import { ProjectService } from './project.service.js';
 const peopleQuery = z.strictObject({
   query: z.string().trim().min(1).max(100).check(storable()).optional(),
 });
+// The changes cursor reaches SQL only as the bigint it decodes to (decodeCursor), so it needs no storable() check.
+const changesQuery = z.strictObject({ cursor: z.string().min(1).max(100).optional() });
 
 @Controller('projects')
 export class ProjectsController {
@@ -206,6 +211,25 @@ export class ProjectsController {
     @Body(new ZodPipe(workflowSchema)) body: Workflow,
   ): Promise<ProjectSettings> {
     return this.workflow.setWorkflow(access, key, body);
+  }
+
+  @Put(':key/fields/:fieldId')
+  setField(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Param('fieldId', uuidParam) fieldId: string,
+    @Body(new ZodPipe(setProjectFieldSchema)) body: SetProjectField,
+  ): Promise<ProjectSettings> {
+    return this.projectSettings.setField(access, key, fieldId, body);
+  }
+
+  @Get(':key/changes')
+  changes(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Query(new ZodPipe(changesQuery)) query: z.infer<typeof changesQuery>,
+  ): Promise<ConfigChangePage> {
+    return this.projectSettings.changes(access, key, query.cursor);
   }
 
   @Get(':key/people')

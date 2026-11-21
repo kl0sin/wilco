@@ -12,6 +12,7 @@ import {
   Denied,
 } from '../audit/audit-log.service.js';
 import type { DB } from '../db/db.types.js';
+import { fieldNotFound } from '../fields/custom-values.js';
 import { apiError } from '../http/api-error.js';
 import { settingsOf } from './project-detail.js';
 
@@ -54,7 +55,7 @@ export const settingsError = {
     apiError(409, 'too_many', `A project has at most 100 ${what}.`),
   statusNotFound: () => apiError(404, 'status_not_found', 'Status not found'),
   typeNotFound: () => apiError(404, 'type_not_found', 'Issue type not found'),
-  fieldNotFound: () => apiError(404, 'field_not_found', 'Field not found'),
+  fieldNotFound,
 };
 
 // Runs one settings command (decision 4), as ProjectMembersService.command runs a member command: the organisation row for share (a role change in flight commits first), the project row FOR UPDATE by an explicit select (it conflicts with the FOR KEY SHARE every issue command takes first, so no issue command runs between this command's reads and its commit; an UPDATE alone would take only FOR NO KEY UPDATE, which does not), the caller's bindings as they are now and an ability built from them; a caller who cannot read the project gets 404, one who reads it without administer a 403 whose entry `refusals` records after the rollback; an archived project 409 unless the command is unarchive (`archived: 'only'`); a stale version 409 with the current one. Then the work, the bump, and the settings read in this transaction.

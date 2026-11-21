@@ -136,7 +136,11 @@ export class ProjectService {
   }
 
   // The projects the caller can see, the most recently changed first, then by name. One query whatever the number of projects, issues or history rows: every figure below reads one project's range of an index (see migration 0004), and none counts all of a project's issues or history. History of a deleted issue counts nowhere, as no read shows a deleted issue.
-  async list(access: Access): Promise<ProjectListItem[]> {
+  // Every project the caller reads; `list_projects` leaves archived ones out, the REST list keeps them for the web to show apart (decision 17).
+  async list(
+    access: Access,
+    options: { includeArchived: boolean } = { includeArchived: true },
+  ): Promise<ProjectListItem[]> {
     // An anti-join through `issue_deleted`, which holds the deleted issues only, so it never reads the issue table.
     const notDeleted = sql`not exists (select 1 from issue d where d.id = e.issue_id and d.deleted_at is not null)`;
     const { rows } = await sql<{
@@ -177,6 +181,7 @@ export class ProjectService {
           ) r join "user" u on u.id = r.actor_id) as "recentActors"
       from project p cross join today
       where p.id in (${visibleProjectIds(this.db, access)})
+        ${options.includeArchived ? sql`` : sql`and p.archived_at is null`}
       order by "lastChangeAt" desc nulls last, lower(p.name), p.key
     `.execute(this.db);
     return rows.map((row) => ({

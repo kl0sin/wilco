@@ -1,5 +1,5 @@
 import { issueSchema, projectDetailSchema } from '@wilco/contracts';
-import { type Kysely, type KyselyPlugin, sql } from 'kysely';
+import { type KyselyPlugin, sql } from 'kysely';
 import { defineAbilityFor, type CallerBinding } from '../src/access/ability.js';
 import type { Caller } from '../src/access/caller.js';
 import { createDb } from '../src/db/create-db.js';
@@ -11,9 +11,9 @@ import {
   TEST_MIGRATION_URL,
   auditRows,
   connect,
+  holdingProject,
   one,
   rows,
-  untilWaiting,
 } from './support/db.js';
 import { createIssue, type Fleet, startFleet, uuidv7 } from './support/fleet.js';
 import { client } from './support/http.js';
@@ -21,26 +21,6 @@ import { client } from './support/http.js';
 describe('the project lock between settings and issue commands', () => {
   let f: Fleet;
   const as = () => client(f.app, f.anna);
-  // A settings command in flight, played by hand: it holds the project row FOR UPDATE, does `during` once the request waits, then commits.
-  async function holdingProject(
-    during: (trx: Kysely<unknown>) => Promise<unknown>,
-    request: () => PromiseLike<{ status: number; body: { code?: string } }>,
-  ) {
-    const db = connect(TEST_MIGRATION_URL);
-    const trx = await db.startTransaction().execute();
-    try {
-      await sql`select id from project where key = 'FLT' for update`.execute(trx);
-      // supertest sends only once something calls then(): Promise.resolve does, now.
-      const answer = Promise.resolve(request());
-      await untilWaiting(1);
-      await during(trx);
-      await trx.commit().execute();
-      return await answer;
-    } finally {
-      await db.destroy();
-    }
-  }
-
   const viewer = (userId: string) =>
     rows(
       sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role) select o.id, 'user', ${userId}::uuid, 'project', ${f.fleet.id}::uuid, 'Viewer' from organisation o`,

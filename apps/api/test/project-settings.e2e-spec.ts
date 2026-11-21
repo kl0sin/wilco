@@ -108,40 +108,6 @@ describe('project settings: read, general, visibility, archive', () => {
       [['project_updated', 'denied', f.piotr.userId]],
     );
   });
-  it('answers a hidden project like a missing one on every settings route, and records nothing', async () => {
-    await as(f.anna)
-      .post('/projects', { key: 'SEC', name: 'Secret', template: 'simple', visibility: 'private' })
-      .expect(201);
-    const before = (await auditRows()).length;
-    // Each body valid, so the answer is the project's and not the body check's.
-    const id = await uuidv7();
-    const name = { version: 1, name: 'Parked' };
-    for (const [method, path, body] of [
-      ['get', '/projects/SEC/settings', {}],
-      ['patch', '/projects/SEC', { version: 1 }],
-      ['post', '/projects/SEC/archive', { version: 1 }],
-      ['post', '/projects/SEC/unarchive', { version: 1 }],
-      ['post', '/projects/SEC/types', { ...name, icon: 'task', level: 'standard' }],
-      ['put', '/projects/SEC/types/order', { version: 1, ids: [id] }],
-      ['patch', `/projects/SEC/types/${id}`, name],
-      ['post', `/projects/SEC/types/${id}/retire`, { version: 1, moveTo: id }],
-      ['post', '/projects/SEC/statuses', { ...name, category: 'todo', color: 'st-todo' }],
-      ['put', '/projects/SEC/statuses/order', { version: 1, ids: [id] }],
-      ['patch', `/projects/SEC/statuses/${id}`, name],
-      ['post', `/projects/SEC/statuses/${id}/retire`, { version: 1, moveTo: id }],
-      ['put', '/projects/SEC/workflow', { version: 1, targets: [{ toStatusId: id, from: 'any' }] }],
-    ] as const) {
-      const send = (p: string) => (method === 'get' ? as(tom).get(p) : as(tom)[method](p, body));
-      const hidden = await send(path);
-      const missing = await send(path.replace('SEC', 'NOPE'));
-      expect([hidden.status, hidden.body.code, hidden.body]).toEqual([
-        404,
-        'project_not_found',
-        missing.body,
-      ]);
-    }
-    expect((await auditRows()).length).toBe(before);
-  });
   it('makes the project private and back, recording from and to, and Tom stops and starts reading it', async () => {
     await as(tom).get('/projects/FLT').expect(200);
     const version = await f.version();

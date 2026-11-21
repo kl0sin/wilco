@@ -29,6 +29,7 @@ import type { MembershipService } from '../people/membership.service.js';
 import type { ProjectService } from '../projects/project.service.js';
 import { withJsonSchema } from './json-schema.js';
 import {
+  type CustomContext,
   cleanClientName,
   historyLines,
   issueLines,
@@ -75,15 +76,31 @@ export function callAccess(context: ToolContext, ctx: ServerContext): Access {
 }
 
 // An issue as every tool answers it, its description cut by sliceText (decision 14 of this plan): the text get_issue shows, and the structured result parsed through its contract, which keeps only its own keys. update_issue and transition_issue replace the text with their one sentence.
-function shown(issue: Issue, descriptionCursor?: string): ToolOutcome {
+function shown(issue: Issue, descriptionCursor?: string, custom?: CustomContext): ToolOutcome {
   const description = sliceText(issue.description, descriptionCursor);
   return {
-    text: issueText(issue, description),
+    text: issueText(issue, description, custom),
     structured: z.parse(getIssueOutput, {
       issue: { ...issue, description: description.text },
       descriptionNextCursor: description.next,
     }),
   };
+}
+
+// What the text of an issue with custom values needs: its project's fields and the names of the people it holds. Read only when it has values.
+async function customOf(
+  context: ToolContext,
+  access: Access,
+  issue: Issue,
+): Promise<CustomContext | undefined> {
+  const values = Object.values(issue.customValues);
+  if (values.length === 0) return undefined;
+  const { fields } = await context.projects.getSchema(access, issue.projectKey);
+  const ids = fields.flatMap((field) => {
+    const value = issue.customValues[field.id];
+    return field.type === 'user' && typeof value === 'string' ? [value] : [];
+  });
+  return { fields, people: await context.issues.peopleNames(ids) };
 }
 
 const READ = {
@@ -102,16 +119,16 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'List projects',
       description:
-        'The projects you can see, with their keys. Start here: every other tool takes a project or issue key.',
+        'The projects you can see, with their keys. Start here: every other tool takes a project or issue key. Archived projects are left out.',
       inputSchema: withJsonSchema(listProjectsInput),
       outputSchema: withJsonSchema(listProjectsOutput),
       annotations: READ,
     },
     (_args, ctx) =>
       runTool(async () => {
-        const list = (await projects.list(callAccess(context, ctx))).map(
-          ({ key, name, description }) => ({ key, name, description }),
-        );
+        const list = (
+          await projects.list(callAccess(context, ctx), { includeArchived: false })
+        ).map(({ key, name, description }) => ({ key, name, description }));
         return { text: projectLines(list), structured: { projects: list } };
       }, logger),
   );
@@ -121,7 +138,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: "Get a project's schema",
       description:
-        "A project's issue types, statuses (with their category and resolutions), allowed moves, priorities and sizes. Types and statuses differ per project: read this before creating or moving issues.",
+        "A project's issue types, statuses (with their category and resolutions), allowed moves, priorities and sizes, and the project's fields. Types and statuses differ per project: read this before creating or moving issues. Says Archived. for an archived project, which takes no change.",
       inputSchema: withJsonSchema(getProjectSchemaInput),
       outputSchema: withJsonSchema(getProjectSchemaOutput),
       annotations: READ,
@@ -159,7 +176,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Search issues',
       description:
-        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none" or an id from find_users), type, priority, label, parent key, updatedSince (ISO time), text (part of the title, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language.',
+        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none" or an id from find_users), type, priority, label, parent key, updatedSince (ISO time), text (part of the title, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language. Archived projects are searched only when named.',
       inputSchema: withJsonSchema(searchIssuesInput),
       outputSchema: withJsonSchema(searchIssuesOutput),
       annotations: READ,
@@ -200,16 +217,17 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Get an issue',
       description:
-        'One issue by key: its fields, its version (needed to change it) and the statuses it can move to, then its description. A long description comes in parts: pass descriptionCursor for the next.',
+        'One issue by key: its fields and custom field values, its version (needed to change it) and the statuses it can move to, then its description. A long description comes in parts: pass descriptionCursor for the next.',
       inputSchema: withJsonSchema(getIssueInput),
       outputSchema: withJsonSchema(getIssueOutput),
       annotations: READ,
     },
     ({ key, descriptionCursor }, ctx) =>
-      runTool(
-        async () => shown(await issues.get(callAccess(context, ctx), key), descriptionCursor),
-        logger,
-      ),
+      runTool(async () => {
+        const access = callAccess(context, ctx);
+        const issue = await issues.get(access, key);
+        return shown(issue, descriptionCursor, await customOf(context, access, issue));
+      }, logger),
   );
 
   server.registerTool(
@@ -250,7 +268,12 @@ export function registerTools(server: McpServer, context: ToolContext): void {
             typeId: await typeIdOf(projects, access, project, type),
             assigneeId: resolveMe(access, assignee),
           });
-          const { text, structured } = shown(issue);
+          // A repeat answers the issue as it is now, its custom values included.
+          const { text, structured } = shown(
+            issue,
+            undefined,
+            await customOf(context, access, issue),
+          );
           const first = created
             ? `Created ${issue.key}: ${oneLine(issue.title)} (version ${issue.version}).`
             : `${issue.key} already exists: your earlier call with this id created it.`;

@@ -2,6 +2,7 @@ import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type CreateIssue,
+  type CustomValue,
   type HistoryChange,
   type HistoryPage,
   type Issue,
@@ -23,6 +24,7 @@ import {
   type Expression,
   type Insertable,
   type Kysely,
+  type RawBuilder,
   type SqlBool,
   type Transaction,
   type Updateable,
@@ -45,10 +47,14 @@ import {
 import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import { containsPattern, prefixPattern } from '../db/like.js';
-import type { DB } from '../db/db.types.js';
+import type { DB, Json } from '../db/db.types.js';
+import { isUniqueViolation } from '../db/unique-violation.js';
+import { checkValue, displayOf, lowerIds, sameValue, UUID } from '../fields/custom-values.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
+import { bigintId, decodeCursor, encodeCursor } from '../http/cursor.js';
 import { httpsImage } from '../people/https-image.js';
 import { settingsError } from '../projects/config-command.js';
+import { shownFields, toProjectField } from '../projects/project-detail.js';
 import { parseIssueKey } from './issue-key.js';
 
 const refuse = {
@@ -56,7 +62,6 @@ const refuse = {
   // One definition of the body, the settings commands' (decision 30).
   archived: settingsError.archived,
   idConflict: () => apiError(409, 'id_conflict', 'This id is already used.'),
-  invalidCursor: () => apiError(400, 'invalid_cursor', 'The cursor is not valid.'),
   issueNotFound: () => apiError(404, 'issue_not_found', 'Issue not found'),
   resolutionInvalid: () =>
     apiError(422, 'resolution_invalid', 'This resolution is not offered by this status.'),
@@ -111,14 +116,6 @@ export function resolveMe<T extends string | null | undefined>(
 export function assigneeIds(access: Access, words: readonly string[]): (string | null)[] {
   return words.map((word) => (word === 'none' ? null : resolveMe(access, word)));
 }
-
-const isPrimaryKeyClash = (error: unknown): boolean =>
-  typeof error === 'object' &&
-  error !== null &&
-  'code' in error &&
-  error.code === '23505' &&
-  'constraint' in error &&
-  error.constraint === 'issue_pkey';
 
 // The only writer of `issue` and `issue_event`: every command checks permission, applies the change and writes its history in one transaction.
 @Injectable()
@@ -274,7 +271,7 @@ export class IssueService {
             (row) => row.id,
             (error: unknown) => {
               // The same id created at this moment in another project, which this project's lock does not hold back.
-              throw isPrimaryKeyClash(error) ? refuse.idConflict() : error;
+              throw isUniqueViolation(error, 'issue_pkey') ? refuse.idConflict() : error;
             },
           );
         // No id and no time: the database numbers the row and the trigger stamps the transaction's now().
@@ -321,6 +318,7 @@ export class IssueService {
             'issue.priority',
             'issue.labels',
             'issue.size',
+            'issue.custom_values',
           ])
           .where('issue.project_id', '=', project.id)
           .where('project.key', '=', parsed.projectKey)
@@ -376,6 +374,15 @@ export class IssueService {
         const fields: Record<string, string> = {};
         if (newType !== undefined && !type) fields.typeId = 'unknown';
         if (newAssignee != null && !assignee) fields.assigneeId = 'unknown';
+        // Checked against the type the issue has after this save; refused with the built-in fields in one answer.
+        const custom = await customChanges(
+          trx,
+          current.project_id,
+          type?.id ?? current.type_id,
+          (current.custom_values ?? {}) as Record<string, CustomValue>,
+          input.customValues,
+        );
+        Object.assign(fields, custom.refused);
         if (Object.keys(fields).length > 0) throw validationFailed(fields);
 
         // In the fixed order of decision 10: values as JSON, SQL null where there is none.
@@ -437,11 +444,19 @@ export class IssueService {
           change('size', [current.size, input.size], [current.size, input.size]);
           set.size = input.size;
         }
+        // After the built-in fields, in the organisation's field order (decision 23).
+        for (const row of custom.changes)
+          change(row.fieldId, [row.before, row.after], [row.oldDisplay, row.newDisplay]);
 
         if (changes.length > 0) {
           await trx
             .updateTable('issue')
-            .set((eb) => ({ ...set, version: eb('version', '+', 1), updated_at: sql`now()` }))
+            .set((eb) => ({
+              ...set,
+              ...(custom.changes.length > 0 ? { custom_values: custom.write } : {}),
+              version: eb('version', '+', 1),
+              updated_at: sql`now()`,
+            }))
             .where('id', '=', current.id)
             .execute();
           await trx
@@ -726,6 +741,8 @@ export class IssueService {
       ])
       .where('issue.project_id', 'in', visibleProjectIds(this.db, access))
       .where('issue.deleted_at', 'is', null)
+      // A named project is searched archived or not; across projects, archived ones are left out (decision 17).
+      .$if(project === undefined, (query) => query.where('project.archived_at', 'is', null))
       .$if(project !== undefined, (query) =>
         query.where('issue.project_id', '=', project?.id ?? ''),
       )
@@ -902,26 +919,37 @@ export class IssueService {
       .orderBy('id')
       .execute();
 
-    const ids = (field: string | null, value: unknown) =>
-      field !== null && ID_FIELDS.has(field) && typeof value === 'string' ? value : null;
-    const people = new Set<string>();
-    for (const row of found) {
-      if (row.actor_id !== null) people.add(row.actor_id);
-      if (row.field_key === 'assignee')
-        for (const value of [row.old_value, row.new_value])
-          if (typeof value === 'string') people.add(value);
-    }
-    const persons = new Map(
-      people.size === 0
+    // A change of a custom field is keyed by the field's id: its current name, and for a person field the people, are looked up now (decision 23).
+    const fieldIds = [
+      ...new Set(
+        found.flatMap((row) =>
+          row.field_key !== null && UUID.test(row.field_key) ? [row.field_key] : [],
+        ),
+      ),
+    ];
+    const customFields = new Map(
+      fieldIds.length === 0
         ? []
         : (
             await this.db
-              .selectFrom('user')
-              .select(['id', 'name', 'image'])
-              .where('id', 'in', [...people])
+              .selectFrom('custom_field')
+              .select(['id', 'name', 'type'])
+              .where(sql<SqlBool>`id = any(${fieldIds}::uuid[])`)
               .execute()
-          ).map((person) => [person.id, person]),
+          ).map((field) => [field.id, field]),
     );
+    const isPerson = (field: string | null) =>
+      field === 'assignee' || (field !== null && customFields.get(field)?.type === 'user');
+    const ids = (field: string | null, value: unknown) =>
+      (ID_FIELDS.has(field ?? '') || isPerson(field)) && typeof value === 'string' ? value : null;
+    const people = new Set<string>();
+    for (const row of found) {
+      if (row.actor_id !== null) people.add(row.actor_id);
+      if (isPerson(row.field_key))
+        for (const value of [row.old_value, row.new_value])
+          if (typeof value === 'string') people.add(value);
+    }
+    const persons = await this.peopleById(people);
     const nameOf = (id: string | null) => (id === null ? null : (persons.get(id)?.name ?? null));
 
     const items = page.map((group) => {
@@ -940,16 +968,19 @@ export class IssueService {
         changes: own.map((row): HistoryChange => {
           const oldId = ids(row.field_key, row.old_value);
           const newId = ids(row.field_key, row.new_value);
-          const assignee = row.field_key === 'assignee';
+          const person = isPerson(row.field_key);
           const note = (row.meta as { note?: unknown } | null)?.note;
+          const fieldName =
+            row.field_key === null ? undefined : customFields.get(row.field_key)?.name;
           return {
             kind: row.kind as HistoryChange['kind'],
             field: row.field_key,
             oldId,
             newId,
-            oldDisplay: assignee ? nameOf(oldId) : row.old_display,
-            newDisplay: assignee ? nameOf(newId) : row.new_display,
+            oldDisplay: person ? nameOf(oldId) : row.old_display,
+            newDisplay: person ? nameOf(newId) : row.new_display,
             ...(typeof note === 'string' ? { note } : {}),
+            ...(fieldName === undefined ? {} : { fieldName }),
           };
         }),
       };
@@ -958,6 +989,26 @@ export class IssueService {
       items,
       nextCursor: groups.length > HISTORY_PAGE ? encodeCursor([last.time, last.last_id]) : null,
     };
+  }
+
+  // The names of people by id, for the person fields an issue holds: a stored person is named whether or not they are disabled or still read the project, as `load` names the assignee (decision 21). An empty list matches nothing.
+  async peopleNames(ids: readonly string[]): Promise<Map<string, string>> {
+    const people = await this.peopleById(ids);
+    return new Map([...people].map(([id, person]) => [id, person.name]));
+  }
+
+  // People by id, disabled ones included, as one bound array (M6 decision 15: arrays, never in ()); history and peopleNames read them here.
+  private async peopleById(
+    ids: Iterable<string>,
+  ): Promise<Map<string, { id: string; name: string; image: string | null }>> {
+    const list = [...new Set(ids)];
+    if (list.length === 0) return new Map();
+    const rows = await this.db
+      .selectFrom('user')
+      .select(['id', 'name', 'image'])
+      .where(sql<SqlBool>`id = any(${list}::uuid[])`)
+      .execute();
+    return new Map(rows.map((row) => [row.id, row]));
   }
 
   // Every issue answer is built here, with the database or a transaction, for the one issue the condition picks.
@@ -985,6 +1036,7 @@ export class IssueService {
         'issue.created_at',
         'issue.updated_at',
         'issue.resolved_at',
+        'issue.custom_values',
         'project.key as project_key',
         'project.visibility',
         'type.id as type_id',
@@ -1022,6 +1074,15 @@ export class IssueService {
       .orderBy('target.position')
       .orderBy('t.id')
       .execute();
+    // Only the values of the fields shown for the issue's type; the rest stay stored and hidden (decision 24).
+    const stored = (row.custom_values ?? {}) as Record<string, CustomValue>;
+    const shown = await shownFields(db, row.project_id, row.type_id).execute();
+    const customValues = Object.fromEntries(
+      shown.flatMap((field) => {
+        const value = stored[field.id];
+        return value === undefined ? [] : [[field.id, value]];
+      }),
+    );
 
     return {
       subject: {
@@ -1077,7 +1138,7 @@ export class IssueService {
           fromStatusId: transition.from_status_id,
           toStatusId: transition.to_status_id,
         })),
-        customValues: {},
+        customValues,
       },
     };
   }
@@ -1085,20 +1146,7 @@ export class IssueService {
 
 const HISTORY_PAGE = 50;
 // The history fields whose value is an id: the answer carries it as `oldId` and `newId`.
-const ID_FIELDS = new Set(['status', 'type', 'assignee']);
-
-// A cursor is opaque to clients: base64url of a JSON array.
-const encodeCursor = (value: unknown[]): string =>
-  Buffer.from(JSON.stringify(value)).toString('base64url');
-
-// Checked in full before a query sees it: whatever fails, `JSON.parse` included, is 400 `invalid_cursor`.
-function decodeCursor<T>(cursor: string, schema: z.ZodType<T>): T {
-  try {
-    return schema.parse(JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')));
-  } catch {
-    throw refuse.invalidCursor();
-  }
-}
+const ID_FIELDS = new Set(['status', 'type', 'assignee']); // a custom field's rows are keyed by its id (UUID)
 
 // `[done, rank]` of the last issue sent.
 // No NUL: PostgreSQL refuses it in text.
@@ -1120,13 +1168,7 @@ const cursorTime = z
   );
 
 // `[occurredAt, lastId]` of the last entry sent: a time and a `bigint`.
-const historyCursor = z.tuple([
-  cursorTime,
-  z
-    .string()
-    .regex(/^[1-9][0-9]{0,18}$/)
-    .refine((id) => BigInt(id) <= 9223372036854775807n),
-]);
+const historyCursor = z.tuple([cursorTime, bigintId]);
 const decodeHistoryCursor = (cursor: string) => decodeCursor(cursor, historyCursor);
 
 // `[updatedAt, id]` of the last issue `search` read.
@@ -1218,4 +1260,71 @@ function findAssignee(trx: Kysely<DB>, userId: string, projectId: string) {
   return readersOf(trx, projectIdIs(trx, projectId))
     .where('user.id', '=', userId)
     .executeTakeFirst();
+}
+
+// One changed custom value, as history writes it (decision 23).
+type CustomChange = {
+  fieldId: string;
+  before: CustomValue | null;
+  after: CustomValue | null;
+  oldDisplay: string | null;
+  newDisplay: string | null;
+};
+
+// The custom values a save changes (decisions 21 to 23): each sent value that differs from the stored one, checked against the fields the project shows for `typeId`, whose rows are read for share, last in the lock order. A value equal to the stored one is never checked, so a retired option or a person who lost access stays. Record keys are not lower-cased by the contract: lower-cased here, and a key repeated after that is refused rather than one of them silently kept. `write` is the new `custom_values`: the changed keys set, the cleared ones removed.
+async function customChanges(
+  trx: Kysely<DB>,
+  projectId: string,
+  typeId: string,
+  stored: Readonly<Record<string, CustomValue>>,
+  sent: UpdateIssue['customValues'],
+): Promise<{ refused: Record<string, string>; changes: CustomChange[]; write: RawBuilder<Json> }> {
+  const none = { refused: {}, changes: [], write: sql<Json>`custom_values` };
+  if (sent === undefined) return none;
+  const entries = Object.entries(sent).map(([id, value]) => [id.toLowerCase(), value] as const);
+  const patch = new Map(entries);
+  if (patch.size !== entries.length) return { ...none, refused: { customValues: 'invalid_value' } };
+  if (patch.size === 0) return none;
+  const rows = await shownFields(trx, projectId, typeId)
+    .where(sql<SqlBool>`f.id = any(${[...patch.keys()]}::uuid[])`)
+    .forShare('f')
+    .execute();
+  const refused: Record<string, string> = {};
+  for (const id of patch.keys())
+    if (!rows.some((row) => row.id === id)) refused[`customValues.${id}`] = 'unknown';
+  const changes: CustomChange[] = [];
+  for (const field of rows.map(toProjectField)) {
+    const key = `customValues.${field.id}`;
+    const before = stored[field.id] ?? null;
+    const value = lowerIds(field.type, patch.get(field.id) ?? null);
+    if (sameValue(value, before)) continue;
+    const checked = checkValue(field, value, before);
+    if (!checked.ok) refused[key] = checked.code;
+    // Trimmed text equal to the stored one, or an empty value for an empty field: nothing changes, nothing is asked.
+    else if (sameValue(checked.value, before)) continue;
+    else if (checked.value === null && field.required) refused[key] = 'required';
+    else if (
+      field.type === 'user' &&
+      typeof checked.value === 'string' &&
+      !(await findAssignee(trx, checked.value, projectId))
+    )
+      refused[key] = 'invalid_value';
+    else
+      changes.push({
+        fieldId: field.id,
+        before,
+        after: checked.value,
+        oldDisplay: displayOf(field, before),
+        newDisplay: displayOf(field, checked.value),
+      });
+  }
+  const set = Object.fromEntries(
+    changes.flatMap((c) => (c.after === null ? [] : [[c.fieldId, c.after]])),
+  );
+  const cleared = changes.filter((c) => c.after === null).map((c) => c.fieldId);
+  return {
+    refused,
+    changes,
+    write: sql<Json>`(custom_values || ${JSON.stringify(set)}::jsonb) - ${cleared}::text[]`,
+  };
 }

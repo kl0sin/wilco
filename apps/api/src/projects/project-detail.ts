@@ -5,17 +5,19 @@ import type {
   FieldOption,
   IssueType,
   ProjectDetail,
+  ProjectField,
   ProjectRole,
   ProjectSettings,
   StatusCategory,
   Visibility,
 } from '@wilco/contracts';
-import type { Kysely, Transaction } from 'kysely';
+import { type Kysely, type SqlBool, type Transaction, sql } from 'kysely';
 import { allowed, projectRoleOf, type ProjectSubject } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { drifted } from '../access/visible-projects.js';
 import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
+import { toCustomField } from '../fields/custom-values.js';
 
 // The caller's role in a project the SQL filter let through. The ability refusing it, or no role, means the SQL and the rules have drifted: fail loudly, never drop or show the row (M6 decision 25).
 export function readRole(access: Access, project: ProjectSubject): ProjectRole {
@@ -25,21 +27,29 @@ export function readRole(access: Access, project: ProjectSubject): ProjectRole {
   return role;
 }
 
-export type CustomFieldRow = {
-  id: string;
-  name: string;
-  type: string;
-  options: unknown;
-  version: number;
-  retired_at: Date | null;
-};
-export const toCustomField = (row: CustomFieldRow): CustomField => ({
+// The fields a project shows (decision 24): switched on there, not retired, in the organisation's order; with `typeId`, only those shown for that type. Issues read their values and settings their detail through this one query.
+export function shownFields(db: Kysely<DB>, projectId: string, typeId?: string) {
+  return db
+    .selectFrom('custom_field_project as s')
+    .innerJoin('custom_field as f', 'f.id', 's.field_id')
+    .select(['f.id', 'f.name', 'f.type', 'f.options', 's.required', 's.type_ids'])
+    .where('s.project_id', '=', projectId)
+    .where('s.enabled', '=', true)
+    .where('f.retired_at', 'is', null)
+    .$if(typeId !== undefined, (query) =>
+      query.where(sql<SqlBool>`(s.type_ids is null or ${typeId}::uuid = any(s.type_ids))`),
+    )
+    .orderBy('f.position')
+    .orderBy('f.id');
+}
+type ShownFieldRow = Awaited<ReturnType<ReturnType<typeof shownFields>['execute']>>[number];
+export const toProjectField = (row: ShownFieldRow): ProjectField => ({
   id: row.id,
   name: row.name,
   type: row.type as CustomFieldType,
   options: row.options as FieldOption[], // written only by CustomFieldService, in this shape
-  version: row.version,
-  retiredAt: row.retired_at?.toISOString() ?? null,
+  required: row.required,
+  typeIds: row.type_ids,
 });
 
 // Reads in one snapshot (decision 5): a settings command committing between two of them can never mix two configurations into one answer.
@@ -92,16 +102,7 @@ export async function detailOf(
       .orderBy('target.position')
       .orderBy('t.id')
       .execute(),
-    db
-      .selectFrom('custom_field_project as s')
-      .innerJoin('custom_field as f', 'f.id', 's.field_id')
-      .select(['f.id', 'f.name', 'f.type', 'f.options', 's.required', 's.type_ids'])
-      .where('s.project_id', '=', projectId)
-      .where('s.enabled', '=', true)
-      .where('f.retired_at', 'is', null)
-      .orderBy('f.position')
-      .orderBy('f.id')
-      .execute(),
+    shownFields(db, projectId).execute(),
   ]);
   return {
     id: project.id,
@@ -123,14 +124,7 @@ export async function detailOf(
       fromStatusId: t.from_status_id,
       toStatusId: t.to_status_id,
     })),
-    fields: fields.map((field) => ({
-      id: field.id,
-      name: field.name,
-      type: field.type as CustomFieldType,
-      options: field.options as FieldOption[],
-      required: field.required,
-      typeIds: field.type_ids,
-    })),
+    fields: fields.map(toProjectField),
   };
 }
 

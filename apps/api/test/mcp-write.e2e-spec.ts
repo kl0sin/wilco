@@ -106,6 +106,30 @@ describe.each(ERAS)('the write tools (%s)', (era) => {
     );
     expect((await eventRows()).length).toBe(before);
   });
+  it('shows the custom values of the issue a repeated create answers', async () => {
+    const anna = client(f.app, f.anna);
+    const due = (await anna.post('/fields', { name: 'Due', type: 'date' }).expect(201)).body as {
+      id: string;
+    };
+    await anna
+      .put(`/projects/FLT/fields/${due.id}`, {
+        version: await f.version(),
+        enabled: true,
+        required: false,
+        typeIds: null,
+      })
+      .expect(200);
+    const id = await uuidv7();
+    const first = issueOf(
+      await callTool(mcp, 'create_issue', { project: 'FLT', title: 'Dated', id }),
+    );
+    expect(first.customValues).toEqual({});
+    await anna
+      .patch(`/issues/${first.key}`, { version: 1, customValues: { [due.id]: '2026-12-12' } })
+      .expect(200);
+    const again = await callTool(mcp, 'create_issue', { project: 'FLT', title: 'Dated', id });
+    expect(again.text.split('\n')).toContain('Due: 2026-12-12');
+  });
   it('gives a readable conflict for a stale version, and saves nothing', async () => {
     const issue = issueOf(
       await callTool(mcp, 'create_issue', { project: 'FLT', title: 'Contested' }),
@@ -277,6 +301,30 @@ describe.each(ERAS)('the write tools (%s)', (era) => {
       expect((await eventRows()).length).toBe(before);
     } finally {
       await rows(sql`update project set visibility = 'organisation' where key = 'SEC'`);
+    }
+  });
+  it('answers project_archived for a write in an archived project', async () => {
+    const issue = issueOf(await callTool(mcp, 'create_issue', { project: 'FLT', title: 'Frozen' }));
+    const anna = client(f.app, f.anna);
+    await anna.post('/projects/FLT/archive', { version: await f.version() }).expect(200);
+    try {
+      const before = (await eventRows()).length;
+      const archived = {
+        isError: true,
+        text: expect.stringContaining('This project is archived.'),
+        structured: { error: { code: 'project_archived', message: 'This project is archived.' } },
+      };
+      expect(await callTool(mcp, 'create_issue', { project: 'FLT', title: 'x' })).toEqual(archived);
+      expect(
+        await callTool(mcp, 'update_issue', { key: issue.key, version: 1, title: 'x' }),
+      ).toEqual(archived);
+      expect(
+        await callTool(mcp, 'transition_issue', { key: issue.key, version: 1, to: 'Done' }),
+      ).toEqual(archived);
+      expect((await eventRows()).length).toBe(before);
+      expect((await callTool(mcp, 'get_issue', { key: issue.key })).isError).toBe(false);
+    } finally {
+      await anna.post('/projects/FLT/unarchive', { version: await f.version() }).expect(200);
     }
   });
 });

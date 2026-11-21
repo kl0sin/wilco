@@ -230,4 +230,26 @@ describe.each(ERAS)('searching and reading issues (%s)', (era) => {
     expect(keys(await callTool(mcp, 'search_issues', { parent: 'SEC-1' }))).toEqual([]);
     expect(keys(await callTool(mcp, 'search_issues', { parent: gone.key }))).toEqual([]);
   });
+  it('leaves archived projects out of list_projects and of search_issues across projects, and reads one by name', async () => {
+    const anna = client(f.app, f.anna);
+    await anna.post('/projects', { key: 'OLD', name: 'Old fleet', template: 'simple' }).expect(201);
+    await anna.post('/projects/OLD/issues', { title: 'Archived sign-in loop' }).expect(201);
+    const old = await anna.get('/projects/OLD').expect(200);
+    await anna.post('/projects/OLD/archive', { version: old.body.configVersion }).expect(200);
+    const listed = await callTool(mcp, 'list_projects');
+    expect(
+      (listed.structured as { projects: { key: string }[] }).projects.map((p) => p.key),
+    ).toEqual(['FLT']);
+    expect(listed.text).not.toContain('OLD');
+    expect(keys(await callTool(mcp, 'search_issues', { text: 'sign-in loop' }))).toEqual(['FLT-4']);
+    expect(
+      keys(await callTool(mcp, 'search_issues', { project: 'OLD', text: 'sign-in loop' })),
+    ).toEqual(['OLD-1']);
+    const schema = await callTool(mcp, 'get_project_schema', { project: 'OLD' });
+    expect(schema.text.split('\n').slice(0, 2)).toEqual(['Old fleet (OLD)', 'Archived.']);
+    // The REST list keeps every project: the web splits them (decision 17).
+    expect(
+      ((await anna.get('/projects').expect(200)).body as { key: string }[]).map((p) => p.key),
+    ).toContain('OLD');
+  });
 });
