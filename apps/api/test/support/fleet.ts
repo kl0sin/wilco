@@ -60,3 +60,30 @@ export async function createIssue(f: Fleet, body: object, who: Person = f.anna):
 export async function uuidv7(): Promise<string> {
   return (await one(sql<{ id: string }>`select uuidv7() as id`)).id;
 }
+
+// A sprint with the days a test needs, inserted as the migration role: the product plans no sprint in the past. `ended` stamps ended_at, as a settle would.
+export async function pastSprint(
+  f: Fleet,
+  {
+    number,
+    start,
+    end,
+    ended = false,
+    project = f.fleet.id,
+  }: { number: number; start: string; end: string; ended?: boolean; project?: string },
+): Promise<{ id: string }> {
+  return one(sql<{
+    id: string;
+  }>`insert into sprint (project_id, number, name, start_date, end_date, created_by, ended_at)
+    values (${project}::uuid, ${number}, ${`Sprint ${number}`}, ${start}::date, ${end}::date, ${f.anna.userId}::uuid, ${ended ? sql`now()` : null})
+    returning id`);
+}
+
+// A day relative to the organisation's today (UTC unless a test set a zone), as `YYYY-MM-DD`.
+export async function day(offset = 0): Promise<string> {
+  return (
+    await one(
+      sql<{ day: string }>`select ((now() at time zone 'UTC')::date + ${offset}::int)::text as day`,
+    )
+  ).day;
+}

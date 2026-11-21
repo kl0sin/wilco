@@ -32,4 +32,15 @@ export async function assertApplicationRole<T>(db: Kysely<T>): Promise<void> {
       );
     }
   }
+  // Nothing that history points to is hard-deleted (spec section 7): the role may delete none of these rows. Before a migration creates a table, to_regclass is null and the check answers false.
+  for (const table of ['user', 'project', 'issue', 'issue_type', 'status', 'sprint', 'api_token']) {
+    const deletable = await sql<{ can_delete: boolean }>`
+      select coalesce(has_table_privilege(current_user, to_regclass(${'public.' + table}), 'DELETE, TRUNCATE'), false) as can_delete
+    `.execute(db);
+    if (deletable.rows[0]?.can_delete !== false) {
+      throw new RoleGuardError(
+        `DATABASE_URL must use the application role, not a role that can delete ${table} rows. If wilco was just upgraded, run the migrations first (the \`migrate\` service) and start again.`,
+      );
+    }
+  }
 }
