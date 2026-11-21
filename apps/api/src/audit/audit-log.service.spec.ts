@@ -1,6 +1,7 @@
 import {
   AUDIT_DETAIL_KEYS,
   type AuditAction,
+  type AuditChange,
   type AuditEntry,
   AuditLogService,
   Denied,
@@ -89,5 +90,15 @@ describe('audit details', () => {
     });
     await expect(service.refusals(() => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
     expect(recorded).toEqual([entry]);
+  });
+  it('keeps an action and its details together in a change, so a refusal cannot carry the keys of another action', () => {
+    const changes: AuditChange[] = [
+      { action: 'status_retired', details: { statusId: 's', movedTo: null } },
+      // @ts-expect-error a type's key on a status action
+      { action: 'status_retired', details: { typeId: 't' } },
+      // @ts-expect-error a detail of the wrong kind
+      { action: 'issue_type_retired', details: { issuesMoved: 'many' } },
+    ];
+    expect(changes).toHaveLength(3);
   });
 });

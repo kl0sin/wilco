@@ -24,6 +24,7 @@ import {
   type Insertable,
   type Kysely,
   type SqlBool,
+  type Transaction,
   type Updateable,
   sql,
 } from 'kysely';
@@ -34,6 +35,7 @@ import type { Caller } from '../access/caller.js';
 import { stillActive } from '../access/still-active.js';
 import {
   drifted,
+  lockVisibleProject,
   projectIdIs,
   projectNotFound,
   readableProject,
@@ -300,7 +302,8 @@ export class IssueService {
     const key = `${parsed.projectKey}-${parsed.number}`;
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
-        const project = await lockProject(trx, access, parsed.projectKey);
+        // FOR KEY SHARE before the issue row (decision 4): it waits for a settings command, never for another issue command; the issue query below checks visibility again after the wait.
+        const project = await lockVisibleProject(trx, access, parsed.projectKey, 'key share');
         if (!project) throw refuse.issueNotFound();
         const current = await trx
           .selectFrom('issue')
@@ -461,6 +464,72 @@ export class IssueService {
     );
   }
 
+  // Decision 7: every live issue of a retired type moves to `to`, version + 1, with one field_changed row each under the caller's request, which the settings command's audit entry shares. The caller holds the project row FOR UPDATE, so no issue command runs in between. ponytail: one statement over every issue of the type; batch if measured slow.
+  async retypeAll(
+    trx: Transaction<DB>,
+    caller: Caller,
+    projectId: string,
+    from: { id: string; name: string },
+    to: { id: string; name: string },
+  ): Promise<number> {
+    const actor = actorColumns(caller);
+    const { rows } = await sql<{ moved: number }>`
+      with moved as (
+        update issue set type_id = ${to.id}, version = version + 1, updated_at = now()
+        where project_id = ${projectId} and type_id = ${from.id} and deleted_at is null
+        returning id
+      ), written as (
+        insert into issue_event (issue_id, project_id, actor_kind, actor_id, via, credential_kind, credential_id, client_name, request_id, kind, field_key, old_value, new_value, old_display, new_display, meta)
+        select id, ${projectId}, ${actor.actor_kind}, ${actor.actor_id}, ${actor.via}, ${actor.credential_kind}, ${actor.credential_id}, ${actor.client_name}, ${actor.request_id},
+          'field_changed', 'type', to_jsonb(${from.id}::text), to_jsonb(${to.id}::text), ${from.name}, ${to.name}, '{"reason":"type_retired"}'::jsonb
+        from moved
+      )
+      select count(*)::int as moved from moved
+    `.execute(trx);
+    return rows[0]?.moved ?? 0;
+  }
+
+  // Decision 7: every live issue in a retired status moves to `to`, version + 1: the resolution as a transition sets it (null unless given), resolved_at set on entering done, cleared on leaving it, kept between two done statuses (M3 decision 11). One transitioned row each (meta reason status_retired) and a field_changed resolution row where the resolution changes, under the caller's request. The workflow is bypassed on purpose: an Admin's repair, not a person's move. ponytail: one statement over every issue of the status; batch if measured slow.
+  async moveAllToStatus(
+    trx: Transaction<DB>,
+    caller: Caller,
+    projectId: string,
+    from: { id: string; name: string; category: StatusCategory },
+    to: { id: string; name: string; category: StatusCategory },
+    resolution: string | null,
+  ): Promise<number> {
+    const actor = actorColumns(caller);
+    const resolvedAt =
+      to.category !== 'done'
+        ? sql`null`
+        : from.category === 'done'
+          ? sql`i.resolved_at`
+          : sql`now()`;
+    const { rows } = await sql<{ moved: number }>`
+      with old as (
+        select id, resolution from issue
+        where project_id = ${projectId} and status_id = ${from.id} and deleted_at is null
+      ), moved as (
+        update issue i set status_id = ${to.id}, resolution = ${resolution}::text, resolved_at = ${resolvedAt}, version = i.version + 1, updated_at = now()
+        from old where i.id = old.id
+        returning i.id, old.resolution as old_resolution, i.resolution as new_resolution
+      ), written as (
+        -- One insert, sorted, so each issue's rows are numbered as a move's are: the status first, then the resolution (two inserts in one statement run in no set order).
+        insert into issue_event (issue_id, project_id, actor_kind, actor_id, via, credential_kind, credential_id, client_name, request_id, kind, field_key, old_value, new_value, old_display, new_display, meta)
+        select moved.id, ${projectId}, ${actor.actor_kind}, ${actor.actor_id}, ${actor.via}, ${actor.credential_kind}, ${actor.credential_id}, ${actor.client_name}, ${actor.request_id},
+          row.kind, row.field_key, row.old_value, row.new_value, row.old_display, row.new_display, row.meta
+        from moved cross join lateral (values
+          (1, 'transitioned', 'status', to_jsonb(${from.id}::text), to_jsonb(${to.id}::text), ${from.name}::text, ${to.name}::text, '{"reason":"status_retired"}'::jsonb),
+          (2, 'field_changed', 'resolution', to_jsonb(moved.old_resolution), to_jsonb(moved.new_resolution), moved.old_resolution, moved.new_resolution, '{}'::jsonb)
+        ) as row(n, kind, field_key, old_value, new_value, old_display, new_display, meta)
+        where row.n = 1 or moved.old_resolution is distinct from moved.new_resolution
+        order by moved.id, row.n
+      )
+      select count(*)::int as moved from moved
+    `.execute(trx);
+    return rows[0]?.moved ?? 0;
+  }
+
   // Moves the issue to a status the workflow reaches from its current one, with the resolution that status asks for, when `version` is still the stored one.
   async transition(access: Access, issueKey: string, input: TransitionIssue): Promise<Issue> {
     const { caller } = access;
@@ -469,7 +538,8 @@ export class IssueService {
     const key = `${parsed.projectKey}-${parsed.number}`;
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
-        const project = await lockProject(trx, access, parsed.projectKey);
+        // FOR KEY SHARE before the issue row (decision 4): it waits for a settings command, never for another issue command; the issue query below checks visibility again after the wait.
+        const project = await lockVisibleProject(trx, access, parsed.projectKey, 'key share');
         if (!project) throw refuse.issueNotFound();
         const current = await trx
           .selectFrom('issue')
@@ -1142,16 +1212,6 @@ const actorColumns = (caller: Caller) => ({
   client_name: caller.clientName,
   request_id: caller.requestId,
 });
-
-// The project row of an issue command, FOR KEY SHARE, taken before the issue row (decision 4): a settings command holds it FOR UPDATE, so the two never interleave; issue commands do not wait for each other here. Hidden or missing: undefined.
-const lockProject = (trx: Kysely<DB>, access: Access, projectKey: string) =>
-  trx
-    .selectFrom('project')
-    .select(['id', 'archived_at'])
-    .where('key', '=', projectKey)
-    .where('id', 'in', visibleProjectIds(trx, access))
-    .forKeyShare()
-    .executeTakeFirst();
 
 // Someone who can be assigned in the project: an active person who can read it (decision 24). Anyone else answers like an unknown id.
 function findAssignee(trx: Kysely<DB>, userId: string, projectId: string) {

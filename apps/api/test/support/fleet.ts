@@ -5,6 +5,8 @@ import {
   issueSchema,
   type ProjectDetail,
   projectDetailSchema,
+  type ProjectSettings,
+  projectSettingsSchema,
   type Status,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
@@ -20,6 +22,9 @@ export type Fleet = {
   fleet: ProjectDetail;
   status(name: string): Status;
   type(name: string): IssueType;
+  // FLT's settings as `who` reads them (Anna by default), and its configuration version now.
+  settings(who?: Person): Promise<ProjectSettings>;
+  version(): Promise<number>;
 };
 
 function byName<T extends { name: string }>(list: T[], name: string): T {
@@ -40,6 +45,10 @@ export async function startFleet(): Promise<Fleet> {
   const fleet = projectDetailSchema.parse(
     (await client(app, anna).get('/projects/FLT').expect(200)).body,
   );
+  const settings = async (who: Person = anna) =>
+    projectSettingsSchema.parse(
+      (await client(app, who).get('/projects/FLT/settings').expect(200)).body,
+    );
   return {
     app,
     anna,
@@ -47,6 +56,8 @@ export async function startFleet(): Promise<Fleet> {
     fleet,
     status: (name) => byName(fleet.statuses, name),
     type: (name) => byName(fleet.types, name),
+    settings,
+    version: async () => (await settings()).project.configVersion,
   };
 }
 

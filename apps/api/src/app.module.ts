@@ -16,6 +16,8 @@ import { UsersController } from './people/users.controller.js';
 import { IssueService } from './issues/issue.service.js';
 import { IssuesController } from './issues/issues.controller.js';
 import { ProjectMembersService } from './projects/project-members.service.js';
+import { ProjectSettingsService } from './projects/project-settings.service.js';
+import { ProjectWorkflowService } from './projects/project-workflow.service.js';
 import { ProjectService } from './projects/project.service.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { TokenService } from './tokens/token.service.js';
@@ -38,6 +40,8 @@ import { StaticWebModule } from './web/static-web.module.js';
     MembershipService,
     ProjectService,
     ProjectMembersService,
+    ProjectSettingsService,
+    ProjectWorkflowService,
     IssueService,
     TokenService,
     McpHandler,

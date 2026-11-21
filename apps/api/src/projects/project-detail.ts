@@ -181,9 +181,14 @@ export async function settingsOf(
   ]);
   return {
     project,
+    // Active rows only: a retired one is never a destination or locked (decision 25).
     inUse: {
-      statuses: statuses.map((row) => row.status_id),
-      types: types.map((row) => row.type_id),
+      statuses: statuses
+        .map((row) => row.status_id)
+        .filter((id) => project.statuses.some((status) => status.id === id)),
+      types: types
+        .map((row) => row.type_id)
+        .filter((id) => project.types.some((type) => type.id === id)),
     },
     fields: switches.map((row) => ({
       field: toCustomField(row),

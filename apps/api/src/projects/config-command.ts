@@ -4,9 +4,9 @@ import type { Kysely, Transaction } from 'kysely';
 import { allowed, defineAbilityFor } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { liveBindings } from '../access/still-active.js';
-import { projectNotFound, visibleProjectIds } from '../access/visible-projects.js';
+import { lockVisibleProject, projectNotFound } from '../access/visible-projects.js';
 import {
-  type AuditEntry,
+  type AuditChange,
   type AuditLogService,
   byCaller,
   Denied,
@@ -62,7 +62,7 @@ export function configCommand(
   key: string,
   options: {
     version: number;
-    refused: Pick<AuditEntry, 'action' | 'details'>;
+    refused: AuditChange;
     archived?: 'refuse' | 'only';
   },
   work: ConfigWork,
@@ -71,18 +71,12 @@ export function configCommand(
   return audit.refusals(() =>
     db.transaction().execute(async (trx) => {
       await trx.selectFrom('organisation').select('id').forShare().executeTakeFirstOrThrow();
-      const row = await trx
-        .selectFrom('project')
-        .select(['id', 'key', 'visibility', 'archived_at', 'config_version'])
-        .where('key', '=', key)
-        .where('id', 'in', visibleProjectIds(trx, access))
-        .forUpdate()
-        .executeTakeFirst();
+      const row = await lockVisibleProject(trx, access, key, 'update');
       if (!row) throw projectNotFound();
       const project: ConfigProject = {
         id: row.id,
         key: row.key,
-        visibility: row.visibility as Visibility,
+        visibility: row.visibility,
         archivedAt: row.archived_at,
         configVersion: row.config_version,
       };
@@ -97,7 +91,7 @@ export function configCommand(
           outcome: 'denied',
           ...byCaller(access.caller),
           target: { type: 'project', id: project.id },
-        } as AuditEntry);
+        });
       const archived = project.archivedAt !== null;
       if ((options.archived ?? 'refuse') === 'refuse' && archived) throw settingsError.archived();
       if (options.archived === 'only' && !archived) throw settingsError.notArchived();

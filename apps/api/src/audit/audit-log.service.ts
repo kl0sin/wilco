@@ -83,6 +83,10 @@ type AuditEntryOf<A extends AuditAction> = {
   details?: AuditDetails[A];
 };
 export type AuditEntry = { [A in AuditAction]: AuditEntryOf<A> }[AuditAction];
+// An action with the details that action carries, kept together: what a command records, done or refused, before the caller and the target are added.
+export type AuditChange = {
+  [A in AuditAction]: Pick<AuditEntryOf<A>, 'action' | 'details'>;
+}[AuditAction];
 
 // The keys `record()` lets through for each action, checked at run time too, since a cast or an object spread can carry more than the type says.
 export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[] } = {
