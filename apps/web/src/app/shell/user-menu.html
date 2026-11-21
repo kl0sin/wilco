@@ -32,6 +32,15 @@
           </div>
         }
       </div>
+      <div class="separator" role="separator"></div>
+      <button
+        type="button"
+        class="menu-item connect"
+        cdkMenuItem
+        (cdkMenuItemTriggered)="connect()"
+      >
+        <app-icon name="terminal" [size]="12" /><span i18n>Connect your assistant</span>
+      </button>
       <button type="button" class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="signOut()" i18n>
         Sign out
       </button>

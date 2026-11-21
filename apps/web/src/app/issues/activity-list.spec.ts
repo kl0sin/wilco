@@ -151,4 +151,24 @@ describe('ActivityList', () => {
       words,
     ]);
   });
+  it('shows the client of a change over MCP as a detail, as plain text', async () => {
+    const { el } = await render([
+      entry([change('created', null)], { via: 'mcp', clientName: 'Claude Code' }),
+      entry([change('created', null)], {
+        via: 'mcp',
+        clientName: '<img src=x onerror=alert(1)>',
+        requestId: '019aa0c0-0000-7000-8000-000000000601',
+      }),
+      entry([change('created', null)], { requestId: '019aa0c0-0000-7000-8000-000000000602' }),
+    ]);
+    const text = el.textContent ?? '';
+    expect(text.replace(/\s+/g, ' ')).toContain('over MCP · Claude Code');
+    expect(text).toContain('<img src=x onerror=alert(1)>');
+    expect(el.querySelector('img')).toBeNull();
+    expect(text.match(/·/g)).toHaveLength(2);
+    expect([...el.querySelectorAll('.client')].map((node) => node.textContent?.trim())).toEqual([
+      'Claude Code',
+      '<img src=x onerror=alert(1)>',
+    ]);
+  });
 });

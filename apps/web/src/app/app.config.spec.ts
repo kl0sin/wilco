@@ -34,6 +34,7 @@ describe('appConfig', () => {
       ['projects/new', 'New project – wilco', 1, true],
       ['projects/:key', 'resolver', 1, true],
       ['issues/:key', 'resolver', 1, true],
+      ['connect', 'Connect your assistant – wilco', 1, true],
       ['status', 'Status – wilco', 1, false],
       ['sign-in', 'Sign in – wilco', 1, true],
       // Development only: the production build replaces dev-routes.ts with dev-routes.prod.ts.

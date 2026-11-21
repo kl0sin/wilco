@@ -11,6 +11,7 @@ import {
   type UserListItem,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
+import { trackPending } from '../api/pending';
 import { ToastService } from '../toasts/toast.service';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
@@ -66,7 +67,7 @@ export class IssueStore {
     this.historyCursor.set(null);
     this.people.set([]);
     this.state.set('loading');
-    return this.pending(async () => {
+    return trackPending(this.tasks, async () => {
       // Asked first and awaited last, so the issue's own requests stay in their order.
       const asking = this.api.get('/users', userListSchema);
       const path = `/issues/${encodeURIComponent(key)}`;
@@ -104,7 +105,7 @@ export class IssueStore {
     if (cursor === null || this.loadingMore) return Promise.resolve(null);
     const { key, run, historyLoads } = this;
     this.loadingMore = true;
-    return this.pending(async () => {
+    return trackPending(this.tasks, async () => {
       try {
         const page = await this.api.get(
           `/issues/${encodeURIComponent(key)}/history?cursor=${encodeURIComponent(cursor)}`,
@@ -186,7 +187,7 @@ export class IssueStore {
       }
     });
     this.queue = step;
-    return this.pending(() => step);
+    return trackPending(this.tasks, () => step);
   }
 
   /** Reads the issue and its history again without leaving the page, so open editors keep what was typed. True when it did. */
@@ -209,12 +210,5 @@ export class IssueStore {
     this.historyLoads++;
     this.history.set(history.data.items);
     this.historyCursor.set(history.data.nextCursor);
-  }
-
-  /** `PendingTasks.run` returns nothing, so the caller gets the work's own promise. */
-  private pending<T>(work: () => Promise<T>): Promise<T> {
-    const done = work();
-    this.tasks.run(() => done);
-    return done;
   }
 }

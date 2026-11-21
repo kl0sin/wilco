@@ -7,6 +7,7 @@ import {
   type ProjectDetail,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
+import { trackPending } from '../api/pending';
 import { newId } from '../api/new-id';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
@@ -33,7 +34,7 @@ export class IssueListStore {
     this.failed = null;
     this.loadingMore = false;
     this.state.set('loading');
-    return this.pending(async () => {
+    return trackPending(this.tasks, async () => {
       const [project, page] = await Promise.all([
         this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema),
         this.api.get(`/projects/${encodeURIComponent(key)}/issues`, issueListSchema),
@@ -57,7 +58,7 @@ export class IssueListStore {
     if (cursor === null || this.loadingMore) return Promise.resolve(null);
     const { key, run } = this;
     this.loadingMore = true;
-    return this.pending(async () => {
+    return trackPending(this.tasks, async () => {
       try {
         const page = await this.api.get(
           `/projects/${encodeURIComponent(key)}/issues?cursor=${encodeURIComponent(cursor)}`,
@@ -78,7 +79,7 @@ export class IssueListStore {
   add(title: string): Promise<ApiResult<IssueListItem>> {
     const { key, run } = this;
     const id = this.failed?.title === title ? this.failed.id : newId();
-    return this.pending(async () => {
+    return trackPending(this.tasks, async () => {
       const result = await this.api.post(
         `/projects/${encodeURIComponent(key)}/issues`,
         { id, title },
@@ -113,12 +114,5 @@ export class IssueListStore {
       });
       return answer;
     });
-  }
-
-  /** `PendingTasks.run` returns nothing, so the caller gets the work's own promise. */
-  private pending<T>(work: () => Promise<T>): Promise<T> {
-    const done = work();
-    this.tasks.run(() => done);
-    return done;
   }
 }

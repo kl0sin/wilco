@@ -7,6 +7,7 @@ import {
   type ProjectListItem,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
+import { trackPending } from '../api/pending';
 import { SessionStore } from '../session/session.store';
 
 interface Answer {
@@ -36,7 +37,7 @@ export class ProjectsStore {
 
   /** Asks every time it is called. */
   load(): Promise<void> {
-    return this.pending(async () => {
+    return trackPending(this.tasks, async () => {
       const run = ++this.run;
       const personId = this.personId();
       const result = await this.api.get('/projects', projectListSchema);
@@ -52,17 +53,10 @@ export class ProjectsStore {
 
   /** Loads the list again after a success. */
   create(input: CreateProject): Promise<ApiResult<Project>> {
-    return this.pending(async () => {
+    return trackPending(this.tasks, async () => {
       const result = await this.api.post('/projects', input, projectSchema);
       if (result.ok) await this.load();
       return result;
     });
-  }
-
-  /** `PendingTasks.run` returns nothing, so the caller gets the work's own promise. */
-  private pending<T>(work: () => Promise<T>): Promise<T> {
-    const done = work();
-    this.tasks.run(() => done);
-    return done;
   }
 }

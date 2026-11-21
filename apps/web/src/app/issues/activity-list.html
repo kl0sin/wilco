@@ -89,7 +89,14 @@
               ><ng-container *ngTemplateOutlet="line; context: { $implicit: first }" />&ngsp;</span
             >
           }
-          <span class="via">{{ via[entry.via] }}&ngsp;</span>
+          @if (entry.clientName; as name) {
+            <!-- The client as a detail of the channel ("over MCP · Claude Code"), as the stored text: interpolated, never markup. -->
+            <span class="via" i18n
+              >{{ via[entry.via] }} · <span class="client">{{ name }}</span>&ngsp;</span
+            >
+          } @else {
+            <span class="via">{{ via[entry.via] }}&ngsp;</span>
+          }
           <time class="mono" [attr.datetime]="entry.occurredAt">{{
             entry.occurredAt | date: 'EEE d MMM, HH:mm'
           }}</time>

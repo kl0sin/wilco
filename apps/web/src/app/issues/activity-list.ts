@@ -51,6 +51,9 @@ const VIA: Record<Via, string> = {
       font-size: var(--fs-caption);
       color: var(--text3);
     }
+    .client {
+      overflow-wrap: anywhere;
+    }
     time {
       margin-left: auto;
       color: var(--text3);

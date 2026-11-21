@@ -15,7 +15,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:cov": "vitest run --coverage",
-    "test:e2e": "vitest run --config ./vitest.config.e2e.ts"
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "smoke:mcp": "node test/smoke/mcp-smoke.ts"
   },
   "dependencies": {
     "@casl/ability": "7.1.3",

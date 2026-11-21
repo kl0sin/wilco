@@ -34,6 +34,12 @@ export const routes: Routes = [
     title: keyTitle,
   },
   {
+    path: 'connect',
+    loadComponent: () => import('./connect/connect-page').then((m) => m.ConnectPage),
+    canActivate: [signedIn],
+    title: $localize`Connect your assistant – wilco`,
+  },
+  {
     path: 'status',
     component: StatusPage,
     canActivate: [signedIn],

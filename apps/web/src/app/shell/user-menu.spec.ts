@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { ThemeService } from '../theme/theme.service';
@@ -56,6 +57,7 @@ describe('UserMenu', () => {
       ['menuitemradio', 'System', 'true'],
       ['menuitemradio', 'Light', 'false'],
       ['menuitemradio', 'Dark', 'false'],
+      ['menuitem', 'Connect your assistant', null],
       ['menuitem', 'Sign out', null],
     ]);
   });
@@ -68,7 +70,7 @@ describe('UserMenu', () => {
     expect(TestBed.inject(ThemeService).choice()).toBe('dark');
     if (!menu()) trigger.click();
     await settle();
-    items()[3]?.click();
+    items()[4]?.click();
     await settle();
     expect(store.signOut).toHaveBeenCalledOnce();
   });
@@ -77,7 +79,7 @@ describe('UserMenu', () => {
     trigger.click();
     await settle();
     expect(document.querySelector('[role="alert"]')).toBeNull();
-    items()[3]?.click();
+    items()[4]?.click();
     await settle();
     const alert = document.querySelector('[role="alert"]');
     expect([alert?.textContent?.trim(), menu()?.contains(alert ?? null)]).toEqual([
@@ -116,7 +118,7 @@ describe('UserMenu', () => {
     const { trigger, settle } = await render();
     trigger.click();
     await settle();
-    expect(items().map((item) => item.tagName)).toEqual(['DIV', 'DIV', 'DIV', 'BUTTON']);
+    expect(items().map((item) => item.tagName)).toEqual(['DIV', 'DIV', 'DIV', 'BUTTON', 'BUTTON']);
   });
   it('on the CDK keydown path, picks a theme with Space and stays open, with Enter and closes', async () => {
     const { trigger, settle } = await render();
@@ -133,5 +135,21 @@ describe('UserMenu', () => {
       null,
       trigger,
     ]);
+  });
+  it.each([
+    ['Enter', 13],
+    [' ', 32],
+  ] as const)('goes to Connect your assistant, above Sign out, with %j', async (key, keyCode) => {
+    const { trigger, settle } = await render();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+    trigger.focus();
+    press(trigger, 'Enter', 13);
+    await settle();
+    const connect = items()[3];
+    expect(connect?.textContent?.trim()).toBe('Connect your assistant');
+    press(connect, key, keyCode);
+    await settle();
+    expect(navigate).toHaveBeenCalledWith('/connect');
+    expect(menu()).toBeNull();
   });
 });
