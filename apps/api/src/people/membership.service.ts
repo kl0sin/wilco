@@ -11,7 +11,7 @@ import {
   toBinding,
 } from '../access/ability.js';
 import type { Access } from '../access/access.js';
-import { readersOf, visibleProjectIds } from '../access/visible-projects.js';
+import { drifted, readersOf, visibleProjectIds } from '../access/visible-projects.js';
 import type { Caller, RequestOrigin } from '../access/caller.js';
 import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
 import { isOwnerEmail } from '../auth/domain-rule.js';
@@ -44,7 +44,7 @@ const people = (db: Kysely<DB>) =>
 type PersonRow = Awaited<ReturnType<ReturnType<typeof people>['executeTakeFirstOrThrow']>>;
 
 // `withEmail` only for an organisation Owner or Admin (decision 35).
-const toItem = (row: PersonRow, withEmail = true): UserListItem => ({
+const toItem = (row: PersonRow, withEmail: boolean): UserListItem => ({
   id: row.id,
   name: row.name,
   ...(withEmail ? { email: row.email } : {}),
@@ -199,9 +199,10 @@ export class MembershipService {
       .orderBy('user.id')
       .limit(limit)
       .execute();
-    return rows
-      .filter((row) => allowed(access.ability, 'read', userSubject(row)))
-      .map(({ id, name }) => ({ id, name }));
+    // readersOf is the read rule in SQL: a refused row means the two drifted, so fail loudly rather than answer a silently shorter list (decision 25).
+    for (const row of rows)
+      if (!allowed(access.ability, 'read', userSubject(row))) throw drifted('user', row.id);
+    return rows.map(({ id, name }) => ({ id, name }));
   }
 
   changeRole(caller: Caller, userId: string, role: OrganisationRole): Promise<UserListItem> {
@@ -339,7 +340,10 @@ export class MembershipService {
         const person = await people(trx).where('user.id', '=', userId).executeTakeFirst();
         if (!person) throw refuse.notFound();
         await work(trx, orgId, person, defineAbilityFor(caller, bindings));
-        return toItem(await people(trx).where('user.id', '=', userId).executeTakeFirstOrThrow());
+        return toItem(
+          await people(trx).where('user.id', '=', userId).executeTakeFirstOrThrow(),
+          true, // `work` refused everyone but an Owner or Admin
+        );
       }),
     );
   }

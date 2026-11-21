@@ -126,6 +126,16 @@ describe('people', () => {
       ]);
     expect(userListSchema.parse(response.body)).toHaveLength(4);
   });
+  it('gives an organisation Admin the emails too (decision 35)', async () => {
+    await setRole(jan, 'Admin');
+    const list = userListSchema.parse((await call(jan, 'get', '/users').expect(200)).body);
+    expect(list.map((person) => person.email)).toEqual([
+      'anna@example.com',
+      'jan@example.com',
+      'piotr@example.com',
+      'tom@example.com',
+    ]);
+  });
   it('lets the Owner change a role and logs it with the request', async () => {
     const response = await changeRole(anna, piotr, 'Admin').expect(200);
     expect(userListItemSchema.parse(response.body)).toMatchObject({

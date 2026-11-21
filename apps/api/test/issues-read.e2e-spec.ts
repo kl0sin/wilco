@@ -5,6 +5,7 @@ import { type CallerBinding, defineAbilityFor } from '../src/access/ability.js';
 import type { Access } from '../src/access/access.js';
 import type { Caller } from '../src/access/caller.js';
 import { IssueService } from '../src/issues/issue.service.js';
+import { MembershipService } from '../src/people/membership.service.js';
 import { ProjectService } from '../src/projects/project.service.js';
 import { TEST_MIGRATION_URL, auditRows, connect, eventRows, one, rows } from './support/db.js';
 import { createIssue, type Fleet, startFleet, uuidv7 } from './support/fleet.js';
@@ -314,6 +315,18 @@ describe('reading issues and their history', () => {
     expect(
       await answer(() => service.search(access, { projectKey: 'FLT' }, 'rank', undefined, 50)),
     ).toEqual(projectMissing);
+    // Without a project nothing asks readableProject, so the row check is the one that notices: a 500, never a short page whose cursor names the refused row (decision 25).
+    await expect(service.search(access, {}, 'updated', undefined, 25)).rejects.toThrow(
+      /disagree on issue/,
+    );
+    await expect(service.search(access, {}, 'rank', undefined, 25)).rejects.toThrow(
+      /rank order is per project/,
+    );
+    // find_users the same way: readersOf lets Anna through on the Owner binding, an ability with no rules refuses her. A 500, never a silently shorter answer.
+    const roleless: Access = { ...access, ability: defineAbilityFor(caller, []) };
+    await expect(f.app.get(MembershipService).find(roleless, 'Anna', 25)).rejects.toThrow(
+      /disagree on user/,
+    );
     // readableProject asks the ability too (decision 4 of milestone 6): readable through the bindings, refused by the ability, so not found.
     expect(await answer(() => service.create(access, 'FLT', { title: 'Sneak in' }))).toEqual(
       projectMissing,

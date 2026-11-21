@@ -47,16 +47,18 @@ describe('bindings change under a write', () => {
     try {
       const trx = await db.startTransaction().execute();
       let settled = false;
+      let seen = false;
       let answer: Promise<T> | undefined;
       try {
         await change.execute(trx);
         answer = write().finally(() => (settled = true));
-        for (let tries = 0; tries < 500 && !settled; tries++) {
-          if ((await rows(WRITE_WAITING)).length > 0) break;
-          await new Promise((resolve) => setTimeout(resolve, 10));
+        for (let tries = 0; tries < 500 && !settled && !seen; tries++) {
+          seen = (await rows(WRITE_WAITING)).length > 0;
+          if (!seen) await new Promise((resolve) => setTimeout(resolve, 10));
         }
       } finally {
-        const waited = !settled;
+        // Seen waiting on the lock and still pending: proven, not inferred from running out of tries.
+        const waited = seen && !settled;
         await trx.commit().execute();
         expect(waited).toBe(true);
       }

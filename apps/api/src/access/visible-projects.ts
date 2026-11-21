@@ -34,8 +34,8 @@ export function visibleProjectIds(
   return query.where(sql<SqlBool>`false`);
 }
 
-// A row the SQL filter let through that the read rule refuses: the two have drifted, so the caller fails loudly (a 500, logged) instead of dropping the row, which shortened pages and let a cursor name a refused row, or showing it (decision 25).
-export function drifted(what: 'project' | 'issue', id: string): Error {
+// A row the SQL filter (visibleProjectIds, or readersOf over it) let through that the read rule refuses: the two have drifted, so the caller fails loudly (a 500, logged) instead of dropping the row, which shortened pages and let a cursor name a refused row, or showing it (decision 25).
+export function drifted(what: 'project' | 'issue' | 'user', id: string): Error {
   return new Error(`visibleProjectIds and the read rule disagree on ${what} ${id}.`);
 }
 

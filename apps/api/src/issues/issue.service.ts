@@ -93,11 +93,17 @@ export type IssueFilter = {
 export type IssueOrder = 'rank' | 'updated';
 export const SEARCH_PAGE = 25;
 
-// The assignee words of REST and MCP as the filter's ids: "me" is the caller (a shared link means its viewer), "none" is unassigned (null). The one place that reads them.
+// "me" is the caller (a shared link means its viewer; for a token, its owner); anything else is passed on as it is, for the service to check. The one place that reads "me", for the filters and the write tools alike (decision 44).
+export function resolveMe<T extends string | null | undefined>(
+  access: Access,
+  word: T,
+): T | string {
+  return word === 'me' ? access.caller.userId : word;
+}
+
+// The assignee words of REST and MCP as the filter's ids: "none" is unassigned (null).
 export function assigneeIds(access: Access, words: readonly string[]): (string | null)[] {
-  return words.map((word) =>
-    word === 'none' ? null : word === 'me' ? access.caller.userId : word,
-  );
+  return words.map((word) => (word === 'none' ? null : resolveMe(access, word)));
 }
 
 const isPrimaryKeyClash = (error: unknown): boolean =>
@@ -722,7 +728,7 @@ export class IssueService {
     };
   }
 
-  // The distinct labels of a readable project's live issues, each in its most common spelling, sorted case-insensitively, at most LABELS_CAP (decision 46). ponytail: one pass over the project's live rows through `issue_project_list`; a labels table if it is measured slow.
+  // The distinct labels of a readable project's live issues, each in its most common spelling, sorted case-insensitively, at most LABELS_CAP (decision 46). ponytail: one pass over the project's live rows, a seq scan with or without `issue_project_list` (18 ms at 100k issues, measured); a labels table if it is measured slow.
   async labels(access: Access, projectKey: string): Promise<string[]> {
     const project = await readableProject(this.db, access, projectKey);
     const { rows } = await sql<{ label: string }>`

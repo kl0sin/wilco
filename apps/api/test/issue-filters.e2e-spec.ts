@@ -128,11 +128,19 @@ describe('filters on the issue list', () => {
     ).toBe('invalid_cursor');
   });
   it('answers the labels of the project in their most common spelling, sorted, and nothing for a hidden project', async () => {
-    expect(
+    const labels = async () =>
       projectLabelsSchema.parse(
         (await client(f.app, f.anna).get('/projects/FLT/labels').expect(200)).body,
-      ),
-    ).toEqual(['a,b', 'SSO', 'Web']);
+      );
+    // Every spelling tied 1:1: the byte order decides ("SSO" before "sso").
+    expect(await labels()).toEqual(['a,b', 'SSO', 'Web']);
+    // "sso" now wins 2:1 while web/Web stays tied; a deleted issue's labels count for nothing.
+    await createIssue(f, { title: 'Single sign-on again', labels: ['sso'] });
+    const gone = await createIssue(f, { title: 'Deleted', labels: ['SSO', 'SSO-gone'] });
+    await rows(
+      sql`update issue set deleted_at = now(), deleted_by = ${f.anna.userId} where id = ${gone.id}`,
+    );
+    expect(await labels()).toEqual(['a,b', 'sso', 'Web']);
     await rows(sql`update project set visibility = 'private' where key = 'FLT'`);
     try {
       const hidden = await client(f.app, tom).get('/projects/FLT/labels').expect(404);
