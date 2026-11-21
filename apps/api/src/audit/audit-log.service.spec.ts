@@ -39,6 +39,9 @@ describe('audit details', () => {
       project_member_removed: ['projectId', 'role', 'tokensRevoked'],
       token_created: ['scope', 'projectIds', 'expiresAt'],
       token_revoked: ['reason'],
+      sprint_created: ['projectId', 'number'],
+      sprint_changed: ['projectId', 'number', 'fields', 'shifted'],
+      sprint_ended: ['projectId', 'number', 'early', 'moved', 'shifted'],
     });
   });
   it.each<[AuditAction, Record<string, unknown>]>([

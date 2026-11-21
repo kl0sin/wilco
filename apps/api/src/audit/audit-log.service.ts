@@ -37,6 +37,16 @@ export type AuditDetails = {
   // A token's name is never recorded: a person may write anything into it.
   token_created: { scope: TokenScope; projectIds: string[] | null; expiresAt: string };
   token_revoked: { reason: 'by_owner' };
+  // A project's sprints (decision 21): numbers and field names, never a name or a goal. `number` is absent on a refused create; `moved` counts the issues that moved on, `shifted` the later sprints whose days moved with it.
+  sprint_created: { projectId: string; number?: number };
+  sprint_changed: { projectId: string; number?: number; fields?: string[]; shifted?: number };
+  sprint_ended: {
+    projectId: string;
+    number: number;
+    early?: boolean;
+    moved?: number;
+    shifted?: number;
+  };
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -49,7 +59,7 @@ type AuditEntryOf<A extends AuditAction> = {
     credential: Caller['credential'] | null;
   };
   origin: RequestOrigin;
-  target?: { type: 'user' | 'project' | 'token' | 'issue'; id: string };
+  target?: { type: 'user' | 'project' | 'token' | 'issue' | 'sprint'; id: string };
   details?: AuditDetails[A];
 };
 export type AuditEntry = { [A in AuditAction]: AuditEntryOf<A> }[AuditAction];
@@ -71,6 +81,9 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   project_member_removed: ['projectId', 'role', 'tokensRevoked'],
   token_created: ['scope', 'projectIds', 'expiresAt'],
   token_revoked: ['reason'],
+  sprint_created: ['projectId', 'number'],
+  sprint_changed: ['projectId', 'number', 'fields', 'shifted'],
+  sprint_ended: ['projectId', 'number', 'early', 'moved', 'shifted'],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.

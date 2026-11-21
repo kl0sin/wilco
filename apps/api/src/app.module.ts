@@ -15,6 +15,8 @@ import { MembershipService } from './people/membership.service.js';
 import { UsersController } from './people/users.controller.js';
 import { IssueService } from './issues/issue.service.js';
 import { IssuesController } from './issues/issues.controller.js';
+import { PlanningController } from './issues/planning.controller.js';
+import { PlanningService } from './issues/planning.service.js';
 import { ProjectMembersService } from './projects/project-members.service.js';
 import { ProjectService } from './projects/project.service.js';
 import { ProjectsController } from './projects/projects.controller.js';
@@ -30,6 +32,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     UsersController,
     ProjectsController,
     IssuesController,
+    PlanningController,
     TokensController,
   ],
   providers: [
@@ -39,6 +42,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ProjectService,
     ProjectMembersService,
     IssueService,
+    PlanningService,
     TokenService,
     McpHandler,
     // Every Nest route needs a session unless it is marked Public().

@@ -33,7 +33,10 @@ export type AppAbilities =
       'Organisation' | (OrganisationSubject & ForcedSubject<'Organisation'>),
     ]
   | ['read' | 'updateRole' | 'disable', 'User' | (UserSubject & ForcedSubject<'User'>)]
-  | ['read' | 'create' | 'administer', 'Project' | (ProjectSubject & ForcedSubject<'Project'>)]
+  | [
+      'read' | 'create' | 'administer' | 'plan',
+      'Project' | (ProjectSubject & ForcedSubject<'Project'>),
+    ]
   | ['read' | 'create' | 'update' | 'transition', 'Issue' | (IssueSubject & ForcedSubject<'Issue'>)]
   | ['read' | 'create' | 'revoke', 'Token' | (TokenSubject & ForcedSubject<'Token'>)];
 export type AppAbility = MongoAbility<AppAbilities>;
@@ -126,7 +129,7 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
   if (role === 'Owner') {
     can(['read', 'updateSettings', 'nameOwner'], 'Organisation');
     can(['read', 'updateRole', 'disable'], 'User');
-    can(['read', 'create', 'administer'], 'Project');
+    can(['read', 'create', 'administer', 'plan'], 'Project');
     can(['read', 'create', 'update', 'transition'], 'Issue');
   } else if (role === 'Admin') {
     can('read', 'Organisation');
@@ -135,13 +138,15 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
       'Only an Owner can change an Owner',
     );
     // Project Admin in every project, private ones included (spec section 9).
-    can(['read', 'create', 'administer'], 'Project');
+    can(['read', 'create', 'administer', 'plan'], 'Project');
     can(['read', 'create', 'update', 'transition'], 'Issue');
   } else if (role === 'Member') {
     can('read', 'Organisation');
     can('read', 'User');
     // `visibleProjectIds` in visible-projects.ts says the same in SQL: change both together.
     can('read', 'Project', { visibility: 'organisation' });
+    // Planning goes with issue work (decision 20): wherever the project's issues may be updated.
+    can('plan', 'Project', { visibility: 'organisation' });
     can(['read', 'create', 'update', 'transition'], 'Issue', {
       projectVisibility: 'organisation',
     });
@@ -152,8 +157,10 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
       can('read', 'Project', { id: { $in: viewer } });
       can('read', 'Issue', { projectId: { $in: viewer } });
     }
-    if (member.length > 0)
+    if (member.length > 0) {
       can(['create', 'update', 'transition'], 'Issue', { projectId: { $in: member } });
+      can('plan', 'Project', { id: { $in: member } });
+    }
     if (admin.length > 0) can('administer', 'Project', { id: { $in: admin } });
   }
   if (role) can(['read', 'create', 'revoke'], 'Token', { userId: caller.userId });
