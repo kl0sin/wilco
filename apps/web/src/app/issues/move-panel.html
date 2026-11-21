@@ -12,13 +12,12 @@
         [attr.aria-describedby]="'move-said'"
         [attr.aria-invalid]="error() ? 'true' : null"
       >
-        <legend i18n>Resolution</legend>
+        <legend class="wl-label" i18n>Resolution</legend>
         @for (option of status().resolutions; track option) {
           <label class="choice">
             <input
               type="radio"
               name="resolution"
-              class="focus-ring"
               [value]="option"
               [checked]="resolution() === option"
               (change)="choose(option)"
@@ -26,23 +25,19 @@
           </label>
         }
       </fieldset>
-      <p id="move-said" class="said" [attr.aria-live]="'polite'">{{ error() }}</p>
+      <p id="move-said" class="wl-error" [attr.aria-live]="'polite'">{{ error() }}</p>
     </div>
   }
-  <div>
-    <label for="move-note" i18n>Note (optional)</label>
+  <app-form-field label="Note" i18n-label optional>
     <textarea
-      id="move-note"
+      appInput
       rows="3"
       maxlength="2000"
-      class="focus-ring"
       (input)="note.set($any($event.target).value)"
     ></textarea>
-  </div>
+  </app-form-field>
   <div class="actions">
-    <button type="button" class="pill ink focus-ring" (click)="move()" i18n>Move</button>
-    <button type="button" class="pill pill-outline focus-ring" (click)="cancelled.emit()" i18n>
-      Cancel
-    </button>
+    <button type="button" appButton="ink" size="md" (click)="move()" i18n>Move</button>
+    <button type="button" appButton="line" size="md" (click)="cancelled.emit()" i18n>Cancel</button>
   </div>
 </section>

@@ -1,32 +1,23 @@
 @if (key(); as key) {
   <button
     type="button"
-    class="pill trigger focus-ring"
+    class="trigger"
+    appButton="ghost"
+    size="md"
     [cdkMenuTriggerFor]="menu"
     [cdkMenuPosition]="positions"
     (cdkMenuOpened)="retry()"
   >
     <span class="name">{{ current()?.name }}&ngsp;</span>
     <span class="mono key">{{ key }}</span>
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      stroke-width="1.6"
-      stroke-linecap="round"
-      stroke-linejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M4 5.5l3 3 3-3"></path>
-    </svg>
+    <app-icon name="chevron-down" [size]="10" />
   </button>
   <ng-template #menu>
     <div cdkMenu class="menu-panel">
       @for (project of projects(); track project.id) {
         <button
           type="button"
-          class="menu-item focus-ring"
+          class="menu-item"
           cdkMenuItem
           [attr.aria-current]="project.key === key ? 'true' : null"
           (cdkMenuItemTriggered)="go('/projects/' + project.key)"
@@ -34,13 +25,7 @@
           {{ project.name }} <span class="mono">{{ project.key }}</span>
         </button>
       }
-      <button
-        type="button"
-        class="menu-item focus-ring"
-        cdkMenuItem
-        (cdkMenuItemTriggered)="go('/')"
-        i18n
-      >
+      <button type="button" class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="go('/')" i18n>
         All projects
       </button>
     </div>

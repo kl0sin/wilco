@@ -44,7 +44,7 @@ module.exports = defineConfig([
     // Component templates only: src/index.html is not compiled by Angular, and route titles replace its <title>.
     files: ['src/app/**/*.html'],
     rules: {
-      // Every user-facing string is wrapped for translation; English is the only language, so no custom ids yet. SVG geometry, id references and the referrer policy are not text.
+      // Every user-facing string is wrapped for translation; English is the only language, so no custom ids yet. SVG geometry, id references, the referrer policy, the motion classes of animate.enter and animate.leave, and the closed-union inputs of the atoms and molecules (appButton, size, tone, shape, kind, drawing) are not text.
       '@angular-eslint/template/i18n': [
         'error',
         {
@@ -56,6 +56,15 @@ module.exports = defineConfig([
             'aria-labelledby',
             'referrerpolicy',
             'stroke-linejoin',
+            'animate.enter',
+            'animate.leave',
+            'appButton',
+            'size',
+            'tone',
+            'shape',
+            'kind',
+            'drawing',
+            'text-anchor',
           ],
         },
       ],

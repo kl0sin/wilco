@@ -8,81 +8,58 @@ import {
   signal,
 } from '@angular/core';
 import type { Status } from '@wilco/contracts';
+import { ButtonDirective } from '../ui/atoms/button';
+import { InputDirective } from '../ui/atoms/input';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
+import { FormField } from '../ui/molecules/form-field';
 
 const CHOOSE = $localize`Choose a resolution.`;
 
 /** Confirms a move to one status: its resolution when it has a list, and an optional note. Sends nothing itself. */
 @Component({
   selector: 'app-move-panel',
-  imports: [StatusGlyph],
+  imports: [StatusGlyph, ButtonDirective, InputDirective, FormField],
   templateUrl: './move-panel.html',
   host: { '(keydown.escape)': 'cancelled.emit()' },
   styles: `
     section {
       display: flex;
       flex-direction: column;
-      gap: 12px;
-      padding: 16px 18px;
+      gap: var(--space-12);
+      padding: var(--space-16) var(--space-18);
     }
     h2 {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: var(--space-6);
       margin: 0;
-      font-size: 14px;
-      font-weight: 600;
+      font-size: var(--fs-body);
+      font-weight: var(--fw-semibold);
     }
     fieldset {
       display: flex;
       flex-wrap: wrap;
-      gap: 6px 16px;
-      margin: 0;
-      padding: 0;
-      border: 0;
+      gap: var(--space-6) var(--space-16);
     }
-    label[for] {
-      display: block;
-    }
-    legend,
-    label {
-      margin-bottom: 6px;
-      font-size: 13px;
-      color: var(--text2);
+    legend {
+      margin-block-end: var(--space-6);
     }
     .choice {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      min-height: 24px;
+      gap: var(--space-6);
+      min-height: var(--space-24);
       margin: 0;
       color: var(--text);
     }
-    input {
+    .choice input {
       width: 18px;
       height: 18px;
       margin: 3px;
     }
-    textarea {
-      display: block;
-      width: 100%;
-      box-sizing: border-box;
-      padding: 8px 14px;
-      border: 0;
-      border-radius: 8px;
-      background: var(--field);
-      box-shadow: inset 0 0 0 1px var(--control-ring);
-      font: inherit;
-      color: var(--text);
-    }
-    .said {
-      margin: 0;
-      font-size: 13px;
-      color: var(--danger-text);
-    }
     .actions {
       display: flex;
-      gap: 8px;
+      gap: var(--space-8);
     }
   `,
 })

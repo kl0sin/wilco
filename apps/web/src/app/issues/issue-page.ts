@@ -14,13 +14,19 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Priority, Size, Status, UpdateIssue } from '@wilco/contracts';
+import { ButtonDirective } from '../ui/atoms/button';
+import { InputDirective } from '../ui/atoms/input';
 import { IssueKey } from '../ui/atoms/issue-key';
+import { LinkDirective } from '../ui/atoms/link';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { ToastService } from '../toasts/toast.service';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { Face } from '../ui/atoms/face';
+import { Retry } from '../ui/atoms/retry';
+import { Page } from '../ui/layout/page';
+import { PageState } from '../ui/molecules/page-state';
 import { dropDraft, keepDraft, readDraft } from '../session/drafts';
 import { SessionStore } from '../session/session.store';
 import { ActivityList } from './activity-list';
@@ -47,6 +53,9 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
     CdkMenuItemRadio,
     DatePipe,
     RouterLink,
+    ButtonDirective,
+    LinkDirective,
+    InputDirective,
     IssueKey,
     TypeIcon,
     StatusGlyph,
@@ -56,14 +65,16 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
     MarkdownView,
     ActivityList,
     MovePanel,
+    Page,
+    PageState,
   ],
   providers: [IssueStore],
   templateUrl: './issue-page.html',
   styles: `
     .layout {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) 340px;
-      gap: 24px;
+      grid-template-columns: minmax(0, 1fr) var(--rail-width);
+      gap: var(--space-24);
       align-items: start;
     }
     @media (width < 900px) {
@@ -74,7 +85,7 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
     .main {
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: var(--space-12);
       min-width: 0;
     }
     .keyline,
@@ -84,49 +95,46 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
-      font-size: 13px;
+      gap: var(--space-8);
+      font-size: var(--fs-small);
     }
     .title-button {
       padding: 0;
       border: 0;
-      border-radius: 6px;
+      border-radius: var(--radius-sm);
       background: none;
       font: inherit;
       color: inherit;
       text-align: left;
       cursor: text;
     }
+    /* The field takes the heading's place and type while the title is edited. */
     .title-input {
-      width: 100%;
-      font: inherit;
+      --input-font: var(--fw-display) var(--fs-display-compact) / var(--lh-display-compact)
+        var(--font-display);
+    }
+    .title {
+      margin: 0;
+      font-family: var(--font-display);
+      font-size: var(--fs-display-compact);
+      line-height: var(--lh-display-compact);
+      font-weight: var(--fw-display);
+      overflow-wrap: anywhere;
     }
     h2 {
       margin: 0;
-      font-size: 14px;
-      font-weight: 600;
+      font-size: var(--fs-body);
+      font-weight: var(--fw-semibold);
     }
     section.card {
-      padding: 16px 18px;
+      padding: var(--space-16) var(--space-18);
     }
     .card-head {
       justify-content: space-between;
-      margin-bottom: 8px;
-    }
-    textarea {
-      display: block;
-      width: 100%;
-      box-sizing: border-box;
-      padding: 8px 14px;
-      border: 0;
-      border-radius: 8px;
-      background: var(--field);
-      box-shadow: inset 0 0 0 1px var(--control-ring);
-      font: 13px/20px var(--font-mono);
-      color: var(--text);
+      margin-bottom: var(--space-8);
     }
     .actions {
-      margin-top: 8px;
+      margin-top: var(--space-8);
     }
     .quiet {
       color: var(--text3);
@@ -135,52 +143,53 @@ const clean = (text: string) => text.replaceAll('\u0000', '');
       align-self: flex-start;
     }
     .rail {
-      padding: 16px 20px 18px;
-      border-radius: 12px;
+      padding: var(--space-16) var(--space-20) var(--space-18);
+      border-radius: var(--radius-panel);
       background: var(--panel);
       box-shadow: var(--panel-shadow);
     }
     dl {
       display: grid;
       grid-template-columns: 96px minmax(0, 1fr);
-      margin: 8px 0 0;
-      font-size: 13px;
+      margin: var(--space-8) 0 0;
+      font-size: var(--fs-small);
     }
     dt,
-    dd,
-    .value {
+    dd {
       display: flex;
       align-items: center;
-      gap: 6px;
-      min-height: 28px;
+      gap: var(--space-6);
+      min-height: var(--space-28);
       margin: 0;
     }
     dt {
       color: var(--text2);
     }
+    /* A ghost button the height of the row, its text where a plain value would stand. */
     .value {
-      min-width: 24px;
-      padding: 0 6px;
-      margin-left: -6px;
-      border: 0;
-      border-radius: 6px;
-      background: none;
-      font: inherit;
-      color: inherit;
-      cursor: pointer;
+      --button-height: var(--control-sm);
+      --button-pad: var(--space-6);
+      min-inline-size: var(--space-24);
+      margin-inline-start: calc(-1 * var(--space-6));
+    }
+    /* The status for a person who cannot move it: glyph and name as the Details rail draws them, no ring, so it does not read as a control (app-designed). */
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-6);
+      min-block-size: var(--control-md);
+      font-size: var(--fs-body);
+      font-weight: var(--fw-semibold);
     }
     .labels-box {
       flex: 1;
       min-width: 0;
     }
+    /* As high as the rail's rows, in the rail's type. */
     .labels {
-      width: 100%;
-      height: 28px;
-    }
-    .said {
-      margin: 0;
-      font-size: 12px;
-      color: var(--danger-text);
+      --input-height: var(--control-sm);
+      --input-pad: var(--space-10);
+      --input-font: var(--fw-regular) var(--fs-small) / var(--lh-small) var(--font-sans);
     }
   `,
 })
@@ -229,6 +238,7 @@ export class IssuePage {
   });
   /** The status whose move is on its way. */
   private savingMove: Status | null = null;
+  protected readonly retry = new Retry();
   /** Counts the issues shown: a save that answers after the page moved on changes nothing here. */
   private visit = 0;
 
@@ -236,20 +246,32 @@ export class IssuePage {
     effect(() => {
       const key = this.key();
       untracked(() => {
-        this.visit++;
-        this.editingTitle.set(false);
-        this.savingTitle = false;
-        this.labelsDraft.set(null);
-        this.labelsError.set('');
-        this.savingLabels = false;
-        this.editingDescription.set(false);
-        this.savingDescription = false;
-        this.moving.set(null);
-        this.savingMove = null;
-        const visit = this.visit;
-        void this.store.load(key).then(() => this.reopenDraft(key, visit));
+        // Another issue: a Try again still on its way for the last one no longer holds the failed state up.
+        this.retry.forget();
+        void this.open(key);
       });
     });
+  }
+
+  /** Shows the issue with this key, from a clean page: nothing being edited, the last visit's saves ignored. */
+  private open(key: string): Promise<void> {
+    this.visit++;
+    this.editingTitle.set(false);
+    this.savingTitle = false;
+    this.labelsDraft.set(null);
+    this.labelsError.set('');
+    this.savingLabels = false;
+    this.editingDescription.set(false);
+    this.savingDescription = false;
+    this.moving.set(null);
+    this.savingMove = null;
+    const visit = this.visit;
+    return this.store.load(key).then(() => this.reopenDraft(key, visit));
+  }
+
+  protected tryAgain(): void {
+    const key = this.key();
+    void this.retry.again(() => this.open(key));
   }
 
   protected statusOf(id: string): Status | null {

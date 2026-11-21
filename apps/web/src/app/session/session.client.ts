@@ -4,7 +4,6 @@ import { authMethodsSchema, meSchema, type AuthMethods, type Me } from '@wilco/c
 export type DevSignInResult = 'ok' | 'domain_not_allowed' | 'user_disabled' | 'failed';
 
 const TIMEOUT_MS = 5000;
-const NO_METHODS: AuthMethods = { google: false, dev: false };
 
 /** The only place that calls the sign-in and session routes. */
 @Injectable({ providedIn: 'root' })
@@ -22,16 +21,17 @@ export class SessionClient {
     }
   }
 
-  async methods(): Promise<AuthMethods> {
+  /** The ways in this server offers; null when they could not be read (any other answer than 200, a body that does not parse, or no answer), which is not the same as none. */
+  async methods(): Promise<AuthMethods | null> {
     try {
       const response = await fetch('/api/v1/auth/methods', {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
-      if (!response.ok) return NO_METHODS;
+      if (!response.ok) return null;
       const parsed = authMethodsSchema.safeParse(await response.json());
-      return parsed.success ? parsed.data : NO_METHODS;
+      return parsed.success ? parsed.data : null;
     } catch {
-      return NO_METHODS;
+      return null;
     }
   }
 

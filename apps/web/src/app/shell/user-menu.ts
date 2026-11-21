@@ -7,50 +7,56 @@ import {
 } from '@angular/cdk/menu';
 import type { ConnectedPosition } from '@angular/cdk/overlay';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import { ButtonDirective } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
 import { SessionStore } from '../session/session.store';
 import { ThemeService, themeOptions, type ThemeChoice } from '../theme/theme.service';
 
 @Component({
   selector: 'app-user-menu',
-  imports: [CdkMenuTrigger, CdkMenu, CdkMenuGroup, CdkMenuItem, CdkMenuItemRadio, Face],
+  imports: [
+    CdkMenuTrigger,
+    CdkMenu,
+    CdkMenuGroup,
+    CdkMenuItem,
+    CdkMenuItemRadio,
+    ButtonDirective,
+    Face,
+  ],
   templateUrl: './user-menu.html',
   styles: `
     :host {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: var(--space-12);
     }
+    /* As large as the face it shows: a round hit area. */
     .trigger {
-      display: flex;
-      padding: 0;
-      border: 0;
-      border-radius: 50%;
-      background: none;
-      cursor: pointer;
+      --button-height: auto;
+      --button-pad: 0;
     }
     .who {
       display: flex;
       flex-direction: column;
-      padding: 4px 10px 8px;
+      padding: var(--space-4) var(--space-10) var(--space-8);
     }
     .name {
-      font-size: 14px;
-      font-weight: 600;
+      font-size: var(--fs-body);
+      font-weight: var(--fw-semibold);
     }
     .email {
-      font-size: 12px;
+      font-size: var(--fs-caption);
       color: var(--text3);
     }
     .failed {
       margin: 0;
-      font-size: 12px;
+      font-size: var(--fs-caption);
       color: var(--danger-text);
     }
     [role='group'] {
       display: flex;
       flex-direction: column;
-      gap: 2px;
+      gap: var(--space-2);
     }
   `,
 })

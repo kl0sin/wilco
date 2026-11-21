@@ -1,0 +1,36 @@
+/* The page heading and its lead (docs/design/design-system.md 5.2): one look shared by the page header, the page state's missing branch and the empty state's lead, which cannot import one another. Below them, the two small text looks that pages and parts share: a small section heading and quiet small text. */
+@layer components {
+  .wl-page-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: var(--fs-display-page);
+    line-height: var(--lh-display-page);
+    font-weight: var(--fw-display);
+    letter-spacing: var(--tracking-display);
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+
+  .wl-lead {
+    margin: var(--space-8) 0 0;
+    font-size: var(--fs-lead);
+    line-height: var(--lh-lead);
+    color: var(--text2);
+  }
+
+  /* A small section heading inside a card or an aside: the new-project aside, the development sign-in form. */
+  .wl-heading-small {
+    margin: 0;
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    font-weight: var(--fw-strong);
+    color: var(--text);
+  }
+
+  /* Quiet small text: the last change, "Nothing assigned to you", the sign-in page's foot. */
+  .wl-quiet {
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    color: var(--text3);
+  }
+}

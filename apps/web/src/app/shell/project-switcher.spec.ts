@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer, type Reply } from '../api/testing';
-import { ProjectSwitcher, projectKeyOf } from './project-switcher';
+import { projectKeyOf } from './current-url';
+import { ProjectSwitcher } from './project-switcher';
 
 it.each([
   ['/projects/FLT', 'FLT'],
@@ -25,7 +26,6 @@ describe('ProjectSwitcher', () => {
         id: '019aa0c0-0000-7000-8000-000000000100',
         key: 'FLT',
         name: 'Fleet',
-        openIssueCount: 3,
         description: null,
         assignedToMe: 3,
         activity: Array<number>(14).fill(0),
@@ -36,7 +36,6 @@ describe('ProjectSwitcher', () => {
         id: '019aa0c0-0000-7000-8000-000000000110',
         key: 'OPS',
         name: 'Operations',
-        openIssueCount: 0,
         description: null,
         assignedToMe: 0,
         activity: Array<number>(14).fill(0),

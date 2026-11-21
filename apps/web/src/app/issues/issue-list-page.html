@@ -1,40 +1,40 @@
-<div class="page">
-  @switch (store.state()) {
+<app-page width="full">
+  <!-- While Try again runs, the failed state stays (its button busy and focused) instead of the loading state. -->
+  @switch (retry.busy() ? 'failed' : store.state()) {
     @case ('loading') {
-      <h1 class="tw:sr-only">{{ key() }}</h1>
-      <p class="page-lead" role="status" i18n>Loading issues…</p>
+      <app-page-state kind="loading" [heading]="key()" message="Loading issues…" i18n-message />
     }
     @case ('missing') {
-      <h1 class="page-title" i18n>Project not found</h1>
-      <p class="page-lead" i18n>There is no project with this key, or you cannot see it.</p>
-      <p><a class="focus-ring" routerLink="/" i18n>All projects</a></p>
+      <app-page-state
+        kind="missing"
+        heading="Project not found"
+        i18n-heading
+        message="There is no project with this key, or you cannot see it."
+        i18n-message
+      >
+        <a action appLink routerLink="/" i18n>All projects</a>
+      </app-page-state>
     }
     @case ('failed') {
-      <h1 class="tw:sr-only">{{ key() }}</h1>
-      <p role="alert" i18n>The issues could not be loaded. Reload the page to try again.</p>
+      <app-page-state
+        kind="failed"
+        [heading]="key()"
+        message="The issues could not be loaded."
+        i18n-message
+        [busy]="retry.busy()"
+        (retry)="tryAgain()"
+      />
     }
     @case ('ready') {
-      <div class="head">
-        <h1 class="page-title">{{ store.project()?.name }}</h1>
+      <app-page-header [heading]="store.project()?.name ?? key()">
         @if (mayAdd()) {
-          <div>
-            <label class="field add">
-              <svg
-                width="14"
-                height="14"
-                viewBox="0 0 14 14"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.5"
-                stroke-linecap="round"
-                aria-hidden="true"
-                style="flex-shrink: 0"
-              >
-                <path d="M7 2.5v9M2.5 7h9"></path>
-              </svg>
+          <div actions class="add-box">
+            <label class="add">
+              <app-icon name="plus" />
               <input
                 #field
-                class="focus-ring"
+                appInput
+                shape="pill"
                 maxlength="255"
                 autocomplete="off"
                 aria-label="Add an issue, press Enter"
@@ -48,18 +48,18 @@
             <p class="added" role="status">{{ added() }}</p>
           </div>
         }
-      </div>
+      </app-page-header>
       @if (store.items().length === 0) {
         @if (mayAdd()) {
-          <p class="page-lead" i18n>No issues yet. Add the first one above.</p>
+          <p class="empty" i18n>No issues yet. Add the first one above.</p>
         } @else {
-          <p class="page-lead" i18n>No issues yet.</p>
+          <p class="empty" i18n>No issues yet.</p>
         }
       } @else {
         <ul class="card" aria-label="Issues" i18n-aria-label>
           @for (item of store.items(); track item.id) {
             <li>
-              <a class="focus-ring" [routerLink]="['/issues', item.key]">
+              <a [routerLink]="['/issues', item.key]">
                 <app-type-icon [icon]="item.type.icon" [name]="item.type.name" />
                 <app-issue-key [key]="item.key" />&ngsp;
                 <span class="title">{{ item.title }}&ngsp;</span>
@@ -83,10 +83,10 @@
         </ul>
       }
       @if (store.nextCursor()) {
-        <button type="button" class="more pill pill-outline focus-ring" (click)="more()" i18n>
+        <button type="button" class="more" appButton="line" size="md" (click)="more()" i18n>
           Show more
         </button>
       }
     }
   }
-</div>
+</app-page>

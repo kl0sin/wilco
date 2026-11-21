@@ -13,6 +13,7 @@ import { ReadinessClient } from './status/readiness.client';
 
 describe('App', () => {
   it('creates the app', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
     expect(TestBed.createComponent(App).componentInstance).toBeTruthy();
   });
 

@@ -1,11 +1,21 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { ThemeService } from '../theme/theme.service';
 import { Styleguide } from './styleguide';
 
 async function render() {
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const fixture = TestBed.createComponent(Styleguide);
   await fixture.whenStable();
   return { fixture, el: fixture.nativeElement as HTMLElement };
+}
+
+function button(el: HTMLElement, name: string): HTMLButtonElement {
+  const found = [...el.querySelectorAll('button')].find(
+    (node) => node.textContent?.replace(/\s+/g, ' ').trim() === name,
+  );
+  if (!found) throw new Error(`no button named ${name}`);
+  return found;
 }
 
 describe('Styleguide', () => {
@@ -24,9 +34,9 @@ describe('Styleguide', () => {
 
   it('shows every status glyph with its name, the unknown token as to do', async () => {
     const { el } = await render();
-    const glyphs = [...el.querySelectorAll('app-status-glyph svg')].map((svg) =>
-      svg.getAttribute('data-glyph'),
-    );
+    const glyphs = [
+      ...el.querySelectorAll('[aria-labelledby="styleguide-glyphs"] app-status-glyph svg'),
+    ].map((svg) => svg.getAttribute('data-glyph'));
     expect(glyphs).toEqual([
       'st-todo',
       'st-reopened',
@@ -57,11 +67,12 @@ describe('Styleguide', () => {
       'Size L',
       'Size XL',
     ]);
-    expect([...el.querySelectorAll('app-issue-key')].map((key) => key.textContent)).toEqual([
-      'FLT-449',
-      'FLEETOPS10-1234',
-    ]);
-    const faces = [...el.querySelectorAll('app-face')];
+    expect(
+      [...el.querySelectorAll('[aria-labelledby="styleguide-glyphs"] app-issue-key')].map(
+        (key) => key.textContent,
+      ),
+    ).toEqual(['FLT-449', 'FLEETOPS10-1234']);
+    const faces = [...el.querySelectorAll('[aria-labelledby="styleguide-glyphs"] app-face')];
     expect(faces.map((face) => face.querySelector('svg')?.getAttribute('data-face'))).toEqual([
       '1',
       '2',
@@ -80,6 +91,160 @@ describe('Styleguide', () => {
     ]);
   });
 
+  it('shows every button variant at every size, and the button states', async () => {
+    const { el } = await render();
+    const looks = [...el.querySelectorAll('#styleguide-sizes .wl-btn')].map((node) =>
+      [...node.classList].filter((name) => name !== 'wl-btn').join(' '),
+    );
+    expect(looks).toEqual([
+      'wl-btn--accent wl-btn--md',
+      'wl-btn--ink wl-btn--md',
+      'wl-btn--line wl-btn--md',
+      'wl-btn--ghost wl-btn--md',
+      'wl-btn--accent',
+      'wl-btn--ink',
+      'wl-btn--line',
+      'wl-btn--ghost',
+      'wl-btn--accent wl-btn--xl',
+      'wl-btn--ink wl-btn--xl',
+      'wl-btn--line wl-btn--xl',
+      'wl-btn--ghost wl-btn--xl',
+    ]);
+    expect(button(el, 'Disabled').disabled).toBe(true);
+    expect(button(el, 'Saving').getAttribute('aria-busy')).toBe('true');
+    expect(button(el, 'Pressed').getAttribute('aria-pressed')).toBe('true');
+    expect(button(el, 'Full width').classList).toContain('wl-btn--block');
+  });
+
+  it('makes the sample button busy and free again', async () => {
+    const { fixture, el } = await render();
+    const sample = button(el, 'Create project');
+    expect(sample.hasAttribute('aria-busy')).toBe(false);
+    button(el, 'Make it busy').click();
+    await fixture.whenStable();
+    expect([
+      sample.getAttribute('aria-busy'),
+      button(el, 'Make it busy').getAttribute('aria-pressed'),
+    ]).toEqual(['true', 'true']);
+  });
+
+  it('shows the link in every tone, on a link and on a button', async () => {
+    const { el } = await render();
+    expect(
+      [...el.querySelectorAll('[aria-labelledby="styleguide-controls"] .wl-link')].map((node) => [
+        node.tagName,
+        node.className,
+      ]),
+    ).toEqual([
+      ['A', 'wl-link'],
+      ['A', 'wl-link wl-link--quiet'],
+      ['A', 'wl-link wl-link--quiet wl-link--crumb'],
+      ['BUTTON', 'wl-link'],
+    ]);
+  });
+
+  it('shows the new-project parts: radio tiles named by their headings, a flow, keys in three sizes', async () => {
+    const { el } = await render();
+    const section = el.querySelector('section:has(#styleguide-new-project)') as HTMLElement;
+    const radios = [...section.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    expect(
+      radios.map((radio) => [
+        radio.checked,
+        el.querySelector(`[id="${radio.getAttribute('aria-labelledby')}"]`)?.textContent?.trim(),
+      ]),
+    ).toEqual([
+      [true, 'Software team'],
+      [false, 'Simple'],
+    ]);
+    expect(
+      [...section.querySelectorAll('app-issue-key')].map((key) => key.getAttribute('data-size')),
+    ).toEqual(['xs', 'sm', 'md']);
+  });
+
+  it('shows the field in every shape and state, each control named', async () => {
+    const { el } = await render();
+    const section = el.querySelector('section:has(#styleguide-fields)') as HTMLElement;
+    const controls = [...section.querySelectorAll<HTMLInputElement>('.wl-input')];
+    const named = controls.map((control) => [
+      control.labels?.[0]?.textContent?.replace(/\s+/g, ' ').trim() ??
+        control.getAttribute('aria-label'),
+      [...control.classList].filter((name) => name !== 'wl-input').join(' '),
+      control.disabled,
+      control.readOnly,
+    ]);
+    expect(named).toEqual([
+      ['Name', '', false, false],
+      ['Key', 'wl-input--mono', false, false],
+      ['Description (optional)', '', false, false],
+      ['Description, in Markdown', 'wl-input--mono', false, false],
+      ['Name', '', false, false],
+      ['Key', 'wl-input--mono', false, false],
+      ['Search', 'wl-input--pill', false, false],
+      ['Disabled', '', true, false],
+      ['Read only', '', false, true],
+      ['Name', '', false, false],
+      ['Name', '', false, false],
+    ]);
+  });
+
+  it('describes the samples with their hint and error, and gives same-named fields their own ids', async () => {
+    const { el } = await render();
+    const section = el.querySelector('section:has(#styleguide-fields)') as HTMLElement;
+    const controls = [...section.querySelectorAll<HTMLInputElement>('.wl-input')];
+    const describe = (control: HTMLInputElement) =>
+      (control.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .filter(Boolean)
+        .map((id) => section.querySelector(`#${id}`)?.textContent?.trim());
+    expect(controls.slice(4, 6).map(describe)).toEqual([
+      ['Give the project a name of up to 100 characters.'],
+      [
+        '2 to 10 capital letters and digits, starting with a letter.',
+        'This key is already used by another project.',
+      ],
+    ]);
+    expect(controls.slice(4, 6).map((control) => control.getAttribute('aria-invalid'))).toEqual([
+      'true',
+      'true',
+    ]);
+    const ids = controls.map((control) => control.id).filter(Boolean);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('replays the enter and exit motion on a sample', async () => {
+    const { fixture, el } = await render();
+    const toggle = button(el, 'Show the sample');
+    const sample = () => el.querySelector('p.sample')?.textContent?.trim() ?? null;
+    expect([sample(), toggle.getAttribute('aria-pressed')]).toEqual([null, 'false']);
+    toggle.click();
+    await fixture.whenStable();
+    expect([sample(), toggle.getAttribute('aria-pressed')]).toEqual([
+      'A part that enters and leaves',
+      'true',
+    ]);
+    toggle.click();
+    await fixture.whenStable();
+    expect(sample()).toBeNull();
+  });
+
+  it('shows the toast in both tones without a session, and dismisses it', async () => {
+    const { fixture, el } = await render();
+    const toast = () =>
+      [...el.querySelectorAll('app-toasts [role]')].map((node) => [
+        node.getAttribute('role'),
+        node.querySelector('p')?.textContent?.trim(),
+      ]);
+    button(el, 'Show a failure').click();
+    await fixture.whenStable();
+    expect(toast()).toEqual([['alert', 'Your change was not saved. Try again.']]);
+    button(el, 'Show a confirmation').click();
+    await fixture.whenStable();
+    expect(toast()).toEqual([['status', 'FLT-449 moved to Done.']]);
+    button(el, 'Dismiss').click();
+    await fixture.whenStable();
+    expect(toast()).toEqual([]);
+  });
+
   it('switches the theme through the theme service', async () => {
     const { fixture, el } = await render();
     const dark = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find(
@@ -89,5 +254,73 @@ describe('Styleguide', () => {
     await fixture.whenStable();
     expect(TestBed.inject(ThemeService).choice()).toBe('dark');
     expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+  });
+
+  it('links every page-level sample and shows the list, the split and the skeleton', async () => {
+    const { el } = await render();
+    const links = [...el.querySelectorAll('a[href^="/styleguide/pages/"]')].map((a) =>
+      a.getAttribute('href'),
+    );
+    expect(links).toEqual([
+      '/styleguide/pages/header',
+      '/styleguide/pages/loading',
+      '/styleguide/pages/failed',
+      '/styleguide/pages/retrying',
+      '/styleguide/pages/missing',
+      '/styleguide/pages/empty',
+      '/styleguide/pages/empty-member',
+      '/styleguide/pages/stage',
+    ]);
+    expect([
+      el.querySelectorAll('.wl-list > .wl-row a.wl-row-link').length,
+      [...el.querySelectorAll('app-split > [main], app-split > [aside]')].length,
+      [...el.querySelectorAll('.wl-skeleton')].every((node) =>
+        node.closest('[aria-hidden="true"]'),
+      ),
+    ]).toEqual([3, 2, true]);
+  });
+
+  it('shows the project list atoms with their edge data', async () => {
+    const { el } = await render();
+    const text = (node: Element | null | undefined) =>
+      node?.textContent?.replace(/\s+/g, ' ').trim();
+    const section = el.querySelector('[aria-labelledby="styleguide-project-atoms"]');
+    expect([...(section?.querySelectorAll('app-chip') ?? [])].map((chip) => text(chip))).toEqual([
+      'Template',
+      'Development only',
+      '1 assigned to you',
+      '3 assigned to you',
+      '99+ assigned to you',
+    ]);
+    expect(
+      [...(section?.querySelectorAll('app-project-tile text') ?? [])].map((key) => text(key)),
+    ).toContain('FLEETOPS10');
+    const strips = [...(section?.querySelectorAll('app-activity-strip') ?? [])].map((strip) =>
+      text(document.getElementById(strip.getAttribute('aria-labelledby') ?? '')),
+    );
+    expect(strips).toEqual([
+      'Active on 11 of the last 14 days',
+      'No activity in the last 14 days',
+      'Active on 3 of the last 14 days',
+      'Active on 5 of the last 14 days',
+    ]);
+    expect(
+      [...(section?.querySelectorAll('app-face-stack') ?? [])].map((stack) =>
+        stack.getAttribute('aria-label'),
+      ),
+    ).toEqual([
+      null,
+      'Recently active: Tom R.',
+      'Recently active: Tom R., Piotr',
+      'Recently active: Tom R., Piotr, Anna K.',
+      'Recently active: Tom R., Piotr, Anna K.',
+    ]);
+    expect([...(section?.querySelectorAll('time') ?? [])].map((time) => text(time))).toEqual([
+      'Today, 14:35',
+      'Yesterday',
+      'Mon 16 Nov',
+      '10 Nov',
+      '16 Nov 2025',
+    ]);
   });
 });

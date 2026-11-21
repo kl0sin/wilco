@@ -1,69 +1,44 @@
-<div class="page">
-  <h1 class="page-title" i18n>New project</h1>
-  <form (submit)="submit($event)" novalidate [attr.aria-busy]="busy() || null">
-    <div class="row">
-      <label for="project-name" i18n>Name</label>
-      <input
-        #nameInput
-        id="project-name"
-        class="field focus-ring"
-        name="name"
-        autocomplete="off"
-        [value]="name()"
-        [attr.aria-describedby]="'name-said'"
-        [attr.aria-invalid]="nameError() ? 'true' : null"
-        (input)="typeName($any($event.target).value)"
-      />
-      <p id="name-said" class="said" [attr.aria-live]="'polite'">{{ nameError() }}</p>
-    </div>
-    <div class="row">
-      <label for="project-key" i18n>Key</label>
-      <input
-        #keyInput
-        id="project-key"
-        class="field mono focus-ring"
-        name="key"
-        autocomplete="off"
-        [value]="key()"
-        [attr.aria-describedby]="'key-said'"
-        [attr.aria-invalid]="keyError() ? 'true' : null"
-        (input)="typeKey($any($event.target))"
-      />
-      <p id="key-said" class="said" [attr.aria-live]="'polite'">{{ keyError() }}</p>
-    </div>
-    <fieldset>
-      <legend i18n>Template</legend>
-      <label class="tile card">
-        <input
-          type="radio"
-          class="focus-ring"
-          name="template"
-          [value]="'software'"
-          [checked]="template() === 'software'"
-          (change)="template.set('software')"
-        />
-        <span
-          ><b i18n>Software team</b
-          ><span i18n
-            >Task, Bug and Epic, with statuses from To do to Closed and any move allowed.</span
-          ></span
-        >
-      </label>
-      <label class="tile card">
-        <input
-          type="radio"
-          class="focus-ring"
-          name="template"
-          [value]="'simple'"
-          [checked]="template() === 'simple'"
-          (change)="template.set('simple')"
-        />
-        <span
-          ><b i18n>Simple</b
-          ><span i18n>Tasks with To do, In progress and Done, and any move allowed.</span></span
-        >
-      </label>
-    </fieldset>
-    <button type="submit" class="pill accent focus-ring" i18n>Create project</button>
-  </form>
-</div>
+<app-page width="form">
+  <app-page-header
+    heading="New project"
+    i18n-heading
+    lead="Pick a template, name the project and choose the key that starts every issue."
+    i18n-lead
+  >
+    <a crumb appLink tone="crumb" routerLink="/"
+      ><app-icon name="chevron-left" /><ng-container i18n>All projects</ng-container></a
+    >
+  </app-page-header>
+  <app-split>
+    <app-create-project-form
+      main
+      [busy]="busy()"
+      [errors]="errors()"
+      [(template)]="template"
+      (submitted)="create($event)"
+    />
+    <aside aside>
+      <section>
+        <h2 class="wl-heading-small">{{ brings() }}</h2>
+        <ul>
+          @for (type of summary().types; track type.icon) {
+            <li>
+              <span aria-hidden="true"><app-type-icon [icon]="type.icon" [name]="type.name" /></span
+              >{{ type.name }}
+            </li>
+          }
+        </ul>
+      </section>
+      <section>
+        <h2 class="wl-heading-small" i18n>Who sees it</h2>
+        <p i18n>Everyone in the organisation can see this project and add issues to it.</p>
+      </section>
+      <section>
+        <h2 class="wl-heading-small" i18n>Next</h2>
+        <p i18n>
+          You land on the empty issue list, where Enter in the top field adds the first issue.
+        </p>
+      </section>
+    </aside>
+  </app-split>
+</app-page>

@@ -121,7 +121,7 @@ export class ProjectService {
     });
   }
 
-  // The projects the caller can see, the most recently changed first, then by name. One query whatever the number of projects, issues or history rows: every figure below reads one project's range of an index (see migration 0004), and none but the deprecated `openIssueCount` counts all of a project's issues or history. History of a deleted issue counts nowhere, as no read shows a deleted issue.
+  // The projects the caller can see, the most recently changed first, then by name. One query whatever the number of projects, issues or history rows: every figure below reads one project's range of an index (see migration 0004), and none counts all of a project's issues or history. History of a deleted issue counts nowhere, as no read shows a deleted issue.
   async list(access: Access): Promise<ProjectListItem[]> {
     // An anti-join through `issue_deleted`, which holds the deleted issues only, so it never reads the issue table.
     const notDeleted = sql`not exists (select 1 from issue d where d.id = e.issue_id and d.deleted_at is not null)`;
@@ -131,7 +131,6 @@ export class ProjectService {
       name: string;
       description: string | null;
       visibility: ProjectSubject['visibility'];
-      openIssueCount: number;
       assignedToMe: number;
       activity: number[];
       lastChangeAt: Date | null;
@@ -139,8 +138,6 @@ export class ProjectService {
     }>`
       with today as (select (now() at time zone 'UTC')::date as day)
       select p.id, p.key, p.name, p.description, p.visibility,
-        (select count(*)::int from issue i
-          where i.project_id = p.id and i.resolved_at is null and i.deleted_at is null) as "openIssueCount",
         (select count(*)::int from (
           select 1 from issue i join status s on s.id = i.status_id
           where i.assignee_id = ${access.caller.userId} and i.project_id = p.id
@@ -180,7 +177,6 @@ export class ProjectService {
         key: row.key,
         name: row.name,
         description: row.description,
-        openIssueCount: row.openIssueCount,
         assignedToMe: row.assignedToMe,
         activity: row.activity,
         lastChangeAt: row.lastChangeAt?.toISOString() ?? null,

@@ -1,6 +1,6 @@
 <h1 i18n>Styleguide</h1>
-<fieldset>
-  <legend i18n>Theme</legend>
+<fieldset class="themes">
+  <legend class="wl-label" i18n>Theme</legend>
   @for (option of themes; track option.value) {
     <label
       ><input
@@ -69,3 +69,373 @@
     }
   </ul>
 </section>
+
+<section aria-labelledby="styleguide-controls">
+  <h2 id="styleguide-controls" i18n>Buttons and links</h2>
+
+  <div id="styleguide-sizes">
+    @for (size of buttonSizes; track size.value) {
+      <h3>{{ size.name }}</h3>
+      <ul>
+        @for (variant of variants; track variant.value) {
+          <li>
+            <button type="button" [appButton]="variant.value" [size]="size.value">
+              {{ variant.name }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </div>
+
+  <h3 i18n>States: disabled, busy (spinner after 300 ms), pressed, a link drawn as a button</h3>
+  <ul>
+    <li><button type="button" appButton="accent" disabled i18n>Disabled</button></li>
+    <li>
+      <button type="button" appButton="ink" [busy]="true" busyLabel="Saving…" i18n-busyLabel i18n>
+        Saving
+      </button>
+    </li>
+    <li>
+      <button type="button" appButton="line" [busy]="true" busyLabel="Saving…" i18n-busyLabel i18n>
+        Saving a line
+      </button>
+    </li>
+    <li>
+      <button type="button" appButton="ghost" [busy]="true" busyLabel="Saving…" i18n-busyLabel i18n>
+        Saving a ghost
+      </button>
+    </li>
+    <li><button type="button" appButton aria-pressed="true" i18n>Pressed</button></li>
+    <li><a appButton="line" href="/styleguide" i18n>A link drawn as a button</a></li>
+  </ul>
+
+  <h3 i18n>A label longer than its line wraps inside the pill</h3>
+  <div class="column">
+    <button type="button" appButton="accent" id="styleguide-long-label" i18n>
+      Benachrichtigungseinstellungen speichern und zur Vorgangsliste des Projekts zurückkehren
+    </button>
+  </div>
+
+  <h3 i18n>Busy, on demand, in a form: Enter in the field sends nothing while it is busy</h3>
+  <form class="sample-form" (submit)="$event.preventDefault(); sent.set(sent() + 1)">
+    <app-form-field label="Project name" i18n-label>
+      <input appInput name="sample-name" [value]="values.name" />
+    </app-form-field>
+    <ul>
+      <li>
+        <button
+          type="submit"
+          appButton="accent"
+          [busy]="busy()"
+          busyLabel="Creating the project…"
+          i18n-busyLabel
+          i18n
+        >
+          Create project
+        </button>
+      </li>
+      <li>
+        <button
+          type="button"
+          appButton
+          [attr.aria-pressed]="busy()"
+          (click)="busy.set(!busy())"
+          i18n
+        >
+          Make it busy
+        </button>
+      </li>
+    </ul>
+    <p id="styleguide-sent" i18n>Forms sent: {{ sent() }}</p>
+  </form>
+
+  <h3 i18n>Block, as wide as its column</h3>
+  <div class="column">
+    <button type="button" appButton="ink" size="xl" block i18n>Full width</button>
+  </div>
+
+  <h3 i18n>
+    Page card with the provider button: 44 px, block, its font and gap set through the public button
+    tokens
+  </h3>
+  <div class="wl-card card-sample">
+    <button type="button" class="provider" appButton="line" block>
+      <img src="provider-logo.svg" alt="" width="18" height="18" /><ng-container i18n
+        >Continue with Google</ng-container
+      >
+    </button>
+  </div>
+
+  <h3 i18n>Link, default and quiet, and a text button</h3>
+  <ul>
+    <li><a appLink href="/styleguide" i18n>All projects</a></li>
+    <li><a appLink tone="quiet" href="/styleguide" i18n>Cancel</a></li>
+    <li>
+      <a appLink tone="crumb" href="/styleguide"
+        ><app-icon name="chevron-left" /><ng-container i18n>All projects</ng-container></a
+      >
+    </li>
+    <li><button type="button" appLink i18n>Show earlier changes</button></li>
+  </ul>
+</section>
+
+<section aria-labelledby="styleguide-fields">
+  <h2 id="styleguide-fields" i18n>Fields</h2>
+
+  <div class="fields">
+    <h3 i18n>
+      Idle: a field, a key field with its hint, an optional text area, the Markdown editor
+    </h3>
+    <app-form-field label="Name" i18n-label>
+      <input appInput [value]="values.name" />
+    </app-form-field>
+    <app-form-field
+      label="Key"
+      i18n-label
+      hint="2 to 10 capital letters and digits, starting with a letter."
+      i18n-hint
+    >
+      <input appInput mono [value]="values.key" />
+    </app-form-field>
+    <app-form-field label="Description" i18n-label optional>
+      <textarea appInput rows="3"></textarea>
+    </app-form-field>
+    <app-form-field label="Description, in Markdown" i18n-label>
+      <textarea appInput mono rows="3" [value]="values.markdown"></textarea>
+    </app-form-field>
+
+    <h3 i18n>Invalid: the error under the hint, the field ringed</h3>
+    <app-form-field
+      label="Name"
+      i18n-label
+      error="Give the project a name of up to 100 characters."
+      i18n-error
+    >
+      <input appInput />
+    </app-form-field>
+    <app-form-field
+      label="Key"
+      i18n-label
+      hint="2 to 10 capital letters and digits, starting with a letter."
+      i18n-hint
+      error="This key is already used by another project."
+      i18n-error
+    >
+      <input appInput mono [value]="values.longKey" />
+    </app-form-field>
+
+    <h3 i18n>The pill for search and quick-add, disabled, read only</h3>
+    <input
+      appInput
+      shape="pill"
+      aria-label="Search"
+      i18n-aria-label
+      placeholder="Search issues"
+      i18n-placeholder
+    />
+    <app-form-field label="Disabled" i18n-label>
+      <input appInput disabled [value]="values.name" />
+    </app-form-field>
+    <app-form-field label="Read only" i18n-label>
+      <input appInput readonly [value]="values.key" />
+    </app-form-field>
+
+    <h3 i18n>Two fields with the same label, each in its own fieldset</h3>
+    <fieldset>
+      <legend class="wl-label" i18n>Owner</legend>
+      <app-form-field label="Name" i18n-label>
+        <input appInput />
+      </app-form-field>
+    </fieldset>
+    <fieldset>
+      <legend class="wl-label" i18n>Reviewer</legend>
+      <app-form-field label="Name" i18n-label>
+        <input appInput />
+      </app-form-field>
+    </fieldset>
+  </div>
+</section>
+
+<section aria-labelledby="styleguide-layout">
+  <h2 id="styleguide-layout" i18n>Page layout</h2>
+
+  <h3 i18n>Page header, page states and empty states, each a page of its own (one h1 each)</h3>
+  <ul class="stack">
+    @for (page of samplePages; track page.sample) {
+      <li>
+        <a appLink [routerLink]="['/styleguide/pages', page.sample]">{{ page.name }}</a>
+      </li>
+    }
+  </ul>
+
+  <h3 i18n>
+    List: the name is the row's link, stretched over the row and described by the rest; rows divided
+    by a hairline, background on hover, the focus ring inside
+  </h3>
+  <div class="wl-list column">
+    @for (row of listRows; track row) {
+      <div class="wl-row list-row">
+        <a appListRow [details]="'styleguide-row-' + $index" routerLink="/styleguide">{{
+          row
+        }}</a>&ngsp;<span class="wl-quiet" [id]="'styleguide-row-' + $index" i18n
+          >Nothing assigned to you</span
+        >
+      </div>
+    }
+  </div>
+
+  <h3 i18n>Split: the aside beside the main column, under it below 900 px</h3>
+  <app-split>
+    <p main class="split-box" i18n>Main column: the form, or the list.</p>
+    <p aside class="split-box" i18n>Aside: what the form will make.</p>
+  </app-split>
+
+  <h3 i18n>Skeleton: appears after 300 ms, shimmers, and stands still under reduced motion</h3>
+  <div class="skeletons" aria-hidden="true">
+    <div class="wl-skeleton sk-tile"></div>
+    <div class="wl-skeleton sk-line"></div>
+  </div>
+</section>
+
+<section aria-labelledby="styleguide-project-atoms">
+  <h2 id="styleguide-project-atoms" i18n>Project list atoms</h2>
+
+  <h3 i18n>Mark at 16, 24 and 40 px; icons at 10 to 16 px</h3>
+  <ul>
+    <li><app-mark [size]="16" /></li>
+    <li><app-mark /></li>
+    <li><app-mark [size]="40" /></li>
+    @for (icon of icons; track icon) {
+      <li><app-icon [name]="icon" [size]="10" /><app-icon [name]="icon" [size]="16" /></li>
+    }
+  </ul>
+
+  <h3 i18n>Chip: neutral, warn, and the viewer’s own count, capped at 99+, on a card as drawn</h3>
+  <ul class="sample">
+    <li><app-chip i18n>Template</app-chip></li>
+    <li><app-chip tone="warn" i18n>Development only</app-chip></li>
+    @for (count of counts; track count) {
+      <li>
+        <!-- One message with its number: the cap is a sentence of its own, the rest a plural. -->
+        @if (count > 99) {
+          <app-chip tone="count" i18n><b>99+</b> assigned to you</app-chip>
+        } @else {
+          <app-chip tone="count" i18n>{count, plural,
+            =1 {<b>1</b> assigned to you}
+            other {<b>{{ count }}</b> assigned to you}
+          }</app-chip>
+        }
+      </li>
+    }
+    <li class="wl-quiet" i18n>Nothing assigned to you</li>
+  </ul>
+
+  <h3 i18n>Project tile: keys of 2 to 10 characters, each look picked by its key</h3>
+  <ul>
+    @for (key of tileKeys; track key) {
+      <li class="tile">
+        <app-project-tile [project]="{ id: key, key }" /><span class="key-name">{{ key }}</span>
+      </li>
+    }
+  </ul>
+
+  <h3 i18n>Activity strip: a busy fortnight, a quiet one, a quiet today, one very busy day</h3>
+  <ul>
+    @for (days of strips; track $index) {
+      <li><app-activity-strip [days]="days" /></li>
+    }
+  </ul>
+
+  <h3 i18n>Face stack: nobody, one, two, three, and four people (three shown, no +N)</h3>
+  <ul>
+    @for (count of [0, 1, 2, 3, 4]; track count) {
+      <li class="tile">
+        <app-face-stack [people]="people.slice(0, count)" /><span class="wl-quiet">{{
+          count
+        }}</span>
+      </li>
+    }
+  </ul>
+
+  <h3 i18n>Face: the rule drawing at 22 and 30 px</h3>
+  <ul>
+    <li><app-face [person]="rule" drawing="rule" /></li>
+    <li><app-face [person]="rule" drawing="rule" [size]="30" /></li>
+  </ul>
+
+  <h3 i18n>Last change, with the clock fixed at Friday 20 November 2026, 15:00</h3>
+  <ul class="stack">
+    @for (at of changes; track at) {
+      <li>
+        <time class="wl-quiet" [attr.datetime]="at">{{ at | lastChange }}</time>
+      </li>
+    }
+    <li class="wl-quiet" i18n>No changes yet</li>
+  </ul>
+</section>
+
+<section aria-labelledby="styleguide-new-project">
+  <h2 id="styleguide-new-project" i18n>New project parts</h2>
+
+  <h3 i18n>
+    Radio tiles with status flows: hover lifts, the checked tile takes the selection ring
+  </h3>
+  <app-radio-tiles legend="Template" i18n-legend [(value)]="tile">
+    <app-radio-tile value="software" heading="Software team" i18n-heading>
+      <app-status-flow [statuses]="flow" />&ngsp;
+      <span i18n>Task, Bug and Epic. Work moves through review and QA.</span>
+    </app-radio-tile>
+    <app-radio-tile value="simple" heading="Simple" i18n-heading>
+      <app-status-flow [statuses]="simpleFlow" />&ngsp;
+      <span i18n>Tasks only. Any move is allowed.</span>
+    </app-radio-tile>
+  </app-radio-tiles>
+
+  <h3 i18n>Status flow: every status of the software workflow, wrapping</h3>
+  <div class="column"><app-status-flow [statuses]="flow" /></div>
+
+  <h3 i18n>Issue key at 11, 12 and 13 px</h3>
+  <ul>
+    <li><app-issue-key [key]="'FLT-449'" /></li>
+    <li><app-issue-key [key]="'FLT-449'" size="sm" /></li>
+    <li><app-issue-key [key]="'FLEETOPS10-1'" size="md" /></li>
+  </ul>
+</section>
+
+<section aria-labelledby="styleguide-motion">
+  <h2 id="styleguide-motion" i18n>Motion</h2>
+
+  <h3 i18n>Enter and exit</h3>
+  <button
+    type="button"
+    appButton
+    size="md"
+    [attr.aria-pressed]="sample()"
+    (click)="sample.set(!sample())"
+    i18n
+  >
+    Show the sample
+  </button>
+  @if (sample()) {
+    <p class="sample" animate.enter="wl-enter" animate.leave="wl-exit" i18n>
+      A part that enters and leaves
+    </p>
+  }
+
+  <h3 i18n>Toast, a failure and a confirmation</h3>
+  <ul>
+    <li>
+      <button type="button" appButton size="md" (click)="toast('failure')" i18n>
+        Show a failure
+      </button>
+    </li>
+    <li>
+      <button type="button" appButton size="md" (click)="toast('done')" i18n>
+        Show a confirmation
+      </button>
+    </li>
+  </ul>
+</section>
+
+<app-toasts />

@@ -1,50 +1,54 @@
 import { Component, inject } from '@angular/core';
+import { ButtonDirective } from '../ui/atoms/button';
 import { ToastService } from './toast.service';
 
+/** The one toast: fades in when a message appears and out when it is dismissed; a replaced message swaps its text in place. */
 @Component({
   selector: 'app-toasts',
+  imports: [ButtonDirective],
   template: `
-    @if (toasts.message(); as message) {
-      <div role="alert" class="toast">
-        <p>{{ message }}</p>
-        <button type="button" class="focus-ring" (click)="toasts.dismiss()" i18n>Dismiss</button>
+    @if (toasts.current(); as toast) {
+      <div
+        class="toast"
+        [attr.role]="toast.tone === 'done' ? 'status' : 'alert'"
+        animate.enter="wl-enter"
+        animate.leave="wl-exit"
+      >
+        <p>{{ toast.text }}</p>
+        <button type="button" appButton="ghost" size="md" (click)="toasts.dismiss()" i18n>
+          Dismiss
+        </button>
       </div>
     }
   `,
   styles: `
+    /* Centred without a transform, which the enter and exit motion animate. As wide as the message, within the narrow gutter. */
     .toast {
       position: fixed;
-      bottom: 24px;
-      left: 50%;
-      transform: translateX(-50%);
-      /* Not the half viewport that left: 50% leaves to shrink-to-fit: as wide as the message, within the gutter. */
+      inset-inline: 0;
+      bottom: var(--space-24);
+      z-index: var(--z-toast);
       box-sizing: border-box;
       width: max-content;
-      max-width: calc(100vw - 32px);
+      max-width: calc(100vw - 2 * var(--gutter-narrow));
+      margin-inline: auto;
       display: flex;
       align-items: center;
-      gap: 16px;
-      min-height: 40px;
-      padding: 0 8px 0 18px;
-      border-radius: 999px;
+      gap: var(--space-10);
+      min-height: var(--control-xl);
+      /* The mockup's 0 18 0 16; Dismiss brings its own end padding (14), so its text still ends 18 from the edge. */
+      padding-block: var(--space-4);
+      padding-inline: var(--space-16) var(--space-4);
+      border-radius: var(--radius-pill);
       background: var(--ink);
-      box-shadow:
-        inset 0 0 0 1px var(--ink-ring),
-        var(--toast-shadow);
-      color: var(--on-ink);
+      box-shadow: var(--ring-ink), var(--toast-shadow);
+      color: var(--toast-text2);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
     }
     p {
       margin: 0;
-    }
-    button {
-      min-height: 24px;
-      padding: 0 10px;
-      border: 0;
-      background: none;
-      font: inherit;
-      color: var(--toast-text2);
-      text-decoration: underline;
-      cursor: pointer;
+      color: var(--on-ink);
     }
     /* The global ring is --text, which in light is the toast's own ink fill. */
     button:focus-visible {

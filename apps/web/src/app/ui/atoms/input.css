@@ -1,0 +1,99 @@
+/* The look of InputDirective (input.ts) and the shared lines around a control, docs/design/design-system.md 5.1 and 5.2. Public component tokens, set on the element from a parent's styles: --input-height, --input-pad, --input-pad-start (room for a leading icon) and --input-font. The label, hint and error classes are shared by app-form-field and by the legends and error lines of the radio groups that are not fields yet (move panel, template choice). */
+@layer components {
+  .wl-input {
+    --input-height: var(--control-xl);
+    --input-pad: var(--space-14);
+    --input-pad-start: var(--input-pad);
+    --input-font: var(--fw-regular) var(--fs-body) / var(--lh-body) var(--font-sans);
+    box-sizing: border-box;
+    display: block;
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: var(--input-height);
+    margin: 0;
+    padding-block: 0;
+    padding-inline: var(--input-pad-start) var(--input-pad);
+    border: 0;
+    border-radius: var(--radius-control);
+    background: var(--field);
+    box-shadow: var(--ring-control);
+    font: var(--input-font);
+    color: var(--text);
+    transition: var(--transition-colors);
+  }
+
+  /* As specific as the class alone, so the mono rule below still wins on a text area. */
+  :where(textarea).wl-input {
+    --input-font: var(--fw-regular) var(--fs-body) / var(--lh-long) var(--font-sans);
+    padding-block: var(--space-10);
+    resize: vertical;
+  }
+
+  .wl-input--pill {
+    --input-height: var(--control-lg);
+    border-radius: var(--radius-pill);
+  }
+
+  /* The key field and the Markdown editor. */
+  .wl-input--mono {
+    --input-font: var(--fw-regular) var(--fs-mono-md) / var(--lh-mono-md) var(--font-mono);
+    font-stretch: var(--stretch-mono);
+    font-variant-numeric: tabular-nums;
+  }
+
+  input.wl-input--mono {
+    letter-spacing: var(--tracking-key);
+  }
+
+  .wl-input::placeholder {
+    color: var(--text3);
+    opacity: 1;
+  }
+
+  /* App-designed: a 1.5 px ring in the error colour, the sentence under the field says why. */
+  .wl-input[aria-invalid='true'] {
+    box-shadow: var(--ring-invalid);
+  }
+
+  /* Windows contrast themes drop box-shadow: the field keeps an edge as an outline (not while the focus ring is on). */
+  @media (forced-colors: active) {
+    .wl-input:not(:focus-visible) {
+      --forced-edge: 1px;
+      outline: var(--forced-edge) solid;
+      outline-offset: calc(-1 * var(--forced-edge));
+    }
+  }
+
+  .wl-input:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* App-designed: a field that cannot be changed drops its fill and keeps its ring. */
+  .wl-input:read-only:not(:disabled) {
+    background: none;
+  }
+
+  .wl-label {
+    display: block;
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    font-weight: var(--fw-semibold);
+    color: var(--text);
+  }
+
+  .wl-hint {
+    margin: 0;
+    font-size: var(--fs-caption);
+    line-height: var(--lh-caption);
+    color: var(--text3);
+  }
+
+  /* App-designed: the mockups draw no error; the small size in the danger colour. */
+  .wl-error {
+    margin: 0;
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    color: var(--danger-text);
+  }
+}

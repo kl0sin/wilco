@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { ApplicationRef, Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { Me } from '@wilco/contracts';
@@ -51,6 +51,37 @@ describe('Toasts', () => {
     ]);
     el.querySelector<HTMLButtonElement>('[role="alert"] button')?.click();
     expect(await shown()).toEqual([]);
+  });
+  it('swaps a replaced message in the same element, without a second toast', async () => {
+    const { el, shown, toasts } = await setup();
+    toasts.show('Your change was not saved. Try again.');
+    await shown();
+    const first = el.querySelector('[role="alert"]');
+    toasts.show('More issues could not be loaded. Try again.');
+    expect(await shown()).toEqual(['More issues could not be loaded. Try again.']);
+    expect(el.querySelector('[role="alert"]')).toBe(first);
+  });
+  it('says a failure as an alert and a confirmation as a status, and swaps the role in place', async () => {
+    const { el, toasts } = await setup();
+    const roles = async () => {
+      await TestBed.inject(ApplicationRef).whenStable();
+      return [...el.querySelectorAll('[role]')].map((node) => [
+        node.getAttribute('role'),
+        node.querySelector('p')?.textContent?.trim(),
+      ]);
+    };
+    toasts.show('FLT-449 moved to Done.', 'done');
+    expect(await roles()).toEqual([['status', 'FLT-449 moved to Done.']]);
+    toasts.show('Your change was not saved. Try again.');
+    expect(await roles()).toEqual([['alert', 'Your change was not saved. Try again.']]);
+  });
+  it('lets the failure Dismiss button close a confirmation too', async () => {
+    const { el, toasts } = await setup();
+    toasts.show('FLT-449 moved to Done.', 'done');
+    await TestBed.inject(ApplicationRef).whenStable();
+    el.querySelector<HTMLButtonElement>('[role="status"] button')?.click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect([el.querySelector('[role]'), toasts.message()]).toEqual([null, null]);
   });
   it('shows nothing once the session ended, and nothing of one person to the next', async () => {
     const { shown, signIn, toasts } = await setup();

@@ -1,5 +1,9 @@
-<section class="page">
-  <h1 class="page-title" i18n>Page not found</h1>
-  <p class="page-lead" i18n>There is nothing at this address.</p>
-  <a class="focus-ring" routerLink="/" i18n>Go to the start page</a>
-</section>
+<app-page>
+  <app-page-header
+    heading="Page not found"
+    i18n-heading
+    lead="There is nothing at this address."
+    i18n-lead
+  />
+  <a appLink routerLink="/" i18n>Go to the start page</a>
+</app-page>

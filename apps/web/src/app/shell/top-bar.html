@@ -1,29 +1,22 @@
 <header>
-  <span class="brand">
-    <svg
-      width="24"
-      height="24"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke-width="2"
-      stroke-linecap="round"
-      aria-hidden="true"
-    >
-      <rect x="0" y="0" width="24" height="24" rx="6"></rect>
-      <circle cx="12" cy="12" r="2.3"></circle>
-      <path
-        d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12"
-      ></path>
-    </svg>
+  <a class="brand" routerLink="/">
+    <app-mark />
     <span i18n="Product name">wilco</span>
-  </span>
+  </a>
   @if (person()) {
+    <nav aria-label="Main" i18n-aria-label>
+      <a appButton="ghost" size="md" routerLink="/" [attr.aria-current]="projectsCurrent()" i18n
+        >Projects</a
+      >
+    </nav>
     @defer (on immediate) {
-      <app-project-switcher />
+      @if (inProject()) {
+        <app-project-switcher />
+      }
       <app-user-menu />
     } @error {
       <!-- The menu's chunk could not be loaded (for example after a redeploy): signing out still works. -->
-      <button type="button" class="sign-out pill ink focus-ring" (click)="signOut()" i18n>
+      <button type="button" class="sign-out" appButton="ink" size="md" (click)="signOut()" i18n>
         Sign out
       </button>
     }

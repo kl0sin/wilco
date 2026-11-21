@@ -202,7 +202,7 @@ describe('IssueListPage', () => {
   });
   it.each([
     [page([]), 'No issues yet. Add the first one above.'],
-    [{ status: 500, body: '' }, 'The issues could not be loaded. Reload the page to try again.'],
+    [{ status: 500, body: '' }, 'The issues could not be loaded.'],
   ] as const)('says when there is nothing to show', async (reply, sentence) => {
     expect((await render({ 'GET /projects/FLT/issues': reply })).el.textContent).toContain(
       sentence,
@@ -368,8 +368,43 @@ describe('IssueListPage', () => {
     late.open();
     await fixture.whenStable();
   });
-  it('has a heading when the issues could not be loaded', async () => {
-    const { el } = await render({ 'GET /projects/FLT/issues': { status: 500, body: '' } });
-    expect(el.querySelector('h1')?.textContent?.trim()).toBe('FLT');
+  it('has a heading when the issues could not be loaded, and asks again on Try again', async () => {
+    const { el, fixture, rows } = await render({
+      'GET /projects/FLT/issues': [{ status: 500, body: '' }, page([listItem(fleetIssue())])],
+    });
+    expect([
+      el.querySelector('h1')?.textContent?.trim(),
+      el.querySelector('[role="alert"]')?.textContent?.trim(),
+    ]).toEqual(['FLT', 'The issues could not be loaded.']);
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Try again')?.click();
+    await fixture.whenStable();
+    expect([el.querySelector('h1')?.textContent?.trim(), rows().length]).toEqual(['Fleet', 1]);
+  });
+  it('keeps the failed state and focus on Try again while a retry runs, says a second failure again, and puts focus on the heading once it worked', async () => {
+    const { el, fixture, rows } = await render({
+      'GET /projects/FLT/issues': [
+        { status: 500, body: '' },
+        { status: 500, body: '' },
+        page([listItem(fleetIssue())]),
+      ],
+    });
+    const first = el.querySelector('[role="alert"]');
+    const retry = el.querySelector('button') as HTMLButtonElement;
+    retry.focus();
+    retry.click();
+    retry.click();
+    await fixture.whenStable();
+    const second = el.querySelector('[role="alert"]');
+    expect([
+      second?.textContent?.trim(),
+      second === first,
+      el.querySelector('[role="status"]'),
+      retry.isConnected,
+      document.activeElement,
+    ]).toEqual(['The issues could not be loaded.', false, null, true, retry]);
+    retry.click();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+    expect([el.querySelector('h1')?.textContent?.trim(), rows().length]).toEqual(['Fleet', 1]);
   });
 });

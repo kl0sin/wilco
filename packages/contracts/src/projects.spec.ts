@@ -7,7 +7,6 @@ const ITEM = {
   key: 'FLT',
   name: 'Fleet',
   description: 'Field crew app and offline sync',
-  openIssueCount: 3,
   assignedToMe: 3,
   activity: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 5],
   lastChangeAt: '2026-11-20T14:35:00.000Z',
@@ -32,6 +31,8 @@ describe('projects', () => {
   });
   it('reads a list item with a capped count, fourteen days and three people at most', () => {
     expect(projectListItemSchema.parse(ITEM)).toEqual(ITEM);
+    // No project total: a count of every open issue is not part of the item.
+    expect(projectListItemSchema.parse({ ...ITEM, openIssueCount: 3 })).toEqual(ITEM);
     for (const wrong of [
       { assignedToMe: 101 },
       { assignedToMe: -1 },

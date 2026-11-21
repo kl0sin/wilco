@@ -1,21 +1,22 @@
-<section class="page">
-  <h1 class="page-title" i18n>Status</h1>
-  <div role="status">
-    @switch (state()) {
-      @case ('ready') {
-        <p class="page-lead" i18n>The API and the database are ready.</p>
+<app-page>
+  <app-page-header heading="Status" i18n-heading>
+    <div lead role="status">
+      @switch (state()) {
+        @case ('ready') {
+          <ng-container i18n>The API and the database are ready.</ng-container>
+        }
+        @case ('database') {
+          <ng-container i18n>The API is running, but it cannot reach the database.</ng-container>
+        }
+        @case ('migrations') {
+          <ng-container i18n
+            >The API is running, but the database is waiting for migrations.</ng-container
+          >
+        }
+        @case ('unreachable') {
+          <ng-container i18n>The API cannot be reached.</ng-container>
+        }
       }
-      @case ('database') {
-        <p class="page-lead" i18n>The API is running, but it cannot reach the database.</p>
-      }
-      @case ('migrations') {
-        <p class="page-lead" i18n>
-          The API is running, but the database is waiting for migrations.
-        </p>
-      }
-      @case ('unreachable') {
-        <p class="page-lead" i18n>The API cannot be reached.</p>
-      }
-    }
-  </div>
-</section>
+    </div>
+  </app-page-header>
+</app-page>

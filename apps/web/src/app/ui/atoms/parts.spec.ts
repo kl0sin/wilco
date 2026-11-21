@@ -34,8 +34,11 @@ describe('parts', () => {
     expect([
       el.textContent,
       el.querySelector('b')?.textContent,
-      el.querySelector('.mono') !== null,
-    ]).toEqual(['FLT-449', '449', true]);
+      el.getAttribute('data-size'),
+    ]).toEqual(['FLT-449', '449', 'xs']);
+    expect((await render(IssueKey, { key: 'FLT-1', size: 'md' })).getAttribute('data-size')).toBe(
+      'md',
+    );
   });
   it.each([...STATUS_TOKENS, 'st-blue', 'red; background: url(x)'])(
     'draws the status glyph for %s from tokens, hidden from screen readers',

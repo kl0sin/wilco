@@ -1,12 +1,17 @@
 import { TestBed } from '@angular/core/testing';
 import { ANNA } from '../../session/testing';
-import { Face } from './face';
+import { Face, type FaceDrawing, type FaceSize } from './face';
 
-async function render(person: { id: string; name: string; image: string | null }, size?: number) {
+async function render(
+  person: { id: string; name: string; image: string | null },
+  size?: FaceSize,
+  more: { drawing?: FaceDrawing | null; decorative?: boolean } = {},
+) {
   TestBed.resetTestingModule();
   const fixture = TestBed.createComponent(Face);
   fixture.componentRef.setInput('person', person);
   if (size !== undefined) fixture.componentRef.setInput('size', size);
+  for (const [name, value] of Object.entries(more)) fixture.componentRef.setInput(name, value);
   await fixture.whenStable();
   return { fixture, host: fixture.nativeElement as HTMLElement };
 }
@@ -27,7 +32,7 @@ describe('Face', () => {
     ).toBe('4');
   });
   it('is 22 px unless told otherwise', async () => {
-    const box = async (size?: number) => {
+    const box = async (size?: FaceSize) => {
       const svg = (await render(ANNA.user, size)).host.querySelector('svg');
       return [svg?.getAttribute('width'), svg?.getAttribute('height')];
     };
@@ -60,5 +65,33 @@ describe('Face', () => {
     await fixture.whenStable();
     expect(host.querySelector('img')).toBeNull();
     expect(drawn(host)).toBe('3');
+  });
+  it('draws the drawing it is told to, whoever the person is', async () => {
+    const drawings: (string | null | undefined)[] = [];
+    for (const drawing of [1, 2, 3, 4] as const) {
+      drawings.push(drawn((await render(ANNA.user, 24, { drawing })).host));
+    }
+    expect(drawings).toEqual(['1', '2', '3', '4']);
+  });
+  it('draws the rule face: the bolt, in the rule colours, never a photo', async () => {
+    const { host } = await render(
+      { ...ANNA.user, name: 'Automation', image: 'https://photos.example.com/anna.png' },
+      30,
+      { drawing: 'rule' },
+    );
+    expect([
+      host.querySelector('img'),
+      drawn(host),
+      host.querySelectorAll('path').length,
+      host.getAttribute('aria-label'),
+    ]).toEqual([null, 'rule', 1, 'Automation']);
+  });
+  it('says nothing when it is decorative: the stack or the line around it names the person', async () => {
+    const { host } = await render(ANNA.user, 24, { decorative: true });
+    expect([
+      host.getAttribute('role'),
+      host.getAttribute('aria-label'),
+      host.getAttribute('aria-hidden'),
+    ]).toEqual([null, null, 'true']);
   });
 });

@@ -1,17 +1,79 @@
-import { Component, inject } from '@angular/core';
+import { Component, Injectable, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { Priority, Size } from '@wilco/contracts';
 import { ThemeService, themeOptions } from '../theme/theme.service';
+import { ToastService, type ToastTone } from '../toasts/toast.service';
+import { Toasts } from '../toasts/toasts';
+import { ButtonDirective, type ButtonSize, type ButtonVariant } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
+import { InputDirective } from '../ui/atoms/input';
 import { IssueKey } from '../ui/atoms/issue-key';
+import { LinkDirective } from '../ui/atoms/link';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
+import { FormField } from '../ui/molecules/form-field';
+import { ActivityStrip } from '../ui/atoms/activity-strip';
+import { Chip } from '../ui/atoms/chip';
+import { Icon, type IconName } from '../ui/atoms/icon';
+import { Mark } from '../ui/atoms/mark';
+import { ProjectTile } from '../ui/atoms/project-tile';
+import { LastChangePipe } from '../ui/format/last-change';
+import { NOW } from '../ui/format/now';
+import { FaceStack } from '../ui/molecules/face-stack';
+import { Split } from '../ui/layout/split';
+import { ListRow } from '../ui/molecules/list-row';
+import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
+import { StatusFlow } from '../ui/molecules/status-flow';
+import { SAMPLE_PAGES } from './styleguide-page';
+
+/** The styleguide's clock: Friday 20 November 2026, 15:00 in the viewer's zone. */
+const STYLEGUIDE_NOW = new Date(2026, 10, 20, 15, 0);
+
+/** Stands in for ToastService, which shows nothing without a session: the styleguide has none. */
+@Injectable()
+class SampleToasts {
+  readonly current = signal<{ text: string; tone: ToastTone } | null>(null);
+  dismiss(): void {
+    this.current.set(null);
+  }
+}
 
 /** Every part in every state, light and dark, for development and the styleguide e2e checks. Invented data only. */
 @Component({
   selector: 'app-styleguide',
-  imports: [Face, IssueKey, PriorityGlyph, SizeChip, StatusGlyph, TypeIcon],
+  imports: [
+    ButtonDirective,
+    LinkDirective,
+    InputDirective,
+    FormField,
+    Face,
+    IssueKey,
+    PriorityGlyph,
+    SizeChip,
+    StatusGlyph,
+    TypeIcon,
+    Toasts,
+    RouterLink,
+    ActivityStrip,
+    Chip,
+    Icon,
+    Mark,
+    ProjectTile,
+    FaceStack,
+    Split,
+    LastChangePipe,
+    ListRow,
+    RadioTiles,
+    RadioTile,
+    StatusFlow,
+  ],
+  providers: [
+    SampleToasts,
+    { provide: ToastService, useExisting: SampleToasts },
+    { provide: NOW, useValue: () => STYLEGUIDE_NOW },
+  ],
   templateUrl: './styleguide.html',
   // The production build is checked for this class: it must exist only in the styleguide's chunk.
   host: { class: 'wl-styleguide' },
@@ -40,24 +102,103 @@ import { TypeIcon } from '../ui/atoms/type-icon';
       font-weight: var(--fw-semibold);
       color: var(--text2);
     }
-    fieldset {
+    .themes {
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-16);
-      margin: 0;
-      padding: 0;
-      border: 0;
     }
     legend {
-      padding: 0;
       margin-block-end: var(--space-8);
-      font-weight: var(--fw-semibold);
+    }
+    .fields {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-16);
+      max-inline-size: var(--auth-width);
     }
     label,
     li {
       display: inline-flex;
       align-items: center;
       gap: var(--space-6);
+    }
+    /* The theme choice is a control: its label is the 24 px target (WCAG 2.5.8), not just the text's 20 px line. */
+    label {
+      min-block-size: var(--space-24);
+    }
+    .column {
+      max-inline-size: var(--auth-width);
+    }
+    .sample-form {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-12);
+      max-inline-size: var(--auth-width);
+    }
+    .sample-form p {
+      margin: 0;
+    }
+    .sample {
+      margin: var(--space-12) 0 0;
+      padding: var(--space-16) var(--space-18);
+      max-inline-size: var(--measure);
+      border-radius: var(--radius-panel);
+      background: var(--card);
+      box-shadow: var(--card-shadow);
+    }
+    .stack {
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .list-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-8);
+      padding: var(--space-16) var(--space-24);
+      overflow-wrap: anywhere;
+    }
+    .split-box {
+      margin: 0;
+      padding: var(--space-16);
+      border-radius: var(--radius-card);
+      box-shadow: var(--ring-frame);
+    }
+    .skeletons {
+      display: flex;
+      align-items: center;
+      gap: var(--space-20);
+      max-inline-size: var(--measure);
+    }
+    .sk-tile {
+      flex-shrink: 0;
+      inline-size: var(--space-48);
+      block-size: var(--space-48);
+    }
+    .sk-line {
+      flex: 1;
+      block-size: var(--space-16);
+    }
+    .tile {
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+    .key-name {
+      font-family: var(--font-mono);
+      font-size: var(--fs-mono-xs);
+      color: var(--text3);
+    }
+    .card-sample {
+      box-sizing: border-box;
+      max-inline-size: var(--auth-width);
+      padding: var(--space-24);
+    }
+    .provider {
+      --button-height: var(--control-xxl);
+      --button-font: var(--fs-emphasis);
+      --button-gap: var(--space-12);
+    }
+    .provider img {
+      display: block;
     }
     ul {
       display: flex;
@@ -71,6 +212,31 @@ import { TypeIcon } from '../ui/atoms/type-icon';
 })
 export class Styleguide {
   protected readonly theme = inject(ThemeService);
+  private readonly toasts = inject(SampleToasts);
+  protected readonly sample = signal(false);
+  protected readonly busy = signal(false);
+  /** How often the busy sample's form went out: Enter while busy must not count. */
+  protected readonly sent = signal(0);
+  protected readonly variants: readonly { value: ButtonVariant; name: string }[] = [
+    { value: 'accent', name: $localize`Accent` },
+    { value: 'ink', name: $localize`Ink` },
+    { value: 'line', name: $localize`Line` },
+    { value: 'ghost', name: $localize`Ghost` },
+  ];
+  protected readonly buttonSizes: readonly { value: ButtonSize; name: string }[] = [
+    { value: 'md', name: $localize`Medium, 32 px: toolbars, nav, menus, the issue pages` },
+    { value: 'lg', name: $localize`Large, 36 px, the default` },
+    { value: 'xl', name: $localize`Extra large, 40 px` },
+  ];
+  protected toast(tone: ToastTone): void {
+    this.toasts.current.set({
+      tone,
+      text:
+        tone === 'done'
+          ? $localize`FLT-449 moved to Done.`
+          : $localize`Your change was not saved. Try again.`,
+    });
+  }
   protected readonly themes = themeOptions();
   protected readonly statuses = [
     { color: 'st-todo', name: $localize`To do` },
@@ -98,6 +264,13 @@ export class Styleguide {
   ];
   protected readonly sizes: readonly Size[] = ['XS', 'S', 'M', 'L', 'XL'];
   protected readonly keys = ['FLT-449', 'FLEETOPS10-1234'];
+  /** Sample field values: data, not interface text. */
+  protected readonly values = {
+    name: 'Fleet',
+    key: 'FLT',
+    longKey: 'FLEETOPS10',
+    markdown: '## Steps\n\n1. Open the **login** page\n2. Sign in with an expired session',
+  };
   /** Ids chosen so that each picks one of the four drawings, in order. */
   protected readonly people = [
     { id: '019aa0c0-0000-7000-8000-000000000003', name: 'Tom R.', image: null },
@@ -105,4 +278,65 @@ export class Styleguide {
     { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },
     { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Jan S.', image: null },
   ];
+  protected readonly samplePages = SAMPLE_PAGES;
+  protected readonly tile = signal('software');
+  /** The software template's statuses, Reopened included. */
+  protected readonly flow = [
+    { name: $localize`To do`, color: 'st-todo' },
+    { name: $localize`Reopened`, color: 'st-reopened' },
+    { name: $localize`In progress`, color: 'st-progress' },
+    { name: $localize`Code review`, color: 'st-review' },
+    { name: $localize`Ready for QA`, color: 'st-readyqa' },
+    { name: $localize`In QA`, color: 'st-inqa' },
+    { name: $localize`Done`, color: 'st-done' },
+    { name: $localize`Closed`, color: 'st-closed' },
+  ];
+  protected readonly simpleFlow = this.flow.filter((status) =>
+    ['st-todo', 'st-progress', 'st-done'].includes(status.color),
+  );
+  /** The last row has a long name with a long German word, to show it wraps inside the row. */
+  protected readonly listRows = [
+    'Fleet',
+    'Desk',
+    'Außendienstmitarbeiterverwaltungsübersicht for the crews of the northern depots and harbours',
+  ];
+  protected readonly icons: readonly IconName[] = [
+    'chevron-down',
+    'chevron-left',
+    'plus',
+    'search',
+  ];
+  protected readonly counts = [1, 3, 100];
+  /** Two to ten characters; FLEETOPS10 is the longest key the API takes. */
+  protected readonly tileKeys = [
+    'FL',
+    'FLT',
+    'DSK',
+    'PLT',
+    'OPS',
+    'CREW',
+    'FLEET',
+    'DESK42',
+    'PLATFORM',
+    'FLEETOPS10',
+  ];
+  protected readonly strips: readonly (readonly number[])[] = [
+    [2, 4, 3, 0, 0, 3, 5, 2, 7, 5, 3, 0, 3, 9],
+    Array<number>(14).fill(0),
+    [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0],
+    [1, 0, 2, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 400],
+  ];
+  protected readonly rule = {
+    id: '019aa0c0-0000-7000-8000-0000000000aa',
+    name: 'Automation',
+    image: null,
+  };
+  /** Today, yesterday, four days ago, ten days ago, another year (local times). */
+  protected readonly changes = [
+    new Date(2026, 10, 20, 14, 35),
+    new Date(2026, 10, 19, 18, 2),
+    new Date(2026, 10, 16, 9, 12),
+    new Date(2026, 10, 10, 11, 0),
+    new Date(2025, 10, 16, 8, 30),
+  ].map((date) => date.toISOString());
 }

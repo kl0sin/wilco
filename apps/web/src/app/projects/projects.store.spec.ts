@@ -11,7 +11,6 @@ const FLT = {
   id: '019aa0c0-0000-7000-8000-000000000100',
   key: 'FLT',
   name: 'Fleet',
-  openIssueCount: 3,
   description: null,
   assignedToMe: 3,
   activity: Array<number>(14).fill(0),

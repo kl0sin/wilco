@@ -1,10 +1,357 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { moving } from '../motion.js';
+import { SAMPLES } from './samples.js';
 
 // The styleguide runs on the development server (the production build has none), with no database and no API behind it.
 test('the styleguide passes axe in light and dark', async ({ page }) => {
   await page.goto('/styleguide');
   await expect(page.getByRole('heading', { level: 1, name: 'Styleguide' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Glyphs' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Buttons and links' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Fields' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Page layout' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Project list atoms' })).toBeVisible();
+  // The skeleton shows once the wait has lasted: scan it in sight.
+  await page.waitForTimeout(500);
   await checkAccessibility(page, 'the styleguide');
+  // The states that appear on demand: a busy button past its wait, the enter sample, the toast in both tones.
+  await page.getByRole('button', { name: 'Make it busy' }).click();
+  await page.getByRole('button', { name: 'Show the sample' }).click();
+  await page.getByRole('button', { name: 'Show a failure' }).click();
+  await expect(page.getByRole('alert')).toContainText('Your change was not saved.');
+  await page.waitForTimeout(500);
+  await checkAccessibility(page, 'the styleguide with a failure toast');
+  await page.getByRole('button', { name: 'Show a confirmation' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'FLT-449 moved' })).toBeVisible();
+  await checkAccessibility(page, 'the styleguide with a confirmation toast');
+});
+
+test('says the busy label once the wait has lasted, in a live region nobody sees', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await page.getByRole('button', { name: 'Make it busy' }).click();
+  const region = page.locator('#wl-announcer');
+  await expect(region).toHaveText('Creating the project…');
+  await expect(region).toHaveAttribute('aria-live', 'polite');
+  const box = await region.boundingBox();
+  expect([box?.width, box?.height]).toEqual([1, 1]);
+});
+
+/** Shows every motion the styleguide has: the spinner, the enter sample, the toast, and a busy button past its wait. */
+async function startEverything(page: Page) {
+  await page.goto('/styleguide');
+  await expect(page.getByRole('heading', { level: 1, name: 'Styleguide' })).toBeVisible();
+  await page.getByRole('button', { name: 'Make it busy' }).click();
+  await page.getByRole('button', { name: 'Show the sample' }).click();
+  await page.getByRole('button', { name: 'Show a failure' }).click();
+}
+
+test('motion runs when it may, so the reduced-motion check below is not vacuous', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await startEverything(page);
+  await page.waitForTimeout(400);
+  expect(await moving(page)).toContain('wl-spin');
+});
+
+test('nothing moves under reduced motion, and the busy spinner still shows, still', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await startEverything(page);
+  expect(await moving(page)).toEqual([]);
+  // The final state is the same: the sample, the toast, and after the wait the spinner, frozen as a three-quarter ring.
+  await expect(page.getByText('A part that enters and leaves')).toBeVisible();
+  await expect(page.getByRole('alert')).toBeVisible();
+  await page.waitForTimeout(400);
+  const spinner = await page.getByRole('button', { name: 'Create project' }).evaluate((button) => {
+    const style = getComputedStyle(button, '::after');
+    return { opacity: style.opacity, animation: style.animationName };
+  });
+  expect(spinner).toEqual({ opacity: '1', animation: 'wl-fade-in' });
+  expect(await moving(page)).toEqual([]);
+});
+
+test('every variant shows its spinner once the wait has lasted, the ghost too', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await page.waitForTimeout(500);
+  const busy = await page.locator('.wl-btn[aria-busy="true"]').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const ring = getComputedStyle(button, '::after');
+      return {
+        name: button.textContent?.trim(),
+        ring: ring.borderTopColor,
+        shown: ring.opacity,
+        label: getComputedStyle(button).webkitTextFillColor,
+      };
+    }),
+  );
+  expect(busy.map((button) => button.name)).toEqual(['Saving', 'Saving a line', 'Saving a ghost']);
+  for (const button of busy) {
+    expect(button, button.name).toMatchObject({ shown: '1', label: 'rgba(0, 0, 0, 0)' });
+    expect(button.ring, button.name).not.toBe('rgba(0, 0, 0, 0)');
+  }
+});
+
+test('Enter in a field of a busy button’s form sends nothing, and sends once it is free', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  const field = page.getByRole('textbox', { name: 'Project name' });
+  const sent = page.locator('#styleguide-sent');
+  await page.getByRole('button', { name: 'Make it busy' }).click();
+  await expect(page.getByRole('button', { name: 'Create project' })).toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
+  await field.press('Enter');
+  await field.press('Enter');
+  await expect(sent).toHaveText('Forms sent: 0');
+  await expect(field).toBeFocused();
+  await page.getByRole('button', { name: 'Make it busy' }).click();
+  await expect(page.getByRole('button', { name: 'Create project' })).not.toHaveAttribute(
+    'aria-busy',
+    'true',
+  );
+  await field.press('Enter');
+  await expect(sent).toHaveText('Forms sent: 1');
+});
+
+test('a label longer than its line wraps inside the pill at 390 px, clear of its edges', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/styleguide');
+  const box = await page.locator('#styleguide-long-label').evaluate((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const text = range.getBoundingClientRect();
+    const pill = button.getBoundingClientRect();
+    return {
+      lines: Math.round(text.height / Number.parseFloat(getComputedStyle(button).lineHeight)),
+      above: text.top - pill.top,
+      below: pill.bottom - text.bottom,
+      inside: pill.left >= 0 && pill.right <= 390,
+    };
+  });
+  expect(box.lines).toBeGreaterThan(1);
+  expect(box.above).toBeGreaterThanOrEqual(6);
+  expect(box.below).toBeGreaterThanOrEqual(6);
+  expect(box.inside).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('fields and line buttons keep an edge in a forced-colours theme', async ({ page }) => {
+  await page.emulateMedia({ forcedColors: 'active' });
+  await page.goto('/styleguide');
+  const edges = await page
+    .locator('#styleguide-sizes .wl-btn--line, .wl-input')
+    .evaluateAll((controls) => controls.map((control) => getComputedStyle(control).outlineStyle));
+  expect(edges.length).toBeGreaterThan(3);
+  expect(new Set(edges)).toEqual(new Set(['solid']));
+});
+
+test('every page-level sample has one h1, passes axe in light and dark, and fits 390 px', async ({
+  page,
+}) => {
+  for (const sample of SAMPLES) {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/styleguide/pages/${sample}`);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+    // The loading sentence and the skeleton show only once the wait has lasted: scan them in sight.
+    await page.waitForTimeout(500);
+    await checkAccessibility(page, `the ${sample} sample`);
+    await page.setViewportSize({ width: 390, height: 844 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+      `${sample} at 390 px`,
+    ).toBeLessThanOrEqual(390);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+});
+
+test('the page header puts its actions under the heading below 640 px, beside it above', async ({
+  page,
+}) => {
+  const actionsBelow = async () =>
+    page.evaluate(() => {
+      // The heading's column: the h1 and its lead.
+      const heading = document.querySelector('h1')?.parentElement?.getBoundingClientRect();
+      const action = [...document.querySelectorAll('a')]
+        .find((link) => link.textContent?.trim() === 'New project')
+        ?.getBoundingClientRect();
+      return !!heading && !!action && action.top >= heading.bottom;
+    });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/styleguide/pages/header');
+  expect(await actionsBelow()).toBe(false);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await actionsBelow()).toBe(true);
+});
+
+test('with a long heading at 1280 px the actions keep one row and end at the content edge', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/styleguide/pages/header');
+  const row = await page.evaluate(() => {
+    const header = document.querySelector('app-page-header')?.getBoundingClientRect();
+    const actions = [...document.querySelectorAll('app-page-header [actions]')].map((action) =>
+      action.getBoundingClientRect(),
+    );
+    return {
+      count: actions.length,
+      tops: new Set(actions.map((action) => Math.round(action.top))).size,
+      end: Math.round(Math.max(...actions.map((action) => action.right))),
+      edge: Math.round(header?.right ?? 0),
+    };
+  });
+  expect(row).toEqual({ count: 2, tops: 1, end: row.edge, edge: row.edge });
+});
+
+test('the missing state keeps the lead’s gap under the heading, as the page header does', async ({
+  page,
+}) => {
+  const gap = () =>
+    page.evaluate(() => {
+      const h1 = document.querySelector('h1')?.getBoundingClientRect();
+      const lead = document.querySelector('p.wl-lead, .wl-lead > p')?.getBoundingClientRect();
+      return h1 && lead ? Math.round(lead.top - h1.bottom) : null;
+    });
+  // Measured at rest: the missing state's lead enters with a small rise.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/styleguide/pages/header');
+  const header = await gap();
+  await page.goto('/styleguide/pages/missing');
+  expect([header, await gap()]).toEqual([8, 8]);
+});
+
+test('the split puts its aside beside the main column, and under it below 900 px', async ({
+  page,
+}) => {
+  const places = () =>
+    page.evaluate(() => {
+      const main = document.querySelector('app-split [main]')?.getBoundingClientRect();
+      const aside = document.querySelector('app-split [aside]')?.getBoundingClientRect();
+      return main && aside
+        ? { beside: aside.left >= main.right, under: aside.top >= main.bottom }
+        : null;
+    });
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/styleguide');
+  expect(await places()).toEqual({ beside: true, under: false });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await places()).toEqual({ beside: false, under: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('the skeleton waits, then shimmers; under reduced motion it waits and stands still', async ({
+  page,
+}) => {
+  const skeleton = page.locator('.wl-skeleton').first();
+  const look = () =>
+    skeleton.evaluate((node) => ({
+      opacity: getComputedStyle(node).opacity,
+      animations: node
+        .getAnimations()
+        .map((animation) => (animation as CSSAnimation).animationName),
+    }));
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/styleguide/pages/loading');
+  expect((await look()).opacity).toBe('0');
+  await page.waitForTimeout(600);
+  expect(await look()).toEqual({ opacity: '1', animations: ['wl-fade-in', 'wl-shimmer'] });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/styleguide/pages/loading');
+  expect((await look()).opacity).toBe('0');
+  await page.waitForTimeout(600);
+  expect((await look()).opacity).toBe('1');
+  expect(await moving(page)).toEqual([]);
+});
+
+test('the empty, failed and missing states arrive without moving under reduced motion', async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  for (const sample of ['empty', 'failed', 'missing']) {
+    await page.goto(`/styleguide/pages/${sample}`);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    expect(await moving(page), sample).toEqual([]);
+  }
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/styleguide/pages/empty');
+  expect(await moving(page)).toContain('wl-enter');
+});
+
+test('a template radio is described by its statuses and words, as a screen reader hears it', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await expect(page.getByRole('radio', { name: 'Software team' })).toHaveAccessibleDescription(
+    /^To do .*Code review .*Done.*Task, Bug and Epic\./,
+  );
+});
+
+test('the count chip’s number is bold, whoever renders the chip', async ({ page }) => {
+  await page.goto('/styleguide');
+  const number = page.locator('app-chip[data-tone="count"] b').first();
+  expect(await number.evaluate((node) => getComputedStyle(node).fontWeight)).toBe('700');
+});
+
+test('the first and last rows of a list card round with it, so its clip never cuts their ring', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  const radii = await page
+    .locator('.wl-list')
+    .first()
+    .evaluate((list) => {
+      const rows = [...list.querySelectorAll(':scope > .wl-row')];
+      const corner = (node: Element | undefined, side: 'Top' | 'Bottom') =>
+        node ? getComputedStyle(node)[`border${side}LeftRadius`] : 'none';
+      return {
+        rows: rows.length > 2,
+        card: corner(list, 'Top'),
+        firstTop: corner(rows[0], 'Top'),
+        firstBottom: corner(rows[0], 'Bottom'),
+        lastBottom: corner(rows.at(-1), 'Bottom'),
+      };
+    });
+  expect(radii).toEqual({
+    rows: true,
+    card: '16px',
+    firstTop: '16px',
+    firstBottom: '0px',
+    lastBottom: '16px',
+  });
+});
+
+test('the page card holds a 44 px block button that sets the public button tokens, as sign-in does', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  const button = page.locator('.wl-card').getByRole('button', { name: 'Continue with Google' });
+  const look = await button.evaluate((node) => {
+    const style = getComputedStyle(node);
+    const card = node.closest('.wl-card');
+    return {
+      height: node.getBoundingClientRect().height,
+      font: style.fontSize,
+      gap: style.columnGap,
+      fills:
+        Math.round(node.getBoundingClientRect().width) ===
+        Math.round(
+          card
+            ? card.getBoundingClientRect().width -
+                2 * parseFloat(getComputedStyle(card).paddingLeft)
+            : 0,
+        ),
+    };
+  });
+  expect(look).toEqual({ height: 44, font: '15px', gap: '12px', fills: true });
 });

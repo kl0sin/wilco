@@ -11,15 +11,14 @@ const FLT = {
   id: '019aa0c0-0000-7000-8000-000000000100',
   key: 'FLT',
   name: 'Fleet',
-  openIssueCount: 12,
   description: 'Field crew app and offline sync',
   assignedToMe: 3,
   activity: Array<number>(14).fill(0),
   lastChangeAt: '2026-11-20T14:35:00.000Z',
   recentActors: [],
 };
-async function render(me: Me, reply: Reply) {
-  vi.spyOn(globalThis, 'fetch').mockImplementation(fakeServer({ 'GET /projects': reply }).fetch);
+async function render(me: Me, reply: Reply, server = fakeServer({ 'GET /projects': reply })) {
+  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
@@ -32,17 +31,21 @@ async function render(me: Me, reply: Reply) {
   const el = fixture.nativeElement as HTMLElement;
   const text = (selector: string) =>
     [...el.querySelectorAll(selector)].map((node) => node.textContent?.replace(/\s+/g, ' ').trim());
-  return { el, text, create: el.querySelector('a[href="/projects/new"]') };
+  /** The names of the project links: the text each shows. */
+  const names = () =>
+    [...el.querySelectorAll('app-project-list a')].map((link) => link.textContent?.trim());
+  return { fixture, el, text, names, create: el.querySelector('a[href="/projects/new"]') };
 }
 
 describe('ProjectListPage', () => {
   afterEach(() => vi.restoreAllMocks());
-  it('shows a card per project and one main action for those who may create', async () => {
-    const { el, text, create } = await render(ANNA, { status: 200, body: [FLT] });
-    expect(text('h1')).toEqual(['Projects']);
-    expect(text('a.card')).toEqual(['Fleet FLT 12 open']);
-    expect(el.querySelector('a.card')?.getAttribute('href')).toBe('/projects/FLT');
-    expect([create?.textContent?.trim(), el.querySelectorAll('.pill.accent').length]).toEqual([
+  it('shows a row per project and one main action for those who may create', async () => {
+    const { el, text, names, create } = await render(ANNA, { status: 200, body: [FLT] });
+    expect([text('h1'), names()]).toEqual([['Projects'], ['Fleet']]);
+    expect(el.querySelector('app-project-list a')?.getAttribute('href')).toBe('/projects/FLT');
+    // The list was on its way when the page opened, so its rows fade in.
+    expect(el.querySelector('app-project-list .wl-stagger')).not.toBeNull();
+    expect([create?.textContent?.trim(), el.querySelectorAll('.wl-btn--accent').length]).toEqual([
       'New project',
       1,
     ]);
@@ -50,16 +53,81 @@ describe('ProjectListPage', () => {
   it('keeps "New project" from a Member', async () => {
     expect((await render(PIOTR, { status: 200, body: [FLT] })).create).toBeNull();
   });
-  it.each([
-    [ANNA, 'No projects yet. Create the first one to start tracking issues.'],
-    [PIOTR, 'No projects yet. Ask an Owner or Admin to create one.'],
-  ])('invites the first project, or says who can create one', async (me, sentence) => {
-    expect((await render(me, { status: 200, body: [] })).el.textContent).toContain(sentence);
-  });
-  it('says so when the list cannot be loaded', async () => {
-    expect((await render(ANNA, 'offline')).text('[role="alert"]')).toEqual([
-      'The projects could not be loaded. Reload the page to try again.',
+  it('invites the first project in the empty state, its one main action, under a page lead', async () => {
+    const { el, text } = await render(ANNA, { status: 200, body: [] });
+    expect([text('h1'), text('h2'), text('p'), text('a')]).toEqual([
+      ['Projects'],
+      ['Start with your first project'],
+      [
+        'Nothing here yet.',
+        'A project holds the issues of one team. Pick a template and you can add the first issue a minute from now.',
+      ],
+      ['New project'],
     ]);
+    expect(el.querySelectorAll('.wl-btn--accent').length).toBe(1);
+  });
+  it('tells a Member who can create the first project, with nothing to click', async () => {
+    const { text } = await render(PIOTR, { status: 200, body: [] });
+    expect([text('h2'), text('p'), text('a')]).toEqual([
+      ['No projects yet'],
+      ['Nothing here yet.', 'Ask an Owner or Admin to create one.'],
+      [],
+    ]);
+  });
+  it('says so when the list cannot be loaded, under the heading alone, and asks again on Try again', async () => {
+    const server = fakeServer({ 'GET /projects': ['offline', { status: 200, body: [FLT] }] });
+    const { el, text, names, fixture } = await render(ANNA, 'offline', server);
+    expect([text('h1'), text('.wl-lead'), text('[role="alert"]'), text('a')]).toEqual([
+      ['Projects'],
+      [''],
+      ['The projects could not be loaded.'],
+      [],
+    ]);
+    const h1 = el.querySelector('h1');
+    const retry = el.querySelector('button');
+    retry?.focus();
+    retry?.click();
+    await fixture.whenStable();
+    expect([text('[role="alert"]'), names(), text('.wl-lead')]).toEqual([
+      [],
+      ['Fleet'],
+      ['Pick a project to open its issues.'],
+    ]);
+    // The same heading, now with the focus Try again had.
+    await vi.waitFor(() => expect(document.activeElement).toBe(h1));
+    expect(el.querySelector('h1')).toBe(h1);
+  });
+  it('asks once while a retry runs, keeps focus on Try again and says a second failure again', async () => {
+    const server = fakeServer({ 'GET /projects': 'offline' });
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    const { el, fixture } = await render(ANNA, 'offline', {
+      calls: server.calls,
+      fetch: async (input, init) => {
+        if (++calls === 2) await held;
+        return server.fetch(input, init);
+      },
+    });
+    const first = el.querySelector('[role="alert"]');
+    const retry = el.querySelector('button') as HTMLButtonElement;
+    retry.focus();
+    retry.click();
+    retry.click();
+    await vi.waitFor(() => expect(retry.getAttribute('aria-busy')).toBe('true'));
+    retry.click();
+    expect(calls).toBe(2);
+    release();
+    await fixture.whenStable();
+    const second = el.querySelector('[role="alert"]');
+    expect([
+      calls,
+      second?.textContent?.trim(),
+      second === first,
+      retry.isConnected,
+      retry.getAttribute('aria-busy'),
+      document.activeElement,
+    ]).toEqual([2, 'The projects could not be loaded.', false, true, null, retry]);
   });
   it('says it is loading until the list arrives', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => undefined));
@@ -72,6 +140,28 @@ describe('ProjectListPage', () => {
     await TestBed.inject(SessionStore).load();
     const fixture = TestBed.createComponent(ProjectListPage);
     fixture.detectChanges();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Loading projects…');
+    const el = fixture.nativeElement as HTMLElement;
+    expect([
+      [...el.querySelectorAll('h1')].map((h1) => h1.textContent?.trim()),
+      el.querySelector('[role="status"]')?.textContent?.trim(),
+      el.querySelector('.wl-lead')?.textContent,
+      el.querySelector('a'),
+    ]).toEqual([['Projects'], 'Loading projects…', '', null]);
+    // Placeholder rows in the shape of the list, hidden from screen readers: the status says it.
+    expect(el.querySelector('[aria-hidden="true"] app-project-list .wl-skeleton')).not.toBeNull();
+  });
+  it('shows a list it already has at once, without fading its rows in again', async () => {
+    const server = fakeServer({ 'GET /projects': { status: 200, body: [FLT] } });
+    const first = await render(ANNA, { status: 200, body: [FLT] }, server);
+    first.fixture.destroy();
+    const again = TestBed.createComponent(ProjectListPage);
+    again.detectChanges();
+    const el = again.nativeElement as HTMLElement;
+    expect([
+      el.querySelector('[role="status"]'),
+      el.querySelector('app-project-list a')?.getAttribute('href'),
+      el.querySelector('.wl-stagger'),
+    ]).toEqual([null, '/projects/FLT', null]);
+    await again.whenStable();
   });
 });

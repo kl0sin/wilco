@@ -1,48 +1,47 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import type { ConnectedPosition } from '@angular/cdk/overlay';
 import { Component, computed, effect, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router } from '@angular/router';
-import { filter, map } from 'rxjs';
+import { Router } from '@angular/router';
 import { ProjectsStore } from '../projects/projects.store';
-
-/** The project key of a project or issue page address. */
-export function projectKeyOf(url: string): string | null {
-  return (
-    /^\/(?:projects|issues)\/([A-Z][A-Z0-9]{1,9})(?:-[1-9][0-9]*)?(?:[/?#]|$)/.exec(url)?.[1] ??
-    null
-  );
-}
+import { currentUrl, projectKeyOf } from './current-url';
+import { ButtonDirective } from '../ui/atoms/button';
+import { Icon } from '../ui/atoms/icon';
 
 @Component({
   selector: 'app-project-switcher',
-  imports: [CdkMenuTrigger, CdkMenu, CdkMenuItem],
+  imports: [CdkMenuTrigger, CdkMenu, CdkMenuItem, ButtonDirective, Icon],
   templateUrl: './project-switcher.html',
   styles: `
+    /* One line in the 64 px bar whatever the name's length: the trigger shrinks with the bar and the name ends in an ellipsis (the full name stays its accessible name); the key and chevron always show. */
+    :host {
+      --switcher-max: 320px;
+      min-inline-size: 0;
+    }
     .trigger {
-      gap: 8px;
+      max-inline-size: min(100%, var(--switcher-max));
     }
     .name {
-      font-weight: 600;
+      min-inline-size: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+      font-weight: var(--fw-semibold);
+    }
+    .key {
+      flex-shrink: 0;
     }
     .key {
       color: var(--text3);
     }
-    svg {
-      stroke: var(--text2);
+    app-icon {
+      color: var(--text2);
     }
   `,
 })
 export class ProjectSwitcher {
   private readonly router = inject(Router);
   private readonly store = inject(ProjectsStore);
-  private readonly url = toSignal(
-    this.router.events.pipe(
-      filter((event) => event instanceof NavigationEnd),
-      map((event) => event.urlAfterRedirects),
-    ),
-    { initialValue: this.router.url },
-  );
+  private readonly url = currentUrl();
   protected readonly key = computed(() => projectKeyOf(this.url()));
   protected readonly projects = computed(() => this.store.projects() ?? []);
   protected readonly current = computed(

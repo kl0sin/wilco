@@ -1,0 +1,181 @@
+import { Component, signal, viewChild } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { ANNOUNCE_DELAY_MS } from '../atoms/announce';
+import { InputDirective } from '../atoms/input';
+
+/** What the app's polite live region says now: null before anything was said. */
+const announced = () => document.getElementById('wl-announcer')?.textContent ?? null;
+const sentenceDue = () => new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS));
+import { FormField } from './form-field';
+
+@Component({
+  imports: [FormField, InputDirective],
+  template: `
+    <fieldset>
+      <legend i18n>Sign in</legend>
+      <app-form-field label="Name" i18n-label [hint]="hint()" [error]="error()" #first>
+        <input appInput name="first" />
+      </app-form-field>
+    </fieldset>
+    <fieldset>
+      <legend i18n>Invite</legend>
+      <app-form-field label="Name" i18n-label>
+        <input appInput name="second" />
+      </app-form-field>
+    </fieldset>
+    <app-form-field label="Note" i18n-label optional>
+      <textarea appInput name="note"></textarea>
+    </app-form-field>
+  `,
+})
+class Host {
+  readonly hint = signal<string | undefined>(undefined);
+  readonly error = signal<string | null>(null);
+  readonly first = viewChild.required<FormField>('first');
+}
+
+async function render() {
+  const fixture = TestBed.createComponent(Host);
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  const control = (name: string) => el.querySelector(`[name="${name}"]`) as HTMLInputElement;
+  /** What a screen reader gets: the name from the label, the description from the ids it points at. */
+  const read = (name: string) => {
+    const input = control(name);
+    const ids = input.getAttribute('aria-describedby')?.split(' ') ?? [];
+    return {
+      name: input.labels?.[0]?.textContent?.replace(/\s+/g, ' ').trim(),
+      description: ids.map(
+        (id) => el.querySelector(`#${id}`)?.textContent?.trim() ?? `missing ${id}`,
+      ),
+      invalid: input.getAttribute('aria-invalid'),
+      required: input.required,
+    };
+  };
+  return { fixture, host: fixture.componentInstance, el, control, read };
+}
+
+describe('FormField', () => {
+  it('names its control with the label, and describes nothing while there is nothing to say', async () => {
+    const { read, control } = await render();
+    expect(read('first')).toEqual({ name: 'Name', description: [], invalid: null, required: true });
+    expect(control('first').hasAttribute('aria-describedby')).toBe(false);
+  });
+
+  it('describes the control with its hint, then its error, and marks it invalid', async () => {
+    const { fixture, host, read } = await render();
+    host.hint.set('2 to 10 capital letters and digits.');
+    await fixture.whenStable();
+    expect(read('first')).toMatchObject({
+      description: ['2 to 10 capital letters and digits.'],
+      invalid: null,
+    });
+    host.error.set('This key is already used by another project.');
+    await fixture.whenStable();
+    expect(read('first')).toMatchObject({
+      description: [
+        '2 to 10 capital letters and digits.',
+        'This key is already used by another project.',
+      ],
+      invalid: 'true',
+    });
+    host.hint.set(undefined);
+    await fixture.whenStable();
+    expect(read('first').description).toEqual(['This key is already used by another project.']);
+  });
+
+  it('takes an empty error for no error', async () => {
+    const { fixture, host, read, el } = await render();
+    host.error.set('');
+    await fixture.whenStable();
+    expect([read('first').invalid, el.querySelectorAll('app-form-field p').length]).toEqual([
+      null,
+      0,
+    ]);
+  });
+
+  it('says an error once, through the focused field: the error line is not a live region', async () => {
+    const { fixture, host, el } = await render();
+    host.error.set('Give the project a name of up to 100 characters.');
+    await fixture.whenStable();
+    const line = el.querySelector('app-form-field p');
+    expect([line?.getAttribute('aria-live'), line?.getAttribute('role')]).toEqual([null, null]);
+  });
+
+  it('moves focus to its control', async () => {
+    const { fixture, host, control } = await render();
+    host.first().focus();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(control('first'));
+  });
+
+  it('moves focus only once the control is described by its error, so the error is read on arrival', async () => {
+    const { fixture, host, control } = await render();
+    const input = control('first');
+    const seen: (string | null)[][] = [];
+    input.addEventListener('focus', () =>
+      seen.push([input.getAttribute('aria-describedby'), input.getAttribute('aria-invalid')]),
+    );
+    // What a form does on submit: set the error, then focus the field, in one go.
+    host.error.set('Give the project a name of up to 100 characters.');
+    host.first().focus();
+    await fixture.whenStable();
+    expect(seen).toEqual([[expect.stringMatching(/-error$/), 'true']]);
+  });
+
+  it('says the error politely when its control already has focus, since focus cannot move there again', async () => {
+    const { fixture, host, control } = await render();
+    control('first').focus();
+    host.error.set('Use 2 to 10 capital letters and digits, starting with a letter.');
+    host.first().focus();
+    await fixture.whenStable();
+    await sentenceDue();
+    expect(announced()).toBe('Use 2 to 10 capital letters and digits, starting with a letter.');
+    // The same error again (Enter pressed twice): said again, the person asked again, so the region is emptied first.
+    host.first().focus();
+    await fixture.whenStable();
+    const between = announced();
+    await sentenceDue();
+    expect([between, announced()]).toEqual([
+      '',
+      'Use 2 to 10 capital letters and digits, starting with a letter.',
+    ]);
+  });
+
+  it('says nothing when focus moves to the control: its description says it', async () => {
+    const { fixture, host, control } = await render();
+    host.error.set('Give the project a name of up to 100 characters.');
+    host.first().focus();
+    await fixture.whenStable();
+    await sentenceDue();
+    expect([document.activeElement === control('first'), announced()]).toEqual([true, null]);
+  });
+
+  it('does nothing when the field is gone before it could focus (the page moved on)', async () => {
+    const { fixture, host } = await render();
+    const before = document.activeElement;
+    host.error.set('Give the project a name of up to 100 characters.');
+    host.first().focus();
+    fixture.destroy();
+    await sentenceDue();
+    expect([document.activeElement, announced()]).toEqual([before, null]);
+  });
+
+  it('gives two fields with the same label their own ids', async () => {
+    const { read, control } = await render();
+    expect(control('first').id).not.toBe(control('second').id);
+    expect(control('first').id).toMatch(/^wl-field-\d+$/);
+    expect([read('first').name, read('second').name]).toEqual(['Name', 'Name']);
+    expect(control('second').labels?.[0]?.htmlFor).toBe(control('second').id);
+  });
+
+  it('says a field is optional in its name, and does not require it', async () => {
+    const { read } = await render();
+    expect(read('note')).toEqual({
+      name: 'Note (optional)',
+      description: [],
+      invalid: null,
+      required: false,
+    });
+  });
+});

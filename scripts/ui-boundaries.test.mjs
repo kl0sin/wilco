@@ -27,16 +27,27 @@ function importsOf(path, source) {
         : specifier,
       package: !specifier.startsWith('.'),
     });
-  for (const match of source.matchAll(/^\s*(?:import|export)\b[^;]*?\bfrom\s*'([^']+)'/gm))
-    add(match[1], false);
-  for (const match of source.matchAll(/^\s*import\s*'([^']+)'/gm)) add(match[1], false);
-  for (const match of source.matchAll(/\bimport\(\s*'([^']+)'\s*\)/g)) add(match[1], true);
+  // Any quote: Prettier makes them single, but the rule must not depend on it.
+  const quoted = String.raw`(['"\`])([^'"\`]+)\1`;
+  for (const match of source.matchAll(
+    new RegExp(String.raw`^\s*(?:import|export)\b[^;]*?\bfrom\s*` + quoted, 'gm'),
+  ))
+    add(match[2], false);
+  for (const match of source.matchAll(new RegExp(String.raw`^\s*import\s*` + quoted, 'gm')))
+    add(match[2], false);
+  for (const match of source.matchAll(
+    new RegExp(String.raw`\bimport\(\s*` + quoted + String.raw`\s*\)`, 'g'),
+  ))
+    add(match[2], true);
   return found;
 }
 
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages. */
 function refusal(from, to, toPath) {
-  if (from === to || from === '') return null;
+  if (from === '') return null;
+  // Molecules are made of atoms only: one molecule never builds on another (shared looks go to shared classes).
+  if (from === 'ui/molecules' && to === 'ui/molecules') return 'a molecule imports only atoms';
+  if (from === to) return null;
   if (from.startsWith('ui/')) {
     if (!to.startsWith('ui/')) return 'ui/ imports only ui/';
     if (from === 'ui/atoms') return 'an atom imports only atoms';
@@ -130,6 +141,7 @@ test('refuses each import the table forbids', () => {
     'ui/atoms/d.ts': ["import { F } from '../molecules/field';", 'an atom imports only atoms'],
     'ui/atoms/e.ts': ["import { P } from '../layout/page';", 'an atom imports only atoms'],
     'ui/molecules/f.ts': ["import { P } from '../layout/page';", 'a molecule imports only atoms'],
+    'ui/molecules/m.ts': ["import { F } from './field';", 'a molecule imports only atoms'],
     'session/g.ts': [
       "import { K } from '../ui/atoms/key';",
       'only toasts, of the app services, imports ui/',
@@ -142,6 +154,10 @@ test('refuses each import the table forbids', () => {
     'projects/j.ts': ["import { S } from '../shell/top-bar';", 'a feature does not import shell'],
     'shell/k.ts': ["import { P } from '../projects/page';", 'feature stores only'],
     'parts/l.ts': ["import { K } from '../ui/atoms/key';", 'parts is not in the table'],
+    // Double quotes and backticks, which Prettier would rewrite but this test must not rely on.
+    'ui/atoms/n.ts': ['import { S } from "../../session/store";', 'ui/ imports only ui/'],
+    'ui/atoms/o.ts': ['import "../../session/store";', 'ui/ imports only ui/'],
+    'ui/atoms/p.ts': ['const s = () => import(`../../session/store`);', 'ui/ imports only ui/'],
   };
   for (const [path, [source, reason]] of Object.entries(cases)) {
     const found = boundaryViolations({ [path]: source });

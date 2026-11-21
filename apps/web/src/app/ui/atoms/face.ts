@@ -1,10 +1,19 @@
-import { Component, computed, input, linkedSignal } from '@angular/core';
+import { Component, booleanAttribute, computed, input, linkedSignal } from '@angular/core';
 import { faceIndex } from './face-index';
+
+/** The sizes the mockups draw a face at. */
+export type FaceSize = 18 | 20 | 22 | 24 | 28 | 30 | 32 | 34;
+/** One of the four person drawings, or the rule face of an automation. */
+export type FaceDrawing = 1 | 2 | 3 | 4 | 'rule';
 
 @Component({
   selector: 'app-face',
   templateUrl: './face.html',
-  host: { role: 'img', '[attr.aria-label]': 'person().name' },
+  host: {
+    '[attr.role]': "decorative() ? null : 'img'",
+    '[attr.aria-label]': 'decorative() ? null : person().name',
+    '[attr.aria-hidden]': "decorative() ? 'true' : null",
+  },
   styles: `
     :host {
       display: inline-block;
@@ -44,6 +53,11 @@ import { faceIndex } from './face-index';
       --face-shade: var(--face-4-shade);
       border-radius: 50%;
     }
+    [data-face='rule'] {
+      --face-base: var(--face-rule);
+      --face-ink: var(--face-rule-ink);
+      border-radius: 26%;
+    }
     svg {
       background: var(--face-base);
     }
@@ -66,11 +80,15 @@ import { faceIndex } from './face-index';
 })
 export class Face {
   readonly person = input.required<{ id: string; name: string; image: string | null }>();
-  readonly size = input(22);
-  protected readonly drawing = computed(() => faceIndex(this.person().id) + 1);
-  /** An https photo, until it fails to load; a new person brings their photo back. Anything else is not shown. */
+  readonly size = input<FaceSize>(22);
+  /** Overrides the drawing the id picks (the sign-in backdrop's invented faces, the rule face). A person's https photo still wins over drawings 1 to 4; the rule face never shows one. */
+  readonly drawing = input<FaceDrawing | null>(null);
+  /** No role and no name: the stack or the sentence around it names the person. */
+  readonly decorative = input(false, { transform: booleanAttribute });
+  protected readonly shown = computed(() => this.drawing() ?? faceIndex(this.person().id) + 1);
+  /** An https photo, until it fails to load; a new person brings their photo back. Anything else is not shown, and a rule has none. */
   protected readonly photo = linkedSignal(() => {
     const image = this.person().image;
-    return image?.startsWith('https://') ? image : null;
+    return this.drawing() !== 'rule' && image?.startsWith('https://') ? image : null;
   });
 }

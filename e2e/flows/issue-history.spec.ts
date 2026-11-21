@@ -22,6 +22,8 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
   await page.getByRole('link', { name: 'New project' }).click();
 
   await expect(page.getByRole('heading', { level: 1, name: 'New project' })).toBeVisible();
+  // The page change runs as a view transition; focus still lands on the new page's heading, not on the snapshot.
+  await expect(page.getByRole('heading', { level: 1, name: 'New project' })).toBeFocused();
   await page.getByLabel('Name', { exact: true }).fill('Fleet');
   await expect(page.getByLabel('Key', { exact: true })).toHaveValue('FLT');
   await page.getByLabel('Key', { exact: true }).fill(KEY);
@@ -85,4 +87,20 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
     await expect(entry).toContainText('web');
   }
   await checkAccessibility(page, 'the issue page');
+
+  // The top bar's menus from the keyboard (design-system.md 9): Enter opens with focus inside, Escape closes and gives focus back to the trigger.
+  for (const trigger of [
+    page.getByRole('button', { name: new RegExp(`Fleet ${KEY}`) }),
+    page.getByRole('button', { name: 'Signed in as Anna K.' }),
+  ]) {
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+    expect(
+      await page.getByRole('menu').evaluate((menu) => menu.contains(document.activeElement)),
+    ).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('menu')).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
 });

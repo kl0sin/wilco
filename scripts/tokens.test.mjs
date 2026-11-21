@@ -370,6 +370,9 @@ const PAIRS = [
   ['--control-ring', '--field', 3],
   ['--select-ring', '--card', 3],
   ['--select-dot', '--card', 3],
+  ['--danger-text', '--canvas', 4.5], // the error line of a field
+  ['--danger-text', '--card', 4.5],
+  ['--danger-text', '--field', 3], // the invalid ring
 ];
 
 for (const selector of [LIGHT, DARK]) {
@@ -473,22 +476,13 @@ function appFiles() {
 /** Files that break rules 4, 7 and 9 today, with the number of violations each holds. A file may not gain one, and when it loses one the map is lowered in the same change. It is empty once the issue pages are migrated (section 2.5). The glyph templates under ui/ were moved there with their inline styles, which leave with the icon data-map rewrite; no other file under ui/ is ever in it (tested below). */
 const LEGACY = {
   'raw values': {
-    'apps/web/src/app/issues/activity-list.ts': 11,
-    'apps/web/src/app/issues/issue-list-page.ts': 16,
-    'apps/web/src/app/issues/issue-page.ts': 28,
-    'apps/web/src/app/issues/move-panel.ts': 18,
-    'apps/web/src/app/not-found/not-found-page.ts': 3,
-    'apps/web/src/app/projects/new-project-page.ts': 13,
-    'apps/web/src/app/projects/project-list-page.ts': 9,
-    'apps/web/src/app/shell/project-switcher.ts': 2,
-    'apps/web/src/app/shell/top-bar.ts': 8,
-    'apps/web/src/app/shell/user-menu.ts': 7,
-    'apps/web/src/app/sign-in/sign-in-page.ts': 8,
-    'apps/web/src/app/toasts/toasts.ts': 9,
-    'apps/web/src/styles/legacy.css': 32,
+    'apps/web/src/app/issues/activity-list.ts': 2,
+    'apps/web/src/app/issues/issue-list-page.ts': 4,
+    'apps/web/src/app/issues/issue-page.ts': 1,
+    'apps/web/src/app/issues/move-panel.ts': 3,
+    'apps/web/src/styles/legacy.css': 1,
   },
   'inline styles': {
-    'apps/web/src/app/issues/issue-list-page.html': 1,
     'apps/web/src/app/ui/atoms/priority-glyph.html': 1,
     'apps/web/src/app/ui/atoms/status-glyph.html': 23,
     'apps/web/src/app/ui/atoms/type-icon.html': 3,
@@ -496,7 +490,6 @@ const LEGACY = {
   'forbidden patterns': {
     'apps/web/src/app/issues/issue-page.html': 1,
     'apps/web/src/app/issues/move-panel.html': 1,
-    'apps/web/src/app/projects/new-project-page.html': 2,
   },
 };
 

@@ -6,6 +6,7 @@ import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
+import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { NewProjectPage } from './new-project-page';
 
 async function render(
@@ -47,14 +48,101 @@ async function render(
     el.querySelector('form')?.dispatchEvent(new Event('submit'));
     await fixture.whenStable();
   };
+  /** What the field's description says (its hint and its error, each element it points at), or nothing. */
   const said = (name: string) =>
-    el.querySelector(`#${field(name).getAttribute('aria-describedby')}`)?.textContent?.trim();
+    (field(name).getAttribute('aria-describedby')?.split(' ') ?? [])
+      .map((id) => el.querySelector(`#${id}`)?.textContent?.trim() ?? `missing ${id}`)
+      .join(' ');
   const posts = () => server.calls.filter((call) => call.method === 'POST');
   return { el, field, type, submit, said, posts, navigate };
 }
 
+const KEY_HINT = '2 to 10 capital letters and digits, starting with a letter.';
+
 describe('NewProjectPage', () => {
   afterEach(() => vi.restoreAllMocks());
+  it('heads the page as drawn, with the way back to the list and Cancel', async () => {
+    const { el } = await render();
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('New project');
+    expect(el.querySelector('app-page-header .wl-lead')?.textContent?.trim()).toBe(
+      'Pick a template, name the project and choose the key that starts every issue.',
+    );
+    const links = [...el.querySelectorAll('a')].map((link) => [
+      link.textContent?.trim(),
+      link.getAttribute('href'),
+    ]);
+    expect(links).toEqual([
+      ['All projects', '/'],
+      ['Cancel', '/'],
+    ]);
+  });
+  it('names each template by its title and describes it by its statuses and words', async () => {
+    const { el } = await render();
+    const radios = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    const text = (ids: string | null) =>
+      (ids ?? '')
+        .split(' ')
+        .map((id) => el.querySelector(`[id="${id}"]`)?.textContent?.replace(/\s+/g, ' ').trim())
+        .join(' ');
+    expect(radios.map((radio) => text(radio.getAttribute('aria-labelledby')))).toEqual([
+      'Software team',
+      'Simple',
+    ]);
+    expect(text(radios[1]?.getAttribute('aria-describedby') ?? null)).toBe(
+      'To do In progress Done Tasks only. Any move is allowed.',
+    );
+    expect(el.querySelector('fieldset legend')?.textContent?.trim()).toBe('Template');
+  });
+  it('tells in the aside what the chosen template brings', async () => {
+    const { el } = await render();
+    const aside = () =>
+      [...(el.querySelector('aside')?.querySelectorAll('h2, li') ?? [])].map((node) =>
+        node.textContent?.trim(),
+      );
+    expect(aside()).toEqual([
+      'With the Software team template',
+      'Task',
+      'Bug',
+      'Epic',
+      'Who sees it',
+      'Next',
+    ]);
+    el.querySelector<HTMLInputElement>('input[value="simple"]')?.click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(aside()).toEqual(['With the Simple template', 'Task', 'Who sees it', 'Next']);
+  });
+  it('shows what the issues will be called once the key is one, in one polite region', async () => {
+    const { el, type } = await render();
+    const region = () => el.querySelector('[aria-live="polite"]');
+    expect(region()?.textContent?.replace(/\s+/g, ' ').trim()).toBe('');
+    await type('name', 'Fleet');
+    expect(region()?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Your issues will be called FLT-1 FLT-2 FLT-3 …',
+    );
+    await type('key', 'F');
+    expect(region()?.textContent?.replace(/\s+/g, ' ').trim()).toBe('');
+  });
+  it('sends a description when there is one, and none when it is blank', async () => {
+    const { field, type, submit, posts, said } = await render();
+    expect([field('description').maxLength, said('description')]).toEqual([
+      200,
+      'One sentence, shown under the name on the project list. Up to 200 characters.',
+    ]);
+    await type('name', 'Fleet');
+    await type('description', '   ');
+    await submit();
+    await type('description', ' Field crew app and offline sync ');
+    await submit();
+    expect(posts().map((call) => call.body)).toEqual([
+      { key: 'FLT', name: 'Fleet', template: 'software' },
+      {
+        key: 'FLT',
+        name: 'Fleet',
+        template: 'software',
+        description: 'Field crew app and offline sync',
+      },
+    ]);
+  });
   it('suggests a key from the name until the key is edited', async () => {
     const { field, type } = await render();
     await type('name', 'Fleet');
@@ -92,7 +180,7 @@ describe('NewProjectPage', () => {
     await type('key', 'f');
     await submit();
     expect([said('key'), said('name'), posts()]).toEqual([
-      'Use 2 to 10 capital letters and digits, starting with a letter.',
+      `${KEY_HINT} This is not a key yet.`,
       'Give the project a name of up to 100 characters.',
       [],
     ]);
@@ -108,7 +196,7 @@ describe('NewProjectPage', () => {
         },
       },
       'key',
-      'This key is already used by another project.',
+      `${KEY_HINT} This key is already used by another project.`,
     ],
     [
       {
@@ -158,20 +246,26 @@ describe('NewProjectPage, sending and saying', () => {
     await submit();
     expect(posts()).toHaveLength(1);
   });
-  it('marks the form busy while the create is on its way', async () => {
-    const { el, type } = await render();
+  it('marks the form and its button busy while the create is on its way, and frees them after', async () => {
+    const { el, type, submit } = await render();
     await type('name', 'Fleet');
     const form = el.querySelector('form') as HTMLFormElement;
+    const button = el.querySelector('button[type="submit"]') as HTMLButtonElement;
     form.dispatchEvent(new Event('submit'));
     TestBed.inject(ApplicationRef).tick();
-    expect(form.getAttribute('aria-busy')).toBe('true');
-  });
-  it('announces the errors, marks the fields and moves to the first one', async () => {
-    const { el, field, type, submit } = await render();
-    expect([...el.querySelectorAll('.said')].map((p) => p.getAttribute('aria-live'))).toEqual([
-      'polite',
-      'polite',
+    expect([
+      form.getAttribute('aria-busy'),
+      button.getAttribute('aria-busy'),
+      button.disabled,
+    ]).toEqual(['true', 'true', false]);
+    await submit();
+    expect([form.hasAttribute('aria-busy'), button.hasAttribute('aria-busy')]).toEqual([
+      false,
+      false,
     ]);
+  });
+  it('marks the fields, describes them with their errors and moves to the first one, which says it once', async () => {
+    const { el, field, type, submit } = await render();
     expect(field('name').getAttribute('aria-invalid')).toBeNull();
     await type('key', 'f');
     await submit();
@@ -180,6 +274,11 @@ describe('NewProjectPage, sending and saying', () => {
       field('key').getAttribute('aria-invalid'),
       document.activeElement,
     ]).toEqual(['true', 'true', field('name')]);
+    // Not a live region: the focused field's description is how the error is heard. The key preview is the page's one live region.
+    expect(
+      [...el.querySelectorAll('[aria-live]')].map((region) => region.textContent),
+    ).not.toContain(expect.stringContaining('not a key yet'));
+    expect(el.querySelectorAll('[aria-live]')).toHaveLength(1);
   });
   it('moves to the key when the server says it is taken', async () => {
     const { field, type, submit } = await render({
@@ -193,21 +292,33 @@ describe('NewProjectPage, sending and saying', () => {
       field('key'),
     ]);
   });
+  it('says the error when the field it is about already has focus (Enter pressed in Key)', async () => {
+    const { field, type, submit } = await render();
+    await type('name', 'Fleet');
+    await type('key', 'f');
+    field('key').focus();
+    await submit();
+    await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS));
+    expect([document.activeElement, document.getElementById('wl-announcer')?.textContent]).toEqual([
+      field('key'),
+      'This is not a key yet.',
+    ]);
+  });
   it('drops an error as soon as the field it is about is edited', async () => {
     const { type, submit, said } = await render();
     await submit();
     expect([said('name'), said('key')]).toEqual([
       'Give the project a name of up to 100 characters.',
-      'Use 2 to 10 capital letters and digits, starting with a letter.',
+      `${KEY_HINT} This is not a key yet.`,
     ]);
     await type('name', 'Fleet');
-    expect([said('name'), said('key')]).toEqual(['', '']);
+    expect([said('name'), said('key')]).toEqual(['', KEY_HINT]);
     await submit();
     await type('key', 'x');
     await submit();
-    expect(said('key')).toBe('Use 2 to 10 capital letters and digits, starting with a letter.');
+    expect(said('key')).toBe(`${KEY_HINT} This is not a key yet.`);
     await type('key', 'xy');
-    expect(said('key')).toBe('');
+    expect(said('key')).toBe(KEY_HINT);
   });
   it('keeps the caret where it was when the key is upper-cased', async () => {
     const { field, type } = await render();
@@ -220,6 +331,21 @@ describe('NewProjectPage, sending and saying', () => {
       3,
       3,
     ]);
+  });
+  it('takes the failure toast away as soon as the next try starts', async () => {
+    const { el, type, submit } = await render(['offline', 'offline']);
+    await type('name', 'Fleet');
+    await submit();
+    const toasts = TestBed.inject(ToastService);
+    expect(toasts.message()).toBe('The project could not be created. Try again.');
+    (el.querySelector('form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    TestBed.inject(ApplicationRef).tick();
+    expect([el.querySelector('form')?.getAttribute('aria-busy'), toasts.message()]).toEqual([
+      'true',
+      null,
+    ]);
+    await submit();
+    expect(toasts.message()).toBe('The project could not be created. Try again.');
   });
   it('takes the error away once a retry created the project', async () => {
     const { type, submit, navigate } = await render([

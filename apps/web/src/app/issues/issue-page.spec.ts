@@ -226,10 +226,42 @@ describe('IssuePage', () => {
       const { el, text } = await render({ [broken]: failure });
       expect([text(el.querySelector('h1')), text(el.querySelector('[role="alert"]'))]).toEqual([
         'FLT-449',
-        'The issue could not be loaded. Reload the page to try again.',
+        'The issue could not be loaded.',
       ]);
       vi.restoreAllMocks();
     }
+  });
+  it('asks again on Try again, and shows the issue once it came', async () => {
+    const { el, fixture, text } = await render({ 'GET /projects/FLT': [failure, ok(FLEET)] });
+    [...el.querySelectorAll('button')].find((button) => text(button) === 'Try again')?.click();
+    await fixture.whenStable();
+    expect([text(el.querySelector('h1')), el.querySelector('[role="alert"]')]).toEqual([
+      'Sign-in loop with single sign-on',
+      null,
+    ]);
+  });
+  it('keeps focus on Try again when the retry fails, and puts it on the heading once it worked', async () => {
+    const { el, fixture, text } = await render({
+      'GET /projects/FLT': [failure, failure, ok(FLEET)],
+    });
+    const first = el.querySelector('[role="alert"]');
+    const retry = [...el.querySelectorAll('button')].find(
+      (button) => text(button) === 'Try again',
+    ) as HTMLButtonElement;
+    retry.focus();
+    retry.click();
+    await fixture.whenStable();
+    const second = el.querySelector('[role="alert"]');
+    expect([text(second), second === first, retry.isConnected, document.activeElement]).toEqual([
+      'The issue could not be loaded.',
+      false,
+      true,
+      retry,
+    ]);
+    retry.click();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+    expect(text(el.querySelector('h1'))).toBe('Sign-in loop with single sign-on');
   });
   it('shows a heading and says it is loading until the issue is there', async () => {
     const late = gate();

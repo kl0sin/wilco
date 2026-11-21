@@ -1,4 +1,4 @@
-/* The shared motion of section 4.2 of docs/design/design-system.md: transform and opacity only. Durations and offsets are tokens, so the reduced-motion block in tokens.css makes all of it instant. Looping animations (spinner, skeleton) arrive with their parts, each with its own reduced-motion pose. */
+/* The shared motion of section 4.2 of docs/design/design-system.md: transform and opacity only. Durations and offsets are tokens, so the reduced-motion block in tokens.css makes all of it instant. Looping animations have their own reduced-motion pose: the spinner in button.css, the skeleton below. */
 @layer components {
   @keyframes wl-enter {
     from {
@@ -20,6 +20,42 @@
     }
   }
 
+  @keyframes wl-fade-out {
+    to {
+      opacity: 0;
+    }
+  }
+
+  /* The busy button's spinner (button.css, which also holds its reduced-motion pose) and its label giving way to it. */
+  @keyframes wl-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+
+  /* The text fill, not color: the spinner reads currentColor. */
+  @keyframes wl-busy-label {
+    to {
+      -webkit-text-fill-color: transparent;
+    }
+  }
+
+  @keyframes wl-enter-page {
+    from {
+      opacity: 0;
+      transform: translateY(var(--shift-md));
+    }
+  }
+
+  @keyframes wl-shimmer {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -100% 0;
+    }
+  }
+
   /* Applied with animate.enter="wl-enter" and animate.leave="wl-exit". */
   .wl-enter {
     animation: wl-enter var(--dur-base) var(--curve-out) both;
@@ -33,5 +69,40 @@
   .wl-stagger > * {
     animation: wl-fade-in var(--dur-slow) var(--curve-out) both;
     animation-delay: calc(min(var(--i, 0), var(--stagger-max)) * var(--dur-stagger));
+  }
+
+  /* A placeholder for content that is on its way, sized by the caller and always inside an element with aria-hidden="true" (the page state says the words). It appears only once the wait has lasted, then shimmers. */
+  .wl-skeleton {
+    border-radius: var(--radius-md);
+    background: linear-gradient(90deg, var(--strip-track), var(--field), var(--strip-track));
+    background-size: 200% 100%;
+    animation:
+      wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both,
+      wl-shimmer var(--dur-shimmer) linear infinite;
+  }
+
+  /* Still a flat block, still waiting before it shows. */
+  @media (prefers-reduced-motion: reduce) {
+    .wl-skeleton {
+      background: var(--strip-track);
+      animation: wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both;
+    }
+  }
+
+  /* Page transition (withViewTransitions in app.config.ts): the old page fades out quickly, the new one rises a little. The top bar has its own name and stays still. Under reduced motion the router skips the transition, so nothing is snapshotted. */
+  ::view-transition-old(root) {
+    animation: wl-fade-out var(--dur-fast) var(--curve-in) both;
+  }
+
+  ::view-transition-new(root) {
+    animation: wl-enter-page var(--dur-slow) var(--curve-out) both;
+  }
+
+  /* The top bar keeps the browser's own cross-fade for what changes in it (the switcher appears), on the motion tokens. */
+  ::view-transition-group(top-bar),
+  ::view-transition-old(top-bar),
+  ::view-transition-new(top-bar) {
+    animation-duration: var(--dur-base);
+    animation-timing-function: var(--curve-move);
   }
 }
