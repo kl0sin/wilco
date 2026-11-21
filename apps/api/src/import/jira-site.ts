@@ -28,7 +28,7 @@ export type StoredRun = {
 };
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]'];
-const SIZE_FIELD = /^customfield_\d{1,10}$/;
+export const SIZE_FIELD = /^customfield_\d{1,10}$/;
 const SEARCH_FIELDS = [
   'summary',
   'description',
@@ -49,7 +49,8 @@ const SEARCH_FIELDS = [
 const MAX_SEARCH_PAGES = 2000;
 const MAX_CHANGELOG_PAGES = 1000;
 const FAILED_BODY_LIMIT = 10_000;
-const BODY_LIMIT = 50_000_000; // bytes
+// Decision 22's "50,000,000 characters", counted in bytes as the body streams in: never fewer than its UTF-16 characters, so at least as strict, and known before the body is decoded.
+const BODY_LIMIT = 50_000_000;
 
 // Decision 23: https, or http on localhost, 127.0.0.1 or [::1]; no credentials, path, query or fragment; no default.
 export function siteOf(text: string | undefined): URL {
@@ -342,7 +343,7 @@ const isSite = (text: string) => {
   }
 };
 const runSchema = z.object({
-  runId: z.string(),
+  runId: z.uuid(), // the request id of the run's audit entry
   site: z.string().refine(isSite),
   projectKey: z.string().regex(PROJECT_KEY),
   sizeField: z.string().regex(SIZE_FIELD).nullable(),

@@ -1,6 +1,6 @@
 import { adfToMarkdown } from './adf-markdown.js';
 import type { Finding, MappedField } from './findings.js';
-import type { JiraHistory, JiraIssue, JiraItem, JiraUser } from './jira-types.js';
+import type { JiraHistory, JiraIssue, JiraItem } from './jira-types.js';
 
 export const UNKNOWN_ACCOUNT = 'wilco:missing-author'; // never a Jira accountId; Jira's own 'unknown' is an account of its own (decision 16)
 export const UNKNOWN_NAME = 'Unknown Jira user';
@@ -128,10 +128,9 @@ const nameOf = (text: string | null | undefined): string | null => {
   return name === '' ? null : name;
 };
 
-// Every account the issue and its changelog name, by accountId (decision 16): its display name (decision 16's two passes, cleaned as decision 13 says) and whether it is an app. UNKNOWN_ACCOUNT is in it whenever a history has no author or the issue has neither reporter nor creator.
-export function accountsOf(
-  issue: JiraIssue,
-  histories: readonly JiraHistory[],
+// Every account the issues and their changelogs name, by accountId (decision 16): its display name (decision 16's two passes over the whole run, cleaned as decision 13 says) and whether it is an app. UNKNOWN_ACCOUNT is in it whenever a history has no author or an issue has neither reporter nor creator.
+export function accountsOfRun(
+  run: readonly { issue: JiraIssue; histories: readonly JiraHistory[] }[],
 ): Map<string, { name: string; app: boolean }> {
   const accounts = new Map<string, { name: string | null; app: boolean }>();
   const see = (id: string, name: string | null, app: boolean) => {
@@ -139,27 +138,30 @@ export function accountsOf(
     if (!known) accounts.set(id, { name, app });
     else if (known.name === null) known.name = name;
   };
-  // First the user objects, the first seen winning; then the names assignee items gave an account at the time.
-  const { reporter, creator, assignee } = issue.fields;
-  const users: (JiraUser | null)[] = [
-    reporter,
-    creator,
-    assignee,
-    ...histories.map((h) => h.author),
-  ];
-  for (const user of users)
-    if (user) see(user.accountId, nameOf(user.displayName), user.accountType === 'app');
-  for (const history of histories)
-    for (const item of history.items.filter((i) => fieldOf(i) === 'assignee')) {
-      if (item.from !== null) see(item.from, nameOf(item.fromString), false);
-      if (item.to !== null) see(item.to, nameOf(item.toString), false);
-    }
-  if (histories.some((h) => h.author === null) || (reporter === null && creator === null))
-    see(UNKNOWN_ACCOUNT, UNKNOWN_NAME, false);
+  // First the user objects of every issue, the first seen winning; then the names assignee items gave an account at the time.
+  for (const { issue, histories } of run) {
+    const { reporter, creator, assignee } = issue.fields;
+    for (const user of [reporter, creator, assignee, ...histories.map((h) => h.author)])
+      if (user) see(user.accountId, nameOf(user.displayName), user.accountType === 'app');
+  }
+  for (const { histories } of run)
+    for (const history of histories)
+      for (const item of history.items.filter((i) => fieldOf(i) === 'assignee')) {
+        if (item.from !== null) see(item.from, nameOf(item.fromString), false);
+        if (item.to !== null) see(item.to, nameOf(item.toString), false);
+      }
+  const missing = ({ issue, histories }: (typeof run)[number]) =>
+    histories.some((h) => h.author === null) ||
+    (issue.fields.reporter === null && issue.fields.creator === null);
+  if (run.some(missing)) see(UNKNOWN_ACCOUNT, UNKNOWN_NAME, false);
   return new Map(
     [...accounts].map(([id, { name, app }]) => [id, { name: name ?? UNKNOWN_NAME, app }]),
   );
 }
+
+// The accounts of one issue.
+export const accountsOf = (issue: JiraIssue, histories: readonly JiraHistory[]) =>
+  accountsOfRun([{ issue, histories }]);
 
 // The text of an option or a number in the size field, as the report names it.
 function sizeText(value: unknown): string | null {

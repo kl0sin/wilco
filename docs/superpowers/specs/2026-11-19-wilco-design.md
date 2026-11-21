@@ -190,6 +190,7 @@ Descriptions and comments are stored as Markdown (GitHub flavour). Mentions and 
 - Nothing is purged in this version. Removing stored content for a legal reason is a manual operation on the database by the operator.
 - History refers to people by id only and names are looked up when history is read, so changing one user row anonymises a person everywhere except in free text that others wrote about them.
 - Rows that can come from an import carry `source` and `external_id`, unique together, so an import cannot write the same thing twice.
+- Imported rows use `source = 'jira:<site host>'`; `external_id` is Jira's issue id, `<issueId>:created`, or `<historyId>:<item index>`. A project being imported has `importing_since` set and takes no new issues.
 
 ### Tables in phase 1
 
@@ -252,7 +253,7 @@ When a description or comment is edited, the full previous text is kept in the e
 
 `id`, `occurred_at`, `org_id`, `actor_id`, `actor_kind`, `via`, `credential_kind`, `credential_id`, `ip`, `user_agent`, `action`, `target_type`, `target_id`, `outcome` (success, denied, failed), `request_id`, `details`.
 
-It records sign-ins and rejected sign-ins, role and membership changes, token creation and revocation, project configuration changes, organisation settings changes and exports. Milestone 5 adds `token_created` (scope, projects, expiry; never the name) and `token_revoked`, and `user_disabled` carries the number of tokens it revoked. An MCP write is recorded in `issue_event` (the owner, `via = mcp`, the token as credential, the client's name) and writes no `audit_log` entry. As built in milestone 2, the actions are `sign_in`, `sign_in_rejected`, `sign_out`, `user_role_changed`, `user_disabled` and `user_enabled`; later ones arrive with their features.
+It records sign-ins and rejected sign-ins, role and membership changes, token creation and revocation, project configuration changes, organisation settings changes and exports. Milestone 5 adds `token_created` (scope, projects, expiry; never the name) and `token_revoked`, and `user_disabled` carries the number of tokens it revoked. An MCP write is recorded in `issue_event` (the owner, `via = mcp`, the token as credential, the client's name) and writes no `audit_log` entry. As built in milestone 2, the actions are `sign_in`, `sign_in_rejected`, `sign_out`, `user_role_changed`, `user_disabled` and `user_enabled`; later ones arrive with their features. Milestone 4 adds `jira_imported`: one entry per trial import run, by the person named with `--as`, `via = import`, with counts only.
 
 ### Protection
 
@@ -454,6 +455,7 @@ The first adopter moves from Jira Cloud. Jira's history was not read while this 
 - Jira's priority maps to `priority`, level for level. A size field maps to `size`.
 - Because history cannot be corrected once written, the mapping is settled on a throwaway instance first. A production import only appends, never writes the same item twice, and a project accepts no new issues while it is being imported.
 - Phase 1's trial is a command that imports one project's issues and history from a real Jira Cloud site into a development instance. It does not handle attachments, resuming or rate limits, and its user matching is by display name only. Those belong to phase 3.
+- Built in milestone 4 as `import:jira`: fetch into a run folder of raw files first, then import from it (`--replay` repeats the import without Jira); fields with no home in wilco are counted, not written, until the trial's findings are read (`docs/release/import-trial-findings.md`).
 
 ## 14. Hosting, security, operations
 
@@ -500,7 +502,7 @@ A person signs in with a company account, creates a project from the software te
 1. **Skeleton.** Workspace, the three packages, tooling, CI without end-to-end flows, docker compose, the migrate command with both database roles, health endpoints, the Beacon tokens and the application shell (top bar, light and dark).
 2. **Sign-in and roles.** Better Auth with Google and the development sign-in, allowed domains, the named first Owner, disabling a person, organisation roles in `role_binding`, `defineAbilityFor`, the user menu, audit log for sign-ins.
 3. **Issues with history.** Create a project from a built-in template. Create and edit an issue, transitions that follow the workflow, resolution, size. The issue page. A plain issue list. Permission checks and the visible-projects helper in every service. `issue_event` on every change, and the tests for the append-only guard. The first end-to-end flow.
-4. **Trial import.** The command from section 13. Its findings may change `issue_event`, which is why it comes before anything else builds on that table.
+4. **Trial import.** The command from section 13. Its findings may change `issue_event`, which is why it comes before anything else builds on that table. Built: see the milestone 4 plan; the findings decide whether `issue_event` changes before milestone 7.
 5. **Tokens and MCP.** The "Connect your assistant" screen, token scopes and project limits, the `/mcp` endpoint with the nine phase 1 tools, rate limits, the smoke test with Claude Code and Codex.
 6. **Project access and filters.** Project roles, private projects, the people screen (roles, disabling). Filters on the issue list, kept in the URL.
 7. **Configuration.** First the project settings mockup, approved by the owner. Then project settings (name, visibility, archiving, issue types, statuses and transitions, resolutions, fields) with the rules from section 5, and organisation settings for custom field definitions.
@@ -576,6 +578,7 @@ Boards, backlog, sprints, reordering, comments, attachments, links, the rich edi
 - How many drawn faces there are and how one is picked. Settled in milestone 2: four drawn faces for people, picked by a hash of the user id.
 - The file format of built-in templates. Settled in milestone 3: typed TypeScript objects in `apps/api/src/projects/templates/`.
 - Which end-to-end flows are covered after the first. Settled in milestone 3: the first flow goes from sign-in to a closed issue. Milestone 5 adds a second: a read-only token made on the connect page lists six tools over `/mcp` and stops working once revoked.
+- The import command's name, flags and storage. Settled in milestone 4: `import:jira` with `--site`, `--project`, `--as`, `--size-field`, `--out`, `--replay`; the token from `JIRA_API_TOKEN` only; raw responses as files in a run folder outside the repository (`~/.wilco-import` by default).
 - The token format, the rate-limit numbers and how `/mcp` is mounted. Settled in milestone 5: `wilco_` and 64 hex characters stored as SHA-256; 300 requests and 300 tool calls a minute per token, 30 failed tokens per address in 10 minutes, in memory; the SDK's Node adapter on the Express instance, behind an exact-path check, the Host and Origin guards and a bearer middleware.
 
 ## 20. Known unknowns

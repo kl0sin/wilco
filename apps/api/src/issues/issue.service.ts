@@ -230,14 +230,7 @@ export class IssueService {
         .where('id', '=', project.id)
         .returning(sql<number>`next_issue_number - 1`.as('number'))
         .executeTakeFirstOrThrow();
-      // `rank` is collate "C", so this is the highest key byte by byte.
-      const last = await trx
-        .selectFrom('issue')
-        .select('rank')
-        .where('project_id', '=', project.id)
-        .orderBy('rank', 'desc')
-        .limit(1)
-        .executeTakeFirst();
+      const rank = await rankAfterLast(trx, project.id);
 
       const issueId = await trx
         .insertInto('issue')
@@ -254,7 +247,7 @@ export class IssueService {
           priority: input.priority ?? 'medium',
           labels: [...new Set(input.labels ?? [])],
           size: input.size ?? null,
-          rank: generateKeyBetween(last?.rank ?? null, null),
+          rank,
           created_via: caller.via,
         })
         .returning('id')
@@ -1101,7 +1094,19 @@ function toListItem(row: ListRow, projectKey: string): IssueListItem {
 }
 
 // A history value: JSON, and SQL null where there is none.
-const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
+export const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
+
+// The rank of a new issue: after the project's highest. `rank` is collate "C", so the highest is byte by byte.
+export async function rankAfterLast(trx: Kysely<DB>, projectId: string): Promise<string> {
+  const last = await trx
+    .selectFrom('issue')
+    .select('rank')
+    .where('project_id', '=', projectId)
+    .orderBy('rank', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  return generateKeyBetween(last?.rank ?? null, null);
+}
 
 const idIs =
   (id: string): IssueCondition =>

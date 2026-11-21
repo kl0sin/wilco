@@ -37,6 +37,15 @@ export type AuditDetails = {
   // A token's name is never recorded: a person may write anything into it.
   token_created: { scope: TokenScope; projectIds: string[] | null; expiresAt: string };
   token_revoked: { reason: 'by_owner' };
+  // A trial import from Jira (milestone 4, decision 24): numbers only, never a name, a site or a key from Jira.
+  jira_imported: {
+    runId: string;
+    replay: boolean;
+    issues: number;
+    events: number;
+    placeholders: number;
+    unmapped: number;
+  };
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -71,6 +80,7 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   project_member_removed: ['projectId', 'role', 'tokensRevoked'],
   token_created: ['scope', 'projectIds', 'expiresAt'],
   token_revoked: ['reason'],
+  jira_imported: ['runId', 'replay', 'issues', 'events', 'placeholders', 'unmapped'],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.

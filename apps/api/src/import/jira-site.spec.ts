@@ -257,6 +257,13 @@ describe('fetchProject against the fake Jira', () => {
     await expect(readRun(dir)).rejects.toThrow(/run\.json is not what Jira sends/);
   });
 
+  it('refuses a stored run whose run.json names a run id that is not a uuid, as the audit entry needs one', async () => {
+    const { dir } = await fetchInto('edited-run-id');
+    const run = JSON.parse(await readFile(join(dir, 'run.json'), 'utf8'));
+    await writeFile(join(dir, 'run.json'), JSON.stringify({ ...run, runId: 'not-a-run' }));
+    await expect(readRun(dir)).rejects.toThrow(/run\.json is not what Jira sends/);
+  });
+
   it('stops on 429 with Retry-After, the reason and how far it got', async () => {
     const { dir, error } = await fetchInto('limited', {
       fail: {

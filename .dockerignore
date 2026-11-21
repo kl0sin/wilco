@@ -9,3 +9,4 @@ pb.html
 **/coverage
 **/test-results
 **/playwright-report
+**/.wilco-import

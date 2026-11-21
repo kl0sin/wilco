@@ -1,6 +1,7 @@
 import { FLEET } from '../../test/support/fake-jira.js';
 import {
   accountsOf,
+  accountsOfRun,
   jiraTime,
   type MapContext,
   type Mapped,
@@ -118,6 +119,29 @@ describe('accountsOf', () => {
       items: h.items.map((i) => (i.field === 'assignee' ? { ...i, toString: 'Tom Old-Name' } : i)),
     }));
     expect(accountsOf(issue, renamed).get(TOM)?.name).toBe('Tom R.');
+  });
+  // Decision 16's two passes hold over the whole run: an early issue naming Tom only by an old assignee item must not give him that old name (review finding).
+  it('prefers a user object anywhere in the run to an assignee item of an earlier issue', () => {
+    const first = issueOf('FLT-1');
+    const old = jiraHistorySchema.parse({
+      id: '19001',
+      author: null,
+      created: '2026-02-24T10:00:00.000+0000',
+      items: [
+        {
+          field: 'assignee',
+          fieldtype: 'jira',
+          fieldId: 'assignee',
+          from: null,
+          fromString: null,
+          to: TOM,
+          toString: 'Tom Rogers',
+        },
+      ],
+    });
+    const run = [{ issue: first.issue, histories: [old] }, issueOf('FLT-2')];
+    expect(accountsOfRun(run).get(TOM)).toEqual({ name: 'Tom R.', app: false });
+    expect(accountsOfRun(run).get(UNKNOWN_ACCOUNT)).toEqual({ name: UNKNOWN_NAME, app: false });
   });
 });
 
