@@ -31,6 +31,8 @@ describe('ProjectSwitcher', () => {
         activity: Array<number>(14).fill(0),
         lastChangeAt: '2026-11-20T14:35:00.000Z',
         recentActors: [],
+        visibility: 'organisation',
+        role: 'Admin',
       },
       {
         id: '019aa0c0-0000-7000-8000-000000000110',
@@ -41,6 +43,8 @@ describe('ProjectSwitcher', () => {
         activity: Array<number>(14).fill(0),
         lastChangeAt: null,
         recentActors: [],
+        visibility: 'organisation',
+        role: 'Admin',
       },
     ],
   };

@@ -76,7 +76,7 @@ export function projectLines(
 }
 
 // A project's schema as the model reads it: types, statuses with their category and resolutions, moves, priorities and sizes.
-export function schemaLines(project: ProjectDetail): string {
+export function schemaLines(project: Omit<ProjectDetail, 'role'>): string {
   const names = new Map(project.statuses.map((status) => [status.id, oneLine(status.name)]));
   const { transitions } = project;
   const anyToAny =

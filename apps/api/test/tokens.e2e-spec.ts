@@ -309,4 +309,40 @@ describe('personal tokens', () => {
     }
     expect(await written(userId)).toEqual(before);
   });
+  it('refuses a project limit whose binding was removed after the guard let the request in, with nothing written', async () => {
+    const person = await guardedAccess('kasia@example.com', 'Kasia N.');
+    const userId = person.caller.userId;
+    const { id: hidden, org_id: org } = await one(
+      sql<{
+        id: string;
+        org_id: string;
+      }>`insert into project (org_id, key, name, visibility, created_by)
+        select o.id, 'HID', 'Hidden', 'private', ${f.anna.userId}::uuid from organisation o returning id, org_id`,
+    );
+    const bindings: CallerBinding[] = [
+      ...person.bindings,
+      { scopeType: 'project', scopeId: hidden, role: 'Viewer' },
+    ];
+    const access = { ...person, ability: defineAbilityFor(person.caller, bindings), bindings };
+    await rows(sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role)
+      values (${org}, 'user', ${userId}, 'project', ${hidden}, 'Viewer')`);
+    const limited = body({ name: 'Hidden only', projectIds: [hidden] });
+    // The control: while the binding is there, the same snapshot creates the token.
+    await f.app.get(TokenService).create(access, limited);
+    // The removal commits while the request is in flight: the create must not trust the snapshot's binding.
+    await rows(
+      sql`delete from role_binding where principal_id = ${userId} and scope_type = 'project'`,
+    );
+    const before = await written(userId);
+    expect(
+      await f.app
+        .get(TokenService)
+        .create(access, limited)
+        .then(
+          () => 'answered',
+          (error: HttpException) => error.getResponse(),
+        ),
+    ).toEqual(FORBIDDEN);
+    expect(await written(userId)).toEqual(before);
+  });
 });

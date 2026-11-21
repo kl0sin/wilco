@@ -1,22 +1,19 @@
 import { subject } from '@casl/ability';
-import {
-  ConflictException,
-  ForbiddenException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { organisationRoleSchema, type OrganisationRole, type UserListItem } from '@wilco/contracts';
 import { type Kysely, sql, type Transaction } from 'kysely';
 import {
+  administersAll,
   allowed,
   type AppAbility,
   type CallerBinding,
   defineAbilityFor,
+  toBinding,
 } from '../access/ability.js';
 import type { Access } from '../access/access.js';
+import { drifted, readersOf, visibleProjectIds } from '../access/visible-projects.js';
 import type { Caller, RequestOrigin } from '../access/caller.js';
-import { type AuditEntry, AuditLogService, byCaller } from '../audit/audit-log.service.js';
+import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
 import { isOwnerEmail } from '../auth/domain-rule.js';
 import { CONFIG, type Config } from '../config/config.js';
 import { KYSELY } from '../db/db.module.js';
@@ -46,10 +43,11 @@ const people = (db: Kysely<DB>) =>
     .where('user.kind', '=', 'internal');
 type PersonRow = Awaited<ReturnType<ReturnType<typeof people>['executeTakeFirstOrThrow']>>;
 
-const toItem = (row: PersonRow): UserListItem => ({
+// `withEmail` only for an organisation Owner or Admin (decision 35).
+const toItem = (row: PersonRow, withEmail: boolean): UserListItem => ({
   id: row.id,
   name: row.name,
-  email: row.email,
+  ...(withEmail ? { email: row.email } : {}),
   image: httpsImage(row.image),
   avatar: row.avatar,
   organisationRole: organisationRoleSchema.parse(row.role),
@@ -57,25 +55,12 @@ const toItem = (row: PersonRow): UserListItem => ({
 });
 
 // The person as a tagged CASL subject, so the Admin's `cannot` on Owners is applied to their current role.
-const userSubject = (person: PersonRow) =>
+const userSubject = (person: { id: string; role: string }) =>
   subject('User', { id: person.id, orgRole: organisationRoleSchema.parse(person.role) });
-
-// A refusal for lack of permission. It carries its audit entry out of the transaction, so the entry is written after the rollback has released the organisation lock.
-class Denied extends Error {
-  constructor(readonly entry: AuditEntry) {
-    super('Denied');
-  }
-}
 
 const refuse = {
   notFound: () =>
     new NotFoundException({ statusCode: 404, code: 'not_found', message: 'Not found' }),
-  forbidden: () =>
-    new ForbiddenException({
-      statusCode: 403,
-      code: 'forbidden',
-      message: 'You are not allowed to do this.',
-    }),
   self: () =>
     new ConflictException({
       statusCode: 409,
@@ -102,20 +87,15 @@ export class MembershipService {
     private readonly audit: AuditLogService,
   ) {}
 
-  // The person's organisation bindings. A role the contract does not know throws, so the guard never builds an ability from it.
+  // The person's organisation and project bindings. A role the contract does not know throws, so the guard never builds an ability from it.
   async bindingsOf(userId: string): Promise<CallerBinding[]> {
     const bindings = await this.db
       .selectFrom('role_binding')
-      .select(['scope_id', 'role'])
+      .select(['scope_type', 'scope_id', 'role'])
       .where('principal_type', '=', 'user')
       .where('principal_id', '=', userId)
-      .where('scope_type', '=', 'organisation')
       .execute();
-    return bindings.map((binding) => ({
-      scopeType: 'organisation',
-      scopeId: binding.scope_id,
-      role: organisationRoleSchema.parse(binding.role),
-    }));
+    return bindings.map(toBinding);
   }
 
   // Gives a person their organisation role when a session is about to be created: Member at their first sign-in, and nothing changes for a person who already has a role, with one exception: the named owner becomes Owner whenever the organisation has no active Owner. That makes them Owner on a new organisation, lets a deliberate demotion stand while another Owner exists, and lets a locked-out organisation recover.
@@ -175,7 +155,7 @@ export class MembershipService {
           .onConflict((conflict) => conflict.doNothing())
           .returning('role')
           .executeTakeFirst();
-        // Defensive only: every writer of a binding takes the organisation lock first, so no conflict is expected here. If one comes anyway, the stored binding stands and was logged by its writer.
+        // Defensive only: every writer of an organisation binding takes the organisation lock first, so no conflict is expected here. If one comes anyway, the stored binding stands and was logged by its writer.
         if (!inserted) return (await bindingOf())?.role as OrganisationRole;
       }
       await this.audit.record(
@@ -193,20 +173,20 @@ export class MembershipService {
     });
   }
 
-  // Internal people, ordered by name.
-  async list(): Promise<UserListItem[]> {
+  // Internal people, ordered by name; emails only to an organisation Owner or Admin (decision 35). ponytail: the whole list in one answer, filtered in the browser; past about 2,000 people add `q` and a cursor (decision 36).
+  async list(access: Access): Promise<UserListItem[]> {
     const rows = await people(this.db).orderBy('user.name').orderBy('user.id').execute();
-    return rows.map(toItem);
+    const withEmail = administersAll(access.bindings);
+    return rows.map((row) => toItem(row, withEmail));
   }
 
-  // Active people with a role whose name contains the query, or, when it holds an `@`, whose whole email equals it, in any case: part of an address finds nobody, and the email is never answered (decision 26 of milestone 5). A read: nothing is written.
+  // People who can read a project the caller can read (for a limited token: one of its projects, decision 28) whose name contains the query, or, when it holds an `@`, whose whole email equals it, in any case: part of an address finds nobody, and the email is never answered (decision 26 of milestone 5). A read: nothing is written.
   async find(
     access: Access,
     query: string,
     limit: number,
   ): Promise<{ id: string; name: string }[]> {
-    const rows = await people(this.db)
-      .where('user.disabled_at', 'is', null)
+    const rows = await readersOf(this.db, visibleProjectIds(this.db, access))
       .where((eb) =>
         eb.or([
           eb('user.name', 'ilike', containsPattern(query)),
@@ -219,9 +199,10 @@ export class MembershipService {
       .orderBy('user.id')
       .limit(limit)
       .execute();
-    return rows
-      .filter((row) => allowed(access.ability, 'read', userSubject(row)))
-      .map(({ id, name }) => ({ id, name }));
+    // readersOf is the read rule in SQL: a refused row means the two drifted, so fail loudly rather than answer a silently shorter list (decision 25).
+    for (const row of rows)
+      if (!allowed(access.ability, 'read', userSubject(row))) throw drifted('user', row.id);
+    return rows.map(({ id, name }) => ({ id, name }));
   }
 
   changeRole(caller: Caller, userId: string, role: OrganisationRole): Promise<UserListItem> {
@@ -341,8 +322,9 @@ export class MembershipService {
       ability: AppAbility,
     ) => Promise<void>,
   ): Promise<UserListItem> {
-    try {
-      return await this.db.transaction().execute(async (trx) => {
+    // A refusal is written after the rollback has released the organisation lock, so no second connection writes while it is held.
+    return this.audit.refusals(() =>
+      this.db.transaction().execute(async (trx) => {
         const { id: orgId } = await lockOrganisation(trx);
         const self = await people(trx).where('user.id', '=', caller.userId).executeTakeFirst();
         const bindings: CallerBinding[] =
@@ -358,14 +340,12 @@ export class MembershipService {
         const person = await people(trx).where('user.id', '=', userId).executeTakeFirst();
         if (!person) throw refuse.notFound();
         await work(trx, orgId, person, defineAbilityFor(caller, bindings));
-        return toItem(await people(trx).where('user.id', '=', userId).executeTakeFirstOrThrow());
-      });
-    } catch (error) {
-      if (!(error instanceof Denied)) throw error;
-      // The transaction has rolled back and released its lock: only now is the entry written, on the plain connection, so the refusal is kept although the change was not, and no second connection writes while the lock is held.
-      await this.audit.record(error.entry);
-      throw refuse.forbidden();
-    }
+        return toItem(
+          await people(trx).where('user.id', '=', userId).executeTakeFirstOrThrow(),
+          true, // `work` refused everyone but an Owner or Admin
+        );
+      }),
+    );
   }
 
   // Whether the person is an Owner who is not disabled and no other such Owner exists, so that demoting or disabling them would leave the organisation without one.

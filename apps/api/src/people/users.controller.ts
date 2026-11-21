@@ -1,26 +1,24 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { type ChangeRole, changeRoleSchema, type UserListItem } from '@wilco/contracts';
-import * as z from 'zod';
-import { CurrentCaller } from '../access/auth.guard.js';
+import type { Access } from '../access/access.js';
+import { CurrentAccess, CurrentCaller } from '../access/auth.guard.js';
 import type { Caller } from '../access/caller.js';
-import { ZodPipe } from '../http/zod.pipe.js';
+import { uuidParam, ZodPipe } from '../http/zod.pipe.js';
 import { MembershipService } from './membership.service.js';
-
-const userId = new ZodPipe(z.uuid());
 
 @Controller('users')
 export class UsersController {
   constructor(private readonly membership: MembershipService) {}
 
   @Get()
-  list(): Promise<UserListItem[]> {
-    return this.membership.list();
+  list(@CurrentAccess() access: Access): Promise<UserListItem[]> {
+    return this.membership.list(access);
   }
 
   @Patch(':id/role')
   changeRole(
     @CurrentCaller() caller: Caller,
-    @Param('id', userId) id: string,
+    @Param('id', uuidParam) id: string,
     @Body(new ZodPipe(changeRoleSchema)) body: ChangeRole,
   ): Promise<UserListItem> {
     return this.membership.changeRole(caller, id, body.role);
@@ -28,13 +26,19 @@ export class UsersController {
 
   @Post(':id/disable')
   @HttpCode(200)
-  disable(@CurrentCaller() caller: Caller, @Param('id', userId) id: string): Promise<UserListItem> {
+  disable(
+    @CurrentCaller() caller: Caller,
+    @Param('id', uuidParam) id: string,
+  ): Promise<UserListItem> {
     return this.membership.disable(caller, id);
   }
 
   @Post(':id/enable')
   @HttpCode(200)
-  enable(@CurrentCaller() caller: Caller, @Param('id', userId) id: string): Promise<UserListItem> {
+  enable(
+    @CurrentCaller() caller: Caller,
+    @Param('id', uuidParam) id: string,
+  ): Promise<UserListItem> {
     return this.membership.enable(caller, id);
   }
 }

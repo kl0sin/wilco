@@ -1,10 +1,17 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { OrganisationRole, TemplateName, TokenScope } from '@wilco/contracts';
+import type {
+  OrganisationRole,
+  ProjectRole,
+  TemplateName,
+  TokenScope,
+  Visibility,
+} from '@wilco/contracts';
 import type { Kysely } from 'kysely';
 import type { Caller, RequestOrigin } from '../access/caller.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
+import { forbidden } from '../http/api-error.js';
 
 // What each action may carry in `details`. People are referenced by id only: no email address or name goes into an entry, its details included. Issue commands write no entry here: their record is `issue_event`.
 export type AuditDetails = {
@@ -18,7 +25,15 @@ export type AuditDetails = {
   user_role_changed: { from: OrganisationRole | null; to: OrganisationRole };
   user_disabled: { tokensRevoked: number };
   user_enabled: Record<string, never>;
-  project_created: { key: string; template?: TemplateName };
+  project_created: { key: string; template?: TemplateName; visibility?: Visibility };
+  // Refusals of issue commands for lack of a role (decision 31); successes are in issue_event.
+  issue_created: { key: string };
+  issue_updated: { key: string };
+  issue_transitioned: { key: string };
+  // A project's explicit bindings (decision 40). `role` is null on a refused removal of someone without a binding.
+  project_member_added: { projectId: string; role: ProjectRole };
+  project_member_role_changed: { projectId: string; from: ProjectRole; to: ProjectRole };
+  project_member_removed: { projectId: string; role: ProjectRole | null; tokensRevoked?: number };
   // A token's name is never recorded: a person may write anything into it.
   token_created: { scope: TokenScope; projectIds: string[] | null; expiresAt: string };
   token_revoked: { reason: 'by_owner' };
@@ -34,7 +49,7 @@ type AuditEntryOf<A extends AuditAction> = {
     credential: Caller['credential'] | null;
   };
   origin: RequestOrigin;
-  target?: { type: 'user' | 'project' | 'token'; id: string };
+  target?: { type: 'user' | 'project' | 'token' | 'issue'; id: string };
   details?: AuditDetails[A];
 };
 export type AuditEntry = { [A in AuditAction]: AuditEntryOf<A> }[AuditAction];
@@ -47,10 +62,23 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   user_role_changed: ['from', 'to'],
   user_disabled: ['tokensRevoked'],
   user_enabled: [],
-  project_created: ['key', 'template'],
+  project_created: ['key', 'template', 'visibility'],
+  issue_created: ['key'],
+  issue_updated: ['key'],
+  issue_transitioned: ['key'],
+  project_member_added: ['projectId', 'role'],
+  project_member_role_changed: ['projectId', 'from', 'to'],
+  project_member_removed: ['projectId', 'role', 'tokensRevoked'],
   token_created: ['scope', 'projectIds', 'expiresAt'],
   token_revoked: ['reason'],
 };
+
+// A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.
+export class Denied extends Error {
+  constructor(readonly entry: AuditEntry) {
+    super('Denied');
+  }
+}
 
 export function byCaller(caller: Caller): Pick<AuditEntry, 'actor' | 'origin'> {
   const { userId, credential, ...origin } = caller;
@@ -60,6 +88,17 @@ export function byCaller(caller: Caller): Pick<AuditEntry, 'actor' | 'origin'> {
 @Injectable()
 export class AuditLogService {
   constructor(@Inject(KYSELY) private readonly db: Kysely<DB>) {}
+
+  // Runs a command whose transaction may throw `Denied`: the transaction has rolled back and released its locks by then, so the entry is written on the plain connection, kept although the change was not, and the answer is 403 `forbidden`.
+  async refusals<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work();
+    } catch (error) {
+      if (!(error instanceof Denied)) throw error;
+      await this.record(error.entry);
+      throw forbidden();
+    }
+  }
 
   // Pass the transaction as `executor` when there is one, so the entry stands or falls with the change it records.
   async record(entry: AuditEntry, executor: Kysely<DB> = this.db): Promise<void> {

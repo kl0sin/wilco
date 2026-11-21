@@ -13,7 +13,7 @@ export type Person = { cookie: string; userId: string };
 
 // Sends to `/api/v1` + `path` as the person, from wilco's own origin.
 export function client(app: INestApplication, who: Person) {
-  const send = (method: 'get' | 'post' | 'patch', path: string) =>
+  const send = (method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string) =>
     request(app.getHttpServer())
       [method](`/api/v1${path}`)
       .set('Cookie', who.cookie)
@@ -22,6 +22,8 @@ export function client(app: INestApplication, who: Person) {
     get: (path: string): request.Test => send('get', path),
     post: (path: string, body?: object): request.Test => send('post', path).send(body),
     patch: (path: string, body?: object): request.Test => send('patch', path).send(body),
+    put: (path: string, body?: object): request.Test => send('put', path).send(body),
+    delete: (path: string): request.Test => send('delete', path),
   };
 }
 

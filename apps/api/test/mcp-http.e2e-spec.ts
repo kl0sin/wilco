@@ -161,19 +161,22 @@ describe('the /mcp endpoint over HTTP', () => {
       .set('Authorization', `Bearer ${good.secret}`)
       .expect(401);
   });
-  it('answers a token whose owner lost every role with 403', async () => {
+  it('answers a token whose owner lost every role like every dead token: 401', async () => {
     const tom = await signInAs(f.app, 'tom@example.com', 'Tom R.');
     const token = await tokenFor(f.app, tom);
     await rows(sql`delete from role_binding where principal_id = ${tom.userId}`);
-    const response = await mcpPost(f.app)
+    const dead = await mcpPost(f.app)
       .set('Authorization', `Bearer ${token.secret}`)
       .send(LIST_TOOLS)
-      .expect(403);
-    expect(response.body).toEqual({
-      statusCode: 403,
-      code: 'no_organisation_role',
-      message: 'You have no role in this organisation.',
-    });
+      .expect(401);
+    const unknown = await mcpPost(f.app)
+      .set('Authorization', `Bearer wilco_${'0'.repeat(64)}`)
+      .send(LIST_TOOLS)
+      .expect(401);
+    expect([dead.body, dead.headers['www-authenticate']]).toEqual([
+      unknown.body,
+      unknown.headers['www-authenticate'],
+    ]);
   });
   it('leaves GET, DELETE and a body over 100 kB to the SDK', async () => {
     const auth = { Authorization: `Bearer ${good.secret}`, Host: 'localhost' };

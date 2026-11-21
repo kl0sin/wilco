@@ -90,8 +90,8 @@ describe('people', () => {
     app = undefined;
     await closing?.close();
   });
-  it('lists everyone for any member', async () => {
-    const response = await call(tom, 'get', '/users').expect(200);
+  it('lists everyone, with emails for an Owner', async () => {
+    const response = await call(anna, 'get', '/users').expect(200);
     const list = userListSchema.parse(response.body);
     expect(list.map((person) => [person.name, person.organisationRole, person.disabledAt])).toEqual(
       [
@@ -112,6 +112,29 @@ describe('people', () => {
         'name',
         'organisationRole',
       ]);
+  });
+  it('answers a Member the list without email keys', async () => {
+    const response = await call(piotr, 'get', '/users').expect(200);
+    for (const person of response.body as object[])
+      expect(Object.keys(person).sort()).toEqual([
+        'avatar',
+        'disabledAt',
+        'id',
+        'image',
+        'name',
+        'organisationRole',
+      ]);
+    expect(userListSchema.parse(response.body)).toHaveLength(4);
+  });
+  it('gives an organisation Admin the emails too (decision 35)', async () => {
+    await setRole(jan, 'Admin');
+    const list = userListSchema.parse((await call(jan, 'get', '/users').expect(200)).body);
+    expect(list.map((person) => person.email)).toEqual([
+      'anna@example.com',
+      'jan@example.com',
+      'piotr@example.com',
+      'tom@example.com',
+    ]);
   });
   it('lets the Owner change a role and logs it with the request', async () => {
     const response = await changeRole(anna, piotr, 'Admin').expect(200);

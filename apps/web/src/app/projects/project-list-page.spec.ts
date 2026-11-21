@@ -16,6 +16,8 @@ const FLT = {
   activity: Array<number>(14).fill(0),
   lastChangeAt: '2026-11-20T14:35:00.000Z',
   recentActors: [],
+  visibility: 'organisation',
+  role: 'Admin',
 };
 async function render(me: Me, reply: Reply, server = fakeServer({ 'GET /projects': reply })) {
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);

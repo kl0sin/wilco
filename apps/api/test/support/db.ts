@@ -1,4 +1,5 @@
 import { sql, type Kysely, type RawBuilder, type Selectable } from 'kysely';
+import { expect, vi } from 'vitest';
 import { createDb } from '../../src/db/create-db.js';
 import type { DB } from '../../src/db/db.types.js';
 import { migrateToLatest } from '../../src/db/migrate.js';
@@ -60,6 +61,32 @@ export async function one<T>(query: RawBuilder<T>, url = TEST_MIGRATION_URL): Pr
   }
   return result[0];
 }
+
+// Resolves once exactly `waiters` backends of the test database wait on a lock: a request started under a held lock has reached it, so the test releases at a known point instead of after a sleep.
+export async function untilWaiting(waiters: number): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      const waiting = await one(
+        sql<{
+          n: number;
+        }>`select count(distinct pid)::int as n from pg_locks where not granted and pid in (select pid from pg_stat_activity where datname = current_database())`,
+      );
+      expect(waiting.n).toBe(waiters);
+    },
+    { timeout: 5000, interval: 20 },
+  );
+}
+
+// A session of this database waiting for a lock while it holds one on `issue`: only a command's transaction does both (it locks the issue row, then stillActive waits on a token or a binding). Sessions of other databases on the same server, and the fire-and-forget `touch`, never match.
+export const WRITE_WAITING = sql<{ one: number }>`
+  select 1 as one from pg_locks waiting
+  where not waiting.granted
+    and exists (
+      select 1 from pg_locks held
+      where held.pid = waiting.pid
+        and held.database = (select oid from pg_database where datname = current_database())
+        and held.relation = 'issue'::regclass
+    )`;
 
 // Every audit entry, or those with that action, oldest first.
 export async function auditRows(action?: string): Promise<Selectable<DB['audit_log']>[]> {

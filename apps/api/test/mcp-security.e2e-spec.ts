@@ -3,21 +3,18 @@ import { createdTokenSchema, projectDetailSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { signInAs } from './support/auth.js';
-import { auditRows, connect, eventRows, one, rows, TEST_MIGRATION_URL } from './support/db.js';
+import {
+  auditRows,
+  connect,
+  eventRows,
+  one,
+  rows,
+  TEST_MIGRATION_URL,
+  WRITE_WAITING,
+} from './support/db.js';
 import { createIssue, type Fleet, startFleet } from './support/fleet.js';
 import { client } from './support/http.js';
 import { callTool, LIST_TOOLS, mcpClient, mcpPost, tokenFor } from './support/mcp.js';
-
-// A session of this database that waits for a lock while it holds one on `issue`: only a tool call's transaction does both (the write locks the issue row, then stillActive waits on the token row). Sessions of other databases on the same server, and the fire-and-forget `touch`, never match.
-const WRITE_WAITING = sql<{ one: number }>`
-  select 1 as one from pg_locks waiting
-  where not waiting.granted
-    and exists (
-      select 1 from pg_locks held
-      where held.pid = waiting.pid
-        and held.database = (select oid from pg_database where datname = current_database())
-        and held.relation = 'issue'::regclass
-    )`;
 
 describe('MCP security', () => {
   let f: Fleet;

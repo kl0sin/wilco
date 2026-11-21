@@ -20,6 +20,41 @@ const projectInput = z.string().check(z.trim(), z.toUpperCase(), z.regex(PROJECT
 const nameInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable());
 const cursorInput = z.string().check(z.minLength(1), z.maxLength(200));
 const personInput = z.union([z.literal('me'), z.uuid().check(z.toLowerCase())]);
+const labelInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(50), storable());
+const textInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable());
+
+// One filter value of the issue list, per URL key (decision 42): the web drops a value that fails its schema, the API refuses the request.
+export const FILTER_VALUE = {
+  status: nameInput,
+  type: nameInput,
+  assignee: z.union([personInput, z.literal('none')]),
+  priority: prioritySchema,
+  label: labelInput,
+} as const;
+export const FILTER_TEXT = textInput;
+export const FILTER_VALUES_CAP = 20;
+
+// A repeated query key as Express's `simple` parser hands it over: one value as a string, several as an array (decision 43).
+const repeated = <T extends z.core.SomeType>(value: T) =>
+  z.optional(
+    z.pipe(
+      z.transform((sent: unknown) => [sent].flat()),
+      z.array(value).check(z.minLength(1), z.maxLength(FILTER_VALUES_CAP)),
+    ),
+  );
+
+// `GET /api/v1/projects/:key/issues`: the list's filters, OR within a key, AND across keys (decision 42). Unknown keys are refused.
+export const issueListQuery = z.strictObject({
+  text: z.optional(textInput),
+  status: repeated(FILTER_VALUE.status),
+  type: repeated(FILTER_VALUE.type),
+  assignee: repeated(FILTER_VALUE.assignee),
+  priority: repeated(FILTER_VALUE.priority),
+  label: repeated(FILTER_VALUE.label),
+  cursor: z.optional(cursorInput),
+  limit: z._default(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(100)), 50),
+});
+export type IssueListQuery = z.infer<typeof issueListQuery>;
 
 export const listProjectsInput = z.strictObject({});
 export const getProjectSchemaInput = z.strictObject({ project: projectInput });
@@ -30,11 +65,11 @@ export const searchIssuesInput = z.strictObject({
   assignee: z.optional(z.union([personInput, z.literal('none')])),
   type: z.optional(nameInput),
   priority: z.optional(prioritySchema),
-  label: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(50), storable())),
+  label: z.optional(labelInput),
   parent: z.optional(issueKeyInput),
   // PostgreSQL has no year 0000; the rule reaches the model's JSON Schema as a pattern.
   updatedSince: z.optional(z.iso.datetime().check(z.regex(/^(?!0000)/))),
-  text: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable())),
+  text: z.optional(textInput),
   cursor: z.optional(cursorInput),
 });
 export type SearchIssuesInput = z.infer<typeof searchIssuesInput>;
@@ -85,7 +120,8 @@ export const listProjectsOutput = z.object({
     z.object({ key: z.string(), name: z.string(), description: z.nullable(z.string()) }),
   ),
 });
-export const getProjectSchemaOutput = projectDetailSchema;
+// The caller's role is the web's hint; an assistant learns its rights from the tools it is offered.
+export const getProjectSchemaOutput = z.omit(projectDetailSchema, { role: true });
 export const searchIssuesOutput = z.object({
   issues: z.array(issueListItemSchema),
   nextCursor: z.nullable(z.string()),

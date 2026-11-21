@@ -7,10 +7,9 @@ import {
   type Token,
   type TokenList,
 } from '@wilco/contracts';
-import * as z from 'zod';
 import type { Access } from '../access/access.js';
 import { CurrentAccess } from '../access/auth.guard.js';
-import { ZodPipe } from '../http/zod.pipe.js';
+import { uuidParam, ZodPipe } from '../http/zod.pipe.js';
 import { TokenService } from './token.service.js';
 
 // Session only, like every route under /api/v1: the guard never reads a bearer, and its Origin check covers the two POSTs.
@@ -36,10 +35,7 @@ export class TokensController {
 
   @Post(':id/revoke')
   @HttpCode(200)
-  revoke(
-    @CurrentAccess() access: Access,
-    @Param('id', new ZodPipe(z.uuid())) id: string,
-  ): Promise<Token> {
+  revoke(@CurrentAccess() access: Access, @Param('id', uuidParam) id: string): Promise<Token> {
     return this.tokens.revoke(access, id);
   }
 }

@@ -3,10 +3,14 @@ import {
   type ProjectDetail,
   projectDetailSchema,
   projectListSchema,
+  projectPeopleSchema,
   projectSchema,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
+import { type CallerBinding, defineAbilityFor } from '../src/access/ability.js';
+import type { Caller } from '../src/access/caller.js';
+import { ProjectService } from '../src/projects/project.service.js';
 import { signInAs } from './support/auth.js';
 import { auditRows, freshDatabase, one, rows } from './support/db.js';
 import { startApp } from './support/env.js';
@@ -150,9 +154,17 @@ describe('projects', () => {
       target_id: null,
       details: { key: 'FLT' },
     });
-    await rows(sql`update role_binding set role = 'Admin' where principal_id = ${piotr.userId}`);
+    await rows(
+      sql`update role_binding set role = 'Admin' where principal_id = ${piotr.userId} and scope_type = 'organisation'`,
+    );
     await create(piotr, { key: 'LAB', name: 'Lab', template: 'simple' }).expect(201);
-    await rows(sql`update role_binding set role = 'Member' where principal_id = ${piotr.userId}`);
+    await rows(
+      sql`update role_binding set role = 'Member' where principal_id = ${piotr.userId} and scope_type = 'organisation'`,
+    );
+    // LAB's creator binding (decision 9) would keep Piotr reading LAB once a later case makes it private: he must be a plain Member there.
+    await rows(
+      sql`delete from role_binding where principal_id = ${piotr.userId} and scope_type = 'project'`,
+    );
   });
   it.each<[body: object, fields: Record<string, string>]>([
     [{ key: 'flt', name: 'New', template: 'software' }, { key: 'invalid_format' }],
@@ -176,8 +188,8 @@ describe('projects', () => {
       { description: 'invalid_format' },
     ],
     [
-      { key: 'NEW', name: 'New', template: 'simple', visibility: 'private' },
-      { visibility: 'unrecognized_keys' },
+      { key: 'NEW', name: 'New', template: 'simple', visibility: 'secret' },
+      { visibility: 'invalid_value' },
     ],
   ])('answers %j with 422 and %j', async (body, fields) => {
     const response = await create(anna, body).expect(422);
@@ -247,5 +259,117 @@ describe('projects', () => {
       .send({ key: 'NEW', name: 'New', template: 'simple' })
       .expect(403);
     expect(response.body.code).toBe('origin_not_allowed');
+  });
+  it('creates a private project with the creator as its explicit Admin, and records the visibility', async () => {
+    const created = await client(app, anna)
+      .post('/projects', { key: 'SEC', name: 'Secret', template: 'simple', visibility: 'private' })
+      .expect(201);
+    expect(created.body).toMatchObject({ key: 'SEC', visibility: 'private' });
+    expect(
+      await rows(
+        sql`select role from role_binding where scope_type = 'project' and scope_id = ${created.body.id}::uuid and principal_id = ${anna.userId}`,
+      ),
+    ).toEqual([{ role: 'Admin' }]);
+    expect((await auditRows('project_created')).at(-1)?.details).toEqual({
+      key: 'SEC',
+      template: 'simple',
+      visibility: 'private',
+    });
+  });
+  it('answers each caller their own role, and the visibility', async () => {
+    const detail = (who: Person) =>
+      client(app, who)
+        .get('/projects/FLT')
+        .expect(200)
+        .then((r) => projectDetailSchema.parse(r.body));
+    expect([
+      (await detail(anna)).role,
+      (await detail(piotr)).role,
+      (await detail(piotr)).visibility,
+    ]).toEqual(['Admin', 'Member', 'organisation']);
+    const list = projectListSchema.parse(
+      (await client(app, piotr).get('/projects').expect(200)).body,
+    );
+    expect(list.map((p) => [p.key, p.role, p.visibility])).toContainEqual([
+      'FLT',
+      'Member',
+      'organisation',
+    ]);
+  });
+  it('shows a Member a private project with the role of their binding', async () => {
+    const sec = (
+      await client(app, anna)
+        .post('/projects', { key: 'LAB2', name: 'Lab', template: 'simple', visibility: 'private' })
+        .expect(201)
+    ).body.id;
+    await rows(
+      sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role) select o.id, 'user', ${piotr.userId}::uuid, 'project', ${sec}::uuid, 'Viewer' from organisation o`,
+    );
+    expect(
+      projectDetailSchema.parse((await client(app, piotr).get('/projects/LAB2').expect(200)).body)
+        .role,
+    ).toBe('Viewer');
+  });
+  it('answers the people who can read a project, by name and without email', async () => {
+    const people = await client(app, piotr).get('/projects/FLT/people').expect(200);
+    for (const person of people.body as object[])
+      expect(Object.keys(person).sort()).toEqual(['id', 'image', 'name']);
+    expect(projectPeopleSchema.parse(people.body).map((p) => p.name)).toEqual(['Anna K.', 'Piotr']);
+    expect(
+      projectPeopleSchema
+        .parse((await client(app, piotr).get('/projects/FLT/people?query=pio').expect(200)).body)
+        .map((p) => p.name),
+    ).toEqual(['Piotr']);
+    await client(app, piotr).get('/projects/FLT/people?q=x').expect(400);
+    await client(app, piotr).get('/projects/FLT/people?query=').expect(400);
+    // A NUL never reaches the database: 400, like any other value the query refuses.
+    await client(app, piotr).get('/projects/FLT/people?query=%00').expect(400);
+    await client(app, piotr).get('/projects/FLT/people?query=a%00b').expect(400);
+    // A disabled person is no reader, and a hidden project answers like a missing one.
+    const jan = await signInAs(app, 'jan@example.com', 'Jan S.');
+    await rows(sql`update "user" set disabled_at = now() where id = ${jan.userId}`);
+    expect(
+      projectPeopleSchema
+        .parse((await client(app, anna).get('/projects/FLT/people').expect(200)).body)
+        .map((p) => p.name),
+    ).toEqual(['Anna K.', 'Piotr']);
+    const notFound = { statusCode: 404, code: 'project_not_found', message: 'Project not found' };
+    await client(app, piotr).get('/projects/LAB/people').expect(404, notFound);
+    await client(app, piotr).get('/projects/NOPE/people').expect(404, notFound);
+  });
+  it("writes the creator's binding with the project only: one per created project, none for a refused create or the losing one of two at once", async () => {
+    // LAB's was removed by hand above; DSK was asked for twice at once and created once.
+    expect(
+      await rows(sql`
+        select p.key from project p
+        where (select count(*) from role_binding b where b.scope_type = 'project' and b.scope_id = p.id and b.principal_id = p.created_by) <> 1
+        order by p.key`),
+    ).toEqual([{ key: 'LAB' }]);
+    expect(
+      await rows(
+        sql`select 1 from role_binding b where b.scope_type = 'project' and not exists (select 1 from project p where p.id = b.scope_id)`,
+      ),
+    ).toEqual([]);
+  });
+  it('fails loudly, never drops or shows the row, when the SQL lets through a project the rules refuse', async () => {
+    const org = (await one(sql<{ id: string }>`select id from organisation`)).id;
+    const caller: Caller = {
+      userId: piotr.userId,
+      credential: { kind: 'session', id: 'probe' },
+      via: 'web',
+      ip: null,
+      userAgent: null,
+      requestId: '019aa0c0-0000-7000-8000-00000000d1f7',
+      clientName: null,
+    };
+    const member: CallerBinding[] = [{ scopeType: 'organisation', scopeId: org, role: 'Member' }];
+    const owner: CallerBinding[] = [{ scopeType: 'organisation', scopeId: org, role: 'Owner' }];
+    // The bindings snapshot (which the SQL reads) says Owner, the ability says Member: the two halves disagree on LAB.
+    const drift = { caller, ability: defineAbilityFor(caller, member), bindings: owner };
+    const projects = app.get(ProjectService);
+    await expect(projects.list(drift)).rejects.toThrow(/disagree on project/);
+    await expect(projects.getSchema(drift, 'LAB')).rejects.toMatchObject({
+      response: { code: 'project_not_found' },
+    });
   });
 });

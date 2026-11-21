@@ -1,4 +1,5 @@
 import { createMongoAbility, subject } from '@casl/ability';
+import type { OrganisationRole } from '@wilco/contracts';
 import {
   allowed,
   defineAbilityFor,
@@ -6,6 +7,7 @@ import {
   type CallerBinding,
   type IssueSubject,
   type ProjectSubject,
+  toBinding,
 } from './ability.js';
 import type { Caller, TokenScope } from './caller.js';
 
@@ -19,7 +21,7 @@ const caller: Caller = {
   requestId: '019aa0c0-0000-7000-8000-0000000000c0',
   clientName: null,
 };
-const org = (role: CallerBinding['role']): CallerBinding => ({
+const org = (role: OrganisationRole): CallerBinding => ({
   scopeType: 'organisation',
   scopeId: ORG,
   role,
@@ -177,46 +179,45 @@ describe('projects and issues', () => {
       (a) => a.can('read', P.open()),
       true,
     ],
-    // Spec section 9: an Admin acts in private projects only once project roles arrive in milestone 6.
-    [
-      'Admin cannot read a private project',
-      [org('Admin')],
-      (a) => a.can('read', P.secret()),
-      false,
-    ],
+    // Spec section 9: an organisation Admin is project Admin everywhere, private projects included (milestone 6).
+    ['Admin reads a private project', [org('Admin')], (a) => a.can('read', P.secret()), true],
     ['Owner reads a private project', [org('Owner')], (a) => a.can('read', P.secret()), true],
     ['nobody reads without a binding', [], (a) => a.can('read', P.open()), false],
   ])('%s', (_name, bindings, check, expected) => {
     expect(check(defineAbilityFor(caller, bindings))).toBe(expected);
   });
   it.each(['read', 'create', 'update', 'transition'] as const)(
-    'lets a Member or an Admin %s issues only where the organisation sees the project',
+    'lets a Member %s issues only where the organisation sees the project, and an Admin everywhere',
     (action) => {
       const member = defineAbilityFor(caller, [org('Member')]);
       expect([member.can(action, I.open()), member.can(action, I.secret())]).toEqual([true, false]);
       const admin = defineAbilityFor(caller, [org('Admin')]);
-      expect([admin.can(action, I.open()), admin.can(action, I.secret())]).toEqual([true, false]);
+      expect([admin.can(action, I.open()), admin.can(action, I.secret())]).toEqual([true, true]);
       expect(defineAbilityFor(caller, [org('Owner')]).can(action, I.secret())).toBe(true);
       expect(defineAbilityFor(caller, []).can(action, I.open())).toBe(false);
     },
   );
-  it.each(['Member', 'Admin'] as const)(
-    'refuses the %s role a row that misses its visibility or carries the wrong type',
-    (role) => {
-      const ability = defineAbilityFor(caller, [org(role)]);
-      const noVisibility = { id: 'p-open' } as ProjectSubject;
-      const noProjectVisibility = { id: 'i-open', projectId: 'p-open' } as IssueSubject;
-      const projectAsIssue = {
-        id: 'p-open',
-        visibility: 'organisation',
-      } as unknown as IssueSubject;
-      expect([
-        ability.can('read', subject('Project', noVisibility)),
-        ability.can('read', subject('Issue', noProjectVisibility)),
-        ability.can('read', subject('Issue', projectAsIssue)),
-      ]).toEqual([false, false, false]);
-    },
-  );
+  it('refuses the Member role a row that misses its visibility or carries the wrong type', () => {
+    const ability = defineAbilityFor(caller, [org('Member')]);
+    const noVisibility = { id: 'p-open' } as ProjectSubject;
+    const noProjectVisibility = { id: 'i-open', projectId: 'p-open' } as IssueSubject;
+    const projectAsIssue = {
+      id: 'p-open',
+      visibility: 'organisation',
+    } as unknown as IssueSubject;
+    expect([
+      ability.can('read', subject('Project', noVisibility)),
+      ability.can('read', subject('Issue', noProjectVisibility)),
+      ability.can('read', subject('Issue', projectAsIssue)),
+    ]).toEqual([false, false, false]);
+    // An Admin's project and issue rules carry no condition now, so every half of the above is true for an Admin.
+    expect(
+      defineAbilityFor(caller, [org('Admin')]).can(
+        'read',
+        subject('Issue', { id: 'i', projectId: 'p', projectVisibility: 'private' as const }),
+      ),
+    ).toBe(true);
+  });
   it('gives mixed bindings the rules of the highest role only', () => {
     const both = defineAbilityFor(caller, [org('Member'), org('Admin')]);
     expect([
@@ -224,7 +225,7 @@ describe('projects and issues', () => {
       both.can('read', P.secret()),
       both.can('update', I.open()),
       both.can('update', I.secret()),
-    ]).toEqual([true, false, true, false]);
+    ]).toEqual([true, true, true, true]);
   });
   it('answers for a bare Issue without its conditions, which is why services pass a tagged row', () => {
     const member = defineAbilityFor(caller, [org('Member')]);
@@ -327,5 +328,60 @@ describe('tokens', () => {
   });
   it('gives a token of a person without a role nothing at all', () => {
     expect(defineAbilityFor(token('issues:write'), []).rules).toEqual([]);
+  });
+});
+
+describe('project bindings (milestone 6)', () => {
+  const issueIn = (projectId: string) =>
+    subject('Issue', { id: 'i', projectId, projectVisibility: 'private' as const });
+  const bound = (role: 'Viewer' | 'Member' | 'Admin', scopeId = 'p-a'): CallerBinding => ({
+    scopeType: 'project',
+    scopeId,
+    role,
+  });
+  const token = (projectIds: string[]): Caller => ({
+    ...caller,
+    via: 'mcp',
+    credential: { kind: 'token', id: 't', scope: 'issues:write', projectIds },
+  });
+  it('narrows a project rule to the intersection of its projects and the token limit, and drops an empty one', () => {
+    const bindings = [org('Member'), bound('Member')];
+    expect([
+      defineAbilityFor(token(['p-a', 'p-b']), bindings).can('update', issueIn('p-a')),
+      // In the limit but not bound: the intersection, never the whole limit.
+      defineAbilityFor(token(['p-a', 'p-b']), bindings).can('update', issueIn('p-b')),
+      defineAbilityFor(token(['p-b']), bindings).can('read', issueIn('p-a')),
+      defineAbilityFor(token([]), bindings).can('read', issueIn('p-a')),
+      defineAbilityFor(token([]), bindings).can(
+        'read',
+        subject('Project', { id: 'p-z', visibility: 'organisation' as const }),
+      ),
+    ]).toEqual([true, false, false, false, false]);
+  });
+  it('parses a binding row with the enum of its own kind, and throws on anything else', () => {
+    expect(toBinding({ scope_type: 'project', scope_id: 'p-a', role: 'Viewer' })).toEqual(
+      bound('Viewer'),
+    );
+    expect(() => toBinding({ scope_type: 'project', scope_id: 'p-a', role: 'Owner' })).toThrow();
+    expect(() =>
+      toBinding({ scope_type: 'organisation', scope_id: ORG, role: 'Viewer' }),
+    ).toThrow();
+    expect(() => toBinding({ scope_type: 'team', scope_id: 't', role: 'Member' })).toThrow(
+      'A role binding has the scope type team.',
+    );
+  });
+  it('gives an Owner, an Admin and a Member with an Admin binding administer, and nobody else', () => {
+    const secret = subject('Project', { id: 'p-a', visibility: 'private' as const });
+    expect([
+      defineAbilityFor(caller, [org('Owner')]).can('administer', secret),
+      defineAbilityFor(caller, [org('Admin')]).can('administer', secret),
+      defineAbilityFor(caller, [org('Member'), bound('Admin')]).can('administer', secret),
+      defineAbilityFor(caller, [org('Member'), bound('Member')]).can('administer', secret),
+      defineAbilityFor(caller, [bound('Admin')]).can('administer', secret),
+    ]).toEqual([true, true, true, false, false]);
+  });
+  it('never gives a token administer, even of a project its owner administers', () => {
+    const secret = subject('Project', { id: 'p-a', visibility: 'private' as const });
+    expect(defineAbilityFor(token(['p-a']), [org('Owner')]).can('administer', secret)).toBe(false);
   });
 });

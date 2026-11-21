@@ -4,6 +4,7 @@ import { auth } from './0002_auth.js';
 import { projectsAndIssues } from './0003_projects_and_issues.js';
 import { projectDescription } from './0004_project_description.js';
 import { apiTokens } from './0005_api_tokens.js';
+import { projectAccess } from './0006_project_access.js';
 
 // A new migration is a new file plus one entry here. Names sort in the order they run.
 const factories: Record<string, (appRole: string) => Migration> = {
@@ -12,6 +13,7 @@ const factories: Record<string, (appRole: string) => Migration> = {
   '0003_projects_and_issues': projectsAndIssues,
   '0004_project_description': projectDescription,
   '0005_api_tokens': apiTokens,
+  '0006_project_access': projectAccess,
 };
 
 export const MIGRATION_NAMES: readonly string[] = Object.keys(factories).sort();

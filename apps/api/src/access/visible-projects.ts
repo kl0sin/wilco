@@ -1,22 +1,113 @@
-import { sql, type Kysely, type SelectQueryBuilder } from 'kysely';
+import { subject } from '@casl/ability';
+import { PROJECT_KEY, type Visibility } from '@wilco/contracts';
+import { sql, type Kysely, type SelectQueryBuilder, type SqlBool } from 'kysely';
 import type { DB } from '../db/db.types.js';
-import { highestRole } from './ability.js';
+import { apiError } from '../http/api-error.js';
+import { allowed, highestRole } from './ability.js';
 import type { Access } from './access.js';
 
-// Ids of the projects the caller may read, as a subquery: `where('issue.project_id', 'in', visibleProjectIds(db, access))`. Built from the same bindings as `defineAbilityFor`, and says in SQL what its `read` rule on `Project` says: everything for an Owner, projects the organisation sees for an Admin or a Member (an Admin's private projects arrive with project roles in milestone 6), nothing without a binding (never everything); a token with a project limit sees only those of its projects, as `narrowForToken` in ability.ts says (change both together). `db` may be a transaction. Project bindings join in milestone 6.
+// A subquery of project ids, for `where('…project_id', 'in', ids)`.
+export type ProjectIds = SelectQueryBuilder<DB, 'project', { id: string }>;
+
+// Ids of the projects the caller may read, as a subquery: `where('issue.project_id', 'in', visibleProjectIds(db, access))`. The exact SQL twin of the `read` rule on `Project` in ability.ts (decision 14): everything for an Owner or Admin; for a Member the organisation's projects and those they hold a binding in; nothing without an organisation role (never everything). A token with a project limit sees only those of its projects, as `narrowForToken` says. The binding ids come from `access.bindings`, the snapshot the ability was built from, so the two agree row for row. Every list is bound as one array (`= any($1::uuid[])`), so an empty one matches nothing and never builds `in ()` (decision 15). `db` may be a transaction. Change ability.ts and this file together.
 export function visibleProjectIds(
   db: Kysely<DB>,
   access: Pick<Access, 'caller' | 'bindings'>,
-): SelectQueryBuilder<DB, 'project', { id: string }> {
+): ProjectIds {
   const { credential } = access.caller;
   const all = db.selectFrom('project').select('project.id');
   const query =
     credential.kind === 'token' && credential.projectIds !== null
-      ? all.where('project.id', 'in', [...credential.projectIds])
+      ? all.where(sql<SqlBool>`project.id = any(${[...credential.projectIds]}::uuid[])`)
       : all;
   const role = highestRole(access.bindings);
-  if (role === 'Owner') return query;
-  if (role === 'Admin' || role === 'Member')
-    return query.where('project.visibility', '=', 'organisation');
-  return query.where(sql<boolean>`false`);
+  if (role === 'Owner' || role === 'Admin') return query;
+  if (role === 'Member') {
+    const bound = access.bindings.flatMap((b) => (b.scopeType === 'project' ? [b.scopeId] : []));
+    return query.where((eb) =>
+      eb.or([
+        eb('project.visibility', '=', 'organisation'),
+        sql<SqlBool>`project.id = any(${bound}::uuid[])`,
+      ]),
+    );
+  }
+  return query.where(sql<SqlBool>`false`);
+}
+
+// A row the SQL filter (visibleProjectIds, or readersOf over it) let through that the read rule refuses: the two have drifted, so the caller fails loudly (a 500, logged) instead of dropping the row, which shortened pages and let a cursor name a refused row, or showing it (decision 25).
+export function drifted(what: 'project' | 'issue' | 'user', id: string): Error {
+  return new Error(`visibleProjectIds and the read rule disagree on ${what} ${id}.`);
+}
+
+// One project, as a `ProjectIds` subquery.
+export function projectIdIs(db: Kysely<DB>, id: string): ProjectIds {
+  return db.selectFrom('project').select('project.id').where('project.id', '=', id);
+}
+
+// The one answer for a project that is hidden, missing or cannot exist (decision 23).
+export const projectNotFound = () => apiError(404, 'project_not_found', 'Project not found');
+
+// A project the caller may read, by key; a malformed, unknown or hidden key is the same 404 (decision 23). The one lookup every project-scoped route starts with.
+export async function readableProject(
+  db: Kysely<DB>,
+  access: Access,
+  key: string,
+): Promise<{ id: string; key: string; name: string; visibility: Visibility }> {
+  if (!PROJECT_KEY.test(key)) throw projectNotFound(); // a key that cannot exist, a NUL included, never reaches the database
+  const project = await db
+    .selectFrom('project')
+    .select(['id', 'key', 'name', 'visibility'])
+    .where('key', '=', key)
+    .where('id', 'in', visibleProjectIds(db, access))
+    .executeTakeFirst();
+  const visibility = project?.visibility as Visibility | undefined;
+  if (
+    !project ||
+    !visibility ||
+    !allowed(access.ability, 'read', subject('Project', { id: project.id, visibility }))
+  )
+    throw projectNotFound();
+  return { ...project, visibility };
+}
+
+// The active internal people with an organisation role who can read at least one of `projects` (decision 19): Owners and Admins; Members when one of them is organisation-visible; anyone with a binding in one. The same rule as `projectRoleOf`, in SQL. Serves the assignee check, a project's people and `find_users`. Callers add their own filter, order and limit.
+export function readersOf(db: Kysely<DB>, projects: ProjectIds) {
+  return db
+    .selectFrom('user')
+    .innerJoin('role_binding as org', (join) =>
+      join
+        .onRef('org.principal_id', '=', 'user.id')
+        .on('org.principal_type', '=', 'user')
+        .on('org.scope_type', '=', 'organisation'),
+    )
+    .select(['user.id', 'user.name', 'user.image', 'org.role'])
+    .where('user.kind', '=', 'internal')
+    .where('user.disabled_at', 'is', null)
+    .where((eb) =>
+      eb.or([
+        // An Owner or Admin reads every project, but only of a set that holds one: with no project asked about, nobody is a reader.
+        eb.and([
+          eb('org.role', 'in', ['Owner', 'Admin']),
+          eb.exists(
+            eb.selectFrom('project as asked').select('asked.id').where('asked.id', 'in', projects),
+          ),
+        ]),
+        eb.exists(
+          eb
+            .selectFrom('project as open')
+            .select('open.id')
+            .where('open.visibility', '=', 'organisation')
+            .where('open.id', 'in', projects),
+        ),
+        eb.exists(
+          eb
+            .selectFrom('role_binding as bound')
+            .select('bound.id')
+            .whereRef('bound.principal_id', '=', 'user.id')
+            .where('bound.principal_type', '=', 'user')
+            .where('bound.scope_type', '=', 'project')
+            .where('bound.scope_id', 'in', projects),
+        ),
+      ]),
+    );
 }

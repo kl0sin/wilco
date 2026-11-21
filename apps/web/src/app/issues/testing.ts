@@ -19,6 +19,8 @@ export const FLEET: ProjectDetail = {
   key: 'FLT',
   name: 'Fleet',
   description: null,
+  visibility: 'organisation',
+  role: 'Admin',
   types: [
     { id: id(201), name: 'Task', icon: 'task', level: 'standard' },
     { id: id(202), name: 'Bug', icon: 'bug', level: 'standard' },

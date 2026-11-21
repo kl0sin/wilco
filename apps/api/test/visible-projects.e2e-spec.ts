@@ -1,4 +1,5 @@
 import { subject } from '@casl/ability';
+import type { OrganisationRole } from '@wilco/contracts';
 import { sql, type Kysely } from 'kysely';
 import {
   defineAbilityFor,
@@ -21,7 +22,7 @@ const caller: Caller = {
   requestId: '019aa0c0-0000-7000-8000-0000000000c0',
   clientName: null,
 };
-const org = (role: CallerBinding['role']): CallerBinding => ({
+const org = (role: OrganisationRole): CallerBinding => ({
   scopeType: 'organisation',
   scopeId: ORG,
   role,
@@ -46,8 +47,8 @@ describe('visibleProjectIds', () => {
   afterAll(() => db.destroy());
   it.each<[who: string, bindings: CallerBinding[], expected: string[]]>([
     ['an Owner', [org('Owner')], ['FLT', 'OPS', 'SEC']],
-    ['an Admin', [org('Admin')], ['FLT', 'OPS']], // private ones with project roles, milestone 6
-    ['a Member who is also an Admin', [org('Member'), org('Admin')], ['FLT', 'OPS']],
+    ['an Admin', [org('Admin')], ['FLT', 'OPS', 'SEC']], // project Admin everywhere (decision 3)
+    ['a Member who is also an Admin', [org('Member'), org('Admin')], ['FLT', 'OPS', 'SEC']],
     ['a Member', [org('Member')], ['FLT', 'OPS']],
     ['somebody with no binding', [], []],
   ])(
@@ -82,7 +83,7 @@ describe('visibleProjectIds', () => {
     const ids = Object.fromEntries(
       (await db.selectFrom('project').select(['key', 'id']).execute()).map((p) => [p.key, p.id]),
     );
-    const limited = (role: CallerBinding['role'], keys: string[]) => ({
+    const limited = (role: OrganisationRole, keys: string[]) => ({
       caller: {
         ...caller,
         via: 'mcp' as const,
@@ -108,5 +109,20 @@ describe('visibleProjectIds', () => {
     expect(await visible(limited('Member', ['FLT', 'SEC']))).toEqual(['FLT']); // SEC is private: the limit never adds
     expect(await visible(limited('Member', ['SEC']))).toEqual([]);
     expect(await visible({ ...limited('Owner', ['FLT']), bindings: [] })).toEqual([]);
+    expect(await visible(limited('Owner', []))).toEqual([]); // an empty limit is no project (decision 27)
+  });
+  it('gives a Member bound as Viewer in the private SEC the organisation projects and SEC', async () => {
+    const { id: secId } = await one(sql<{ id: string }>`select id from project where key = 'SEC'`);
+    const bindings: CallerBinding[] = [
+      org('Member'),
+      { scopeType: 'project', scopeId: secId, role: 'Viewer' },
+    ];
+    const visible = await db
+      .selectFrom('project')
+      .select('key')
+      .where('id', 'in', visibleProjectIds(db, { caller, bindings }))
+      .orderBy('key')
+      .execute();
+    expect(visible.map((project) => project.key)).toEqual(['FLT', 'OPS', 'SEC']);
   });
 });

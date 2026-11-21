@@ -39,7 +39,9 @@ export const meSchema = z.object({
 });
 export type Me = z.infer<typeof meSchema>;
 
-export const userListItemSchema = z.extend(personSchema, {
+// `email` only for an organisation Owner or Admin (decision 35); `personSchema` keeps it required for /me.
+export const userListItemSchema = z.extend(z.omit(personSchema, { email: true }), {
+  email: z.optional(z.email()),
   organisationRole: organisationRoleSchema,
   disabledAt: z.nullable(z.iso.datetime()),
 });

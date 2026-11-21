@@ -6,20 +6,28 @@ import {
   type CreateProject,
   type IssueType,
   type PersonRef,
-  PROJECT_KEY,
   type Project,
   type ProjectDetail,
   type ProjectListItem,
+  type ProjectRole,
   type StatusCategory,
+  type Visibility,
 } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
-import { allowed, type ProjectSubject } from '../access/ability.js';
+import { allowed, projectRoleOf, type ProjectSubject } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { stillActive } from '../access/still-active.js';
-import { visibleProjectIds } from '../access/visible-projects.js';
+import {
+  drifted,
+  projectIdIs,
+  readableProject,
+  readersOf,
+  visibleProjectIds,
+} from '../access/visible-projects.js';
 import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
+import { containsPattern } from '../db/like.js';
 import { organisationId } from '../db/organisation.js';
 import { apiError, forbidden } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
@@ -29,7 +37,6 @@ const refuse = {
   forbidden,
   keyTaken: () =>
     apiError(409, 'project_key_taken', 'This key is already used by another project.'),
-  notFound: () => apiError(404, 'project_not_found', 'Project not found'),
 };
 
 @Injectable()
@@ -39,16 +46,11 @@ export class ProjectService {
     private readonly audit: AuditLogService,
   ) {}
 
-  // Creates the project and copies its template's rows in one transaction. The ability is checked before the key, so a Member learns nothing about which keys exist.
+  // Creates the project, its creator's explicit Admin binding (decision 9) and its template's rows in one transaction. The ability is checked before the key, so a Member learns nothing about which keys exist.
   async create(access: Access, input: CreateProject): Promise<Project> {
     const { caller } = access;
-    if (
-      !allowed(
-        access.ability,
-        'create',
-        subject('Project', { id: 'new', visibility: 'organisation' }),
-      )
-    ) {
+    const visibility = input.visibility ?? 'organisation';
+    if (!allowed(access.ability, 'create', subject('Project', { id: 'new', visibility }))) {
       await this.audit.record({
         action: 'project_created',
         outcome: 'denied',
@@ -59,21 +61,36 @@ export class ProjectService {
     }
     const template = TEMPLATES[input.template];
     return this.db.transaction().execute(async (trx) => {
-      await stillActive(trx, caller);
+      await stillActive(trx, access);
 
-      const project = await trx
+      const orgId = await organisationId(trx);
+      const inserted = await trx
         .insertInto('project')
         .values({
-          org_id: await organisationId(trx),
+          org_id: orgId,
           key: input.key,
           name: input.name,
           description: input.description || null,
+          visibility,
           created_by: caller.userId,
         })
         .onConflict((conflict) => conflict.columns(['org_id', 'key']).doNothing())
         .returning(['id', 'key', 'name', 'description'])
         .executeTakeFirst();
-      if (!project) throw refuse.keyTaken();
+      if (!inserted) throw refuse.keyTaken();
+      const project = { ...inserted, visibility };
+      await trx
+        .insertInto('role_binding')
+        .values({
+          org_id: orgId,
+          principal_type: 'user',
+          principal_id: caller.userId,
+          scope_type: 'project',
+          scope_id: project.id,
+          role: 'Admin',
+          created_by: caller.userId,
+        })
+        .execute();
 
       await trx
         .insertInto('issue_type')
@@ -113,7 +130,7 @@ export class ProjectService {
           outcome: 'success',
           ...byCaller(caller),
           target: { type: 'project', id: project.id },
-          details: { key: input.key, template: input.template },
+          details: { key: input.key, template: input.template, visibility },
         },
         trx,
       );
@@ -130,7 +147,7 @@ export class ProjectService {
       key: string;
       name: string;
       description: string | null;
-      visibility: ProjectSubject['visibility'];
+      visibility: Visibility;
       assignedToMe: number;
       activity: number[];
       lastChangeAt: Date | null;
@@ -164,51 +181,44 @@ export class ProjectService {
       where p.id in (${visibleProjectIds(this.db, access)})
       order by "lastChangeAt" desc nulls last, lower(p.name), p.key
     `.execute(this.db);
-    return rows
-      .filter((row) =>
-        allowed(
-          access.ability,
-          'read',
-          subject('Project', { id: row.id, visibility: row.visibility }),
-        ),
-      )
-      .map((row) => ({
-        id: row.id,
-        key: row.key,
-        name: row.name,
-        description: row.description,
-        assignedToMe: row.assignedToMe,
-        activity: row.activity,
-        lastChangeAt: row.lastChangeAt?.toISOString() ?? null,
-        recentActors: (row.recentActors ?? []).map((person) => ({
-          id: person.id,
-          name: person.name,
-          image: httpsImage(person.image),
-        })),
-      }));
+    return rows.map((row) => ({
+      id: row.id,
+      key: row.key,
+      name: row.name,
+      description: row.description,
+      visibility: row.visibility,
+      role: readRole(access, { id: row.id, visibility: row.visibility }),
+      assignedToMe: row.assignedToMe,
+      activity: row.activity,
+      lastChangeAt: row.lastChangeAt?.toISOString() ?? null,
+      recentActors: (row.recentActors ?? []).map((person) => ({
+        id: person.id,
+        name: person.name,
+        image: httpsImage(person.image),
+      })),
+    }));
+  }
+
+  // The people who can read a readable project (decision 20), by name, for its assignee picker and filter: who the server would accept as assignee. `query` keeps those whose name contains it. No email. ponytail: unpaged, like the people list (about 2,000 people).
+  async people(access: Access, key: string, query?: string): Promise<PersonRef[]> {
+    const project = await readableProject(this.db, access, key);
+    const rows = await readersOf(this.db, projectIdIs(this.db, project.id))
+      .$if(query !== undefined, (q) => q.where('user.name', 'ilike', containsPattern(query ?? '')))
+      .orderBy('user.name')
+      .orderBy('user.id')
+      .execute();
+    return rows.map((row) => ({ id: row.id, name: row.name, image: httpsImage(row.image) }));
   }
 
   // The project's types and statuses by position, and its transitions by the position of their target. One the caller cannot see answers like one that does not exist.
   async getSchema(access: Access, key: string): Promise<ProjectDetail> {
-    if (!PROJECT_KEY.test(key)) throw refuse.notFound(); // a key that cannot exist, a NUL included, never reaches the database
-    const project = await this.db
+    const found = await readableProject(this.db, access, key);
+    const { description } = await this.db
       .selectFrom('project')
-      .select(['id', 'key', 'name', 'description', 'visibility'])
-      .where('key', '=', key)
-      .where('id', 'in', visibleProjectIds(this.db, access))
-      .executeTakeFirst();
-    if (
-      !project ||
-      !allowed(
-        access.ability,
-        'read',
-        subject('Project', {
-          id: project.id,
-          visibility: project.visibility as ProjectSubject['visibility'],
-        }),
-      )
-    )
-      throw refuse.notFound();
+      .select('description')
+      .where('id', '=', found.id)
+      .executeTakeFirstOrThrow();
+    const project = { ...found, description };
 
     const [types, statuses, transitions] = await Promise.all([
       this.db
@@ -237,6 +247,8 @@ export class ProjectService {
       key: project.key,
       name: project.name,
       description: project.description,
+      visibility: project.visibility,
+      role: readRole(access, project),
       types: types.map((type) => ({ ...type, level: type.level as IssueType['level'] })),
       statuses: statuses.map((status) => ({
         ...status,
@@ -250,4 +262,12 @@ export class ProjectService {
       })),
     };
   }
+}
+
+// The caller's role in a project the SQL filter let through. The ability refusing it, or no role, means the SQL and the rules have drifted: fail loudly, never drop or show the row (decision 25).
+function readRole(access: Access, project: ProjectSubject): ProjectRole {
+  const role = projectRoleOf(access.bindings, project);
+  if (role === null || !allowed(access.ability, 'read', subject('Project', { ...project })))
+    throw drifted('project', project.id);
+  return role;
 }

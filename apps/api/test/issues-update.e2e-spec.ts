@@ -1,5 +1,6 @@
 import { issueSchema, projectDetailSchema } from '@wilco/contracts';
-import { eventRows } from './support/db.js';
+import { sql } from 'kysely';
+import { eventRows, rows } from './support/db.js';
 import { createIssue, type Fleet, startFleet } from './support/fleet.js';
 import { client } from './support/http.js';
 
@@ -219,5 +220,17 @@ describe('editing issues', () => {
       code: 'issue_not_found',
       message: 'Issue not found',
     });
+  });
+  it('keeps a stored assignee who can no longer read the project on a save that leaves the assignee alone', async () => {
+    const issue = await createIssue(f, { title: 'Kept assignee', assigneeId: f.piotr.userId });
+    // Piotr, an organisation Member without a binding, no longer reads FLT.
+    await rows(sql`update project set visibility = 'private' where key = 'FLT'`);
+    try {
+      await patch(issue.key, { version: issue.version, title: 'Kept assignee, renamed' }).expect(
+        200,
+      );
+    } finally {
+      await rows(sql`update project set visibility = 'organisation' where key = 'FLT'`);
+    }
   });
 });
