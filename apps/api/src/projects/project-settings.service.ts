@@ -1,9 +1,9 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { ProjectSettings, UpdateProject, Visibility } from '@wilco/contracts';
+import type { ProjectSettings, UpdateProject } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
 import type { Access } from '../access/access.js';
 import { readableProject } from '../access/visible-projects.js';
-import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
+import { AuditLogService } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { configCommand } from './config-command.js';
@@ -32,10 +32,10 @@ export class ProjectSettingsService {
       access,
       key,
       { version: body.version, refused: { action: 'project_updated', details: {} } },
-      async (trx, project) => {
+      async (trx, project, _live, record) => {
         const stored = await trx
           .selectFrom('project')
-          .select(['name', 'description', 'visibility'])
+          .select(['name', 'description'])
           .where('id', '=', project.id)
           .executeTakeFirstOrThrow();
         const description = body.description === undefined ? undefined : body.description || null;
@@ -44,7 +44,7 @@ export class ProjectSettingsService {
         if (description !== undefined && description !== stored.description)
           fields.push('description');
         const visibility =
-          body.visibility !== undefined && body.visibility !== stored.visibility
+          body.visibility !== undefined && body.visibility !== project.visibility
             ? body.visibility
             : undefined;
         if (fields.length === 0 && visibility === undefined) return false;
@@ -57,22 +57,12 @@ export class ProjectSettingsService {
           })
           .where('id', '=', project.id)
           .execute();
-        const by = {
-          outcome: 'success' as const,
-          ...byCaller(access.caller),
-          target: { type: 'project' as const, id: project.id },
-        };
-        if (fields.length > 0)
-          await this.audit.record({ action: 'project_updated', details: { fields }, ...by }, trx);
+        if (fields.length > 0) await record({ action: 'project_updated', details: { fields } });
         if (visibility)
-          await this.audit.record(
-            {
-              action: 'project_visibility_changed',
-              details: { from: stored.visibility as Visibility, to: visibility },
-              ...by,
-            },
-            trx,
-          );
+          await record({
+            action: 'project_visibility_changed',
+            details: { from: project.visibility, to: visibility },
+          });
         return true;
       },
     );
@@ -99,22 +89,13 @@ export class ProjectSettingsService {
       access,
       key,
       { version, refused: { action, details: {} }, archived: archive ? 'refuse' : 'only' },
-      async (trx, project) => {
+      async (trx, project, _live, record) => {
         await trx
           .updateTable('project')
           .set({ archived_at: archive ? sql<Date>`now()` : null })
           .where('id', '=', project.id)
           .execute();
-        await this.audit.record(
-          {
-            action,
-            outcome: 'success',
-            ...byCaller(access.caller),
-            target: { type: 'project', id: project.id },
-            details: {},
-          },
-          trx,
-        );
+        await record({ action, details: {} });
         return true;
       },
     );

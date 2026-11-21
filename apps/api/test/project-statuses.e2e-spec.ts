@@ -194,6 +194,19 @@ describe('statuses and resolutions in project settings', () => {
       ).body,
     );
     expect(statusOf('Testing')).toBeDefined();
+    // The database lower-cases a final sigma as σ, JavaScript as ς: the clash check is the database's alone, and leaves out the status itself.
+    for (const [from, to] of [
+      ['Testing', 'ΑΣ'],
+      ['ΑΣ', 'ασ'],
+      ['ασ', 'Testing'],
+    ] as const)
+      parsed(
+        (
+          await as()
+            .patch(`/projects/FLT/statuses/${statusId(from)}`, { version: version(), name: to })
+            .expect(200)
+        ).body,
+      );
   });
   it('refuses a category change while issues use the status, and allows it when none do', async () => {
     expect(

@@ -22,11 +22,14 @@ export type ConfigProject = {
   archivedAt: Date | null;
   configVersion: number;
 };
-// Answers whether it changed anything: a command that changed nothing bumps nothing (decision 3). `access` is rebuilt from the caller's live bindings.
+// Writes one success entry of the command in its transaction, by the caller, with the project as target.
+export type RecordChange = (change: AuditChange) => Promise<void>;
+// Answers whether it changed anything: a command that changed nothing bumps nothing (decision 3). `live` is the caller's access rebuilt from their bindings as they are now.
 export type ConfigWork = (
   trx: Transaction<DB>,
   project: ConfigProject,
-  access: Access,
+  live: Access,
+  record: RecordChange,
 ) => Promise<boolean>;
 
 // The refusals of settings commands (decision 30), defined once: issue commands answer `archived` with this body too.
@@ -97,7 +100,17 @@ export function configCommand(
       if (options.archived === 'only' && !archived) throw settingsError.notArchived();
       if (options.version !== project.configVersion)
         throw settingsError.versionConflict(project.configVersion);
-      if (await work(trx, project, now))
+      const record: RecordChange = (change) =>
+        audit.record(
+          {
+            ...change,
+            outcome: 'success',
+            ...byCaller(access.caller),
+            target: { type: 'project', id: project.id },
+          },
+          trx,
+        );
+      if (await work(trx, project, now, record))
         await trx
           .updateTable('project')
           .set((eb) => ({ config_version: eb('config_version', '+', 1) }))

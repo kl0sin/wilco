@@ -328,6 +328,42 @@ describe('issue types in project settings', () => {
     );
     expect(names()).toContain('spike');
   });
+  it('retires a type nobody uses with a destination, dropping it from a field shown for it alone, as nothing moved', async () => {
+    parsed(
+      (
+        await as()
+          .post('/projects/FLT/types', {
+            version: version(),
+            name: 'Probe',
+            icon: 'task',
+            level: 'standard',
+          })
+          .expect(200)
+      ).body,
+    );
+    const field = await seedSwitch('Due date', [typeId('Probe')]);
+    parsed(
+      (
+        await as()
+          .post(`/projects/FLT/types/${typeId('Probe')}/retire`, {
+            version: version(),
+            moveTo: typeId('Task'),
+          })
+          .expect(200)
+      ).body,
+    );
+    expect((await auditRows('issue_type_retired')).at(-1)?.details).toMatchObject({
+      movedTo: typeId('Task'),
+      issuesMoved: 0,
+    });
+    expect(switchOf('Due date')).toMatchObject({ enabled: false, required: true, typeIds: null });
+    expect((await auditRows('project_field_changed')).at(-1)?.details).toEqual({
+      fieldId: field,
+      enabled: false,
+      required: true,
+      typeIds: null,
+    });
+  });
   it('keeps one standard type: the last cannot be retired or made an epic', async () => {
     for (const name of ['User story', 'spike'])
       parsed(

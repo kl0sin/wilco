@@ -113,17 +113,32 @@ describe('project settings: read, general, visibility, archive', () => {
       .post('/projects', { key: 'SEC', name: 'Secret', template: 'simple', visibility: 'private' })
       .expect(201);
     const before = (await auditRows()).length;
-    for (const [method, path] of [
-      ['get', '/projects/SEC/settings'],
-      ['patch', '/projects/SEC'],
-      ['post', '/projects/SEC/archive'],
-      ['post', '/projects/SEC/unarchive'],
+    // Each body valid, so the answer is the project's and not the body check's.
+    const id = await uuidv7();
+    const name = { version: 1, name: 'Parked' };
+    for (const [method, path, body] of [
+      ['get', '/projects/SEC/settings', {}],
+      ['patch', '/projects/SEC', { version: 1 }],
+      ['post', '/projects/SEC/archive', { version: 1 }],
+      ['post', '/projects/SEC/unarchive', { version: 1 }],
+      ['post', '/projects/SEC/types', { ...name, icon: 'task', level: 'standard' }],
+      ['put', '/projects/SEC/types/order', { version: 1, ids: [id] }],
+      ['patch', `/projects/SEC/types/${id}`, name],
+      ['post', `/projects/SEC/types/${id}/retire`, { version: 1, moveTo: id }],
+      ['post', '/projects/SEC/statuses', { ...name, category: 'todo', color: 'st-todo' }],
+      ['put', '/projects/SEC/statuses/order', { version: 1, ids: [id] }],
+      ['patch', `/projects/SEC/statuses/${id}`, name],
+      ['post', `/projects/SEC/statuses/${id}/retire`, { version: 1, moveTo: id }],
+      ['put', '/projects/SEC/workflow', { version: 1, targets: [{ toStatusId: id, from: 'any' }] }],
     ] as const) {
-      const send = (p: string) =>
-        method === 'get' ? as(tom).get(p) : as(tom)[method](p, { version: 1 });
+      const send = (p: string) => (method === 'get' ? as(tom).get(p) : as(tom)[method](p, body));
       const hidden = await send(path);
       const missing = await send(path.replace('SEC', 'NOPE'));
-      expect([hidden.status, hidden.body]).toEqual([404, missing.body]);
+      expect([hidden.status, hidden.body.code, hidden.body]).toEqual([
+        404,
+        'project_not_found',
+        missing.body,
+      ]);
     }
     expect((await auditRows()).length).toBe(before);
   });
@@ -200,6 +215,27 @@ describe('project settings: read, general, visibility, archive', () => {
       expect(await change).toBe(200);
     } finally {
       await db.destroy();
+    }
+  });
+  it('refuses a caller disabled while the command waited with 403, as an issue command does, and writes nothing', async () => {
+    await as(f.anna).put(`/projects/FLT/members/${tom.userId}`, { role: 'Admin' }).expect(200);
+    const configVersion = await f.version();
+    const db = connect(TEST_MIGRATION_URL);
+    const trx = await db.startTransaction().execute();
+    try {
+      await sql`select id from project where key = 'FLT' for update`.execute(trx);
+      const change = as(tom)
+        .patch('/projects/FLT', { version: configVersion, name: 'Tom fleet' })
+        .then((r) => r);
+      await untilWaiting(1);
+      await sql`update "user" set disabled_at = now() where id = ${tom.userId}`.execute(trx);
+      await trx.commit().execute();
+      expect((await change).body).toMatchObject({ statusCode: 403, code: 'forbidden' });
+      expect(await f.version()).toBe(configVersion);
+    } finally {
+      await db.destroy();
+      await rows(sql`update "user" set disabled_at = null where id = ${tom.userId}`);
+      await as(f.anna).put(`/projects/FLT/members/${tom.userId}`, { role: 'Viewer' }).expect(200);
     }
   });
   it('lists as in use only the active statuses and types that live issues are in', async () => {

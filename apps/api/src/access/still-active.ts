@@ -9,13 +9,13 @@ type Projects = string | readonly string[] | undefined;
 const asList = (projects: Projects): readonly string[] =>
   projects === undefined ? [] : typeof projects === 'string' ? [projects] : projects;
 
-// The person's organisation binding and, with `projects`, their bindings in those projects, as they are now, read `for share`; none when the person is disabled. In the lock order of Global Constraints: the `user` row, then (in `stillActive`) the token row, then these.
+// The person's organisation binding and, with `projects`, their bindings in those projects, as they are now, read `for share`; a person disabled meanwhile gets 403, as `stillActive` answers an issue command. In the lock order of Global Constraints: the `user` row, then (in `stillActive`) the token row, then these.
 export async function liveBindings(
   trx: Kysely<DB>,
   userId: string,
   projects?: Projects,
 ): Promise<CallerBinding[]> {
-  if (!(await activeUser(trx, userId))) return [];
+  if (!(await activeUser(trx, userId))) throw forbidden();
   return (await bindingRows(trx, userId, asList(projects))).map(toBinding);
 }
 

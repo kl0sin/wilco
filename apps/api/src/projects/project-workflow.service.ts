@@ -11,23 +11,14 @@ import {
   type StatusCategory,
   type Workflow,
 } from '@wilco/contracts';
-import { type Kysely, sql, type SqlBool, type Transaction } from 'kysely';
+import { type Kysely, sql, type SqlBool } from 'kysely';
 import type { Access } from '../access/access.js';
-import { type AuditChange, AuditLogService, byCaller } from '../audit/audit-log.service.js';
+import { type AuditChange, AuditLogService } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { validationFailed } from '../http/api-error.js';
 import { IssueService } from '../issues/issue.service.js';
-import { type ConfigProject, configCommand, settingsError } from './config-command.js';
-
-// Writes one audit entry of the command in its transaction, with the caller and the project as target.
-type RecordChange = (change: AuditChange) => Promise<void>;
-type Work = (
-  trx: Transaction<DB>,
-  project: ConfigProject,
-  record: RecordChange,
-  access: Access,
-) => Promise<boolean>;
+import { type ConfigWork, configCommand, settingsError } from './config-command.js';
 
 // A project's issue types, statuses and workflow (decisions 6 to 14), each change a settings command. Issues in a retired type or status move through IssueService, the one write path, in the command's transaction.
 @Injectable()
@@ -44,10 +35,10 @@ export class ProjectWorkflowService {
       key,
       body.version,
       { action: 'issue_type_added', details: {} },
-      async (trx, project, record) => {
+      async (trx, project, _live, record) => {
         if ((await activeCount(trx, 'issue_type', project.id)) >= 100)
           throw settingsError.tooMany('issue types');
-        await nameFree(trx, 'issue_type', project.id, body.name);
+        await nameFree(trx, 'issue_type', project.id, body.name, null);
         const position = await nextPosition(trx, 'issue_type', project.id);
         const { id } = await trx
           .insertInto('issue_type')
@@ -77,16 +68,15 @@ export class ProjectWorkflowService {
       key,
       body.version,
       { action: 'issue_type_changed', details: { typeId } },
-      async (trx, project, record) => {
+      async (trx, project, _live, record) => {
         const type = await activeType(trx, project.id, typeId);
         const fields: ('name' | 'icon' | 'level')[] = [];
         if (body.name !== undefined && body.name !== type.name) fields.push('name');
         if (body.icon !== undefined && body.icon !== type.icon) fields.push('icon');
         if (body.level !== undefined && body.level !== type.level) fields.push('level');
         if (fields.length === 0) return false;
-        // Its own name in another case is no clash.
-        if (body.name !== undefined && body.name.toLowerCase() !== type.name.toLowerCase())
-          await nameFree(trx, 'issue_type', project.id, body.name);
+        if (body.name !== undefined && fields.includes('name'))
+          await nameFree(trx, 'issue_type', project.id, body.name, typeId);
         if (fields.includes('level')) {
           if (type.level === 'standard') await keepsStandardType(trx, project.id, typeId);
           // A level change turns every issue of the type into an epic or back, with no history row: only while no live issue uses it, as a status's category (decision 9).
@@ -113,7 +103,7 @@ export class ProjectWorkflowService {
       key,
       body.version,
       { action: 'issue_types_reordered', details: {} },
-      async (trx, project, record) => {
+      async (trx, project, _live, record) => {
         if (!(await reorder(trx, 'issue_type', project.id, body.ids))) return false;
         await record({ action: 'issue_types_reordered', details: {} });
         return true;
@@ -127,7 +117,7 @@ export class ProjectWorkflowService {
       key,
       body.version,
       { action: 'issue_type_retired', details: { typeId } },
-      async (trx, project, record, now) => {
+      async (trx, project, _live, record) => {
         const type = await activeType(trx, project.id, typeId);
         if (type.level === 'standard') await keepsStandardType(trx, project.id, typeId);
         // A type has no resolutions: the key belongs to a status's retire only.
@@ -144,7 +134,7 @@ export class ProjectWorkflowService {
           to = target;
         } else if (used) throw validationFailed({ moveTo: 'required' });
         const issuesMoved =
-          used && to ? await this.issues.retypeAll(trx, now.caller, project.id, type, to) : 0;
+          used && to ? await this.issues.retypeAll(trx, access.caller, project.id, type, to) : 0;
         await trx
           .updateTable('issue_type')
           .set({ retired_at: sql<Date>`now()` })
@@ -154,7 +144,8 @@ export class ProjectWorkflowService {
           action: 'issue_type_retired',
           details: { typeId, movedTo: to?.id ?? null, issuesMoved },
         });
-        // Field switches shown for the retired type follow its issues to `to` (or drop it when nothing moved); a list left empty switches the field off, its values kept (decision 20). Each changed switch writes its own entry.
+        // Field switches shown for the retired type follow its issues to `to`, or drop it when nothing moved, also when `to` was given; a list left empty switches the field off, its values kept (decision 20). Each changed switch writes its own entry.
+        const follow = issuesMoved > 0 ? to : null;
         const switches = await trx
           .selectFrom('custom_field_project')
           .select(['field_id', 'enabled', 'required', 'type_ids'])
@@ -164,7 +155,7 @@ export class ProjectWorkflowService {
           .execute();
         for (const s of switches) {
           const rest = (s.type_ids ?? []).filter((id) => id !== typeId);
-          const next = to && !rest.includes(to.id) ? [...rest, to.id] : rest;
+          const next = follow && !rest.includes(follow.id) ? [...rest, follow.id] : rest;
           const typeIds = next.length > 0 ? next : null;
           const enabled = next.length > 0 && s.enabled;
           await trx
@@ -190,10 +181,10 @@ export class ProjectWorkflowService {
       key,
       body.version,
       { action: 'status_added', details: {} },
-      async (trx, project, record) => {
+      async (trx, project, _live, record) => {
         if ((await activeCount(trx, 'status', project.id)) >= 100)
           throw settingsError.tooMany('statuses');
-        await nameFree(trx, 'status', project.id, body.name);
+        await nameFree(trx, 'status', project.id, body.name, null);
         if (!fits(body.category, body.color)) throw validationFailed({ color: 'invalid_value' });
         const resolutions = body.resolutions ?? [];
         checkResolutions(body.category, resolutions);
@@ -236,7 +227,7 @@ export class ProjectWorkflowService {
       key,
       body.version,
       { action: 'status_changed', details: { statusId } },
-      async (trx, project, record) => {
+      async (trx, project, _live, record) => {
         const stored = await activeStatus(trx, project.id, statusId);
         const category = body.category ?? stored.category;
         // A sent colour must fit; a stored one that no longer fits takes the category's first (decision 14).
@@ -258,9 +249,7 @@ export class ProjectWorkflowService {
         if (JSON.stringify(resolutions) !== JSON.stringify(stored.resolutions))
           fields.push('resolutions');
         if (fields.length === 0) return false;
-        // Its own name in another case is no clash.
-        if (name.toLowerCase() !== stored.name.toLowerCase())
-          await nameFree(trx, 'status', project.id, name);
+        if (fields.includes('name')) await nameFree(trx, 'status', project.id, name, statusId);
         if (category !== stored.category) {
           if (await inUse(trx, 'status_id', project.id, statusId))
             throw settingsError.statusInUse();
@@ -291,7 +280,7 @@ export class ProjectWorkflowService {
       key,
       body.version,
       { action: 'statuses_reordered', details: {} },
-      async (trx, project, record) => {
+      async (trx, project, _live, record) => {
         if (!(await reorder(trx, 'status', project.id, body.ids))) return false;
         await record({ action: 'statuses_reordered', details: {} });
         return true;
@@ -311,7 +300,7 @@ export class ProjectWorkflowService {
       key,
       body.version,
       { action: 'status_retired', details: { statusId } },
-      async (trx, project, record, now) => {
+      async (trx, project, _live, record) => {
         const status = await activeStatus(trx, project.id, statusId);
         await keepsCategory(trx, project.id, statusId, status.category);
         const used = await inUse(trx, 'status_id', project.id, statusId);
@@ -334,7 +323,7 @@ export class ProjectWorkflowService {
           used && to
             ? await this.issues.moveAllToStatus(
                 trx,
-                now.caller,
+                access.caller,
                 project.id,
                 status,
                 to,
@@ -369,7 +358,7 @@ export class ProjectWorkflowService {
       key,
       body.version,
       { action: 'workflow_changed', details: {} },
-      async (trx, project, record) => {
+      async (trx, project, _live, record) => {
         const statuses = await trx
           .selectFrom('status')
           .select(['id', 'name'])
@@ -389,11 +378,9 @@ export class ProjectWorkflowService {
                 t.from.every((from) => names.has(from) && from !== t.toStatusId)),
           );
         if (!valid) throw validationFailed({ targets: 'invalid_value' });
-        // Each target's sources as one comparable word: 'any', or the source ids sorted.
+        // Each target's sources as one comparable word: 'any' for the one `from null` row, else the source ids sorted; a stored target with a `from null` row and listed ones too (only SQL by hand makes it) never equals what is sent, so it is rewritten.
         const sources = (from: readonly (string | null)[]) =>
-          from.includes(null)
-            ? 'any'
-            : [...from].sort((a, b) => String(a).localeCompare(String(b))).join(',');
+          from.length === 1 && from[0] === null ? 'any' : from.map(String).sort().join(',');
         const wanted = new Map(
           body.targets.map((t) => [t.toStatusId, t.from === 'any' ? 'any' : sources(t.from)]),
         );
@@ -430,48 +417,26 @@ export class ProjectWorkflowService {
     );
   }
 
-  // configCommand plus `record`, which writes this command's entries in its transaction.
   private command(
     access: Access,
     key: string,
     version: number,
     refused: AuditChange,
-    work: Work,
+    work: ConfigWork,
   ): Promise<ProjectSettings> {
-    return configCommand(
-      this.db,
-      this.audit,
-      access,
-      key,
-      { version, refused },
-      (trx, project, now) =>
-        work(
-          trx,
-          project,
-          (change) =>
-            this.audit.record(
-              {
-                ...change,
-                outcome: 'success',
-                ...byCaller(now.caller),
-                target: { type: 'project', id: project.id },
-              },
-              trx,
-            ),
-          now,
-        ),
-    );
+    return configCommand(this.db, this.audit, access, key, { version, refused }, work);
   }
 }
 
 type ConfigTable = 'issue_type' | 'status';
 
-// 422 name taken among the project's active rows, in any case (decision 12). The partial unique index is the backstop.
+// 422 name taken among the project's active rows other than `exceptId` (the row being renamed: its own name in another case is no clash), in any case as the database lower-cases, as the partial unique index that is the backstop does (decision 12).
 async function nameFree(
   trx: Kysely<DB>,
   table: ConfigTable,
   projectId: string,
   name: string,
+  exceptId: string | null,
 ): Promise<void> {
   const clash = await trx
     .selectFrom(table)
@@ -479,6 +444,7 @@ async function nameFree(
     .where('project_id', '=', projectId)
     .where('retired_at', 'is', null)
     .where(sql<SqlBool>`lower(name) = lower(${name})`)
+    .where('id', 'is distinct from', exceptId)
     .executeTakeFirst();
   if (clash) throw validationFailed({ name: 'taken' });
 }

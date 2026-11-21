@@ -4,7 +4,8 @@ import {
   type ProjectSettings,
   type WorkflowTarget,
 } from '@wilco/contracts';
-import { auditRows } from './support/db.js';
+import { sql } from 'kysely';
+import { auditRows, rows } from './support/db.js';
 import { createIssue, type Fleet, startFleet } from './support/fleet.js';
 import { client } from './support/http.js';
 
@@ -94,6 +95,20 @@ describe("a project's workflow", () => {
     parsed((await put(targets.reverse()).expect(200)).body);
     expect([version(), (await auditRows()).length]).toEqual([at, before]);
   });
+  it('writes nothing for the same sources of a target in another order', async () => {
+    const two = [statusId('Ready for QA'), statusId('In progress')];
+    const withTwo = (from: string[]) =>
+      every().map((t) => {
+        if (t.toStatusId === statusId('Ready for QA'))
+          return { toStatusId: t.toStatusId, from: [] };
+        return t.toStatusId === statusId('In QA') ? { toStatusId: t.toStatusId, from } : t;
+      });
+    parsed((await put(withTwo(two)).expect(200)).body);
+    const before = (await auditRows()).length;
+    const at = version();
+    parsed((await put(withTwo([...two].reverse())).expect(200)).body);
+    expect([version(), (await auditRows()).length]).toEqual([at, before]);
+  });
   it('refuses a stale version with the current one', async () => {
     expect((await put(every(), version() - 1).expect(409)).body).toMatchObject({
       code: 'version_conflict',
@@ -174,6 +189,19 @@ describe("a project's workflow", () => {
     );
     expect((await auditRows('workflow_changed')).at(-1)?.details).toEqual({
       statusIds: [statusId('Ready for QA'), statusId('In QA')],
+    });
+  });
+  it('rewrites a target stored as reached from any status and from listed ones, when sent as any', async () => {
+    // A state only SQL by hand makes: the templates and this route write one or the other.
+    await rows(
+      sql`insert into workflow_transition (project_id, from_status_id, to_status_id, name) values (${f.fleet.id}, ${statusId('In QA')}, ${statusId('Done')}, 'Done')`,
+    );
+    const at = version();
+    parsed((await put(every()).expect(200)).body);
+    expect(sourcesOf('Done')).toEqual([null]);
+    expect(version()).toBe(at + 1);
+    expect((await auditRows('workflow_changed')).at(-1)?.details).toEqual({
+      statusIds: [statusId('Done')],
     });
   });
 });
