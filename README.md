@@ -1,12 +1,14 @@
 # wilco
 
-wilco is an open-source issue tracker that a team hosts itself and uses instead of Jira. The plan is Scrum and Kanban boards, a backlog with sprints, a small service desk with a public request form, a complete change history, and an MCP server so that the AI assistant a person already uses can do everyday issue work as that person. It is at an early stage: people sign in, create projects and work on issues whose every change is kept, but there are no boards, backlog or comments yet.
+wilco is an open-source issue tracker that a team hosts itself and uses instead of Jira. The plan is Scrum and Kanban boards, a backlog with sprints, a small service desk with a public request form, a complete change history, and an MCP server so that the AI assistant a person already uses can do everyday issue work as that person. It is at an early stage: people sign in, create projects and work on issues whose every change is kept, and connect Claude Code or Codex to work on those issues as themselves, but there are no boards, backlog or comments yet.
 
 ## What is here today
 
 The repository holds the NestJS API, the Angular web app and the PostgreSQL setup. There are health endpoints (`/healthz` and `/readyz`), database migrations, a container image and CI. People sign in with Google or, in development, with the development sign-in, and have an organisation role (see [Sign-in](#sign-in)).
 
-A person signs in, creates a project from the software or the simple template, adds issues from the issue list, and edits and moves them on the issue page, and every change is kept in the issue's history with who, how and when. The web app's pages are the project list (`/`), a new project (`/projects/new`), a project's issue list (`/projects/<key>`), the issue page (`/issues/<key>`), the sign-in page and a status page (`/status`). The API for them is under `/api/v1/projects` and `/api/v1/issues`. There are no boards, backlog, comments or MCP yet. The roadmap is in section 16 of [the design](docs/superpowers/specs/2026-11-19-wilco-design.md).
+A person signs in, creates a project from the software or the simple template, adds issues from the issue list, and edits and moves them on the issue page, and every change is kept in the issue's history with who, how and when. The web app's pages are the project list (`/`), a new project (`/projects/new`), a project's issue list (`/projects/<key>`), the issue page (`/issues/<key>`), "Connect your assistant" (`/connect`), the sign-in page and a status page (`/status`). The API for them is under `/api/v1/projects`, `/api/v1/issues` and `/api/v1/tokens`. There are no boards, backlog or comments yet. The roadmap is in section 16 of [the design](docs/superpowers/specs/2026-11-19-wilco-design.md).
+
+A person creates personal tokens on "Connect your assistant" and connects Claude Code or Codex over `/mcp`, where the nine phase 1 tools (`list_projects`, `get_project_schema`, `find_users`, `search_issues`, `get_issue`, `get_issue_history`, `create_issue`, `update_issue`, `transition_issue`) work as that person, narrowed by the token's scope and projects, and every change shows in the issue's history as "over MCP" with the client's name (see [Connect an assistant](#connect-an-assistant)).
 
 ## Run it
 
@@ -27,6 +29,34 @@ PostgreSQL is published on host port 54320, on loopback only. `docker/postgres/i
 To build and check the whole stack in one go, run `./scripts/smoke.sh`. It prints `smoke ok` when the stack builds, starts and answers, and a person signs in through the development sign-in as `anna@example.com` and is Owner. It needs `curl` and a free port 3000, and it ends with `docker compose down`, which also stops a running `db`.
 
 The stack and the development API below both use port 3000. Stop one before starting the other.
+
+## Connect an assistant
+
+Open the user menu (your face, top right) and choose "Connect your assistant". "Create token" asks for a name (say where it runs, so you can tell your tokens apart), the access ("Read issues", or "Read and change issues", which also creates, edits and moves issues), the projects (all you can see, now and later, or only the ones you tick) and when it expires (in 7, 30, 90 or 365 days). The token is shown once, right after it is made: copy it then, because wilco keeps only a hash of it. A person has at most 20 active tokens.
+
+The panel under the token prints the lines for your assistant with the token filled in. For Claude Code, one line in a terminal:
+
+```sh
+claude mcp add --transport http --scope user wilco https://wilco.example.com/mcp --header "Authorization: Bearer <your token>"
+```
+
+Then run `/mcp` in Claude Code: wilco shows as connected. For Codex, put the token in your shell profile (`~/.zshrc` or `~/.bashrc`):
+
+```sh
+export WILCO_TOKEN="<your token>"
+```
+
+and add wilco to `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.wilco]
+url = "https://wilco.example.com/mcp"
+bearer_token_env_var = "WILCO_TOKEN"
+```
+
+Then open a new terminal, start `codex` and run `/mcp`. The address is `WILCO_BASE_URL` with `/mcp`, so the screen prints the one your install uses. "Check again" on the panel says when the assistant has used the token. The list shows each token's access, projects, last use and expiry, warns a week before it expires, and "Revoke" ends a token at once; ended tokens stay listed under "Ended tokens" for 30 days.
+
+A token never does more than its owner, and never administers anything: it reads, and with "Read and change issues" it creates, edits and moves issues, in the projects its owner can see and the token allows. It stops when it is revoked, when it expires, and when its owner is disabled. `/mcp` takes only a bearer token in the `Authorization` header, never a session cookie, and a token works nowhere else.
 
 ## Sign-in
 
@@ -62,6 +92,8 @@ There is no people screen yet. The people API is there (`GET /api/v1/users`, `PA
 
 `TRUSTED_PROXIES` names the proxies in front of the API, as a hop count or a list such as `loopback, 10.0.0.0/8`. The client address in the audit log and for the sign-in rate limit is taken from `X-Forwarded-For` only through those. Without it, the address is the socket's, so behind a proxy every entry shows the proxy's address. The sign-in rate limit (20 Google sign-in starts per 10 seconds per address, kept in memory per process) then counts everyone behind the proxy as one address. A hop count must equal the real number of proxies: a larger count lets a client choose its own address through `X-Forwarded-For`.
 
+The proxy must pass the original `Host` header (nginx: `proxy_set_header Host $host;`), because `/mcp` accepts only the hostname of `WILCO_BASE_URL`. `TRUSTED_PROXIES` must match the proxies really in front: the limit on failed tokens counts per client address, and a hop count with no proxy in front trusts a forged `X-Forwarded-For`.
+
 ### What the API refuses
 
 Besides missing or wrong settings, the API refuses to start when any of these is set in its environment:
@@ -71,9 +103,11 @@ Besides missing or wrong settings, the API refuses to start when any of these is
 - `BETTER_AUTH_TRUSTED_ORIGINS`: Better Auth reads it on its own and it would add origins past `WILCO_BASE_URL`.
 - `BETTER_AUTH_TELEMETRY_ENDPOINT`: Better Auth reads it on its own and it would let telemetry send.
 
+At run time, a bearer token on `/api/v1` is refused (those routes take the session only), and every bad token on `/mcp` (missing, malformed, unknown, revoked, expired, or of a disabled person) gets the same 401, which names the connect page. `/mcp` answers 429 past 300 requests or 300 tool calls a minute per token (each call of a batch counts) and past 30 failed tokens from one address in 10 minutes. The failed-token limit keeps log noise and lookups down; it is not what protects a token, which is 256 random bits.
+
 ### The audit log
 
-The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role changes, disables and enables, project creations, with who, when, from which address and with which outcome, and refusals for lack of permission. People appear only by id, never by address or name. It is append-only: the application role cannot update, delete or truncate it, a trigger refuses the same to the table's owner, and the API refuses to start as a role that could change it. Whoever controls the database (the table's owner or a superuser) can still disable the trigger; only a signed export stored elsewhere would close that, and it is deferred.
+The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role changes, disables and enables (a disable with the number of tokens it revoked), project creations, token creations and revocations, with who, when, from which address and with which outcome, and the refusals of project creation, role changes, disabling and enabling for lack of permission. A change an assistant makes over MCP is in the issue's history (the owner, "over MCP", the token and the client's name), not in `audit_log`. People appear only by id, never by address or name. It is append-only: the application role cannot update, delete or truncate it, a trigger refuses the same to the table's owner, and the API refuses to start as a role that could change it. Whoever controls the database (the table's owner or a superuser) can still disable the trigger; only a signed export stored elsewhere would close that, and it is deferred.
 
 ### Known limits
 
@@ -82,6 +116,11 @@ The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role chang
 - A sign-in should not be relied on beyond seven days. Renewal while using the app is not implemented, and how long a session really lasts was not measured. When a session ends while the app is open, the next request sends the person to the sign-in page and back to the same page afterwards. A description being written is kept in the browser tab until it is saved or cancelled; other unsaved input (a title or labels being edited, a move's note, the new-project form) is lost.
 - Better Auth prints unexpected errors in its own routes to the console, with the whole error. A database error's detail can echo an email address, so treat the API's console logs as personal data.
 - Google sign-in has never been tried against real Google, only against a stubbed token endpoint in the tests.
+- The rate limits of `/mcp` are kept in memory, per process: two API processes count separately.
+- The Claude Code line stores the token in `~/.claude.json`, and pasted into a terminal it is kept in the shell history: start the line with a space if your shell leaves such lines out, or remove it from the history afterwards. "Keep it out of files" on the panel shows the line for the shell profile and a `.mcp.json` that names the variable, never the token.
+- A token's name and last use are visible to its owner only.
+- A token that may change issues lets an assistant act on text other people wrote (titles, descriptions, notes), which can carry instructions meant for the assistant. The server tells assistants to treat issue text as data, but prefer read tokens, and limit a token to the projects it needs.
+- A request to `/mcp` is capped at 100 kB, so a description near the 50,000-character limit written in a non-Latin script does not fit in one `update_issue` call.
 - A request to `/api/auth` may carry at most 16 kB of body. A larger one is answered with the JSON 413 before Better Auth reads it; wilco's own routes under `/api/v1` keep their limit of 100 kB.
 
 ## Develop
@@ -126,9 +165,13 @@ DATABASE_URL=postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco pnpm
 pnpm run ci
 ```
 
+### MCP smoke test
+
+`pnpm --filter @wilco/api run smoke:mcp` checks a running wilco's `/mcp` with the SDK client in both protocol eras: the revision each negotiates, the tool list, the projects and, with `WILCO_SMOKE_PROJECT` set, creating an issue and moving it. It reads `WILCO_MCP_URL` and `WILCO_TOKEN` from the environment only and prints neither. Before a release it is run together with the manual checklist for Claude Code and Codex in [docs/release/mcp-smoke.md](docs/release/mcp-smoke.md).
+
 ### End-to-end test
 
-`pnpm run e2e` builds and starts the compose stack, signs in as `anna@example.com` through the development sign-in, creates a project named Fleet with a new key every run (the development database keeps them, and nothing deletes a project), adds an issue, edits it, moves it to Closed and reads its activity, with an accessibility check (axe, WCAG 2.2 AA) on every page it visits in light and in dark. It stops the `app` container at the end, while the database keeps running with its data. It needs Docker and a free port 3000, so stop a development API first.
+`pnpm run e2e` builds and starts the compose stack, signs in as `anna@example.com` through the development sign-in, creates a project named Fleet with a new key every run (the development database keeps them, and nothing deletes a project), adds an issue, edits it, moves it to Closed and reads its activity; in a second flow it makes a read-only token on "Connect your assistant", copies it, lists the six read tools over `/mcp` with it and revokes it (each run names its own token and revokes it, also when the run fails); both with an accessibility check (axe, WCAG 2.2 AA) on every page it visits in light and in dark. It stops the `app` container at the end, while the database keeps running with its data. It needs Docker and a free port 3000, so stop a development API first.
 
 ```sh
 pnpm run e2e

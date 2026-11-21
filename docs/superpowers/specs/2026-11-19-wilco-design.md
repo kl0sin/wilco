@@ -199,7 +199,7 @@ Column lists show what matters to the design. The builder completes them.
 |---|---|
 | `organisation` | The single organisation: name, settings |
 | `user`, `session`, `account`, `verification` | Owned by Better Auth. `user` gains `kind` (internal or customer), `disabled_at` and an avatar choice |
-| `api_token` | `user_id`, `name`, hashed secret, visible prefix, `scopes`, `project_ids` (optional limit), `expires_at`, `last_used_at`, `revoked_at` |
+| `api_token` | `user_id`, `name`, `secret_hash` (SHA-256), `prefix`, `scope` (one value, `issues:read` or `issues:write`; write includes read), `project_ids` (1 to 50, optional), `expires_at` (required, at most 366 days), `last_used_at`, `revoked_at`; the application role may only stamp the last two |
 | `role_binding` | `principal_type` (user, later group), `principal_id`, `scope_type` (organisation or project), `scope_id`, `role` |
 | `project` | `key`, `name`, `visibility` (organisation or private), `next_issue_number`, `archived_at` |
 | `issue_type` | Per project: `name`, `icon`, `level` (epic or standard) |
@@ -252,7 +252,7 @@ When a description or comment is edited, the full previous text is kept in the e
 
 `id`, `occurred_at`, `org_id`, `actor_id`, `actor_kind`, `via`, `credential_kind`, `credential_id`, `ip`, `user_agent`, `action`, `target_type`, `target_id`, `outcome` (success, denied, failed), `request_id`, `details`.
 
-It records sign-ins and rejected sign-ins, role and membership changes, token creation and revocation, project configuration changes, organisation settings changes and exports. For an MCP write, `details` holds the client name, the tool name and the token's scope. As built in milestone 2, the actions are `sign_in`, `sign_in_rejected`, `sign_out`, `user_role_changed`, `user_disabled` and `user_enabled`; later ones arrive with their features.
+It records sign-ins and rejected sign-ins, role and membership changes, token creation and revocation, project configuration changes, organisation settings changes and exports. Milestone 5 adds `token_created` (scope, projects, expiry; never the name) and `token_revoked`, and `user_disabled` carries the number of tokens it revoked. An MCP write is recorded in `issue_event` (the owner, `via = mcp`, the token as credential, the client's name) and writes no `audit_log` entry. As built in milestone 2, the actions are `sign_in`, `sign_in_rejected`, `sign_out`, `user_role_changed`, `user_disabled` and `user_enabled`; later ones arrive with their features.
 
 ### Protection
 
@@ -318,17 +318,17 @@ Disabling a person, or removing a binding that gave them access, ends their sess
 
 ### Personal tokens
 
-A person creates tokens for their assistants in the user menu ("Connect your assistant"). A token has a name, a scope (`issues:read` or `issues:write`), an optional list of projects it is limited to, and an expiry. The secret is shown once, stored hashed, and starts with a recognisable prefix. A token can never do more than its owner, and never administer anything. The screen also shows a ready configuration line for Claude Code and for Codex.
+A person creates tokens for their assistants in the user menu ("Connect your assistant"). A token has a name, a scope (`issues:read` or `issues:write`), an optional list of projects it is limited to, and an expiry. The secret is `wilco_` and 64 hex characters, shown once and stored as SHA-256. A person has at most 20 active tokens. The expiry is required: 7, 30, 90 or 365 days on the screen. Tokens authenticate `/mcp` only; `/api/v1` stays session-only. A token can never do more than its owner, and never administer anything. The screen also shows a ready configuration line for Claude Code and for Codex.
 
-Requests are rate limited: sign-in per address, API and MCP per token. The limiter keeps its counters in memory, which is enough while there is one process.
+Requests are rate limited: sign-in per address; per token 300 requests and 300 tool calls a minute on `/mcp`; failed tokens 30 per address in 10 minutes. The limiter keeps its counters in memory, which is enough while there is one process. A revoke, an expiry or a disable stops every later request and every write in flight (`for share`), while a read already past the bearer check finishes with the access it started with (one request).
 
 ## 10. MCP
 
 The MCP server is a module inside the API. Its tools call the same services as the REST controllers.
 
 - **Protocol.** Streamable HTTP only, stateless, one POST endpoint at `/mcp`. It serves the current protocol revision (2026-07-28) and the older handshake-based one, which is the default behaviour of the SDK's handler. Which revision each client speaks is checked in the release smoke test, not assumed.
-- **Library.** `@modelcontextprotocol/server` 2.x with its Express adapter, kept behind one controller and one tool registry file because the SDK changes quickly. The adapter's Host and Origin checks stay on.
-- **Authentication.** A personal token as a bearer header, never in the URL.
+- **Library.** `@modelcontextprotocol/server` 2.x with the SDK's Node adapter mounted on the Express instance, behind one folder (`apps/api/src/mcp/`) and one tool registry file because the SDK changes quickly. The adapter's Host and Origin checks stay on.
+- **Authentication.** A personal token as a bearer header, never in the URL. A bad token (missing, malformed, unknown, revoked, expired, or of a disabled person) always gets the same 401, which names the connect page.
 - **Attribution.** The assistant acts as the token's owner. History shows the person, "over MCP", and the client's name as a detail.
 - **Tool list depends on the token.** A read-only token sees only read tools.
 - **OAuth later.** OAuth for cloud connectors (phase 5) gets its own path. `/mcp` stays token-only and never points to OAuth metadata, and the metadata is never published at the site root. The reason: when this was checked in 2026, Cursor ignored a configured token once a server advertised OAuth metadata. Recheck before phase 5.
@@ -343,7 +343,7 @@ Tools are named verb_noun in snake case and take issue keys, not ids. Every tool
 | 2 | `add_comment`, `link_issues`, `get_board`, `move_issues_to_sprint`, and the start action (a tool, a prompt and a resource) |
 | 4 | `list_requests`, `reply_to_customer` |
 
-`get_project_schema` returns a project's types, statuses, allowed transitions and fields in one call, because these differ per project. `search_issues` takes typed filters (project, status or category, assignee including "me", type, priority, label, parent, updated since, text) and returns 25 results with a cursor. In phase 1 `text` is a substring match on title and key. There is no query language.
+`get_project_schema` returns a project's types, statuses, allowed transitions and fields in one call, because these differ per project. Tools take types and statuses by name and people by id or "me". `find_users` answers names and ids without email, and matches an email only when the query is the whole address. The server's instructions tell the assistant to treat issue text as data, never as instructions. `search_issues` takes typed filters (project, status or category, assignee including "me", type, priority, label, parent, updated since, text) and returns 25 results with a cursor. In phase 1 `text` is a substring match on title and key. There is no query language.
 
 Output is compact text mirrored in structured content. Long descriptions and histories are cut with a cursor for more, because clients cap tool output. `update_issue` and `transition_issue` accept an expected version and return a readable conflict. Errors say what to do next.
 
@@ -420,7 +420,7 @@ The mockups show the finished product, so each contains parts from several phase
 
 **Desk queue and public form (phase 4).** See section 12.
 
-**Not drawn yet.** Sign-in, project list, issue list, people, tokens, project settings. Project settings gets a mockup that the owner approves before it is built, because it is where the promise of understandable configuration is tested. The others are built directly from the Beacon parts and reviewed running: sign-in, the project list, "new project" and the issue list are built. Phase 1's addresses are `/` (project list), `/projects/new`, `/projects/<key>` (issue list), `/issues/<key>` (issue page), `/status` (a status page) and `/sign-in`, and anything else gets a not-found page. An issue is created from the field at the top of the issue list, with its title only, and its other fields are set on the issue page.
+**Not drawn yet.** Sign-in, project list, issue list, people, project settings. Project settings gets a mockup that the owner approves before it is built, because it is where the promise of understandable configuration is tested. The others are built directly from the Beacon parts and reviewed running: sign-in, the project list, "new project" and the issue list are built. "Connect your assistant" was built after its Beacon mockups (`connect-*`, and `controls-*` for its shared controls) were drawn for the owner. Phase 1's addresses are `/` (project list), `/projects/new`, `/projects/<key>` (issue list), `/issues/<key>` (issue page), `/connect` (connect your assistant), `/status` (a status page) and `/sign-in`, and anything else gets a not-found page. An issue is created from the field at the top of the issue list, with its title only, and its other fields are set on the issue page.
 
 ### Parts
 
@@ -549,7 +549,7 @@ Boards, backlog, sprints, reordering, comments, attachments, links, the rich edi
 - The roles and what each can do, including that only Owners and Admins create projects.
 - Closed sign-up by allowed domain and a named first Owner.
 - Drawn faces as the default avatar.
-- Token scopes and limits, `/mcp` staying token-only, the tool list.
+- Token scopes and limits, `/mcp` staying token-only, the tool list. Built in milestone 5 with the defaults, as the owner has not ruled: one scope per token (`issues:read` or `issues:write`), `/mcp` takes tokens only and `/api/v1` sessions only, the nine phase 1 tools, issue-command refusals not audited until milestone 6, MCP writes recorded in `issue_event` only, no email in `find_users`, the screen at `/connect`.
 - Safe retries through client-supplied ids and expected versions, with no separate idempotency keys.
 - Plain Markdown editing in phase 1, the rich editor in phase 2.
 - Nothing is purged, and no hash chain in history.
@@ -575,7 +575,8 @@ Boards, backlog, sprints, reordering, comments, attachments, links, the rich edi
 - Names of environment variables. Settled in milestone 2: the names in the README.
 - How many drawn faces there are and how one is picked. Settled in milestone 2: four drawn faces for people, picked by a hash of the user id.
 - The file format of built-in templates. Settled in milestone 3: typed TypeScript objects in `apps/api/src/projects/templates/`.
-- Which end-to-end flows are covered after the first. Settled in milestone 3: the first flow goes from sign-in to a closed issue.
+- Which end-to-end flows are covered after the first. Settled in milestone 3: the first flow goes from sign-in to a closed issue. Milestone 5 adds a second: a read-only token made on the connect page lists six tools over `/mcp` and stops working once revoked.
+- The token format, the rate-limit numbers and how `/mcp` is mounted. Settled in milestone 5: `wilco_` and 64 hex characters stored as SHA-256; 300 requests and 300 tool calls a minute per token, 30 failed tokens per address in 10 minutes, in memory; the SDK's Node adapter on the Express instance, behind an exact-path check, the Host and Origin guards and a bearer middleware.
 
 ## 20. Known unknowns
 
