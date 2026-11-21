@@ -198,6 +198,14 @@ describe.each(ERAS)('searching and reading issues (%s)', (era) => {
     const search = tools.find(({ name }) => name === 'search_issues');
     expect(JSON.stringify(search?.inputSchema)).toContain('(?!0000)');
   });
+  it('neither offers nor takes a sprint until it can filter by one', async () => {
+    const result = await callTool(mcp, 'search_issues', { project: 'FLT', sprint: 'current' });
+    expect(result.isError).toBe(true);
+    expect(result.text).toMatch(/^Input validation error: .*sprint/s);
+    const { tools } = await mcp.listTools();
+    const search = tools.find(({ name }) => name === 'search_issues');
+    expect(Object.keys(search?.inputSchema.properties ?? {})).not.toContain('sprint');
+  });
   it('tells the history in words, the description change without its text', async () => {
     const result = await callTool(mcp, 'get_issue_history', { key: 'FLT-4' });
     expect(result.text).toMatch(

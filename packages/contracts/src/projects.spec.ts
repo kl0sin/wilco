@@ -95,6 +95,9 @@ describe('projects', () => {
   });
   it("gives an assistant a project's schema without the caller's role", () => {
     const { role: _role, ...rest } = DETAIL;
-    expect(getProjectSchemaOutput.parse(DETAIL)).toEqual(rest);
+    expect(getProjectSchemaOutput.parse({ ...DETAIL, sprints: [] })).toEqual({
+      ...rest,
+      sprints: [],
+    });
   });
 });

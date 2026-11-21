@@ -129,10 +129,10 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     ({ project }, ctx) =>
       runTool(async () => {
         // Parsed through the contract, which keeps only its own keys at every level.
-        const detail = z.parse(
-          getProjectSchemaOutput,
-          await projects.getSchema(callAccess(context, ctx), project),
-        );
+        const detail = z.parse(getProjectSchemaOutput, {
+          ...(await projects.getSchema(callAccess(context, ctx), project)),
+          sprints: [],
+        });
         return { text: schemaLines(detail), structured: detail };
       }, logger),
   );
@@ -160,7 +160,8 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       title: 'Search issues',
       description:
         'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none" or an id from find_users), type, priority, label, parent key, updatedSince (ISO time), text (part of the title, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language.',
-      inputSchema: withJsonSchema(searchIssuesInput),
+      // Without `sprint` until the search resolves it (plan Task 8): an unknown key is refused, never ignored.
+      inputSchema: withJsonSchema(z.omit(searchIssuesInput, { sprint: true })),
       outputSchema: withJsonSchema(searchIssuesOutput),
       annotations: READ,
     },

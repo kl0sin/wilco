@@ -52,6 +52,10 @@ export const transitionIssueSchema = z.strictObject({
 });
 export type TransitionIssue = z.infer<typeof transitionIssueSchema>;
 
+// The open sprint an issue is in (decision 24). An ended sprint reads as none.
+export const sprintRefSchema = z.object({ number: z.int().check(z.positive()), name: z.string() });
+export type SprintRef = z.infer<typeof sprintRefSchema>;
+
 export const issueSchema = z.object({
   id: z.uuid(),
   key: z.string().check(z.regex(ISSUE_KEY)),
@@ -67,6 +71,8 @@ export const issueSchema = z.object({
   labels: z.array(z.string()),
   size: z.nullable(sizeSchema),
   parentId: z.nullable(z.uuid()),
+  // Optional only while the web's fixtures are older than this field; the API always sends it (decision 24).
+  sprint: z.optional(z.nullable(sprintRefSchema)),
   version: z.int(),
   createdVia: viaSchema,
   createdAt: z.iso.datetime(),

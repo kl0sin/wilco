@@ -13,8 +13,16 @@ import {
   versionSchema,
 } from './issues.js';
 import { PROJECT_KEY, projectDetailSchema, statusCategorySchema, storable } from './projects.js';
+import {
+  eachOnce,
+  PLACE_KEYS_CAP,
+  placedIssuesSchema,
+  SPRINT_NUMBER,
+  sprintNameSchema,
+  sprintSchema,
+} from './sprints.js';
 
-// Inputs and structured outputs of the nine phase 1 MCP tools. Keys are taken in any case and with spaces around them ("flt-1" is FLT-1); types and statuses by name, people by id or "me".
+// Inputs and structured outputs of the MCP tools. Keys are taken in any case and with spaces around them ("flt-1" is FLT-1); types and statuses by name, people by id or "me".
 export const issueKeyInput = z.string().check(z.trim(), z.toUpperCase(), z.regex(ISSUE_KEY));
 const projectInput = z.string().check(z.trim(), z.toUpperCase(), z.regex(PROJECT_KEY));
 const nameInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable());
@@ -22,6 +30,8 @@ const cursorInput = z.string().check(z.minLength(1), z.maxLength(200));
 const personInput = z.union([z.literal('me'), z.uuid().check(z.toLowerCase())]);
 const labelInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(50), storable());
 const textInput = z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable());
+// A sprint as people and assistants name it: "current", "next", "backlog" or its name, in any case (decision 26).
+const sprintWord = sprintNameSchema;
 
 // One filter value of the issue list, per URL key (decision 42): the web drops a value that fails its schema, the API refuses the request.
 export const FILTER_VALUE = {
@@ -51,6 +61,13 @@ export const issueListQuery = z.strictObject({
   assignee: repeated(FILTER_VALUE.assignee),
   priority: repeated(FILTER_VALUE.priority),
   label: repeated(FILTER_VALUE.label),
+  // The backlog (decision 18), or one sprint by its number.
+  sprint: z.optional(
+    z.union([
+      z.literal('backlog'),
+      z.pipe(z.string().check(z.regex(SPRINT_NUMBER)), z.transform(Number)),
+    ]),
+  ),
   cursor: z.optional(cursorInput),
   limit: z._default(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(100)), 50),
 });
@@ -70,6 +87,7 @@ export const searchIssuesInput = z.strictObject({
   // PostgreSQL has no year 0000; the rule reaches the model's JSON Schema as a pattern.
   updatedSince: z.optional(z.iso.datetime().check(z.regex(/^(?!0000)/))),
   text: z.optional(textInput),
+  sprint: z.optional(sprintWord), // needs project
   cursor: z.optional(cursorInput),
 });
 export type SearchIssuesInput = z.infer<typeof searchIssuesInput>;
@@ -114,6 +132,28 @@ export const transitionIssueInput = z.strictObject({
   resolution: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable())),
   note: z.optional(z.string().check(z.trim(), z.minLength(1), z.maxLength(2000), storable())),
 });
+export const moveIssuesToSprintInput = z
+  .strictObject({
+    // issueKeyInput upper-cases, and the refine runs on the parsed output, so 'flt-1' and 'FLT-1' are one key twice (decision 41).
+    keys: z
+      .array(issueKeyInput)
+      .check(
+        z.minLength(1),
+        z.maxLength(PLACE_KEYS_CAP),
+        z.refine(eachOnce, { message: 'Each key once.' }),
+      ),
+    sprint: sprintWord,
+    position: z.optional(z.enum(['top', 'bottom'])),
+    before: z.optional(issueKeyInput),
+    after: z.optional(issueKeyInput),
+  })
+  .check(
+    z.refine(
+      (body) => [body.position, body.before, body.after].filter((p) => p !== undefined).length <= 1,
+      { message: 'Give position, before or after, not two of them.', path: ['position'] },
+    ),
+  );
+export const moveIssuesToSprintOutput = placedIssuesSchema;
 
 export const listProjectsOutput = z.object({
   projects: z.array(
@@ -121,7 +161,9 @@ export const listProjectsOutput = z.object({
   ),
 });
 // The caller's role is the web's hint; an assistant learns its rights from the tools it is offered.
-export const getProjectSchemaOutput = z.omit(projectDetailSchema, { role: true });
+export const getProjectSchemaOutput = z.extend(z.omit(projectDetailSchema, { role: true }), {
+  sprints: z.array(z.omit(sprintSchema, { version: true, tally: true })),
+});
 export const searchIssuesOutput = z.object({
   issues: z.array(issueListItemSchema),
   nextCursor: z.nullable(z.string()),
