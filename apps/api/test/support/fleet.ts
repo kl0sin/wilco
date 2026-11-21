@@ -14,6 +14,7 @@ import {
   type Status,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
+import type request from 'supertest';
 import { type CallerBinding, defineAbilityFor } from '../../src/access/ability.js';
 import type { Access } from '../../src/access/access.js';
 import type { Caller } from '../../src/access/caller.js';
@@ -125,6 +126,11 @@ export async function ownerAccess(userId: string): Promise<Access> {
     clientName: null,
   };
   return { caller, ability: defineAbilityFor(caller, owner), bindings: owner };
+}
+
+// A board move in FLT as the person (Anna unless named), unchecked: the test reads the answer.
+export function moveCard(f: Fleet, body: object, who: Person = f.anna): request.Test {
+  return client(f.app, who).post('/projects/FLT/board/move', body);
 }
 
 // FLT's board as the person (Anna unless named), with `query` as sent (`?scope=open&…`), parsed.

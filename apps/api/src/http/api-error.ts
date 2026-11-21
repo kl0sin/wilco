@@ -18,3 +18,10 @@ export function validationFailed(fields: Record<string, string>): HttpException 
 // 403 for every refusal that must not say why: the ability's, and stillActive's.
 export const forbidden = (): HttpException =>
   apiError(403, 'forbidden', 'You are not allowed to do this.');
+
+// True when `error` is an apiError with this code (the body's `code`): for callers that turn one refusal into another.
+export function isApiError(error: unknown, code: string): error is HttpException {
+  if (!(error instanceof HttpException)) return false;
+  const body = error.getResponse();
+  return typeof body === 'object' && body !== null && (body as { code?: unknown }).code === code;
+}

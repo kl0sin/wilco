@@ -12,7 +12,7 @@ async function rpc(response: APIResponse): Promise<{ result?: { tools?: { name: 
   };
 }
 
-test('a person creates a read-only token, an assistant lists six tools with it, and a revoke stops it', async ({
+test('a person creates a read-only token, an assistant lists seven tools with it, and a revoke stops it', async ({
   page,
   context,
   request,
@@ -89,6 +89,7 @@ test('a person creates a read-only token, an assistant lists six tools with it, 
     const tools = ((await rpc(listed)).result?.tools ?? []).map((tool) => tool.name);
     expect(tools.sort()).toEqual([
       'find_users',
+      'get_board',
       'get_issue',
       'get_issue_history',
       'get_project_schema',

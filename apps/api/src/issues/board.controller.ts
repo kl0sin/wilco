@@ -1,6 +1,9 @@
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import {
   type Board,
+  type BoardMove,
+  type BoardMoved,
+  boardMoveSchema,
   type BoardQuery,
   boardQuery,
   type BoardVisit,
@@ -33,5 +36,15 @@ export class BoardController {
     @Body(new ZodPipe(boardVisitSchema)) body: BoardVisit,
   ): Promise<void> {
     return this.board.visit(access, key, body);
+  }
+
+  @Post('move')
+  @HttpCode(200)
+  move(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(boardMoveSchema)) body: BoardMove,
+  ): Promise<BoardMoved> {
+    return this.board.move(access, key, body);
   }
 }

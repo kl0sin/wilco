@@ -1,6 +1,15 @@
-import type { getProjectSchemaOutput, HistoryChange, Issue } from '@wilco/contracts';
+import type {
+  Board,
+  BoardCard,
+  getProjectSchemaOutput,
+  HistoryChange,
+  Issue,
+} from '@wilco/contracts';
 import type * as z from 'zod/mini';
 import {
+  boardLines,
+  boardOutput,
+  briefText,
   cleanClientName,
   historyLines,
   issueLines,
@@ -410,5 +419,295 @@ describe('text a person wrote, on one line', () => {
       'FLT  Fleet OPS  Ops: a b',
     );
     expect(personLines([{ id: 'a1', name: 'Anna\nBob  b2' }], 'x')).toBe('Anna Bob  b2  a1');
+  });
+  it('briefs an issue: its text, then the five newest history entries, and no line to read on', () => {
+    const entry = (hour: number) => ({
+      requestId: `00000000-0000-4000-8000-00000000001${hour}`,
+      occurredAt: `2026-11-20T1${hour}:00:00.000Z`,
+      actor: { id: id(4), name: 'Piotr', image: null },
+      via: 'web' as const,
+      clientName: null,
+      changes: [
+        {
+          kind: 'field_changed' as const,
+          field: 'labels',
+          oldId: null,
+          newId: null,
+          oldDisplay: null,
+          newDisplay: null,
+        },
+      ],
+    });
+    const items = [6, 5, 4, 3, 2, 1, 0].map(entry);
+    expect(briefText(issue, { items, nextCursor: 'abc' }).split('\n')).toEqual([
+      ...issueText(issue, { text: issue.description, next: null }).split('\n'),
+      '',
+      'Recent changes:',
+      ...[6, 5, 4, 3, 2].map(
+        (hour) => `2026-11-20 1${hour}:00 UTC  Piotr, web: changed the labels`,
+      ),
+    ]);
+  });
+});
+
+describe('boardLines', () => {
+  it('writes the scope, one heading per column, one line per card, and the done panel', () => {
+    expect(
+      boardLines({
+        scope: 'sprint',
+        sprint: { number: 14, name: 'Sprint 14', startDate: '2026-11-16', endDate: '2026-11-26' },
+        columns: [
+          {
+            status: 'To do',
+            cards: [
+              {
+                key: 'FLT-501',
+                title: 'Dark map style',
+                assignee: null,
+                size: null,
+                resolution: null,
+                stuckDays: null,
+              },
+            ],
+          },
+          {
+            status: 'Code review',
+            cards: [
+              {
+                key: 'FLT-449',
+                title: 'Sync stalls\nwhen the clock changes',
+                assignee: 'Anna K.',
+                size: 'M',
+                resolution: null,
+                stuckDays: 4,
+              },
+            ],
+          },
+          { status: 'In QA', cards: [] },
+        ],
+        done: [
+          {
+            status: 'Closed',
+            cards: [
+              {
+                key: 'FLT-450',
+                title: 'Old crew list',
+                assignee: 'Piotr',
+                size: 'S',
+                resolution: "Won't do",
+                stuckDays: null,
+              },
+            ],
+          },
+        ],
+        nextCursor: null,
+      }),
+    ).toBe(
+      [
+        'Sprint 14 (2026-11-16 to 2026-11-26), open issues of the sprint:',
+        '',
+        'To do',
+        '  FLT-501 · Dark map style · - · -',
+        'Code review',
+        '  FLT-449 · Sync stalls when the clock changes · Anna K. · M · stuck 4 days',
+        'In QA',
+        '  (none)',
+        '',
+        'Done:',
+        'Closed',
+        "  FLT-450 · Old crew list · Piotr · S · Won't do",
+      ].join('\n'),
+    );
+  });
+
+  it('says when no sprint runs, heads the Kanban view, and says how to read on', () => {
+    const empty = { columns: [{ status: 'To do', cards: [] }], done: [], nextCursor: null };
+    expect(boardLines({ ...empty, scope: 'sprint', sprint: null }).split('\n')[0]).toBe(
+      'No sprint is running.',
+    );
+    expect(
+      boardLines({
+        ...empty,
+        scope: 'open',
+        sprint: { number: 14, name: 'Sprint 14', startDate: '2026-11-16', endDate: '2026-11-26' },
+        nextCursor: 'abc',
+      }).split('\n'),
+    ).toEqual(['All open issues:', '', 'To do', '  (none)', 'More: call again with cursor abc']);
+  });
+
+  it('says when the done panel holds more than it shows', () => {
+    const board = {
+      scope: 'open' as const,
+      sprint: null,
+      columns: [{ status: 'To do', cards: [] }],
+      done: [{ status: 'Done', cards: [] }],
+      nextCursor: null,
+    };
+    expect(boardLines(board, true).split('\n').slice(-3)).toEqual([
+      'Done',
+      '  (none)',
+      'More done issues than these are not shown.',
+    ]);
+    expect(boardLines(board, false).split('\n').at(-1)).toBe('  (none)');
+  });
+});
+
+describe('boardOutput', () => {
+  const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+  const status = (n: number, name: string, category: 'todo' | 'in_progress' | 'done') => ({
+    id: id(n),
+    name,
+    category,
+    color: 'st-todo',
+    resolutions: [],
+  });
+  const todo = status(1, 'To do', 'todo');
+  const review = status(2, 'Code review', 'in_progress');
+  const done = status(3, 'Done', 'done');
+  const closed = status(4, 'Closed', 'done');
+  const card = (key: string, on: typeof todo, fields: Partial<BoardCard> = {}): BoardCard => ({
+    id: id(9),
+    key,
+    title: `Title of ${key}`,
+    type: { id: id(8), name: 'Task', icon: 'task', level: 'standard' },
+    status: on,
+    assignee: null,
+    priority: 'medium',
+    size: null,
+    updatedAt: '2026-11-20T09:00:00.000Z',
+    resolution: null,
+    lastChange: null,
+    ticks: [],
+    changed: true,
+    stuck: null,
+    ...fields,
+  });
+
+  const board: Board = {
+    scope: 'open',
+    sprint: {
+      number: 14,
+      name: 'Sprint 14',
+      goal: 'Desk replies',
+      startDate: '2026-11-16',
+      endDate: '2026-11-26',
+    },
+    nextSprint: null,
+    today: '2026-11-21',
+    lastVisit: null,
+    readAt: '2026-11-21T09:00:00.000Z',
+    cards: [card('FLT-1', todo)],
+    nextCursor: null,
+    done: [],
+    doneMore: false,
+  };
+  const project = {
+    id: id(7),
+    key: 'FLT',
+    name: 'Fleet',
+    description: null,
+    visibility: 'organisation' as const,
+    types: [],
+    statuses: [todo, review, done, closed],
+    transitions: [],
+  };
+
+  it('lists each done status, empty ones too, on the first page only', () => {
+    expect(boardOutput(board, project, undefined).done).toEqual([
+      { status: 'Done', cards: [] },
+      { status: 'Closed', cards: [] },
+    ]);
+    // A later page carries no panel (decision 7): it says nothing of the done statuses.
+    expect(boardOutput(board, project, 'abc').done).toEqual([]);
+  });
+
+  it('groups the cards by the project statuses in order, with names, sizes, resolutions and stuck days', () => {
+    const output = boardOutput(
+      {
+        scope: 'open',
+        sprint: {
+          number: 14,
+          name: 'Sprint 14',
+          goal: 'Desk replies',
+          startDate: '2026-11-16',
+          endDate: '2026-11-26',
+        },
+        nextSprint: null,
+        today: '2026-11-21',
+        lastVisit: '2026-11-20T09:00:00.000Z',
+        readAt: '2026-11-21T09:00:00.000Z',
+        cards: [
+          card('FLT-2', review, {
+            assignee: { id: id(5), name: 'Anna K.', image: null },
+            size: 'M',
+            stuck: { days: 4, usualDays: 1 },
+          }),
+          card('FLT-1', todo),
+        ],
+        nextCursor: 'abc',
+        done: [card('FLT-3', closed, { resolution: "Won't do", size: 'S' })],
+        doneMore: false,
+      },
+      {
+        id: id(7),
+        key: 'FLT',
+        name: 'Fleet',
+        description: null,
+        visibility: 'organisation',
+        types: [],
+        statuses: [todo, review, done, closed],
+        transitions: [],
+      },
+      undefined,
+    );
+    expect(output).toEqual({
+      scope: 'open',
+      sprint: { number: 14, name: 'Sprint 14', startDate: '2026-11-16', endDate: '2026-11-26' },
+      columns: [
+        {
+          status: 'To do',
+          cards: [
+            {
+              key: 'FLT-1',
+              title: 'Title of FLT-1',
+              assignee: null,
+              size: null,
+              resolution: null,
+              stuckDays: null,
+            },
+          ],
+        },
+        {
+          status: 'Code review',
+          cards: [
+            {
+              key: 'FLT-2',
+              title: 'Title of FLT-2',
+              assignee: 'Anna K.',
+              size: 'M',
+              resolution: null,
+              stuckDays: 4,
+            },
+          ],
+        },
+      ],
+      done: [
+        { status: 'Done', cards: [] },
+        {
+          status: 'Closed',
+          cards: [
+            {
+              key: 'FLT-3',
+              title: 'Title of FLT-3',
+              assignee: null,
+              size: 'S',
+              resolution: "Won't do",
+              stuckDays: null,
+            },
+          ],
+        },
+      ],
+      nextCursor: 'abc',
+    });
   });
 });

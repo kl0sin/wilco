@@ -8,13 +8,20 @@ import { callTool, ERAS, mcpClient, mcpPost, tokenFor } from './support/mcp.js';
 
 const READ_TOOLS = [
   'find_users',
+  'get_board',
   'get_issue',
   'get_issue_history',
   'get_project_schema',
   'list_projects',
   'search_issues',
 ];
-const WRITE_TOOLS = ['create_issue', 'move_issues_to_sprint', 'transition_issue', 'update_issue'];
+const WRITE_TOOLS = [
+  'create_issue',
+  'move_issues_to_sprint',
+  'start_issue',
+  'transition_issue',
+  'update_issue',
+];
 
 describe('MCP end to end', () => {
   let f: Fleet;
@@ -24,40 +31,43 @@ describe('MCP end to end', () => {
   });
   afterAll(() => f.app.close());
 
-  it.each(ERAS)('lists six tools to a read token and ten to a write token (%s)', async (era) => {
-    for (const [scope, expected] of [
-      ['issues:read', READ_TOOLS],
-      ['issues:write', [...READ_TOOLS, ...WRITE_TOOLS].sort()],
-    ] as const) {
-      const mcp = await mcpClient(f.app, (await tokenFor(f.app, f.anna, { scope })).secret, era);
-      try {
-        const { tools } = await mcp.listTools();
-        expect(tools.map((tool) => tool.name).sort()).toEqual(expected);
-        for (const tool of tools) {
-          const write = WRITE_TOOLS.includes(tool.name);
-          expect([tool.name, tool.annotations]).toEqual([
-            tool.name,
-            {
-              readOnlyHint: !write,
-              destructiveHint: false,
-              idempotentHint: tool.name !== 'create_issue',
-              openWorldHint: false,
-            },
-          ]);
-          expect(tool.description?.length).toBeGreaterThan(40);
-          expect(tool.outputSchema).toBeDefined();
+  it.each(ERAS)(
+    'lists seven tools to a read token and twelve to a write token (%s)',
+    async (era) => {
+      for (const [scope, expected] of [
+        ['issues:read', READ_TOOLS],
+        ['issues:write', [...READ_TOOLS, ...WRITE_TOOLS].sort()],
+      ] as const) {
+        const mcp = await mcpClient(f.app, (await tokenFor(f.app, f.anna, { scope })).secret, era);
+        try {
+          const { tools } = await mcp.listTools();
+          expect(tools.map((tool) => tool.name).sort()).toEqual(expected);
+          for (const tool of tools) {
+            const write = WRITE_TOOLS.includes(tool.name);
+            expect([tool.name, tool.annotations]).toEqual([
+              tool.name,
+              {
+                readOnlyHint: !write,
+                destructiveHint: false,
+                idempotentHint: tool.name !== 'create_issue',
+                openWorldHint: false,
+              },
+            ]);
+            expect(tool.description?.length).toBeGreaterThan(40);
+            expect(tool.outputSchema).toBeDefined();
+          }
+          const getIssue = tools.find((tool) => tool.name === 'get_issue');
+          expect(getIssue?.inputSchema).toMatchObject({
+            properties: { key: { pattern: '^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$' } },
+            required: ['key'],
+            additionalProperties: false,
+          });
+        } finally {
+          await mcp.close();
         }
-        const getIssue = tools.find((tool) => tool.name === 'get_issue');
-        expect(getIssue?.inputSchema).toMatchObject({
-          properties: { key: { pattern: '^[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*$' } },
-          required: ['key'],
-          additionalProperties: false,
-        });
-      } finally {
-        await mcp.close();
       }
-    }
-  });
+    },
+  );
   it('writes the request id of the HTTP answer into the history of the call', async () => {
     const token = await tokenFor(f.app, f.anna, { scope: 'issues:write' });
     const response = await mcpPost(f.app)
