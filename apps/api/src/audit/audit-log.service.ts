@@ -7,7 +7,7 @@ import type {
   Visibility,
 } from '@wilco/contracts';
 import type { Kysely } from 'kysely';
-import type { Caller, RequestOrigin } from '../access/caller.js';
+import type { Caller, RequestOrigin, Via } from '../access/caller.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
@@ -42,7 +42,7 @@ export type AuditDetails = {
   sprint_changed: { projectId: string; number?: number; fields?: string[]; shifted?: number };
   sprint_ended: {
     projectId: string;
-    number: number;
+    number?: number;
     early?: boolean;
     moved?: number;
     shifted?: number;
@@ -58,7 +58,8 @@ type AuditEntryOf<A extends AuditAction> = {
     userId: string | null;
     credential: Caller['credential'] | null;
   };
-  origin: RequestOrigin;
+  // `automation` is the system's channel: only the settle of sprints writes it (decision 17).
+  origin: Omit<RequestOrigin, 'via'> & { via: Via | 'automation' };
   target?: { type: 'user' | 'project' | 'token' | 'issue' | 'sprint'; id: string };
   details?: AuditDetails[A];
 };

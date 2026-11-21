@@ -116,13 +116,13 @@ describe('the sprint write path', () => {
       ),
     ).toEqual([]);
   });
-  it('finds writes to sprint only in the planning service', () => {
+  it('finds writes to sprint only in the planning service and the settle', () => {
     const writing = files.filter(
       (file) =>
         !file.startsWith('db/migrations/') &&
         file !== 'db/db.types.ts' &&
         SPRINT_WRITES.test(withoutComments(readFileSync(join(SRC, file), 'utf8'))),
     );
-    expect(writing.sort()).toEqual(['issues/planning.service.ts']);
+    expect(writing.sort()).toEqual(['issues/planning.service.ts', 'issues/sprint-settle.ts']);
   });
 });

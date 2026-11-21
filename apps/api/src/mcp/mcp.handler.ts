@@ -16,6 +16,7 @@ import { genericBody, NO_ROLE, RATE_LIMITED, sendError } from '../http/error-bod
 import { FAILURES_PER_ADDRESS, Limiter, PER_TOKEN } from '../http/limiter.js';
 import { originOf } from '../http/request-context.js';
 import { IssueService } from '../issues/issue.service.js';
+import { PlanningService } from '../issues/planning.service.js';
 import { MembershipService } from '../people/membership.service.js';
 import { ProjectService } from '../projects/project.service.js';
 import { bearerToken } from '../tokens/token-secret.js';
@@ -68,6 +69,7 @@ export class McpHandler implements OnApplicationShutdown {
     private readonly tokens: TokenService,
     private readonly projects: ProjectService,
     private readonly issues: IssueService,
+    private readonly planning: PlanningService,
     private readonly people: MembershipService,
   ) {
     // The base URL's hostname, any port (decision 6).
@@ -187,6 +189,7 @@ export class McpHandler implements OnApplicationShutdown {
       userAgent,
       projects: this.projects,
       issues: this.issues,
+      planning: this.planning,
       people: this.people,
       calls: this.perToken,
       logger: this.logger,

@@ -3,11 +3,18 @@ import {
   type Issue,
   type IssueType,
   issueSchema,
+  type PlacedIssues,
+  placedIssuesSchema,
   type ProjectDetail,
   projectDetailSchema,
+  type SprintList,
+  sprintListSchema,
   type Status,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
+import { type CallerBinding, defineAbilityFor } from '../../src/access/ability.js';
+import type { Access } from '../../src/access/access.js';
+import type { Caller } from '../../src/access/caller.js';
 import { signInAs } from './auth.js';
 import { freshDatabase, one } from './db.js';
 import { startApp } from './env.js';
@@ -86,4 +93,34 @@ export async function day(offset = 0): Promise<string> {
       sql<{ day: string }>`select ((now() at time zone 'UTC')::date + ${offset}::int)::text as day`,
     )
   ).day;
+}
+
+// Moves FLT's issues as the person (Anna unless named) and answers where they are.
+export async function place(f: Fleet, body: object, who: Person = f.anna): Promise<PlacedIssues> {
+  return placedIssuesSchema.parse(
+    (await client(f.app, who).post('/projects/FLT/order', body).expect(200)).body,
+  );
+}
+
+// Plans FLT's next sprint as Anna and answers the open sprints.
+export async function planSprint(f: Fleet, body: object = {}): Promise<SprintList> {
+  return sprintListSchema.parse(
+    (await client(f.app, f.anna).post('/projects/FLT/sprints', body).expect(201)).body,
+  );
+}
+
+// An Owner's ability and bindings, for a test that calls a service directly: the only reason left to refuse is what the command reads from the database.
+export async function ownerAccess(userId: string): Promise<Access> {
+  const org = (await one(sql<{ id: string }>`select id from organisation`)).id;
+  const owner: CallerBinding[] = [{ scopeType: 'organisation', scopeId: org, role: 'Owner' }];
+  const caller: Caller = {
+    userId,
+    credential: { kind: 'session', id: '019aa0c0-0000-7000-8000-0000000000b0' },
+    via: 'web',
+    ip: null,
+    userAgent: null,
+    requestId: await uuidv7(),
+    clientName: null,
+  };
+  return { caller, ability: defineAbilityFor(caller, owner), bindings: owner };
 }

@@ -14,7 +14,7 @@ const READ_TOOLS = [
   'list_projects',
   'search_issues',
 ];
-const WRITE_TOOLS = ['create_issue', 'transition_issue', 'update_issue'];
+const WRITE_TOOLS = ['create_issue', 'move_issues_to_sprint', 'transition_issue', 'update_issue'];
 
 describe('MCP end to end', () => {
   let f: Fleet;
@@ -24,7 +24,7 @@ describe('MCP end to end', () => {
   });
   afterAll(() => f.app.close());
 
-  it.each(ERAS)('lists six tools to a read token and nine to a write token (%s)', async (era) => {
+  it.each(ERAS)('lists six tools to a read token and ten to a write token (%s)', async (era) => {
     for (const [scope, expected] of [
       ['issues:read', READ_TOOLS],
       ['issues:write', [...READ_TOOLS, ...WRITE_TOOLS].sort()],

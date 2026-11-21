@@ -14,15 +14,12 @@ import {
   updateIssueSchema,
 } from '@wilco/contracts';
 import * as z from 'zod';
-import { omit } from 'zod/mini';
 import type { Access } from '../access/access.js';
 import { CurrentAccess } from '../access/auth.guard.js';
 import { ZodPipe } from '../http/zod.pipe.js';
 import { assigneeIds, IssueService } from './issue.service.js';
 
 const historyQuery = z.object({ cursor: z.string().optional() });
-// Without `sprint` until the list filters by it (plan Task 7): an unknown key answers 400, never a list that ignored it.
-const listQuery = omit(issueListQuery, { sprint: true });
 
 @Controller()
 export class IssuesController {
@@ -45,9 +42,9 @@ export class IssuesController {
   list(
     @CurrentAccess() access: Access,
     @Param('key') key: string,
-    @Query(new ZodPipe(listQuery)) query: IssueListQuery,
+    @Query(new ZodPipe(issueListQuery)) query: IssueListQuery,
   ): Promise<IssueList> {
-    const { text, status, type, assignee, priority, label, cursor, limit } = query;
+    const { text, status, type, assignee, priority, label, sprint, cursor, limit } = query;
     return this.issues.search(
       access,
       {
@@ -58,6 +55,7 @@ export class IssuesController {
         assignees: assignee && assigneeIds(access, assignee),
         priorities: priority,
         labels: label,
+        sprint,
       },
       'rank',
       cursor,

@@ -30,7 +30,6 @@ import {
 import * as z from 'zod';
 import { allowed, type IssueSubject } from '../access/ability.js';
 import type { Access } from '../access/access.js';
-import type { Caller } from '../access/caller.js';
 import { stillActive } from '../access/still-active.js';
 import {
   drifted,
@@ -45,7 +44,9 @@ import { containsPattern, prefixPattern } from '../db/like.js';
 import type { DB } from '../db/db.types.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
+import { actorColumns, json } from './history-rows.js';
 import { parseIssueKey } from './issue-key.js';
+import { inBacklog, lockProject, settleSprints, stillMay, today } from './sprint-settle.js';
 
 const refuse = {
   forbidden,
@@ -88,6 +89,7 @@ export type IssueFilter = {
   parentKey?: string | undefined;
   updatedSince?: string | undefined;
   text?: string | undefined; // part of the title, or the start of the key
+  sprint?: 'backlog' | number | undefined; // the backlog (decision 18) or one sprint by number; needs projectKey
 };
 // `rank`: open issues first, each group by rank, in one project: the issue list's order, so a filter removes rows and never reorders them. `updated`: most recently changed first (MCP). Each has its own cursor shape, so a cursor of the other order is 400 `invalid_cursor`.
 export type IssueOrder = 'rank' | 'updated';
@@ -114,7 +116,7 @@ const isPrimaryKeyClash = (error: unknown): boolean =>
   'constraint' in error &&
   error.constraint === 'issue_pkey';
 
-// The only writer of `issue` and `issue_event`: every command checks permission, applies the change and writes its history in one transaction.
+// With PlanningService and the sprint settle (sprint-settle.ts), the writers of `issue` and `issue_event`: every command checks permission, applies the change and writes its history in one transaction.
 @Injectable()
 export class IssueService {
   constructor(
@@ -149,14 +151,23 @@ export class IssueService {
     }
 
     return this.db.transaction().execute(async (trx) => {
-      // Every create in the project waits for the one before it: the number, the rank and the repeat check rely on it.
-      await trx
-        .selectFrom('project')
-        .select('id')
-        .where('id', '=', project.id)
-        .forNoKeyUpdate()
-        .executeTakeFirstOrThrow();
+      // Every create and every move in the project waits for the one before it: the number, the rank and the repeat check rely on it (decision 37).
+      const locked = await lockProject(trx, project.id);
       await stillActive(trx, access, project.id);
+      // Asked again on the row as it is now: a project made private while this waited is a missing one, a lost right a plain 403.
+      stillMay(access, locked, 'read');
+      if (
+        !allowed(
+          access.ability,
+          'create',
+          subject('Issue', {
+            id: input.id ?? 'new',
+            projectId: locked.id,
+            projectVisibility: locked.visibility as Visibility,
+          }),
+        )
+      )
+        throw refuse.forbidden();
 
       if (input.id !== undefined) {
         // Not through `visibleProjectIds`, on purpose: an id used in any project is a clash, and the 409 says nothing about where.
@@ -600,11 +611,15 @@ export class IssueService {
     const afterTime =
       order === 'updated' && cursor !== undefined ? decodeSearchCursor(cursor) : undefined;
     const { projectKey, statuses, category, assignees, types, priorities, labels } = filter;
-    const { parentKey, updatedSince, text } = filter;
+    const { parentKey, updatedSince, text, sprint } = filter;
     if (order === 'rank' && projectKey === undefined)
       throw new Error('The rank order is per project.');
+    if (sprint !== undefined && projectKey === undefined)
+      throw new Error('A sprint is per project.');
     const project =
       projectKey === undefined ? undefined : await readableProject(this.db, access, projectKey);
+    // A sprint's list is a sprint read: sprints whose last day passed end first (decision 17).
+    if (sprint !== undefined && project) await settleSprints(this.db, this.audit, project.id);
     // A parent that cannot exist is a filter that matches nothing, not a lookup that fails.
     const parent = parentKey === undefined ? undefined : parseIssueKey(parentKey);
     if (parent === null) return { items: [], nextCursor: null };
@@ -680,6 +695,13 @@ export class IssueService {
               prefixPattern((text ?? '').toUpperCase()),
             ),
           ]),
+        ),
+      )
+      .$if(sprint === 'backlog', (query) => query.where(inBacklog))
+      .$if(typeof sprint === 'number', (query) =>
+        query.where(
+          // Uncorrelated, so it runs once and the list walks `issue_sprint_list` (a correlated one is asked per row of the project).
+          sql<SqlBool>`issue.sprint_id = (select s.id from sprint s where s.project_id = ${project?.id ?? null}::uuid and s.number = ${sprint})`,
         ),
       );
     // The rank order walks `issue_project_list` (migration 0006): the same expression and the same row comparison, so the planner stops after pageSize + 1 rows.
@@ -869,6 +891,13 @@ export class IssueService {
       .innerJoin('status', 'status.id', 'issue.status_id')
       .innerJoin('user as reporter', 'reporter.id', 'issue.reporter_id')
       .leftJoin('user as assignee', 'assignee.id', 'issue.assignee_id')
+      // The open sprint only: an issue of an ended sprint, or of one whose last day passed and is not settled yet, is in the backlog (decision 24).
+      .leftJoin('sprint', (join) =>
+        join
+          .onRef('sprint.id', '=', 'issue.sprint_id')
+          .on('sprint.ended_at', 'is', null)
+          .on(sql<SqlBool>`sprint.end_date >= ${today}`),
+      )
       .select([
         'issue.id',
         'issue.project_id',
@@ -902,6 +931,8 @@ export class IssueService {
         'assignee.id as assignee_id',
         'assignee.name as assignee_name',
         'assignee.image as assignee_image',
+        'sprint.number as sprint_number',
+        'sprint.name as sprint_name',
       ])
       .where('issue.deleted_at', 'is', null)
       .where(where)
@@ -965,6 +996,10 @@ export class IssueService {
         labels: row.labels,
         size: row.size as Size | null,
         parentId: row.parent_id,
+        sprint:
+          row.sprint_number === null || row.sprint_name === null
+            ? null
+            : { number: row.sprint_number, name: row.sprint_name },
         version: row.version,
         createdVia: row.created_via as Via,
         createdAt: row.created_at.toISOString(),
@@ -1092,24 +1127,10 @@ function toListItem(row: ListRow, projectKey: string): IssueListItem {
   };
 }
 
-// A history value: JSON, and SQL null where there is none.
-const json = (value: unknown) => (value === null ? null : JSON.stringify(value));
-
 const idIs =
   (id: string): IssueCondition =>
   (eb) =>
     eb('issue.id', '=', id);
-
-// The caller columns of a history row. No id and no time: the database numbers the row and the trigger stamps the transaction's now().
-const actorColumns = (caller: Caller) => ({
-  actor_kind: 'user',
-  actor_id: caller.userId,
-  via: caller.via,
-  credential_kind: caller.credential.kind,
-  credential_id: caller.credential.id,
-  client_name: caller.clientName,
-  request_id: caller.requestId,
-});
 
 // Someone who can be assigned in the project: an active person who can read it (decision 24). Anyone else answers like an unknown id.
 function findAssignee(trx: Kysely<DB>, userId: string, projectId: string) {

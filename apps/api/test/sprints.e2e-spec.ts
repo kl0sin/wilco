@@ -325,15 +325,6 @@ describe('sprints', () => {
     });
   });
 
-  it('refuses a sprint filter on the issue list until it filters', async () => {
-    for (const sprint of ['3', 'backlog']) {
-      const { body } = await client(f.app, f.anna)
-        .get(`/projects/FLT/issues?sprint=${sprint}`)
-        .expect(400);
-      expect(body).toMatchObject({ code: 'invalid_request' });
-    }
-  });
-
   it('refuses the eleventh open sprint', async () => {
     while ((await list()).sprints.length < 10) await plan({ weeks: 1 }).expect(201);
     const before = await sprintCount();

@@ -1,9 +1,12 @@
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import {
   type ChangeSprint,
   changeSprintSchema,
   type CreateSprint,
   createSprintSchema,
+  type PlacedIssues,
+  type PlaceIssues,
+  placeIssuesSchema,
   type SprintList,
 } from '@wilco/contracts';
 import type { Access } from '../access/access.js';
@@ -38,5 +41,25 @@ export class PlanningController {
     @Body(new ZodPipe(changeSprintSchema)) body: ChangeSprint,
   ): Promise<SprintList> {
     return this.planning.changeSprint(access, key, number, body);
+  }
+
+  @Post('order')
+  @HttpCode(200)
+  place(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Body(new ZodPipe(placeIssuesSchema)) body: PlaceIssues,
+  ): Promise<PlacedIssues> {
+    return this.planning.place(access, key, body);
+  }
+
+  @Post('sprints/:number/end')
+  @HttpCode(200)
+  endSprint(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Param('number') number: string,
+  ): Promise<SprintList> {
+    return this.planning.endSprint(access, key, number);
   }
 }
