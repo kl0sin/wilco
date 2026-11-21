@@ -18,7 +18,7 @@ describe('Chip', () => {
     await fixture.whenStable();
     const chip = (fixture.nativeElement as HTMLElement).querySelector('app-chip');
     const seen: (string | null | undefined)[][] = [];
-    for (const tone of ['neutral', 'warn', 'count'] as const) {
+    for (const tone of ['neutral', 'warn', 'count', 'role'] as const) {
       fixture.componentInstance.tone.set(tone);
       await fixture.whenStable();
       seen.push([chip?.getAttribute('data-tone'), chip?.getAttribute('role')]);
@@ -27,6 +27,7 @@ describe('Chip', () => {
       ['neutral', null],
       ['warn', null],
       ['count', null],
+      ['role', null],
     ]);
     expect(chip?.textContent?.replace(/\s+/g, ' ').trim()).toBe('3 assigned to you');
   });

@@ -13,6 +13,9 @@ test('the styleguide passes axe in light and dark', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 2, name: 'Page layout' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Project list atoms' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Shared controls' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'People and filter controls' }),
+  ).toBeVisible();
   // The skeleton shows once the wait has lasted: scan it in sight.
   await page.waitForTimeout(500);
   await checkAccessibility(page, 'the styleguide');
@@ -66,6 +69,98 @@ test('the shared controls pass axe with the select menu and the confirm dialog o
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Ask to revoke' })).toBeFocused();
   await expect(page.locator('#styleguide-answer')).toHaveText('Last answer: cancel');
+});
+
+test('the people and filter controls pass axe with the searchable select and the row menu open', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'People and filter controls' }),
+  ).toBeVisible();
+  const person = page.getByRole('button', { name: /^Person to add/ });
+  await expect(person).toHaveAccessibleName('Person to add Choose a person');
+  await person.click();
+  // The overlay's field, not the sample of the compact search field in the section.
+  const find = page
+    .locator('.cdk-overlay-container')
+    .getByRole('searchbox', { name: 'Find a person' });
+  await expect(find).toBeFocused();
+  await checkAccessibility(page, 'the styleguide with the searchable select open');
+  await find.fill('jan');
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('option', { name: 'Jan S.', exact: true })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(person).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Person to add Jan S.' })).toBeVisible();
+  await person.click();
+  await find.fill('xyz');
+  await expect(page.getByRole('status').filter({ hasText: 'No match for “xyz”.' })).toBeVisible();
+  await checkAccessibility(page, 'the styleguide with a search that finds nothing');
+  await page.keyboard.press('Escape');
+  await expect(find).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  const more = page.getByRole('button', { name: 'More for Piotr' });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Enable Tom R.' })).toBeFocused();
+  await checkAccessibility(page, 'the styleguide with the row menu open');
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await page.getByRole('button', { name: 'Ask to promote' }).click();
+  await expect(page.getByRole('dialog', { name: 'Make Jan S. an Owner?' })).toBeVisible();
+  await checkAccessibility(page, 'the styleguide with the default-tone dialog open');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#styleguide-promote-answer')).toHaveText('Last answer: cancel');
+});
+
+test('the filter menus pass axe open, keep the search field outside the menu, and stay open on a toggle', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  const status = page.getByRole('button', { name: 'Status: In progress, Code review' });
+  await status.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Status' });
+  await expect(menu).toBeVisible();
+  await expect(page.getByRole('menuitemcheckbox', { name: 'To do' })).toBeFocused();
+  await checkAccessibility(page, 'the styleguide with a filter menu open');
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('menuitemcheckbox', { name: 'To do' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitemcheckbox', { name: 'To do' })).toHaveAttribute(
+    'aria-checked',
+    'false',
+  );
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(status).toBeFocused();
+  const label = page.getByRole('button', { name: 'Label: legacy-sync (not found)' });
+  await label.click();
+  const find = page.getByRole('searchbox', { name: 'Find a label' });
+  await expect(find).toBeFocused();
+  await expect(page.getByRole('menu', { name: 'Label' }).getByRole('searchbox')).toHaveCount(0);
+  await page.keyboard.type('ta');
+  await expect(find).toBeFocused();
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(1);
+  await checkAccessibility(page, 'the styleguide with a searchable filter menu open');
+  // Nothing found: the menu role leaves with its items, and the sentence stands beside it.
+  await find.fill('zzz');
+  await expect(page.getByText('No match for “zzz”.')).toBeVisible();
+  await expect(page.getByRole('menu', { name: 'Label' })).toHaveCount(0);
+  await checkAccessibility(page, 'the styleguide with a searchable filter menu that finds nothing');
+  await find.fill('ta');
+  await expect(page.getByRole('menuitemcheckbox')).toHaveCount(1);
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('menuitemcheckbox', { name: 'tablet' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(label).toBeFocused();
 });
 
 test('the confirm dialog keeps the narrow gutter on both sides at 390 px', async ({ page }) => {

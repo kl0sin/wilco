@@ -26,6 +26,7 @@ import { Split } from '../ui/layout/split';
 import { ListRow } from '../ui/molecules/list-row';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { StatusFlow } from '../ui/molecules/status-flow';
+import { PeopleControls } from './people-controls';
 import { SharedControls } from './shared-controls';
 import { SAMPLE_PAGES } from './styleguide-page';
 
@@ -70,6 +71,7 @@ class SampleToasts {
     RadioTile,
     StatusFlow,
     SharedControls,
+    PeopleControls,
   ],
   providers: [
     SampleToasts,
@@ -307,6 +309,10 @@ export class Styleguide {
     'chevron-left',
     'plus',
     'search',
+    'close',
+    'more',
+    'link',
+    'chevron-up',
   ];
   protected readonly counts = [1, 3, 100];
   /** Two to ten characters; FLEETOPS10 is the longest key the API takes. */

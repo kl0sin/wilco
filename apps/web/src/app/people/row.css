@@ -1,0 +1,130 @@
+/* The row of a person, on the people screen (PersonRow) and on a project's members screen (MemberRow): the people and people-members mockups draw them alike. Face, name and the lines under it; the role (a select or a badge, with its note under it); the "More" menu. Wide, three columns; below 640 px the role and the menu go on a line of their own under the name, the role lined up with it. */
+:host {
+  --row-role-width: 280px;
+  --row-select-width: 200px;
+  --row-face: 32px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--row-role-width) var(--control-md);
+  grid-template-areas: 'who role more';
+  column-gap: var(--space-20);
+  align-items: start;
+  padding: var(--space-16) var(--space-24);
+}
+.who {
+  grid-area: who;
+  display: flex;
+  align-items: center;
+  gap: var(--space-14);
+  min-inline-size: 0;
+  min-block-size: var(--control-xl);
+}
+.names {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+.line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+}
+.name {
+  font-size: var(--fs-emphasis);
+  line-height: var(--lh-emphasis);
+  font-weight: var(--fw-strong);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.sub {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text3);
+  overflow-wrap: anywhere;
+}
+/* A disabled person: the face fades and the name goes quiet; "Disabled 12 Nov" says it in words. */
+:host(.off) app-face {
+  opacity: 0.5;
+}
+:host(.off) .name {
+  color: var(--text2);
+  font-weight: var(--fw-semibold);
+}
+.role {
+  grid-area: role;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  min-block-size: var(--control-xl);
+}
+.role app-select {
+  --select-width: var(--row-select-width);
+  --select-reason-width: var(--row-role-width);
+}
+.note {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text2);
+}
+.more {
+  grid-area: more;
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-xl);
+}
+/* The small round "More" button (controls-m6 frame 04). Not the button atom: its busy state would draw a spinner over the dots, and here busy only means "not now". */
+.more button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: var(--control-md);
+  block-size: var(--control-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: none;
+  color: var(--text2);
+  cursor: pointer;
+  transition: var(--transition-colors);
+}
+@media (hover: hover) {
+  .more button:not([aria-disabled='true']):hover {
+    background: var(--hover-veil);
+    color: var(--text);
+  }
+}
+.more button[aria-expanded='true'] {
+  background: var(--canvas);
+  box-shadow: var(--ring-hairline);
+  color: var(--text);
+}
+/* The row's menu is narrower than the top bar's (controls-m6 frame 04). */
+.row-menu {
+  --menu-min-width: 200px;
+}
+.more button[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+@media (width < 640px) {
+  :host {
+    grid-template-columns: minmax(0, 1fr) var(--control-md);
+    grid-template-areas:
+      'who who'
+      'role more';
+    row-gap: var(--space-10);
+    padding: var(--space-16);
+  }
+  .role {
+    padding-inline-start: calc(var(--row-face) + var(--space-14));
+  }
+  .role app-select {
+    --select-width: 100%;
+    --select-reason-width: 100%;
+    align-self: stretch;
+  }
+}

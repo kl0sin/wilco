@@ -8,6 +8,10 @@ import { StatusPage } from './status/status-page';
 const keyTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: – wilco`;
 
+/** The members page's title: `SEC members – wilco`. */
+const membersTitle: ResolveFn<string> = (route) =>
+  $localize`${route.paramMap.get('key') ?? ''}:key: members – wilco`;
+
 export const routes: Routes = [
   {
     path: '',
@@ -28,6 +32,12 @@ export const routes: Routes = [
     title: keyTitle,
   },
   {
+    path: 'projects/:key/members',
+    loadComponent: () => import('./people/members-page').then((m) => m.MembersPage),
+    canActivate: [signedIn],
+    title: membersTitle,
+  },
+  {
     path: 'issues/:key',
     loadComponent: () => import('./issues/issue-page').then((m) => m.IssuePage),
     canActivate: [signedIn],
@@ -38,6 +48,12 @@ export const routes: Routes = [
     loadComponent: () => import('./connect/connect-page').then((m) => m.ConnectPage),
     canActivate: [signedIn],
     title: $localize`Connect your assistant – wilco`,
+  },
+  {
+    path: 'people',
+    loadComponent: () => import('./people/people-page').then((m) => m.PeoplePage),
+    canActivate: [signedIn],
+    title: $localize`People – wilco`,
   },
   {
     path: 'status',

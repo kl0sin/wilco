@@ -1,0 +1,97 @@
+<app-page>
+  @if (store.state() === 'missing') {
+    <app-page-state
+      kind="missing"
+      heading="Project not found"
+      i18n-heading
+      message="There is no project with this key, or you cannot see it."
+      i18n-message
+    >
+      <a action appLink routerLink="/" i18n>All projects</a>
+    </app-page-state>
+  } @else {
+    @let project = store.project();
+    <app-page-header
+      heading="Members"
+      i18n-heading
+      lead="Organisation Owners and Admins can administer every project."
+      i18n-lead
+    >
+      @if (project) {
+        <a crumb appLink tone="crumb" [routerLink]="['/projects', project.key]"
+          ><app-icon name="chevron-left" /><span class="crumb-name">{{ project.name }}&ngsp;</span
+          ><span class="crumb-key">{{ project.key }}</span></a
+        >
+      }
+    </app-page-header>
+    @if (store.state() === 'failed') {
+      <app-page-state
+        kind="failed"
+        message="The members could not be loaded."
+        i18n-message
+        [busy]="retry.busy()"
+        (retry)="tryAgain()"
+      />
+    } @else if (!project) {
+      <app-page-state kind="loading" message="Loading members…" i18n-message />
+    } @else if (!store.members().length) {
+      <p class="nobody" i18n>Nobody has a role in {{ project.name }} yet.</p>
+    } @else {
+      <ul class="wl-list" aria-label="Members" i18n-aria-label>
+        @for (member of store.members(); track member.person.id) {
+          <li class="wl-row">
+            <app-member-row
+              [member]="member"
+              [project]="project"
+              [administers]="administers()"
+              [you]="member.person.id === me()?.id"
+              [busy]="store.busy().has(member.person.id)"
+              [confirms]="endsAccess(member)"
+              (role)="changeRole(member, $event)"
+              (remove)="remove(member)"
+            />
+          </li>
+        }
+      </ul>
+    }
+    @if (project && store.state() !== 'failed' && administers()) {
+      <form class="add" aria-labelledby="members-add" novalidate (submit)="add($event)">
+        <b id="members-add" i18n>Add person</b>
+        <div class="controls">
+          <app-select
+            #person
+            class="person"
+            [options]="candidates()"
+            [(value)]="candidate"
+            [emptyLabel]="nobodyToAdd()"
+            searchable
+            searchLabel="Find a person"
+            i18n-searchLabel
+            label="Person to add"
+            i18n-label
+            placeholder="Choose a person"
+            i18n-placeholder
+          />
+          <app-select
+            class="give"
+            [options]="roleOptions"
+            [(value)]="giveRole"
+            label="Role to give"
+            i18n-label
+          />
+          <button
+            type="submit"
+            appButton="ink"
+            [disabled]="candidate() === null"
+            [busy]="adding()"
+            busyLabel="Adding…"
+            i18n-busyLabel
+            i18n
+          >
+            Add
+          </button>
+        </div>
+      </form>
+    }
+  }
+</app-page>

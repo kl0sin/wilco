@@ -7,7 +7,7 @@ import { UserMenu } from './user-menu';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Mark } from '../ui/atoms/mark';
 
-/** The bar of every page (projects mockup): the wordmark home; signed in, the Projects pill, the project switcher inside a project, and the user menu. */
+/** The bar of every page (projects and people mockups): the wordmark home; signed in, the Projects and People pills, the project switcher inside a project, and the user menu. */
 @Component({
   selector: 'app-top-bar',
   imports: [RouterLink, ProjectSwitcher, UserMenu, ButtonDirective, Mark],
@@ -56,6 +56,19 @@ import { Mark } from '../ui/atoms/mark';
       header {
         padding-inline: var(--gutter-narrow);
       }
+      /* Inside a project the bar holds the mark, Projects, People, the switcher and the face: at 390 px the word gives its room to the switcher (it stays the link's name) and the gaps narrow, so the switcher keeps its key and chevron (app-designed: no narrow mockup draws a project's bar). */
+      header.in-project {
+        column-gap: var(--space-12);
+      }
+      header.in-project .brand > span {
+        --brand-hidden: 1px;
+        position: absolute;
+        inline-size: var(--brand-hidden);
+        block-size: var(--brand-hidden);
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
     }
   `,
 })
@@ -63,12 +76,14 @@ export class TopBar {
   private readonly store = inject(SessionStore);
   protected readonly person = this.store.person;
   private readonly url = currentUrl();
-  private readonly path = computed(() => this.url().split(/[?#]/)[0]);
-  /** The list is the page the pill opens; the new project page is drawn under it too (new-project mockup). */
+  private readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
+  /** The list is the page the pill opens; the new project page and a project's members page are drawn under it too (new-project and people-members mockups). */
   protected readonly projectsCurrent = computed(() => {
     const path = this.path();
-    return path === '/' ? 'page' : path === '/projects/new' ? 'true' : null;
+    if (path === '/') return 'page';
+    return path === '/projects/new' || /^\/projects\/[^/]+\/members$/.test(path) ? 'true' : null;
   });
+  protected readonly peopleCurrent = computed(() => (this.path() === '/people' ? 'page' : null));
   /** The switcher is for moving between projects, so it shows inside one only (projects mockup). */
   protected readonly inProject = computed(() => projectKeyOf(this.url()) !== null);
 

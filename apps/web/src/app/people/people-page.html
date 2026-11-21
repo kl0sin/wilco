@@ -1,0 +1,87 @@
+<app-page>
+  <app-page-header heading="People" i18n-heading>
+    @if (manages()) {
+      <div lead class="invite">
+        <p i18n>
+          People from your allowed domains join by signing in at
+          <span class="address">{{ signInAddress }}</span>
+        </p>
+        <app-copy-button
+          kind="link"
+          size="sm"
+          [text]="signInUrl"
+          label="Copy link to the sign-in page"
+          i18n-label
+        />
+      </div>
+    }
+  </app-page-header>
+  @switch (store.state()) {
+    @case ('failed') {
+      <app-page-state
+        kind="failed"
+        message="The people could not be loaded."
+        i18n-message
+        [busy]="retry.busy()"
+        (retry)="tryAgain()"
+      />
+    }
+    @case ('loading') {
+      <app-page-state kind="loading" message="Loading people…" i18n-message>
+        <ul class="wl-list placeholder">
+          @for (row of [1, 2, 3]; track row) {
+            <li class="wl-row"><div class="wl-skeleton"></div></li>
+          }
+        </ul>
+      </app-page-state>
+    }
+    @default {
+      @if (manages()) {
+        <app-search-field
+          label="Find by name or email"
+          i18n-label
+          [value]="query()"
+          (valueChange)="search($event)"
+        />
+      } @else {
+        <app-search-field
+          label="Find by name"
+          i18n-label
+          [value]="query()"
+          (valueChange)="search($event)"
+        />
+      }
+      <span class="tw:sr-only"><app-result-summary [text]="summary()" /></span>
+      <h2 class="tw:sr-only" id="people-list" i18n>Everyone in the organisation</h2>
+      @if (shown().length) {
+        <ul class="wl-list" aria-labelledby="people-list">
+          @for (person of shown(); track person.id) {
+            <li class="wl-row">
+              <app-person-row
+                [person]="person"
+                [actions]="actionsFor(person)"
+                [you]="person.id === me()?.id"
+                [busy]="store.busy().has(person.id)"
+                (role)="changeRole(person, $event)"
+                (disable)="disable(person)"
+                (enable)="enable(person)"
+              />
+            </li>
+          }
+        </ul>
+      } @else {
+        <div class="nobody" animate.enter="wl-enter">
+          <div class="faces" aria-hidden="true">
+            @for (person of store.people().slice(0, 3); track person.id) {
+              <app-face [person]="person" [size]="40" decorative />
+            }
+          </div>
+          <p i18n>Nobody matches “{{ query().trim() }}”.</p>
+          <button type="button" appButton size="md" (click)="clearSearch()" i18n>
+            Clear search
+          </button>
+        </div>
+      }
+    }
+  }
+</app-page>

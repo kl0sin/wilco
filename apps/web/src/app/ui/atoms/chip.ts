@@ -1,8 +1,8 @@
 import { Component, input } from '@angular/core';
 
-export type ChipTone = 'neutral' | 'warn' | 'count';
+export type ChipTone = 'neutral' | 'warn' | 'count' | 'role';
 
-/** A small pill of plain text (the whole sentence, never a bare number): `neutral` for a label, `warn` for "Development only", `count` for the viewer's own capped count ("3 assigned to you", "99+ assigned to you"), never a total that grows with data. */
+/** A small pill of plain text (the whole sentence, never a bare number): `neutral` for a label ("You"), `role` for a person's role ("Owner"), `warn` for "Development only", `count` for the viewer's own capped count ("3 assigned to you", "99+ assigned to you"), never a total that grows with data. */
 @Component({
   selector: 'app-chip',
   host: { '[attr.data-tone]': 'tone()' },
@@ -28,6 +28,10 @@ export type ChipTone = 'neutral' | 'warn' | 'count';
     :host([data-tone='warn']) {
       color: var(--chip-warn);
       box-shadow: var(--chip-warn-ring);
+    }
+    /* A person's role (people mockup): the plain chip with its word in --text. */
+    :host([data-tone='role']) {
+      color: var(--text);
     }
     :host([data-tone='count']) {
       color: var(--text);

@@ -41,7 +41,9 @@ describe('TopBar', () => {
     ['/', 'page'],
     ['/projects/new', 'true'],
     ['/projects/FLT', null],
+    ['/projects/SEC/members', 'true'],
     ['/issues/FLT-449', null],
+    ['/people', null],
     ['/status', null],
   ])('marks Projects as current on %s: %s', async (url, current) => {
     const nav = (await render(ANNA.user, url)).querySelector('nav');
@@ -55,6 +57,24 @@ describe('TopBar', () => {
       current,
     ]);
   });
+  it.each([
+    ['/people', 'page'],
+    ['/people?q=anna', 'page'],
+    ['/', null],
+    ['/projects/SEC/members', null],
+  ])(
+    'shows "People" in the nav for everyone signed in, current on /people: %s',
+    async (url, current) => {
+      const links = [
+        ...((await render(ANNA.user, url)).querySelector('nav')?.querySelectorAll('a') ?? []),
+      ];
+      expect(links.map((link) => link.textContent?.trim())).toEqual(['Projects', 'People']);
+      expect([links[1]?.getAttribute('href'), links[1]?.getAttribute('aria-current')]).toEqual([
+        '/people',
+        current,
+      ]);
+    },
+  );
   it.each([
     ['/', false],
     ['/projects/new', false],

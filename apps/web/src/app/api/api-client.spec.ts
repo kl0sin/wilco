@@ -1,6 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
-import { issueSchema, projectListSchema, projectSchema } from '@wilco/contracts';
+import {
+  issueSchema,
+  projectListSchema,
+  projectMemberSchema,
+  projectSchema,
+} from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 import { ApiClient } from './api-client';
 import { fakeServer, type Reply } from './testing';
@@ -130,5 +135,56 @@ describe('ApiClient', () => {
       false,
     );
     expect([refresh.mock.calls.length, navigate.mock.calls.length]).toEqual([1, 0]);
+  });
+  it('sends PUT with a JSON body', async () => {
+    const member = {
+      person: { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null },
+      role: 'Viewer',
+      disabledAt: null,
+    };
+    const { api, fetch, calls } = setup({
+      'PUT /projects/SEC/members/019aa0c0-0000-7000-8000-000000000002': {
+        status: 200,
+        body: member,
+      },
+    });
+    expect(
+      await api.put(
+        '/projects/SEC/members/019aa0c0-0000-7000-8000-000000000002',
+        { role: 'Viewer' },
+        projectMemberSchema,
+      ),
+    ).toEqual({ ok: true, status: 200, data: member });
+    const [, init] = fetch.mock.calls[0] ?? [];
+    expect([init?.method, new Headers(init?.headers).get('content-type')]).toEqual([
+      'PUT',
+      'application/json',
+    ]);
+    expect(calls[0]?.body).toEqual({ role: 'Viewer' });
+  });
+  it('answers a DELETE’s 204 as ok with null data', async () => {
+    const { api, fetch } = setup({ 'DELETE /projects/SEC/members/x': { status: 204 } });
+    expect(await api.delete('/projects/SEC/members/x')).toEqual({
+      ok: true,
+      status: 204,
+      data: null,
+    });
+    const [, init] = fetch.mock.calls[0] ?? [];
+    expect([init?.method, init?.body]).toEqual(['DELETE', undefined]);
+  });
+  it('refreshes the session on a 403 forbidden from PUT and DELETE as from the others', async () => {
+    const forbidden = {
+      status: 403,
+      body: { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
+    };
+    const { api, refresh } = setup({
+      'PUT /projects/SEC/members/x': forbidden,
+      'DELETE /projects/SEC/members/x': forbidden,
+    });
+    expect(
+      (await api.put('/projects/SEC/members/x', { role: 'Admin' }, projectMemberSchema)).ok,
+    ).toBe(false);
+    expect((await api.delete('/projects/SEC/members/x')).ok).toBe(false);
+    expect(refresh.mock.calls.length).toBe(2);
   });
 });

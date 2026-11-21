@@ -33,14 +33,25 @@ describe('appConfig', () => {
       ['', 'Projects – wilco', 1, true],
       ['projects/new', 'New project – wilco', 1, true],
       ['projects/:key', 'resolver', 1, true],
+      ['projects/:key/members', 'resolver', 1, true],
       ['issues/:key', 'resolver', 1, true],
       ['connect', 'Connect your assistant – wilco', 1, true],
+      ['people', 'People – wilco', 1, true],
       ['status', 'Status – wilco', 1, false],
       ['sign-in', 'Sign in – wilco', 1, true],
       // Development only: the production build replaces dev-routes.ts with dev-routes.prod.ts.
       ['styleguide', 'Styleguide – wilco', 0, false],
       ['**', 'Page not found – wilco', 0, false],
     ]);
+  });
+  it('titles the members page after the project’s key', () => {
+    const title = routes.find((route) => route.path === 'projects/:key/members')
+      ?.title as ResolveFn<string>;
+    expect(
+      TestBed.runInInjectionContext(() =>
+        title({ paramMap: convertToParamMap({ key: 'SEC' }) } as never, {} as never),
+      ),
+    ).toBe('SEC members – wilco');
   });
   it('has no development routes in production', () => {
     expect(PRODUCTION_DEV_ROUTES).toEqual([]);

@@ -11,6 +11,8 @@ export type ApiResult<T> =
 
 const TIMEOUT_MS = 10_000;
 const NO_BODY = Symbol('no body');
+/** The parser of an answer with no body (a 204): ok, with null data. */
+const NOTHING: Parser<null> = { safeParse: () => ({ success: true, data: null }) };
 
 /** The one client of /api/v1 (`SessionClient` keeps /me and the auth routes). It never throws. */
 @Injectable({ providedIn: 'root' })
@@ -28,6 +30,15 @@ export class ApiClient {
 
   patch<T>(path: string, body: object, parser: Parser<T>): Promise<ApiResult<T>> {
     return this.send('PATCH', path, body, parser);
+  }
+
+  put<T>(path: string, body: object, parser: Parser<T>): Promise<ApiResult<T>> {
+    return this.send('PUT', path, body, parser);
+  }
+
+  /** A 204 has no body: it is ok with null data. */
+  delete(path: string): Promise<ApiResult<null>> {
+    return this.send('DELETE', path, undefined, NOTHING);
   }
 
   private async send<T>(

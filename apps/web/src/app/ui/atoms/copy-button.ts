@@ -13,15 +13,12 @@ export type CopyButtonSize = 'sm' | 'xl';
   imports: [ButtonDirective, Icon],
   host: { '[attr.data-confirm]': 'confirm()' },
   template: `
-    <button
-      type="button"
-      appButton
-      [size]="size()"
-      [attr.aria-label]="label()"
-      (click)="copy()"
-      i18n
-    >
-      <app-icon name="copy" />Copy
+    <button type="button" appButton [size]="size()" [attr.aria-label]="label()" (click)="copy()">
+      @if (kind() === 'link') {
+        <app-icon name="link" /><span i18n>Copy link</span>
+      } @else {
+        <app-icon name="copy" /><span i18n>Copy</span>
+      }
     </button>
     @for (copy of copies(); track copy) {
       <span class="copied" animate.enter="wl-enter"
@@ -64,6 +61,8 @@ export class CopyButton {
   readonly size = input<CopyButtonSize>('xl');
   /** Where "Copied" appears: after the button (`end`, beside a field) or before it (`start`, at the end of a bar), so the button never moves. */
   readonly confirm = input<'start' | 'end'>('end');
+  /** What it copies, in its word and icon: `copy` ("Copy", a secret or a command), `link` ("Copy link", an address). */
+  readonly kind = input<'copy' | 'link'>('copy');
   readonly failed = output<void>();
   /** A copy worked: the part around it takes its failure line away. */
   readonly copied = output<void>();

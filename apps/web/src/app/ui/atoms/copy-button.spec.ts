@@ -23,6 +23,20 @@ class Host {
   copies = 0;
 }
 
+@Component({
+  imports: [CopyButton],
+  template: `<app-copy-button
+    kind="link"
+    size="sm"
+    [text]="url"
+    label="Copy link to the sign-in page"
+    i18n-label
+  />`,
+})
+class LinkHost {
+  protected readonly url = 'https://wilco.example.com/sign-in';
+}
+
 async function render(works: boolean | boolean[]) {
   const answers = Array.isArray(works) ? [...works] : null;
   const copy = vi.fn(() => (answers ? (answers.shift() ?? false) : (works as boolean)));
@@ -54,6 +68,20 @@ describe('CopyButton', () => {
       'Copy token',
       'Copy',
     ]);
+  });
+
+  it('shows "Copy link" with the link icon when it copies an address', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: Clipboard, useValue: { copy: () => true } }],
+    });
+    const fixture = TestBed.createComponent(LinkHost);
+    await fixture.whenStable();
+    const button = (fixture.nativeElement as HTMLElement).querySelector('button');
+    expect([button?.getAttribute('aria-label'), button?.textContent?.trim()]).toEqual([
+      'Copy link to the sign-in page',
+      'Copy link',
+    ]);
+    expect(button?.querySelector('app-icon')).not.toBeNull();
   });
 
   it('copies the text and says "Copied" beside the button, then politely to screen readers', async () => {
