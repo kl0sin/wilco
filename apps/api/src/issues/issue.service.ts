@@ -31,7 +31,13 @@ import { allowed, type IssueSubject, type ProjectSubject } from '../access/abili
 import type { Access } from '../access/access.js';
 import type { Caller } from '../access/caller.js';
 import { stillActive } from '../access/still-active.js';
-import { visibleProjectIds } from '../access/visible-projects.js';
+import {
+  projectIdIs,
+  readableProject,
+  readersOf,
+  visibleProjectIds,
+} from '../access/visible-projects.js';
+import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import { containsPattern, prefixPattern } from '../db/like.js';
 import type { DB } from '../db/db.types.js';
@@ -96,31 +102,36 @@ const isPrimaryKeyClash = (error: unknown): boolean =>
 // The only writer of `issue` and `issue_event`: every command checks permission, applies the change and writes its history in one transaction.
 @Injectable()
 export class IssueService {
-  constructor(@Inject(KYSELY) private readonly db: Kysely<DB>) {}
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    private readonly audit: AuditLogService,
+  ) {}
 
   async create(
     access: Access,
     projectKey: string,
     input: CreateIssue,
   ): Promise<{ issue: Issue; created: boolean }> {
-    if (!PROJECT_KEY.test(projectKey)) throw refuse.projectNotFound(); // a key that cannot exist, a NUL included, never reaches the database
     const { caller } = access;
-    const project = await this.db
-      .selectFrom('project')
-      .select(['id', 'visibility'])
-      .where('key', '=', projectKey)
-      .where('id', 'in', visibleProjectIds(this.db, access))
-      .executeTakeFirst();
-    if (!project) throw refuse.projectNotFound();
-    const projectVisibility = project.visibility as Visibility;
+    // Hidden or missing: 404, not recorded. Readable without the right (a Viewer): 403, recorded (decision 23).
+    const project = await readableProject(this.db, access, projectKey);
+    const projectVisibility = project.visibility;
     if (
       !allowed(
         access.ability,
         'create',
         subject('Issue', { id: input.id ?? 'new', projectId: project.id, projectVisibility }),
       )
-    )
+    ) {
+      await this.audit.record({
+        action: 'issue_created',
+        outcome: 'denied',
+        ...byCaller(caller),
+        target: { type: 'project', id: project.id },
+        details: { key: project.key },
+      });
       throw refuse.forbidden();
+    }
 
     return this.db.transaction().execute(async (trx) => {
       // Every create in the project waits for the one before it: the number, the rank and the repeat check rely on it.
@@ -130,7 +141,7 @@ export class IssueService {
         .where('id', '=', project.id)
         .forNoKeyUpdate()
         .executeTakeFirstOrThrow();
-      await stillActive(trx, caller);
+      await stillActive(trx, access, project.id);
 
       if (input.id !== undefined) {
         // Not through `visibleProjectIds`, on purpose: an id used in any project is a clash, and the 409 says nothing about where.
@@ -164,7 +175,7 @@ export class IssueService {
               .where('project_id', '=', project.id)
               .where('id', '=', input.typeId)
               .executeTakeFirst(),
-        input.assigneeId == null ? undefined : findAssignee(trx, input.assigneeId),
+        input.assigneeId == null ? undefined : findAssignee(trx, input.assigneeId, project.id),
       ]);
       const fields: Record<string, string> = {};
       if (input.typeId !== undefined && !type) fields.typeId = 'unknown';
@@ -253,145 +264,162 @@ export class IssueService {
     const { caller } = access;
     const parsed = parseIssueKey(issueKey);
     if (!parsed) throw refuse.issueNotFound();
-    return this.db.transaction().execute(async (trx) => {
-      const current = await trx
-        .selectFrom('issue')
-        .innerJoin('project', 'project.id', 'issue.project_id')
-        // No join on the type: an edit that waited for this lock would recheck the new type_id against the old type row and lose the issue.
-        .select([
-          'issue.id',
-          'issue.project_id',
-          'project.visibility',
-          'issue.version',
-          'issue.title',
-          'issue.description',
-          'issue.type_id',
-          'issue.assignee_id',
-          'issue.priority',
-          'issue.labels',
-          'issue.size',
-        ])
-        .where('project.key', '=', parsed.projectKey)
-        .where('issue.number', '=', parsed.number)
-        .where('issue.deleted_at', 'is', null)
-        .where('issue.project_id', 'in', visibleProjectIds(trx, access))
-        .forNoKeyUpdate('issue')
-        .executeTakeFirst();
-      if (!current) throw refuse.issueNotFound();
-      await stillActive(trx, caller);
-      const issueSubject = {
-        id: current.id,
-        projectId: current.project_id,
-        projectVisibility: current.visibility as Visibility,
-      };
-      if (!allowed(access.ability, 'update', subject('Issue', issueSubject)))
-        throw refuse.forbidden();
-      if (input.version !== current.version) throw refuse.versionConflict(current.version);
+    const key = `${parsed.projectKey}-${parsed.number}`;
+    return this.audit.refusals(() =>
+      this.db.transaction().execute(async (trx) => {
+        const current = await trx
+          .selectFrom('issue')
+          .innerJoin('project', 'project.id', 'issue.project_id')
+          // No join on the type: an edit that waited for this lock would recheck the new type_id against the old type row and lose the issue.
+          .select([
+            'issue.id',
+            'issue.project_id',
+            'project.visibility',
+            'issue.version',
+            'issue.title',
+            'issue.description',
+            'issue.type_id',
+            'issue.assignee_id',
+            'issue.priority',
+            'issue.labels',
+            'issue.size',
+          ])
+          .where('project.key', '=', parsed.projectKey)
+          .where('issue.number', '=', parsed.number)
+          .where('issue.deleted_at', 'is', null)
+          .where('issue.project_id', 'in', visibleProjectIds(trx, access))
+          .forNoKeyUpdate('issue')
+          .executeTakeFirst();
+        if (!current) throw refuse.issueNotFound();
+        await stillActive(trx, access, current.project_id);
+        const issueSubject = {
+          id: current.id,
+          projectId: current.project_id,
+          projectVisibility: current.visibility as Visibility,
+        };
+        if (!allowed(access.ability, 'update', subject('Issue', issueSubject)))
+          throw new Denied({
+            action: 'issue_updated',
+            outcome: 'denied',
+            ...byCaller(caller),
+            target: { type: 'issue', id: current.id },
+            details: { key },
+          });
+        if (input.version !== current.version) throw refuse.versionConflict(current.version);
 
-      const differs = <T>(sent: T | undefined, stored: T): sent is T =>
-        sent !== undefined && sent !== stored;
-      const labels = input.labels === undefined ? undefined : [...new Set(input.labels)];
-      const labelsDiffer =
-        labels !== undefined &&
-        (labels.length !== current.labels.length ||
-          labels.some((label, index) => label !== current.labels[index]));
+        const differs = <T>(sent: T | undefined, stored: T): sent is T =>
+          sent !== undefined && sent !== stored;
+        const labels = input.labels === undefined ? undefined : [...new Set(input.labels)];
+        const labelsDiffer =
+          labels !== undefined &&
+          (labels.length !== current.labels.length ||
+            labels.some((label, index) => label !== current.labels[index]));
 
-      // Checked only when they change, so a stored value is never refused.
-      const newType = differs(input.typeId, current.type_id) ? input.typeId : undefined;
-      const newAssignee = differs(input.assigneeId, current.assignee_id)
-        ? input.assigneeId
-        : undefined;
-      const [type, assignee] = await Promise.all([
-        newType !== undefined
-          ? trx
-              .selectFrom('issue_type')
-              .select(['id', 'name'])
-              .where('project_id', '=', current.project_id)
-              .where('id', '=', newType)
-              .executeTakeFirst()
-          : undefined,
-        newAssignee == null ? undefined : findAssignee(trx, newAssignee),
-      ]);
-      const fields: Record<string, string> = {};
-      if (newType !== undefined && !type) fields.typeId = 'unknown';
-      if (newAssignee != null && !assignee) fields.assigneeId = 'unknown';
-      if (Object.keys(fields).length > 0) throw validationFailed(fields);
+        // Checked only when they change, so a stored value is never refused.
+        const newType = differs(input.typeId, current.type_id) ? input.typeId : undefined;
+        const newAssignee = differs(input.assigneeId, current.assignee_id)
+          ? input.assigneeId
+          : undefined;
+        const [type, assignee] = await Promise.all([
+          newType !== undefined
+            ? trx
+                .selectFrom('issue_type')
+                .select(['id', 'name'])
+                .where('project_id', '=', current.project_id)
+                .where('id', '=', newType)
+                .executeTakeFirst()
+            : undefined,
+          newAssignee == null ? undefined : findAssignee(trx, newAssignee, current.project_id),
+        ]);
+        const fields: Record<string, string> = {};
+        if (newType !== undefined && !type) fields.typeId = 'unknown';
+        if (newAssignee != null && !assignee) fields.assigneeId = 'unknown';
+        if (Object.keys(fields).length > 0) throw validationFailed(fields);
 
-      // In the fixed order of decision 10: values as JSON, SQL null where there is none.
-      const changes: Pick<
-        Insertable<DB['issue_event']>,
-        'field_key' | 'old_value' | 'new_value' | 'old_display' | 'new_display'
-      >[] = [];
-      const set: Updateable<DB['issue']> = {};
-      const change = (
-        field: string,
-        [before, after]: [unknown, unknown],
-        [oldDisplay, newDisplay]: [string | null, string | null],
-      ) =>
-        changes.push({
-          field_key: field,
-          old_value: json(before),
-          new_value: json(after),
-          old_display: oldDisplay,
-          new_display: newDisplay,
-        });
-      if (differs(input.title, current.title)) {
-        change('title', [current.title, input.title], [current.title, input.title]);
-        set.title = input.title;
-      }
-      if (differs(input.description, current.description)) {
-        change('description', [current.description, input.description], [null, null]);
-        set.description = input.description;
-      }
-      if (type) {
-        const old = await trx
-          .selectFrom('issue_type')
-          .select('name')
-          .where('id', '=', current.type_id)
-          .executeTakeFirstOrThrow();
-        change('type', [current.type_id, type.id], [old.name, type.name]);
-        set.type_id = type.id;
-      }
-      if (differs(input.assigneeId, current.assignee_id)) {
-        change('assignee', [current.assignee_id, input.assigneeId], [null, null]);
-        set.assignee_id = input.assigneeId;
-      }
-      if (differs(input.priority, current.priority)) {
-        change('priority', [current.priority, input.priority], [current.priority, input.priority]);
-        set.priority = input.priority;
-      }
-      if (labelsDiffer) {
-        change('labels', [current.labels, labels], [current.labels.join(', '), labels.join(', ')]);
-        set.labels = labels;
-      }
-      if (differs(input.size, current.size)) {
-        change('size', [current.size, input.size], [current.size, input.size]);
-        set.size = input.size;
-      }
+        // In the fixed order of decision 10: values as JSON, SQL null where there is none.
+        const changes: Pick<
+          Insertable<DB['issue_event']>,
+          'field_key' | 'old_value' | 'new_value' | 'old_display' | 'new_display'
+        >[] = [];
+        const set: Updateable<DB['issue']> = {};
+        const change = (
+          field: string,
+          [before, after]: [unknown, unknown],
+          [oldDisplay, newDisplay]: [string | null, string | null],
+        ) =>
+          changes.push({
+            field_key: field,
+            old_value: json(before),
+            new_value: json(after),
+            old_display: oldDisplay,
+            new_display: newDisplay,
+          });
+        if (differs(input.title, current.title)) {
+          change('title', [current.title, input.title], [current.title, input.title]);
+          set.title = input.title;
+        }
+        if (differs(input.description, current.description)) {
+          change('description', [current.description, input.description], [null, null]);
+          set.description = input.description;
+        }
+        if (type) {
+          const old = await trx
+            .selectFrom('issue_type')
+            .select('name')
+            .where('id', '=', current.type_id)
+            .executeTakeFirstOrThrow();
+          change('type', [current.type_id, type.id], [old.name, type.name]);
+          set.type_id = type.id;
+        }
+        if (differs(input.assigneeId, current.assignee_id)) {
+          change('assignee', [current.assignee_id, input.assigneeId], [null, null]);
+          set.assignee_id = input.assigneeId;
+        }
+        if (differs(input.priority, current.priority)) {
+          change(
+            'priority',
+            [current.priority, input.priority],
+            [current.priority, input.priority],
+          );
+          set.priority = input.priority;
+        }
+        if (labelsDiffer) {
+          change(
+            'labels',
+            [current.labels, labels],
+            [current.labels.join(', '), labels.join(', ')],
+          );
+          set.labels = labels;
+        }
+        if (differs(input.size, current.size)) {
+          change('size', [current.size, input.size], [current.size, input.size]);
+          set.size = input.size;
+        }
 
-      if (changes.length > 0) {
-        await trx
-          .updateTable('issue')
-          .set((eb) => ({ ...set, version: eb('version', '+', 1), updated_at: sql`now()` }))
-          .where('id', '=', current.id)
-          .execute();
-        await trx
-          .insertInto('issue_event')
-          .values(
-            changes.map((row) => ({
-              ...actorColumns(caller),
-              ...row,
-              issue_id: current.id,
-              project_id: current.project_id,
-              kind: 'field_changed',
-            })),
-          )
-          .execute();
-      }
-      const loaded = await this.load(trx, idIs(current.id));
-      if (!loaded) throw new Error('The issue just updated cannot be read back.');
-      return loaded.issue;
-    });
+        if (changes.length > 0) {
+          await trx
+            .updateTable('issue')
+            .set((eb) => ({ ...set, version: eb('version', '+', 1), updated_at: sql`now()` }))
+            .where('id', '=', current.id)
+            .execute();
+          await trx
+            .insertInto('issue_event')
+            .values(
+              changes.map((row) => ({
+                ...actorColumns(caller),
+                ...row,
+                issue_id: current.id,
+                project_id: current.project_id,
+                kind: 'field_changed',
+              })),
+            )
+            .execute();
+        }
+        const loaded = await this.load(trx, idIs(current.id));
+        if (!loaded) throw new Error('The issue just updated cannot be read back.');
+        return loaded.issue;
+      }),
+    );
   }
 
   // Moves the issue to a status the workflow reaches from its current one, with the resolution that status asks for, when `version` is still the stored one.
@@ -399,119 +427,132 @@ export class IssueService {
     const { caller } = access;
     const parsed = parseIssueKey(issueKey);
     if (!parsed) throw refuse.issueNotFound();
-    return this.db.transaction().execute(async (trx) => {
-      const current = await trx
-        .selectFrom('issue')
-        .innerJoin('project', 'project.id', 'issue.project_id')
-        // No join on the status: a move that waited for this lock would recheck the new status_id against the old status row and lose the issue.
-        .select([
-          'issue.id',
-          'issue.project_id',
-          'project.visibility',
-          'issue.version',
-          'issue.status_id',
-          'issue.resolution',
-        ])
-        .where('project.key', '=', parsed.projectKey)
-        .where('issue.number', '=', parsed.number)
-        .where('issue.deleted_at', 'is', null)
-        .where('issue.project_id', 'in', visibleProjectIds(trx, access))
-        .forNoKeyUpdate('issue')
-        .executeTakeFirst();
-      if (!current) throw refuse.issueNotFound();
-      await stillActive(trx, caller);
-      const issueSubject = {
-        id: current.id,
-        projectId: current.project_id,
-        projectVisibility: current.visibility as Visibility,
-      };
-      if (!allowed(access.ability, 'transition', subject('Issue', issueSubject)))
-        throw refuse.forbidden();
-      if (input.version !== current.version) throw refuse.versionConflict(current.version);
-      if (input.toStatusId === current.status_id) throw refuse.sameStatus();
-      const from = await trx
-        .selectFrom('status')
-        .select(['name', 'category'])
-        .where('id', '=', current.status_id)
-        .executeTakeFirstOrThrow();
+    const key = `${parsed.projectKey}-${parsed.number}`;
+    return this.audit.refusals(() =>
+      this.db.transaction().execute(async (trx) => {
+        const current = await trx
+          .selectFrom('issue')
+          .innerJoin('project', 'project.id', 'issue.project_id')
+          // No join on the status: a move that waited for this lock would recheck the new status_id against the old status row and lose the issue.
+          .select([
+            'issue.id',
+            'issue.project_id',
+            'project.visibility',
+            'issue.version',
+            'issue.status_id',
+            'issue.resolution',
+          ])
+          .where('project.key', '=', parsed.projectKey)
+          .where('issue.number', '=', parsed.number)
+          .where('issue.deleted_at', 'is', null)
+          .where('issue.project_id', 'in', visibleProjectIds(trx, access))
+          .forNoKeyUpdate('issue')
+          .executeTakeFirst();
+        if (!current) throw refuse.issueNotFound();
+        await stillActive(trx, access, current.project_id);
+        const issueSubject = {
+          id: current.id,
+          projectId: current.project_id,
+          projectVisibility: current.visibility as Visibility,
+        };
+        if (!allowed(access.ability, 'transition', subject('Issue', issueSubject)))
+          throw new Denied({
+            action: 'issue_transitioned',
+            outcome: 'denied',
+            ...byCaller(caller),
+            target: { type: 'issue', id: current.id },
+            details: { key },
+          });
+        if (input.version !== current.version) throw refuse.versionConflict(current.version);
+        if (input.toStatusId === current.status_id) throw refuse.sameStatus();
+        const from = await trx
+          .selectFrom('status')
+          .select(['name', 'category'])
+          .where('id', '=', current.status_id)
+          .executeTakeFirstOrThrow();
 
-      // A status of this project that a transition leads to, from any status or from the current one.
-      const target = await trx
-        .selectFrom('status')
-        .select(['status.id', 'status.name', 'status.category', 'status.resolutions'])
-        .where('status.id', '=', input.toStatusId)
-        .where('status.project_id', '=', current.project_id)
-        .where((eb) =>
-          eb.exists(
-            eb
-              .selectFrom('workflow_transition as t')
-              .select('t.id')
-              .where('t.project_id', '=', current.project_id)
-              .whereRef('t.to_status_id', '=', 'status.id')
-              .where((inner) =>
-                inner.or([
-                  inner('t.from_status_id', 'is', null),
-                  inner('t.from_status_id', '=', current.status_id),
+        // A status of this project that a transition leads to, from any status or from the current one.
+        const target = await trx
+          .selectFrom('status')
+          .select(['status.id', 'status.name', 'status.category', 'status.resolutions'])
+          .where('status.id', '=', input.toStatusId)
+          .where('status.project_id', '=', current.project_id)
+          .where((eb) =>
+            eb.exists(
+              eb
+                .selectFrom('workflow_transition as t')
+                .select('t.id')
+                .where('t.project_id', '=', current.project_id)
+                .whereRef('t.to_status_id', '=', 'status.id')
+                .where((inner) =>
+                  inner.or([
+                    inner('t.from_status_id', 'is', null),
+                    inner('t.from_status_id', '=', current.status_id),
+                  ]),
+                ),
+            ),
+          )
+          .executeTakeFirst();
+        if (!target) throw refuse.transitionNotAllowed();
+        if (target.resolutions.length > 0 && input.resolution === undefined)
+          throw refuse.resolutionRequired();
+        if (input.resolution !== undefined && !target.resolutions.includes(input.resolution))
+          throw refuse.resolutionInvalid();
+        const resolution = input.resolution ?? null;
+        const done = target.category === 'done';
+
+        await trx
+          .updateTable('issue')
+          .set((eb) => ({
+            status_id: target.id,
+            resolution,
+            // Set on entering the done category, cleared on leaving it, untouched between two done statuses.
+            ...(done && from.category === 'done'
+              ? {}
+              : { resolved_at: done ? sql<Date>`now()` : null }),
+            version: eb('version', '+', 1),
+            updated_at: sql`now()`,
+          }))
+          .where('id', '=', current.id)
+          .execute();
+        const by = {
+          ...actorColumns(caller),
+          issue_id: current.id,
+          project_id: current.project_id,
+        };
+        await trx
+          .insertInto('issue_event')
+          .values([
+            {
+              ...by,
+              kind: 'transitioned',
+              field_key: 'status',
+              old_value: json(current.status_id),
+              new_value: json(target.id),
+              old_display: from.name,
+              new_display: target.name,
+              meta: JSON.stringify(input.note === undefined ? {} : { note: input.note }),
+            },
+            ...(resolution === current.resolution
+              ? []
+              : [
+                  {
+                    ...by,
+                    kind: 'field_changed',
+                    field_key: 'resolution',
+                    old_value: json(current.resolution),
+                    new_value: json(resolution),
+                    old_display: current.resolution,
+                    new_display: resolution,
+                  },
                 ]),
-              ),
-          ),
-        )
-        .executeTakeFirst();
-      if (!target) throw refuse.transitionNotAllowed();
-      if (target.resolutions.length > 0 && input.resolution === undefined)
-        throw refuse.resolutionRequired();
-      if (input.resolution !== undefined && !target.resolutions.includes(input.resolution))
-        throw refuse.resolutionInvalid();
-      const resolution = input.resolution ?? null;
-      const done = target.category === 'done';
-
-      await trx
-        .updateTable('issue')
-        .set((eb) => ({
-          status_id: target.id,
-          resolution,
-          // Set on entering the done category, cleared on leaving it, untouched between two done statuses.
-          ...(done && from.category === 'done'
-            ? {}
-            : { resolved_at: done ? sql<Date>`now()` : null }),
-          version: eb('version', '+', 1),
-          updated_at: sql`now()`,
-        }))
-        .where('id', '=', current.id)
-        .execute();
-      const by = { ...actorColumns(caller), issue_id: current.id, project_id: current.project_id };
-      await trx
-        .insertInto('issue_event')
-        .values([
-          {
-            ...by,
-            kind: 'transitioned',
-            field_key: 'status',
-            old_value: json(current.status_id),
-            new_value: json(target.id),
-            old_display: from.name,
-            new_display: target.name,
-            meta: JSON.stringify(input.note === undefined ? {} : { note: input.note }),
-          },
-          ...(resolution === current.resolution
-            ? []
-            : [
-                {
-                  ...by,
-                  kind: 'field_changed',
-                  field_key: 'resolution',
-                  old_value: json(current.resolution),
-                  new_value: json(resolution),
-                  old_display: current.resolution,
-                  new_display: resolution,
-                },
-              ]),
-        ])
-        .execute();
-      const loaded = await this.load(trx, idIs(current.id));
-      if (!loaded) throw new Error('The issue just moved cannot be read back.');
-      return loaded.issue;
-    });
+          ])
+          .execute();
+        const loaded = await this.load(trx, idIs(current.id));
+        if (!loaded) throw new Error('The issue just moved cannot be read back.');
+        return loaded.issue;
+      }),
+    );
   }
 
   // A key that is malformed, unknown, deleted, in a project the caller cannot see, or refused on the ability is not found.
@@ -1055,18 +1096,9 @@ const actorColumns = (caller: Caller) => ({
   request_id: caller.requestId,
 });
 
-// Someone who can be assigned: an active person of the organisation.
-function findAssignee(trx: Kysely<DB>, userId: string) {
-  return trx
-    .selectFrom('user')
-    .innerJoin('role_binding', (join) =>
-      join
-        .onRef('role_binding.principal_id', '=', 'user.id')
-        .on('role_binding.principal_type', '=', 'user')
-        .on('role_binding.scope_type', '=', 'organisation'),
-    )
-    .select('user.id')
+// Someone who can be assigned in the project: an active person who can read it (decision 24). Anyone else answers like an unknown id.
+function findAssignee(trx: Kysely<DB>, userId: string, projectId: string) {
+  return readersOf(trx, projectIdIs(trx, projectId))
     .where('user.id', '=', userId)
-    .where('user.disabled_at', 'is', null)
     .executeTakeFirst();
 }

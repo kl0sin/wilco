@@ -260,4 +260,21 @@ describe('creating and reading issues', () => {
       error.mockRestore();
     }
   });
+  it('refuses an assignee who cannot read the project, as it refuses an unknown person', async () => {
+    const tom = await signInAs(f.app, 'tom@example.com', 'Tom R.');
+    await client(f.app, f.anna)
+      .post('/projects', { key: 'SEC', name: 'Secret', template: 'simple' })
+      .expect(201);
+    await rows(sql`update project set visibility = 'private' where key = 'SEC'`); // Task 4 adds the field to the create body
+    const stranger = await client(f.app, f.anna)
+      .post('/projects/SEC/issues', { title: 'x', assigneeId: tom.userId })
+      .expect(422);
+    const unknown = await client(f.app, f.anna)
+      .post('/projects/SEC/issues', {
+        title: 'x',
+        assigneeId: '019aa0c0-0000-7000-8000-00000000dead',
+      })
+      .expect(422);
+    expect(stranger.body).toEqual(unknown.body);
+  });
 });

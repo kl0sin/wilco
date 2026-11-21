@@ -3,6 +3,7 @@ import {
   type AuditAction,
   type AuditEntry,
   AuditLogService,
+  Denied,
 } from './audit-log.service.js';
 
 const entry = (action: AuditAction, details: Record<string, unknown>) =>
@@ -29,7 +30,13 @@ describe('audit details', () => {
       user_role_changed: ['from', 'to'],
       user_disabled: ['tokensRevoked'],
       user_enabled: [],
-      project_created: ['key', 'template'],
+      project_created: ['key', 'template', 'visibility'],
+      issue_created: ['key'],
+      issue_updated: ['key'],
+      issue_transitioned: ['key'],
+      project_member_added: ['projectId', 'role'],
+      project_member_role_changed: ['projectId', 'from', 'to'],
+      project_member_removed: ['projectId', 'role', 'tokensRevoked'],
       token_created: ['scope', 'projectIds', 'expiresAt'],
       token_revoked: ['reason'],
     });
@@ -46,4 +53,23 @@ describe('audit details', () => {
       await expect(refused).rejects.not.toThrow(/Fleet|anna/);
     },
   );
+  it('records a Denied refusal after the work failed, and answers 403', async () => {
+    const recorded: AuditEntry[] = [];
+    const service = Object.assign(Object.create(AuditLogService.prototype) as AuditLogService, {
+      record: async (entry: AuditEntry) => void recorded.push(entry),
+    });
+    const entry: AuditEntry = {
+      action: 'issue_updated',
+      outcome: 'denied',
+      actor: { kind: 'user', userId: 'u', credential: null },
+      origin: { via: 'web', ip: null, userAgent: null, requestId: 'r', clientName: null },
+      target: { type: 'issue', id: 'i' },
+      details: { key: 'FLT-1' },
+    };
+    await expect(service.refusals(() => Promise.reject(new Denied(entry)))).rejects.toMatchObject({
+      status: 403,
+    });
+    await expect(service.refusals(() => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
+    expect(recorded).toEqual([entry]);
+  });
 });

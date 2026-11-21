@@ -312,8 +312,9 @@ describe('reading issues and their history', () => {
     expect(await answer(() => service.get(access, 'FLT-1'))).toEqual(issueMissing);
     expect(await answer(() => service.history(access, 'FLT-1', undefined))).toEqual(issueMissing);
     expect(await answer(() => service.list(access, 'FLT', undefined, 50))).toEqual(projectMissing);
+    // readableProject asks the ability too (decision 4 of milestone 6): readable through the bindings, refused by the ability, so not found.
     expect(await answer(() => service.create(access, 'FLT', { title: 'Sneak in' }))).toEqual(
-      forbidden,
+      projectMissing,
     );
     expect(
       await answer(() => service.update(access, 'FLT-1', { version, title: 'Sneak' })),

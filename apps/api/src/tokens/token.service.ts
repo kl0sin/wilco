@@ -150,8 +150,9 @@ export class TokenService {
         .where('id', '=', caller.userId)
         .forNoKeyUpdate()
         .execute();
-      await stillActive(trx, caller);
       const projectIds = input.projectIds ? [...new Set(input.projectIds)] : null;
+      // With the limit: a binding in one of its projects removed or lowered since the guard read it refuses here, so the check below never runs on the snapshot's stale bindings.
+      await stillActive(trx, access, projectIds ?? undefined);
       // Never says which one: a project the person cannot see answers like one that does not exist.
       if (
         projectIds &&

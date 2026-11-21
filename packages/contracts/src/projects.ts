@@ -11,6 +11,11 @@ export const storable = () => z.regex(/^[^\u0000\p{Cs}]*$/u);
 export const templateNameSchema = z.enum(['software', 'simple']);
 export type TemplateName = z.infer<typeof templateNameSchema>;
 
+export const projectRoleSchema = z.enum(['Viewer', 'Member', 'Admin']);
+export type ProjectRole = z.infer<typeof projectRoleSchema>;
+export const visibilitySchema = z.enum(['organisation', 'private']);
+export type Visibility = z.infer<typeof visibilitySchema>;
+
 export const statusCategorySchema = z.enum(['todo', 'in_progress', 'done']);
 export type StatusCategory = z.infer<typeof statusCategorySchema>;
 

@@ -59,7 +59,7 @@ export class ProjectService {
     }
     const template = TEMPLATES[input.template];
     return this.db.transaction().execute(async (trx) => {
-      await stillActive(trx, caller);
+      await stillActive(trx, access);
 
       const project = await trx
         .insertInto('project')

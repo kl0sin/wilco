@@ -4,7 +4,7 @@ import { meSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { signInAs } from './support/auth.js';
-import { freshDatabase, rows } from './support/db.js';
+import { freshDatabase, one, rows } from './support/db.js';
 import { startApp } from './support/env.js';
 
 // Routes anyone may call without a session. Adding a route to this list is a decision, not a fix for a failing test.
@@ -135,5 +135,25 @@ describe('who am I', () => {
       if (response.status !== 401) open.push(route);
     }
     expect(open.sort()).toEqual(PUBLIC_ROUTES);
+  });
+  it('sends no rule that names a project to a Member who holds a project binding', async () => {
+    const piotr = await signInAs(app, 'piotr@example.com', 'Piotr');
+    const unbound = meSchema.parse((await me(piotr.cookie).expect(200)).body).rules;
+    const { id } = await one(
+      sql<{ id: string }>`insert into project (org_id, key, name, visibility, created_by)
+        select o.id, 'SEC', 'Secret', 'private', ${piotr.userId}::uuid from organisation o returning id`,
+    );
+    // Admin: every project rule level (read, write, administer) is in the ability.
+    await rows(sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role)
+      select o.id, 'user', ${piotr.userId}::uuid, 'project', ${id}::uuid, 'Admin' from organisation o`);
+    const body = meSchema.parse((await me(piotr.cookie).expect(200)).body);
+    // The rules of the organisation role alone, whatever key a project rule conditions on.
+    expect(body.rules).toEqual(unbound);
+    expect(JSON.stringify(body.rules)).not.toContain(id);
+    expect(
+      body.rules.some((rule) =>
+        Object.keys(rule.conditions ?? {}).some((key) => key === 'id' || key === 'projectId'),
+      ),
+    ).toBe(false);
   });
 });
