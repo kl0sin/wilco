@@ -10,6 +10,8 @@ export const FLT: ProjectListItem = {
   key: 'FLT',
   name: 'Fleet',
   description: null,
+  visibility: 'organisation',
+  role: 'Admin',
   assignedToMe: 0,
   activity: Array<number>(14).fill(0),
   lastChangeAt: null,
