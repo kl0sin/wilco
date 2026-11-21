@@ -1,28 +1,12 @@
 import { spawn } from 'node:child_process';
-import { readdirSync, statSync } from 'node:fs';
 import { type AddressInfo, createServer } from 'node:net';
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertBuildIsCurrent } from './support/build.js';
 import { TEST_MIGRATION_URL, freshDatabase } from './support/db.js';
 import { testEnv } from './support/env.js';
 
 // Runs the built entry point, so `pnpm build` must have run first.
 const MAIN = fileURLToPath(new URL('../dist/main.js', import.meta.url));
-const SRC = fileURLToPath(new URL('../src', import.meta.url));
-
-function assertBuildIsCurrent(): void {
-  const built = statSync(MAIN, { throwIfNoEntry: false });
-  if (!built)
-    throw new Error('dist/main.js is missing: run `pnpm --filter @wilco/api build` first.');
-  const newest = Math.max(
-    ...readdirSync(SRC, { recursive: true, encoding: 'utf8' }).map(
-      (file) => statSync(join(SRC, file)).mtimeMs,
-    ),
-  );
-  if (built.mtimeMs < newest) {
-    throw new Error('dist/main.js is older than src: run `pnpm --filter @wilco/api build` first.');
-  }
-}
 
 // A port nothing listens on, so a process that does start never meets one running on 3000.
 async function sparePort(): Promise<string> {
@@ -53,7 +37,7 @@ async function start(env: NodeJS.ProcessEnv): Promise<{ code: number | null; std
 }
 
 describe('the API process', () => {
-  beforeAll(assertBuildIsCurrent);
+  beforeAll(() => assertBuildIsCurrent(MAIN));
   // The spawned API connects to the shared test database: start it from a known state, whatever file ran before this one (vitest orders files by earlier run times, so another file's leftovers, such as a privilege that role-guard.e2e-spec grants on purpose, made the start-up guard refuse intermittently).
   beforeAll(freshDatabase);
 

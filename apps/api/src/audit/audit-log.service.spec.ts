@@ -39,6 +39,7 @@ describe('audit details', () => {
       project_member_removed: ['projectId', 'role', 'tokensRevoked'],
       token_created: ['scope', 'projectIds', 'expiresAt'],
       token_revoked: ['reason'],
+      jira_imported: ['runId', 'replay', 'issues', 'events', 'placeholders', 'unmapped'],
     });
   });
   it.each<[AuditAction, Record<string, unknown>]>([

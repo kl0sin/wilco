@@ -20,6 +20,7 @@ const NEXT: Record<string, (body: ErrorBody) => string> = {
   id_conflict: () => 'Leave out id, or use a new one.',
   transition_not_allowed: () => 'Call get_issue to see the moves allowed now.',
   forbidden: () => 'Your token or your role does not allow this.',
+  project_importing: () => 'Try again once the import has finished.',
 };
 
 // The services name fields by their own keys; the model is told the argument names it sent.
