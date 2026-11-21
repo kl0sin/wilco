@@ -1,0 +1,86 @@
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import { Component } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { MENU_POSITIONS, MenuItem, MenuPanel } from './menu';
+
+@Component({
+  imports: [CdkMenuTrigger, CdkMenu, CdkMenuItem, MenuPanel, MenuItem],
+  template: `
+    <button type="button" [cdkMenuTriggerFor]="menu" [cdkMenuPosition]="positions" i18n>
+      More for Piotr
+    </button>
+    <ng-template #menu>
+      <div cdkMenu appMenuPanel>
+        <button type="button" cdkMenuItem appMenuItem i18n>Enable Piotr</button>
+        <button type="button" cdkMenuItem appMenuItem tone="danger" i18n>Disable Piotr…</button>
+      </div>
+    </ng-template>
+  `,
+})
+class Host {
+  protected readonly positions = MENU_POSITIONS;
+}
+
+const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
+const items = () => [...(menu()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+
+async function render() {
+  const fixture = TestBed.createComponent(Host);
+  await fixture.whenStable();
+  const trigger = (fixture.nativeElement as HTMLElement).querySelector('button') as HTMLElement;
+  const settle = () => fixture.whenStable();
+  const press = async (target: Element | null | undefined, key: string, keyCode: number) => {
+    target?.dispatchEvent(
+      new KeyboardEvent('keydown', { key, keyCode, bubbles: true, cancelable: true }),
+    );
+    await settle();
+  };
+  return { trigger, settle, press };
+}
+
+describe('MenuPanel and MenuItem', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((node) => node.replaceChildren());
+  });
+
+  it('gives a CDK menu the panel look and its items the item look', async () => {
+    const { trigger, settle } = await render();
+    trigger.click();
+    await settle();
+    expect(menu()?.classList.contains('wl-menu-panel')).toBe(true);
+    expect(items().map((item) => item.classList.contains('wl-menu-item'))).toEqual([true, true]);
+  });
+
+  it('paints a danger item from its token and keeps its text as the name', async () => {
+    const { trigger, settle } = await render();
+    trigger.click();
+    await settle();
+    const [plain, danger] = items();
+    expect([
+      plain?.classList.contains('wl-menu-item--danger'),
+      danger?.classList.contains('wl-menu-item--danger'),
+      danger?.textContent?.trim(),
+      danger?.getAttribute('aria-label'),
+    ]).toEqual([false, true, 'Disable Piotr…', null]);
+  });
+
+  it('keeps the CDK roles (menu, menuitem) and the keyboard (arrows, Escape returns focus)', async () => {
+    const { trigger, press } = await render();
+    trigger.focus();
+    await press(trigger, 'Enter', 13);
+    expect(menu()).not.toBeNull();
+    expect(items().map((item) => item.getAttribute('role'))).toEqual(['menuitem', 'menuitem']);
+    expect(document.activeElement).toBe(items()[0]);
+    await press(document.activeElement, 'ArrowDown', 40);
+    expect(document.activeElement).toBe(items()[1]);
+    await press(document.activeElement, 'Escape', 27);
+    expect([menu(), document.activeElement]).toEqual([null, trigger]);
+  });
+
+  it('opens under the trigger at its end, and above it when there is no room', () => {
+    expect(MENU_POSITIONS.map((p) => [p.originX, p.originY, p.overlayX, p.overlayY])).toEqual([
+      ['end', 'bottom', 'end', 'top'],
+      ['end', 'top', 'end', 'bottom'],
+    ]);
+  });
+});

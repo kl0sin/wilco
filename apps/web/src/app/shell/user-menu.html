@@ -15,7 +15,7 @@
     <app-face [person]="person" [size]="30" />
   </button>
   <ng-template #menu>
-    <div cdkMenu class="menu-panel">
+    <div cdkMenu appMenuPanel>
       <div class="who">
         <span class="name">{{ person.name }}</span>
         <span class="email">{{ person.email }}</span>
@@ -23,7 +23,7 @@
       <div cdkMenuGroup aria-label="Theme" i18n-aria-label>
         @for (option of options; track option.value) {
           <div
-            class="menu-item"
+            appMenuItem
             cdkMenuItemRadio
             [cdkMenuItemChecked]="choice() === option.value"
             (cdkMenuItemTriggered)="pick(option.value)"
@@ -35,13 +35,14 @@
       <div class="separator" role="separator"></div>
       <button
         type="button"
-        class="menu-item connect"
+        class="connect"
+        appMenuItem
         cdkMenuItem
         (cdkMenuItemTriggered)="connect()"
       >
         <app-icon name="terminal" [size]="12" /><span i18n>Connect your assistant</span>
       </button>
-      <button type="button" class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="signOut()" i18n>
+      <button type="button" appMenuItem cdkMenuItem (cdkMenuItemTriggered)="signOut()" i18n>
         Sign out
       </button>
     </div>

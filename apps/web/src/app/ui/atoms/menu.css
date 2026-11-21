@@ -1,0 +1,73 @@
+/* The look of MenuPanel and MenuItem (menu.ts), controls-m6 mockup frame 04. Public component token: --menu-min-width (the row "More" menu sets less). The issue page keeps the legacy .menu-panel and .menu-item of legacy.css until its rebuild (wave C). */
+@layer components {
+  .wl-menu-panel {
+    --menu-min-width: 240px;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-inline-size: var(--menu-min-width);
+    padding: var(--space-8);
+    border-radius: var(--radius-panel);
+    background: var(--panel);
+    box-shadow: var(--menu-shadow);
+    color: var(--text);
+    /* Opens by dropping in from just above; closing is instant because CDK removes the overlay. */
+    transition:
+      opacity var(--dur-base) var(--curve-out),
+      transform var(--dur-base) var(--curve-out);
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(calc(var(--shift-sm) * -1));
+    }
+  }
+
+  .wl-menu-item {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-block-size: var(--control-md);
+    padding: 0 var(--space-10);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    font: inherit;
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    color: var(--text2);
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+
+  /* The keyboard's item: the ring inside it, so the panel does not cut it. */
+  .wl-menu-item:focus-visible {
+    outline-offset: var(--focus-offset-inset);
+  }
+
+  /* A chosen radio item (the theme): ink. A checkbox item shows its state in its box instead (the filter menu). */
+  .wl-menu-item[role='menuitemradio'][aria-checked='true'] {
+    background: var(--ink);
+    box-shadow: var(--ring-ink);
+    color: var(--on-ink);
+    font-weight: var(--fw-semibold);
+  }
+
+  /* On the ink fill the inside ring would be a light line on dark in light mode, hard to see: the chosen item keeps the ring outside, in --text, as before the directives. */
+  .wl-menu-item[role='menuitemradio'][aria-checked='true']:focus-visible {
+    outline-offset: var(--focus-offset);
+  }
+
+  .wl-menu-item--danger {
+    color: var(--danger-text);
+    font-weight: var(--fw-ui);
+  }
+
+  /* Quiet, not faded, as the select's disabled trigger (controls-m6 frame 02): half opacity read badly in dark. */
+  .wl-menu-item[aria-disabled='true'] {
+    color: var(--text3);
+    cursor: not-allowed;
+  }
+}

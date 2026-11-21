@@ -13,6 +13,7 @@
 @import './app/ui/atoms/input.css';
 @import './app/ui/atoms/checkbox.css';
 @import './app/ui/atoms/radio.css';
+@import './app/ui/atoms/menu.css';
 @import './app/ui/molecules/dialog.css';
 @import './app/ui/molecules/list.css';
 @import './app/ui/molecules/page-text.css';

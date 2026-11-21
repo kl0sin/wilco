@@ -5,11 +5,11 @@ import {
   CdkMenuItemRadio,
   CdkMenuTrigger,
 } from '@angular/cdk/menu';
-import type { ConnectedPosition } from '@angular/cdk/overlay';
 import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
+import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { Face } from '../ui/atoms/face';
 import { SessionStore } from '../session/session.store';
 import { ThemeService, themeOptions, type ThemeChoice } from '../theme/theme.service';
@@ -25,6 +25,8 @@ import { ThemeService, themeOptions, type ThemeChoice } from '../theme/theme.ser
     ButtonDirective,
     Face,
     Icon,
+    MenuPanel,
+    MenuItem,
   ],
   templateUrl: './user-menu.html',
   styles: `
@@ -86,11 +88,7 @@ export class UserMenu {
   protected readonly label = computed(
     () => $localize`Signed in as ${this.person()?.name ?? ''}:name:`,
   );
-  /** Under the button, aligned to its right edge; above it when there is no room below. */
-  protected readonly positions: ConnectedPosition[] = [
-    { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 8 },
-    { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -8 },
-  ];
+  protected readonly positions = MENU_POSITIONS;
   protected readonly options = themeOptions();
 
   protected pick(choice: ThemeChoice): void {

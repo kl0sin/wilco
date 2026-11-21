@@ -13,19 +13,22 @@
     <app-icon name="chevron-down" [size]="10" />
   </button>
   <ng-template #menu>
-    <div cdkMenu class="menu-panel">
+    <div cdkMenu appMenuPanel class="panel">
       @for (project of projects(); track project.id) {
         <button
           type="button"
-          class="menu-item"
+          appMenuItem
           cdkMenuItem
           [attr.aria-current]="project.key === key ? 'true' : null"
           (cdkMenuItemTriggered)="go('/projects/' + project.key)"
         >
           {{ project.name }} <span class="mono">{{ project.key }}</span>
+          @if (project.key === key) {
+            <app-icon class="current" name="check" [size]="12" />
+          }
         </button>
       }
-      <button type="button" class="menu-item" cdkMenuItem (cdkMenuItemTriggered)="go('/')" i18n>
+      <button type="button" appMenuItem cdkMenuItem (cdkMenuItemTriggered)="go('/')" i18n>
         All projects
       </button>
     </div>

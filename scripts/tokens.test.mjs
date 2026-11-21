@@ -385,6 +385,7 @@ const PAIRS = [
   ['--select-dot', '--card', 3],
   ['--danger-text', '--canvas', 4.5], // the error line of a field
   ['--danger-text', '--card', 4.5],
+  ['--danger-text', '--panel', 4.5], // a danger menu item ("Disable Piotr…", "Remove…")
   ['--danger-text', '--field', 3], // the invalid ring
   ['--chip-danger-text', '--chip-danger-bg', 4.5], // a danger button under the pointer
   ['--card', '--select-dot', 4.5], // the chosen segment's label, and the tick of a checked checkbox

@@ -101,6 +101,29 @@
     }
   }
 
+  /* A small ring spinner beside words that already say what runs (a busy select keeps its value, the result summary says "Updating…"), so it is always aria-hidden. It appears only once the wait has lasted; under reduced motion it is a still three-quarter ring. */
+  .wl-spinner {
+    --spinner-size: 12px;
+    --spinner-stroke: 2px;
+    box-sizing: border-box;
+    display: inline-block;
+    flex-shrink: 0;
+    inline-size: var(--spinner-size);
+    block-size: var(--spinner-size);
+    border: var(--spinner-stroke) solid currentColor;
+    border-inline-end-color: transparent;
+    border-radius: var(--radius-round);
+    animation:
+      wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both,
+      wl-spin var(--dur-spin) linear infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wl-spinner {
+      animation: wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both;
+    }
+  }
+
   /* Page transition (withViewTransitions in app.config.ts): the old page fades out quickly, the new one rises a little. The top bar has its own name and stays still. Under reduced motion the router skips the transition, so nothing is snapshotted. */
   ::view-transition-old(root) {
     animation: wl-fade-out var(--dur-fast) var(--curve-in) both;

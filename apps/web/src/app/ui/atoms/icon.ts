@@ -12,10 +12,14 @@ export type IconName =
   | 'eye'
   | 'eye-off'
   | 'pen'
-  | 'clock';
+  | 'clock'
+  | 'close'
+  | 'more'
+  | 'link'
+  | 'chevron-up';
 
 /** The icons drawn on a 10 px grid; the rest are on 14 px. */
-const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right'];
+const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevron-up', 'close'];
 
 /** The small line icons of the mockups, drawn in the colour around them. Always hidden from screen readers: the control around an icon carries the name. */
 @Component({
@@ -35,6 +39,19 @@ const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right'];
       @switch (name()) {
         @case ('chevron-down') {
           <path d="M2 3.5 5 6.5 8 3.5"></path>
+        }
+        @case ('chevron-up') {
+          <path d="M2 6.5 5 3.5 8 6.5"></path>
+        }
+        @case ('close') {
+          <path d="M2.5 2.5l5 5M7.5 2.5l-5 5"></path>
+        }
+        @case ('more') {
+          <path d="M3 7h.01M7 7h.01M11 7h.01" stroke-width="3"></path>
+        }
+        @case ('link') {
+          <path d="M6 8a2.4 2.4 0 0 0 3.4 0l2-2a2.4 2.4 0 0 0-3.4-3.4l-.7.7"></path>
+          <path d="M8 6a2.4 2.4 0 0 0-3.4 0l-2 2a2.4 2.4 0 0 0 3.4 3.4l.7-.7"></path>
         }
         @case ('chevron-left') {
           <path d="M8.5 3 4.5 7l4 4"></path>

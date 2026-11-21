@@ -84,6 +84,12 @@ describe('ProjectSwitcher', () => {
       ['Operations OPS', null],
       ['All projects', null],
     ]);
+    // The current project is marked in sight too, not only by aria-current.
+    expect(items.map((item) => item.querySelector('app-icon') !== null)).toEqual([
+      true,
+      false,
+      false,
+    ]);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
     (items[1] as HTMLElement).click();
     expect(navigate).toHaveBeenCalledWith('/projects/OPS');

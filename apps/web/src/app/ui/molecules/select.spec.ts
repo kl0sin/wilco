@@ -57,6 +57,67 @@ class Host {
   protected readonly roles: readonly SelectOption<string>[] = [{ value: 'Owner', label: 'Owner' }];
 }
 
+/** The people picker of the members screen: a searchable select that starts with no value; and the role select of a row, named without a form field. */
+@Component({
+  imports: [Select],
+  template: `
+    <app-select
+      [options]="people"
+      [(value)]="person"
+      [searchable]="true"
+      [searchLabel]="text.find"
+      [label]="text.person"
+      [placeholder]="text.choose"
+    />
+    <app-select [options]="roles" [(value)]="role" [label]="text.roleOf" [busy]="busy()" />
+  `,
+})
+class Picker {
+  readonly person = signal<string | null>(null);
+  readonly role = signal('Member');
+  readonly busy = signal(false);
+  protected readonly text = {
+    find: 'Find a person',
+    person: 'Person',
+    choose: 'Choose a person',
+    roleOf: 'Role of Piotr',
+  };
+  protected readonly people: readonly SelectOption<string | null>[] = [
+    { value: 'j', label: 'Jan S.', person: { id: 'j', name: 'Jan S.', image: null } },
+    {
+      value: 'jt',
+      label: 'Jan S. – test account for the maintenance crew',
+      person: { id: 'jt', name: 'Jan S. – test account for the maintenance crew', image: null },
+    },
+    { value: 'p', label: 'Piotr' },
+    { value: 't', label: 'Tom R.' },
+  ];
+  protected readonly roles: readonly SelectOption<string>[] = [
+    { value: 'Owner', label: 'Owner' },
+    { value: 'Admin', label: 'Admin' },
+    { value: 'Member', label: 'Member' },
+  ];
+}
+
+/** A searchable select with nothing to offer, one with its own empty words, and one without `searchLabel`. */
+@Component({
+  imports: [Select],
+  template: `
+    <app-select [options]="[]" [(value)]="person" [searchable]="true" [label]="text.person" />
+    <app-select
+      [options]="[]"
+      [(value)]="person"
+      [searchable]="true"
+      [label]="text.person"
+      [emptyLabel]="text.everyone"
+    />
+  `,
+})
+class Empty {
+  readonly person = signal<string | null>(null);
+  protected readonly text = { person: 'Person to add', everyone: 'Everyone is already a member.' };
+}
+
 const listbox = () => document.querySelector<HTMLElement>('[role="listbox"]');
 const options = () => [...(listbox()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
 const nameOf = (node: Element | null | undefined) =>
@@ -65,8 +126,15 @@ const nameOf = (node: Element | null | undefined) =>
     .map((id) => document.getElementById(id)?.textContent?.trim())
     .join(' ');
 
-async function render() {
-  const fixture = TestBed.createComponent(Host);
+const field = () => document.querySelector<HTMLInputElement>('.cdk-overlay-container input');
+const type = (input: HTMLInputElement | null, text: string) => {
+  if (!input) return;
+  input.value = text;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+};
+
+async function render<T = Host>(host?: new () => T) {
+  const fixture = TestBed.createComponent<T>(host ?? (Host as new () => T));
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const [trigger, disabled] = [...el.querySelectorAll<HTMLButtonElement>('app-select button')];
@@ -207,5 +275,150 @@ describe('Select', () => {
     expect(listbox()).toBeNull();
     // Still in the tab order, so the reason is heard.
     expect(disabled?.disabled).toBe(false);
+  });
+
+  it('keeps a disabled select focusable and explains it', async () => {
+    const { disabled, press } = await render();
+    disabled?.focus();
+    expect(document.activeElement).toBe(disabled);
+    await press(disabled, ' ', 32);
+    await press(disabled, 'ArrowDown', 40);
+    expect([listbox(), disabled?.hasAttribute('disabled')]).toEqual([null, false]);
+  });
+
+  it('has no search field unless searchable', async () => {
+    const { trigger, settle } = await render();
+    trigger?.click();
+    await settle();
+    expect(listbox()).not.toBeNull();
+    expect(field()).toBeNull();
+  });
+
+  it('shows the placeholder while no option has the value', async () => {
+    const { el } = await render(Picker);
+    const [person] = [...el.querySelectorAll<HTMLButtonElement>('app-select button')];
+    expect(person?.textContent?.trim()).toBe('Choose a person');
+    expect(nameOf(person)).toBe('Person Choose a person');
+  });
+
+  it('takes its name from label without a form field', async () => {
+    const { el } = await render(Picker);
+    const [, role] = [...el.querySelectorAll<HTMLButtonElement>('app-select button')];
+    expect(nameOf(role)).toBe('Role of Piotr Member');
+  });
+
+  it('keeps the search field outside the listbox role', async () => {
+    const { el, settle } = await render(Picker);
+    el.querySelector<HTMLButtonElement>('app-select button')?.click();
+    await settle();
+    const input = field();
+    expect(input?.getAttribute('aria-label')).toBe('Find a person');
+    expect(input?.closest('[role="listbox"]')).toBeNull();
+    // A sibling before the listbox, and it has the focus when the list opens.
+    expect(input && listbox() && input.compareDocumentPosition(listbox() as Node) & 4).toBeTruthy();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('filters the options as the person types and says when nothing is left', async () => {
+    const { el, settle } = await render(Picker);
+    el.querySelector<HTMLButtonElement>('app-select button')?.click();
+    await settle();
+    type(field(), 'JAN');
+    await settle();
+    expect(options().map((option) => option.textContent?.trim())).toEqual([
+      'Jan S.',
+      'Jan S. – test account for the maintenance crew',
+    ]);
+    // Each person option shows their face.
+    expect(options()[0]?.querySelector('app-face')).not.toBeNull();
+    type(field(), 'xyz');
+    await settle();
+    expect(options()).toEqual([]);
+    expect(
+      document.querySelector('.cdk-overlay-container [role="status"]')?.textContent?.trim(),
+    ).toBe('No match for “xyz”.');
+  });
+
+  it('moves from the field into the listbox with Arrow Down and chooses with Enter', async () => {
+    const { fixture, el, settle, press } = await render(Picker);
+    const trigger = el.querySelector<HTMLButtonElement>('app-select button');
+    trigger?.click();
+    await settle();
+    type(field(), 'pio');
+    await settle();
+    await press(field(), 'ArrowDown', 40);
+    expect(document.activeElement?.textContent?.trim()).toBe('Piotr');
+    await press(document.activeElement, 'Enter', 13);
+    expect([fixture.componentInstance.person(), listbox(), document.activeElement]).toEqual([
+      'p',
+      null,
+      trigger,
+    ]);
+    expect(trigger?.textContent?.trim()).toBe('Piotr');
+  });
+
+  it('clears the field on the first Escape and closes on the second, keeping the value', async () => {
+    const { fixture, el, settle, press } = await render(Picker);
+    const trigger = el.querySelector<HTMLButtonElement>('app-select button');
+    trigger?.click();
+    await settle();
+    type(field(), 'jan');
+    await settle();
+    await press(field(), 'Escape', 27);
+    expect([field()?.value, options().length]).toEqual(['', 4]);
+    await press(field(), 'Escape', 27);
+    expect([listbox(), document.activeElement, fixture.componentInstance.person()]).toEqual([
+      null,
+      trigger,
+      null,
+    ]);
+  });
+
+  it('is busy with the old label and does not open', async () => {
+    const { fixture, el, settle, press } = await render(Picker);
+    fixture.componentInstance.busy.set(true);
+    await settle();
+    const [, role] = [...el.querySelectorAll<HTMLButtonElement>('app-select button')];
+    expect([role?.getAttribute('aria-busy'), role?.textContent?.trim()]).toEqual([
+      'true',
+      'Member',
+    ]);
+    role?.click();
+    await settle();
+    await press(role, 'Enter', 13);
+    expect(listbox()).toBeNull();
+  });
+
+  it('names its search field by its label when no searchLabel is given', async () => {
+    const { el, settle } = await render(Empty);
+    el.querySelector<HTMLButtonElement>('app-select button')?.click();
+    await settle();
+    expect(field()?.getAttribute('aria-label')).toBe('Person to add');
+  });
+
+  it('says it has nothing to offer, not "No match for “”", while its list is empty and nothing was typed', async () => {
+    const { el, settle } = await render(Empty);
+    const [plain, own] = [...el.querySelectorAll<HTMLButtonElement>('app-select button')];
+    const said = () =>
+      document.querySelector('.cdk-overlay-container [role="status"]')?.textContent?.trim();
+    plain?.click();
+    await settle();
+    expect(said()).toBe('Nothing to choose from.');
+    // A second click on the trigger closes it.
+    plain?.click();
+    await settle();
+    own?.click();
+    await settle();
+    expect(said()).toBe('Everyone is already a member.');
+    type(field(), 'xyz');
+    await settle();
+    expect(said()).toBe('Everyone is already a member.');
+  });
+
+  it('puts focus on its trigger when asked', async () => {
+    const { fixture, el, settle } = await render(Picker);
+    fixture.debugElement.query((node) => node.name === 'app-select').componentInstance.focus();
+    await settle();
+    expect(document.activeElement).toBe(el.querySelector('app-select button'));
   });
 });

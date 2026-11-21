@@ -1,15 +1,15 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import type { ConnectedPosition } from '@angular/cdk/overlay';
 import { Component, computed, effect, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { ProjectsStore } from '../projects/projects.store';
 import { currentUrl, projectKeyOf } from './current-url';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
+import { MENU_POSITIONS_START, MenuItem, MenuPanel } from '../ui/atoms/menu';
 
 @Component({
   selector: 'app-project-switcher',
-  imports: [CdkMenuTrigger, CdkMenu, CdkMenuItem, ButtonDirective, Icon],
+  imports: [CdkMenuTrigger, CdkMenu, CdkMenuItem, ButtonDirective, Icon, MenuPanel, MenuItem],
   templateUrl: './project-switcher.html',
   styles: `
     /* One line in the 64 px bar whatever the name's length: the trigger shrinks with the bar and the name ends in an ellipsis (the full name stays its accessible name); the key and chevron always show. */
@@ -36,6 +36,21 @@ import { Icon } from '../ui/atoms/icon';
     app-icon {
       color: var(--text2);
     }
+    /* Many projects: the panel keeps under the trigger and scrolls inside itself instead of covering it (design system 10, deferred with the menu directives). */
+    .panel {
+      --switcher-panel-max: min(420px, 60dvh);
+      max-block-size: var(--switcher-panel-max);
+      overflow-y: auto;
+    }
+    /* The current project, in sight as well as by aria-current: its words in --text and a check at the end, as the select's chosen option. */
+    .panel [aria-current='true'] {
+      color: var(--text);
+      font-weight: var(--fw-semibold);
+    }
+    .current {
+      margin-inline-start: auto;
+      color: var(--text);
+    }
   `,
 })
 export class ProjectSwitcher {
@@ -47,11 +62,7 @@ export class ProjectSwitcher {
   protected readonly current = computed(
     () => this.projects().find((project) => project.key === this.key()) ?? null,
   );
-  /** Under the button, aligned to its left edge; above it when there is no room below. */
-  protected readonly positions: ConnectedPosition[] = [
-    { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 8 },
-    { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -8 },
-  ];
+  protected readonly positions = MENU_POSITIONS_START;
   private loaded = false;
 
   constructor() {
