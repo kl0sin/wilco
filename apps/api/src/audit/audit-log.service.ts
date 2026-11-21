@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
+  CustomFieldType,
   OrganisationRole,
   ProjectRole,
   TemplateName,
@@ -12,6 +13,11 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
 import { forbidden } from '../http/api-error.js';
+
+// Which parts of a configuration row a change touched: fixed words, never the values (decision 26).
+type ChangedFields = (
+  'name' | 'description' | 'icon' | 'level' | 'color' | 'category' | 'resolutions' | 'options'
+)[];
 
 // What each action may carry in `details`. People are referenced by id only: no email address or name goes into an entry, its details included. Issue commands write no entry here: their record is `issue_event`.
 export type AuditDetails = {
@@ -37,6 +43,30 @@ export type AuditDetails = {
   // A token's name is never recorded: a person may write anything into it.
   token_created: { scope: TokenScope; projectIds: string[] | null; expiresAt: string };
   token_revoked: { reason: 'by_owner' };
+  // Project configuration and the organisation's field definitions (decision 26). Ids and fixed words only: never a name, a description, a label or a resolution. Every key is optional, so a refusal records the action with only what it knows.
+  project_updated: { fields?: ChangedFields };
+  project_visibility_changed: { from?: Visibility; to?: Visibility };
+  project_archived: Record<string, never>;
+  project_unarchived: Record<string, never>;
+  issue_type_added: { typeId?: string };
+  issue_type_changed: { typeId?: string; fields?: ChangedFields };
+  issue_type_retired: { typeId?: string; movedTo?: string | null; issuesMoved?: number };
+  issue_types_reordered: Record<string, never>;
+  status_added: { statusId?: string };
+  status_changed: { statusId?: string; fields?: ChangedFields };
+  status_retired: { statusId?: string; movedTo?: string | null; issuesMoved?: number };
+  statuses_reordered: Record<string, never>;
+  workflow_changed: { statusIds?: string[] };
+  project_field_changed: {
+    fieldId?: string;
+    enabled?: boolean;
+    required?: boolean;
+    typeIds?: string[] | null;
+  };
+  custom_field_created: { type?: CustomFieldType };
+  custom_field_changed: { fields?: ChangedFields; optionIds?: string[] };
+  custom_field_retired: Record<string, never>;
+  custom_field_restored: Record<string, never>;
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -49,7 +79,7 @@ type AuditEntryOf<A extends AuditAction> = {
     credential: Caller['credential'] | null;
   };
   origin: RequestOrigin;
-  target?: { type: 'user' | 'project' | 'token' | 'issue'; id: string };
+  target?: { type: 'user' | 'project' | 'token' | 'issue' | 'custom_field'; id: string };
   details?: AuditDetails[A];
 };
 export type AuditEntry = { [A in AuditAction]: AuditEntryOf<A> }[AuditAction];
@@ -71,6 +101,24 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   project_member_removed: ['projectId', 'role', 'tokensRevoked'],
   token_created: ['scope', 'projectIds', 'expiresAt'],
   token_revoked: ['reason'],
+  project_updated: ['fields'],
+  project_visibility_changed: ['from', 'to'],
+  project_archived: [],
+  project_unarchived: [],
+  issue_type_added: ['typeId'],
+  issue_type_changed: ['typeId', 'fields'],
+  issue_type_retired: ['typeId', 'movedTo', 'issuesMoved'],
+  issue_types_reordered: [],
+  status_added: ['statusId'],
+  status_changed: ['statusId', 'fields'],
+  status_retired: ['statusId', 'movedTo', 'issuesMoved'],
+  statuses_reordered: [],
+  workflow_changed: ['statusIds'],
+  project_field_changed: ['fieldId', 'enabled', 'required', 'typeIds'],
+  custom_field_created: ['type'],
+  custom_field_changed: ['fields', 'optionIds'],
+  custom_field_retired: [],
+  custom_field_restored: [],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.

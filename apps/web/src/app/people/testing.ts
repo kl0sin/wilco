@@ -59,10 +59,13 @@ export const SECRET: ProjectDetail = {
   name: 'Secret',
   description: null,
   visibility: 'private',
+  archivedAt: null,
   role: 'Admin',
   types: [],
   statuses: [],
   transitions: [],
+  fields: [],
+  configVersion: 1,
 };
 export const FLEET_PROJECT: ProjectDetail = {
   ...SECRET,

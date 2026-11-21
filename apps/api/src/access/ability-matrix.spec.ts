@@ -26,6 +26,8 @@ const ask = (ability: AppAbility, check: Check, visibility: Row['visibility']): 
       return allowed(ability, 'update', issue);
     case 'issue transition':
       return allowed(ability, 'transition', issue);
+    case 'fields define':
+      return allowed(ability, 'defineFields', subject('Organisation', { id: 'org-1' }));
   }
 };
 

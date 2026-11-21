@@ -20,6 +20,8 @@ export const FLEET: ProjectDetail = {
   name: 'Fleet',
   description: null,
   visibility: 'organisation',
+  archivedAt: null,
+  configVersion: 1,
   role: 'Admin',
   types: [
     { id: id(201), name: 'Task', icon: 'task', level: 'standard' },
@@ -39,6 +41,7 @@ export const FLEET: ProjectDetail = {
     fromStatusId: null,
     toStatusId: id(301 + i),
   })),
+  fields: [],
 };
 
 export function status(name: string): Status {
@@ -76,6 +79,7 @@ export function fleetIssue(overrides: Partial<Issue> = {}): Issue {
     updatedAt: '2026-11-10T09:00:00.000Z',
     resolvedAt: null,
     transitions: FLEET.transitions.filter((transition) => transition.toStatusId !== current.id),
+    customValues: {},
     ...overrides,
   };
 }

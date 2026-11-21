@@ -102,12 +102,14 @@ describe('the lines a read tool answers', () => {
       color: 'st-todo',
       resolutions: [],
     });
-    const project: Omit<ProjectDetail, 'role'> = {
+    const project: Omit<ProjectDetail, 'role' | 'configVersion'> = {
       id: id(9),
       key: 'FLT',
       name: 'Fleet',
       description: null,
       visibility: 'organisation',
+      archivedAt: null,
+      fields: [],
       types: [{ id: id(8), name: 'Task', icon: 'task', level: 'standard' }],
       statuses: [status(1, 'To do'), status(2, 'Doing')],
       transitions: [
@@ -246,6 +248,7 @@ describe('text a person wrote, on one line', () => {
     updatedAt: '2026-11-20T09:00:00.000Z',
     resolvedAt: null,
     transitions: [{ id: id(5), name: 'Done', fromStatusId: null, toStatusId: id(6) }],
+    customValues: {},
   };
 
   it('prints an issue with its fields, a dash for each empty one, and its description as written', () => {

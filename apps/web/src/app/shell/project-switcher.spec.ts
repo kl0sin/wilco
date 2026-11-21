@@ -32,6 +32,7 @@ describe('ProjectSwitcher', () => {
         lastChangeAt: '2026-11-20T14:35:00.000Z',
         recentActors: [],
         visibility: 'organisation',
+        archivedAt: null,
         role: 'Admin',
       },
       {
@@ -44,6 +45,7 @@ describe('ProjectSwitcher', () => {
         lastChangeAt: null,
         recentActors: [],
         visibility: 'organisation',
+        archivedAt: null,
         role: 'Admin',
       },
     ],

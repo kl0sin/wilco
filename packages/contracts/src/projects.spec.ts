@@ -17,6 +17,7 @@ const ITEM = {
   lastChangeAt: '2026-11-20T14:35:00.000Z',
   recentActors: [{ id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null }],
   visibility: 'organisation',
+  archivedAt: null,
   role: 'Member',
 };
 const DETAIL = {
@@ -25,10 +26,13 @@ const DETAIL = {
   name: 'Fleet',
   description: null,
   visibility: 'private',
+  archivedAt: null,
   role: 'Viewer',
   types: [],
   statuses: [],
   transitions: [],
+  fields: [],
+  configVersion: 1,
 };
 
 describe('projects', () => {
@@ -94,7 +98,49 @@ describe('projects', () => {
       ).toBe(false);
   });
   it("gives an assistant a project's schema without the caller's role", () => {
-    const { role: _role, ...rest } = DETAIL;
+    const { role: _role, configVersion: _version, ...rest } = DETAIL;
     expect(getProjectSchemaOutput.parse(DETAIL)).toEqual(rest);
+  });
+  it('parses a project detail with its fields and configuration version', () => {
+    const customer = {
+      id: '019aa0c0-0000-7000-8000-000000000200',
+      name: 'Customer',
+      type: 'select',
+      options: [
+        {
+          id: '019aa0c0-0000-7000-8000-000000000201',
+          label: 'Northwind',
+          color: 'st-review',
+          retired: false,
+        },
+        {
+          id: '019aa0c0-0000-7000-8000-000000000202',
+          label: 'Fabrikam',
+          color: 'st-todo',
+          retired: true,
+        },
+      ],
+      required: false,
+      typeIds: null,
+    };
+    const detail = {
+      ...DETAIL,
+      archivedAt: '2026-11-20T14:35:00.000Z',
+      fields: [customer],
+      configVersion: 4,
+    };
+    expect(projectDetailSchema.parse(detail)).toEqual(detail);
+    for (const wrong of [
+      { configVersion: 0 },
+      { configVersion: undefined },
+      { fields: undefined },
+      { archivedAt: undefined },
+      { fields: [{ ...customer, type: 'rating' }] },
+      { fields: [{ ...customer, options: [{ ...customer.options[0], color: '#00f' }] }] },
+    ])
+      expect(
+        projectDetailSchema.safeParse({ ...detail, ...wrong }).success,
+        JSON.stringify(wrong),
+      ).toBe(false);
   });
 });

@@ -35,6 +35,7 @@ import { stillActive } from '../access/still-active.js';
 import {
   drifted,
   projectIdIs,
+  projectNotFound,
   readableProject,
   readersOf,
   visibleProjectIds,
@@ -45,10 +46,13 @@ import { containsPattern, prefixPattern } from '../db/like.js';
 import type { DB } from '../db/db.types.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
+import { settingsError } from '../projects/config-command.js';
 import { parseIssueKey } from './issue-key.js';
 
 const refuse = {
   forbidden,
+  // One definition of the body, the settings commands' (decision 30).
+  archived: settingsError.archived,
   idConflict: () => apiError(409, 'id_conflict', 'This id is already used.'),
   invalidCursor: () => apiError(400, 'invalid_cursor', 'The cursor is not valid.'),
   issueNotFound: () => apiError(404, 'issue_not_found', 'Issue not found'),
@@ -128,150 +132,164 @@ export class IssueService {
     input: CreateIssue,
   ): Promise<{ issue: Issue; created: boolean }> {
     const { caller } = access;
-    // Hidden or missing: 404, not recorded. Readable without the right (a Viewer): 403, recorded (decision 23).
+    // Hidden or missing: 404, not recorded.
     const project = await readableProject(this.db, access, projectKey);
-    const projectVisibility = project.visibility;
-    if (
-      !allowed(
-        access.ability,
-        'create',
-        subject('Issue', { id: input.id ?? 'new', projectId: project.id, projectVisibility }),
-      )
-    ) {
-      await this.audit.record({
-        action: 'issue_created',
-        outcome: 'denied',
-        ...byCaller(caller),
-        target: { type: 'project', id: project.id },
-        details: { key: project.key },
-      });
-      throw refuse.forbidden();
-    }
 
-    return this.db.transaction().execute(async (trx) => {
-      // Every create in the project waits for the one before it: the number, the rank and the repeat check rely on it.
-      await trx
-        .selectFrom('project')
-        .select('id')
-        .where('id', '=', project.id)
-        .forNoKeyUpdate()
-        .executeTakeFirstOrThrow();
-      await stillActive(trx, access, project.id);
+    return this.audit.refusals(() =>
+      this.db.transaction().execute(async (trx) => {
+        // Every create in the project waits for the one before it: the number, the rank and the repeat check rely on it. It also waits for a settings command, which holds the row FOR UPDATE, and reads what that committed (decision 4): the archive and the visibility.
+        const locked = await trx
+          .selectFrom('project')
+          .select(['id', 'archived_at', 'visibility'])
+          .where('id', '=', project.id)
+          .forNoKeyUpdate()
+          .executeTakeFirstOrThrow();
+        await stillActive(trx, access, project.id);
+        // Checked on the row as locked, in code: a filter in the locked select would still see the visibility of before the wait. No longer readable: 404, not recorded. Readable without the right (a Viewer): 403, recorded (decision 23).
+        const projectVisibility = locked.visibility as Visibility;
+        if (
+          !allowed(
+            access.ability,
+            'read',
+            subject('Project', { id: project.id, visibility: projectVisibility }),
+          )
+        )
+          throw projectNotFound();
+        if (
+          !allowed(
+            access.ability,
+            'create',
+            subject('Issue', { id: input.id ?? 'new', projectId: project.id, projectVisibility }),
+          )
+        )
+          throw new Denied({
+            action: 'issue_created',
+            outcome: 'denied',
+            ...byCaller(caller),
+            target: { type: 'project', id: project.id },
+            details: { key: project.key },
+          });
 
-      if (input.id !== undefined) {
-        // Not through `visibleProjectIds`, on purpose: an id used in any project is a clash, and the 409 says nothing about where.
-        const used = await trx
-          .selectFrom('issue')
-          .select('project_id')
-          .where('id', '=', input.id)
-          .executeTakeFirst();
-        if (used) {
-          const mine =
-            used.project_id === project.id &&
-            (await trx
-              .selectFrom('issue_event')
-              .select('id')
-              .where('issue_id', '=', input.id)
-              .where('kind', '=', 'created')
-              .where('actor_id', '=', caller.userId)
-              .executeTakeFirst());
-          const repeat = mine ? await this.load(trx, idIs(input.id)) : undefined;
-          if (!repeat) throw refuse.idConflict();
-          return { issue: repeat.issue, created: false };
+        if (input.id !== undefined) {
+          // Not through `visibleProjectIds`, on purpose: an id used in any project is a clash, and the 409 says nothing about where.
+          const used = await trx
+            .selectFrom('issue')
+            .select('project_id')
+            .where('id', '=', input.id)
+            .executeTakeFirst();
+          if (used) {
+            const mine =
+              used.project_id === project.id &&
+              (await trx
+                .selectFrom('issue_event')
+                .select('id')
+                .where('issue_id', '=', input.id)
+                .where('kind', '=', 'created')
+                .where('actor_id', '=', caller.userId)
+                .executeTakeFirst());
+            const repeat = mine ? await this.load(trx, idIs(input.id)) : undefined;
+            if (!repeat) throw refuse.idConflict();
+            return { issue: repeat.issue, created: false };
+          }
         }
-      }
+        // After the repeat: a create that committed just before the archive and is retried gets its issue back (decision 17).
+        if (locked.archived_at !== null) throw refuse.archived();
 
-      const [type, assignee] = await Promise.all([
-        input.typeId === undefined
-          ? undefined
-          : trx
-              .selectFrom('issue_type')
-              .select('id')
-              .where('project_id', '=', project.id)
-              .where('id', '=', input.typeId)
-              .executeTakeFirst(),
-        input.assigneeId == null ? undefined : findAssignee(trx, input.assigneeId, project.id),
-      ]);
-      const fields: Record<string, string> = {};
-      if (input.typeId !== undefined && !type) fields.typeId = 'unknown';
-      if (input.assigneeId != null && !assignee) fields.assigneeId = 'unknown';
-      if (Object.keys(fields).length > 0) throw validationFailed(fields);
+        const [type, assignee] = await Promise.all([
+          input.typeId === undefined
+            ? undefined
+            : trx
+                .selectFrom('issue_type')
+                .select('id')
+                .where('project_id', '=', project.id)
+                .where('id', '=', input.typeId)
+                .where('retired_at', 'is', null)
+                .executeTakeFirst(),
+          input.assigneeId == null ? undefined : findAssignee(trx, input.assigneeId, project.id),
+        ]);
+        const fields: Record<string, string> = {};
+        if (input.typeId !== undefined && !type) fields.typeId = 'unknown';
+        if (input.assigneeId != null && !assignee) fields.assigneeId = 'unknown';
+        if (Object.keys(fields).length > 0) throw validationFailed(fields);
 
-      const [defaultType, defaultStatus] = await Promise.all([
-        trx
-          .selectFrom('issue_type')
-          .select('id')
+        const [defaultType, defaultStatus] = await Promise.all([
+          trx
+            .selectFrom('issue_type')
+            .select('id')
+            .where('project_id', '=', project.id)
+            .where('level', '=', 'standard')
+            .where('retired_at', 'is', null)
+            .orderBy('position')
+            .limit(1)
+            .executeTakeFirstOrThrow(),
+          trx
+            .selectFrom('status')
+            .select('id')
+            .where('project_id', '=', project.id)
+            .where('category', '=', 'todo')
+            .where('retired_at', 'is', null)
+            .orderBy('position')
+            .limit(1)
+            .executeTakeFirstOrThrow(),
+        ]);
+
+        const { number } = await trx
+          .updateTable('project')
+          .set((eb) => ({ next_issue_number: eb('next_issue_number', '+', 1) }))
+          .where('id', '=', project.id)
+          .returning(sql<number>`next_issue_number - 1`.as('number'))
+          .executeTakeFirstOrThrow();
+        // `rank` is collate "C", so this is the highest key byte by byte.
+        const last = await trx
+          .selectFrom('issue')
+          .select('rank')
           .where('project_id', '=', project.id)
-          .where('level', '=', 'standard')
-          .orderBy('position')
+          .orderBy('rank', 'desc')
           .limit(1)
-          .executeTakeFirstOrThrow(),
-        trx
-          .selectFrom('status')
-          .select('id')
-          .where('project_id', '=', project.id)
-          .where('category', '=', 'todo')
-          .orderBy('position')
-          .limit(1)
-          .executeTakeFirstOrThrow(),
-      ]);
+          .executeTakeFirst();
 
-      const { number } = await trx
-        .updateTable('project')
-        .set((eb) => ({ next_issue_number: eb('next_issue_number', '+', 1) }))
-        .where('id', '=', project.id)
-        .returning(sql<number>`next_issue_number - 1`.as('number'))
-        .executeTakeFirstOrThrow();
-      // `rank` is collate "C", so this is the highest key byte by byte.
-      const last = await trx
-        .selectFrom('issue')
-        .select('rank')
-        .where('project_id', '=', project.id)
-        .orderBy('rank', 'desc')
-        .limit(1)
-        .executeTakeFirst();
-
-      const issueId = await trx
-        .insertInto('issue')
-        .values({
-          ...(input.id === undefined ? {} : { id: input.id }),
-          project_id: project.id,
-          number,
-          type_id: input.typeId ?? defaultType.id,
-          status_id: defaultStatus.id,
-          title: input.title,
-          description: input.description ?? '',
-          assignee_id: input.assigneeId ?? null,
-          reporter_id: caller.userId,
-          priority: input.priority ?? 'medium',
-          labels: [...new Set(input.labels ?? [])],
-          size: input.size ?? null,
-          rank: generateKeyBetween(last?.rank ?? null, null),
-          created_via: caller.via,
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow()
-        .then(
-          (row) => row.id,
-          (error: unknown) => {
-            // The same id created at this moment in another project, which this project's lock does not hold back.
-            throw isPrimaryKeyClash(error) ? refuse.idConflict() : error;
-          },
-        );
-      // No id and no time: the database numbers the row and the trigger stamps the transaction's now().
-      await trx
-        .insertInto('issue_event')
-        .values({
-          ...actorColumns(caller),
-          issue_id: issueId,
-          project_id: project.id,
-          kind: 'created',
-        })
-        .execute();
-      const loaded = await this.load(trx, idIs(issueId));
-      if (!loaded) throw new Error('The issue just created cannot be read back.');
-      return { issue: loaded.issue, created: true };
-    });
+        const issueId = await trx
+          .insertInto('issue')
+          .values({
+            ...(input.id === undefined ? {} : { id: input.id }),
+            project_id: project.id,
+            number,
+            type_id: input.typeId ?? defaultType.id,
+            status_id: defaultStatus.id,
+            title: input.title,
+            description: input.description ?? '',
+            assignee_id: input.assigneeId ?? null,
+            reporter_id: caller.userId,
+            priority: input.priority ?? 'medium',
+            labels: [...new Set(input.labels ?? [])],
+            size: input.size ?? null,
+            rank: generateKeyBetween(last?.rank ?? null, null),
+            created_via: caller.via,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+          .then(
+            (row) => row.id,
+            (error: unknown) => {
+              // The same id created at this moment in another project, which this project's lock does not hold back.
+              throw isPrimaryKeyClash(error) ? refuse.idConflict() : error;
+            },
+          );
+        // No id and no time: the database numbers the row and the trigger stamps the transaction's now().
+        await trx
+          .insertInto('issue_event')
+          .values({
+            ...actorColumns(caller),
+            issue_id: issueId,
+            project_id: project.id,
+            kind: 'created',
+          })
+          .execute();
+        const loaded = await this.load(trx, idIs(issueId));
+        if (!loaded) throw new Error('The issue just created cannot be read back.');
+        return { issue: loaded.issue, created: true };
+      }),
+    );
   }
 
   // Saves the fields that differ from what is stored, with one history row each, when `version` is still the stored one.
@@ -282,6 +300,8 @@ export class IssueService {
     const key = `${parsed.projectKey}-${parsed.number}`;
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
+        const project = await lockProject(trx, access, parsed.projectKey);
+        if (!project) throw refuse.issueNotFound();
         const current = await trx
           .selectFrom('issue')
           .innerJoin('project', 'project.id', 'issue.project_id')
@@ -299,6 +319,7 @@ export class IssueService {
             'issue.labels',
             'issue.size',
           ])
+          .where('issue.project_id', '=', project.id)
           .where('project.key', '=', parsed.projectKey)
           .where('issue.number', '=', parsed.number)
           .where('issue.deleted_at', 'is', null)
@@ -320,6 +341,8 @@ export class IssueService {
             target: { type: 'issue', id: current.id },
             details: { key },
           });
+        // After the ability, so a Viewer's refusal is still recorded; before the version, so a stale version on an archived project says archived.
+        if (project.archived_at !== null) throw refuse.archived();
         if (input.version !== current.version) throw refuse.versionConflict(current.version);
 
         const differs = <T>(sent: T | undefined, stored: T): sent is T =>
@@ -342,6 +365,7 @@ export class IssueService {
                 .select(['id', 'name'])
                 .where('project_id', '=', current.project_id)
                 .where('id', '=', newType)
+                .where('retired_at', 'is', null)
                 .executeTakeFirst()
             : undefined,
           newAssignee == null ? undefined : findAssignee(trx, newAssignee, current.project_id),
@@ -445,6 +469,8 @@ export class IssueService {
     const key = `${parsed.projectKey}-${parsed.number}`;
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
+        const project = await lockProject(trx, access, parsed.projectKey);
+        if (!project) throw refuse.issueNotFound();
         const current = await trx
           .selectFrom('issue')
           .innerJoin('project', 'project.id', 'issue.project_id')
@@ -457,6 +483,7 @@ export class IssueService {
             'issue.status_id',
             'issue.resolution',
           ])
+          .where('issue.project_id', '=', project.id)
           .where('project.key', '=', parsed.projectKey)
           .where('issue.number', '=', parsed.number)
           .where('issue.deleted_at', 'is', null)
@@ -478,6 +505,8 @@ export class IssueService {
             target: { type: 'issue', id: current.id },
             details: { key },
           });
+        // After the ability, so a Viewer's refusal is still recorded; before the version, so a stale version on an archived project says archived.
+        if (project.archived_at !== null) throw refuse.archived();
         if (input.version !== current.version) throw refuse.versionConflict(current.version);
         if (input.toStatusId === current.status_id) throw refuse.sameStatus();
         const from = await trx
@@ -492,6 +521,7 @@ export class IssueService {
           .select(['status.id', 'status.name', 'status.category', 'status.resolutions'])
           .where('status.id', '=', input.toStatusId)
           .where('status.project_id', '=', current.project_id)
+          .where('status.retired_at', 'is', null)
           .where((eb) =>
             eb.exists(
               eb
@@ -918,6 +948,7 @@ export class IssueService {
         eb.or([eb('t.from_status_id', 'is', null), eb('t.from_status_id', '=', row.status_id)]),
       )
       .where('t.to_status_id', '!=', row.status_id)
+      .where('target.retired_at', 'is', null)
       .orderBy('target.position')
       .orderBy('t.id')
       .execute();
@@ -976,6 +1007,7 @@ export class IssueService {
           fromStatusId: transition.from_status_id,
           toStatusId: transition.to_status_id,
         })),
+        customValues: {},
       },
     };
   }
@@ -1110,6 +1142,16 @@ const actorColumns = (caller: Caller) => ({
   client_name: caller.clientName,
   request_id: caller.requestId,
 });
+
+// The project row of an issue command, FOR KEY SHARE, taken before the issue row (decision 4): a settings command holds it FOR UPDATE, so the two never interleave; issue commands do not wait for each other here. Hidden or missing: undefined.
+const lockProject = (trx: Kysely<DB>, access: Access, projectKey: string) =>
+  trx
+    .selectFrom('project')
+    .select(['id', 'archived_at'])
+    .where('key', '=', projectKey)
+    .where('id', 'in', visibleProjectIds(trx, access))
+    .forKeyShare()
+    .executeTakeFirst();
 
 // Someone who can be assigned in the project: an active person who can read it (decision 24). Anyone else answers like an unknown id.
 function findAssignee(trx: Kysely<DB>, userId: string, projectId: string) {
