@@ -10,7 +10,12 @@ import {
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { createProjectSchema, type CreateProject, type TemplateName } from '@wilco/contracts';
+import {
+  createProjectSchema,
+  type CreateProject,
+  type TemplateName,
+  type Visibility,
+} from '@wilco/contracts';
 import { KeyPreview } from './key-preview';
 import { suggestKey } from './suggest-key';
 import { TEMPLATES, TEMPLATE_NAMES } from './templates';
@@ -33,7 +38,7 @@ export const KEY_RULE = $localize`This is not a key yet.`;
 export const NAME_RULE = $localize`Give the project a name of up to 100 characters.`;
 export const DESCRIPTION_RULE = $localize`Keep the description to one sentence of plain text, up to 200 characters.`;
 
-/** The new-project form (new-project mockup, new-project-states for the description and the errors): template, name, key with its suggestion and preview, an optional description, Create project and Cancel. It checks the fields with the contract and sends a project only when they fit; what happens then is the page's, which hands back the server's sentences as `errors`. Whenever errors arrive, from the page or its own check, focus moves to the first field they are about. */
+/** The new-project form (new-project mockup, new-project-states for the description and the errors, new-project-visibility for who sees it): template, who sees it, name, key with its suggestion and preview, an optional description, Create project and Cancel. It checks the fields with the contract and sends a project only when they fit; what happens then is the page's, which hands back the server's sentences as `errors`. Whenever errors arrive, from the page or its own check, focus moves to the first field they are about. */
 @Component({
   selector: 'app-create-project-form',
   imports: [
@@ -62,6 +67,19 @@ export const DESCRIPTION_RULE = $localize`Keep the description to one sentence o
             <span>{{ summary.description }}</span>
           </app-radio-tile>
         }
+      </app-radio-tiles>
+      <app-radio-tiles
+        legend="Who sees it"
+        i18n-legend
+        [value]="visibility()"
+        (valueChange)="pickVisibility($event)"
+      >
+        <app-radio-tile value="organisation" heading="Everyone in the organisation" i18n-heading>
+          <span i18n>Everyone who signs in can see it and add issues.</span>
+        </app-radio-tile>
+        <app-radio-tile value="private" heading="Private" i18n-heading>
+          <span i18n>Visible to its members and to organisation Owners and Admins.</span>
+        </app-radio-tile>
       </app-radio-tiles>
       <app-form-field #nameField label="Name" i18n-label [error]="nameError()">
         <input
@@ -190,6 +208,7 @@ export class CreateProjectForm {
   /** The server's sentences; each goes as soon as its field is edited. */
   readonly errors = input<ProjectErrors>({});
   readonly template = model<TemplateName>('software');
+  readonly visibility = model<Visibility>('organisation');
   readonly submitted = output<CreateProject>();
 
   protected readonly templates = TEMPLATES;
@@ -223,6 +242,10 @@ export class CreateProjectForm {
   protected pick(value: string): void {
     const name = this.names.find((candidate) => candidate === value);
     if (name) this.template.set(name);
+  }
+
+  protected pickVisibility(value: string): void {
+    if (value === 'organisation' || value === 'private') this.visibility.set(value);
   }
 
   protected typeName(value: string): void {
@@ -259,6 +282,7 @@ export class CreateProjectForm {
       template: this.template(),
       // A blank description is none at all.
       ...(description ? { description } : {}),
+      visibility: this.visibility(),
     });
     if (!parsed.success) {
       const fields = new Set(parsed.error.issues.map((issue) => String(issue.path[0])));

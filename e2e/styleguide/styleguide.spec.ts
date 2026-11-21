@@ -411,9 +411,10 @@ test('the split puts its aside beside the main column, and under it below 900 px
     });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/styleguide');
-  expect(await places()).toEqual({ beside: true, under: false });
+  // The page renders after its route resolves: poll until the split is there.
+  await expect.poll(places).toEqual({ beside: true, under: false });
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await places()).toEqual({ beside: false, under: true });
+  await expect.poll(places).toEqual({ beside: false, under: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
@@ -452,7 +453,8 @@ test('the empty, failed and missing states arrive without moving under reduced m
   }
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/styleguide/pages/empty');
-  expect(await moving(page)).toContain('wl-enter');
+  // The sample renders after its route resolves and enters for --dur-base (180 ms): sample often until it is caught moving.
+  await expect.poll(() => moving(page), { intervals: [20] }).toContain('wl-enter');
 });
 
 test('a template radio is described by its statuses and words, as a screen reader hears it', async ({

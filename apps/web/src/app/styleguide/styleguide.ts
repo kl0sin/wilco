@@ -313,6 +313,8 @@ export class Styleguide {
     'more',
     'link',
     'chevron-up',
+    'lock',
+    'people',
   ];
   protected readonly counts = [1, 3, 100];
   /** Two to ten characters; FLEETOPS10 is the longest key the API takes. */

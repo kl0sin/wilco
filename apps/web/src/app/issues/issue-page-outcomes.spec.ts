@@ -22,7 +22,7 @@ describe('IssuePage, what a save says', () => {
       'GET /projects/FLT': ok(FLEET),
       'GET /issues/FLT-449/history': ok({ items: [], nextCursor: 'c1' }),
       'GET /issues/FLT-449/history?cursor=c1': { status: 500, body: '' },
-      'GET /users': ok([{ ...ANNA.user, organisationRole: 'Owner', disabledAt: null }]),
+      'GET /projects/FLT/people': ok([anna]),
       'PATCH /issues/FLT-449': [
         { status: 422, body: { statusCode: 422, code: 'invalid', message: 'Refused.' } },
         ok(fleetIssue({ version: 4, assignee: anna })),

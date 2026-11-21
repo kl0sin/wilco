@@ -26,7 +26,7 @@ async function setup(
     'GET /issues/FLT-449': ok(issue),
     'GET /projects/FLT': ok(FLEET),
     'GET /issues/FLT-449/history': ok({ items: [], nextCursor: null }),
-    'GET /users': ok([]),
+    'GET /projects/FLT/people': ok([]),
     ...routes,
   });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);

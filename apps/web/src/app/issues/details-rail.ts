@@ -3,11 +3,11 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, input, output, viewChild } from '@angular/core';
 import type {
   Issue,
+  PersonRef,
   Priority,
   ProjectDetail,
   Size,
   UpdateIssue,
-  UserListItem,
 } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
@@ -85,7 +85,7 @@ export class DetailsRail {
   readonly issue = input.required<Issue>();
   readonly project = input.required<ProjectDetail | null>();
   /** Who the issue can be assigned to. */
-  readonly people = input.required<readonly UserListItem[]>();
+  readonly people = input.required<readonly PersonRef[]>();
   readonly canUpdate = input(false);
   readonly labelsDraft = input<string | null>(null);
   readonly labelsError = input('');

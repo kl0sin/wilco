@@ -79,7 +79,7 @@ describe('NewProjectPage', () => {
   });
   it('names each template by its title and describes it by its statuses and words', async () => {
     const { el } = await render();
-    const radios = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')];
+    const radios = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')].slice(0, 2);
     const text = (ids: string | null) =>
       (ids ?? '')
         .split(' ')
@@ -112,6 +112,23 @@ describe('NewProjectPage', () => {
     await TestBed.inject(ApplicationRef).whenStable();
     expect(aside()).toEqual(['With the Simple template', 'Task', 'Who sees it', 'Next']);
   });
+  it('says in the aside who sees the project, following the choice', async () => {
+    const { el } = await render();
+    const whoSeesIt = () =>
+      [...(el.querySelector('aside')?.querySelectorAll('section') ?? [])]
+        .find((section) => section.querySelector('h2')?.textContent?.trim() === 'Who sees it')
+        ?.querySelector('p')
+        ?.textContent?.trim();
+    expect(whoSeesIt()).toBe('Everyone who signs in can see it and add issues.');
+    el.querySelector<HTMLInputElement>('input[value="private"]')?.click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(whoSeesIt()).toBe(
+      'Visible to its members and to organisation Owners and Admins. You become its first member, as its Admin, and add others on its Members page.',
+    );
+    el.querySelector<HTMLInputElement>('input[value="organisation"]')?.click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(whoSeesIt()).toBe('Everyone who signs in can see it and add issues.');
+  });
   it('shows what the issues will be called once the key is one, in one polite region', async () => {
     const { el, type } = await render();
     const region = () => el.querySelector('[aria-live="polite"]');
@@ -135,12 +152,13 @@ describe('NewProjectPage', () => {
     await type('description', ' Field crew app and offline sync ');
     await submit();
     expect(posts().map((call) => call.body)).toEqual([
-      { key: 'FLT', name: 'Fleet', template: 'software' },
+      { key: 'FLT', name: 'Fleet', template: 'software', visibility: 'organisation' },
       {
         key: 'FLT',
         name: 'Fleet',
         template: 'software',
         description: 'Field crew app and offline sync',
+        visibility: 'organisation',
       },
     ]);
   });
@@ -164,13 +182,15 @@ describe('NewProjectPage', () => {
     ).toEqual([
       ['software', true],
       ['simple', false],
+      ['organisation', true],
+      ['private', false],
     ]);
     await submit();
     expect(posts()).toEqual([
       {
         method: 'POST',
         path: '/projects',
-        body: { key: 'FLT', name: 'Fleet', template: 'software' },
+        body: { key: 'FLT', name: 'Fleet', template: 'software', visibility: 'organisation' },
       },
     ]);
     expect(navigate).toHaveBeenCalledWith('/projects/FLT');

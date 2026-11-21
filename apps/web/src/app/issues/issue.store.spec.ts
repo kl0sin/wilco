@@ -14,27 +14,12 @@ const refused = (status: number, code: string, extra: object = {}): Reply => ({
   body: { statusCode: status, code, message: 'Refused.', ...extra },
 });
 const CONFLICT = refused(409, 'version_conflict', { version: 5 });
+/** The project's people as the server answers them: who can read it, disabled people left out. */
 const PEOPLE = [
-  { ...ANNA.user, organisationRole: 'Owner', disabledAt: null },
-  {
-    id: '019aa0c0-0000-7000-8000-000000000002',
-    name: 'Piotr',
-    email: 'piotr@example.com',
-    image: null,
-    avatar: null,
-    organisationRole: 'Member',
-    disabledAt: null,
-  },
-  {
-    id: '019aa0c0-0000-7000-8000-000000000003',
-    name: 'Jan S.',
-    email: 'jan@example.com',
-    image: null,
-    avatar: null,
-    organisationRole: 'Member',
-    disabledAt: '2026-11-18T09:00:00.000Z',
-  },
+  { id: ANNA.user.id, name: 'Anna K.', image: null },
+  { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null },
 ];
+const FORBIDDEN = refused(403, 'forbidden');
 const fresh = fleetIssue({ version: 5, title: 'Sign-in loop, as Piotr left it' });
 
 /** No toast service and no signed-in session: the store needs neither. `hold` keeps every write unanswered until it is released. */
@@ -43,7 +28,7 @@ async function setup(routes: Record<string, Reply | readonly Reply[]>, hold?: Pr
     'GET /issues/FLT-449': [ok(fleetIssue()), ok(fresh)],
     'GET /projects/FLT': ok(FLEET),
     'GET /issues/FLT-449/history': ok({ items: [], nextCursor: null }),
-    'GET /users': ok(PEOPLE),
+    'GET /projects/FLT/people': ok(PEOPLE),
     ...routes,
   });
   let held = 0;
@@ -58,8 +43,8 @@ async function setup(routes: Record<string, Reply | readonly Reply[]>, hold?: Pr
     providers: [
       provideRouter([]),
       IssueStore,
-      // The API client's 401 handling needs a session client; nothing here signs in.
-      { provide: SessionClient, useValue: {} },
+      // The API client reads the session again after a 401 or a 403: the stub answers that nobody is signed in.
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(null) } },
       {
         provide: ToastService,
         useFactory: () => {
@@ -76,11 +61,70 @@ async function setup(routes: Record<string, Reply | readonly Reply[]>, hold?: Pr
 
 describe('IssueStore', () => {
   afterEach(() => vi.restoreAllMocks());
-  it('knows the people who can be assigned', async () => {
-    expect((await setup({})).store.people().map((person) => person.name)).toEqual([
-      'Anna K.',
-      'Piotr',
+  it("loads the assignees from the project's people, after the issue", async () => {
+    const { store, server } = await setup({});
+    const paths = server.calls.map((call) => call.path);
+    expect([
+      store.people().map((person) => person.name),
+      paths.indexOf('/issues/FLT-449') < paths.indexOf('/projects/FLT/people'),
+      paths.includes('/users'),
+    ]).toEqual([['Anna K.', 'Piotr'], true, false]);
+  });
+  it('keeps working with "Unassigned" only when the people could not be loaded', async () => {
+    const { store } = await setup({ 'GET /projects/FLT/people': { status: 500, body: '' } });
+    expect([store.state(), store.people(), store.issue()?.key]).toEqual(['ready', [], 'FLT-449']);
+  });
+  it('reads the project again after a 403 forbidden and puts back the confirmed issue', async () => {
+    const { store, writes, server } = await setup({
+      'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, role: 'Viewer' })],
+      'PATCH /issues/FLT-449': FORBIDDEN,
+    });
+    const outcomes = Promise.all([
+      store.update({ title: 'A' }),
+      store.update({ priority: 'high' }),
     ]);
+    expect(store.issue()?.title).toBe('A');
+    expect(await outcomes).toEqual([
+      { ok: false, reason: 'forbidden' },
+      { ok: false, reason: 'dropped' },
+    ]);
+    expect([
+      store.issue()?.title,
+      store.issue()?.priority,
+      store.project()?.role,
+      writes().length,
+      server.calls.filter((call) => call.path === '/projects/FLT').length,
+    ]).toEqual([fleetIssue().title, 'medium', 'Viewer', 1, 2]);
+  });
+  it.each([
+    ['an edit', 'PATCH /issues/FLT-449', (store: IssueStore) => store.update({ title: 'A' })],
+    [
+      'a move',
+      'POST /issues/FLT-449/transition',
+      (store: IssueStore) => store.move(status('In progress').id, {}),
+    ],
+  ])(
+    'answers %s refused with 403 forbidden with the project read again',
+    async (_, route, send) => {
+      const { store, writes } = await setup({
+        'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, role: 'Viewer' })],
+        [route]: FORBIDDEN,
+      });
+      expect(await send(store)).toEqual({ ok: false, reason: 'forbidden' });
+      expect([store.issue(), store.project()?.role, writes().length]).toEqual([
+        fleetIssue(),
+        'Viewer',
+        1,
+      ]);
+    },
+  );
+  it('answers forbidden and keeps the project it had when reading it again failed', async () => {
+    const { store } = await setup({
+      'GET /projects/FLT': [ok(FLEET), { status: 500, body: '' }],
+      'PATCH /issues/FLT-449': FORBIDDEN,
+    });
+    expect(await store.update({ title: 'A' })).toEqual({ ok: false, reason: 'forbidden' });
+    expect([store.issue()?.title, store.project()?.role]).toEqual([fleetIssue().title, 'Admin']);
   });
   it("applies a change at once and keeps the server's answer", async () => {
     const answer = fleetIssue({

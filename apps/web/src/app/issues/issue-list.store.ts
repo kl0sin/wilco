@@ -86,7 +86,10 @@ export class IssueListStore {
         issueSchema,
       );
       if (!result.ok) {
-        if (this.run === run) this.failed = { id, title };
+        if (this.run !== run) return result;
+        this.failed = { id, title };
+        // The role was lowered while the list was open: read the project again, so its role takes quick add away.
+        if (result.error.code === 'forbidden') await this.reloadProject(key, run);
         return result;
       }
       if (this.run === run) this.failed = null;
@@ -114,5 +117,11 @@ export class IssueListStore {
       });
       return answer;
     });
+  }
+
+  /** Keeps the project it had when the new answer does not come. */
+  private async reloadProject(key: string, run: number): Promise<void> {
+    const project = await this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema);
+    if (this.run === run && project.ok) this.project.set(project.data);
   }
 }

@@ -333,6 +333,61 @@ describe('IssueListPage', () => {
       'Only people with access can add issues here.',
     );
   });
+  it("offers quick add by the project's role, not the session's rules", async () => {
+    // Anna's session rules allow creating issues; her role in this project does not.
+    const { el, field } = await render({
+      'GET /projects/FLT': { status: 200, body: { ...FLEET, role: 'Viewer' } },
+      'GET /projects/FLT/issues': page([]),
+    });
+    expect([field(), el.querySelector('.empty')?.textContent?.trim()]).toEqual([
+      null,
+      'No issues yet.',
+    ]);
+  });
+  it('says a private project is private, and who sees it', async () => {
+    const { el } = await render({ 'GET /projects/FLT/issues': page([]) });
+    const lead = () =>
+      el.querySelector('app-page-header .wl-lead')?.textContent?.replace(/\s+/g, ' ').trim();
+    expect(lead()).toBe('');
+    TestBed.resetTestingModule();
+    const secret = await render({
+      'GET /projects/FLT': { status: 200, body: { ...FLEET, visibility: 'private' } },
+      'GET /projects/FLT/issues': page([]),
+    });
+    expect(
+      secret.el.querySelector('app-page-header .wl-lead')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ).toBe('Private. Visible to its members and to organisation Owners and Admins.');
+  });
+  it('removes quick add after a 403 forbidden', async () => {
+    const { el, add, field, fixture } = await render({
+      'GET /projects/FLT': [
+        { status: 200, body: FLEET },
+        { status: 200, body: { ...FLEET, role: 'Viewer' } },
+      ],
+      'GET /projects/FLT/issues': page([loop]),
+      'POST /projects/FLT/issues': {
+        status: 403,
+        body: { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
+      },
+    });
+    field().focus();
+    await add('Crew switcher in the header');
+    await fixture.whenStable();
+    expect([
+      field(),
+      TestBed.inject(ToastService).message(),
+      document.activeElement,
+      el.querySelectorAll('ul[aria-label="Issues"] > li').length,
+    ]).toEqual([null, 'Only people with access can add issues here.', el.querySelector('h1'), 1]);
+  });
+  it.each(['Admin', 'Viewer'] as const)("links to the project's members (%s)", async (role) => {
+    const { el } = await render({
+      'GET /projects/FLT': { status: 200, body: { ...FLEET, role } },
+      'GET /projects/FLT/issues': page([]),
+    });
+    const link = [...el.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Members');
+    expect(link?.getAttribute('href')).toBe('/projects/FLT/members');
+  });
   it('says when the next page could not be loaded', async () => {
     const { fixture, more } = await render({
       'GET /projects/FLT/issues': page([loop], 'b2s'),

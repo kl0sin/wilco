@@ -3,20 +3,20 @@ import {
   historyPageSchema,
   issueSchema,
   projectDetailSchema,
-  userListSchema,
+  projectPeopleSchema,
   type HistoryEntry,
   type Issue,
+  type PersonRef,
   type ProjectDetail,
   type UpdateIssue,
-  type UserListItem,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
 
-/** Why a save was refused. `dropped`: never sent (queued behind a failure) or answered for an issue no longer shown; it has no sentence. */
-export type SaveReason = 'conflict' | 'gone' | 'not_saved' | 'dropped';
+/** Why a save was refused. `forbidden`: the caller's role in the project no longer lets them change issues (the project was read again). `dropped`: never sent (queued behind a failure) or answered for an issue no longer shown; it has no sentence. */
+export type SaveReason = 'conflict' | 'gone' | 'forbidden' | 'not_saved' | 'dropped';
 export type SaveOutcome = { ok: true } | { ok: false; reason: SaveReason };
 
 const SAVED: SaveOutcome = { ok: true };
@@ -36,8 +36,8 @@ export class IssueStore {
   readonly project = signal<ProjectDetail | null>(null);
   readonly history = signal<HistoryEntry[]>([]);
   readonly historyCursor = signal<string | null>(null);
-  /** The people who are not disabled: who an issue can be assigned to. */
-  readonly people = signal<UserListItem[]>([]);
+  /** Who an issue can be assigned to: the project's people, as the server answers them (people who can read it, none disabled). */
+  readonly people = signal<PersonRef[]>([]);
   readonly state = signal<State>('loading');
   private key = '';
   /** Counts loads: an answer that arrives after the next load began is for an issue no longer shown. */
@@ -67,8 +67,6 @@ export class IssueStore {
     this.people.set([]);
     this.state.set('loading');
     return trackPending(this.tasks, async () => {
-      // Asked first and awaited last, so the issue's own requests stay in their order.
-      const asking = this.api.get('/users', userListSchema);
       const path = `/issues/${encodeURIComponent(key)}`;
       const issue = await this.api.get(path, issueSchema);
       if (this.run !== run) return;
@@ -76,10 +74,11 @@ export class IssueStore {
         this.state.set(issue.status === 404 ? 'missing' : 'failed');
         return;
       }
+      const projectPath = `/projects/${encodeURIComponent(issue.data.projectKey)}`;
       const [project, history, people] = await Promise.all([
-        this.api.get(`/projects/${encodeURIComponent(issue.data.projectKey)}`, projectDetailSchema),
+        this.api.get(projectPath, projectDetailSchema),
         this.api.get(`${path}/history`, historyPageSchema),
-        asking,
+        this.api.get(`${projectPath}/people`, projectPeopleSchema),
       ]);
       // Another load began meanwhile: its answer wins.
       if (this.run !== run) return;
@@ -93,7 +92,7 @@ export class IssueStore {
       this.history.set(history.data.items);
       this.historyCursor.set(history.data.nextCursor);
       // Without the people the page still works: the assignee menu offers "Unassigned" only.
-      this.people.set(people.ok ? people.data.filter((person) => person.disabledAt === null) : []);
+      this.people.set(people.ok ? people.data : []);
       this.state.set('ready');
     });
   }
@@ -149,8 +148,7 @@ export class IssueStore {
       next.type = this.project()?.types.find((type) => type.id === typeId) ?? issue.type;
     }
     if (assigneeId !== undefined) {
-      const person = this.people().find((candidate) => candidate.id === assigneeId);
-      next.assignee = person ? { id: person.id, name: person.name, image: person.image } : null;
+      next.assignee = this.people().find((candidate) => candidate.id === assigneeId) ?? null;
     }
     return next;
   }
@@ -173,6 +171,13 @@ export class IssueStore {
           return SAVED;
         }
         this.generation++;
+        if (result.error.code === 'forbidden') {
+          // The role was lowered while the page was open: read the project again, so its role takes the controls away.
+          await this.reloadProject(run);
+          if (this.run !== run) return DROPPED;
+          this.issue.set(this.confirmed);
+          return { ok: false, reason: 'forbidden' };
+        }
         const reason = RELOAD_ON[result.error.code];
         if (reason !== undefined && (await this.refresh(run))) return { ok: false, reason };
         if (this.run !== run) return DROPPED;
@@ -195,6 +200,14 @@ export class IssueStore {
     this.issue.set(issue.data);
     await this.reloadHistory(run);
     return this.run === run;
+  }
+
+  /** Keeps the project it had when the new answer does not come. */
+  private async reloadProject(run: number): Promise<void> {
+    const key = this.project()?.key;
+    if (key === undefined) return;
+    const project = await this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema);
+    if (this.run === run && project.ok) this.project.set(project.data);
   }
 
   private async reloadHistory(run: number): Promise<void> {

@@ -3,7 +3,7 @@ import { ButtonDirective } from '../ui/atoms/button';
 import { InputDirective } from '../ui/atoms/input';
 import { MarkdownView } from './markdown-view';
 
-/** The description: its Markdown, "No description." when empty, and for a person who may edit it an Edit that opens a text area with Save and Cancel. Sends nothing itself. */
+/** The description: its Markdown, "No description." when empty, and for a person who may edit it an Edit that opens a text area with Save and Cancel. An editor left open for a person who may no longer edit (a 403 for the role) stays read-only with Close only, so what was typed can be copied. Sends nothing itself. */
 @Component({
   selector: 'app-description-card',
   imports: [ButtonDirective, InputDirective, MarkdownView],
@@ -35,15 +35,22 @@ import { MarkdownView } from './markdown-view';
           i18n-aria-label
           appInput
           mono
+          [readOnly]="!canEdit()"
           [value]="draft()"
           (input)="typed.emit($any($event.target).value)"
           (keydown.escape)="closeEditor.emit()"
         ></textarea>
         <div class="actions">
-          <button type="button" appButton="ink" size="md" (click)="save.emit()" i18n>Save</button>
-          <button type="button" appButton="line" size="md" (click)="closeEditor.emit()" i18n>
-            Cancel
-          </button>
+          @if (canEdit()) {
+            <button type="button" appButton="ink" size="md" (click)="save.emit()" i18n>Save</button>
+            <button type="button" appButton="line" size="md" (click)="closeEditor.emit()" i18n>
+              Cancel
+            </button>
+          } @else {
+            <button type="button" appButton="line" size="md" (click)="closeEditor.emit()" i18n>
+              Close
+            </button>
+          }
         </div>
       } @else if (description()) {
         <app-markdown [source]="description()" />

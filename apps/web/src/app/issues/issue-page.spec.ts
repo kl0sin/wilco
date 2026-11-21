@@ -384,14 +384,15 @@ describe('IssuePage', () => {
     await fixture.whenStable();
     expect([toasts.message(), lines().length]).toEqual([null, 2]);
   });
-  it('asks for the issue, its project and its history by encoded key', async () => {
+  it('asks for the issue, its project, its history and its people by encoded key', async () => {
     const { fixture, server } = await render({ 'GET /issues/A%2FB-1': ok(issue) });
     fixture.componentRef.setInput('key', 'A/B-1');
     await fixture.whenStable();
-    expect(server.calls.map((call) => call.path).slice(-3)).toEqual([
+    expect(server.calls.map((call) => call.path).slice(-4)).toEqual([
       '/issues/A%2FB-1',
       '/projects/FLT',
       '/issues/A%2FB-1/history',
+      '/projects/FLT/people',
     ]);
   });
 });
@@ -429,7 +430,7 @@ describe('IssuePage editing', () => {
   it('edits the title in place with Enter and cancels with Escape', async () => {
     const { el, fixture, server } = await render({
       'PATCH /issues/FLT-449': ok({ ...issue, version: 4, title: 'Sign-in loop on tablets' }),
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     const title = () => el.querySelector('h1 button') as HTMLButtonElement;
     const edit = async (text: string, key: string) => {
@@ -468,7 +469,7 @@ describe('IssuePage editing', () => {
         resolution: 'Duplicate',
         transitions: [],
       }),
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click(); // the status pill comes first
     await fixture.whenStable();
@@ -493,9 +494,9 @@ describe('IssuePage editing', () => {
     ]).toEqual([null, 'Closed']);
   });
   it('sets the assignee and the priority from the rail, and edits the labels', async () => {
-    const people = [{ ...ANNA.user, organisationRole: 'Owner', disabledAt: null }];
+    const people = [{ id: ANNA.user.id, name: 'Anna K.', image: null }];
     const { el, fixture, server } = await render({
-      'GET /users': ok(people),
+      'GET /projects/FLT/people': ok(people),
       'PATCH /issues/FLT-449': [
         ok({ ...issue, version: 4 }),
         ok({ ...issue, version: 5 }),
@@ -541,7 +542,7 @@ describe('IssuePage editing', () => {
     const { el, fixture, server, text } = await render({
       'GET /issues/FLT-449': [ok(issue), ok(theirs)],
       'PATCH /issues/FLT-449': [conflict, ok({ ...theirs, version: 6, description: 'Mine' })],
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     const press = (name: string) =>
       [...el.querySelectorAll('button')].find((button) => text(button) === name)?.click();
@@ -576,7 +577,7 @@ describe('IssuePage editing', () => {
       TestBed.resetTestingModule();
       const late = gate();
       const { fixture, el, text, open } = await render(
-        { ...tokenRoutes, 'PATCH /issues/FLT-449': answer, 'GET /users': ok([]) },
+        { ...tokenRoutes, 'PATCH /issues/FLT-449': answer, 'GET /projects/FLT/people': ok([]) },
         { held: { 'PATCH /issues/FLT-449': late.promise } },
       );
       (el.querySelector('h1 button') as HTMLButtonElement).click();
@@ -601,7 +602,7 @@ describe('IssuePage editing', () => {
     const { el, fixture, server } = await render({
       'GET /issues/FLT-449': [ok(issue), ok(theirs)],
       'PATCH /issues/FLT-449': [conflict, ok({ ...theirs, version: 6, title: 'Mine' })],
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     const store = fixture.debugElement.injector.get(IssueStore);
     (el.querySelector('h1 button') as HTMLButtonElement).click();
@@ -625,7 +626,7 @@ describe('IssuePage editing', () => {
     expect([input(), el.querySelector('h1 button')?.textContent?.trim()]).toEqual([null, 'Mine']);
   });
   it('saves nothing when the title is left after Escape', async () => {
-    const { el, fixture, server } = await render({ 'GET /users': ok([]) });
+    const { el, fixture, server } = await render({ 'GET /projects/FLT/people': ok([]) });
     (el.querySelector('h1 button') as HTMLButtonElement).click();
     await fixture.whenStable();
     const input = el.querySelector('input[aria-label="Title"]') as HTMLInputElement;
@@ -638,7 +639,7 @@ describe('IssuePage editing', () => {
   it('saves the title when the person moves on, and leaves focus where they went', async () => {
     const { el, fixture, server } = await render({
       'PATCH /issues/FLT-449': ok({ ...issue, version: 4, title: 'Moved on' }),
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     (el.querySelector('h1 button') as HTMLButtonElement).click();
     await fixture.whenStable();
@@ -656,7 +657,7 @@ describe('IssuePage editing', () => {
     const { el, fixture } = await render({
       'GET /issues/FLT-449': [ok(issue), ok(theirs)],
       'PATCH /issues/FLT-449': conflict,
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     const store = fixture.debugElement.injector.get(IssueStore);
     const labels = el.querySelector('input[aria-label="Labels"]') as HTMLInputElement;
@@ -671,7 +672,7 @@ describe('IssuePage editing', () => {
     expect(labels.value).toBe('x');
   });
   it('says what is wrong with too many or too long labels, and sends nothing', async () => {
-    const { el, fixture, server } = await render({ 'GET /users': ok([]) });
+    const { el, fixture, server } = await render({ 'GET /projects/FLT/people': ok([]) });
     const labels = el.querySelector('input[aria-label="Labels"]') as HTMLInputElement;
     const said = () => el.querySelector(`#${labels.getAttribute('aria-describedby')}`);
     expect([said()?.getAttribute('aria-live'), said()?.textContent?.trim()]).toEqual([
@@ -709,7 +710,7 @@ describe('IssuePage editing', () => {
         version: 4,
         status: status('In progress'),
       }),
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     await pick(el, 'In progress');
     const move = panelButton(el, 'Move');
@@ -723,7 +724,7 @@ describe('IssuePage editing', () => {
     const { el, fixture, server } = await render(
       {
         'POST /issues/FLT-449/transition': ok({ ...issue, version: 4, status: status('Closed') }),
-        'GET /users': ok([]),
+        'GET /projects/FLT/people': ok([]),
       },
       { held: { 'POST /issues/FLT-449/transition': late.promise } },
     );
@@ -753,7 +754,7 @@ describe('IssuePage editing', () => {
         status: 422,
         body: { statusCode: 422, code: 'transition_not_allowed', message: 'No.' },
       },
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     await pick(el, 'In progress');
     panelButton(el, 'Move').click();
@@ -765,7 +766,7 @@ describe('IssuePage editing', () => {
     ]).toEqual([null, 'To do', 'This move is no longer possible. The issue was updated.']);
   });
   it('cancels the description with Escape', async () => {
-    const { el, fixture, text } = await render({ 'GET /users': ok([]) });
+    const { el, fixture, text } = await render({ 'GET /projects/FLT/people': ok([]) });
     [...el.querySelectorAll('button')].find((button) => text(button) === 'Edit')?.click();
     await fixture.whenStable();
     el.querySelector('textarea')?.dispatchEvent(
@@ -781,7 +782,7 @@ describe('IssuePage editing', () => {
     const { el, fixture, text } = await render({
       'GET /issues/FLT-449': [ok(issue), ok({ ...issue, version: 5 })],
       'PATCH /issues/FLT-449': [conflict, ok({ ...issue, version: 6, priority: 'low' })],
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     [...el.querySelectorAll('button')].find((button) => text(button) === 'Edit')?.click();
     await fixture.whenStable();
@@ -803,7 +804,7 @@ describe('IssuePage editing', () => {
   it('keeps the move panel, with its note, when the move is refused', async () => {
     const { el, fixture, server } = await render({
       'POST /issues/FLT-449/transition': { status: 500, body: '' },
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
     await fixture.whenStable();
@@ -826,9 +827,12 @@ describe('IssuePage editing', () => {
       el.querySelector('dd')?.textContent?.trim(),
     ]).toEqual([1, 'Started.', 'To do']);
   });
-  it('stays as it reads for a person who may not change issues', async () => {
-    const reader: Me = { ...PIOTR, rules: [{ action: 'read', subject: 'Issue' }] };
-    const { el } = await render({ 'GET /users': ok([]) }, { me: reader });
+  it('shows no edit or move controls to a Viewer although the session may update issues elsewhere', async () => {
+    // Anna's session rules allow updating and moving issues; her role in this project does not.
+    const { el } = await render({
+      'GET /projects/FLT': ok({ ...FLEET, role: 'Viewer' }),
+      'GET /projects/FLT/people': ok([]),
+    });
     expect([
       el.querySelector('h1 button'),
       el.querySelector('[aria-haspopup="menu"]'),
@@ -837,12 +841,158 @@ describe('IssuePage editing', () => {
       [...el.querySelectorAll('button')].map((button) => button.textContent?.trim()),
     ]).toEqual([null, null, null, null, ['Show earlier changes']]);
   });
+  it("shows them to a Member of a private project whose session rules are a Member's", async () => {
+    // An organisation Member's session carries no right in a private project; the project's role does.
+    const member: Me = { ...PIOTR, rules: [{ action: 'read', subject: 'Issue' }] };
+    const { el } = await render(
+      {
+        'GET /projects/FLT': ok({ ...FLEET, visibility: 'private', role: 'Member' }),
+        'GET /projects/FLT/people': ok([]),
+      },
+      { me: member },
+    );
+    expect([
+      el.querySelector('h1 button') !== null,
+      el.querySelectorAll('[aria-haspopup="menu"]').length,
+    ]).toEqual([true, 5]);
+  });
+  it('hides the edit controls after a 403 forbidden and says why', async () => {
+    const { el, fixture, server } = await render({
+      'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, role: 'Viewer' })],
+      'GET /projects/FLT/people': ok([]),
+      'PATCH /issues/FLT-449': {
+        status: 403,
+        body: { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
+      },
+    });
+    (el.querySelector('h1 button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    const input = el.querySelector('input[aria-label="Title"]') as HTMLInputElement;
+    input.value = 'Sign-in loop on tablets';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+    expect([
+      TestBed.inject(ToastService).message(),
+      el.querySelector('h1')?.textContent?.trim(),
+      el.querySelector('h1 button'),
+      el.querySelector('[aria-haspopup="menu"]'),
+      el.querySelector('input'),
+      document.activeElement,
+      writes(server).length,
+    ]).toEqual([
+      'You can no longer change issues in this project.',
+      issue.title,
+      null,
+      null,
+      null,
+      el.querySelector('h1'),
+      1,
+    ]);
+  });
+  describe('after a 403 forbidden', () => {
+    afterEach(() => sessionStorage.clear());
+    const lowered = (projectAfter: Reply = ok({ ...FLEET, role: 'Viewer' })) =>
+      render({
+        'GET /projects/FLT': [ok(FLEET), projectAfter],
+        'GET /projects/FLT/people': ok([]),
+        'PATCH /issues/FLT-449': {
+          status: 403,
+          body: { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
+        },
+      });
+    const cardButtons = (el: HTMLElement) =>
+      [...el.querySelectorAll('app-description-card button')].map((b) => b.textContent?.trim());
+    const pickPriority = async (el: HTMLElement, fixture: { whenStable: () => Promise<void> }) => {
+      el.querySelector<HTMLButtonElement>('aside button[aria-label^="Priority"]')?.click();
+      await fixture.whenStable();
+      menuItems()[3]?.click();
+      await fixture.whenStable();
+    };
+    const writeDescription = async (
+      el: HTMLElement,
+      fixture: { whenStable: () => Promise<void> },
+      typed: string,
+    ) => {
+      el.querySelector<HTMLButtonElement>('#description-edit')?.click();
+      await fixture.whenStable();
+      const area = el.querySelector('textarea') as HTMLTextAreaElement;
+      area.value = typed;
+      area.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    };
+    it('keeps the description being written on screen, read-only and with no Save, and Close keeps the draft', async () => {
+      const { el, fixture, server } = await lowered();
+      await writeDescription(el, fixture, 'Two sentences. Both kept.');
+      [...el.querySelectorAll('app-description-card button')]
+        .find((b) => b.textContent?.trim() === 'Save')
+        ?.dispatchEvent(new MouseEvent('click'));
+      await fixture.whenStable();
+      const area = el.querySelector<HTMLTextAreaElement>('textarea');
+      expect([
+        area?.value,
+        area?.readOnly,
+        cardButtons(el),
+        writes(server).length,
+        TestBed.inject(ToastService).message(),
+        document.activeElement,
+      ]).toEqual([
+        'Two sentences. Both kept.',
+        true,
+        ['Close'],
+        1,
+        'You can no longer change issues in this project.',
+        // Focus that was not in a control that went stays where it was (here the text, now read-only).
+        area,
+      ]);
+      area?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await fixture.whenStable();
+      expect([
+        el.querySelector('textarea'),
+        readDraft(ANNA.user.id, 'FLT-449'),
+        document.activeElement,
+      ]).toEqual([null, 'Two sentences. Both kept.', el.querySelector('h1')]);
+    });
+    it('takes Save away from a description being written when a rail change is refused, so nothing is sent twice', async () => {
+      const { el, fixture, server } = await lowered();
+      await writeDescription(el, fixture, 'Half a thought');
+      await pickPriority(el, fixture);
+      expect([
+        el.querySelector<HTMLTextAreaElement>('textarea')?.value,
+        cardButtons(el),
+        writes(server).length,
+      ]).toEqual(['Half a thought', ['Close'], 1]);
+      [...el.querySelectorAll('app-description-card button')]
+        .find((b) => b.textContent?.trim() === 'Close')
+        ?.dispatchEvent(new MouseEvent('click'));
+      await fixture.whenStable();
+      expect([el.querySelector('textarea'), readDraft(ANNA.user.id, 'FLT-449')]).toEqual([
+        null,
+        'Half a thought',
+      ]);
+    });
+    it('closes an open move panel when a rail change is refused', async () => {
+      const { el, fixture, server } = await lowered();
+      await pick(el, 'In progress');
+      await pickPriority(el, fixture);
+      expect([el.querySelector('app-move-panel'), writes(server).length]).toEqual([null, 1]);
+    });
+    it('keeps Save when the project could not be read again, as the rail keeps its controls', async () => {
+      const { el, fixture } = await lowered(failure);
+      await writeDescription(el, fixture, 'Still mine');
+      await pickPriority(el, fixture);
+      expect([
+        el.querySelector<HTMLTextAreaElement>('textarea')?.readOnly,
+        cardButtons(el),
+      ]).toEqual([false, ['Save', 'Cancel']]);
+    });
+  });
   it('leaves out a page of earlier changes asked for before a save reloaded the activity', async () => {
     const late = gate();
     const { el, fixture, text, lines, earlier } = await render(
       {
         'PATCH /issues/FLT-449': ok({ ...issue, version: 4, title: 'Sign-in loop on tablets' }),
-        'GET /users': ok([]),
+        'GET /projects/FLT/people': ok([]),
       },
       { held: { 'GET /issues/FLT-449/history?cursor=c1': late.promise } },
     );
@@ -866,7 +1016,7 @@ describe('IssuePage, for screen readers', () => {
   it('names each button of the rail after its field and value', async () => {
     const names = (el: HTMLElement) =>
       [...el.querySelectorAll('aside button')].map((button) => button.getAttribute('aria-label'));
-    expect(names((await render({ 'GET /users': ok([]) })).el)).toEqual([
+    expect(names((await render({ 'GET /projects/FLT/people': ok([]) })).el)).toEqual([
       'Assignee: Piotr',
       'Type: Bug',
       'Priority: High',
@@ -875,7 +1025,7 @@ describe('IssuePage, for screen readers', () => {
     TestBed.resetTestingModule();
     const empty = await render({
       'GET /issues/FLT-449': ok({ ...issue, assignee: null, size: null }),
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     expect(names(empty.el)).toEqual([
       'Assignee: Unassigned',
@@ -894,7 +1044,7 @@ describe('IssuePage, a description draft', () => {
   const write = async (text: string) => {
     const page = await render({
       'PATCH /issues/FLT-449': ok({ ...issue, version: 4, description: text }),
-      'GET /users': ok([]),
+      'GET /projects/FLT/people': ok([]),
     });
     const press = (name: string) =>
       [...page.el.querySelectorAll('button')].find((button) => page.text(button) === name)?.click();
@@ -909,14 +1059,14 @@ describe('IssuePage, a description draft', () => {
   it('opens what the person was writing again when they come back to the issue', async () => {
     await write('A long draft');
     TestBed.resetTestingModule();
-    const back = await render({ 'GET /users': ok([]) });
+    const back = await render({ 'GET /projects/FLT/people': ok([]) });
     const reopened = back.el.querySelector('textarea');
     expect([reopened?.value, document.activeElement === reopened]).toEqual(['A long draft', false]);
   });
   it('opens nothing of it for another person', async () => {
     await write('A long draft');
     TestBed.resetTestingModule();
-    const { el } = await render({ 'GET /users': ok([]) }, { me: PIOTR });
+    const { el } = await render({ 'GET /projects/FLT/people': ok([]) }, { me: PIOTR });
     expect([el.querySelector('textarea'), readDraft(ANNA.user.id, 'FLT-449')]).toEqual([
       null,
       null,

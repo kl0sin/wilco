@@ -25,7 +25,7 @@ import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { PeopleStore, type PersonOutcome } from './people.store';
 import { PersonRow } from './person-row';
-import { refocusAfterRender } from './refocus';
+import { refocusAfterRender } from '../ui/atoms/refocus';
 import { rowActions } from './row-actions';
 
 /** "Piotr is now an Admin.": one whole sentence per role, for translation. */

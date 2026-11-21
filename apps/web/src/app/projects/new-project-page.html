@@ -15,6 +15,7 @@
       [busy]="busy()"
       [errors]="errors()"
       [(template)]="template"
+      [(visibility)]="visibility"
       (submitted)="create($event)"
     />
     <aside aside>
@@ -31,7 +32,14 @@
       </section>
       <section>
         <h2 class="wl-heading-small" i18n>Who sees it</h2>
-        <p i18n>Everyone in the organisation can see this project and add issues to it.</p>
+        @if (visibility() === 'private') {
+          <p i18n>
+            Visible to its members and to organisation Owners and Admins. You become its first
+            member, as its Admin, and add others on its Members page.
+          </p>
+        } @else {
+          <p i18n>Everyone who signs in can see it and add issues.</p>
+        }
       </section>
       <section>
         <h2 class="wl-heading-small" i18n>Next</h2>

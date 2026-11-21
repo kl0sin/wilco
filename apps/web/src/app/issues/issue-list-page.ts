@@ -1,6 +1,17 @@
-import { Component, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  computed,
+  effect,
+  inject,
+  input,
+  signal,
+  untracked,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { IssueKey } from '../ui/atoms/issue-key';
+import { refocusAfterRender } from '../ui/atoms/refocus';
 import { Retry } from '../ui/atoms/retry';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
 import { SizeChip } from '../ui/atoms/size-chip';
@@ -8,8 +19,8 @@ import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { ToastService } from '../toasts/toast.service';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { Face } from '../ui/atoms/face';
-import { SessionStore } from '../session/session.store';
 import { IssueListStore } from './issue-list.store';
+import { mayWork } from './project-role';
 import { ButtonDirective } from '../ui/atoms/button';
 import { InputDirective } from '../ui/atoms/input';
 import { LinkDirective } from '../ui/atoms/link';
@@ -74,6 +85,19 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
       min-height: var(--space-20);
       color: var(--text2);
     }
+    /* The private project's line under the heading (filters mockup frame 10): the lock, then "Private." in the text colour. */
+    .private {
+      margin: 0;
+    }
+    .private app-icon {
+      display: inline-flex;
+      vertical-align: calc(-1 * var(--space-2));
+      margin-inline-end: var(--space-6);
+    }
+    .private b {
+      color: var(--text);
+      font-weight: var(--fw-strong);
+    }
     .empty {
       margin: 0;
       color: var(--text2);
@@ -125,12 +149,14 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 export class IssueListPage {
   readonly key = input.required<string>();
   protected readonly store = inject(IssueListStore);
-  private readonly session = inject(SessionStore);
   private readonly toasts = inject(ToastService);
+  private readonly injector = inject(Injector);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly added = signal('');
   /** A create is on its way: Enter again sends nothing. */
   protected readonly busy = signal(false);
-  protected readonly mayAdd = () => this.session.can('create', 'Issue');
+  /** From the caller's role in the project (decision 6), never the session's rules. */
+  protected readonly mayAdd = computed(() => mayWork(this.store.project()?.role));
   protected readonly retry = new Retry();
 
   constructor() {
@@ -158,6 +184,8 @@ export class IssueListPage {
       if (this.key() !== key) return;
       if (!result.ok) {
         this.added.set('');
+        // A 403 read the project again: when quick add went with the role, focus goes to the heading.
+        if (!this.mayAdd()) refocusAfterRender(this.injector, this.host);
         this.toasts.show(
           result.status === 403
             ? $localize`Only people with access can add issues here.`

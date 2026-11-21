@@ -57,17 +57,22 @@ export class IssueEditor {
   open(key: string, mayUpdate: () => boolean): Promise<void> {
     this.visit++;
     this.key = key;
-    this.editingTitle.set(false);
-    this.savingTitle = false;
-    this.labelsDraft.set(null);
-    this.labelsError.set('');
-    this.savingLabels = false;
+    this.stopEditing();
     this.editingDescription.set(false);
+    this.savingTitle = false;
+    this.savingLabels = false;
     this.savingDescription = false;
-    this.moving.set(null);
     this.savingMove = null;
     const visit = this.visit;
     return this.store.load(key).then(() => this.reopenDraft(key, visit, mayUpdate));
+  }
+
+  /** Closes the title, labels and move editors: after a refusal that took the right to change the issue away. The description stays open, read-only without Save, so what was typed can still be read and copied (`hideDescription` closes it); its kept draft stays for when the right comes back. */
+  stopEditing(): void {
+    this.editingTitle.set(false);
+    this.labelsDraft.set(null);
+    this.labelsError.set('');
+    this.moving.set(null);
   }
 
   editTitle(title: string): void {
@@ -220,6 +225,11 @@ export class IssueEditor {
   closeDescription(): void {
     const person = this.session.person()?.id;
     if (person) dropDraft(person, this.key);
+    this.editingDescription.set(false);
+  }
+
+  /** Closes the description without forgetting its kept draft: for a person who may no longer save it. */
+  hideDescription(): void {
     this.editingDescription.set(false);
   }
 

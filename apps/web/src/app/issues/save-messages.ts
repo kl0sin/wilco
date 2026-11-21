@@ -4,6 +4,7 @@ import type { SaveReason } from './issue.store';
 export const SAVE_MESSAGES: Readonly<Record<Exclude<SaveReason, 'dropped'>, string>> = {
   conflict: $localize`This issue changed while you were editing. Your change was not saved.`,
   gone: $localize`This move is no longer possible. The issue was updated.`,
+  forbidden: $localize`You can no longer change issues in this project.`,
   not_saved: $localize`Your change was not saved. Try again.`,
 };
 

@@ -27,6 +27,15 @@
     }
     @case ('ready') {
       <app-page-header [heading]="store.project()?.name ?? key()">
+        @if (store.project()?.visibility === 'private') {
+          <p lead class="private" i18n>
+            <app-icon name="lock" /><b>Private.</b> Visible to its members and to organisation
+            Owners and Admins.
+          </p>
+        }
+        <a actions appButton="line" size="md" [routerLink]="['/projects', key(), 'members']"
+          ><app-icon name="people" /><ng-container i18n>Members</ng-container></a
+        >
         @if (mayAdd()) {
           <div actions class="add-box">
             <label class="add">

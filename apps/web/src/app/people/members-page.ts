@@ -25,7 +25,7 @@ import { PageState } from '../ui/molecules/page-state';
 import { Select, type SelectOption } from '../ui/molecules/select';
 import { MemberRow } from './member-row';
 import { MembersStore, type MemberOutcome } from './members.store';
-import { refocusAfterRender } from './refocus';
+import { refocusAfterRender } from '../ui/atoms/refocus';
 import { ROLE_NAMES } from './role-names';
 
 /** "Piotr is now a Viewer of Secret.": one whole sentence per role, for translation. */

@@ -16,7 +16,9 @@ export type IconName =
   | 'close'
   | 'more'
   | 'link'
-  | 'chevron-up';
+  | 'chevron-up'
+  | 'lock'
+  | 'people';
 
 /** The icons drawn on a 10 px grid; the rest are on 14 px. */
 const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevron-up', 'close'];
@@ -88,6 +90,15 @@ const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevr
         }
         @case ('plus') {
           <path d="M7 2.5v9M2.5 7h9"></path>
+        }
+        @case ('lock') {
+          <rect x="2.5" y="6.2" width="9" height="6" rx="1.6"></rect>
+          <path d="M4.6 6.2V4.6a2.4 2.4 0 0 1 4.8 0v1.6"></path>
+        }
+        @case ('people') {
+          <circle cx="5.2" cy="5" r="2.2"></circle>
+          <path d="M1.5 12c.4-2.2 1.9-3.5 3.7-3.5S8.5 9.8 8.9 12"></path>
+          <path d="M9.3 3a2.1 2.1 0 0 1 0 4M10.6 8.7c1 .5 1.7 1.6 1.9 3.3"></path>
         }
         @case ('search') {
           <circle cx="6.2" cy="6.2" r="3.9"></circle>

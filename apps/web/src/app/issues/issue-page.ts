@@ -1,5 +1,6 @@
 import {
   Component,
+  ElementRef,
   Injector,
   afterNextRender,
   computed,
@@ -13,10 +14,10 @@ import { RouterLink } from '@angular/router';
 import type { Status, UpdateIssue } from '@wilco/contracts';
 import { LinkDirective } from '../ui/atoms/link';
 import { ToastService } from '../toasts/toast.service';
+import { refocusAfterRender } from '../ui/atoms/refocus';
 import { Retry } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
 import { PageState } from '../ui/molecules/page-state';
-import { SessionStore } from '../session/session.store';
 import { ActivitySection } from './activity-section';
 import { DescriptionCard } from './description-card';
 import { DetailsRail } from './details-rail';
@@ -24,6 +25,7 @@ import { IssueEditor, type EditResult } from './issue-editor';
 import { IssueHeader } from './issue-header';
 import { IssueStore } from './issue.store';
 import { MovePanel } from './move-panel';
+import { mayWork } from './project-role';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
 
 const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
@@ -68,11 +70,12 @@ export class IssuePage {
   readonly key = input.required<string>();
   protected readonly store = inject(IssueStore);
   protected readonly editor = inject(IssueEditor);
-  private readonly session = inject(SessionStore);
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
-  protected readonly canUpdate = computed(() => this.session.can('update', 'Issue'));
-  protected readonly canMove = computed(() => this.session.can('transition', 'Issue'));
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  /** From the caller's role in the project (decision 6), never the session's rules: a Viewer changes nothing, a Member of a private project may. */
+  protected readonly canUpdate = computed(() => mayWork(this.store.project()?.role));
+  protected readonly canMove = this.canUpdate;
   protected readonly retry = new Retry();
   private readonly header = viewChild(IssueHeader);
   private readonly card = viewChild(DescriptionCard);
@@ -153,14 +156,24 @@ export class IssuePage {
     this.settle(result);
   }
 
+  /** Without the right to save, closing keeps the draft for when the right comes back, and focus goes to the heading (there is no Edit). */
   protected closeDescription(): void {
+    if (!this.canUpdate()) {
+      this.editor.hideDescription();
+      refocusAfterRender(this.injector, this.host);
+      return;
+    }
     this.editor.closeDescription();
     this.soon(() => this.card()?.focus());
   }
 
-  /** Says why a save was refused (nothing for one that was dropped); a save that worked takes a failed save's toast away, unless a refused draft is still open. */
+  /** Says why a save was refused (nothing for one that was dropped); a save that worked takes a failed save's toast away, unless a refused draft is still open. A refusal for the role closes the editors whose controls are gone (the description stays, read-only), and puts focus on the heading when it was in one of them. */
   private settle(result: EditResult): void {
     if (!result.ok) {
+      if (result.reason === 'forbidden') {
+        this.editor.stopEditing();
+        refocusAfterRender(this.injector, this.host);
+      }
       if (result.reason !== 'dropped') this.toasts.show(SAVE_MESSAGES[result.reason]);
     } else if (!('closed' in result) && isSaveMessage(this.toasts.message())) {
       if (!this.editor.draftOpen()) this.toasts.dismiss();

@@ -1,6 +1,6 @@
 import { Component, PendingTasks, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import type { CreateProject, TemplateName } from '@wilco/contracts';
+import type { CreateProject, TemplateName, Visibility } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
 import {
   CreateProjectForm,
@@ -18,7 +18,7 @@ import { Page } from '../ui/layout/page';
 import { Split } from '../ui/layout/split';
 import { PageHeader } from '../ui/molecules/page-header';
 
-/** The new-project page (new-project mockup): a container that sends what the form gives, puts the server's answer next to the field it is about, says in a toast what no field explains, and opens the new project. The aside says what the chosen template brings. */
+/** The new-project page (new-project mockup): a container that sends what the form gives, puts the server's answer next to the field it is about, says in a toast what no field explains, and opens the new project. The aside says what the chosen template brings and who will see the project. */
 @Component({
   selector: 'app-new-project-page',
   imports: [RouterLink, CreateProjectForm, Icon, LinkDirective, TypeIcon, Page, Split, PageHeader],
@@ -60,6 +60,7 @@ export class NewProjectPage {
   private readonly toasts = inject(ToastService);
   private readonly tasks = inject(PendingTasks);
   protected readonly template = signal<TemplateName>('software');
+  protected readonly visibility = signal<Visibility>('organisation');
   protected readonly summary = computed(() => TEMPLATES[this.template()]);
   protected readonly brings = computed(
     () => $localize`With the ${this.summary().heading}:template: template`,
