@@ -20,6 +20,7 @@ const fleet = {
   key: 'FLT',
   name: 'Fleet',
   description: null,
+  visibility: 'organisation',
 };
 
 describe('ApiClient', () => {

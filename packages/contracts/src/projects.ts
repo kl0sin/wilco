@@ -25,6 +25,8 @@ export const createProjectSchema = z.strictObject({
   template: templateNameSchema,
   // One sentence under the name. The API stores an empty one as null.
   description: z.optional(z.string().check(z.trim(), z.maxLength(200), storable())),
+  // Chosen once, here; changing it is project settings (milestone 7). The API takes a missing one as `organisation`.
+  visibility: z.optional(visibilitySchema),
 });
 export type CreateProject = z.infer<typeof createProjectSchema>;
 
@@ -33,6 +35,7 @@ export const projectSchema = z.object({
   key: projectKeySchema,
   name: z.string(),
   description: z.nullable(z.string()),
+  visibility: visibilitySchema,
 });
 export type Project = z.infer<typeof projectSchema>;
 
@@ -48,6 +51,8 @@ export const projectListItemSchema = z.extend(projectSchema, {
   lastChangeAt: z.nullable(z.iso.datetime()),
   // Distinct people who wrote history in the last 30 days, most recent first.
   recentActors: z.array(personRefSchema).check(z.maxLength(3)),
+  // The caller's effective role here, so the web can hide what the server would refuse.
+  role: projectRoleSchema,
 });
 export type ProjectListItem = z.infer<typeof projectListItemSchema>;
 export const projectListSchema = z.array(projectListItemSchema);
@@ -83,5 +88,24 @@ export const projectDetailSchema = z.extend(projectSchema, {
   types: z.array(issueTypeSchema),
   statuses: z.array(statusSchema),
   transitions: z.array(transitionSchema),
+  role: projectRoleSchema,
 });
 export type ProjectDetail = z.infer<typeof projectDetailSchema>;
+
+// A project's explicit role bindings (decision 40). `email` only for an organisation Owner or Admin (decision 35).
+export const projectMemberSchema = z.object({
+  person: personRefSchema,
+  email: z.optional(z.email()),
+  role: projectRoleSchema,
+  disabledAt: z.nullable(z.iso.datetime()),
+});
+export type ProjectMember = z.infer<typeof projectMemberSchema>;
+export const projectMemberListSchema = z.array(projectMemberSchema);
+export const setProjectMemberSchema = z.strictObject({ role: projectRoleSchema });
+export type SetProjectMember = z.infer<typeof setProjectMemberSchema>;
+
+// The people who can read a project, for its assignee picker and filter (decision 20).
+export const projectPeopleSchema = z.array(personRefSchema);
+// The distinct labels of a project's live issues, in their most common spelling, sorted, at most LABELS_CAP (decision 46).
+export const LABELS_CAP = 200;
+export const projectLabelsSchema = z.array(z.string()).check(z.maxLength(LABELS_CAP));

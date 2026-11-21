@@ -102,11 +102,12 @@ describe('the lines a read tool answers', () => {
       color: 'st-todo',
       resolutions: [],
     });
-    const project: ProjectDetail = {
+    const project: Omit<ProjectDetail, 'role'> = {
       id: id(9),
       key: 'FLT',
       name: 'Fleet',
       description: null,
+      visibility: 'organisation',
       types: [{ id: id(8), name: 'Task', icon: 'task', level: 'standard' }],
       statuses: [status(1, 'To do'), status(2, 'Doing')],
       transitions: [

@@ -23,6 +23,8 @@ const FLT: ProjectListItem = {
   activity: [1, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 4],
   lastChangeAt: new Date(2026, 10, 20, 14, 35).toISOString(),
   recentActors: [ANNA, PIOTR, JAN],
+  visibility: 'organisation',
+  role: 'Admin',
 };
 const OPS: ProjectListItem = {
   id: '019aa0c0-0000-7000-8000-000000000110',
@@ -33,6 +35,8 @@ const OPS: ProjectListItem = {
   activity: Array<number>(14).fill(0),
   lastChangeAt: null,
   recentActors: [],
+  visibility: 'organisation',
+  role: 'Admin',
 };
 
 @Component({

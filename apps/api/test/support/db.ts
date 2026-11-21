@@ -1,4 +1,5 @@
 import { sql, type Kysely, type RawBuilder, type Selectable } from 'kysely';
+import { expect, vi } from 'vitest';
 import { createDb } from '../../src/db/create-db.js';
 import type { DB } from '../../src/db/db.types.js';
 import { migrateToLatest } from '../../src/db/migrate.js';
@@ -59,6 +60,21 @@ export async function one<T>(query: RawBuilder<T>, url = TEST_MIGRATION_URL): Pr
     throw new Error(`Expected exactly one row, got ${result.length}.`);
   }
   return result[0];
+}
+
+// Resolves once exactly `waiters` backends of the test database wait on a lock: a request started under a held lock has reached it, so the test releases at a known point instead of after a sleep.
+export async function untilWaiting(waiters: number): Promise<void> {
+  await vi.waitFor(
+    async () => {
+      const waiting = await one(
+        sql<{
+          n: number;
+        }>`select count(distinct pid)::int as n from pg_locks where not granted and pid in (select pid from pg_stat_activity where datname = current_database())`,
+      );
+      expect(waiting.n).toBe(waiters);
+    },
+    { timeout: 5000, interval: 20 },
+  );
 }
 
 // Every audit entry, or those with that action, oldest first.

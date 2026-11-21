@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { createProjectSchema, projectListItemSchema } from './index.js';
+import {
+  createProjectSchema,
+  getProjectSchemaOutput,
+  projectDetailSchema,
+  projectListItemSchema,
+} from './index.js';
 
 const FLT = { key: 'FLT', name: 'Fleet', template: 'simple' } as const;
 const ITEM = {
@@ -11,6 +16,19 @@ const ITEM = {
   activity: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 5],
   lastChangeAt: '2026-11-20T14:35:00.000Z',
   recentActors: [{ id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null }],
+  visibility: 'organisation',
+  role: 'Member',
+};
+const DETAIL = {
+  id: ITEM.id,
+  key: 'FLT',
+  name: 'Fleet',
+  description: null,
+  visibility: 'private',
+  role: 'Viewer',
+  types: [],
+  statuses: [],
+  transitions: [],
 };
 
 describe('projects', () => {
@@ -42,6 +60,10 @@ describe('projects', () => {
       { lastChangeAt: 'yesterday' },
       { recentActors: Array.from({ length: 4 }, () => ITEM.recentActors[0]) },
       { recentActors: [{ ...ITEM.recentActors[0], email: 'anna@example.com' }] },
+      { visibility: 'secret' },
+      { role: 'Owner' },
+      { visibility: undefined },
+      { role: undefined },
     ])
       expect(
         projectListItemSchema.safeParse({ ...ITEM, ...wrong }).success,
@@ -55,5 +77,24 @@ describe('projects', () => {
         recentActors: [],
       }).lastChangeAt,
     ).toBeNull();
+  });
+  it('takes a missing visibility at creation and refuses one it does not know', () => {
+    expect(createProjectSchema.parse(FLT).visibility).toBeUndefined();
+    expect(createProjectSchema.parse({ ...FLT, visibility: 'private' }).visibility).toBe('private');
+    expect(
+      createProjectSchema.safeParse({ ...FLT, visibility: 'secret' }).error?.issues[0]?.code,
+    ).toBe('invalid_value');
+  });
+  it("reads a project's detail with the caller's role and the visibility", () => {
+    expect(projectDetailSchema.parse(DETAIL)).toEqual(DETAIL);
+    for (const wrong of [{ role: 'Owner' }, { role: undefined }, { visibility: undefined }])
+      expect(
+        projectDetailSchema.safeParse({ ...DETAIL, ...wrong }).success,
+        JSON.stringify(wrong),
+      ).toBe(false);
+  });
+  it("gives an assistant a project's schema without the caller's role", () => {
+    const { role: _role, ...rest } = DETAIL;
+    expect(getProjectSchemaOutput.parse(DETAIL)).toEqual(rest);
   });
 });

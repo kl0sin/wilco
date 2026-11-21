@@ -51,7 +51,10 @@ describe('finding a live token', () => {
       userId: f.anna.userId,
       scope: 'issues:write',
       projectIds: ['019aa0c0-0000-7000-8000-0000000000f1'],
-      bindings: [expect.objectContaining({ scopeType: 'organisation', role: 'Owner' })],
+      // startFleet() creates FLT through the API, so Anna also holds FLT's creator binding.
+      bindings: expect.arrayContaining([
+        expect.objectContaining({ scopeType: 'organisation', role: 'Owner' }),
+      ]),
     });
     const revoked = await plant(f.anna.userId, { revoked: true });
     const expired = await plant(f.anna.userId, { expired: true });

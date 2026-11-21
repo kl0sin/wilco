@@ -89,6 +89,13 @@ describe('the project list', () => {
       activity: ZEROS,
       lastChangeAt: null,
       recentActors: [],
+      visibility: 'organisation',
+      role: 'Member',
+    });
+    expect(await item(f.anna, 'DSK')).toMatchObject({
+      key: 'DSK',
+      visibility: 'organisation',
+      role: 'Admin',
     });
   });
   it('sends the fields of a list item and nothing else, so no total that grows with the data', async () => {
@@ -102,6 +109,8 @@ describe('the project list', () => {
       'lastChangeAt',
       'name',
       'recentActors',
+      'role',
+      'visibility',
     ]);
   });
   it("counts the caller's own open issues, and stops at 100", async () => {

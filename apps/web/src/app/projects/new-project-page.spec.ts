@@ -17,6 +17,7 @@ async function render(
       key: 'FLT',
       name: 'Fleet',
       description: null,
+      visibility: 'organisation',
     },
   },
 ) {
@@ -357,6 +358,7 @@ describe('NewProjectPage, sending and saying', () => {
           key: 'FLT',
           name: 'Fleet',
           description: null,
+          visibility: 'organisation',
         },
       },
     ]);

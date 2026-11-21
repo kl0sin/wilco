@@ -1,5 +1,5 @@
 import type { Client } from '@modelcontextprotocol/client';
-import { projectDetailSchema } from '@wilco/contracts';
+import { getProjectSchemaOutput } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
 import { rows } from './support/db.js';
@@ -47,7 +47,9 @@ describe.each(ERAS)('the read tools (%s)', (era) => {
   });
   it('describes a project, its key in any case', async () => {
     const result = await callTool(mcp, 'get_project_schema', { project: ' flt ' });
-    expect(projectDetailSchema.parse(result.structured)).toMatchObject({
+    expect(Object.keys(result.structured ?? {})).not.toContain('role');
+    expect(getProjectSchemaOutput.parse(result.structured)).toMatchObject({
+      visibility: 'organisation',
       key: 'FLT',
       types: [{ name: 'Task' }, { name: 'Bug' }, { name: 'Epic' }],
     });

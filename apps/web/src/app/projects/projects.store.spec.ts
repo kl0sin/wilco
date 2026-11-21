@@ -16,6 +16,8 @@ const FLT = {
   activity: Array<number>(14).fill(0),
   lastChangeAt: '2026-11-20T14:35:00.000Z',
   recentActors: [],
+  visibility: 'organisation',
+  role: 'Admin',
 };
 
 describe('ProjectsStore', () => {
@@ -57,7 +59,13 @@ describe('ProjectsStore', () => {
       ],
       'POST /projects': {
         status: 201,
-        body: { id: TWO.id, key: 'TWO', name: 'Two', description: null },
+        body: {
+          id: TWO.id,
+          key: 'TWO',
+          name: 'Two',
+          description: null,
+          visibility: 'organisation',
+        },
       },
     });
     let first = () => undefined as void;

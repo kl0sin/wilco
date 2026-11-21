@@ -8,7 +8,7 @@ import {
   type TokenList,
   tokenScopeSchema,
 } from '@wilco/contracts';
-import { type Kysely, sql } from 'kysely';
+import { type Kysely, type SqlBool, sql } from 'kysely';
 import { allowed, type CallerBinding, type ProjectSubject } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import type { TokenScope } from '../access/caller.js';
@@ -233,6 +233,19 @@ export class TokenService {
         );
       return this.toToken(trx, access, revoked ?? row);
     });
+  }
+
+  // Revokes the person's live tokens whose project limit names the project, inside the caller's transaction, when a binding removal ends their access to it (decision 32). Answers how many.
+  async revokeLimitedTo(trx: Kysely<DB>, userId: string, projectId: string): Promise<number> {
+    const revoked = await trx
+      .updateTable('api_token')
+      .set({ revoked_at: sql<Date>`now()` })
+      .where('user_id', '=', userId)
+      .where('revoked_at', 'is', null)
+      .where('expires_at', '>', sql<Date>`now()`)
+      .where(sql<SqlBool>`${projectId}::uuid = any(project_ids)`)
+      .executeTakeFirst();
+    return Number(revoked.numUpdatedRows);
   }
 
   private async toToken(db: Kysely<DB>, access: Access, row: TokenRow): Promise<Token> {

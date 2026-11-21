@@ -85,7 +85,8 @@ export const listProjectsOutput = z.object({
     z.object({ key: z.string(), name: z.string(), description: z.nullable(z.string()) }),
   ),
 });
-export const getProjectSchemaOutput = projectDetailSchema;
+// The caller's role is the web's hint; an assistant learns its rights from the tools it is offered.
+export const getProjectSchemaOutput = z.omit(projectDetailSchema, { role: true });
 export const searchIssuesOutput = z.object({
   issues: z.array(issueListItemSchema),
   nextCursor: z.nullable(z.string()),

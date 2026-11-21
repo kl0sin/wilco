@@ -31,3 +31,6 @@ export class ZodPipe<T> implements PipeTransform<unknown, T> {
     });
   }
 }
+
+// A path id that must be a uuid (400 otherwise).
+export const uuidParam = new ZodPipe(z.uuid());

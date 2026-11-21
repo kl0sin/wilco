@@ -142,10 +142,11 @@ describe('MCP end to end', () => {
     // A second Owner demotes Anna; Anna's token then sees what a Member sees, at once.
     const jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
     await client(f.app, f.anna).patch(`/users/${jan.userId}/role`, { role: 'Owner' }).expect(200);
-    await client(f.app, f.anna)
+    // Jan creates SEC, so its creator's binding (milestone 6) is his: Anna reads it only as an Owner.
+    await client(f.app, jan)
       .post('/projects', { key: 'SEC', name: 'Secret', template: 'simple' })
       .expect(201);
-    await client(f.app, f.anna).post('/projects/SEC/issues', { title: 'Hidden soon' }).expect(201);
+    await client(f.app, jan).post('/projects/SEC/issues', { title: 'Hidden soon' }).expect(201);
     await rows(sql`update project set visibility = 'private' where key = 'SEC'`);
     const mcp = await mcpClient(
       f.app,

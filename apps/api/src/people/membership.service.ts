@@ -152,7 +152,7 @@ export class MembershipService {
           .onConflict((conflict) => conflict.doNothing())
           .returning('role')
           .executeTakeFirst();
-        // Defensive only: every writer of a binding takes the organisation lock first, so no conflict is expected here. If one comes anyway, the stored binding stands and was logged by its writer.
+        // Defensive only: every writer of an organisation binding takes the organisation lock first, so no conflict is expected here. If one comes anyway, the stored binding stands and was logged by its writer.
         if (!inserted) return (await bindingOf())?.role as OrganisationRole;
       }
       await this.audit.record(
