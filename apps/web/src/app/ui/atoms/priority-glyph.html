@@ -7,27 +7,27 @@
     stroke-width="1.6"
     stroke-linecap="round"
     stroke-linejoin="round"
-    style="flex-shrink: 0; stroke: var(--text2)"
     [attr.role]="always() ? null : 'img'"
     [attr.aria-label]="label()"
     [attr.aria-hidden]="always() ? 'true' : null"
     [attr.data-glyph]="priority()"
+    [attr.data-tone]="tone()"
   >
     @switch (priority()) {
       @case ('highest') {
-        <path d="M4 7 7 4l3 3M4 10.5l3-3 3 3"></path>
+        <path d="M3.5 7.2 7 3.8l3.5 3.4M3.5 10.8 7 7.4l3.5 3.4"></path>
       }
       @case ('high') {
-        <path d="M4 8.5l3-3 3 3"></path>
+        <path d="M3.5 8.8 7 5.3l3.5 3.5"></path>
       }
       @case ('medium') {
-        <path d="M4 7h6"></path>
+        <path d="M7 4.2 9.8 7 7 9.8 4.2 7Z"></path>
       }
       @case ('low') {
-        <path d="M4 5.5l3 3 3-3"></path>
+        <path d="M3.5 5.3 7 8.8l3.5-3.5"></path>
       }
       @case ('lowest') {
-        <path d="M4 3.5l3 3 3-3M4 7l3 3 3-3"></path>
+        <path d="M3.5 3.2 7 6.6l3.5-3.4M3.5 6.8 7 10.2l3.5-3.4"></path>
       }
     }
   </svg>

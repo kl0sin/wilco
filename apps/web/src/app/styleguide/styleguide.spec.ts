@@ -50,16 +50,56 @@ describe('Styleguide', () => {
     ]);
   });
 
+  it('shows every value label, Unassigned, and the sixteen face looks', async () => {
+    const { el } = await render();
+    const section = el.querySelector('[aria-labelledby="styleguide-labels"]');
+    const texts = (selector: string) =>
+      [...(section?.querySelectorAll(selector) ?? [])].map((node) =>
+        node.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+    expect(texts('app-person-label')).toEqual([
+      'Anna K.',
+      'Piotr',
+      'Jan S.',
+      'Tom R.',
+      'Jan S. – test account for the maintenance crew and the central warehouse staff',
+      'Unassigned',
+    ]);
+    expect(texts('app-status-label')).toHaveLength(8);
+    expect(texts('app-type-label')).toEqual(['Task', 'Bug', 'Epic']);
+    expect(texts('app-priority-label')).toEqual([
+      'Highest',
+      'High',
+      'Medium',
+      'Low',
+      'Lowest',
+      'urgent',
+    ]);
+    const looks = [...(section?.querySelectorAll('.looks app-face svg') ?? [])].map(
+      (svg) => `${svg.getAttribute('data-face')}/${svg.getAttribute('data-tone')}`,
+    );
+    expect(looks).toEqual(
+      [1, 2, 3, 4].flatMap((drawing) => [1, 2, 3, 4].map((tone) => `${drawing}/${tone}`)),
+    );
+  });
+
   it('shows the type icons, the priorities in both forms, every size, keys and the four faces', async () => {
     const { el } = await render();
+    // In the glyphs section: the property selects further down draw glyphs and chips too.
     const named = (selector: string) =>
-      [...el.querySelectorAll(selector)].map((node) => node.getAttribute('aria-label'));
+      [...el.querySelectorAll(`[aria-labelledby="styleguide-glyphs"] ${selector}`)].map((node) =>
+        node.getAttribute('aria-label'),
+      );
     expect(named('app-type-icon [role="img"]')).toEqual(['Task', 'Bug', 'Epic', 'Story']);
     expect(named('app-priority-glyph svg[aria-label]')).toEqual([
       'Highest priority',
       'High priority',
     ]);
-    expect(el.querySelectorAll('app-priority-glyph svg[aria-hidden="true"]').length).toBe(5);
+    expect(
+      el.querySelectorAll(
+        '[aria-labelledby="styleguide-glyphs"] app-priority-glyph svg[aria-hidden="true"]',
+      ).length,
+    ).toBe(5);
     expect(named('app-size-chip [role="img"]')).toEqual([
       'Size XS',
       'Size S',

@@ -1,4 +1,4 @@
-/* The look of MenuPanel and MenuItem (menu.ts), controls-m6 mockup frame 04. Public component token: --menu-min-width (the row "More" menu sets less). The issue page keeps the legacy .menu-panel and .menu-item of legacy.css until its rebuild (wave C). */
+/* The look of MenuPanel and MenuItem (menu.ts), controls-m6 mockup frame 04; the select's listbox panel wears .wl-menu-panel too (one panel look), and its options .wl-option. Public component token: --menu-min-width (the row "More" menu sets less, the select sets 0 or --select-menu-min). The issue page keeps the legacy .menu-panel and .menu-item of legacy.css until its rebuild (wave C). */
 @layer components {
   .wl-menu-panel {
     --menu-min-width: 240px;
@@ -58,6 +58,54 @@
   /* On the ink fill the inside ring would be a light line on dark in light mode, hard to see: the chosen item keeps the ring outside, in --text, as before the directives. */
   .wl-menu-item[role='menuitemradio'][aria-checked='true']:focus-visible {
     outline-offset: var(--focus-offset);
+  }
+
+  /* The select's option (select.ts), kept here so the select's own styles stay small: a menu item's look with the check at the end; the chosen one is ink, as the theme radios. */
+  .wl-option {
+    box-sizing: border-box;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-8);
+    min-block-size: var(--control-md);
+    padding: var(--space-6) var(--space-10);
+    border-radius: var(--radius-md);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    transition: var(--transition-colors);
+  }
+
+  @media (hover: hover) {
+    .wl-option:hover {
+      background: var(--hover-veil);
+    }
+  }
+
+  /* Inside the chosen option every glyph, icon, chip and quiet word a template draws takes the label's colour (issue-c-rail frame 06), through the public tokens of those atoms, never by redefining the colour tokens. */
+  .wl-option[aria-selected='true'] {
+    --priority-glyph-color: currentColor;
+    --type-icon-color: currentColor;
+    --size-chip-color: currentColor;
+    --size-chip-ring: inset 0 0 0 1px color-mix(in srgb, currentColor 45%, transparent);
+    --value-label-quiet: currentColor;
+    background: var(--ink);
+    box-shadow: var(--ring-ink);
+    color: var(--on-ink);
+    font-weight: var(--fw-semibold);
+  }
+
+  /* The keyboard's option: the ring inside it, so the panel does not cut it. */
+  .wl-option:focus-visible {
+    outline-offset: var(--focus-offset-inset);
+    color: var(--text);
+  }
+
+  .wl-option[aria-selected='true']:focus-visible {
+    color: var(--on-ink);
+    outline-color: var(--on-ink);
   }
 
   .wl-menu-item--danger {

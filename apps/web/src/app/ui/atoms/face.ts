@@ -1,5 +1,5 @@
 import { Component, booleanAttribute, computed, input, linkedSignal } from '@angular/core';
-import { faceIndex } from './face-index';
+import { faceIndex, faceTone } from './face-index';
 
 /** The sizes the mockups draw a face at; 40 is the connect empty state's drawing. */
 export type FaceSize = 18 | 20 | 22 | 24 | 28 | 30 | 32 | 34 | 40;
@@ -29,29 +29,37 @@ export type FaceDrawing = 1 | 2 | 3 | 4 | 'rule';
       border-radius: 50%;
       object-fit: cover;
     }
-    /* Each drawing's colours and corner, from the mockup. */
-    [data-face='1'] {
-      --face-base: var(--face-1);
-      --face-ink: var(--face-1-ink);
-      --face-shade: var(--face-1-shade);
+    /* Each drawing's corner, from the mockup. */
+    [data-face='1'],
+    [data-face='4'] {
       border-radius: 50%;
     }
     [data-face='2'] {
-      --face-base: var(--face-2);
-      --face-ink: var(--face-2-ink);
-      --face-shade: var(--face-2-shade);
       border-radius: 30%;
     }
     [data-face='3'] {
-      --face-base: var(--face-3);
-      --face-ink: var(--face-3-ink);
       border-radius: 38%;
     }
-    [data-face='4'] {
+    /* The tone, picked apart from the drawing (issue-c-rail frame 09): tone 3 has no face shade and takes the tile's, as the project tile does. */
+    [data-tone='1'] {
+      --face-base: var(--face-1);
+      --face-ink: var(--face-1-ink);
+      --face-shade: var(--face-1-shade);
+    }
+    [data-tone='2'] {
+      --face-base: var(--face-2);
+      --face-ink: var(--face-2-ink);
+      --face-shade: var(--face-2-shade);
+    }
+    [data-tone='3'] {
+      --face-base: var(--face-3);
+      --face-ink: var(--face-3-ink);
+      --face-shade: var(--tile-3-shade);
+    }
+    [data-tone='4'] {
       --face-base: var(--face-4);
       --face-ink: var(--face-4-ink);
       --face-shade: var(--face-4-shade);
-      border-radius: 50%;
     }
     [data-face='rule'] {
       --face-base: var(--face-rule);
@@ -86,6 +94,12 @@ export class Face {
   /** No role and no name: the stack or the sentence around it names the person. */
   readonly decorative = input(false, { transform: booleanAttribute });
   protected readonly shown = computed(() => this.drawing() ?? faceIndex(this.person().id) + 1);
+  /** A drawing that is told keeps its own tone (the sign-in backdrop, as drawn); a person's id picks the tone apart from the drawing. The rule face has none. */
+  protected readonly tone = computed(() => {
+    const drawing = this.drawing();
+    if (drawing === 'rule') return null;
+    return drawing ?? faceTone(this.person().id) + 1;
+  });
   /** An https photo, until it fails to load; a new person brings their photo back. Anything else is not shown, and a rule has none. */
   protected readonly photo = linkedSignal(() => {
     const image = this.person().image;

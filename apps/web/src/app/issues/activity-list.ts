@@ -3,7 +3,7 @@ import { Component, input } from '@angular/core';
 import type { HistoryChange, HistoryEntry, Status, Via } from '@wilco/contracts';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { Face } from '../ui/atoms/face';
-import { PRIORITY_NAMES } from './priority-names';
+import { PRIORITY_NAMES } from '../ui/atoms/priority-label';
 
 const VIA: Record<Via, string> = {
   web: $localize`web`,

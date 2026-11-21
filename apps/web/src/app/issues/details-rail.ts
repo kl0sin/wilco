@@ -16,7 +16,7 @@ import { SizeChip } from '../ui/atoms/size-chip';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { LabelsProperty } from './labels-property';
-import { PRIORITY_NAMES } from './priority-names';
+import { PRIORITY_NAMES } from '../ui/atoms/priority-label';
 
 const UNASSIGNED = $localize`Unassigned`;
 const NONE = $localize`None`;

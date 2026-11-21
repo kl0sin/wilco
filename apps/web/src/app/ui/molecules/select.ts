@@ -1,4 +1,5 @@
 import { CdkListbox, CdkOption } from '@angular/cdk/listbox';
+import { NgTemplateOutlet } from '@angular/common';
 import {
   CdkConnectedOverlay,
   CdkOverlayOrigin,
@@ -6,11 +7,14 @@ import {
 } from '@angular/cdk/overlay';
 import {
   Component,
+  Directive,
   ElementRef,
+  TemplateRef,
   Injector,
   afterNextRender,
   booleanAttribute,
   computed,
+  contentChild,
   inject,
   input,
   model,
@@ -30,6 +34,29 @@ export interface SelectOption<T> {
   person?: PersonRef;
 }
 
+/** What an option template receives: the option, whether it is the chosen one, and whether it is drawn in the trigger rather than in the list. */
+export interface SelectOptionContext<O> {
+  $implicit: O;
+  chosen: boolean;
+  inTrigger: boolean;
+}
+
+/** Draws each option and the trigger's value of an `app-select` (a face, a glyph, a chip before the label): `<ng-template appSelectOption [appSelectOptionOf]="options" let-option let-chosen="chosen">`. What it draws is hidden from assistive technology: the select names every option and its trigger by the option's `label`. */
+@Directive({ selector: 'ng-template[appSelectOption]' })
+export class SelectOptionTemplate<O> {
+  readonly template = inject<TemplateRef<SelectOptionContext<O>>>(TemplateRef);
+  /** Types the template's context by the options passed to the select. */
+  readonly appSelectOptionOf = input<readonly O[]>([]);
+
+  /** Never called at run time: it tells the template type checker what `let-option` holds. */
+  static ngTemplateContextGuard<O>(
+    directive: SelectOptionTemplate<O>,
+    context: unknown,
+  ): context is SelectOptionContext<O> {
+    return directive !== null && context !== null;
+  }
+}
+
 let selects = 0;
 
 /** Under the trigger, its width; above it when there is no room below. */
@@ -37,19 +64,40 @@ const POSITIONS: ConnectedPosition[] = [
   { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 6 },
   { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -6 },
 ];
+/** The property look: aligned to the trigger's end, so a panel wider than a rail value opens inside the rail instead of past its edge. */
+const PROPERTY_POSITIONS: ConnectedPosition[] = POSITIONS.map((position) => ({
+  ...position,
+  originX: 'end',
+  overlayX: 'end',
+}));
+
+/** `field`: the 40 px form control. `property`: the Details rail's value (issue-c-rail frames 01 to 06), as tall as a rail row, transparent until hovered, its chevron always there in `--text3`. */
+export type SelectLook = 'field' | 'property';
 
 /** One choice from a list (controls and controls-m6 mockups; docs/design/design-system.md 5.5 Select menu): a 40 px trigger that shows the chosen label (or `placeholder` while no option has the value) and opens a listbox under it. Inside a field (FIELD_CONTEXT) the trigger takes the field's id and description and is named by the field's label and the value it shows ("Expires In 90 days"); outside one, `label` names it the same way ("Role of Piotr Member"), so the visible text is in the name. Enter, Space and the arrows open it on the chosen option; CDK's listbox gives arrows, Home, End and type-ahead; Enter or a click chooses, and Escape or a click outside closes without a change; focus goes back to the trigger. Tab and Shift+Tab close it too, with focus put back on the trigger before the browser moves it, so focus goes on to the next or previous stop of the form instead of the end of the page, where CDK's overlay keeps the list. `searchable` puts a search field before the listbox (a sibling, never inside it), focused on open: typing removes the options whose label does not match, Arrow Down moves into the list, the first Escape clears the field and the second closes. Disabled, it stays in the tab order, does not open and explains why through `aria-describedby`; busy, it keeps the old value, says so with `aria-busy` and does not open. */
 @Component({
   selector: 'app-select',
-  imports: [CdkOverlayOrigin, CdkConnectedOverlay, CdkListbox, CdkOption, Face, Icon, SearchField],
+  imports: [
+    CdkOverlayOrigin,
+    CdkConnectedOverlay,
+    CdkListbox,
+    CdkOption,
+    Face,
+    Icon,
+    NgTemplateOutlet,
+    SearchField,
+  ],
+  host: { '[attr.data-look]': 'look()' },
   template: `
     @if (label() && !field) {
-      <span class="tw:sr-only" [id]="labelId">{{ label() }}</span>
+      <!-- Names the trigger through aria-labelledby only: hidden itself, so a reader does not say the field once more before the button. -->
+      <span class="tw:sr-only" [id]="labelId" aria-hidden="true">{{ label() }}</span>
     }
     <button
       #trigger
       type="button"
       class="trigger"
+      [class.prop]="look() === 'property'"
       cdkOverlayOrigin
       #origin="cdkOverlayOrigin"
       [id]="triggerId"
@@ -65,17 +113,27 @@ const POSITIONS: ConnectedPosition[] = [
     >
       <span class="value" [id]="valueId">
         @if (chosen(); as option) {
-          @if (option.person; as person) {
-            <app-face [person]="person" [size]="20" decorative />
+          @if (optionTemplate(); as drawing) {
+            <span class="drawn" aria-hidden="true">
+              <ng-container
+                [ngTemplateOutlet]="drawing.template"
+                [ngTemplateOutletContext]="{ $implicit: option, chosen: true, inTrigger: true }"
+              />
+            </span>
+            <span class="tw:sr-only">{{ option.label }}</span>
+          } @else {
+            @if (option.person; as person) {
+              <app-face [person]="person" [size]="20" decorative />
+            }
+            <span class="text">{{ option.label }}</span>
           }
-          <span>{{ option.label }}</span>
         } @else {
           <span class="placeholder">{{ placeholder() }}</span>
         }
       </span>
       @if (busy()) {
         <span class="wl-spinner" aria-hidden="true"></span>
-      } @else {
+      } @else if (!(disabled() && look() === 'property')) {
         <app-icon name="chevron-down" [size]="10" />
       }
     </button>
@@ -86,14 +144,18 @@ const POSITIONS: ConnectedPosition[] = [
       cdkConnectedOverlay
       [cdkConnectedOverlayOrigin]="origin"
       [cdkConnectedOverlayOpen]="open()"
-      [cdkConnectedOverlayPositions]="positions"
-      [cdkConnectedOverlayWidth]="width() || 'auto'"
+      [cdkConnectedOverlayPositions]="look() === 'property' ? propertyPositions : positions"
+      [cdkConnectedOverlayWidth]="(look() === 'field' && width()) || 'auto'"
       (overlayOutsideClick)="close(false)"
       (detach)="close(true)"
       (attach)="focusList()"
       (overlayKeydown)="leave($event)"
     >
-      <div class="panel">
+      <div
+        class="panel wl-menu-panel"
+        [class.panel--property]="look() === 'property'"
+        [style.--select-trigger-width.px]="width()"
+      >
         @if (searchable()) {
           <app-search-field
             size="md"
@@ -112,12 +174,30 @@ const POSITIONS: ConnectedPosition[] = [
             (cdkListboxValueChange)="choose($event.value)"
           >
             @for (option of shown(); track option.value) {
-              <div class="option" [cdkOption]="option.value">
+              <div
+                class="option wl-option"
+                [cdkOption]="option.value"
+                [cdkOptionTypeaheadLabel]="option.label"
+              >
                 <span class="label">
-                  @if (option.person; as person) {
-                    <app-face [person]="person" [size]="20" decorative />
+                  @if (optionTemplate(); as drawing) {
+                    <span class="drawn" aria-hidden="true">
+                      <ng-container
+                        [ngTemplateOutlet]="drawing.template"
+                        [ngTemplateOutletContext]="{
+                          $implicit: option,
+                          chosen: option.value === value(),
+                          inTrigger: false,
+                        }"
+                      />
+                    </span>
+                    <span class="tw:sr-only">{{ option.label }}</span>
+                  } @else {
+                    @if (option.person; as person) {
+                      <app-face [person]="person" [size]="20" decorative />
+                    }
+                    {{ option.label }}
                   }
-                  {{ option.label }}
                 </span>
                 @if (option.value === value()) {
                   <app-icon name="check" [size]="12" />
@@ -126,7 +206,7 @@ const POSITIONS: ConnectedPosition[] = [
             }
           </div>
         } @else if (options().length && query().trim()) {
-          <p class="none" role="status" i18n>No match for “{{ query().trim() }}”.</p>
+          <p class="none" role="status">{{ noMatchSentence() }}</p>
         } @else {
           <p class="none" role="status">{{ emptyLabel() ?? nothing }}</p>
         }
@@ -199,68 +279,25 @@ const POSITIONS: ConnectedPosition[] = [
       max-inline-size: var(--select-reason-width, 100%);
       margin: 0;
     }
-    /* The menu open motion of the top bar's menus (4.2): it drops in from just above; closing is instant. */
+    /* The menu panel's look and open motion (wl-menu-panel, menu.css), as wide as the trigger; the property look sets the public --menu-min-width to --select-menu-min. */
     .panel {
-      box-sizing: border-box;
-      display: flex;
-      flex-direction: column;
+      --menu-min-width: 0;
       gap: var(--space-8);
       inline-size: 100%;
-      padding: var(--space-8);
-      border-radius: var(--radius-panel);
-      background: var(--panel);
-      box-shadow: var(--menu-shadow);
       color: var(--text2);
-      transition:
-        opacity var(--dur-base) var(--curve-out),
-        transform var(--dur-base) var(--curve-out);
-
-      @starting-style {
-        opacity: 0;
-        transform: translateY(calc(var(--shift-sm) * -1));
-      }
     }
+    /* Public --select-list-max: a long list scrolls inside itself under the search field (as the project switcher's panel). Padded by the ring's room and pulled back by as much, so a ring round an option is not cut. */
     .list {
+      --select-list-max: min(320px, 40dvh);
       display: flex;
       flex-direction: column;
       gap: var(--space-2);
+      max-block-size: var(--select-list-max);
+      margin: calc(var(--space-4) * -1);
+      padding: var(--space-4);
+      overflow-y: auto;
+      overscroll-behavior: contain;
       outline: none;
-    }
-    .option {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-8);
-      min-block-size: var(--control-md);
-      padding: var(--space-6) var(--space-10);
-      box-sizing: border-box;
-      border-radius: var(--radius-md);
-      font-size: var(--fs-body);
-      line-height: var(--lh-body);
-      cursor: pointer;
-      overflow-wrap: anywhere;
-      transition: var(--transition-colors);
-    }
-    @media (hover: hover) {
-      .option:hover {
-        background: var(--hover-veil);
-      }
-    }
-    /* The chosen option: ink with its check, as the theme radios of the user menu. */
-    .option[aria-selected='true'] {
-      background: var(--ink);
-      box-shadow: var(--ring-ink);
-      color: var(--on-ink);
-      font-weight: var(--fw-semibold);
-    }
-    /* The keyboard's option: the ring inside it, so it is not cut by the panel. */
-    .option:focus-visible {
-      outline-offset: var(--focus-offset-inset);
-      color: var(--text);
-    }
-    .option[aria-selected='true']:focus-visible {
-      color: var(--on-ink);
-      outline-color: var(--on-ink);
     }
     .none {
       margin: 0;
@@ -269,10 +306,88 @@ const POSITIONS: ConnectedPosition[] = [
       line-height: var(--lh-small);
       overflow-wrap: anywhere;
     }
+    .drawn {
+      display: flex;
+      align-items: center;
+      min-inline-size: 0;
+    }
+    /* The property look: a rail value that reads as a control. Public --select-row: the row height (28 px by default; a rail may raise it at narrow widths). */
+    :host([data-look='property']) {
+      inline-size: 100%;
+    }
+    .prop {
+      gap: var(--space-8);
+      min-block-size: var(--select-row, var(--control-sm));
+      padding: 0 var(--space-8);
+      border-radius: var(--radius-md);
+      background: none;
+      box-shadow: none;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+    }
+    .prop:focus-visible {
+      outline-offset: 0;
+    }
+    .prop .value {
+      flex: 1;
+    }
+    .prop .text,
+    .prop .placeholder {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .prop app-icon {
+      color: var(--text3);
+    }
+    .prop[aria-expanded='true'] {
+      background: var(--hover-veil);
+    }
+    .prop[aria-expanded='true'] app-icon {
+      color: var(--text);
+    }
+    @media (hover: hover) {
+      .prop:not([aria-disabled='true']):hover {
+        background: var(--hover-veil);
+      }
+    }
+    .prop[aria-disabled='true'] {
+      background: none;
+      box-shadow: none;
+    }
+    /* The reason starts under the value, past the trigger's padding. */
+    :host([data-look='property']) .reason {
+      padding-inline-start: var(--space-8);
+    }
+    /* At least --select-menu-min wide, and as wide as the trigger when that is wider. */
+    .panel--property {
+      --select-menu-min: 240px;
+      --menu-min-width: var(--select-menu-min);
+      /* The ring goes round the filled option, in the panel's padding: in dark the fill is --text itself. */
+      --select-chosen-offset: 1px;
+      inline-size: var(--select-trigger-width);
+    }
+    /* 32 px with a face 22 (issue-c-rail frame 04); a value label wraps in the list instead of ending in an ellipsis (frame 05). */
+    .panel--property .option {
+      --value-label-white-space: normal;
+      padding-block: var(--space-4);
+    }
+    /* The chosen option as the segmented tabs draw it: ink in light, --text in dark (3:1 on the panel, where ink is not). */
+    .panel--property .option[aria-selected='true'] {
+      background: var(--select-dot);
+      box-shadow: none;
+      color: var(--card);
+    }
+    .panel--property .option[aria-selected='true']:focus-visible {
+      color: var(--card);
+      outline-color: var(--text);
+      outline-offset: var(--select-chosen-offset);
+    }
   `,
 })
-export class Select<T> {
-  readonly options = input.required<readonly SelectOption<T>[]>();
+export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
+  readonly options = input.required<readonly O[]>();
+  readonly look = input<SelectLook>('field');
   readonly value = model.required<T>();
   readonly disabled = input(false, { transform: booleanAttribute });
   /** Why it is disabled, said with the trigger (the last Owner keeps the role). */
@@ -289,6 +404,8 @@ export class Select<T> {
   readonly placeholder = input<string>();
   /** What the open list says while it has no option at all ("Everyone is already a member."). */
   readonly emptyLabel = input<string>();
+  /** What the open list says when nothing matches what was typed, given the trimmed text ("Nobody matches “xyz”. Check the spelling."); "No match for “xyz”." when not given. */
+  readonly noMatch = input<(query: string) => string>();
 
   protected readonly field = inject(FIELD_CONTEXT, { optional: true });
   private readonly injector = inject(Injector);
@@ -299,6 +416,9 @@ export class Select<T> {
   protected readonly listboxId = `${this.base}-listbox`;
   protected readonly reasonId = `${this.base}-reason`;
   protected readonly positions = POSITIONS;
+  protected readonly propertyPositions = PROPERTY_POSITIONS;
+  /** Draws the options and the trigger's value when given; without it they are their labels, as text. */
+  protected readonly optionTemplate = contentChild<SelectOptionTemplate<O>>(SelectOptionTemplate);
   protected readonly find = $localize`Find`;
   protected readonly nothing = $localize`Nothing to choose from.`;
   protected readonly open = signal(false);
@@ -326,6 +446,10 @@ export class Select<T> {
   protected readonly labelledBy = computed(() => {
     if (this.field) return `${this.field.labelId} ${this.valueId}`;
     return this.label() ? `${this.labelId} ${this.valueId}` : this.valueId;
+  });
+  protected readonly noMatchSentence = computed(() => {
+    const query = this.query().trim();
+    return this.noMatch()?.(query) ?? $localize`No match for “${query}:query:”.`;
   });
   protected readonly describedBy = computed(
     () =>
@@ -373,11 +497,15 @@ export class Select<T> {
     if (event.key === 'Tab') this.close(true);
   }
 
-  /** In the search field: Arrow Down goes into the list; Escape clears what was typed, and only an empty field lets it close the list. */
+  /** In the search field: Arrow Down goes into the list; Enter chooses the first option shown once something is typed (nothing while the field is empty, where it would pick the first option by accident), and never submits a form around the select; Escape clears what was typed, and only an empty field lets it close the list. */
   protected searchKey(event: KeyboardEvent): void {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       this.list()?.focus();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const [first] = this.query().trim() ? this.shown() : [];
+      if (first) this.choose([first.value]);
     } else if (event.key === 'Escape' && this.query()) {
       // Kept from the overlay, which would close on it.
       event.stopPropagation();

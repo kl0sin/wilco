@@ -1,7 +1,11 @@
+import { CdkConnectedOverlay } from '@angular/cdk/overlay';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import type { PersonRef } from '@wilco/contracts';
+import { Face } from '../atoms/face';
 import { FIELD_CONTEXT } from '../atoms/field-context';
-import { Select, type SelectOption } from './select';
+import { Select, SelectOptionTemplate, type SelectOption } from './select';
 
 const LABEL_ID = 'wl-field-test-label';
 
@@ -118,12 +122,111 @@ class Empty {
   protected readonly text = { person: 'Person to add', everyone: 'Everyone is already a member.' };
 }
 
+interface PersonOption extends SelectOption<string | null> {
+  face: PersonRef | null;
+}
+
+/** The rail's assignee picker (issue-c-rail frames 01 to 05): the property look, a search, and a template that draws a face (not decorative: the select hides it) and the name. */
+@Component({
+  imports: [Select, SelectOptionTemplate, Face],
+  template: `
+    <app-select
+      look="property"
+      [options]="people"
+      [(value)]="person"
+      [searchable]="true"
+      [searchLabel]="text.find"
+      [label]="text.assignee"
+      [noMatch]="nobody"
+    >
+      <ng-template
+        appSelectOption
+        [appSelectOptionOf]="people"
+        let-option
+        let-chosen="chosen"
+        let-inTrigger="inTrigger"
+      >
+        <span class="drawn-person" [attr.data-chosen]="chosen" [attr.data-in-trigger]="inTrigger">
+          @if (option.face; as face) {
+            <app-face [person]="face" [size]="20" />
+          }
+          <span>{{ option.label }}</span>
+        </span>
+      </ng-template>
+    </app-select>
+    <app-select look="property" [options]="sizes" [(value)]="size" [label]="text.size" />
+    <app-select
+      look="property"
+      [options]="sizes"
+      [(value)]="size"
+      [label]="text.size"
+      [disabled]="true"
+      [disabledReason]="text.locked"
+    />
+  `,
+})
+class Property {
+  readonly person = signal<string | null>('p');
+  readonly size = signal('L');
+  protected readonly text = {
+    find: 'Find a person',
+    assignee: 'Assignee:',
+    size: 'Size:',
+    locked: 'You can no longer change issues in this project.',
+  };
+  protected readonly nobody = (query: string) => `Nobody matches “${query}”. Check the spelling.`;
+  protected readonly people: readonly PersonOption[] = [
+    { value: null, label: 'Unassigned', face: null },
+    { value: 'a', label: 'Anna K.', face: { id: 'a', name: 'Anna K.', image: null } },
+    { value: 'p', label: 'Piotr', face: { id: 'p', name: 'Piotr', image: null } },
+    {
+      value: 'jt',
+      label: 'Jan S. – test account for the maintenance crew',
+      face: { id: 'jt', name: 'Jan S. – test account for the maintenance crew', image: null },
+    },
+  ];
+  protected readonly sizes: readonly SelectOption<string>[] = [{ value: 'L', label: 'Large' }];
+}
+
+/** Options whose template draws a code before the name: CDK's type-ahead falls back to the option's text, which starts with the code, so only cdkOptionTypeaheadLabel lets "pi" reach Piotr. */
+@Component({
+  imports: [Select, SelectOptionTemplate],
+  template: `
+    <app-select look="property" [options]="people" [(value)]="person" [label]="text.assignee">
+      <ng-template appSelectOption [appSelectOptionOf]="people" let-option>
+        <span>{{ option.code }}</span><span>{{ option.label }}</span>
+      </ng-template>
+    </app-select>
+  `,
+})
+class Coded {
+  readonly person = signal('a');
+  protected readonly text = { assignee: 'Assignee:' };
+  protected readonly people: readonly (SelectOption<string> & { code: string })[] = [
+    { value: 'a', label: 'Anna K.', code: 'x1' },
+    { value: 'p', label: 'Piotr', code: 'x2' },
+    { value: 't', label: 'Tom R.', code: 'x3' },
+  ];
+}
+
 const listbox = () => document.querySelector<HTMLElement>('[role="listbox"]');
 const options = () => [...(listbox()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
+/** The text a screen reader takes from an element's content: aria-hidden subtrees left out, an image's aria-label in its place. */
+const spoken = (node: Node | null | undefined): string => {
+  if (!node) return '';
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+  const element = node as Element;
+  if (element.getAttribute?.('aria-hidden') === 'true') return '';
+  if (element.getAttribute?.('role') === 'img') return ` ${element.getAttribute('aria-label')} `;
+  return [...node.childNodes].map(spoken).join('');
+};
+const said = (node: Node | null | undefined) => spoken(node).replace(/\s+/g, ' ').trim();
+/** The name aria-labelledby gives: each referenced element's text, read even when the element is hidden itself (the accessible name computation follows hidden ids), its hidden descendants still left out. */
 const nameOf = (node: Element | null | undefined) =>
   (node?.getAttribute('aria-labelledby') ?? '')
     .split(' ')
-    .map((id) => document.getElementById(id)?.textContent?.trim())
+    .map((id) => [...(document.getElementById(id)?.childNodes ?? [])].map(spoken).join(''))
+    .map((text) => text.replace(/\s+/g, ' ').trim())
     .join(' ');
 
 const field = () => document.querySelector<HTMLInputElement>('.cdk-overlay-container input');
@@ -305,6 +408,9 @@ describe('Select', () => {
     const { el } = await render(Picker);
     const [, role] = [...el.querySelectorAll<HTMLButtonElement>('app-select button')];
     expect(nameOf(role)).toBe('Role of Piotr Member');
+    // The label names the trigger only: hidden itself, so a reader does not say it once more before the button.
+    const [labelId] = (role?.getAttribute('aria-labelledby') ?? '').split(' ');
+    expect(document.getElementById(labelId ?? '')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('keeps the search field outside the listbox role', async () => {
@@ -355,6 +461,47 @@ describe('Select', () => {
       trigger,
     ]);
     expect(trigger?.textContent?.trim()).toBe('Piotr');
+  });
+
+  it('chooses the first option shown with Enter in the search field, and nothing while the field is empty', async () => {
+    const { fixture, el, settle } = await render(Picker);
+    const trigger = el.querySelector<HTMLButtonElement>('app-select button');
+    const enter = () => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        keyCode: 13,
+        bubbles: true,
+        cancelable: true,
+      });
+      field()?.dispatchEvent(event);
+      return event;
+    };
+    trigger?.click();
+    await settle();
+    // Nothing typed: Enter keeps the list open and chooses nothing (it would pick the first person by accident), and never submits a form around the select.
+    const early = enter();
+    await settle();
+    expect([early.defaultPrevented, fixture.componentInstance.person(), options().length]).toEqual([
+      true,
+      null,
+      4,
+    ]);
+    // Nothing matches: nothing to choose, the list stays open with its sentence.
+    type(field(), 'xyz');
+    await settle();
+    enter();
+    await settle();
+    expect([fixture.componentInstance.person(), field()?.value]).toEqual([null, 'xyz']);
+    type(field(), 'jan');
+    await settle();
+    const event = enter();
+    await settle();
+    expect([
+      event.defaultPrevented,
+      fixture.componentInstance.person(),
+      listbox(),
+      document.activeElement,
+    ]).toEqual([true, 'j', null, trigger]);
   });
 
   it('clears the field on the first Escape and closes on the second, keeping the value', async () => {
@@ -413,6 +560,219 @@ describe('Select', () => {
     type(field(), 'xyz');
     await settle();
     expect(said()).toBe('Everyone is already a member.');
+  });
+
+  describe('the property look and the option template', () => {
+    const triggers = (el: HTMLElement) => [
+      ...el.querySelectorAll<HTMLButtonElement>('app-select button.trigger'),
+    ];
+    const drawn = (root: ParentNode | null | undefined) => [
+      ...(root?.querySelectorAll<HTMLElement>('.drawn-person') ?? []),
+    ];
+
+    it("renders each option and the trigger's value through the option template, with the chosen flag", async () => {
+      const { el, settle } = await render(Property);
+      const [assignee] = triggers(el);
+      const [inTrigger] = drawn(assignee);
+      expect([
+        inTrigger?.textContent?.trim(),
+        inTrigger?.dataset['chosen'],
+        inTrigger?.dataset['inTrigger'],
+      ]).toEqual(['Piotr', 'true', 'true']);
+      assignee?.click();
+      await settle();
+      expect(
+        options().map((option) => {
+          const [look] = drawn(option);
+          return [look?.textContent?.trim(), look?.dataset['chosen'], look?.dataset['inTrigger']];
+        }),
+      ).toEqual([
+        ['Unassigned', 'false', 'false'],
+        ['Anna K.', 'false', 'false'],
+        ['Piotr', 'true', 'false'],
+        ['Jan S. – test account for the maintenance crew', 'false', 'false'],
+      ]);
+      // The check stays the select's, after the template, on the chosen option only.
+      expect(options().map((option) => option.querySelector('app-icon') !== null)).toEqual([
+        false,
+        false,
+        true,
+        false,
+      ]);
+      // A person without an image gets their drawing.
+      expect(options()[1]?.querySelector('app-face svg')).not.toBeNull();
+    });
+
+    it('falls back to the label as text without a template', async () => {
+      const { el, settle } = await render(Property);
+      const [, size] = triggers(el);
+      expect([said(size), drawn(size)]).toEqual(['Large', []]);
+      size?.click();
+      await settle();
+      // One option: still a listbox, the chosen one with its check.
+      expect(
+        options().map((option) => [said(option), option.getAttribute('aria-selected')]),
+      ).toEqual([['Large', 'true']]);
+    });
+
+    it("keeps the option's accessible name its label when the template draws a face or glyph", async () => {
+      const { el, settle, press } = await render(Property);
+      const [assignee] = triggers(el);
+      assignee?.click();
+      await settle();
+      // The face would add "Piotr" a second time: the template is hidden and the label is said once.
+      expect(options().map(said)).toEqual([
+        'Unassigned',
+        'Anna K.',
+        'Piotr',
+        'Jan S. – test account for the maintenance crew',
+      ]);
+      expect(
+        options()[2]?.querySelector('app-face')?.closest('[aria-hidden="true"]'),
+      ).not.toBeNull();
+      // Type-ahead reads the label: "an" reaches Anna K. from the list.
+      await press(field(), 'ArrowDown', 40);
+      for (const [key, code] of [
+        ['a', 65],
+        ['n', 78],
+      ] as const)
+        await press(document.activeElement, key, code);
+      await new Promise((done) => setTimeout(done, 300));
+      await settle();
+      expect(said(document.activeElement)).toBe('Anna K.');
+    });
+
+    it('reaches an option by type-ahead on its label when the template draws other text first', async () => {
+      const { el, settle, press } = await render(Coded);
+      triggers(el)[0]?.click();
+      await settle();
+      expect(document.activeElement?.textContent).toContain('Anna K.');
+      for (const [key, code] of [
+        ['p', 80],
+        ['i', 73],
+      ] as const)
+        await press(document.activeElement, key, code);
+      await new Promise((done) => setTimeout(done, 300));
+      await settle();
+      expect(said(document.activeElement)).toBe('Piotr');
+    });
+
+    it('draws the property look with its chevron, and the field look unchanged', async () => {
+      const { el, settle } = await render(Property);
+      const hosts = [...el.querySelectorAll('app-select')];
+      expect(hosts.map((host) => host.getAttribute('data-look'))).toEqual([
+        'property',
+        'property',
+        'property',
+      ]);
+      const [assignee, size, locked] = triggers(el);
+      expect(
+        [assignee, size, locked].map((trigger) => [
+          trigger?.classList.contains('prop'),
+          trigger?.querySelector('app-icon') !== null,
+        ]),
+      ).toEqual([
+        [true, true],
+        [true, true],
+        // Read-only in the rail: no chevron, as issue-c-rail frame 07 draws a value that cannot change.
+        [true, false],
+      ]);
+      assignee?.click();
+      await settle();
+      expect(document.querySelector('.cdk-overlay-container .panel')?.classList).toContain(
+        'panel--property',
+      );
+      assignee?.click();
+      await settle();
+      // The field look keeps milestone 5's trigger and panel: none of the property look's hooks.
+      const field = await render();
+      expect(
+        [...field.el.querySelectorAll('app-select')].map((host) => host.getAttribute('data-look')),
+      ).toEqual(['field', 'field']);
+      expect(
+        [field.trigger, field.disabled].map((trigger) => [
+          trigger?.classList.contains('prop'),
+          trigger?.querySelector('app-icon') !== null,
+        ]),
+      ).toEqual([
+        [false, true],
+        [false, true],
+      ]);
+      field.trigger?.click();
+      await field.settle();
+      const panel = document.querySelector('.cdk-overlay-container .panel');
+      expect([panel?.classList.contains('panel--property'), panel === null]).toEqual([
+        false,
+        false,
+      ]);
+    });
+
+    it("opens the property panel at least --select-menu-min wide, aligned to the trigger's end", async () => {
+      const { fixture, el, settle } = await render(Property);
+      const [assignee] = triggers(el);
+      assignee?.click();
+      await settle();
+      const overlay = fixture.debugElement
+        .queryAllNodes(By.directive(CdkConnectedOverlay))[0]
+        ?.injector.get(CdkConnectedOverlay);
+      expect(
+        overlay?.positions.map(({ originX, overlayX, originY, overlayY }) => [
+          originX,
+          overlayX,
+          originY,
+          overlayY,
+        ]),
+      ).toEqual([
+        ['end', 'end', 'bottom', 'top'],
+        ['end', 'end', 'top', 'bottom'],
+      ]);
+      // The pane takes the panel's width, which is max(trigger, --select-menu-min) in its styles.
+      const panel = document.querySelector<HTMLElement>('.cdk-overlay-container .panel');
+      expect([overlay?.width, panel?.classList.contains('panel--property')]).toEqual([
+        'auto',
+        true,
+      ]);
+      expect(panel?.style.getPropertyValue('--select-trigger-width')).toMatch(/px$/);
+      // A long list scrolls inside itself, under the search field, instead of running off the screen.
+      expect(getComputedStyle(listbox() as HTMLElement).overflowY).toBe('auto');
+    });
+
+    it('says the no-match sentence it is given', async () => {
+      const { el, settle } = await render(Property);
+      triggers(el)[0]?.click();
+      await settle();
+      type(field(), ' xyz ');
+      await settle();
+      expect(
+        document.querySelector('.cdk-overlay-container [role="status"]')?.textContent?.trim(),
+      ).toBe('Nobody matches “xyz”. Check the spelling.');
+    });
+
+    it('takes its name from label and keeps the visible value in it', async () => {
+      const { fixture, el, settle } = await render(Property);
+      const [assignee, size] = triggers(el);
+      expect([nameOf(assignee), nameOf(size)]).toEqual(['Assignee: Piotr', 'Size: Large']);
+      // Unassigned (null) chosen: the template draws it in the trigger, and the name says it.
+      fixture.componentInstance.person.set(null);
+      await settle();
+      expect([drawn(assignee)[0]?.textContent?.trim(), nameOf(assignee)]).toEqual([
+        'Unassigned',
+        'Assignee: Unassigned',
+      ]);
+      // A long name stays whole in the name, whatever the trigger shows.
+      fixture.componentInstance.person.set('jt');
+      await settle();
+      expect(nameOf(assignee)).toBe('Assignee: Jan S. – test account for the maintenance crew');
+    });
+
+    it('filters by the label with search and keeps the template', async () => {
+      const { el, settle } = await render(Property);
+      triggers(el)[0]?.click();
+      await settle();
+      type(field(), 'pi');
+      await settle();
+      expect(options().map((option) => drawn(option)[0]?.textContent?.trim())).toEqual(['Piotr']);
+    });
   });
 
   it('puts focus on its trigger when asked', async () => {

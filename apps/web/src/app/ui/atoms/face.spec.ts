@@ -86,6 +86,28 @@ describe('Face', () => {
       host.getAttribute('aria-label'),
     ]).toEqual([null, 'rule', 1, 'Automation']);
   });
+  it('paints the tone from faceTone independently of the drawing', async () => {
+    const look = async (id: string) => {
+      const svg = (await render({ ...ANNA.user, id })).host.querySelector('svg');
+      return [svg?.getAttribute('data-face'), svg?.getAttribute('data-tone')];
+    };
+    // Anna K. and Tom R. of the fixtures: drawings 3 and 2, both in tone 4.
+    expect(await look('019aa0c0-0000-7000-8000-000000000001')).toEqual(['3', '4']);
+    expect(await look('019aa0c0-0000-7000-8000-000000000004')).toEqual(['2', '4']);
+    // Jan S.: drawing 1 in tone 3, which takes the tile's shade (there is no --face-3-shade).
+    expect(await look('019aa0c0-0000-7000-8000-000000000003')).toEqual(['1', '3']);
+  });
+  it('keeps the drawing its own tone when the drawing is told: the sign-in backdrop is unchanged', async () => {
+    for (const drawing of [1, 2, 3, 4] as const) {
+      const svg = (await render(ANNA.user, 24, { drawing })).host.querySelector('svg');
+      expect([svg?.getAttribute('data-face'), svg?.getAttribute('data-tone')]).toEqual([
+        String(drawing),
+        String(drawing),
+      ]);
+    }
+    const rule = (await render(ANNA.user, 24, { drawing: 'rule' })).host.querySelector('svg');
+    expect(rule?.getAttribute('data-tone')).toBeNull();
+  });
   it('says nothing when it is decorative: the stack or the line around it names the person', async () => {
     const { host } = await render(ANNA.user, 24, { decorative: true });
     expect([

@@ -71,6 +71,166 @@ test('the shared controls pass axe with the select menu and the confirm dialog o
   await expect(page.locator('#styleguide-answer')).toHaveText('Last answer: cancel');
 });
 
+test('the property selects pass axe open, with faces and a search, with glyphs and with chips', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await expect(page.getByRole('heading', { level: 2, name: 'Property selects' })).toBeVisible();
+  const assignee = page.getByRole('button', { name: 'Assignee: Piotr' }).first();
+  await assignee.click();
+  const find = page
+    .locator('.cdk-overlay-container')
+    .getByRole('searchbox', { name: 'Find a person' });
+  await expect(find).toBeFocused();
+  await expect(page.getByRole('option', { name: 'Piotr' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  // The panel is at least 240 px wide and ends where the trigger ends, inside the rail.
+  const [trigger, panel] = await Promise.all([
+    assignee.boundingBox(),
+    page.locator('.cdk-overlay-container .panel').boundingBox(),
+  ]);
+  expect(panel && panel.width).toBeGreaterThanOrEqual(240);
+  expect(Math.round((panel?.x ?? 0) + (panel?.width ?? 0))).toBe(
+    Math.round((trigger?.x ?? 0) + (trigger?.width ?? 0)),
+  );
+  await checkAccessibility(page, 'the styleguide with a property select of people open');
+  // A long name wraps inside its option (issue-c-rail frame 05) instead of ending in an ellipsis.
+  const long = page.getByRole('option', { name: /^Jan S\. – test account/ });
+  expect((await long.boundingBox())?.height).toBeGreaterThan(40);
+  await find.fill('pi');
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(assignee).toBeFocused();
+  for (const [name, chosen] of [
+    ['Priority: Highest', 'Highest'],
+    ['Size: Large', 'Large'],
+  ] as const) {
+    const select = page.getByRole('button', { name, exact: true }).first();
+    await select.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('option', { name: chosen, exact: true })).toBeFocused();
+    await checkAccessibility(page, `the styleguide with the ${name} select open`);
+    await page.keyboard.press('Escape');
+    await expect(select).toBeFocused();
+  }
+  // At 390 px the panel of a select near the viewport's edge flips or pushes inside it: nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const narrow = page.getByRole('button', { name: 'Assignee: Piotr' }).last();
+  await narrow.scrollIntoViewIfNeeded();
+  await narrow.click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  const box = await page.locator('.cdk-overlay-container .panel').boundingBox();
+  expect(box && box.x).toBeGreaterThanOrEqual(0);
+  expect(Math.round((box?.x ?? 0) + (box?.width ?? 0))).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkAccessibility(page, 'the styleguide at 390 px with a property select of people open');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+});
+
+test('a property select chooses from its search with Enter, and a long list scrolls inside itself', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await expect(page.getByRole('heading', { level: 2, name: 'Property selects' })).toBeVisible();
+  const find = page
+    .locator('.cdk-overlay-container')
+    .getByRole('searchbox', { name: 'Find a person' });
+  // Type a name, see that person alone, press Enter: they are chosen and focus is back on the trigger.
+  const reviewer = page.getByRole('button', { name: /^Reviewer: / }).first();
+  await reviewer.scrollIntoViewIfNeeded();
+  await reviewer.click();
+  await find.fill('person 7');
+  await expect(page.getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Reviewer: Person 7', exact: true }).first(),
+  ).toBeFocused();
+  for (const [width, height] of [
+    [1280, 720],
+    [390, 844],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await reviewer.scrollIntoViewIfNeeded();
+    await reviewer.click();
+    await expect(find).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByRole('option', { name: 'Person 7', exact: true })).toBeFocused();
+    await page.keyboard.press('End');
+    const last = page.getByRole('option', { name: 'Person 40', exact: true });
+    await expect(last).toBeFocused();
+    // The last of forty people is reachable in sight, and the search field stays above the list.
+    await expect(last).toBeInViewport();
+    await expect(find).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await page.keyboard.press('Escape');
+    await expect(reviewer).toBeFocused();
+  }
+});
+
+test('a chosen property option draws its glyphs, icons, chips and quiet words in its own colour, in light and dark', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await expect(page.getByRole('heading', { level: 2, name: 'Property selects' })).toBeVisible();
+  // Unassigned and None chosen: their quiet words and the empty face take the label's colour too (issue-c-rail frame 06).
+  for (const [name, first] of [
+    ['Assignee: Piotr', 'Unassigned'],
+    ['Size: Large', 'None'],
+  ] as const) {
+    const select = page.getByRole('button', { name, exact: true }).first();
+    await select.focus();
+    await page.keyboard.press('Enter');
+    // The list has the focus (the search field first, for people) before the keys go on.
+    await expect(page.locator('.cdk-overlay-container :focus')).toHaveCount(1);
+    if (name.startsWith('Assignee')) await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.cdk-overlay-container [role="option"]:focus')).toHaveCount(1);
+    await page.keyboard.press('Home');
+    await expect(page.getByRole('option', { name: first, exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
+  }
+  /** What inside the chosen option is not drawn in the option's own colour: shapes (a face keeps its colours) and text. */
+  const offColour = () =>
+    page
+      .locator('.cdk-overlay-container [role="option"][aria-selected="true"]')
+      .evaluate((option) => {
+        const want = getComputedStyle(option).color;
+        const wrong: string[] = [];
+        for (const node of option.querySelectorAll('*')) {
+          if (node.closest('app-face')) continue;
+          const style = getComputedStyle(node);
+          if (['circle', 'path', 'rect'].includes(node.tagName)) {
+            for (const paint of ['stroke', 'fill'] as const)
+              if (style[paint] !== 'none' && style[paint] !== want)
+                wrong.push(`${node.tagName} ${paint} ${style[paint]}`);
+          } else if (
+            [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent?.trim())
+          )
+            if (style.color !== want) wrong.push(`${node.textContent?.trim()} ${style.color}`);
+        }
+        return wrong;
+      });
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    for (const name of ['Assignee: Unassigned', 'Type: Bug', 'Priority: Highest', 'Size: None']) {
+      const select = page.getByRole('button', { name, exact: true }).first();
+      await select.focus();
+      await page.keyboard.press('Enter');
+      await expect(page.getByRole('listbox')).toBeVisible();
+      expect(await offColour(), `${name} in ${colorScheme}`).toEqual([]);
+      await page.keyboard.press('Escape');
+      await expect(select).toBeFocused();
+    }
+  }
+});
+
 test('the people and filter controls pass axe with the searchable select and the row menu open', async ({
   page,
 }) => {

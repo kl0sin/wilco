@@ -1,6 +1,7 @@
 import { Component, computed, input } from '@angular/core';
 import type { Size } from '@wilco/contracts';
 
+/** A size as a chip, named "Size M". Public `--size-chip-color` and `--size-chip-ring`: its letters and its ring, for a part that draws it on a filled surface (the select's chosen option). */
 @Component({
   selector: 'app-size-chip',
   template: `<span role="img" class="mono" [attr.aria-label]="label()">{{ size() }}</span>`,
@@ -16,9 +17,9 @@ import type { Size } from '@wilco/contracts';
       padding: 0 var(--size-chip-pad);
       box-sizing: border-box;
       border-radius: var(--radius-sm);
-      box-shadow: var(--ring-hairline);
+      box-shadow: var(--size-chip-ring, var(--ring-hairline));
       font-weight: var(--fw-semibold);
-      color: var(--text2);
+      color: var(--size-chip-color, var(--text2));
     }
   `,
 })

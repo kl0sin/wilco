@@ -501,9 +501,7 @@ const LEGACY = {
     'apps/web/src/styles/legacy.css': 1,
   },
   'inline styles': {
-    'apps/web/src/app/ui/atoms/priority-glyph.html': 1,
     'apps/web/src/app/ui/atoms/status-glyph.html': 23,
-    'apps/web/src/app/ui/atoms/type-icon.html': 3,
   },
   'forbidden patterns': {
     'apps/web/src/app/issues/labels-property.ts': 1,
@@ -576,19 +574,36 @@ test('no ::ng-deep, no ViewEncapsulation.None, and aria-describedby only in ui/,
   );
 });
 
+// Section 2.1 and 3.4: a part reads the colour tokens and never redeclares them; a parent recolours a child only through a component token the child documents as public (--priority-glyph-color, --type-icon-color).
+test('no style redeclares a colour token of tokens.css', () => {
+  const colours = new Set(Object.keys(declarations(LIGHT)));
+  const found = styleSources().flatMap(({ path, css: text }) =>
+    [...text.matchAll(/(?<![\w-])(--[\w-]+)\s*:/g)]
+      .map((match) => match[1])
+      .filter((name) => colours.has(name))
+      .map((name) => `${path}: ${name}`),
+  );
+  assert.deepEqual(found, []);
+});
+
 test('a control on an ink surface rings in --on-ink, not the --text ring that matches the ink in light', () => {
   const styles = componentStyles(readFileSync('apps/web/src/app/toasts/toasts.ts', 'utf8'));
   const { body } = cutBlock(styles, 'button:focus-visible');
   assert.match(body ?? '', /outline-color:\s*var\(--on-ink\)/);
 });
 
-test('each face drawing takes the colours of its own face tokens', () => {
+test('each face tone takes the colours of its own face tokens, tone 3 the tile shade', () => {
   const styles = componentStyles(readFileSync('apps/web/src/app/ui/atoms/face.ts', 'utf8'));
   const tokens = declarations(LIGHT);
   for (const n of [1, 2, 3, 4]) {
-    const expected = { '--face-base': `var(--face-${n})`, '--face-ink': `var(--face-${n}-ink)` };
-    if (`--face-${n}-shade` in tokens) expected['--face-shade'] = `var(--face-${n}-shade)`;
-    const actual = trimmed(declarations(`[data-face='${n}']`, styles));
-    assert.deepEqual(actual, expected, `face ${n}`);
+    const expected = {
+      '--face-base': `var(--face-${n})`,
+      '--face-ink': `var(--face-${n}-ink)`,
+      // Face 3 has no shade (the mockup draws Jan S. without one): a drawing that shades in tone 3 takes the tile's (issue-c-rail frame 09).
+      '--face-shade':
+        `--face-${n}-shade` in tokens ? `var(--face-${n}-shade)` : 'var(--tile-3-shade)',
+    };
+    const actual = trimmed(declarations(`[data-tone='${n}']`, styles));
+    assert.deepEqual(actual, expected, `tone ${n}`);
   }
 });

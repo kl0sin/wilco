@@ -1,0 +1,75 @@
+import { Component, input } from '@angular/core';
+import type { PersonRef } from '@wilco/contracts';
+import { Face, type FaceSize } from './face';
+
+/** A person as a value (issue-c-rail frames 01 and 03): the face, decorative, and the name, ellipsized on one line with the whole name still in the text. No person is `empty` ("Unassigned" unless told otherwise) in --text3 beside the dashed empty face. */
+@Component({
+  selector: 'app-person-label',
+  imports: [Face],
+  template: `
+    @if (person(); as who) {
+      <app-face [person]="who" [size]="size()" decorative />
+      <span class="name">{{ who.name }}</span>
+    } @else {
+      <svg
+        class="empty"
+        [attr.width]="size()"
+        [attr.height]="size()"
+        viewBox="0 0 22 22"
+        aria-hidden="true"
+      >
+        <circle
+          cx="11"
+          cy="11"
+          r="10.2"
+          fill="none"
+          stroke-width="1.5"
+          stroke-dasharray="2.7 2.2"
+        ></circle>
+        <circle class="figure" cx="11" cy="9" r="2.9"></circle>
+        <path class="figure" d="M5.6 17.4c1.2-2.5 3.1-3.7 5.4-3.7s4.2 1.2 5.4 3.7Z"></path>
+      </svg>
+      <span class="name none">{{ empty() }}</span>
+    }
+  `,
+  styles: `
+    :host {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-8);
+      min-inline-size: 0;
+      max-inline-size: 100%;
+    }
+    app-face,
+    .empty {
+      flex-shrink: 0;
+    }
+    /* Public --value-label-quiet: the colour of the empty face and of "Unassigned", for a part that draws them on a filled surface (the select's chosen option). */
+    .empty {
+      display: block;
+      stroke: var(--value-label-quiet, var(--control-ring));
+    }
+    .figure {
+      fill: var(--value-label-quiet, var(--control-ring));
+      stroke: none;
+      opacity: 0.6;
+    }
+    /* Public --value-label-white-space: normal lets the name wrap where there is room for lines (the select's options). */
+    .name {
+      min-inline-size: 0;
+      overflow: hidden;
+      white-space: var(--value-label-white-space, nowrap);
+      text-overflow: ellipsis;
+      overflow-wrap: anywhere;
+    }
+    .none {
+      color: var(--value-label-quiet, var(--text3));
+    }
+  `,
+})
+export class PersonLabel {
+  readonly person = input.required<PersonRef | null>();
+  readonly size = input<FaceSize>(20);
+  /** What no person is called here: "Unassigned" (the rail's Reporter never passes null). */
+  readonly empty = input<string>($localize`Unassigned`);
+}

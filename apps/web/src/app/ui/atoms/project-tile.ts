@@ -1,16 +1,12 @@
 import { Component, computed, input } from '@angular/core';
-import { hash } from './face-index';
+import { faceIndex, faceTone } from './face-index';
 
 export type TileMotif = 1 | 2 | 3 | 4;
 export type TileTone = 1 | 2 | 3 | 4;
 
 /** The tile a key gets, the same on every screen and every visit: one of the four motifs of the projects mockup and, independently, one of the four face tones, both from one hash of the key. */
 export function tileLook(key: string): { motif: TileMotif; tone: TileTone } {
-  const value = hash(key);
-  return {
-    motif: ((value % 4) + 1) as TileMotif,
-    tone: ((Math.floor(value / 4) % 4) + 1) as TileTone,
-  };
+  return { motif: (faceIndex(key) + 1) as TileMotif, tone: (faceTone(key) + 1) as TileTone };
 }
 
 /** How the key is set in the 48 px tile: 2 or 3 characters at 24 px as drawn, 4 at 19 px, 5 to 10 at 13 px squeezed into 40 px (app-designed). */

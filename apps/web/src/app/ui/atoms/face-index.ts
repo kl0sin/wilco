@@ -8,7 +8,12 @@ export function hash(text: string): number {
   return value >>> 0;
 }
 
-/** Picks one of the four drawings for an id. */
+/** Picks one of the four drawings for an id (its tone is `faceTone`). */
 export function faceIndex(id: string): number {
   return hash(id) % 4;
+}
+
+/** Picks one of the four tones for an id, independently of the drawing, as `tileLook` does for project tiles: sixteen looks instead of four (wave C decision 11). `ponytail:` two people can still share a look (1 in 16); an organisation-wide assignment is the upgrade if no two may. */
+export function faceTone(id: string): number {
+  return Math.floor(hash(id) / 4) % 4;
 }
