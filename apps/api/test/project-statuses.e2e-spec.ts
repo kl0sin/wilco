@@ -319,6 +319,20 @@ describe('statuses and resolutions in project settings', () => {
       resolution: 'invalid_value',
     });
     const testing = statusId('Testing');
+    // Done reachable only from Testing: a transition from the status, which the retire must delete too.
+    parsed(
+      (
+        await as()
+          .put('/projects/FLT/workflow', {
+            version: version(),
+            targets: current.project.statuses.map((st) => ({
+              toStatusId: st.id,
+              from: st.id === statusId('Done') ? [testing] : 'any',
+            })),
+          })
+          .expect(200)
+      ).body,
+    );
     parsed((await retire({ resolution: 'Duplicate' }).expect(200)).body);
     const moved = await read(a.key);
     expect(moved).toMatchObject({
@@ -358,7 +372,16 @@ describe('statuses and resolutions in project settings', () => {
       ['field_changed', 'resolution', null, 'Duplicate', null, 'Duplicate', entry?.request_id],
     ]);
     expect(rowsOfA[0]?.meta).toEqual({ reason: 'status_retired' });
-    // Its transitions went with it.
+    // Its transitions went with it, to and from it.
+    expect(
+      (
+        await one(
+          sql<{
+            n: number;
+          }>`select count(*)::int as n from workflow_transition where from_status_id = ${testing} or to_status_id = ${testing}`,
+        )
+      ).n,
+    ).toBe(0);
     expect(
       current.project.transitions.some(
         (t) => t.toStatusId === testing || t.fromStatusId === testing,
@@ -519,6 +542,17 @@ describe('statuses and resolutions in project settings', () => {
     expect((await retire({ moveTo: statusId('Blocked') }).expect(422)).body.fields).toEqual({
       moveTo: 'invalid_value',
     });
+    // The path id in upper case is the same status: still a retire into itself.
+    expect(
+      (
+        await as()
+          .post(`/projects/FLT/statuses/${statusId('Blocked').toUpperCase()}/retire`, {
+            version: version(),
+            moveTo: statusId('Blocked'),
+          })
+          .expect(422)
+      ).body.fields,
+    ).toEqual({ moveTo: 'invalid_value' });
     expect((await retire({ moveTo: reopened }).expect(422)).body.fields).toEqual({
       moveTo: 'unknown',
     });

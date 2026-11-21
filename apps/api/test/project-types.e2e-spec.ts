@@ -161,6 +161,17 @@ describe('issue types in project settings', () => {
     expect((await retire({ moveTo: typeId('Bug') }).expect(422)).body.fields).toEqual({
       moveTo: 'invalid_value',
     });
+    // The path id in upper case is the same type: still a retire into itself.
+    expect(
+      (
+        await as()
+          .post(`/projects/FLT/types/${typeId('Bug').toUpperCase()}/retire`, {
+            version: version(),
+            moveTo: typeId('Bug'),
+          })
+          .expect(422)
+      ).body.fields,
+    ).toEqual({ moveTo: 'invalid_value' });
     expect((await retire({ moveTo: typeId('Epic') }).expect(422)).body.fields).toEqual({
       moveTo: 'invalid_value',
     });
