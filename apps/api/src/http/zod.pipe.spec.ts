@@ -1,7 +1,13 @@
 import type { BadRequestException, HttpException } from '@nestjs/common';
 import { changeRoleSchema } from '@wilco/contracts';
 import * as z from 'zod';
-import { ZodPipe } from './zod.pipe.js';
+import { uuidParam, ZodPipe } from './zod.pipe.js';
+
+it('lower-cases a path id, so a service compares it with the ids the database and the bodies give', () => {
+  expect(uuidParam.transform('019AA0C0-0000-7000-8000-00000000000A')).toBe(
+    '019aa0c0-0000-7000-8000-00000000000a',
+  );
+});
 
 it('parses with classic and with mini schemas', () => {
   expect(new ZodPipe(z.uuid()).transform('019aa0c0-0000-7000-8000-000000000001')).toBe(

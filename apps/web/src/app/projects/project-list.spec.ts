@@ -24,6 +24,7 @@ const FLT: ProjectListItem = {
   lastChangeAt: new Date(2026, 10, 20, 14, 35).toISOString(),
   recentActors: [ANNA, PIOTR, JAN],
   visibility: 'organisation',
+  archivedAt: null,
   role: 'Admin',
 };
 const OPS: ProjectListItem = {
@@ -36,6 +37,7 @@ const OPS: ProjectListItem = {
   lastChangeAt: null,
   recentActors: [],
   visibility: 'organisation',
+  archivedAt: null,
   role: 'Admin',
 };
 

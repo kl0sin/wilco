@@ -1,5 +1,14 @@
+import { issueSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
-import { connect, eventRows, one, rows, TEST_MIGRATION_URL, WRITE_WAITING } from './support/db.js';
+import {
+  connect,
+  eventRows,
+  holdingProject,
+  one,
+  rows,
+  TEST_MIGRATION_URL,
+  WRITE_WAITING,
+} from './support/db.js';
 import { createIssue, type Fleet, startFleet } from './support/fleet.js';
 import { client } from './support/http.js';
 import { mcpPost, tokenFor } from './support/mcp.js';
@@ -127,5 +136,77 @@ describe('bindings change under a write', () => {
     // The batch's access is the request's snapshot, so both calls still find the issue; each one's stillActive reads the binding as it is now and refuses.
     expect(codes).toEqual(['forbidden', 'forbidden']);
     expect((await eventRows()).length).toBe(before);
+  });
+});
+
+// Milestone 7: a settings command and an issue command of one project never interleave (Review Focus 1), and two field creates of one name race to a 422, never a 500.
+describe('configuration changes under an issue command', () => {
+  let f: Fleet;
+  const as = () => client(f.app, f.anna);
+  beforeAll(async () => {
+    f = await startFleet();
+  });
+  afterAll(() => f.app.close());
+
+  it('retires a status while a move into it waits, and the move is refused', async () => {
+    const issue = await createIssue(f, { title: 'Late move' });
+    const inQa = f.status('In QA').id;
+    const before = (await eventRows(issue.id)).length;
+    const response = await holdingProject(
+      async (trx) => {
+        await sql`update status set retired_at = now() where id = ${inQa}`.execute(trx);
+        await sql`delete from workflow_transition where to_status_id = ${inQa} or from_status_id = ${inQa}`.execute(
+          trx,
+        );
+      },
+      () => as().post(`/issues/${issue.key}/transition`, { version: 1, toStatusId: inQa }),
+    );
+    expect([response.status, response.body.code]).toEqual([422, 'transition_not_allowed']);
+    expect((await eventRows(issue.id)).length).toBe(before);
+  });
+
+  it('runs a status retire and an issue create of the same project one after the other, and the issue lands in an active status', async () => {
+    const version = await f.version();
+    const [retired, created] = await Promise.all([
+      as()
+        .post(`/projects/FLT/statuses/${f.status('To do').id}/retire`, {
+          version,
+          moveTo: f.status('Reopened').id,
+        })
+        .then((r) => r),
+      as()
+        .post('/projects/FLT/issues', { title: 'Raced create' })
+        .then((r) => r),
+    ]);
+    expect([retired.status, created.status]).toEqual([200, 201]);
+    const issue = issueSchema.parse(
+      (
+        await as()
+          .get(`/issues/${issueSchema.parse(created.body).key}`)
+          .expect(200)
+      ).body,
+    );
+    expect(issue.status.name).toBe('Reopened');
+    const stranded = await rows(
+      sql`select i.id from issue i join status s on s.id = i.status_id where i.project_id = ${f.fleet.id} and s.retired_at is not null`,
+    );
+    expect(stranded).toEqual([]);
+  });
+
+  it('answers 422 taken, never 500, to two creates of one field name at once', async () => {
+    // Five times: the race is not forced.
+    for (let n = 1; n <= 5; n++) {
+      const body = { name: `Customer ${n}`, type: 'text' };
+      const answers = await Promise.all([
+        as()
+          .post('/fields', body)
+          .then((r) => r),
+        as()
+          .post('/fields', { ...body, name: body.name.toUpperCase() })
+          .then((r) => r),
+      ]);
+      expect(answers.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([201, 422]);
+      expect(answers.find((r) => r.status === 422)?.body.fields).toEqual({ name: 'taken' });
+    }
   });
 });

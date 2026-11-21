@@ -1,0 +1,324 @@
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  CONFIG_ACTIONS,
+  type ConfigAction,
+  type ConfigChange,
+  type ConfigChangePage,
+  type ProjectSettings,
+  type SetProjectField,
+  type UpdateProject,
+  type Visibility,
+} from '@wilco/contracts';
+import * as z from 'zod';
+import { type Kysely, type SqlBool, sql } from 'kysely';
+import type { Access } from '../access/access.js';
+import { readableProject } from '../access/visible-projects.js';
+import { AuditLogService } from '../audit/audit-log.service.js';
+import { KYSELY } from '../db/db.module.js';
+import type { DB } from '../db/db.types.js';
+import { organisationId } from '../db/organisation.js';
+import { validationFailed } from '../http/api-error.js';
+import { bigintId, decodeCursor, encodeCursor } from '../http/cursor.js';
+import { httpsImage } from '../people/https-image.js';
+import { configCommand, settingsError } from './config-command.js';
+import { settingsOf, snapshot } from './project-detail.js';
+
+// A project's general settings and its field switches (decisions 15 to 17, 20, 25): read by anyone who reads the project; name, description, visibility, archive and unarchive by its Admins, each a settings command.
+@Injectable()
+export class ProjectSettingsService {
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  // The visibility check inside the snapshot, as getSchema: checked outside it, a change in between would make `readRole` see a project the check let through as unreadable (a 500).
+  read(access: Access, key: string): Promise<ProjectSettings> {
+    return snapshot(this.db, async (trx) =>
+      settingsOf(trx, access, (await readableProject(trx, access, key)).id),
+    );
+  }
+
+  // Name and description write one entry naming what changed; visibility writes its own (decision 26). The same values again change nothing.
+  update(access: Access, key: string, body: UpdateProject): Promise<ProjectSettings> {
+    return configCommand(
+      this.db,
+      this.audit,
+      access,
+      key,
+      { version: body.version, refused: { action: 'project_updated', details: {} } },
+      async (trx, project, _live, record) => {
+        const stored = await trx
+          .selectFrom('project')
+          .select(['name', 'description'])
+          .where('id', '=', project.id)
+          .executeTakeFirstOrThrow();
+        const description = body.description === undefined ? undefined : body.description || null;
+        const fields: ('name' | 'description')[] = [];
+        if (body.name !== undefined && body.name !== stored.name) fields.push('name');
+        if (description !== undefined && description !== stored.description)
+          fields.push('description');
+        const visibility =
+          body.visibility !== undefined && body.visibility !== project.visibility
+            ? body.visibility
+            : undefined;
+        if (fields.length === 0 && visibility === undefined) return false;
+        await trx
+          .updateTable('project')
+          .set({
+            ...(fields.includes('name') ? { name: body.name } : {}),
+            ...(fields.includes('description') ? { description } : {}),
+            ...(visibility ? { visibility } : {}),
+          })
+          .where('id', '=', project.id)
+          .execute();
+        if (fields.length > 0) await record({ action: 'project_updated', details: { fields } });
+        if (visibility)
+          await record({
+            action: 'project_visibility_changed',
+            details: { from: project.visibility, to: visibility },
+          });
+        return true;
+      },
+    );
+  }
+
+  // The project's successful configuration changes, newest first, CHANGES_PAGE a page, for anyone who reads it (decision 27). Names are looked up now, retired rows included; a subject that is gone, or is not this project's, reads null.
+  async changes(access: Access, key: string, cursor?: string): Promise<ConfigChangePage> {
+    // Decoded first: a cursor that is not ours is 400 whatever the project.
+    const after = cursor === undefined ? undefined : decodeCursor(cursor, changesCursor)[0];
+    const project = await readableProject(this.db, access, key);
+    const rows = await this.db
+      .selectFrom('audit_log as a')
+      .leftJoin('user as actor', 'actor.id', 'a.actor_id')
+      .select([
+        'a.id',
+        'a.occurred_at',
+        'a.action',
+        'a.details',
+        'actor.id as actor_id',
+        'actor.name as actor_name',
+        'actor.image as actor_image',
+      ])
+      .where('a.target_type', '=', 'project')
+      .where('a.target_id', '=', project.id)
+      .where('a.outcome', '=', 'success')
+      .where(sql<SqlBool>`a.action = any(${[...CONFIG_ACTIONS]}::text[])`)
+      .$if(after !== undefined, (q) => q.where(sql<SqlBool>`a.id < ${after}::bigint`))
+      .orderBy('a.id', 'desc')
+      .limit(CHANGES_PAGE + 1)
+      .execute();
+    const page: ChangeRow[] = rows.slice(0, CHANGES_PAGE).map((row) => ({
+      ...row,
+      action: row.action as ConfigAction,
+      details: row.details as Details,
+    }));
+    const ids = (pick: (row: ChangeRow) => unknown) =>
+      page.flatMap((row) => {
+        const id = pick(row);
+        return typeof id === 'string' ? [id] : [];
+      });
+    const movedTo = (action: ConfigAction) => (row: ChangeRow) =>
+      row.action === action ? row.details.movedTo : undefined;
+    // Three lookups for the whole page: statuses and types of this project, fields of the organisation.
+    const [statuses, types, fields] = await Promise.all([
+      namesOf(this.db, 'status', 'project_id', project.id, [
+        ...ids((row) => row.details.statusId),
+        ...ids(movedTo('status_retired')),
+      ]),
+      namesOf(this.db, 'issue_type', 'project_id', project.id, [
+        ...ids((row) => row.details.typeId),
+        ...ids(movedTo('issue_type_retired')),
+      ]),
+      namesOf(this.db, 'custom_field', 'org_id', await organisationId(this.db), [
+        ...ids((row) => row.details.fieldId),
+      ]),
+    ]);
+    const last = page.at(-1);
+    return {
+      items: page.map((row) => toChange(row, { statuses, types, fields })),
+      nextCursor: rows.length > CHANGES_PAGE && last ? encodeCursor([last.id]) : null,
+    };
+  }
+
+  archive(access: Access, key: string, version: number): Promise<ProjectSettings> {
+    return this.archiving(access, key, version, true);
+  }
+
+  unarchive(access: Access, key: string, version: number): Promise<ProjectSettings> {
+    return this.archiving(access, key, version, false);
+  }
+
+  // One organisation field switched on or off in the project, for every type or chosen ones, required or not (decision 20). Switching off keeps the row and every value; the same switch again writes nothing.
+  setField(
+    access: Access,
+    key: string,
+    fieldId: string,
+    body: SetProjectField,
+  ): Promise<ProjectSettings> {
+    const refused = { action: 'project_field_changed', details: { fieldId } } as const;
+    return configCommand(
+      this.db,
+      this.audit,
+      access,
+      key,
+      { version: body.version, refused },
+      async (trx, project, _live, record) => {
+        // Last in the lock order: the field row, for share, so a retire in flight commits first (Global Constraints).
+        const field = await trx
+          .selectFrom('custom_field')
+          .select(['id', 'type'])
+          .where('id', '=', fieldId)
+          .where('org_id', '=', await organisationId(trx))
+          .where('retired_at', 'is', null)
+          .forShare()
+          .executeTakeFirst();
+        if (!field) throw settingsError.fieldNotFound();
+        // False is a checkbox's value, so it is never empty.
+        if (body.required && field.type === 'checkbox')
+          throw validationFailed({ required: 'invalid_value' });
+        // Sorted, so the same types in another order are the same switch.
+        const typeIds = body.typeIds === null ? null : [...new Set(body.typeIds)].toSorted();
+        if (typeIds !== null) {
+          const found = await trx
+            .selectFrom('issue_type')
+            .select('id')
+            .where('project_id', '=', project.id)
+            .where('retired_at', 'is', null)
+            .where(sql<SqlBool>`id = any(${typeIds}::uuid[])`)
+            .execute();
+          if (found.length !== typeIds.length) throw validationFailed({ typeIds: 'unknown' });
+        }
+        const stored = await trx
+          .selectFrom('custom_field_project')
+          .select(['enabled', 'required', 'type_ids'])
+          .where('project_id', '=', project.id)
+          .where('field_id', '=', fieldId)
+          .executeTakeFirst();
+        const was = stored ?? { enabled: false, required: false, type_ids: null };
+        if (
+          was.enabled === body.enabled &&
+          was.required === body.required &&
+          sameTypes(was.type_ids, typeIds)
+        )
+          return false;
+        const values = { enabled: body.enabled, required: body.required, type_ids: typeIds };
+        // ON CONFLICT DO UPDATE needs the update grant on exactly these columns (0007).
+        await trx
+          .insertInto('custom_field_project')
+          .values({ project_id: project.id, field_id: fieldId, ...values })
+          .onConflict((c) => c.columns(['project_id', 'field_id']).doUpdateSet(values))
+          .execute();
+        await record({
+          action: 'project_field_changed',
+          details: { fieldId, enabled: body.enabled, required: body.required, typeIds },
+        });
+        return true;
+      },
+    );
+  }
+
+  private archiving(
+    access: Access,
+    key: string,
+    version: number,
+    archive: boolean,
+  ): Promise<ProjectSettings> {
+    const action = archive ? 'project_archived' : 'project_unarchived';
+    return configCommand(
+      this.db,
+      this.audit,
+      access,
+      key,
+      { version, refused: { action, details: {} }, archived: archive ? 'refuse' : 'only' },
+      async (trx, project, _live, record) => {
+        // An import writes into the project until it ends (milestone 4): it is not archived under it. Unarchiving is harmless.
+        if (archive && project.importingSince !== null) throw settingsError.importing();
+        await trx
+          .updateTable('project')
+          .set({ archived_at: archive ? sql<Date>`now()` : null })
+          .where('id', '=', project.id)
+          .execute();
+        await record({ action, details: {} });
+        return true;
+      },
+    );
+  }
+}
+
+const sameTypes = (a: readonly string[] | null, b: readonly string[] | null): boolean =>
+  a === null || b === null ? a === b : a.toSorted().join() === b.toSorted().join();
+
+const CHANGES_PAGE = 30;
+// `[id]` of the last entry sent: an audit id, a `bigint`.
+const changesCursor = z.tuple([bigintId]);
+// The keys of the configuration entries' details the changes list reads (decision 26), as stored.
+type Details = {
+  statusId?: string;
+  typeId?: string;
+  fieldId?: string;
+  movedTo?: string | null;
+  fields?: string[];
+  from?: Visibility;
+  to?: Visibility;
+  enabled?: boolean;
+};
+type ChangeRow = {
+  id: string;
+  occurred_at: Date;
+  action: ConfigAction;
+  details: Details;
+  actor_id: string | null;
+  actor_name: string | null;
+  actor_image: string | null;
+};
+type Names = Record<'statuses' | 'types' | 'fields', ReadonlyMap<string, string>>;
+
+const nameIn = (names: ReadonlyMap<string, string>, id: unknown): string | null =>
+  typeof id === 'string' ? (names.get(id) ?? null) : null;
+
+// One entry of the changes list: its subject and movedTo by the names looked up now; from, to and enabled only on the actions that hold them.
+function toChange(row: ChangeRow, { statuses, types, fields }: Names): ConfigChange {
+  const { action, details } = row;
+  return {
+    id: row.id,
+    occurredAt: row.occurred_at.toISOString(),
+    actor:
+      row.actor_id === null
+        ? null
+        : { id: row.actor_id, name: row.actor_name ?? '', image: httpsImage(row.actor_image) },
+    action,
+    subject:
+      nameIn(statuses, details.statusId) ??
+      nameIn(types, details.typeId) ??
+      nameIn(fields, details.fieldId),
+    movedTo:
+      action === 'status_retired'
+        ? nameIn(statuses, details.movedTo)
+        : action === 'issue_type_retired'
+          ? nameIn(types, details.movedTo)
+          : null,
+    fields: Array.isArray(details.fields) ? details.fields : [],
+    from: action === 'project_visibility_changed' ? (details.from ?? null) : null,
+    to: action === 'project_visibility_changed' ? (details.to ?? null) : null,
+    enabled:
+      action === 'project_field_changed' && typeof details.enabled === 'boolean'
+        ? details.enabled
+        : null,
+  };
+}
+
+// The names of rows by id, retired ones included, of one project or of the organisation: an id of anything else reads no name. The ids are one array, so an empty list matches nothing.
+async function namesOf(
+  db: Kysely<DB>,
+  table: 'status' | 'issue_type' | 'custom_field',
+  owner: 'project_id' | 'org_id',
+  ownerId: string,
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const { rows } = await sql<{ id: string; name: string }>`
+    select id, name from ${sql.table(table)}
+    where ${sql.ref(owner)} = ${ownerId} and id = any(${[...new Set(ids)]}::uuid[])
+  `.execute(db);
+  return new Map(rows.map((row) => [row.id, row.name]));
+}

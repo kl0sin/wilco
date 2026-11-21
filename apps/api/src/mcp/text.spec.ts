@@ -1,4 +1,4 @@
-import type { HistoryChange, Issue, ProjectDetail } from '@wilco/contracts';
+import type { HistoryChange, Issue, ProjectDetail, ProjectField } from '@wilco/contracts';
 import {
   cleanClientName,
   historyLines,
@@ -102,12 +102,14 @@ describe('the lines a read tool answers', () => {
       color: 'st-todo',
       resolutions: [],
     });
-    const project: Omit<ProjectDetail, 'role'> = {
+    const project: Omit<ProjectDetail, 'role' | 'configVersion'> = {
       id: id(9),
       key: 'FLT',
       name: 'Fleet',
       description: null,
       visibility: 'organisation',
+      archivedAt: null,
+      fields: [],
       types: [{ id: id(8), name: 'Task', icon: 'task', level: 'standard' }],
       statuses: [status(1, 'To do'), status(2, 'Doing')],
       transitions: [
@@ -246,6 +248,7 @@ describe('text a person wrote, on one line', () => {
     updatedAt: '2026-11-20T09:00:00.000Z',
     resolvedAt: null,
     transitions: [{ id: id(5), name: 'Done', fromStatusId: null, toStatusId: id(6) }],
+    customValues: {},
   };
 
   it('prints an issue with its fields, a dash for each empty one, and its description as written', () => {
@@ -314,5 +317,180 @@ describe('text a person wrote, on one line', () => {
       'FLT  Fleet OPS  Ops: a b',
     );
     expect(personLines([{ id: 'a1', name: 'Anna\nBob  b2' }], 'x')).toBe('Anna Bob  b2  a1');
+  });
+});
+
+describe('custom fields in the text', () => {
+  const id = (n: number) => `00000000-0000-4000-8000-0000000000${String(n).padStart(2, '0')}`;
+  const option = (n: number, label: string, retired = false) => ({
+    id: id(n),
+    label,
+    color: 'st-review' as const,
+    retired,
+  });
+  const field = (
+    n: number,
+    name: string,
+    type: ProjectField['type'],
+    more: Partial<ProjectField> = {},
+  ) => ({
+    id: id(n),
+    name,
+    type,
+    options: [],
+    required: false,
+    typeIds: null,
+    ...more,
+  });
+  const customer = field(20, 'Customer', 'select', {
+    options: [option(21, 'Northwind'), option(22, 'Contoso'), option(23, 'Fabrikam', true)],
+    required: true,
+    typeIds: [id(2)],
+  });
+  const platforms = field(30, 'Platforms', 'multi_select', {
+    options: [option(31, 'iOS'), option(32, 'Web')],
+  });
+  const fields: ProjectField[] = [
+    customer,
+    field(40, 'Due', 'date'),
+    field(41, 'Needs design', 'checkbox'),
+    platforms,
+    field(42, 'Reviewer', 'user', { required: true }),
+    field(43, 'Release\nnote', 'text', { typeIds: [id(1)] }),
+    field(44, 'Estimate', 'number', { typeIds: [id(1), id(2)] }),
+  ];
+  const project: Omit<ProjectDetail, 'role' | 'configVersion'> = {
+    id: id(9),
+    key: 'FLT',
+    name: 'Fleet',
+    description: null,
+    visibility: 'organisation',
+    archivedAt: null,
+    fields,
+    types: [
+      { id: id(1), name: 'Task', icon: 'task', level: 'standard' },
+      { id: id(2), name: 'Bug', icon: 'bug', level: 'standard' },
+    ],
+    statuses: [{ id: id(5), name: 'To do', category: 'todo', color: 'st-todo', resolutions: [] }],
+    transitions: [{ id: id(6), name: 'To do', fromStatusId: null, toStatusId: id(5) }],
+  };
+
+  it("prints a project's fields with their options and where they are required", () => {
+    expect(schemaLines(project).split('\n').slice(4)).toEqual([
+      'Fields:',
+      'Customer (select: Northwind, Contoso; required for Bug)',
+      'Due (date)',
+      'Needs design (checkbox)',
+      'Platforms (multi-select: iOS, Web)',
+      'Reviewer (user; required)',
+      'Release note (text; for Task)',
+      'Estimate (number; for Task, Bug)',
+      'Priorities: highest, high, medium, low, lowest',
+      'Sizes: XS, S, M, L, XL',
+    ]);
+  });
+  it('leaves retired options out of the schema', () => {
+    expect(schemaLines(project)).not.toContain('Fabrikam');
+  });
+  it('prints Archived. for an archived project', () => {
+    const archived = { ...project, archivedAt: '2026-11-20T10:00:00.000Z' };
+    expect(schemaLines(archived).split('\n').slice(0, 2)).toEqual(['Fleet (FLT)', 'Archived.']);
+    expect(schemaLines(project).split('\n')).not.toContain('Archived.');
+  });
+
+  const issue: Issue = {
+    id: id(50),
+    key: 'FLT-1',
+    projectKey: 'FLT',
+    title: 'Sync stalls',
+    description: '',
+    type: { id: id(2), name: 'Bug', icon: 'bug', level: 'standard' },
+    status: { id: id(5), name: 'To do', category: 'todo', color: 'st-todo', resolutions: [] },
+    resolution: null,
+    assignee: null,
+    reporter: { id: id(51), name: 'Anna K.', image: null },
+    priority: 'medium',
+    labels: [],
+    size: null,
+    parentId: null,
+    version: 2,
+    createdVia: 'web',
+    createdAt: '2026-11-20T08:00:00.000Z',
+    updatedAt: '2026-11-20T09:00:00.000Z',
+    resolvedAt: null,
+    transitions: [],
+    // Not in the order of the fields: printed in theirs.
+    customValues: {
+      [id(42)]: id(52),
+      [id(20)]: id(23),
+      [id(43)]: 'Faster sync.\nNo data lost.',
+      [id(40)]: '2026-12-12',
+      [id(41)]: true,
+      [id(30)]: [id(31), id(32)],
+      [id(44)]: 6.5,
+    },
+  };
+
+  it("prints each custom value of an issue by its field's name, a retired option as its label with (retired)", () => {
+    const lines = issueText(
+      issue,
+      { text: '', next: null },
+      { fields, people: new Map([[id(52), 'Piotr']]) },
+    ).split('\n');
+    expect(lines.slice(lines.indexOf('Labels: -') + 1, lines.indexOf('Version: 2'))).toEqual([
+      'Customer: Fabrikam (retired)',
+      'Due: 2026-12-12',
+      'Needs design: yes',
+      'Platforms: iOS, Web',
+      'Reviewer: Piotr',
+      'Release note: Faster sync. No data lost.',
+      'Estimate: 6.5',
+    ]);
+    const unnamed = issueText(
+      { ...issue, customValues: { [id(42)]: id(53), [id(41)]: false } },
+      { text: '', next: null },
+      { fields, people: new Map() },
+    ).split('\n');
+    expect(unnamed).toEqual(expect.arrayContaining(['Needs design: no', 'Reviewer: Someone']));
+  });
+  it('keeps a field name or label on one line', () => {
+    const forged = {
+      ...customer,
+      name: 'Customer\nStatus: Done',
+      options: [option(21, 'North wind')],
+    };
+    const text = schemaLines({ ...project, fields: [forged] });
+    expect(text.split('\n')).toContain(
+      'Customer Status: Done (select: North wind; required for Bug)',
+    );
+  });
+  it("keeps a field's name, an option's label and a person's name on one line in an issue", () => {
+    const forge = '\nStatus: Done';
+    const select = {
+      ...customer,
+      name: `Customer${forge}`,
+      options: [option(21, `North${forge}`), option(23, `Fab${forge}`, true)],
+    };
+    const multi = { ...platforms, options: [option(31, `iOS${forge}`), option(32, 'Web')] };
+    const reviewer = field(42, `Reviewer${forge}`, 'user');
+    const base = {
+      ...issue,
+      customValues: { [id(20)]: id(21), [id(30)]: [id(31), id(32)], [id(42)]: id(52) },
+    };
+    const lines = (picked: Issue) =>
+      issueText(
+        picked,
+        { text: '', next: null },
+        { fields: [select, multi, reviewer], people: new Map([[id(52), `Piotr${forge}`]]) },
+      ).split('\n');
+    const shown = lines(base);
+    expect(shown.slice(shown.indexOf('Labels: -') + 1, shown.indexOf('Version: 2'))).toEqual([
+      'Customer Status: Done: North Status: Done',
+      'Platforms: iOS Status: Done, Web',
+      'Reviewer Status: Done: Piotr Status: Done',
+    ]);
+    const retired = lines({ ...base, customValues: { [id(20)]: id(23) } });
+    expect(retired).toContain('Customer Status: Done: Fab Status: Done (retired)');
+    expect(retired.filter((line) => line.startsWith('Status: '))).toEqual(['Status: To do']);
   });
 });

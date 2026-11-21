@@ -385,3 +385,18 @@ describe('project bindings (milestone 6)', () => {
     expect(defineAbilityFor(token(['p-a']), [org('Owner')]).can('administer', secret)).toBe(false);
   });
 });
+
+describe('custom field definitions (decision 18)', () => {
+  it.each([
+    ['an Owner', 'Owner', true],
+    ['an Admin', 'Admin', true],
+    ['a Member', 'Member', false],
+  ] as const)('lets %s define fields: %s', (_name, role, expected) => {
+    const ability = defineAbilityFor(caller, [org(role)]);
+    expect(allowed(ability, 'defineFields', S.org())).toBe(expected);
+  });
+  it('never lets a token define fields, whatever its owner may do', () => {
+    const ability = defineAbilityFor(token('issues:write'), [org('Owner')]);
+    expect(allowed(ability, 'defineFields', S.org())).toBe(false);
+  });
+});

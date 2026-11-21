@@ -102,6 +102,7 @@ describe('the project list', () => {
     const answer = JSON.parse(await raw(f.anna)) as Record<string, unknown>[];
     expect(Object.keys(answer[0] ?? {}).sort()).toEqual([
       'activity',
+      'archivedAt',
       'assignedToMe',
       'description',
       'id',

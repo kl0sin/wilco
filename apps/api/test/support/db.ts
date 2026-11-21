@@ -101,3 +101,24 @@ export async function eventRows(issueId?: string): Promise<Selectable<DB['issue_
   if (issueId !== undefined) query = query.where('issue_id', '=', issueId);
   return await query.execute();
 }
+
+// A settings command in flight, played by hand: it holds the project row of `key` FOR UPDATE, does `during` once the request waits, then commits, and answers what the request answered.
+export async function holdingProject<T>(
+  during: (trx: Kysely<unknown>) => Promise<unknown>,
+  request: () => PromiseLike<T>,
+  key = 'FLT',
+): Promise<T> {
+  const db = connect(TEST_MIGRATION_URL);
+  const trx = await db.startTransaction().execute();
+  try {
+    await sql`select id from project where key = ${key} for update`.execute(trx);
+    // supertest sends only once something calls then(): Promise.resolve does, now.
+    const answer = Promise.resolve(request());
+    await untilWaiting(1);
+    await during(trx);
+    await trx.commit().execute();
+    return await answer;
+  } finally {
+    await db.destroy();
+  }
+}

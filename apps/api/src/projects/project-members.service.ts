@@ -16,8 +16,12 @@ import {
 } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { liveBindings } from '../access/still-active.js';
-import { projectNotFound, readableProject, visibleProjectIds } from '../access/visible-projects.js';
-import { type AuditEntry, AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
+import {
+  lockVisibleProject,
+  projectNotFound,
+  readableProject,
+} from '../access/visible-projects.js';
+import { type AuditChange, AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
@@ -78,10 +82,7 @@ export class ProjectMembersService {
   // Adds the person with the role, or changes their role; the same role again writes nothing. The person must be internal, active and hold an organisation role (422 `userId: unknown` otherwise, the same for an id that does not exist).
   put(access: Access, key: string, userId: string, role: ProjectRole): Promise<ProjectMember> {
     // What the entry says, refused or done.
-    const change = (
-      from: ProjectRole | null,
-      project: LockedProject,
-    ): Pick<AuditEntry, 'action' | 'details'> =>
+    const change = (from: ProjectRole | null, project: LockedProject): AuditChange =>
       from === null
         ? { action: 'project_member_added', details: { projectId: project.id, role } }
         : {
@@ -129,7 +130,7 @@ export class ProjectMembersService {
             outcome: 'success',
             ...byCaller(access.caller),
             target: { type: 'user', id: userId },
-          } as AuditEntry,
+          },
           trx,
         );
       }
@@ -194,10 +195,7 @@ export class ProjectMembersService {
     access: Access,
     key: string,
     userId: string,
-    refused: (
-      from: ProjectRole | null,
-      project: LockedProject,
-    ) => Pick<AuditEntry, 'action' | 'details'>,
+    refused: (from: ProjectRole | null, project: LockedProject) => AuditChange,
     work: (
       trx: Transaction<DB>,
       project: LockedProject,
@@ -210,18 +208,9 @@ export class ProjectMembersService {
       this.db.transaction().execute(async (trx) => {
         // The organisation row first, `for share`: a role change or a disable in flight (they hold it `for no key update`) commits before this command reads anyone's organisation role, and two member commands do not wait on each other here.
         await trx.selectFrom('organisation').select('id').forShare().executeTakeFirstOrThrow();
-        const row = await trx
-          .selectFrom('project')
-          .select(['id', 'key', 'visibility'])
-          .where('key', '=', key)
-          .where('id', 'in', visibleProjectIds(trx, access))
-          .forNoKeyUpdate()
-          .executeTakeFirst();
+        const row = await lockVisibleProject(trx, access, key, 'no key update');
         if (!row) throw projectNotFound();
-        const project: LockedProject = {
-          ...row,
-          visibility: row.visibility as Visibility,
-        };
+        const project: LockedProject = { id: row.id, key: row.key, visibility: row.visibility };
         const live = await liveBindings(trx, access.caller.userId, project.id);
         const ability = defineAbilityFor(access.caller, live);
         const tagged = () => subject('Project', { id: project.id, visibility: project.visibility });
@@ -238,7 +227,7 @@ export class ProjectMembersService {
             outcome: 'denied',
             ...byCaller(access.caller),
             target: { type: 'user', id: userId },
-          } as AuditEntry);
+          });
         return work(trx, project, from, live);
       }),
     );

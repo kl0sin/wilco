@@ -63,12 +63,14 @@ export class IssueImport {
       });
       if (role !== 'Admin') return { denied: { userId: user.id, projectId: project.id } } as const;
 
-      await trx
+      const locked = await trx
         .selectFrom('project')
-        .select('id')
+        .select('archived_at')
         .where('id', '=', project.id)
         .forNoKeyUpdate()
-        .execute();
+        .executeTakeFirstOrThrow();
+      // Under the lock: an archive that committed while this waited is seen (milestone 7 refuses an archive once `importing_since` is set).
+      if (locked.archived_at !== null) throw archived(projectKey);
       // Decision 5: imported numbers never meet anyone else's.
       const foreign = await trx
         .selectFrom('issue')
@@ -109,19 +111,21 @@ export class IssueImport {
     throw nobody;
   }
 
-  // The project's types and statuses by position, for the mapper.
+  // The project's active types and statuses by position, for the mapper: a retired one takes no issue (milestone 7).
   async shape(run: ImportRun): Promise<ProjectShape> {
     const [types, statuses] = await Promise.all([
       this.db
         .selectFrom('issue_type')
         .select(['id', 'name', 'level'])
         .where('project_id', '=', run.project.id)
+        .where('retired_at', 'is', null)
         .orderBy('position')
         .execute(),
       this.db
         .selectFrom('status')
         .select(['id', 'name', 'category', 'resolutions'])
         .where('project_id', '=', run.project.id)
+        .where('retired_at', 'is', null)
         .orderBy('position')
         .execute(),
     ]);
@@ -142,12 +146,13 @@ export class IssueImport {
     events: readonly ImportedEvent[],
   ): Promise<{ issue: boolean; events: number; existed: boolean } | { elsewhere: true }> {
     return this.db.transaction().execute(async (trx) => {
-      await trx
+      const locked = await trx
         .selectFrom('project')
-        .select('id')
+        .select('archived_at')
         .where('id', '=', run.project.id)
         .forNoKeyUpdate()
-        .execute();
+        .executeTakeFirstOrThrow();
+      if (locked.archived_at !== null) throw archived(run.project.key);
       const rank = await rankAfterLast(trx, run.project.id);
       const inserted = await trx
         .insertInto('issue')
@@ -275,3 +280,5 @@ const origin = (runId: string) => ({
   requestId: runId,
   clientName: null,
 });
+
+const archived = (key: string) => new ImportRefused(`${key} is archived in wilco.`);

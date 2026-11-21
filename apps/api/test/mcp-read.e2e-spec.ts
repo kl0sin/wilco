@@ -1,9 +1,9 @@
 import type { Client } from '@modelcontextprotocol/client';
-import { getProjectSchemaOutput } from '@wilco/contracts';
+import { customFieldSchema, getProjectSchemaOutput, issueSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
 import { rows } from './support/db.js';
-import { type Fleet, startFleet } from './support/fleet.js';
+import { createIssue, type Fleet, startFleet } from './support/fleet.js';
 import { client } from './support/http.js';
 import { callTool, ERAS, mcpClient, tokenFor } from './support/mcp.js';
 
@@ -102,5 +102,82 @@ describe.each(ERAS)('the read tools (%s)', (era) => {
     const result = await callTool(mcp, 'find_users', { query: '', extra: 1 });
     expect(result.isError).toBe(true);
     expect(result.text).toMatch(/^Input validation error: /);
+  });
+  it('describes a project with its fields', async () => {
+    const anna = client(f.app, f.anna);
+    const customer = customFieldSchema.parse(
+      (
+        await anna
+          .post('/fields', {
+            name: 'Customer',
+            type: 'select',
+            options: [
+              { label: 'Northwind', color: 'st-review' },
+              { label: 'Contoso', color: 'st-inqa' },
+            ],
+          })
+          .expect(201)
+      ).body,
+    );
+    const reviewer = customFieldSchema.parse(
+      (await anna.post('/fields', { name: 'Reviewer', type: 'user' }).expect(201)).body,
+    );
+    await anna
+      .put(`/projects/FLT/fields/${customer.id}`, {
+        version: await f.version(),
+        enabled: true,
+        required: true,
+        typeIds: [f.type('Bug').id],
+      })
+      .expect(200);
+    await anna
+      .put(`/projects/FLT/fields/${reviewer.id}`, {
+        version: await f.version(),
+        enabled: true,
+        required: false,
+        typeIds: null,
+      })
+      .expect(200);
+    const result = await callTool(mcp, 'get_project_schema', { project: 'FLT' });
+    expect(getProjectSchemaOutput.parse(result.structured).fields.map((x) => x.name)).toEqual([
+      'Customer',
+      'Reviewer',
+    ]);
+    expect(result.text.split('\n')).toEqual(
+      expect.arrayContaining([
+        'Fields:',
+        'Customer (select: Northwind, Contoso; required for Bug)',
+        'Reviewer (user)',
+      ]),
+    );
+    expect(result.text.split('\n')).not.toContain('Archived.');
+  });
+  it("shows an issue's custom values", async () => {
+    const schema = getProjectSchemaOutput.parse(
+      (await callTool(mcp, 'get_project_schema', { project: 'FLT' })).structured,
+    );
+    const [customer, reviewer] = schema.fields;
+    const issue = await createIssue(f, { title: 'Sync stalls', typeId: f.type('Bug').id });
+    await client(f.app, f.anna)
+      .patch(`/issues/${issue.key}`, {
+        version: 1,
+        customValues: {
+          [customer?.id ?? '']: customer?.options[0]?.id,
+          [reviewer?.id ?? '']: f.anna.userId,
+        },
+      })
+      .expect(200);
+    const result = await callTool(mcp, 'get_issue', { key: issue.key });
+    expect(issueSchema.parse((result.structured as { issue: unknown }).issue).customValues).toEqual(
+      { [customer?.id ?? '']: customer?.options[0]?.id, [reviewer?.id ?? '']: f.anna.userId },
+    );
+    expect(result.text.split('\n')).toEqual(
+      expect.arrayContaining(['Customer: Northwind', 'Reviewer: Anna K.']),
+    );
+  });
+  it('leaves configVersion out of the schema', async () => {
+    const result = await callTool(mcp, 'get_project_schema', { project: 'FLT' });
+    expect(Object.keys(result.structured ?? {})).not.toContain('configVersion');
+    expect(result.text).not.toMatch(/version/i);
   });
 });

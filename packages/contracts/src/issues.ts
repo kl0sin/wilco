@@ -39,8 +39,24 @@ export const createIssueSchema = z.strictObject({
 });
 export type CreateIssue = z.infer<typeof createIssueSchema>;
 
+// A stored custom value; its shape per field type is the API's to check (decision 21).
+const customText = z.string().check(z.maxLength(2000), storable());
+export const customValueSchema = z.union([
+  customText,
+  z.number(),
+  z.boolean(),
+  // Option ids of a multi-select; each one storable too, so a NUL never reaches the jsonb column (a 500).
+  z.array(customText).check(z.maxLength(20)),
+]);
+export type CustomValue = z.infer<typeof customValueSchema>;
+// Field ids to values, null clears; at most 50 at once. Unlike the `id` of settings.ts, the keys are not lower-cased here (a record's key schema checks, it does not rewrite keys): IssueService.update lower-cases them and refuses a key repeated after that (Task 12).
+export const customValuesPatchSchema = z
+  .record(z.uuid(), z.nullable(customValueSchema))
+  .check(z.refine((values) => Object.keys(values).length <= 50, { message: 'too_big' }));
+
 export const updateIssueSchema = z.extend(z.partial(z.omit(createIssueSchema, { id: true })), {
   version: versionSchema,
+  customValues: z.optional(customValuesPatchSchema),
 });
 export type UpdateIssue = z.infer<typeof updateIssueSchema>;
 
@@ -73,6 +89,7 @@ export const issueSchema = z.object({
   updatedAt: z.iso.datetime(),
   resolvedAt: z.nullable(z.iso.datetime()),
   transitions: z.array(transitionSchema), // the moves allowed from the current status, by the position of their target
+  customValues: z.record(z.uuid(), customValueSchema), // the values of the fields shown for this issue (decision 24)
 });
 export type Issue = z.infer<typeof issueSchema>;
 
@@ -102,6 +119,7 @@ export const historyChangeSchema = z.object({
   oldDisplay: z.nullable(z.string()),
   newDisplay: z.nullable(z.string()),
   note: z.optional(z.string()),
+  fieldName: z.optional(z.string()), // the current name of a custom field, for a change whose field is a field id
 });
 export type HistoryChange = z.infer<typeof historyChangeSchema>;
 export const historyEntrySchema = z.object({

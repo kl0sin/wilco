@@ -29,7 +29,7 @@ export type IssueSubject = {
 export type TokenSubject = { id: string; userId: string };
 export type AppAbilities =
   | [
-      'read' | 'updateSettings' | 'nameOwner',
+      'read' | 'updateSettings' | 'nameOwner' | 'defineFields',
       'Organisation' | (OrganisationSubject & ForcedSubject<'Organisation'>),
     ]
   | ['read' | 'updateRole' | 'disable', 'User' | (UserSubject & ForcedSubject<'User'>)]
@@ -124,12 +124,13 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
   const role = highestRole(bindings);
 
   if (role === 'Owner') {
-    can(['read', 'updateSettings', 'nameOwner'], 'Organisation');
+    can(['read', 'updateSettings', 'nameOwner', 'defineFields'], 'Organisation');
     can(['read', 'updateRole', 'disable'], 'User');
     can(['read', 'create', 'administer'], 'Project');
     can(['read', 'create', 'update', 'transition'], 'Issue');
   } else if (role === 'Admin') {
-    can('read', 'Organisation');
+    // Custom field definitions are the organisation's, managed by Owners and Admins (spec 9, decision 18). Organisation settings stay with Owners.
+    can(['read', 'defineFields'], 'Organisation');
     can(['read', 'updateRole', 'disable'], 'User');
     cannot(['updateRole', 'disable'], 'User', { orgRole: 'Owner' }).because(
       'Only an Owner can change an Owner',

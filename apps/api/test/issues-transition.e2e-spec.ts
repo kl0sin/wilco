@@ -198,7 +198,7 @@ describe('moving issues', () => {
       (await client(f.app, f.anna).get('/projects/OPS').expect(200)).body,
     );
     const id = (name: string) => ops.statuses.find((status) => status.name === name)?.id ?? '';
-    // Nothing in the product edits a workflow before milestone 7, so the test does it as the migration role.
+    // As the migration role: the workflow route names a transition after its target, and this test pins that an issue offers the stored name ('Finish').
     await rows(
       sql`delete from workflow_transition where project_id = ${ops.id} and to_status_id = ${id('Done')}`,
     );

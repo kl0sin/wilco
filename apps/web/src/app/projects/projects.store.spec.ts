@@ -17,6 +17,7 @@ const FLT = {
   lastChangeAt: '2026-11-20T14:35:00.000Z',
   recentActors: [],
   visibility: 'organisation',
+  archivedAt: null,
   role: 'Admin',
 };
 
@@ -65,6 +66,7 @@ describe('ProjectsStore', () => {
           name: 'Two',
           description: null,
           visibility: 'organisation',
+          archivedAt: null,
         },
       },
     });

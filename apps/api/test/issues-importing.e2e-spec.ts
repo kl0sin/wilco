@@ -74,6 +74,46 @@ describe('a project being imported', () => {
     }
   });
 
+  it('keeps the statuses, issue types and archive state while the project is being imported', async () => {
+    // Milestone 4 hands this to milestone 7: the import maps onto the statuses and types as they are and writes until it ends.
+    await importing(true);
+    try {
+      const version = await f.version();
+      const before = await auditRows();
+      const refused = {
+        statusCode: 409,
+        code: 'project_importing',
+        message:
+          'This project is being imported and keeps its statuses, issue types and archive state until the import ends.',
+      };
+      const as = client(f.app, f.anna);
+      for (const [path, body] of [
+        ['/projects/FLT/archive', { version }],
+        [
+          `/projects/FLT/statuses/${f.status('Code review').id}/retire`,
+          { version, moveTo: f.status('In progress').id },
+        ],
+        [`/projects/FLT/types/${f.type('Bug').id}/retire`, { version, moveTo: f.type('Task').id }],
+      ] as const)
+        expect((await as.post(path, body).expect(409)).body).toEqual(refused);
+      expect(await f.version()).toBe(version);
+      expect(await auditRows()).toEqual(before);
+      expect(
+        await one(sql<{
+          archived: boolean;
+          retired: number;
+        }>`select archived_at is not null as archived,
+                  (select count(*)::int from status where project_id = project.id and retired_at is not null)
+                + (select count(*)::int from issue_type where project_id = project.id and retired_at is not null) as retired
+           from project where key = 'FLT'`),
+      ).toEqual({ archived: false, retired: 0 });
+      // Other settings still change: only what the import depends on is held.
+      await as.patch('/projects/FLT', { version, description: 'Harbour fleet' }).expect(200);
+    } finally {
+      await importing(false);
+    }
+  });
+
   it('takes new issues again once the import has ended, after the numbers it holds', async () => {
     await importing(false);
     expect((await createIssue(f, { title: 'Harbour sync' })).key).toBe('FLT-2');

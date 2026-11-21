@@ -2,6 +2,7 @@ import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
 import {
   type CreateIssue,
+  type CustomValue,
   type HistoryChange,
   type HistoryPage,
   type Issue,
@@ -23,7 +24,9 @@ import {
   type Expression,
   type Insertable,
   type Kysely,
+  type RawBuilder,
   type SqlBool,
+  type Transaction,
   type Updateable,
   sql,
 } from 'kysely';
@@ -34,7 +37,9 @@ import type { Caller } from '../access/caller.js';
 import { stillActive } from '../access/still-active.js';
 import {
   drifted,
+  lockVisibleProject,
   projectIdIs,
+  projectNotFound,
   readableProject,
   readersOf,
   visibleProjectIds,
@@ -42,15 +47,21 @@ import {
 import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
 import { KYSELY } from '../db/db.module.js';
 import { containsPattern, prefixPattern } from '../db/like.js';
-import type { DB } from '../db/db.types.js';
+import type { DB, Json } from '../db/db.types.js';
+import { isUniqueViolation } from '../db/unique-violation.js';
+import { checkValue, displayOf, lowerIds, sameValue, UUID } from '../fields/custom-values.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
+import { bigintId, decodeCursor, encodeCursor } from '../http/cursor.js';
 import { httpsImage } from '../people/https-image.js';
+import { settingsError } from '../projects/config-command.js';
+import { shownFields, toProjectField } from '../projects/project-detail.js';
 import { parseIssueKey } from './issue-key.js';
 
 const refuse = {
   forbidden,
+  // One definition of the body, the settings commands' (decision 30).
+  archived: settingsError.archived,
   idConflict: () => apiError(409, 'id_conflict', 'This id is already used.'),
-  invalidCursor: () => apiError(400, 'invalid_cursor', 'The cursor is not valid.'),
   issueNotFound: () => apiError(404, 'issue_not_found', 'Issue not found'),
   resolutionInvalid: () =>
     apiError(422, 'resolution_invalid', 'This resolution is not offered by this status.'),
@@ -112,14 +123,6 @@ export function assigneeIds(access: Access, words: readonly string[]): (string |
   return words.map((word) => (word === 'none' ? null : resolveMe(access, word)));
 }
 
-const isPrimaryKeyClash = (error: unknown): boolean =>
-  typeof error === 'object' &&
-  error !== null &&
-  'code' in error &&
-  error.code === '23505' &&
-  'constraint' in error &&
-  error.constraint === 'issue_pkey';
-
 // The only writer of `issue` and `issue_event`: every command checks permission, applies the change and writes its history in one transaction.
 @Injectable()
 export class IssueService {
@@ -134,145 +137,159 @@ export class IssueService {
     input: CreateIssue,
   ): Promise<{ issue: Issue; created: boolean }> {
     const { caller } = access;
-    // Hidden or missing: 404, not recorded. Readable without the right (a Viewer): 403, recorded (decision 23).
+    // Hidden or missing: 404, not recorded.
     const project = await readableProject(this.db, access, projectKey);
-    const projectVisibility = project.visibility;
-    if (
-      !allowed(
-        access.ability,
-        'create',
-        subject('Issue', { id: input.id ?? 'new', projectId: project.id, projectVisibility }),
-      )
-    ) {
-      await this.audit.record({
-        action: 'issue_created',
-        outcome: 'denied',
-        ...byCaller(caller),
-        target: { type: 'project', id: project.id },
-        details: { key: project.key },
-      });
-      throw refuse.forbidden();
-    }
 
-    return this.db.transaction().execute(async (trx) => {
-      // Every create in the project waits for the one before it: the number, the rank and the repeat check rely on it. An import sets `importing_since` under the same lock, so a create that waited for it sees the flag.
-      const locked = await trx
-        .selectFrom('project')
-        .select(['id', 'importing_since'])
-        .where('id', '=', project.id)
-        .forNoKeyUpdate()
-        .executeTakeFirstOrThrow();
-      await stillActive(trx, access, project.id);
+    return this.audit.refusals(() =>
+      this.db.transaction().execute(async (trx) => {
+        // Every create in the project waits for the one before it: the number, the rank and the repeat check rely on it. It also waits for a settings command, which holds the row FOR UPDATE, and reads what that committed (decision 4): the archive and the visibility. An import sets `importing_since` under the same lock, so a create that waited for it sees the flag.
+        const locked = await trx
+          .selectFrom('project')
+          .select(['id', 'archived_at', 'importing_since', 'visibility'])
+          .where('id', '=', project.id)
+          .forNoKeyUpdate()
+          .executeTakeFirstOrThrow();
+        await stillActive(trx, access, project.id);
+        // Checked on the row as locked, in code: a filter in the locked select would still see the visibility of before the wait. No longer readable: 404, not recorded. Readable without the right (a Viewer): 403, recorded (decision 23).
+        const projectVisibility = locked.visibility as Visibility;
+        if (
+          !allowed(
+            access.ability,
+            'read',
+            subject('Project', { id: project.id, visibility: projectVisibility }),
+          )
+        )
+          throw projectNotFound();
+        if (
+          !allowed(
+            access.ability,
+            'create',
+            subject('Issue', { id: input.id ?? 'new', projectId: project.id, projectVisibility }),
+          )
+        )
+          throw new Denied({
+            action: 'issue_created',
+            outcome: 'denied',
+            ...byCaller(caller),
+            target: { type: 'project', id: project.id },
+            details: { key: project.key },
+          });
 
-      if (input.id !== undefined) {
-        // Not through `visibleProjectIds`, on purpose: an id used in any project is a clash, and the 409 says nothing about where.
-        const used = await trx
-          .selectFrom('issue')
-          .select('project_id')
-          .where('id', '=', input.id)
-          .executeTakeFirst();
-        if (used) {
-          const mine =
-            used.project_id === project.id &&
-            (await trx
-              .selectFrom('issue_event')
-              .select('id')
-              .where('issue_id', '=', input.id)
-              .where('kind', '=', 'created')
-              .where('actor_id', '=', caller.userId)
-              .executeTakeFirst());
-          const repeat = mine ? await this.load(trx, idIs(input.id)) : undefined;
-          if (!repeat) throw refuse.idConflict();
-          return { issue: repeat.issue, created: false };
+        if (input.id !== undefined) {
+          // Not through `visibleProjectIds`, on purpose: an id used in any project is a clash, and the 409 says nothing about where.
+          const used = await trx
+            .selectFrom('issue')
+            .select('project_id')
+            .where('id', '=', input.id)
+            .executeTakeFirst();
+          if (used) {
+            const mine =
+              used.project_id === project.id &&
+              (await trx
+                .selectFrom('issue_event')
+                .select('id')
+                .where('issue_id', '=', input.id)
+                .where('kind', '=', 'created')
+                .where('actor_id', '=', caller.userId)
+                .executeTakeFirst());
+            const repeat = mine ? await this.load(trx, idIs(input.id)) : undefined;
+            if (!repeat) throw refuse.idConflict();
+            return { issue: repeat.issue, created: false };
+          }
         }
-      }
-      // After the repeat check: a create whose answer was lost before the import began still gets its issue, and nothing is written either way.
-      if (locked.importing_since !== null) throw refuse.projectImporting();
+        // After the repeat: a create that committed just before the archive and is retried gets its issue back (decision 17).
+        if (locked.archived_at !== null) throw refuse.archived();
+        // After the repeat check too: a create whose answer was lost before the import began still gets its issue, and nothing is written either way.
+        if (locked.importing_since !== null) throw refuse.projectImporting();
 
-      const [type, assignee] = await Promise.all([
-        input.typeId === undefined
-          ? undefined
-          : trx
-              .selectFrom('issue_type')
-              .select('id')
-              .where('project_id', '=', project.id)
-              .where('id', '=', input.typeId)
-              .executeTakeFirst(),
-        input.assigneeId == null ? undefined : findAssignee(trx, input.assigneeId, project.id),
-      ]);
-      const fields: Record<string, string> = {};
-      if (input.typeId !== undefined && !type) fields.typeId = 'unknown';
-      if (input.assigneeId != null && !assignee) fields.assigneeId = 'unknown';
-      if (Object.keys(fields).length > 0) throw validationFailed(fields);
+        const [type, assignee] = await Promise.all([
+          input.typeId === undefined
+            ? undefined
+            : trx
+                .selectFrom('issue_type')
+                .select('id')
+                .where('project_id', '=', project.id)
+                .where('id', '=', input.typeId)
+                .where('retired_at', 'is', null)
+                .executeTakeFirst(),
+          input.assigneeId == null ? undefined : findAssignee(trx, input.assigneeId, project.id),
+        ]);
+        const fields: Record<string, string> = {};
+        if (input.typeId !== undefined && !type) fields.typeId = 'unknown';
+        if (input.assigneeId != null && !assignee) fields.assigneeId = 'unknown';
+        if (Object.keys(fields).length > 0) throw validationFailed(fields);
 
-      const [defaultType, defaultStatus] = await Promise.all([
-        trx
-          .selectFrom('issue_type')
-          .select('id')
-          .where('project_id', '=', project.id)
-          .where('level', '=', 'standard')
-          .orderBy('position')
-          .limit(1)
-          .executeTakeFirstOrThrow(),
-        trx
-          .selectFrom('status')
-          .select('id')
-          .where('project_id', '=', project.id)
-          .where('category', '=', 'todo')
-          .orderBy('position')
-          .limit(1)
-          .executeTakeFirstOrThrow(),
-      ]);
+        const [defaultType, defaultStatus] = await Promise.all([
+          trx
+            .selectFrom('issue_type')
+            .select('id')
+            .where('project_id', '=', project.id)
+            .where('level', '=', 'standard')
+            .where('retired_at', 'is', null)
+            .orderBy('position')
+            .limit(1)
+            .executeTakeFirstOrThrow(),
+          trx
+            .selectFrom('status')
+            .select('id')
+            .where('project_id', '=', project.id)
+            .where('category', '=', 'todo')
+            .where('retired_at', 'is', null)
+            .orderBy('position')
+            .limit(1)
+            .executeTakeFirstOrThrow(),
+        ]);
 
-      const { number } = await trx
-        .updateTable('project')
-        .set((eb) => ({ next_issue_number: eb('next_issue_number', '+', 1) }))
-        .where('id', '=', project.id)
-        .returning(sql<number>`next_issue_number - 1`.as('number'))
-        .executeTakeFirstOrThrow();
-      const rank = await rankAfterLast(trx, project.id);
+        const { number } = await trx
+          .updateTable('project')
+          .set((eb) => ({ next_issue_number: eb('next_issue_number', '+', 1) }))
+          .where('id', '=', project.id)
+          .returning(sql<number>`next_issue_number - 1`.as('number'))
+          .executeTakeFirstOrThrow();
+        const rank = await rankAfterLast(trx, project.id);
 
-      const issueId = await trx
-        .insertInto('issue')
-        .values({
-          ...(input.id === undefined ? {} : { id: input.id }),
-          project_id: project.id,
-          number,
-          type_id: input.typeId ?? defaultType.id,
-          status_id: defaultStatus.id,
-          title: input.title,
-          description: input.description ?? '',
-          assignee_id: input.assigneeId ?? null,
-          reporter_id: caller.userId,
-          priority: input.priority ?? 'medium',
-          labels: [...new Set(input.labels ?? [])],
-          size: input.size ?? null,
-          rank,
-          created_via: caller.via,
-        })
-        .returning('id')
-        .executeTakeFirstOrThrow()
-        .then(
-          (row) => row.id,
-          (error: unknown) => {
-            // The same id created at this moment in another project, which this project's lock does not hold back.
-            throw isPrimaryKeyClash(error) ? refuse.idConflict() : error;
-          },
-        );
-      // No id and no time: the database numbers the row and the trigger stamps the transaction's now().
-      await trx
-        .insertInto('issue_event')
-        .values({
-          ...actorColumns(caller),
-          issue_id: issueId,
-          project_id: project.id,
-          kind: 'created',
-        })
-        .execute();
-      const loaded = await this.load(trx, idIs(issueId));
-      if (!loaded) throw new Error('The issue just created cannot be read back.');
-      return { issue: loaded.issue, created: true };
-    });
+        const issueId = await trx
+          .insertInto('issue')
+          .values({
+            ...(input.id === undefined ? {} : { id: input.id }),
+            project_id: project.id,
+            number,
+            type_id: input.typeId ?? defaultType.id,
+            status_id: defaultStatus.id,
+            title: input.title,
+            description: input.description ?? '',
+            assignee_id: input.assigneeId ?? null,
+            reporter_id: caller.userId,
+            priority: input.priority ?? 'medium',
+            labels: [...new Set(input.labels ?? [])],
+            size: input.size ?? null,
+            rank,
+            created_via: caller.via,
+          })
+          .returning('id')
+          .executeTakeFirstOrThrow()
+          .then(
+            (row) => row.id,
+            (error: unknown) => {
+              // The same id created at this moment in another project, which this project's lock does not hold back.
+              throw isUniqueViolation(error, 'issue_pkey') ? refuse.idConflict() : error;
+            },
+          );
+        // No id and no time: the database numbers the row and the trigger stamps the transaction's now().
+        await trx
+          .insertInto('issue_event')
+          .values({
+            ...actorColumns(caller),
+            issue_id: issueId,
+            project_id: project.id,
+            kind: 'created',
+          })
+          .execute();
+        const loaded = await this.load(trx, idIs(issueId));
+        if (!loaded) throw new Error('The issue just created cannot be read back.');
+        return { issue: loaded.issue, created: true };
+      }),
+    );
   }
 
   // Saves the fields that differ from what is stored, with one history row each, when `version` is still the stored one.
@@ -283,6 +300,9 @@ export class IssueService {
     const key = `${parsed.projectKey}-${parsed.number}`;
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
+        // FOR KEY SHARE before the issue row (decision 4): it waits for a settings command, never for another issue command; the issue query below checks visibility again after the wait.
+        const project = await lockVisibleProject(trx, access, parsed.projectKey, 'key share');
+        if (!project) throw refuse.issueNotFound();
         const current = await trx
           .selectFrom('issue')
           .innerJoin('project', 'project.id', 'issue.project_id')
@@ -299,7 +319,9 @@ export class IssueService {
             'issue.priority',
             'issue.labels',
             'issue.size',
+            'issue.custom_values',
           ])
+          .where('issue.project_id', '=', project.id)
           .where('project.key', '=', parsed.projectKey)
           .where('issue.number', '=', parsed.number)
           .where('issue.deleted_at', 'is', null)
@@ -321,6 +343,8 @@ export class IssueService {
             target: { type: 'issue', id: current.id },
             details: { key },
           });
+        // After the ability, so a Viewer's refusal is still recorded; before the version, so a stale version on an archived project says archived.
+        if (project.archived_at !== null) throw refuse.archived();
         if (input.version !== current.version) throw refuse.versionConflict(current.version);
 
         const differs = <T>(sent: T | undefined, stored: T): sent is T =>
@@ -343,6 +367,7 @@ export class IssueService {
                 .select(['id', 'name'])
                 .where('project_id', '=', current.project_id)
                 .where('id', '=', newType)
+                .where('retired_at', 'is', null)
                 .executeTakeFirst()
             : undefined,
           newAssignee == null ? undefined : findAssignee(trx, newAssignee, current.project_id),
@@ -350,6 +375,15 @@ export class IssueService {
         const fields: Record<string, string> = {};
         if (newType !== undefined && !type) fields.typeId = 'unknown';
         if (newAssignee != null && !assignee) fields.assigneeId = 'unknown';
+        // Checked against the type the issue has after this save; refused with the built-in fields in one answer.
+        const custom = await customChanges(
+          trx,
+          current.project_id,
+          type?.id ?? current.type_id,
+          (current.custom_values ?? {}) as Record<string, CustomValue>,
+          input.customValues,
+        );
+        Object.assign(fields, custom.refused);
         if (Object.keys(fields).length > 0) throw validationFailed(fields);
 
         // In the fixed order of decision 10: values as JSON, SQL null where there is none.
@@ -411,11 +445,19 @@ export class IssueService {
           change('size', [current.size, input.size], [current.size, input.size]);
           set.size = input.size;
         }
+        // After the built-in fields, in the organisation's field order (decision 23).
+        for (const row of custom.changes)
+          change(row.fieldId, [row.before, row.after], [row.oldDisplay, row.newDisplay]);
 
         if (changes.length > 0) {
           await trx
             .updateTable('issue')
-            .set((eb) => ({ ...set, version: eb('version', '+', 1), updated_at: sql`now()` }))
+            .set((eb) => ({
+              ...set,
+              ...(custom.changes.length > 0 ? { custom_values: custom.write } : {}),
+              version: eb('version', '+', 1),
+              updated_at: sql`now()`,
+            }))
             .where('id', '=', current.id)
             .execute();
           await trx
@@ -438,6 +480,72 @@ export class IssueService {
     );
   }
 
+  // Decision 7: every live issue of a retired type moves to `to`, version + 1, with one field_changed row each under the caller's request, which the settings command's audit entry shares. The caller holds the project row FOR UPDATE, so no issue command runs in between. ponytail: one statement over every issue of the type; batch if measured slow.
+  async retypeAll(
+    trx: Transaction<DB>,
+    caller: Caller,
+    projectId: string,
+    from: { id: string; name: string },
+    to: { id: string; name: string },
+  ): Promise<number> {
+    const actor = actorColumns(caller);
+    const { rows } = await sql<{ moved: number }>`
+      with moved as (
+        update issue set type_id = ${to.id}, version = version + 1, updated_at = now()
+        where project_id = ${projectId} and type_id = ${from.id} and deleted_at is null
+        returning id
+      ), written as (
+        insert into issue_event (issue_id, project_id, actor_kind, actor_id, via, credential_kind, credential_id, client_name, request_id, kind, field_key, old_value, new_value, old_display, new_display, meta)
+        select id, ${projectId}, ${actor.actor_kind}, ${actor.actor_id}, ${actor.via}, ${actor.credential_kind}, ${actor.credential_id}, ${actor.client_name}, ${actor.request_id},
+          'field_changed', 'type', to_jsonb(${from.id}::text), to_jsonb(${to.id}::text), ${from.name}, ${to.name}, '{"reason":"type_retired"}'::jsonb
+        from moved
+      )
+      select count(*)::int as moved from moved
+    `.execute(trx);
+    return rows[0]?.moved ?? 0;
+  }
+
+  // Decision 7: every live issue in a retired status moves to `to`, version + 1: the resolution as a transition sets it (null unless given), resolved_at set on entering done, cleared on leaving it, kept between two done statuses (M3 decision 11). One transitioned row each (meta reason status_retired) and a field_changed resolution row where the resolution changes, under the caller's request. The workflow is bypassed on purpose: an Admin's repair, not a person's move. ponytail: one statement over every issue of the status; batch if measured slow.
+  async moveAllToStatus(
+    trx: Transaction<DB>,
+    caller: Caller,
+    projectId: string,
+    from: { id: string; name: string; category: StatusCategory },
+    to: { id: string; name: string; category: StatusCategory },
+    resolution: string | null,
+  ): Promise<number> {
+    const actor = actorColumns(caller);
+    const resolvedAt =
+      to.category !== 'done'
+        ? sql`null`
+        : from.category === 'done'
+          ? sql`i.resolved_at`
+          : sql`now()`;
+    const { rows } = await sql<{ moved: number }>`
+      with old as (
+        select id, resolution from issue
+        where project_id = ${projectId} and status_id = ${from.id} and deleted_at is null
+      ), moved as (
+        update issue i set status_id = ${to.id}, resolution = ${resolution}::text, resolved_at = ${resolvedAt}, version = i.version + 1, updated_at = now()
+        from old where i.id = old.id
+        returning i.id, old.resolution as old_resolution, i.resolution as new_resolution
+      ), written as (
+        -- One insert, sorted, so each issue's rows are numbered as a move's are: the status first, then the resolution (two inserts in one statement run in no set order).
+        insert into issue_event (issue_id, project_id, actor_kind, actor_id, via, credential_kind, credential_id, client_name, request_id, kind, field_key, old_value, new_value, old_display, new_display, meta)
+        select moved.id, ${projectId}, ${actor.actor_kind}, ${actor.actor_id}, ${actor.via}, ${actor.credential_kind}, ${actor.credential_id}, ${actor.client_name}, ${actor.request_id},
+          row.kind, row.field_key, row.old_value, row.new_value, row.old_display, row.new_display, row.meta
+        from moved cross join lateral (values
+          (1, 'transitioned', 'status', to_jsonb(${from.id}::text), to_jsonb(${to.id}::text), ${from.name}::text, ${to.name}::text, '{"reason":"status_retired"}'::jsonb),
+          (2, 'field_changed', 'resolution', to_jsonb(moved.old_resolution), to_jsonb(moved.new_resolution), moved.old_resolution, moved.new_resolution, '{}'::jsonb)
+        ) as row(n, kind, field_key, old_value, new_value, old_display, new_display, meta)
+        where row.n = 1 or moved.old_resolution is distinct from moved.new_resolution
+        order by moved.id, row.n
+      )
+      select count(*)::int as moved from moved
+    `.execute(trx);
+    return rows[0]?.moved ?? 0;
+  }
+
   // Moves the issue to a status the workflow reaches from its current one, with the resolution that status asks for, when `version` is still the stored one.
   async transition(access: Access, issueKey: string, input: TransitionIssue): Promise<Issue> {
     const { caller } = access;
@@ -446,6 +554,9 @@ export class IssueService {
     const key = `${parsed.projectKey}-${parsed.number}`;
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
+        // FOR KEY SHARE before the issue row (decision 4): it waits for a settings command, never for another issue command; the issue query below checks visibility again after the wait.
+        const project = await lockVisibleProject(trx, access, parsed.projectKey, 'key share');
+        if (!project) throw refuse.issueNotFound();
         const current = await trx
           .selectFrom('issue')
           .innerJoin('project', 'project.id', 'issue.project_id')
@@ -458,6 +569,7 @@ export class IssueService {
             'issue.status_id',
             'issue.resolution',
           ])
+          .where('issue.project_id', '=', project.id)
           .where('project.key', '=', parsed.projectKey)
           .where('issue.number', '=', parsed.number)
           .where('issue.deleted_at', 'is', null)
@@ -479,6 +591,8 @@ export class IssueService {
             target: { type: 'issue', id: current.id },
             details: { key },
           });
+        // After the ability, so a Viewer's refusal is still recorded; before the version, so a stale version on an archived project says archived.
+        if (project.archived_at !== null) throw refuse.archived();
         if (input.version !== current.version) throw refuse.versionConflict(current.version);
         if (input.toStatusId === current.status_id) throw refuse.sameStatus();
         const from = await trx
@@ -493,6 +607,7 @@ export class IssueService {
           .select(['status.id', 'status.name', 'status.category', 'status.resolutions'])
           .where('status.id', '=', input.toStatusId)
           .where('status.project_id', '=', current.project_id)
+          .where('status.retired_at', 'is', null)
           .where((eb) =>
             eb.exists(
               eb
@@ -627,6 +742,8 @@ export class IssueService {
       ])
       .where('issue.project_id', 'in', visibleProjectIds(this.db, access))
       .where('issue.deleted_at', 'is', null)
+      // A named project is searched archived or not; across projects, archived ones are left out (decision 17).
+      .$if(project === undefined, (query) => query.where('project.archived_at', 'is', null))
       .$if(project !== undefined, (query) =>
         query.where('issue.project_id', '=', project?.id ?? ''),
       )
@@ -803,26 +920,37 @@ export class IssueService {
       .orderBy('id')
       .execute();
 
-    const ids = (field: string | null, value: unknown) =>
-      field !== null && ID_FIELDS.has(field) && typeof value === 'string' ? value : null;
-    const people = new Set<string>();
-    for (const row of found) {
-      if (row.actor_id !== null) people.add(row.actor_id);
-      if (row.field_key === 'assignee')
-        for (const value of [row.old_value, row.new_value])
-          if (typeof value === 'string') people.add(value);
-    }
-    const persons = new Map(
-      people.size === 0
+    // A change of a custom field is keyed by the field's id: its current name, and for a person field the people, are looked up now (decision 23).
+    const fieldIds = [
+      ...new Set(
+        found.flatMap((row) =>
+          row.field_key !== null && UUID.test(row.field_key) ? [row.field_key] : [],
+        ),
+      ),
+    ];
+    const customFields = new Map(
+      fieldIds.length === 0
         ? []
         : (
             await this.db
-              .selectFrom('user')
-              .select(['id', 'name', 'image'])
-              .where('id', 'in', [...people])
+              .selectFrom('custom_field')
+              .select(['id', 'name', 'type'])
+              .where(sql<SqlBool>`id = any(${fieldIds}::uuid[])`)
               .execute()
-          ).map((person) => [person.id, person]),
+          ).map((field) => [field.id, field]),
     );
+    const isPerson = (field: string | null) =>
+      field === 'assignee' || (field !== null && customFields.get(field)?.type === 'user');
+    const ids = (field: string | null, value: unknown) =>
+      (ID_FIELDS.has(field ?? '') || isPerson(field)) && typeof value === 'string' ? value : null;
+    const people = new Set<string>();
+    for (const row of found) {
+      if (row.actor_id !== null) people.add(row.actor_id);
+      if (isPerson(row.field_key))
+        for (const value of [row.old_value, row.new_value])
+          if (typeof value === 'string') people.add(value);
+    }
+    const persons = await this.peopleById(people);
     const nameOf = (id: string | null) => (id === null ? null : (persons.get(id)?.name ?? null));
 
     const items = page.map((group) => {
@@ -841,16 +969,19 @@ export class IssueService {
         changes: own.map((row): HistoryChange => {
           const oldId = ids(row.field_key, row.old_value);
           const newId = ids(row.field_key, row.new_value);
-          const assignee = row.field_key === 'assignee';
+          const person = isPerson(row.field_key);
           const note = (row.meta as { note?: unknown } | null)?.note;
+          const fieldName =
+            row.field_key === null ? undefined : customFields.get(row.field_key)?.name;
           return {
             kind: row.kind as HistoryChange['kind'],
             field: row.field_key,
             oldId,
             newId,
-            oldDisplay: assignee ? nameOf(oldId) : row.old_display,
-            newDisplay: assignee ? nameOf(newId) : row.new_display,
+            oldDisplay: person ? nameOf(oldId) : row.old_display,
+            newDisplay: person ? nameOf(newId) : row.new_display,
             ...(typeof note === 'string' ? { note } : {}),
+            ...(fieldName === undefined ? {} : { fieldName }),
           };
         }),
       };
@@ -859,6 +990,26 @@ export class IssueService {
       items,
       nextCursor: groups.length > HISTORY_PAGE ? encodeCursor([last.time, last.last_id]) : null,
     };
+  }
+
+  // The names of people by id, for the person fields an issue holds: a stored person is named whether or not they are disabled or still read the project, as `load` names the assignee (decision 21). An empty list matches nothing.
+  async peopleNames(ids: readonly string[]): Promise<Map<string, string>> {
+    const people = await this.peopleById(ids);
+    return new Map([...people].map(([id, person]) => [id, person.name]));
+  }
+
+  // People by id, disabled ones included, as one bound array (M6 decision 15: arrays, never in ()); history and peopleNames read them here.
+  private async peopleById(
+    ids: Iterable<string>,
+  ): Promise<Map<string, { id: string; name: string; image: string | null }>> {
+    const list = [...new Set(ids)];
+    if (list.length === 0) return new Map();
+    const rows = await this.db
+      .selectFrom('user')
+      .select(['id', 'name', 'image'])
+      .where(sql<SqlBool>`id = any(${list}::uuid[])`)
+      .execute();
+    return new Map(rows.map((row) => [row.id, row]));
   }
 
   // Every issue answer is built here, with the database or a transaction, for the one issue the condition picks.
@@ -886,6 +1037,7 @@ export class IssueService {
         'issue.created_at',
         'issue.updated_at',
         'issue.resolved_at',
+        'issue.custom_values',
         'project.key as project_key',
         'project.visibility',
         'type.id as type_id',
@@ -919,9 +1071,19 @@ export class IssueService {
         eb.or([eb('t.from_status_id', 'is', null), eb('t.from_status_id', '=', row.status_id)]),
       )
       .where('t.to_status_id', '!=', row.status_id)
+      .where('target.retired_at', 'is', null)
       .orderBy('target.position')
       .orderBy('t.id')
       .execute();
+    // Only the values of the fields shown for the issue's type; the rest stay stored and hidden (decision 24).
+    const stored = (row.custom_values ?? {}) as Record<string, CustomValue>;
+    const shown = await shownFields(db, row.project_id, row.type_id).execute();
+    const customValues = Object.fromEntries(
+      shown.flatMap((field) => {
+        const value = stored[field.id];
+        return value === undefined ? [] : [[field.id, value]];
+      }),
+    );
 
     return {
       subject: {
@@ -977,6 +1139,7 @@ export class IssueService {
           fromStatusId: transition.from_status_id,
           toStatusId: transition.to_status_id,
         })),
+        customValues,
       },
     };
   }
@@ -984,20 +1147,7 @@ export class IssueService {
 
 const HISTORY_PAGE = 50;
 // The history fields whose value is an id: the answer carries it as `oldId` and `newId`.
-const ID_FIELDS = new Set(['status', 'type', 'assignee']);
-
-// A cursor is opaque to clients: base64url of a JSON array.
-const encodeCursor = (value: unknown[]): string =>
-  Buffer.from(JSON.stringify(value)).toString('base64url');
-
-// Checked in full before a query sees it: whatever fails, `JSON.parse` included, is 400 `invalid_cursor`.
-function decodeCursor<T>(cursor: string, schema: z.ZodType<T>): T {
-  try {
-    return schema.parse(JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')));
-  } catch {
-    throw refuse.invalidCursor();
-  }
-}
+const ID_FIELDS = new Set(['status', 'type', 'assignee']); // a custom field's rows are keyed by its id (UUID)
 
 // `[done, rank]` of the last issue sent.
 // No NUL: PostgreSQL refuses it in text.
@@ -1019,13 +1169,7 @@ const cursorTime = z
   );
 
 // `[occurredAt, lastId]` of the last entry sent: a time and a `bigint`.
-const historyCursor = z.tuple([
-  cursorTime,
-  z
-    .string()
-    .regex(/^[1-9][0-9]{0,18}$/)
-    .refine((id) => BigInt(id) <= 9223372036854775807n),
-]);
+const historyCursor = z.tuple([cursorTime, bigintId]);
 const decodeHistoryCursor = (cursor: string) => decodeCursor(cursor, historyCursor);
 
 // `[updatedAt, id]` of the last issue `search` read.
@@ -1129,4 +1273,71 @@ function findAssignee(trx: Kysely<DB>, userId: string, projectId: string) {
   return readersOf(trx, projectIdIs(trx, projectId))
     .where('user.id', '=', userId)
     .executeTakeFirst();
+}
+
+// One changed custom value, as history writes it (decision 23).
+type CustomChange = {
+  fieldId: string;
+  before: CustomValue | null;
+  after: CustomValue | null;
+  oldDisplay: string | null;
+  newDisplay: string | null;
+};
+
+// The custom values a save changes (decisions 21 to 23): each sent value that differs from the stored one, checked against the fields the project shows for `typeId`, whose rows are read for share, last in the lock order. A value equal to the stored one is never checked, so a retired option or a person who lost access stays. Record keys are not lower-cased by the contract: lower-cased here, and a key repeated after that is refused rather than one of them silently kept. `write` is the new `custom_values`: the changed keys set, the cleared ones removed.
+async function customChanges(
+  trx: Kysely<DB>,
+  projectId: string,
+  typeId: string,
+  stored: Readonly<Record<string, CustomValue>>,
+  sent: UpdateIssue['customValues'],
+): Promise<{ refused: Record<string, string>; changes: CustomChange[]; write: RawBuilder<Json> }> {
+  const none = { refused: {}, changes: [], write: sql<Json>`custom_values` };
+  if (sent === undefined) return none;
+  const entries = Object.entries(sent).map(([id, value]) => [id.toLowerCase(), value] as const);
+  const patch = new Map(entries);
+  if (patch.size !== entries.length) return { ...none, refused: { customValues: 'invalid_value' } };
+  if (patch.size === 0) return none;
+  const rows = await shownFields(trx, projectId, typeId)
+    .where(sql<SqlBool>`f.id = any(${[...patch.keys()]}::uuid[])`)
+    .forShare('f')
+    .execute();
+  const refused: Record<string, string> = {};
+  for (const id of patch.keys())
+    if (!rows.some((row) => row.id === id)) refused[`customValues.${id}`] = 'unknown';
+  const changes: CustomChange[] = [];
+  for (const field of rows.map(toProjectField)) {
+    const key = `customValues.${field.id}`;
+    const before = stored[field.id] ?? null;
+    const value = lowerIds(field.type, patch.get(field.id) ?? null);
+    if (sameValue(value, before)) continue;
+    const checked = checkValue(field, value, before);
+    if (!checked.ok) refused[key] = checked.code;
+    // Trimmed text equal to the stored one, or an empty value for an empty field: nothing changes, nothing is asked.
+    else if (sameValue(checked.value, before)) continue;
+    else if (checked.value === null && field.required) refused[key] = 'required';
+    else if (
+      field.type === 'user' &&
+      typeof checked.value === 'string' &&
+      !(await findAssignee(trx, checked.value, projectId))
+    )
+      refused[key] = 'invalid_value';
+    else
+      changes.push({
+        fieldId: field.id,
+        before,
+        after: checked.value,
+        oldDisplay: displayOf(field, before),
+        newDisplay: displayOf(field, checked.value),
+      });
+  }
+  const set = Object.fromEntries(
+    changes.flatMap((c) => (c.after === null ? [] : [[c.fieldId, c.after]])),
+  );
+  const cleared = changes.filter((c) => c.after === null).map((c) => c.fieldId);
+  return {
+    refused,
+    changes,
+    write: sql<Json>`(custom_values || ${JSON.stringify(set)}::jsonb) - ${cleared}::text[]`,
+  };
 }

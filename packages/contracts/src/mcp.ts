@@ -120,8 +120,11 @@ export const listProjectsOutput = z.object({
     z.object({ key: z.string(), name: z.string(), description: z.nullable(z.string()) }),
   ),
 });
-// The caller's role is the web's hint; an assistant learns its rights from the tools it is offered.
-export const getProjectSchemaOutput = z.omit(projectDetailSchema, { role: true });
+// The caller's role is the web's hint; an assistant learns its rights from the tools it is offered. The configuration version is for the settings screens only.
+export const getProjectSchemaOutput = z.omit(projectDetailSchema, {
+  role: true,
+  configVersion: true,
+});
 export const searchIssuesOutput = z.object({
   issues: z.array(issueListItemSchema),
   nextCursor: z.nullable(z.string()),

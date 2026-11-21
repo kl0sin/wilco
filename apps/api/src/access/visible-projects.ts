@@ -44,6 +44,29 @@ export function projectIdIs(db: Kysely<DB>, id: string): ProjectIds {
   return db.selectFrom('project').select('project.id').where('project.id', '=', id);
 }
 
+// The project of a command, by key, with its row locked as `lock` says (M7 decision 4). The `visibleProjectIds` filter keeps the lock off a project the caller could not read when the command started; it ran before any wait, so the caller decides `read` in code on the visibility returned here, as locked (a project made private while the command waited).
+export function lockVisibleProject(
+  db: Kysely<DB>,
+  access: Pick<Access, 'caller' | 'bindings'>,
+  key: string,
+  lock: 'update' | 'no key update' | 'key share',
+) {
+  const query = db
+    .selectFrom('project')
+    .select(['id', 'key', 'visibility', 'archived_at', 'importing_since', 'config_version'])
+    .where('key', '=', key)
+    .where('id', 'in', visibleProjectIds(db, access));
+  const locked =
+    lock === 'update'
+      ? query.forUpdate()
+      : lock === 'no key update'
+        ? query.forNoKeyUpdate()
+        : query.forKeyShare();
+  return locked
+    .executeTakeFirst()
+    .then((row) => row && { ...row, visibility: row.visibility as Visibility });
+}
+
 // The one answer for a project that is hidden, missing or cannot exist (decision 23).
 export const projectNotFound = () => apiError(404, 'project_not_found', 'Project not found');
 

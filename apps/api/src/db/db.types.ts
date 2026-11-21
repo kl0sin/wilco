@@ -75,6 +75,27 @@ export interface AuditLog {
   via: string;
 }
 
+export interface CustomField {
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  id: Generated<string>;
+  name: string;
+  options: Generated<Json>;
+  org_id: string;
+  position: number;
+  retired_at: Timestamp | null;
+  type: string;
+  version: Generated<number>;
+}
+
+export interface CustomFieldProject {
+  enabled: boolean;
+  field_id: string;
+  project_id: string;
+  required: Generated<boolean>;
+  type_ids: string[] | null;
+}
+
 export interface Issue {
   assignee_id: string | null;
   created_at: Generated<Timestamp>;
@@ -135,6 +156,7 @@ export interface IssueType {
   name: string;
   position: number;
   project_id: string;
+  retired_at: Timestamp | null;
 }
 
 export interface Organisation {
@@ -146,6 +168,7 @@ export interface Organisation {
 
 export interface Project {
   archived_at: Timestamp | null;
+  config_version: Generated<number>;
   created_at: Generated<Timestamp>;
   created_by: string;
   description: string | null;
@@ -189,6 +212,7 @@ export interface Status {
   position: number;
   project_id: string;
   resolutions: Generated<string[]>;
+  retired_at: Timestamp | null;
 }
 
 export interface User {
@@ -225,6 +249,8 @@ export interface DB {
   account: Account;
   api_token: ApiToken;
   audit_log: AuditLog;
+  custom_field: CustomField;
+  custom_field_project: CustomFieldProject;
   issue: Issue;
   issue_event: IssueEvent;
   issue_type: IssueType;

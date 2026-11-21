@@ -403,4 +403,45 @@ describe('the import writer', () => {
       [],
     );
   });
+
+  // Milestone 7 in the tree (milestone 4's Task 0): a retired status or type takes no issue, and an archived project takes no import.
+  it('maps onto active statuses and types only, and refuses an archived project at the start and under the lock', async () => {
+    await client(f.app, f.anna)
+      .post('/projects', { key: 'ARC', name: 'Archive', template: 'software' })
+      .expect(201);
+    await rows(
+      sql`update status set retired_at = now() where name = 'Reopened' and project_id = (select id from project where key = 'ARC')`,
+    );
+    await rows(
+      sql`update issue_type set retired_at = now() where name = 'Bug' and project_id = (select id from project where key = 'ARC')`,
+    );
+    const begin = () =>
+      writer.begin({
+        projectKey: 'ARC',
+        asEmail: 'anna@example.com',
+        runId: RUN_ID,
+        source: SOURCE,
+        replay: false,
+      });
+    const archive = await begin();
+    const shape = await writer.shape(archive);
+    expect(shape.statuses.map((s) => s.name)).not.toContain('Reopened');
+    expect(shape.types.map((t) => t.name)).toEqual(['Task', 'Epic']);
+
+    // Archived by hand while the run holds the lock open: milestone 7 refuses that, the writer checks it anyway.
+    await rows(sql`update project set archived_at = now() where key = 'ARC'`);
+    const before = await eventRows();
+    await expect(
+      writer.write(
+        archive,
+        issue(1, { typeId: shape.types[0]?.id ?? '', statusId: shape.statuses[0]?.id ?? '' }),
+        [created(1)],
+      ),
+    ).rejects.toThrow(new ImportRefused('ARC is archived in wilco.'));
+    expect(await eventRows()).toEqual(before);
+    expect(await rows(sql`select 1 from issue where project_id = ${archive.project.id}`)).toEqual(
+      [],
+    );
+    await expect(begin()).rejects.toThrow(new ImportRefused('ARC is archived in wilco.'));
+  });
 });

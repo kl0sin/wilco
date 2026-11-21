@@ -7,6 +7,8 @@ import { AuditLogService } from './audit/audit-log.service.js';
 import { AUTH, createAuth } from './auth/auth.js';
 import { CONFIG, type Config } from './config/config.js';
 import { DbModule, KYSELY } from './db/db.module.js';
+import { CustomFieldService } from './fields/custom-field.service.js';
+import { FieldsController } from './fields/fields.controller.js';
 import type { DB } from './db/db.types.js';
 import { HealthController } from './health/health.controller.js';
 import { ReadinessService } from './health/readiness.service.js';
@@ -16,6 +18,8 @@ import { UsersController } from './people/users.controller.js';
 import { IssueService } from './issues/issue.service.js';
 import { IssuesController } from './issues/issues.controller.js';
 import { ProjectMembersService } from './projects/project-members.service.js';
+import { ProjectSettingsService } from './projects/project-settings.service.js';
+import { ProjectWorkflowService } from './projects/project-workflow.service.js';
 import { ProjectService } from './projects/project.service.js';
 import { ProjectsController } from './projects/projects.controller.js';
 import { TokenService } from './tokens/token.service.js';
@@ -31,6 +35,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ProjectsController,
     IssuesController,
     TokensController,
+    FieldsController,
   ],
   providers: [
     ReadinessService,
@@ -38,8 +43,11 @@ import { StaticWebModule } from './web/static-web.module.js';
     MembershipService,
     ProjectService,
     ProjectMembersService,
+    ProjectSettingsService,
+    ProjectWorkflowService,
     IssueService,
     TokenService,
+    CustomFieldService,
     McpHandler,
     // Every Nest route needs a session unless it is marked Public().
     { provide: APP_GUARD, useClass: AuthGuard },

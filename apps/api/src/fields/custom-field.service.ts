@@ -1,0 +1,310 @@
+import { subject } from '@casl/ability';
+import { Inject, Injectable } from '@nestjs/common';
+import type { ChangeField, CreateField, CustomField, FieldOption } from '@wilco/contracts';
+import { type Kysely, type Selectable, type SqlBool, type Transaction, sql } from 'kysely';
+import { allowed, defineAbilityFor, highestRole } from '../access/ability.js';
+import type { Access } from '../access/access.js';
+import { liveBindings } from '../access/still-active.js';
+import { type AuditChange, AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
+import { KYSELY } from '../db/db.module.js';
+import type { DB } from '../db/db.types.js';
+import { organisationId } from '../db/organisation.js';
+import { isUniqueViolation } from '../db/unique-violation.js';
+import { apiError, validationFailed } from '../http/api-error.js';
+import { fieldNotFound, toCustomField } from './custom-values.js';
+
+const FIELD_COLUMNS = ['id', 'name', 'type', 'options', 'version', 'retired_at'] as const;
+type FieldRow = Selectable<Pick<DB['custom_field'], (typeof FIELD_COLUMNS)[number]>>;
+// What a field command did: the row to answer, and the entry to record (null: nothing changed, nothing written).
+type Done = { field: FieldRow; change: AuditChange | null };
+type FieldWork = (
+  trx: Transaction<DB>,
+  orgId: string,
+  field: FieldRow | undefined,
+) => Promise<Done>;
+
+const SELECTS: ReadonlySet<string> = new Set(['select', 'multi_select']);
+
+// The organisation's custom field definitions (decision 19): read by every person with an organisation role, defined by Owners and Admins (`defineFields`). Never deleted: a field or an option is retired and keeps its values.
+@Injectable()
+export class CustomFieldService {
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    private readonly audit: AuditLogService,
+  ) {}
+
+  // Active fields by their position (the order every project's rail shows), then retired ones by name.
+  async list(access: Access): Promise<CustomField[]> {
+    if (!highestRole(access.bindings)) return []; // nobody without an organisation role reaches a route; defensive
+    const rows = await this.db
+      .selectFrom('custom_field')
+      .select(FIELD_COLUMNS)
+      .where('org_id', '=', await organisationId(this.db))
+      .orderBy(sql`retired_at is not null`)
+      .orderBy(sql`case when retired_at is null then position end`)
+      .orderBy('name')
+      .orderBy('id')
+      .execute();
+    return rows.map(toCustomField);
+  }
+
+  create(access: Access, body: CreateField): Promise<CustomField> {
+    const change: AuditChange = { action: 'custom_field_created', details: { type: body.type } };
+    return this.command(access, null, null, change, async (trx, orgId) => {
+      const options = body.options ?? [];
+      if (options.length > 0 && !SELECTS.has(body.type))
+        throw validationFailed({ options: 'invalid_value' });
+      await nameFree(trx, orgId, body.name, null);
+      await checkLabels(trx, options);
+      // Two creates racing may read the same max: harmless, the order is (position, id).
+      const { next } = await trx
+        .selectFrom('custom_field')
+        .select(sql<number>`coalesce(max(position), -1) + 1`.as('next'))
+        .where('org_id', '=', orgId)
+        .executeTakeFirstOrThrow();
+      const ids = await newIds(trx, options.length);
+      const made = await trx
+        .insertInto('custom_field')
+        .values({
+          org_id: orgId,
+          name: body.name,
+          type: body.type,
+          options: JSON.stringify(
+            options.map((o, index): FieldOption => ({
+              id: ids[index] ?? '',
+              label: o.label,
+              color: o.color,
+              retired: false,
+            })),
+          ),
+          position: next,
+          created_by: access.caller.userId,
+        })
+        .returning(FIELD_COLUMNS)
+        .executeTakeFirstOrThrow();
+      return { field: made, change };
+    });
+  }
+
+  change(access: Access, fieldId: string, body: ChangeField): Promise<CustomField> {
+    const refused: AuditChange = { action: 'custom_field_changed', details: {} };
+    return this.command(access, fieldId, body.version, refused, async (trx, orgId, field) => {
+      if (!field) throw fieldNotFound();
+      const fields: ('name' | 'options')[] = [];
+      if (body.name !== undefined && body.name !== field.name) {
+        // Its own name in another case passes: the check leaves the field itself out, and compares as the index does (PostgreSQL's lower(), not JavaScript's). A retired field holds no name.
+        if (field.retired_at === null) await nameFree(trx, orgId, body.name, field.id);
+        fields.push('name');
+      }
+      let options = field.options as FieldOption[]; // written only here, in this shape
+      let optionIds: string[] = [];
+      if (body.options !== undefined) {
+        if (!SELECTS.has(field.type)) throw validationFailed({ options: 'invalid_value' });
+        // Every stored option exactly once (decision 19): never deleted, only retired.
+        const sent = body.options.flatMap((o) => (o.id === undefined ? [] : [o.id]));
+        if (
+          new Set(sent).size !== sent.length ||
+          sent.length !== options.length ||
+          !options.every((o) => sent.includes(o.id))
+        )
+          throw validationFailed({ options: 'invalid_value' });
+        // A retired option may share its label with an active one.
+        await checkLabels(
+          trx,
+          body.options.filter((o) => !o.retired),
+        );
+        // Compared option by option: jsonb does not keep key order, so the stored objects never stringify like the sent ones (decision 3: the same options again write nothing).
+        const same = body.options.every((o, index) => {
+          const stored = options[index];
+          return (
+            stored !== undefined &&
+            o.id === stored.id &&
+            o.label === stored.label &&
+            o.color === stored.color &&
+            o.retired === stored.retired
+          );
+        });
+        if (!same) {
+          const before = new Map(options.map((o) => [o.id, o.retired]));
+          const ids = await newIds(trx, body.options.length - sent.length);
+          let made = 0;
+          options = body.options.map((o) => ({
+            id: o.id ?? ids[made++] ?? '',
+            label: o.label,
+            color: o.color,
+            retired: o.retired,
+          }));
+          // Ids only (decision 26): the options added, retired or restored; a rename or a recolour is in `fields` alone.
+          optionIds = options.filter((o) => before.get(o.id) !== o.retired).map((o) => o.id);
+          fields.push('options');
+        }
+      }
+      if (fields.length === 0) return { field, change: null };
+      const changed = await trx
+        .updateTable('custom_field')
+        .set((eb) => ({
+          ...(fields.includes('name') ? { name: body.name } : {}),
+          ...(fields.includes('options') ? { options: JSON.stringify(options) } : {}),
+          version: eb('version', '+', 1),
+        }))
+        .where('id', '=', field.id)
+        .returning(FIELD_COLUMNS)
+        .executeTakeFirstOrThrow();
+      return {
+        field: changed,
+        change: {
+          action: 'custom_field_changed',
+          details: { fields, ...(fields.includes('options') ? { optionIds } : {}) },
+        },
+      };
+    });
+  }
+
+  retire(access: Access, fieldId: string, version: number): Promise<CustomField> {
+    return this.retiring(access, fieldId, version, true);
+  }
+
+  restore(access: Access, fieldId: string, version: number): Promise<CustomField> {
+    return this.retiring(access, fieldId, version, false);
+  }
+
+  private retiring(
+    access: Access,
+    fieldId: string,
+    version: number,
+    retire: boolean,
+  ): Promise<CustomField> {
+    const change: AuditChange = retire
+      ? { action: 'custom_field_retired', details: {} }
+      : { action: 'custom_field_restored', details: {} };
+    return this.command(access, fieldId, version, change, async (trx, orgId, field) => {
+      if (!field) throw fieldNotFound();
+      if ((field.retired_at !== null) === retire) return { field, change: null }; // already so: nothing written
+      if (!retire) await nameFree(trx, orgId, field.name, field.id);
+      const changed = await trx
+        .updateTable('custom_field')
+        .set((eb) => ({
+          retired_at: retire ? sql<Date>`now()` : null,
+          version: eb('version', '+', 1),
+        }))
+        .where('id', '=', field.id)
+        .returning(FIELD_COLUMNS)
+        .executeTakeFirstOrThrow();
+      return { field: changed, change };
+    });
+  }
+
+  // One field command (decision 18, the lock order of Global Constraints): the organisation row for share, the caller's live bindings and an ability from them, defineFields or a recorded 403, then the field row FOR UPDATE and its version, then the work and its entry in the same transaction.
+  private command(
+    access: Access,
+    fieldId: string | null,
+    version: number | null,
+    refused: AuditChange,
+    work: FieldWork,
+  ): Promise<CustomField> {
+    return this.audit
+      .refusals(() =>
+        this.db.transaction().execute(async (trx) => {
+          // For share only: field commands do not wait for each other here. Two creates, renames or a restore racing a create can both pass nameFree; the second then meets custom_field_active_name, answered 422 taken below.
+          const org = await trx
+            .selectFrom('organisation')
+            .select('id')
+            .forShare()
+            .executeTakeFirstOrThrow();
+          const live = await liveBindings(trx, access.caller.userId);
+          const ability = defineAbilityFor(access.caller, live);
+          if (!allowed(ability, 'defineFields', subject('Organisation', { id: org.id }))) {
+            // A target names a row: an id that names no field of the organisation is recorded without one (a plain read, no lock; the answer is the same 403).
+            const target =
+              fieldId !== null &&
+              (await trx
+                .selectFrom('custom_field')
+                .select('id')
+                .where('id', '=', fieldId)
+                .where('org_id', '=', org.id)
+                .executeTakeFirst())
+                ? { target: { type: 'custom_field' as const, id: fieldId } }
+                : {};
+            throw new Denied({
+              ...refused,
+              outcome: 'denied',
+              ...byCaller(access.caller),
+              ...target,
+            });
+          }
+          const field =
+            fieldId === null
+              ? undefined
+              : await trx
+                  .selectFrom('custom_field')
+                  .select(FIELD_COLUMNS)
+                  .where('id', '=', fieldId)
+                  .where('org_id', '=', org.id)
+                  .forUpdate()
+                  .executeTakeFirst();
+          if (fieldId !== null && !field) throw fieldNotFound();
+          if (field && version !== null && version !== field.version)
+            throw apiError(409, 'version_conflict', 'This field has changed since you loaded it.', {
+              version: field.version,
+            });
+          const done = await work(trx, org.id, field);
+          if (done.change !== null)
+            await this.audit.record(
+              {
+                ...done.change,
+                outcome: 'success',
+                ...byCaller(access.caller),
+                target: { type: 'custom_field', id: done.field.id },
+              },
+              trx,
+            );
+          return toCustomField(done.field);
+        }),
+      )
+      .catch((error: unknown) => {
+        // The unique index is nameFree's backstop under a race (above): the same answer nameFree gives.
+        if (isUniqueViolation(error, 'custom_field_active_name'))
+          throw validationFailed({ name: 'taken' });
+        throw error;
+      });
+  }
+}
+
+// The database makes the ids (Node has no UUIDv7), all in one statement.
+async function newIds(trx: Kysely<DB>, count: number): Promise<string[]> {
+  if (count === 0) return [];
+  const { rows } = await sql<{
+    id: string;
+  }>`select uuidv7() as id from generate_series(1, ${count}::int)`.execute(trx);
+  return rows.map((row) => row.id);
+}
+
+// A name no other active field of the organisation has, compared as the unique index compares it.
+async function nameFree(
+  trx: Kysely<DB>,
+  orgId: string,
+  name: string,
+  exceptId: string | null,
+): Promise<void> {
+  const clash = await trx
+    .selectFrom('custom_field')
+    .select('id')
+    .where('org_id', '=', orgId)
+    .where('retired_at', 'is', null)
+    .where('id', 'is distinct from', exceptId)
+    .where(sql<SqlBool>`lower(name) = lower(${name})`)
+    .executeTakeFirst();
+  if (clash) throw validationFailed({ name: 'taken' });
+}
+
+// Each active label once, case-insensitively (decision 12), compared as field names are: by PostgreSQL's lower(), not JavaScript's (which lowers a final Σ to ς).
+async function checkLabels(trx: Kysely<DB>, options: readonly { label: string }[]): Promise<void> {
+  if (options.length < 2) return;
+  const labels = options.map((o) => o.label);
+  const { rows } = await sql<{
+    labels: number;
+  }>`select count(distinct lower(label))::int as labels from unnest(${labels}::text[]) as label`.execute(
+    trx,
+  );
+  if (rows[0]?.labels !== labels.length) throw validationFailed({ options: 'taken' });
+}
