@@ -5,6 +5,7 @@ import {
   type ProjectMember,
   type ProjectRole,
   projectRoleSchema,
+  type Visibility,
 } from '@wilco/contracts';
 import type { ExpressionBuilder, Kysely, Transaction } from 'kysely';
 import {
@@ -12,7 +13,6 @@ import {
   allowed,
   defineAbilityFor,
   type CallerBinding,
-  type ProjectSubject,
 } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { liveBindings } from '../access/still-active.js';
@@ -25,7 +25,7 @@ import { validationFailed } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
 import { TokenService } from '../tokens/token.service.js';
 
-type LockedProject = { id: string; key: string; visibility: ProjectSubject['visibility'] };
+type LockedProject = { id: string; key: string; visibility: Visibility };
 
 // The explicit project bindings and their rows, with only the columns the contract lists.
 const members = (db: Kysely<DB>, projectId: string) =>
@@ -220,7 +220,7 @@ export class ProjectMembersService {
         if (!row) throw projectNotFound();
         const project: LockedProject = {
           ...row,
-          visibility: row.visibility as ProjectSubject['visibility'],
+          visibility: row.visibility as Visibility,
         };
         const live = await liveBindings(trx, access.caller.userId, project.id);
         const ability = defineAbilityFor(access.caller, live);

@@ -77,6 +77,17 @@ export async function untilWaiting(waiters: number): Promise<void> {
   );
 }
 
+// A session of this database waiting for a lock while it holds one on `issue`: only a command's transaction does both (it locks the issue row, then stillActive waits on a token or a binding). Sessions of other databases on the same server, and the fire-and-forget `touch`, never match.
+export const WRITE_WAITING = sql<{ one: number }>`
+  select 1 as one from pg_locks waiting
+  where not waiting.granted
+    and exists (
+      select 1 from pg_locks held
+      where held.pid = waiting.pid
+        and held.database = (select oid from pg_database where datname = current_database())
+        and held.relation = 'issue'::regclass
+    )`;
+
 // Every audit entry, or those with that action, oldest first.
 export async function auditRows(action?: string): Promise<Selectable<DB['audit_log']>[]> {
   let query = pooled(TEST_MIGRATION_URL).selectFrom('audit_log').selectAll().orderBy('id');

@@ -1,9 +1,9 @@
 import { subject } from '@casl/ability';
-import { PROJECT_KEY } from '@wilco/contracts';
+import { PROJECT_KEY, type Visibility } from '@wilco/contracts';
 import { sql, type Kysely, type SelectQueryBuilder, type SqlBool } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { apiError } from '../http/api-error.js';
-import { allowed, highestRole, type ProjectSubject } from './ability.js';
+import { allowed, highestRole } from './ability.js';
 import type { Access } from './access.js';
 
 // A subquery of project ids, for `where('…project_id', 'in', ids)`.
@@ -52,7 +52,7 @@ export async function readableProject(
   db: Kysely<DB>,
   access: Access,
   key: string,
-): Promise<{ id: string; key: string; name: string; visibility: ProjectSubject['visibility'] }> {
+): Promise<{ id: string; key: string; name: string; visibility: Visibility }> {
   if (!PROJECT_KEY.test(key)) throw projectNotFound(); // a key that cannot exist, a NUL included, never reaches the database
   const project = await db
     .selectFrom('project')
@@ -60,7 +60,7 @@ export async function readableProject(
     .where('key', '=', key)
     .where('id', 'in', visibleProjectIds(db, access))
     .executeTakeFirst();
-  const visibility = project?.visibility as ProjectSubject['visibility'] | undefined;
+  const visibility = project?.visibility as Visibility | undefined;
   if (
     !project ||
     !visibility ||

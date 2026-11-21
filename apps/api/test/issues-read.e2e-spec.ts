@@ -311,7 +311,9 @@ describe('reading issues and their history', () => {
     const before = await written();
     expect(await answer(() => service.get(access, 'FLT-1'))).toEqual(issueMissing);
     expect(await answer(() => service.history(access, 'FLT-1', undefined))).toEqual(issueMissing);
-    expect(await answer(() => service.list(access, 'FLT', undefined, 50))).toEqual(projectMissing);
+    expect(
+      await answer(() => service.search(access, { projectKey: 'FLT' }, 'rank', undefined, 50)),
+    ).toEqual(projectMissing);
     // readableProject asks the ability too (decision 4 of milestone 6): readable through the bindings, refused by the ability, so not found.
     expect(await answer(() => service.create(access, 'FLT', { title: 'Sneak in' }))).toEqual(
       projectMissing,
@@ -381,7 +383,7 @@ describe('reading issues and their history', () => {
     for (const key of ['A\u0000B', '\uD800', 'FL\uDFFF', '', 'flt'])
       for (const run of [
         () => f.app.get(ProjectService).getSchema(access, key),
-        () => f.app.get(IssueService).list(access, key, undefined, 50),
+        () => f.app.get(IssueService).search(access, { projectKey: key }, 'rank', undefined, 50),
         () => f.app.get(IssueService).create(access, key, { title: 'x' }),
       ])
         expect(await answer(run), JSON.stringify(key)).toEqual(missing);

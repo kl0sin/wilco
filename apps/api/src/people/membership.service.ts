@@ -3,6 +3,7 @@ import { ConflictException, Inject, Injectable, NotFoundException } from '@nestj
 import { organisationRoleSchema, type OrganisationRole, type UserListItem } from '@wilco/contracts';
 import { type Kysely, sql, type Transaction } from 'kysely';
 import {
+  administersAll,
   allowed,
   type AppAbility,
   type CallerBinding,
@@ -10,6 +11,7 @@ import {
   toBinding,
 } from '../access/ability.js';
 import type { Access } from '../access/access.js';
+import { readersOf, visibleProjectIds } from '../access/visible-projects.js';
 import type { Caller, RequestOrigin } from '../access/caller.js';
 import { AuditLogService, byCaller, Denied } from '../audit/audit-log.service.js';
 import { isOwnerEmail } from '../auth/domain-rule.js';
@@ -41,10 +43,11 @@ const people = (db: Kysely<DB>) =>
     .where('user.kind', '=', 'internal');
 type PersonRow = Awaited<ReturnType<ReturnType<typeof people>['executeTakeFirstOrThrow']>>;
 
-const toItem = (row: PersonRow): UserListItem => ({
+// `withEmail` only for an organisation Owner or Admin (decision 35).
+const toItem = (row: PersonRow, withEmail = true): UserListItem => ({
   id: row.id,
   name: row.name,
-  email: row.email,
+  ...(withEmail ? { email: row.email } : {}),
   image: httpsImage(row.image),
   avatar: row.avatar,
   organisationRole: organisationRoleSchema.parse(row.role),
@@ -52,7 +55,7 @@ const toItem = (row: PersonRow): UserListItem => ({
 });
 
 // The person as a tagged CASL subject, so the Admin's `cannot` on Owners is applied to their current role.
-const userSubject = (person: PersonRow) =>
+const userSubject = (person: { id: string; role: string }) =>
   subject('User', { id: person.id, orgRole: organisationRoleSchema.parse(person.role) });
 
 const refuse = {
@@ -170,20 +173,20 @@ export class MembershipService {
     });
   }
 
-  // Internal people, ordered by name.
-  async list(): Promise<UserListItem[]> {
+  // Internal people, ordered by name; emails only to an organisation Owner or Admin (decision 35). ponytail: the whole list in one answer, filtered in the browser; past about 2,000 people add `q` and a cursor (decision 36).
+  async list(access: Access): Promise<UserListItem[]> {
     const rows = await people(this.db).orderBy('user.name').orderBy('user.id').execute();
-    return rows.map(toItem);
+    const withEmail = administersAll(access.bindings);
+    return rows.map((row) => toItem(row, withEmail));
   }
 
-  // Active people with a role whose name contains the query, or, when it holds an `@`, whose whole email equals it, in any case: part of an address finds nobody, and the email is never answered (decision 26 of milestone 5). A read: nothing is written.
+  // People who can read a project the caller can read (for a limited token: one of its projects, decision 28) whose name contains the query, or, when it holds an `@`, whose whole email equals it, in any case: part of an address finds nobody, and the email is never answered (decision 26 of milestone 5). A read: nothing is written.
   async find(
     access: Access,
     query: string,
     limit: number,
   ): Promise<{ id: string; name: string }[]> {
-    const rows = await people(this.db)
-      .where('user.disabled_at', 'is', null)
+    const rows = await readersOf(this.db, visibleProjectIds(this.db, access))
       .where((eb) =>
         eb.or([
           eb('user.name', 'ilike', containsPattern(query)),

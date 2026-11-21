@@ -6,6 +6,8 @@ import {
   type HistoryPage,
   type Issue,
   type IssueList,
+  type IssueListQuery,
+  issueListQuery,
   type TransitionIssue,
   transitionIssueSchema,
   type UpdateIssue,
@@ -15,12 +17,8 @@ import * as z from 'zod';
 import type { Access } from '../access/access.js';
 import { CurrentAccess } from '../access/auth.guard.js';
 import { ZodPipe } from '../http/zod.pipe.js';
-import { IssueService } from './issue.service.js';
+import { assigneeIds, IssueService } from './issue.service.js';
 
-const listQuery = z.object({
-  cursor: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-});
 const historyQuery = z.object({ cursor: z.string().optional() });
 
 @Controller()
@@ -44,9 +42,29 @@ export class IssuesController {
   list(
     @CurrentAccess() access: Access,
     @Param('key') key: string,
-    @Query(new ZodPipe(listQuery)) query: z.infer<typeof listQuery>,
+    @Query(new ZodPipe(issueListQuery)) query: IssueListQuery,
   ): Promise<IssueList> {
-    return this.issues.list(access, key, query.cursor, query.limit);
+    const { text, status, type, assignee, priority, label, cursor, limit } = query;
+    return this.issues.search(
+      access,
+      {
+        projectKey: key,
+        text,
+        statuses: status,
+        types: type,
+        assignees: assignee && assigneeIds(access, assignee),
+        priorities: priority,
+        labels: label,
+      },
+      'rank',
+      cursor,
+      limit,
+    );
+  }
+
+  @Get('projects/:key/labels')
+  labels(@CurrentAccess() access: Access, @Param('key') key: string): Promise<string[]> {
+    return this.issues.labels(access, key);
   }
 
   @Get('issues/:key')

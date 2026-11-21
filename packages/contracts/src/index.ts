@@ -103,6 +103,9 @@ export {
   type TokenScope,
 } from './tokens.js';
 export {
+  FILTER_TEXT,
+  FILTER_VALUE,
+  FILTER_VALUES_CAP,
   createIssueInput,
   findUsersInput,
   findUsersOutput,
@@ -113,6 +116,7 @@ export {
   getProjectSchemaInput,
   getProjectSchemaOutput,
   issueKeyInput,
+  issueListQuery,
   listProjectsInput,
   listProjectsOutput,
   searchIssuesInput,
@@ -120,5 +124,6 @@ export {
   transitionIssueInput,
   updateIssueInput,
   writeIssueOutput,
+  type IssueListQuery,
   type SearchIssuesInput,
 } from './mcp.js';

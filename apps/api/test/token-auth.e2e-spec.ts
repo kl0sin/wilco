@@ -70,14 +70,11 @@ describe('finding a live token', () => {
     // Enabling restores nothing a disable revoked (Task 5); a token that was never revoked works again.
     expect(await tokens.authenticate(token.secret)).not.toBeNull();
   });
-  it('answers a token whose owner lost every role with no bindings', async () => {
+  it('answers nothing for a token whose owner lost every role', async () => {
     const tom = await signInAs(f.app, 'tom@example.com', 'Tom R.');
     const token = await plant(tom.userId);
     await rows(sql`delete from role_binding where principal_id = ${tom.userId}`);
-    expect(await tokens.authenticate(token.secret)).toMatchObject({
-      userId: tom.userId,
-      bindings: [],
-    });
+    expect(await tokens.authenticate(token.secret)).toBeNull();
   });
   it('stamps the last use at most once a minute', async () => {
     const token = await plant(f.anna.userId);

@@ -7,9 +7,10 @@ import {
   type Token,
   type TokenList,
   tokenScopeSchema,
+  type Visibility,
 } from '@wilco/contracts';
 import { type Kysely, type SqlBool, sql } from 'kysely';
-import { allowed, type CallerBinding, type ProjectSubject } from '../access/ability.js';
+import { allowed, type CallerBinding } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import type { TokenScope } from '../access/caller.js';
 import { stillActive } from '../access/still-active.js';
@@ -69,13 +70,20 @@ export class TokenService {
     private readonly audit: AuditLogService,
   ) {}
 
-  // A live token (unrevoked, unexpired by the database clock) of a person who is not disabled, with the owner's bindings. Null for every other case, so no caller can tell them apart.
+  // A live token (unrevoked, unexpired by the database clock) of a person who is not disabled and holds an organisation role, with the owner's bindings. Null for every other case, so no caller can tell them apart.
   async authenticate(secret: string): Promise<FoundToken | null> {
     // A direct caller may pass anything: a value of the wrong shape never reaches the database.
     if (!TOKEN_PATTERN.test(secret)) return null;
     const found = await this.db
       .selectFrom('api_token')
       .innerJoin('user', 'user.id', 'api_token.user_id')
+      // A token whose owner has no organisation role is dead too: the same 401 (decision 29).
+      .innerJoin('role_binding as org', (join) =>
+        join
+          .onRef('org.principal_id', '=', 'api_token.user_id')
+          .on('org.principal_type', '=', 'user')
+          .on('org.scope_type', '=', 'organisation'),
+      )
       .select(['api_token.id', 'api_token.user_id', 'api_token.scope', 'api_token.project_ids'])
       .where('api_token.secret_hash', '=', hashToken(secret))
       .where('api_token.revoked_at', 'is', null)
@@ -302,7 +310,7 @@ export class TokenService {
         'read',
         subject('Project', {
           id: project.id,
-          visibility: project.visibility as ProjectSubject['visibility'],
+          visibility: project.visibility as Visibility,
         }),
       ),
     );

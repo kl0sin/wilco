@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { type ChangeRole, changeRoleSchema, type UserListItem } from '@wilco/contracts';
-import { CurrentCaller } from '../access/auth.guard.js';
+import type { Access } from '../access/access.js';
+import { CurrentAccess, CurrentCaller } from '../access/auth.guard.js';
 import type { Caller } from '../access/caller.js';
 import { uuidParam, ZodPipe } from '../http/zod.pipe.js';
 import { MembershipService } from './membership.service.js';
@@ -10,8 +11,8 @@ export class UsersController {
   constructor(private readonly membership: MembershipService) {}
 
   @Get()
-  list(): Promise<UserListItem[]> {
-    return this.membership.list();
+  list(@CurrentAccess() access: Access): Promise<UserListItem[]> {
+    return this.membership.list(access);
   }
 
   @Patch(':id/role')

@@ -24,7 +24,7 @@ import type { Access } from '../access/access.js';
 import { apiError } from '../http/api-error.js';
 import { RATE_LIMITED } from '../http/error-body.js';
 import type { Limiter } from '../http/limiter.js';
-import type { IssueService } from '../issues/issue.service.js';
+import { assigneeIds, type IssueService, SEARCH_PAGE } from '../issues/issue.service.js';
 import type { MembershipService } from '../people/membership.service.js';
 import type { ProjectService } from '../projects/project.service.js';
 import { withJsonSchema } from './json-schema.js';
@@ -169,18 +169,26 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       outputSchema: withJsonSchema(searchIssuesOutput),
       annotations: READ,
     },
-    ({ project, assignee, parent, cursor, ...filter }, ctx) =>
+    ({ project, status, assignee, type, priority, label, parent, cursor, ...filter }, ctx) =>
       runTool(async () => {
         const access = callAccess(context, ctx);
+        // The tool keeps its one-value arguments; the shared search takes lists (decision 44).
+        const one = <T>(value: T | undefined) => (value === undefined ? undefined : [value]);
         const list = await issues.search(
           access,
           {
             ...filter,
             projectKey: project,
             parentKey: parent,
-            assigneeId: assignee === 'none' ? null : personId(access, assignee),
+            statuses: one(status),
+            types: one(type),
+            priorities: one(priority),
+            labels: one(label),
+            assignees: assignee === undefined ? undefined : assigneeIds(access, [assignee]),
           },
+          'updated',
           cursor,
+          SEARCH_PAGE,
         );
         return {
           text: issueLines(list),

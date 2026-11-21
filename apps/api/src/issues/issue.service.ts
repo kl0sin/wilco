@@ -7,7 +7,7 @@ import {
   type Issue,
   type IssueList,
   type IssueListItem,
-  PROJECT_KEY,
+  LABELS_CAP,
   type TransitionIssue,
   type IssueType,
   type Priority,
@@ -15,6 +15,7 @@ import {
   type StatusCategory,
   type UpdateIssue,
   type Via,
+  type Visibility,
 } from '@wilco/contracts';
 import { generateKeyBetween } from 'fractional-indexing';
 import {
@@ -27,11 +28,12 @@ import {
   sql,
 } from 'kysely';
 import * as z from 'zod';
-import { allowed, type IssueSubject, type ProjectSubject } from '../access/ability.js';
+import { allowed, type IssueSubject } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import type { Caller } from '../access/caller.js';
 import { stillActive } from '../access/still-active.js';
 import {
+  drifted,
   projectIdIs,
   readableProject,
   readersOf,
@@ -50,7 +52,6 @@ const refuse = {
   idConflict: () => apiError(409, 'id_conflict', 'This id is already used.'),
   invalidCursor: () => apiError(400, 'invalid_cursor', 'The cursor is not valid.'),
   issueNotFound: () => apiError(404, 'issue_not_found', 'Issue not found'),
-  projectNotFound: () => apiError(404, 'project_not_found', 'Project not found'),
   resolutionInvalid: () =>
     apiError(422, 'resolution_invalid', 'This resolution is not offered by this status.'),
   resolutionRequired: () => apiError(422, 'resolution_required', 'This status needs a resolution.'),
@@ -61,7 +62,6 @@ const refuse = {
     apiError(409, 'version_conflict', 'This issue has changed since you loaded it.', { version }),
 };
 
-type Visibility = IssueSubject['projectVisibility'];
 type IssueTables = DB & {
   type: DB['issue_type'];
   reporter: DB['user'];
@@ -76,20 +76,29 @@ type IssueCondition = (
 // The answer, and the row `get` checks the ability on.
 type Loaded = { issue: Issue; subject: IssueSubject };
 
-// The filters of `search`, all combined with AND. `| undefined` on every field: the MCP tool hands its parsed arguments over as they are.
+// The filters of `search`: any of a list's values (OR), every field combined with AND (decision 44). An absent list is no filter; the contracts never send an empty one. `| undefined` on every field: callers hand parsed arguments over as they are.
 export type IssueFilter = {
   projectKey?: string | undefined;
-  status?: string | undefined; // a status name, case-insensitive
+  statuses?: readonly string[] | undefined; // status names, case-insensitive
   category?: StatusCategory | undefined;
-  assigneeId?: string | null | undefined; // null: unassigned
-  type?: string | undefined; // a type name, case-insensitive
-  priority?: Priority | undefined;
-  label?: string | undefined;
+  assignees?: readonly (string | null)[] | undefined; // ids; null: unassigned
+  types?: readonly string[] | undefined; // type names, case-insensitive
+  priorities?: readonly Priority[] | undefined;
+  labels?: readonly string[] | undefined; // case-insensitive
   parentKey?: string | undefined;
   updatedSince?: string | undefined;
   text?: string | undefined; // part of the title, or the start of the key
 };
+// `rank`: open issues first, each group by rank, in one project: the issue list's order, so a filter removes rows and never reorders them. `updated`: most recently changed first (MCP). Each has its own cursor shape, so a cursor of the other order is 400 `invalid_cursor`.
+export type IssueOrder = 'rank' | 'updated';
 export const SEARCH_PAGE = 25;
+
+// The assignee words of REST and MCP as the filter's ids: "me" is the caller (a shared link means its viewer), "none" is unassigned (null). The one place that reads them.
+export function assigneeIds(access: Access, words: readonly string[]): (string | null)[] {
+  return words.map((word) =>
+    word === 'none' ? null : word === 'me' ? access.caller.userId : word,
+  );
+}
 
 const isPrimaryKeyClash = (error: unknown): boolean =>
   typeof error === 'object' &&
@@ -571,59 +580,42 @@ export class IssueService {
     return loaded.issue;
   }
 
-  // A page of the project's issues: open ones first, each group by rank.
-  async list(
-    access: Access,
-    projectKey: string,
-    cursor: string | undefined,
-    limit: number,
-  ): Promise<IssueList> {
-    const after = cursor === undefined ? undefined : decodeListCursor(cursor);
-    const project = await this.readableProject(access, projectKey);
-
-    const done = sql<boolean>`(issue.resolved_at is not null)`;
-    const found = await listRows(this.db)
-      .select(['issue.rank', done.as('done')])
-      .where('issue.project_id', '=', project.id)
-      .where('issue.deleted_at', 'is', null)
-      .$if(after !== undefined, (query) =>
-        query.where(sql<SqlBool>`(${done}, issue.rank) > (${after?.[0]}, ${after?.[1]})`),
-      )
-      .orderBy(done)
-      .orderBy('issue.rank')
-      .limit(limit + 1)
-      .execute();
-
-    const page = found.slice(0, limit);
-    const last = page.at(-1);
-    return {
-      items: page.map((row) => toListItem(row, projectKey)),
-      nextCursor: found.length > limit && last ? encodeCursor([last.done, last.rank]) : null,
-    };
-  }
-
-  // Visible, not deleted issues matching every filter, most recently changed first, SEARCH_PAGE a page. A read for the MCP tools, not a write path.
+  // Visible, not deleted issues matching every filter, `pageSize` a page, in `order`: one query for the issue list (REST, `rank`) and `search_issues` (MCP, `updated`), decision 44. The project check runs before any filter, so a filter cannot probe a hidden project. A read, not a write path.
   async search(
     access: Access,
     filter: IssueFilter,
+    order: IssueOrder,
     cursor: string | undefined,
+    pageSize: number,
   ): Promise<IssueList> {
-    const after = cursor === undefined ? undefined : decodeSearchCursor(cursor);
-    const { projectKey, status, category, assigneeId, type, priority, label, parentKey } = filter;
-    const { updatedSince, text } = filter;
+    // Decoded first, as before: a cursor that is not ours is 400 whatever the project.
+    const afterRank =
+      order === 'rank' && cursor !== undefined ? decodeListCursor(cursor) : undefined;
+    const afterTime =
+      order === 'updated' && cursor !== undefined ? decodeSearchCursor(cursor) : undefined;
+    const { projectKey, statuses, category, assignees, types, priorities, labels } = filter;
+    const { parentKey, updatedSince, text } = filter;
+    if (order === 'rank' && projectKey === undefined)
+      throw new Error('The rank order is per project.');
     const project =
-      projectKey === undefined ? undefined : await this.readableProject(access, projectKey);
+      projectKey === undefined ? undefined : await readableProject(this.db, access, projectKey);
     // A parent that cannot exist is a filter that matches nothing, not a lookup that fails.
     const parent = parentKey === undefined ? undefined : parseIssueKey(parentKey);
     if (parent === null) return { items: [], nextCursor: null };
+    const assigned = assignees?.filter((id): id is string => id !== null) ?? [];
+    const unassigned = assignees?.includes(null) ?? false;
 
+    const done = sql<boolean>`(issue.resolved_at is not null)`;
     const time = utcMicroseconds('issue.updated_at');
-    const found = await listRows(this.db)
+    // Every list is one bound array, never `in ()` (decision 15). Names and labels match case-insensitively, lowered in SQL on both sides.
+    const filtered = listRows(this.db)
       .innerJoin('project', 'project.id', 'issue.project_id')
       .select([
         'project.key as project_key',
         'issue.project_id',
         'project.visibility',
+        'issue.rank',
+        done.as('done'),
         time.as('time'),
       ])
       .where('issue.project_id', 'in', visibleProjectIds(this.db, access))
@@ -631,22 +623,28 @@ export class IssueService {
       .$if(project !== undefined, (query) =>
         query.where('issue.project_id', '=', project?.id ?? ''),
       )
-      // Names and labels are matched case-insensitively, in SQL on both sides.
-      .$if(status !== undefined, (query) =>
-        query.where(sql<SqlBool>`lower(status.name) = lower(${status})`),
+      .$if(statuses !== undefined, (query) =>
+        query.where(
+          sql<SqlBool>`lower(status.name) in (select lower(v) from unnest(${statuses}::text[]) as v)`,
+        ),
       )
       .$if(category !== undefined, (query) => query.where('status.category', '=', category ?? ''))
-      .$if(assigneeId === null, (query) => query.where('issue.assignee_id', 'is', null))
-      .$if(typeof assigneeId === 'string', (query) =>
-        query.where('issue.assignee_id', '=', assigneeId ?? ''),
-      )
-      .$if(type !== undefined, (query) =>
-        query.where(sql<SqlBool>`lower(type.name) = lower(${type})`),
-      )
-      .$if(priority !== undefined, (query) => query.where('issue.priority', '=', priority ?? ''))
-      .$if(label !== undefined, (query) =>
+      .$if(assignees !== undefined, (query) =>
         query.where(
-          sql<SqlBool>`exists (select from unnest(issue.labels) as l(name) where lower(l.name) = lower(${label}))`,
+          sql<SqlBool>`(issue.assignee_id = any(${assigned}::uuid[]) or (${unassigned}::boolean and issue.assignee_id is null))`,
+        ),
+      )
+      .$if(types !== undefined, (query) =>
+        query.where(
+          sql<SqlBool>`lower(type.name) in (select lower(v) from unnest(${types}::text[]) as v)`,
+        ),
+      )
+      .$if(priorities !== undefined, (query) =>
+        query.where(sql<SqlBool>`issue.priority = any(${priorities}::text[])`),
+      )
+      .$if(labels !== undefined, (query) =>
+        query.where(
+          sql<SqlBool>`exists (select from unnest(issue.labels) as l(name) where lower(l.name) in (select lower(v) from unnest(${labels}::text[]) as v))`,
         ),
       )
       // The parent must be visible too: a hidden one matches nothing, as a missing one does.
@@ -677,60 +675,71 @@ export class IssueService {
             ),
           ]),
         ),
-      )
-      .$if(after !== undefined, (query) =>
-        query.where(
-          sql<SqlBool>`(issue.updated_at, issue.id) < (${after?.[0]}::timestamptz, ${after?.[1]}::uuid)`,
-        ),
-      )
-      .orderBy('issue.updated_at', 'desc')
-      .orderBy('issue.id', 'desc')
-      .limit(SEARCH_PAGE + 1)
-      .execute();
+      );
+    // The rank order walks `issue_project_list` (migration 0006): the same expression and the same row comparison, so the planner stops after pageSize + 1 rows.
+    const ordered =
+      order === 'rank'
+        ? filtered
+            .$if(afterRank !== undefined, (query) =>
+              query.where(
+                sql<SqlBool>`(${done}, issue.rank) > (${afterRank?.[0]}, ${afterRank?.[1]})`,
+              ),
+            )
+            .orderBy(done)
+            .orderBy('issue.rank')
+        : filtered
+            .$if(afterTime !== undefined, (query) =>
+              query.where(
+                sql<SqlBool>`(issue.updated_at, issue.id) < (${afterTime?.[0]}::timestamptz, ${afterTime?.[1]}::uuid)`,
+              ),
+            )
+            .orderBy('issue.updated_at', 'desc')
+            .orderBy('issue.id', 'desc');
+    const found = await ordered.limit(pageSize + 1).execute();
 
-    // The cursor follows the rows read, so a row the ability refuses never shifts a page. It names the last row read even when the ability refused it; today visibleProjectIds and the read rule agree, so that row was never refused. Milestone 6: once project roles can make them differ, move the per-row check into SQL, or the cursor would name a refused issue's id and time.
-    const page = found.slice(0, SEARCH_PAGE);
+    // visibleProjectIds is the read rule in SQL (decision 14), so no row is refused here, pages are never short and the cursor never names a refused row (decisions 25, 26). A refusal means the two drifted: fail loudly.
+    const page = found.slice(0, pageSize);
+    for (const row of page)
+      if (
+        !allowed(
+          access.ability,
+          'read',
+          subject('Issue', {
+            id: row.id,
+            projectId: row.project_id,
+            projectVisibility: row.visibility as Visibility,
+          }),
+        )
+      )
+        throw drifted('issue', row.id);
     const last = page.at(-1);
     return {
-      items: page
-        .filter((row) =>
-          allowed(
-            access.ability,
-            'read',
-            subject('Issue', {
-              id: row.id,
-              projectId: row.project_id,
-              projectVisibility: row.visibility as Visibility,
-            }),
-          ),
-        )
-        .map((row) => toListItem(row, row.project_key)),
-      nextCursor: found.length > SEARCH_PAGE && last ? encodeCursor([last.time, last.id]) : null,
+      items: page.map((row) => toListItem(row, row.project_key)),
+      nextCursor:
+        found.length > pageSize && last
+          ? encodeCursor(order === 'rank' ? [last.done, last.rank] : [last.time, last.id])
+          : null,
     };
   }
 
-  // A project the caller may read, by key; any other key is not found.
-  private async readableProject(access: Access, projectKey: string): Promise<{ id: string }> {
-    if (!PROJECT_KEY.test(projectKey)) throw refuse.projectNotFound();
-    const project = await this.db
-      .selectFrom('project')
-      .select(['id', 'visibility'])
-      .where('key', '=', projectKey)
-      .where('id', 'in', visibleProjectIds(this.db, access))
-      .executeTakeFirst();
-    if (
-      !project ||
-      !allowed(
-        access.ability,
-        'read',
-        subject('Project', {
-          id: project.id,
-          visibility: project.visibility as ProjectSubject['visibility'],
-        }),
-      )
-    )
-      throw refuse.projectNotFound();
-    return project;
+  // The distinct labels of a readable project's live issues, each in its most common spelling, sorted case-insensitively, at most LABELS_CAP (decision 46). ponytail: one pass over the project's live rows through `issue_project_list`; a labels table if it is measured slow.
+  async labels(access: Access, projectKey: string): Promise<string[]> {
+    const project = await readableProject(this.db, access, projectKey);
+    const { rows } = await sql<{ label: string }>`
+      select spelling as label from (
+        select lower(name) as folded, (array_agg(name order by uses desc, name collate "C"))[1] as spelling
+        from (
+          select l.name, count(*) as uses
+          from issue i cross join lateral unnest(i.labels) as l(name)
+          where i.project_id = ${project.id} and i.deleted_at is null
+          group by l.name
+        ) counted
+        group by lower(name)
+      ) labels
+      order by folded, spelling
+      limit ${LABELS_CAP}
+    `.execute(this.db);
+    return rows.map((row) => row.label);
   }
 
   // A page of the issue's history in whole entries (the rows of one command), newest first.

@@ -11,6 +11,7 @@ import {
   type ProjectListItem,
   type ProjectRole,
   type StatusCategory,
+  type Visibility,
 } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
 import { allowed, projectRoleOf, type ProjectSubject } from '../access/ability.js';
@@ -146,7 +147,7 @@ export class ProjectService {
       key: string;
       name: string;
       description: string | null;
-      visibility: ProjectSubject['visibility'];
+      visibility: Visibility;
       assignedToMe: number;
       activity: number[];
       lastChangeAt: Date | null;

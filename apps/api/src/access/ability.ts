@@ -10,6 +10,7 @@ import {
   projectRoleSchema,
   type OrganisationRole,
   type ProjectRole,
+  type Visibility,
 } from '@wilco/contracts';
 import type { Caller, TokenCredential, TokenScope } from './caller.js';
 
@@ -19,11 +20,11 @@ export type CallerBinding =
   | { scopeType: 'project'; scopeId: string; role: ProjectRole };
 export type OrganisationSubject = { id: string };
 export type UserSubject = { id: string; orgRole: OrganisationRole | null };
-export type ProjectSubject = { id: string; visibility: 'organisation' | 'private' };
+export type ProjectSubject = { id: string; visibility: Visibility };
 export type IssueSubject = {
   id: string;
   projectId: string;
-  projectVisibility: 'organisation' | 'private';
+  projectVisibility: Visibility;
 };
 export type TokenSubject = { id: string; userId: string };
 export type AppAbilities =
