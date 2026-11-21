@@ -167,6 +167,8 @@ describe('FormField', () => {
     expect(control('first').id).toMatch(/^wl-field-\d+$/);
     expect([read('first').name, read('second').name]).toEqual(['Name', 'Name']);
     expect(control('second').labels?.[0]?.htmlFor).toBe(control('second').id);
+    // The label has its own id, for a control that is named by aria-labelledby (a select names itself by the label and its value).
+    expect(control('second').labels?.[0]?.id).toBe(`${control('second').id}-label`);
   });
 
   it('says a field is optional in its name, and does not require it', async () => {

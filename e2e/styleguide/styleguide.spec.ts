@@ -12,6 +12,7 @@ test('the styleguide passes axe in light and dark', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 2, name: 'Fields' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Page layout' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Project list atoms' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Shared controls' })).toBeVisible();
   // The skeleton shows once the wait has lasted: scan it in sight.
   await page.waitForTimeout(500);
   await checkAccessibility(page, 'the styleguide');
@@ -25,6 +26,57 @@ test('the styleguide passes axe in light and dark', async ({ page }) => {
   await page.getByRole('button', { name: 'Show a confirmation' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'FLT-449 moved' })).toBeVisible();
   await checkAccessibility(page, 'the styleguide with a confirmation toast');
+});
+
+test('the shared controls pass axe with the select menu and the confirm dialog open', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await expect(page.getByRole('heading', { level: 2, name: 'Shared controls' })).toBeVisible();
+  const expiry = page.getByRole('button', { name: /^Expires/ });
+  await expiry.click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await expect(page.getByRole('option', { name: 'In 90 days' })).toBeFocused();
+  await checkAccessibility(page, 'the styleguide with the select menu open');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(expiry).toHaveText('In 365 days');
+  await expect(expiry).toBeFocused();
+  // Tab closes the open list and goes on to the stop after the trigger, not to the end of the page where the list lives.
+  await expiry.click();
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  expect(
+    await expiry.evaluate((trigger) => {
+      const next = document.activeElement;
+      return (
+        !!next &&
+        next !== trigger &&
+        !next.closest('.cdk-overlay-container') &&
+        !!(trigger.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING)
+      );
+    }),
+  ).toBe(true);
+  await page.getByRole('button', { name: 'Ask to revoke' }).click();
+  await expect(page.getByRole('dialog', { name: 'Revoke “Claude Code on laptop”?' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  await checkAccessibility(page, 'the styleguide with the confirm dialog open');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ask to revoke' })).toBeFocused();
+  await expect(page.locator('#styleguide-answer')).toHaveText('Last answer: cancel');
+});
+
+test('the confirm dialog keeps the narrow gutter on both sides at 390 px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/styleguide');
+  await page.getByRole('button', { name: 'Ask to revoke' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  const pane = await page.locator('.wl-dialog-pane').boundingBox();
+  expect(pane).not.toBeNull();
+  expect(Math.round(pane?.x ?? 0)).toBeGreaterThanOrEqual(16);
+  expect(Math.round((pane?.x ?? 0) + (pane?.width ?? 0))).toBeLessThanOrEqual(374);
 });
 
 test('says the busy label once the wait has lasted, in a live region nobody sees', async ({
@@ -79,7 +131,17 @@ test('every variant shows its spinner once the wait has lasted, the ghost too', 
   page,
 }) => {
   await page.goto('/styleguide');
+  await expect(page.getByRole('heading', { level: 1, name: 'Styleguide' })).toBeVisible();
+  // Past the wait, and past the spinner's fade-in (a page with more parts starts it a little later).
   await page.waitForTimeout(500);
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
   const busy = await page.locator('.wl-btn[aria-busy="true"]').evaluateAll((buttons) =>
     buttons.map((button) => {
       const ring = getComputedStyle(button, '::after');
@@ -91,7 +153,12 @@ test('every variant shows its spinner once the wait has lasted, the ghost too', 
       };
     }),
   );
-  expect(busy.map((button) => button.name)).toEqual(['Saving', 'Saving a line', 'Saving a ghost']);
+  expect(busy.map((button) => button.name)).toEqual([
+    'Saving',
+    'Saving a line',
+    'Saving a ghost',
+    'Revoking',
+  ]);
   for (const button of busy) {
     expect(button, button.name).toMatchObject({ shown: '1', label: 'rgba(0, 0, 0, 0)' });
     expect(button.ring, button.name).not.toBe('rgba(0, 0, 0, 0)');
@@ -189,9 +256,11 @@ test('the page header puts its actions under the heading below 640 px, beside it
     });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/styleguide/pages/header');
+  // The sample renders after the route resolves: measure it once it is there.
+  await expect(page.locator('app-page-header [actions]')).toHaveCount(2);
   expect(await actionsBelow()).toBe(false);
   await page.setViewportSize({ width: 390, height: 844 });
-  expect(await actionsBelow()).toBe(true);
+  await expect.poll(actionsBelow).toBe(true);
 });
 
 test('with a long heading at 1280 px the actions keep one row and end at the content edge', async ({
@@ -199,6 +268,8 @@ test('with a long heading at 1280 px the actions keep one row and end at the con
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/styleguide/pages/header');
+  // The sample renders after the route resolves: measure it once it is there.
+  await expect(page.locator('app-page-header [actions]')).toHaveCount(2);
   const row = await page.evaluate(() => {
     const header = document.querySelector('app-page-header')?.getBoundingClientRect();
     const actions = [...document.querySelectorAll('app-page-header [actions]')].map((action) =>
@@ -225,10 +296,11 @@ test('the missing state keeps the lead’s gap under the heading, as the page he
     });
   // Measured at rest: the missing state's lead enters with a small rise.
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Each sample renders after its route resolves: poll until the h1 and the lead are both there.
   await page.goto('/styleguide/pages/header');
-  const header = await gap();
+  await expect.poll(gap).toBe(8);
   await page.goto('/styleguide/pages/missing');
-  expect([header, await gap()]).toEqual([8, 8]);
+  await expect.poll(gap).toBe(8);
 });
 
 test('the split puts its aside beside the main column, and under it below 900 px', async ({

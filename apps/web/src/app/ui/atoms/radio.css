@@ -1,0 +1,62 @@
+/* The look of RadioDirective (radio.ts), docs/design/design-system.md 5.1 and 2.6 Selected tile: a 16 px dot with the control ring; checked, a 5 px ring of --select-dot (light: the mockup's ink; dark: app-designed for 3:1). A tile that stretches a transparent radio over itself draws the same dot on a span (`.wl-radio` with `.wl-radio--checked` while chosen) and sets its public --radio-fill. Below it, the selection tile: a choice drawn as a tile (a template, a project to tick), --field with the control ring, and once chosen --card with the 2 px selection ring; the focus ring goes round the whole tile. Its public --choice-tile-ring lets a tile add a hover shadow to the ring it has. */
+@layer components {
+  .wl-radio {
+    --radio-size: 16px;
+    --radio-fill: var(--field);
+    --radio-ring: inset 0 0 0 1.5px var(--control-ring);
+    --radio-checked: inset 0 0 0 5px var(--select-dot);
+    appearance: none;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    display: inline-block;
+    inline-size: var(--radio-size);
+    block-size: var(--radio-size);
+    margin: 0;
+    border-radius: var(--radius-round);
+    background: var(--radio-fill);
+    box-shadow: var(--radio-ring);
+    cursor: pointer;
+    transition: box-shadow var(--dur-fast) var(--curve-out);
+  }
+
+  .wl-radio:checked,
+  .wl-radio--checked {
+    box-shadow: var(--radio-checked);
+  }
+
+  /* Windows contrast themes drop the shadow: the dot keeps an edge, and a chosen one is filled. */
+  @media (forced-colors: active) {
+    .wl-radio {
+      --forced-edge: 1px;
+      border: var(--forced-edge) solid;
+    }
+
+    .wl-radio:checked,
+    .wl-radio--checked {
+      background: CanvasText;
+    }
+  }
+
+  .wl-choice-tile {
+    --choice-tile-ring: var(--ring-control);
+    border-radius: var(--radius-panel);
+    background: var(--field);
+    box-shadow: var(--choice-tile-ring);
+    cursor: pointer;
+    transition: var(--transition-colors);
+  }
+
+  .wl-choice-tile:has(:checked) {
+    --choice-tile-ring: var(--ring-selected);
+    background: var(--card);
+  }
+
+  .wl-choice-tile:has(:focus-visible) {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  .wl-choice-tile :focus-visible {
+    outline: none;
+  }
+}

@@ -1,0 +1,62 @@
+/* The look of CheckboxDirective (checkbox.ts), docs/design/design-system.md 5.5 and the controls mockup: a 16 px box with a 4 px corner and the control ring; checked, it takes the radio dot's colour (--select-dot) with the tick in --card, in both themes; disabled, a track fill with a half-strength ring and a quiet tick. The tick is the box's ::before, cut out with clip-path, so it takes its colour from a token in either theme. Focus is the global ring. */
+@layer components {
+  .wl-checkbox {
+    --checkbox-size: 16px;
+    --checkbox-ring: inset 0 0 0 1.5px var(--control-ring);
+    --checkbox-quiet-ring: inset 0 0 0 1.5px
+      color-mix(in srgb, var(--control-ring) 50%, transparent);
+    --checkbox-tick: var(--card);
+    --checkbox-tick-size: 10px;
+    appearance: none;
+    flex-shrink: 0;
+    display: inline-grid;
+    place-content: center;
+    box-sizing: border-box;
+    inline-size: var(--checkbox-size);
+    block-size: var(--checkbox-size);
+    margin: 0;
+    border-radius: var(--radius-xs);
+    background: var(--field);
+    box-shadow: var(--checkbox-ring);
+    cursor: pointer;
+    transition: var(--transition-colors);
+  }
+
+  .wl-checkbox::before {
+    content: '';
+    inline-size: var(--checkbox-tick-size);
+    block-size: var(--checkbox-tick-size);
+    background: var(--checkbox-tick);
+    clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
+    transform: scale(0);
+    transition: transform var(--dur-fast) var(--curve-out);
+  }
+
+  .wl-checkbox:checked {
+    background: var(--select-dot);
+    box-shadow: none;
+  }
+
+  .wl-checkbox:checked::before {
+    transform: scale(1);
+  }
+
+  .wl-checkbox:disabled {
+    --checkbox-tick: var(--text3);
+    background: var(--strip-track);
+    box-shadow: var(--checkbox-quiet-ring);
+    cursor: not-allowed;
+  }
+
+  /* Windows contrast themes drop the fill and the shadow: the box keeps an edge, and the tick its shape. */
+  @media (forced-colors: active) {
+    .wl-checkbox {
+      --forced-edge: 1px;
+      border: var(--forced-edge) solid;
+    }
+
+    .wl-checkbox::before {
+      background: CanvasText;
+    }
+  }
+}

@@ -27,6 +27,15 @@
     color: var(--text);
   }
 
+  /* A section heading inside a page or a card, in the name size: the confirm dialog's question, a list's heading, the token form and the secret panel. */
+  .wl-heading-section {
+    margin: 0;
+    font-size: var(--fs-name);
+    line-height: var(--lh-name);
+    font-weight: var(--fw-strong);
+    color: var(--text);
+  }
+
   /* Quiet small text: the last change, "Nothing assigned to you", the sign-in page's foot. */
   .wl-quiet {
     font-size: var(--fs-small);

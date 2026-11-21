@@ -10,9 +10,10 @@ import {
 } from '@angular/core';
 import { announcePolitely } from './announce';
 
-export type ButtonVariant = 'accent' | 'ink' | 'line' | 'ghost';
-/** 32, 36 and 40 px (`--control-md`, `--control-lg`, `--control-xl`). */
-export type ButtonSize = 'md' | 'lg' | 'xl';
+/** `danger` is a line button whose words are in the danger colour (Revoke): the verb says what happens, the colour only repeats it. */
+export type ButtonVariant = 'accent' | 'ink' | 'line' | 'ghost' | 'danger';
+/** 28, 32, 36 and 40 px (`--control-sm`, `--control-md`, `--control-lg`, `--control-xl`); `sm` is the segmented tab and the copy button inside a code block. */
+export type ButtonSize = 'sm' | 'md' | 'lg' | 'xl';
 
 /** How long a wait lasts before the spinner shows and the busy label is announced; the same as `--delay-busy`. */
 export const BUSY_DELAY_MS = 300;
@@ -26,6 +27,8 @@ export const BUSY_DELAY_MS = 300;
     '[class.wl-btn--ink]': "variant() === 'ink'",
     '[class.wl-btn--line]': "variant() === 'line'",
     '[class.wl-btn--ghost]': "variant() === 'ghost'",
+    '[class.wl-btn--danger]': "variant() === 'danger'",
+    '[class.wl-btn--sm]': "size() === 'sm'",
     '[class.wl-btn--md]': "size() === 'md'",
     '[class.wl-btn--xl]': "size() === 'xl'",
     '[class.wl-btn--block]': 'block()',

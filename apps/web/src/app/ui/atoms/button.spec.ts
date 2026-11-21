@@ -221,4 +221,18 @@ describe('ButtonDirective', () => {
       'true',
     ]);
   });
+  it('paints the danger tone from its tokens and keeps the verb as the name', async () => {
+    const { el, host, submit, render: draw } = await render();
+    host.variant.set('danger');
+    host.size.set('sm');
+    draw();
+    expect(classes(submit)).toEqual(['wl-btn', 'wl-btn--danger', 'wl-btn--sm']);
+    expect(submit.textContent?.trim()).toBe('Create project');
+    // Busy, the danger button still swallows the click and keeps its name.
+    host.busy.set(true);
+    draw();
+    submit.click();
+    expect([host.clicked, submit.textContent?.trim()]).toEqual([0, 'Create project']);
+    expect(el.querySelector('#bare')?.classList.contains('wl-btn--danger')).toBe(false);
+  });
 });

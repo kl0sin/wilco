@@ -6,7 +6,7 @@ import { test } from 'node:test';
 // The dependency rule of docs/design/design-system.md 6.4, over the non-spec .ts files of apps/web/src/app. Paths are relative to that folder.
 const UI = ['ui/atoms', 'ui/molecules', 'ui/layout', 'ui/format'];
 const SERVICES = ['api', 'session', 'theme', 'toasts'];
-const FEATURES = ['sign-in', 'projects', 'issues', 'status', 'not-found', 'styleguide'];
+const FEATURES = ['sign-in', 'projects', 'issues', 'connect', 'status', 'not-found', 'styleguide'];
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
 
 /** The folder a file belongs to: `ui/atoms`, a service, a feature, `shell`, or '' for the files of the app root. */

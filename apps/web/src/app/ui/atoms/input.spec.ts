@@ -31,6 +31,7 @@ class Bare {
 
 const context = {
   id: 'wl-field-test',
+  labelId: 'wl-field-test-label',
   describedBy: signal<string | null>(null),
   invalid: signal(false),
   required: signal(true),

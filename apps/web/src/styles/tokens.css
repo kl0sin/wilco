@@ -63,6 +63,10 @@
   --tile-3-shade: color-mix(in srgb, var(--face-3), #0a2148 45%);
   --select-ring: var(--ink-ring);
   --select-dot: var(--ink);
+  /* Milestone 5 (controls and connect mockups): the dialog's backdrop, selected text a person must copy by hand, and the shadow of a floating list. */
+  --veil: #0d142661;
+  --selection: #2f6fe833;
+  --menu-shadow: 0 0 0 1px #0d14260f, 0 8px 24px #0d14261a;
 }
 
 :root[data-theme='dark'] {
@@ -129,6 +133,10 @@
   --tile-3-shade: color-mix(in srgb, var(--face-3), #0a2148 45%);
   --select-ring: var(--text2);
   --select-dot: var(--text);
+  /* Milestone 5 (controls and connect mockups): the dialog's backdrop, selected text a person must copy by hand, and the shadow of a floating list. */
+  --veil: #000000a3;
+  --selection: #5b93ff47;
+  --menu-shadow: 0 0 0 1px #ffffff1f, 0 8px 24px #00000066;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -196,6 +204,10 @@
     --tile-3-shade: color-mix(in srgb, var(--face-3), #0a2148 45%);
     --select-ring: var(--text2);
     --select-dot: var(--text);
+    /* Milestone 5 (controls and connect mockups): the dialog's backdrop, selected text a person must copy by hand, and the shadow of a floating list. */
+    --veil: #000000a3;
+    --selection: #5b93ff47;
+    --menu-shadow: 0 0 0 1px #ffffff1f, 0 8px 24px #00000066;
   }
 }
 
@@ -225,6 +237,7 @@
   --space-72: 72px;
 
   --radius-bar: 1px; /* strip and meter bars */
+  --radius-xs: 4px; /* checkbox */
   --radius-sm: 6px; /* size chip, kbd, inline code */
   --radius-md: 8px; /* menu item, inner rows, quote, attachment */
   --radius-field: 10px; /* text fields, drop area */
@@ -294,6 +307,11 @@
   --ring-gap: 0 0 0 2px var(--card); /* face in a stack, assigned face */
   --ring-edge: 0 0 0 1px var(--face-edge);
   --divider: inset 0 1px 0 var(--hairline2); /* Gen 2 row divider */
+  --hover-veil: color-mix(
+    in srgb,
+    currentColor 7%,
+    transparent
+  ); /* app-designed: hover on a button, a disclosure, a select option; currentColor resolves where it is used */
   --focus-ring: 2px solid var(--text); /* app-designed: above 14:1 on every background */
   --focus-offset: 2px;
   --focus-offset-inset: -2px; /* anything inside a clipping card */
@@ -311,6 +329,7 @@
   --rail-width: 340px; /* issue page details rail */
   --auth-width: 440px; /* sign-in card */
   --measure: 440px; /* empty-state lead */
+  --dialog-width: 500px; /* confirm dialog */
   --gutter: 24px;
   --gutter-narrow: 16px; /* below the narrow breakpoint */
   --page-pad-top: 16px;
@@ -328,6 +347,7 @@
   --dur-shimmer: 1400ms;
   --dur-spin: 800ms;
   --dur-pulse: 12s; /* sign-in rings, from the mockup */
+  --dur-flow: 1600ms; /* the connect empty state's dotted line, three times, then still */
   --curve-out: cubic-bezier(0.2, 0, 0, 1); /* enter: fast start, soft landing */
   --curve-in: cubic-bezier(0.4, 0, 1, 1); /* exit */
   --curve-move: cubic-bezier(0.4, 0, 0.2, 1); /* something that moves and stays */

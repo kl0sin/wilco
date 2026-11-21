@@ -126,9 +126,20 @@ const SCALE = [
   ...[2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 72].map(
     (n) => `--space-${n}`,
   ),
-  ...['bar', 'sm', 'md', 'field', 'lg', 'xl', 'pill', 'round', 'card', 'panel', 'control'].map(
-    (name) => `--radius-${name}`,
-  ),
+  ...[
+    'bar',
+    'xs',
+    'sm',
+    'md',
+    'field',
+    'lg',
+    'xl',
+    'pill',
+    'round',
+    'card',
+    'panel',
+    'control',
+  ].map((name) => `--radius-${name}`),
   ...[
     'mono-xs',
     'mono-sm',
@@ -156,6 +167,7 @@ const SCALE = [
     (ring) => `--ring-${ring}`,
   ),
   '--divider',
+  '--hover-veil',
   '--focus-ring',
   '--focus-offset',
   '--focus-offset-inset',
@@ -166,12 +178,13 @@ const SCALE = [
   '--rail-width',
   '--auth-width',
   '--measure',
+  '--dialog-width',
   '--gutter',
   '--gutter-narrow',
   '--page-pad-top',
   '--page-pad-bottom',
   '--page-pad-bottom-form',
-  ...['press', 'fast', 'base', 'slow', 'stagger', 'shimmer', 'spin', 'pulse'].map(
+  ...['press', 'fast', 'base', 'slow', 'stagger', 'shimmer', 'spin', 'pulse', 'flow'].map(
     (name) => `--dur-${name}`,
   ),
   '--stagger-max',
@@ -373,6 +386,10 @@ const PAIRS = [
   ['--danger-text', '--canvas', 4.5], // the error line of a field
   ['--danger-text', '--card', 4.5],
   ['--danger-text', '--field', 3], // the invalid ring
+  ['--chip-danger-text', '--chip-danger-bg', 4.5], // a danger button under the pointer
+  ['--card', '--select-dot', 4.5], // the chosen segment's label, and the tick of a checked checkbox
+  ['--chip-ok', '--canvas', 3], // the check beside "Copied" in a code block
+  ['--chip-ok', '--card', 3], // the check beside "Copied" next to the secret
 ];
 
 for (const selector of [LIGHT, DARK]) {

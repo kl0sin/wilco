@@ -45,11 +45,11 @@ export class RadioTiles {
   readonly name = `wl-radio-tiles-${++groups}`;
 }
 
-/** One tile of `app-radio-tiles`: a radio named by its heading and described by the projected body (a status flow, a sentence). Checked, it takes the 2 px selection ring and the card background; hovered, it lifts; focused, the ring goes round the whole tile. */
+/** One tile of `app-radio-tiles`: a radio named by its heading and described by the projected body (a status flow, a sentence). Its look is the shared selection tile and radio dot (`ui/atoms/radio.css`): checked, it takes the 2 px selection ring and the card background; hovered, it lifts; focused, the ring goes round the whole tile. */
 @Component({
   selector: 'app-radio-tile',
   template: `
-    <label class="tile">
+    <label class="tile wl-choice-tile">
       <input
         type="radio"
         [name]="group.name"
@@ -59,18 +59,17 @@ export class RadioTiles {
         [attr.aria-describedby]="id + '-body'"
         (change)="group.value.set(value())"
       />
-      <span class="heading" [id]="id + '-heading'"><span class="dot"></span>{{ heading() }}</span>
+      <span class="heading" [id]="id + '-heading'"
+        ><span class="wl-radio" [class.wl-radio--checked]="checked()"></span>{{ heading() }}</span
+      >
       <span class="body" [id]="id + '-body'"><ng-content /></span>
     </label>
   `,
   styles: `
     :host {
-      --radio-size: 16px;
-      --radio-ring: inset 0 0 0 1.5px var(--control-ring);
-      --radio-checked: inset 0 0 0 5px var(--select-dot);
-      --tile-ring: var(--ring-control);
       display: block;
     }
+    /* The look (field, rings, chosen, focus) is the shared .wl-choice-tile (radio.css); the tile adds its layout and the lift. */
     .tile {
       position: relative;
       display: flex;
@@ -79,10 +78,6 @@ export class RadioTiles {
       block-size: 100%;
       box-sizing: border-box;
       padding: var(--space-14) var(--space-16) var(--space-16);
-      border-radius: var(--radius-lg);
-      background: var(--field);
-      box-shadow: var(--tile-ring);
-      cursor: pointer;
       transition:
         var(--transition-colors),
         transform var(--dur-fast) var(--curve-out);
@@ -97,17 +92,9 @@ export class RadioTiles {
       opacity: 0;
       cursor: pointer;
     }
-    .tile:has(:checked) {
-      --tile-ring: var(--ring-selected);
-      background: var(--card);
-    }
-    .tile:has(:focus-visible) {
-      outline: var(--focus-ring);
-      outline-offset: var(--focus-offset);
-    }
     @media (hover: hover) {
       .tile:hover {
-        box-shadow: var(--tile-ring), var(--hover-shadow);
+        box-shadow: var(--choice-tile-ring), var(--hover-shadow);
         transform: translateY(var(--lift));
       }
     }
@@ -120,16 +107,9 @@ export class RadioTiles {
       font-weight: var(--fw-strong);
       color: var(--text);
     }
-    .dot {
-      flex-shrink: 0;
-      inline-size: var(--radio-size);
-      block-size: var(--radio-size);
-      border-radius: var(--radius-round);
-      box-shadow: var(--radio-ring);
-      transition: box-shadow var(--dur-fast) var(--curve-out);
-    }
-    .tile:has(:checked) .dot {
-      box-shadow: var(--radio-checked);
+    /* The drawn dot of the radio stretched over the tile, on the tile's own background. */
+    .heading .wl-radio {
+      --radio-fill: transparent;
     }
     .body {
       display: flex;

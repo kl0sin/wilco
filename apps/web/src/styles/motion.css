@@ -47,6 +47,13 @@
     }
   }
 
+  /* A dotted line that runs: its dots slide one period along, inside a line that clips them (the connect empty state, three times; its reduced-motion pose is still). --flow-shift is the part's own period. */
+  @keyframes wl-flow {
+    to {
+      transform: translateX(var(--flow-shift));
+    }
+  }
+
   @keyframes wl-shimmer {
     from {
       background-position: 100% 0;
@@ -63,6 +70,11 @@
 
   .wl-exit {
     animation: wl-exit var(--dur-fast) var(--curve-in) both;
+  }
+
+  /* Opacity only, for something that leaves from inside a clipping card (a list row): animate.leave="wl-fade-out". */
+  .wl-fade-out {
+    animation: wl-fade-out var(--dur-fast) var(--curve-in) both;
   }
 
   /* Opacity only, so it does not stack a second movement on the page enter; with [style.--i]="$index", the eighth row and later start together. */

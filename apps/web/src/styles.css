@@ -11,6 +11,9 @@
 @import './app/ui/atoms/button.css';
 @import './app/ui/atoms/link.css';
 @import './app/ui/atoms/input.css';
+@import './app/ui/atoms/checkbox.css';
+@import './app/ui/atoms/radio.css';
+@import './app/ui/molecules/dialog.css';
 @import './app/ui/molecules/list.css';
 @import './app/ui/molecules/page-text.css';
 @import './app/ui/molecules/card.css';

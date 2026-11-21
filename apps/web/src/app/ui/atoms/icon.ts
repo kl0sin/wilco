@@ -1,6 +1,21 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 
-export type IconName = 'chevron-down' | 'chevron-left' | 'plus' | 'search';
+export type IconName =
+  | 'chevron-down'
+  | 'chevron-left'
+  | 'chevron-right'
+  | 'plus'
+  | 'search'
+  | 'check'
+  | 'copy'
+  | 'terminal'
+  | 'eye'
+  | 'eye-off'
+  | 'pen'
+  | 'clock';
+
+/** The icons drawn on a 10 px grid; the rest are on 14 px. */
+const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right'];
 
 /** The small line icons of the mockups, drawn in the colour around them. Always hidden from screen readers: the control around an icon carries the name. */
 @Component({
@@ -10,7 +25,7 @@ export type IconName = 'chevron-down' | 'chevron-left' | 'plus' | 'search';
     <svg
       [attr.width]="size()"
       [attr.height]="size()"
-      [attr.viewBox]="name() === 'chevron-down' ? '0 0 10 10' : '0 0 14 14'"
+      [attr.viewBox]="small() ? '0 0 10 10' : '0 0 14 14'"
       fill="none"
       stroke="currentColor"
       stroke-width="1.5"
@@ -23,6 +38,36 @@ export type IconName = 'chevron-down' | 'chevron-left' | 'plus' | 'search';
         }
         @case ('chevron-left') {
           <path d="M8.5 3 4.5 7l4 4"></path>
+        }
+        @case ('chevron-right') {
+          <path d="M3.5 2 6.5 5 3.5 8"></path>
+        }
+        @case ('check') {
+          <path d="M3.5 7.3 5.9 9.6 10.5 4.6"></path>
+        }
+        @case ('copy') {
+          <rect x="4.5" y="4.5" width="7" height="7" rx="1.5"></rect>
+          <path d="M9.5 4.5V3.5a1 1 0 0 0-1-1h-5a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h1"></path>
+        }
+        @case ('terminal') {
+          <rect x="1.5" y="2.5" width="11" height="9" rx="2"></rect>
+          <path d="M4 5.6 5.8 7 4 8.4M7.2 8.6h2.6"></path>
+        }
+        @case ('eye') {
+          <path d="M1.5 7S3.5 3.2 7 3.2 12.5 7 12.5 7 10.5 10.8 7 10.8 1.5 7 1.5 7Z"></path>
+          <circle cx="7" cy="7" r="1.7"></circle>
+        }
+        @case ('eye-off') {
+          <path
+            d="M2 2l10 10M5.3 3.6A6 6 0 0 1 7 3.2C10.5 3.2 12.5 7 12.5 7a10 10 0 0 1-1.6 2.1M8.9 10.5A5.5 5.5 0 0 1 7 10.8C3.5 10.8 1.5 7 1.5 7a10 10 0 0 1 2-2.5"
+          ></path>
+        }
+        @case ('pen') {
+          <path d="M9.2 2.6 11.4 4.8 5 11.2H2.8V9Z"></path>
+        }
+        @case ('clock') {
+          <circle cx="7" cy="7" r="5.2"></circle>
+          <path d="M7 4.2V7l1.9 1.3"></path>
         }
         @case ('plus') {
           <path d="M7 2.5v9M2.5 7h9"></path>
@@ -47,4 +92,5 @@ export type IconName = 'chevron-down' | 'chevron-left' | 'plus' | 'search';
 export class Icon {
   readonly name = input.required<IconName>();
   readonly size = input<10 | 12 | 14 | 16>(14);
+  protected readonly small = computed(() => SMALL_GRID.includes(this.name()));
 }

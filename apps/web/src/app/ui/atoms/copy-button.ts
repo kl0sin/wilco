@@ -1,0 +1,86 @@
+import { Clipboard } from '@angular/cdk/clipboard';
+import { Component, Injector, inject, input, output, signal } from '@angular/core';
+import { announcePolitely } from './announce';
+import { ButtonDirective } from './button';
+import { Icon } from './icon';
+
+/** `xl` sits beside a 40 px field (the secret), `sm` in a code block's bar. */
+export type CopyButtonSize = 'sm' | 'xl';
+
+/** Copies a text and says so (controls mockup): the one home of the inline "Copied" confirmation (docs/design/design-system.md 4.2). It copies through CDK's Clipboard, which needs no secure context; the text is never rendered, put in an attribute or announced. After a copy, "Copied" (a check in --chip-ok, the word in --text) enters beside the button, on the side away from the edge (`confirm`), and is said politely; the next copy shows it again. When the copy does not work, nothing is said here and `failed` fires (and `copied` when it does), so the part around it selects the text for the person and says how to copy it by hand. */
+@Component({
+  selector: 'app-copy-button',
+  imports: [ButtonDirective, Icon],
+  host: { '[attr.data-confirm]': 'confirm()' },
+  template: `
+    <button
+      type="button"
+      appButton
+      [size]="size()"
+      [attr.aria-label]="label()"
+      (click)="copy()"
+      i18n
+    >
+      <app-icon name="copy" />Copy
+    </button>
+    @for (copy of copies(); track copy) {
+      <span class="copied" animate.enter="wl-enter"
+        ><app-icon name="check" /><span i18n>Copied</span></span
+      >
+    }
+  `,
+  styles: `
+    :host {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-10);
+    }
+    :host([data-confirm='start']) {
+      flex-direction: row-reverse;
+    }
+    button {
+      --button-gap: var(--space-6);
+    }
+    .copied {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-6);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: var(--fw-semibold);
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .copied app-icon {
+      color: var(--chip-ok);
+    }
+  `,
+})
+export class CopyButton {
+  /** What is copied; never shown, never said. */
+  readonly text = input.required<string>();
+  /** The button's name, which starts with its visible word: "Copy token", "Copy Claude Code command". */
+  readonly label = input.required<string>();
+  readonly size = input<CopyButtonSize>('xl');
+  /** Where "Copied" appears: after the button (`end`, beside a field) or before it (`start`, at the end of a bar), so the button never moves. */
+  readonly confirm = input<'start' | 'end'>('end');
+  readonly failed = output<void>();
+  /** A copy worked: the part around it takes its failure line away. */
+  readonly copied = output<void>();
+  private readonly clipboard = inject(Clipboard);
+  private readonly injector = inject(Injector);
+  /** The copy that "Copied" belongs to, as a one-item list so a new copy renders a new element (it enters, and is said, again). */
+  protected readonly copies = signal<readonly number[]>([]);
+  private count = 0;
+
+  protected copy(): void {
+    if (!this.clipboard.copy(this.text())) {
+      this.copies.set([]);
+      this.failed.emit();
+      return;
+    }
+    this.copies.set([++this.count]);
+    this.copied.emit();
+    announcePolitely(this.injector, $localize`Copied`);
+  }
+}

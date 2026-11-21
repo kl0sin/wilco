@@ -1,0 +1,9 @@
+/* The modal dialog's backdrop and pane (docs/design/design-system.md 5.5 Dialog, confirm): the veil fades in on the motion tokens, and the pane keeps the narrow gutter on each side. Unlayered, because CDK's overlay styles sit in a cascade layer that would beat a rule in `components`. The pane rule also names CDK's own class: in the built app CDK's `.cdk-overlay-pane { max-width: 100% }` still won over `.wl-dialog-pane` at equal weight (measured at 390 px: no gutter), while the veil's transition and colour already win (measured: 180 ms, --veil). These two classes only ever restyle CDK's own elements. */
+.wl-veil {
+  background: var(--veil);
+  transition: opacity var(--dur-base) var(--curve-out);
+}
+
+.cdk-overlay-pane.wl-dialog-pane {
+  max-inline-size: calc(100% - 2 * var(--gutter-narrow));
+}

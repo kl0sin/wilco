@@ -112,4 +112,17 @@ describe('ProjectTile', () => {
     }
     expect([...seen].sort()).toEqual(['1', '2', '3', '4']);
   });
+  it('draws at 28 px in a picker, and leaves out a key of five or more characters it could not set legibly', async () => {
+    const fixture = TestBed.createComponent(ProjectTile);
+    fixture.componentRef.setInput('size', 28);
+    const draw = async (key: string) => {
+      fixture.componentRef.setInput('project', { id: '019aa0c0-0000-7000-8000-000000000100', key });
+      await fixture.whenStable();
+      const svg = (fixture.nativeElement as HTMLElement).querySelector('svg');
+      return [svg?.getAttribute('width'), svg?.querySelector('text')?.textContent?.trim() ?? null];
+    };
+    expect(await draw('FLT')).toEqual(['28', 'FLT']);
+    expect(await draw('CREW')).toEqual(['28', 'CREW']);
+    expect(await draw('LOGISTICS1')).toEqual(['28', null]);
+  });
 });

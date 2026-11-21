@@ -323,4 +323,73 @@ describe('Styleguide', () => {
       '16 Nov 2025',
     ]);
   });
+
+  it('shows the shared controls of milestone 5 in their states, and asks a confirm question', async () => {
+    const { fixture, el } = await render();
+    const section = el.querySelector('[aria-labelledby="styleguide-shared-controls"]');
+    const boxes = [
+      ...(section?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]') ?? []),
+    ].filter((box) => !box.closest('app-field-group'));
+    expect(
+      boxes.map((box) => [box.labels?.[0]?.textContent?.trim(), box.checked, box.disabled]),
+    ).toEqual([
+      ['Operations', false, false],
+      ['Fleet', true, false],
+      ['Desk', false, true],
+      ['Platform', true, true],
+    ]);
+    // The radio atom in a field group, and the group described by its error.
+    const groups = [...(section?.querySelectorAll('app-field-group fieldset') ?? [])];
+    expect(
+      groups.map((group) => [
+        group.querySelector('legend')?.textContent?.trim(),
+        [...group.querySelectorAll<HTMLInputElement>('input.wl-radio')].map((r) => r.checked),
+        document
+          .getElementById(group.getAttribute('aria-describedby') ?? '')
+          ?.textContent?.trim() ?? null,
+      ]),
+    ).toEqual([
+      ['Projects', [true, false], null],
+      ['Projects, refused', [false, true], 'Choose at least one project.'],
+    ]);
+    expect(section?.querySelectorAll('.wl-btn--danger')).toHaveLength(3);
+    expect(
+      [...(section?.querySelectorAll('app-disclosure button') ?? [])].map((b) =>
+        b.getAttribute('aria-expanded'),
+      ),
+    ).toEqual(['false', 'true']);
+    button(el, 'Ask to revoke').click();
+    await fixture.whenStable();
+    const cancel = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+      (b) => b.textContent?.trim() === 'Cancel',
+    );
+    cancel?.click();
+    await fixture.whenStable();
+    expect(el.querySelector('#styleguide-answer')?.textContent?.trim()).toBe('Last answer: cancel');
+    expect(
+      [...(section?.querySelectorAll('[role="tablist"]') ?? [])].map((list) =>
+        list.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Assistant', 'Show']);
+    expect(
+      [...(section?.querySelectorAll('app-select button') ?? [])].map((b) => b.textContent?.trim()),
+    ).toEqual(['In 90 days', 'Owner']);
+    expect(
+      [...(section?.querySelectorAll('[role="region"]') ?? [])].map((region) =>
+        region.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Short command', 'Claude Code command', 'Codex config']);
+    expect(
+      [...(section?.querySelectorAll('time') ?? [])].map((time) => time.textContent?.trim()),
+    ).toEqual([
+      'just now',
+      '2 minutes ago',
+      '3 hours ago',
+      'yesterday',
+      '12 Nov',
+      'in 5 hours',
+      'in 3 days',
+      'in 90 days',
+    ]);
+  });
 });

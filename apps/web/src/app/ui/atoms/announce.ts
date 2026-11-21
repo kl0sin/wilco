@@ -3,6 +3,9 @@ import { DOCUMENT, DestroyRef, Injectable, inject, type Injector } from '@angula
 /** How long the region stays empty before a sentence is put in: a region that changes from one text to the same text, or is filled in the task that created it, is often not spoken. */
 export const ANNOUNCE_DELAY_MS = 100;
 
+/** The id of the region: a modal dialog names it in its `aria-owns`, so what is said while the rest of the page is hidden from screen readers is still heard. */
+export const ANNOUNCER_ID = 'wl-announcer';
+
 /** The app's one polite live region, appended to the body on first use and taken away with the app. Hand-written instead of CDK's LiveAnnouncer, which costs about 8 kB of the initial bundle even when loaded lazily. */
 @Injectable({ providedIn: 'root' })
 class Announcer {
@@ -17,8 +20,13 @@ class Announcer {
     });
   }
 
+  /** The region, appended now if nothing was said yet. */
+  ensure(): HTMLElement {
+    return (this.region ??= this.append());
+  }
+
   say(text: string, stillWanted: () => boolean): void {
-    const region = (this.region ??= this.append());
+    const region = this.ensure();
     region.textContent = '';
     clearTimeout(this.timer);
     this.timer = setTimeout(() => {
@@ -31,7 +39,7 @@ class Announcer {
     region.setAttribute('aria-live', 'polite');
     region.setAttribute('aria-atomic', 'true');
     region.className = 'tw:sr-only';
-    region.id = 'wl-announcer';
+    region.id = ANNOUNCER_ID;
     this.document.body.append(region);
     return region;
   }
@@ -44,4 +52,9 @@ export function announcePolitely(
   stillWanted: () => boolean = () => true,
 ): void {
   injector.get(Announcer).say(text, stillWanted);
+}
+
+/** Puts the region in the page if it is not there yet and answers its id, for an `aria-modal` dialog's `aria-owns`. */
+export function announcerId(injector: Injector): string {
+  return injector.get(Announcer).ensure().id;
 }

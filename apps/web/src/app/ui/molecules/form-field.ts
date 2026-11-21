@@ -16,7 +16,7 @@ import { FIELD_CONTEXT, nextFieldId, type FieldContext } from '../atoms/field-co
   selector: 'app-form-field',
   providers: [{ provide: FIELD_CONTEXT, useExisting: FormField }],
   template: `
-    <label class="wl-label" [for]="id"
+    <label class="wl-label" [for]="id" [id]="labelId"
       >{{ label() }}
       @if (optional()) {
         <span class="optional" i18n>(optional)</span>
@@ -51,6 +51,7 @@ export class FormField implements FieldContext {
   readonly optional = input(false, { transform: booleanAttribute });
 
   readonly id = nextFieldId();
+  readonly labelId = `${this.id}-label`;
   protected readonly hintId = `${this.id}-hint`;
   protected readonly errorId = `${this.id}-error`;
   readonly invalid = computed(() => !!this.error());

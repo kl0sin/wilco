@@ -2,7 +2,20 @@ import { TestBed } from '@angular/core/testing';
 import { Icon, type IconName } from './icon';
 
 describe('Icon', () => {
-  it.each(['chevron-down', 'chevron-left', 'plus', 'search'] as IconName[])(
+  it.each([
+    'chevron-down',
+    'chevron-left',
+    'chevron-right',
+    'plus',
+    'search',
+    'check',
+    'copy',
+    'terminal',
+    'eye',
+    'eye-off',
+    'pen',
+    'clock',
+  ] as IconName[])(
     'draws %s in the colour around it, hidden from screen readers, 14 px unless told otherwise',
     async (name) => {
       const fixture = TestBed.createComponent(Icon);
@@ -21,4 +34,18 @@ describe('Icon', () => {
       expect([svg?.getAttribute('width'), svg?.getAttribute('height')]).toEqual(['10', '10']);
     },
   );
+
+  it('draws the chevrons on their 10 px grid and the rest on 14 px', async () => {
+    const fixture = TestBed.createComponent(Icon);
+    const grid = async (name: IconName) => {
+      fixture.componentRef.setInput('name', name);
+      await fixture.whenStable();
+      return (fixture.nativeElement as HTMLElement).querySelector('svg')?.getAttribute('viewBox');
+    };
+    expect([await grid('chevron-right'), await grid('chevron-down'), await grid('copy')]).toEqual([
+      '0 0 10 10',
+      '0 0 10 10',
+      '0 0 14 14',
+    ]);
+  });
 });

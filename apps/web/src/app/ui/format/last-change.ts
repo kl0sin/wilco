@@ -4,7 +4,7 @@ import { NOW } from './now';
 const DAY = 86_400_000;
 
 /** Days between two dates on the viewer's calendar, whatever the hours in between (a clock change makes a day of 23 or 25). */
-function calendarDays(from: Date, to: Date): number {
+export function calendarDays(from: Date, to: Date): number {
   const day = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
   return Math.round((day(to) - day(from)) / DAY);
 }

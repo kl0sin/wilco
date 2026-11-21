@@ -1,8 +1,8 @@
 import { Component, booleanAttribute, computed, input, linkedSignal } from '@angular/core';
 import { faceIndex } from './face-index';
 
-/** The sizes the mockups draw a face at. */
-export type FaceSize = 18 | 20 | 22 | 24 | 28 | 30 | 32 | 34;
+/** The sizes the mockups draw a face at; 40 is the connect empty state's drawing. */
+export type FaceSize = 18 | 20 | 22 | 24 | 28 | 30 | 32 | 34 | 40;
 /** One of the four person drawings, or the rule face of an automation. */
 export type FaceDrawing = 1 | 2 | 3 | 4 | 'rule';
 

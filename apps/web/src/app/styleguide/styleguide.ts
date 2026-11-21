@@ -26,6 +26,7 @@ import { Split } from '../ui/layout/split';
 import { ListRow } from '../ui/molecules/list-row';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { StatusFlow } from '../ui/molecules/status-flow';
+import { SharedControls } from './shared-controls';
 import { SAMPLE_PAGES } from './styleguide-page';
 
 /** The styleguide's clock: Friday 20 November 2026, 15:00 in the viewer's zone. */
@@ -68,6 +69,7 @@ class SampleToasts {
     RadioTiles,
     RadioTile,
     StatusFlow,
+    SharedControls,
   ],
   providers: [
     SampleToasts,

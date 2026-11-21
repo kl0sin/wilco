@@ -1,4 +1,4 @@
-/* The look of ButtonDirective (button.ts), docs/design/design-system.md 5.1. Public component tokens, set on the element from a parent's styles: --button-height, --button-pad, --button-font and --button-gap (the provider button: 44 high, 15 px, 12 between logo and words). A label longer than its line wraps, centred, with room above and below, so it never touches the pill's edge (a part that must stay one line, such as the project switcher, ellipsizes its own text). Hover is app-designed (no mockup draws it): a faint veil of the text colour, the same idea on every variant and in both themes. */
+/* The look of ButtonDirective (button.ts), docs/design/design-system.md 5.1. Public component tokens, set on the element from a parent's styles: --button-height, --button-pad, --button-pad-block (the room above and below a label that wraps; the segmented tabs set 0 to stay 28 px), --button-font and --button-gap (the provider button: 44 high, 15 px, 12 between logo and words). A label longer than its line wraps, centred, with room above and below, so it never touches the pill's edge (a part that must stay one line, such as the project switcher, ellipsizes its own text). Hover is app-designed (no mockup draws it): a faint veil of the text colour, the same idea on every variant and in both themes. */
 @layer components {
   .wl-btn {
     --button-height: var(--control-lg);
@@ -7,7 +7,7 @@
     --button-font: var(--fs-body);
     --button-gap: var(--space-8);
     --button-fg: var(--text);
-    --button-veil: color-mix(in srgb, currentColor 7%, transparent);
+    --button-veil: var(--hover-veil);
     --spinner-size: 14px;
     --spinner-stroke: 2px;
     position: relative;
@@ -30,6 +30,13 @@
     text-decoration: none;
     cursor: pointer;
     transition: var(--transition-colors), var(--transition-press);
+  }
+
+  .wl-btn--sm {
+    --button-height: var(--control-sm);
+    --button-pad: var(--space-12);
+    --button-pad-block: var(--space-4);
+    --button-font: var(--fs-small);
   }
 
   .wl-btn--md {
@@ -62,6 +69,13 @@
     box-shadow: var(--ring-control);
   }
 
+  /* Danger (controls mockup): the line button with its words in the danger colour; under the pointer it fills with the danger tint and rings in the danger colour. The words say what happens; the colour only repeats it. */
+  .wl-btn--danger {
+    --button-fg: var(--danger-text);
+    --button-danger-ring: inset 0 0 0 1px var(--danger-text);
+    box-shadow: var(--ring-control);
+  }
+
   /* No fill and no ring: a hit area that takes its type and colour from where it stands (a face, the toast, a rail value). */
   .wl-btn--ghost {
     --button-fg: currentColor;
@@ -80,6 +94,13 @@
     font-weight: var(--fw-semibold);
   }
 
+  /* The chosen tab of a segmented control (controls mockup): the radio dot's colour with its label in --card, so the chosen one reads at 3:1 and more in both themes (ink on a dark card would not). */
+  .wl-btn[aria-selected='true'] {
+    --button-fg: var(--card);
+    background-color: var(--select-dot);
+    font-weight: var(--fw-semibold);
+  }
+
   .wl-btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
@@ -88,6 +109,13 @@
   @media (hover: hover) {
     .wl-btn:hover:not(:disabled, [aria-disabled='true']) {
       background-image: linear-gradient(var(--button-veil), var(--button-veil));
+    }
+
+    .wl-btn--danger:hover:not(:disabled, [aria-disabled='true']) {
+      --button-fg: var(--chip-danger-text);
+      --button-veil: transparent;
+      background-color: var(--chip-danger-bg);
+      box-shadow: var(--button-danger-ring);
     }
   }
 
@@ -119,7 +147,8 @@
 
   /* Windows contrast themes drop box-shadow: the line button keeps an edge as an outline (not while the focus ring is on). */
   @media (forced-colors: active) {
-    .wl-btn--line:not(:focus-visible) {
+    .wl-btn--line:not(:focus-visible),
+    .wl-btn--danger:not(:focus-visible) {
       --forced-edge: 1px;
       outline: var(--forced-edge) solid;
       outline-offset: calc(-1 * var(--forced-edge));

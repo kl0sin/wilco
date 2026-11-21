@@ -39,4 +39,14 @@ describe('LinkDirective', () => {
       fixture.componentInstance.clicked,
     ]).toEqual(['/', 1]);
   });
+  it('paints the danger tone from its tokens, without turning quiet', async () => {
+    const fixture = TestBed.createComponent(Host);
+    fixture.componentInstance.tone.set('danger');
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect([...(el.querySelector('#toned')?.classList ?? [])]).toEqual([
+      'wl-link',
+      'wl-link--danger',
+    ]);
+  });
 });

@@ -37,6 +37,12 @@
     text-decoration-line: none;
   }
 
+  /* A verb that destroys something: the danger colour, underlined faintly in it, fully under the pointer. */
+  .wl-link--danger {
+    color: var(--danger-text);
+    text-decoration-color: color-mix(in srgb, var(--danger-text) 40%, transparent);
+  }
+
   @media (hover: hover) {
     .wl-link:hover {
       color: var(--text);
@@ -45,6 +51,10 @@
 
     .wl-link--crumb:hover {
       text-decoration-line: underline;
+    }
+
+    .wl-link--danger:hover {
+      color: var(--danger-text);
     }
   }
 }

@@ -29,6 +29,11 @@
     resize: vertical;
   }
 
+  /* A text area that cannot be changed (a secret shown once) has nothing to resize. */
+  :where(textarea).wl-input:read-only {
+    resize: none;
+  }
+
   .wl-input--pill {
     --input-height: var(--control-lg);
     border-radius: var(--radius-pill);

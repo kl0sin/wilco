@@ -20,7 +20,7 @@ export function keyType(key: string): { size: 24 | 19 | 13; length: 40 | null } 
   return { size: 13, length: 40 };
 }
 
-/** The project's tile: its key on a motif and a tone picked by the key (projects mockup). Decorative: the row's link names the project. */
+/** The project's tile: its key on a motif and a tone picked by the key (projects mockup). Decorative: the row's link, or the label beside it, names the project. */
 @Component({
   selector: 'app-project-tile',
   host: { 'aria-hidden': 'true' },
@@ -28,8 +28,8 @@ export function keyType(key: string): { size: 24 | 19 | 13; length: 40 | null } 
     @let look = this.look();
     @let type = this.type();
     <svg
-      width="48"
-      height="48"
+      [attr.width]="size()"
+      [attr.height]="size()"
       viewBox="0 0 48 48"
       [attr.data-motif]="look.motif"
       [attr.data-tone]="look.tone"
@@ -50,16 +50,18 @@ export function keyType(key: string): { size: 24 | 19 | 13; length: 40 | null } 
           <path d="M24 0H0V16H24Z" class="shade"></path>
         }
       }
-      <text
-        x="24"
-        y="39"
-        text-anchor="middle"
-        [attr.font-size]="type.size"
-        [attr.textLength]="type.length"
-        [attr.lengthAdjust]="type.length ? 'spacingAndGlyphs' : null"
-      >
-        {{ project().key }}
-      </text>
+      @if (size() === 48 || project().key.length < 5) {
+        <text
+          x="24"
+          y="39"
+          text-anchor="middle"
+          [attr.font-size]="type.size"
+          [attr.textLength]="type.length"
+          [attr.lengthAdjust]="type.length ? 'spacingAndGlyphs' : null"
+        >
+          {{ project().key }}
+        </text>
+      }
     </svg>
   `,
   styles: `
@@ -108,6 +110,8 @@ export function keyType(key: string): { size: 24 | 19 | 13; length: 40 | null } 
 })
 export class ProjectTile {
   readonly project = input.required<{ id: string; key: string }>();
+  /** 48 px on the project list; 28 px in a picker (the token form), where a key of five or more characters cannot be set legibly and is left out: the key is printed beside the tile there (connect mockup). */
+  readonly size = input<28 | 48>(48);
   protected readonly look = computed(() => tileLook(this.project().key));
   protected readonly type = computed(() => keyType(this.project().key));
 }
