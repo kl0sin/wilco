@@ -1,5 +1,6 @@
 import { CdkMenu, CdkMenuItem } from '@angular/cdk/menu';
-import { Component, signal } from '@angular/core';
+import { OverlayRef } from '@angular/cdk/overlay';
+import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { PersonRef } from '@wilco/contracts';
 import { FilterPill } from './filter-pill';
@@ -28,6 +29,7 @@ const TOM: PersonRef = { id: '019aa0c0-0000-7000-8000-000000000004', name: 'Tom 
       [values]="values()"
       [menu]="menu"
       (cleared)="cleared = cleared + 1"
+      (opened)="opened.push('plain')"
     />
     <app-filter-pill
       id="group"
@@ -36,10 +38,12 @@ const TOM: PersonRef = { id: '019aa0c0-0000-7000-8000-000000000004', name: 'Tom 
       [faces]="faces()"
       [menu]="menu"
       (toggled)="toggled.push($event)"
+      (opened)="opened.push('group')"
     />
   `,
 })
 class Host {
+  readonly pill = viewChild.required(FilterPill);
   readonly values = signal<readonly string[]>([]);
   readonly assignees = signal<readonly string[]>([]);
   readonly faces = signal<readonly { person: PersonRef; pressed: boolean; label?: string }[]>([
@@ -48,6 +52,7 @@ class Host {
   ]);
   cleared = 0;
   readonly toggled: string[] = [];
+  readonly opened: string[] = [];
   protected readonly text = {
     status: 'Status',
     assignee: 'Assignee',
@@ -173,5 +178,28 @@ describe('FilterPill', () => {
     const [open] = buttons(plain());
     expect(open?.getAttribute('aria-label')).toBe(`Status: ${long}`);
     expect(open?.querySelector('.values')?.textContent?.trim()).toBe(long);
+  });
+
+  it('tells when its menu opens, from the plain pill and from the group’s chevron, and not when it closes', async () => {
+    const { fixture, plain, group, buttons, settle } = await render();
+    buttons(plain())[0]?.click();
+    await settle();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27 }));
+    buttons(plain())[0]?.click();
+    await settle();
+    buttons(group()).at(-1)?.click();
+    await settle();
+    expect(fixture.componentInstance.opened).toEqual(['plain', 'group']);
+  });
+
+  it('places its open menu again when asked, from the first position that fits (its items arrived and it grew)', async () => {
+    const { fixture, plain, buttons, settle } = await render();
+    buttons(plain())[0]?.click();
+    await settle();
+    const update = vi.spyOn(OverlayRef.prototype, 'updatePositionStrategy');
+    fixture.componentInstance.pill().reposition();
+    await settle();
+    expect(update).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
   });
 });

@@ -1,5 +1,5 @@
 import { CdkMenuTrigger } from '@angular/cdk/menu';
-import { Component, computed, input, output, type TemplateRef } from '@angular/core';
+import { Component, computed, input, output, signal, type TemplateRef } from '@angular/core';
 import type { PersonRef } from '@wilco/contracts';
 import { Face } from '../atoms/face';
 import { Icon } from '../atoms/icon';
@@ -45,8 +45,9 @@ const SHOWN_FACES = 3;
           type="button"
           class="chevron"
           [cdkMenuTriggerFor]="menu()"
-          [cdkMenuPosition]="positions"
+          [cdkMenuPosition]="positions()"
           #group="cdkMenuTriggerFor"
+          (cdkMenuOpened)="opened.emit()"
           [attr.aria-label]="name()"
         >
           <app-icon [name]="group.isOpen() ? 'chevron-up' : 'chevron-down'" [size]="10" />
@@ -58,8 +59,9 @@ const SHOWN_FACES = 3;
           type="button"
           class="open"
           [cdkMenuTriggerFor]="menu()"
-          [cdkMenuPosition]="positions"
+          [cdkMenuPosition]="positions()"
           #plain="cdkMenuTriggerFor"
+          (cdkMenuOpened)="opened.emit()"
           [attr.aria-label]="name()"
         >
           <span class="label">{{ active() ? labelled() : label() }}</span>
@@ -136,8 +138,9 @@ const SHOWN_FACES = 3;
     .label {
       color: var(--text2);
     }
+    /* 8 px between the label and the first face, as frame 02 draws it (the pill's own gap is 4). */
     .pill[role='group'] > .label {
-      padding-inline-start: var(--space-14);
+      padding-inline: var(--space-14) var(--space-4);
     }
     .values {
       min-inline-size: 0;
@@ -210,8 +213,11 @@ export class FilterPill {
   /** A face's person id. */
   readonly toggled = output<string>();
   readonly cleared = output<void>();
+  /** The menu opened: a page counts a gesture from here (one history entry for the toggles that follow) and loads options it has not read yet. */
+  readonly opened = output<void>();
 
-  protected readonly positions = MENU_POSITIONS_START;
+  /** A new list each time `reposition()` asks: CDK places an open menu again from scratch when its positions change. */
+  protected readonly positions = signal(MENU_POSITIONS_START);
   protected readonly active = computed(() => this.values().length > 0);
   /** Every value, and the visible text first ("Type: Bug, Story +2 more: Task, Epic"), so what is seen is part of what is said (WCAG 2.5.3). */
   protected readonly name = computed(() => {
@@ -233,6 +239,11 @@ export class FilterPill {
   );
   protected readonly shownFaces = computed(() => this.faces().slice(0, SHOWN_FACES));
   protected readonly moreFaces = computed(() => Math.max(0, this.faces().length - SHOWN_FACES));
+
+  /** Places an open menu again from its first position that fits, after it grew (its options arrived once it was open): CDK keeps the position it chose for the menu's first, smaller size, so a long list would run off the screen's bottom instead of opening above the pill. */
+  reposition(): void {
+    this.positions.set([...MENU_POSITIONS_START]);
+  }
 
   /** Names the person, or the word shown beside the face ("Me"), so the visible text is in the name. */
   protected assignedTo(face: FilterFace): string {

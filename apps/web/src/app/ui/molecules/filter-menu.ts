@@ -22,7 +22,7 @@ import { announcePolitely } from '../atoms/announce';
 import { MenuItem, MenuPanel } from '../atoms/menu';
 import { SearchField } from '../atoms/search-field';
 
-/** One choice of a filter: its value in the URL's spelling, the words shown, and an optional glyph drawn before them (a status's). */
+/** One choice of a filter: its value in the URL's spelling, the words shown, and an optional glyph drawn before them (a status's, a person's face), rendered with the option as its context (`let-option`), so one template serves every option. */
 export interface FilterOption {
   value: string;
   label: string;
@@ -124,7 +124,10 @@ class ToggleItem {
                 [class.wl-checkbox--checked]="checked().has(option.value)"
               ></span>
               @if (option.glyph) {
-                <ng-container [ngTemplateOutlet]="option.glyph" />
+                <ng-container
+                  [ngTemplateOutlet]="option.glyph"
+                  [ngTemplateOutletContext]="{ $implicit: option }"
+                />
               }
               <span>{{ option.label }}</span>
             </button>
@@ -152,8 +155,12 @@ class ToggleItem {
     :host {
       display: contents;
     }
+    /* A fixed width, so a long name wraps inside it (controls-m6 frame 04) instead of widening the panel, never wider than the viewport's gutters; a long list scrolls inside the panel under its search field, so the panel stays under its pill (the project switcher's rule). */
     .panel {
       --menu-min-width: 260px;
+      --filter-menu-width: min(300px, 100vw - 2 * var(--space-16));
+      --filter-menu-max-height: min(360px, 50dvh);
+      inline-size: var(--filter-menu-width);
       gap: var(--space-8);
     }
     .items[hidden] {
@@ -163,11 +170,21 @@ class ToggleItem {
       display: flex;
       flex-direction: column;
       gap: var(--space-2);
+      max-block-size: var(--filter-menu-max-height);
+      overflow-y: auto;
       outline: none;
     }
     .items button {
+      flex-shrink: 0;
       gap: var(--space-10);
       color: var(--text);
+    }
+    .items button > * {
+      flex-shrink: 0;
+    }
+    .items button > span:last-child {
+      flex-shrink: 1;
+      min-inline-size: 0;
     }
     .quiet {
       color: var(--text3);

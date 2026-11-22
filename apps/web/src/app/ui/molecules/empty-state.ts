@@ -1,7 +1,7 @@
 import { Component, input } from '@angular/core';
 import { Mark } from '../atoms/mark';
 
-/** A list that has nothing in it yet (projects-empty mockup): a drawing (the mark, unless the page projects its own with the `art` attribute: the connect page's), an h2 under the page's h1, a lead and the projected action, if the viewer may take one. Enters with `wl-enter` when it replaces a loading state. */
+/** A list that has nothing in it yet (projects-empty mockup): a drawing (the mark, unless the page projects its own with the `art` attribute: the connect page's), an h2 under the page's h1, a lead and the projected action, if the viewer may take one. Without a heading, the lead is the one sentence (a filtered list with no match, filters mockup frame 05). Enters with `wl-enter` when it replaces a loading state. */
 @Component({
   selector: 'app-empty-state',
   imports: [Mark],
@@ -10,8 +10,12 @@ import { Mark } from '../atoms/mark';
       <div class="art">
         <ng-content select="[art]"><app-mark [size]="40" /></ng-content>
       </div>
-      <h2>{{ heading() }}</h2>
-      <p class="wl-lead">{{ lead() }}</p>
+      @if (heading(); as heading) {
+        <h2>{{ heading }}</h2>
+        <p class="wl-lead">{{ lead() }}</p>
+      } @else {
+        <p class="alone">{{ lead() }}</p>
+      }
       <div class="action"><ng-content /></div>
     </div>
   `,
@@ -46,8 +50,19 @@ import { Mark } from '../atoms/mark';
       max-inline-size: var(--measure);
       text-wrap: balance;
     }
+    /* Without a heading the lead is the one sentence (filters mockup frame 05: "Nothing matches these filters."). */
+    .alone {
+      margin: 0;
+      max-inline-size: var(--measure);
+      font-size: var(--fs-lead);
+      line-height: var(--lh-lead);
+      text-wrap: balance;
+    }
     .action {
       margin-block-start: var(--space-24);
+    }
+    .alone + .action {
+      margin-block-start: var(--space-20);
     }
     .action:empty {
       display: none;
@@ -55,6 +70,7 @@ import { Mark } from '../atoms/mark';
   `,
 })
 export class EmptyState {
-  readonly heading = input.required<string>();
+  /** Without one the lead stands alone as the sentence, in the text colour (a filtered list with no match). */
+  readonly heading = input<string>();
   readonly lead = input.required<string>();
 }

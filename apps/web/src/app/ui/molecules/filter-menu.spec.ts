@@ -1,12 +1,16 @@
 import { CdkMenuTrigger } from '@angular/cdk/menu';
-import { Component, signal } from '@angular/core';
+import { Component, computed, signal, viewChild, type TemplateRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { declared } from '../atoms/testing';
 import { FilterMenu, type FilterOption } from './filter-menu';
 
 @Component({
   imports: [FilterMenu, CdkMenuTrigger],
   template: `
-    <app-filter-menu #status [label]="text.status" [options]="statuses" [(values)]="chosen" />
+    <ng-template #glyph let-option
+      ><b class="glyph" [attr.data-value]="option.value"></b
+    ></ng-template>
+    <app-filter-menu #status [label]="text.status" [options]="statuses()" [(values)]="chosen" />
     <app-filter-menu
       #labels
       [label]="text.label"
@@ -25,11 +29,12 @@ class Host {
   readonly tags = signal<readonly string[]>(['auth', 'legacy-sync']);
   readonly missing = ['legacy-sync'];
   protected readonly text = { status: 'Status', label: 'Label', find: 'Find a label' };
-  protected readonly statuses: readonly FilterOption[] = [
-    { value: 'To do', label: 'To do' },
+  readonly glyph = viewChild.required<TemplateRef<unknown>>('glyph');
+  protected readonly statuses = computed<readonly FilterOption[]>(() => [
+    { value: 'To do', label: 'To do', glyph: this.glyph() },
     { value: 'In progress', label: 'In progress' },
     { value: 'Code review', label: 'Code review' },
-  ];
+  ]);
   protected readonly labelOptions: readonly FilterOption[] = [
     { value: 'auth', label: 'auth' },
     { value: 'tablet', label: 'tablet' },
@@ -75,6 +80,30 @@ describe('FilterMenu', () => {
       ['To do', 'false'],
       ['In progress', 'true'],
       ['Code review', 'false'],
+    ]);
+  });
+
+  it('keeps a fixed width and scrolls a long list inside itself, under its search field', async () => {
+    const { label, press } = await render();
+    label?.focus();
+    await press(label, 'Enter', 13);
+    const panel = menu()?.parentElement as HTMLElement;
+    const item = items()[0] as HTMLElement;
+    expect([
+      declared(panel, 'inline-size'),
+      declared(menu() as HTMLElement, 'max-block-size'),
+      declared(menu() as HTMLElement, 'overflow-y'),
+      declared(item, 'flex-shrink'),
+      field()?.closest('[role="menu"]') ?? null,
+      field()?.parentElement === panel ||
+        field()?.closest('app-search-field')?.parentElement === panel,
+    ]).toEqual([
+      'var(--filter-menu-width)',
+      'var(--filter-menu-max-height)',
+      'auto',
+      '0',
+      null,
+      true,
     ]);
   });
 
@@ -181,5 +210,16 @@ describe('FilterMenu', () => {
       false,
       null,
     ]);
+  });
+
+  it('draws an option’s glyph with the option as its context', async () => {
+    const { status, settle } = await render();
+    status?.click();
+    await settle();
+    expect(
+      [...(menu()?.querySelectorAll('.glyph') ?? [])].map((each) =>
+        each.getAttribute('data-value'),
+      ),
+    ).toEqual(['To do']);
   });
 });
