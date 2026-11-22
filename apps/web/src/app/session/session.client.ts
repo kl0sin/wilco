@@ -1,21 +1,25 @@
 import { Injectable } from '@angular/core';
-import { authMethodsSchema, meSchema, type AuthMethods, type Me } from '@wilco/contracts/access';
+import type { AuthMethods, Me } from '@wilco/contracts/access';
 
 export type DevSignInResult = 'ok' | 'domain_not_allowed' | 'user_disabled' | 'failed';
 
 const TIMEOUT_MS = 5000;
+
+/** The schemas, loaded beside the request (null when their chunk does not load): a static import would put zod in the initial bundle (about 50 kB, measured; scripts/initial-bundle.mjs keeps it out). The first visit fetches the same bytes in one more request, which the landing page's chunks share. */
+const schemas = () => import('@wilco/contracts/access').catch(() => null);
 
 /** The only place that calls the sign-in and session routes. */
 @Injectable({ providedIn: 'root' })
 export class SessionClient {
   /** The signed-in person; null on 401 (nobody signed in); 'error' on any other answer, a body that does not parse, or no answer. */
   async me(): Promise<Me | null | 'error'> {
+    const loading = schemas();
     try {
       const response = await fetch('/api/v1/me', { signal: AbortSignal.timeout(TIMEOUT_MS) });
       if (response.status === 401) return null;
       if (!response.ok) return 'error';
-      const parsed = meSchema.safeParse(await response.json());
-      return parsed.success ? parsed.data : 'error';
+      const parsed = (await loading)?.meSchema.safeParse(await response.json());
+      return parsed?.success ? parsed.data : 'error';
     } catch {
       return 'error';
     }
@@ -23,13 +27,14 @@ export class SessionClient {
 
   /** The ways in this server offers; null when they could not be read (any other answer than 200, a body that does not parse, or no answer), which is not the same as none. */
   async methods(): Promise<AuthMethods | null> {
+    const loading = schemas();
     try {
       const response = await fetch('/api/v1/auth/methods', {
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
       if (!response.ok) return null;
-      const parsed = authMethodsSchema.safeParse(await response.json());
-      return parsed.success ? parsed.data : null;
+      const parsed = (await loading)?.authMethodsSchema.safeParse(await response.json());
+      return parsed?.success ? parsed.data : null;
     } catch {
       return null;
     }
