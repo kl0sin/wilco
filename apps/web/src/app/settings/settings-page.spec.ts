@@ -61,6 +61,7 @@ describe('SettingsPage', () => {
       '/projects/FLT/settings/statuses',
       '/projects/FLT/settings/workflow',
       '/projects/FLT/settings/fields',
+      '/projects/FLT/settings/changes',
     ]);
     // The nav comes before the content in the reading order, the note after it.
     expect(el.querySelector('aside')?.textContent).toContain('What settings change');
@@ -116,7 +117,7 @@ describe('SettingsPage', () => {
     const admin = await render({
       'GET /projects/FLT/settings': ok(answered(FLEET_SETTINGS, { archivedAt: ARCHIVED })),
     });
-    const banner = admin.el.querySelector('.banner');
+    const banner = admin.el.querySelector('app-banner [role="status"]');
     expect(banner?.getAttribute('role')).toBe('status');
     expect(banner?.textContent).toContain('Fleet is archived. It is read-only.');
     expect(admin.button('Unarchive')).toBeDefined();

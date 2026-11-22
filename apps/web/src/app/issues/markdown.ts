@@ -1,4 +1,4 @@
-import { Marked, Renderer } from 'marked';
+import { Lexer, Marked, Renderer, type Token, type TokensList } from 'marked';
 
 const ESCAPES: Record<string, string> = {
   '&': '&amp;',
@@ -15,11 +15,52 @@ const LINK_ADDRESS = /^(?:https?:|mailto:|javascript:|[^&:/?#]*(?:[/?#]|$))/i;
 /** What a task item's box is called: the sanitizer drops inputs, so the state is the name of a drawn box. */
 const TASK_STATE = { done: $localize`Done`, open: $localize`Not done` };
 
+/** Quotes and lists nested deeper than the first, emphasis and links deeper than the second, are shown as plain text. marked recurses once per level and runs out of stack somewhere between some 300 and 3,000 levels (fewer for emphasis), depending on how much stack the engine has left and how warm its code is: without a fixed limit the same description rendered on one visit and not on the next, and a spec of 3,000 nested quotes passed or failed by the load on the machine. Both limits at once render with a third of a default stack (measured with `node --stack-size=300`). */
+const MOST_LEVELS = { block: 256, inline: 64 };
+
+/** marked's lexer, counting how deep its block and its inline levels nest and giving up past `MOST_LEVELS`, before the stack would. */
+class BoundedLexer<P, R> extends Lexer<P, R> {
+  /** The document itself is level 0, and so is each paragraph's text. */
+  private readonly depth = { block: -1, inline: -1 };
+
+  override blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[];
+  override blockTokens(
+    source: string,
+    tokens?: TokensList,
+    lastParagraphClipped?: boolean,
+  ): TokensList;
+  override blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[] {
+    return this.deeper('block', () =>
+      super.blockTokens(source, tokens as TokensList, lastParagraphClipped),
+    );
+  }
+
+  override inlineTokens(source: string, tokens?: Token[]): Token[] {
+    return this.deeper('inline', () => super.inlineTokens(source, tokens));
+  }
+
+  private deeper(kind: 'block' | 'inline', lex: () => Token[]): Token[] {
+    if (++this.depth[kind] > MOST_LEVELS[kind]) throw new RangeError('Nested too deep');
+    try {
+      return lex();
+    } finally {
+      this.depth[kind]--;
+    }
+  }
+}
+
 /**
  * GitHub flavour. Raw HTML in the source becomes text, an image shows only from an https address (anything else is its alt text), and a link sends no referrer (every link: `//host` and `/\host` are as external as `https:`). Angular's sanitizer cleans what is left, and drops inputs, ids and `disabled`, so what must reach the page uses only what it keeps (`class`, `role`, `aria-*`, `tabindex`): headings move two levels down under the card's own h2 (a `#` never makes a second h1 on the page), a task item's checkbox is a read-only box drawn on a span (the checkbox atom's look) named by its state, and a code block takes `tabindex="0"` so a keyboard can scroll it (wave C Task 8), as does the box a table scrolls in when it is wider than the card.
  */
 const markdown = new Marked({
   gfm: true,
+  // `block` is false for `parseInline`, which lexes inline only: honoured, so a later inline use is not lexed as blocks without a word.
+  hooks: {
+    provideLexer: (block) => (source, options) => {
+      const lexer = new BoundedLexer(options);
+      return block === false ? lexer.inlineTokens(source) : lexer.lex(source);
+    },
+  },
   renderer: {
     html: ({ text }) => escapeHtml(text),
     heading({ tokens, depth }) {
@@ -48,7 +89,7 @@ const markdown = new Marked({
   },
 });
 
-/** Never throws: marked runs out of stack on deep nesting (some 2,000 `>`), and then the description is shown as plain text. */
+/** Never throws, and never depends on how much stack is left: a description nested deeper than `MOST_LEVELS` is shown as plain text. */
 export function renderMarkdown(source: string): string {
   try {
     return markdown.parse(source, { async: false });

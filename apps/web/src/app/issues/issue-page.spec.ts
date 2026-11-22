@@ -12,7 +12,7 @@ import { readDraft } from '../session/drafts';
 import { ANNA, PIOTR } from '../session/testing';
 import { IssuePage } from './issue-page';
 import { IssueStore } from './issue.store';
-import { FLEET, fleetIssue, status } from './testing';
+import { CUSTOMER, DUE, FLEET, fleetIssue, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const PIOTR_REF = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
@@ -1385,6 +1385,165 @@ describe('IssuePage, its states', () => {
       el.querySelector('app-status-control app-status-label')?.textContent?.trim(),
       el.querySelector('app-conflict-banner'),
     ]).toEqual([0, 'To do', null]);
+  });
+});
+
+describe('IssuePage, an archived project', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const ARCHIVED = '2026-11-13T10:00:00.000Z';
+  it('shows the archived banner and no edit controls on an issue of an archived project', async () => {
+    const { el } = await render({
+      'GET /projects/FLT': ok({ ...FLEET, archivedAt: ARCHIVED }),
+      'GET /projects/FLT/people': ok([]),
+    });
+    const banner = el.querySelector('app-banner [role="status"]');
+    expect([
+      banner?.querySelector('.words')?.textContent?.replace(/\s+/g, ' ').trim(),
+      banner?.querySelector('a')?.textContent?.trim(),
+      banner?.querySelector('a')?.getAttribute('href'),
+      el.querySelectorAll('aside button, app-description-card button, app-issue-header button')
+        .length,
+    ]).toEqual([
+      'Fleet is archived. It is read-only.',
+      'Unarchive in settings',
+      '/projects/FLT/settings',
+      0,
+    ]);
+    // Above the key line, in the header's column (frame 08).
+    expect(banner?.closest('.head')?.querySelector('app-issue-header')).not.toBeNull();
+  });
+  it('says the sentence alone to a Member', async () => {
+    const { el } = await render({
+      'GET /projects/FLT': ok({ ...FLEET, role: 'Member', archivedAt: ARCHIVED }),
+      'GET /projects/FLT/people': ok([]),
+    });
+    expect(el.querySelector('app-banner a')).toBeNull();
+    expect(el.querySelector('h1 button')).toBeNull();
+  });
+  it('reads the issue and its project again, read-only, and says so when a save lost the race with archiving', async () => {
+    const { el, fixture } = await render({
+      'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, archivedAt: ARCHIVED })],
+      'GET /projects/FLT/people': ok([]),
+      'PATCH /issues/FLT-449': {
+        status: 409,
+        body: { statusCode: 409, code: 'project_archived', message: 'This project is archived.' },
+      },
+    });
+    (el.querySelector('h1 button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    const input = el.querySelector('textarea[aria-label="Title"]') as HTMLTextAreaElement;
+    input.value = 'Sign-in loop on tablets';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+    expect([
+      TestBed.inject(ToastService).message(),
+      el.querySelector('h1')?.textContent?.trim(),
+      el.querySelector('h1 button'),
+      !!el.querySelector('app-banner'),
+      document.activeElement,
+    ]).toEqual(['This project is archived.', issue.title, null, true, el.querySelector('h1')]);
+  });
+});
+
+describe('IssuePage, custom fields', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
+  const withCustomer = { ...FLEET, fields: [CUSTOMER, DUE] };
+  const valued = fleetIssue({
+    ...issue,
+    customValues: { [CUSTOMER.id]: CUSTOMER.options[0]!.id, [DUE.id]: '2026-12-12' },
+  });
+  const clearCustomer = async (el: HTMLElement, fixture: { whenStable: () => Promise<void> }) => {
+    const row = [...el.querySelectorAll('dt')].find((dt) => dt.textContent?.trim() === 'Customer');
+    row?.nextElementSibling?.querySelector('button')?.click();
+    await fixture.whenStable();
+    [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')]
+      .find((option) => option.querySelector('.tw\\:sr-only')?.textContent?.trim() === 'Clear')
+      ?.click();
+    await fixture.whenStable();
+  };
+  it('says what to do under the row after a refused save, puts the value back and focuses its control', async () => {
+    const { el, fixture, server } = await render({
+      'GET /issues/FLT-449': ok(valued),
+      'GET /projects/FLT': ok(withCustomer),
+      'GET /projects/FLT/people': ok([]),
+      'PATCH /issues/FLT-449': {
+        status: 422,
+        body: {
+          statusCode: 422,
+          code: 'validation_failed',
+          message: 'Refused.',
+          fields: { [`customValues.${CUSTOMER.id}`]: 'required' },
+        },
+      },
+    });
+    await clearCustomer(el, fixture);
+    await fixture.whenStable();
+    expect(writes(server).at(-1)).toEqual([
+      'PATCH',
+      '/issues/FLT-449',
+      { version: valued.version, customValues: { [CUSTOMER.id]: null } },
+    ]);
+    const row = [...el.querySelectorAll('dl > div')].find(
+      (div) => div.querySelector('dt')?.textContent?.trim() === 'Customer',
+    );
+    const line = row?.querySelector('.wl-error');
+    expect([
+      line?.textContent?.trim(),
+      row?.querySelector('button[aria-haspopup="listbox"] .tw\\:sr-only')?.textContent?.trim(),
+      document.activeElement?.getAttribute('aria-describedby')?.includes(line?.id ?? '-'),
+      TestBed.inject(ToastService).message(),
+    ]).toEqual(['Choose a value for Customer; it is required.', 'Northwind', true, null]);
+  });
+  it('words a custom date change in the activity as the rail shows the date', async () => {
+    const dated: HistoryEntry = {
+      ...titled,
+      changes: [
+        {
+          kind: 'field_changed',
+          field: DUE.id,
+          oldId: null,
+          newId: null,
+          oldDisplay: '2026-12-12',
+          newDisplay: '2026-12-19',
+          fieldName: 'Due',
+        },
+      ],
+    };
+    const { el } = await render({
+      'GET /issues/FLT-449': ok(valued),
+      'GET /projects/FLT': ok(withCustomer),
+      'GET /projects/FLT/people': ok([]),
+      'GET /issues/FLT-449/history': ok({ items: [dated], nextCursor: null }),
+    });
+    expect(
+      el.querySelector('app-activity-list .line')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ).toBe('changed Due from 12 Dec 2026 to 19 Dec 2026');
+  });
+  it('reads the project again when a field went away meanwhile, and says so', async () => {
+    const { el, fixture } = await render({
+      'GET /issues/FLT-449': [ok(valued), ok(valued)],
+      'GET /projects/FLT': [ok(withCustomer), ok({ ...FLEET, fields: [DUE] })],
+      'GET /projects/FLT/people': ok([]),
+      'PATCH /issues/FLT-449': {
+        status: 422,
+        body: {
+          statusCode: 422,
+          code: 'validation_failed',
+          message: 'Refused.',
+          fields: { [`customValues.${CUSTOMER.id}`]: 'unknown' },
+        },
+      },
+    });
+    await clearCustomer(el, fixture);
+    await fixture.whenStable();
+    expect([
+      [...el.querySelectorAll('dt')].map((dt) => dt.textContent?.trim()).includes('Customer'),
+      TestBed.inject(ToastService).message(),
+    ]).toEqual([false, 'Customer is no longer set on this issue. The issue was read again.']);
   });
 });
 

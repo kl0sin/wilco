@@ -1,5 +1,11 @@
 import { Injectable, PendingTasks, computed, inject, signal } from '@angular/core';
-import { PROJECT_KEY, projectSettingsSchema, type ProjectSettings } from '@wilco/contracts';
+import {
+  PROJECT_KEY,
+  configChangePageSchema,
+  projectSettingsSchema,
+  type ConfigChangePage,
+  type ProjectSettings,
+} from '@wilco/contracts';
 import { ApiClient } from '../api/api-client';
 import { trackPending } from '../api/pending';
 
@@ -108,6 +114,19 @@ export class SettingsStore {
       } finally {
         this.mark(busyKey, false);
       }
+    });
+  }
+
+  /** One page of the project's changes (decision 27), newest first, from a cursor the last page gave; null when it could not be read. */
+  changes(cursor?: string): Promise<ConfigChangePage | null> {
+    const key = this.key;
+    const query = cursor === undefined ? '' : `?cursor=${encodeURIComponent(cursor)}`;
+    return trackPending(this.tasks, async () => {
+      const answer = await this.api.get(
+        `/projects/${encodeURIComponent(key)}/changes${query}`,
+        configChangePageSchema,
+      );
+      return answer.ok && key === this.key ? answer.data : null;
     });
   }
 

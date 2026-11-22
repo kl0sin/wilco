@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionStore } from '../session/session.store';
 import { SettingsStore } from './settings.store';
-import { FLEET_SETTINGS, answered, refused, settingsAs } from './testing';
+import { FLEET_CHANGES, FLEET_SETTINGS, answered, refused, settingsAs } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 
@@ -188,5 +188,20 @@ describe('SettingsStore', () => {
       TestBed.resetTestingModule();
       vi.restoreAllMocks();
     }
+  });
+
+  it('reads a page of the project’s changes, from a cursor, and answers null when it fails', async () => {
+    const { store, calls } = setup({
+      'GET /projects/FLT/settings': ok(FLEET_SETTINGS),
+      'GET /projects/FLT/changes': ok(FLEET_CHANGES),
+      'GET /projects/FLT/changes?cursor=page-2': 'offline',
+    });
+    await store.load('FLT');
+    expect(await store.changes()).toEqual(FLEET_CHANGES);
+    expect(await store.changes('page-2')).toBeNull();
+    expect(calls.map((call) => call.path).slice(1)).toEqual([
+      '/projects/FLT/changes',
+      '/projects/FLT/changes?cursor=page-2',
+    ]);
   });
 });

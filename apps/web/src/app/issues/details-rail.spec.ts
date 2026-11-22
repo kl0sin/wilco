@@ -2,7 +2,19 @@ import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import type { Issue, PersonRef } from '@wilco/contracts';
 import { DetailsRail } from './details-rail';
-import { FLEET, fleetIssue } from './testing';
+import {
+  CUSTOMER,
+  DUE,
+  ESTIMATE,
+  FLEET,
+  FLEET_FIELDS,
+  NEEDS_DESIGN,
+  PLATFORMS,
+  RELEASE_NOTE,
+  REVIEWER,
+  SEVERITY,
+  fleetIssue,
+} from './testing';
 
 const ANNA_REF = { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null };
 const PIOTR = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
@@ -229,5 +241,84 @@ describe('DetailsRail', () => {
       el.querySelector('dl')?.closest('[hidden]'),
       el.querySelector('.summary'),
     ]).toEqual(['Details', 'Details', 'false', 'true', 'To do Piotr Bug High M', true, null, null]);
+  });
+
+  describe('custom fields', () => {
+    const withFields = (fields = FLEET_FIELDS) => ({ ...FLEET, fields: [...fields, SEVERITY] });
+    const valued = fleetIssue({
+      customValues: {
+        [CUSTOMER.id]: CUSTOMER.options[0]!.id,
+        [DUE.id]: '2026-12-12',
+        [ESTIMATE.id]: 6,
+        [NEEDS_DESIGN.id]: true,
+        [PLATFORMS.id]: [PLATFORMS.options[0]!.id, PLATFORMS.options[1]!.id],
+        [REVIEWER.id]: PIOTR.id,
+        [RELEASE_NOTE.id]: 'Sign-in now survives the background',
+      },
+    });
+
+    it('shows the project’s fields for the issue’s type after Labels, before Created, in their own group', async () => {
+      const { fixture, el, rows } = await render(valued);
+      fixture.componentRef.setInput('project', withFields());
+      await fixture.whenStable();
+      expect(rows().slice(7)).toEqual([
+        ['Customer', 'Northwind'],
+        ['Due', '12 Dec 2026'],
+        ['Estimate hours', '6'],
+        ['Needs design', 'Yes'],
+        ['Platforms', 'iOS Android'],
+        ['Reviewer', 'Piotr'],
+        ['Release note', 'Sign-in now survives the background'],
+        // Severity is shown for Bug alone: this issue is a Bug.
+        ['Severity', 'None'],
+        ['Created', 'Tue 10 Nov'],
+      ]);
+      const terms = [...el.querySelectorAll('dl > div')];
+      expect(terms[7]?.classList.contains('group')).toBe(true);
+      // The long names keep to one line in a column 112 wide with the fields (the mockups report's ruling C1-I18).
+      expect(el.querySelector('.rail')?.classList.contains('with-fields')).toBe(true);
+      expect(terms[7]?.querySelector('dt')?.getAttribute('title')).toBe('Customer');
+    });
+
+    it('leaves out a field shown for other types only, and shows it after a change to its type', async () => {
+      const task = fleetIssue({ type: FLEET.types[0]! });
+      const { fixture, rows } = await render(task);
+      fixture.componentRef.setInput('project', withFields([]));
+      await fixture.whenStable();
+      expect(rows().map(([term]) => term)).not.toContain('Severity');
+      fixture.componentRef.setInput('issue', { ...task, type: FLEET.types[1]! });
+      await fixture.whenStable();
+      expect(rows().map(([term]) => term)).toContain('Severity');
+    });
+
+    it('draws nothing more when the project shows no fields', async () => {
+      const { el, rows } = await render();
+      expect(rows().map(([term]) => term)).not.toContain('Customer');
+      expect(el.querySelector('.rail')?.classList.contains('with-fields')).toBe(false);
+    });
+
+    it('sends customValues for one field through changed', async () => {
+      const { fixture, changed, control } = await render(valued);
+      fixture.componentRef.setInput('project', withFields());
+      await fixture.whenStable();
+      control('Needs design').click();
+      await fixture.whenStable();
+      expect(changed).toHaveBeenCalledWith({ customValues: { [NEEDS_DESIGN.id]: false } });
+    });
+
+    it('shows a field’s error under its row', async () => {
+      const { fixture, el } = await render(valued);
+      fixture.componentRef.setInput('project', withFields());
+      fixture.componentRef.setInput('fieldErrors', {
+        [CUSTOMER.id]: 'Choose a value for Customer; it is required.',
+      });
+      await fixture.whenStable();
+      const row = [...el.querySelectorAll('dl > div')].find(
+        (div) => div.querySelector('dt')?.textContent?.trim() === 'Customer',
+      );
+      expect(row?.querySelector('.wl-error')?.textContent?.trim()).toBe(
+        'Choose a value for Customer; it is required.',
+      );
+    });
   });
 });

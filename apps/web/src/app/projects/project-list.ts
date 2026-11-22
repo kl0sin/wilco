@@ -2,16 +2,18 @@ import { Component, input } from '@angular/core';
 import type { ProjectListItem } from '@wilco/contracts';
 import { ProjectRow } from './project-row';
 
-/** The projects as one list card (projects mockup): a column head for sight, then one row per project, its cells (and its link to the issues) drawn by `ProjectRow` on the grid set here. `null` draws placeholder rows of the same shape while the list is on its way (inside the page state, which says the words). With `stagger`, rows fade in one after another: the page asks for it only when the rows arrive after the placeholder (4.2). Below 640 px a row keeps the tile, the name and the last 14 days; yours and the faces stay in its description. */
+/** The projects as one list card (projects mockup): a column head for sight, then one row per project, its cells (and its link to the issues) drawn by `ProjectRow` on the grid set here. `null` draws placeholder rows of the same shape while the list is on its way (inside the page state, which says the words). Without `head`, no column head (the archived list under the main one). With `stagger`, rows fade in one after another: the page asks for it only when the rows arrive after the placeholder (4.2). Below 640 px a row keeps the tile, the name and the last 14 days; yours and the faces stay in its description. */
 @Component({
   selector: 'app-project-list',
   imports: [ProjectRow],
   template: `
-    <div class="cols" aria-hidden="true">
-      <span class="project" i18n>Project</span>&ngsp;<span i18n>Yours</span>&ngsp;<span i18n
-        >Last 14 days</span
-      >
-    </div>
+    @if (head()) {
+      <div class="cols" aria-hidden="true">
+        <span class="project" i18n>Project</span>&ngsp;<span i18n>Yours</span>&ngsp;<span i18n
+          >Last 14 days</span
+        >
+      </div>
+    }
     @if (projects(); as projects) {
       <div class="wl-list" [class.wl-stagger]="stagger()">
         @for (project of projects; track project.id) {
@@ -105,6 +107,8 @@ export class ProjectList {
   /** null while the list is on its way. */
   readonly projects = input.required<readonly ProjectListItem[] | null>();
   readonly stagger = input(false);
+  /** The column head; the archived projects' list under the main one goes without (settings-issue-fields frame 13). */
+  readonly head = input(true);
   /** Widths of the placeholder names, so the rows do not look stamped. */
   protected readonly placeholders = ['30%', '22%', '36%'];
 }

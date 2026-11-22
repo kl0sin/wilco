@@ -126,3 +126,23 @@ describe('ProjectTile', () => {
     expect(await draw('LOGISTICS1')).toEqual(['28', null]);
   });
 });
+
+describe('ProjectTile, quiet', () => {
+  it('greys itself when quiet (an archived project), and only then', async () => {
+    const fixture = TestBed.createComponent(ProjectTile);
+    fixture.componentRef.setInput('project', {
+      id: '019aa0c0-0000-7000-8000-000000000100',
+      key: 'HRB',
+    });
+    await fixture.whenStable();
+    const svg = () => (fixture.nativeElement as HTMLElement).querySelector('svg') as SVGElement;
+    const look = () => [getComputedStyle(svg()).filter, getComputedStyle(svg()).opacity];
+    const loud = look();
+    fixture.componentRef.setInput('quiet', true);
+    await fixture.whenStable();
+    expect([loud, look()]).toEqual([
+      ['none', '1'],
+      ['grayscale(1)', '0.6'],
+    ]);
+  });
+});

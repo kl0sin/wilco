@@ -1,0 +1,95 @@
+/* settings-org-fields frames 01, 09 and 16: the list card of the page's width, each row the name, the type in words (120), the options as chips and More (28) at the end, 64 high; under 640 a row stacks the name and More, then the type, then the chips. */
+:host {
+  --org-field-kind: 120px;
+  display: block;
+}
+.form {
+  margin-block-end: var(--space-24);
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--org-field-kind) minmax(0, 1.3fr) var(--control-sm);
+  grid-template-areas: 'name kind chips end';
+  align-items: center;
+  column-gap: var(--space-24);
+  min-block-size: calc(var(--control-md) + 2 * var(--space-16));
+  padding: var(--space-16) var(--space-24);
+}
+.name {
+  grid-area: name;
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  font-size: var(--fs-emphasis);
+  line-height: var(--lh-emphasis);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+.kind {
+  grid-area: kind;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.chips {
+  grid-area: chips;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+  min-inline-size: 0;
+}
+app-chip {
+  max-inline-size: 100%;
+}
+.more,
+.restore {
+  grid-area: end;
+  justify-self: end;
+}
+.more {
+  --button-height: var(--control-sm);
+  --button-pad: 0;
+  --button-width: var(--control-sm);
+  color: var(--text2);
+}
+/* Restore is wider than More: the retired rows give the end column its width. */
+.retired .row {
+  grid-template-columns: minmax(0, 1fr) var(--org-field-kind) minmax(0, 1.3fr) auto;
+}
+/* The retired card lines up with the list above it (frame 08), not with the toggle's words. */
+.retired {
+  --disclosure-indent: 0;
+  margin-block-start: var(--space-24);
+}
+.retired .wl-list {
+  margin-block-start: var(--space-12);
+}
+.retired .name {
+  color: var(--text2);
+}
+.bar {
+  inline-size: var(--wait-width);
+  block-size: var(--space-12);
+}
+.kind-wait {
+  --wait-width: var(--space-56);
+  grid-area: kind;
+}
+@media (width < 640px) {
+  .row,
+  .retired .row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'name end' 'kind kind' 'chips chips';
+    row-gap: var(--space-4);
+    padding: var(--space-14) var(--space-16);
+  }
+  .chips {
+    margin-block-start: var(--space-4);
+  }
+  .more {
+    --button-height: var(--control-xxl);
+    --button-width: var(--control-xxl);
+    margin-block: calc(-1 * var(--space-10));
+  }
+}

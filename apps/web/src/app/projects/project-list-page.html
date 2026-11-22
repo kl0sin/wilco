@@ -1,5 +1,5 @@
 <app-page>
-  @let projects = store.projects();
+  @let projects = active();
   @let known = !store.failed() && projects !== null;
   @let empty = known && projects?.length === 0;
   <!-- One header in every state, so its h1 stays the same element; the lead and the action come once the answer is known. -->
@@ -40,5 +40,11 @@
     }
   } @else {
     <app-project-list [projects]="projects" [stagger]="stagger" />
+  }
+  @if (known && archived().length > 0) {
+    <!-- Archived projects after the others, closed (decision 17, settings-issue-fields frames 12 and 13): still links to their read-only pages. -->
+    <app-disclosure class="archived" heading="Archived" i18n-heading>
+      <app-project-list [projects]="archived()" [head]="false" />
+    </app-disclosure>
   }
 </app-page>

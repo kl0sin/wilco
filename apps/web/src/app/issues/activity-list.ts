@@ -1,11 +1,20 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, input } from '@angular/core';
-import type { HistoryChange, HistoryEntry, PersonRef, Size, Status, Via } from '@wilco/contracts';
+import { Component, LOCALE_ID, inject, input } from '@angular/core';
+import type {
+  HistoryChange,
+  HistoryEntry,
+  PersonRef,
+  ProjectField,
+  Size,
+  Status,
+  Via,
+} from '@wilco/contracts';
 import { Face } from '../ui/atoms/face';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityLabel } from '../ui/atoms/priority-label';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { StatusLabel } from '../ui/atoms/status-label';
+import { dateWords } from './custom-value';
 
 const VIA: Record<Via, string> = {
   web: $localize`web`,
@@ -17,39 +26,33 @@ const VIA: Record<Via, string> = {
   import: $localize`imported`,
 };
 
-/** The issue's history (issue-c frames 01, 07 and 08): one row per save with the actor's face, the first change as a sentence followed by its channel, the other changes of the same save under it, the notes after them, and the time in its own column (under the sentence below 640). */
+/** One side of a custom value change: a person, or the words history froze (a date as `d MMM y`, a text quoted). */
+interface CustomSide {
+  person: PersonRef | null;
+  words: string;
+}
+
+/** A custom field change, worded (plan M7 Task 25): `touched` when history keeps no words for it (a checkbox). */
+interface CustomChange {
+  name: string;
+  verb: 'set' | 'changed' | 'cleared' | 'touched';
+  old: CustomSide | null;
+  next: CustomSide | null;
+}
+
+/** A field id: the history field of a custom value (decision 23); the built-in fields are words. */
+const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The issue's history (issue-c frames 01, 07 and 08; custom values, plan M7 Task 25: "set Customer to Northwind", "changed Due from 12 Dec 2026 to 19 Dec 2026", "cleared Reviewer"): one row per save with the actor's face, the first change as a sentence followed by its channel, the other changes of the same save under it, the notes after them, and the time in its own column (under the sentence below 640). */
 @Component({
   selector: 'app-activity-list',
   imports: [DatePipe, NgTemplateOutlet, Face, PersonLabel, PriorityLabel, SizeChip, StatusLabel],
   templateUrl: './activity-list.html',
   styles: `
+    /* The rows, their dividers and the time column are the shared .wl-entries (ui/molecules/entries.css). */
     :host {
-      --activity-rule: 1px; /* the inset divider between rows */
-      --activity-inset: var(--space-20);
       --activity-value-gap: 5px; /* a glyph or face and its name inside a sentence, as drawn */
       display: block;
-    }
-    ol {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    li {
-      position: relative;
-      display: grid;
-      grid-template-columns: var(--space-24) minmax(0, 1fr) auto;
-      column-gap: var(--space-12);
-      padding: var(--space-14) var(--activity-inset);
-      font-size: var(--fs-body);
-      line-height: var(--lh-body);
-    }
-    li + li::before {
-      content: '';
-      position: absolute;
-      inset-block-start: 0;
-      inset-inline: var(--activity-inset);
-      block-size: var(--activity-rule);
-      background: var(--hairline2);
     }
     /* The actor's face, ringed by its edge as on the cards, set a little above the line. */
     .face {
@@ -96,16 +99,6 @@ const VIA: Record<Via, string> = {
       font-size: var(--fs-caption);
       color: var(--text3);
     }
-    time {
-      align-self: start;
-      padding-block-start: var(--space-2);
-      font-family: var(--font-mono);
-      font-stretch: var(--stretch-mono);
-      font-size: var(--fs-mono-xs);
-      line-height: var(--lh-mono-xs);
-      color: var(--text3);
-      white-space: nowrap;
-    }
     blockquote {
       margin: var(--space-8) 0 var(--space-2);
       padding: var(--space-10) var(--space-14);
@@ -113,24 +106,14 @@ const VIA: Record<Via, string> = {
       background: var(--canvas);
       color: var(--text);
     }
-    /* Narrow: the time goes under the sentence, in the body's column. */
-    @media (width < 640px) {
-      :host {
-        --activity-inset: var(--space-16);
-      }
-      li {
-        grid-template-columns: var(--space-24) minmax(0, 1fr);
-      }
-      time {
-        grid-column: 2;
-        padding-block-start: var(--space-6);
-      }
-    }
   `,
 })
 export class ActivityList {
   readonly entries = input.required<HistoryEntry[]>();
   readonly statuses = input.required<Status[]>();
+  /** The project's custom fields, for the type of a value a change names (a date, a text); a field it no longer shows is worded as history froze it. */
+  readonly fields = input<readonly ProjectField[]>([]);
+  private readonly locale = inject(LOCALE_ID);
   protected readonly system = {
     id: '00000000-0000-0000-0000-000000000000',
     name: $localize`System`,
@@ -146,6 +129,24 @@ export class ActivityList {
   protected person(id: string | null, name: string | null, entry: HistoryEntry): PersonRef {
     if (entry.actor && entry.actor.id === id) return entry.actor;
     return { id: id ?? '', name: name ?? '', image: null };
+  }
+
+  /** A change of a custom value as a sentence's parts, or null for a change of anything else. "a field" when the field has no name any more. */
+  protected custom(change: HistoryChange, entry: HistoryEntry): CustomChange | null {
+    if (change.fieldName === undefined && !FIELD_ID.test(change.field ?? '')) return null;
+    const name = change.fieldName ?? $localize`a field`;
+    const type = this.fields().find((field) => field.id === change.field)?.type;
+    const side = (id: string | null, display: string | null): CustomSide | null => {
+      if (id !== null) return { person: this.person(id, display, entry), words: display ?? '' };
+      if (display === null) return null;
+      if (type === 'date') return { person: null, words: dateWords(display, this.locale) };
+      if (type === 'text') return { person: null, words: $localize`“${display}:value:”` };
+      return { person: null, words: display };
+    };
+    const old = side(change.oldId, change.oldDisplay);
+    const next = side(change.newId, change.newDisplay);
+    const verb = !old && !next ? 'touched' : !old ? 'set' : !next ? 'cleared' : 'changed';
+    return { name, verb, old, next };
   }
 
   /** History holds a size as its letters. */

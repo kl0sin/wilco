@@ -167,4 +167,49 @@ describe('ProjectListPage', () => {
     ]).toEqual([null, '/projects/FLT', null]);
     await again.whenStable();
   });
+  const HRB = {
+    ...FLT,
+    id: '019aa0c0-0000-7000-8000-000000000101',
+    key: 'HRB',
+    name: 'Harbour',
+    description: 'Port gate scheduling, finished in October',
+    archivedAt: '2026-11-13T10:00:00.000Z',
+  };
+  it('lists archived projects after the others under a closed "Archived" disclosure, quiet and still links', async () => {
+    const { el, fixture } = await render(ANNA, { status: 200, body: [HRB, FLT] });
+    const lists = el.querySelectorAll('app-project-list');
+    expect(lists).toHaveLength(2);
+    expect(
+      [...(lists[0]?.querySelectorAll('a') ?? [])].map((link) => link.textContent?.trim()),
+    ).toEqual(['Fleet']);
+    const archived = el.querySelector('app-disclosure');
+    const toggle = archived?.querySelector('button');
+    expect([toggle?.textContent?.trim(), toggle?.getAttribute('aria-expanded')]).toEqual([
+      'Archived',
+      'false',
+    ]);
+    // After the main list in the page's order.
+    expect(lists[0]?.compareDocumentPosition(archived!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    toggle?.click();
+    await fixture.whenStable();
+    const row = archived?.querySelector('.wl-row');
+    expect(row?.querySelector('a')?.getAttribute('href')).toBe('/projects/HRB');
+    expect(row?.querySelector('.archived')?.textContent?.trim()).toBe('Archived 13 Nov');
+    // Quiet: the tile greyed by its own input (frame 13); the name's second text colour is checked in Chrome (jsdom resolves no colour tokens).
+    const tile = row?.querySelector('app-project-tile svg');
+    expect(tile ? getComputedStyle(tile).filter : null).toBe('grayscale(1)');
+  });
+  it('shows no Archived disclosure when none is archived', async () => {
+    const { el } = await render(ANNA, { status: 200, body: [FLT] });
+    expect(el.querySelector('app-disclosure')).toBeNull();
+  });
+  it('shows the empty state, then the disclosure, when every project is archived', async () => {
+    const { el, text } = await render(ANNA, { status: 200, body: [HRB] });
+    expect(text('app-empty-state h2')).toEqual(['Start with your first project']);
+    expect(
+      el
+        .querySelector('app-empty-state')
+        ?.compareDocumentPosition(el.querySelector('app-disclosure')!),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
 });

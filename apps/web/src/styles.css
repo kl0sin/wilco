@@ -14,10 +14,12 @@
 @import './app/ui/atoms/checkbox.css';
 @import './app/ui/atoms/radio.css';
 @import './app/ui/atoms/menu.css';
+@import './app/ui/atoms/property.css';
 @import './app/ui/molecules/dialog.css';
 @import './app/ui/molecules/list.css';
 @import './app/ui/molecules/page-text.css';
 @import './app/ui/molecules/card.css';
+@import './app/ui/molecules/entries.css';
 
 @theme inline {
   --color-*: initial; /* the colour map below, for the rare page-level case */

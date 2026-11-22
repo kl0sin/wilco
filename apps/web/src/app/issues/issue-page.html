@@ -45,6 +45,19 @@
       @if (store.issue(); as issue) {
         <div class="layout" [class.arrived]="waited()">
           <div class="head">
+            @if (store.project(); as project) {
+              @if (project.archivedAt) {
+                <!-- An archived project is read-only (decision 17, settings-issue-fields frame 08): above the key line; an Admin finds Unarchive in its settings. -->
+                <app-banner class="archived" [icon]="'archive'">
+                  <ng-container i18n>{{ project.name }} is archived. It is read-only.</ng-container>
+                  @if (project.role === 'Admin') {
+                    <a action appLink [routerLink]="['/projects', project.key, 'settings']" i18n
+                      >Unarchive in settings</a
+                    >
+                  }
+                </app-banner>
+              }
+            }
             @if (conflict(); as shown) {
               <app-conflict-banner
                 [message]="conflictMessage"
@@ -80,6 +93,7 @@
             [labelsEditing]="editor.editingLabels()"
             [labelsDraft]="editor.labelsDraft()"
             [labelsError]="editor.labelsError()"
+            [fieldErrors]="fieldErrors()"
             (changed)="pick($event)"
             (labelsEdit)="editLabels()"
             (labelsTyped)="editor.typeLabels($event)"
@@ -102,6 +116,7 @@
             <app-activity-section
               [entries]="store.history()"
               [statuses]="store.project()?.statuses ?? []"
+              [fields]="store.project()?.fields ?? []"
               [hasMore]="!!store.historyCursor()"
               [loading]="store.loadingMore()"
               (more)="more()"

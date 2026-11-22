@@ -35,13 +35,24 @@
       <div class="separator" role="separator"></div>
       <button
         type="button"
-        class="connect"
+        class="place"
         appMenuItem
         cdkMenuItem
-        (cdkMenuItemTriggered)="connect()"
+        (cdkMenuItemTriggered)="go('/connect')"
       >
         <app-icon name="terminal" [size]="12" /><span i18n>Connect your assistant</span>
       </button>
+      @if (definesFields()) {
+        <button
+          type="button"
+          class="place"
+          appMenuItem
+          cdkMenuItem
+          (cdkMenuItemTriggered)="go('/settings/fields')"
+        >
+          <app-icon name="fields" [size]="12" /><span i18n>Custom fields</span>
+        </button>
+      }
       <button type="button" appMenuItem cdkMenuItem (cdkMenuItemTriggered)="signOut()" i18n>
         Sign out
       </button>

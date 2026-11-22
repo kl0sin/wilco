@@ -1,0 +1,175 @@
+<form
+  class="wl-card form"
+  novalidate
+  [attr.aria-labelledby]="id"
+  (submit)="$event.preventDefault(); submit()"
+  (keydown.escape)="cancel()"
+>
+  <h2 class="wl-heading-small" [id]="id">{{ heading() }}</h2>
+  <div class="head">
+    <app-form-field #nameField class="name" label="Name" i18n-label [error]="nameError()">
+      <input
+        appInput
+        name="name"
+        maxlength="60"
+        autocomplete="off"
+        [value]="name()"
+        (input)="typeName($any($event.target).value)"
+      />
+    </app-form-field>
+    @if (editing()) {
+      <div class="type">
+        <p class="wl-label" i18n>Type</p>
+        <p class="type-value">{{ typeWords() }}</p>
+        <p class="wl-hint" i18n>The type cannot change after the field is created.</p>
+      </div>
+    } @else {
+      <app-form-field
+        class="type"
+        label="Type"
+        i18n-label
+        hint="The type cannot change after the field is created."
+        i18n-hint
+      >
+        <app-select [options]="kinds" [value]="type()" (valueChange)="type.set($event)" />
+      </app-form-field>
+    }
+  </div>
+  @if (withOptions()) {
+    <app-field-group class="options" legend="Options" i18n-legend [error]="optionsError()">
+      <p class="wl-hint" i18n>
+        Each option has a colour, named by its look. Retired options stay on the issues that have
+        them.
+      </p>
+      <ol class="rows">
+        @for (row of active(); track row.key; let index = $index, first = $first, last = $last) {
+          <li class="option" [attr.data-key]="row.key">
+            <app-form-field
+              #optionField
+              class="label"
+              [label]="optionLabel(index)"
+              hideLabel
+              [error]="optionError(row)"
+            >
+              <input
+                appInput
+                name="option"
+                maxlength="50"
+                autocomplete="off"
+                [value]="row.label"
+                (input)="edit(row.key, { label: $any($event.target).value })"
+              />
+            </app-form-field>
+            <app-swatch-group
+              class="colour"
+              compact
+              [glyph]="'status'"
+              [legend]="colourLegend(row, index)"
+              [options]="colours"
+              [value]="row.color"
+              (chosen)="edit(row.key, { color: $event })"
+            />
+            <span class="moves">
+              @if (first) {
+                <span class="slot"></span>
+              } @else {
+                <button
+                  type="button"
+                  class="icon"
+                  appButton="ghost"
+                  size="sm"
+                  [attr.data-move]="'up'"
+                  [attr.aria-label]="moveLabel(row, index, 'up')"
+                  [unavailable]="busy()"
+                  (click)="move(index, -1)"
+                >
+                  <app-icon name="arrow-up" />
+                </button>
+              }
+              @if (last) {
+                <span class="slot"></span>
+              } @else {
+                <button
+                  type="button"
+                  class="icon"
+                  appButton="ghost"
+                  size="sm"
+                  [attr.data-move]="'down'"
+                  [attr.aria-label]="moveLabel(row, index, 'down')"
+                  [unavailable]="busy()"
+                  (click)="move(index, 1)"
+                >
+                  <app-icon name="arrow-down" />
+                </button>
+              }
+            </span>
+            <button
+              type="button"
+              class="end"
+              appButton
+              [attr.aria-label]="row.id ? retireLabel(row, index) : removeLabel(row, index)"
+              [unavailable]="busy()"
+              (click)="retireOrRemove(row, index)"
+            >
+              @if (row.id) {
+                <ng-container i18n>Retire</ng-container>
+              } @else {
+                <ng-container i18n>Remove</ng-container>
+              }
+            </button>
+          </li>
+        }
+        @for (row of retired(); track row.key) {
+          <li class="option retired" [attr.data-key]="row.key">
+            <span class="retired-words"
+              ><app-status-glyph [color]="row.color" /><s class="retired-label">{{
+                row.label
+              }}</s></span
+            >
+            <app-chip tone="quiet" i18n>Retired</app-chip>
+            <button
+              type="button"
+              class="end"
+              appButton
+              [attr.aria-label]="restoreLabel(row)"
+              [unavailable]="busy()"
+              (click)="restore(row)"
+              i18n
+            >
+              Restore
+            </button>
+          </li>
+        }
+      </ol>
+      <button
+        type="button"
+        class="add"
+        appButton
+        data-add
+        [unavailable]="busy() || full()"
+        [describedBy]="full() ? id + '-full' : null"
+        (click)="add()"
+      >
+        <app-icon name="plus" /><ng-container i18n>Add option</ng-container>
+      </button>
+      @if (full()) {
+        <p class="wl-hint" [id]="id + '-full'" i18n>At most 50 options, retired ones included.</p>
+      }
+    </app-field-group>
+  }
+  <div class="actions">
+    <button
+      type="submit"
+      appButton="ink"
+      [busy]="busy()"
+      [busyLabel]="editing() ? savingLabel : creatingLabel"
+    >
+      @if (editing()) {
+        <ng-container i18n>Save</ng-container>
+      } @else {
+        <ng-container i18n>Create field</ng-container>
+      }
+    </button>
+    <button type="button" appButton [unavailable]="busy()" (click)="cancel()" i18n>Cancel</button>
+  </div>
+</form>

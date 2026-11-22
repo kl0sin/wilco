@@ -1,4 +1,4 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, booleanAttribute, computed, input } from '@angular/core';
 import { faceIndex, faceTone } from './face-index';
 
 export type TileMotif = 1 | 2 | 3 | 4;
@@ -16,10 +16,10 @@ export function keyType(key: string): { size: 24 | 19 | 13; length: 40 | null } 
   return { size: 13, length: 40 };
 }
 
-/** The project's tile: its key on a motif and a tone picked by the key (projects mockup). Decorative: the row's link, or the label beside it, names the project. */
+/** The project's tile: its key on a motif and a tone picked by the key (projects mockup), greyed when `quiet`. Decorative: the row's link, or the label beside it, names the project. */
 @Component({
   selector: 'app-project-tile',
-  host: { 'aria-hidden': 'true' },
+  host: { 'aria-hidden': 'true', '[class.quiet]': 'quiet()' },
   template: `
     @let look = this.look();
     @let type = this.type();
@@ -97,6 +97,11 @@ export function keyType(key: string): { size: 24 | 19 | 13; length: 40 | null } 
     .base {
       fill: var(--tile-base);
     }
+    /* An archived project's tile, greyed (settings-issue-fields frame 13): decorative, the row's name carries the project. */
+    :host(.quiet) svg {
+      filter: grayscale(1);
+      opacity: 0.6;
+    }
     text {
       fill: var(--tile-ink);
       font-family: var(--font-display);
@@ -108,6 +113,8 @@ export class ProjectTile {
   readonly project = input.required<{ id: string; key: string }>();
   /** 48 px on the project list; 28 px in a picker (the token form), where a key of five or more characters cannot be set legibly and is left out: the key is printed beside the tile there (connect mockup). */
   readonly size = input<28 | 48>(48);
+  /** Greyed: the project is archived, read-only (its row still leads to it). */
+  readonly quiet = input(false, { transform: booleanAttribute });
   protected readonly look = computed(() => tileLook(this.project().key));
   protected readonly type = computed(() => keyType(this.project().key));
 }

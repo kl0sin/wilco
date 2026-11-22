@@ -18,6 +18,7 @@ import { refocusAfterRender } from '../ui/atoms/refocus';
 import { Retry } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
 import { Split } from '../ui/layout/split';
+import { Banner } from '../ui/molecules/banner';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { SettingsNav } from './settings-nav';
@@ -29,6 +30,7 @@ import { SettingsStore } from './settings.store';
   imports: [
     RouterLink,
     RouterOutlet,
+    Banner,
     ButtonDirective,
     Icon,
     LinkDirective,
@@ -104,27 +106,9 @@ import { SettingsStore } from './settings.store';
       margin: 0;
       color: var(--text2);
     }
-    /* The archived banner (settings-general frame 11): the list cards' look, the sentence, and Unarchive for an Admin. */
-    .banner {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: var(--space-10) var(--space-12);
+    /* The archived banner (settings-general frame 11), 24 above the nav and the section. */
+    .archived {
       margin-block-end: var(--space-24);
-      padding-block: var(--space-10);
-      padding-inline: var(--space-16) var(--space-10);
-      border-radius: var(--radius-panel);
-      background: var(--card);
-      box-shadow: var(--card-shadow);
-    }
-    .banner p {
-      flex: 1 1 auto;
-      min-inline-size: 0;
-      margin: 0;
-      overflow-wrap: anywhere;
-    }
-    .banner app-icon {
-      color: var(--text2);
     }
     /* Loading (frame 15): the nav and three fields as skeletons, in sight after the wait. */
     .nav-wait {
@@ -191,7 +175,7 @@ export class SettingsPage {
   protected readonly readOnlyLead = $localize`Only project Admins can change these settings.`;
   /** The skeleton nav's bars, as wide as the section names roughly are. */
   protected readonly navWait = ['55%', '65%', '50%', '58%', '45%', '62%'];
-  /** The sections built so far; Changes adds its line with its task (plan M7 Task 23). */
+  /** The six sections, in the order a person meets them (settings-general frame 01). */
   protected readonly sections = computed(() => {
     const base = ['/projects', this.key(), 'settings'];
     return [
@@ -200,6 +184,7 @@ export class SettingsPage {
       { label: $localize`Statuses`, link: [...base, 'statuses'] },
       { label: $localize`Workflow`, link: [...base, 'workflow'] },
       { label: $localize`Fields`, link: [...base, 'fields'] },
+      { label: $localize`Changes`, link: [...base, 'changes'] },
     ];
   });
 

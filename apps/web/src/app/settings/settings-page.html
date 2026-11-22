@@ -61,11 +61,11 @@
       </app-page-state>
     } @else {
       @if (project.archivedAt) {
-        <div class="banner" role="status" animate.enter="wl-enter">
-          <app-icon name="archive" [size]="16" />
-          <p i18n>{{ project.name }} is archived. It is read-only.</p>
+        <app-banner class="archived" [icon]="'archive'">
+          <ng-container i18n>{{ project.name }} is archived. It is read-only.</ng-container>
           @if (project.role === 'Admin') {
             <button
+              action
               type="button"
               appButton="ink"
               data-unarchive
@@ -78,7 +78,7 @@
               Unarchive
             </button>
           }
-        </div>
+        </app-banner>
       }
       <div class="grid">
         <app-settings-nav label="Project settings" i18n-label [items]="sections()" />

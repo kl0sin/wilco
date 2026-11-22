@@ -444,6 +444,59 @@ describe('IssueListPage', () => {
       el.querySelectorAll('ul[aria-label="Issues"] > li').length,
     ]).toEqual([null, 'Only people with access can add issues here.', el.querySelector('h1'), 1]);
   });
+  const ARCHIVED = '2026-11-13T10:00:00.000Z';
+  it('shows "Fleet is archived. It is read-only." and no quick-add for an archived project', async () => {
+    const { el, field } = await render({
+      'GET /projects/FLT': {
+        status: 200,
+        body: { ...FLEET, role: 'Member', archivedAt: ARCHIVED },
+      },
+      'GET /projects/FLT/issues': page([loop]),
+    });
+    const banner = el.querySelector('app-banner [role="status"]');
+    expect(banner?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Fleet is archived. It is read-only.',
+    );
+    // A Member reads the sentence alone; the page header comes after the banner.
+    expect([field(), banner?.querySelector('a')]).toEqual([null, null]);
+    expect(banner?.compareDocumentPosition(el.querySelector('h1')!)).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+  it('links "Unarchive in settings" to the settings for an Admin', async () => {
+    const { el, field } = await render({
+      'GET /projects/FLT': { status: 200, body: { ...FLEET, archivedAt: ARCHIVED } },
+      'GET /projects/FLT/issues': page([loop]),
+    });
+    const link = el.querySelector('app-banner a');
+    expect([link?.textContent?.trim(), link?.getAttribute('href'), field()]).toEqual([
+      'Unarchive in settings',
+      '/projects/FLT/settings',
+      null,
+    ]);
+  });
+  it('reads the project again and says so when an add lost the race with archiving', async () => {
+    const { el, add, field, fixture } = await render({
+      'GET /projects/FLT': [
+        { status: 200, body: FLEET },
+        { status: 200, body: { ...FLEET, archivedAt: ARCHIVED } },
+      ],
+      'GET /projects/FLT/issues': page([loop]),
+      'POST /projects/FLT/issues': {
+        status: 409,
+        body: { statusCode: 409, code: 'project_archived', message: 'This project is archived.' },
+      },
+    });
+    field().focus();
+    await add('Crew switcher in the header');
+    await fixture.whenStable();
+    expect([
+      field(),
+      TestBed.inject(ToastService).message(),
+      !!el.querySelector('app-banner'),
+      document.activeElement,
+    ]).toEqual([null, 'This project is archived.', true, el.querySelector('h1')]);
+  });
   it.each(['Admin', 'Viewer'] as const)("links to the project's members (%s)", async (role) => {
     const { el } = await render({
       'GET /projects/FLT': { status: 200, body: { ...FLEET, role } },

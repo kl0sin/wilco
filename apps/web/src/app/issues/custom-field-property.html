@@ -1,0 +1,202 @@
+@let field = this.field();
+<!-- An option's glyph in the multi-select's menu, as the select draws it. -->
+<ng-template #optionGlyph let-option>
+  <app-status-glyph [color]="colourOf(option.value)" />
+</ng-template>
+<!-- A value's option drawn with its glyph, a person with their face, Clear with its cross; "None" in the quiet colour, marked Required when it is (apart from it, so the two stay two words for a voice user). An option's label ends in an ellipsis in the trigger, whole in its title, and wraps in the list. -->
+<ng-template #choice let-option let-inTrigger="inTrigger">
+  @if (option.clear) {
+    <span class="clear"><app-icon name="close" [size]="10" />{{ option.label }}</span>
+  } @else if (option.none) {
+    <span class="none">{{ noneWord }}</span>
+    @if (required()) {
+      &ngsp;<app-chip class="required" tone="warn" i18n>Required</app-chip>
+    }
+  } @else if (field.type === 'user') {
+    <app-person-label [person]="option.face" [size]="20" />
+  } @else {
+    <span class="option" [class.whole]="!inTrigger" [attr.title]="option.label">
+      @if (option.color) {
+        <app-status-glyph [color]="option.color" />
+      }
+      <span class="option-text">{{ option.label }}</span>
+    </span>
+  }
+</ng-template>
+
+@if (!canEdit()) {
+  <span class="value read">
+    @switch (field.type) {
+      @case ('select') {
+        @if (fallback().color; as color) {
+          <span class="option" [attr.title]="words()"
+            ><app-status-glyph [color]="color" /><span class="option-text">{{
+              words()
+            }}</span></span
+          >
+        } @else {
+          <span [class.none]="empty()">{{ words() || noneWord }}</span>
+        }
+      }
+      @case ('multi_select') {
+        <span class="chips">
+          @for (option of held(); track option.id) {
+            <app-chip tone="label" [title]="option.label"
+              ><app-status-glyph [color]="option.color" />{{ option.label }}</app-chip
+            >&ngsp;
+          } @empty {
+            <span class="none">{{ noneWord }}</span>
+          }
+        </span>
+      }
+      @case ('user') {
+        @if (person(); as who) {
+          <app-person-label [person]="who" [size]="20" />
+        } @else {
+          <span class="none">{{ noneWord }}</span>
+        }
+      }
+      @case ('date') {
+        <span [class.none]="empty()">{{ shown() }}</span>
+      }
+      @default {
+        <span class="text" [class.none]="empty()" [attr.title]="empty() ? null : words()">{{
+          words() || noneWord
+        }}</span>
+      }
+    }
+  </span>
+} @else {
+  @switch (field.type) {
+    @case ('multi_select') {
+      <!-- In a form field, so a refused save's sentence (with its sign) stands under the row and describes the trigger. -->
+      <app-form-field class="picker" [label]="label()" hideLabel errorSign [error]="error()">
+        <button
+          type="button"
+          class="multi"
+          appProperty
+          [attr.aria-label]="name()"
+          [cdkMenuTriggerFor]="menu.menu()"
+          (cdkMenuOpened)="openMenu()"
+          (cdkMenuClosed)="closeMenu()"
+        >
+          <span class="chips" aria-hidden="true">
+            @for (option of held(); track option.id) {
+              <app-chip tone="label" [title]="option.label"
+                ><app-status-glyph [color]="option.color" />{{ option.label }}</app-chip
+              >&ngsp;
+            } @empty {
+              <span class="none">{{ noneWord }}</span>
+              @if (required()) {
+                &ngsp;<app-chip class="required" tone="warn" i18n>Required</app-chip>
+              }
+            }
+          </span>
+          <app-icon name="chevron-down" [size]="10" />
+        </button>
+      </app-form-field>
+      <app-filter-menu
+        #menu
+        [label]="field.name"
+        [options]="menuOptions()"
+        [(values)]="checked"
+        clearLabel="Clear"
+        i18n-clearLabel
+      />
+    }
+    @case ('checkbox') {
+      <!-- Not marked optional: a checkbox is never required (false is a value), so its name is the field alone. -->
+      <app-form-field class="switch" [label]="field.name" hideLabel errorSign [error]="error()">
+        <app-switch [checked]="value() === true" (toggled)="toggle($event)" />
+      </app-form-field>
+      <span class="yes-no" aria-hidden="true">{{ words() || noneWord }}</span>
+    }
+    @case ('select') {
+      <ng-container *ngTemplateOutlet="picker" />
+    }
+    @case ('user') {
+      <ng-container *ngTemplateOutlet="picker" />
+    }
+    @default {
+      @if (editing()) {
+        <app-form-field
+          [label]="field.name"
+          hideLabel
+          [optional]="!field.required"
+          [hint]="hint()"
+          [error]="problem() ?? error()"
+          errorSign
+        >
+          <input
+            appInput
+            class="edit"
+            autocomplete="off"
+            [attr.type]="field.type === 'date' ? 'date' : 'text'"
+            [attr.inputmode]="field.type === 'number' ? 'decimal' : null"
+            [attr.maxlength]="field.type === 'text' ? 2000 : null"
+            [value]="draft()"
+            (input)="
+              type($any($event.target).value, $any($event.target).validity?.badInput === true)
+            "
+            (keydown.enter)="$event.preventDefault(); commit(true)"
+            (keydown.escape)="close(true)"
+            (blur)="commit(false)"
+          />
+        </app-form-field>
+      } @else {
+        <button
+          type="button"
+          class="in-place"
+          appProperty
+          [attr.aria-label]="name()"
+          [attr.title]="field.type === 'text' && !empty() ? words() : null"
+          (click)="open()"
+        >
+          <span class="text" [class.none]="empty()" aria-hidden="true">{{ shown() }}</span>
+          @if (required()) {
+            &ngsp;<app-chip class="required" tone="warn" aria-hidden="true" i18n>Required</app-chip>
+          }
+          <app-icon
+            [name]="field.type === 'date' ? 'chevron-down' : 'pen'"
+            [size]="field.type === 'date' ? 10 : 12"
+          />
+        </button>
+      }
+    }
+  }
+}
+
+<ng-template #picker>
+  @let field = this.field();
+  <app-form-field
+    class="picker"
+    [label]="label()"
+    hideLabel
+    errorSign
+    [optional]="!field.required"
+    [error]="error()"
+  >
+    <app-select
+      look="property"
+      [options]="choices()"
+      [value]="selectValue()"
+      controlled
+      [fallback]="fallback()"
+      [searchable]="field.type === 'user'"
+      [searchLabel]="findLabel"
+      [noMatch]="nobody"
+      (picked)="pick($event)"
+    >
+      <ng-template
+        appSelectOption
+        [appSelectOptionOf]="choices()"
+        let-option
+        let-inTrigger="inTrigger"
+      >
+        <ng-container
+          *ngTemplateOutlet="choice; context: { $implicit: option, inTrigger: inTrigger }"
+        />
+      </ng-template>
+    </app-select>
+  </app-form-field>
+</ng-template>

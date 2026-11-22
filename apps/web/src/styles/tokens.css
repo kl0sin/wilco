@@ -296,6 +296,7 @@
   --control-lg: 36px; /* Gen 2 buttons, search and quick-add field */
   --control-xl: 40px; /* text field, full-width submit, toast */
   --control-xxl: 44px; /* provider button, backlog row */
+  --control-chip: 22px; /* a chip; also the row a custom multi-select lines its chips up with (m7 fix: promoted from app-chip's own --chip-height) */
   --bar-height: 64px;
 
   /* Rings: the inset idiom of the mockups. They resolve per theme, because the colour changes on the same :root. */

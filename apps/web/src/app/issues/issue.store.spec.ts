@@ -6,7 +6,7 @@ import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { ANNA } from '../session/testing';
 import { IssueStore } from './issue.store';
-import { FLEET, fleetIssue, status } from './testing';
+import { CUSTOMER, DUE, ESTIMATE, FLEET, fleetIssue, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const refused = (status: number, code: string, extra: object = {}): Reply => ({
@@ -200,6 +200,56 @@ describe('IssueStore', () => {
       'PATCH /issues/FLT-449': refused(422, 'validation_failed', { fields: { title: 'too_big' } }),
     });
     expect(await store.update({ title: 'Lost' })).toEqual({ ok: false, reason: 'not_saved' });
+    expect(store.issue()).toEqual(fleetIssue());
+  });
+  it('merges custom values into the issue shown before the answer, a cleared one taken out', async () => {
+    const stored = fleetIssue({ customValues: { [DUE.id]: '2026-12-12', [ESTIMATE.id]: 6 } });
+    let release = () => undefined as void;
+    const { store } = await setup(
+      {
+        'GET /issues/FLT-449': ok(stored),
+        'PATCH /issues/FLT-449': ok({ ...stored, version: 4 }),
+      },
+      new Promise<void>((resolve) => (release = resolve)),
+    );
+    const saving = store.update({ customValues: { [DUE.id]: '2026-12-19', [ESTIMATE.id]: null } });
+    expect(store.issue()?.customValues).toEqual({ [DUE.id]: '2026-12-19' });
+    release();
+    await saving;
+  });
+  it('answers invalid with the custom fields the server refused, and puts the issue back', async () => {
+    const { store } = await setup({
+      'PATCH /issues/FLT-449': refused(422, 'validation_failed', {
+        fields: { [`customValues.${CUSTOMER.id}`]: 'required' },
+      }),
+    });
+    expect(await store.update({ customValues: { [CUSTOMER.id]: null } })).toEqual({
+      ok: false,
+      reason: 'invalid',
+      fields: { [CUSTOMER.id]: 'required' },
+    });
+    expect(store.issue()).toEqual(fleetIssue());
+  });
+  it('reads the project and the issue again when a field is no longer set here', async () => {
+    const { store, server } = await setup({
+      'PATCH /issues/FLT-449': refused(422, 'validation_failed', {
+        fields: { [`customValues.${DUE.id}`]: 'unknown' },
+      }),
+    });
+    expect(await store.update({ customValues: { [DUE.id]: '2026-12-19' } })).toEqual({
+      ok: false,
+      reason: 'invalid',
+      fields: { [DUE.id]: 'unknown' },
+    });
+    expect(server.calls.filter((call) => call.path === '/projects/FLT')).toHaveLength(2);
+    expect(store.issue()).toEqual(fresh);
+  });
+  it('answers archived after reading the project again when the project was archived meanwhile', async () => {
+    const { store, server } = await setup({
+      'PATCH /issues/FLT-449': refused(409, 'project_archived'),
+    });
+    expect(await store.update({ title: 'Mine' })).toEqual({ ok: false, reason: 'archived' });
+    expect(server.calls.filter((call) => call.path === '/projects/FLT')).toHaveLength(2);
     expect(store.issue()).toEqual(fleetIssue());
   });
   it('answers conflict after reading the issue again', async () => {

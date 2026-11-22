@@ -1,4 +1,11 @@
-import type { Issue, IssueListItem, IssueType, ProjectDetail, Status } from '@wilco/contracts';
+import type {
+  Issue,
+  IssueListItem,
+  IssueType,
+  ProjectDetail,
+  ProjectField,
+  Status,
+} from '@wilco/contracts';
 import { ANNA } from '../session/testing';
 
 /** For specs, and the styleguide's issue parts: Fleet as the software template makes it. */
@@ -88,3 +95,52 @@ export function listItem(issue: Issue): IssueListItem {
   const { id, key, title, type, status, assignee, priority, size, updatedAt } = issue;
   return { id, key, title, type, status, assignee, priority, size, updatedAt };
 }
+
+/** Fleet's custom fields as an issue's project shows them (plan M7 decision 24), invented: one of each type, in the organisation's order. */
+const fieldId = (n: number) => `019aa0c0-0000-7000-8000-000000000${700 + n}`;
+const projectField = (
+  n: number,
+  name: string,
+  type: ProjectField['type'],
+  rest: Partial<ProjectField> = {},
+): ProjectField => ({
+  id: fieldId(n),
+  name,
+  type,
+  options: [],
+  required: false,
+  typeIds: null,
+  ...rest,
+});
+export const CUSTOMER = projectField(1, 'Customer', 'select', {
+  required: true,
+  options: [
+    { id: fieldId(11), label: 'Northwind', color: 'st-review', retired: false },
+    { id: fieldId(12), label: 'Contoso Ltd', color: 'st-inqa', retired: false },
+    { id: fieldId(13), label: 'Tailspin', color: 'st-progress', retired: false },
+    { id: fieldId(14), label: 'Fabrikam', color: 'st-closed', retired: true },
+  ],
+});
+export const DUE = projectField(2, 'Due', 'date');
+export const ESTIMATE = projectField(3, 'Estimate hours', 'number');
+export const NEEDS_DESIGN = projectField(4, 'Needs design', 'checkbox');
+export const PLATFORMS = projectField(5, 'Platforms', 'multi_select', {
+  options: [
+    { id: fieldId(21), label: 'iOS', color: 'st-review', retired: false },
+    { id: fieldId(22), label: 'Android', color: 'st-done', retired: false },
+    { id: fieldId(23), label: 'Web', color: 'st-readyqa', retired: false },
+  ],
+});
+export const REVIEWER = projectField(6, 'Reviewer', 'user');
+export const RELEASE_NOTE = projectField(7, 'Release note', 'text');
+/** Shown for Bug alone. */
+export const SEVERITY = projectField(8, 'Severity', 'text', { typeIds: [id(202)] });
+export const FLEET_FIELDS: readonly ProjectField[] = [
+  CUSTOMER,
+  DUE,
+  ESTIMATE,
+  NEEDS_DESIGN,
+  PLATFORMS,
+  REVIEWER,
+  RELEASE_NOTE,
+];

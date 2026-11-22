@@ -1,0 +1,65 @@
+/* A list of history entries in a page card (docs/design/design-system.md 5.2): an `ol.wl-entries` of `li` rows, each the actor's face, the sentence and the time in its own column, divided by a hairline inset like the text; under 640 the time goes under the sentence. The issue's activity (issue-c frames 01 and 07) and a project's settings changes (settings-changes frames 01 and 08) draw it. `.wl-entries-foot` is the card's foot under a full-width hairline, holding "Show earlier changes". Public: `--entries-inset` (the rows' side padding and the hairline's inset). */
+@layer components {
+  .wl-entries {
+    --entries-inset: var(--space-20);
+    --entries-rule: 1px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .wl-entries > li {
+    position: relative;
+    display: grid;
+    grid-template-columns: var(--space-24) minmax(0, 1fr) auto;
+    column-gap: var(--space-12);
+    padding: var(--space-14) var(--entries-inset);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+  }
+
+  .wl-entries > li + li::before {
+    content: '';
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: var(--entries-inset);
+    block-size: var(--entries-rule);
+    background: var(--hairline2);
+  }
+
+  .wl-entries > li > time {
+    align-self: start;
+    padding-block-start: var(--space-2);
+    font-family: var(--font-mono);
+    font-stretch: var(--stretch-mono);
+    font-size: var(--fs-mono-xs);
+    line-height: var(--lh-mono-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--text3);
+    white-space: nowrap;
+  }
+
+  .wl-entries-foot {
+    padding: var(--space-8) var(--space-12);
+    box-shadow: var(--divider);
+  }
+
+  .wl-entries-foot [appLink] {
+    --link-pad: var(--space-6) var(--space-8);
+  }
+
+  @media (width < 640px) {
+    .wl-entries {
+      --entries-inset: var(--space-16);
+    }
+
+    .wl-entries > li {
+      grid-template-columns: var(--space-24) minmax(0, 1fr);
+    }
+
+    .wl-entries > li > time {
+      grid-column: 2;
+      padding-block-start: var(--space-6);
+    }
+  }
+}

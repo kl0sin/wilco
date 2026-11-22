@@ -1,4 +1,11 @@
-import { CdkMenu, CdkMenuItemCheckbox, MENU_STACK, type MenuStack } from '@angular/cdk/menu';
+import {
+  CdkMenu,
+  CdkMenuGroup,
+  CdkMenuItem,
+  CdkMenuItemCheckbox,
+  MENU_STACK,
+  type MenuStack,
+} from '@angular/cdk/menu';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -19,6 +26,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { announcePolitely } from '../atoms/announce';
+import { Icon } from '../atoms/icon';
 import { MenuItem, MenuPanel } from '../atoms/menu';
 import { SearchField } from '../atoms/search-field';
 
@@ -82,7 +90,10 @@ class ToggleItem {
   selector: 'app-filter-menu',
   imports: [
     CdkMenu,
+    CdkMenuGroup,
+    CdkMenuItem,
     CdkMenuItemCheckbox,
+    Icon,
     NgTemplateOutlet,
     MenuItem,
     MenuPanel,
@@ -144,6 +155,13 @@ class ToggleItem {
               <span i18n>{{ value }} <span class="quiet">(not found)</span></span>
             </button>
           }
+          @if (clearLabel() && values().length > 0) {
+            <div class="clear" cdkMenuGroup>
+              <button type="button" cdkMenuItem appMenuItem (cdkMenuItemTriggered)="values.set([])">
+                <app-icon name="close" [size]="10" /><span>{{ clearLabel() }}</span>
+              </button>
+            </div>
+          }
         </div>
         @if (!any()) {
           <p class="none">{{ none() }}</p>
@@ -189,6 +207,17 @@ class ToggleItem {
     .quiet {
       color: var(--text3);
     }
+    /* Clear under a hairline, after the options. */
+    .clear {
+      display: flex;
+      flex-direction: column;
+      padding-block-start: var(--space-6);
+      box-shadow: var(--divider);
+    }
+    .clear button {
+      gap: var(--space-10);
+      color: var(--text);
+    }
     .none {
       margin: 0;
       padding: var(--space-6) var(--space-10);
@@ -208,6 +237,8 @@ export class FilterMenu {
   readonly searchable = input(false, { transform: booleanAttribute });
   /** The search field's name and placeholder ("Find a person"); the label when not given. */
   readonly searchLabel = input<string>();
+  /** The words of an item after the others that unchecks every value and closes the menu ("Clear": a custom field in the issue's Details, settings-issue-fields frame 03); none without it, or while nothing is checked. */
+  readonly clearLabel = input<string>();
   /** Checked values no option names, listed as "(not found)". */
   readonly notFound = input<readonly string[]>([]);
   readonly menu = viewChild.required<TemplateRef<unknown>>('menu');

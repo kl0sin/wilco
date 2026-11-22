@@ -1,5 +1,6 @@
 <aside
   class="wl-card rail"
+  [class.with-fields]="fields().length > 0"
   [attr.aria-labelledby]="narrow() ? null : 'details-heading'"
   [attr.aria-label]="narrow() ? detailsName : null"
 >
@@ -158,6 +159,24 @@
         />
       </dd>
     </div>
+    <!-- The project's fields for this issue's type, in the organisation's order, behind one more hairline (settings-issue-fields frame 01). -->
+    @for (field of fields(); track field.id; let first = $first) {
+      <div [class.group]="first">
+        <dt [attr.title]="field.name">
+          <span class="term">{{ field.name }}</span>
+        </dt>
+        <dd>
+          <app-custom-field-property
+            [field]="field"
+            [value]="issue().customValues[field.id]"
+            [people]="people()"
+            [canEdit]="canUpdate()"
+            [error]="fieldErrors()[field.id] ?? null"
+            (changed)="pickValue(field.id, $event)"
+          />
+        </dd>
+      </div>
+    }
     <div class="group">
       <dt i18n>Created</dt>
       <dd>

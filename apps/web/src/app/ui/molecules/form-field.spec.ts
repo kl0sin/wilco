@@ -238,4 +238,41 @@ describe('FormField', () => {
       true,
     ]);
   });
+
+  it('keeps "(optional)" out of a hidden label: drawn nowhere, so not in the name, and still not required', async () => {
+    @Component({
+      imports: [FormField, InputDirective],
+      template: `<app-form-field label="Labels" i18n-label hideLabel optional
+        ><input appInput name="labels"
+      /></app-form-field>`,
+    })
+    class HiddenOptional {}
+    const fixture = TestBed.createComponent(HiddenOptional);
+    await fixture.whenStable();
+    const input = (fixture.nativeElement as HTMLElement).querySelector('input') as HTMLInputElement;
+    expect([input.labels?.[0]?.textContent?.trim(), input.required]).toEqual(['Labels', false]);
+  });
+
+  it('puts the warning sign before its error when asked (a rail row, settings-issue-fields frame 06), and only then', async () => {
+    @Component({
+      imports: [FormField, InputDirective],
+      template: `<app-form-field label="Due" i18n-label errorSign [error]="error"
+          ><input appInput name="due" /></app-form-field
+        ><app-form-field label="Title" i18n-label [error]="error"
+          ><input appInput name="title"
+        /></app-form-field>`,
+    })
+    class Signed {
+      protected readonly error = 'Enter a date, like 12 Dec 2026.';
+    }
+    const fixture = TestBed.createComponent(Signed);
+    await fixture.whenStable();
+    const lines = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.wl-error')];
+    expect(
+      lines.map((line) => [line.textContent?.trim(), !!line.querySelector('app-icon')]),
+    ).toEqual([
+      ['Enter a date, like 12 Dec 2026.', true],
+      ['Enter a date, like 12 Dec 2026.', false],
+    ]);
+  });
 });

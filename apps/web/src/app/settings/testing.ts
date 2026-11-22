@@ -1,4 +1,6 @@
 import type {
+  ConfigChange,
+  ConfigChangePage,
   CustomField,
   FieldSwitch,
   IssueType,
@@ -56,6 +58,33 @@ export const customer = field(501, 'Customer', 'select', [
 export const due = field(502, 'Due', 'date');
 export const reviewer = field(503, 'Reviewer', 'user');
 export const needsDesign = field(504, 'Needs design', 'checkbox');
+export const platforms = field(505, 'Platforms', 'multi_select', [
+  { id: id(521), label: 'iOS', color: 'st-review', retired: false },
+  { id: id(522), label: 'Android', color: 'st-done', retired: false },
+  { id: id(523), label: 'Web', color: 'st-readyqa', retired: false },
+]);
+export const estimate = field(506, 'Estimate hours', 'number');
+export const releaseNote = field(507, 'Release note', 'text');
+/** A field retired from the organisation: kept, listed under Retired fields. */
+export const region: CustomField = {
+  ...field(508, 'Region', 'select', [
+    { id: id(531), label: 'North', color: 'st-review', retired: false },
+    { id: id(532), label: 'South', color: 'st-done', retired: false },
+  ]),
+  version: 3,
+  retiredAt: '2026-11-13T10:00:00.000Z',
+};
+/** The organisation's fields as `GET /fields` answers them: active ones in their order, then retired ones. */
+export const ORG_FIELDS: readonly CustomField[] = [
+  customer,
+  due,
+  estimate,
+  needsDesign,
+  platforms,
+  reviewer,
+  releaseNote,
+  region,
+];
 const off = (each: CustomField): FieldSwitch => ({
   field: each,
   enabled: false,
@@ -114,3 +143,47 @@ export const refused = (status: number, code: string, extra: object = {}) => ({
   status,
   body: { statusCode: status, code, message: 'Refused.', ...extra },
 });
+
+const person = (n: number, name: string) => ({ id: id(n), name, image: null });
+export const ANNA_REF = person(1, 'Anna K.');
+export const JAN_REF = person(3, 'Jan S.');
+
+/** One entry of Fleet's changes list, as `GET /projects/FLT/changes` answers it. */
+export const changeEntry = (n: number, rest: Partial<ConfigChange> = {}): ConfigChange => ({
+  id: String(n),
+  occurredAt: '2026-11-21T10:48:00.000Z',
+  actor: ANNA_REF,
+  action: 'workflow_changed',
+  subject: null,
+  movedTo: null,
+  fields: [],
+  from: null,
+  to: null,
+  enabled: null,
+  ...rest,
+});
+
+/** Fleet's latest changes, newest first: the first page, with more behind it. */
+export const FLEET_CHANGES: ConfigChangePage = {
+  items: [
+    changeEntry(5, { action: 'status_retired', subject: 'Ready for QA', movedTo: 'In QA' }),
+    changeEntry(4, {
+      actor: JAN_REF,
+      occurredAt: '2026-11-20T16:05:00.000Z',
+      action: 'project_visibility_changed',
+      from: 'organisation',
+      to: 'private',
+    }),
+    changeEntry(3, {
+      actor: null,
+      occurredAt: '2026-11-17T09:05:00.000Z',
+      action: 'statuses_reordered',
+    }),
+    changeEntry(2, {
+      occurredAt: '2025-12-15T09:12:00.000Z',
+      action: 'project_updated',
+      fields: ['name', 'description'],
+    }),
+  ],
+  nextCursor: 'page-2',
+};

@@ -101,6 +101,30 @@ it.each([
 ])('shows %s, which marked cannot nest, as escaped text', (_, source) => {
   expect(renderMarkdown(source)).toBe(`<p>${escaped(source)}</p>`);
 });
+it.each([
+  ['quotes', (depth: number) => '>'.repeat(depth) + ' x'],
+  ['quoted list items', (depth: number) => '> - '.repeat(depth / 2) + 'x'],
+  ['list items on one line', (depth: number) => '- '.repeat(depth) + 'x'],
+  ['ordered items on one line', (depth: number) => '1. '.repeat(depth) + 'x'],
+  ['quoted list items without spaces', (depth: number) => '>- '.repeat(depth / 2) + 'x'],
+  [
+    'indented list items',
+    (depth: number) =>
+      Array.from({ length: depth }, (_, level) => '  '.repeat(level) + '- x').join('\n'),
+  ],
+])(
+  'renders %s 256 levels deep and shows deeper ones as text, whatever stack is left',
+  (_, nested) => {
+    expect(renderMarkdown(nested(256))).toMatch(/^<(blockquote|ul|ol)>/);
+    expect(renderMarkdown(nested(258))).toBe(`<p>${escaped(nested(258))}</p>`);
+  },
+);
+it('renders emphasis 64 levels deep and shows deeper as text, whatever stack is left', () => {
+  const nested = (depth: number) => '*a '.repeat(depth) + 'x' + ' a*'.repeat(depth);
+  expect(renderMarkdown(nested(64))).toMatch(/^<p>(<em>a ){64}x/);
+  expect(renderMarkdown(nested(65))).toBe(`<p>${escaped(nested(65))}</p>`);
+  expect(renderMarkdown('*'.repeat(20000) + 'x' + '*'.repeat(20000))).toMatch(/^<p>\*{20000}x/);
+});
 it('still renders a list nested as deep as 50,000 characters allow', () => {
   let source = '';
   for (let level = 0; source.length < 50000; level++) source += '  '.repeat(level) + '- x\n';

@@ -58,9 +58,14 @@ export class ProjectSwitcher {
   private readonly store = inject(ProjectsStore);
   private readonly url = currentUrl();
   protected readonly key = computed(() => projectKeyOf(this.url()));
-  protected readonly projects = computed(() => this.store.projects() ?? []);
+  private readonly all = computed(() => this.store.projects() ?? []);
+  /** Archived projects are left out of the menu (decision 17): the project list's Archived disclosure and their addresses still reach them. */
+  protected readonly projects = computed(() =>
+    this.all().filter((project) => project.archivedAt === null),
+  );
+  /** The project shown, archived or not: one opened by its address is still named in the trigger. */
   protected readonly current = computed(
-    () => this.projects().find((project) => project.key === this.key()) ?? null,
+    () => this.all().find((project) => project.key === this.key()) ?? null,
   );
   protected readonly positions = MENU_POSITIONS_START;
   private loaded = false;

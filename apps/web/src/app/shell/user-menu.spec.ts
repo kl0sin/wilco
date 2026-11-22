@@ -16,10 +16,15 @@ const press = (target: Element | undefined, key: string, keyCode: number) =>
     new KeyboardEvent('keydown', { key, keyCode, bubbles: true, cancelable: true }),
   );
 
-async function render(signedOut = true) {
+async function render(signedOut = true, definesFields = false) {
   localStorage.clear();
   document.documentElement.removeAttribute('data-theme');
-  const store = { person: signal(ANNA.user), signOut: vi.fn(() => Promise.resolve(signedOut)) };
+  const store = {
+    person: signal(ANNA.user),
+    signOut: vi.fn(() => Promise.resolve(signedOut)),
+    can: (action: string, subject: string) =>
+      definesFields && action === 'defineFields' && subject === 'Organisation',
+  };
   TestBed.configureTestingModule({ providers: [{ provide: SessionStore, useValue: store }] });
   const fixture = TestBed.createComponent(UserMenu);
   await fixture.whenStable();
@@ -152,4 +157,37 @@ describe('UserMenu', () => {
     expect(navigate).toHaveBeenCalledWith('/connect');
     expect(menu()).toBeNull();
   });
+  it.each([
+    ['Enter', 13],
+    [' ', 32],
+  ] as const)(
+    'links to Custom fields for an Owner or Admin only, after Connect your assistant, with %j',
+    async (key, keyCode) => {
+      const member = await render();
+      member.trigger.focus();
+      press(member.trigger, 'Enter', 13);
+      await member.settle();
+      expect(items().map((item) => item.textContent?.trim())).not.toContain('Custom fields');
+      press(menu() ?? undefined, 'Escape', 27);
+      await member.settle();
+      TestBed.resetTestingModule();
+      const { trigger, settle } = await render(true, true);
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      trigger.focus();
+      press(trigger, 'Enter', 13);
+      await settle();
+      expect(items().map((item) => item.textContent?.trim())).toEqual([
+        'System',
+        'Light',
+        'Dark',
+        'Connect your assistant',
+        'Custom fields',
+        'Sign out',
+      ]);
+      press(items()[4], key, keyCode);
+      await settle();
+      expect(navigate).toHaveBeenCalledWith('/settings/fields');
+      expect(menu()).toBeNull();
+    },
+  );
 });

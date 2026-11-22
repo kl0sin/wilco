@@ -1,0 +1,56 @@
+/* The look of PropertyDirective (property.ts), shared with the select's property look (ui/molecules/select.ts): a value in the issue's Details rail that reads as a control (issue-c-rail frames 01 to 06, settings-issue-fields frames 01 to 07). As tall as a rail row, transparent until hovered or open, padded 8 so every value starts at the same x, small type, its trailing chevron or pen in --text3 (--text while open). Public --prop-row: the row height (28 px by default; the rail sets it to its own row, which grows under 640). */
+@layer components {
+  .wl-prop {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    inline-size: 100%;
+    min-block-size: var(--prop-row, var(--control-sm));
+    padding: 0 var(--space-8);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    box-shadow: none;
+    color: var(--text);
+    font: inherit;
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    text-align: start;
+    cursor: pointer;
+    transition: var(--transition-colors);
+  }
+
+  .wl-prop:focus-visible {
+    outline-offset: 0;
+  }
+
+  .wl-prop > app-icon {
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--text3);
+  }
+
+  .wl-prop[aria-expanded='true'] {
+    background: var(--hover-veil);
+  }
+
+  .wl-prop[aria-expanded='true'] > app-icon {
+    color: var(--text);
+  }
+
+  .wl-prop[aria-disabled='true'] {
+    color: var(--text3);
+    cursor: not-allowed;
+  }
+
+  .wl-prop[aria-busy='true'] {
+    cursor: progress;
+  }
+
+  @media (hover: hover) {
+    .wl-prop:not([aria-disabled='true']):hover {
+      background: var(--hover-veil);
+    }
+  }
+}

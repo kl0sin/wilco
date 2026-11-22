@@ -65,7 +65,8 @@ import { ThemeService, themeOptions, type ThemeChoice } from '../theme/theme.ser
       margin: var(--space-4) var(--space-2);
       background: var(--hairline2);
     }
-    .connect {
+    /* The places the menu takes the person to, in --text as the connect mockup draws them. */
+    .place {
       color: var(--text);
       font-weight: var(--fw-ui);
     }
@@ -95,9 +96,12 @@ export class UserMenu {
     this.theme.set(choice);
   }
 
+  /** Owners and Admins define the organisation's custom fields (plan M7 decision 29). */
+  protected readonly definesFields = computed(() => this.store.can('defineFields', 'Organisation'));
+
   /** A button item, not a link: Enter and Space both take the person there (a link item navigates on Enter only, and Space closes the menu). */
-  protected connect(): void {
-    void this.router.navigateByUrl('/connect');
+  protected go(address: string): void {
+    void this.router.navigateByUrl(address);
   }
 
   /** The menu closes on the click; when the sign-out fails it opens again, and the top bar says so. */

@@ -19,9 +19,11 @@ import { ToastService } from '../toasts/toast.service';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { Retry, focusHeading } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
+import { Banner } from '../ui/molecules/banner';
 import { PageState } from '../ui/molecules/page-state';
 import { ActivitySection } from './activity-section';
 import { ConflictBanner } from './conflict-banner';
+import { refusalWords } from './custom-value';
 import { DescriptionCard } from './description-card';
 import { DetailsRail } from './details-rail';
 import { IssueEditor, type EditResult } from './issue-editor';
@@ -49,6 +51,7 @@ const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
     DetailsRail,
     ConflictBanner,
     IssueSkeleton,
+    Banner,
   ],
   providers: [IssueStore, IssueEditor],
   templateUrl: './issue-page.html',
@@ -76,8 +79,9 @@ const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
     app-move-panel {
       margin-block-start: var(--space-24);
     }
-    /* issue-c frame 20: the conflict 20 above the key line. */
-    app-conflict-banner {
+    /* issue-c frame 20: the conflict 20 above the key line; the archived banner too (settings-issue-fields frame 08). */
+    app-conflict-banner,
+    .archived {
       margin-block-end: var(--space-20);
     }
     /* The issue arrives as the project list's rows do after a skeleton: a fade, opacity only, and only when the skeleton came into sight, so a quick load does not stack a second movement on the page enter (4.2). */
@@ -126,12 +130,16 @@ export class IssuePage {
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   /** From the caller's role in the project (decision 6), never the session's rules: a Viewer changes nothing, a Member of a private project may. */
-  protected readonly canUpdate = computed(() => mayWork(this.store.project()?.role));
+  protected readonly canUpdate = computed(() => mayWork(this.store.project()));
   protected readonly canMove = this.canUpdate;
   protected readonly retry = new Retry();
   protected readonly conflictMessage = SAVE_MESSAGES.conflict;
   /** A version conflict is said in the banner above the header (wave C decision 13, the owner's choice), not in a toast. `withDraft`: an editor was open when it came, and the banner goes when that draft closes; `count`: the conflicts while it is shown. */
   protected readonly conflict = signal<{ withDraft: boolean; count: number } | null>(null);
+  /** The sentences of refused custom values, by field id, under their rows. */
+  protected readonly fieldErrors = signal<Readonly<Record<string, string>>>({});
+  /** The names of the fields last sent, to say which one went when the answer takes it away. */
+  private readonly goneNames = new Map<string, string>();
   /** The skeleton came into sight (its delayed fade started after --delay-busy): the issue then fades in when it arrives. */
   protected readonly waited = signal(false);
   private readonly header = viewChild(IssueHeader);
@@ -146,6 +154,7 @@ export class IssuePage {
         // Another issue: a Try again still on its way for the last one no longer holds the failed state up.
         this.retry.forget();
         this.conflict.set(null);
+        this.fieldErrors.set({});
         this.waited.set(false);
         void this.open(key);
       });
@@ -211,6 +220,15 @@ export class IssuePage {
   }
 
   protected async pick(change: Omit<UpdateIssue, 'version'>): Promise<void> {
+    if (change.customValues) {
+      // A new value of a field takes its old sentence away; the names are kept for a field the answer may take away.
+      const ids = Object.keys(change.customValues);
+      this.fieldErrors.update((errors) =>
+        Object.fromEntries(Object.entries(errors).filter(([id]) => !ids.includes(id))),
+      );
+      for (const field of this.store.project()?.fields ?? [])
+        if (ids.includes(field.id)) this.goneNames.set(field.id, field.name);
+    }
     this.settle(await this.editor.pick(change));
   }
 
@@ -258,10 +276,36 @@ export class IssuePage {
     this.soon(() => this.card()?.focus());
   }
 
-  /** Says why a save was refused (nothing for one that was dropped; a conflict in the banner, the rest in a toast); a save that worked takes a failed save's toast and the banner away, unless a refused draft is still open. A refusal for the role closes the editors whose controls are gone (the description stays, read-only), and puts focus on the heading when it was in one of them. */
+  /** A refused save of custom values (decisions 21, 22): each field's sentence under its row (what to do), focus on the first one's control; a field no longer set here (the project and the issue were read again) is said in the toast instead. */
+  private refusedValues(fields: Readonly<Record<string, string>>): void {
+    const known = this.store.project()?.fields ?? [];
+    const errors: Record<string, string> = {};
+    const gone: string[] = [];
+    for (const [id, code] of Object.entries(fields)) {
+      const field = known.find((each) => each.id === id);
+      if (code === 'unknown' || !field) gone.push(id);
+      else errors[id] = refusalWords(field, code);
+    }
+    this.fieldErrors.set(errors);
+    const [first] = Object.keys(errors);
+    if (first) this.soon(() => this.rail()?.focusFieldError(first));
+    if (gone.length) {
+      const name = this.goneNames.get(gone[0] ?? '') ?? $localize`A field`;
+      this.toasts.show(
+        $localize`${name}:field: is no longer set on this issue. The issue was read again.`,
+      );
+      refocusAfterRender(this.injector, this.host);
+    }
+  }
+
+  /** Says why a save was refused (nothing for one that was dropped; a conflict in the banner, the rest in a toast); a save that worked takes a failed save's toast and the banner away, unless a refused draft is still open. A refusal for the role, or for an archived project, closes the editors whose controls are gone (the description stays, read-only), and puts focus on the heading when it was in one of them. */
   private settle(result: EditResult): void {
+    if (!result.ok && result.reason === 'invalid') {
+      this.refusedValues(result.fields);
+      return;
+    }
     if (!result.ok) {
-      if (result.reason === 'forbidden') {
+      if (result.reason === 'forbidden' || result.reason === 'archived') {
         this.editor.stopEditing();
         this.conflict.set(null);
         refocusAfterRender(this.injector, this.host);
@@ -272,6 +316,7 @@ export class IssuePage {
         this.conflict.set({ withDraft: this.editor.draftOpen(), count });
       } else if (result.reason !== 'dropped') this.toasts.show(SAVE_MESSAGES[result.reason]);
     } else if (!('closed' in result) && !this.editor.draftOpen()) {
+      this.fieldErrors.set({});
       this.clearConflict();
       if (isSaveMessage(this.toasts.message())) this.toasts.dismiss();
     }

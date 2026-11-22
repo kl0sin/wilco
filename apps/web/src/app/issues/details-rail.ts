@@ -8,8 +8,10 @@ import {
   output,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import type {
+  CustomValue,
   Issue,
   Priority,
   PersonRef,
@@ -25,6 +27,8 @@ import { StatusLabel } from '../ui/atoms/status-label';
 import { TypeLabel } from '../ui/atoms/type-label';
 import { Disclosure } from '../ui/molecules/disclosure';
 import { Select, SelectOptionTemplate } from '../ui/molecules/select';
+import { CustomFieldProperty } from './custom-field-property';
+import { fieldsFor } from './custom-value';
 import { LabelsProperty } from './labels-property';
 import {
   assigneeOptions,
@@ -37,10 +41,11 @@ import {
 
 const NARROW = '(width < 640px)';
 
-/** The issue's Details (issue-c-rail frames 01 to 08, issue-c frames 01, 05 and 09): a card of rows, a 96 px term and its value, 28 high (36 under 640, for touch), grouped by two hairlines into who, what and when. Status and Reporter are read-only (the status's control is the header's pill); Assignee, Type, Priority and Size are property selects that open inside the rail, the people with a search; Labels are chips with Edit labels. A person who may not change the issue reads the same values without a control. Under 640 the rows fold into a closed Details disclosure that summarises the values. Emits each change only when it differs from the issue's value; the page saves it. The pickers are controlled: they show the issue's value, so a refused choice goes back with the issue the store puts back. */
+/** The issue's Details (issue-c-rail frames 01 to 08, issue-c frames 01, 05 and 09): a card of rows, a 96 px term (112 with the project's custom fields) and its value, 28 high (36 under 640, for touch), grouped by two hairlines into who, what and when. Status and Reporter are read-only (the status's control is the header's pill); Assignee, Type, Priority and Size are property selects that open inside the rail, the people with a search; Labels are chips with Edit labels; the project's custom fields for the issue's type follow in their own group (`app-custom-field-property`). A person who may not change the issue reads the same values without a control. Under 640 the rows fold into a closed Details disclosure that summarises the values. Emits each change only when it differs from the issue's value; the page saves it. The pickers are controlled: they show the issue's value, so a refused choice goes back with the issue the store puts back. */
 @Component({
   selector: 'app-details-rail',
   imports: [
+    CustomFieldProperty,
     DatePipe,
     NgTemplateOutlet,
     Disclosure,
@@ -56,13 +61,23 @@ const NARROW = '(width < 640px)';
   ],
   templateUrl: './details-rail.html',
   styles: `
-    /* --rail-row is public to the rows' parts (the Labels value lines its chips and its pen up with it). */
+    /* --rail-row is public to the rows' parts (the Labels value lines its chips and its pen up with it); every property control under the rail (the selects, a custom field's value) takes it as its --prop-row, inherited, so the rows stay one height at every width. */
     :host {
       --rail-label: 96px;
       --rail-row: var(--control-sm);
+      --prop-row: var(--rail-row);
       --rail-rule-box: 1px;
       display: block;
       min-inline-size: 0;
+    }
+    /* With custom fields the term column is 112, so "Estimate hours" and "Needs design" keep to one line (the mockups report's ruling C1-I18); a longer name ends in an ellipsis, whole in its title and in its control's name. */
+    .with-fields {
+      --rail-label: 112px;
+    }
+    .term {
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
     /* The page card (.wl-card) with the rail's own padding and type. */
     .rail {
@@ -119,9 +134,6 @@ const NARROW = '(width < 640px)';
       min-inline-size: 0;
       padding-inline: var(--space-8);
     }
-    app-select {
-      --select-row: var(--rail-row);
-    }
     .created {
       font-family: var(--font-mono);
       font-stretch: var(--stretch-mono);
@@ -160,6 +172,8 @@ export class DetailsRail {
   readonly labelsEditing = input(false);
   readonly labelsDraft = input<string | null>(null);
   readonly labelsError = input('');
+  /** The sentence of a refused save, by custom field id. */
+  readonly fieldErrors = input<Readonly<Record<string, string>>>({});
   readonly changed = output<Omit<UpdateIssue, 'version'>>();
   readonly labelsEdit = output();
   readonly labelsTyped = output<string>();
@@ -176,6 +190,11 @@ export class DetailsRail {
     return assignee ? personOption(assignee) : undefined;
   });
   protected readonly typeShown = computed(() => typeOption(this.issue().type));
+  /** The project's fields this issue shows (decision 24): for its type, in the organisation's order. */
+  protected readonly fields = computed(() =>
+    fieldsFor(this.project()?.fields ?? [], this.issue().type.id),
+  );
+  private readonly properties = viewChildren(CustomFieldProperty);
   protected readonly nobody = (query: string) =>
     $localize`Nobody matches “${query}:query:”. Check the spelling.`;
   /** Under 640 the rail is a closed disclosure (owner's default, issue-c frame 09). */
@@ -204,6 +223,10 @@ export class DetailsRail {
     if (priority !== this.issue().priority) this.changed.emit({ priority });
   }
 
+  protected pickValue(id: string, value: CustomValue | null): void {
+    this.changed.emit({ customValues: { [id]: value } });
+  }
+
   protected pickSize(size: Size | null): void {
     if (size !== this.issue().size) this.changed.emit({ size });
   }
@@ -211,6 +234,12 @@ export class DetailsRail {
   /** The Labels field while it is open, otherwise Edit labels. */
   focusLabels(): void {
     this.labels()?.focus();
+  }
+
+  /** After a save of a custom field was refused: focus on its control, which its error line describes. */
+  focusFieldError(id: string): void {
+    const index = this.fields().findIndex((field) => field.id === id);
+    this.properties()[index]?.focusError();
   }
 
   /** After Enter was refused: the Labels field's error is read where focus lands, or said when the field already has it. */

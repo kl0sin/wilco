@@ -53,7 +53,7 @@ describe('LabelsProperty', () => {
       document.activeElement === field(),
       field()?.labels?.[0]?.textContent?.trim(),
       el.querySelector('app-chip'),
-    ]).toEqual([[['edit']], 'auth, tablet', true, 'Labels (optional)', null]);
+    ]).toEqual([[['edit']], 'auth, tablet', true, 'Labels', null]);
   });
 
   it('shows the labels as they are now while nothing is typed, and what was typed once it is', async () => {

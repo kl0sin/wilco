@@ -17,6 +17,7 @@ import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
 import { FormField } from '../ui/molecules/form-field';
+import { moveLabel, moved, movedSentence } from './row-moves';
 
 /** At most this many resolutions on one status (decision 10; the contract's `resolutionsSchema`). */
 const MOST = 20;
@@ -289,10 +290,7 @@ export class ResolutionsEditor implements OnInit {
   }
 
   protected moveLabel(row: Row, direction: 'up' | 'down'): string {
-    const name = row.text.trim();
-    return direction === 'up'
-      ? $localize`Move ${name}:name: up`
-      : $localize`Move ${name}:name: down`;
+    return moveLabel(row.text.trim(), direction);
   }
 
   protected removeLabel(row: Row): string {
@@ -306,18 +304,10 @@ export class ResolutionsEditor implements OnInit {
 
   protected move(index: number, by: -1 | 1): void {
     if (this.busy()) return;
-    const rows = [...this.rows()];
-    const [row] = rows.splice(index, 1);
+    const row = this.rows()[index];
     if (!row) return;
-    rows.splice(index + by, 0, row);
-    this.rows.set(rows);
-    // The same sentence as the reorder list's, so it is translated once.
-    const name = row.text.trim();
-    const position = index + by + 1;
-    announcePolitely(
-      this.injector,
-      $localize`${name}:name: moved to position ${position}:position:.`,
-    );
+    this.rows.set(moved(this.rows(), index, by));
+    announcePolitely(this.injector, movedSentence(row.text.trim(), index + by + 1));
     // The pressed button, or the row's other Move button when the row reached an end.
     const pressed = by < 0 ? 'up' : 'down';
     const other = by < 0 ? 'down' : 'up';

@@ -96,6 +96,28 @@ describe('ProjectSwitcher', () => {
     (items[1] as HTMLElement).click();
     expect(navigate).toHaveBeenCalledWith('/projects/OPS');
   });
+  it('leaves archived projects out, and still names one opened by its address', async () => {
+    const body = (LIST as { body: object[] }).body;
+    const harbour = {
+      ...body[1],
+      id: '019aa0c0-0000-7000-8000-000000000120',
+      key: 'HRB',
+      name: 'Harbour',
+      archivedAt: '2026-11-13T10:00:00.000Z',
+    };
+    const { harness, trigger } = await at('/projects/HRB', {
+      status: 200,
+      body: [...body, harbour],
+    });
+    expect(trigger?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Harbour HRB');
+    trigger?.click();
+    await harness.fixture.whenStable();
+    expect(
+      [...(menu()?.querySelectorAll('[role="menuitem"]') ?? [])].map((item) =>
+        item.textContent?.replace(/\s+/g, ' ').trim(),
+      ),
+    ).toEqual(['Fleet FLT', 'Operations OPS', 'All projects']);
+  });
   it('asks again when it is opened after the list could not be loaded', async () => {
     const { harness, trigger } = await at('/projects/FLT', ['offline', LIST]);
     expect(trigger?.textContent?.replace(/\s+/g, ' ').trim()).toBe('FLT');

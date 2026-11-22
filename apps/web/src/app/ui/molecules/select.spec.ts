@@ -469,6 +469,29 @@ describe('Select', () => {
     expect(nameOf(trigger)).toBe('Assignee: Anna K.');
   });
 
+  it('draws a hairline before an option marked divided (a Clear after the choices), and only there', async () => {
+    @Component({
+      imports: [Select],
+      template: `<app-select label="Customer" i18n-label [options]="choices" [(value)]="value" />`,
+    })
+    class Divided {
+      readonly value = signal('n');
+      protected readonly choices: readonly SelectOption<string>[] = [
+        { value: 'n', label: 'Northwind' },
+        { value: 'c', label: 'Contoso Ltd' },
+        { value: '', label: 'Clear', divided: true },
+      ];
+    }
+    const { trigger, settle } = await render(Divided);
+    trigger?.click();
+    await settle();
+    expect(options().map((option) => option.classList.contains('divided'))).toEqual([
+      false,
+      false,
+      true,
+    ]);
+  });
+
   it('closes, with focus on the trigger, when the chosen option is clicked or chosen with Enter', async () => {
     const { trigger, settle, fixture, press } = await render(Controlled);
     trigger?.click();
@@ -681,7 +704,7 @@ describe('Select', () => {
 
   describe('the property look and the option template', () => {
     const triggers = (el: HTMLElement) => [
-      ...el.querySelectorAll<HTMLButtonElement>('app-select button.trigger'),
+      ...el.querySelectorAll<HTMLButtonElement>('app-select button[aria-haspopup="listbox"]'),
     ];
     const drawn = (root: ParentNode | null | undefined) => [
       ...(root?.querySelectorAll<HTMLElement>('.drawn-person') ?? []),
@@ -785,7 +808,7 @@ describe('Select', () => {
       const [assignee, size, locked] = triggers(el);
       expect(
         [assignee, size, locked].map((trigger) => [
-          trigger?.classList.contains('prop'),
+          trigger?.classList.contains('wl-prop'),
           trigger?.querySelector('app-icon') !== null,
         ]),
       ).toEqual([
@@ -808,7 +831,7 @@ describe('Select', () => {
       ).toEqual(['field', 'field']);
       expect(
         [field.trigger, field.disabled].map((trigger) => [
-          trigger?.classList.contains('prop'),
+          trigger?.classList.contains('wl-prop'),
           trigger?.querySelector('app-icon') !== null,
         ]),
       ).toEqual([

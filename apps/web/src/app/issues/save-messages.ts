@@ -5,6 +5,7 @@ export const SAVE_MESSAGES: Readonly<Record<Exclude<SaveReason, 'dropped'>, stri
   conflict: $localize`This issue changed while you were editing. Your change was not saved.`,
   gone: $localize`This move is no longer possible. The issue was updated.`,
   forbidden: $localize`You can no longer change issues in this project.`,
+  archived: $localize`This project is archived.`,
   not_saved: $localize`Your change was not saved. Try again.`,
 };
 

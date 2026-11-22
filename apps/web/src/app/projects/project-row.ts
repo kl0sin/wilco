@@ -1,10 +1,12 @@
-import { Component, computed, input } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ASSIGNED_CAP, type ProjectListItem } from '@wilco/contracts';
 import { ActivityStrip } from '../ui/atoms/activity-strip';
 import { Chip } from '../ui/atoms/chip';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { LastChangePipe } from '../ui/format/last-change';
+import { NOW } from '../ui/format/now';
 import { FaceStack } from '../ui/molecules/face-stack';
 import { ListRow } from '../ui/molecules/list-row';
 
@@ -30,14 +32,24 @@ function projectRowIds(base: string, project: Pick<ProjectListItem, 'description
 /** The cells of one project row (projects mockup): tile, name and description, your open issues (capped, never a total), the last 14 days with the last change, and the last few faces. The name is the link to the project's issues, stretched over the row (`ListRow`) and described by the other cells. It lays out nothing itself: its cells take the grid areas `tile`, `name`, `mine`, `activity` and `people` of the row `ProjectList` draws around it. */
 @Component({
   selector: 'app-project-row',
-  imports: [RouterLink, ListRow, ProjectTile, Chip, ActivityStrip, FaceStack, LastChangePipe],
+  imports: [
+    DatePipe,
+    RouterLink,
+    ListRow,
+    ProjectTile,
+    Chip,
+    ActivityStrip,
+    FaceStack,
+    LastChangePipe,
+  ],
   template: `
     @let project = this.project();
     @let ids = this.ids();
-    <app-project-tile class="tile" [project]="project" />
+    <app-project-tile class="tile" [quiet]="!!project.archivedAt" [project]="project" />
     <span class="name">
       <a
         class="title"
+        [class.quiet]="!!project.archivedAt"
         appListRow
         [details]="ids.details"
         [routerLink]="['/projects', project.key]"
@@ -62,11 +74,18 @@ function projectRowIds(base: string, project: Pick<ProjectListItem, 'description
       }
     </span>
     <span class="activity" [id]="ids.activity">
-      <app-activity-strip [days]="project.activity" />&ngsp;
-      @if (project.lastChangeAt; as at) {
-        <time class="wl-quiet" [attr.datetime]="at">{{ at | lastChange }}</time>
+      @if (project.archivedAt; as at) {
+        <!-- An archived project is read-only: when it was archived instead of its last 14 days (settings-issue-fields frame 13). -->
+        <span class="wl-quiet archived" i18n
+          >Archived <time [attr.datetime]="at">{{ at | date: archivedFormat(at) }}</time></span
+        >
       } @else {
-        <span class="wl-quiet" i18n>No changes yet</span>
+        <app-activity-strip [days]="project.activity" />&ngsp;
+        @if (project.lastChangeAt; as at) {
+          <time class="wl-quiet" [attr.datetime]="at">{{ at | lastChange }}</time>
+        } @else {
+          <span class="wl-quiet" i18n>No changes yet</span>
+        }
       }
     </span>
     <span class="people" [id]="ids.people"><app-face-stack [people]="project.recentActors" /></span>
@@ -112,6 +131,10 @@ function projectRowIds(base: string, project: Pick<ProjectListItem, 'description
       align-items: center;
       gap: var(--space-16);
     }
+    /* An archived project's name in the second text colour, as its tile is greyed (frame 13): the row stays a link to its read-only pages. */
+    .title.quiet {
+      color: var(--text2);
+    }
     .people {
       grid-area: people;
       justify-self: end;
@@ -132,4 +155,10 @@ export class ProjectRow {
   protected readonly ids = computed(() => projectRowIds(this.base, this.project()));
   /** The API stops counting at the cap, so the cap means "more than 99". */
   protected readonly cap = ASSIGNED_CAP;
+  private readonly now = inject(NOW);
+
+  /** "13 Nov", with the year when it is not this year's. */
+  protected archivedFormat(at: string): string {
+    return new Date(at).getFullYear() === this.now().getFullYear() ? 'd MMM' : 'd MMM y';
+  }
 }

@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, input, output } from '@angular/core';
+import { Component, ElementRef, booleanAttribute, inject, input, output } from '@angular/core';
 import { STATUS_COLOURS, type StatusColour } from '@wilco/contracts';
 import { Icon } from '../atoms/icon';
 import { STATUS_LOOK_NAMES, StatusGlyph } from '../atoms/status-glyph';
@@ -19,16 +19,20 @@ export function colourOptions(
 
 let groups = 0;
 
-/** A radio group drawn as swatches (docs/design/design-system.md 5.5 Colour swatch group, settings-controls frame 03): a fieldset named by its legend, native radios, each a pill with its glyph (`status`: the status glyph of the token, `type`: the type icon) and its words, so a colour is never told by colour alone; the chosen one ringed with the selection ring and a check. Arrows move and choose, as radios do. One-way: it asks for a choice through `chosen` and puts every radio back to `value`, so a choice the page does not take up (a refused save) leaves the stored one checked. The issue type's icon and level choices are the same group with other options (settings-types frame 03). */
+/** A radio group drawn as swatches (docs/design/design-system.md 5.5 Colour swatch group, settings-controls frame 03): a fieldset named by its legend, native radios, each a pill with its glyph (`status`: the status glyph of the token, `type`: the type icon) and its words, so a colour is never told by colour alone; the chosen one ringed with the selection ring and a check. `compact` draws the glyphs alone (their words stay for screen readers), for an option's colour in its row. Arrows move and choose, as radios do. One-way: it asks for a choice through `chosen` and puts every radio back to `value`, so a choice the page does not take up (a refused save) leaves the stored one checked. The issue type's icon and level choices are the same group with other options (settings-types frame 03). */
 @Component({
   selector: 'app-swatch-group',
   imports: [Icon, StatusGlyph, TypeIcon],
   template: `
-    <fieldset [disabled]="disabled()">
-      <legend class="wl-label">{{ legend() }}</legend>
+    <fieldset [disabled]="disabled()" [class.compact]="compact()">
+      <legend [class]="compact() ? 'tw:sr-only' : 'wl-label'">{{ legend() }}</legend>
       <div class="swatches">
         @for (option of options(); track option.value) {
-          <label class="swatch" [class.chosen]="option.value === value()">
+          <label
+            class="swatch"
+            [class.chosen]="option.value === value()"
+            [attr.title]="compact() ? option.label : null"
+          >
             <input
               type="radio"
               [name]="name"
@@ -44,7 +48,7 @@ let groups = 0;
                 <app-type-icon [icon]="option.value" [name]="option.label" aria-hidden="true" />
               }
             }
-            <span class="words">{{ option.label }}</span>
+            <span class="words" [class.tw:sr-only]="compact()">{{ option.label }}</span>
             @if (option.value === value()) {
               <app-icon name="check" [size]="12" />
             }
@@ -122,6 +126,30 @@ let groups = 0;
       opacity: 0.5;
       cursor: not-allowed;
     }
+    /* Compact (settings-org-fields frame 03, an option's colour in its row): the glyph alone in a round swatch, its words for screen readers, the chosen one ringed with a check badge at its corner so chosen and focused differ by more than a ring. */
+    .compact .swatches {
+      gap: var(--space-4);
+    }
+    .compact .swatch {
+      justify-content: center;
+      inline-size: var(--control-sm);
+      min-block-size: var(--control-sm);
+      padding: 0;
+      border-radius: var(--radius-round);
+    }
+    .compact app-icon {
+      position: absolute;
+      inset-block-end: calc(-1 * var(--space-4));
+      inset-inline-end: calc(-1 * var(--space-4));
+      display: grid;
+      place-items: center;
+      inline-size: var(--space-16);
+      block-size: var(--space-16);
+      border-radius: var(--radius-round);
+      background: var(--select-dot);
+      box-shadow: var(--ring-gap);
+      color: var(--card);
+    }
     /* Windows contrast themes drop the rings: the chosen swatch keeps a border. */
     @media (forced-colors: active) {
       .swatch {
@@ -141,6 +169,8 @@ export class SwatchGroup<T extends string = string> {
   /** What each swatch draws before its words. */
   readonly glyph = input<'status' | 'type' | null>(null);
   readonly disabled = input(false);
+  /** The glyphs alone, the legend and each look's words for screen readers only: a colour in a row that names it elsewhere. */
+  readonly compact = input(false, { transform: booleanAttribute });
   readonly chosen = output<T>();
 
   protected readonly name = `wl-swatches-${++groups}`;

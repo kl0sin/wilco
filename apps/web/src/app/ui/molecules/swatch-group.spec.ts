@@ -172,4 +172,44 @@ describe('SwatchGroup', () => {
     expect(levels?.querySelectorAll('app-type-icon, app-status-glyph').length).toBe(0);
     expect(icons?.querySelectorAll('input')[1]?.checked).toBe(true);
   });
+
+  it('draws the glyphs alone in the compact look, each still named by its look, the legend for screen readers and the chosen one with its check', async () => {
+    @Component({
+      imports: [SwatchGroup],
+      template: `<app-swatch-group
+        legend="Colour of Northwind"
+        i18n-legend
+        [glyph]="'status'"
+        [options]="options"
+        value="st-review"
+        compact
+      />`,
+    })
+    class Compact {
+      readonly options = colourOptions();
+    }
+    const fixture = TestBed.createComponent(Compact);
+    await fixture.whenStable();
+    const group = (fixture.nativeElement as HTMLElement).querySelector('fieldset');
+    const radios = [...(group?.querySelectorAll<HTMLInputElement>('input') ?? [])];
+    expect(group?.querySelector('legend')?.classList.contains('tw:sr-only')).toBe(true);
+    expect(radios.map((radio) => radio.labels?.[0]?.textContent?.trim())).toEqual(
+      colourOptions().map((option) => option.label),
+    );
+    // The words stay for screen readers only; every swatch shows its glyph.
+    const words = [...(group?.querySelectorAll('.words') ?? [])];
+    expect(words.every((node) => node.classList.contains('tw:sr-only'))).toBe(true);
+    expect(group?.querySelectorAll('app-status-glyph').length).toBe(8);
+    // Four looks share one glyph: with the words hidden, the pointer's title names each by its look, never by colour alone.
+    expect(
+      [...(group?.querySelectorAll('label.swatch') ?? [])].map((label) =>
+        label.getAttribute('title'),
+      ),
+    ).toEqual(colourOptions().map((option) => option.label));
+    const chosen = group?.querySelector('label.chosen');
+    expect([chosen?.querySelector('input')?.value, !!chosen?.querySelector('app-icon')]).toEqual([
+      'st-review',
+      true,
+    ]);
+  });
 });

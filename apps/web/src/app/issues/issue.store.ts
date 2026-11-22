@@ -15,9 +15,13 @@ import { trackPending } from '../api/pending';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
 
-/** Why a save was refused. `forbidden`: the caller's role in the project no longer lets them change issues (the project was read again). `dropped`: never sent (queued behind a failure) or answered for an issue no longer shown; it has no sentence. */
-export type SaveReason = 'conflict' | 'gone' | 'forbidden' | 'not_saved' | 'dropped';
-export type SaveOutcome = { ok: true } | { ok: false; reason: SaveReason };
+/** Why a save was refused. `forbidden`: the caller's role in the project no longer lets them change issues (the project was read again). `archived`: the project was archived meanwhile, so it is read-only (the project was read again, plan M7 decision 17). `dropped`: never sent (queued behind a failure) or answered for an issue no longer shown; it has no sentence. */
+export type SaveReason = 'conflict' | 'gone' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
+/** `invalid`: the server refused custom values (plan M7 decisions 21, 22), by field id, each with its code word (`required`, `invalid_value`, or `unknown` when the field is no longer set here: the project and the issue were read again). */
+export type SaveOutcome =
+  | { ok: true }
+  | { ok: false; reason: SaveReason }
+  | { ok: false; reason: 'invalid'; fields: Readonly<Record<string, string>> };
 
 const SAVED: SaveOutcome = { ok: true };
 const DROPPED: SaveOutcome = { ok: false, reason: 'dropped' };
@@ -154,7 +158,7 @@ export class IssueStore {
   }
 
   private applied(issue: Issue, change: Omit<UpdateIssue, 'version'>): Issue {
-    const { typeId, assigneeId, ...fields } = change;
+    const { typeId, assigneeId, customValues, ...fields } = change;
     // A key sent as undefined changes nothing, as JSON leaves it out.
     const sent = Object.entries(fields).filter(([, value]) => value !== undefined);
     const next: Issue = { ...issue, ...(Object.fromEntries(sent) as Partial<Issue>) };
@@ -163,6 +167,15 @@ export class IssueStore {
     }
     if (assigneeId !== undefined) {
       next.assignee = this.people().find((candidate) => candidate.id === assigneeId) ?? null;
+    }
+    if (customValues !== undefined) {
+      // A patch of the fields it names: a value sets one, null clears it (decision 21).
+      const values = { ...issue.customValues };
+      for (const [id, value] of Object.entries(customValues)) {
+        if (value === null) delete values[id];
+        else values[id] = value;
+      }
+      next.customValues = values;
     }
     return next;
   }
@@ -185,12 +198,27 @@ export class IssueStore {
           return SAVED;
         }
         this.generation++;
-        if (result.error.code === 'forbidden') {
-          // The role was lowered while the page was open: read the project again, so its role takes the controls away.
+        if (result.error.code === 'forbidden' || result.error.code === 'project_archived') {
+          // The role was lowered, or the project archived, while the page was open: read the project again, so it takes the controls away.
           await this.reloadProject(run);
           if (this.run !== run) return DROPPED;
           this.issue.set(this.confirmed);
-          return { ok: false, reason: 'forbidden' };
+          return {
+            ok: false,
+            reason: result.error.code === 'forbidden' ? 'forbidden' : 'archived',
+          };
+        }
+        const refusedValues = customRefusals(result.error);
+        if (refusedValues !== null) {
+          // A field switched off, retired or no longer for this type: read the project and the issue again, so the rail shows what is set here now.
+          if (Object.values(refusedValues).includes('unknown')) {
+            await this.reloadProject(run);
+            if (await this.refresh(run))
+              return { ok: false, reason: 'invalid', fields: refusedValues };
+          }
+          if (this.run !== run) return DROPPED;
+          this.issue.set(this.confirmed);
+          return { ok: false, reason: 'invalid', fields: refusedValues };
         }
         const reason = RELOAD_ON[result.error.code];
         if (reason !== undefined && (await this.refresh(run))) return { ok: false, reason };
@@ -234,4 +262,16 @@ export class IssueStore {
     this.history.set(history.data.items);
     this.historyCursor.set(history.data.nextCursor);
   }
+}
+
+/** The custom values a 422 refused, by field id (`fields` keys `customValues.<id>`), or null when it refused something else. */
+function customRefusals(error: {
+  code: string;
+  fields?: Readonly<Record<string, string>> | undefined;
+}): Record<string, string> | null {
+  if (error.code !== 'validation_failed' || !error.fields) return null;
+  const refused = Object.entries(error.fields).flatMap(([key, code]) =>
+    key.startsWith('customValues.') ? [[key.slice('customValues.'.length), code] as const] : [],
+  );
+  return refused.length ? Object.fromEntries(refused) : null;
 }

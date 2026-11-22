@@ -103,14 +103,50 @@
           <ng-container i18n>changed the labels</ng-container>
         }
         @default {
-          <ng-container i18n>changed a field</ng-container>
+          <!-- A custom field (plan M7 decision 23): named by its current name, its values as history froze them. -->
+          @if (custom(change, entry); as shown) {
+            @switch (shown.verb) {
+              @case ('set') {
+                <ng-container i18n
+                  >set {{ shown.name }} to
+                  <ng-container *ngTemplateOutlet="customValue; context: { $implicit: shown.next }"
+                /></ng-container>
+              }
+              @case ('cleared') {
+                <ng-container i18n>cleared {{ shown.name }}</ng-container>
+              }
+              @case ('changed') {
+                <ng-container i18n
+                  >changed {{ shown.name }} from
+                  <ng-container
+                    *ngTemplateOutlet="customValue; context: { $implicit: shown.old }" />
+                  to
+                  <ng-container *ngTemplateOutlet="customValue; context: { $implicit: shown.next }"
+                /></ng-container>
+              }
+              @default {
+                <ng-container i18n>changed {{ shown.name }}</ng-container>
+              }
+            }
+          } @else {
+            <ng-container i18n>changed a field</ng-container>
+          }
         }
       }
     }
   }
 </ng-template>
 
-<ol aria-label="Activity" i18n-aria-label>
+<!-- A custom value in a sentence: a person with their face, anything else as its words. -->
+<ng-template #customValue let-value>
+  @if (value?.person; as person) {
+    <app-person-label class="value" [person]="person" [size]="16" />
+  } @else {
+    <span class="value">{{ value?.words }}</span>
+  }
+</ng-template>
+
+<ol class="wl-entries" aria-label="Activity" i18n-aria-label>
   @for (entry of entries(); track entry.requestId) {
     <!-- tabindex -1: focus can be put on the first row of a page that arrived (Show earlier changes went with it). -->
     <li tabindex="-1">

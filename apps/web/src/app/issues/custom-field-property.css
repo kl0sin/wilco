@@ -1,0 +1,92 @@
+/* A custom field's value in the Details rail (settings-issue-fields frames 01 to 07): the rail's row height (`--rail-row`, public from the rail); the in-place values and the multi-select take the property look of the selects (`appProperty`, ui/atoms/property.css), so only what this part adds is here; one line ellipsized. */
+:host {
+  display: block;
+  min-inline-size: 0;
+}
+.value {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--rail-row, var(--control-sm));
+  min-inline-size: 0;
+  padding-inline: var(--space-8);
+}
+/* The multi-select's chips take the row, so "Required" can stand at its end. */
+.multi .chips {
+  flex: 1;
+}
+/* "Required" at the end of the value, before the chevron or the pen (frame 02). */
+.required {
+  margin-inline-start: auto;
+}
+.required + app-icon {
+  margin-inline-start: var(--space-8);
+}
+.text {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.none {
+  color: var(--text3);
+}
+.option,
+.clear {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+/* A long option label (one 50-character word) ends in an ellipsis in the trigger and the read-only value instead of pushing the page sideways; in the open list it wraps, as the rail's other values do. */
+.option {
+  max-inline-size: 100%;
+}
+.option-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.option.whole .option-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  padding-block: calc((var(--rail-row, var(--control-sm)) - var(--control-chip)) / 2);
+}
+/* The label chip's text is a block that ellipsizes, so the glyph inside it sits on the text's middle, not its baseline. */
+app-chip app-status-glyph {
+  margin-inline-end: var(--space-6);
+  vertical-align: middle;
+}
+/* The checkbox: the switch with Yes or No beside it (frame 01). */
+.switch {
+  display: inline-flex;
+  vertical-align: middle;
+}
+.yes-no {
+  margin-inline-start: var(--space-8);
+  vertical-align: middle;
+}
+:host:has(.switch) {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--rail-row, var(--control-sm));
+  padding-inline: var(--space-8);
+}
+/* In place: the field in the rail's row (frame 05), its hint and error under it. */
+.edit {
+  --input-height: var(--rail-row, var(--control-sm));
+  --input-pad: 0 var(--space-8);
+  font-size: var(--fs-small);
+}
+/* A picker's error starts under its value, past the trigger's padding, as the multi-select's does. */
+.picker {
+  --form-field-error-indent: var(--space-8);
+}

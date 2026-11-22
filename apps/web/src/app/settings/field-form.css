@@ -1,0 +1,118 @@
+/* settings-org-fields frames 03 to 05 and 11: a page card above the list (or in place of the row it edits), the name and the type side by side, the options as framed rows, the actions under a hairline. */
+:host {
+  --field-form-type: 240px;
+  --option-button: var(--control-sm);
+  display: block;
+  min-inline-size: 0;
+}
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-20);
+  padding: var(--space-28);
+}
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--field-form-type);
+  gap: var(--space-16);
+  align-items: start;
+}
+.type p {
+  margin: 0;
+}
+.type-value {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-xl);
+  margin-block: var(--space-6);
+  font-weight: var(--fw-semibold);
+}
+.options .wl-hint {
+  margin-block-end: var(--space-8);
+}
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin: 0 0 var(--space-10);
+  padding: 0;
+  list-style: none;
+}
+.option {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-8) var(--space-12);
+  padding: var(--space-6) var(--space-8);
+  border-radius: var(--radius-control);
+  box-shadow: var(--ring-hairline);
+}
+.label {
+  flex: 1 1 var(--field-form-type);
+  min-inline-size: 0;
+}
+.colour,
+.moves,
+.end {
+  flex: none;
+  align-self: center;
+}
+.moves {
+  display: flex;
+}
+.icon {
+  --button-height: var(--option-button);
+  --button-pad: 0;
+  --button-width: var(--option-button);
+  color: var(--text2);
+}
+.slot {
+  inline-size: var(--option-button);
+}
+/* A retired option: a faint track fill, as settings-org-fields frame 05 draws it in both themes. */
+.retired {
+  align-items: center;
+  padding-inline-start: var(--space-12);
+  background: color-mix(in srgb, var(--strip-track) 40%, transparent);
+}
+.retired-words {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  color: var(--text3);
+  overflow-wrap: anywhere;
+}
+.add {
+  align-self: flex-start;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  padding-block-start: var(--space-20);
+  box-shadow: var(--divider);
+}
+@media (width < 640px) {
+  :host {
+    --option-button: var(--control-xxl);
+  }
+  .form {
+    padding: var(--space-20) var(--space-16);
+  }
+  .head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  /* The label, the moves and Retire on the first line, the swatches on their own line (frame 17). */
+  .label {
+    flex-basis: 0;
+  }
+  .colour {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .actions > * {
+    flex: 1 1 0;
+  }
+}

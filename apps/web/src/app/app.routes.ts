@@ -71,6 +71,10 @@ export const routes: Routes = [
         path: 'fields',
         loadComponent: () => import('./settings/fields-section').then((m) => m.FieldsSection),
       },
+      {
+        path: 'changes',
+        loadComponent: () => import('./settings/changes-section').then((m) => m.ChangesSection),
+      },
     ],
     canActivate: [signedIn],
     title: settingsTitle,
@@ -92,6 +96,12 @@ export const routes: Routes = [
     loadComponent: () => import('./people/people-page').then((m) => m.PeoplePage),
     canActivate: [signedIn],
     title: $localize`People – wilco`,
+  },
+  {
+    path: 'settings/fields',
+    loadComponent: () => import('./settings/org-fields-page').then((m) => m.OrgFieldsPage),
+    canActivate: [signedIn],
+    title: $localize`Custom fields – wilco`,
   },
   {
     path: 'status',

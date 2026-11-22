@@ -14,6 +14,17 @@
       <a action appLink routerLink="/" i18n>All projects</a>
     </app-page-state>
   } @else {
+    @if (project?.archivedAt) {
+      <!-- An archived project is read-only (decision 17, settings-issue-fields frames 09 and 10): no quick add; an Admin finds Unarchive in its settings. -->
+      <app-banner class="archived" [icon]="'archive'">
+        <ng-container i18n>{{ project?.name }} is archived. It is read-only.</ng-container>
+        @if (project?.role === 'Admin') {
+          <a action appLink [routerLink]="['/projects', key(), 'settings']" i18n
+            >Unarchive in settings</a
+          >
+        }
+      </app-banner>
+    }
     <!-- One header while loading, failed and ready, so its h1 stays the same element: the key until the project is known (list frames 06 and 07). -->
     <app-page-header>
       <div heading class="heading">

@@ -10,7 +10,7 @@ export type ChipTone = 'neutral' | 'warn' | 'count' | 'role' | 'label' | 'quiet'
   template: `<span class="text"><ng-content /></span>`,
   styles: `
     :host {
-      --chip-height: 22px;
+      --chip-height: var(--control-chip);
       --chip-warn-ring: inset 0 0 0 1px var(--chip-warn);
       display: inline-flex;
       align-items: center;

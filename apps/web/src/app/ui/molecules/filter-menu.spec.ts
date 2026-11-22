@@ -222,4 +222,42 @@ describe('FilterMenu', () => {
       ),
     ).toEqual(['To do']);
   });
+
+  it('offers a Clear item, when it is given one and something is checked, that unchecks all and closes', async () => {
+    @Component({
+      imports: [FilterMenu, CdkMenuTrigger],
+      template: `
+        <app-filter-menu
+          #menu
+          [label]="text.label"
+          [options]="options"
+          [(values)]="chosen"
+          [clearLabel]="text.clear"
+        />
+        <button type="button" [cdkMenuTriggerFor]="menu.menu()" i18n>Platforms</button>
+      `,
+    })
+    class Clearable {
+      readonly chosen = signal<readonly string[]>(['ios']);
+      protected readonly text = { label: 'Platforms', clear: 'Clear' };
+      protected readonly options: readonly FilterOption[] = [
+        { value: 'ios', label: 'iOS' },
+        { value: 'web', label: 'Web' },
+      ];
+    }
+    const fixture = TestBed.createComponent(Clearable);
+    await fixture.whenStable();
+    const trigger = (fixture.nativeElement as HTMLElement).querySelector('button');
+    trigger?.click();
+    await fixture.whenStable();
+    const clear = menu()?.querySelector<HTMLElement>('[role="menuitem"]');
+    expect(clear?.textContent?.trim()).toBe('Clear');
+    clear?.click();
+    await fixture.whenStable();
+    expect([fixture.componentInstance.chosen(), menu()]).toEqual([[], null]);
+    // Nothing checked: nothing to clear.
+    trigger?.click();
+    await fixture.whenStable();
+    expect(menu()?.querySelector('[role="menuitem"]')).toBeNull();
+  });
 });

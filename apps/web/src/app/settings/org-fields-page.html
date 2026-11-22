@@ -1,0 +1,164 @@
+<app-page width="form">
+  @let state = retry.busy() ? 'failed' : store.state();
+  <app-page-header
+    heading="Custom fields"
+    i18n-heading
+    lead="Fields are defined once for the organisation. Each project chooses which to show. A retired field or option keeps its values and can be restored."
+    i18n-lead
+  >
+    @if (mayDefine() && state === 'ready' && !form() && active().length > 0) {
+      <button actions type="button" appButton="accent" (click)="openCreate()">
+        <app-icon name="plus" /><ng-container i18n>Create field</ng-container>
+      </button>
+    }
+  </app-page-header>
+  @switch (state) {
+    @case ('failed') {
+      <app-page-state
+        look="framed"
+        kind="failed"
+        message="Fields could not be loaded. Check your connection and try again."
+        i18n-message
+        [busy]="retry.busy()"
+        (retry)="tryAgain()"
+      />
+    }
+    @case ('loading') {
+      <app-page-state kind="loading" message="Loading the fields…" i18n-message>
+        <ul class="wl-list">
+          @for (width of waiting; track $index) {
+            <li class="wl-row row">
+              <span class="wl-skeleton bar" [style.--wait-width]="width"></span>
+              <span class="wl-skeleton bar kind-wait"></span>
+            </li>
+          }
+        </ul>
+      </app-page-state>
+    }
+    @default {
+      @let open = form();
+      @if (open) {
+        <app-field-form
+          class="form"
+          [field]="open === 'create' ? null : open"
+          [busy]="store.busy().has(open === 'create' ? 'create' : open.id)"
+          [errors]="formErrors()"
+          (submitted)="save($event)"
+          (cancelled)="closeForm()"
+        />
+      }
+      @if (listed().length > 0) {
+        <h2 class="tw:sr-only" id="fields-list" i18n>Fields</h2>
+        <ul class="wl-list fields" aria-labelledby="fields-list">
+          @for (field of listed(); track field.id) {
+            <li class="wl-row row" [attr.data-field]="field.id">
+              <ng-container *ngTemplateOutlet="cells; context: { $implicit: field }" />
+              @if (mayDefine()) {
+                <button
+                  type="button"
+                  class="more"
+                  appButton="ghost"
+                  size="sm"
+                  [cdkMenuTriggerFor]="menu"
+                  [cdkMenuTriggerData]="{ $implicit: field }"
+                  [cdkMenuPosition]="positions"
+                  [appMenuHeld]="store.busy().has(field.id)"
+                  [unavailable]="store.busy().has(field.id)"
+                  [attr.aria-label]="moreLabel(field)"
+                >
+                  <app-icon name="more" />
+                </button>
+              }
+            </li>
+          }
+        </ul>
+      } @else if (!open) {
+        @if (mayDefine()) {
+          <app-empty-state
+            heading="No fields yet."
+            i18n-heading
+            lead="Create a field once; each project then chooses whether to show it."
+            i18n-lead
+          >
+            <app-icon art name="fields" [size]="36" />
+            <button type="button" appButton="ink" (click)="openCreate()" i18n>Create field</button>
+          </app-empty-state>
+        } @else {
+          <app-empty-state
+            heading="No fields yet."
+            i18n-heading
+            lead="An Owner or Admin creates them here."
+            i18n-lead
+          >
+            <app-icon art name="fields" [size]="36" />
+          </app-empty-state>
+        }
+      }
+      @if (retired().length > 0) {
+        <app-disclosure class="retired" heading="Retired fields" i18n-heading>
+          <ul class="wl-list" aria-label="Retired fields" i18n-aria-label>
+            @for (field of retired(); track field.id) {
+              <li class="wl-row row" [attr.data-field]="field.id">
+                <ng-container *ngTemplateOutlet="cells; context: { $implicit: field }" />
+                @if (mayDefine()) {
+                  <button
+                    type="button"
+                    class="restore"
+                    appButton
+                    size="md"
+                    [busy]="store.busy().has(field.id)"
+                    busyLabel="Restoring…"
+                    i18n-busyLabel
+                    [attr.aria-label]="restoreLabel(field)"
+                    (click)="restore(field)"
+                    i18n
+                  >
+                    Restore
+                  </button>
+                }
+              </li>
+            }
+          </ul>
+        </app-disclosure>
+      }
+    }
+  }
+</app-page>
+
+<!-- One field's cells: its name (with the spinner while a command for it runs), its type in words, and its active options as chips with their glyphs. -->
+<ng-template #cells let-field>
+  <span class="name"
+    >{{ field.name }}
+    @if (store.busy().has(field.id)) {
+      <span class="wl-spinner" aria-hidden="true"></span>
+    }
+  </span>
+  <span class="kind">{{ kind(field.type) }}</span>
+  @if (activeOptions(field).length > 0) {
+    <span class="chips">
+      @for (option of activeOptions(field); track option.id) {
+        <app-chip [title]="option.label"
+          ><app-status-glyph [color]="option.color" />{{ option.label }}</app-chip
+        >
+      }
+    </span>
+  }
+</ng-template>
+
+<ng-template #menu let-field>
+  <div cdkMenu appMenuPanel>
+    <button type="button" appMenuItem cdkMenuItem (cdkMenuItemTriggered)="openEdit(field)" i18n>
+      Edit
+    </button>
+    <button
+      type="button"
+      appMenuItem
+      tone="danger"
+      cdkMenuItem
+      (cdkMenuItemTriggered)="retire(field)"
+      i18n
+    >
+      Retire…
+    </button>
+  </div>
+</ng-template>

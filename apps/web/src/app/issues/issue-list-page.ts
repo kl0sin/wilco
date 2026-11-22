@@ -43,6 +43,7 @@ import { LinkDirective } from '../ui/atoms/link';
 import { Icon } from '../ui/atoms/icon';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { Page } from '../ui/layout/page';
+import { Banner } from '../ui/molecules/banner';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
@@ -70,6 +71,7 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     PageHeader,
     PageState,
     EmptyState,
+    Banner,
     IssueList,
     Icon,
     Mark,
@@ -80,6 +82,10 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
   host: { '(animationstart)': 'sawWait($event)' },
   templateUrl: './issue-list-page.html',
   styles: `
+    /* The archived banner above the header (settings-issue-fields frame 09). */
+    .archived {
+      margin-block-end: var(--space-24);
+    }
     app-page-header {
       --page-header-space: var(--space-24);
       --page-header-align: flex-start;
@@ -261,7 +267,7 @@ export class IssueListPage {
   /** A create is on its way: Enter again sends nothing. */
   protected readonly busy = signal(false);
   /** From the caller's role in the project (decision 6), never the session's rules. */
-  protected readonly mayAdd = computed(() => mayWork(this.store.project()?.role));
+  protected readonly mayAdd = computed(() => mayWork(this.store.project()));
   protected readonly retry = new Retry();
   /** The skeleton came into sight (its delayed fade began): the rows that follow it fade in; a quick answer arrives with the page enter alone (4.2). */
   protected readonly waited = signal(false);
@@ -378,12 +384,14 @@ export class IssueListPage {
       if (this.key() !== key) return;
       if (!result.ok) {
         this.added.set('');
-        // A 403 read the project again: when quick add went with the role, focus goes to the heading.
+        // A 403 or an archived project read the project again: when quick add went with it, focus goes to the heading.
         if (!this.mayAdd()) refocusAfterRender(this.injector, this.host);
         this.toasts.show(
           result.status === 403
             ? $localize`Only people with access can add issues here.`
-            : $localize`The issue was not added. Press Enter to try again.`,
+            : result.error.code === 'project_archived'
+              ? $localize`This project is archived.`
+              : $localize`The issue was not added. Press Enter to try again.`,
         );
         return;
       }

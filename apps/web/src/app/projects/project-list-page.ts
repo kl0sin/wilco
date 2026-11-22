@@ -6,6 +6,7 @@ import { ProjectsStore } from './projects.store';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Retry } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
+import { Disclosure } from '../ui/molecules/disclosure';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
@@ -13,7 +14,26 @@ import { PageState } from '../ui/molecules/page-state';
 /** The project list (projects mockup): a container that loads the list and picks the state; the rows are `ProjectList`'s. */
 @Component({
   selector: 'app-project-list-page',
-  imports: [RouterLink, ButtonDirective, Page, PageHeader, PageState, EmptyState, ProjectList],
+  imports: [
+    RouterLink,
+    ButtonDirective,
+    Disclosure,
+    Page,
+    PageHeader,
+    PageState,
+    EmptyState,
+    ProjectList,
+  ],
+  styles: `
+    /* The archived card lines up with the list above it (settings-issue-fields frames 12 and 13), not with the toggle's words. */
+    .archived {
+      --disclosure-indent: 0;
+      margin-block-start: var(--space-24);
+    }
+    .archived app-project-list {
+      margin-block-start: var(--space-12);
+    }
+  `,
   templateUrl: './project-list-page.html',
 })
 export class ProjectListPage {
@@ -23,9 +43,16 @@ export class ProjectListPage {
   protected readonly retry = new Retry();
   /** Rows fade in only when they arrive after the placeholder; a list the store already holds comes with the page (4.2). */
   protected readonly stagger = this.store.projects() === null;
+  /** The projects that are not archived (null while the list is on its way); the archived ones wait in a closed disclosure after them. */
+  protected readonly active = computed(
+    () => this.store.projects()?.filter((project) => project.archivedAt === null) ?? null,
+  );
+  protected readonly archived = computed(
+    () => this.store.projects()?.filter((project) => project.archivedAt !== null) ?? [],
+  );
   /** None while loading or after a failure: what to say depends on the answer. */
   protected readonly lead = computed(() => {
-    const projects = this.store.projects();
+    const projects = this.active();
     if (this.store.failed() || projects === null) return undefined;
     return projects.length === 0
       ? $localize`Nothing here yet.`

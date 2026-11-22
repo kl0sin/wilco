@@ -39,6 +39,8 @@ describe('appConfig', () => {
       ['issues/:key', 'resolver', 1, true],
       ['connect', 'Connect your assistant – wilco', 1, true],
       ['people', 'People – wilco', 1, true],
+      // The organisation's custom fields (M7 Task 22), linked from the user menu.
+      ['settings/fields', 'Custom fields – wilco', 1, true],
       // Lazy since M7 web part 2: its readiness schema would bring zod into the initial bundle.
       ['status', 'Status – wilco', 1, true],
       ['sign-in', 'Sign in – wilco', 1, true],
@@ -77,6 +79,7 @@ describe('appConfig', () => {
       ['statuses', true, 0],
       ['workflow', true, 1],
       ['fields', true, 0],
+      ['changes', true, 0],
     ]);
   });
   it('hands the key in the address to the settings', async () => {

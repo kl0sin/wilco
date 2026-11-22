@@ -20,17 +20,8 @@ import { Switch } from '../ui/atoms/switch';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { refocusInSettings, refusalText, reloaded } from './refusals';
+import { FIELD_KINDS } from './field-kinds';
 import { SettingsStore } from './settings.store';
-
-const KINDS: Readonly<Record<CustomFieldType, string>> = {
-  text: $localize`Text`,
-  number: $localize`Number`,
-  date: $localize`Date`,
-  checkbox: $localize`Checkbox`,
-  select: $localize`Select`,
-  multi_select: $localize`Multi-select`,
-  user: $localize`Person`,
-};
 
 type Change = Omit<SetProjectField, 'version'>;
 
@@ -70,7 +61,7 @@ export class FieldsSection {
   private readonly pressed = signal<string | null>(null);
 
   protected kind(type: CustomFieldType): string {
-    return KINDS[type];
+    return FIELD_KINDS[type];
   }
 
   protected spinning(item: FieldSwitch, control: 'show' | 'required'): boolean {

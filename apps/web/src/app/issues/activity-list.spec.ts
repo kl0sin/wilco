@@ -1,9 +1,20 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import type { HistoryChange, HistoryEntry } from '@wilco/contracts';
+import type { HistoryChange, HistoryEntry, ProjectField } from '@wilco/contracts';
 import { ANNA } from '../session/testing';
 import { ActivityList } from './activity-list';
-import { FLEET, status } from './testing';
+import {
+  CUSTOMER,
+  DUE,
+  ESTIMATE,
+  FLEET,
+  FLEET_FIELDS,
+  NEEDS_DESIGN,
+  PLATFORMS,
+  RELEASE_NOTE,
+  REVIEWER,
+  status,
+} from './testing';
 
 const ANNA_REF = { id: ANNA.user.id, name: 'Anna K.', image: null };
 const entry = (changes: HistoryChange[], extra: Partial<HistoryEntry> = {}): HistoryEntry => ({
@@ -24,7 +35,7 @@ const change = (
   newId: string | null = null,
 ): HistoryChange => ({ kind, field, oldId, newId, oldDisplay, newDisplay });
 
-async function render(entries: HistoryEntry[]) {
+async function render(entries: HistoryEntry[], fields: readonly ProjectField[] = []) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } }],
@@ -32,6 +43,7 @@ async function render(entries: HistoryEntry[]) {
   const fixture = TestBed.createComponent(ActivityList);
   fixture.componentRef.setInput('entries', entries);
   fixture.componentRef.setInput('statuses', FLEET.statuses);
+  fixture.componentRef.setInput('fields', fields);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const text = (selector: string) =>
@@ -358,5 +370,71 @@ describe('ActivityList', () => {
       'Claude Code',
       '<img src=x onerror=alert(1)>',
     ]);
+  });
+
+  describe('custom fields', () => {
+    const custom = (
+      field: ProjectField,
+      oldDisplay: string | null,
+      newDisplay: string | null,
+      ids: [string | null, string | null] = [null, null],
+      fieldName: string | null = field.name,
+    ): HistoryChange => ({
+      kind: 'field_changed',
+      field: field.id,
+      oldId: ids[0],
+      newId: ids[1],
+      oldDisplay,
+      newDisplay,
+      ...(fieldName === null ? {} : { fieldName }),
+    });
+    const JAN = '019aa0c0-0000-7000-8000-000000000003';
+    it.each([
+      [custom(CUSTOMER, null, 'Northwind'), 'set Customer to Northwind'],
+      [
+        custom(CUSTOMER, 'Northwind', 'Contoso Ltd'),
+        'changed Customer from Northwind to Contoso Ltd',
+      ],
+      [custom(CUSTOMER, 'Northwind', null), 'cleared Customer'],
+      [custom(DUE, '2026-12-12', '2026-12-19'), 'changed Due from 12 Dec 2026 to 19 Dec 2026'],
+      [custom(ESTIMATE, null, '6'), 'set Estimate hours to 6'],
+      [custom(PLATFORMS, 'iOS', 'iOS, Android'), 'changed Platforms from iOS to iOS, Android'],
+      [custom(RELEASE_NOTE, null, 'Fixed'), 'set Release note to “Fixed”'],
+      [custom(REVIEWER, null, 'Jan S.', [null, JAN]), 'set Reviewer to Jan S.'],
+      [custom(REVIEWER, 'Jan S.', null, [JAN, null]), 'cleared Reviewer'],
+      // History keeps no words for a checkbox: the change alone is said.
+      [custom(NEEDS_DESIGN, null, null), 'changed Needs design'],
+    ])('words a custom field change with the field’s name: %#', async (one, words) => {
+      const { text } = await render([entry([one])], FLEET_FIELDS);
+      expect(text('.line')).toEqual([words]);
+    });
+
+    it('draws a person’s face beside their name', async () => {
+      const { el } = await render(
+        [entry([custom(REVIEWER, null, 'Jan S.', [null, JAN])])],
+        FLEET_FIELDS,
+      );
+      expect(el.querySelector('.line app-person-label app-face')).not.toBeNull();
+    });
+
+    it('uses "a field" when the field has no name any more, and words it as text when the project no longer shows it', async () => {
+      const gone = custom(CUSTOMER, null, 'Northwind', [null, null], null);
+      const { text } = await render([entry([gone, custom(DUE, null, '2026-12-12')])], []);
+      expect(text('.line')).toEqual(['set a field to Northwind', 'set Due to 2026-12-12']);
+    });
+
+    it('keeps a date display that is no date as it is, so one odd row leaves the activity readable', async () => {
+      const { text } = await render(
+        [
+          entry([custom(DUE, 'soon', '2026-12-19')]),
+          entry([custom(ESTIMATE, null, '6')], { requestId: 'r2' }),
+        ],
+        FLEET_FIELDS,
+      );
+      expect(text('.line')).toEqual([
+        'changed Due from soon to 19 Dec 2026',
+        'set Estimate hours to 6',
+      ]);
+    });
   });
 });

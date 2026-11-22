@@ -153,8 +153,9 @@ export class IssueListStore {
       if (!result.ok) {
         if (this.run !== run) return result;
         this.failed = { id, title };
-        // The role was lowered while the list was open: read the project again, so its role takes quick add away.
-        if (result.error.code === 'forbidden') await this.reloadProject(key, run);
+        // The role was lowered, or the project archived, while the list was open: read the project again, so quick add goes with it.
+        if (result.error.code === 'forbidden' || result.error.code === 'project_archived')
+          await this.reloadProject(key, run);
         return result;
       }
       if (this.run === run) this.failed = null;

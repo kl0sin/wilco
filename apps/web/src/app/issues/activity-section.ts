@@ -1,16 +1,12 @@
-import { Component, ElementRef, Injector, effect, inject, input, output } from '@angular/core';
-import type { HistoryEntry, Status } from '@wilco/contracts';
-import { announcePolitely } from '../ui/atoms/announce';
-import { BUSY_DELAY_MS } from '../ui/atoms/button';
-import { LinkDirective } from '../ui/atoms/link';
+import { Component, ElementRef, inject, input, output } from '@angular/core';
+import type { HistoryEntry, ProjectField, Status } from '@wilco/contracts';
+import { EntriesFoot } from '../ui/molecules/entries-foot';
 import { ActivityList } from './activity-list';
 
-const LOADING = $localize`Loading earlier changes…`;
-
-/** The issue's history (issue-c frames 01 and 08): the heading, a lead that says the history is kept, and a page card (`.wl-card`) holding the list with "Show earlier changes" in its foot while there are more (no number: no totals). While a page is on its way and the wait lasts, it says "Loading earlier changes…" politely, as a busy button would. Sends nothing itself. */
+/** The issue's history (issue-c frames 01 and 08): the heading, a lead that says the history is kept, and a page card (`.wl-card`) holding the list with "Show earlier changes" in its foot while there are more (no number: no totals). While a page is on its way the foot (`app-entries-foot`, shared with a project's settings changes) keeps its place, shows it is busy and, when the wait lasts, says "Loading earlier changes…" politely. Sends nothing itself. */
 @Component({
   selector: 'app-activity-section',
-  imports: [LinkDirective, ActivityList],
+  imports: [EntriesFoot, ActivityList],
   template: `
     <h2 i18n>Activity</h2>
     <p i18n>
@@ -18,11 +14,16 @@ const LOADING = $localize`Loading earlier changes…`;
     </p>
     @if (entries().length || hasMore()) {
       <div class="wl-card box">
-        <app-activity-list [entries]="entries()" [statuses]="statuses()" />
+        <app-activity-list [entries]="entries()" [statuses]="statuses()" [fields]="fields()" />
         @if (hasMore()) {
-          <div class="foot">
-            <button type="button" appLink (click)="more.emit()" i18n>Show earlier changes</button>
-          </div>
+          <app-entries-foot
+            [busy]="loading()"
+            busyLabel="Loading earlier changes…"
+            i18n-busyLabel
+            (more)="more.emit()"
+            i18n
+            >Show earlier changes</app-entries-foot
+          >
         }
       </div>
     }
@@ -47,36 +48,18 @@ const LOADING = $localize`Loading earlier changes…`;
     .box {
       overflow: hidden;
     }
-    /* The foot under a full-width hairline: the row divider. */
-    .foot {
-      padding: var(--space-8) var(--space-12);
-      box-shadow: var(--divider);
-    }
-    .foot button {
-      --link-pad: var(--space-6) var(--space-8);
-    }
   `,
 })
 export class ActivitySection {
   readonly entries = input.required<HistoryEntry[]>();
   readonly statuses = input.required<Status[]>();
+  /** The project's custom fields, so a date or a text in a change reads as one. */
+  readonly fields = input<readonly ProjectField[]>([]);
   readonly hasMore = input(false);
   /** A page of earlier changes is on its way. */
   readonly loading = input(false);
   readonly more = output();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-
-  constructor() {
-    const injector = inject(Injector);
-    effect((onCleanup) => {
-      if (!this.loading()) return;
-      const timer = setTimeout(
-        () => announcePolitely(injector, LOADING, () => this.loading()),
-        BUSY_DELAY_MS,
-      );
-      onCleanup(() => clearTimeout(timer));
-    });
-  }
 
   /** The row of the entry at this place in the list, to put focus on (the first of a page that arrived), or null. */
   row(index: number): HTMLElement | null {
