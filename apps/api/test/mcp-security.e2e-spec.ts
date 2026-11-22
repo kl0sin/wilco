@@ -130,6 +130,7 @@ describe('MCP security', () => {
         'update_issue',
         'transition_issue',
         'move_issues_to_sprint',
+        'start_issue',
       ])
         await expect(
           mcp.callTool({

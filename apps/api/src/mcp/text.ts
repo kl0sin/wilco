@@ -1,15 +1,19 @@
 import {
+  type Board,
+  type BoardCard,
+  type getBoardOutput,
   type CustomValue,
   type getProjectSchemaOutput,
   type HistoryChange,
   type HistoryPage,
   type Issue,
   type IssueList,
-  type ProjectDetail,
   type ProjectField,
   type PlacedIssues,
   prioritySchema,
+  type ProjectDetail,
   sizeSchema,
+  type Status,
   type Via,
 } from '@wilco/contracts';
 import type * as z from 'zod/mini';
@@ -302,6 +306,16 @@ export function historyLines({ items, nextCursor }: HistoryPage): string {
   ].join('\n');
 }
 
+// The issue brief (decision 23 of part B): the issue as get_issue shows it, with the first slice of its description, then its five newest history entries. Criteria, links and comments join it when they exist.
+export function briefText(issue: Issue, history: HistoryPage): string {
+  return [
+    issueText(issue, sliceText(issue.description)),
+    '',
+    'Recent changes:',
+    historyLines({ items: history.items.slice(0, 5), nextCursor: null }),
+  ].join('\n');
+}
+
 // What move_issues_to_sprint did: the place when one was sent (`words`), then one line per issue with where it is now, `FLT-1: Sprint 1` or `FLT-1: backlog`.
 export function placedLines({ issues }: PlacedIssues, words: string): string {
   return [
@@ -310,4 +324,79 @@ export function placedLines({ issues }: PlacedIssues, words: string): string {
       ({ key, sprint }) => `${key}: ${sprint === null ? 'backlog' : oneLine(sprint.name)}`,
     ),
   ].join('\n');
+}
+
+type GetBoardOutput = z.infer<typeof getBoardOutput>;
+
+const cardLine = (card: GetBoardOutput['columns'][number]['cards'][number]) =>
+  `  ${card.key} · ${oneLine(card.title)} · ${card.assignee === null ? '-' : oneLine(card.assignee)} · ${card.size ?? '-'}${card.stuckDays === null ? '' : ` · stuck ${card.stuckDays} days`}${card.resolution === null ? '' : ` · ${oneLine(card.resolution)}`}`;
+const columnLines = (columns: GetBoardOutput['columns']) =>
+  columns.flatMap(({ status, cards }) => [
+    oneLine(status),
+    ...(cards.length === 0 ? ['  (none)'] : cards.map(cardLine)),
+  ]);
+
+// The board as a model reads it (decision 24 of part B): what it shows, each column with its cards in the one order, then the done panel (and whether it holds more than it shows: `doneMore`, the board's own flag), then how to read on.
+export function boardLines(board: GetBoardOutput, doneMore = false, archived = false): string {
+  const head =
+    board.scope === 'sprint'
+      ? board.sprint === null
+        ? 'No sprint is running.'
+        : `${oneLine(board.sprint.name)} (${board.sprint.startDate} to ${board.sprint.endDate}), open issues of the sprint:`
+      : 'All open issues:';
+  return [
+    // An archived project's board is read only (M7): start_issue and moves answer project_archived.
+    ...(archived ? ['Archived: nothing on this board can be started or moved.'] : []),
+    head,
+    '',
+    ...columnLines(board.columns),
+    ...(board.done.length === 0 ? [] : ['', 'Done:', ...columnLines(board.done)]),
+    ...(doneMore ? ['More done issues than these are not shown.'] : []),
+    ...more(board.nextCursor),
+  ].join('\n');
+}
+
+// The board answer grouped by the project's statuses in their order: open ones as columns, done ones as the panel (decision 4 of part B), which comes with the first page only (decision 7): a page read with `cursor` names no done status. No visit and no `changed`: a token has no visit (decision 24).
+export function boardOutput(
+  board: Board,
+  project: Omit<ProjectDetail, 'role'>,
+  cursor: string | undefined,
+): GetBoardOutput {
+  const toolCard = (card: BoardCard) => ({
+    key: card.key,
+    title: card.title,
+    assignee: card.assignee?.name ?? null,
+    size: card.size,
+    resolution: card.resolution,
+    stuckDays: card.stuck?.days ?? null,
+  });
+  const group = (statuses: readonly Status[], cards: readonly BoardCard[]) =>
+    statuses.map((status) => ({
+      status: status.name,
+      cards: cards.filter((card) => card.status.id === status.id).map(toolCard),
+    }));
+  return {
+    scope: board.scope,
+    sprint:
+      board.sprint === null
+        ? null
+        : {
+            number: board.sprint.number,
+            name: board.sprint.name,
+            startDate: board.sprint.startDate,
+            endDate: board.sprint.endDate,
+          },
+    columns: group(
+      project.statuses.filter((status) => status.category !== 'done'),
+      board.cards,
+    ),
+    done:
+      cursor === undefined
+        ? group(
+            project.statuses.filter((status) => status.category === 'done'),
+            board.done,
+          )
+        : [],
+    nextCursor: board.nextCursor,
+  };
 }

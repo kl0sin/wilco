@@ -2,9 +2,13 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const SRC = join(import.meta.dirname, '..');
-// A Kysely write call on either table (aliases, `sql.table`, quotes and schema included), or SQL that writes it. `issue_type` and reads do not match.
-const WRITES =
-  /(?:insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\(\s*(?:sql\.table\(\s*)?['"`](?:public\.)?"?(?:issue|issue_event)"?(?:\s+as\s+\w+)?['"`]|\b(?:insert\s+into|update|delete\s+from|truncate(?:\s+table)?|merge\s+into)\s+(?:only\s+)?(?:public\.)?"?(?:issue|issue_event)"?(?![\w.])/i;
+// A Kysely write call on one of `tables` (aliases, `sql.table`, quotes and schema included), or SQL that writes it. A longer name (`issue_type`) and reads do not match. One shape for every guarded table, so the four checks stay in step.
+const writesTo = (tables: string) =>
+  new RegExp(
+    String.raw`(?:insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\(\s*(?:sql\.table\(\s*)?['"\`](?:public\.)?"?(?:${tables})"?(?:\s+as\s+\w+)?['"\`]|\b(?:insert\s+into|update|delete\s+from|truncate(?:\s+table)?|merge\s+into)\s+(?:only\s+)?(?:public\.)?"?(?:${tables})"?(?![\w.])`,
+    'i',
+  );
+const WRITES = writesTo('issue|issue_event');
 // Comments are prose, not code: they are removed before matching.
 const withoutComments = (text: string) =>
   text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
@@ -61,8 +65,7 @@ describe('the one write path', () => {
 });
 
 // The shape of WRITES above, for api_token.
-const TOKEN_WRITES =
-  /(?:insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\(\s*(?:sql\.table\(\s*)?['"`](?:public\.)?"?api_token"?(?:\s+as\s+\w+)?['"`]|\b(?:insert\s+into|update|delete\s+from|truncate(?:\s+table)?|merge\s+into)\s+(?:only\s+)?(?:public\.)?"?api_token"?(?![\w.])/i;
+const TOKEN_WRITES = writesTo('api_token');
 
 describe('the token write path', () => {
   it('recognises a write to api_token in Kysely and in SQL, and nothing else', () => {
@@ -98,8 +101,7 @@ describe('the token write path', () => {
 });
 
 // The shape of WRITES above, for sprint (Global Constraints: only the planning service and the settle write sprints).
-const SPRINT_WRITES =
-  /(?:insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\(\s*(?:sql\.table\(\s*)?['"`](?:public\.)?"?sprint"?(?:\s+as\s+\w+)?['"`]|\b(?:insert\s+into|update|delete\s+from|truncate(?:\s+table)?|merge\s+into)\s+(?:only\s+)?(?:public\.)?"?sprint"?(?![\w.])/i;
+const SPRINT_WRITES = writesTo('sprint');
 
 describe('the sprint write path', () => {
   it('recognises a write to sprint and not to sprint_id or a read', () => {
@@ -124,5 +126,38 @@ describe('the sprint write path', () => {
         SPRINT_WRITES.test(withoutComments(readFileSync(join(SRC, file), 'utf8'))),
     );
     expect(writing.sort()).toEqual(['issues/planning.service.ts', 'issues/sprint-settle.ts']);
+  });
+});
+
+// The shape of WRITES above, for board_visit (Global Constraints of part B: only the board service stamps visits).
+const VISIT_WRITES = writesTo('board_visit');
+
+describe('the visit write path', () => {
+  it('recognises a write to board_visit and not a read', () => {
+    expect(
+      [
+        "trx.insertInto('board_visit')",
+        'db.updateTable("board_visit")',
+        'insert into board_visit (user_id) values',
+        'update board_visit set seen_at = now()',
+        'delete from board_visit',
+      ].filter((t) => !VISIT_WRITES.test(t)),
+    ).toEqual([]);
+    expect(
+      [
+        "selectFrom('board_visit')",
+        'select seen_at from board_visit',
+        'update board_visits set',
+      ].filter((t) => VISIT_WRITES.test(t)),
+    ).toEqual([]);
+  });
+  it('writes board_visit only from board.service.ts', () => {
+    const writing = files.filter(
+      (file) =>
+        !file.startsWith('db/migrations/') &&
+        file !== 'db/db.types.ts' &&
+        VISIT_WRITES.test(withoutComments(readFileSync(join(SRC, file), 'utf8'))),
+    );
+    expect(writing.sort()).toEqual(['issues/board.service.ts']);
   });
 });

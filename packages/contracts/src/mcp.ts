@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
+import { boardScopeSchema, boardSprintSchema } from './boards.js';
 import {
   descriptionSchema,
   historyEntrySchema,
@@ -14,6 +15,7 @@ import {
 } from './issues.js';
 import { PROJECT_KEY, projectDetailSchema, statusCategorySchema, storable } from './projects.js';
 import {
+  dbDateTime,
   eachOnce,
   PLACE_KEYS_CAP,
   placedIssuesSchema,
@@ -73,6 +75,19 @@ export const issueListQuery = z.strictObject({
 });
 export type IssueListQuery = z.infer<typeof issueListQuery>;
 
+// `GET /api/v1/projects/:key/board`: the issue list's filters without `status` (the columns are the statuses), the scope, the visit the marks compare with (decisions 18, 28), and the cards' cursor.
+export const boardQuery = z.strictObject({
+  scope: z.optional(boardScopeSchema),
+  text: z.optional(textInput),
+  type: repeated(FILTER_VALUE.type),
+  assignee: repeated(FILTER_VALUE.assignee),
+  priority: repeated(FILTER_VALUE.priority),
+  label: repeated(FILTER_VALUE.label),
+  since: z.optional(dbDateTime),
+  cursor: z.optional(cursorInput),
+});
+export type BoardQuery = z.infer<typeof boardQuery>;
+
 export const listProjectsInput = z.strictObject({});
 export const getProjectSchemaInput = z.strictObject({ project: projectInput });
 export const searchIssuesInput = z.strictObject({
@@ -84,7 +99,7 @@ export const searchIssuesInput = z.strictObject({
   priority: z.optional(prioritySchema),
   label: z.optional(labelInput),
   parent: z.optional(issueKeyInput),
-  // PostgreSQL has no year 0000; the rule reaches the model's JSON Schema as a pattern.
+  // PostgreSQL has no year 0000; the rule reaches the model's JSON Schema as a pattern. Written out here, not as dbDateTime: scripts/initial-bundle.mjs looks for this pattern to find mcp.js in the build.
   updatedSince: z.optional(z.iso.datetime().check(z.regex(/^(?!0000)/))),
   text: z.optional(textInput),
   sprint: z.optional(sprintWord), // needs project
@@ -184,3 +199,29 @@ export const writeIssueOutput = z.object({
   issue: issueSchema,
   descriptionNextCursor: z.nullable(z.string()),
 });
+
+export const getBoardInput = z.strictObject({
+  project: projectInput,
+  scope: z.optional(boardScopeSchema),
+  cursor: z.optional(cursorInput),
+});
+const boardToolCard = z.object({
+  key: z.string(),
+  title: z.string(),
+  assignee: z.nullable(z.string()),
+  size: z.nullable(sizeSchema),
+  resolution: z.nullable(z.string()),
+  stuckDays: z.nullable(z.int()),
+});
+const boardToolColumn = z.object({ status: z.string(), cards: z.array(boardToolCard) });
+export const getBoardOutput = z.object({
+  scope: boardScopeSchema,
+  sprint: z.nullable(z.omit(boardSprintSchema, { goal: true })),
+  columns: z.array(boardToolColumn),
+  done: z.array(boardToolColumn),
+  nextCursor: z.nullable(z.string()),
+});
+// The start action (decision 23): the tool assigns and moves; the prompt only reads. Prompt arguments are strings.
+export const startIssueInput = z.strictObject({ key: issueKeyInput });
+export const startIssueOutput = writeIssueOutput;
+export const startPromptArgs = z.strictObject({ key: issueKeyInput });

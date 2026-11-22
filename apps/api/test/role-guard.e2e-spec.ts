@@ -113,4 +113,16 @@ describe('assertApplicationRole and the audit log', () => {
     await rows(sql`grant delete on ${sql.table(table)} to wilco_app`);
     await expect(check()).rejects.toThrow(`not a role that can delete ${table} rows`);
   });
+  it.each([
+    ['update (user_id)', 'the person of a visit'],
+    ['update (project_id)', 'the project of a visit'],
+    ['delete', 'a visit'],
+    ['truncate', 'every visit'],
+  ])('refuses a role that may %s on board_visit', async (privilege, _what) => {
+    await freshDatabase();
+    await rows(sql`grant ${sql.raw(privilege)} on board_visit to wilco_app`);
+    await expect(check()).rejects.toThrow(
+      'not a role that can change whose visit board_visit holds',
+    );
+  });
 });
