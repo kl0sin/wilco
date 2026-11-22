@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { authMethodsSchema, meSchema, type AuthMethods, type Me } from '@wilco/contracts';
+import { authMethodsSchema, meSchema, type AuthMethods, type Me } from '@wilco/contracts/access';
 
 export type DevSignInResult = 'ok' | 'domain_not_allowed' | 'user_disabled' | 'failed';
 

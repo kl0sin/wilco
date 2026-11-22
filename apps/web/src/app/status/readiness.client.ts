@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { readinessSchema, type Readiness } from '@wilco/contracts';
+import { readinessSchema, type Readiness } from '@wilco/contracts/health';
 
 const TIMEOUT_MS = 5000;
 
