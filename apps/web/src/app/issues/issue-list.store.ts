@@ -5,6 +5,7 @@ import {
   projectDetailSchema,
   projectLabelsSchema,
   projectPeopleSchema,
+  type Issue,
   type IssueListItem,
   type PersonRef,
   type ProjectDetail,
@@ -15,6 +16,12 @@ import { newId } from '../api/new-id';
 import { filterPairs, NO_FILTERS, type Filters } from './filters';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
+
+/** The row of a list made from the issue a create answers. */
+export function listItemOf(issue: Issue): IssueListItem {
+  const { id, key, title, type, status, assignee, priority, size, updatedAt } = issue;
+  return { id, key, title, type, status, assignee, priority, size, updatedAt };
+}
 
 /** One project's issue list; provided by the page. Requests run as pending tasks, so `whenStable()` waits for them. */
 @Injectable()
@@ -159,18 +166,7 @@ export class IssueListStore {
         return result;
       }
       if (this.run === run) this.failed = null;
-      const { type, status, assignee, priority, size, updatedAt } = result.data;
-      const item: IssueListItem = {
-        id: result.data.id,
-        key: result.data.key,
-        title: result.data.title,
-        type,
-        status,
-        assignee,
-        priority,
-        size,
-        updatedAt,
-      };
+      const item = listItemOf(result.data);
       const answer = { ok: true, status: result.status, data: item } as const;
       if (this.run !== run || !show(item)) return answer;
       this.items.update((items) => {

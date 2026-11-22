@@ -1,25 +1,29 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, booleanAttribute, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { IssueListItem } from '@wilco/contracts';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
 import { SizeChip } from '../ui/atoms/size-chip';
+import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { StatusLabel } from '../ui/atoms/status-label';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { ListRow } from '../ui/molecules/list-row';
+import { isDone } from './placement';
 
 let rows = 0;
 
 /** The cells of one issue row (issue-list-c frames 02 and 13): type, the link (key and title), status, priority, size and the face. It lays out nothing itself: its cells take the columns of the list's grid (`IssueList`), so every row lines up. The link is the row's name ("FLT-1 Sign-in loop on tablets"), stretched over the row (`ListRow`) and described by the status, priority, size (when there is one) and assignee cells. The status has no column at 1280 (the owner's default, frame 02): it stays in the description, out of sight, and shows on the first line under 640 (frame 13). */
 @Component({
   selector: 'app-issue-row',
+  host: { '[class.compact]': 'compact()' },
   imports: [
     RouterLink,
     ListRow,
     IssueKey,
     TypeIcon,
     StatusLabel,
+    StatusGlyph,
     PriorityGlyph,
     SizeChip,
     PersonLabel,
@@ -27,19 +31,31 @@ let rows = 0;
   template: `
     @let item = this.item();
     @let ids = this.ids();
+    @if (doneLead()) {
+      <!-- A done row of a sprint (backlog-c frame 01, C2): the done glyph in the lead cell, where an open row has its handle, and the status said, since the row shows no status. -->
+      <span class="lead" [id]="ids.status"
+        ><app-status-glyph [color]="item.status.color" /><span class="tw:sr-only">{{
+          item.status.name
+        }}</span></span
+      >
+    }
     <app-type-icon class="type" [icon]="item.type.icon" [name]="item.type.name" />
     <!-- Out of sight in the key column: it keeps the column as wide as the project key and four digits, so the titles do not move when Show more brings FLT-100 after FLT-99. -->
     <app-issue-key class="key-sizer" size="sm" aria-hidden="true" [key]="sizerKey()" />
     <a class="link" appListRow [details]="ids.details" [routerLink]="['/issues', item.key]"
-      ><app-issue-key class="key" size="sm" [key]="item.key" />&ngsp;<span class="title">{{
-        item.title
-      }}</span></a
+      ><app-issue-key class="key" size="sm" [key]="item.key" />&ngsp;<span
+        class="title"
+        [class.quiet]="doneLead()"
+        >{{ item.title }}</span
+      ></a
     >&ngsp;
-    <span class="status tw:sr-only tw:max-narrow:not-sr-only" [id]="ids.status"
-      ><app-status-label [status]="item.status" /></span
-    >&ngsp;
+    @if (showStatus()) {
+      <span class="status tw:sr-only tw:max-narrow:not-sr-only" [id]="ids.status"
+        ><app-status-label [status]="item.status" /></span
+      >&ngsp;
+    }
     <span class="priority" [id]="ids.priority"
-      ><app-priority-glyph [priority]="item.priority" always named
+      ><app-priority-glyph [priority]="item.priority" [always]="!compact()" named
     /></span>
     @if (item.size; as size) {
       <span class="size" [id]="ids.size"><app-size-chip [size]="size" /></span>&ngsp;
@@ -82,6 +98,14 @@ let rows = 0;
       text-overflow: ellipsis;
       font-weight: var(--fw-medium);
     }
+    .title.quiet {
+      color: var(--text3);
+    }
+    .lead {
+      grid-column: lead;
+      display: flex;
+      justify-content: center;
+    }
     .status {
       font-size: var(--fs-small);
       line-height: var(--lh-small);
@@ -108,20 +132,20 @@ let rows = 0;
       justify-content: flex-end;
       --value-label-gap: 0;
     }
-    /* Two lines: type, key, status and face, then up to two lines of title under them (frame 13). Priority and size are in the issue. */
+    /* Two lines: type, key, status and face, then up to two lines of title under them (frame 13), on the named lines of the list's two-line grid (the backlog's has a lead column before them, backlog-c frame 24). Priority and size are in the issue. */
     @media (width < 640px) {
       .type {
-        grid-area: 1 / 1;
+        grid-area: 1 / type;
       }
       .link {
-        grid-area: 1 / 1 / 3 / -1;
+        grid-area: 1 / type-start / 3 / face-end;
         grid-template-rows: subgrid;
       }
       .key {
-        grid-area: 1 / 2;
+        grid-area: 1 / key;
       }
       .title {
-        grid-area: 2 / 1 / 3 / -1;
+        grid-area: 2 / type-start / 3 / face-end;
         display: -webkit-box;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
@@ -129,12 +153,12 @@ let rows = 0;
         overflow-wrap: anywhere;
       }
       .status {
-        grid-area: 1 / 3;
+        grid-area: 1 / status;
         min-inline-size: 0;
         display: flex;
       }
       .face {
-        grid-area: 1 / 4;
+        grid-area: 1 / face;
       }
       .priority,
       .size,
@@ -142,10 +166,25 @@ let rows = 0;
         display: none;
       }
     }
+    /* A narrow card (a sprint pane at 1024): the title keeps its room, priority and size are in the issue (backlog-c frame 21). Compact rows only, as the list's columns. */
+    @container issue-list (width < 420px) {
+      :host(.compact) .priority,
+      :host(.compact) .size {
+        display: none;
+      }
+    }
   `,
 })
 export class IssueRow {
   readonly item = input.required<IssueListItem>();
+  /** False in the backlog's lists, which show no status (plan decision 28): it leaves the row and its description. */
+  readonly showStatus = input(true);
+  /** The backlog's rows (the list's compact density): the priority for High and Highest only (backlog-c frame 01; the issue list draws every level), a done row's glyph in the lead cell, and no priority or size in a narrow card. */
+  readonly compact = input(false, { transform: booleanAttribute });
+  /** A done row of the compact lists, which show no status: its glyph goes in the lead cell and its title is quiet. */
+  protected readonly doneLead = computed(
+    () => this.compact() && !this.showStatus() && isDone(this.item()),
+  );
   private readonly base = `wl-issue-row-${++rows}`;
   /** The project key and four digits: FLT-0000. */
   protected readonly sizerKey = computed(() => {
@@ -160,7 +199,12 @@ export class IssueRow {
       size: `${base}-size`,
       face: `${base}-face`,
     };
-    const details = [ids.status, ids.priority, this.item().size ? ids.size : null, ids.face];
+    const details = [
+      this.showStatus() || this.doneLead() ? ids.status : null,
+      ids.priority,
+      this.item().size ? ids.size : null,
+      ids.face,
+    ];
     return { ...ids, details: details.filter((id) => id !== null).join(' ') };
   });
 }

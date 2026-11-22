@@ -395,6 +395,8 @@ const PAIRS = [
   ['--card', '--select-dot', 4.5], // the chosen segment's label, and the tick of a checked checkbox
   ['--chip-ok', '--canvas', 3], // the check beside "Copied" in a code block
   ['--chip-ok', '--card', 3], // the check beside "Copied" next to the secret
+  ['--meter-future', '--card', 3], // the outline of a sprint meter's day still to come, its only cue
+  ['--accent', '--card', 3], // today's bar of the sprint meter
 ];
 
 for (const selector of [LIGHT, DARK]) {
@@ -601,4 +603,23 @@ test('each face tone takes the colours of its own face tokens, tone 3 the tile s
     const actual = trimmed(declarations(`[data-tone='${n}']`, styles));
     assert.deepEqual(actual, expected, `tone ${n}`);
   }
+});
+
+test('a reorder never fades the page: the page transition rules skip the reorder type, which keeps the root out', () => {
+  const motion = readFileSync('apps/web/src/styles/motion.css', 'utf8').replace(
+    /\/\*[\s\S]*?\*\//g,
+    '',
+  );
+  const selectors = [...motion.matchAll(/([^{}]*)\{/g)].map((match) => match[1].trim());
+  const page = selectors.filter((selector) => /::view-transition-(old|new)\(root\)/.test(selector));
+  assert.notDeepEqual(page, [], 'the page transition rules are missing');
+  for (const selector of page)
+    assert.match(
+      selector,
+      /^html:not\(:active-view-transition-type\(reorder\)\)::view-transition-(old|new)\(root\)$/,
+    );
+  assert.ok(
+    selectors.includes('html:active-view-transition-type(reorder)'),
+    'the reorder type keeps the root out of the transition',
+  );
 });

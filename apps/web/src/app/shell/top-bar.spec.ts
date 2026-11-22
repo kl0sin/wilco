@@ -4,6 +4,7 @@ import { Router, provideRouter } from '@angular/router';
 import type { Me } from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
+import { declared } from '../ui/atoms/testing';
 import { TopBar } from './top-bar';
 
 @Component({ template: '' })
@@ -93,6 +94,43 @@ describe('TopBar', () => {
       null,
       null,
     ]);
+  });
+  it('shows the project nav after the switcher inside a project, and none elsewhere', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('[]', { status: 500 }));
+    const inside = await render(ANNA.user, '/projects/FLT/backlog');
+    const parts = [...(inside.querySelector('header')?.children ?? [])].map((child) =>
+      child.tagName.toLowerCase(),
+    );
+    expect(parts.indexOf('app-project-nav')).toBe(parts.indexOf('app-project-switcher') + 1);
+    expect(
+      inside.querySelector('nav[aria-label="Project"] a[aria-current="page"]')?.textContent?.trim(),
+    ).toBe('Backlog');
+    TestBed.resetTestingModule();
+    const outside = await render(ANNA.user, '/people');
+    expect(outside.querySelector('nav[aria-label="Project"]')).toBeNull();
+    vi.restoreAllMocks();
+  });
+  it('keeps the bar one line from 900 px, and under it gives a project its nav line under a first line as tall as the bar', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('[]', { status: 500 }));
+    const el = await render(ANNA.user, '/projects/FLT/backlog');
+    const header = el.querySelector('header') as Element;
+    const nav = el.querySelector('nav[aria-label="Project"]') as Element;
+    const narrow = '(width < 900px)';
+    // A long project name shrinks the switcher (its name ellipsizes) instead of wrapping the bar (design review I1).
+    expect(declared(header, 'flex-wrap')).toBe('');
+    expect(declared(header, 'flex-wrap', narrow)).toBe('wrap');
+    // The switcher is no wider than its trigger may be, so the project nav stays beside it.
+    expect(declared(el.querySelector('app-project-switcher') as Element, 'max-inline-size')).toBe(
+      'var(--switcher-max)',
+    );
+    expect(declared(header.querySelector('.brand') as Element, 'min-block-size', narrow)).toBe(
+      'var(--bar-height)',
+    );
+    // The nav line sits under the first line with its own padding, never pulled into it (design review I2).
+    expect(declared(nav, 'flex-basis', narrow)).toBe('100%');
+    expect(declared(nav, 'margin-block-start', narrow)).toBe('');
+    expect(declared(nav, 'margin-block-start', '(width < 640px)')).toBe('');
+    vi.restoreAllMocks();
   });
   it('shows the user menu to a signed-in person', async () => {
     const el = await render(ANNA.user);

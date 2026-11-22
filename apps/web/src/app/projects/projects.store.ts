@@ -34,6 +34,8 @@ export class ProjectsStore {
   readonly failed = computed(() => this.mine()?.failed ?? false);
   /** Counts loads: only the answer to the latest one is kept, so a slow first load cannot undo a create's. */
   private run = 0;
+  /** The person `ensure` last asked for (undefined: nobody yet). */
+  private askedFor: string | null | undefined = undefined;
 
   /** Asks every time it is called. */
   load(): Promise<void> {
@@ -49,6 +51,14 @@ export class ProjectsStore {
           : { personId, projects: kept, failed: true },
       );
     });
+  }
+
+  /** Asks once per person: the top bar's switcher and project nav both need the list, and neither asks a second time. */
+  ensure(): Promise<void> {
+    const personId = this.personId();
+    if (this.askedFor === personId) return Promise.resolve();
+    this.askedFor = personId;
+    return this.load();
   }
 
   /** Loads the list again after a success. */

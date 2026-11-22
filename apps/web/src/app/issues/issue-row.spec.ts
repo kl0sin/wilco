@@ -106,4 +106,79 @@ describe('IssueRow', () => {
       'var(--lh-small)',
     ]);
   });
+
+  it('leaves the status out of the row and its description when showStatus is false (the backlog, plan decision 28)', async () => {
+    @Component({
+      imports: [IssueRow],
+      template: `<ul>
+        <li><app-issue-row [item]="item" [showStatus]="false" /></li>
+      </ul>`,
+    })
+    class Plain {
+      readonly item = listItem(fleetIssue({ status: status('In progress'), size: 'S' }));
+    }
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(Plain);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const link = el.querySelector('a') as HTMLAnchorElement;
+    expect(el.querySelector('.status')).toBeNull();
+    expect(el.textContent).not.toContain('In progress');
+    const ids = (link.getAttribute('aria-describedby') ?? '').split(' ');
+    expect(ids).toHaveLength(3);
+    expect(ids.every((id) => document.getElementById(id) !== null)).toBe(true);
+  });
+
+  it("marks a done row of the backlog's compact lists by the done glyph in the lead cell, a quiet title and its status said (backlog-c frame 01, C2)", async () => {
+    @Component({
+      imports: [IssueRow],
+      template: `<ul>
+        @for (item of items; track item.id) {
+          <li><app-issue-row [item]="item" [showStatus]="false" compact /></li>
+        }
+      </ul>`,
+    })
+    class Compact {
+      readonly items = [
+        listItem(fleetIssue({ status: status('Done') })),
+        listItem(fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000450', key: 'FLT-450' })),
+      ];
+    }
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(Compact);
+    await fixture.whenStable();
+    const [done, open] = [...(fixture.nativeElement as HTMLElement).querySelectorAll('li')];
+    const lead = done?.querySelector('.lead');
+    expect(lead?.querySelector('app-status-glyph')).not.toBeNull();
+    expect(declared(lead as Element, 'grid-column')).toBe('lead');
+    expect(lead?.textContent?.trim()).toBe('Done');
+    const ids = done?.querySelector('a')?.getAttribute('aria-describedby')?.split(' ') ?? [];
+    expect(ids).toContain(lead?.id);
+    expect(declared(done?.querySelector('.title') as Element, 'color')).toBe('var(--text3)');
+    // An open row keeps its lead cell empty (the handle's, plan Task 13) and its title in --text.
+    expect(open?.querySelector('.lead')).toBeNull();
+    expect(declared(open?.querySelector('.title') as Element, 'color')).toBe('');
+  });
+
+  it('takes priority and size out of a narrow card in the compact rows only', async () => {
+    const { el } = await render(listItem(fleetIssue({ size: 'M' })));
+    const narrow = (selector: string) =>
+      declared(el.querySelector(selector) as Element, 'display', 'issue-list (width < 420px)');
+    expect([narrow('.priority'), narrow('.size')]).toEqual(['', '']);
+    el.querySelector('app-issue-row')?.classList.add('compact');
+    expect([narrow('.priority'), narrow('.size')]).toEqual(['none', 'none']);
+  });
+
+  it('puts its cells on the named lines of the list, also in the two-line rows under 640', async () => {
+    const { el } = await render(listItem(fleetIssue({ size: 'M' })));
+    const narrow = (selector: string) =>
+      declared(el.querySelector(selector) as Element, 'grid-area', '(width < 640px)');
+    expect([narrow('.type'), narrow('.key'), narrow('.status'), narrow('.face')]).toEqual([
+      '1 / type',
+      '1 / key',
+      '1 / status',
+      '1 / face',
+    ]);
+    expect(narrow('.title')).toBe('2 / type-start / 3 / face-end');
+  });
 });

@@ -33,12 +33,11 @@ import { refocusAfterRender } from '../ui/atoms/refocus';
 import { Retry, focusHeading } from '../ui/atoms/retry';
 import { waitSeen } from '../ui/atoms/wait-seen';
 import { ToastService } from '../toasts/toast.service';
-import { TypeIcon } from '../ui/atoms/type-icon';
 import { IssueListStore } from './issue-list.store';
 import { IssueList } from './issue-list';
+import { TypeTiles } from './type-tiles';
 import { mayWork } from './project-role';
 import { ButtonDirective } from '../ui/atoms/button';
-import { InputDirective } from '../ui/atoms/input';
 import { LinkDirective } from '../ui/atoms/link';
 import { Icon } from '../ui/atoms/icon';
 import { ProjectTile } from '../ui/atoms/project-tile';
@@ -47,6 +46,8 @@ import { Banner } from '../ui/molecules/banner';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
+import { QuickAdd } from '../ui/molecules/quick-add';
+import { addRefusal } from './add-refusal';
 
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 const UPDATE_FAILED = $localize`The issues could not be updated. Try again.`;
@@ -64,8 +65,7 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     RouterLink,
     ButtonDirective,
     LinkDirective,
-    InputDirective,
-    TypeIcon,
+    TypeTiles,
     ProjectTile,
     Page,
     PageHeader,
@@ -77,6 +77,7 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     Mark,
     FilterBar,
     ResultSummary,
+    QuickAdd,
   ],
   providers: [IssueListStore],
   host: { '(animationstart)': 'sawWait($event)' },
@@ -124,42 +125,8 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
       padding-block-start: var(--space-6);
       min-inline-size: 0;
     }
-    /* Shrinks below the field's width when the head wraps at a narrow width, so the field stays inside the gutter. */
-    .add-box {
+    app-quick-add {
       --quick-add-width: 320px;
-      position: relative;
-      min-inline-size: 0;
-    }
-    /* The pill field with its plus inside, at the start: the quick-add until it becomes a molecule. */
-    .add {
-      position: relative;
-      display: block;
-      inline-size: var(--quick-add-width);
-      max-inline-size: 100%;
-      color: var(--text2);
-    }
-    .add app-icon {
-      position: absolute;
-      align-items: center;
-      inset-block: 0;
-      inset-inline-start: var(--space-14);
-      margin-block: auto;
-      pointer-events: none;
-    }
-    .add input {
-      --input-pad-start: var(--space-36);
-    }
-    /* Under the field, out of the flow, so the field keeps its place; empty, it takes no room. */
-    .added {
-      position: absolute;
-      inset-block-start: 100%;
-      inset-inline-end: 0;
-      margin-block-start: var(--space-6);
-      margin-inline-end: var(--space-14);
-      font-size: var(--fs-small);
-      line-height: var(--lh-small);
-      white-space: nowrap;
-      color: var(--text2);
     }
     /* The private project's line under the heading (filters mockup frame 10): the lock, then "Private." in the text colour. */
     .private {
@@ -191,45 +158,10 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
       flex-wrap: wrap;
       gap: var(--space-4) var(--space-16);
     }
-    /* Three type tiles, tilted a little, for the issues to come (list frames 04 and 05). */
-    .art {
-      display: flex;
-      gap: var(--space-8);
-    }
-    .art-tile {
-      --art-tile: 38px;
-      --art-tilt: 4deg;
-      display: grid;
-      place-items: center;
-      inline-size: var(--art-tile);
-      block-size: var(--art-tile);
-      border-radius: var(--radius-lg);
-      background: var(--card);
-      box-shadow: var(--card-shadow);
-    }
-    .art-tile:first-child {
-      rotate: calc(-1 * var(--art-tilt));
-    }
-    .art-tile:last-child {
-      rotate: var(--art-tilt);
-    }
     @media (width < 640px) {
-      .tools,
-      .add-box,
-      .add {
-        inline-size: 100%;
-      }
       .tools {
+        inline-size: 100%;
         padding-block-start: 0;
-      }
-      .added {
-        position: static;
-        margin-inline-end: 0;
-        text-align: end;
-      }
-      /* Empty, it takes no room, yet stays a live region in the tree, so the first "Added" is said. */
-      .added:empty {
-        margin: 0;
       }
     }
   `,
@@ -279,15 +211,10 @@ export class IssueListPage {
     add: $localize`No issues yet. Add the first one above.`,
     watch: $localize`Ask a project Admin or Member to add the first issue.`,
   };
-  /** Inside the art's aria-hidden box, so never said; translated all the same. */
-  protected readonly artTypes = [
-    { icon: 'task', name: $localize`Task` },
-    { icon: 'bug', name: $localize`Bug` },
-    { icon: 'epic', name: $localize`Epic` },
-  ] as const;
   /** Where the last page that Show more brought starts: its rows stagger from their own first one. */
   protected readonly batchStart = signal(0);
   private readonly list = viewChild(IssueList);
+  private readonly quickAdd = viewChild(QuickAdd);
 
   constructor() {
     let shownKey: string | null = null;
@@ -372,9 +299,8 @@ export class IssueListPage {
     void (what === 'people' ? this.store.loadPeople() : this.store.loadLabels());
   }
 
-  protected async add(field: HTMLInputElement): Promise<void> {
-    const title = field.value.trim();
-    if (title === '' || this.busy()) return;
+  protected async add(title: string): Promise<void> {
+    if (this.busy()) return;
     const key = this.key();
     this.busy.set(true);
     try {
@@ -386,18 +312,12 @@ export class IssueListPage {
         this.added.set('');
         // A 403 or an archived project read the project again: when quick add went with it, focus goes to the heading.
         if (!this.mayAdd()) refocusAfterRender(this.injector, this.host);
-        this.toasts.show(
-          result.status === 403
-            ? $localize`Only people with access can add issues here.`
-            : result.error.code === 'project_archived'
-              ? $localize`This project is archived.`
-              : $localize`The issue was not added. Press Enter to try again.`,
-        );
+        this.toasts.show(addRefusal(result));
         return;
       }
       this.toasts.dismiss();
       // Not what the person typed meanwhile.
-      if (field.value.trim() === title) field.value = '';
+      this.quickAdd()?.clear(title);
       this.added.set(
         matches(result.data, this.filters(), me)
           ? $localize`Added ${result.data.key}:key:.`

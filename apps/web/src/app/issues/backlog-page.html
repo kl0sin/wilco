@@ -1,0 +1,149 @@
+<app-page width="full">
+  <!-- While Try again runs, the failed state stays (its button busy and focused) instead of the loading state. -->
+  @let state = retry.busy() ? 'failed' : store.state();
+  @let project = state === 'ready' ? store.project() : null;
+  @if (state === 'missing') {
+    <!-- backlog-c frame 07: the page's one heading; no switcher and no project nav in the bar. -->
+    <app-page-state
+      look="framed"
+      kind="missing"
+      heading="Project not found"
+      i18n-heading
+      message="There is no project with this key, or you cannot see it."
+      i18n-message
+    >
+      <a action appLink routerLink="/" i18n>All projects</a>
+    </app-page-state>
+  } @else {
+    @if (project?.archivedAt) {
+      <!-- An archived project is read-only everywhere (M7 decision 17), as on the issue list. -->
+      <app-banner class="archived" [icon]="'archive'">
+        <ng-container i18n>{{ project?.name }} is archived. It is read-only.</ng-container>
+        @if (project?.role === 'Admin') {
+          <a action appLink [routerLink]="['/projects', key(), 'settings']" i18n
+            >Unarchive in settings</a
+          >
+        }
+      </app-banner>
+    }
+    <!-- One header in every state, so its h1 stays the same element; the quick-add once the project is known and the person may plan. -->
+    <app-page-header heading="Backlog" i18n-heading>
+      @if (project && mayPlan()) {
+        <app-quick-add actions [busy]="busy()" (add)="add($event)"
+          ><ng-container quickAddSaid>
+            @if (added(); as added) {
+              <app-icon class="done" name="check" [size]="12" />&ngsp;<ng-container i18n
+                >Added <a appLink [routerLink]="['/issues', added]">{{ added }}</a>.</ng-container
+              >
+            }
+          </ng-container></app-quick-add
+        >
+      }
+    </app-page-header>
+    @switch (state) {
+      @case ('loading') {
+        <app-page-state look="framed" kind="loading" message="Loading the backlog…" i18n-message>
+          <ng-container *ngTemplateOutlet="panes; context: { $implicit: null }" />
+        </app-page-state>
+      }
+      @case ('failed') {
+        <app-page-state
+          look="framed"
+          kind="failed"
+          message="The backlog could not be loaded."
+          i18n-message
+          [busy]="retry.busy()"
+          (retry)="tryAgain()"
+        />
+      }
+      @case ('ready') {
+        <ng-container *ngTemplateOutlet="panes; context: { $implicit: store.sprints() }" />
+      }
+    }
+  }
+</app-page>
+
+<!-- The two panes (backlog-c frame 01; plan decisions 31, 32): the backlog, then the sprints, side by side from 900 px, one under the other below. Null while loading: skeleton rows in both panes, the sprint cards shapes until their names are known (frame 05). -->
+<ng-template #panes let-sprints>
+  @let ready = sprints !== null;
+  <div class="panes">
+    <section class="pane" aria-labelledby="wl-backlog-pane">
+      <h2 id="wl-backlog-pane" class="pane-heading" i18n>Backlog</h2>
+      <app-issue-list
+        [density]="'compact'"
+        [showStatus]="false"
+        labelledBy="wl-backlog-pane"
+        [items]="ready ? backlog() : null"
+        [hasMore]="ready && store.cursors().get('backlog') !== null"
+        (more)="more('backlog')"
+      >
+        <div listHead class="lead">
+          @if (ready) {
+            <a
+              class="skip tw:sr-only tw:focus:not-sr-only"
+              [attr.href]="skipHref()"
+              (click)="skip($event)"
+              i18n
+              >Skip to sprints</a
+            >
+          }
+          <p i18n>Your order: what is on top is worked on next.</p>
+        </div>
+        <div listEmpty class="empty">
+          <app-type-tiles />
+          <p class="empty-heading" i18n>Nothing waiting.</p>
+          &ngsp;
+          @if (mayPlan()) {
+            <p class="empty-lead" i18n>Add an issue above.</p>
+          } @else {
+            <p class="empty-lead" i18n>Ask a project Admin or Member to add the first issue.</p>
+          }
+        </div>
+      </app-issue-list>
+    </section>
+    <section class="pane" aria-labelledby="wl-sprints-pane">
+      <h2 id="wl-sprints-pane" class="pane-heading" tabindex="-1" i18n>Sprints</h2>
+      @if (ready) {
+        @for (sprint of sprintLists(); track sprint.number) {
+          <!-- A sprint's card: its name for now; its header (meter, days, goal, tally, More) comes with the sprint card (plan Task 14). -->
+          <app-issue-list
+            class="sprint"
+            [density]="'compact'"
+            [showStatus]="false"
+            [labelledBy]="'wl-sprint-' + sprint.number"
+            [items]="sprint.items"
+            [hasMore]="sprint.hasMore"
+            (more)="more(sprint.number)"
+          >
+            <div listHead class="sprint-head">
+              <h3 class="sprint-name" [id]="'wl-sprint-' + sprint.number">{{ sprint.name }}</h3>
+            </div>
+          </app-issue-list>
+        } @empty {
+          <div class="no-sprint">
+            <span class="ghost" aria-hidden="true">
+              @for (bar of ghostBars; track $index) {
+                <span class="ghost-bar" [class.past]="bar"></span>
+              }
+            </span>
+            <h3 class="empty-heading" i18n>No sprint planned</h3>
+            <!-- The planner's sentence comes with its Plan a sprint button (plan Task 14); a person who may not plan is told who does (as the empty backlog). -->
+            @if (!mayPlan()) {
+              &ngsp;
+              <p class="empty-lead" i18n>Ask a project Admin or Member to plan one.</p>
+            }
+          </div>
+        }
+      } @else {
+        @for (shape of [0, 1]; track shape) {
+          <app-issue-list class="sprint" [density]="'compact'" [items]="null">
+            <div listHead class="sprint-head">
+              <span class="wl-skeleton sk-name"></span>
+              <span class="wl-skeleton sk-dates"></span>
+            </div>
+          </app-issue-list>
+        }
+      }
+    </section>
+  </div>
+</ng-template>

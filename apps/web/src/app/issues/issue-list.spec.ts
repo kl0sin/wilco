@@ -1,3 +1,4 @@
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { IssueListItem } from '@wilco/contracts';
@@ -22,6 +23,9 @@ async function render(inputs: {
   stagger?: boolean;
   batchStart?: number;
   busy?: boolean;
+  density?: 'default' | 'compact';
+  showStatus?: boolean;
+  labelledBy?: string;
 }) {
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const fixture = TestBed.createComponent(IssueList);
@@ -115,5 +119,61 @@ describe('IssueList', () => {
     fixture.componentRef.setInput('busy', true);
     await fixture.whenStable();
     expect(list()?.getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('lays the backlog out in the compact density: a lead column, closer columns, no status (backlog-c frame 01)', async () => {
+    const { el } = await render({ items, density: 'compact', showStatus: false });
+    const list = el.querySelector('ul') as HTMLElement;
+    expect(list.classList.contains('compact')).toBe(true);
+    expect(declared(list, 'grid-template-columns')).toContain('[lead-start]');
+    expect(declared(list, 'column-gap')).toContain('var(--space-12)');
+    expect(el.querySelector('.status')).toBeNull();
+    // Priority for High and Highest only, as the backlog draws it: the first issue is High, the second Medium.
+    expect(
+      [...el.querySelectorAll('.priority')].map(
+        (cell) => cell.querySelector('[role="img"]')?.getAttribute('aria-label') ?? null,
+      ),
+    ).toEqual(['High priority', null]);
+  });
+
+  it('is named by a heading when one names it, and by "Issues" otherwise', async () => {
+    const { el } = await render({ items, labelledBy: 'backlog-heading' });
+    const list = el.querySelector('ul') as HTMLElement;
+    expect([list.getAttribute('aria-labelledby'), list.getAttribute('aria-label')]).toEqual([
+      'backlog-heading',
+      null,
+    ]);
+  });
+
+  it('holds the head and the empty text the page gives it inside its card, the head over skeleton rows too', async () => {
+    @Component({
+      imports: [IssueList],
+      template: `<app-issue-list [items]="items()"
+        ><p listHead i18n>Your order: what is on top is worked on next.</p>
+        <p listEmpty i18n>Nothing waiting.</p></app-issue-list
+      >`,
+    })
+    class Host {
+      readonly items = signal<readonly IssueListItem[] | null>(null);
+    }
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(Host);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const card = () => el.querySelector('.wl-card') as HTMLElement;
+    expect(card().firstElementChild?.textContent).toBe(
+      'Your order: what is on top is worked on next.',
+    );
+    expect(card().textContent).not.toContain('Nothing waiting.');
+    fixture.componentInstance.items.set([]);
+    await fixture.whenStable();
+    expect([card().querySelector('ul'), card().textContent?.includes('Nothing waiting.')]).toEqual([
+      null,
+      true,
+    ]);
+    fixture.componentInstance.items.set(items);
+    await fixture.whenStable();
+    expect(card().textContent).not.toContain('Nothing waiting.');
+    expect(card().querySelectorAll('li').length).toBe(2);
   });
 });

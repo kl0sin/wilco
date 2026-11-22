@@ -1,0 +1,180 @@
+import type { IssueListItem } from '@wilco/contracts';
+import {
+  applyPlace,
+  isDone,
+  menuMoves,
+  movable,
+  placeForDrop,
+  placeForStep,
+  samePlace,
+  type ListId,
+} from './placement';
+import { backlogItem } from './testing';
+
+const list = (...keys: string[]): IssueListItem[] => keys.map((key) => backlogItem(key));
+const keysOf = (items: readonly IssueListItem[] | undefined) =>
+  (items ?? []).map((item) => item.key);
+
+describe('placeForDrop', () => {
+  it('puts a dropped issue after the one above the gap, before the first, or at the top of an empty list', () => {
+    const rest = list('FLT-1', 'FLT-2', 'FLT-3');
+    expect(placeForDrop(rest, 2)).toEqual({ after: 'FLT-2' });
+    expect(placeForDrop(rest, 0)).toEqual({ before: 'FLT-1' });
+    expect(placeForDrop(rest, 3)).toEqual({ after: 'FLT-3' });
+    expect(placeForDrop([], 0)).toEqual({ at: 'top' });
+  });
+});
+
+describe('placeForStep', () => {
+  it('moves one place up or down within the list, and nowhere past its ends', () => {
+    const items = list('FLT-1', 'FLT-2', 'FLT-3');
+    expect(placeForStep(items, 'FLT-2', -1)).toEqual({ before: 'FLT-1' });
+    expect(placeForStep(items, 'FLT-2', 1)).toEqual({ after: 'FLT-3' });
+    expect(placeForStep(items, 'FLT-1', -1)).toBeNull();
+    expect(placeForStep(items, 'FLT-3', 1)).toBeNull();
+    expect(placeForStep(items, 'FLT-9', 1)).toBeNull();
+    expect(placeForStep(list('FLT-1'), 'FLT-1', 1)).toBeNull();
+  });
+});
+
+describe('applyPlace', () => {
+  const lists = new Map<ListId, IssueListItem[]>([
+    ['backlog', list('FLT-1', 'FLT-2', 'FLT-3')],
+    [14, list('FLT-4', 'FLT-5')],
+    [15, []],
+  ]);
+  it('moves a block next to its anchor in the order sent, leaving every other list as it was', () => {
+    const next = applyPlace(lists, ['FLT-3', 'FLT-1'], 14, { after: 'FLT-4' });
+    expect(keysOf(next.get('backlog'))).toEqual(['FLT-2']);
+    expect(keysOf(next.get(14))).toEqual(['FLT-4', 'FLT-3', 'FLT-1', 'FLT-5']);
+    expect(keysOf(next.get(15))).toEqual([]);
+  });
+  it('puts issues at the top or the bottom of a list, and into an empty one', () => {
+    expect(keysOf(applyPlace(lists, ['FLT-5'], 'backlog', { at: 'top' }).get('backlog'))).toEqual([
+      'FLT-5',
+      'FLT-1',
+      'FLT-2',
+      'FLT-3',
+    ]);
+    expect(keysOf(applyPlace(lists, ['FLT-1'], 14, { at: 'bottom' }).get(14))).toEqual([
+      'FLT-4',
+      'FLT-5',
+      'FLT-1',
+    ]);
+    expect(keysOf(applyPlace(lists, ['FLT-2'], 15, { at: 'top' }).get(15))).toEqual(['FLT-2']);
+  });
+  it('reorders within one list, before and after an anchor', () => {
+    expect(
+      keysOf(applyPlace(lists, ['FLT-3'], 'backlog', { before: 'FLT-1' }).get('backlog')),
+    ).toEqual(['FLT-3', 'FLT-1', 'FLT-2']);
+    expect(
+      keysOf(applyPlace(lists, ['FLT-1'], 'backlog', { after: 'FLT-2' }).get('backlog')),
+    ).toEqual(['FLT-2', 'FLT-1', 'FLT-3']);
+  });
+  it('keeps the order of a move without a place, and lands an unknown anchor at the end', () => {
+    expect(keysOf(applyPlace(lists, ['FLT-2'], 14, {}).get(14))).toEqual([
+      'FLT-4',
+      'FLT-5',
+      'FLT-2',
+    ]);
+    expect(keysOf(applyPlace(lists, ['FLT-2'], 14, { before: 'FLT-99' }).get(14))).toEqual([
+      'FLT-4',
+      'FLT-5',
+      'FLT-2',
+    ]);
+  });
+  it('takes a block out of sight when its place lies past the loaded rows of a list with more pages', () => {
+    const paged = (place: Parameters<typeof applyPlace>[3]) =>
+      applyPlace(lists, ['FLT-1'], 14, place, false);
+    expect([keysOf(paged({ at: 'bottom' }).get(14)), keysOf(paged({}).get(14))]).toEqual([
+      ['FLT-4', 'FLT-5'],
+      ['FLT-4', 'FLT-5'],
+    ]);
+    expect(keysOf(paged({ after: 'FLT-99' }).get(14))).toEqual(['FLT-4', 'FLT-5']);
+    expect(keysOf(paged({ at: 'bottom' }).get('backlog'))).toEqual(['FLT-2', 'FLT-3']);
+    // A place among the loaded rows, or the top, is known.
+    expect(keysOf(paged({ at: 'top' }).get(14))).toEqual(['FLT-1', 'FLT-4', 'FLT-5']);
+    expect(keysOf(paged({ after: 'FLT-4' }).get(14))).toEqual(['FLT-4', 'FLT-1', 'FLT-5']);
+  });
+  it('creates the target list when it is not there yet', () => {
+    expect(keysOf(applyPlace(lists, ['FLT-1'], 16, { at: 'top' }).get(16))).toEqual(['FLT-1']);
+  });
+  it('changes nothing it was given', () => {
+    applyPlace(lists, ['FLT-1'], 15, { at: 'top' });
+    expect(keysOf(lists.get('backlog'))).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    expect(keysOf(lists.get(15))).toEqual([]);
+  });
+});
+
+describe('isDone and movable', () => {
+  it('knows a done issue by its status category, and leaves it out of the open part', () => {
+    const sprint = [backlogItem('FLT-4'), backlogItem('FLT-6', { done: true })];
+    expect(sprint.map(isDone)).toEqual([false, true]);
+    expect(keysOf(movable(sprint))).toEqual(['FLT-4']);
+  });
+});
+
+describe('menuMoves', () => {
+  const sprints = [{ number: 14 }, { number: 15 }];
+  it("offers one place up and down, the row's list ends, then every other list: a sprint at its bottom, the backlog at its top", () => {
+    expect(menuMoves('backlog', list('FLT-1', 'FLT-2', 'FLT-3'), 'FLT-2', sprints)).toEqual([
+      { kind: 'up', to: 'backlog', place: { before: 'FLT-1' } },
+      { kind: 'down', to: 'backlog', place: { after: 'FLT-3' } },
+      { kind: 'top', to: 'backlog', place: { at: 'top' } },
+      { kind: 'bottom', to: 'backlog', place: { at: 'bottom' } },
+      { kind: 'list', to: 14, place: { at: 'bottom' } },
+      { kind: 'list', to: 15, place: { at: 'bottom' } },
+    ]);
+    expect(menuMoves(14, list('FLT-4'), 'FLT-4', sprints)).toEqual([
+      { kind: 'list', to: 15, place: { at: 'bottom' } },
+      { kind: 'list', to: 'backlog', place: { at: 'top' } },
+    ]);
+  });
+  it('offers no step past the ends of the first and the last row', () => {
+    const items = list('FLT-1', 'FLT-2', 'FLT-3');
+    expect(menuMoves('backlog', items, 'FLT-1', []).map((move) => move.kind)).toEqual([
+      'down',
+      'bottom',
+    ]);
+    expect(menuMoves('backlog', items, 'FLT-3', []).map((move) => move.kind)).toEqual([
+      'up',
+      'top',
+    ]);
+  });
+  it('offers nothing for a done row or a key the list does not hold, and works on the open part of a sprint only (decision 38)', () => {
+    const sprint = [
+      backlogItem('FLT-4'),
+      backlogItem('FLT-5'),
+      backlogItem('FLT-6', { done: true }),
+    ];
+    expect(menuMoves(14, sprint, 'FLT-6', sprints)).toEqual([]);
+    expect(menuMoves(14, sprint, 'FLT-9', sprints)).toEqual([]);
+    expect(menuMoves(14, sprint, 'FLT-5', sprints).map((move) => move.kind)).toEqual([
+      'up',
+      'top',
+      'list',
+      'list',
+    ]);
+    expect(placeForStep(movable(sprint), 'FLT-5', 1)).toBeNull();
+    expect(placeForDrop(movable(sprint), 2)).toEqual({ after: 'FLT-5' });
+  });
+});
+
+describe('samePlace', () => {
+  it('knows a block that already sits at its place, so nothing is sent', () => {
+    const items = list('FLT-1', 'FLT-2', 'FLT-3');
+    expect(samePlace(items, ['FLT-2'], { after: 'FLT-1' })).toBe(true);
+    expect(samePlace(items, ['FLT-2'], { before: 'FLT-3' })).toBe(true);
+    expect(samePlace(items, ['FLT-1'], { at: 'top' })).toBe(true);
+    expect(samePlace(items, ['FLT-3'], { at: 'bottom' })).toBe(true);
+    expect(samePlace(items, ['FLT-2', 'FLT-3'], { after: 'FLT-1' })).toBe(true);
+    expect(samePlace(items, ['FLT-2'], {})).toBe(true);
+  });
+  it('knows a place the block does not hold yet', () => {
+    const items = list('FLT-1', 'FLT-2', 'FLT-3');
+    expect(samePlace(items, ['FLT-2'], { after: 'FLT-3' })).toBe(false);
+    expect(samePlace(items, ['FLT-2'], { at: 'top' })).toBe(false);
+    expect(samePlace(items, ['FLT-3', 'FLT-2'], { after: 'FLT-1' })).toBe(false);
+    expect(samePlace(items, ['FLT-9'], { at: 'top' })).toBe(false);
+  });
+});

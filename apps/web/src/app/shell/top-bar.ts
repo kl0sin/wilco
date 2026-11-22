@@ -2,15 +2,16 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { SessionStore } from '../session/session.store';
 import { currentUrl, projectKeyOf } from './current-url';
+import { ProjectNav } from './project-nav';
 import { ProjectSwitcher } from './project-switcher';
 import { UserMenu } from './user-menu';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Mark } from '../ui/atoms/mark';
 
-/** The bar of every page (projects and people mockups): the wordmark home; signed in, the Projects and People pills, the project switcher inside a project, and the user menu. */
+/** The bar of every page (projects and people mockups): the wordmark home; signed in, the Projects and People pills, inside a project the switcher and the project's own nav (Issues, Backlog: backlog-c frame 01, on its own line under 900), and the user menu. */
 @Component({
   selector: 'app-top-bar',
-  imports: [RouterLink, ProjectSwitcher, UserMenu, ButtonDirective, Mark],
+  imports: [RouterLink, ProjectSwitcher, ProjectNav, UserMenu, ButtonDirective, Mark],
   templateUrl: './top-bar.html',
   styles: `
     /* Its own view-transition group: the bar stays still while the page under it changes. */
@@ -21,6 +22,7 @@ import { Mark } from '../ui/atoms/mark';
       z-index: var(--z-bar);
       view-transition-name: top-bar;
     }
+    /* One line from 900 px whatever the project's name: the switcher shrinks and its name ellipsizes (its host's min-inline-size: 0). */
     header {
       display: flex;
       align-items: center;
@@ -51,6 +53,19 @@ import { Mark } from '../ui/atoms/mark';
     app-user-menu,
     .sign-out {
       margin-inline-start: auto;
+    }
+    /* Under 900 a project's bar has two lines (backlog-c frame 24): the first as tall as the bar, its items centred in it as on every other page, and the project nav on its own line under it (project-nav.ts). The switcher takes the room left on the first line (its name ellipsizes), so the face stays beside it. */
+    @media (width < 900px) {
+      header.in-project {
+        flex-wrap: wrap;
+        row-gap: 0;
+      }
+      header.in-project .brand {
+        min-block-size: var(--bar-height);
+      }
+      header.in-project app-project-switcher {
+        flex: 1 1 0;
+      }
     }
     @media (width < 640px) {
       header {

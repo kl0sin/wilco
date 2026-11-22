@@ -50,25 +50,9 @@
             ><app-icon name="sliders" /><ng-container i18n>Settings</ng-container></a
           >
           @if (mayAdd()) {
-            <div class="add-box">
-              <label class="add">
-                <app-icon name="plus" />
-                <input
-                  #field
-                  appInput
-                  shape="pill"
-                  maxlength="255"
-                  autocomplete="off"
-                  aria-label="Add an issue, press Enter"
-                  i18n-aria-label
-                  placeholder="Add an issue, press Enter"
-                  i18n-placeholder
-                  [attr.aria-busy]="busy() || null"
-                  (keydown.enter)="add(field)"
-                />
-              </label>
-              <p class="added" role="status">{{ added() }}</p>
-            </div>
+            <app-quick-add [busy]="busy()" (add)="add($event)"
+              ><ng-container quickAddSaid>{{ added() }}</ng-container></app-quick-add
+            >
           }
         </div>
       }
@@ -133,13 +117,7 @@
             [heading]="mayAdd() ? emptyHeading.add : emptyHeading.watch"
             [lead]="mayAdd() ? emptyLead.add : emptyLead.watch"
           >
-            <span art class="art" aria-hidden="true">
-              @for (type of artTypes; track type.icon) {
-                <span class="art-tile"
-                  ><app-type-icon [icon]="type.icon" [name]="type.name"
-                /></span>
-              }
-            </span>
+            <app-type-tiles art />
           </app-empty-state>
         } @else {
           <app-issue-list

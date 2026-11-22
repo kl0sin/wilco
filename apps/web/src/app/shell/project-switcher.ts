@@ -1,8 +1,9 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { Component, computed, effect, inject } from '@angular/core';
+import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { ProjectsStore } from '../projects/projects.store';
 import { currentUrl, projectKeyOf } from './current-url';
+import { projectShown } from './project-nav';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { MENU_POSITIONS_START, MenuItem, MenuPanel } from '../ui/atoms/menu';
@@ -12,10 +13,11 @@ import { MENU_POSITIONS_START, MenuItem, MenuPanel } from '../ui/atoms/menu';
   imports: [CdkMenuTrigger, CdkMenu, CdkMenuItem, ButtonDirective, Icon, MenuPanel, MenuItem],
   templateUrl: './project-switcher.html',
   styles: `
-    /* One line in the 64 px bar whatever the name's length: the trigger shrinks with the bar and the name ends in an ellipsis (the full name stays its accessible name); the key and chevron always show. */
+    /* One line in the 64 px bar whatever the name's length: the trigger shrinks with the bar and the name ends in an ellipsis (the full name stays its accessible name); the key and chevron always show. The host is no wider than the trigger may be, so the project nav after it stays beside it. */
     :host {
       --switcher-max: 320px;
       min-inline-size: 0;
+      max-inline-size: var(--switcher-max);
     }
     .trigger {
       max-inline-size: min(100%, var(--switcher-max));
@@ -68,13 +70,14 @@ export class ProjectSwitcher {
     () => this.all().find((project) => project.key === this.key()) ?? null,
   );
   protected readonly positions = MENU_POSITIONS_START;
-  private loaded = false;
+  /** A project the person cannot see has no switcher (backlog-c frame 07): there is no project to name. */
+  protected readonly shown = computed(() =>
+    projectShown(this.key(), this.store.projects(), this.store.failed()),
+  );
 
   constructor() {
     effect(() => {
-      if (this.key() === null || this.loaded) return;
-      this.loaded = true;
-      void this.store.load();
+      if (this.key() !== null) void untracked(() => this.store.ensure());
     });
   }
 

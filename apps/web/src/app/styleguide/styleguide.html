@@ -59,6 +59,23 @@
     }
   </ul>
 
+  <h3 i18n>
+    Sprint meter: first day, mid-sprint, last day, a weekend, before it begins, four weeks, after it
+    ended
+  </h3>
+  <ul>
+    @for (meter of meters; track $index) {
+      <li><app-sprint-meter [start]="meter.start" [end]="meter.end" [today]="meter.today" /></li>
+    }
+  </ul>
+
+  <h3 i18n>Size tally: every size, sizes with zeros left out, no size only, nothing</h3>
+  <ul>
+    @for (tally of tallies; track $index) {
+      <li><app-size-tally [tally]="tally" /></li>
+    }
+  </ul>
+
   <h3 i18n>Face, the four drawings at 22 and 30 px</h3>
   <ul>
     @for (person of people; track person.id) {

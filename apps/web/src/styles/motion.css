@@ -124,13 +124,24 @@
     }
   }
 
-  /* Page transition (withViewTransitions in app.config.ts): the old page fades out quickly, the new one rises a little. The top bar has its own name and stays still. Under reduced motion the router skips the transition, so nothing is snapshotted. */
-  ::view-transition-old(root) {
+  /* Page transition (withViewTransitions in app.config.ts): the old page fades out quickly, the new one rises a little. The top bar has its own name and stays still. Under reduced motion the router skips the transition, so nothing is snapshotted. A reorder (withReorderMotion, type reorder) is no page transition: these rules skip it. A browser that does not know :active-view-transition-type() drops both rules (an unknown selector drops its rule), so its page transitions keep the browser's own cross-fade; withReorderMotion starts no slide there. */
+  html:not(:active-view-transition-type(reorder))::view-transition-old(root) {
     animation: wl-fade-out var(--dur-fast) var(--curve-in) both;
   }
 
-  ::view-transition-new(root) {
+  html:not(:active-view-transition-type(reorder))::view-transition-new(root) {
     animation: wl-enter-page var(--dur-slow) var(--curve-out) both;
+  }
+
+  /* A reorder slides the named rows of the lists it touches and nothing else: the root takes no picture, so the page stays live and still around them (design system 4.2 "reorder"). */
+  html:active-view-transition-type(reorder) {
+    view-transition-name: none;
+  }
+
+  /* The moved rows slide on the motion tokens, not the browser's default. */
+  html:active-view-transition-type(reorder)::view-transition-group(*) {
+    animation-duration: var(--dur-base);
+    animation-timing-function: var(--curve-move);
   }
 
   /* The top bar keeps the browser's own cross-fade for what changes in it (the switcher appears), on the motion tokens. */

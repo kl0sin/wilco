@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import {
+  ApplicationRef,
   ChangeDetectorRef,
   Component,
   DOCUMENT,
@@ -18,6 +19,7 @@ import {
   TemplateRef,
 } from '@angular/core';
 import { announcePolitely } from '../atoms/announce';
+import { reordering, withReorderMotion } from '../atoms/reorder-motion';
 import { ButtonDirective } from '../atoms/button';
 import { Icon } from '../atoms/icon';
 
@@ -71,9 +73,7 @@ export class ReorderRowBelow<T> {
 }
 
 type Direction = 'up' | 'down';
-type DocumentWithTransitions = Document & {
-  startViewTransition?: (update: () => void) => { finished: Promise<void> };
-};
+let lists = 0;
 
 const reducedMotion = () =>
   typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -88,6 +88,7 @@ const reducedMotion = () =>
         <li
           class="wl-row row"
           [attr.data-id]="idOf()(item)"
+          [style.view-transition-name]="sliding() ? 'row-' + idOf()(item) : null"
           [class.dragged]="dragFrom() === index"
           [class.landing]="landing() === index && dragFrom() !== index"
           (dragstart)="dragStart($event, index)"
@@ -271,7 +272,11 @@ export class ReorderList<T> {
   protected readonly shown = computed(() => this.pending() ?? this.items());
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  private readonly document = inject(DOCUMENT) as DocumentWithTransitions;
+  private readonly document = inject(DOCUMENT);
+  private readonly appRef = inject(ApplicationRef);
+  /** This list's name for the reorder motion: its rows are named for a slide only while it runs here. */
+  private readonly listName = `reorder-list-${++lists}`;
+  protected readonly sliding = computed(() => reordering().has(this.listName));
   private readonly injector = inject(Injector);
   private readonly changes = inject(ChangeDetectorRef);
   /** The row that moved, and the button the person pressed (null for a drag). */
@@ -387,30 +392,18 @@ export class ReorderList<T> {
     }
   }
 
-  /** Runs the change inside a view transition, so the moved row slides (design system 4.2 "reorder"): each row is named only for the slide, and the page's root is not part of it, so the router's page fade never plays here. Instant without the API or under reduced motion. Focus is put back once the rows have moved: inside the transition's update, which the browser runs a frame later, or after the render without one (moving a row in the DOM drops the focus inside it). */
+  /** Runs the change inside the reorder motion (`withReorderMotion`, design system 4.2 "reorder", plan 2A decision 39), so the moved row slides and the page around it stays still; instant under reduced motion. Focus is put back once the rows have moved (moving a row in the DOM drops the focus inside it): inside the transition's update, which the browser runs a frame later, or at once without one. */
   private slide(update: () => void): void {
-    const start = this.document.startViewTransition;
-    if (typeof start !== 'function' || reducedMotion()) {
-      update();
-      afterNextRender(() => this.refocus(), { injector: this.injector });
-      return;
-    }
-    const root = this.document.documentElement;
-    const name = (on: boolean) => {
-      for (const row of this.host.querySelectorAll<HTMLElement>('li[data-id]')) {
-        if (on) row.style.setProperty('view-transition-name', `row-${row.dataset['id'] ?? ''}`);
-        else row.style.removeProperty('view-transition-name');
-      }
-      if (on) root.style.setProperty('view-transition-name', 'none');
-      else root.style.removeProperty('view-transition-name');
-    };
-    name(true);
-    const transition = start.call(this.document, () => {
-      update();
-      this.changes.detectChanges();
-      this.refocus();
-    });
-    void transition.finished.finally(() => name(false));
+    void withReorderMotion(
+      () => {
+        update();
+        this.changes.detectChanges();
+        this.refocus();
+      },
+      this.appRef,
+      reducedMotion(),
+      [this.listName],
+    );
   }
 
   /** Once the rows are where they go, focus goes back to the pressed Move button of the moved row (a row moved in the page loses it), or to its other Move button when that one is gone; a drag leaves focus alone. Only when focus was in the list at the press, and is still in it or nowhere: a person who moved on keeps their place. */

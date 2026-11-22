@@ -633,13 +633,13 @@ describe('IssueListPage', () => {
   });
   it('keeps the live region of "Added FLT-11." rendered while it is empty, at every width', async () => {
     const { el } = await render({ 'GET /projects/FLT/issues': page([loop]) });
-    const added = el.querySelector('p.added[role="status"]') as HTMLElement;
+    const added = el.querySelector('app-quick-add p.said[role="status"]') as HTMLElement;
     // A live region that appears together with its first sentence is often not announced (VoiceOver): none of its rules may take it out of the tree, the narrow ones included.
     const displays = [...document.styleSheets]
       .flatMap((sheet) => [...sheet.cssRules])
       .flatMap((rule) => ('cssRules' in rule ? [...(rule as CSSGroupingRule).cssRules] : [rule]))
       .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule)
-      .filter((rule) => rule.selectorText.includes('.added') && rule.selectorText.includes('['))
+      .filter((rule) => rule.selectorText.includes('.said') && rule.selectorText.includes('['))
       .map((rule) => rule.style.getPropertyValue('display'));
     expect([added.textContent, displays.length > 0, displays.includes('none')]).toEqual([
       '',

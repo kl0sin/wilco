@@ -4,6 +4,7 @@ import type {
   IssueType,
   ProjectDetail,
   ProjectField,
+  SprintList,
   Status,
 } from '@wilco/contracts';
 import { ANNA } from '../session/testing';
@@ -144,3 +145,52 @@ export const FLEET_FIELDS: readonly ProjectField[] = [
   REVIEWER,
   RELEASE_NOTE,
 ];
+
+/** For specs, and the styleguide's planning parts: Fleet's sprints on Saturday 21 Nov 2026, Sprint 14 running (16 to 26 Nov) and Sprint 15 planned after it (27 Nov to 10 Dec), as `GET /projects/FLT/sprints` answers them. */
+export const SPRINTS: SprintList = {
+  today: '2026-11-21',
+  sprints: [
+    {
+      number: 14,
+      name: 'Sprint 14',
+      goal: 'Proof-of-delivery photos reach the office from every depot, also offline.',
+      startDate: '2026-11-16',
+      endDate: '2026-11-26',
+      state: 'active',
+      version: 2,
+      tally: { XS: 1, S: 3, M: 2, L: 1, XL: 0, none: 0 },
+    },
+    {
+      number: 15,
+      name: 'Sprint 15',
+      goal: 'Customers get email replies to their requests, and their answers land in the thread.',
+      startDate: '2026-11-27',
+      endDate: '2026-12-10',
+      state: 'planned',
+      version: 1,
+      tally: { XS: 0, S: 2, M: 3, L: 2, XL: 0, none: 1 },
+    },
+  ],
+  lastEnded: null,
+};
+
+/** A row of the backlog or of a sprint's list: a Fleet Task in To do with the given key (its id follows the key's number), or in Done with `{ done: true }`. */
+export function backlogItem(
+  key: string,
+  overrides: Partial<IssueListItem> & { done?: boolean } = {},
+): IssueListItem {
+  const { done = false, ...rest } = overrides;
+  const number = Number(key.slice(key.lastIndexOf('-') + 1));
+  return {
+    id: `019aa0c0-0000-7000-8001-${String(number).padStart(12, '0')}`,
+    key,
+    title: `Issue ${key}`,
+    type: type('Task'),
+    status: status(done ? 'Done' : 'To do'),
+    assignee: null,
+    priority: 'medium',
+    size: null,
+    updatedAt: '2026-11-20T09:00:00.000Z',
+    ...rest,
+  };
+}

@@ -1,0 +1,608 @@
+import { ApplicationRef } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { IssueListItem, SprintList } from '@wilco/contracts';
+import { fakeServer, type Reply } from '../api/testing';
+import { SessionClient } from '../session/session.client';
+import { ToastService } from '../toasts/toast.service';
+import { BacklogStore } from './backlog.store';
+import type { ListId } from './placement';
+import { backlogItem, FLEET, fleetIssue, SPRINTS } from './testing';
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
+const refused = (status: number, code: string, extra: object = {}): Reply => ({
+  status,
+  body: { statusCode: status, code, message: code, ...extra },
+});
+const page = (items: IssueListItem[], nextCursor: string | null = null) =>
+  ok({ items, nextCursor });
+const list = (...keys: string[]) => keys.map((key) => backlogItem(key));
+const BACKLOG = 'GET /projects/FLT/issues?sprint=backlog';
+const SPRINT_14 = 'GET /projects/FLT/issues?sprint=14&limit=100';
+const SPRINT_15 = 'GET /projects/FLT/issues?sprint=15&limit=100';
+const ORDER = 'POST /projects/FLT/order';
+const placed = (...keys: string[]) => ok({ issues: keys.map((key) => ({ key, sprint: null })) });
+const READY: Record<string, Reply | readonly Reply[]> = {
+  'GET /projects/FLT': ok(FLEET),
+  'GET /projects/FLT/sprints': ok(SPRINTS),
+  [BACKLOG]: page(list('FLT-1', 'FLT-2', 'FLT-3')),
+  [SPRINT_14]: page(list('FLT-4', 'FLT-5')),
+  [SPRINT_15]: page([]),
+};
+
+/** An answer the spec lets through when it chooses. */
+function gate(): { promise: Promise<void>; open: () => void } {
+  let open = () => undefined as void;
+  const promise = new Promise<void>((resolve) => (open = resolve));
+  return { promise, open };
+}
+
+function setup(
+  routes: Record<string, Reply | readonly Reply[]> = {},
+  held: Record<string, Promise<void>> = {},
+) {
+  const server = fakeServer({ ...READY, ...routes });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    await held[`${(init?.method ?? 'GET').toUpperCase()} ${url.replace('/api/v1', '')}`];
+    return server.fetch(input, init);
+  });
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      BacklogStore,
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(null) } },
+      {
+        provide: ToastService,
+        useFactory: () => {
+          throw new Error('The store asked for the toast service.');
+        },
+      },
+    ],
+  });
+  const store = TestBed.inject(BacklogStore);
+  const keys = (id: ListId) => (store.lists().get(id) ?? []).map((item) => item.key);
+  const sent = (method: string, path: string) =>
+    server.calls.filter((call) => call.method === method && call.path === path);
+  return { store, server, keys, sent };
+}
+
+describe('BacklogStore', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("loads the project, the sprints, the backlog and each open sprint's first page", async () => {
+    const { store, server, keys } = setup();
+    expect(store.state()).toBe('loading');
+    await store.load('FLT');
+    expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'GET /projects/FLT',
+      'GET /projects/FLT/sprints',
+      BACKLOG,
+      SPRINT_14,
+      SPRINT_15,
+    ]);
+    expect(store.state()).toBe('ready');
+    expect(store.project()?.key).toBe('FLT');
+    expect(store.sprints()).toEqual(SPRINTS);
+    expect([...store.lists().keys()]).toEqual(['backlog', 14, 15]);
+    expect([keys('backlog'), keys(14), keys(15)]).toEqual([
+      ['FLT-1', 'FLT-2', 'FLT-3'],
+      ['FLT-4', 'FLT-5'],
+      [],
+    ]);
+    expect([...store.cursors().values()]).toEqual([null, null, null]);
+  });
+
+  it('loads only the backlog when no sprint is open', async () => {
+    const { store, server } = setup({
+      'GET /projects/FLT/sprints': ok({ ...SPRINTS, sprints: [] } satisfies SprintList),
+    });
+    await store.load('FLT');
+    expect(server.calls.length).toBe(3);
+    expect([...store.lists().keys()]).toEqual(['backlog']);
+    expect(store.state()).toBe('ready');
+  });
+
+  it('says missing for a project it cannot see and failed for anything else', async () => {
+    const missing = setup({ 'GET /projects/FLT': refused(404, 'project_not_found') });
+    await missing.store.load('FLT');
+    expect(missing.store.state()).toBe('missing');
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const failed = setup({ [SPRINT_15]: 'offline' });
+    await failed.store.load('FLT');
+    expect(failed.store.state()).toBe('failed');
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const broken = setup({ 'GET /projects/FLT/sprints': refused(500, 'internal') });
+    await broken.store.load('FLT');
+    expect(broken.store.state()).toBe('failed');
+  });
+
+  it('drops the answers of a load that a newer load replaced', async () => {
+    const held = gate();
+    const { store, keys } = setup(
+      {
+        'GET /projects/HRB': ok({ ...FLEET, key: 'HRB', name: 'Harbour' }),
+        'GET /projects/HRB/sprints': ok({ ...SPRINTS, sprints: [] }),
+        'GET /projects/HRB/issues?sprint=backlog': page(list('HRB-1')),
+      },
+      { [BACKLOG]: held.promise },
+    );
+    const first = store.load('FLT');
+    await store.load('HRB');
+    held.open();
+    await first;
+    expect(store.project()?.key).toBe('HRB');
+    expect(keys('backlog')).toEqual(['HRB-1']);
+    expect([...store.lists().keys()]).toEqual(['backlog']);
+  });
+
+  it('moves at once and sends the keys, the list and the place', async () => {
+    const held = gate();
+    const { store, keys, sent } = setup({ [ORDER]: placed('FLT-1') }, { [ORDER]: held.promise });
+    await store.load('FLT');
+    const moving = store.place(['FLT-1'], 14, { after: 'FLT-4' });
+    expect([keys('backlog'), keys(14)]).toEqual([
+      ['FLT-2', 'FLT-3'],
+      ['FLT-4', 'FLT-1', 'FLT-5'],
+    ]);
+    held.open();
+    expect(await moving).toEqual({ ok: true });
+    expect(sent('POST', '/projects/FLT/order').map((call) => call.body)).toEqual([
+      { keys: ['FLT-1'], sprint: 14, after: 'FLT-4' },
+    ]);
+    await store.place(['FLT-1'], 'backlog', { at: 'top' });
+    expect(sent('POST', '/projects/FLT/order').at(-1)?.body).toEqual({
+      keys: ['FLT-1'],
+      sprint: null,
+      at: 'top',
+    });
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+  });
+
+  it("reads the sprints again after a move that changed an issue's sprint, for their tallies, and not after a move within one list", async () => {
+    const { store, sent } = setup({ [ORDER]: placed('FLT-1') });
+    await store.load('FLT');
+    await store.place(['FLT-2'], 'backlog', { before: 'FLT-1' });
+    expect(sent('GET', '/projects/FLT/sprints').length).toBe(1);
+    await store.place(['FLT-1'], 15, { at: 'top' });
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(sent('GET', '/projects/FLT/sprints').length).toBe(2);
+  });
+
+  it('sends moves one after another, each from the state the previous left', async () => {
+    const held = gate();
+    const { store, keys, server } = setup({ [ORDER]: placed('FLT-1') }, { [ORDER]: held.promise });
+    await store.load('FLT');
+    const first = store.place(['FLT-3'], 'backlog', { before: 'FLT-1' });
+    const second = store.place(['FLT-2'], 'backlog', { before: 'FLT-3' });
+    expect(keys('backlog')).toEqual(['FLT-2', 'FLT-3', 'FLT-1']);
+    await new Promise((resolve) => setTimeout(resolve));
+    const posts = () =>
+      vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => init?.method === 'POST').length;
+    // The second waits for the first answer.
+    expect(posts()).toBe(1);
+    held.open();
+    expect(await first).toEqual({ ok: true });
+    expect(await second).toEqual({ ok: true });
+    expect(server.calls.filter((call) => call.method === 'POST').map((call) => call.body)).toEqual([
+      { keys: ['FLT-3'], sprint: null, before: 'FLT-1' },
+      { keys: ['FLT-2'], sprint: null, before: 'FLT-3' },
+    ]);
+  });
+
+  it.each([
+    [
+      'a 422 (the anchor or a key changed meanwhile)',
+      refused(422, 'validation_failed', { fields: { keys: 'unknown' } }),
+      'gone',
+    ],
+    ['a 409 (the target sprint ended meanwhile)', refused(409, 'sprint_ended'), 'gone'],
+    ['a 403', refused(403, 'forbidden'), 'forbidden'],
+    ['a 404 (the project hidden meanwhile)', refused(404, 'project_not_found'), 'forbidden'],
+    ['a 409 for an archived project', refused(409, 'project_archived'), 'archived'],
+    ['a 500', refused(500, 'internal'), 'not_saved'],
+    ['a network failure', 'offline' as const, 'not_saved'],
+  ] as const)('rolls back and reloads when a move is refused: %s', async (_, reply, reason) => {
+    const { store, keys, sent } = setup({ [ORDER]: reply });
+    await store.load('FLT');
+    const states: string[] = [];
+    const moving = store.place(['FLT-1'], 14, { at: 'bottom' });
+    expect(keys(14)).toEqual(['FLT-4', 'FLT-5', 'FLT-1']);
+    const watch = setInterval(() => states.push(store.state()), 0);
+    expect(await moving).toEqual({ ok: false, reason });
+    clearInterval(watch);
+    expect([keys('backlog'), keys(14)]).toEqual([
+      ['FLT-1', 'FLT-2', 'FLT-3'],
+      ['FLT-4', 'FLT-5'],
+    ]);
+    // Loaded again, without passing through the loading state (the page keeps its lists and its focus).
+    expect(sent('GET', '/projects/FLT/sprints').length).toBe(2);
+    expect(sent('GET', BACKLOG.slice(4)).length).toBe(2);
+    expect(states.every((state) => state === 'ready')).toBe(true);
+    expect(store.state()).toBe('ready');
+  });
+
+  it('shows the lists as the server has them after a refusal', async () => {
+    const { store, keys } = setup({
+      [ORDER]: refused(409, 'sprint_ended'),
+      [BACKLOG]: [page(list('FLT-1', 'FLT-2', 'FLT-3')), page(list('FLT-2', 'FLT-3'))],
+      [SPRINT_14]: [page(list('FLT-4', 'FLT-5')), page(list('FLT-4', 'FLT-5', 'FLT-1'))],
+    });
+    await store.load('FLT');
+    await store.place(['FLT-1'], 15, { at: 'top' });
+    expect([keys('backlog'), keys(14), keys(15)]).toEqual([
+      ['FLT-2', 'FLT-3'],
+      ['FLT-4', 'FLT-5', 'FLT-1'],
+      [],
+    ]);
+  });
+
+  it('drops a move waiting behind one that was refused, and sends nothing for it', async () => {
+    const held = gate();
+    const { store, keys, sent } = setup(
+      { [ORDER]: refused(409, 'sprint_ended') },
+      { [ORDER]: held.promise },
+    );
+    await store.load('FLT');
+    const first = store.place(['FLT-1'], 15, { at: 'top' });
+    const second = store.place(['FLT-2'], 'backlog', { at: 'bottom' });
+    held.open();
+    expect(await first).toEqual({ ok: false, reason: 'gone' });
+    expect(await second).toEqual({ ok: false, reason: 'dropped' });
+    expect(sent('POST', '/projects/FLT/order').length).toBe(1);
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+  });
+
+  it('keeps a move made while a refused move reloads', async () => {
+    const held: Record<string, Promise<void>> = {};
+    const { store, keys } = setup(
+      { [ORDER]: [refused(409, 'sprint_ended'), placed('FLT-3')] },
+      held,
+    );
+    await store.load('FLT');
+    const reloading = gate();
+    held['GET /projects/FLT/sprints'] = reloading.promise;
+    const refusedMove = store.place(['FLT-1'], 15, { at: 'top' });
+    // The quiet reload has asked for the sprints and waits for them.
+    const asked = () =>
+      vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => String(input).endsWith('/sprints'))
+        .length;
+    await vi.waitFor(() => expect(asked()).toBe(2));
+    const second = store.place(['FLT-3'], 'backlog', { at: 'top' });
+    expect(keys('backlog')).toEqual(['FLT-3', 'FLT-1', 'FLT-2']);
+    reloading.open();
+    expect(await refusedMove).toEqual({ ok: false, reason: 'gone' });
+    expect(await second).toEqual({ ok: true });
+    expect(keys('backlog')).toEqual(['FLT-3', 'FLT-1', 'FLT-2']);
+  });
+
+  it('keeps a move on its way when an early end reads every list again', async () => {
+    const held = gate();
+    const ended: SprintList = {
+      ...SPRINTS,
+      sprints: SPRINTS.sprints.filter((sprint) => sprint.number !== 14),
+    };
+    const { store, keys } = setup(
+      { [ORDER]: placed('FLT-3'), 'POST /projects/FLT/sprints/14/end': ok(ended) },
+      { [ORDER]: held.promise },
+    );
+    await store.load('FLT');
+    const moving = store.place(['FLT-3'], 'backlog', { at: 'top' });
+    expect(await store.endSprint(14)).toEqual({ ok: true });
+    expect(keys('backlog')).toEqual(['FLT-3', 'FLT-1', 'FLT-2']);
+    held.open();
+    expect(await moving).toEqual({ ok: true });
+    expect(keys('backlog')).toEqual(['FLT-3', 'FLT-1', 'FLT-2']);
+  });
+
+  it('puts a refused move back when the reload after it fails, and keeps a row added meanwhile', async () => {
+    const held = gate();
+    const created = fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000999', key: 'FLT-7' });
+    const { store, keys } = setup(
+      {
+        [ORDER]: refused(409, 'sprint_ended'),
+        'POST /projects/FLT/issues': { status: 201, body: created },
+        [BACKLOG]: [page(list('FLT-1', 'FLT-2', 'FLT-3')), 'offline'],
+      },
+      { [ORDER]: held.promise },
+    );
+    await store.load('FLT');
+    const moving = store.place(['FLT-1'], 14, { at: 'bottom' });
+    expect((await store.add('Dark map style')).ok).toBe(true);
+    expect(keys('backlog')).toEqual(['FLT-2', 'FLT-3', 'FLT-7']);
+    held.open();
+    expect(await moving).toEqual({ ok: false, reason: 'gone' });
+    expect([keys('backlog'), keys(14)]).toEqual([
+      ['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7'],
+      ['FLT-4', 'FLT-5'],
+    ]);
+    expect(store.state()).toBe('ready');
+  });
+
+  it('leaves a move to the bottom of a list with more pages out of sight until its page comes', async () => {
+    const { store, keys, sent } = setup({
+      [ORDER]: placed('FLT-4'),
+      [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
+      'GET /projects/FLT/issues?sprint=backlog&cursor=c1': page(list('FLT-3', 'FLT-6', 'FLT-4')),
+    });
+    await store.load('FLT');
+    expect(await store.place(['FLT-4'], 'backlog', { at: 'bottom' })).toEqual({ ok: true });
+    expect([keys('backlog'), keys(14)]).toEqual([['FLT-1', 'FLT-2'], ['FLT-5']]);
+    // The last loaded row is not the bottom of a list with more pages: the move is sent.
+    expect(await store.place(['FLT-2'], 'backlog', { at: 'bottom' })).toEqual({ ok: true });
+    expect(sent('POST', '/projects/FLT/order').length).toBe(2);
+    expect(keys('backlog')).toEqual(['FLT-1']);
+    await store.more('backlog');
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-3', 'FLT-6', 'FLT-4']);
+  });
+
+  it('never shows a row of the next page that another list already shows', async () => {
+    const { store, keys } = setup({
+      [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
+      'GET /projects/FLT/issues?sprint=backlog&cursor=c1': page(list('FLT-4', 'FLT-3')),
+    });
+    await store.load('FLT');
+    await store.more('backlog');
+    expect([keys('backlog'), keys(14)]).toEqual([
+      ['FLT-1', 'FLT-2', 'FLT-3'],
+      ['FLT-4', 'FLT-5'],
+    ]);
+  });
+
+  it('sends nothing for a move to where the block already is', async () => {
+    const { store, keys, server } = setup();
+    await store.load('FLT');
+    const before = store.lists();
+    expect(await store.place(['FLT-2'], 'backlog', { after: 'FLT-1' })).toEqual({ ok: true });
+    expect(await store.place(['FLT-1'], 'backlog', { at: 'top' })).toEqual({ ok: true });
+    expect(server.calls.some((call) => call.method === 'POST')).toBe(false);
+    expect(store.lists()).toBe(before);
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+  });
+
+  it('answers dropped for a move of a list no longer shown', async () => {
+    const held = gate();
+    const { store, keys } = setup(
+      {
+        [ORDER]: refused(409, 'sprint_ended'),
+        'GET /projects/HRB': ok({ ...FLEET, key: 'HRB', name: 'Harbour' }),
+        'GET /projects/HRB/sprints': ok({ ...SPRINTS, sprints: [] }),
+        'GET /projects/HRB/issues?sprint=backlog': page(list('HRB-1')),
+      },
+      { [ORDER]: held.promise },
+    );
+    await store.load('FLT');
+    const moving = store.place(['FLT-1'], 14, { at: 'top' });
+    await store.load('HRB');
+    held.open();
+    expect(await moving).toEqual({ ok: false, reason: 'dropped' });
+    expect(keys('backlog')).toEqual(['HRB-1']);
+    // The old project's move is not drawn on the new one's lists.
+    expect([...store.lists().keys()]).toEqual(['backlog']);
+    expect(store.project()?.key).toBe('HRB');
+  });
+
+  it('adds an issue with the same id after a failure, at the bottom of the backlog when its last page is loaded', async () => {
+    const created = fleetIssue({
+      id: '019aa0c0-0000-7000-8000-000000000999',
+      key: 'FLT-7',
+      title: 'Dark map style',
+    });
+    const { store, keys, sent } = setup({
+      'POST /projects/FLT/issues': ['offline', { status: 201, body: created }],
+    });
+    await store.load('FLT');
+    const failed = await store.add('Dark map style');
+    expect(failed.ok).toBe(false);
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    const added = await store.add('Dark map style');
+    expect(added.ok && added.data.key).toBe('FLT-7');
+    const ids = sent('POST', '/projects/FLT/issues').map(
+      (call) => (call.body as { id: string }).id,
+    );
+    expect(ids[0]).toBe(ids[1]);
+    expect(sent('POST', '/projects/FLT/issues').at(-1)?.body).toEqual({
+      id: ids[0],
+      title: 'Dark map style',
+    });
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-7']);
+  });
+
+  it('adds an issue without showing it while the backlog has more pages', async () => {
+    const created = fleetIssue({ key: 'FLT-7' });
+    const { store, keys } = setup({
+      [BACKLOG]: page(list('FLT-1'), 'next'),
+      'POST /projects/FLT/issues': { status: 201, body: created },
+    });
+    await store.load('FLT');
+    expect((await store.add('Dark map style')).ok).toBe(true);
+    expect(keys('backlog')).toEqual(['FLT-1']);
+  });
+
+  it('reads the project again when an add is refused for the role or an archived project', async () => {
+    const { store, sent } = setup({
+      'POST /projects/FLT/issues': refused(409, 'project_archived'),
+      'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, archivedAt: '2026-11-21T10:00:00.000Z' })],
+    });
+    await store.load('FLT');
+    await store.add('Dark map style');
+    expect(sent('GET', '/projects/FLT').length).toBe(2);
+    expect(store.project()?.archivedAt).not.toBeNull();
+  });
+
+  it('pages a list with more and appends without repeating rows', async () => {
+    const { store, keys } = setup({
+      [BACKLOG]: page(list('FLT-1', 'FLT-2'), 'c1'),
+      'GET /projects/FLT/issues?sprint=backlog&cursor=c1': page(list('FLT-2', 'FLT-3')),
+      [SPRINT_14]: page(list('FLT-4'), 'c2'),
+      'GET /projects/FLT/issues?sprint=14&limit=100&cursor=c2': page(list('FLT-5')),
+    });
+    await store.load('FLT');
+    expect(store.cursors().get('backlog')).toBe('c1');
+    const [one, two] = await Promise.all([store.more('backlog'), store.more('backlog')]);
+    expect([one, two]).toEqual([true, null]);
+    expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    expect(store.cursors().get('backlog')).toBeNull();
+    expect(await store.more('backlog')).toBeNull();
+    expect(await store.more(14)).toBe(true);
+    expect(keys(14)).toEqual(['FLT-4', 'FLT-5']);
+  });
+
+  it('answers false for a page that could not be loaded, and keeps the rows', async () => {
+    const { store, keys } = setup({
+      [BACKLOG]: page(list('FLT-1'), 'c1'),
+      'GET /projects/FLT/issues?sprint=backlog&cursor=c1': 'offline',
+    });
+    await store.load('FLT');
+    expect(await store.more('backlog')).toBe(false);
+    expect(keys('backlog')).toEqual(['FLT-1']);
+    expect(store.cursors().get('backlog')).toBe('c1');
+  });
+
+  it('plans, changes and ends a sprint and shows the list the server answers', async () => {
+    const planned: SprintList = {
+      ...SPRINTS,
+      sprints: [
+        ...SPRINTS.sprints,
+        {
+          ...SPRINTS.sprints[1]!,
+          number: 16,
+          name: 'Sprint 16',
+          startDate: '2026-12-11',
+          endDate: '2026-12-24',
+          version: 1,
+        },
+      ],
+    };
+    const renamed: SprintList = {
+      ...planned,
+      sprints: planned.sprints.map((sprint) =>
+        sprint.number === 15 ? { ...sprint, name: 'Pilot', version: 2 } : sprint,
+      ),
+    };
+    const ended: SprintList = {
+      ...renamed,
+      sprints: renamed.sprints.filter((sprint) => sprint.number !== 14),
+      lastEnded: { number: 14, name: 'Sprint 14', endDate: '2026-11-21' },
+    };
+    const { store, sent, keys } = setup({
+      'POST /projects/FLT/sprints': ok(planned),
+      'GET /projects/FLT/issues?sprint=16&limit=100': page([]),
+      'PATCH /projects/FLT/sprints/15': ok(renamed),
+      'POST /projects/FLT/sprints/14/end': ok(ended),
+      [SPRINT_15]: [page([]), page(list('FLT-5'))],
+    });
+    await store.load('FLT');
+    expect(await store.planSprint({ weeks: 2 })).toEqual({ ok: true });
+    expect(store.sprints()).toEqual(planned);
+    expect(sent('POST', '/projects/FLT/sprints')[0]?.body).toEqual({ weeks: 2 });
+    expect([...store.lists().keys()]).toEqual(['backlog', 14, 15, 16]);
+    expect(await store.changeSprint(15, { name: 'Pilot' })).toEqual({ ok: true });
+    expect(sent('PATCH', '/projects/FLT/sprints/15')[0]?.body).toEqual({
+      name: 'Pilot',
+      version: 1,
+    });
+    expect(store.sprints()).toEqual(renamed);
+    expect(await store.endSprint(14)).toEqual({ ok: true });
+    expect(sent('POST', '/projects/FLT/sprints/14/end')[0]?.body).toEqual({});
+    expect(store.sprints()).toEqual(ended);
+    // The issues moved on: every list is read again, and the ended sprint's list is gone.
+    expect([...store.lists().keys()]).toEqual(['backlog', 15, 16]);
+    expect(keys(15)).toEqual(['FLT-5']);
+  });
+
+  it('plans one sprint for a double click', async () => {
+    const held = gate();
+    const { store, sent } = setup(
+      { 'POST /projects/FLT/sprints': ok(SPRINTS) },
+      { 'POST /projects/FLT/sprints': held.promise },
+    );
+    await store.load('FLT');
+    const first = store.planSprint({});
+    const second = store.planSprint({});
+    held.open();
+    expect(await second).toEqual({ ok: false, reason: 'dropped' });
+    expect(await first).toEqual({ ok: true });
+    expect(sent('POST', '/projects/FLT/sprints').length).toBe(1);
+  });
+
+  it('answers invalid with the fields of a refused sprint body, and conflict with a stale version', async () => {
+    const newer: SprintList = {
+      ...SPRINTS,
+      sprints: SPRINTS.sprints.map((sprint) =>
+        sprint.number === 15 ? { ...sprint, version: 4 } : sprint,
+      ),
+    };
+    const { store, sent } = setup({
+      'POST /projects/FLT/sprints': refused(422, 'validation_failed', {
+        fields: { startDate: 'too_small' },
+      }),
+      'PATCH /projects/FLT/sprints/15': refused(409, 'version_conflict', { version: 4 }),
+      'GET /projects/FLT/sprints': [ok(SPRINTS), ok(newer)],
+    });
+    await store.load('FLT');
+    expect(await store.planSprint({ startDate: '2026-11-01' })).toEqual({
+      ok: false,
+      reason: 'invalid',
+      fields: { startDate: 'too_small' },
+    });
+    expect(await store.changeSprint(15, { endDate: '2026-12-11' })).toEqual({
+      ok: false,
+      reason: 'conflict',
+      code: 'version_conflict',
+    });
+    expect(sent('PATCH', '/projects/FLT/sprints/15')[0]?.body).toEqual({
+      endDate: '2026-12-11',
+      version: 1,
+    });
+    // The sprints were read again, so the next try sends the newer version.
+    expect(store.sprints()).toEqual(newer);
+  });
+
+  it.each([
+    [
+      'sprint_not_active',
+      refused(409, 'sprint_not_active'),
+      { ok: false, reason: 'conflict', code: 'sprint_not_active' },
+    ],
+    [
+      'too_many_sprints',
+      refused(422, 'too_many_sprints'),
+      { ok: false, reason: 'conflict', code: 'too_many_sprints' },
+    ],
+    ['forbidden', refused(403, 'forbidden'), { ok: false, reason: 'forbidden' }],
+    ['project_archived', refused(409, 'project_archived'), { ok: false, reason: 'archived' }],
+    ['a network failure', 'offline' as const, { ok: false, reason: 'not_saved' }],
+  ] as const)('maps a refused sprint command: %s', async (_, reply, outcome) => {
+    const { store } = setup({ 'POST /projects/FLT/sprints/14/end': reply });
+    await store.load('FLT');
+    expect(await store.endSprint(14)).toEqual(outcome);
+  });
+
+  it('answers dropped for a sprint command answered after another project was loaded', async () => {
+    const held = gate();
+    const { store } = setup(
+      {
+        'POST /projects/FLT/sprints': ok(SPRINTS),
+        'GET /projects/HRB': ok({ ...FLEET, key: 'HRB' }),
+        'GET /projects/HRB/sprints': ok({ ...SPRINTS, sprints: [] }),
+        'GET /projects/HRB/issues?sprint=backlog': page([]),
+      },
+      { 'POST /projects/FLT/sprints': held.promise },
+    );
+    await store.load('FLT');
+    const planning = store.planSprint({});
+    await store.load('HRB');
+    held.open();
+    expect(await planning).toEqual({ ok: false, reason: 'dropped' });
+    expect(store.sprints()?.sprints).toEqual([]);
+  });
+
+  it('injects nothing from the UI', () => {
+    // setup() makes the toast service throw when asked for, and provides no Router use beyond ApiClient's.
+    const { store } = setup();
+    expect(store).toBeInstanceOf(BacklogStore);
+  });
+});

@@ -1,0 +1,188 @@
+/* The backlog page (backlog-c frames 01 to 10, plan decisions 31 and 32). Component tokens of the page: the sprint pane's width (42 %: mockups report, row C2), the hairline under a card's head, the empty pane's quiet meter. */
+:host {
+  --sprint-pane: clamp(360px, 42%, 620px);
+  --backlog-rule: 1px;
+  --ghost-bar-width: 5px;
+  --ghost-bar-height: 22px;
+  --ghost-gap: 5px;
+  --ghost-ring: 1.5px;
+  --sk-name: 96px;
+  --sk-dates: 120px;
+  --sk-line: 12px;
+  display: block;
+}
+
+/* The quick-add on the heading's middle line (frame 01). */
+app-page-header {
+  --page-header-align: center;
+}
+
+.archived {
+  margin-block-end: var(--space-24);
+}
+
+.done {
+  color: var(--chip-ok);
+}
+
+/* Side by side from 900 px, the backlog first; one column below, in the same order (decision 31). */
+.panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--sprint-pane);
+  gap: var(--space-24);
+  align-items: start;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  min-inline-size: 0;
+}
+
+/* The pane's heading over its card; the card's own gap above it is the pane's. */
+.pane-heading {
+  margin: 0 0 calc(var(--space-10) - var(--space-16));
+  padding-inline: var(--space-4);
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+/* Where "Skip to sprints" lands: the ring shows it (a heading focused from code keeps it only after a key). */
+#wl-sprints-pane:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+/* The backlog card's head: "Skip to sprints" (in sight on focus) and the lead, over a full-width hairline. */
+.lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8) var(--space-12);
+  min-block-size: var(--space-48);
+  padding: var(--space-6) var(--space-20);
+  box-sizing: border-box;
+  box-shadow: inset 0 calc(-1 * var(--backlog-rule)) 0 var(--hairline2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+
+.lead p {
+  margin: 0;
+}
+
+/* Out of sight until it has focus (tw:sr-only, frame 01 draws it focused), then an ink pill before the lead. */
+.skip {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-sm);
+  padding: 0 var(--space-12);
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-weight: var(--fw-semibold);
+  text-decoration: none;
+}
+
+/* The empty backlog and the empty sprint pane share one text scale (mockups report C1-I4): a 16/22 heading over a 13/18 lead. */
+.empty,
+.no-sprint {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: var(--space-36) var(--space-24) var(--space-40);
+}
+
+.empty-heading {
+  margin: var(--space-16) 0 0;
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.empty-lead {
+  margin: var(--space-4) 0 0;
+  max-inline-size: var(--measure);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+
+/* No sprint yet: the missing thing in the quiet frame on the canvas, as a page's empty state (frame 02). */
+.no-sprint {
+  border-radius: var(--radius-card);
+  box-shadow: var(--ring-frame);
+}
+
+.ghost {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--ghost-gap);
+}
+
+.ghost-bar {
+  inline-size: var(--ghost-bar-width);
+  block-size: var(--ghost-bar-height);
+  border-radius: var(--radius-bar);
+  box-shadow: inset 0 0 0 var(--ghost-ring) var(--meter-future);
+}
+
+.ghost-bar.past {
+  background: var(--meter-past);
+  box-shadow: none;
+}
+
+/* A sprint card's head: its name for now (the meter, days, goal and More come with the sprint card). */
+.sprint-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--space-16) var(--space-20) var(--space-14);
+  box-shadow: inset 0 calc(-1 * var(--backlog-rule)) 0 var(--hairline2);
+}
+
+.sprint-name {
+  margin: 0;
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.sk-name,
+.sk-dates {
+  display: block;
+  block-size: var(--sk-line);
+}
+
+.sk-name {
+  inline-size: var(--sk-name);
+}
+
+.sk-dates {
+  inline-size: var(--sk-dates);
+}
+
+@media (width < 900px) {
+  .panes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-36);
+  }
+}
+
+@media (width < 640px) {
+  .lead {
+    padding-inline: var(--space-16);
+  }
+  .sprint-head {
+    padding-inline: var(--space-16);
+  }
+}
