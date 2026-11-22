@@ -202,7 +202,7 @@ export class ProjectSettingsService {
         )
           return false;
         const values = { enabled: body.enabled, required: body.required, type_ids: typeIds };
-        // ON CONFLICT DO UPDATE needs the update grant on exactly these columns (0007).
+        // ON CONFLICT DO UPDATE needs the update grant on exactly these columns (0008).
         await trx
           .insertInto('custom_field_project')
           .values({ project_id: project.id, field_id: fieldId, ...values })

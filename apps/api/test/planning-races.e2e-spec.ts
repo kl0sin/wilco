@@ -253,6 +253,27 @@ describe('planning under concurrent writes', () => {
       ),
     ).toEqual({ ended: false });
     expect([await eventCount(), await auditCount()]).toEqual([events, audits]);
+
+    // A Viewer is refused on the ability first, and that refusal is recorded, as M7 orders it (decision 37). Private, so the binding is all Piotr holds there.
+    await rows(sql`update project set visibility = 'private' where key = 'ARC'`);
+    await rows(
+      sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role) select o.id, 'user', ${f.piotr.userId}::uuid, 'project', ${arc}::uuid, 'Viewer' from organisation o`,
+    );
+    const viewer = client(f.app, f.piotr);
+    for (const [request, action] of [
+      [
+        () => viewer.post('/projects/ARC/order', { keys: ['ARC-1'], after: 'ARC-2' }),
+        'issue_updated',
+      ],
+      [() => viewer.post('/projects/ARC/sprints', {}), 'sprint_created'],
+    ] as const) {
+      const { status, body: answer } = await request();
+      expect([status, answer.code]).toEqual([403, 'forbidden']);
+      expect((await auditRows(action)).at(-1)).toMatchObject({
+        actor_id: f.piotr.userId,
+        outcome: 'denied',
+      });
+    }
   });
 
   it('settles once when two readers arrive together', async () => {
