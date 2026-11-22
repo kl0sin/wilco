@@ -215,6 +215,8 @@ Column lists show what matters to the design. The builder completes them.
 
 Tables for groups, saved templates, key aliases, comments, attachments, links, sprints and releases come with the phases that need them. Comments and attachments get a visibility (internal or public) in their first migration.
 
+As built in milestone 6: `role_binding` holds project roles too (`scope_type` project, `role` Admin, Member or Viewer, a check that a project binding names a project role and an organisation binding an organisation role), with the index `role_binding_by_project` for a project's members, and the issue list reads `issue_project_list (project_id, (resolved_at is not null), rank) where deleted_at is null`, which matches its order. The person who creates a private project gets an Admin binding in it.
+
 ## 8. History
 
 Two append-only tables, written by the application in the same transaction as the change.
@@ -253,6 +255,8 @@ When a description or comment is edited, the full previous text is kept in the e
 `id`, `occurred_at`, `org_id`, `actor_id`, `actor_kind`, `via`, `credential_kind`, `credential_id`, `ip`, `user_agent`, `action`, `target_type`, `target_id`, `outcome` (success, denied, failed), `request_id`, `details`.
 
 It records sign-ins and rejected sign-ins, role and membership changes, token creation and revocation, project configuration changes, organisation settings changes and exports. Milestone 5 adds `token_created` (scope, projects, expiry; never the name) and `token_revoked`, and `user_disabled` carries the number of tokens it revoked. An MCP write is recorded in `issue_event` (the owner, `via = mcp`, the token as credential, the client's name) and writes no `audit_log` entry. As built in milestone 2, the actions are `sign_in`, `sign_in_rejected`, `sign_out`, `user_role_changed`, `user_disabled` and `user_enabled`; later ones arrive with their features.
+
+Milestone 6 adds `project_member_added` (project and role), `project_member_role_changed` (project, from and to) and `project_member_removed` (project, role and the number of tokens the removal revoked), targeting the person, and records the refusals of issue commands for lack of a role as `issue_created`, `issue_updated` and `issue_transitioned` with outcome `denied` (target the issue, or the project for a create); `project_created` carries the visibility. A probe of a project or issue the caller cannot read is not recorded: it answers like one that does not exist.
 
 ### Protection
 
@@ -310,6 +314,8 @@ Arriving later: groups as a second kind of role holder and a read-only Auditor r
 
 Roles live in wilco's own `role_binding` table, not in Better Auth's organisation plugin, so there is one place that says who can do what.
 
+As built in milestone 6: organisation Owners and Admins administer every project, private ones included; an organisation Member works as a project Member in every organisation project and holds only the roles they were given in private ones; the highest role that reaches a project wins (the ability is the union of one rule set per role level, and `visibleProjectIds` is its SQL twin, checked against it row by row by one table of 288 cases). A project's Admins (and organisation Owners and Admins) give, change and remove project roles on `/projects/<key>/members`; removing the last explicit project Admin is allowed, because organisation Owners and Admins still administer it. A project or issue the caller cannot read answers 404 exactly like a missing one; one they can read but lack the right for answers 403 and is recorded. Assignees, a project's people and `find_users` are limited to people who can read the project. Email addresses reach organisation Owners and Admins only. A token whose owner has no organisation role gets the same 401 as a dead token. Removing a binding ends that access at once and revokes the person's tokens limited to that project when the removal ends their read access; sessions live on, and an organisation demotion revokes no token (milestone 6 plan decision 19).
+
 ### Enforcement
 
 `defineAbilityFor(caller, bindings)` builds a CASL ability from the caller's role bindings, narrowed by token scopes. Services check it before every change, and list queries are limited to visible projects by one shared helper. Both exist before the first issue service is written. The Angular app reads the rules that `/api/v1/me` sends and uses them only to hide controls it knows would fail, without CASL in the browser.
@@ -351,6 +357,8 @@ From phase 4, text that came from outside (an issue created through the form or 
 
 Each release is smoke-tested against Claude Code and Codex.
 
+As built in milestone 6: `find_users` finds only people who can read a project the token can read, `search_issues` runs through the same filtered query as the web's issue list (`IssueService.search`, updated order for MCP, rank order for the list), and `get_project_schema` does not show the caller's role (it comes from the owner's bindings, not the token).
+
 ## 11. Interface
 
 ### Beacon
@@ -367,7 +375,7 @@ The look is called Beacon. The mockups are in `docs/design/beacon/` as standalon
 
 What defines it:
 
-- **Layout.** White cards with a 12 px radius and a soft shadow on a cool grey canvas. Compact headers: no large counters or charts above the content.
+- **Layout.** White cards with a soft shadow on a cool grey canvas: a 16 px radius for page cards, 12 px for panels, menus and tiles. Compact headers: no large counters or charts above the content.
 - **Colour.** Navy ink for text and for the selected state. Orange is rare: the mark, today's bar in the sprint meter, the main action on a screen, and "new since your last visit". Status colours appear only on the small status glyph.
 - **Type.** Big Shoulders 800 only for the wordmark and the page heading. Instrument Sans for everything else. Martian Mono for keys and data.
 - **Keys.** The project part is quiet and the number is bold: FLT-**449**.
@@ -404,6 +412,8 @@ Tokens are CSS custom properties, exposed to Tailwind through `@theme`. Dark mod
 - Meets WCAG 2.2 AA. Text contrast at least 4.5:1, graphics 3:1.
 - Every string is wrapped for translation from the first component. English is the only language for now.
 - Filter state lives in the URL.
+
+As built in milestone 6: the issue list's filters are the query keys `text`, `status`, `type`, `assignee` (`me`, `none` or a person's id), `priority` and `label`, repeated for several values (OR within a key, AND across keys), in that order, with types and statuses by name; a value that names nothing shows "(not found)" on its pill. The cursor is never in the address. The people screen is `/people` and a project's members `/projects/<key>/members`, both built after their Beacon mockups (`people-*`, `people-members-*`), the filters after `filters-*`.
 - No AI button, no chat panel, no marker for changes made through an assistant.
 
 ### Screens and their behaviour
@@ -502,7 +512,7 @@ A person signs in with a company account, creates a project from the software te
 3. **Issues with history.** Create a project from a built-in template. Create and edit an issue, transitions that follow the workflow, resolution, size. The issue page. A plain issue list. Permission checks and the visible-projects helper in every service. `issue_event` on every change, and the tests for the append-only guard. The first end-to-end flow.
 4. **Trial import.** The command from section 13. Its findings may change `issue_event`, which is why it comes before anything else builds on that table.
 5. **Tokens and MCP.** The "Connect your assistant" screen, token scopes and project limits, the `/mcp` endpoint with the nine phase 1 tools, rate limits, the smoke test with Claude Code and Codex.
-6. **Project access and filters.** Project roles, private projects, the people screen (roles, disabling). Filters on the issue list, kept in the URL.
+6. **Project access and filters.** Project roles, private projects, the people screen (roles, disabling). Filters on the issue list, kept in the URL. As built: project roles (Admin, Member, Viewer) and private projects chosen at creation, the members screen of a project, the people screen (roles, disabling and enabling), and filters on the issue list by status, type, assignee, priority, label and text, kept in the address with Back and reload, with a summary line and no totals.
 7. **Configuration.** First the project settings mockup, approved by the owner. Then project settings (name, visibility, archiving, issue types, statuses and transitions, resolutions, fields) with the rules from section 5, and organisation settings for custom field definitions.
 
 Milestones 1 to 5 are the shortest path to the main promise: a person and their assistant working on the same issues with one history.
@@ -565,6 +575,16 @@ Boards, backlog, sprints, reordering, comments, attachments, links, the rich edi
 | First sign-in provider | Google | Milestone 2 |
 | Is Jira history imported in full | Yes, if the trial import confirms it can be | Phase 3 |
 | First Git hosting integration | GitHub | Phase 3 |
+| Visibility chosen at creation only (milestone 6 decision 10) | Yes; changing it is milestone 7 | Milestone 7 |
+| Organisation Admins see and administer private projects (decision 11) | Yes, as section 9 says, and the form and the header say so | Milestone 6, built with the default |
+| Refused issue commands from web sessions audited without a rate limit (decision 31) | Accepted, named in the README's Known limits | Before a public instance |
+| A binding removal revokes only the tokens limited to the lost project, no sessions (decision 32) | The narrow reading | Milestone 6, built with the default |
+| Members do not see email addresses (decision 35) | Hidden from Members | Milestone 6, built with the default |
+| Last seen and person history on the people screen (decision 37) | Left out | Phase 3 |
+| A project members screen in milestone 6 (decision 40) | Built, after `people-members-*` | Milestone 6, built |
+| The owner sees the mockups before their parts are built (decision 51) | Built after the controller's review when he has not answered | Each milestone |
+| An organisation demotion revokes tokens limited to the private projects it ends access to (milestone 6 plan decision 19) | No: those tokens read nothing, and read again if the person is raised back | Before a public instance |
+| Two people with the same name in the add-person picker (plan check S3) | " (1)", " (2)" after equal names, and the toast names the person | When it confuses someone |
 
 ## 19. Left to the builder
 

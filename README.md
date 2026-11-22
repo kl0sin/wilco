@@ -6,7 +6,9 @@ wilco is an open-source issue tracker that a team hosts itself and uses instead 
 
 The repository holds the NestJS API, the Angular web app and the PostgreSQL setup. There are health endpoints (`/healthz` and `/readyz`), database migrations, a container image and CI. People sign in with Google or, in development, with the development sign-in, and have an organisation role (see [Sign-in](#sign-in)).
 
-A person signs in, creates a project from the software or the simple template, adds issues from the issue list, and edits and moves them on the issue page, and every change is kept in the issue's history with who, how and when. The web app's pages are the project list (`/`), a new project (`/projects/new`), a project's issue list (`/projects/<key>`), the issue page (`/issues/<key>`), "Connect your assistant" (`/connect`), the sign-in page and a status page (`/status`). The API for them is under `/api/v1/projects`, `/api/v1/issues` and `/api/v1/tokens`. There are no boards, backlog or comments yet. The roadmap is in section 16 of [the design](docs/superpowers/specs/2026-11-19-wilco-design.md).
+A person signs in, creates a project from the software or the simple template, adds issues from the issue list, and edits and moves them on the issue page, and every change is kept in the issue's history with who, how and when. The web app's pages are the project list (`/`), a new project (`/projects/new`), a project's issue list (`/projects/<key>`), its members (`/projects/<key>/members`), the issue page (`/issues/<key>`), the people screen (`/people`), "Connect your assistant" (`/connect`), the sign-in page and a status page (`/status`). The API for them is under `/api/v1/projects`, `/api/v1/issues` and `/api/v1/tokens`. There are no boards, backlog or comments yet. The roadmap is in section 16 of [the design](docs/superpowers/specs/2026-11-19-wilco-design.md).
+
+Projects have roles (Admin, Member, Viewer) and can be private, chosen when the project is created: a private project is visible to its members and to organisation Owners and Admins. A project's Admins give and take roles on its members screen, and Owners and Admins change organisation roles, disable and enable people on the people screen. The issue list filters by status, type, assignee, priority, label and text, and keeps the filters in the address, so a filtered list can be shared, reloaded and stepped through with Back (see [Who sees what](#who-sees-what)).
 
 A person creates personal tokens on "Connect your assistant" and connects Claude Code or Codex over `/mcp`, where the nine phase 1 tools (`list_projects`, `get_project_schema`, `find_users`, `search_issues`, `get_issue`, `get_issue_history`, `create_issue`, `update_issue`, `transition_issue`) work as that person, narrowed by the token's scope and projects, and every change shows in the issue's history as "over MCP" with the client's name (see [Connect an assistant](#connect-an-assistant)).
 
@@ -78,11 +80,21 @@ The person named in `OWNER_EMAIL` becomes Owner at their first sign-in on a new 
 
 - **Owner**: everything below, in every project, and the only role that can make someone Owner, change an Owner's role, or disable or enable an Owner.
 - **Admin**: everything a Member does, creates projects, changes the roles of Members and Admins, and disables and enables them. Never an Owner.
-- **Member**: lists people, sees the projects and creates, edits and moves their issues.
+- **Member**: lists people (without their email addresses), sees every organisation project and the private ones they were given a role in, and creates, edits and moves issues where their project role allows.
 
 Nobody can disable themselves, and the organisation always keeps at least one active Owner. Disabling a person ends their sessions at once.
 
-There is no people screen yet. The people API is there (`GET /api/v1/users`, `PATCH /api/v1/users/:id/role`, `POST /api/v1/users/:id/disable` and `POST /api/v1/users/:id/enable`). The screen for it does not exist yet. A change through the people API, and a sign-out, must come from the origin of `WILCO_BASE_URL`.
+Owners and Admins do this on the people screen (`/people`, "People" in the top bar): a role is a select on each person's row, and "More for Piotr" holds Disable and Enable. Making someone an Owner, lowering an Owner and lowering yourself are asked first, as is disabling. The last active Owner's own role cannot be changed, and the select says why. Members see the list without email addresses or controls. The screen uses the people API (`GET /api/v1/users`, `PATCH /api/v1/users/:id/role`, `POST /api/v1/users/:id/disable` and `POST /api/v1/users/:id/enable`). A change through the people API, and a sign-out, must come from the origin of `WILCO_BASE_URL`.
+
+### Who sees what
+
+A person has an organisation role (Owner, Admin, Member) and, in some projects, a project role (Admin, Member, Viewer). The highest of the roles that reach a project wins.
+
+- Organisation Owners and Admins see and administer every project, private ones included. "Private" hides a project from organisation Members only.
+- An organisation project is visible to everyone who signs in, and every organisation Member works in it as a Member. A private project is visible to its members and to organisation Owners and Admins, and nobody else can tell it from a project that does not exist: it answers "Project not found", appears in no list and no count, and its people and labels stay hidden.
+- In a project, a **Viewer** reads its issues and their history, a **Member** also creates, edits and moves issues, and an **Admin** also gives, changes and takes away roles on the project's members screen (`/projects/<key>/members`, "Members" on the issue list). The person who creates a private project becomes its first member, as its Admin.
+- An issue can be assigned only to someone who can read its project, and the assignee picker lists only them.
+- A token never does more than its owner, and never more than its projects allow: a token limited to a project its owner can no longer read reads nothing there. Removing a person's role in a private project they then can no longer read revokes their tokens limited to it.
 
 ### The development sign-in
 
@@ -107,11 +119,16 @@ At run time, a bearer token on `/api/v1` is refused (those routes take the sessi
 
 ### The audit log
 
-The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role changes, disables and enables (a disable with the number of tokens it revoked), project creations, token creations and revocations, with who, when, from which address and with which outcome, and the refusals of project creation, role changes, disabling and enabling for lack of permission. A change an assistant makes over MCP is in the issue's history (the owner, "over MCP", the token and the client's name), not in `audit_log`. People appear only by id, never by address or name. It is append-only: the application role cannot update, delete or truncate it, a trigger refuses the same to the table's owner, and the API refuses to start as a role that could change it. Whoever controls the database (the table's owner or a superuser) can still disable the trigger; only a signed export stored elsewhere would close that, and it is deferred.
+The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role changes, disables and enables (a disable with the number of tokens it revoked), project creations, project member changes (a removal with the number of tokens it revoked), token creations and revocations, with who, when, from which address and with which outcome, and the refusals of project creation, role changes, disabling and enabling, member changes and issue commands (create, edit, move) for lack of permission. A change an assistant makes over MCP is in the issue's history (the owner, "over MCP", the token and the client's name), not in `audit_log`. People appear only by id, never by address or name. It is append-only: the application role cannot update, delete or truncate it, a trigger refuses the same to the table's owner, and the API refuses to start as a role that could change it. Whoever controls the database (the table's owner or a superuser) can still disable the trigger; only a signed export stored elsewhere would close that, and it is deferred.
 
 ### Known limits
 
-- Every member sees every member's email address in the people list (`GET /api/v1/users`), which the assignee picker on the issue page uses.
+- Web sessions have no rate limit, so a Viewer's deliberate script can append refused-command entries to the audit log without bound. A per-person limit is the fix when it is needed.
+- Removing a role ends that access at once and revokes only the person's tokens limited to that project; their sessions live on.
+- Lowering an organisation Owner or Admin to Member revokes no token: their tokens limited to a private project they lost read nothing, and read again if they are raised back.
+- The people screen loads everyone at once and finds by name in the browser, which stays quick to about 2,000 people.
+- A project's visibility cannot be changed after it is created, until project settings arrive.
+- `assignee=me` in a shared filter link means whoever opens it.
 - An `https:` image in a description is loaded from its host by every reader's browser (the Content-Security-Policy allows `img-src https:`), so whoever writes a description can see the readers' IP addresses and when they read it. wilco does not proxy remote images yet.
 - A sign-in should not be relied on beyond seven days. Renewal while using the app is not implemented, and how long a session really lasts was not measured. When a session ends while the app is open, the next request sends the person to the sign-in page and back to the same page afterwards. A description being written is kept in the browser tab until it is saved or cancelled; other unsaved input (a title or labels being edited, a move's note, the new-project form) is lost.
 - Better Auth prints unexpected errors in its own routes to the console, with the whole error. A database error's detail can echo an email address, so treat the API's console logs as personal data.
