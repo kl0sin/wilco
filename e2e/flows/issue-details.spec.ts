@@ -129,7 +129,8 @@ test('the Details rail works with the keyboard alone, keeps its values after a r
   const top = async (name: string) =>
     (await page.getByRole('heading', { level: 2, name }).boundingBox())?.y ?? Number.NaN;
   await expect(page.getByRole('heading', { level: 2, name: 'Details' })).toBeVisible();
-  expect(await top('Details')).toBeLessThan(await top('Description'));
+  // Polled: right after the resize the rail is swapped for the narrow disclosure, and a heading read in between has no box.
+  await expect.poll(async () => (await top('Details')) < (await top('Description'))).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await checkAccessibility(page, 'the issue page at 390 px');
 });

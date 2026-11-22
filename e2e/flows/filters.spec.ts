@@ -1,0 +1,140 @@
+import { expect, test, type Page } from '@playwright/test';
+import { checkAccessibility } from '../accessibility.js';
+
+// The development database is kept between runs and nothing deletes a project, so every run makes a project of its own.
+const run = Date.now().toString(36);
+const tail = run.slice(-6).toUpperCase();
+const KEY = `F${tail}`;
+
+async function signIn(page: Page, email: string, name: string): Promise<void> {
+  await page.goto('/sign-in');
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+}
+
+/** wilco's own routes, as the signed-in person, with wilco's Origin. */
+async function api<T>(page: Page, method: string, path: string, data?: object): Promise<T> {
+  const response = await page.request.fetch(`/api/v1${path}`, {
+    method,
+    ...(data ? { data } : {}),
+    headers: { origin: new URL(page.url()).origin },
+  });
+  expect(response.ok(), `${method} ${path}`).toBe(true);
+  return (await response.json()) as T;
+}
+
+interface Named {
+  id: string;
+  name: string;
+}
+
+test('filters on the issue list live in the URL: pasted, toggled, Back, cleared, empty and reloaded', async ({
+  page,
+}) => {
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  const me = await api<{ user: { id: string } }>(page, 'GET', '/me');
+  await api(page, 'POST', '/projects', {
+    key: KEY,
+    name: `Filters ${run}`,
+    template: 'software',
+    visibility: 'organisation',
+  });
+  const project = await api<{ types: Named[]; statuses: Named[] }>(page, 'GET', `/projects/${KEY}`);
+  const typeId = (name: string) => project.types.find((type) => type.name === name)?.id;
+  const anna = me.user.id;
+  const issues: [string, string, string | null, string, string[]][] = [
+    ['Bug one', 'Bug', anna, 'medium', []],
+    ['Bug two', 'Bug', null, 'high', []],
+    ['Task three', 'Task', anna, 'medium', []],
+    ['Task four', 'Task', null, 'high', []],
+    ['Task five', 'Task', null, 'medium', ['sso']],
+    ['Task six', 'Task', anna, 'medium', []],
+  ];
+  for (const [title, type, assigneeId, priority, labels] of issues)
+    await api(page, 'POST', `/projects/${KEY}/issues`, {
+      title,
+      typeId: typeId(type),
+      assigneeId,
+      priority,
+      labels,
+    });
+  const six = await api<{ version: number }>(page, 'GET', `/issues/${KEY}-6`);
+  await api(page, 'POST', `/issues/${KEY}-6/transition`, {
+    version: six.version,
+    toStatusId: project.statuses.find((status) => status.name === 'Done')?.id,
+  });
+
+  const row = (title: string) =>
+    page.getByRole('link', { name: new RegExp(`${KEY}-\\d+ ${title}`) });
+  const shown = async (titles: string[]) => {
+    for (const title of issues.map(([t]) => t))
+      await expect(row(title)).toHaveCount(titles.includes(title) ? 1 : 0);
+  };
+
+  // A pasted address: Bugs assigned to the viewer.
+  await page.goto(`/projects/${KEY}?type=Bug&assignee=me`);
+  await expect(page.getByRole('heading', { level: 1, name: `Filters ${run}` })).toBeVisible();
+  await shown(['Bug one']);
+  await expect(page.getByText('Showing issues matching your filters.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Type: Bug' })).toBeVisible();
+
+  // Status "To do" from its menu: the address gains it, in the canonical key order.
+  await page.getByRole('button', { name: 'Status', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'To do', exact: true }).click();
+  await expect(page).toHaveURL(
+    new RegExp(`/projects/${KEY}\\?status=To%20do&type=Bug&assignee=me$`),
+  );
+  await expect(page.getByRole('menu', { name: 'Status' })).toBeVisible();
+  await checkAccessibility(page, 'the issue list with the status menu open');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Status: To do' })).toBeFocused();
+
+  // The assignee off with the "Me" toggle: every To do bug.
+  await page.getByRole('button', { name: 'Show issues assigned to Me' }).click();
+  await expect(page).toHaveURL(new RegExp(`\\?status=To%20do&type=Bug$`));
+  await shown(['Bug one', 'Bug two']);
+
+  // Back restores the filters before that toggle.
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`\\?status=To%20do&type=Bug&assignee=me$`));
+  await shown(['Bug one']);
+
+  // Clear filters: everything, done issues too, and no query.
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}$`));
+  await shown(issues.map(([title]) => title));
+  await expect(page.getByText('Showing all issues.')).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Filter by title or key' })).toBeFocused();
+
+  // A label from its menu (read from the project's issues).
+  await page.getByRole('button', { name: 'Label', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'sso', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(new RegExp(`\\?label=sso$`));
+  await shown(['Task five']);
+  await expect(page.getByText('Showing issues labelled sso.')).toBeVisible();
+
+  // A text that matches nothing: the empty result, said and drawn, with its own Clear filters.
+  await page.getByRole('searchbox', { name: 'Filter by title or key' }).fill('tachograph');
+  await expect(page).toHaveURL(new RegExp(`\\?text=tachograph&label=sso$`));
+  await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
+  await checkAccessibility(page, 'the empty filtered result');
+
+  // A reload keeps the filters.
+  await page.reload();
+  await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Filter by title or key' })).toHaveValue(
+    'tachograph',
+  );
+  await expect(page.getByRole('button', { name: 'Label: sso' })).toBeVisible();
+
+  // At 390 the bar wraps with the text field on its own line, and nothing scrolls sideways.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await shown(issues.map(([title]) => title));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkAccessibility(page, 'the issue list with its filters at 390 px');
+});
