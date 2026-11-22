@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import type { IssueListItem } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
@@ -55,7 +55,11 @@ function gate(): { promise: Promise<void>; open: () => void } {
 
 async function render(
   routes: Record<string, Reply | readonly Reply[]>,
-  { held = {}, settle = true }: { held?: Record<string, Promise<void>>; settle?: boolean } = {},
+  {
+    held = {},
+    settle = true,
+    url,
+  }: { held?: Record<string, Promise<void>>; settle?: boolean; url?: string } = {},
 ) {
   const server = fakeServer({ 'GET /projects/FLT': { status: 200, body: FLEET }, ...routes });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -70,6 +74,7 @@ async function render(
     ],
   });
   await TestBed.inject(SessionStore).load();
+  if (url !== undefined) await TestBed.inject(Router).navigateByUrl(url);
   const fixture = TestBed.createComponent(IssueListPage);
   fixture.componentRef.setInput('key', 'FLT');
   if (settle) await fixture.whenStable();
@@ -107,7 +112,11 @@ async function render(
     server.calls
       .filter((call) => call.method === 'POST')
       .map((call) => call.body as { id: string; title: string });
-  return { fixture, el, field, rows, press, add, said, more, toTwo, posts };
+  const issueGets = () =>
+    server.calls
+      .filter((call) => call.method === 'GET' && call.path.startsWith('/projects/FLT/issues'))
+      .map((call) => call.path);
+  return { fixture, el, field, rows, press, add, said, more, toTwo, posts, issueGets };
 }
 
 describe('IssueListPage', () => {
@@ -591,5 +600,289 @@ describe('IssueListPage', () => {
       [true, ''],
       [false, 'var(--strip-track)'],
     ]);
+  });
+});
+
+describe('IssueListPage filters', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.getElementById('wl-announcer')?.replaceChildren();
+  });
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
+  const summaryLine = (el: HTMLElement) =>
+    el.querySelector('app-result-summary')?.textContent?.trim();
+  const button = (el: HTMLElement, name: string) =>
+    [...el.querySelectorAll('button')].find((each) => each.textContent?.trim() === name);
+  const go = async (fixture: { whenStable(): Promise<unknown> }, url: string) => {
+    await TestBed.inject(Router).navigateByUrl(url);
+    await fixture.whenStable();
+  };
+
+  it('opens with the filters of a pasted URL, asks once, and rewrites a malformed one with replaceUrl', async () => {
+    const navigate = vi.spyOn(Router.prototype, 'navigate');
+    const { issueGets, rows } = await render(
+      { 'GET /projects/FLT/issues?status=In%20progress&type=Bug': page([loop]) },
+      { url: '/?type=Bug&priority=urgent&status=In%20progress&colour=red&type=bug' },
+    );
+    expect(rows()).toHaveLength(1);
+    expect(issueGets()).toEqual(['/projects/FLT/issues?status=In%20progress&type=Bug']);
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate.mock.calls[0]?.[1]).toMatchObject({
+      queryParams: { text: null, status: ['In progress'], type: ['Bug'], priority: null },
+      replaceUrl: true,
+    });
+    expect(TestBed.inject(Router).url).toBe('/?status=In%20progress&type=Bug');
+  });
+
+  it('does not reload for an equal canonical filter, and does not rewrite a canonical address', async () => {
+    const navigate = vi.spyOn(Router.prototype, 'navigate');
+    const { fixture, issueGets } = await render(
+      { 'GET /projects/FLT/issues?type=Bug': page([loop]) },
+      { url: '/?type=Bug' },
+    );
+    await go(fixture, '/?type=Bug&type=bug');
+    await go(fixture, '/?colour=red&type=Bug');
+    await go(fixture, '/?type=Bug');
+    expect(issueGets()).toEqual(['/projects/FLT/issues?type=Bug']);
+    // The repeated spelling and the unknown key were rewritten in place; the canonical address was not.
+    expect(navigate).toHaveBeenCalledTimes(2);
+    expect(navigate.mock.calls.map((call) => call[1]?.replaceUrl)).toEqual([true, true]);
+  });
+
+  it('refreshes only the list on a filter change, keeping the project', async () => {
+    const { fixture, rows, el } = await render(
+      {
+        'GET /projects/FLT/issues': page([loop, token]),
+        'GET /projects/FLT/issues?status=Done': page([token]),
+      },
+      {},
+    );
+    await go(fixture, '/?status=Done');
+    expect(rows()).toEqual(['FLT-450 Token expiry on a cold start Done']);
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Fleet');
+  });
+
+  it('says "Nothing matches these filters." with Clear filters, and "No issues yet." without filters', async () => {
+    const navigate = vi.spyOn(Router.prototype, 'navigate');
+    const { el, fixture } = await render(
+      {
+        'GET /projects/FLT/issues?label=legacy-sync': page([]),
+        'GET /projects/FLT/issues': page([]),
+      },
+      { url: '/?label=legacy-sync' },
+    );
+    expect(el.querySelector('app-empty-state')?.textContent).toContain(
+      'Nothing matches these filters.',
+    );
+    expect(summaryLine(el)).toBe('Showing issues labelled legacy-sync.');
+    expect(el.querySelector('app-filter-bar')).not.toBeNull();
+    button(el, 'Clear filters')?.click();
+    await fixture.whenStable();
+    expect(navigate.mock.calls.at(-1)?.[1]).toMatchObject({
+      queryParams: { label: null },
+      replaceUrl: false,
+    });
+    expect(el.textContent).toContain('No issues yet. Add the first one above.');
+    // An empty project without filters has nothing to filter: no bar, no summary.
+    expect([el.querySelector('app-filter-bar'), el.querySelector('app-result-summary')]).toEqual([
+      null,
+      null,
+    ]);
+    // The bar went with the answer, and the text field with it: focus goes to the heading, not the body.
+    await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+  });
+
+  it('puts focus in the text field after Clear filters in the empty result, while the answer is on its way and after it', async () => {
+    const late = gate();
+    const { el, fixture, rows } = await render(
+      {
+        'GET /projects/FLT/issues?text=zzzz': page([]),
+        'GET /projects/FLT/issues': page([loop, token]),
+      },
+      { url: '/?text=zzzz', held: { 'GET /projects/FLT/issues': late.promise } },
+    );
+    const clear = el.querySelector<HTMLButtonElement>(
+      'app-empty-state button',
+    ) as HTMLButtonElement;
+    clear.focus();
+    clear.click();
+    await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
+    fixture.detectChanges();
+    await wait(20);
+    const inText = () => document.activeElement?.getAttribute('aria-label');
+    expect(inText()).toBe('Filter by title or key');
+    late.open();
+    await fixture.whenStable();
+    expect([rows().length, inText()]).toEqual([2, 'Filter by title or key']);
+  });
+
+  it('announces every settled filter change, also when its sentence is the same as before', async () => {
+    const { fixture } = await render(
+      {
+        'GET /projects/FLT/issues?status=Done': page([loop, token]),
+        'GET /projects/FLT/issues?status=Done&type=Bug': page([loop]),
+        'GET /projects/FLT/issues?text=zz': page([]),
+        'GET /projects/FLT/issues?text=zzz': page([]),
+      },
+      { url: '/?status=Done' },
+    );
+    const step = async (url: string) => {
+      document.getElementById('wl-announcer')?.replaceChildren();
+      await go(fixture, url);
+      await wait(450);
+      return announced();
+    };
+    expect(await step('/?status=Done&type=Bug')).toBe('Showing issues matching your filters.');
+    expect(await step('/?text=zz')).toBe('Nothing matches these filters.');
+    expect(await step('/?text=zzz')).toBe('Nothing matches these filters.');
+  });
+
+  it('announces "Nothing matches these filters." when a refresh empties the list, and the summary once after a refresh, never a total', async () => {
+    const { el, fixture } = await render({
+      'GET /projects/FLT/issues': page([loop, token]),
+      [`GET /projects/FLT/issues?assignee=${PIOTR_REF.id}`]: page([loop]),
+      'GET /projects/FLT/issues?type=Epic': page([]),
+      'GET /projects/FLT/people': { status: 200, body: [PIOTR_REF] },
+    });
+    expect(summaryLine(el)).toBe('Showing all issues.');
+    await go(fixture, `/?assignee=${PIOTR_REF.id}`);
+    await wait(450);
+    expect([summaryLine(el), announced()]).toEqual([
+      'Showing issues assigned to Piotr.',
+      'Showing issues assigned to Piotr.',
+    ]);
+    await go(fixture, '/?type=Epic');
+    await wait(450);
+    expect([summaryLine(el), announced()]).toEqual([
+      'Showing issues matching your filters.',
+      'Nothing matches these filters.',
+    ]);
+    expect(el.textContent).not.toMatch(/\d+ issues?/);
+  });
+
+  it('says "Updating…" only after --delay-busy, keeps the rows meanwhile and marks the list busy', async () => {
+    const late = gate();
+    const { el, fixture, rows } = await render(
+      {
+        'GET /projects/FLT/issues': page([loop, token]),
+        'GET /projects/FLT/issues?status=Done': page([token]),
+      },
+      { held: { 'GET /projects/FLT/issues?status=Done': late.promise } },
+    );
+    await TestBed.inject(Router).navigateByUrl('/?status=Done');
+    fixture.detectChanges();
+    const list = () => el.querySelector('ul[aria-label="Issues"]');
+    expect([summaryLine(el), rows().length, list()?.getAttribute('aria-busy')]).toEqual([
+      'Showing all issues.',
+      2,
+      'true',
+    ]);
+    await wait(350);
+    fixture.detectChanges();
+    expect(summaryLine(el)).toBe('Updating…');
+    late.open();
+    await fixture.whenStable();
+    expect([summaryLine(el), rows().length, list()?.hasAttribute('aria-busy')]).toEqual([
+      'Showing issues matching your filters.',
+      1,
+      false,
+    ]);
+  });
+
+  it('toasts "The issues could not be updated. Try again." and keeps the filters and the rows, with Try again on the summary line', async () => {
+    const { fixture, rows, el } = await render({
+      'GET /projects/FLT/issues': page([loop, token]),
+      'GET /projects/FLT/issues?status=Done': [{ status: 500, body: '' }, page([token])],
+    });
+    await go(fixture, '/?status=Done');
+    const toasts = TestBed.inject(ToastService);
+    expect([toasts.message(), rows().length, TestBed.inject(Router).url]).toEqual([
+      'The issues could not be updated. Try again.',
+      2,
+      '/?status=Done',
+    ]);
+    const again = button(el, 'Try again') as HTMLButtonElement;
+    expect(again.closest('.summary')).not.toBeNull();
+    again.focus();
+    again.click();
+    await fixture.whenStable();
+    expect([rows(), button(el, 'Try again'), toasts.message()]).toEqual([
+      ['FLT-450 Token expiry on a cold start Done'],
+      undefined,
+      null,
+    ]);
+    // Try again left with its answer: focus goes to the heading, as after a page's Try again.
+    await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+  });
+
+  it('says "Added FLT-452. It is hidden by your filters." when the new issue does not match, and leaves it out', async () => {
+    const created = fleetIssue({
+      id: '019aa0c0-0000-7000-8000-000000000530',
+      key: 'FLT-452',
+      title: 'Crew switcher',
+      type: type('Task'),
+    });
+    const { add, said, rows } = await render(
+      {
+        'GET /projects/FLT/issues?type=Bug': page([loop]),
+        'POST /projects/FLT/issues': [
+          { status: 201, body: created },
+          {
+            status: 201,
+            body: {
+              ...created,
+              key: 'FLT-453',
+              id: '019aa0c0-0000-7000-8000-000000000531',
+              type: type('Bug'),
+            },
+          },
+        ],
+      },
+      { url: '/?type=Bug' },
+    );
+    await add('Crew switcher');
+    expect([said(), rows().length]).toEqual(['Added FLT-452. It is hidden by your filters.', 1]);
+    await add('Crew bug');
+    expect([said(), rows().length]).toEqual(['Added FLT-453.', 2]);
+  });
+
+  it('pushes Clear filters from the summary line and puts focus in the text field', async () => {
+    const navigate = vi.spyOn(Router.prototype, 'navigate');
+    const { el, fixture } = await render(
+      {
+        'GET /projects/FLT/issues?type=Bug': page([loop]),
+        'GET /projects/FLT/issues': page([loop, token]),
+      },
+      { url: '/?type=Bug' },
+    );
+    const clear = button(el, 'Clear filters') as HTMLButtonElement;
+    expect(clear.closest('app-empty-state')).toBeNull();
+    clear.focus();
+    clear.click();
+    await fixture.whenStable();
+    expect(navigate.mock.calls.at(-1)?.[1]).toMatchObject({ replaceUrl: false });
+    expect(TestBed.inject(Router).url).toBe('/');
+    expect(button(el, 'Clear filters')).toBeUndefined();
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Filter by title or key'),
+    );
+  });
+
+  it('loads the new project with the filters when the key changes, once', async () => {
+    const { fixture, issueGets } = await render(
+      {
+        'GET /projects/FLT/issues?type=Bug': page([loop]),
+        'GET /projects/TWO': { status: 200, body: TWO },
+        'GET /projects/TWO/issues?type=Bug': page([ferry]),
+      },
+      { url: '/?type=Bug' },
+    );
+    fixture.componentRef.setInput('key', 'TWO');
+    await fixture.whenStable();
+    expect(issueGets()).toEqual(['/projects/FLT/issues?type=Bug']);
+    expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent?.trim()).toBe(
+      'Two',
+    );
   });
 });

@@ -21,6 +21,7 @@ async function render(inputs: {
   hasMore?: boolean;
   stagger?: boolean;
   batchStart?: number;
+  busy?: boolean;
 }) {
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const fixture = TestBed.createComponent(IssueList);
@@ -105,5 +106,14 @@ describe('IssueList', () => {
   it('keeps the list a list where its bullets are gone (Safari drops the role of a ul without them)', async () => {
     const { el } = await render({ items });
     expect(el.querySelector('ul[aria-label="Issues"]')?.getAttribute('role')).toBe('list');
+  });
+
+  it('says the list is busy while a filter change is on its way, and nothing otherwise', async () => {
+    const { fixture, el } = await render({ items });
+    const list = () => el.querySelector('ul[aria-label="Issues"]');
+    expect(list()?.hasAttribute('aria-busy')).toBe(false);
+    fixture.componentRef.setInput('busy', true);
+    await fixture.whenStable();
+    expect(list()?.getAttribute('aria-busy')).toBe('true');
   });
 });

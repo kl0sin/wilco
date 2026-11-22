@@ -76,7 +76,44 @@
         />
       }
       @case ('ready') {
-        @if (store.items().length === 0) {
+        @let items = store.items();
+        @if (project && (items.length > 0 || filtered() || matchedNothing())) {
+          <app-filter-bar
+            [filters]="filters()"
+            [project]="project"
+            [people]="store.people()"
+            [labels]="store.labels()"
+            [me]="session.person()"
+            (changed)="change($event)"
+            (wanted)="want($event)"
+          />
+          <div class="summary">
+            <!-- A new answer (the filters of the rows on screen) is said again, even with the same sentence. -->
+            <app-result-summary
+              [text]="summary()"
+              [spoken]="spoken()"
+              [busy]="store.refreshing()"
+              [revision]="store.shown()"
+            />
+            <span class="summary-actions">
+              @if (updateFailed()) {
+                <button type="button" appLink (click)="againFilters()" i18n>Try again</button>
+              }
+              <!-- The empty result's frame has its own (filters frame 08). -->
+              @if (filtered() && items.length > 0) {
+                <button type="button" appLink (click)="clear()" i18n>Clear filters</button>
+              }
+            </span>
+          </div>
+        }
+        @if (matchedNothing()) {
+          <app-empty-state [lead]="nothing">
+            <app-mark art tone="quiet" [size]="40" />
+            <button type="button" appButton="line" size="md" (click)="clear()" i18n>
+              Clear filters
+            </button>
+          </app-empty-state>
+        } @else if (items.length === 0) {
           <!-- The lead is one element, whole (decision 3); three type tiles stand for the issues to come (list frames 04 and 05). -->
           <app-empty-state
             [heading]="mayAdd() ? emptyHeading.add : emptyHeading.watch"
@@ -92,9 +129,10 @@
           </app-empty-state>
         } @else {
           <app-issue-list
-            [items]="store.items()"
+            [items]="items"
             [hasMore]="store.nextCursor() !== null"
             [stagger]="waited()"
+            [busy]="store.refreshing()"
             [batchStart]="batchStart()"
             (more)="more()"
           />

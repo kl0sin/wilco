@@ -17,6 +17,7 @@ import { IssueRow } from './issue-row';
           aria-label="Issues"
           i18n-aria-label
           [class.wl-stagger]="stagger()"
+          [attr.aria-busy]="busy() || null"
         >
           @for (item of items; track item.id) {
             <li class="wl-row list-row" [style.--i]="staggerIndex($index)">
@@ -173,6 +174,8 @@ export class IssueList {
   readonly items = input.required<readonly IssueListItem[] | null>();
   readonly hasMore = input(false);
   readonly stagger = input(false);
+  /** A filter change is on its way (milestone 6): the rows shown are the last filters' until it answers. */
+  readonly busy = input(false);
   /** Where the last page that arrived starts (Show more): its rows stagger from their own first one, and the rows before it, already in sight, keep 0. */
   readonly batchStart = input(0);
   readonly more = output<void>();

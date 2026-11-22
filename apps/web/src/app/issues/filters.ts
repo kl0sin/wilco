@@ -1,0 +1,154 @@
+import {
+  FILTER_TEXT,
+  FILTER_VALUE,
+  FILTER_VALUES_CAP,
+  type IssueListItem,
+  type PersonRef,
+  type Priority,
+  prioritySchema,
+} from '@wilco/contracts';
+
+/** The issue list's filters as the URL holds them (milestone 6 decision 42): names for status and type, `me`, `none` or an id for assignee. */
+export interface Filters {
+  readonly text: string | null;
+  readonly status: readonly string[];
+  readonly type: readonly string[];
+  readonly assignee: readonly string[];
+  readonly priority: readonly Priority[];
+  readonly label: readonly string[];
+}
+export type FilterKey = Exclude<keyof Filters, 'text'>;
+/** The URL's key order, text first (decision 42). */
+export const FILTER_KEYS: readonly FilterKey[] = [
+  'status',
+  'type',
+  'assignee',
+  'priority',
+  'label',
+];
+export const NO_FILTERS: Filters = {
+  text: null,
+  status: [],
+  type: [],
+  assignee: [],
+  priority: [],
+  label: [],
+};
+
+const LEVEL: Readonly<Record<string, number>> = Object.fromEntries(
+  prioritySchema.options.map((priority, index) => [priority, index]),
+);
+const codePoints = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+/** Values match whatever their case (decision 42). */
+export const folded = (value: string) => value.toLowerCase();
+/** A person's name from the people already loaded (null until they are), or null when they are not among them. */
+export const nameIn = (people: readonly PersonRef[] | null, id: string): string | null =>
+  people?.find((person) => person.id === id)?.name ?? null;
+const byFolded = (a: string, b: string) => codePoints(folded(a), folded(b));
+/** The order inside a key, computed from the URL alone, so a rename never reorders a link: priority by level, assignee `me`, `none`, then ids, the rest by lower-cased code points. */
+const ORDER: Record<FilterKey, (a: string, b: string) => number> = {
+  status: byFolded,
+  type: byFolded,
+  label: byFolded,
+  priority: (a, b) => (LEVEL[a] ?? 0) - (LEVEL[b] ?? 0),
+  assignee: (a, b) => {
+    const rank = (v: string) => (v === 'me' ? 0 : v === 'none' ? 1 : 2);
+    return rank(a) - rank(b) || codePoints(a, b);
+  },
+};
+
+/** Something with repeated query keys, as Angular's `ParamMap` is. */
+export interface QueryValues {
+  getAll(name: string): string[];
+}
+
+/** The canonical filters of a URL, leniently: a malformed value is dropped, values are trimmed by their schema, deduplicated case-insensitively, sorted by ORDER and capped at FILTER_VALUES_CAP per key. A well-formed value that names nothing is kept (its pill says "(not found)"). Unknown keys are ignored. */
+export function parseFilters(params: QueryValues): Filters {
+  const values = (key: FilterKey): string[] => {
+    const kept = new Map<string, string>();
+    for (const raw of params.getAll(key)) {
+      const parsed = FILTER_VALUE[key].safeParse(raw);
+      if (parsed.success && !kept.has(folded(parsed.data)))
+        kept.set(folded(parsed.data), parsed.data);
+    }
+    return [...kept.values()].sort(ORDER[key]).slice(0, FILTER_VALUES_CAP);
+  };
+  const text = FILTER_TEXT.safeParse(params.getAll('text')[0] ?? '');
+  return {
+    text: text.success ? text.data : null,
+    status: values('status'),
+    type: values('type'),
+    assignee: values('assignee'),
+    priority: values('priority') as Priority[],
+    label: values('label'),
+  };
+}
+
+/** The query parameters of the filters, in the canonical key order, defaults left out: what `router.navigate([], { queryParams })` writes (Angular keeps the insertion order and drops a null key, checked for milestone 6 Task 15). */
+export function filterParams(filters: Filters): Record<string, string | string[] | null> {
+  const params: Record<string, string | string[] | null> = { text: filters.text };
+  for (const key of FILTER_KEYS) params[key] = filters[key].length > 0 ? [...filters[key]] : null;
+  return params;
+}
+
+/** The filters as `[key, value]` pairs in the canonical order: the issues request's query, and what an address must hold to be canonical. */
+export function filterPairs(filters: Filters): [string, string][] {
+  return Object.entries(filterParams(filters)).flatMap(([key, value]) =>
+    value === null ? [] : [value].flat().map((each): [string, string] => [key, each]),
+  );
+}
+
+/** The filters as the address will hold them once written (each key sorted, deduplicated and capped by `parseFilters`): what comes back after a navigation. */
+export function canonicalFilters(filters: Filters): Filters {
+  const pairs = filterPairs(filters);
+  return parseFilters({
+    getAll: (name) => pairs.filter(([key]) => key === name).map(([, value]) => value),
+  });
+}
+
+/** One string per filter set, to tell whether two URLs ask for the same list. */
+export const filtersKey = (filters: Filters): string => JSON.stringify(filterParams(filters));
+
+export const hasFilters = (filters: Filters): boolean =>
+  filters.text !== null || FILTER_KEYS.some((key) => filters[key].length > 0);
+
+/** Whether an issue the page just created belongs in the filtered list, on the fields a new issue has (labels are empty on create, so a label filter never matches). Mirrors IssueService.search: change both. */
+export function matches(issue: IssueListItem, filters: Filters, me: string | null): boolean {
+  const any = (wanted: readonly string[], value: string) =>
+    wanted.length === 0 || wanted.some((w) => folded(w) === folded(value));
+  const assignee = issue.assignee?.id ?? null;
+  const text = filters.text === null ? null : folded(filters.text);
+  return (
+    any(filters.status, issue.status.name) &&
+    any(filters.type, issue.type.name) &&
+    (filters.priority.length === 0 || filters.priority.includes(issue.priority)) &&
+    filters.label.length === 0 &&
+    (filters.assignee.length === 0 ||
+      filters.assignee.some((a) =>
+        a === 'none' ? assignee === null : (a === 'me' ? me : a) === assignee,
+      )) &&
+    (text === null || folded(issue.title).includes(text) || folded(issue.key).startsWith(text))
+  );
+}
+
+/** The result summary line (decision 47): what the list shows, never a total, always one whole sentence (filters mockup frame 01 says "Showing all issues." without filters). A filter set of one value in one key, or the text alone, gets its own sentence; anything more says "matching your filters", because a sentence put together from clauses cannot be translated whole. `nameOf` gives a person's name from the people already loaded, or null. */
+export function summary(filters: Filters, nameOf: (id: string) => string | null): string {
+  if (!hasFilters(filters)) return $localize`Showing all issues.`;
+  const keys = FILTER_KEYS.filter((key) => filters[key].length > 0);
+  if (filters.text !== null)
+    return keys.length === 0
+      ? $localize`Showing issues matching “${filters.text}:text:”.`
+      : $localize`Showing issues matching your filters.`;
+  const [only] = keys;
+  const [value] = only === undefined ? [] : filters[only];
+  if (keys.length === 1 && value !== undefined && filters[only as FilterKey].length === 1) {
+    if (only === 'label') return $localize`Showing issues labelled ${value}:label:.`;
+    if (only === 'assignee') {
+      if (value === 'me') return $localize`Showing issues assigned to you.`;
+      if (value === 'none') return $localize`Showing issues nobody is assigned to.`;
+      const name = nameOf(value);
+      if (name !== null) return $localize`Showing issues assigned to ${name}:name:.`;
+    }
+  }
+  return $localize`Showing issues matching your filters.`;
+}

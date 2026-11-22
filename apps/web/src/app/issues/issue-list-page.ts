@@ -2,6 +2,7 @@ import {
   Component,
   ElementRef,
   Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -10,9 +11,26 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink, type ParamMap } from '@angular/router';
+import { SessionStore } from '../session/session.store';
+import { Mark } from '../ui/atoms/mark';
+import { ResultSummary } from '../ui/atoms/result-summary';
+import { FilterBar, type FilterChange } from './filter-bar';
+import {
+  filterPairs,
+  filterParams,
+  filtersKey,
+  hasFilters,
+  matches,
+  nameIn,
+  NO_FILTERS,
+  parseFilters,
+  summary,
+  type Filters,
+} from './filters';
 import { refocusAfterRender } from '../ui/atoms/refocus';
-import { Retry } from '../ui/atoms/retry';
+import { Retry, focusHeading } from '../ui/atoms/retry';
 import { waitSeen } from '../ui/atoms/wait-seen';
 import { ToastService } from '../toasts/toast.service';
 import { TypeIcon } from '../ui/atoms/type-icon';
@@ -30,6 +48,13 @@ import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
+const UPDATE_FAILED = $localize`The issues could not be updated. Try again.`;
+const NOTHING = $localize`Nothing matches these filters.`;
+
+/** Whether the address holds exactly the canonical filters, compared as values (an encoding difference is no difference), unknown keys included. */
+const canonical = (params: ParamMap, filters: Filters): boolean =>
+  JSON.stringify(params.keys.flatMap((key) => params.getAll(key).map((value) => [key, value]))) ===
+  JSON.stringify(filterPairs(filters));
 
 /** The issue list (issue-list-c frames 02 to 13): one header while loading, failed and ready (the project tile and name, or a waiting tile and the key), the private line and the actions at the heading's top (filters frame 10), then the list, its skeleton, the failure or the empty state. */
 @Component({
@@ -47,6 +72,9 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
     EmptyState,
     IssueList,
     Icon,
+    Mark,
+    FilterBar,
+    ResultSummary,
   ],
   providers: [IssueListStore],
   host: { '(animationstart)': 'sawWait($event)' },
@@ -140,6 +168,23 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
       color: var(--text);
       font-weight: var(--fw-strong);
     }
+    /* The bar, then the summary line with Clear filters at its end (filters frames 01 and 02). */
+    app-filter-bar {
+      margin-block-end: var(--space-12);
+    }
+    .summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-4) var(--space-16);
+      margin-block-end: var(--space-12);
+    }
+    .summary-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-4) var(--space-16);
+    }
     /* Three type tiles, tilted a little, for the issues to come (list frames 04 and 05). */
     .art {
       display: flex;
@@ -189,6 +234,29 @@ export class IssueListPage {
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  protected readonly session = inject(SessionStore);
+  private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
+  /** The URL is the only place the filters live (milestone 6 decision 47); equal canonical filters are one value, so they never ask again. */
+  protected readonly filters = computed(() => parseFilters(this.params()), {
+    equal: (a, b) => filtersKey(a) === filtersKey(b),
+  });
+  protected readonly filtered = computed(() => hasFilters(this.filters()));
+  /** What the rows on screen show: while a change is on its way the line keeps its sentence (and says "Updating…" once the wait lasts). */
+  protected readonly summary = computed(() =>
+    summary(this.store.shown(), (id) => nameIn(this.store.people(), id)),
+  );
+  /** An emptied list is said to be empty, while the line keeps saying what was asked for (filters frame 08). */
+  protected readonly spoken = computed(() => (this.matchedNothing() ? NOTHING : null));
+  /** The rows on screen are a filtered list with nothing in it. */
+  protected readonly matchedNothing = computed(
+    () => hasFilters(this.store.shown()) && this.store.items().length === 0,
+  );
+  protected readonly nothing = NOTHING;
+  private readonly bar = viewChild(FilterBar);
+  /** The last filter change could not be loaded: the address holds filters the rows do not, and the summary line offers Try again until a refresh answers. */
+  protected readonly updateFailed = signal(false);
   protected readonly added = signal('');
   /** A create is on its way: Enter again sends nothing. */
   protected readonly busy = signal(false);
@@ -216,9 +284,18 @@ export class IssueListPage {
   private readonly list = viewChild(IssueList);
 
   constructor() {
+    let shownKey: string | null = null;
     effect(() => {
       const key = this.key();
+      const filters = this.filters();
       untracked(() => {
+        // Other filters for the list on screen: only the list is asked again, its rows kept until the answer.
+        if (key === shownKey && this.store.state() === 'ready') {
+          void this.refresh(filters);
+          return;
+        }
+        shownKey = key;
+        this.updateFailed.set(false);
         // Another project: nothing said about the last one, and its add no longer blocks this one.
         this.added.set('');
         this.busy.set(false);
@@ -226,9 +303,67 @@ export class IssueListPage {
         this.batchStart.set(0);
         // …nor does a Try again still on its way for it hold the failed state up.
         this.retry.forget();
-        void this.store.load(key);
+        void this.store.load(key, filters);
       });
     });
+    // A pasted or old address: written once in its canonical form, in place (no history entry); the filters it means are the same, so nothing is asked again.
+    effect(() => {
+      const params = this.params();
+      const filters = this.filters();
+      untracked(() => {
+        if (!canonical(params, filters)) void this.navigate(filters, false);
+      });
+    });
+  }
+
+  protected change({ filters, push }: FilterChange): void {
+    if (filtersKey(filters) !== filtersKey(this.filters())) void this.navigate(filters, push);
+  }
+
+  /** Clear filters is a gesture of its own (a history entry); the control that had focus goes with the filters (the summary line's at once, the empty result's when the answer comes), so focus goes to the text field (filters frame 09), which outlives the change. When the answer takes the bar away too (a project with no issues at all), the refresh puts focus on the heading. */
+  protected async clear(): Promise<void> {
+    await this.navigate(NO_FILTERS, true);
+    afterNextRender(
+      () => {
+        const bar = this.bar();
+        if (bar) bar.focusText();
+        else focusHeading(this.host);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** The summary line's Try again after a failed filter change: the address's filters, asked again; nothing while a refresh is on its way. */
+  protected againFilters(): void {
+    if (!this.store.refreshing()) void this.refresh(this.filters());
+  }
+
+  private navigate(filters: Filters, push: boolean): Promise<boolean> {
+    return this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: filterParams(filters),
+      replaceUrl: !push,
+    });
+  }
+
+  private async refresh(filters: Filters): Promise<void> {
+    // Rows swap without motion on a filter change (design system 4.2, B4).
+    this.waited.set(false);
+    this.batchStart.set(0);
+    const done = await this.store.refresh(filters);
+    if (done === null) return;
+    this.updateFailed.set(!done);
+    if (!done) {
+      this.toasts.show(UPDATE_FAILED);
+      return;
+    }
+    if (this.toasts.message() === UPDATE_FAILED) this.toasts.dismiss();
+    // The answer took away the control that had focus (the bar of an emptied project, Try again, a row): focus goes to the heading.
+    refocusAfterRender(this.injector, this.host);
+  }
+
+  protected want(what: 'people' | 'labels'): void {
+    void (what === 'people' ? this.store.loadPeople() : this.store.loadLabels());
   }
 
   protected async add(field: HTMLInputElement): Promise<void> {
@@ -237,7 +372,8 @@ export class IssueListPage {
     const key = this.key();
     this.busy.set(true);
     try {
-      const result = await this.store.add(title);
+      const me = this.session.person()?.id ?? null;
+      const result = await this.store.add(title, (item) => matches(item, this.filters(), me));
       // The person moved to another project meanwhile: this answer is not about what they see.
       if (this.key() !== key) return;
       if (!result.ok) {
@@ -254,14 +390,18 @@ export class IssueListPage {
       this.toasts.dismiss();
       // Not what the person typed meanwhile.
       if (field.value.trim() === title) field.value = '';
-      this.added.set($localize`Added ${result.data.key}:key:.`);
+      this.added.set(
+        matches(result.data, this.filters(), me)
+          ? $localize`Added ${result.data.key}:key:.`
+          : $localize`Added ${result.data.key}:key:. It is hidden by your filters.`,
+      );
     } finally {
       if (this.key() === key) this.busy.set(false);
     }
   }
 
   protected tryAgain(): void {
-    void this.retry.again(() => this.store.load(this.key()));
+    void this.retry.again(() => this.store.load(this.key(), this.filters()));
   }
 
   protected sawWait(event: AnimationEvent): void {

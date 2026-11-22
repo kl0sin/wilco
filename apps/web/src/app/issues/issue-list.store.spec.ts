@@ -1,0 +1,246 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { IssueListItem } from '@wilco/contracts';
+import { fakeServer, type Reply } from '../api/testing';
+import { SessionClient } from '../session/session.client';
+import { ToastService } from '../toasts/toast.service';
+import { NO_FILTERS, type Filters } from './filters';
+import { IssueListStore } from './issue-list.store';
+import { FLEET, fleetIssue, listItem, status, type } from './testing';
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
+const page = (items: IssueListItem[], nextCursor: string | null = null) =>
+  ok({ items, nextCursor });
+const bug = listItem(fleetIssue());
+const task = listItem(
+  fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000510', key: 'FLT-450', type: type('Task') }),
+);
+const done = listItem(
+  fleetIssue({
+    id: '019aa0c0-0000-7000-8000-000000000511',
+    key: 'FLT-451',
+    status: status('Done'),
+  }),
+);
+const filters = (patch: Partial<Filters>): Filters => ({ ...NO_FILTERS, ...patch });
+const BUGS = filters({ text: 'sign in', type: ['Bug'], status: ['In progress', 'To do'] });
+const BUGS_QUERY = 'text=sign%20in&status=In%20progress&status=To%20do&type=Bug';
+
+/** An answer the spec lets through when it chooses. */
+function gate(): { promise: Promise<void>; open: () => void } {
+  let open = () => undefined as void;
+  const promise = new Promise<void>((resolve) => (open = resolve));
+  return { promise, open };
+}
+
+async function setup(
+  routes: Record<string, Reply | readonly Reply[]>,
+  held: Record<string, Promise<void>> = {},
+) {
+  const server = fakeServer({ 'GET /projects/FLT': ok(FLEET), ...routes });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    await held[`${(init?.method ?? 'GET').toUpperCase()} ${url.replace('/api/v1', '')}`];
+    return server.fetch(input, init);
+  });
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      IssueListStore,
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(null) } },
+      {
+        provide: ToastService,
+        useFactory: () => {
+          throw new Error('The store asked for the toast service.');
+        },
+      },
+    ],
+  });
+  const store = TestBed.inject(IssueListStore);
+  const gets = () => server.calls.filter((call) => call.method === 'GET').map((call) => call.path);
+  const keys = () => store.items().map((item) => item.key);
+  return { store, server, gets, keys };
+}
+
+describe('IssueListStore with filters', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('asks the list with the filters as repeated keys, and with no query at all without them', async () => {
+    const { store, gets, keys } = await setup({
+      'GET /projects/FLT/issues': page([bug, task]),
+      [`GET /projects/FLT/issues?${BUGS_QUERY}`]: page([bug]),
+    });
+    await store.load('FLT');
+    expect(keys()).toEqual(['FLT-449', 'FLT-450']);
+    await store.load('FLT', BUGS);
+    expect(keys()).toEqual(['FLT-449']);
+    expect(gets().filter((path) => path.includes('/issues'))).toEqual([
+      '/projects/FLT/issues',
+      `/projects/FLT/issues?${BUGS_QUERY}`,
+    ]);
+  });
+
+  it('keeps the rows while a refresh runs and replaces them when it answers', async () => {
+    const answer = gate();
+    const { store, gets, keys } = await setup(
+      {
+        'GET /projects/FLT/issues': page([bug, task]),
+        'GET /projects/FLT/issues?type=Task': page([task]),
+      },
+      { 'GET /projects/FLT/issues?type=Task': answer.promise },
+    );
+    await store.load('FLT');
+    const refreshed = store.refresh(filters({ type: ['Task'] }));
+    expect([keys(), store.refreshing(), store.state()]).toEqual([
+      ['FLT-449', 'FLT-450'],
+      true,
+      'ready',
+    ]);
+    answer.open();
+    expect(await refreshed).toBe(true);
+    expect([keys(), store.refreshing()]).toEqual([['FLT-450'], false]);
+    // Only the list: the project is not read again.
+    expect(gets().filter((path) => path === '/projects/FLT')).toHaveLength(1);
+  });
+
+  it('drops an answer older than the latest refresh', async () => {
+    const slow = gate();
+    const { store, keys } = await setup(
+      {
+        'GET /projects/FLT/issues': page([bug, task]),
+        'GET /projects/FLT/issues?type=Bug': page([bug]),
+        'GET /projects/FLT/issues?type=Task': page([task]),
+      },
+      { 'GET /projects/FLT/issues?type=Bug': slow.promise },
+    );
+    await store.load('FLT');
+    const first = store.refresh(filters({ type: ['Bug'] }));
+    expect(await store.refresh(filters({ type: ['Task'] }))).toBe(true);
+    slow.open();
+    expect(await first).toBeNull();
+    expect([keys(), store.refreshing()]).toEqual([['FLT-450'], false]);
+  });
+
+  it('keeps the old rows and answers false when a refresh fails', async () => {
+    const { store, keys } = await setup({
+      'GET /projects/FLT/issues': page([bug, task]),
+      'GET /projects/FLT/issues?type=Task': { status: 500 },
+    });
+    await store.load('FLT');
+    expect(await store.refresh(filters({ type: ['Task'] }))).toBe(false);
+    expect([keys(), store.refreshing(), store.state()]).toEqual([
+      ['FLT-449', 'FLT-450'],
+      false,
+      'ready',
+    ]);
+  });
+
+  it('sends the filters with the cursor on Show more and drops the cursor on a filter change', async () => {
+    const { store, gets, keys } = await setup({
+      'GET /projects/FLT/issues?type=Bug': page([bug], 'c1'),
+      'GET /projects/FLT/issues?type=Bug&cursor=c1': page([done]),
+      'GET /projects/FLT/issues?type=Task': page([task]),
+    });
+    await store.load('FLT', filters({ type: ['Bug'] }));
+    expect(await store.more()).toBe(true);
+    expect(keys()).toEqual(['FLT-449', 'FLT-451']);
+    await store.refresh(filters({ type: ['Task'] }));
+    expect([keys(), store.nextCursor()]).toEqual([['FLT-450'], null]);
+    expect(gets().filter((path) => path.includes('/issues'))).toEqual([
+      '/projects/FLT/issues?type=Bug',
+      '/projects/FLT/issues?type=Bug&cursor=c1',
+      '/projects/FLT/issues?type=Task',
+    ]);
+  });
+
+  it('pages the rows on screen after a failed refresh, not the filters that failed', async () => {
+    const { store, gets, keys } = await setup({
+      'GET /projects/FLT/issues': page([bug], 'c1'),
+      'GET /projects/FLT/issues?cursor=c1': page([task]),
+      'GET /projects/FLT/issues?status=Done': { status: 500 },
+    });
+    await store.load('FLT');
+    expect(await store.refresh(filters({ status: ['Done'] }))).toBe(false);
+    expect(await store.more()).toBe(true);
+    expect(keys()).toEqual(['FLT-449', 'FLT-450']);
+    expect(gets().filter((path) => path.includes('/issues'))).toEqual([
+      '/projects/FLT/issues',
+      '/projects/FLT/issues?status=Done',
+      '/projects/FLT/issues?cursor=c1',
+    ]);
+  });
+
+  it('asks for no next page while a refresh runs, and pages the rows on screen once it failed', async () => {
+    const late = gate();
+    const { store, gets, keys } = await setup(
+      {
+        'GET /projects/FLT/issues': page([bug], 'c1'),
+        'GET /projects/FLT/issues?cursor=c1': page([task]),
+        'GET /projects/FLT/issues?type=Task': { status: 500 },
+      },
+      { 'GET /projects/FLT/issues?type=Task': late.promise },
+    );
+    await store.load('FLT');
+    const refreshed = store.refresh(filters({ type: ['Task'] }));
+    expect(await store.more()).toBeNull();
+    late.open();
+    expect(await refreshed).toBe(false);
+    expect(await store.more()).toBe(true);
+    expect(keys()).toEqual(['FLT-449', 'FLT-450']);
+    expect(gets().filter((path) => path.includes('/issues'))).toEqual([
+      '/projects/FLT/issues',
+      '/projects/FLT/issues?type=Task',
+      '/projects/FLT/issues?cursor=c1',
+    ]);
+  });
+
+  it('asks for the people and the labels again after a read that failed', async () => {
+    const people = [{ id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null }];
+    const { store } = await setup({
+      'GET /projects/FLT/issues': page([bug]),
+      'GET /projects/FLT/people': [{ status: 500 }, ok(people)],
+      'GET /projects/FLT/labels': [{ status: 500 }, ok(['sso'])],
+    });
+    await store.load('FLT');
+    await Promise.all([store.loadPeople(), store.loadLabels()]);
+    expect([store.people(), store.labels()]).toEqual([null, null]);
+    await Promise.all([store.loadPeople(), store.loadLabels()]);
+    expect([store.people(), store.labels()]).toEqual([people, ['sso']]);
+  });
+
+  it('inserts a created issue only when it matches the filters', async () => {
+    const created = fleetIssue({
+      id: '019aa0c0-0000-7000-8000-000000000520',
+      key: 'FLT-452',
+      title: 'Crew switcher',
+      type: type('Task'),
+    });
+    const { store, keys } = await setup({
+      'GET /projects/FLT/issues?type=Bug': page([bug, done]),
+      'POST /projects/FLT/issues': { status: 201, body: created },
+    });
+    await store.load('FLT', filters({ type: ['Bug'] }));
+    const hidden = await store.add('Crew switcher', () => false);
+    expect([hidden.ok, keys()]).toEqual([true, ['FLT-449', 'FLT-451']]);
+    await store.add('Crew switcher', () => true);
+    expect(keys()).toEqual(['FLT-449', 'FLT-452', 'FLT-451']);
+  });
+
+  it('loads the people and the labels once per project, only when asked', async () => {
+    const people = [{ id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null }];
+    const { store, gets } = await setup({
+      'GET /projects/FLT/issues': page([bug]),
+      'GET /projects/FLT/people': ok(people),
+      'GET /projects/FLT/labels': ok(['auth', 'sso']),
+    });
+    await store.load('FLT');
+    expect([store.people(), store.labels()]).toEqual([null, null]);
+    await Promise.all([store.loadPeople(), store.loadPeople(), store.loadLabels()]);
+    await store.loadLabels();
+    expect([store.people(), store.labels()]).toEqual([people, ['auth', 'sso']]);
+    expect(gets().filter((path) => /people|labels/.test(path))).toEqual([
+      '/projects/FLT/people',
+      '/projects/FLT/labels',
+    ]);
+  });
+});
