@@ -8,7 +8,7 @@ import { IssueService } from '../src/issues/issue.service.js';
 import { MembershipService } from '../src/people/membership.service.js';
 import { ProjectService } from '../src/projects/project.service.js';
 import { TEST_MIGRATION_URL, auditRows, connect, eventRows, one, rows } from './support/db.js';
-import { createIssue, type Fleet, startFleet, uuidv7 } from './support/fleet.js';
+import { createIssue, type Fleet, ownerAccess, startFleet, uuidv7 } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
 
 const projectMissing = { statusCode: 404, code: 'project_not_found', message: 'Project not found' };
@@ -451,19 +451,3 @@ describe('reading issues and their history', () => {
     }
   });
 });
-
-// An Owner's ability and bindings, so that the only reason left to refuse is what the command reads from the database.
-async function ownerAccess(userId: string): Promise<Access> {
-  const org = (await one(sql<{ id: string }>`select id from organisation`)).id;
-  const owner: CallerBinding[] = [{ scopeType: 'organisation', scopeId: org, role: 'Owner' }];
-  const caller: Caller = {
-    userId,
-    credential: { kind: 'session', id: '019aa0c0-0000-7000-8000-0000000000b0' },
-    via: 'web',
-    ip: null,
-    userAgent: null,
-    requestId: await uuidv7(),
-    clientName: null,
-  };
-  return { caller, ability: defineAbilityFor(caller, owner), bindings: owner };
-}

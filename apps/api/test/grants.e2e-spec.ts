@@ -1,0 +1,139 @@
+import { sql } from 'kysely';
+import { TEST_APP_URL, freshDatabase, rows } from './support/db.js';
+
+// Every right the application role holds after the last migration, by table and by column, read from the catalog's own ACLs (information_schema repeats a table grant on every column). A table-level REVOKE in a later migration also drops the column grants an earlier one gave, so this is the one place that shows the sum of 0001 to 0009: milestone 4's importing_since, milestone 7's narrowed configuration tables and phase 2A's sprint columns. A change here is a change to what the API may write.
+describe('the rights of the application role', () => {
+  beforeAll(() => freshDatabase());
+
+  it('holds exactly these table and column privileges', async () => {
+    const found = await rows(
+      sql<{ table: string; privileges: string[]; columns: Record<string, string[]> | null }>`
+        with me as (select oid from pg_roles where rolname = current_user)
+        select c.relname as table,
+          coalesce((select array_agg(a.privilege_type::text order by a.privilege_type)
+                    from aclexplode(c.relacl) a where a.grantee = (select oid from me)), '{}') as privileges,
+          (select jsonb_object_agg(x.privilege, x.columns) from (
+             select e.privilege_type as privilege, array_agg(att.attname::text order by att.attname) as columns
+             from pg_attribute att, aclexplode(att.attacl) e
+             where att.attrelid = c.oid and att.attnum > 0 and not att.attisdropped and e.grantee = (select oid from me)
+             group by e.privilege_type) x) as columns
+        from pg_class c join pg_namespace n on n.oid = c.relnamespace
+        where n.nspname = 'public' and c.relkind in ('r', 'p', 'S')
+        order by c.relname`,
+      TEST_APP_URL,
+    );
+    const shown = Object.fromEntries(
+      found.map(({ table, privileges, columns }) => [
+        table,
+        columns === null ? privileges : { table: privileges, ...columns },
+      ]),
+    );
+    const all = ['DELETE', 'INSERT', 'SELECT', 'UPDATE'];
+    expect(shown).toEqual({
+      account: all,
+      api_token: {
+        table: ['SELECT'],
+        INSERT: [
+          'expires_at',
+          'name',
+          'org_id',
+          'prefix',
+          'project_ids',
+          'scope',
+          'secret_hash',
+          'user_id',
+        ],
+        UPDATE: ['last_used_at', 'revoked_at'],
+      },
+      audit_log: {
+        table: ['SELECT'],
+        INSERT: [
+          'action',
+          'actor_id',
+          'actor_kind',
+          'credential_id',
+          'credential_kind',
+          'details',
+          'ip',
+          'org_id',
+          'outcome',
+          'request_id',
+          'target_id',
+          'target_type',
+          'user_agent',
+          'via',
+        ],
+      },
+      audit_log_id_seq: ['USAGE'],
+      custom_field: {
+        table: ['SELECT'],
+        INSERT: ['created_by', 'name', 'options', 'org_id', 'position', 'type'],
+        UPDATE: ['name', 'options', 'position', 'retired_at', 'version'],
+      },
+      custom_field_project: {
+        table: ['INSERT', 'SELECT'],
+        UPDATE: ['enabled', 'required', 'type_ids'],
+      },
+      issue: ['INSERT', 'SELECT', 'UPDATE'],
+      issue_event: {
+        table: ['SELECT'],
+        INSERT: [
+          'actor_id',
+          'actor_kind',
+          'client_name',
+          'credential_id',
+          'credential_kind',
+          'external_id',
+          'field_key',
+          'issue_id',
+          'kind',
+          'meta',
+          'new_display',
+          'new_value',
+          'occurred_at',
+          'old_display',
+          'old_value',
+          'project_id',
+          'request_id',
+          'source',
+          'via',
+          'visibility',
+        ],
+      },
+      issue_event_id_seq: ['USAGE'],
+      issue_type: {
+        table: ['INSERT', 'SELECT'],
+        UPDATE: ['icon', 'level', 'name', 'position', 'retired_at'],
+      },
+      kysely_migration: ['SELECT'],
+      kysely_migration_lock: [],
+      organisation: all,
+      project: {
+        table: ['INSERT', 'SELECT'],
+        UPDATE: [
+          'archived_at',
+          'config_version',
+          'description',
+          'importing_since',
+          'name',
+          'next_issue_number',
+          'visibility',
+        ],
+      },
+      role_binding: { table: ['DELETE', 'INSERT', 'SELECT'], UPDATE: ['role'] },
+      session: all,
+      sprint: {
+        table: ['SELECT'],
+        INSERT: ['created_by', 'end_date', 'goal', 'name', 'number', 'project_id', 'start_date'],
+        UPDATE: ['end_date', 'ended_at', 'goal', 'name', 'start_date', 'version'],
+      },
+      status: {
+        table: ['INSERT', 'SELECT'],
+        UPDATE: ['category', 'color', 'name', 'position', 'resolutions', 'retired_at'],
+      },
+      user: ['INSERT', 'SELECT', 'UPDATE'],
+      verification: all,
+      workflow_transition: { table: ['DELETE', 'INSERT', 'SELECT'], UPDATE: ['name'] },
+    });
+  });
+});

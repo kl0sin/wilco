@@ -8,7 +8,7 @@ import type {
   Visibility,
 } from '@wilco/contracts';
 import type { Kysely } from 'kysely';
-import type { Caller, RequestOrigin } from '../access/caller.js';
+import type { Caller, RequestOrigin, Via } from '../access/caller.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
@@ -76,6 +76,16 @@ export type AuditDetails = {
   custom_field_changed: { fields?: ChangedFields; optionIds?: string[] };
   custom_field_retired: Record<string, never>;
   custom_field_restored: Record<string, never>;
+  // A project's sprints (decision 21): numbers and field names, never a name or a goal. `number` is absent on a refused create; `moved` counts the issues that moved on, `shifted` the later sprints whose days moved with it.
+  sprint_created: { projectId: string; number?: number };
+  sprint_changed: { projectId: string; number?: number; fields?: string[]; shifted?: number };
+  sprint_ended: {
+    projectId: string;
+    number?: number;
+    early?: boolean;
+    moved?: number;
+    shifted?: number;
+  };
 };
 export type AuditAction = keyof AuditDetails;
 
@@ -87,8 +97,12 @@ type AuditEntryOf<A extends AuditAction> = {
     userId: string | null;
     credential: Caller['credential'] | null;
   };
-  origin: RequestOrigin;
-  target?: { type: 'user' | 'project' | 'token' | 'issue' | 'custom_field'; id: string };
+  // `automation` is the system's channel: only the settle of sprints writes it (decision 17).
+  origin: Omit<RequestOrigin, 'via'> & { via: Via | 'automation' };
+  target?: {
+    type: 'user' | 'project' | 'token' | 'issue' | 'custom_field' | 'sprint';
+    id: string;
+  };
   details?: AuditDetails[A];
 };
 export type AuditEntry = { [A in AuditAction]: AuditEntryOf<A> }[AuditAction];
@@ -133,6 +147,9 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   custom_field_changed: ['fields', 'optionIds'],
   custom_field_retired: [],
   custom_field_restored: [],
+  sprint_created: ['projectId', 'number'],
+  sprint_changed: ['projectId', 'number', 'fields', 'shifted'],
+  sprint_ended: ['projectId', 'number', 'early', 'moved', 'shifted'],
 };
 
 // A refusal for lack of permission inside a transaction. It carries its audit entry out, so `refusals` writes it after the rollback has released the locks.

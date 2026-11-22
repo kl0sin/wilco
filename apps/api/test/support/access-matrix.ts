@@ -12,6 +12,7 @@ export type Credential =
 export type Check =
   | 'project read'
   | 'project administer'
+  | 'project plan'
   | 'issue read'
   | 'issue create'
   | 'issue update'
@@ -30,6 +31,7 @@ export type Row = {
 export const CHECKS: readonly Check[] = [
   'project read',
   'project administer',
+  'project plan',
   'issue read',
   'issue create',
   'issue update',
@@ -62,6 +64,8 @@ function row(org: OrgRole, visibility: Visibility, bound: Bound, credential: Cre
     allowed: {
       'project read': reads,
       'project administer': effective === 3 && scope === null,
+      // Planning is issue work for a session; no token plans (decision 20).
+      'project plan': writes && scope === null,
       'issue read': reads,
       'issue create': writes,
       'issue update': writes,

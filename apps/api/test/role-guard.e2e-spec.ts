@@ -98,4 +98,12 @@ describe('assertApplicationRole and the audit log', () => {
     await expect(check()).rejects.toThrow(RoleGuardError);
     await expect(check()).rejects.toThrow(table);
   });
+  it.each(['user', 'project', 'issue', 'issue_type', 'status', 'sprint', 'api_token'])(
+    'refuses a role that may delete %s rows, which history points to',
+    async (table) => {
+      await freshDatabase();
+      await rows(sql`grant delete on ${sql.table(table)} to wilco_app`);
+      await expect(check()).rejects.toThrow(`not a role that can delete ${table} rows`);
+    },
+  );
 });

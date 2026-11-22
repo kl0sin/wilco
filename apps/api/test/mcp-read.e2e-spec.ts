@@ -52,12 +52,14 @@ describe.each(ERAS)('the read tools (%s)', (era) => {
       visibility: 'organisation',
       key: 'FLT',
       types: [{ name: 'Task' }, { name: 'Bug' }, { name: 'Epic' }],
+      sprints: [],
     });
     expect(result.text.split('\n')).toEqual(
       expect.arrayContaining([
         'Fleet (FLT)',
         'Types: Task, Bug, Epic (epic)',
         "Statuses: To do (todo), Reopened (todo), In progress (in_progress), Code review (in_progress), Ready for QA (in_progress), In QA (in_progress), Done (done), Closed (done; resolutions: Duplicate, Won't do, No repro)",
+        'Sprints: none planned.',
         'Moves: from any status to any other',
       ]),
     );

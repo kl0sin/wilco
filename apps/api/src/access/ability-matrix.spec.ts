@@ -18,6 +18,8 @@ const ask = (ability: AppAbility, check: Check, visibility: Row['visibility']): 
       return allowed(ability, 'read', project);
     case 'project administer':
       return allowed(ability, 'administer', project);
+    case 'project plan':
+      return allowed(ability, 'plan', project);
     case 'issue read':
       return allowed(ability, 'read', issue);
     case 'issue create':

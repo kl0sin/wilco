@@ -117,6 +117,7 @@ export interface Issue {
   resolved_at: Timestamp | null;
   size: string | null;
   source: string | null;
+  sprint_id: string | null;
   status_id: string;
   title: string;
   type_id: string;
@@ -204,6 +205,20 @@ export interface Session {
   user_id: string;
 }
 
+export interface Sprint {
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  end_date: Timestamp;
+  ended_at: Timestamp | null;
+  goal: Generated<string>;
+  id: Generated<string>;
+  name: string;
+  number: number;
+  project_id: string;
+  start_date: Timestamp;
+  version: Generated<number>;
+}
+
 export interface Status {
   category: string;
   color: string;
@@ -258,6 +273,7 @@ export interface DB {
   project: Project;
   role_binding: RoleBinding;
   session: Session;
+  sprint: Sprint;
   status: Status;
   user: User;
   verification: Verification;

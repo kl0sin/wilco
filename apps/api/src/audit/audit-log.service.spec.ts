@@ -59,6 +59,9 @@ describe('audit details', () => {
       custom_field_changed: ['fields', 'optionIds'],
       custom_field_retired: [],
       custom_field_restored: [],
+      sprint_created: ['projectId', 'number'],
+      sprint_changed: ['projectId', 'number', 'fields', 'shifted'],
+      sprint_ended: ['projectId', 'number', 'early', 'moved', 'shifted'],
     });
   });
   it.each<[AuditAction, Record<string, unknown>]>([

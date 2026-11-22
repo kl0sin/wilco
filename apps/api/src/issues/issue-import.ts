@@ -8,7 +8,8 @@ import type { DB } from '../db/db.types.js';
 import type { ImportedEvent, ImportedIssue, ProjectShape } from '../import/jira-mapper.js';
 import { ImportRefused } from '../import/jira-site.js';
 import { PLACEHOLDER_DOMAIN } from '../people/placeholder-users.js';
-import { json, rankAfterLast } from './issue.service.js';
+import { json } from './history-rows.js';
+import { rankAfterLast } from './issue.service.js';
 
 export type ImportRun = {
   runId: string;

@@ -17,6 +17,8 @@ import { MembershipService } from './people/membership.service.js';
 import { UsersController } from './people/users.controller.js';
 import { IssueService } from './issues/issue.service.js';
 import { IssuesController } from './issues/issues.controller.js';
+import { PlanningController } from './issues/planning.controller.js';
+import { PlanningService } from './issues/planning.service.js';
 import { ProjectMembersService } from './projects/project-members.service.js';
 import { ProjectSettingsService } from './projects/project-settings.service.js';
 import { ProjectWorkflowService } from './projects/project-workflow.service.js';
@@ -34,6 +36,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     UsersController,
     ProjectsController,
     IssuesController,
+    PlanningController,
     TokensController,
     FieldsController,
   ],
@@ -46,6 +49,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ProjectSettingsService,
     ProjectWorkflowService,
     IssueService,
+    PlanningService,
     TokenService,
     CustomFieldService,
     McpHandler,
