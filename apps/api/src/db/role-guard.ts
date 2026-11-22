@@ -33,7 +33,17 @@ export async function assertApplicationRole<T>(db: Kysely<T>): Promise<void> {
     }
   }
   // Nothing that history points to is hard-deleted (spec section 7): the role may delete none of these rows. Before a migration creates a table, to_regclass is null and the check answers false.
-  for (const table of ['user', 'project', 'issue', 'issue_type', 'status', 'sprint', 'api_token']) {
+  for (const table of [
+    'user',
+    'project',
+    'issue',
+    'issue_type',
+    'status',
+    'sprint',
+    'api_token',
+    'custom_field',
+    'custom_field_project',
+  ]) {
     const deletable = await sql<{ can_delete: boolean }>`
       select coalesce(has_table_privilege(current_user, to_regclass(${'public.' + table}), 'DELETE, TRUNCATE'), false) as can_delete
     `.execute(db);
