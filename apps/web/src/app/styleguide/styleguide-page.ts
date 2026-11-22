@@ -10,7 +10,16 @@ import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 
 export type SamplePage =
-  'header' | 'loading' | 'failed' | 'retrying' | 'missing' | 'empty' | 'empty-member' | 'stage';
+  | 'header'
+  | 'loading'
+  | 'failed'
+  | 'retrying'
+  | 'missing'
+  | 'empty'
+  | 'empty-member'
+  | 'stage'
+  | 'failed-framed'
+  | 'missing-framed';
 
 /** The page-level samples: each is a whole page with its one h1, so the styleguide itself keeps one. */
 export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
@@ -22,6 +31,8 @@ export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
   { sample: 'empty', name: $localize`Empty, for someone who may create` },
   { sample: 'empty-member', name: $localize`Empty, for someone who may not` },
   { sample: 'stage', name: $localize`Stage: a card in the centred column, a foot across the page` },
+  { sample: 'failed-framed', name: $localize`Loading failed, in the quiet frame (the issue page)` },
+  { sample: 'missing-framed', name: $localize`Not there, in the quiet frame (the issue page)` },
 ];
 
 /** One page-level state of section 5.2 as a whole page, at /styleguide/pages/:sample (invented data only). */
@@ -124,6 +135,28 @@ export const SAMPLE_PAGES: readonly { sample: SamplePage; name: string }[] = [
               <a action appLink routerLink="/styleguide" i18n>All projects</a>
             </app-page-state>
           }
+          @case ('failed-framed') {
+            <app-page-state
+              kind="failed"
+              look="framed"
+              [heading]="sampleKey"
+              message="The issue could not be loaded."
+              i18n-message
+              (retry)="tries.set(tries() + 1)"
+            />
+          }
+          @case ('missing-framed') {
+            <app-page-state
+              kind="missing"
+              look="framed"
+              heading="Issue not found"
+              i18n-heading
+              message="There is no issue with this key, or you cannot see it."
+              i18n-message
+            >
+              <a action appLink routerLink="/styleguide" i18n>All projects</a>
+            </app-page-state>
+          }
           @case ('empty') {
             <app-page-header heading="Projects" i18n-heading lead="Nothing here yet." i18n-lead />
             <app-empty-state
@@ -220,4 +253,6 @@ export class StyleguidePage {
   protected readonly rows = ['30%', '22%', '36%'];
   /** How often Try again was pressed on the failed sample, so the keyboard test sees the press arrive. */
   protected readonly tries = signal(0);
+  /** The issue key a framed sample's hidden h1 names. */
+  protected readonly sampleKey = 'FLT-449';
 }

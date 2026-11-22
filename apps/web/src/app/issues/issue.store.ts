@@ -72,6 +72,8 @@ export class IssueStore {
       const issue = await this.api.get(path, issueSchema);
       if (this.run !== run) return;
       if (!issue.ok) {
+        if (issue.status === 404) await this.findProjectOf(key, run);
+        if (this.run !== run) return;
         this.state.set(issue.status === 404 ? 'missing' : 'failed');
         return;
       }
@@ -96,6 +98,17 @@ export class IssueStore {
       this.people.set(people.ok ? people.data : []);
       this.state.set('ready');
     });
+  }
+
+  /** A missing issue whose key names a project the person sees: the page leads back to that project's issues (issue-c-states frame 04). Any refusal leaves `project` empty, and the page leads to all projects (frame 08). */
+  private async findProjectOf(key: string, run: number): Promise<void> {
+    const dash = key.lastIndexOf('-');
+    if (dash <= 0) return;
+    const project = await this.api.get(
+      `/projects/${encodeURIComponent(key.slice(0, dash))}`,
+      projectDetailSchema,
+    );
+    if (this.run === run && project.ok) this.project.set(project.data);
   }
 
   /** Asks once while a page is on its way, so a second press does not repeat entries. True when the page was added, false when it could not be loaded, null when nothing was asked or the answer is for an issue no longer shown. */

@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { declared } from '../atoms/testing';
 import { PageState, type PageStateKind } from './page-state';
 
 @Component({
@@ -10,6 +11,7 @@ import { PageState, type PageStateKind } from './page-state';
       [heading]="heading()"
       [message]="message()"
       [busy]="busy()"
+      [look]="look()"
       (retry)="retried = retried + 1"
     >
       <div class="wl-skeleton" id="rows"></div>
@@ -22,6 +24,7 @@ class Host {
   readonly heading = signal<string | undefined>('FLT');
   readonly message = signal('Loading issues…');
   readonly busy = signal(false);
+  readonly look = signal<'plain' | 'framed'>('plain');
   retried = 0;
 }
 
@@ -123,5 +126,49 @@ describe('PageState', () => {
       text('a'),
       el.querySelector('[role="status"], [role="alert"], button, #rows'),
     ]).toEqual(['There is no project with this key, or you cannot see it.', 'All projects', null]);
+  });
+
+  it('in the framed look: failed and missing in the ring frame with the quiet mark, the loading sentence for screen readers only', async () => {
+    const seen: unknown[] = [];
+    for (const kind of ['loading', 'failed', 'missing'] as const) {
+      TestBed.resetTestingModule();
+      const fixture = TestBed.createComponent(Host);
+      fixture.componentInstance.kind.set(kind);
+      fixture.componentInstance.look.set('framed');
+      fixture.componentInstance.message.set('Said.');
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      seen.push([
+        kind,
+        el.querySelector('.frame app-mark.quiet')
+          ? 'quiet mark'
+          : el.querySelector('app-mark')
+            ? 'accent mark'
+            : 'none',
+        el.querySelector('[role="status"]')?.classList.contains('tw:sr-only') ?? null,
+      ]);
+    }
+    expect(seen).toEqual([
+      ['loading', 'none', true],
+      ['failed', 'quiet mark', null],
+      ['missing', 'quiet mark', null],
+    ]);
+  });
+
+  it('shows the placeholder, its cards included, only once the wait has lasted, as the sentence', async () => {
+    const shown: string[] = [];
+    for (const look of ['plain', 'framed'] as const) {
+      TestBed.resetTestingModule();
+      const fixture = TestBed.createComponent(Host);
+      fixture.componentInstance.look.set(look);
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      const placeholder = el.querySelector<HTMLElement>('#rows')!.parentElement!;
+      shown.push(declared(placeholder, 'animation'));
+    }
+    expect(shown).toEqual([
+      'wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both',
+      'wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both',
+    ]);
   });
 });

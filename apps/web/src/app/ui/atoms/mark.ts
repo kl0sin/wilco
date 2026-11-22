@@ -1,9 +1,9 @@
 import { Component, input } from '@angular/core';
 
-/** The wilco mark: an accent square with the beacon in it, from the mockups. Decorative: the wordmark text or the heading next to it names it. */
+/** The wilco mark: an accent square with the beacon in it, from the mockups. Decorative: the wordmark text or the heading next to it names it. `tone="quiet"` draws it in `--text3` on a faint square, for a failure or a missing page, which should not light the orange (issue-c-states frames 02 to 08). */
 @Component({
   selector: 'app-mark',
-  host: { 'aria-hidden': 'true' },
+  host: { 'aria-hidden': 'true', '[class.quiet]': "tone() === 'quiet'" },
   template: `
     <svg
       [attr.width]="size()"
@@ -37,9 +37,19 @@ import { Component, input } from '@angular/core';
     path {
       stroke: var(--on-accent);
     }
+    :host(.quiet) rect {
+      fill: color-mix(in srgb, var(--text3) 18%, transparent);
+    }
+    :host(.quiet) circle {
+      fill: var(--text3);
+    }
+    :host(.quiet) path {
+      stroke: var(--text3);
+    }
   `,
 })
 export class Mark {
   /** 16 (footer), 24 (top bar), 40 (empty state). */
   readonly size = input<16 | 24 | 40>(24);
+  readonly tone = input<'accent' | 'quiet'>('accent');
 }

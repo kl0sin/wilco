@@ -2,22 +2,38 @@
   <!-- While Try again runs, the failed state stays (its button busy and focused) instead of the loading state. -->
   @switch (retry.busy() ? 'failed' : store.state()) {
     @case ('loading') {
-      <app-page-state kind="loading" [heading]="key()" message="Loading the issue…" i18n-message />
+      <app-page-state
+        kind="loading"
+        look="framed"
+        [heading]="key()"
+        message="Loading the issue…"
+        i18n-message
+      >
+        <div class="layout" (animationstart)="sawSkeleton($event)"><app-issue-skeleton /></div>
+      </app-page-state>
     }
     @case ('missing') {
       <app-page-state
         kind="missing"
+        look="framed"
         heading="Issue not found"
         i18n-heading
         message="There is no issue with this key, or you cannot see it."
         i18n-message
       >
-        <a action appLink routerLink="/" i18n>All projects</a>
+        @if (store.project(); as project) {
+          <a action appLink [routerLink]="['/projects', project.key]" i18n
+            >Issues in {{ project.name }}</a
+          >
+        } @else {
+          <a action appLink routerLink="/" i18n>All projects</a>
+        }
       </app-page-state>
     }
     @case ('failed') {
       <app-page-state
         kind="failed"
+        look="framed"
         [heading]="key()"
         message="The issue could not be loaded."
         i18n-message
@@ -27,19 +43,35 @@
     }
     @case ('ready') {
       @if (store.issue(); as issue) {
-        <div class="layout">
-          <app-issue-header
-            [issue]="issue"
-            [canUpdate]="canUpdate()"
-            [canMove]="canMove()"
-            [statuses]="store.project()?.statuses ?? []"
-            [editingTitle]="editor.editingTitle()"
-            [titleDraft]="editor.titleDraft()"
-            (editTitle)="editTitle()"
-            (saveTitle)="saveTitle($event)"
-            (closeTitle)="closeTitle($event)"
-            (startMove)="editor.startMove($event)"
-          />
+        <div class="layout" [class.arrived]="waited()">
+          <div class="head">
+            @if (conflict(); as shown) {
+              <app-conflict-banner
+                [message]="conflictMessage"
+                [count]="shown.count"
+                (dismissed)="clearConflict()"
+              />
+            }
+            <app-issue-header
+              [issue]="issue"
+              [canUpdate]="canUpdate()"
+              [canMove]="canMove()"
+              [statuses]="store.project()?.statuses ?? []"
+              [editingTitle]="editor.editingTitle()"
+              [titleDraft]="editor.titleDraft()"
+              (editTitle)="editTitle()"
+              (saveTitle)="saveTitle($event)"
+              (closeTitle)="closeTitle($event)"
+              (startMove)="editor.startMove($event)"
+            />
+            @for (target of editor.panels(); track target.id) {
+              <app-move-panel
+                [status]="target"
+                (confirmed)="move(target, $event)"
+                (cancelled)="closeMove()"
+              />
+            }
+          </div>
           <app-details-rail
             [issue]="issue"
             [project]="store.project()"
@@ -55,13 +87,6 @@
             (labelsCancel)="cancelLabels()"
           />
           <div class="body">
-            @for (target of editor.panels(); track target.id) {
-              <app-move-panel
-                [status]="target"
-                (confirmed)="move(target, $event)"
-                (cancelled)="closeMove()"
-              />
-            }
             <app-description-card
               [description]="issue.description"
               [canEdit]="canUpdate()"

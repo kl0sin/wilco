@@ -498,14 +498,11 @@ function appFiles() {
 const LEGACY = {
   'raw values': {
     'apps/web/src/app/issues/issue-list-page.ts': 4,
-    'apps/web/src/app/issues/move-panel.ts': 3,
   },
   'inline styles': {
     'apps/web/src/app/ui/atoms/status-glyph.html': 23,
   },
-  'forbidden patterns': {
-    'apps/web/src/app/issues/move-panel.html': 1,
-  },
+  'forbidden patterns': {},
 };
 
 // Section 2.5: files under ui/ are never in LEGACY. The glyph templates moved there with their inline styles are the one exception, until the icon data-map rewrite.

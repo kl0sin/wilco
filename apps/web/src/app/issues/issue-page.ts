@@ -7,6 +7,7 @@ import {
   effect,
   inject,
   input,
+  signal,
   untracked,
   viewChild,
 } from '@angular/core';
@@ -19,10 +20,12 @@ import { Retry, focusHeading } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
 import { PageState } from '../ui/molecules/page-state';
 import { ActivitySection } from './activity-section';
+import { ConflictBanner } from './conflict-banner';
 import { DescriptionCard } from './description-card';
 import { DetailsRail } from './details-rail';
 import { IssueEditor, type EditResult } from './issue-editor';
 import { IssueHeader } from './issue-header';
+import { IssueSkeleton } from './issue-skeleton';
 import { IssueStore } from './issue.store';
 import { MovePanel } from './move-panel';
 import { mayWork } from './project-role';
@@ -43,6 +46,8 @@ const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
     DescriptionCard,
     ActivitySection,
     DetailsRail,
+    ConflictBanner,
+    IssueSkeleton,
   ],
   providers: [IssueStore, IssueEditor],
   templateUrl: './issue-page.html',
@@ -62,8 +67,21 @@ const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
       gap: var(--space-28) var(--space-32);
       align-items: start;
     }
-    app-issue-header {
+    .head {
       grid-area: head;
+      min-inline-size: 0;
+    }
+    /* issue-c frames 12 and 22: the move panel sits 24 under the status row, in the header's column, so it stays next to the pill at every width. */
+    app-move-panel {
+      margin-block-start: var(--space-24);
+    }
+    /* issue-c frame 20: the conflict 20 above the key line. */
+    app-conflict-banner {
+      margin-block-end: var(--space-20);
+    }
+    /* The issue arrives as the project list's rows do after a skeleton: a fade, opacity only, and only when the skeleton came into sight, so a quick load does not stack a second movement on the page enter (4.2). */
+    .layout.arrived {
+      animation: wl-fade-in var(--dur-slow) var(--curve-out) both;
     }
     app-details-rail {
       grid-area: rail;
@@ -110,6 +128,11 @@ export class IssuePage {
   protected readonly canUpdate = computed(() => mayWork(this.store.project()?.role));
   protected readonly canMove = this.canUpdate;
   protected readonly retry = new Retry();
+  protected readonly conflictMessage = SAVE_MESSAGES.conflict;
+  /** A version conflict is said in the banner above the header (wave C decision 13, the owner's choice), not in a toast. `withDraft`: an editor was open when it came, and the banner goes when that draft closes; `count`: the conflicts while it is shown. */
+  protected readonly conflict = signal<{ withDraft: boolean; count: number } | null>(null);
+  /** The skeleton came into sight (its delayed fade started after --delay-busy): the issue then fades in when it arrives. */
+  protected readonly waited = signal(false);
   private readonly header = viewChild(IssueHeader);
   private readonly card = viewChild(DescriptionCard);
   private readonly activity = viewChild(ActivitySection);
@@ -121,9 +144,27 @@ export class IssuePage {
       untracked(() => {
         // Another issue: a Try again still on its way for the last one no longer holds the failed state up.
         this.retry.forget();
+        this.conflict.set(null);
+        this.waited.set(false);
         void this.open(key);
       });
     });
+    // Shown while the refused draft is open (frame 20): saved or cancelled, it takes the banner with it.
+    effect(() => {
+      if (this.conflict()?.withDraft && !this.editor.draftOpen()) this.clearConflict();
+    });
+  }
+
+  /** Takes the banner away (Dismiss, the refused draft closed, a save that worked); when focus was on Dismiss and fell to the body with it, it goes to the heading. */
+  protected clearConflict(): void {
+    if (!this.conflict()) return;
+    this.conflict.set(null);
+    refocusAfterRender(this.injector, this.host);
+  }
+
+  /** Only the skeleton blocks' delayed fade says the wait lasted; their shimmer runs from the start. */
+  protected sawSkeleton(event: AnimationEvent): void {
+    if (event.animationName === 'wl-fade-in') this.waited.set(true);
   }
 
   private open(key: string): Promise<void> {
@@ -216,16 +257,22 @@ export class IssuePage {
     this.soon(() => this.card()?.focus());
   }
 
-  /** Says why a save was refused (nothing for one that was dropped); a save that worked takes a failed save's toast away, unless a refused draft is still open. A refusal for the role closes the editors whose controls are gone (the description stays, read-only), and puts focus on the heading when it was in one of them. */
+  /** Says why a save was refused (nothing for one that was dropped; a conflict in the banner, the rest in a toast); a save that worked takes a failed save's toast and the banner away, unless a refused draft is still open. A refusal for the role closes the editors whose controls are gone (the description stays, read-only), and puts focus on the heading when it was in one of them. */
   private settle(result: EditResult): void {
     if (!result.ok) {
       if (result.reason === 'forbidden') {
         this.editor.stopEditing();
+        this.conflict.set(null);
         refocusAfterRender(this.injector, this.host);
       }
-      if (result.reason !== 'dropped') this.toasts.show(SAVE_MESSAGES[result.reason]);
-    } else if (!('closed' in result) && isSaveMessage(this.toasts.message())) {
-      if (!this.editor.draftOpen()) this.toasts.dismiss();
+      if (result.reason === 'conflict') {
+        // Counted, so a second conflict renders the alert anew and it is said again.
+        const count = (this.conflict()?.count ?? 0) + 1;
+        this.conflict.set({ withDraft: this.editor.draftOpen(), count });
+      } else if (result.reason !== 'dropped') this.toasts.show(SAVE_MESSAGES[result.reason]);
+    } else if (!('closed' in result) && !this.editor.draftOpen()) {
+      this.clearConflict();
+      if (isSaveMessage(this.toasts.message())) this.toasts.dismiss();
     }
   }
 

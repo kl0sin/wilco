@@ -288,6 +288,7 @@ export class Styleguide {
   ];
   protected readonly samplePages = SAMPLE_PAGES;
   protected readonly tile = signal('software');
+  protected readonly resolution = signal('');
   /** The software template's statuses, Reopened included. */
   protected readonly flow = [
     { name: $localize`To do`, color: 'st-todo' },
@@ -319,6 +320,7 @@ export class Styleguide {
     'chevron-up',
     'lock',
     'people',
+    'warning',
   ];
   protected readonly counts = [1, 3, 100];
   /** Two to ten characters; FLEETOPS10 is the longest key the API takes. */

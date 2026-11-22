@@ -1,7 +1,7 @@
-/* The look of RadioDirective (radio.ts), docs/design/design-system.md 5.1 and 2.6 Selected tile: a 16 px dot with the control ring; checked, a 5 px ring of --select-dot (light: the mockup's ink; dark: app-designed for 3:1). A tile that stretches a transparent radio over itself draws the same dot on a span (`.wl-radio` with `.wl-radio--checked` while chosen) and sets its public --radio-fill. Below it, the selection tile: a choice drawn as a tile (a template, a project to tick), --field with the control ring, and once chosen --card with the 2 px selection ring; the focus ring goes round the whole tile. Its public --choice-tile-ring lets a tile add a hover shadow to the ring it has. */
+/* The look of RadioDirective (radio.ts), docs/design/design-system.md 5.1 and 2.6 Selected tile: a 16 px dot with the control ring; checked, a 5 px ring of --select-dot (light: the mockup's ink; dark: app-designed for 3:1). A tile that stretches a transparent radio over itself draws the same dot on a span (`.wl-radio` with `.wl-radio--checked` while chosen) and sets its public --radio-fill; a parent sets --radio-box for a larger dot (the move panel's 18 px). Below it, the selection tile: a choice drawn as a tile (a template, a project to tick), --field with the control ring, and once chosen --card with the 2 px selection ring; the focus ring goes round the whole tile. Its public --choice-tile-ring lets a tile add a hover shadow to the ring it has. */
 @layer components {
   .wl-radio {
-    --radio-size: 16px;
+    --radio-size: var(--radio-box, 16px);
     --radio-fill: var(--field);
     --radio-ring: inset 0 0 0 1.5px var(--control-ring);
     --radio-checked: inset 0 0 0 5px var(--select-dot);

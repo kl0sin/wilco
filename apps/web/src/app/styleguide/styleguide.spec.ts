@@ -195,6 +195,9 @@ describe('Styleguide', () => {
     ).toEqual([
       [true, 'Software team'],
       [false, 'Simple'],
+      [false, 'Done'],
+      [false, 'Kann nicht reproduziert werden, Fehlerbeschreibungsunklarheit'],
+      [false, 'Rechnungsprüfungsverfahrensbeschleunigung'],
     ]);
     expect(
       [...section.querySelectorAll('app-issue-key')].map((key) => key.getAttribute('data-size')),
@@ -310,6 +313,8 @@ describe('Styleguide', () => {
       '/styleguide/pages/empty',
       '/styleguide/pages/empty-member',
       '/styleguide/pages/stage',
+      '/styleguide/pages/failed-framed',
+      '/styleguide/pages/missing-framed',
     ]);
     expect([
       el.querySelectorAll('.wl-list > .wl-row a.wl-row-link').length,

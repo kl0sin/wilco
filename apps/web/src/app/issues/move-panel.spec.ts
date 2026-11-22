@@ -64,4 +64,51 @@ describe('MovePanel', () => {
     await fixture.whenStable();
     expect([cancelled.mock.calls.length, confirmed.mock.calls.length]).toEqual([2, 0]);
   });
+
+  it('names each resolution radio by its option', async () => {
+    const { radios } = await render(status('Closed'));
+    const name = (radio: HTMLInputElement) =>
+      (radio.getAttribute('aria-labelledby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent?.trim())
+        .join(' ');
+    expect(radios().map(name)).toEqual(['Duplicate', "Won't do", 'No repro']);
+  });
+  it('labels the note Note (optional)', async () => {
+    const { el, note } = await render(status('In progress'));
+    const label = el.querySelector(`label[for="${note.id}"]`);
+    expect(label?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Note (optional)');
+  });
+  it('says Choose a resolution. on the group and focuses its first radio', async () => {
+    const { el, fixture, press, radios } = await render(status('Closed'));
+    (document.activeElement as HTMLElement | null)?.blur();
+    await press('Move');
+    await fixture.whenStable();
+    const group = el.querySelector('fieldset') as HTMLFieldSetElement;
+    const said = document.getElementById(group.getAttribute('aria-describedby') ?? '');
+    expect([
+      said?.textContent?.trim(),
+      group.getAttribute('aria-invalid'),
+      document.activeElement,
+      el.querySelector('[aria-live]'),
+    ]).toEqual(['Choose a resolution.', 'true', radios()[0], null]);
+    radios()[1]?.click();
+    await fixture.whenStable();
+    expect([group.getAttribute('aria-invalid'), el.textContent]).toEqual([
+      null,
+      expect.not.stringContaining('Choose a resolution.'),
+    ]);
+  });
+  it('says the resolution is required before Move is pressed', async () => {
+    const { radios } = await render(status('Closed'));
+    expect(radios().map((radio) => radio.required)).toEqual(radios().map(() => true));
+  });
+  it('enters with the panel motion on a page card', async () => {
+    const { el } = await render(status('In progress'));
+    const section = el.querySelector('section');
+    expect([
+      section?.classList.contains('wl-enter'),
+      section?.classList.contains('wl-card'),
+    ]).toEqual([true, true]);
+  });
 });

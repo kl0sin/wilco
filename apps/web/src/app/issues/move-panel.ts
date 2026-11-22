@@ -6,60 +6,68 @@ import {
   input,
   output,
   signal,
+  viewChild,
 } from '@angular/core';
 import type { Status } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { InputDirective } from '../ui/atoms/input';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { FormField } from '../ui/molecules/form-field';
+import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 
 const CHOOSE = $localize`Choose a resolution.`;
 
-/** Confirms a move to one status: its resolution when it has a list, and an optional note. Sends nothing itself. */
+/** Confirms a move to one status: its resolution when it has a list, and an optional note. Sends nothing itself. issue-c frames 12, 14 and 22: a page card under the status row, the resolutions as compact radio tiles (one column under 640), the note without a resize grip; it enters with wl-enter and leaves at once. */
 @Component({
   selector: 'app-move-panel',
-  imports: [StatusGlyph, ButtonDirective, InputDirective, FormField],
+  imports: [StatusGlyph, ButtonDirective, InputDirective, FormField, RadioTiles, RadioTile],
   templateUrl: './move-panel.html',
   host: { '(keydown.escape)': 'cancelled.emit()' },
   styles: `
+    :host {
+      --move-panel-pad-end: 22px; /* the card's foot, as drawn (frame 12) */
+      display: block;
+    }
     section {
       display: flex;
       flex-direction: column;
-      gap: var(--space-12);
-      padding: var(--space-16) var(--space-18);
+      padding: var(--space-20) var(--space-24) var(--move-panel-pad-end);
     }
     h2 {
       display: flex;
       align-items: center;
-      gap: var(--space-6);
-      margin: 0;
-      font-size: var(--fs-body);
-      font-weight: var(--fw-semibold);
+      gap: var(--space-8);
+      margin: 0 0 var(--space-16);
+      font-size: var(--fs-emphasis);
+      line-height: var(--lh-emphasis);
+      font-weight: var(--fw-strong);
     }
-    fieldset {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-6) var(--space-16);
+    /* Frame 12's compact tiles: the resolution's name alone, 12/14 padding, 10 apart, an 18 px dot. */
+    app-radio-tiles {
+      --radio-tiles-gap: var(--space-10);
+      --radio-box: var(--space-18);
     }
-    legend {
-      margin-block-end: var(--space-6);
+    app-radio-tile {
+      --radio-tile-pad: var(--space-12) var(--space-14);
+      --radio-tile-heading-size: var(--fs-body);
+      --radio-tile-heading-line: var(--lh-small);
     }
-    .choice {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-6);
-      min-height: var(--space-24);
-      margin: 0;
-      color: var(--text);
+    textarea {
+      --input-resize: none;
     }
-    .choice input {
-      width: 18px;
-      height: 18px;
-      margin: 3px;
+    app-radio-tiles + app-form-field,
+    .actions {
+      margin-block-start: var(--space-18);
     }
     .actions {
       display: flex;
-      gap: var(--space-8);
+      flex-wrap: wrap;
+      gap: var(--space-12);
+    }
+    @media (width < 640px) {
+      section {
+        padding: var(--space-18) var(--space-16) var(--space-20);
+      }
     }
   `,
 })
@@ -67,31 +75,28 @@ export class MovePanel {
   readonly status = input.required<Status>();
   readonly confirmed = output<{ resolution?: string; note?: string }>();
   readonly cancelled = output<void>();
-  protected readonly resolution = signal<string | null>(null);
+  /** The chosen resolution, `''` while none is. */
+  protected readonly resolution = signal('');
   protected readonly note = signal('');
   protected readonly error = signal('');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly tiles = viewChild(RadioTiles);
 
   constructor() {
     afterNextRender(() => this.host.querySelector<HTMLElement>('input, textarea')?.focus());
   }
 
-  protected choose(option: string): void {
-    this.resolution.set(option);
-    this.error.set('');
-  }
-
   protected move(): void {
     const resolution = this.resolution();
-    if (this.status().resolutions.length > 0 && resolution === null) {
+    if (this.status().resolutions.length > 0 && resolution === '') {
       this.error.set(CHOOSE);
-      this.host.querySelector<HTMLElement>('input')?.focus();
+      this.tiles()?.focus();
       return;
     }
     // PostgreSQL text cannot hold U+0000, and the API refuses it.
     const note = this.note().replaceAll('\u0000', '').trim();
     this.confirmed.emit({
-      ...(resolution === null ? {} : { resolution }),
+      ...(resolution === '' ? {} : { resolution }),
       ...(note === '' ? {} : { note }),
     });
   }

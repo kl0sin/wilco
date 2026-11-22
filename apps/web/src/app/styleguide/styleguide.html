@@ -306,11 +306,12 @@
 <section aria-labelledby="styleguide-project-atoms">
   <h2 id="styleguide-project-atoms" i18n>Project list atoms</h2>
 
-  <h3 i18n>Mark at 16, 24 and 40 px; icons at 10 to 16 px</h3>
+  <h3 i18n>Mark at 16, 24 and 40 px, and quiet at 40; icons at 10 to 16 px</h3>
   <ul>
     <li><app-mark [size]="16" /></li>
     <li><app-mark /></li>
     <li><app-mark [size]="40" /></li>
+    <li><app-mark tone="quiet" [size]="40" /></li>
     @for (icon of icons; track icon) {
       <li><app-icon [name]="icon" [size]="10" /><app-icon [name]="icon" [size]="16" /></li>
     }
@@ -395,6 +396,31 @@
       <app-status-flow [statuses]="simpleFlow" />&ngsp;
       <span i18n>Tasks only. Any move is allowed.</span>
     </app-radio-tile>
+  </app-radio-tiles>
+
+  <h3 i18n>
+    Radio tiles with only a heading, required, with the group's error and a name with no space to
+    break at (the move panel)
+  </h3>
+  <app-radio-tiles
+    legend="Resolution"
+    i18n-legend
+    [(value)]="resolution"
+    error="Choose a resolution."
+    i18n-error
+    required
+  >
+    <app-radio-tile value="done" heading="Done" i18n-heading />
+    <app-radio-tile
+      value="cannot"
+      heading="Kann nicht reproduziert werden, Fehlerbeschreibungsunklarheit"
+      i18n-heading
+    />
+    <app-radio-tile
+      value="compound"
+      heading="Rechnungsprüfungsverfahrensbeschleunigung"
+      i18n-heading
+    />
   </app-radio-tiles>
 
   <h3 i18n>Status flow: every status of the software workflow, wrapping</h3>

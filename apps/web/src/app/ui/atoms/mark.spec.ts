@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { declared } from './testing';
 import { Mark } from './mark';
 
 describe('Mark', () => {
@@ -23,4 +24,24 @@ describe('Mark', () => {
       expect(host.innerHTML).not.toMatch(/#[0-9a-f]{3,8}\b/i);
     },
   );
+
+  it('has a quiet tone that does not light the accent (a failure, a missing page)', async () => {
+    const fixture = TestBed.createComponent(Mark);
+    fixture.componentRef.setInput('tone', 'quiet');
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    const paint = (selector: string, property: string) =>
+      declared(host.querySelector(selector)!, property).split(' | ').at(-1);
+    expect([
+      host.classList.contains('quiet'),
+      paint('rect', 'fill'),
+      paint('circle', 'fill'),
+      paint('path', 'stroke'),
+    ]).toEqual([
+      true,
+      'color-mix(in srgb, var(--text3) 18%, transparent)',
+      'var(--text3)',
+      'var(--text3)',
+    ]);
+  });
 });

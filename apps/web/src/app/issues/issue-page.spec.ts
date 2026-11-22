@@ -632,14 +632,17 @@ describe('IssuePage editing', () => {
     press('Save');
     press('Save');
     await fixture.whenStable();
+    // A conflict is said in the banner above the header (the owner's choice, wave C decision 13), not in a toast.
     expect([
       area()?.value,
       text(el.querySelector('h1')),
+      el.querySelector('app-conflict-banner [role="alert"]')?.textContent?.trim() ?? null,
       TestBed.inject(ToastService).message(),
     ]).toEqual([
       'Mine',
       'Sign-in loop, as Piotr left it',
       'This issue changed while you were editing. Your change was not saved.',
+      null,
     ]);
     press('Save');
     await fixture.whenStable();
@@ -647,7 +650,10 @@ describe('IssuePage editing', () => {
       ['PATCH', '/issues/FLT-449', { version: 3, description: 'Mine' }],
       ['PATCH', '/issues/FLT-449', { version: 5, description: 'Mine' }],
     ]);
-    expect([area(), TestBed.inject(ToastService).message()]).toEqual([null, null]);
+    expect([
+      area(),
+      el.querySelector('app-conflict-banner [role="alert"]')?.textContent?.trim() ?? null,
+    ]).toEqual([null, null]);
   });
   it('changes nothing on the issue it moved to when a save for the one it left answers late', async () => {
     for (const answer of [failure, ok({ ...issue, version: 4, title: 'Lost on the way' })]) {
@@ -689,7 +695,11 @@ describe('IssuePage editing', () => {
     input()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     input()!.dispatchEvent(new FocusEvent('blur'));
     await fixture.whenStable();
-    expect([input()?.value, store.issue()?.title, TestBed.inject(ToastService).message()]).toEqual([
+    expect([
+      input()?.value,
+      store.issue()?.title,
+      el.querySelector('app-conflict-banner [role="alert"]')?.textContent?.trim() ?? null,
+    ]).toEqual([
       'Mine',
       'Piotr was here',
       'This issue changed while you were editing. Your change was not saved.',
@@ -946,7 +956,7 @@ describe('IssuePage editing', () => {
       'Edit',
     ]);
   });
-  it('keeps the conflict toast while a refused draft is still open', async () => {
+  it('keeps the conflict banner while a refused draft is still open', async () => {
     const { el, fixture, text } = await render({
       'GET /issues/FLT-449': [ok(issue), ok({ ...issue, version: 5 })],
       'PATCH /issues/FLT-449': [conflict, ok({ ...issue, version: 6, priority: 'low' })],
@@ -964,10 +974,10 @@ describe('IssuePage editing', () => {
     await fixture.whenStable();
     options()[3]?.click(); // the rail's pickers are listboxes (wave C decision 4)
     await fixture.whenStable();
-    expect([el.querySelector('textarea')?.value, TestBed.inject(ToastService).message()]).toEqual([
-      'Mine',
-      'This issue changed while you were editing. Your change was not saved.',
-    ]);
+    expect([
+      el.querySelector('textarea')?.value,
+      el.querySelector('app-conflict-banner [role="alert"]')?.textContent?.trim() ?? null,
+    ]).toEqual(['Mine', 'This issue changed while you were editing. Your change was not saved.']);
   });
   it('keeps the move panel, with its note, when the move is refused', async () => {
     const { el, fixture, server } = await render({
@@ -1272,6 +1282,256 @@ describe('IssuePage, its layout', () => {
     );
     counts.push(pageHeadings(loading.el));
     expect(counts).toEqual([1, 1, 1, 1]);
+  });
+});
+
+describe('IssuePage, its states', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('shows the issue’s skeleton while loading, hidden from screen readers, with the status sentence', async () => {
+    const late = gate();
+    const { el, fixture, text } = await render(
+      {},
+      { held: { 'GET /issues/FLT-449': late.promise }, settle: false },
+    );
+    const skeleton = el.querySelector('app-issue-skeleton');
+    const status = el.querySelector('[role="status"]');
+    expect([
+      skeleton?.closest('[aria-hidden="true"]') !== null,
+      skeleton?.querySelectorAll('.wl-skeleton').length ? 'drawn' : 'empty',
+      text(status),
+      status?.classList.contains('tw:sr-only'),
+    ]).toEqual([true, 'drawn', 'Loading the issue…', true]);
+    late.open();
+    await fixture.whenStable();
+    expect(el.querySelector('app-issue-skeleton')).toBeNull();
+  });
+  it('shows the failed and the missing issue in the quiet frame', async () => {
+    const frames: string[] = [];
+    for (const reply of [
+      failure,
+      {
+        status: 404,
+        body: { statusCode: 404, code: 'issue_not_found', message: 'Issue not found' },
+      },
+    ]) {
+      TestBed.resetTestingModule();
+      const { el, text } = await render({ 'GET /issues/FLT-449': reply });
+      const frame = el.querySelector('app-page-state .frame');
+      frames.push(
+        [...(frame?.children ?? [])]
+          .map((part) => text(part))
+          .filter(Boolean)
+          .join(' | '),
+      );
+      vi.restoreAllMocks();
+    }
+    expect(frames).toEqual([
+      'The issue could not be loaded. | Try again',
+      'Issue not found | There is no issue with this key, or you cannot see it. | Issues in Fleet',
+    ]);
+  });
+  it('leads a missing issue back to its project when the key names one the person sees, and to all projects otherwise', async () => {
+    const gone: Reply = {
+      status: 404,
+      body: { statusCode: 404, code: 'issue_not_found', message: 'Issue not found' },
+    };
+    const ways: (string | null | undefined)[][] = [];
+    for (const project of [ok(FLEET), { status: 404, body: '' }]) {
+      TestBed.resetTestingModule();
+      const { el, text } = await render({
+        'GET /issues/FLT-449': gone,
+        'GET /projects/FLT': project,
+      });
+      const link = el.querySelector('app-page-state a');
+      ways.push([text(link), link?.getAttribute('href')]);
+      vi.restoreAllMocks();
+    }
+    expect(ways).toEqual([
+      ['Issues in Fleet', '/projects/FLT'],
+      ['All projects', '/'],
+    ]);
+  });
+  it('fades the issue in only when its skeleton came into sight, so a quick load arrives with the page', async () => {
+    const arrived: (boolean | undefined)[] = [];
+    for (const animation of [null, 'wl-shimmer', 'wl-fade-in']) {
+      TestBed.resetTestingModule();
+      const late = gate();
+      const { el, fixture } = await render(
+        {},
+        { held: { 'GET /issues/FLT-449': late.promise }, settle: false },
+      );
+      // The skeleton's blocks start their delayed fade once --delay-busy has passed; the shimmer runs from the start.
+      if (animation)
+        el.querySelector('app-issue-skeleton .wl-skeleton')?.dispatchEvent(
+          Object.assign(new Event('animationstart', { bubbles: true }), {
+            animationName: animation,
+          }),
+        );
+      late.open();
+      await fixture.whenStable();
+      arrived.push(el.querySelector('.layout')?.classList.contains('arrived'));
+      vi.restoreAllMocks();
+    }
+    expect(arrived).toEqual([false, false, true]);
+  });
+  it('shows the read-only page without a single control for a person who may not change issues', async () => {
+    const { el } = await render({
+      'GET /projects/FLT': ok({ ...FLEET, role: 'Viewer' }),
+      'GET /projects/FLT/people': ok([]),
+    });
+    expect([
+      el.querySelectorAll('aside button, app-description-card button, app-issue-header button')
+        .length,
+      el.querySelector('app-status-control app-status-label')?.textContent?.trim(),
+      el.querySelector('app-conflict-banner'),
+    ]).toEqual([0, 'To do', null]);
+  });
+});
+
+describe('IssuePage, the conflict banner', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const CONFLICT = 'This issue changed while you were editing. Your change was not saved.';
+  async function refusedTitle() {
+    const theirs = { ...issue, version: 5, title: 'Piotr was here' };
+    const page = await render({
+      'GET /issues/FLT-449': [ok(issue), ok(theirs)],
+      'PATCH /issues/FLT-449': [conflict, ok({ ...theirs, version: 6, title: 'Mine' })],
+      'GET /projects/FLT/people': ok([]),
+    });
+    const { el, fixture } = page;
+    (el.querySelector('h1 button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    const input = el.querySelector('textarea[aria-label="Title"]') as HTMLTextAreaElement;
+    input.value = 'Mine';
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await fixture.whenStable();
+    const banner = () => el.querySelector('app-conflict-banner [role="alert"]');
+    return {
+      ...page,
+      banner,
+      input: () => el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Title"]'),
+    };
+  }
+  it('says a conflict in a banner above the header instead of a toast, with the refused draft still open', async () => {
+    const { el, banner, input, text } = await refusedTitle();
+    const head = el.querySelector('.head');
+    expect([
+      text(banner()),
+      head?.firstElementChild?.tagName.toLowerCase(),
+      input()?.value,
+      TestBed.inject(ToastService).message(),
+    ]).toEqual([CONFLICT, 'app-conflict-banner', 'Mine', null]);
+  });
+  it('takes the banner away once the refused draft is saved or closed', async () => {
+    const saved = await refusedTitle();
+    saved.input()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await saved.fixture.whenStable();
+    const afterSave = saved.banner();
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const closed = await refusedTitle();
+    closed.input()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await closed.fixture.whenStable();
+    expect([afterSave, closed.banner()]).toEqual([null, null]);
+  });
+  it('takes the banner away on Dismiss and puts focus on the heading', async () => {
+    const { el, fixture, banner } = await refusedTitle();
+    const dismiss = [...el.querySelectorAll('app-conflict-banner button')].find(
+      (button) => button.textContent?.trim() === 'Dismiss',
+    ) as HTMLButtonElement;
+    dismiss.focus();
+    dismiss.click();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+    expect(banner()).toBeNull();
+  });
+  it('keeps a conflict on a rail pick in the banner until a later save works', async () => {
+    const { el, fixture } = await render({
+      'GET /issues/FLT-449': [ok(issue), ok({ ...issue, version: 5 })],
+      'PATCH /issues/FLT-449': [conflict, ok({ ...issue, version: 6, priority: 'low' })],
+      'GET /projects/FLT/people': ok([]),
+    });
+    const pickPriority = async (index: number) => {
+      const row = [...el.querySelectorAll('dt')].find(
+        (dt) => dt.textContent?.trim() === 'Priority',
+      );
+      row?.nextElementSibling?.querySelector('button')?.click();
+      await fixture.whenStable();
+      options()[index]?.click();
+      await fixture.whenStable();
+    };
+    await pickPriority(3);
+    const shown = el.querySelector('app-conflict-banner [role="alert"]')?.textContent?.trim();
+    await pickPriority(3);
+    expect([shown, el.querySelector('app-conflict-banner')]).toEqual([CONFLICT, null]);
+  });
+  /** A rail pick refused for a version conflict: the banner comes with no draft open. */
+  async function refusedPick(routes: Record<string, Reply | readonly Reply[]> = {}) {
+    const page = await render({
+      'GET /issues/FLT-449': [ok(issue), ok({ ...issue, version: 5 })],
+      'PATCH /issues/FLT-449': conflict,
+      'GET /projects/FLT/people': ok([]),
+      ...routes,
+    });
+    const pickPriority = async () => {
+      [...page.el.querySelectorAll('dt')]
+        .find((dt) => dt.textContent?.trim() === 'Priority')
+        ?.nextElementSibling?.querySelector('button')
+        ?.click();
+      await page.fixture.whenStable();
+      options()[3]?.click();
+      await page.fixture.whenStable();
+    };
+    await pickPriority();
+    return {
+      ...page,
+      pickPriority,
+      alert: () => page.el.querySelector('app-conflict-banner [role="alert"]'),
+    };
+  }
+  it('puts focus on the heading when the banner goes on its own while Dismiss had it', async () => {
+    const { el, fixture, banner, input } = await refusedTitle();
+    input()!.focus();
+    // Shift+Tab to Dismiss leaves the title field, which saves it; the save works and takes the banner, and Dismiss with it.
+    const dismiss = [...el.querySelectorAll<HTMLButtonElement>('app-conflict-banner button')].find(
+      (button) => button.textContent?.trim() === 'Dismiss',
+    );
+    dismiss!.focus();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+    expect(banner()).toBeNull();
+  });
+  it('takes the banner away when another issue opens', async () => {
+    const { alert, open } = await refusedPick(tokenRoutes);
+    const shown = alert() !== null;
+    await open('FLT-450', 'Token expiry on a cold start');
+    expect([shown, alert()]).toEqual([true, null]);
+  });
+  it('takes the banner away when a later save is refused for the role', async () => {
+    const { alert, pickPriority, fixture } = await refusedPick({
+      'PATCH /issues/FLT-449': [
+        conflict,
+        {
+          status: 403,
+          body: { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
+        },
+      ],
+    });
+    const shown = alert() !== null;
+    await pickPriority();
+    await fixture.whenStable();
+    expect([shown, alert(), TestBed.inject(ToastService).message()]).toEqual([
+      true,
+      null,
+      'You can no longer change issues in this project.',
+    ]);
+  });
+  it('says a second conflict again: the alert is a new element', async () => {
+    const { alert, pickPriority } = await refusedPick();
+    const first = alert();
+    await pickPriority();
+    const second = alert();
+    expect([first !== null, second !== null, second === first]).toEqual([true, true, false]);
   });
 });
 

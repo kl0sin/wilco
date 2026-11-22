@@ -1,38 +1,30 @@
-<section class="card" aria-labelledby="move-heading">
+<section class="wl-card wl-enter" aria-labelledby="move-heading">
   <h2 id="move-heading">
     <ng-container i18n
       >Move to <app-status-glyph [color]="status().color" />{{ status().name }}</ng-container
     >
   </h2>
   @if (status().resolutions.length > 0) {
-    <div>
-      <fieldset
-        role="radiogroup"
-        aria-required="true"
-        [attr.aria-describedby]="'move-said'"
-        [attr.aria-invalid]="error() ? 'true' : null"
-      >
-        <legend class="wl-label" i18n>Resolution</legend>
-        @for (option of status().resolutions; track option) {
-          <label class="choice">
-            <input
-              type="radio"
-              name="resolution"
-              [value]="option"
-              [checked]="resolution() === option"
-              (change)="choose(option)"
-            />{{ option }}
-          </label>
-        }
-      </fieldset>
-      <p id="move-said" class="wl-error" [attr.aria-live]="'polite'">{{ error() }}</p>
-    </div>
+    <app-radio-tiles
+      legend="Resolution"
+      i18n-legend
+      [(value)]="resolution"
+      [error]="error()"
+      required
+      (valueChange)="error.set('')"
+    >
+      @for (option of status().resolutions; track option) {
+        <app-radio-tile [value]="option" [heading]="option" />
+      }
+    </app-radio-tiles>
   }
   <app-form-field label="Note" i18n-label optional>
     <textarea
       appInput
       rows="3"
       maxlength="2000"
+      placeholder="What changed, for whoever reads the history"
+      i18n-placeholder
       (input)="note.set($any($event.target).value)"
     ></textarea>
   </app-form-field>

@@ -8,4 +8,6 @@ export const SAMPLES = [
   'empty',
   'empty-member',
   'stage',
+  'failed-framed',
+  'missing-framed',
 ] as const;
