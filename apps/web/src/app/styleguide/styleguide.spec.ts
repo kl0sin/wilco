@@ -24,6 +24,33 @@ describe('Styleguide', () => {
     localStorage.clear();
   });
 
+  it('shows the issue parts as they are: status controls, four rails, the move panel on demand, the banner and the issue rows', async () => {
+    const { el, fixture } = await render();
+    const section = el.querySelector(
+      'section[aria-labelledby="styleguide-issue-parts"]',
+    ) as HTMLElement;
+    expect(section.querySelector('h2')?.textContent?.trim()).toBe('Issue parts');
+    expect([
+      section.querySelectorAll('app-status-control').length,
+      section.querySelectorAll('app-details-rail').length,
+      section.querySelector('app-move-panel'),
+      section.querySelector('app-conflict-banner'),
+      section.querySelectorAll('ul[aria-label="Issues"] > li').length,
+      section.querySelectorAll('app-issue-list .wl-skeleton').length > 0,
+    ]).toEqual([3, 4, null, null, 5, true]);
+    button(section, 'Move to Closed').click();
+    await fixture.whenStable();
+    expect(section.querySelectorAll('app-move-panel input[type="radio"]').length).toBe(3);
+    button(section, 'Move to In progress').click();
+    await fixture.whenStable();
+    expect(section.querySelectorAll('app-move-panel input[type="radio"]').length).toBe(0);
+    button(section, 'Show a conflict').click();
+    await fixture.whenStable();
+    expect(section.querySelector('app-conflict-banner [role="alert"]')?.textContent?.trim()).toBe(
+      'This issue changed while you were editing. Your change was not saved.',
+    );
+  });
+
   it('has exactly one h1, and the host class the production build is checked for', async () => {
     const { el } = await render();
     expect([...el.querySelectorAll('h1')].map((h) => h.textContent?.trim())).toEqual([
@@ -283,7 +310,8 @@ describe('Styleguide', () => {
     button(el, 'Show a confirmation').click();
     await fixture.whenStable();
     expect(toast()).toEqual([['status', 'FLT-449 moved to Done.']]);
-    button(el, 'Dismiss').click();
+    // The toast's own Dismiss: the issue parts' conflict banner has one too.
+    button(el.querySelector('app-toasts') as HTMLElement, 'Dismiss').click();
     await fixture.whenStable();
     expect(toast()).toEqual([]);
   });
@@ -317,7 +345,10 @@ describe('Styleguide', () => {
       '/styleguide/pages/missing-framed',
     ]);
     expect([
-      el.querySelectorAll('.wl-list > .wl-row a.wl-row-link').length,
+      // The page layout's sample list, not the issue parts' rows.
+      [...el.querySelectorAll('.wl-list > .wl-row a.wl-row-link')].filter(
+        (link) => !link.closest('app-issue-parts'),
+      ).length,
       [...el.querySelectorAll('app-split > [main], app-split > [aside]')].length,
       [...el.querySelectorAll('.wl-skeleton')].every((node) =>
         node.closest('[aria-hidden="true"]'),

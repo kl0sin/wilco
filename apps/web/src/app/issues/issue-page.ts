@@ -14,6 +14,7 @@ import {
 import { RouterLink } from '@angular/router';
 import type { Status, UpdateIssue } from '@wilco/contracts';
 import { LinkDirective } from '../ui/atoms/link';
+import { waitSeen } from '../ui/atoms/wait-seen';
 import { ToastService } from '../toasts/toast.service';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { Retry, focusHeading } from '../ui/atoms/retry';
@@ -164,7 +165,7 @@ export class IssuePage {
 
   /** Only the skeleton blocks' delayed fade says the wait lasted; their shimmer runs from the start. */
   protected sawSkeleton(event: AnimationEvent): void {
-    if (event.animationName === 'wl-fade-in') this.waited.set(true);
+    if (waitSeen(event)) this.waited.set(true);
   }
 
   private open(key: string): Promise<void> {

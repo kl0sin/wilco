@@ -7,9 +7,9 @@
     stroke-width="1.6"
     stroke-linecap="round"
     stroke-linejoin="round"
-    [attr.role]="always() ? null : 'img'"
+    [attr.role]="decorative() ? null : 'img'"
     [attr.aria-label]="label()"
-    [attr.aria-hidden]="always() ? 'true' : null"
+    [attr.aria-hidden]="decorative() ? 'true' : null"
     [attr.data-glyph]="priority()"
     [attr.data-tone]="tone()"
   >

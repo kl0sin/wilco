@@ -102,6 +102,26 @@ describe('PersonLabel', () => {
     expect(el.textContent?.replace(/\s+/g, ' ').trim()).toBe('Piotr');
   });
 
+  it('draws the face alone, named by the person, with faceOnly; the empty face named Unassigned', async () => {
+    const el = await render(PIOTR, { faceOnly: true, size: 22 });
+    expect([
+      name(el),
+      el.querySelector('app-face')?.getAttribute('role'),
+      el.querySelector('app-face')?.getAttribute('aria-label'),
+      el.textContent?.trim(),
+    ]).toEqual([null, 'img', 'Piotr', '']);
+    const none = await render(null, { faceOnly: true, size: 22 });
+    const empty = none.querySelector('svg.empty');
+    expect([
+      name(none),
+      empty?.getAttribute('role'),
+      empty?.getAttribute('aria-label'),
+      empty?.getAttribute('aria-hidden') ?? null,
+      empty?.getAttribute('width'),
+      none.textContent?.trim(),
+    ]).toEqual([null, 'img', 'Unassigned', null, '22', '']);
+  });
+
   it('shows a photo when the person has one', async () => {
     const el = await render({ ...PIOTR, image: 'https://photos.example.com/piotr.png' });
     expect(el.querySelector('app-face img')?.getAttribute('src')).toBe(

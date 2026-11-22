@@ -28,6 +28,7 @@ import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { StatusFlow } from '../ui/molecules/status-flow';
 import { PeopleControls } from './people-controls';
 import { PropertyControls } from './property-controls';
+import { IssueParts } from './issue-parts';
 import { ValueLabels } from './value-labels';
 import { SharedControls } from './shared-controls';
 import { SAMPLE_PAGES } from './styleguide-page';
@@ -75,6 +76,7 @@ class SampleToasts {
     SharedControls,
     PeopleControls,
     PropertyControls,
+    IssueParts,
     ValueLabels,
   ],
   providers: [

@@ -1,0 +1,109 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { IssueListItem } from '@wilco/contracts';
+import { declared } from '../ui/atoms/testing';
+import { IssueList } from './issue-list';
+import { fleetIssue, listItem } from './testing';
+
+const items = [
+  listItem(fleetIssue({ priority: 'high', size: 'M' })),
+  listItem(
+    fleetIssue({
+      id: '019aa0c0-0000-7000-8000-000000000501',
+      key: 'FLT-1450',
+      title: 'Token expiry on a cold start',
+    }),
+  ),
+];
+
+async function render(inputs: {
+  items: readonly IssueListItem[] | null;
+  hasMore?: boolean;
+  stagger?: boolean;
+  batchStart?: number;
+}) {
+  TestBed.configureTestingModule({ providers: [provideRouter([])] });
+  const fixture = TestBed.createComponent(IssueList);
+  for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
+  await fixture.whenStable();
+  return { fixture, el: fixture.nativeElement as HTMLElement };
+}
+
+describe('IssueList', () => {
+  it('lines the columns up on one grid', async () => {
+    const { el } = await render({ items });
+    const list = el.querySelector('ul[aria-label="Issues"]') as HTMLElement;
+    const rows = [...list.querySelectorAll(':scope > li.wl-row')];
+    expect(rows).toHaveLength(2);
+    // The list owns the columns; every row takes them as its subgrid, so a longer key widens the key column of every row.
+    expect(declared(list, 'grid-template-columns')).toContain('max-content');
+    for (const row of rows) expect(declared(row, 'grid-template-columns')).toContain('subgrid');
+  });
+
+  it('draws skeleton rows while the items are null', async () => {
+    const { el } = await render({ items: null });
+    expect([
+      el.querySelector('ul[aria-label="Issues"]'),
+      el.querySelectorAll('.wl-row').length,
+      el.querySelectorAll('.wl-row .wl-skeleton').length > 0,
+      el.querySelector('a, button'),
+    ]).toEqual([null, 6, true, null]);
+    expect(el.querySelector('.wl-list')?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  it('offers Show more inside the card foot without a number and emits more', async () => {
+    const { el, fixture } = await render({ items, hasMore: true });
+    const more = el.querySelector('.wl-card > .foot button') as HTMLButtonElement;
+    const card = more.closest('.wl-card');
+    expect([
+      more.textContent?.trim(),
+      card?.querySelector('ul[aria-label="Issues"]') !== null,
+    ]).toEqual(['Show more', true]);
+    let asked = 0;
+    fixture.componentInstance.more.subscribe(() => asked++);
+    more.click();
+    expect(asked).toBe(1);
+    fixture.componentRef.setInput('hasMore', false);
+    await fixture.whenStable();
+    expect(el.querySelector('.foot')).toBeNull();
+  });
+
+  it('fades the rows in only after a skeleton', async () => {
+    const { el, fixture } = await render({ items });
+    const list = () => el.querySelector('ul[aria-label="Issues"]') as HTMLElement;
+    expect(list().classList.contains('wl-stagger')).toBe(false);
+    fixture.componentRef.setInput('stagger', true);
+    await fixture.whenStable();
+    expect([
+      list().classList.contains('wl-stagger'),
+      (list().children[1] as HTMLElement).style.getPropertyValue('--i'),
+    ]).toEqual([true, '1']);
+  });
+
+  it('gives the link of a row to focus by its place, or null past the end', async () => {
+    const { fixture, el } = await render({ items });
+    expect([fixture.componentInstance.link(1), fixture.componentInstance.link(2)]).toEqual([
+      el.querySelectorAll('a')[1],
+      null,
+    ]);
+  });
+
+  it('staggers a page that arrived from its own first row, whatever came before it', async () => {
+    const three = [
+      ...items,
+      listItem(fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000502', key: 'FLT-1451' })),
+    ];
+    const { el } = await render({ items: three, stagger: true, batchStart: 1 });
+    // Rows before the batch (the first page, a quick-added one) keep 0: they are in the page already and do not replay.
+    expect(
+      [...el.querySelectorAll<HTMLElement>('ul > li')].map((row) =>
+        row.style.getPropertyValue('--i'),
+      ),
+    ).toEqual(['0', '0', '1']);
+  });
+
+  it('keeps the list a list where its bullets are gone (Safari drops the role of a ul without them)', async () => {
+    const { el } = await render({ items });
+    expect(el.querySelector('ul[aria-label="Issues"]')?.getAttribute('role')).toBe('list');
+  });
+});

@@ -6,6 +6,7 @@ import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
+import { declared } from '../ui/atoms/testing';
 import { IssueListPage } from './issue-list-page';
 import { FLEET, fleetIssue, listItem, status, type } from './testing';
 
@@ -78,10 +79,13 @@ async function render(
     el.querySelector<HTMLInputElement>(
       'input[aria-label="Add an issue, press Enter"]',
     ) as HTMLInputElement;
+  /** Each row's text as a screen reader meets it: what is aria-hidden (the key column's sizer, a face its sentence names) left out. */
   const rows = () =>
-    [...el.querySelectorAll('ul[aria-label="Issues"] > li')].map((row) =>
-      row.textContent?.replace(/\s+/g, ' ').trim(),
-    );
+    [...el.querySelectorAll('ul[aria-label="Issues"] > li')].map((row) => {
+      const copy = row.cloneNode(true) as HTMLElement;
+      copy.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+      return copy.textContent?.replace(/\s+/g, ' ').trim();
+    });
   const press = (title: string) => {
     field().value = title;
     field().dispatchEvent(new Event('input'));
@@ -112,7 +116,7 @@ describe('IssueListPage', () => {
     const { el, rows } = await render({ 'GET /projects/FLT/issues': page([loop, token]) });
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('Fleet');
     expect(rows()).toEqual([
-      'FLT-449 Sign-in loop with single sign-on In progress M',
+      'FLT-449 Sign-in loop with single sign-on In progress M Assigned to Piotr',
       'FLT-450 Token expiry on a cold start Done',
     ]);
     const [first, second] = [...el.querySelectorAll('ul[aria-label="Issues"] > li')];
@@ -122,7 +126,56 @@ describe('IssueListPage', () => {
         (selector) => first?.querySelector(selector) !== null,
       ),
     ).toEqual([true, true, true]);
-    expect(second?.querySelector('app-priority-glyph svg')).toBeNull();
+    // Every priority has its glyph in a row now (wave C list frames 01 and 02), Medium included.
+    expect(second?.querySelector('[aria-label="Medium priority"]')).not.toBeNull();
+  });
+  it("says it has no issues with the sentence whole and the empty state's heading", async () => {
+    const { el } = await render({ 'GET /projects/FLT/issues': page([]) });
+    const empty = el.querySelector('app-empty-state');
+    expect([
+      empty?.querySelector('h2')?.textContent?.trim(),
+      [...(empty?.querySelectorAll('p') ?? [])].map((p) => p.textContent?.trim()),
+      el.querySelector('ul[aria-label="Issues"]'),
+    ]).toEqual(['Start with the first issue', ['No issues yet. Add the first one above.'], null]);
+  });
+  it('keeps one header with the key while loading or failed, and shows the project once known', async () => {
+    const late = gate();
+    const { el, fixture } = await render(
+      { 'GET /projects/FLT/issues': [{ status: 500, body: '' }, page([loop])] },
+      { held: { 'GET /projects/FLT': late.promise }, settle: false },
+    );
+    const h1 = el.querySelector('app-page-header h1');
+    expect([h1?.textContent?.trim(), el.querySelectorAll('h1').length]).toEqual(['FLT', 1]);
+    expect(el.querySelector('app-page-state .wl-list')?.getAttribute('aria-hidden')).toBe('true');
+    late.open();
+    await fixture.whenStable();
+    expect([
+      el.querySelector('app-page-header h1') === h1,
+      h1?.textContent?.trim(),
+      el.querySelector('app-project-tile'),
+      el.querySelectorAll('h1').length,
+    ]).toEqual([true, 'FLT', null, 1]);
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Try again')?.click();
+    await fixture.whenStable();
+    expect([
+      el.querySelector('app-page-header h1') === h1,
+      h1?.textContent?.trim(),
+      el.querySelector('app-page-header app-project-tile') !== null,
+    ]).toEqual([true, 'Fleet', true]);
+  });
+  it('puts focus on the first row that arrived when Show more goes away while it had focus', async () => {
+    const { el, fixture, more } = await render({
+      'GET /projects/FLT/issues': page([loop], 'b2s'),
+      'GET /projects/FLT/issues?cursor=b2s': page([token]),
+    });
+    more()?.focus();
+    more()?.click();
+    await fixture.whenStable();
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(
+        el.querySelector('ul[aria-label="Issues"] > li:nth-child(2) a'),
+      ),
+    );
   });
   it('offers the next page', async () => {
     const { el, fixture, rows } = await render({
@@ -164,7 +217,7 @@ describe('IssueListPage', () => {
       },
     ]);
     expect(rows()).toEqual([
-      'FLT-449 Sign-in loop with single sign-on In progress M',
+      'FLT-449 Sign-in loop with single sign-on In progress M Assigned to Piotr',
       'FLT-451 Crew switcher in the header To do',
       'FLT-450 Token expiry on a cold start Done',
     ]);
@@ -296,7 +349,7 @@ describe('IssueListPage', () => {
     });
     await add('Crew switcher in the header');
     expect([rows(), said()]).toEqual([
-      ['FLT-449 Sign-in loop with single sign-on In progress M'],
+      ['FLT-449 Sign-in loop with single sign-on In progress M Assigned to Piotr'],
       'Added FLT-451.',
     ]);
   });
@@ -339,10 +392,12 @@ describe('IssueListPage', () => {
       'GET /projects/FLT': { status: 200, body: { ...FLEET, role: 'Viewer' } },
       'GET /projects/FLT/issues': page([]),
     });
-    expect([field(), el.querySelector('.empty')?.textContent?.trim()]).toEqual([
-      null,
-      'No issues yet.',
-    ]);
+    // The lead of list frame 05 says who can add (the plan's "No issues yet." alone was redrawn).
+    expect([
+      field(),
+      el.querySelector('app-empty-state h2')?.textContent?.trim(),
+      el.querySelector('app-empty-state p')?.textContent?.trim(),
+    ]).toEqual([null, 'Nothing here yet', 'Ask a project Admin or Member to add the first issue.']);
   });
   it('says a private project is private, and who sees it', async () => {
     const { el } = await render({ 'GET /projects/FLT/issues': page([]) });
@@ -461,5 +516,80 @@ describe('IssueListPage', () => {
     await fixture.whenStable();
     await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
     expect([el.querySelector('h1')?.textContent?.trim(), rows().length]).toEqual(['Fleet', 1]);
+  });
+  it('fades the rows in only when the skeleton came into sight, and not again for the next project', async () => {
+    const faded: (boolean | undefined)[] = [];
+    const list = (el: HTMLElement) =>
+      el.querySelector('ul[aria-label="Issues"]')?.classList.contains('wl-stagger');
+    for (const animation of [null, 'wl-shimmer', 'wl-fade-in']) {
+      TestBed.resetTestingModule();
+      const late = gate();
+      const { el, fixture, toTwo } = await render(
+        { 'GET /projects/FLT/issues': page([loop]), ...twoRoutes },
+        { held: { 'GET /projects/FLT/issues': late.promise }, settle: false },
+      );
+      // The skeleton's blocks start their delayed fade once --delay-busy has passed; the shimmer runs from the start.
+      if (animation)
+        el.querySelector('app-page-state .wl-skeleton')?.dispatchEvent(
+          Object.assign(new Event('animationstart', { bubbles: true }), {
+            animationName: animation,
+          }),
+        );
+      late.open();
+      await fixture.whenStable();
+      faded.push(list(el));
+      if (animation === 'wl-fade-in') {
+        // Another project that answers at once arrives with the page, without a fade.
+        await toTwo();
+        await fixture.whenStable();
+        faded.push(list(el));
+      }
+      vi.restoreAllMocks();
+    }
+    expect(faded).toEqual([false, false, true, false]);
+  });
+  it("puts the actions at the heading's top, and under it when the heading would get too narrow beside them", async () => {
+    const { el } = await render({ 'GET /projects/FLT/issues': page([loop]) });
+    const header = el.querySelector('app-page-header') as Element;
+    // The page header reads both (page-header.spec.ts): its default keeps the actions at the heading's foot and beside it.
+    expect([
+      declared(header, '--page-header-align'),
+      declared(header, '--page-header-heading-min') !== '',
+    ]).toEqual(['flex-start', true]);
+  });
+  it('keeps the live region of "Added FLT-11." rendered while it is empty, at every width', async () => {
+    const { el } = await render({ 'GET /projects/FLT/issues': page([loop]) });
+    const added = el.querySelector('p.added[role="status"]') as HTMLElement;
+    // A live region that appears together with its first sentence is often not announced (VoiceOver): none of its rules may take it out of the tree, the narrow ones included.
+    const displays = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .flatMap((rule) => ('cssRules' in rule ? [...(rule as CSSGroupingRule).cssRules] : [rule]))
+      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule)
+      .filter((rule) => rule.selectorText.includes('.added') && rule.selectorText.includes('['))
+      .map((rule) => rule.style.getPropertyValue('display'));
+    expect([added.textContent, displays.length > 0, displays.includes('none')]).toEqual([
+      '',
+      true,
+      false,
+    ]);
+  });
+  it('lets the waiting tile shimmer while loading, and keeps it still after a failure', async () => {
+    const late = gate();
+    const { el, fixture } = await render(
+      { 'GET /projects/FLT/issues': { status: 500, body: '' } },
+      { held: { 'GET /projects/FLT/issues': late.promise }, settle: false },
+    );
+    const tile = () => el.querySelector('.tile-wait') as Element;
+    // The skeleton class paints the shimmer (motion.css); a flat background of the page's own would cover it.
+    const loading = [tile().classList.contains('wl-skeleton'), declared(tile(), 'background')];
+    late.open();
+    await fixture.whenStable();
+    expect([
+      loading,
+      [tile().classList.contains('wl-skeleton'), declared(tile(), 'background')],
+    ]).toEqual([
+      [true, ''],
+      [false, 'var(--strip-track)'],
+    ]);
   });
 });

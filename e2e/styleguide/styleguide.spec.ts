@@ -16,6 +16,7 @@ test('the styleguide passes axe in light and dark', async ({ page }) => {
   await expect(
     page.getByRole('heading', { level: 2, name: 'People and filter controls' }),
   ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Issue parts' })).toBeVisible();
   // The skeleton shows once the wait has lasted: scan it in sight.
   await page.waitForTimeout(500);
   await checkAccessibility(page, 'the styleguide');
@@ -69,6 +70,51 @@ test('the shared controls pass axe with the select menu and the confirm dialog o
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Ask to revoke' })).toBeFocused();
   await expect(page.locator('#styleguide-answer')).toHaveText('Last answer: cancel');
+});
+
+test('the issue parts pass axe with the status menu, a rail picker and the move panel open', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  const parts = page.locator('app-issue-parts');
+  await expect(page.getByRole('heading', { level: 2, name: 'Issue parts' })).toBeVisible();
+  // The status pill opens its moves; Escape gives focus back to it.
+  const pill = parts.getByRole('button', { name: 'To do', exact: true }).first();
+  await pill.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toBeVisible();
+  await expect(page.getByRole('menuitem').first()).toBeFocused();
+  await checkAccessibility(page, 'the issue parts with the status menu open');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(pill).toBeFocused();
+  // A rail's assignee picker, opened from the keyboard, with its search.
+  const assignee = parts.getByRole('button', { name: 'Assignee: Piotr' }).first();
+  await assignee.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('listbox')).toBeVisible();
+  await checkAccessibility(page, 'the issue parts with the assignee picker open');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(assignee).toBeFocused();
+  // The move panel takes focus on its first radio when it opens.
+  await parts.getByRole('button', { name: 'Move to Closed' }).click();
+  await expect(parts.getByRole('radio', { name: 'Duplicate' })).toBeFocused();
+  await checkAccessibility(page, 'the issue parts with the move panel open');
+  await parts.getByRole('button', { name: 'Show a conflict' }).click();
+  await expect(parts.getByRole('alert')).toHaveText(
+    'This issue changed while you were editing. Your change was not saved.',
+  );
+  await checkAccessibility(page, 'the issue parts with the conflict banner');
+  await parts.getByRole('button', { name: 'Dismiss' }).click();
+  await expect(parts.getByRole('alert')).toHaveCount(0);
+  // An issue row is one stop, named by its key and title: Tab goes from one row's link to the next row's.
+  const row = parts.getByRole('link', { name: /^LOGISTICS1-1234 Bulk order/ });
+  await expect(row).toHaveCount(1);
+  const links = parts.getByRole('list', { name: 'Issues' }).first().getByRole('link');
+  await links.nth(0).focus();
+  await page.keyboard.press('Tab');
+  await expect(links.nth(1)).toBeFocused();
 });
 
 test('the property selects pass axe open, with faces and a search, with glyphs and with chips', async ({

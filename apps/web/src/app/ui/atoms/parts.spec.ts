@@ -82,6 +82,29 @@ describe('parts', () => {
     ]).toEqual([glyph, label]);
     if (always) expect(svg(el)?.getAttribute('aria-hidden')).toBe('true');
   });
+  it.each([
+    ['highest', 'Highest priority'],
+    ['high', 'High priority'],
+    ['medium', 'Medium priority'],
+    ['low', 'Low priority'],
+    ['lowest', 'Lowest priority'],
+  ] as const)('shows and names priority %s at every level when named', async (priority, label) => {
+    const el = await render(PriorityGlyph, { priority, always: true, named: true });
+    expect([
+      svg(el)?.getAttribute('data-glyph'),
+      svg(el)?.getAttribute('role'),
+      svg(el)?.getAttribute('aria-label'),
+      svg(el)?.getAttribute('aria-hidden') ?? null,
+    ]).toEqual([priority, 'img', label, null]);
+  });
+  it('takes always and named as plain attributes, as a template writes them', async () => {
+    // `<app-priority-glyph always named />` sets both to '' (booleanAttribute).
+    const el = await render(PriorityGlyph, { priority: 'low', always: '', named: '' });
+    expect([svg(el)?.getAttribute('role'), svg(el)?.getAttribute('aria-label')]).toEqual([
+      'img',
+      'Low priority',
+    ]);
+  });
   it('shows a size as a chip named for screen readers', async () => {
     const chip = (await render(SizeChip, { size: 'M' })).querySelector('[role="img"]');
     expect([chip?.getAttribute('aria-label'), chip?.textContent?.trim()]).toEqual(['Size M', 'M']);

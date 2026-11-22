@@ -1,100 +1,104 @@
-<app-page width="full">
+<app-page>
   <!-- While Try again runs, the failed state stays (its button busy and focused) instead of the loading state. -->
-  @switch (retry.busy() ? 'failed' : store.state()) {
-    @case ('loading') {
-      <app-page-state kind="loading" [heading]="key()" message="Loading issues…" i18n-message />
-    }
-    @case ('missing') {
-      <app-page-state
-        kind="missing"
-        heading="Project not found"
-        i18n-heading
-        message="There is no project with this key, or you cannot see it."
-        i18n-message
-      >
-        <a action appLink routerLink="/" i18n>All projects</a>
-      </app-page-state>
-    }
-    @case ('failed') {
-      <app-page-state
-        kind="failed"
-        [heading]="key()"
-        message="The issues could not be loaded."
-        i18n-message
-        [busy]="retry.busy()"
-        (retry)="tryAgain()"
-      />
-    }
-    @case ('ready') {
-      <app-page-header [heading]="store.project()?.name ?? key()">
-        @if (store.project()?.visibility === 'private') {
-          <p lead class="private" i18n>
-            <app-icon name="lock" /><b>Private.</b> Visible to its members and to organisation
-            Owners and Admins.
-          </p>
-        }
-        <a actions appButton="line" size="md" [routerLink]="['/projects', key(), 'members']"
-          ><app-icon name="people" /><ng-container i18n>Members</ng-container></a
-        >
-        @if (mayAdd()) {
-          <div actions class="add-box">
-            <label class="add">
-              <app-icon name="plus" />
-              <input
-                #field
-                appInput
-                shape="pill"
-                maxlength="255"
-                autocomplete="off"
-                aria-label="Add an issue, press Enter"
-                i18n-aria-label
-                placeholder="Add an issue, press Enter"
-                i18n-placeholder
-                [attr.aria-busy]="busy() || null"
-                (keydown.enter)="add(field)"
-              />
-            </label>
-            <p class="added" role="status">{{ added() }}</p>
-          </div>
-        }
-      </app-page-header>
-      @if (store.items().length === 0) {
-        @if (mayAdd()) {
-          <p class="empty" i18n>No issues yet. Add the first one above.</p>
+  @let state = retry.busy() ? 'failed' : store.state();
+  @let project = state === 'ready' ? store.project() : null;
+  @if (state === 'missing') {
+    <app-page-state
+      look="framed"
+      kind="missing"
+      heading="Project not found"
+      i18n-heading
+      message="There is no project with this key, or you cannot see it."
+      i18n-message
+    >
+      <a action appLink routerLink="/" i18n>All projects</a>
+    </app-page-state>
+  } @else {
+    <!-- One header while loading, failed and ready, so its h1 stays the same element: the key until the project is known (list frames 06 and 07). -->
+    <app-page-header>
+      <div heading class="heading">
+        @if (project) {
+          <app-project-tile [project]="project" />
         } @else {
-          <p class="empty" i18n>No issues yet.</p>
+          <span class="tile-wait" [class.wl-skeleton]="state === 'loading'"></span>
         }
-      } @else {
-        <ul class="card" aria-label="Issues" i18n-aria-label>
-          @for (item of store.items(); track item.id) {
-            <li>
-              <a [routerLink]="['/issues', item.key]">
-                <app-type-icon [icon]="item.type.icon" [name]="item.type.name" />
-                <app-issue-key [key]="item.key" />&ngsp;
-                <span class="title">{{ item.title }}&ngsp;</span>
-                <span class="status"
-                  ><app-status-glyph [color]="item.status.color" />{{
-                    item.status.name
-                  }}&ngsp;</span
-                >
-                <app-priority-glyph [priority]="item.priority" />
-                @if (item.size; as size) {
-                  <app-size-chip [size]="size" />
-                }
-                @if (item.assignee; as assignee) {
-                  <app-face [person]="assignee" [size]="22" />
-                } @else {
-                  <span class="slot"></span>
-                }
-              </a>
-            </li>
-          }
-        </ul>
+        <h1 class="wl-page-title">{{ project?.name ?? key() }}</h1>
+      </div>
+      @if (project?.visibility === 'private') {
+        <p lead class="private" i18n>
+          <app-icon name="lock" /><b>Private.</b> Visible to its members and to organisation Owners
+          and Admins.
+        </p>
       }
-      @if (store.nextCursor()) {
-        <button type="button" class="more" appButton="line" size="md" (click)="more()" i18n>
-          Show more
-        </button>
+      @if (project) {
+        <div actions class="tools">
+          <a appButton="line" size="md" [routerLink]="['/projects', key(), 'members']"
+            ><app-icon name="people" /><ng-container i18n>Members</ng-container></a
+          >
+          @if (mayAdd()) {
+            <div class="add-box">
+              <label class="add">
+                <app-icon name="plus" />
+                <input
+                  #field
+                  appInput
+                  shape="pill"
+                  maxlength="255"
+                  autocomplete="off"
+                  aria-label="Add an issue, press Enter"
+                  i18n-aria-label
+                  placeholder="Add an issue, press Enter"
+                  i18n-placeholder
+                  [attr.aria-busy]="busy() || null"
+                  (keydown.enter)="add(field)"
+                />
+              </label>
+              <p class="added" role="status">{{ added() }}</p>
+            </div>
+          }
+        </div>
+      }
+    </app-page-header>
+    @switch (state) {
+      @case ('loading') {
+        <app-page-state look="framed" kind="loading" message="Loading issues…" i18n-message>
+          <app-issue-list [items]="null" />
+        </app-page-state>
+      }
+      @case ('failed') {
+        <app-page-state
+          look="framed"
+          kind="failed"
+          message="The issues could not be loaded."
+          i18n-message
+          [busy]="retry.busy()"
+          (retry)="tryAgain()"
+        />
+      }
+      @case ('ready') {
+        @if (store.items().length === 0) {
+          <!-- The lead is one element, whole (decision 3); three type tiles stand for the issues to come (list frames 04 and 05). -->
+          <app-empty-state
+            [heading]="mayAdd() ? emptyHeading.add : emptyHeading.watch"
+            [lead]="mayAdd() ? emptyLead.add : emptyLead.watch"
+          >
+            <span art class="art" aria-hidden="true">
+              @for (type of artTypes; track type.icon) {
+                <span class="art-tile"
+                  ><app-type-icon [icon]="type.icon" [name]="type.name"
+                /></span>
+              }
+            </span>
+          </app-empty-state>
+        } @else {
+          <app-issue-list
+            [items]="store.items()"
+            [hasMore]="store.nextCursor() !== null"
+            [stagger]="waited()"
+            [batchStart]="batchStart()"
+            (more)="more()"
+          />
+        }
       }
     }
   }

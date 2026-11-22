@@ -17,6 +17,16 @@ const FEATURES = [
   'styleguide',
 ];
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
+/** The feature files the styleguide may import (6.4): presentational parts and their invented fixtures. */
+const STYLEGUIDE_SHOWS = [
+  'issues/details-rail.ts',
+  'issues/status-control.ts',
+  'issues/move-panel.ts',
+  'issues/conflict-banner.ts',
+  'issues/issue-list.ts',
+  'issues/issue-row.ts',
+  'issues/testing.ts',
+];
 
 /** The folder a file belongs to: `ui/atoms`, a service, a feature, `shell`, or '' for the files of the app root. */
 function area(path) {
@@ -74,6 +84,11 @@ function refusal(from, to, toPath) {
   }
   if (FEATURES.includes(from)) {
     if (to.startsWith('ui/') || SERVICES.includes(to)) return null;
+    // The dev-only styleguide shows the feature-local parts on this list as they are, so its checks scan the real ones; nothing else of a feature (a page, a store, a service that injects one, a client that calls the API).
+    if (from === 'styleguide' && FEATURES.includes(to))
+      return STYLEGUIDE_SHOWS.includes(toPath)
+        ? null
+        : 'the styleguide imports only the feature parts it shows (6.4)';
     return FEATURES.includes(to)
       ? 'a feature never imports another feature'
       : `a feature does not import ${to}`;
@@ -137,6 +152,9 @@ test('allows what the table of section 6.4 allows', () => {
         "import { F } from '../ui/molecules/field';\nimport { T } from '../toasts/toasts';\nimport { P } from './projects.store';",
       'projects/projects.store.ts': "import { S } from '../session/store';",
       'shell/switcher.ts': "import { P } from '../projects/projects.store';",
+      // The styleguide shows the feature-local parts it cannot rebuild (the issue parts), never a page or a store.
+      'styleguide/issue-parts.ts':
+        "import { R } from '../issues/issue-row';\nimport { D } from '../issues/details-rail';\nimport { F } from '../issues/testing';",
     }),
     [],
   );
@@ -162,6 +180,27 @@ test('refuses each import the table forbids', () => {
     ],
     'projects/j.ts': ["import { S } from '../shell/top-bar';", 'a feature does not import shell'],
     'shell/k.ts': ["import { P } from '../projects/page';", 'feature stores only'],
+    'styleguide/q.ts': [
+      "import { P } from '../issues/issue-page';",
+      'the styleguide imports only the feature parts it shows',
+    ],
+    'styleguide/r.ts': [
+      "import { S } from '../issues/issue.store';",
+      'the styleguide imports only the feature parts it shows',
+    ],
+    // A stateful service of a feature (it injects stores) is no part to show, nor is anything that calls the API.
+    'styleguide/t.ts': [
+      "import { E } from '../issues/issue-editor';",
+      'the styleguide imports only the feature parts it shows',
+    ],
+    'styleguide/u.ts': [
+      "import { R } from '../status/readiness.client';",
+      'the styleguide imports only the feature parts it shows',
+    ],
+    'issues/s.ts': [
+      "import { S } from '../styleguide/issue-parts';",
+      'a feature never imports another feature',
+    ],
     'parts/l.ts': ["import { K } from '../ui/atoms/key';", 'parts is not in the table'],
     // Double quotes and backticks, which Prettier would rewrite but this test must not rely on.
     'ui/atoms/n.ts': ['import { S } from "../../session/store";', 'ui/ imports only ui/'],

@@ -1,7 +1,7 @@
 import type { Issue, IssueListItem, IssueType, ProjectDetail, Status } from '@wilco/contracts';
 import { ANNA } from '../session/testing';
 
-/** For specs only: Fleet as the software template makes it. */
+/** For specs, and the styleguide's issue parts: Fleet as the software template makes it. */
 const id = (n: number) => `019aa0c0-0000-7000-8000-000000000${n}`;
 const STATUSES: [string, Status['category'], string, string[]][] = [
   ['To do', 'todo', 'st-todo', []],

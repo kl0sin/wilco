@@ -8,29 +8,30 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { IssueKey } from '../ui/atoms/issue-key';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { Retry } from '../ui/atoms/retry';
-import { PriorityGlyph } from '../ui/atoms/priority-glyph';
-import { SizeChip } from '../ui/atoms/size-chip';
-import { StatusGlyph } from '../ui/atoms/status-glyph';
+import { waitSeen } from '../ui/atoms/wait-seen';
 import { ToastService } from '../toasts/toast.service';
 import { TypeIcon } from '../ui/atoms/type-icon';
-import { Face } from '../ui/atoms/face';
 import { IssueListStore } from './issue-list.store';
+import { IssueList } from './issue-list';
 import { mayWork } from './project-role';
 import { ButtonDirective } from '../ui/atoms/button';
 import { InputDirective } from '../ui/atoms/input';
 import { LinkDirective } from '../ui/atoms/link';
 import { Icon } from '../ui/atoms/icon';
+import { ProjectTile } from '../ui/atoms/project-tile';
 import { Page } from '../ui/layout/page';
+import { EmptyState } from '../ui/molecules/empty-state';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 
+/** The issue list (issue-list-c frames 02 to 13): one header while loading, failed and ready (the project tile and name, or a waiting tile and the key), the private line and the actions at the heading's top (filters frame 10), then the list, its skeleton, the failure or the empty state. */
 @Component({
   selector: 'app-issue-list-page',
   imports: [
@@ -38,22 +39,60 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
     ButtonDirective,
     LinkDirective,
     InputDirective,
-    IssueKey,
     TypeIcon,
-    StatusGlyph,
-    PriorityGlyph,
-    SizeChip,
-    Face,
+    ProjectTile,
     Page,
     PageHeader,
     PageState,
+    EmptyState,
+    IssueList,
     Icon,
   ],
   providers: [IssueListStore],
+  host: { '(animationstart)': 'sawWait($event)' },
   templateUrl: './issue-list-page.html',
   styles: `
-    /* Shrinks below the field's 360 px when the head wraps at a narrow width, so the field stays inside the gutter. */
+    app-page-header {
+      --page-header-space: var(--space-24);
+      --page-header-align: flex-start;
+      /* Narrower than this beside Members and the quick-add, the heading breaks inside its words: the actions go under it instead (640 to about 850). */
+      --page-header-heading-min: 320px;
+    }
+    /* The tile on the heading's first line, as the actions are (a long name wraps under it). */
+    .heading {
+      --issue-list-tile: 48px;
+      display: flex;
+      align-items: flex-start;
+      gap: var(--space-16);
+      min-inline-size: 0;
+    }
+    .heading h1 {
+      margin-block-start: var(--space-2);
+      min-inline-size: 0;
+      overflow-wrap: break-word;
+    }
+    /* The tile's place while the project is not known: the skeleton while loading, still after a failure. */
+    .tile-wait {
+      flex-shrink: 0;
+      inline-size: var(--issue-list-tile);
+      block-size: var(--issue-list-tile);
+      border-radius: 30%;
+    }
+    .tile-wait:not(.wl-skeleton) {
+      background: var(--strip-track);
+    }
+    /* The actions centred on the heading's tile row, and on each other (the 32 px Members beside the 36 px field). */
+    .tools {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-8);
+      padding-block-start: var(--space-6);
+      min-inline-size: 0;
+    }
+    /* Shrinks below the field's width when the head wraps at a narrow width, so the field stays inside the gutter. */
     .add-box {
+      --quick-add-width: 320px;
       position: relative;
       min-inline-size: 0;
     }
@@ -61,8 +100,8 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
     .add {
       position: relative;
       display: block;
-      width: 360px;
-      max-width: 100%;
+      inline-size: var(--quick-add-width);
+      max-inline-size: 100%;
       color: var(--text2);
     }
     .add app-icon {
@@ -76,13 +115,16 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
     .add input {
       --input-pad-start: var(--space-36);
     }
-    /* Under the field, out of the flow, so the field lines up with the bottom of the heading. */
+    /* Under the field, out of the flow, so the field keeps its place; empty, it takes no room. */
     .added {
       position: absolute;
       inset-block-start: 100%;
-      inset-inline: 0;
-      margin: var(--space-4) 0 0;
-      min-height: var(--space-20);
+      inset-inline-end: 0;
+      margin-block-start: var(--space-6);
+      margin-inline-end: var(--space-14);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      white-space: nowrap;
       color: var(--text2);
     }
     /* The private project's line under the heading (filters mockup frame 10): the lock, then "Private." in the text colour. */
@@ -98,51 +140,46 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
       color: var(--text);
       font-weight: var(--fw-strong);
     }
-    .empty {
-      margin: 0;
-      color: var(--text2);
-    }
-    ul {
-      margin: 0;
-      padding: 0;
-      list-style: none;
-    }
-    li + li {
-      border-top: 1px solid var(--hairline2);
-    }
-    li a {
+    /* Three type tiles, tilted a little, for the issues to come (list frames 04 and 05). */
+    .art {
       display: flex;
-      align-items: center;
       gap: var(--space-8);
-      height: var(--control-xxl);
-      padding: 0 var(--space-16);
-      color: var(--text);
-      text-decoration: none;
-      /* Inside the card: the ring stays within the row (section 2.4). */
-      outline-offset: var(--focus-offset-inset);
     }
-    .title {
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-      font-size: var(--fs-body);
-      font-weight: var(--fw-ui);
+    .art-tile {
+      --art-tile: 38px;
+      --art-tilt: 4deg;
+      display: grid;
+      place-items: center;
+      inline-size: var(--art-tile);
+      block-size: var(--art-tile);
+      border-radius: var(--radius-lg);
+      background: var(--card);
+      box-shadow: var(--card-shadow);
     }
-    .status {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-6);
-      color: var(--text2);
+    .art-tile:first-child {
+      rotate: calc(-1 * var(--art-tilt));
     }
-    .slot {
-      width: 22px;
-      height: 22px;
+    .art-tile:last-child {
+      rotate: var(--art-tilt);
     }
-    .more {
-      align-self: flex-start;
-      margin-top: var(--space-10);
+    @media (width < 640px) {
+      .tools,
+      .add-box,
+      .add {
+        inline-size: 100%;
+      }
+      .tools {
+        padding-block-start: 0;
+      }
+      .added {
+        position: static;
+        margin-inline-end: 0;
+        text-align: end;
+      }
+      /* Empty, it takes no room, yet stays a live region in the tree, so the first "Added" is said. */
+      .added:empty {
+        margin: 0;
+      }
     }
   `,
 })
@@ -158,6 +195,25 @@ export class IssueListPage {
   /** From the caller's role in the project (decision 6), never the session's rules. */
   protected readonly mayAdd = computed(() => mayWork(this.store.project()?.role));
   protected readonly retry = new Retry();
+  /** The skeleton came into sight (its delayed fade began): the rows that follow it fade in; a quick answer arrives with the page enter alone (4.2). */
+  protected readonly waited = signal(false);
+  protected readonly emptyHeading = {
+    add: $localize`Start with the first issue`,
+    watch: $localize`Nothing here yet`,
+  };
+  protected readonly emptyLead = {
+    add: $localize`No issues yet. Add the first one above.`,
+    watch: $localize`Ask a project Admin or Member to add the first issue.`,
+  };
+  /** Inside the art's aria-hidden box, so never said; translated all the same. */
+  protected readonly artTypes = [
+    { icon: 'task', name: $localize`Task` },
+    { icon: 'bug', name: $localize`Bug` },
+    { icon: 'epic', name: $localize`Epic` },
+  ] as const;
+  /** Where the last page that Show more brought starts: its rows stagger from their own first one. */
+  protected readonly batchStart = signal(0);
+  private readonly list = viewChild(IssueList);
 
   constructor() {
     effect(() => {
@@ -166,6 +222,8 @@ export class IssueListPage {
         // Another project: nothing said about the last one, and its add no longer blocks this one.
         this.added.set('');
         this.busy.set(false);
+        this.waited.set(false);
+        this.batchStart.set(0);
         // …nor does a Try again still on its way for it hold the failed state up.
         this.retry.forget();
         void this.store.load(key);
@@ -206,9 +264,18 @@ export class IssueListPage {
     void this.retry.again(() => this.store.load(this.key()));
   }
 
+  protected sawWait(event: AnimationEvent): void {
+    if (waitSeen(event) && this.store.state() === 'loading') this.waited.set(true);
+  }
+
   protected async more(): Promise<void> {
+    const first = this.store.items().length;
+    this.batchStart.set(first);
     const loaded = await this.store.more();
     if (loaded === false) this.toasts.show(MORE_FAILED);
     else if (loaded && this.toasts.message() === MORE_FAILED) this.toasts.dismiss();
+    // The last page takes Show more away: focus that had it goes to the first row that arrived.
+    if (loaded)
+      refocusAfterRender(this.injector, this.host, () => this.list()?.link(first) ?? null);
   }
 }

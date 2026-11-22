@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { declared } from '../atoms/testing';
 import { PageHeader } from './page-header';
 
 @Component({
@@ -85,5 +86,23 @@ describe('PageHeader', () => {
 
   it('refuses a header with two headings', async () => {
     await expect(render(WithBoth)).rejects.toThrow(/exactly one heading/);
+  });
+
+  it('keeps the actions beside the heading at its foot by default, and reads the two public tokens that change it', async () => {
+    const { el } = await render(WithInputs);
+    const row = el.querySelector('.row') as Element;
+    const text = el.querySelector('.text') as Element;
+    // --page-header-align: flex-start puts the actions at the heading's top (the issue list); --page-header-heading-min is the narrowest the heading may get beside them before they go under it. Without them (the project list) nothing moves: the heading's basis is 0, so it never pushes the actions down, and takes the room they leave.
+    expect([
+      declared(row, 'align-items'),
+      declared(row, 'flex-wrap'),
+      declared(text, 'flex-grow'),
+      declared(text, 'flex-basis'),
+    ]).toEqual([
+      'var(--page-header-align, flex-end)',
+      'wrap',
+      '1',
+      'var(--page-header-heading-min, 0)',
+    ]);
   });
 });
