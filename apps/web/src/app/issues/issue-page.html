@@ -67,6 +67,8 @@
               [canEdit]="canUpdate()"
               [editing]="editor.editingDescription()"
               [draft]="editor.descriptionDraft()"
+              [restored]="editor.restoredDescription()"
+              [saving]="editor.savingDescription()"
               (edit)="editDescription()"
               (typed)="editor.typeDescription($event)"
               (save)="saveDescription()"
@@ -76,6 +78,7 @@
               [entries]="store.history()"
               [statuses]="store.project()?.statuses ?? []"
               [hasMore]="!!store.historyCursor()"
+              [loading]="store.loadingMore()"
               (more)="more()"
             />
           </div>

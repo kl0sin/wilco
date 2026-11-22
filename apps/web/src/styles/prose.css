@@ -1,45 +1,62 @@
-/* A rendered description: Markdown in the body type. */
+/* A rendered description (issue-c frame 17): Markdown in the body type at the 760 measure. Its headings arrive two levels down (markdown.ts: `#` is an h3 under the card's h2) and stay in the body size, so none is larger than the card's own heading; `###` and deeper are quiet. A quote is a rule, not the activity note's fill; inline code has a fill, a hairline and padding; a code block and a table scroll inside themselves and take the inset focus ring (tabindex from markdown.ts); words break only where a line would overflow (break-word, as drawn: `anywhere` would let a table shrink its columns to single letters); a task item is a read-only checkbox box (checkbox.css) named by its state. */
 @layer components {
   .prose {
     --prose-rule: 1px;
+    --prose-quote-rule: 2px;
+    --prose-list-indent: 22px;
+    --prose-cell-pad: 7px;
+    --prose-code-pad: 1px 5px;
+    --prose-link-offset: 3px;
+    --prose-task-indent: 26px; /* the 16 px box and 10 apart */
+    --prose-task-top: 3px; /* the box in the middle of a 22 px line */
     font-size: var(--fs-body);
     line-height: var(--lh-long);
     color: var(--text);
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+  }
+
+  .prose > * {
+    max-inline-size: var(--measure-prose);
   }
 
   .prose > :first-child {
-    margin-top: 0;
+    margin-block-start: 0;
   }
 
-  .prose h1,
-  .prose h2,
-  .prose h3 {
-    margin: var(--space-12) 0 0;
-    font-size: var(--fs-lead);
-    font-weight: var(--fw-semibold);
-  }
-
-  .prose h4,
-  .prose h5,
-  .prose h6 {
-    margin: var(--space-12) 0 0;
-    font-size: var(--fs-body);
-    font-weight: var(--fw-semibold);
+  .prose > :last-child {
+    margin-block-end: 0;
   }
 
   .prose p,
   .prose ul,
   .prose ol,
-  .prose pre,
-  .prose table,
   .prose blockquote {
-    margin: var(--space-8) 0 0;
+    margin: 0 0 var(--space-10);
+  }
+
+  .prose h3,
+  .prose h4,
+  .prose h5,
+  .prose h6 {
+    margin: var(--space-18) 0 var(--space-6);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    font-weight: var(--fw-semibold);
+    color: var(--text);
+  }
+
+  .prose h3 {
+    font-weight: var(--fw-strong);
+  }
+
+  .prose h5,
+  .prose h6 {
+    color: var(--text2);
   }
 
   .prose ul,
   .prose ol {
-    padding-inline-start: var(--space-20);
+    padding-inline-start: var(--prose-list-indent);
   }
 
   .prose ul {
@@ -50,44 +67,137 @@
     list-style: decimal;
   }
 
-  .prose code,
-  .prose pre {
-    font-family: var(--font-mono);
-    background: var(--canvas);
-    border-radius: var(--radius-sm);
+  .prose li + li {
+    margin-block-start: var(--space-2);
   }
 
-  .prose pre {
-    padding: var(--space-8) var(--space-14);
-    overflow-x: auto;
+  /* A list of tasks only: the boxes stand where the bullets would. A list that also holds plain items keeps its indent for their bullets. */
+  .prose ul:has(> .task):not(:has(> :not(.task))) {
+    padding-inline-start: var(--space-2);
   }
 
-  .prose pre code {
-    background: none;
+  .prose li.task {
+    position: relative;
+    list-style: none;
+    padding-inline-start: var(--prose-task-indent);
   }
 
-  .prose table {
-    border-collapse: collapse;
+  .prose li.task.done {
+    color: var(--text2);
   }
 
-  .prose th,
-  .prose td {
-    padding: var(--space-4) var(--space-8);
-    border: var(--prose-rule) solid var(--hairline2);
+  .prose .task .wl-checkbox {
+    position: absolute;
+    inset-block-start: var(--prose-task-top);
+    inset-inline-start: 0;
+    cursor: default;
   }
 
-  .prose blockquote {
-    padding: var(--space-8) var(--space-14);
-    border-radius: var(--radius-md);
-    background: var(--canvas);
+  /* In a list that also holds plain items, a task's box stands where their bullets do, and its text lines up with theirs. */
+  .prose ul:has(> :not(.task)) > li.task {
+    padding-inline-start: 0;
+  }
+
+  .prose ul:has(> :not(.task)) > li.task > .wl-checkbox,
+  .prose ul:has(> :not(.task)) > li.task > p:first-child > .wl-checkbox {
+    inset-inline-start: calc(-1 * var(--prose-list-indent));
   }
 
   .prose a {
     color: var(--text);
+    font-weight: var(--fw-ui);
     text-decoration: underline;
+    text-decoration-color: var(--control-ring);
+    text-underline-offset: var(--prose-link-offset);
+  }
+
+  .prose code,
+  .prose pre {
+    font-family: var(--font-mono);
+    font-stretch: var(--stretch-mono);
+    font-size: var(--fs-mono-md);
+    line-height: var(--lh-mono-md);
+    font-variant-numeric: tabular-nums;
+    background: var(--canvas);
+    box-shadow: var(--ring-hairline);
+  }
+
+  .prose code {
+    padding: var(--prose-code-pad);
+    border-radius: var(--radius-sm);
+  }
+
+  .prose pre {
+    margin: 0 0 var(--space-12);
+    padding: var(--space-12) var(--space-14);
+    border-radius: var(--radius-panel);
+    overflow-x: auto;
+    white-space: pre;
+    overflow-wrap: normal;
+  }
+
+  /* A table wider than the card (many columns at 390) scrolls inside its own box, as a code block does. */
+  .prose .table {
+    margin: 0 0 var(--space-12);
+    overflow-x: auto;
+  }
+
+  .prose pre:focus-visible,
+  .prose .table:focus-visible {
+    outline-offset: var(--focus-offset-inset);
+  }
+
+  .prose pre code {
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  /* The rule on the side the text starts from, in either direction; the text stays 14 from the edge. */
+  .prose blockquote {
+    padding-inline-start: calc(var(--space-14) - var(--prose-quote-rule));
+    border-inline-start: var(--prose-quote-rule) solid var(--control-ring);
+    color: var(--text2);
+  }
+
+  .prose table {
+    inline-size: 100%;
+    margin: 0;
+    border-collapse: collapse;
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+  }
+
+  .prose th,
+  .prose td {
+    padding-block: var(--prose-cell-pad);
+    padding-inline: 0 var(--space-16);
+    box-shadow: inset 0 calc(-1 * var(--prose-rule)) 0 var(--hairline2);
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .prose th {
+    padding-block-start: 0;
+    padding-block-end: var(--space-6);
+    font-size: var(--fs-caption);
+    font-weight: var(--fw-semibold);
+    color: var(--text2);
+  }
+
+  .prose hr {
+    block-size: var(--prose-rule);
+    margin: var(--space-18) 0;
+    border: 0;
+    background: var(--hairline2);
   }
 
   .prose img {
-    max-width: 100%;
+    display: block;
+    max-inline-size: 100%;
+    block-size: auto;
+    margin: 0 0 var(--space-12);
+    border-radius: var(--radius-md);
+    box-shadow: var(--ring-hairline);
   }
 }

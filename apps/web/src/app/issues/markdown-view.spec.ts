@@ -64,11 +64,37 @@ it('shows https images only, and keeps the state of a task list readable', async
   expect([...el.querySelectorAll('img')].map((image) => image.getAttribute('src'))).toEqual([
     'https://example.com/map.png',
   ]);
-  expect([...el.querySelectorAll('li')].map((item) => item.textContent?.trim())).toEqual([
-    '[x] call the crew',
-    '[ ] check the tablet',
+  // The state of a task item reaches the page as its box's name (the sanitizer drops inputs, wave C Task 8).
+  expect(
+    [...el.querySelectorAll('li')].map((item) => [
+      item.className,
+      item.querySelector('[role="img"]')?.getAttribute('aria-label'),
+      item.querySelector('[role="img"]')?.className,
+      item.textContent?.trim(),
+    ]),
+  ).toEqual([
+    [
+      'task done',
+      'Done',
+      'wl-checkbox wl-checkbox--disabled wl-checkbox--checked',
+      'call the crew',
+    ],
+    ['task', 'Not done', 'wl-checkbox wl-checkbox--disabled', 'check the tablet'],
   ]);
   expect(el.querySelector('input')).toBeNull();
+});
+it('keeps a code block focusable and its headings under the card heading, past the sanitizer', async () => {
+  const el = await render('# Steps\n\n```\n' + 'x'.repeat(400) + '\n```');
+  expect([
+    el.querySelector('h1'),
+    el.querySelector('h3')?.textContent,
+    el.querySelector('pre')?.getAttribute('tabindex'),
+  ]).toEqual([null, 'Steps', '0']);
+});
+it('keeps the box a table scrolls in focusable, past the sanitizer', async () => {
+  const el = await render('| a | b |\n|---|---|\n| 1 | 2 |');
+  const box = el.querySelector('.prose > div.table');
+  expect([box?.getAttribute('tabindex'), box?.querySelectorAll('td').length]).toEqual(['0', 2]);
 });
 it('keeps nested lists, code, tables and long lines, with no inline style or handler', async () => {
   const el = await render(

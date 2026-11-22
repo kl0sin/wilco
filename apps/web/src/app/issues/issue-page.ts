@@ -112,6 +112,7 @@ export class IssuePage {
   protected readonly retry = new Retry();
   private readonly header = viewChild(IssueHeader);
   private readonly card = viewChild(DescriptionCard);
+  private readonly activity = viewChild(ActivitySection);
   private readonly rail = viewChild(DetailsRail);
 
   constructor() {
@@ -228,10 +229,15 @@ export class IssuePage {
     }
   }
 
+  /** The last page takes Show earlier changes away: focus then goes to the first entry that arrived, not to the body. */
   protected async more(): Promise<void> {
+    const first = this.store.history().length;
     const loaded = await this.store.moreHistory();
     if (loaded === false) this.toasts.show(MORE_FAILED);
-    else if (loaded && this.toasts.message() === MORE_FAILED) this.toasts.dismiss();
+    else if (loaded) {
+      if (this.toasts.message() === MORE_FAILED) this.toasts.dismiss();
+      refocusAfterRender(this.injector, this.host, () => this.activity()?.row(first) ?? null);
+    }
   }
 
   /** The status pill after a move panel closed; the heading when the status is no longer a control (no move left from it). */

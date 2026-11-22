@@ -1,17 +1,20 @@
-<ng-template #line let-change>
+<!-- One change as a sentence: the verb in the quiet colour, each value in the text colour (a status, priority or person with its glyph or face, a size as its chip). The sentence alone is the text of its .line element. -->
+<ng-template #line let-change let-entry="entry">
   @switch (change.kind) {
     @case ('created') {
       <ng-container i18n>created this issue</ng-container>
     }
     @case ('transitioned') {
       <ng-container i18n
-        >moved this from <app-status-glyph [color]="color(change.oldId)" /><b>{{
-          change.oldDisplay
-        }}</b>
-        to <app-status-glyph [color]="color(change.newId)" /><b>{{
-          change.newDisplay
-        }}</b></ng-container
-      >
+        >moved this from
+        <app-status-label
+          class="value"
+          [status]="{ name: change.oldDisplay ?? '', color: color(change.oldId) }" />
+        to
+        <app-status-label
+          class="value"
+          [status]="{ name: change.newDisplay ?? '', color: color(change.newId) }"
+      /></ng-container>
     }
     @default {
       @switch (change.field) {
@@ -19,7 +22,10 @@
           @if (change.newDisplay === null) {
             <ng-container i18n>cleared the resolution</ng-container>
           } @else {
-            <ng-container i18n>set the resolution to {{ change.newDisplay }}</ng-container>
+            <ng-container i18n
+              >set the resolution to
+              <span class="value">{{ change.newDisplay }}</span></ng-container
+            >
           }
         }
         @case ('title') {
@@ -34,36 +40,63 @@
         }
         @case ('type') {
           <ng-container i18n
-            >changed the type from {{ change.oldDisplay }} to {{ change.newDisplay }}</ng-container
+            >changed the type from <span class="value">{{ change.oldDisplay }}</span> to
+            <span class="value">{{ change.newDisplay }}</span></ng-container
           >
         }
         @case ('assignee') {
           @if (change.oldDisplay === null) {
-            <ng-container i18n>assigned this to {{ change.newDisplay }}</ng-container>
+            <ng-container i18n
+              >assigned this to
+              <app-person-label
+                class="value"
+                [person]="person(change.newId, change.newDisplay, entry)"
+                [size]="16"
+            /></ng-container>
           } @else if (change.newDisplay === null) {
-            <ng-container i18n>unassigned this from {{ change.oldDisplay }}</ng-container>
+            <ng-container i18n
+              >unassigned this from
+              <app-person-label
+                class="value"
+                [person]="person(change.oldId, change.oldDisplay, entry)"
+                [size]="16"
+            /></ng-container>
           } @else {
             <ng-container i18n
-              >reassigned this from {{ change.oldDisplay }} to {{ change.newDisplay }}</ng-container
-            >
+              >reassigned this from
+              <app-person-label
+                class="value"
+                [person]="person(change.oldId, change.oldDisplay, entry)"
+                [size]="16" />
+              to
+              <app-person-label
+                class="value"
+                [person]="person(change.newId, change.newDisplay, entry)"
+                [size]="16"
+            /></ng-container>
           }
         }
         @case ('priority') {
           <ng-container i18n
-            >changed the priority from {{ priority(change.oldDisplay) }} to
-            {{ priority(change.newDisplay) }}</ng-container
-          >
+            >changed the priority from
+            <app-priority-label class="value" [priority]="change.oldDisplay ?? ''" />
+            to
+            <app-priority-label class="value" [priority]="change.newDisplay ?? ''"
+          /></ng-container>
         }
         @case ('size') {
           @if (change.oldDisplay === null) {
-            <ng-container i18n>set the size to {{ change.newDisplay }}</ng-container>
+            <ng-container i18n
+              >set the size to <app-size-chip class="value" plain [size]="size(change.newDisplay)"
+            /></ng-container>
           } @else if (change.newDisplay === null) {
             <ng-container i18n>cleared the size</ng-container>
           } @else {
             <ng-container i18n
-              >changed the size from {{ change.oldDisplay }} to
-              {{ change.newDisplay }}</ng-container
-            >
+              >changed the size from
+              <app-size-chip class="value" plain [size]="size(change.oldDisplay)" /> to
+              <app-size-chip class="value" plain [size]="size(change.newDisplay)"
+            /></ng-container>
           }
         }
         @case ('labels') {
@@ -79,40 +112,46 @@
 
 <ol aria-label="Activity" i18n-aria-label>
   @for (entry of entries(); track entry.requestId) {
-    <li>
-      <app-face [person]="entry.actor ?? system" [size]="22" />
+    <!-- tabindex -1: focus can be put on the first row of a page that arrived (Show earlier changes went with it). -->
+    <li tabindex="-1">
+      <span class="face" [class.rule]="!entry.actor">
+        <app-face
+          [person]="entry.actor ?? system"
+          [drawing]="entry.actor ? null : 'rule'"
+          [size]="24"
+          decorative
+        />
+      </span>
       <div class="body">
-        <div class="first">
-          <b class="who">{{ entry.actor?.name ?? system.name }}&ngsp;</b>
+        <!-- Who, the first change and the channel in one run of text; the channel starts with a no-break space and nothing stands between it and the sentence, so it never stands alone on a line. -->
+        <p class="first">
+          <b class="who">{{ entry.actor?.name ?? system.name }}</b>&ngsp;
           @if (entry.changes[0]; as first) {
             <span class="line"
-              ><ng-container *ngTemplateOutlet="line; context: { $implicit: first }" />&ngsp;</span
-            >
+              ><ng-container *ngTemplateOutlet="line; context: { $implicit: first, entry }"
+            /></span>
           }
           @if (entry.clientName; as name) {
             <!-- The client as a detail of the channel ("over MCP · Claude Code"), as the stored text: interpolated, never markup. -->
             <span class="via" i18n
-              >{{ via[entry.via] }} · <span class="client">{{ name }}</span>&ngsp;</span
+              >&nbsp;{{ via[entry.via] }} · <span class="client">{{ name }}</span></span
             >
           } @else {
-            <span class="via">{{ via[entry.via] }}&ngsp;</span>
+            <span class="via">&nbsp;{{ via[entry.via] }}</span>
           }
-          <time class="mono" [attr.datetime]="entry.occurredAt">{{
-            entry.occurredAt | date: 'EEE d MMM, HH:mm'
-          }}</time>
-        </div>
-        @if (entry.changes[0]?.note; as note) {
-          <blockquote>{{ note }}</blockquote>
-        }
+        </p>
         @for (change of rest(entry.changes); track $index) {
           <p class="line">
-            <ng-container *ngTemplateOutlet="line; context: { $implicit: change }" />
+            <ng-container *ngTemplateOutlet="line; context: { $implicit: change, entry }" />
           </p>
-          @if (change.note; as note) {
-            <blockquote>{{ note }}</blockquote>
-          }
+        }
+        @for (note of notes(entry.changes); track $index) {
+          <blockquote>{{ note }}</blockquote>
         }
       </div>
+      <time [attr.datetime]="entry.occurredAt">{{
+        entry.occurredAt | date: 'EEE d MMM, HH:mm'
+      }}</time>
     </li>
   }
 </ol>

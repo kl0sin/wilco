@@ -22,11 +22,16 @@ export const PRIORITY_NAMES: Readonly<Record<string, string>> = {
     <span>{{ name() }}</span>
   `,
   styles: `
+    /* Public --value-label-display: inline lets the label run in a sentence, so the words after it keep to its name instead of breaking after a box (the activity). */
     :host {
-      display: inline-flex;
+      display: var(--value-label-display, inline-flex);
       align-items: center;
-      gap: var(--space-8);
       white-space: nowrap;
+    }
+    /* Public --value-label-gap: the room between the glyph or face and the name (the activity's sentences draw it tighter). */
+    app-priority-glyph {
+      margin-inline-end: var(--value-label-gap, var(--space-8));
+      vertical-align: middle;
     }
   `,
 })

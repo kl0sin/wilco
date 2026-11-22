@@ -180,6 +180,7 @@ const SCALE = [
   '--rail-width-compact',
   '--auth-width',
   '--measure',
+  '--measure-prose',
   '--dialog-width',
   '--gutter',
   '--gutter-narrow',
@@ -496,7 +497,6 @@ function appFiles() {
 /** Files that break rules 4, 7 and 9 today, with the number of violations each holds. A file may not gain one, and when it loses one the map is lowered in the same change. It is empty once the issue pages are migrated (section 2.5). The glyph templates under ui/ were moved there with their inline styles, which leave with the icon data-map rewrite; no other file under ui/ is ever in it (tested below). */
 const LEGACY = {
   'raw values': {
-    'apps/web/src/app/issues/activity-list.ts': 2,
     'apps/web/src/app/issues/issue-list-page.ts': 4,
     'apps/web/src/app/issues/move-panel.ts': 3,
   },

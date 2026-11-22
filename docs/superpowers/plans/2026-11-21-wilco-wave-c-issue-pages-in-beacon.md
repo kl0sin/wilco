@@ -595,11 +595,11 @@ Files: `apps/web/src/app/issues/**`, `apps/web/src/app/ui/molecules/form-field*`
 
 **Interfaces:**
 - Consumes: Task 1 `issue-c-*` frames 1, 6 and 7, `InputDirective`, `ButtonDirective`, `CheckboxDirective`'s look (`ui/atoms/checkbox.css`, class `wl-checkbox`: the sanitizer's checkbox gets that class, since a directive cannot attach to sanitized HTML), the `--measure-prose` token (760 px; add it to the scale block if missing).
-- Produces: `markdown.ts` renders GFM task items as `<input type="checkbox" disabled>` (checked when `[x]`) with the checkbox look, and every `pre` with `tabindex="0"` (design system 10: axe `scrollable-region-focusable`); nothing else in the allow-list changes.
+- Produces: `markdown.ts` renders GFM task items as a read-only box on a `span` (`class="wl-checkbox wl-checkbox--disabled"`, plus `wl-checkbox--checked` for `[x]`, `role="img"` named "Done" or "Not done") inside `li.task`, every `pre` with `tabindex="0"` (design system 10: axe `scrollable-region-focusable`), and headings two levels down (`#` is an h3 under the card's h2, so the page keeps one h1); nothing else in the allow-list changes. Corrected in the implementation: Angular's sanitizer drops `input`, `disabled`, `checked` and `id`, so a native checkbox never reaches the page (and an unlabelled one would fail axe); `class`, `role`, `aria-*` and `tabindex` pass.
 
 - [ ] **Step 1: Write the failing specs**
 
-- `markdown.spec.ts` (added): `renders a task item as a disabled checkbox, checked for [x]`, `lets no other input or attribute through` (an `<input type="text">`, `onclick`, `type="checkbox"` without `disabled` written by hand in the source: all removed or forced disabled), `makes a code block focusable so a keyboard can scroll it`.
+- `markdown.spec.ts` (added): `renders a task item as a disabled checkbox, checked for [x]` (built as `keeps the state of a task list as the name of its box …`, see Produces), `lets no other input or attribute through` (an `<input type="text">`, `onclick`, `type="checkbox"` without `disabled` written by hand in the source: all removed or forced disabled), `makes a code block focusable so a keyboard can scroll it`.
 - `issue-page.spec.ts`, the one case that changes: `says nothing is described, and that the details are empty, when they are` reads the empty sentence from `app-description-card p` instead of `section.card p` (the legacy `.card` class goes); its expected values are unchanged.
 - `description-card.spec.ts`: `shows the heading, the Markdown and Edit for a person who may edit`, `says No description. when there is none`, `swaps to the editor with the draft and emits typed, save and close`, `closes on Escape`.
 

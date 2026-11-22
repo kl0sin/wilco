@@ -1,4 +1,4 @@
-/* The look of LinkDirective (link.ts), docs/design/design-system.md 5.1: the Gen 1 text button (13 px 600, a hairline underline 3 px below) and, quiet, the Gen 2 Cancel of new project (14 px 500 in the second text colour, underlined). Inline-flex and at least 24 px high, so a 13 px link still meets the 24 by 24 target of WCAG 2.5.8. */
+/* The look of LinkDirective (link.ts), docs/design/design-system.md 5.1: the Gen 1 text button (13 px 600, a hairline underline 3 px below) and, quiet, the Gen 2 Cancel of new project (14 px 500 in the second text colour, underlined). Inline-flex and at least 24 px high, so a 13 px link still meets the 24 by 24 target of WCAG 2.5.8. Public --link-pad: room around the words, for a link that stands alone and wants a larger target (the activity card's foot). */
 @layer components {
   .wl-link {
     --link-offset: 3px;
@@ -6,7 +6,7 @@
     align-items: center;
     gap: var(--space-6);
     min-block-size: var(--space-24);
-    padding: 0;
+    padding: var(--link-pad, 0);
     border: 0;
     background: none;
     font: inherit;

@@ -34,7 +34,10 @@ export class IssueEditor {
   private savingLabels = false;
   readonly editingDescription = signal(false);
   readonly descriptionDraft = signal('');
-  private savingDescription = false;
+  /** The description editor holds a draft that came back from storage, until it closes or is opened afresh (issue-c frame 16). */
+  readonly restoredDescription = signal(false);
+  /** The description's save is on its way: one at a time, and Save shows it (busy). */
+  readonly savingDescription = signal(false);
   /** The status being moved to, while the move panel is open; a list of one, so another status gets a fresh panel. */
   readonly moving = signal<Status | null>(null);
   readonly panels = computed(() => {
@@ -61,9 +64,10 @@ export class IssueEditor {
     this.key = key;
     this.stopEditing();
     this.editingDescription.set(false);
+    this.restoredDescription.set(false);
     this.savingTitle = false;
     this.savingLabels = false;
-    this.savingDescription = false;
+    this.savingDescription.set(false);
     this.savingMove = null;
     const visit = this.visit;
     return this.store.load(key).then(() => this.reopenDraft(key, visit, mayUpdate));
@@ -207,6 +211,7 @@ export class IssueEditor {
   }
 
   editDescription(description: string): void {
+    this.restoredDescription.set(false);
     this.descriptionDraft.set(description);
     this.editingDescription.set(true);
   }
@@ -220,20 +225,20 @@ export class IssueEditor {
 
   /** The editor stays open until the text is saved, so a refused save loses nothing. */
   async saveDescription(): Promise<EditResult | null> {
-    if (this.savingDescription) return null;
+    if (this.savingDescription()) return null;
     const description = clean(this.descriptionDraft());
     if (description === this.store.issue()?.description) {
       this.closeDescription();
       return CLOSED;
     }
     const visit = this.visit;
-    this.savingDescription = true;
+    this.savingDescription.set(true);
     try {
       const outcome = await this.settle(this.store.update({ description }), visit);
       if (outcome.ok) this.closeDescription();
       return outcome;
     } finally {
-      if (visit === this.visit) this.savingDescription = false;
+      if (visit === this.visit) this.savingDescription.set(false);
     }
   }
 
@@ -242,11 +247,13 @@ export class IssueEditor {
     const person = this.session.person()?.id;
     if (person) dropDraft(person, this.key);
     this.editingDescription.set(false);
+    this.restoredDescription.set(false);
   }
 
   /** Closes the description without forgetting its kept draft: for a person who may no longer save it. */
   hideDescription(): void {
     this.editingDescription.set(false);
+    this.restoredDescription.set(false);
   }
 
   /** Opens the editor with a draft this person left on this issue. */
@@ -259,6 +266,7 @@ export class IssueEditor {
     if (draft === null) return;
     this.descriptionDraft.set(draft);
     this.editingDescription.set(true);
+    this.restoredDescription.set(true);
   }
 
   /** The store's outcome, or `dropped` when the page has moved on to another visit meanwhile. */

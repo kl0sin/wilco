@@ -160,6 +160,22 @@ describe('IssueEditor', () => {
     expect(missing.editor.editingDescription()).toBe(false);
   });
 
+  it('says a stored draft was restored until the description is closed or opened again', async () => {
+    keepDraft(ANNA.user.id, 'FLT-449', 'Left here');
+    const { editor } = await setup();
+    expect(editor.restoredDescription()).toBe(true);
+    editor.typeDescription('Left here, and more');
+    expect(editor.restoredDescription()).toBe(true);
+    editor.closeDescription();
+    expect(editor.restoredDescription()).toBe(false);
+    editor.editDescription('Fresh');
+    expect(editor.restoredDescription()).toBe(false);
+    keepDraft(ANNA.user.id, 'FLT-449', 'Left again');
+    await editor.open('FLT-449', always);
+    editor.hideDescription();
+    expect(editor.restoredDescription()).toBe(false);
+  });
+
   it('moves once for two presses', async () => {
     const closed = status('Closed');
     const { editor, writes } = await setup({

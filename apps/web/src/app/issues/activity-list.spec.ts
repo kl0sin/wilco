@@ -110,6 +110,194 @@ describe('ActivityList', () => {
     ).toEqual(['st-inqa', 'st-reopened']);
     expect(el.querySelector('ol')?.getAttribute('aria-label')).toBe('Activity');
   });
+  it('keeps a status glyph and its name on one line', async () => {
+    const { el, text } = await render([
+      entry([
+        change(
+          'transitioned',
+          'status',
+          'In QA',
+          'Reopened',
+          status('In QA').id,
+          status('Reopened').id,
+        ),
+      ]),
+    ]);
+    const labels = [...el.querySelectorAll('.line app-status-label')];
+    expect([
+      labels.map((label) => text('.line app-status-label').at(labels.indexOf(label))),
+      labels.map((label) => label.querySelectorAll('app-status-glyph').length),
+    ]).toEqual([
+      ['In QA', 'Reopened'],
+      [1, 1],
+    ]);
+  });
+  it('shows the verb in the quiet colour and the actor and values in the text colour', async () => {
+    const { el, text } = await render([
+      entry([
+        change('field_changed', 'title', 'Sign-in loop', 'Sign-in loop on tablets'),
+        change('field_changed', 'type', 'Task', 'Bug'),
+        change('field_changed', 'resolution', null, 'Duplicate'),
+      ]),
+    ]);
+    expect([
+      text('.who'),
+      text('.line .value'),
+      [...el.querySelectorAll('.line')].every((line) => line.closest('.body')),
+    ]).toEqual([
+      ['Anna K.'],
+      // a title stays in the sentence's colour (frame 07)
+      ['Task', 'Bug', 'Duplicate'],
+      true,
+    ]);
+  });
+  it('puts the time in its own column, outside the sentence, with the channel glued to the sentence', async () => {
+    const { el, text } = await render([entry([change('created', null)])]);
+    expect([
+      text('li > time'),
+      el.querySelector('.first time, .line time'),
+      el.querySelector('li > time')?.classList.contains('mono'),
+      el.querySelector('.first')?.textContent?.includes('issue\u00a0web'),
+    ]).toEqual([['Thu 19 Nov, 10:48'], null, false, true]);
+  });
+  it('shows a changed assignee, priority and size with their faces, glyphs and chips', async () => {
+    const piotr = '019aa0c0-0000-7000-8000-000000000102';
+    const jan = '019aa0c0-0000-7000-8000-000000000103';
+    const { el, text } = await render([
+      entry([
+        change('field_changed', 'assignee', 'Piotr', 'Jan S.', piotr, jan),
+        change('field_changed', 'priority', 'high', 'highest'),
+        change('field_changed', 'size', 'M', 'L'),
+      ]),
+    ]);
+    expect([
+      text('.line'),
+      [...el.querySelectorAll('.line app-person-label app-face')].map((face) =>
+        face.getAttribute('aria-hidden'),
+      ),
+      el.querySelectorAll('.line app-priority-label app-priority-glyph').length,
+      text('.line app-size-chip'),
+    ]).toEqual([
+      [
+        'reassigned this from Piotr to Jan S.',
+        'changed the priority from High to Highest',
+        'changed the size from M to L',
+      ],
+      ['true', 'true'],
+      2,
+      ['M', 'L'],
+    ]);
+  });
+  it('indents a second change of the same save under the first, and puts the notes after the changes', async () => {
+    const moved = change(
+      'transitioned',
+      'status',
+      'In QA',
+      'Closed',
+      status('In QA').id,
+      status('Closed').id,
+    );
+    const { el } = await render([
+      entry([
+        { ...moved, note: 'Same loop as FLT-12.' },
+        { ...change('field_changed', 'resolution', null, 'Duplicate'), note: 'Kept in FLT-12.' },
+      ]),
+    ]);
+    const body = el.querySelector('li > .body');
+    expect(
+      [...(body?.children ?? [])].map((child) => [
+        child.tagName.toLowerCase(),
+        child.className,
+        child.tagName === 'BLOCKQUOTE' ? child.textContent : '',
+      ]),
+    ).toEqual([
+      ['p', 'first', ''],
+      ['p', 'line', ''],
+      ['blockquote', '', 'Same loop as FLT-12.'],
+      ['blockquote', '', 'Kept in FLT-12.'],
+    ]);
+  });
+  it('rings the System’s rounded-square face with a rounded square, and a person’s round face with a circle', async () => {
+    const { el } = await render([
+      entry([change('created', null)], { actor: null, via: 'automation' }),
+      entry([change('created', null)], { requestId: '019aa0c0-0000-7000-8000-000000000601' }),
+    ]);
+    expect(
+      [...el.querySelectorAll('li > .face')].map((face) => [
+        face.classList.contains('rule'),
+        getComputedStyle(face).borderRadius === '26%',
+      ]),
+    ).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+  });
+  it('runs values inline in the sentence, so a long status name wraps between its words and the channel never stands alone', async () => {
+    const long = 'Waiting for the customer’s security review round 2';
+    expect(long.length).toBe(50);
+    const { el, text } = await render([
+      entry([change('transitioned', 'status', 'In QA', long, status('In QA').id, null)]),
+    ]);
+    const labels = [...el.querySelectorAll<HTMLElement>('.line .value')];
+    const name = labels[1]?.querySelector('span') as HTMLElement;
+    expect([
+      labels.map((label) => getComputedStyle(label).display),
+      labels.map((label) => getComputedStyle(label).whiteSpace),
+      getComputedStyle(name).whiteSpace,
+      text('.line'),
+    ]).toEqual([
+      ['inline', 'inline'],
+      ['nowrap', 'nowrap'],
+      'normal',
+      [`moved this from In QA to ${long}`],
+    ]);
+  });
+  it('shows the actor’s own photo when the sentence names the actor', async () => {
+    const photo = 'https://photos.example.com/anna.png';
+    const { el } = await render([
+      entry([change('field_changed', 'assignee', null, 'Anna K.', null, ANNA_REF.id)], {
+        actor: { ...ANNA_REF, image: photo },
+      }),
+    ]);
+    expect([
+      el.querySelector('li > .face app-face img')?.getAttribute('src'),
+      el.querySelector('.line app-person-label app-face img')?.getAttribute('src'),
+    ]).toEqual([photo, photo]);
+  });
+  it('lets a size in a sentence be its letters, not an image named "Size M"', async () => {
+    const { el, text } = await render([entry([change('field_changed', 'size', 'M', 'L')])]);
+    expect([
+      el.querySelectorAll('.line [role="img"]').length,
+      el.querySelectorAll('.line [aria-label]').length,
+      text('.line'),
+    ]).toEqual([0, 0, ['changed the size from M to L']]);
+  });
+  it('lets focus be put on a row, without adding a Tab stop', async () => {
+    const { el } = await render([entry([change('created', null)])]);
+    expect(el.querySelector('li')?.getAttribute('tabindex')).toBe('-1');
+  });
+  it('draws the System with the rule face and every person with a decorative face', async () => {
+    const { el } = await render([
+      entry([change('created', null)], { actor: null, via: 'automation' }),
+      entry([change('created', null)], { requestId: '019aa0c0-0000-7000-8000-000000000601' }),
+    ]);
+    expect(
+      [...el.querySelectorAll('li > .face app-face')].map((face) => [
+        face.getAttribute('aria-hidden'),
+        face.querySelector('svg')?.getAttribute('data-face') === 'rule',
+      ]),
+    ).toEqual([
+      ['true', true],
+      ['true', false],
+    ]);
+  });
+  it('renders nothing for an empty history', async () => {
+    const { el } = await render([]);
+    expect([
+      el.querySelectorAll('li').length,
+      el.querySelector('ol')?.getAttribute('aria-label'),
+    ]).toEqual([0, 'Activity']);
+  });
   it('says a field it does not know was changed, without naming it wrongly', async () => {
     const unknown = {
       ...change('field_changed', null),

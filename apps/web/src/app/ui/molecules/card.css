@@ -1,4 +1,4 @@
-/* A page-level card (Gen 2, docs/design/design-system.md 2.6): the sign-in card and the new-project form. Its padding belongs to the part that uses it. */
+/* A page-level card (Gen 2, docs/design/design-system.md 2.6): the sign-in card, the new-project form and the issue page's Details rail, description and activity. Its padding belongs to the part that uses it. */
 @layer components {
   .wl-card {
     border-radius: var(--radius-card);

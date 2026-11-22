@@ -1,10 +1,15 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, booleanAttribute, computed, input } from '@angular/core';
 import type { Size } from '@wilco/contracts';
 
-/** A size as a chip, named "Size M". Public `--size-chip-color` and `--size-chip-ring`: its letters and its ring, for a part that draws it on a filled surface (the select's chosen option). */
+/** A size as a chip, named "Size M". `plain` leaves it as its letters, without the image role and the name, for a sentence that already says "size" (the activity: "changed the size from M to L"). Public `--size-chip-color` and `--size-chip-ring`: its letters and its ring, for a part that draws it on a filled surface (the select's chosen option). */
 @Component({
   selector: 'app-size-chip',
-  template: `<span role="img" class="mono" [attr.aria-label]="label()">{{ size() }}</span>`,
+  template: `<span
+    class="mono"
+    [attr.role]="plain() ? null : 'img'"
+    [attr.aria-label]="plain() ? null : label()"
+    >{{ size() }}</span
+  >`,
   styles: `
     span {
       --size-chip-size: 20px;
@@ -25,5 +30,6 @@ import type { Size } from '@wilco/contracts';
 })
 export class SizeChip {
   readonly size = input.required<Size>();
+  readonly plain = input(false, { transform: booleanAttribute });
   protected readonly label = computed(() => $localize`Size ${this.size()}:size:`);
 }

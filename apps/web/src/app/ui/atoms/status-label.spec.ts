@@ -1,5 +1,24 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { StatusLabel } from './status-label';
+
+/** A sentence as the activity sets it (activity-list.ts `.value`). */
+@Component({
+  imports: [StatusLabel],
+  template: `<p i18n>moved this to <app-status-label [status]="status" /></p>`,
+  styles: `
+    app-status-label {
+      --value-label-display: inline;
+      --value-label-white-space: normal;
+    }
+  `,
+})
+class InSentence {
+  protected readonly status = {
+    name: 'Waiting for the customer’s security review, round two',
+    color: 'st-progress',
+  };
+}
 
 async function render(status: { name: string; color: string }) {
   TestBed.resetTestingModule();
@@ -37,6 +56,21 @@ describe('StatusLabel', () => {
       'ellipsis',
       'Waiting for the supplier to confirm the delivery',
     ]);
+  });
+
+  it('runs in a sentence: inline, the name wrapping between its words, the glyph kept with the first one by the host', async () => {
+    TestBed.resetTestingModule();
+    const fixture = TestBed.createComponent(InSentence);
+    await fixture.whenStable();
+    const label = (fixture.nativeElement as HTMLElement).querySelector(
+      'app-status-label',
+    ) as HTMLElement;
+    const name = label.querySelector('span') as HTMLElement;
+    expect([
+      getComputedStyle(label).display,
+      getComputedStyle(label).whiteSpace,
+      getComputedStyle(name).whiteSpace,
+    ]).toEqual(['inline', 'nowrap', 'normal']);
   });
 
   it.each([

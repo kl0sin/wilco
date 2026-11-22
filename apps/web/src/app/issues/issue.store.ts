@@ -42,7 +42,8 @@ export class IssueStore {
   private key = '';
   /** Counts loads: an answer that arrives after the next load began is for an issue no longer shown. */
   private run = 0;
-  private loadingMore = false;
+  /** A page of earlier changes is on its way: one at a time, and the page says so. */
+  readonly loadingMore = signal(false);
   /** Counts first-page reloads: a page of earlier changes asked before one belongs to a list no longer shown. */
   private historyLoads = 0;
   /** The last issue the server sent: what a failure puts back, and whose version the next change sends. */
@@ -55,7 +56,7 @@ export class IssueStore {
   load(key: string): Promise<void> {
     const run = ++this.run;
     this.key = key;
-    this.loadingMore = false;
+    this.loadingMore.set(false);
     this.generation++;
     this.queue = Promise.resolve();
     this.waiting = 0;
@@ -100,9 +101,9 @@ export class IssueStore {
   /** Asks once while a page is on its way, so a second press does not repeat entries. True when the page was added, false when it could not be loaded, null when nothing was asked or the answer is for an issue no longer shown. */
   moreHistory(): Promise<boolean | null> {
     const cursor = this.historyCursor();
-    if (cursor === null || this.loadingMore) return Promise.resolve(null);
+    if (cursor === null || this.loadingMore()) return Promise.resolve(null);
     const { key, run, historyLoads } = this;
-    this.loadingMore = true;
+    this.loadingMore.set(true);
     return trackPending(this.tasks, async () => {
       try {
         const page = await this.api.get(
@@ -115,7 +116,7 @@ export class IssueStore {
         this.historyCursor.set(page.data.nextCursor);
         return true;
       } finally {
-        if (this.run === run) this.loadingMore = false;
+        if (this.run === run) this.loadingMore.set(false);
       }
     });
   }

@@ -5,7 +5,7 @@ it('renders GitHub-flavoured Markdown', () => {
     '# Steps\n\n1. Sign in\n2. Wait an hour\n\n| Expected | Actual |\n|---|---|\n| board | sign-in |\n\n~~old~~ **bold** https://example.com',
   );
   for (const part of [
-    '<h1>Steps</h1>',
+    '<h3>Steps</h3>',
     '<ol>',
     '<table>',
     '<del>old</del>',
@@ -20,14 +20,62 @@ it('shows raw HTML as text instead of passing it on', () => {
   expect(html).toContain('&lt;div onclick=&quot;steal()&quot;&gt;Hi&lt;/div&gt;');
   expect(html).toContain('&lt;b&gt;bold&lt;/b&gt;');
 });
-it('keeps the state of a task list as text, and drops images that are not https', () => {
+it('keeps the state of a task list as the name of its box, and drops images that are not https', () => {
   const html = renderMarkdown(
     '- [x] done\n- [ ] open\n\n![map](https://example.com/map.png) ![bad](javascript:alert(2)) ![plain](http://example.com/a.png)',
   );
-  expect(html).toContain('<li>[x] done</li>');
-  expect(html).toContain('<li>[ ] open</li>');
+  expect(html).toContain(
+    '<li class="task done"><span class="wl-checkbox wl-checkbox--disabled wl-checkbox--checked" role="img" aria-label="Done"></span>done</li>',
+  );
+  expect(html).toContain(
+    '<li class="task"><span class="wl-checkbox wl-checkbox--disabled" role="img" aria-label="Not done"></span>open</li>',
+  );
   expect(html).toContain('<img src="https://example.com/map.png" alt="map">');
   expect(html).not.toMatch(/javascript:|http:\/\/example|<input/);
+});
+it('draws a task item as a read-only box in a loose list and keeps the rest of the item as it was', () => {
+  const html = renderMarkdown(
+    '- [x] **staging**, see [notes](https://example.com)\n\n- [ ] phone\n  - nested',
+  );
+  expect(html).toContain(
+    '<li class="task done"><p><span class="wl-checkbox wl-checkbox--disabled wl-checkbox--checked" role="img" aria-label="Done"></span><strong>staging</strong>, see <a href="https://example.com" rel="noopener noreferrer">notes</a></p>',
+  );
+  expect(html).toMatch(
+    /<li class="task"><p><span class="wl-checkbox wl-checkbox--disabled" role="img" aria-label="Not done"><\/span>phone<\/p>\n<ul>\n<li>nested<\/li>/,
+  );
+  expect(renderMarkdown('- plain item')).toContain('<li>plain item</li>');
+});
+it('lets no input of its own through: one written by hand stays text', () => {
+  const html = renderMarkdown(
+    '<input type="text" value="x">\n\n- <input type="checkbox" onclick="steal()"> by hand\n- [x] <input type="checkbox" checked> twice',
+  );
+  expect(html).not.toMatch(/<input|onclick="/);
+  expect(html).toContain(
+    '&lt;input type=&quot;checkbox&quot; onclick=&quot;steal()&quot;&gt; by hand',
+  );
+});
+it('makes a code block focusable so a keyboard can scroll it', () => {
+  expect(renderMarkdown('```ts\nconst a = 1;\n```\n\n    indented')).toBe(
+    '<pre tabindex="0"><code class="language-ts">const a = 1;\n</code></pre>\n<pre tabindex="0"><code>indented\n</code></pre>\n',
+  );
+});
+it('puts a table in a focusable box, so one wider than the card scrolls inside it', () => {
+  expect(renderMarkdown('| a | b |\n|---|---|\n| 1 | 2 |')).toMatch(
+    /^<div class="table" tabindex="0"><table>[\s\S]*<\/table>\n?<\/div>\n$/,
+  );
+});
+it("puts its headings under the card's own h2, so a # never makes a second h1 on the page", () => {
+  const html = renderMarkdown(
+    '# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six',
+  );
+  expect(html.match(/<h\d>[A-Za-z]+<\/h\d>/g)).toEqual([
+    '<h3>One</h3>',
+    '<h4>Two</h4>',
+    '<h5>Three</h5>',
+    '<h6>Four</h6>',
+    '<h6>Five</h6>',
+    '<h6>Six</h6>',
+  ]);
 });
 it('keeps web and mail links, tells the browser to send no referrer, and makes other addresses text', () => {
   const html = renderMarkdown(

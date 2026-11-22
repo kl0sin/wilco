@@ -12,14 +12,32 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (char) => ESCAPES[
 /** Web and mail addresses and ones without a scheme. `javascript:` is left to Angular's sanitizer, which refuses it and says so; it lets other schemes such as `data:` through, so those become text here. */
 const LINK_ADDRESS = /^(?:https?:|mailto:|javascript:|[^&:/?#]*(?:[/?#]|$))/i;
 
+/** What a task item's box is called: the sanitizer drops inputs, so the state is the name of a drawn box. */
+const TASK_STATE = { done: $localize`Done`, open: $localize`Not done` };
+
 /**
- * GitHub flavour. Raw HTML in the source becomes text, a task item keeps its state as text (the sanitizer drops checkboxes), an image shows only from an https address (anything else is its alt text), and a link sends no referrer (every link: `//host` and `/\host` are as external as `https:`). Angular's sanitizer cleans what is left.
+ * GitHub flavour. Raw HTML in the source becomes text, an image shows only from an https address (anything else is its alt text), and a link sends no referrer (every link: `//host` and `/\host` are as external as `https:`). Angular's sanitizer cleans what is left, and drops inputs, ids and `disabled`, so what must reach the page uses only what it keeps (`class`, `role`, `aria-*`, `tabindex`): headings move two levels down under the card's own h2 (a `#` never makes a second h1 on the page), a task item's checkbox is a read-only box drawn on a span (the checkbox atom's look) named by its state, and a code block takes `tabindex="0"` so a keyboard can scroll it (wave C Task 8), as does the box a table scrolls in when it is wider than the card.
  */
 const markdown = new Marked({
   gfm: true,
   renderer: {
     html: ({ text }) => escapeHtml(text),
-    checkbox: ({ checked }) => (checked ? '[x] ' : '[ ] '),
+    heading({ tokens, depth }) {
+      const level = Math.min(depth + 2, 6);
+      return `<h${level}>${this.parser.parseInline(tokens)}</h${level}>\n`;
+    },
+    listitem(item) {
+      if (!item.task) return false;
+      return `<li class="task${item.checked ? ' done' : ''}">${this.parser.parse(item.tokens)}</li>\n`;
+    },
+    checkbox: ({ checked }) =>
+      `<span class="wl-checkbox wl-checkbox--disabled${checked ? ' wl-checkbox--checked' : ''}" role="img" aria-label="${escapeHtml(checked ? TASK_STATE.done : TASK_STATE.open)}"></span>`,
+    code(token) {
+      return Renderer.prototype.code.call(this, token).replace(/^<pre>/, '<pre tabindex="0">');
+    },
+    table(token) {
+      return `<div class="table" tabindex="0">${Renderer.prototype.table.call(this, token)}</div>\n`;
+    },
     image: ({ href, text }) => (/^https:\/\//i.test(href) ? false : escapeHtml(text)), // false: marked's own <img>
     link(token) {
       if (!LINK_ADDRESS.test(token.href)) return this.parser.parseInline(token.tokens);

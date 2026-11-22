@@ -172,7 +172,7 @@ describe('IssuePage', () => {
     expect([
       text(el.querySelector('app-issue-key')),
       text(el.querySelector('h1')),
-      text(el.querySelector('.prose h1')),
+      text(el.querySelector('.prose h3')), // a Markdown # sits under the card's h2 (wave C Task 8)
     ]).toEqual(['FLT-449', 'Sign-in loop with single sign-on', 'Steps']);
     expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Assigned to Piotr');
   });
@@ -256,7 +256,7 @@ describe('IssuePage', () => {
   it('says nothing is described, and that the details are empty, when they are', async () => {
     const { el, text } = await render({ 'GET /issues/FLT-449': ok(fleetIssue()) });
     expect([
-      text(el.querySelector('section.card p')),
+      text(el.querySelector('app-description-card p')),
       el.querySelector('.prose'),
       el.textContent?.replace(/\s+/g, ' ').includes('Assigned to Unassigned'),
       tidy(seen(el.querySelectorAll('dd')[5])),
@@ -404,6 +404,42 @@ describe('IssuePage', () => {
       'changed the title from “Sign-in loop” to “Sign-in loop with single sign-on”',
       'created this issue',
     ]);
+  });
+  it('puts focus on the first entry that arrived when the last page takes Show earlier changes away', async () => {
+    const { fixture, el, text, earlier } = await render();
+    earlier()!.focus();
+    earlier()!.click();
+    await fixture.whenStable();
+    const rows = el.querySelectorAll('ol[aria-label="Activity"] > li');
+    expect([
+      earlier(),
+      document.activeElement === rows[1],
+      text(document.activeElement?.querySelector('.line')),
+    ]).toEqual([undefined, true, 'created this issue']);
+  });
+  it('shows Save busy while the description is on its way', async () => {
+    const late = gate();
+    const { fixture, el, text } = await render(
+      {
+        'PATCH /issues/FLT-449': ok({ ...issue, version: 4, description: 'Mine' }),
+        'GET /projects/FLT/people': ok([]),
+      },
+      { held: { 'PATCH /issues/FLT-449': late.promise } },
+    );
+    const save = () => [...el.querySelectorAll('button')].find((button) => text(button) === 'Save');
+    [...el.querySelectorAll('button')].find((button) => text(button) === 'Edit')?.click();
+    await fixture.whenStable();
+    const area = el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Description"]')!;
+    area.value = 'Mine';
+    area.dispatchEvent(new Event('input'));
+    save()?.click();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(save()?.getAttribute('aria-busy')).toBe('true');
+    });
+    late.open();
+    await fixture.whenStable();
+    expect([save(), text(el.querySelector('.prose p'))]).toEqual([undefined, 'Mine']);
   });
   it('asks for earlier changes once, however often the button is pressed', async () => {
     const { fixture, server, earlier } = await render();
@@ -1211,9 +1247,8 @@ describe('IssuePage, its layout', () => {
       el.querySelector('h1'),
     ]);
   });
-  /** The h1 elements of the page, leaving out a heading level 1 written in the description's Markdown (`# Steps`): how the Markdown's headings map to the page's levels is the description card's own task. */
-  const pageHeadings = (el: HTMLElement) =>
-    [...el.querySelectorAll('h1')].filter((h1) => !h1.closest('.prose')).length;
+  /** Every h1 of the page, the description's included: its Markdown `# Steps` is an h3 under the card's h2 (wave C Task 8). */
+  const pageHeadings = (el: HTMLElement) => el.querySelectorAll('h1').length;
   it('keeps one h1 in every state', async () => {
     const states: Record<string, Reply> = {
       ready: ok(issue),
@@ -1265,7 +1300,18 @@ describe('IssuePage, a description draft', () => {
     TestBed.resetTestingModule();
     const back = await render({ 'GET /projects/FLT/people': ok([]) });
     const reopened = back.el.querySelector('textarea');
-    expect([reopened?.value, document.activeElement === reopened]).toEqual(['A long draft', false]);
+    expect([
+      reopened?.value,
+      document.activeElement === reopened,
+      back.text(back.el.querySelector('app-description-card .restored')),
+    ]).toEqual(['A long draft', false, 'Restored what you were writing.']);
+    [...back.el.querySelectorAll('button')]
+      .find((button) => back.text(button) === 'Cancel')
+      ?.click();
+    await back.fixture.whenStable();
+    [...back.el.querySelectorAll('button')].find((button) => back.text(button) === 'Edit')?.click();
+    await back.fixture.whenStable();
+    expect(back.el.querySelector('app-description-card .restored')).toBeNull();
   });
   it('opens nothing of it for another person', async () => {
     await write('A long draft');

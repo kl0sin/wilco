@@ -86,4 +86,13 @@ describe('parts', () => {
     const chip = (await render(SizeChip, { size: 'M' })).querySelector('[role="img"]');
     expect([chip?.getAttribute('aria-label'), chip?.textContent?.trim()]).toEqual(['Size M', 'M']);
   });
+
+  it('leaves a plain size chip as its letters, for a sentence that already says "size"', async () => {
+    const el = await render(SizeChip, { size: 'M', plain: true });
+    expect([
+      el.querySelector('[role]'),
+      el.querySelector('[aria-label]'),
+      el.querySelector('span')?.textContent?.trim(),
+    ]).toEqual([null, null, 'M']);
+  });
 });

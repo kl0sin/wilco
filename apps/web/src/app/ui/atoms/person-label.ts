@@ -2,7 +2,7 @@ import { Component, input } from '@angular/core';
 import type { PersonRef } from '@wilco/contracts';
 import { Face, type FaceSize } from './face';
 
-/** A person as a value (issue-c-rail frames 01 and 03): the face, decorative, and the name, ellipsized on one line with the whole name still in the text. No person is `empty` ("Unassigned" unless told otherwise) in --text3 beside the dashed empty face. */
+/** A person as a value (issue-c-rail frames 01 and 03): the face, decorative, and the name, ellipsized on one line with the whole name still in the text. In a sentence (`--value-label-display: inline`) the face stays with the first word of the name: the host never wraps, so the break between them is never taken, while the name itself wraps by `--value-label-white-space`. No person is `empty` ("Unassigned" unless told otherwise) in --text3 beside the dashed empty face. */
 @Component({
   selector: 'app-person-label',
   imports: [Face],
@@ -33,12 +33,13 @@ import { Face, type FaceSize } from './face';
     }
   `,
   styles: `
+    /* Public --value-label-display: inline lets the label run in a sentence, so the words after it keep to its name instead of breaking after a box (the activity). */
     :host {
-      display: inline-flex;
+      display: var(--value-label-display, inline-flex);
       align-items: center;
-      gap: var(--space-8);
       min-inline-size: 0;
       max-inline-size: 100%;
+      white-space: nowrap;
     }
     app-face,
     .empty {
@@ -64,6 +65,12 @@ import { Face, type FaceSize } from './face';
     }
     .none {
       color: var(--value-label-quiet, var(--text3));
+    }
+    /* Public --value-label-gap: the room between the glyph or face and the name (the activity's sentences draw it tighter). */
+    app-face,
+    .empty {
+      margin-inline-end: var(--value-label-gap, var(--space-8));
+      vertical-align: middle;
     }
   `,
 })

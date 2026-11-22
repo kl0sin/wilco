@@ -1,4 +1,4 @@
-/* The look of CheckboxDirective (checkbox.ts), and of a box a part draws on a span with .wl-checkbox and .wl-checkbox--checked (the filter menu's items), docs/design/design-system.md 5.5 and the controls mockup: a 16 px box with a 4 px corner and the control ring; checked, it takes the radio dot's colour (--select-dot) with the tick in --card, in both themes; disabled, a track fill with a half-strength ring and a quiet tick. The tick is the box's ::before, cut out with clip-path, so it takes its colour from a token in either theme. Focus is the global ring. */
+/* The look of CheckboxDirective (checkbox.ts), and of a box a part draws on a span with .wl-checkbox, .wl-checkbox--checked and .wl-checkbox--disabled (the filter menu's items; a description's task items, which the sanitizer lets through only as spans), docs/design/design-system.md 5.5 and the controls mockup: a 16 px box with a 4 px corner and the control ring; checked, it takes the radio dot's colour (--select-dot) with the tick in --card, in both themes; disabled, a track fill with a half-strength ring and a quiet tick. The tick is the box's ::before, cut out with clip-path, so it takes its colour from a token in either theme. Focus is the global ring. */
 @layer components {
   .wl-checkbox {
     --checkbox-size: 16px;
@@ -44,7 +44,8 @@
     transform: scale(1);
   }
 
-  .wl-checkbox:disabled {
+  .wl-checkbox:disabled,
+  .wl-checkbox--disabled {
     --checkbox-tick: var(--text3);
     background: var(--strip-track);
     box-shadow: var(--checkbox-quiet-ring);

@@ -64,11 +64,9 @@ const NARROW = '(width < 640px)';
       display: block;
       min-inline-size: 0;
     }
+    /* The page card (.wl-card) with the rail's own padding and type. */
     .rail {
       padding: var(--space-16) var(--space-16) var(--space-14);
-      border-radius: var(--radius-card);
-      background: var(--card);
-      box-shadow: var(--card-shadow);
       font-size: var(--fs-small);
       line-height: var(--lh-small);
     }

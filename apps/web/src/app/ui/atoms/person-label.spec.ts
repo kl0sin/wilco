@@ -1,6 +1,26 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { PersonRef } from '@wilco/contracts';
 import { PersonLabel } from './person-label';
+
+/** A sentence as the activity sets it (activity-list.ts `.value`). */
+@Component({
+  imports: [PersonLabel],
+  template: `<p i18n>reassigned this to <app-person-label [person]="person" [size]="16" /></p>`,
+  styles: `
+    app-person-label {
+      --value-label-display: inline;
+      --value-label-white-space: normal;
+    }
+  `,
+})
+class InSentence {
+  protected readonly person: PersonRef = {
+    id: '019aa0c0-0000-7000-8000-000000000002',
+    name: 'Piotr',
+    image: null,
+  };
+}
 
 async function render(person: PersonRef | null, more: Record<string, unknown> = {}) {
   TestBed.resetTestingModule();
@@ -59,6 +79,20 @@ describe('PersonLabel', () => {
       'hidden',
       'ellipsis',
     ]);
+  });
+
+  it('keeps the face with the first word of the name in a sentence, the name still wrapping', async () => {
+    TestBed.resetTestingModule();
+    const fixture = TestBed.createComponent(InSentence);
+    await fixture.whenStable();
+    const label = (fixture.nativeElement as HTMLElement).querySelector(
+      'app-person-label',
+    ) as HTMLElement;
+    expect([
+      getComputedStyle(label).display,
+      getComputedStyle(label).whiteSpace,
+      getComputedStyle(name(label) as Element).whiteSpace,
+    ]).toEqual(['inline', 'nowrap', 'normal']);
   });
 
   it('has no image role of its own when the face is decorative', async () => {
