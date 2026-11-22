@@ -96,6 +96,16 @@ describe('a project being imported', () => {
         [`/projects/FLT/types/${f.type('Bug').id}/retire`, { version, moveTo: f.type('Task').id }],
       ] as const)
         expect((await as.post(path, body).expect(409)).body).toEqual(refused);
+      // The import maps resolutions onto done statuses and parents onto epic types: their category, resolutions and level stay too.
+      for (const [path, body] of [
+        [`/projects/FLT/statuses/${f.status('Code review').id}`, { version, category: 'todo' }],
+        [
+          `/projects/FLT/statuses/${f.status('Done').id}`,
+          { version, resolutions: ['Done', 'Abandoned'] },
+        ],
+        [`/projects/FLT/types/${f.type('Bug').id}`, { version, level: 'epic' }],
+      ] as const)
+        expect((await as.patch(path, body).expect(409)).body).toEqual(refused);
       expect(await f.version()).toBe(version);
       expect(await auditRows()).toEqual(before);
       expect(

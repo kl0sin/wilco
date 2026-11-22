@@ -75,6 +75,9 @@ export class ProjectWorkflowService {
         if (body.icon !== undefined && body.icon !== type.icon) fields.push('icon');
         if (body.level !== undefined && body.level !== type.level) fields.push('level');
         if (fields.length === 0) return false;
+        // The import maps parents onto epic types as they are (milestone 4).
+        if (fields.includes('level') && project.importingSince !== null)
+          throw settingsError.importing();
         if (body.name !== undefined && fields.includes('name'))
           await nameFree(trx, 'issue_type', project.id, body.name, typeId);
         if (fields.includes('level')) {
@@ -250,6 +253,12 @@ export class ProjectWorkflowService {
         if (JSON.stringify(resolutions) !== JSON.stringify(stored.resolutions))
           fields.push('resolutions');
         if (fields.length === 0) return false;
+        // The import maps resolutions onto done statuses as they are (milestone 4, decision 13).
+        if (
+          (fields.includes('category') || fields.includes('resolutions')) &&
+          project.importingSince !== null
+        )
+          throw settingsError.importing();
         if (fields.includes('name')) await nameFree(trx, 'status', project.id, name, statusId);
         if (category !== stored.category) {
           if (await inUse(trx, 'status_id', project.id, statusId))

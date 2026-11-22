@@ -52,6 +52,11 @@ describe('tool results', () => {
         message: 'FLT-449 cannot move to "Doing". It can move to: In progress, Done.',
       },
     ],
+    [
+      apiError(409, 'project_importing', 'This project is being imported.'),
+      'This project is being imported. Try again once the import has finished.',
+      { code: 'project_importing', message: 'This project is being imported.' },
+    ],
   ])('says what to do next after a coded error (%#)', async (error, text, structured) => {
     expect(await runTool(() => Promise.reject(error), logger)).toEqual({
       isError: true,
