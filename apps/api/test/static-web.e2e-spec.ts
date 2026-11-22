@@ -21,7 +21,7 @@ const SECURITY_HEADERS = {
 
 // node:http sends the path exactly as given, without normalising `..`, unlike a URL-based client.
 async function getRawPath(server: Server, path: string): Promise<string> {
-  const listening = server.listening ? server : server.listen(0);
+  const listening = server.listening ? server : server.listen(0, '127.0.0.1');
   await new Promise((resolve) =>
     listening.listening ? resolve(null) : listening.once('listening', resolve),
   );

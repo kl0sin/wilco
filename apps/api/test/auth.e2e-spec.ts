@@ -338,7 +338,8 @@ describe('settings that change how Better Auth behaves', () => {
       .compile();
     const app = moduleRef.createNestApplication({ logger: false });
     configureApp(app, config);
-    await app.listen(0);
+    // Loopback only, as startApp: on all addresses the spare port can be one another process holds on 127.0.0.1, and the requests would land there.
+    await app.listen(0, '127.0.0.1');
     const statuses: number[] = [];
     for (let attempt = 0; attempt < 21; attempt++) {
       const response = await request(app.getHttpServer())

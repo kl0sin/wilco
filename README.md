@@ -28,7 +28,7 @@ The compose file is a development setup. Every password in it and in `docker/pos
 
 There are two database roles. `wilco_migrator` owns the tables and runs the migrations. `wilco_app` is what the running API uses, and it cannot change the schema. The API refuses to start as a role that can.
 
-PostgreSQL is published on host port 54320, on loopback only. `docker/postgres/init.sql` runs only when the data volume is empty. After you change it, recreate the volume with `docker compose down -v`, which deletes the data.
+PostgreSQL is published on host port 54320, on loopback only. Address it as `127.0.0.1`, never `localhost`: `localhost` dials `[::1]` first, where nothing listens, and because 54320 is inside the ephemeral port range such a dial now and then leaves from port 54320 itself, connects to itself and hangs until the connect timeout. The tests refuse a `localhost` database URL. `docker/postgres/init.sql` runs only when the data volume is empty. After you change it, recreate the volume with `docker compose down -v`, which deletes the data.
 
 To build and check the whole stack in one go, run `./scripts/smoke.sh`. It prints `smoke ok` when the stack builds, starts and answers, and a person signs in through the development sign-in as `anna@example.com` and is Owner. It needs `curl` and a free port 3000, and it ends with `docker compose down`, which also stops a running `db`.
 
@@ -161,13 +161,13 @@ docker compose up -d --wait db
 `pnpm build` builds every package, so it can replace the third command. Now apply the migrations as the migration role:
 
 ```sh
-MIGRATION_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco pnpm --filter @wilco/api migrate
+MIGRATION_DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco pnpm --filter @wilco/api migrate
 ```
 
 Start the API on port 3000 as the application role, with the development sign-in on. `WILCO_BASE_URL` is the dev server's address, because the browser talks to the API through it:
 
 ```sh
-DATABASE_URL=postgres://wilco_app:wilco_app@localhost:54320/wilco WILCO_BASE_URL=http://localhost:4200 BETTER_AUTH_SECRET=dev-only-secret-change-me-dev-only-secret ALLOWED_EMAIL_DOMAINS=example.com OWNER_EMAIL=anna@example.com DEV_SIGN_IN=true pnpm --filter @wilco/api start
+DATABASE_URL=postgres://wilco_app:wilco_app@127.0.0.1:54320/wilco WILCO_BASE_URL=http://localhost:4200 BETTER_AUTH_SECRET=dev-only-secret-change-me-dev-only-secret ALLOWED_EMAIL_DOMAINS=example.com OWNER_EMAIL=anna@example.com DEV_SIGN_IN=true pnpm --filter @wilco/api start
 ```
 
 In a second terminal, start the web dev server on http://localhost:4200. It proxies `/api`, `/healthz`, `/readyz` and `/mcp` to the API (see `apps/web/proxy.conf.json`). Open it and sign in as `anna@example.com`.
@@ -179,8 +179,8 @@ pnpm --filter @wilco/web start
 The database types in `apps/api/src/db/db.types.ts` are generated from the migrated database and committed. After a migration changes the schema, regenerate them with the migration role, then check them:
 
 ```sh
-DATABASE_URL=postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco pnpm --filter @wilco/api db:types
-DATABASE_URL=postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco pnpm --filter @wilco/api db:types:verify
+DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco pnpm --filter @wilco/api db:types
+DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco pnpm --filter @wilco/api db:types:verify
 ```
 
 `pnpm run ci` runs everything CI runs: install, format, build, lint, type checks, tests, the generated types check, the image build and the end-to-end flow. It starts the `db` container and leaves it running, and like `pnpm run e2e` below it needs a free port 3000 and stops the `app` container at the end. The API's e2e tests (`pnpm --filter @wilco/api test:e2e`) and `pnpm run ci` wipe the database `wilco_test`.
@@ -247,8 +247,8 @@ The report ends with what looked wrong in the history model. Copy its numbers, n
 | `WEB_DIST`                    | API             | Directory with the built web app (it must contain `index.html`). When unset, the API serves no web app                                                                                                             |
 | `MIGRATION_DATABASE_URL`      | migrate command | PostgreSQL URL of the migration role. The API refuses to start when it is set                                                                                                                                      |
 | `APP_DB_ROLE`                 | migrate command | The role that migrations grant table access to. Default `wilco_app`                                                                                                                                                |
-| `TEST_DATABASE_URL`           | tests           | Application role URL for the test database. Default `postgres://wilco_app:wilco_app@localhost:54320/wilco_test`                                                                                                    |
-| `TEST_MIGRATION_DATABASE_URL` | tests           | Migration role URL for the test database. Default `postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco_test`                                                                                            |
+| `TEST_DATABASE_URL`           | tests           | Application role URL for the test database. Default `postgres://wilco_app:wilco_app@127.0.0.1:54320/wilco_test`                                                                                                    |
+| `TEST_MIGRATION_DATABASE_URL` | tests           | Migration role URL for the test database. Default `postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco_test`                                                                                            |
 | `WILCO_BASE_URL`              | API             | The address people open, as an origin with no path. Used for sign-in callbacks and the origin check. Must be `https` when `NODE_ENV=production`. Required. Example `https://wilco.example.com`                     |
 | `BETTER_AUTH_SECRET`          | API             | Signs the session cookies. At least 32 characters, not Better Auth's public default, and in production not an example value from this repository. Required. Example: the output of `openssl rand -base64 32`       |
 | `ALLOWED_EMAIL_DOMAINS`       | API             | Comma-separated domains whose people may sign in. Required. Example `example.com,example.org`                                                                                                                      |
