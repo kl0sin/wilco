@@ -1,13 +1,20 @@
 import { Component, signal } from '@angular/core';
 import { STATUS_COLOURS_BY_CATEGORY, type StatusColour } from '@wilco/contracts';
 import { Chip } from '../ui/atoms/chip';
+import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { Switch } from '../ui/atoms/switch';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { InputDirective } from '../ui/atoms/input';
 import { FormField } from '../ui/molecules/form-field';
-import { ReorderList, ReorderRowEnd, ReorderRowTemplate } from '../ui/molecules/reorder-list';
+import {
+  ReorderList,
+  ReorderRowBelow,
+  ReorderRowEnd,
+  ReorderRowTemplate,
+} from '../ui/molecules/reorder-list';
 import { SaveBar } from '../ui/molecules/save-bar';
 import { SwatchGroup, colourOptions } from '../ui/molecules/swatch-group';
+import { answerLater, reordered } from './pretend-server';
 
 interface Kind {
   id: string;
@@ -32,8 +39,12 @@ const kinds = (list: number): Kind[] =>
     level,
   }));
 
-/** How long the styleguide's pretend server takes to answer a move or a switch. */
-const ANSWER_MS = 700;
+interface Done {
+  id: string;
+  name: string;
+  color: StatusColour;
+  resolutions: readonly string[];
+}
 
 /** The parts of milestone 7 (settings-controls mockup) in their states, for the styleguide's "Settings controls" section: the switch, the reorderable list and the swatch group. The pretend server takes every change up after a short wait, so the busy state and the announcement after the answer can be seen. Invented data only. */
 @Component({
@@ -47,6 +58,8 @@ const ANSWER_MS = 700;
     ReorderList,
     ReorderRowTemplate,
     ReorderRowEnd,
+    ReorderRowBelow,
+    StatusGlyph,
     SwatchGroup,
     SaveBar,
   ],
@@ -64,7 +77,10 @@ const ANSWER_MS = 700;
       </li>
       <li>
         <span id="sg-switch-on" i18n>Customer required</span>
-        <app-switch labelledBy="sg-switch-on" [checked]="true" />
+        <app-switch labelledBy="sg-switch-on" [describedBy]="'sg-switch-on-why'" [checked]="true" />
+        <span id="sg-switch-on-why" class="why" i18n
+          >Asked when someone clears it. Existing issues are not blocked.</span
+        >
       </li>
       <li>
         <span id="sg-switch-busy" i18n>Release note required</span>
@@ -137,6 +153,35 @@ const ANSWER_MS = 700;
         <app-chip>{{ type.level }}</app-chip>
       </ng-template>
     </app-reorder-list>
+
+    <h3 i18n>Reorderable list inside a card, with a line under each row</h3>
+    <div class="wl-card list card">
+      <app-reorder-list
+        label="Done"
+        i18n-label
+        [framed]="false"
+        [items]="doneStatuses()"
+        [nameOf]="statusName"
+        [idOf]="statusId"
+        [busy]="movingDone()"
+        (moved)="moveDone($event)"
+      >
+        <ng-template appReorderRow [appReorderRowOf]="doneStatuses()" let-status>
+          <span class="type"
+            ><app-status-glyph [color]="status.color" /><b>{{ status.name }}</b></span
+          >
+        </ng-template>
+        <ng-template appReorderRowBelow [appReorderRowBelowOf]="doneStatuses()" let-status>
+          <span class="chips">
+            @for (resolution of status.resolutions; track resolution) {
+              <app-chip tone="label" [title]="resolution">{{ resolution }}</app-chip>&ngsp;
+            } @empty {
+              <span class="why" i18n>No resolutions.</span>
+            }
+          </span>
+        </ng-template>
+      </app-reorder-list>
+    </div>
 
     <h3 i18n>Colour swatch group</h3>
     <div class="swatches">
@@ -232,6 +277,18 @@ const ANSWER_MS = 700;
       min-inline-size: 0;
       overflow-wrap: anywhere;
     }
+    .card {
+      overflow: hidden;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-6);
+    }
+    .why {
+      font-size: var(--fs-small);
+      color: var(--text3);
+    }
     .swatches {
       display: grid;
       gap: var(--space-24);
@@ -250,6 +307,25 @@ export class SettingsControls {
   protected readonly single = kinds(3).slice(0, 1);
   protected readonly nameOf = (kind: Kind) => kind.name;
   protected readonly idOf = (kind: Kind) => kind.id;
+
+  /** Two done statuses: one with resolutions, one without. */
+  protected readonly doneStatuses = signal<readonly Done[]>([
+    {
+      id: '019aa0c0-0000-7000-8000-000000004001',
+      name: $localize`Closed`,
+      color: 'st-closed',
+      resolutions: [$localize`Duplicate`, $localize`Won’t do`, $localize`No repro`],
+    },
+    {
+      id: '019aa0c0-0000-7000-8000-000000004002',
+      name: $localize`Done`,
+      color: 'st-done',
+      resolutions: [],
+    },
+  ]);
+  protected readonly movingDone = signal(false);
+  protected readonly statusName = (status: Done) => status.name;
+  protected readonly statusId = (status: Done) => status.id;
 
   protected readonly allColours = colourOptions();
   protected readonly inProgress = colourOptions(STATUS_COLOURS_BY_CATEGORY.in_progress);
@@ -274,30 +350,21 @@ export class SettingsControls {
   }
 
   protected save(): void {
-    this.saving.set(true);
-    setTimeout(() => {
+    answerLater(this.saving, () => {
       this.stored.set(this.draft());
-      this.saving.set(false);
       this.saved.set(true);
-    }, ANSWER_MS);
+    });
+  }
+
+  protected moveDone(move: { from: number; to: number }): void {
+    answerLater(this.movingDone, () => this.doneStatuses.update((list) => reordered(list, move)));
   }
 
   protected toggle(on: boolean): void {
-    this.switching.set(true);
-    setTimeout(() => {
-      this.shown.set(on);
-      this.switching.set(false);
-    }, ANSWER_MS);
+    answerLater(this.switching, () => this.shown.set(on));
   }
 
-  protected move({ from, to }: { from: number; to: number }): void {
-    this.moving.set(true);
-    setTimeout(() => {
-      const order = [...this.types()];
-      const [item] = order.splice(from, 1);
-      if (item) order.splice(to, 0, item);
-      this.types.set(order);
-      this.moving.set(false);
-    }, ANSWER_MS);
+  protected move(move: { from: number; to: number }): void {
+    answerLater(this.moving, () => this.types.update((list) => reordered(list, move)));
   }
 }

@@ -52,7 +52,13 @@ test('a person creates a read-only token, an assistant lists seven tools with it
     await expect(expiry).toContainText('In 7 days');
     await expect(expiry).toBeFocused();
     await checkAccessibility(page, 'the create form');
+    // The panel comes with the answer: wait for it, not for a 5 s expect that also counts the server's time (one full run timed out on "Creating token…").
+    const created = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' && response.url().endsWith('/api/v1/tokens'),
+    );
     await form.getByRole('button', { name: 'Create token' }).click();
+    expect((await created).status()).toBe(201);
 
     await expect(
       page.getByRole('heading', {
@@ -113,7 +119,11 @@ test('a person creates a read-only token, an assistant lists seven tools with it
     await expect(page.getByRole('dialog', { name: `Revoke “${name}”?` })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Cancel' })).toBeFocused();
     await checkAccessibility(page, 'the revoke dialog');
+    const revoked = page.waitForResponse(
+      (response) => response.request().method() === 'POST' && response.url().endsWith('/revoke'),
+    );
     await page.getByRole('button', { name: 'Revoke token' }).click();
+    expect((await revoked).ok()).toBe(true);
     await expect(page.getByRole('status').filter({ hasText: 'Token revoked' })).toBeVisible();
 
     const refused = await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' });

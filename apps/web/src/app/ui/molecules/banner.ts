@@ -7,8 +7,10 @@ import { Icon, type IconName } from '../atoms/icon';
   imports: [Icon],
   template: `
     <div class="banner" role="status" animate.enter="wl-enter">
-      <app-icon [name]="icon()" [size]="16" />
-      <p class="words"><ng-content /></p>
+      <div class="line">
+        <app-icon [name]="icon()" [size]="16" />
+        <p class="words"><ng-content /></p>
+      </div>
       <ng-content select="[action]" />
     </div>
   `,
@@ -27,6 +29,14 @@ import { Icon, type IconName } from '../atoms/icon';
       background: var(--card);
       box-shadow: var(--card-shadow);
     }
+    /* The icon stays beside the sentence's first line however it wraps; only the action goes under it. */
+    .line {
+      display: flex;
+      flex: 1 1 auto;
+      align-items: flex-start;
+      gap: var(--space-12);
+      min-inline-size: 0;
+    }
     .words {
       flex: 1 1 auto;
       min-inline-size: 0;
@@ -35,6 +45,9 @@ import { Icon, type IconName } from '../atoms/icon';
       overflow-wrap: anywhere;
     }
     app-icon {
+      display: flex;
+      align-items: center;
+      block-size: var(--lh-body);
       flex: none;
       color: var(--text2);
     }

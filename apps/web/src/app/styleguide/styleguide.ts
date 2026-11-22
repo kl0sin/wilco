@@ -28,6 +28,7 @@ import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { StatusFlow } from '../ui/molecules/status-flow';
 import { PeopleControls } from './people-controls';
 import { SettingsControls } from './settings-controls';
+import { ConfigParts } from './config-parts';
 import { PropertyControls } from './property-controls';
 import { IssueParts } from './issue-parts';
 import { ValueLabels } from './value-labels';
@@ -77,6 +78,7 @@ class SampleToasts {
     SharedControls,
     PeopleControls,
     SettingsControls,
+    ConfigParts,
     PropertyControls,
     IssueParts,
     ValueLabels,
@@ -331,6 +333,13 @@ export class Styleguide {
     'lock',
     'people',
     'warning',
+    'arrow-up',
+    'arrow-down',
+    'arrow-right',
+    'grip',
+    'sliders',
+    'archive',
+    'fields',
   ];
   protected readonly counts = [1, 3, 100];
   /** Two to ten characters; FLEETOPS10 is the longest key the API takes. */

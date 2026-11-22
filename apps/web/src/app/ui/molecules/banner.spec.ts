@@ -27,8 +27,20 @@ describe('Banner', () => {
       'Fleet is archived. It is read-only.',
     );
     expect(status?.querySelector('app-icon')?.getAttribute('aria-hidden')).toBe('true');
-    const parts = [...(status?.children ?? [])].map((node) => node.tagName.toLowerCase());
+    const parts = [...(status?.querySelectorAll('app-icon, p, a') ?? [])].map((node) =>
+      node.tagName.toLowerCase(),
+    );
     expect(parts).toEqual(['app-icon', 'p', 'a']);
+    // The icon and the sentence share one line box of their own (a div, since the p is flow content), so the icon stays beside the first line when the sentence wraps; only the action wraps under them.
+    const line = status?.querySelector('.line');
+    expect(line?.tagName.toLowerCase()).toBe('div');
+    expect(line?.parentElement).toBe(status);
+    expect([...(line?.children ?? [])].map((node) => node.tagName.toLowerCase())).toEqual([
+      'app-icon',
+      'p',
+    ]);
+    expect(status?.querySelector('app-icon')?.parentElement).not.toBe(status);
+    expect(status?.querySelector('a')?.parentElement).toBe(status);
   });
 
   it('is the sentence alone without an action', async () => {

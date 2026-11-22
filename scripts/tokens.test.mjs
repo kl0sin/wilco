@@ -162,7 +162,7 @@ const SCALE = [
   '--tracking-key',
   '--stretch-mono',
   '--stretch-chip',
-  ...['sm', 'md', 'lg', 'xl', 'xxl'].map((size) => `--control-${size}`),
+  ...['sm', 'md', 'lg', 'xl', 'xxl', 'chip'].map((size) => `--control-${size}`),
   '--bar-height',
   ...['hairline', 'control', 'chip', 'ink', 'frame', 'selected', 'invalid', 'gap', 'edge'].map(
     (ring) => `--ring-${ring}`,
@@ -173,6 +173,7 @@ const SCALE = [
   '--focus-offset',
   '--focus-offset-inset',
   ...['backdrop', 'content', 'bar', 'sticky', 'toast'].map((layer) => `--z-${layer}`),
+  '--toast-lift',
   '--page-wide',
   '--page-form',
   '--aside-width',

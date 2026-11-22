@@ -17,6 +17,7 @@ test('the styleguide passes axe in light and dark', async ({ page }) => {
     page.getByRole('heading', { level: 2, name: 'People and filter controls' }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Settings controls' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Configuration parts' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Issue parts' })).toBeVisible();
   // The skeleton shows once the wait has lasted: scan it in sight.
   await page.waitForTimeout(500);
@@ -339,6 +340,13 @@ test('the settings controls switch, move and choose from the keyboard, drag a ro
   await expect(
     page.getByRole('switch', { name: 'Needs design required' }),
   ).toHaveAccessibleDescription('A checkbox is never required.');
+  await expect(page.getByRole('switch', { name: 'Customer required' })).toHaveAccessibleDescription(
+    'Asked when someone clears it. Existing issues are not blocked.',
+  );
+  // A list inside a page's card (no card of its own), with a line under each row across the content and the Move buttons' column.
+  const done = page.getByRole('list', { name: 'Done', exact: true });
+  await expect(done.getByText('Won’t do', { exact: true })).toBeVisible();
+  await expect(done.getByRole('button', { name: 'Move Done up' })).toBeVisible();
   // Move up from the keyboard: the row moves at once, focus stays on the button, and the move is said once the answer agrees.
   const list = page.getByRole('list', { name: 'Issue types', exact: true });
   const up = list.getByRole('button', { name: 'Move Bug up' });
@@ -369,10 +377,11 @@ test('the settings controls switch, move and choose from the keyboard, drag a ro
   await expect(list.getByRole('button', { name: 'Move Bug up' })).toHaveCount(0);
   await expect(list.getByRole('button', { name: 'Move Bug down' })).toBeFocused();
   // The swatches: arrows move and choose, and every colour is named by its look.
-  const grey = page.getByRole('radio', { name: 'Grey dashed ring' });
-  await grey.focus();
+  // The group named Colour (the configuration parts' compact swatches further down are named by their option).
+  const colours = page.getByRole('group', { name: 'Colour', exact: true });
+  await colours.getByRole('radio', { name: 'Grey dashed ring' }).focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('radio', { name: 'Red ring' })).toBeChecked();
+  await expect(colours.getByRole('radio', { name: 'Red ring' })).toBeChecked();
   // A status offers only its category's colours.
   await expect(page.getByRole('group', { name: 'Colour of In QA' }).getByRole('radio')).toHaveCount(
     4,
@@ -414,6 +423,84 @@ test('the settings controls switch, move and choose from the keyboard, drag a ro
   const after = await rows.allInnerTexts();
   expect(after[1]).toBe(before[3]);
   await checkAccessibility(page, 'the styleguide after a row was dragged');
+});
+
+test('the configuration parts hold a menu, load earlier changes, choose a compact colour from the keyboard, and pass axe', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  const section = page.locator('section[aria-labelledby="styleguide-config-parts"]');
+  await expect(
+    section.getByRole('heading', { level: 2, name: 'Configuration parts' }),
+  ).toBeVisible();
+  await expect(
+    section
+      .getByRole('status')
+      .filter({ hasText: 'Fleet is archived.' })
+      .getByRole('button', { name: 'Unarchive' }),
+  ).toBeVisible();
+  // A held More stays bound, opens nothing from the keys that open a menu or from a click, and keeps its focus.
+  const held = section.getByRole('button', { name: 'More for Epic, held' });
+  await held.focus();
+  for (const key of ['Enter', ' ', 'ArrowDown']) await page.keyboard.press(key);
+  // force: Playwright waits for an aria-disabled control to be enabled; the click must reach it to prove it is swallowed.
+  await held.click({ force: true });
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(held).toBeFocused();
+  await expect(held).toHaveAttribute('aria-expanded', 'false');
+  // A live More opens its menu with focus inside, and Escape gives it back.
+  const more = section.getByRole('button', { name: 'More for Bug' });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeFocused();
+  await checkAccessibility(page, 'the configuration parts with a row menu open');
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  // The archive button is held with its reason heard.
+  await expect(
+    section.getByRole('button', { name: 'Archive project' }),
+  ).toHaveAccessibleDescription('Save or discard your changes first.');
+  // Compact swatches: arrows move and choose, each named by its look though only its glyph shows.
+  await section.getByRole('radio', { name: 'Blue' }).focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(section.getByRole('radio', { name: 'Pink' })).toBeChecked();
+  // The rail's refused value says the refusal as its description.
+  await expect(
+    section.getByRole('button', { name: 'Customer: None, Required' }),
+  ).toHaveAccessibleDescription('Choose a value for Customer; it is required.');
+  // The select's Clear stands last, after a hairline.
+  await section.getByRole('button', { name: /^Region:/ }).click();
+  const clear = page.getByRole('option', { name: 'Clear' });
+  await expect(clear).toBeVisible();
+  expect(await clear.evaluate((option) => option.classList.contains('divided'))).toBe(true);
+  await checkAccessibility(page, 'the configuration parts with the Clear option open');
+  await page.keyboard.press('Escape');
+  // Show earlier changes: busy while it waits, said once the wait lasted, then the rows arrive and the foot goes.
+  const foot = section.getByRole('button', { name: 'Show earlier changes' });
+  await foot.focus();
+  await page.keyboard.press('Enter');
+  await expect(foot).toHaveAttribute('aria-busy', 'true');
+  await expect(foot).toBeFocused();
+  await expect(page.locator('#wl-announcer')).toHaveText('Loading earlier changes…');
+  await expect(
+    section.getByRole('list', { name: 'Sample changes' }).getByRole('listitem'),
+  ).toHaveCount(4);
+  await expect(foot).toHaveCount(0);
+  // The foot went: focus is on the first change that arrived, as in the Changes section, not on the body.
+  await expect(
+    section.getByRole('list', { name: 'Sample changes' }).getByRole('listitem').nth(2),
+  ).toBeFocused();
+  // The disclosure's words keep the Workflow section's gap between the glyph and the name.
+  const toggleWords = section.locator('app-disclosure [toggleText]');
+  expect(await toggleWords.evaluate((words) => getComputedStyle(words).columnGap)).toBe('6px');
+  // A rail term ends in an ellipsis as on the issue page instead of wrapping.
+  expect(
+    await section
+      .locator('dl dt')
+      .first()
+      .evaluate((term) => [getComputedStyle(term).whiteSpace, getComputedStyle(term).textOverflow]),
+  ).toEqual(['nowrap', 'ellipsis']);
+  await checkAccessibility(page, 'the configuration parts');
 });
 
 test('the filter menus pass axe open, keep the search field outside the menu, and stay open on a toggle', async ({
@@ -611,6 +698,8 @@ test('a label longer than its line wraps inside the pill at 390 px, clear of its
 test('fields and line buttons keep an edge in a forced-colours theme', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await page.goto('/styleguide');
+  // The styleguide is a lazy route: read the controls once it has rendered, not the empty shell (0 matched once in a full run).
+  await expect(page.getByRole('heading', { level: 1, name: 'Styleguide' })).toBeVisible();
   const edges = await page
     .locator('#styleguide-sizes .wl-btn--line, .wl-input')
     .evaluateAll((controls) => controls.map((control) => getComputedStyle(control).outlineStyle));

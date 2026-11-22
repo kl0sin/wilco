@@ -51,6 +51,161 @@ describe('Styleguide', () => {
     );
   });
 
+  it('dates the history sample’s changes as the Changes section does, and puts focus on the first change that arrived when the foot goes', async () => {
+    const { el, fixture } = await render();
+    const history = el.querySelector(
+      'section[aria-labelledby="styleguide-config-parts"] ol.wl-entries',
+    ) as HTMLElement;
+    const times = () =>
+      [...history.querySelectorAll('time')].map((time) => [
+        time.getAttribute('datetime'),
+        time.textContent?.trim(),
+      ]);
+    expect(times()).toEqual([
+      ['2026-11-20T14:35', 'Fri 20 Nov, 14:35'],
+      ['2026-11-19T09:12', 'Thu 19 Nov, 09:12'],
+    ]);
+    const foot = el.querySelector<HTMLButtonElement>(
+      'section[aria-labelledby="styleguide-config-parts"] app-entries-foot button',
+    );
+    foot?.focus();
+    foot?.click();
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await fixture.whenStable();
+    expect(times().slice(2)).toEqual([
+      ['2026-11-16T08:00', 'Mon 16 Nov, 08:00'],
+      ['2025-11-03T10:20', 'Mon 3 Nov 2025, 10:20'],
+    ]);
+    expect(
+      el.querySelector('section[aria-labelledby="styleguide-config-parts"] app-entries-foot'),
+    ).toBeNull();
+    expect(document.activeElement).toBe(history.querySelectorAll('li')[2]);
+  });
+
+  it('shows the configuration parts of milestone 7: banners, the history foot, rail values, compact swatches, held and described controls', async () => {
+    const { el, fixture } = await render();
+    const section = el.querySelector(
+      'section[aria-labelledby="styleguide-config-parts"]',
+    ) as HTMLElement | null;
+    expect(section?.querySelector('h2')?.textContent?.trim()).toBe('Configuration parts');
+    if (!section) return;
+    const text = (node: Element | null) => node?.textContent?.replace(/\s+/g, ' ').trim();
+    const describedBy = (node: Element | null) =>
+      (node?.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => text(document.getElementById(id)))
+        .join(' ');
+    // The banner with its action and without one, each a polite status.
+    expect(
+      [...section.querySelectorAll('app-banner [role="status"]')].map((banner) => [
+        text(banner.querySelector('p')),
+        text(banner.querySelector('button')),
+      ]),
+    ).toEqual([
+      ['Fleet is archived. It is read-only.', 'Unarchive'],
+      ['Logistics of northern warehouses is archived. It is read-only.', undefined],
+    ]);
+    // The history card's foot asks once and keeps its place while busy.
+    const foot = section.querySelector<HTMLButtonElement>('app-entries-foot button');
+    expect(text(foot)).toBe('Show earlier changes');
+    foot?.click();
+    await fixture.whenStable();
+    expect(foot?.getAttribute('aria-busy')).toBe('true');
+    // A rail value is described by its refusal, which the form field draws with its sign.
+    const customer = section.querySelector('button.wl-prop[aria-label="Customer: None, Required"]');
+    expect(describedBy(customer)).toBe('Choose a value for Customer; it is required.');
+    expect(section.querySelector('app-form-field .wl-error app-icon')).not.toBeNull();
+    // The compact swatches: every colour named by its look, and titled with it.
+    const swatches = [
+      ...section.querySelectorAll<HTMLInputElement>('app-swatch-group input[type="radio"]'),
+    ];
+    expect(swatches.map((radio) => radio.labels?.[0]?.getAttribute('title'))).toEqual([
+      'Grey dashed ring',
+      'Red ring',
+      'Amber',
+      'Blue',
+      'Pink',
+      'Teal',
+      'Green check',
+      'Grey cross',
+    ]);
+    // A held menu trigger stays bound and opens nothing.
+    const held = section.querySelector<HTMLButtonElement>(
+      'button[aria-label="More for Epic, held"]',
+    );
+    expect([held?.getAttribute('aria-disabled'), held?.getAttribute('aria-expanded')]).toEqual([
+      'true',
+      'false',
+    ]);
+    held?.click();
+    // The keys that open a menu trigger (the CDK trigger reads keyCode) open nothing either; unavailable alone would let them through.
+    for (const [key, keyCode] of [
+      ['ArrowDown', 40],
+      ['Enter', 13],
+      [' ', 32],
+    ] as const) {
+      held?.dispatchEvent(new KeyboardEvent('keydown', { key, keyCode, bubbles: true }));
+      await fixture.whenStable();
+      expect(document.querySelector('[role="menu"]'), key).toBeNull();
+    }
+    expect(held?.getAttribute('aria-expanded')).toBe('false');
+    // Unavailable and described controls, the quiet chip, the counter, the read-only key, the quiet tile.
+    const archive = [...section.querySelectorAll('button')].find(
+      (node) => text(node) === 'Archive project',
+    );
+    expect([archive?.getAttribute('aria-disabled'), describedBy(archive ?? null)]).toEqual([
+      'true',
+      'Save or discard your changes first.',
+    ]);
+    const boxes = [...section.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+    expect(boxes.map((box) => [box.getAttribute('aria-disabled'), describedBy(box)])).toEqual([
+      ['true', ''],
+      [null, 'Choose at least one type.'],
+    ]);
+    expect(describedBy(section.querySelector('input[type="radio"][name="sg-show-for"]'))).toBe(
+      'Choose at least one type.',
+    );
+    expect([...section.querySelectorAll('app-chip[data-tone="quiet"]')].map(text)).toEqual([
+      'Default for new issues',
+      'Retired',
+    ]);
+    expect(describedBy(section.querySelector('textarea'))).toContain('40 of 200');
+    expect(section.querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('LOGISTICS1');
+    expect(section.querySelectorAll('app-project-tile.quiet').length).toBe(1);
+    // A disclosure whose toggle shows words and a glyph, described by its summary while closed.
+    const toggle = section.querySelector('app-disclosure button[aria-expanded]');
+    expect([text(toggle), describedBy(toggle)]).toEqual([
+      'Can reach Ready for QA from',
+      'From In progress, Code review',
+    ]);
+  });
+
+  it('shows the settings controls’ later states: a switch with a description, a list inside a card with a line under its rows', async () => {
+    const { el } = await render();
+    const section = el.querySelector(
+      'section[aria-labelledby="styleguide-settings-controls"]',
+    ) as HTMLElement;
+    const required = [...section.querySelectorAll('button[role="switch"]')].find(
+      (node) => node.getAttribute('aria-describedby') !== null && !node.closest('app-form-field'),
+    );
+    expect(
+      document
+        .getElementById(required?.getAttribute('aria-describedby') ?? '')
+        ?.textContent?.trim(),
+    ).toBe('Asked when someone clears it. Existing issues are not blocked.');
+    const done = section.querySelector('ul[aria-label="Done"]');
+    expect(done?.closest('.wl-card')).not.toBeNull();
+    expect(
+      [...(done?.querySelectorAll('app-chip') ?? [])].map((chip) => chip.textContent?.trim()),
+    ).toEqual(['Duplicate', 'Won’t do', 'No repro']);
+  });
+
+  it('shows the icons milestone 7 added among the others', async () => {
+    const { el } = await render();
+    const drawn = [...el.querySelectorAll('[aria-labelledby="styleguide-project-atoms"] app-icon')];
+    expect(drawn.length).toBe(2 * 18);
+  });
+
   it('has exactly one h1, and the host class the production build is checked for', async () => {
     const { el } = await render();
     expect([...el.querySelectorAll('h1')].map((h) => h.textContent?.trim())).toEqual([
