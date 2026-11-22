@@ -3752,7 +3752,7 @@ Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-To `settings-org-fields-*`. The store mirrors `SettingsStore` (one busy key per field, never optimistic). The create form opens in place above the list (a card), the edit form in place of the row. The options editor uses `app-reorder-list` with a row template (label field, the colour as a compact `app-swatch-group` inside the row, Retire/Restore or Remove). The colour is never a radio group inside a CDK menu: `cdkMenu` carries `role="menu"`, and radios inside it give the arrow keys two meanings and fail axe's `aria-required-children`. "Create field" is the screen's one accent action.
+To `settings-org-fields-*`. The store mirrors `SettingsStore` (one busy key per field, never optimistic). The create form opens in place above the list (a card), the edit form in place of the row. The options editor uses `app-reorder-list` with a row template (label field, the colour as a compact `app-swatch-group` inside the row, Retire/Restore or Remove). (As built: the options editor draws Move up and Move down in each row and no drag grip, as the settings-org-fields frames draw it, so it does not use `app-reorder-list`; the move names and sentences come from `settings/row-moves.ts`, which the resolutions editor shares.) The colour is never a radio group inside a CDK menu: `cdkMenu` carries `role="menu"`, and radios inside it give the arrow keys two meanings and fail axe's `aria-required-children`. "Create field" is the screen's one accent action.
 
 Edge cases this task pins: 50 options (Add disabled, "At most 50 options, retired ones included."); a 60-character name; a retired field restored when its name is taken meanwhile (`invalid` `name: taken`); a Member's view; 390 px.
 
@@ -3792,7 +3792,9 @@ const PARTS: Readonly<Record<string, string>> = {
   category: $localize`category`,
   resolutions: $localize`resolutions`,
 };
-const parts = (fields: readonly string[]) => fields.map((field) => PARTS[field] ?? field).join(', ');
+// "name and colour", "category, colour, and resolutions": a list in the page's language (the mockups report's ruling C1-I16; as built, the locale is the third parameter).
+const parts = (fields: readonly string[], locale: string) =>
+  new Intl.ListFormat(locale, { type: 'conjunction' }).format(fields.map((field) => PARTS[field] ?? field));
 // The subject with its kind, or a whole phrase when it no longer exists (never "the status one that no longer exists").
 const theType = (change: ConfigChange) =>
   change.subject === null ? $localize`an issue type that no longer exists` : $localize`the issue type ${change.subject}:name:`;
@@ -3801,12 +3803,12 @@ const theStatus = (change: ConfigChange) =>
 const theField = (change: ConfigChange) =>
   change.subject === null ? $localize`a field that no longer exists` : $localize`the field ${change.subject}:name:`;
 
-export function changeSentence(change: ConfigChange, projectName: string): string {
+export function changeSentence(change: ConfigChange, projectName: string, locale: string): string {
   switch (change.action) {
     case 'project_created':
       return $localize`created ${projectName}:project:`;
     case 'project_updated':
-      return $localize`changed the project's ${parts(change.fields)}:parts:`;
+      return $localize`changed the project's ${parts(change.fields, locale)}:parts:`;
     case 'project_visibility_changed':
       return change.to === 'private' ? $localize`made ${projectName}:project: private` : $localize`made ${projectName}:project: visible to everyone in the organisation`;
     case 'project_archived':
@@ -3816,7 +3818,7 @@ export function changeSentence(change: ConfigChange, projectName: string): strin
     case 'issue_type_added':
       return $localize`added ${theType(change)}:type:`;
     case 'issue_type_changed':
-      return $localize`changed the ${parts(change.fields)}:parts: of ${theType(change)}:type:`;
+      return $localize`changed the ${parts(change.fields, locale)}:parts: of ${theType(change)}:type:`;
     case 'issue_type_retired':
       return change.movedTo === null
         ? $localize`removed ${theType(change)}:type:`
@@ -3826,7 +3828,7 @@ export function changeSentence(change: ConfigChange, projectName: string): strin
     case 'status_added':
       return $localize`added ${theStatus(change)}:status:`;
     case 'status_changed':
-      return $localize`changed the ${parts(change.fields)}:parts: of ${theStatus(change)}:status:`;
+      return $localize`changed the ${parts(change.fields, locale)}:parts: of ${theStatus(change)}:status:`;
     case 'status_retired':
       return change.movedTo === null
         ? $localize`removed ${theStatus(change)}:status:`
@@ -3845,7 +3847,7 @@ export function changeSentence(change: ConfigChange, projectName: string): strin
 
 - [ ] **Step 1: Write the failing specs**
 
-`change-sentence.spec.ts`: one case per action, with `subject` null once ("removed a status that no longer exists"), `fields` with two parts ("changed the name, colour of the status Blocked"); `changes-section.spec.ts`: `lists entries newest first with face, sentence and time`, `adds the year to the time of an entry outside the current year`, `shows earlier changes without a number and appends them`, `shows a new project's list with its creation entry alone` (there is no empty list: `project_created` targets the project and is listed), `shows loading and failed with Try again`.
+`change-sentence.spec.ts`: one case per action, with `subject` null once ("removed a status that no longer exists"), `fields` with two parts ("changed the name and colour of the status Blocked", ruling C1-I16); `changes-section.spec.ts`: `lists entries newest first with face, sentence and time`, `adds the year to the time of an entry outside the current year`, `shows earlier changes without a number and appends them`, `shows a new project's list with its creation entry alone` (there is no empty list: `project_created` targets the project and is listed), `shows loading and failed with Try again`.
 
 - [ ] **Step 2: Run them to see them fail**
 
@@ -3958,11 +3960,15 @@ export function valueWords(field: ProjectField, value: CustomValue | null | unde
   }
 }
 
-// What a text or number input becomes: null for empty, a number for a number field (NaN refused as 'invalid').
+// A number as typed: digits, an optional minus, a decimal point or comma; a comma before exactly three digits is a thousands separator ("1,000") and refused, never read as 1. Hex and exponents are refused too.
+const NUMBER = /^-?\d+(?:\.\d+|,(?!\d{3}$)\d+)?$/;
+
+// What a text or number input becomes: null for empty, a number for a number field (anything else refused as 'invalid').
 export function valueFromInput(field: Pick<ProjectField, 'type'>, typed: string): CustomValue | null | 'invalid' {
   const text = typed.trim();
   if (text === '') return null;
   if (field.type === 'number') {
+    if (!NUMBER.test(text)) return 'invalid';
     const number = Number(text.replace(',', '.'));
     return Number.isFinite(number) ? number : 'invalid';
   }
@@ -3973,18 +3979,18 @@ export function valueFromInput(field: Pick<ProjectField, 'type'>, typed: string)
 - [ ] **Step 1: Write the failing specs**
 
 - `custom-value.spec.ts`: `shows a field for every type or for its types only`, `words each type's value and an empty one as null`, `marks a retired option "(retired)"`, `words a checkbox Yes and No`, `reads a number with a comma or a point and refuses text`.
-- `custom-field-property.spec.ts`: `names its control after the field and the value ("Customer: Northwind")`, `clears a value with the picker's Clear item, and a text, number or date by emptying it`, `offers active options only, with their colour dots, in a property select`, `sets a date with a native date input in the property look`, `sets a number and text in place: Enter saves, Escape cancels`, `toggles a checkbox field with a switch named by the field`, `picks a person from the project's people`, `marks an empty required field "Required"`, `shows the error under the row after a refused save ("Customer is required.")`, `is plain text when it cannot be edited`.
+- `custom-field-property.spec.ts`: `names its control after the field and the value ("Customer: Northwind")`, `clears a value with the picker's Clear item, and a text, number or date by emptying it`, `offers active options only, with their colour dots, in a property select`, `sets a date with a native date input in the property look`, `sets a number and text in place: Enter saves, Escape cancels`, `toggles a checkbox field with a switch named by the field`, `picks a person from the project's people`, `marks an empty required field "Required"`, `shows the error under the row after a refused save ("Choose a value for Customer; it is required.")`, `is plain text when it cannot be edited`.
 - `details-rail.spec.ts`: `shows the project's fields for the issue's type after Labels`, `sends customValues for one field through changed`.
 - `activity-list.spec.ts`: `words a custom field change with the field's name ("set Customer to Northwind", "changed Due from 12 Dec to 19 Dec", "cleared Reviewer")`, `uses "a field" when the field has no name any more`.
 
 - [ ] **Step 2: Run them to see them fail**
 
-Run: `pnpm --filter @wilco/web test --include='src/app/issues/**'`
+Run: `pnpm --filter @wilco/web test --include='src/app/issues/*.spec.ts'` (as built: a `**` glob hands the components' `.html` files to the builder, which fails on them)
 Expected: FAIL.
 
 - [ ] **Step 3: Implement**
 
-To frames 1 to 6, on wave C's rail rows (`96px 1fr`, 28 px). A select and a multi-select use `app-select` `look="property"` (multi-select: the `app-filter-menu` checkbox items, as the filters use, with chips in the trigger); a person uses the assignee picker's options and template; text and number turn into an `input[appInput]` in place on Enter or a click; date is `input[type=date][appInput]`; checkbox is `button[appSwitch]` (one way, named by the field). Every picker of a field that has a value ends with a "Clear" item (select, multi-select, person), and text, number and date clear by emptying the input; a cleared value is sent as `null`. A refused save maps `fields['customValues.<id>']` (`required` "<Field> is required.", `invalid_value` "This value does not fit <Field>.", `unknown` reloads the issue: the field went). The save goes through the editor's `pick({ customValues: { [id]: value } })`, so ordering, optimistic display and rollback are wave C's.
+To frames 1 to 6, on wave C's rail rows (28 px; the term column is 112 px when the issue shows custom fields, `--rail-label: 112px`, the mockups report's ruling C1-I18, and 96 px without them). A select and a multi-select use `app-select` `look="property"` (multi-select: the `app-filter-menu` checkbox items, as the filters use, with chips in the trigger); a person uses the assignee picker's options and template; text and number turn into an `input[appInput]` in place on Enter or a click; date is `input[type=date][appInput]`; checkbox is `button[appSwitch]` (one way, named by the field). Every picker of a field that has a value ends with a "Clear" item (select, multi-select, person), and text, number and date clear by emptying the input; a cleared value is sent as `null`. A refused save maps `fields['customValues.<id>']` (as built, the sentences say what to do, the mockups report's ruling C2-I6: `required` "Choose a value for <Field>; it is required." ("Enter a value for …" for a text or number, "Choose a date for …" for a date: the mockup's "Choose a customer" would need the field's name in lower case, which no language rule gives for an invented name), `invalid_value` "Enter a date, like 12 Dec 2026.", "Enter a number, like 6." or "This value does not fit <Field>. Choose another.", `unknown` reloads the issue: the field went). The save goes through the editor's `pick({ customValues: { [id]: value } })`, so ordering, optimistic display and rollback are wave C's.
 
 Edge cases this task pins: no fields (nothing drawn); every type empty; a retired option stored; a person no longer assignable stored (shown, not offered); a 2,000-character text (ellipsized, full text in the name); a field shown for Bug only, on a Task (hidden) and after a type change to Bug (shown); 390 px; read-only.
 
@@ -4031,7 +4037,7 @@ Each with a run-unique project key (`F` + clock, as the existing flows) and Anna
 
 `project-settings.spec.ts`: creates a project from the software template; on its settings renames it (Save, "Saved"); adds the status "Blocked" (in progress, Pink: the swatch group offers only the in-progress colours), moves it up with the keyboard ("Move Blocked up"); narrows In QA to "from Ready for QA" in the workflow and saves; creates an issue, opens it, and finds In QA missing from the status menu; removes Code review with the issue in it after moving the issue there (the dialog: destination In progress); finds the issue in In progress and "moved this from Code review to In progress" in its activity; archives the project (confirm), finds the issue list read-only with the banner, unarchives; axe on every settings section and the dialog, light and dark; at 390 × 844 `scrollWidth <= 390` on every section.
 
-`custom-fields.spec.ts`: on `/settings/fields` creates "Customer" (select: Northwind, Contoso) and "Due" (date); in the project's settings switches both on, Customer shown for Bug alone and required (required is one setting for every type a field is shown for, decision 20); on a Bug sets Customer to Northwind and Due; clears Customer and sees "Customer is required."; retires the option Northwind on `/settings/fields` and finds "Northwind (retired)" on the issue, not offered in its picker; switches Due off in the project and finds it gone from the rail, then on again with its value back; axe on the fields page and the rail with a picker open, light and dark.
+`custom-fields.spec.ts`: on `/settings/fields` creates "Customer" (select: Northwind, Contoso) and "Due" (date); in the project's settings switches both on, Customer shown for Bug alone and required (required is one setting for every type a field is shown for, decision 20); on a Bug sets Customer to Northwind and Due; clears Customer and sees "Choose a value for Customer; it is required." (Task 25 as built); retires the option Northwind on `/settings/fields` and finds "Northwind (retired)" on the issue, not offered in its picker; switches Due off in the project and finds it gone from the rail, then on again with its value back; axe on the fields page and the rail with a picker open, light and dark.
 
 - [ ] **Step 2: Run them**
 
