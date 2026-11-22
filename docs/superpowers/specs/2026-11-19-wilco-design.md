@@ -202,12 +202,12 @@ Column lists show what matters to the design. The builder completes them.
 | `user`, `session`, `account`, `verification` | Owned by Better Auth. `user` gains `kind` (internal or customer), `disabled_at` and an avatar choice |
 | `api_token` | `user_id`, `name`, `secret_hash` (SHA-256), `prefix`, `scope` (one value, `issues:read` or `issues:write`; write includes read), `project_ids` (1 to 50, optional), `expires_at` (required, at most 366 days), `last_used_at`, `revoked_at`; the application role may only stamp the last two |
 | `role_binding` | `principal_type` (user, later group), `principal_id`, `scope_type` (organisation or project), `scope_id`, `role` |
-| `project` | `key`, `name`, `visibility` (organisation or private), `next_issue_number`, `archived_at` |
-| `issue_type` | Per project: `name`, `icon`, `level` (epic or standard) |
-| `status` | Per project: `name`, `category`, `position`, `color`, `resolutions` |
+| `project` | `key`, `name`, `visibility` (organisation or private), `next_issue_number`, `archived_at`, `config_version` (one version for the whole configuration, compared and raised by every settings command) |
+| `issue_type` | Per project: `name`, `icon` (task, bug or epic), `level` (epic or standard), `position`, `retired_at` |
+| `status` | Per project: `name`, `category`, `position`, `color`, `resolutions` (done statuses only), `retired_at` |
 | `workflow_transition` | Per project: `from_status_id` (null means from any), `to_status_id`, `name` |
-| `custom_field` | Per organisation: `name`, `type` (text, number, date, checkbox, select, multi-select, user), `config` (options with id, label, colour) |
-| `custom_field_project` | Switches a field on for a project: issue types it applies to, required or not |
+| `custom_field` | Per organisation: `name`, `type` (text, number, date, checkbox, select, multi-select, user; never changes), `options` (id, label, colour, retired; select types only), `position`, `version`, `retired_at` |
+| `custom_field_project` | Switches a field on for a project: `enabled`, `required`, `type_ids` (the issue types it applies to, null for all); one row per project and field, never deleted |
 | `issue` | `project_id`, `number`, `type_id`, `status_id`, `resolution`, `title`, `description`, `assignee_id`, `reporter_id`, `priority`, `labels`, `size`, `parent_id`, `rank`, `custom_values`, `version`, `created_via`, `resolved_at`, `deleted_at`, `deleted_by`, `source`, `external_id` |
 | `issue_event` | Issue history, see section 8 |
 | `audit_log` | Security and administration history, see section 8 |
@@ -217,6 +217,8 @@ Column lists show what matters to the design. The builder completes them.
 Tables for groups, saved templates, key aliases, comments, attachments, links, sprints and releases come with the phases that need them. Comments and attachments get a visibility (internal or public) in their first migration.
 
 As built in milestone 6: `role_binding` holds project roles too (`scope_type` project, `role` Admin, Member or Viewer, a check that a project binding names a project role and an organisation binding an organisation role), with the index `role_binding_by_project` for a project's members, and the issue list reads `issue_project_list (project_id, (resolved_at is not null), rank) where deleted_at is null`, which matches its order. The person who creates a private project gets an Admin binding in it.
+
+As built in milestone 7: the migrations are numbered in the order they reached the integration branch, `0007_project_importing` (milestone 4), `0008_project_configuration` (milestone 7), `0009_order_and_sprints` and `0010_board_visits` (phase 2). `0008_project_configuration` adds `project.config_version`, `retired_at` on `issue_type` and `status` (rows that history points to are retired, never deleted), names unique case-insensitively among a project's active types and statuses and among the organisation's active fields, the checks the code relies on (type icons, palette colours, resolutions only on done statuses, at most 20, no transition from a status to itself), the tables `custom_field` and `custom_field_project`, and the index `audit_log_project` for a project's configuration changes. The column of a field's options is `options`, not `config` (milestone 7 plan decision 19): it holds only the options. The application role may update only the columns the product changes, so a project's key, a type's project or a field's type cannot change in SQL either.
 
 ## 8. History
 
@@ -256,6 +258,8 @@ When a description or comment is edited, the full previous text is kept in the e
 `id`, `occurred_at`, `org_id`, `actor_id`, `actor_kind`, `via`, `credential_kind`, `credential_id`, `ip`, `user_agent`, `action`, `target_type`, `target_id`, `outcome` (success, denied, failed), `request_id`, `details`.
 
 It records sign-ins and rejected sign-ins, role and membership changes, token creation and revocation, project configuration changes, organisation settings changes and exports. Milestone 5 adds `token_created` (scope, projects, expiry; never the name) and `token_revoked`, and `user_disabled` carries the number of tokens it revoked. An MCP write is recorded in `issue_event` (the owner, `via = mcp`, the token as credential, the client's name) and writes no `audit_log` entry. As built in milestone 2, the actions are `sign_in`, `sign_in_rejected`, `sign_out`, `user_role_changed`, `user_disabled` and `user_enabled`; later ones arrive with their features. Milestone 4 adds `jira_imported`: one entry per trial import run, by the person named with `--as`, `via = import`, with counts only.
+
+Milestone 7 adds the configuration actions, each written in the transaction of its change, with ids and words of a fixed vocabulary only (never a name or text a person typed): `project_updated` (which of name and description changed), `project_visibility_changed` (from, to), `project_archived`, `project_unarchived`, `issue_type_added`, `issue_type_changed` (which fields), `issue_type_retired` and `status_retired` (where the issues went and how many moved; each moved issue also gets its `issue_event` row under the same request id), `issue_types_reordered`, `status_added`, `status_changed`, `statuses_reordered`, `workflow_changed` (the target statuses whose sources changed) and `project_field_changed` (enabled, required, types), all targeting the project; and `custom_field_created` (its type), `custom_field_changed` (which fields, and the options added, retired or restored), `custom_field_retired` and `custom_field_restored`, targeting the field. A refused command records its action with outcome `denied`. A project's settings list its configuration entries newest first under "Changes", for everyone who reads the project.
 
 Milestone 6 adds `project_member_added` (project and role), `project_member_role_changed` (project, from and to) and `project_member_removed` (project, role and the number of tokens the removal revoked), targeting the person, and records the refusals of issue commands for lack of a role as `issue_created`, `issue_updated` and `issue_transitioned` with outcome `denied` (target the issue, or the project for a create); `project_created` carries the visibility. A probe of a project or issue the caller cannot read is not recorded: it answers like one that does not exist.
 
@@ -300,7 +304,7 @@ Roles are fixed. Each role maps to permissions in code.
 | Organisation role | Can |
 |---|---|
 | Owner | Everything, including naming other Owners and changing organisation settings |
-| Admin | Manage people and their roles, except Owners (built in milestone 2). Creating projects and managing custom fields and templates arrive with their milestones. Acting as project Admin in every project, private ones included, arrives with project roles in milestone 6 |
+| Admin | Manage people and their roles, except Owners (built in milestone 2). Creating projects (milestone 3), acting as project Admin in every project, private ones included (milestone 6), and managing custom fields (milestone 7, the `defineFields` action on the organisation) are built; templates arrive with their milestone |
 | Member | See projects that are visible to the organisation and work in them as a project Member |
 
 | Project role | Can |
@@ -316,6 +320,8 @@ Arriving later: groups as a second kind of role holder and a read-only Auditor r
 Roles live in wilco's own `role_binding` table, not in Better Auth's organisation plugin, so there is one place that says who can do what.
 
 As built in milestone 6: organisation Owners and Admins administer every project, private ones included; an organisation Member works as a project Member in every organisation project and holds only the roles they were given in private ones; the highest role that reaches a project wins (the ability is the union of one rule set per role level, and `visibleProjectIds` is its SQL twin, checked against it row by row by one table of 288 cases). A project's Admins (and organisation Owners and Admins) give, change and remove project roles on `/projects/<key>/members`; removing the last explicit project Admin is allowed, because organisation Owners and Admins still administer it. A project or issue the caller cannot read answers 404 exactly like a missing one; one they can read but lack the right for answers 403 and is recorded. Assignees, a project's people and `find_users` are limited to people who can read the project. Email addresses reach organisation Owners and Admins only. A token whose owner has no organisation role gets the same 401 as a dead token. Removing a binding ends that access at once and revokes the person's tokens limited to that project when the removal ends their read access; sessions live on, and an organisation demotion revokes no token (milestone 6 plan decision 19).
+
+As built in milestone 7: a project's settings change only with `administer` on the project (its Admins, organisation Owners and Admins); everyone who reads a project reads its settings, read-only. The organisation's custom field definitions are defined by Owners and Admins (`defineFields` on the organisation) and read by every person with an organisation role. No token may change settings or define fields, whatever its owner may do: settings routes take a session only. Making a project private revokes no token: tokens limited to it of people who lose access read nothing from then on, and read again if it goes back to the organisation (milestone 7 plan decision 16).
 
 ### Enforcement
 
@@ -359,6 +365,8 @@ From phase 4, text that came from outside (an issue created through the form or 
 Each release is smoke-tested against Claude Code and Codex.
 
 As built in milestone 6: `find_users` finds only people who can read a project the token can read, `search_issues` runs through the same filtered query as the web's issue list (`IssueService.search`, updated order for MCP, rank order for the list), and `get_project_schema` does not show the caller's role (it comes from the owner's bindings, not the token).
+
+As built in milestone 7: `get_project_schema` lists the project's fields (type, options, for which types and whether required) and says "Archived." for an archived project; `get_issue` shows the issue's custom values by field name; `list_projects` leaves archived projects out, and so does `search_issues` unless it names the project; `create_issue`, `update_issue` and `transition_issue` on an archived project answer `project_archived`. Custom values cannot be set over MCP yet (milestone 7 plan decision 28), and no tool administers anything.
 
 ## 11. Interface
 
@@ -431,7 +439,7 @@ The mockups show the finished product, so each contains parts from several phase
 
 **Desk queue and public form (phase 4).** See section 12.
 
-**Not drawn yet.** Sign-in, project list, issue list, people, project settings. Project settings gets a mockup that the owner approves before it is built, because it is where the promise of understandable configuration is tested. The others are built directly from the Beacon parts and reviewed running: sign-in, the project list, "new project" and the issue list are built. "Connect your assistant" was built after its Beacon mockups (`connect-*`, and `controls-*` for its shared controls) were drawn for the owner. Phase 1's addresses are `/` (project list), `/projects/new`, `/projects/<key>` (issue list), `/issues/<key>` (issue page), `/connect` (connect your assistant), `/status` (a status page) and `/sign-in`, and anything else gets a not-found page. An issue is created from the field at the top of the issue list, with its title only, and its other fields are set on the issue page.
+**Not drawn yet.** Sign-in, project list, issue list, people. Project settings was drawn first as Beacon mockups (`settings-*`) and built by default after the controller's review (owner, 2026-11-21: "just work"), because it is where the promise of understandable configuration is tested; the owner's later remarks become fixes. The others are built directly from the Beacon parts and reviewed running: sign-in, the project list, "new project" and the issue list are built. "Connect your assistant" was built after its Beacon mockups (`connect-*`, and `controls-*` for its shared controls) were drawn for the owner. Phase 1's addresses are `/` (project list), `/projects/new`, `/projects/<key>` (issue list), `/projects/<key>/members` (members), `/projects/<key>/settings` with `/types`, `/statuses`, `/workflow`, `/fields` and `/changes` (project settings), `/issues/<key>` (issue page), `/people`, `/settings/fields` (the organisation's custom fields), `/connect` (connect your assistant), `/status` (a status page) and `/sign-in`, and anything else gets a not-found page. An issue is created from the field at the top of the issue list, with its title only, and its other fields are set on the issue page.
 
 ### Parts
 
@@ -515,7 +523,7 @@ A person signs in with a company account, creates a project from the software te
 4. **Trial import.** The command from section 13. Its findings may change `issue_event`, which is why it comes before anything else builds on that table. Built: see the milestone 4 plan; the findings decide whether `issue_event` changes before milestone 7.
 5. **Tokens and MCP.** The "Connect your assistant" screen, token scopes and project limits, the `/mcp` endpoint with the nine phase 1 tools, rate limits, the smoke test with Claude Code and Codex.
 6. **Project access and filters.** Project roles, private projects, the people screen (roles, disabling). Filters on the issue list, kept in the URL. As built: project roles (Admin, Member, Viewer) and private projects chosen at creation, the members screen of a project, the people screen (roles, disabling and enabling), and filters on the issue list by status, type, assignee, priority, label and text, kept in the address with Back and reload, with a summary line and no totals.
-7. **Configuration.** First the project settings mockup, approved by the owner. Then project settings (name, visibility, archiving, issue types, statuses and transitions, resolutions, fields) with the rules from section 5, and organisation settings for custom field definitions.
+7. **Configuration.** First the project settings mockup, approved by the owner. Then project settings (name, visibility, archiving, issue types, statuses and transitions, resolutions, fields) with the rules from section 5, and organisation settings for custom field definitions. As built: the mockups were drawn first (`settings-*`) and built by default (owner, 2026-11-21); project settings at `/projects/<key>/settings` (General, Issue types, Statuses with resolutions, Workflow per target status, Fields, Changes), archiving read-only everywhere, the organisation's custom fields at `/settings/fields`, and the project's fields in the issue page's Details rail.
 
 Milestones 1 to 5 are the shortest path to the main promise: a person and their assistant working on the same issues with one history.
 
@@ -556,8 +564,9 @@ Boards, backlog, sprints, reordering, comments, attachments, links, the rich edi
 - Approach B in section 4 (one process, one database), and everything in its table apart from Angular and NestJS.
 - The order of phases in section 16 and of milestones in section 17, including groups and the Auditor role arriving in phase 3 and saved templates in phase 2.
 - One organisation per install.
-- One workflow per project. Five fixed priority levels, the same as Jira's, so an import loses nothing. Size as a built-in field. Resolutions on done statuses.
-- The contents of the two built-in templates, and the rules for changing configuration in use.
+- Five fixed priority levels, the same as Jira's, so an import loses nothing. Size as a built-in field.
+- The contents of the two built-in templates.
+- Decided by default in milestone 7 (owner, 2026-11-21: "just work"): one workflow per project, resolutions on done statuses only, and the rules for changing configuration in use (section 5), built as the milestone 7 plan's decisions 6 to 22.
 - The roles and what each can do, including that only Owners and Admins create projects.
 - Closed sign-up by allowed domain and a named first Owner.
 - Drawn faces as the default avatar.
@@ -577,7 +586,11 @@ Boards, backlog, sprints, reordering, comments, attachments, links, the rich edi
 | First sign-in provider | Google | Milestone 2 |
 | Is Jira history imported in full | Yes, if the trial import confirms it can be | Phase 3 |
 | First Git hosting integration | GitHub | Phase 3 |
-| Visibility chosen at creation only (milestone 6 decision 10) | Yes; changing it is milestone 7 | Milestone 7 |
+| Visibility chosen at creation only (milestone 6 decision 10) | No longer: milestone 7 changes it in a project's settings, asking first in both directions | Built in milestone 7 |
+| Restoring a retired status or issue type (milestone 7 plan decision 6) | Not offered: a retired one stays readable in history, and its name may be reused | When asked |
+| Making a project private revokes the tokens limited to it of people who lose access (decision 16) | No: those tokens read nothing, and read again if the project goes back to the organisation | Before a public instance |
+| Custom values at create and over MCP (decisions 21 and 28) | Neither: set on the issue page, and over REST with `PATCH /issues/<key>` | When an assistant needs them |
+| A required field demanded on every save of an issue it applies to (decision 22) | No: refused only when a save clears it, so existing issues are never blocked | When a team asks |
 | Organisation Admins see and administer private projects (decision 11) | Yes, as section 9 says, and the form and the header say so | Milestone 6, built with the default |
 | Refused issue commands from web sessions audited without a rate limit (decision 31) | Accepted, named in the README's Known limits | Before a public instance |
 | A binding removal revokes only the tokens limited to the lost project, no sessions (decision 32) | The narrow reading | Milestone 6, built with the default |
@@ -597,7 +610,7 @@ Boards, backlog, sprints, reordering, comments, attachments, links, the rich edi
 - Names of environment variables. Settled in milestone 2: the names in the README.
 - How many drawn faces there are and how one is picked. Settled in milestone 2: four drawn faces for people, picked by a hash of the user id.
 - The file format of built-in templates. Settled in milestone 3: typed TypeScript objects in `apps/api/src/projects/templates/`.
-- Which end-to-end flows are covered after the first. Settled in milestone 3: the first flow goes from sign-in to a closed issue. Milestone 5 adds a second: a read-only token made on the connect page lists six tools over `/mcp` and stops working once revoked.
+- Which end-to-end flows are covered after the first. Settled in milestone 3: the first flow goes from sign-in to a closed issue. Milestone 5 adds a second: a read-only token made on the connect page lists six tools over `/mcp` and stops working once revoked. Milestone 7 adds project settings (General with archiving, issue types, statuses and resolutions, the workflow, every section at 390 px) and custom fields from their definition to the issue page; field names are new on every run and retired at the end, because definitions are shared by the whole organisation and never deleted.
 - The import command's name, flags and storage. Settled in milestone 4: `import:jira` with `--site`, `--project`, `--as`, `--size-field`, `--out`, `--replay`; the token from `JIRA_API_TOKEN` only; raw responses as files in a run folder outside the repository (`~/.wilco-import` by default).
 - The token format, the rate-limit numbers and how `/mcp` is mounted. Settled in milestone 5: `wilco_` and 64 hex characters stored as SHA-256; 300 requests and 300 tool calls a minute per token, 30 failed tokens per address in 10 minutes, in memory; the SDK's Node adapter on the Express instance, behind an exact-path check, the Host and Origin guards and a bearer middleware.
 
