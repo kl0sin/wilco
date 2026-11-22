@@ -24,7 +24,7 @@ export function placeForStep(
   return step === -1 ? { before: neighbour.key } : { after: neighbour.key };
 }
 
-/** The lists after a move as the server will order them: the optimistic picture (plan decision 27). The block keeps the order of `keys`. `complete` is false for a target with pages not loaded yet: a place past its loaded rows (the bottom, or an anchor it does not show) is not known, so the block leaves its list and shows when its page comes, as a new issue does. */
+/** The lists after a move as the server will order them: the optimistic picture (plan decision 27). The block keeps the order of `keys`, and done rows stay at the list's foot. `complete` is false for a target with pages not loaded yet: a place past its loaded rows (the bottom, or an anchor it does not show) is not known, so the block leaves its list and shows when its page comes, as a new issue does. */
 export function applyPlace(
   lists: Lists,
   keys: readonly string[],
@@ -57,7 +57,9 @@ export function applyPlace(
       : place.at === 'top'
         ? 0
         : target.length;
-  next.set(to, [...target.slice(0, at), ...moving, ...target.slice(at)]);
+  const placed = [...target.slice(0, at), ...moving, ...target.slice(at)];
+  // A sprint's list shows its open issues first and its done ones at the foot (plan decision 18), whatever their ranks.
+  next.set(to, [...movable(placed), ...placed.filter(isDone)]);
   return next;
 }
 

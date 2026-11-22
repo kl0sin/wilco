@@ -1,7 +1,18 @@
-import { Component, Injector, inject } from '@angular/core';
+import { Dialog } from '@angular/cdk/dialog';
+import { ApplicationRef, Component, Injector, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ANNOUNCE_DELAY_MS, announcePolitely } from '../atoms/announce';
-import { ConfirmDialog, type ConfirmRequest } from './confirm-dialog';
+import { declared } from '../atoms/testing';
+import { ConfirmDialog, DialogCard, openDialogCard, type ConfirmRequest } from './confirm-dialog';
+
+/** A card with fields and no body sentence (the sprint dialog). */
+@Component({
+  imports: [DialogCard],
+  template: `<app-dialog-card heading="Plan a sprint" i18n-heading
+    ><button type="button" cardAction i18n>Close</button></app-dialog-card
+  >`,
+})
+class Bare {}
 
 @Component({
   template: `<button type="button" id="trigger" (click)="ask()" i18n>Revoke</button>`,
@@ -160,5 +171,47 @@ describe('ConfirmDialog', () => {
     expect(dialog()?.querySelector('h2')?.textContent).toContain(
       'Außendienstmitarbeiterverwaltung',
     );
+  });
+
+  it('draws no body line for a card whose fields say it all', async () => {
+    const { open } = await render();
+    const { answer } = await open();
+    expect(declared(dialog()?.querySelector('p') as Element, 'display')).toBe('');
+    button('Cancel')?.click();
+    await answer;
+    const bare = openDialogCard(TestBed.inject(Dialog), Bare, {});
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(declared(dialog()?.querySelector('p') as Element, 'display')).toBe('none');
+    bare.close();
+  });
+
+  it('stays open with the action busy while its run is on its way, then answers true and closes', async () => {
+    const { open, settle } = await render();
+    let finish = () => undefined as void;
+    const run = vi.fn(() => new Promise<void>((resolve) => (finish = resolve)));
+    const { answer } = await open({
+      tone: 'default',
+      action: 'End sprint',
+      busyLabel: 'Ending…',
+      run,
+    });
+    button('End sprint')?.click();
+    button('End sprint')?.click();
+    await settle();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(button('End sprint')?.getAttribute('aria-busy')).toBe('true');
+    // Cancel cannot take back what is on its way: unavailable, though still reachable (sprint frame 15).
+    expect(button('Cancel')?.getAttribute('aria-disabled')).toBe('true');
+    button('Cancel')?.click();
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }),
+    );
+    document.querySelector<HTMLElement>('.cdk-overlay-backdrop')?.click();
+    await settle();
+    expect(dialog()).not.toBeNull();
+    finish();
+    expect(await answer).toBe(true);
+    await settle();
+    expect(dialog()).toBeNull();
   });
 });

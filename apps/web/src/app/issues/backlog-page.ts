@@ -1,8 +1,13 @@
+import { Dialog } from '@angular/cdk/dialog';
+import { CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import {
+  ApplicationRef,
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -10,33 +15,48 @@ import {
   signal,
   untracked,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { Place } from '@wilco/contracts';
+import { OPEN_SPRINTS_CAP, type Place, type Sprint } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
+import { announcePolitely } from '../ui/atoms/announce';
+import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { refocusAfterRender } from '../ui/atoms/refocus';
+import { reducedMotion, withReorderMotion } from '../ui/atoms/reorder-motion';
+import { addDays, daysBetween, formatDay } from '../ui/atoms/sprint-meter';
 import { Retry } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
 import { Banner } from '../ui/molecules/banner';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
+import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { QuickAdd } from '../ui/molecules/quick-add';
 import { addRefusal } from './add-refusal';
-import { PLAN_MESSAGES } from './backlog-messages';
-import { BacklogStore, type PlanOutcome } from './backlog.store';
+import { BacklogList, motionName, type Moved } from './backlog-list';
+import { PLAN_MESSAGES, moveSentence } from './backlog-messages';
+import { BacklogStore, type PlanOutcome, type SprintOutcome } from './backlog.store';
 import { IssueList } from './issue-list';
 import type { ListId } from './placement';
 import { mayWork } from './project-role';
+import { SprintCard } from './sprint-card';
+import { openSprintDialog, type SprintAnswer, type SprintDialogMode } from './sprint-dialog';
 import { TypeTiles } from './type-tiles';
 
+/** Below the split the panes stack and drag is off (plan decision 31). */
+const SPLIT = '(width < 900px)';
+const CONFLICT = $localize`This sprint changed while you were editing. Your change was not saved.`;
+const NOT_RUNNING = $localize`This sprint is no longer running. The sprints were loaded again.`;
+const TEN = $localize`Ten sprints are planned. Plan more when one ends.`;
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 
 /** The backlog page (`/projects/:key/backlog`, plan Task 12, backlog-c frames 01 to 10): the container. It loads the project's backlog and open sprints through its own `BacklogStore`, shows them in two panes under the one heading, adds issues with the quick-add (the new issue goes to the bottom of the backlog: plan decision 9) and turns the store's outcomes into toasts and announcements (design system 7.2). Who may plan follows the role in the project and an archive, as on the issue pages (`mayWork`). */
 @Component({
   selector: 'app-backlog-page',
   imports: [
+    CdkDropListGroup,
     NgTemplateOutlet,
     RouterLink,
     LinkDirective,
@@ -47,6 +67,9 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
     Banner,
     QuickAdd,
     IssueList,
+    BacklogList,
+    SprintCard,
+    ButtonDirective,
     TypeTiles,
   ],
   providers: [BacklogStore],
@@ -60,6 +83,15 @@ export class BacklogPage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
+  private readonly appRef = inject(ApplicationRef);
+  /** Below the split (900 px): drag off, Move to is the way. */
+  protected readonly narrow = signal(false);
+  private readonly lists = viewChildren(BacklogList);
+  private readonly cards = viewChildren(SprintCard);
+  private readonly dialog = inject(Dialog);
+  private readonly confirmDialog = inject(ConfirmDialog);
+  /** The page left (a dialog may close after it). */
+  private left = false;
   /** "Skip to sprints" as this page's own address, so a middle click or Copy link keeps to the backlog (a bare fragment resolves against the base, `/`). */
   protected readonly skipHref = computed(() =>
     this.location.prepareExternalUrl(
@@ -74,16 +106,30 @@ export class BacklogPage {
   /** An add is on its way: Enter again sends nothing. */
   protected readonly busy = signal(false);
   protected readonly backlog = computed(() => this.store.lists().get('backlog') ?? []);
-  /** Each open sprint with its rows and whether it has more. */
+  /** Each open sprint with the one before it, its rows and whether it has more. */
   protected readonly sprintLists = computed(() => {
     const lists = this.store.lists();
     const cursors = this.store.cursors();
-    return (this.store.sprints()?.sprints ?? []).map((sprint) => ({
-      number: sprint.number,
-      name: sprint.name,
+    const sprints = this.store.sprints()?.sprints ?? [];
+    return sprints.map((sprint, i) => ({
+      sprint,
+      previous: sprints[i - 1] ?? null,
       items: lists.get(sprint.number) ?? [],
       hasMore: (cursors.get(sprint.number) ?? null) !== null,
     }));
+  });
+  /** Ten open sprints: "Plan next sprint" gives way to the sentence that says why (plan decisions 13, 34). */
+  protected readonly full = computed(
+    () => (this.store.sprints()?.sprints.length ?? 0) >= OPEN_SPRINTS_CAP,
+  );
+  protected readonly ten = TEN;
+  /** "Sprint 14 ended on Thu 26 Nov.", for seven days after it ended (sprint frame 16). */
+  protected readonly ended = computed(() => {
+    const list = this.store.sprints();
+    const last = list?.lastEnded;
+    if (!list || !last || addDays(last.endDate, 7) < list.today) return null;
+    const day = formatDay(last.endDate);
+    return $localize`${last.name}:name: ended on ${day}:day:.`;
   });
   /** The empty sprint pane's picture: a quiet meter, three days gone (backlog-c frame 02). */
   protected readonly ghostBars = [
@@ -101,6 +147,14 @@ export class BacklogPage {
   private readonly quickAdd = viewChild(QuickAdd);
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.left = true));
+    if (typeof matchMedia === 'function') {
+      const query = matchMedia(SPLIT);
+      this.narrow.set(query.matches);
+      const follow = (event: MediaQueryListEvent) => this.narrow.set(event.matches);
+      query.addEventListener('change', follow);
+      inject(DestroyRef).onDestroy(() => query.removeEventListener('change', follow));
+    }
     effect(() => {
       const key = this.key();
       untracked(() => {
@@ -119,6 +173,172 @@ export class BacklogPage {
     if (!outcome.ok && outcome.reason !== 'dropped')
       this.toasts.show(PLAN_MESSAGES[outcome.reason]);
     return outcome;
+  }
+
+  /** A move asked for on a list (plan decisions 29, 30): said at once; Alt+Arrow and Move to slide the rows of the lists it touches and keep focus on the moved row (its link after Alt+Arrow, its handle in its new list after Move to, or that list's heading when the row landed past its loaded rows); a drop does neither (CDK animates it, the pointer is the person's). A refused move is put back and the lists are read again: focus goes to the moved row if a list still shows it, else to the heading of the list it was in (after a drop, only when focus went with the row). Nothing is focused once the page has gone. */
+  protected async moved({ keys, from, to, place, how }: Moved): Promise<void> {
+    const key = keys[0] ?? '';
+    const sprint = this.store.sprints()?.sprints.find((each) => each.number === to);
+    announcePolitely(this.injector, moveSentence(key, from === to, place, sprint?.name ?? null));
+    const on = how === 'step' ? 'link' : 'handle';
+    let outcome: Promise<PlanOutcome>;
+    if (how === 'drag') outcome = this.move(keys, to, place);
+    else {
+      outcome = Promise.resolve({ ok: true });
+      await withReorderMotion(
+        () => {
+          outcome = this.move(keys, to, place);
+          afterNextRender(
+            () => {
+              if (!this.focusRow(key, on)) this.focusListHeading(to);
+            },
+            { injector: this.injector },
+          );
+        },
+        this.appRef,
+        reducedMotion(),
+        [...new Set([motionName(from), motionName(to)])],
+      );
+    }
+    if ((await outcome).ok || this.left) return;
+    afterNextRender(
+      () => {
+        // A drop leaves focus where the pointer put it, unless it went with the row.
+        if (how === 'drag' && document.activeElement !== document.body) return;
+        if (!this.focusRow(key, on)) this.focusListHeading(from);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** Focus on the row `key` wherever a list shows it. */
+  private focusRow(key: string, on: 'link' | 'handle'): boolean {
+    return (
+      this.lists().some((list) => list.focusRow(key, on)) ||
+      this.cards().some((card) => card.focusRow(key, on))
+    );
+  }
+
+  /** Focus on the heading of the list `id`; on the sprints' heading when that sprint's card is gone (it ended meanwhile). */
+  private focusListHeading(id: ListId): void {
+    const holder =
+      id === 'backlog'
+        ? this.lists().find((list) => list.id() === id)
+        : this.cards().find((card) => card.sprint().number === id);
+    if (holder) holder.focusHeading();
+    else this.host.querySelector<HTMLElement>('#wl-sprints-pane')?.focus();
+  }
+
+  /** "Plan a sprint" or "Plan next sprint" (plan decision 13): the first names its first day (the next Monday proposed), a later one begins the day after the last open sprint ends and keeps its length when that is whole weeks. */
+  protected async planSprint(): Promise<void> {
+    const list = this.store.sprints();
+    if (!list) return;
+    const last = list.sprints.at(-1) ?? null;
+    const days = last ? daysBetween(last.startDate, last.endDate) + 1 : 14;
+    const weeks = days % 7 === 0 && days / 7 >= 1 && days / 7 <= 4 ? days / 7 : 2;
+    const highest = Math.max(
+      0,
+      ...list.sprints.map((sprint) => sprint.number),
+      list.lastEnded?.number ?? 0,
+    );
+    let planned = false;
+    await this.openDialog(
+      { mode: 'plan', chainedAfter: last, weeks, nextNumber: highest + 1, today: list.today },
+      async (body) => {
+        const outcome = await this.store.planSprint(body);
+        planned = outcome.ok;
+        return outcome;
+      },
+    );
+    // The new card is what a sighted person sees: a screen reader hears it.
+    const name = this.store.sprints()?.sprints.at(-1)?.name;
+    if (planned && name && !this.left)
+      announcePolitely(this.injector, $localize`${name}:name: is planned.`);
+  }
+
+  /** "Edit sprint" or Edit (plan decision 14): name, goal and the last day of any open sprint; the first day only of the first sprint when it has not begun. */
+  protected async editSprint(sprint: Sprint): Promise<void> {
+    const list = this.store.sprints();
+    if (!list) return;
+    const index = list.sprints.findIndex((each) => each.number === sprint.number);
+    await this.openDialog(
+      {
+        mode: 'edit',
+        sprint,
+        first: index === 0 && sprint.state === 'planned',
+        later: index < list.sprints.length - 1,
+        today: list.today,
+      },
+      (body) =>
+        this.store.changeSprint(sprint.number, body as Parameters<BacklogStore['changeSprint']>[1]),
+    );
+  }
+
+  private async openDialog(
+    mode: SprintDialogMode,
+    send: (body: Parameters<BacklogStore['planSprint']>[0]) => Promise<SprintOutcome>,
+  ): Promise<void> {
+    await openSprintDialog(this.dialog, {
+      ...mode,
+      submit: async (body) => this.answer(await send(body)),
+    });
+    // The button that opened it may be gone (ten sprints now, or the sprint ended): focus goes to the sprints' heading.
+    if (this.left) return;
+    refocusAfterRender(this.injector, this.host, () => this.host.querySelector('#wl-sprints-pane'));
+  }
+
+  /** What the dialog does with an outcome: closes on success; keeps what was typed and says each refused field or the conflict; closes and says the rest as a toast (the page was read again). */
+  private answer(outcome: SprintOutcome): SprintAnswer {
+    if (outcome.ok) return null;
+    switch (outcome.reason) {
+      case 'invalid':
+        return { fields: outcome.fields };
+      case 'not_saved':
+        return { message: PLAN_MESSAGES.not_saved };
+      case 'dropped':
+        return null;
+      case 'conflict':
+        if (outcome.code === 'version_conflict') return { message: CONFLICT };
+        this.toasts.show(outcome.code === 'too_many_sprints' ? TEN : PLAN_MESSAGES.gone);
+        return null;
+      default:
+        this.toasts.show(PLAN_MESSAGES[outcome.reason]);
+        return null;
+    }
+  }
+
+  /** "End sprint now" (plan decision 15), after the confirm (focus starts on Cancel): the running sprint ends today, its unfinished issues move to the next sprint, which begins today, or back to the backlog. The confirm stays open with "End sprint" busy until the answer (sprint frame 15), and while it is open a second end asks nothing (`ConfirmDialog` asks one question at a time). */
+  protected async endSprint(sprint: Sprint): Promise<void> {
+    const next = this.store.sprints()?.sprints.find((each) => each.startDate > sprint.startDate);
+    const name = sprint.name;
+    const body = next
+      ? $localize`Unfinished issues move to ${next.name}:next:, and ${next.name}:next: begins today.`
+      : $localize`Unfinished issues go back to the backlog.`;
+    let outcome: SprintOutcome | null = null;
+    const yes = await this.confirmDialog.confirm({
+      heading: $localize`End ${name}:name: now?`,
+      body,
+      action: $localize`End sprint`,
+      tone: 'default',
+      busyLabel: $localize`Ending the sprint…`,
+      run: async () => (outcome = await this.store.endSprint(sprint.number)),
+    });
+    const done = outcome as SprintOutcome | null;
+    if (!yes || !done) return;
+    if (!done.ok && done.reason !== 'dropped' && done.reason !== 'invalid') {
+      this.toasts.show(
+        done.reason === 'conflict'
+          ? done.code === 'sprint_not_active'
+            ? NOT_RUNNING
+            : PLAN_MESSAGES.gone
+          : PLAN_MESSAGES[done.reason],
+      );
+    }
+    // Its card left with it: focus goes to the sprints' heading, and what happened is said.
+    if (this.left) return;
+    refocusAfterRender(this.injector, this.host, () => this.host.querySelector('#wl-sprints-pane'));
+    const said = this.ended();
+    if (done.ok && said) announcePolitely(this.injector, said);
   }
 
   protected async add(title: string): Promise<void> {

@@ -66,59 +66,65 @@
 <!-- The two panes (backlog-c frame 01; plan decisions 31, 32): the backlog, then the sprints, side by side from 900 px, one under the other below. Null while loading: skeleton rows in both panes, the sprint cards shapes until their names are known (frame 05). -->
 <ng-template #panes let-sprints>
   @let ready = sprints !== null;
-  <div class="panes">
+  <!-- One drop list group: a row drags within its list and to every other list of the page (plan decision 29). -->
+  <div class="panes" cdkDropListGroup>
     <section class="pane" aria-labelledby="wl-backlog-pane">
-      <h2 id="wl-backlog-pane" class="pane-heading" i18n>Backlog</h2>
-      <app-issue-list
-        [density]="'compact'"
-        [showStatus]="false"
-        labelledBy="wl-backlog-pane"
-        [items]="ready ? backlog() : null"
-        [hasMore]="ready && store.cursors().get('backlog') !== null"
-        (more)="more('backlog')"
-      >
-        <div listHead class="lead">
-          @if (ready) {
-            <a
-              class="skip tw:sr-only tw:focus:not-sr-only"
-              [attr.href]="skipHref()"
-              (click)="skip($event)"
-              i18n
-              >Skip to sprints</a
-            >
-          }
-          <p i18n>Your order: what is on top is worked on next.</p>
-        </div>
-        <div listEmpty class="empty">
-          <app-type-tiles />
-          <p class="empty-heading" i18n>Nothing waiting.</p>
-          &ngsp;
-          @if (mayPlan()) {
-            <p class="empty-lead" i18n>Add an issue above.</p>
-          } @else {
-            <p class="empty-lead" i18n>Ask a project Admin or Member to add the first issue.</p>
-          }
-        </div>
-      </app-issue-list>
+      <h2 id="wl-backlog-pane" class="pane-heading" tabindex="-1" i18n>Backlog</h2>
+      @if (ready) {
+        <app-backlog-list
+          id="backlog"
+          labelledBy="wl-backlog-pane"
+          [items]="backlog()"
+          [sprints]="sprints.sprints"
+          [canPlan]="mayPlan()"
+          [dragOff]="narrow()"
+          [hasMore]="store.cursors().get('backlog') !== null"
+          (moved)="moved($event)"
+          (more)="more('backlog')"
+        >
+          <ng-container ngProjectAs="[listHead]"
+            ><ng-container *ngTemplateOutlet="backlogHead; context: { $implicit: true }"
+          /></ng-container>
+          <div listEmpty class="empty">
+            <app-type-tiles />
+            <p class="empty-heading" i18n>Nothing waiting.</p>
+            &ngsp;
+            @if (mayPlan()) {
+              <p class="empty-lead" i18n>Add an issue above.</p>
+            } @else {
+              <p class="empty-lead" i18n>Ask a project Admin or Member to add the first issue.</p>
+            }
+          </div>
+        </app-backlog-list>
+      } @else {
+        <app-issue-list [density]="'compact'" [showStatus]="false" [items]="null">
+          <ng-container ngProjectAs="[listHead]"
+            ><ng-container *ngTemplateOutlet="backlogHead; context: { $implicit: false }"
+          /></ng-container>
+        </app-issue-list>
+      }
     </section>
     <section class="pane" aria-labelledby="wl-sprints-pane">
       <h2 id="wl-sprints-pane" class="pane-heading" tabindex="-1" i18n>Sprints</h2>
       @if (ready) {
-        @for (sprint of sprintLists(); track sprint.number) {
-          <!-- A sprint's card: its name for now; its header (meter, days, goal, tally, More) comes with the sprint card (plan Task 14). -->
-          <app-issue-list
-            class="sprint"
-            [density]="'compact'"
-            [showStatus]="false"
-            [labelledBy]="'wl-sprint-' + sprint.number"
-            [items]="sprint.items"
-            [hasMore]="sprint.hasMore"
-            (more)="more(sprint.number)"
-          >
-            <div listHead class="sprint-head">
-              <h3 class="sprint-name" [id]="'wl-sprint-' + sprint.number">{{ sprint.name }}</h3>
-            </div>
-          </app-issue-list>
+        @if (ended(); as ended) {
+          <p class="ended"><app-icon name="check" [size]="12" />{{ ended }}</p>
+        }
+        @for (each of sprintLists(); track each.sprint.number) {
+          <app-sprint-card
+            [sprint]="each.sprint"
+            [today]="sprints.today"
+            [previous]="each.previous"
+            [items]="each.items"
+            [sprints]="sprints.sprints"
+            [canPlan]="mayPlan()"
+            [dragOff]="narrow()"
+            [hasMore]="each.hasMore"
+            (moved)="moved($event)"
+            (more)="more(each.sprint.number)"
+            (edit)="editSprint(each.sprint)"
+            (end)="endSprint(each.sprint)"
+          />
         } @empty {
           <div class="no-sprint">
             <span class="ghost" aria-hidden="true">
@@ -127,12 +133,26 @@
               }
             </span>
             <h3 class="empty-heading" i18n>No sprint planned</h3>
-            <!-- The planner's sentence comes with its Plan a sprint button (plan Task 14); a person who may not plan is told who does (as the empty backlog). -->
-            @if (!mayPlan()) {
+            &ngsp;
+            @if (mayPlan()) {
+              <p class="empty-lead" i18n>Plan a sprint to choose what the team works on next.</p>
               &ngsp;
+              <button type="button" class="plan-first" appButton="ink" (click)="planSprint()" i18n>
+                Plan a sprint
+              </button>
+            } @else {
               <p class="empty-lead" i18n>Ask a project Admin or Member to plan one.</p>
             }
           </div>
+        }
+        @if (sprints.sprints.length && mayPlan()) {
+          @if (full()) {
+            <p class="ten">{{ ten }}</p>
+          } @else {
+            <button type="button" class="plan-next" appButton="line" (click)="planSprint()">
+              <app-icon name="plus" /><ng-container i18n>Plan next sprint</ng-container>
+            </button>
+          }
         }
       } @else {
         @for (shape of [0, 1]; track shape) {
@@ -145,5 +165,27 @@
         }
       }
     </section>
+  </div>
+</ng-template>
+
+<!-- The backlog card's head: "Skip to sprints" (in sight on focus, once there are sprints to skip to) and the lead. -->
+<ng-template #backlogHead let-ready>
+  <div class="lead">
+    @if (ready) {
+      <a
+        class="skip tw:sr-only tw:focus:not-sr-only"
+        [attr.href]="skipHref()"
+        (click)="skip($event)"
+        i18n
+        >Skip to sprints</a
+      >
+    }
+    <p i18n>Your order: what is on top is worked on next.</p>
+    @if (ready && mayPlan()) {
+      <!-- The keyboard's way, said once at the top of the order (plan decision 30); a person who may not plan moves nothing. -->
+      <span class="keys tw:sr-only" i18n
+        >Move an issue with Alt and the arrow keys, or with its Move to button.</span
+      >
+    }
   </div>
 </ng-template>

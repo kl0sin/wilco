@@ -42,13 +42,20 @@ let rows = 0;
     <app-type-icon class="type" [icon]="item.type.icon" [name]="item.type.name" />
     <!-- Out of sight in the key column: it keeps the column as wide as the project key and four digits, so the titles do not move when Show more brings FLT-100 after FLT-99. -->
     <app-issue-key class="key-sizer" size="sm" aria-hidden="true" [key]="sizerKey()" />
-    <a class="link" appListRow [details]="ids.details" [routerLink]="['/issues', item.key]"
+    <a
+      class="link"
+      appListRow
+      [details]="ids.details"
+      [routerLink]="['/issues', item.key]"
+      [attr.aria-keyshortcuts]="keyShortcuts()"
       ><app-issue-key class="key" size="sm" [key]="item.key" />&ngsp;<span
         class="title"
         [class.quiet]="doneLead()"
         >{{ item.title }}</span
       ></a
-    >&ngsp;
+    >
+    <!-- A part the list puts in the lead cell (the backlog's handle, plan decision 28): after the link, so the tab order is link then handle and it paints over the link's stretched hit area. -->
+    <ng-content select="[issueRowLead]" />&ngsp;
     @if (showStatus()) {
       <span class="status tw:sr-only tw:max-narrow:not-sr-only" [id]="ids.status"
         ><app-status-label [status]="item.status" /></span
@@ -181,6 +188,9 @@ export class IssueRow {
   readonly showStatus = input(true);
   /** The backlog's rows (the list's compact density): the priority for High and Highest only (backlog-c frame 01; the issue list draws every level), a done row's glyph in the lead cell, and no priority or size in a narrow card. */
   readonly compact = input(false, { transform: booleanAttribute });
+  /** The keys that move the row (the backlog's Alt+ArrowUp and Alt+ArrowDown, plan decision 30), on its link; a done row has none (decision 38). */
+  readonly shortcuts = input<string | null>(null);
+  protected readonly keyShortcuts = computed(() => (isDone(this.item()) ? null : this.shortcuts()));
   /** A done row of the compact lists, which show no status: its glyph goes in the lead cell and its title is quiet. */
   protected readonly doneLead = computed(
     () => this.compact() && !this.showStatus() && isDone(this.item()),

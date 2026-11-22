@@ -1,4 +1,6 @@
+import { CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import type { IssueListItem, SprintList } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
@@ -6,7 +8,11 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
+import { reordering } from '../ui/atoms/reorder-motion';
+import { declared } from '../ui/atoms/testing';
+import type { Moved } from './backlog-list';
 import { BacklogPage } from './backlog-page';
+import type { ListId } from './placement';
 import { backlogItem, FLEET, fleetIssue, SPRINTS } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -26,6 +32,10 @@ const READY: Record<string, Reply | readonly Reply[]> = {
   ]),
   'GET /projects/FLT/issues?sprint=15&limit=100': page([]),
 };
+
+const PLACED = ok({ issues: [] });
+const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
+const TYPED = { prototype: { types: null } };
 
 /** An answer the spec lets through when it chooses. */
 function gate(): { promise: Promise<void>; open: () => void } {
@@ -73,7 +83,19 @@ async function render(
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await fixture.whenStable();
   };
-  return { fixture, el, server, text, list, keys, field, add };
+  const row = (key: string) => el.querySelector<HTMLElement>(`li[data-key="${key}"]`);
+  const press = async (key: string, arrow: 'ArrowUp' | 'ArrowDown', on: 'a' | 'button' = 'a') => {
+    const target = row(key)?.querySelector<HTMLElement>(
+      on === 'a' ? 'a' : 'app-backlog-handle button',
+    );
+    target?.focus();
+    target?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: arrow, altKey: true, bubbles: true }),
+    );
+    await fixture.whenStable();
+  };
+  const posts = () => server.calls.filter((call) => call.method === 'POST');
+  return { fixture, el, server, text, list, keys, field, add, row, press, posts };
 }
 
 describe('BacklogPage', () => {
@@ -179,7 +201,9 @@ describe('BacklogPage', () => {
     };
     const { el, text } = await render(none);
     // The planner's sentence comes with its Plan a sprint button (plan Task 14), never without it.
-    expect(text(el.querySelector('.no-sprint'))).toBe('No sprint planned');
+    expect(text(el.querySelector('.no-sprint'))).toBe(
+      'No sprint planned Plan a sprint to choose what the team works on next. Plan a sprint',
+    );
     expect(el.querySelectorAll('h3').length).toBe(1);
     for (const project of [
       { ...FLEET, role: 'Viewer' as const },
@@ -284,5 +308,503 @@ describe('BacklogPage', () => {
       await fixture.componentInstance.move(['FLT-530'], 'backlog', { before: 'FLT-529' }),
     ).toEqual({ ok: true });
     expect(TestBed.inject(ToastService).message()).toBeNull();
+  });
+
+  it('moves a row with Alt+ArrowUp, says where it went and keeps focus on its link', async () => {
+    const { keys, press, posts, row } = await render({ 'POST /projects/FLT/order': PLACED });
+    await press('FLT-530', 'ArrowUp');
+    expect(posts().map((call) => call.body)).toEqual([
+      { keys: ['FLT-530'], sprint: null, before: 'FLT-529' },
+    ]);
+    expect(keys('Backlog')).toEqual(['FLT-530', 'FLT-529']);
+    await vi.waitFor(() => expect(announced()).toBe('Moved FLT-530 above FLT-529.'));
+    expect(document.activeElement).toBe(row('FLT-530')?.querySelector('a'));
+  });
+
+  it('says the row is already at the top and sends nothing', async () => {
+    const { press, posts, keys } = await render();
+    await press('FLT-529', 'ArrowUp', 'button');
+    await vi.waitFor(() => expect(announced()).toBe('FLT-529 is already at the top.'));
+    expect(posts()).toEqual([]);
+    expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+  });
+
+  it('moves a row to a sprint from Move to, says so and puts focus on its handle there', async () => {
+    const { fixture, keys, posts, row } = await render({ 'POST /projects/FLT/order': PLACED });
+    const handle = row('FLT-530')?.querySelector<HTMLButtonElement>('app-backlog-handle button');
+    handle?.focus();
+    handle?.click();
+    await fixture.whenStable();
+    const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')];
+    expect(items.map((item) => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Move up',
+      'To the top',
+      'Sprint 14 · active',
+      'Sprint 15',
+    ]);
+    items[2]?.click();
+    await fixture.whenStable();
+    expect(posts().map((call) => call.body)).toEqual([
+      { keys: ['FLT-530'], sprint: 14, at: 'bottom' },
+    ]);
+    // Placed after the open rows: a done row stays at the sprint's foot (decision 38).
+    expect(keys('Sprint 14')).toEqual(['FLT-501', 'FLT-530', 'FLT-503']);
+    await vi.waitFor(() => expect(announced()).toBe('Moved FLT-530 to Sprint 14.'));
+    await vi.waitFor(() =>
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Move FLT-530'),
+    );
+    expect(document.activeElement?.closest('ul')?.getAttribute('aria-labelledby')).toBe(
+      'wl-sprint-14',
+    );
+  });
+
+  it('puts focus on the sprint heading after Move to into a sprint whose row lands past the loaded rows', async () => {
+    const { fixture, posts, row } = await render({
+      'POST /projects/FLT/order': PLACED,
+      'GET /projects/FLT/issues?sprint=15&limit=100': page([backlogItem('FLT-512')], 'next'),
+    });
+    const handle = row('FLT-530')?.querySelector<HTMLButtonElement>('app-backlog-handle button');
+    handle?.focus();
+    handle?.click();
+    await fixture.whenStable();
+    [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')]
+      .find((item) => item.textContent?.trim() === 'Sprint 15')
+      ?.click();
+    await fixture.whenStable();
+    expect(posts().map((call) => call.body)).toEqual([
+      { keys: ['FLT-530'], sprint: 15, at: 'bottom' },
+    ]);
+    expect(row('FLT-530')).toBeNull();
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('wl-sprint-15'));
+  });
+
+  it('does no focus work for a refused move answered after the page has gone', async () => {
+    const answer = gate();
+    const { fixture } = await render(
+      {
+        'POST /projects/FLT/order': {
+          status: 409,
+          body: { statusCode: 409, code: 'sprint_ended', message: 'x' },
+        },
+      },
+      { held: { 'POST /projects/FLT/order': answer.promise } },
+    );
+    const moved = (fixture.componentInstance as unknown as { moved(m: Moved): Promise<void> })
+      .moved;
+    const done = moved.call(fixture.componentInstance, {
+      keys: ['FLT-530'],
+      from: 'backlog',
+      to: 'backlog',
+      place: { before: 'FLT-529' },
+      how: 'step',
+    });
+    await Promise.resolve();
+    fixture.destroy();
+    answer.open();
+    await expect(done).resolves.toBeUndefined();
+  });
+
+  it('puts focus on the list heading after a refused drop took the row away', async () => {
+    const { fixture } = await render({
+      'POST /projects/FLT/order': {
+        status: 409,
+        body: { statusCode: 409, code: 'sprint_ended', message: 'x' },
+      },
+      [BACKLOG]: [
+        page([backlogItem('FLT-529'), backlogItem('FLT-530')]),
+        page([backlogItem('FLT-529')]),
+      ],
+    });
+    const [backlog, , sprint15] = fixture.debugElement
+      .queryAll(By.directive(CdkDropList))
+      .map((node) => node.injector.get(CdkDropList));
+    (sprint15 as CdkDropList).dropped.emit({
+      previousContainer: backlog,
+      container: sprint15,
+      previousIndex: 1,
+      currentIndex: 0,
+      item: { data: 'FLT-530' },
+    } as unknown as CdkDragDrop<ListId, ListId, string>);
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('wl-backlog-pane'));
+    // With its ring, as the Sprints heading shows it.
+    expect(declared(document.activeElement as Element, 'outline')).toBe('var(--focus-ring)');
+  });
+
+  it("puts focus on the sprints' heading after a refused move when its sprint is gone", async () => {
+    const { fixture, press } = await render({
+      'POST /projects/FLT/order': {
+        status: 409,
+        body: { statusCode: 409, code: 'sprint_ended', message: 'x' },
+      },
+      'GET /projects/FLT/sprints': [
+        ok(SPRINTS),
+        ok({ ...SPRINTS, sprints: SPRINTS.sprints.slice(1) } satisfies SprintList),
+      ],
+      'GET /projects/FLT/issues?sprint=14&limit=100': page([
+        backlogItem('FLT-501'),
+        backlogItem('FLT-502'),
+      ]),
+    });
+    await press('FLT-502', 'ArrowUp');
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('wl-sprints-pane'));
+  });
+
+  it('rolls the rows back, says the backlog changed and puts focus on the moved row, or on its list heading when it is gone', async () => {
+    const refused = {
+      status: 422,
+      body: { statusCode: 422, code: 'validation_failed', message: 'x', fields: {} },
+    };
+    const { fixture, keys, press, row } = await render({
+      'POST /projects/FLT/order': [refused, refused],
+      [BACKLOG]: [
+        page([backlogItem('FLT-529'), backlogItem('FLT-530')]),
+        page([backlogItem('FLT-529'), backlogItem('FLT-530')]),
+        page([backlogItem('FLT-529')]),
+      ],
+    });
+    await press('FLT-530', 'ArrowUp');
+    await fixture.whenStable();
+    expect(TestBed.inject(ToastService).message()).toBe(
+      'The backlog changed meanwhile. It was loaded again.',
+    );
+    expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+    await vi.waitFor(() => expect(document.activeElement).toBe(row('FLT-530')?.querySelector('a')));
+    await press('FLT-530', 'ArrowUp');
+    await fixture.whenStable();
+    expect(keys('Backlog')).toEqual(['FLT-529']);
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('wl-backlog-pane'));
+  });
+
+  it('sends nothing for a drop where the row was, and moves a dropped row into a sprint without a slide', async () => {
+    const start = vi.fn();
+    Object.assign(document, { startViewTransition: start });
+    vi.stubGlobal('ViewTransition', TYPED);
+    try {
+      const { fixture, posts, keys } = await render({ 'POST /projects/FLT/order': PLACED });
+      const [backlog, , sprint15] = fixture.debugElement
+        .queryAll(By.directive(CdkDropList))
+        .map((node) => node.injector.get(CdkDropList));
+      const drop = (from: CdkDropList, to: CdkDropList, key: string, a: number, b: number) =>
+        to.dropped.emit({
+          previousContainer: from,
+          container: to,
+          previousIndex: a,
+          currentIndex: b,
+          item: { data: key },
+        } as unknown as CdkDragDrop<ListId, ListId, string>);
+      drop(backlog as CdkDropList, backlog as CdkDropList, 'FLT-529', 0, 0);
+      await fixture.whenStable();
+      expect(posts()).toEqual([]);
+      drop(backlog as CdkDropList, sprint15 as CdkDropList, 'FLT-529', 0, 0);
+      await fixture.whenStable();
+      expect(posts().map((call) => call.body)).toEqual([
+        { keys: ['FLT-529'], sprint: 15, at: 'top' },
+      ]);
+      expect(keys('Sprint 15')).toEqual(['FLT-529']);
+      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-529 to Sprint 15.'));
+      // CDK animates a drop; a second motion would be one too many (decision 29).
+      expect(start).not.toHaveBeenCalled();
+    } finally {
+      delete (document as { startViewTransition?: unknown }).startViewTransition;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('slides the rows of the lists a move touches under the reorder motion, and none under reduced motion', async () => {
+    const seen: string[][] = [];
+    Object.assign(document, {
+      startViewTransition: ({ update, types }: { update: () => void; types: string[] }) => {
+        seen.push([...types, ...reordering()]);
+        update();
+        return { finished: Promise.resolve() };
+      },
+    });
+    vi.stubGlobal('ViewTransition', TYPED);
+    try {
+      const { fixture, press, row } = await render({
+        'POST /projects/FLT/order': [PLACED, PLACED],
+      });
+      await press('FLT-530', 'ArrowUp');
+      await fixture.whenStable();
+      expect(seen).toEqual([['reorder', 'backlog']]);
+      expect(row('FLT-530')?.style.viewTransitionName).toBe('');
+      vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: query.includes('reduce'),
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }));
+      await press('FLT-530', 'ArrowDown');
+      await fixture.whenStable();
+      expect(seen).toHaveLength(1);
+    } finally {
+      delete (document as { startViewTransition?: unknown }).startViewTransition;
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('tells a person who may plan how to move an issue, in a visually hidden sentence after the lead', async () => {
+    const { el, text } = await render();
+    const hidden = el.querySelector('.lead .keys');
+    expect(text(hidden)).toBe(
+      'Move an issue with Alt and the arrow keys, or with its Move to button.',
+    );
+  });
+
+  it('shows no handle, no Move to and no keyboard sentence to a Viewer or in an archived project, and Alt+Arrow moves nothing', async () => {
+    for (const project of [
+      { ...FLEET, role: 'Viewer' as const },
+      { ...FLEET, archivedAt: '2026-11-20T09:00:00.000Z' },
+    ]) {
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const { el, press, posts } = await render({ 'GET /projects/FLT': ok(project) });
+      expect(el.querySelector('app-backlog-handle')).toBeNull();
+      expect(el.querySelector('.lead .keys')).toBeNull();
+      await press('FLT-530', 'ArrowUp');
+      expect(posts()).toEqual([]);
+    }
+  });
+
+  describe('the sprint pane', () => {
+    afterEach(() => document.querySelector('.cdk-overlay-container')?.replaceChildren());
+    const none = {
+      'GET /projects/FLT/sprints': ok({ ...SPRINTS, sprints: [] } satisfies SprintList),
+    };
+    const button = (root: ParentNode, name: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+        (each) => (each.getAttribute('aria-label') ?? each.textContent?.trim()) === name,
+      );
+    const dialog = () =>
+      document.querySelector<HTMLElement>('.cdk-overlay-container [role="dialog"]');
+
+    it('plans a sprint from the empty pane and shows its card', async () => {
+      const planned: SprintList = {
+        ...SPRINTS,
+        sprints: [
+          { ...(SPRINTS.sprints[1] as SprintList['sprints'][number]), number: 1, name: 'Sprint 1' },
+        ],
+      };
+      const { fixture, el, text, server } = await render({
+        ...none,
+        'POST /projects/FLT/sprints': { status: 201, body: planned },
+        'GET /projects/FLT/issues?sprint=1&limit=100': page([]),
+      });
+      expect(text(el.querySelector('.no-sprint'))).toBe(
+        'No sprint planned Plan a sprint to choose what the team works on next. Plan a sprint',
+      );
+      button(el, 'Plan a sprint')?.click();
+      await fixture.whenStable();
+      expect(dialog()?.querySelector('h2')?.textContent?.trim()).toBe('Plan a sprint');
+      button(dialog() as HTMLElement, 'Plan sprint')?.click();
+      await fixture.whenStable();
+      expect(
+        server.calls.find((call) => call.path === '/projects/FLT/sprints' && call.method === 'POST')
+          ?.body,
+      ).toEqual({
+        startDate: '2026-11-23',
+        weeks: 2,
+      });
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await fixture.whenStable();
+      expect([...el.querySelectorAll('h3')].map(text)).toEqual(['Sprint 1']);
+      expect(el.querySelector('.no-sprint')).toBeNull();
+      // Said, so a screen reader hears what a sighted person sees.
+      await vi.waitFor(() => expect(announced()).toBe('Sprint 1 is planned.'));
+    });
+
+    it('offers Plan next sprint under the cards, and says why it is gone at ten open sprints', async () => {
+      const { el } = await render();
+      expect(button(el, 'Plan next sprint')).toBeDefined();
+      expect(el.querySelector('.ten')).toBeNull();
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const base = SPRINTS.sprints[1] as SprintList['sprints'][number];
+      const ten = Array.from({ length: 10 }, (_, i) => ({
+        ...base,
+        number: 15 + i,
+        name: `Sprint ${15 + i}`,
+      }));
+      const routes: Record<string, Reply> = {
+        'GET /projects/FLT/sprints': ok({ ...SPRINTS, sprints: ten }),
+      };
+      for (const sprint of ten)
+        routes[`GET /projects/FLT/issues?sprint=${sprint.number}&limit=100`] = page([]);
+      const full = await render(routes);
+      expect(button(full.el, 'Plan next sprint')).toBeUndefined();
+      expect(full.text(full.el.querySelector('.ten'))).toBe(
+        'Ten sprints are planned. Plan more when one ends.',
+      );
+    });
+
+    it('ends the running sprint after the confirm, focus on Cancel first, and shows where its issues went', async () => {
+      const ended: SprintList = {
+        today: '2026-11-21',
+        sprints: [
+          {
+            ...(SPRINTS.sprints[1] as SprintList['sprints'][number]),
+            state: 'active',
+            startDate: '2026-11-21',
+          },
+        ],
+        lastEnded: { number: 14, name: 'Sprint 14', endDate: '2026-11-21' },
+      };
+      const { fixture, el, text, keys } = await render({
+        'POST /projects/FLT/sprints/14/end': ok(ended),
+        'GET /projects/FLT/issues?sprint=15&limit=100': [page([]), page([backlogItem('FLT-501')])],
+      });
+      button(el, 'More for Sprint 14')?.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => item.textContent?.trim() === 'End sprint now')
+        ?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      expect(dialog()?.querySelector('h2')?.textContent?.trim()).toBe('End Sprint 14 now?');
+      expect(dialog()?.textContent).toContain(
+        'Unfinished issues move to Sprint 15, and Sprint 15 begins today.',
+      );
+      expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
+      button(dialog() as HTMLElement, 'End sprint')?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() =>
+        expect([...el.querySelectorAll('h3')].map(text)).toEqual(['Sprint 15']),
+      );
+      expect(keys('Sprint 15')).toEqual(['FLT-501']);
+      expect(text(el.querySelector('.ended'))).toBe('Sprint 14 ended on Sat 21 Nov.');
+      // Its card and its More went with it: focus goes to the Sprints heading, and the notice is said.
+      await vi.waitFor(() => expect(document.activeElement?.id).toBe('wl-sprints-pane'));
+      await vi.waitFor(() => expect(announced()).toBe('Sprint 14 ended on Sat 21 Nov.'));
+    });
+
+    it('keeps the confirm open and busy while the end is on its way, and sends one end however often it is asked', async () => {
+      const answer = gate();
+      const { fixture, el } = await render(
+        { 'POST /projects/FLT/sprints/14/end': ok(SPRINTS) },
+        { held: { 'POST /projects/FLT/sprints/14/end': answer.promise } },
+      );
+      const page = fixture.componentInstance as unknown as {
+        endSprint(sprint: SprintList['sprints'][number]): Promise<void>;
+      };
+      button(el, 'More for Sprint 14')?.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => item.textContent?.trim() === 'End sprint now')
+        ?.click();
+      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      button(dialog() as HTMLElement, 'End sprint')?.click();
+      await vi.waitFor(() =>
+        expect(button(dialog() as HTMLElement, 'End sprint')?.getAttribute('aria-busy')).toBe(
+          'true',
+        ),
+      );
+      await page.endSprint(SPRINTS.sprints[0] as SprintList['sprints'][number]);
+      // Counted as sent, before the held answer lets them reach the fake server.
+      const ends = () =>
+        vi.mocked(fetch).mock.calls.filter(([input]) => String(input).endsWith('/end'));
+      expect(ends()).toHaveLength(1);
+      answer.open();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await fixture.whenStable();
+      expect(ends()).toHaveLength(1);
+    });
+
+    it('says the unfinished issues go back to the backlog when no sprint follows, and does nothing when the confirm is cancelled', async () => {
+      const { fixture, el, server } = await render({
+        'GET /projects/FLT/sprints': ok({ ...SPRINTS, sprints: [SPRINTS.sprints[0]] }),
+      });
+      button(el, 'More for Sprint 14')?.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => item.textContent?.trim() === 'End sprint now')
+        ?.click();
+      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      expect(dialog()?.textContent).toContain('Unfinished issues go back to the backlog.');
+      button(dialog() as HTMLElement, 'Cancel')?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      expect(server.calls.filter((call) => call.method === 'POST')).toEqual([]);
+    });
+
+    it('says the sprint is no longer running when an early end is refused', async () => {
+      const { fixture, el } = await render({
+        'POST /projects/FLT/sprints/14/end': {
+          status: 409,
+          body: { statusCode: 409, code: 'sprint_not_active', message: 'x' },
+        },
+      });
+      button(el, 'More for Sprint 14')?.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => item.textContent?.trim() === 'End sprint now')
+        ?.click();
+      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      button(dialog() as HTMLElement, 'End sprint')?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() =>
+        expect(TestBed.inject(ToastService).message()).toBe(
+          'This sprint is no longer running. The sprints were loaded again.',
+        ),
+      );
+    });
+
+    it('shows for seven days that a sprint ended', async () => {
+      const recent = await render({
+        'GET /projects/FLT/sprints': ok({
+          ...SPRINTS,
+          lastEnded: { number: 13, name: 'Sprint 13', endDate: '2026-11-14' },
+        }),
+      });
+      expect(recent.text(recent.el.querySelector('.ended'))).toBe('Sprint 13 ended on Sat 14 Nov.');
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const old = await render({
+        'GET /projects/FLT/sprints': ok({
+          ...SPRINTS,
+          lastEnded: { number: 13, name: 'Sprint 13', endDate: '2026-11-13' },
+        }),
+      });
+      expect(old.el.querySelector('.ended')).toBeNull();
+    });
+
+    it('reloads the sprints and says so in the dialog when an edit meets a newer version', async () => {
+      const { fixture, el, server } = await render({
+        'PATCH /projects/FLT/sprints/15': {
+          status: 409,
+          body: { statusCode: 409, code: 'version_conflict', message: 'x', version: 2 },
+        },
+      });
+      button(el, 'Edit Sprint 15')?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(dialog()).not.toBeNull());
+      const goal = [...(dialog()?.querySelectorAll('textarea') ?? [])][0] as HTMLTextAreaElement;
+      goal.value = 'A new goal';
+      goal.dispatchEvent(new Event('input'));
+      button(dialog() as HTMLElement, 'Save')?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() =>
+        expect(dialog()?.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
+          'This sprint changed while you were editing. Your change was not saved.',
+        ),
+      );
+      expect(goal.value).toBe('A new goal');
+      expect(server.calls.filter((call) => call.path === '/projects/FLT/sprints').length).toBe(2);
+    });
+
+    it('shows no Plan, Edit or More to a Viewer, nor in an archived project', async () => {
+      for (const project of [
+        { ...FLEET, role: 'Viewer' as const },
+        { ...FLEET, archivedAt: '2026-11-20T09:00:00.000Z' },
+      ]) {
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+        const { el } = await render({ 'GET /projects/FLT': ok(project) });
+        expect(button(el, 'Plan next sprint')).toBeUndefined();
+        expect(button(el, 'More for Sprint 14')).toBeUndefined();
+        expect(button(el, 'Edit Sprint 15')).toBeUndefined();
+        expect(el.querySelector('.drop')).toBeNull();
+      }
+    });
   });
 });

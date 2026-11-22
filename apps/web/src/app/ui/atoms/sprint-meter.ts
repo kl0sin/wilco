@@ -3,6 +3,14 @@ import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
 const DAY = 86_400_000;
 const time = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
 
+/** `iso` moved by `days` calendar days, counted in UTC (sprint days are calendar days, plan decision 12). */
+export const addDays = (iso: string, days: number): string =>
+  new Date(time(iso) + days * DAY).toISOString().slice(0, 10);
+
+/** The calendar days from `from` to `to`, negative when `to` comes first. */
+export const daysBetween = (from: string, to: string): number =>
+  Math.round((time(to) - time(from)) / DAY);
+
 /** The working days (Monday to Friday, fixed: plan decision 12) from `start` to `end`, both included, as `YYYY-MM-DD`. Counted on UTC days, so no clock change makes a day of 23 or 25 hours. */
 export function workingDays(start: string, end: string): string[] {
   const days: string[] = [];

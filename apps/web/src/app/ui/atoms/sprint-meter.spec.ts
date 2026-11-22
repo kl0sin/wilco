@@ -1,6 +1,13 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { daysLeft, formatDay, SprintMeter, workingDays } from './sprint-meter';
+import {
+  addDays,
+  daysBetween,
+  daysLeft,
+  formatDay,
+  SprintMeter,
+  workingDays,
+} from './sprint-meter';
 
 @Component({
   imports: [SprintMeter],
@@ -37,6 +44,17 @@ describe('workingDays and daysLeft', () => {
     expect(daysLeft('2026-11-23', '2026-11-26')).toBe(4);
     expect(daysLeft('2026-11-26', '2026-11-26')).toBe(1);
     expect(daysLeft('2026-11-27', '2026-11-26')).toBe(0);
+  });
+});
+
+describe('addDays and daysBetween', () => {
+  it('moves a day by calendar days and counts them in UTC, across a clock change and backwards', () => {
+    expect(addDays('2026-11-23', 13)).toBe('2026-12-06');
+    expect(addDays('2026-03-28', 2)).toBe('2026-03-30');
+    expect(addDays('2026-12-07', -7)).toBe('2026-11-30');
+    expect(daysBetween('2026-03-28', '2026-03-30')).toBe(2);
+    expect(daysBetween('2026-11-30', '2026-12-13')).toBe(13);
+    expect(daysBetween('2026-12-07', '2026-11-30')).toBe(-7);
   });
 });
 

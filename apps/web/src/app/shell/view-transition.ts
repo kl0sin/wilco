@@ -36,8 +36,3 @@ export function shouldSkipTransition(
     a.length === b.length && a.slice(0, depth).every((node, i) => same(node, b[i]));
   return sameDown(a.length) || (!!a.at(-2)?.routeConfig && sameDown(a.length - 1));
 }
-
-/** Whether the person asked for reduced motion; false where the browser cannot say (tests). */
-export function prefersReducedMotion(): boolean {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-}

@@ -396,6 +396,8 @@ const PAIRS = [
   ['--chip-ok', '--canvas', 3], // the check beside "Copied" in a code block
   ['--chip-ok', '--card', 3], // the check beside "Copied" next to the secret
   ['--meter-future', '--card', 3], // the outline of a sprint meter's day still to come, its only cue
+  ['--control-ring', '--canvas', 3], // the dashed slot where a dragged backlog row will land (backlog-c frame 09)
+  ['--control-ring', '--card', 3], // the dashed drop area of an empty sprint (sprint frame 02)
   ['--accent', '--card', 3], // today's bar of the sprint meter
 ];
 

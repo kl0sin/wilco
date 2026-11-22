@@ -19,7 +19,7 @@ import {
   TemplateRef,
 } from '@angular/core';
 import { announcePolitely } from '../atoms/announce';
-import { reordering, withReorderMotion } from '../atoms/reorder-motion';
+import { reducedMotion, reordering, withReorderMotion } from '../atoms/reorder-motion';
 import { ButtonDirective } from '../atoms/button';
 import { Icon } from '../atoms/icon';
 
@@ -74,9 +74,6 @@ export class ReorderRowBelow<T> {
 
 type Direction = 'up' | 'down';
 let lists = 0;
-
-const reducedMotion = () =>
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** A list whose order a person changes (docs/design/design-system.md 5.5 Reorderable list, settings-controls frame 02): rows in a list card, each with a pointer-only drag handle (out of the tab order and hidden from assistive technology), the page's content, Move up and Move down (always in sight: the keyboard and touch path; none on the first row up or the last row down, their slot kept) and the page's end template. A move shows at once and the answer settles it (plan M7 Task 16, "Pending order"): the list draws its pending order inside a view transition (each row named `row-<id>` only while it slides; the page itself stays still), emits `moved`, and the page sends the command with `busy` on. When `busy` goes off, an answer in the same order clears the pending order without a change and says "Bug moved to position 2.", any other answer slides the row back and says "Bug was not moved."; nothing is said at the press. Focus stays on the pressed button, or goes to the row's other Move button when the pressed one is gone. Rows added later enter with `wl-enter`, rows removed fade out. Under reduced motion every move is instant. */
 @Component({

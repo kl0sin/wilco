@@ -1,0 +1,98 @@
+/* The issue list's grid (issue-list-c frames 02, 06 and 13; the backlog's compact density, backlog-c frame 01): one sheet for the two parts that draw it, IssueList and the backlog's BacklogList (plan decision 28), so the rows of both lists keep one geometry. */
+:host {
+  --issue-list-type: 14px;
+  --issue-list-priority: 20px;
+  --issue-list-size: 28px;
+  --issue-list-face: 22px;
+  /* The row's 24 px inset is an empty track at each end plus the column gap: padding on a subgrid does not reach its tracks. */
+  --issue-list-edge: 4px;
+  /* The compact density (the backlog, mockups report C1-B3): a lead column (the handle's, 8 before a 24 px handle), closer columns, a 14 px priority column. */
+  --issue-list-lead: 32px;
+  --issue-list-lead-narrow: 44px;
+  --issue-list-priority-compact: 14px;
+  display: block;
+  /* Inline-size containment, so a narrow card can drop columns: the list then has no width of its own, so its parent must give it one (a block or a stretched grid cell, never a shrink-to-fit box). */
+  container: issue-list / inline-size;
+}
+/* One grid for the whole list; each row is its subgrid, so the columns line up whatever a row holds. */
+.list-grid {
+  display: grid;
+  grid-template-columns:
+    var(--issue-list-edge)
+    [type-start] var(--issue-list-type)
+    [type-end key-start] max-content
+    [key-end title-start] minmax(0, 1fr)
+    [title-end priority-start] var(--issue-list-priority)
+    [priority-end size-start] var(--issue-list-size)
+    [size-end face-start] var(--issue-list-face)
+    [face-end] var(--issue-list-edge);
+  column-gap: var(--space-20);
+}
+.list-grid.compact {
+  grid-template-columns:
+    [lead-start] var(--issue-list-lead)
+    [lead-end type-start] var(--issue-list-type)
+    [type-end key-start] max-content
+    [key-end title-start] minmax(0, 1fr)
+    [title-end priority-start] var(--issue-list-priority-compact)
+    [priority-end size-start] var(--issue-list-size)
+    [size-end face-start] var(--issue-list-face)
+    [face-end] var(--issue-list-edge);
+  column-gap: var(--space-12);
+}
+/* A narrow card (a sprint pane at 1024): priority and size leave, the title keeps their room (backlog-c frame 21). */
+@container issue-list (width < 420px) {
+  .list-grid.compact {
+    grid-template-columns:
+      [lead-start] var(--issue-list-lead)
+      [lead-end type-start] var(--issue-list-type)
+      [type-end key-start] max-content
+      [key-end title-start] minmax(0, 1fr)
+      [title-end face-start] var(--issue-list-face)
+      [face-end] var(--issue-list-edge);
+  }
+}
+.list-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-block-size: var(--control-xxl);
+}
+/* The foot under a full-width hairline: the row divider. */
+.foot {
+  padding: var(--space-8) var(--space-12);
+  box-shadow: var(--divider);
+}
+.foot button {
+  --link-pad: var(--space-6) var(--space-8);
+}
+/* Two lines: type, key, status and face, then the title under them (frame 13), as tall as the real rows. */
+@media (width < 640px) {
+  .list-grid {
+    display: block;
+  }
+  .list-row {
+    grid-template-columns:
+      [type-start] var(--issue-list-type)
+      [type-end key-start] minmax(0, 1fr)
+      [key-end status-start] auto
+      [status-end face-start] var(--issue-list-face)
+      [face-end];
+    grid-template-rows: auto auto;
+    gap: var(--space-4) var(--space-12);
+    grid-column: auto;
+    padding: var(--space-10) var(--space-16) var(--space-12);
+  }
+  /* The backlog's two-line rows: the lead column (the handle's 44 px target) on both lines, at the card's edge (backlog-c frame 24). */
+  .compact > .list-row {
+    grid-template-columns:
+      [lead-start] var(--issue-list-lead-narrow)
+      [lead-end type-start] var(--issue-list-type)
+      [type-end key-start] minmax(0, 1fr)
+      [key-end status-start] auto
+      [status-end face-start] var(--issue-list-face)
+      [face-end];
+    padding-inline-start: 0;
+  }
+}

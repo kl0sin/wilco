@@ -1,0 +1,201 @@
+/* One list of the backlog page (backlog-c frames 01, 08 to 12, 24): what the issue list's grid (issue-list.css) does not draw. Component tokens: the drop slot's dashed ring, the insertion line and its dot, the lifted row's tilt and where it hangs from the slot's foot: over the dashed slot's foot in the backlog (frame 09), just under the insertion line in a sprint (frame 10, mockups report C1-I9). */
+:host {
+  --lift-offset: calc(-1 * var(--space-8));
+  --lift-offset-line: var(--space-12);
+  --lift-x: 0px;
+  --lift-y: 0px;
+  --slot-ring: 1.5px;
+  --ins-line: 2px;
+  --ins-dot: 8px;
+  --drag-tilt: 1deg;
+  --drag-shadow: var(--hover-shadow);
+}
+
+/* The head, then the rows (or, under them, what an empty list says), then Show more and the list's foot. */
+.card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.head {
+  grid-row: 1;
+}
+
+.empty,
+.rows {
+  grid-row: 2;
+  grid-column: 1;
+}
+
+/* An empty list keeps its ul over what it says: the drop target is the whole area. */
+.rows.bare {
+  min-block-size: var(--control-xxl);
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+}
+
+/* An empty sprint (sprint frame 02): the drop sentence in a dashed area, lit while a row is dragged over it (backlog-c frame 11). */
+.drop {
+  margin: var(--space-16);
+  padding: var(--space-20) var(--space-16);
+  border-radius: var(--radius-field);
+  outline: var(--slot-ring) dashed var(--control-ring);
+  outline-offset: calc(-1 * var(--slot-ring));
+  text-align: center;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+  transition: var(--transition-colors);
+}
+
+.card:has(> .rows.cdk-drop-list-dragging) .drop {
+  outline-style: solid;
+  outline-color: var(--select-ring);
+  background: var(--hover-veil);
+}
+
+/* The handle in the lead cell, over the link's stretched hit area (it comes after it), on both lines of a two-line row. Drawn on hover and focus; always where there is no hover, and below the split, where it is the way to move a row (backlog-c frames 08, 24). */
+.lead {
+  grid-area: 1 / lead-start / -1 / lead-end;
+  position: relative;
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--curve-out);
+}
+
+li:hover .lead,
+li:focus-within .lead,
+.lead.open {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .lead {
+    opacity: 1;
+  }
+}
+
+/* A done row sits at the sprint's foot, also under a slot CDK puts after every row (decision 38). */
+.done {
+  order: 1;
+}
+
+/* While a row is dragged, the other rows make room for it smoothly; at once under reduced motion (the duration tokens). */
+.rows.cdk-drop-list-dragging > li.cdk-drag:not(.cdk-drag-placeholder) {
+  transition: transform var(--dur-base) var(--curve-move);
+}
+
+/* The dashed slot where the row will land (backlog-c frame 09): CDK's placeholder, as tall as a row, its dashed box drawn inside it so the rows around it keep their spacing. */
+.slot {
+  grid-column: 1 / -1;
+  position: relative;
+  min-block-size: var(--control-xxl);
+  list-style: none;
+}
+
+.slot::after {
+  content: '';
+  position: absolute;
+  inset: var(--space-4) var(--space-12);
+  border-radius: var(--radius-md);
+  outline: var(--slot-ring) dashed var(--control-ring);
+  outline-offset: calc(-1 * var(--slot-ring));
+  background: var(--canvas);
+}
+
+/* In a sprint the orange insertion line, with a ring at its start (backlog-c frame 10). */
+.in-sprint > .slot {
+  position: relative;
+  min-block-size: 0;
+  block-size: var(--ins-line);
+  margin: 0 var(--space-12);
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.in-sprint > .slot::after {
+  content: none;
+}
+
+.in-sprint > .slot::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--ins-dot) / 2);
+  inset-block-start: calc((var(--ins-line) - var(--ins-dot)) / 2);
+  inline-size: var(--ins-dot);
+  block-size: var(--ins-dot);
+  box-sizing: border-box;
+  border-radius: var(--radius-round);
+  box-shadow: inset 0 0 0 var(--ins-line) var(--accent);
+  background: var(--card);
+}
+
+/* An empty list takes the drop without a line: its area lights instead. */
+.rows.bare .slot {
+  display: none;
+}
+
+/* The lifted row (backlog-c frames 09 and 10): the row on its own card, a little tilted, with the lifted shadow, at the width of the list it is over and hanging from the slot's foot, so the slot or the insertion line stays in sight; CDK settles it on the drop, where it rises onto the slot. No tilt and no settle under reduced motion (frame 12). */
+.preview {
+  box-sizing: border-box;
+  /* CDK shows it as a popover: none of the popover's own frame. */
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: visible;
+  color: inherit;
+  background: none;
+  /* Its own container, so its columns follow its width, not the list it was taken from (backlog-c frame 21). */
+  container: issue-list / inline-size;
+}
+
+.lifted {
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: var(--drag-shadow);
+  rotate: var(--drag-tilt);
+  /* CDK moves the row's corner with the pointer; this takes it back to the list's start and to the slot's foot, so it steps with the slot (no transition: it would lag behind the pointer). */
+  translate: var(--lift-x) calc(var(--lift-y) + var(--lift-offset));
+}
+
+.over-sprint .lifted {
+  --lift-offset: var(--lift-offset-line);
+}
+
+.lifted .list-row {
+  min-block-size: var(--control-xxl);
+}
+
+/* Its grip shows, as frame 09 draws it (a list row's lead shows only under the pointer). */
+.preview .lead {
+  opacity: 1;
+}
+
+.preview.cdk-drag-animating {
+  transition: transform var(--dur-base) var(--curve-move);
+}
+
+.preview.cdk-drag-animating .lifted {
+  translate: none;
+  transition: translate var(--dur-base) var(--curve-move);
+}
+
+.grip {
+  display: flex;
+  justify-content: center;
+  color: var(--text2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lifted {
+    rotate: none;
+  }
+}
+
+@media (width < 900px) {
+  .lead {
+    opacity: 1;
+  }
+}

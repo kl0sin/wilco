@@ -26,7 +26,11 @@ export type IconName =
   | 'grip'
   | 'sliders'
   | 'archive'
-  | 'fields';
+  | 'fields'
+  | 'to-top'
+  | 'to-bottom'
+  | 'sprint'
+  | 'backlog';
 
 /** The icons drawn on a 10 px grid; the rest are on 14 px. */
 const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevron-up', 'close'];
@@ -140,6 +144,20 @@ const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevr
           <rect x="1.8" y="2.2" width="10.4" height="3.6" rx="1.2"></rect>
           <rect x="1.8" y="8.2" width="10.4" height="3.6" rx="1.2"></rect>
           <path d="M4 4h2.5M4 10h4"></path>
+        }
+        <!-- The backlog's Move to menu (backlog-c frames 15 and 16): the ends of a list, a sprint (four bars, the last taller: an echo of the meter) and the backlog (a tray). -->
+        @case ('to-top') {
+          <path d="M2.5 2.5h9M7 12V5.5M4 8.5l3-3 3 3"></path>
+        }
+        @case ('to-bottom') {
+          <path d="M2.5 11.5h9M7 2v6.5M4 5.5l3 3 3-3"></path>
+        }
+        @case ('sprint') {
+          <path d="M3 4.5v5M5.7 4.5v5M8.3 4.5v5M11 3v8"></path>
+        }
+        @case ('backlog') {
+          <rect x="2" y="2.5" width="10" height="9" rx="2"></rect>
+          <path d="M2 8h3l1 1.5h2L9 8h3"></path>
         }
         @case ('search') {
           <circle cx="6.2" cy="6.2" r="3.9"></circle>

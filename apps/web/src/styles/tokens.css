@@ -310,6 +310,7 @@
   --ring-gap: 0 0 0 2px var(--card); /* face in a stack, assigned face */
   --ring-edge: 0 0 0 1px var(--face-edge);
   --divider: inset 0 1px 0 var(--hairline2); /* Gen 2 row divider */
+  --divider-below: inset 0 -1px 0 var(--hairline2); /* the rule under a card's head (the backlog panes, a sprint card) */
   --hover-veil: color-mix(
     in srgb,
     currentColor 7%,

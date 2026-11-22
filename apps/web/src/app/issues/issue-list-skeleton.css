@@ -1,0 +1,83 @@
+/* The issue list's skeleton rows (IssueList only, while the list is on its way), on the grid of issue-list.css. */
+:host {
+  --issue-list-key-skeleton: 48px;
+  --issue-list-status-skeleton: 64px;
+  --issue-list-title-more: 30%;
+  --issue-list-line: 10px;
+}
+.wl-skeleton {
+  block-size: var(--issue-list-line);
+}
+.sk-type {
+  grid-column: type;
+  inline-size: var(--issue-list-type);
+  block-size: var(--issue-list-type);
+  border-radius: var(--radius-xs);
+}
+.sk-key {
+  grid-column: key;
+  inline-size: var(--issue-list-key-skeleton);
+}
+.sk-title {
+  grid-column: title;
+  inline-size: var(--w);
+}
+.sk-priority {
+  grid-column: priority;
+  inline-size: var(--issue-list-line);
+}
+.sk-size {
+  grid-column: size;
+  inline-size: var(--issue-list-face);
+  block-size: var(--issue-list-face);
+}
+.sk-face {
+  grid-column: face;
+  inline-size: var(--issue-list-face);
+  block-size: var(--issue-list-face);
+  border-radius: var(--radius-round);
+}
+/* The status and a title's second line show only in the two-line rows under 640. */
+.sk-status,
+.sk-title-more {
+  display: none;
+}
+/* A narrow card: priority and size leave with their columns. */
+@container issue-list (width < 420px) {
+  .compact .sk-priority,
+  .compact .sk-size {
+    display: none;
+  }
+}
+/* The two-line rows under 640 (frame 13). */
+@media (width < 640px) {
+  .sk-type {
+    grid-area: 1 / type;
+  }
+  .sk-key {
+    grid-area: 1 / key;
+  }
+  .sk-status {
+    display: block;
+    grid-area: 1 / status;
+    inline-size: var(--issue-list-status-skeleton);
+  }
+  .compact .sk-status {
+    display: none;
+  }
+  .sk-title {
+    grid-area: 2 / type-start / 3 / face-end;
+  }
+  .sk-title-more {
+    display: block;
+    grid-area: 3 / type-start / 4 / face-end;
+    inline-size: var(--issue-list-title-more);
+  }
+  .sk-face {
+    grid-area: 1 / face;
+  }
+  .sk-priority,
+  .sk-size {
+    display: none;
+  }
+}

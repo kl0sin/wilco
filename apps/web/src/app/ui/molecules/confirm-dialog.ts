@@ -1,17 +1,19 @@
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import type { ComponentType } from '@angular/cdk/portal';
-import { Component, Injectable, Injector, inject, input } from '@angular/core';
+import { Component, Injectable, Injector, inject, input, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { announcerId } from '../atoms/announce';
 import { ButtonDirective } from '../atoms/button';
 
-/** What to ask: the question as the heading, what happens as the body, the verb of the action ("Revoke token"), and whether that action destroys something (`danger`). `cancel` words the safe answer when "Cancel" would not fit ("Stay", leaving a page with unsaved changes). */
+/** What to ask: the question as the heading, what happens as the body, the verb of the action ("Revoke token"), and whether that action destroys something (`danger`). `cancel` words the safe answer when "Cancel" would not fit ("Stay", leaving a page with unsaved changes). `run`, when given, is what the action does: the dialog stays open with the action busy (`busyLabel` said politely), Cancel unavailable and Escape and the backdrop held until it settles (sprint frame 15), and only then answers. */
 export interface ConfirmRequest {
   heading: string;
   body: string;
   action: string;
   tone: 'default' | 'danger';
   cancel?: string;
+  run?: () => Promise<unknown>;
+  busyLabel?: string;
 }
 
 /** The ids `openDialogCard` gives a dialog's heading and body, in its data: the dialog is labelled and described by them. */
@@ -52,6 +54,10 @@ let dialogs = 0;
     }
     h2 {
       overflow-wrap: anywhere;
+    }
+    /* A dialog whose fields say it all (the sprint dialog) has no body sentence. */
+    p:empty {
+      display: none;
     }
     p {
       margin: var(--space-10) 0 0;
@@ -110,7 +116,14 @@ export function openDialogCard<R, D extends object, C>(
   template: `
     <app-dialog-card [heading]="data.request.heading">
       {{ data.request.body }}
-      <button type="button" cardAction appButton data-autofocus (click)="ref.close(false)">
+      <button
+        type="button"
+        cardAction
+        appButton
+        data-autofocus
+        [unavailable]="busy()"
+        (click)="ref.close(false)"
+      >
         @if (data.request.cancel; as cancel) {
           {{ cancel }}
         } @else {
@@ -121,7 +134,9 @@ export function openDialogCard<R, D extends object, C>(
         type="button"
         cardAction
         [appButton]="data.request.tone === 'danger' ? 'danger' : 'ink'"
-        (click)="ref.close(true)"
+        [busy]="busy()"
+        [busyLabel]="data.request.busyLabel"
+        (click)="act()"
       >
         {{ data.request.action }}
       </button>
@@ -131,9 +146,27 @@ export function openDialogCard<R, D extends object, C>(
 class ConfirmDialogCard {
   protected readonly data = inject<{ request: ConfirmRequest }>(DIALOG_DATA);
   protected readonly ref = inject<DialogRef<boolean>>(DialogRef);
+  protected readonly busy = signal(false);
+
+  protected async act(): Promise<void> {
+    const run = this.data.request.run;
+    if (!run) {
+      this.ref.close(true);
+      return;
+    }
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.ref.disableClose = true;
+    try {
+      await run();
+    } finally {
+      this.ref.disableClose = false;
+      this.ref.close(true);
+    }
+  }
 }
 
-/** Asks a yes-or-no question in a modal dialog (docs/design/design-system.md 5.5 Dialog, confirm): focus starts on Cancel, Escape and the backdrop cancel, and focus returns to the element that had it. One at a time: a second question while one is open is answered no at once, so two clicks never stack two dialogs. */
+/** Asks a yes-or-no question in a modal dialog (docs/design/design-system.md 5.5 Dialog, confirm): focus starts on Cancel, Escape and the backdrop cancel, and focus returns to the element that had it. With a `run`, the answer comes once the run has settled. One at a time: a second question while one is open is answered no at once, so two clicks never stack two dialogs. */
 @Injectable({ providedIn: 'root' })
 export class ConfirmDialog {
   private readonly dialog = inject(Dialog);

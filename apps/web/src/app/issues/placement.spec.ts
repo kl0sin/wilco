@@ -99,6 +99,18 @@ describe('applyPlace', () => {
   it('creates the target list when it is not there yet', () => {
     expect(keysOf(applyPlace(lists, ['FLT-1'], 16, { at: 'top' }).get(16))).toEqual(['FLT-1']);
   });
+  it("keeps a sprint's done rows at its foot, where the server lists them, when a row goes to its bottom", () => {
+    const sprint = new Map<ListId, IssueListItem[]>([
+      ['backlog', list('FLT-1')],
+      [14, [backlogItem('FLT-4'), backlogItem('FLT-6', { done: true })]],
+    ]);
+    expect(keysOf(applyPlace(sprint, ['FLT-1'], 14, { at: 'bottom' }).get(14))).toEqual([
+      'FLT-4',
+      'FLT-1',
+      'FLT-6',
+    ]);
+  });
+
   it('changes nothing it was given', () => {
     applyPlace(lists, ['FLT-1'], 15, { at: 'top' });
     expect(keysOf(lists.get('backlog'))).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);

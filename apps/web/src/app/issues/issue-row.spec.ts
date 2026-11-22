@@ -160,6 +160,71 @@ describe('IssueRow', () => {
     expect(declared(open?.querySelector('.title') as Element, 'color')).toBe('');
   });
 
+  it('projects a lead cell after its link when one is given, and keeps the lead area empty otherwise (plan decision 28)', async () => {
+    @Component({
+      imports: [IssueRow],
+      template: `<ul>
+        <li>
+          <app-issue-row [item]="item" [showStatus]="false" compact
+            ><button issueRowLead type="button" i18n>Move FLT-449</button></app-issue-row
+          >
+        </li>
+        <li><app-issue-row [item]="item" [showStatus]="false" compact /></li>
+      </ul>`,
+    })
+    class Lead {
+      readonly item = listItem(fleetIssue());
+    }
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(Lead);
+    await fixture.whenStable();
+    const [given, plain] = [...(fixture.nativeElement as HTMLElement).querySelectorAll('li')];
+    const handle = given?.querySelector('button');
+    expect(handle?.textContent).toBe('Move FLT-449');
+    // After the link in the reading and tab order: link, then handle (backlog-c frame 08).
+    const link = given?.querySelector('a') as HTMLAnchorElement;
+    expect(link.compareDocumentPosition(handle as Node) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(plain?.querySelector('button')).toBeNull();
+    expect(plain?.querySelector('.lead')).toBeNull();
+  });
+
+  it('tells assistive technology the shortcut of an open row, and of no done row', async () => {
+    @Component({
+      imports: [IssueRow],
+      template: `<ul>
+        @for (item of items; track item.id) {
+          <li><app-issue-row [item]="item" [showStatus]="false" compact [shortcuts]="keys" /></li>
+        }
+        <li><app-issue-row [item]="first" [showStatus]="false" compact /></li>
+      </ul>`,
+    })
+    class Shortcuts {
+      readonly keys = 'Alt+ArrowUp Alt+ArrowDown';
+      readonly first = listItem(fleetIssue());
+      readonly items = [
+        listItem(fleetIssue()),
+        listItem(
+          fleetIssue({
+            id: '019aa0c0-0000-7000-8000-000000000450',
+            key: 'FLT-450',
+            status: status('Done'),
+          }),
+        ),
+      ];
+    }
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(Shortcuts);
+    await fixture.whenStable();
+    const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('a')];
+    expect(links.map((link) => link.getAttribute('aria-keyshortcuts'))).toEqual([
+      'Alt+ArrowUp Alt+ArrowDown',
+      null,
+      null,
+    ]);
+  });
+
   it('takes priority and size out of a narrow card in the compact rows only', async () => {
     const { el } = await render(listItem(fleetIssue({ size: 'M' })));
     const narrow = (selector: string) =>
