@@ -1,46 +1,39 @@
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
-import { Component, Injectable, Injector, inject } from '@angular/core';
+import type { ComponentType } from '@angular/cdk/portal';
+import { Component, Injectable, Injector, inject, input } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { announcerId } from '../atoms/announce';
 import { ButtonDirective } from '../atoms/button';
 
-/** What to ask: the question as the heading, what happens as the body, the verb of the action ("Revoke token"), and whether that action destroys something (`danger`). */
+/** What to ask: the question as the heading, what happens as the body, the verb of the action ("Revoke token"), and whether that action destroys something (`danger`). `cancel` words the safe answer when "Cancel" would not fit ("Stay", leaving a page with unsaved changes). */
 export interface ConfirmRequest {
   heading: string;
   body: string;
   action: string;
   tone: 'default' | 'danger';
+  cancel?: string;
 }
 
-interface ConfirmData {
-  request: ConfirmRequest;
+/** The ids `openDialogCard` gives a dialog's heading and body, in its data: the dialog is labelled and described by them. */
+export interface DialogIds {
   headingId: string;
   bodyId: string;
 }
 
 let dialogs = 0;
 
-/** The dialog's card (controls mockup): the question, what happens, Cancel first and the action. It names the app's polite live region in its `aria-owns`: while it is open, `aria-modal` hides the rest of the page, the region included, from screen readers. */
+/**
+ * The card of every modal dialog (controls mockup; settings-types frames 05 to 09): the heading, the body sentence (the default content), then what the dialog adds (`[cardExtra]`: a choice, a refusal line) and its buttons (`[cardAction]`, the safe answer first). Under 640 px the actions stack full width with the action on top (settings-general frame 26), while focus order keeps the safe answer first. It names the app's polite live region in its `aria-owns`: while it is open, `aria-modal` hides the rest of the page, the region included, from screen readers. Opened with `openDialogCard`, which gives the ids.
+ */
 @Component({
-  selector: 'app-confirm-dialog',
-  imports: [ButtonDirective],
+  selector: 'app-dialog-card',
   host: { '[attr.aria-owns]': 'announcer' },
   template: `
     <div class="card" animate.enter="wl-enter">
-      <h2 class="wl-heading-section" [id]="data.headingId">{{ data.request.heading }}</h2>
-      <p [id]="data.bodyId">{{ data.request.body }}</p>
-      <div class="actions">
-        <button type="button" appButton data-autofocus (click)="ref.close(false)" i18n>
-          Cancel
-        </button>
-        <button
-          type="button"
-          [appButton]="data.request.tone === 'danger' ? 'danger' : 'ink'"
-          (click)="ref.close(true)"
-        >
-          {{ data.request.action }}
-        </button>
-      </div>
+      <h2 class="wl-heading-section" [id]="ids.headingId">{{ heading() }}</h2>
+      <p [id]="ids.bodyId"><ng-content /></p>
+      <ng-content select="[cardExtra]" />
+      <div class="actions"><ng-content select="[cardAction]" /></div>
     </div>
   `,
   styles: `
@@ -74,12 +67,70 @@ let dialogs = 0;
       gap: var(--space-12);
       margin-block-start: var(--space-28);
     }
+    @media (width < 640px) {
+      .actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+      }
+    }
+  `,
+})
+export class DialogCard {
+  readonly heading = input.required<string>();
+  protected readonly ids = inject<DialogIds>(DIALOG_DATA);
+  protected readonly announcer = announcerId(inject(Injector));
+}
+
+/** Opens `component` (whose template is an `app-dialog-card`) as a modal dialog with `data` and the card's ids: focus starts on the element marked `data-autofocus` (the safe answer, whatever comes first), Escape and the backdrop close it unless the component sets `disableClose` meanwhile, and focus returns to the element that had it. */
+export function openDialogCard<R, D extends object, C>(
+  dialog: Dialog,
+  component: ComponentType<C>,
+  data: D,
+): DialogRef<R, C> {
+  const id = `wl-dialog-${++dialogs}`;
+  const ids: DialogIds = { headingId: `${id}-heading`, bodyId: `${id}-body` };
+  return dialog.open<R, D & DialogIds, C>(component, {
+    data: { ...data, ...ids },
+    role: 'dialog',
+    ariaModal: true,
+    ariaLabelledBy: ids.headingId,
+    ariaDescribedBy: ids.bodyId,
+    autoFocus: '[data-autofocus]',
+    restoreFocus: true,
+    hasBackdrop: true,
+    backdropClass: 'wl-veil',
+    panelClass: 'wl-dialog-pane',
+  });
+}
+
+/** The confirm dialog's card: the question, what happens, Cancel first and the action. */
+@Component({
+  selector: 'app-confirm-dialog',
+  imports: [ButtonDirective, DialogCard],
+  template: `
+    <app-dialog-card [heading]="data.request.heading">
+      {{ data.request.body }}
+      <button type="button" cardAction appButton data-autofocus (click)="ref.close(false)">
+        @if (data.request.cancel; as cancel) {
+          {{ cancel }}
+        } @else {
+          <ng-container i18n>Cancel</ng-container>
+        }
+      </button>
+      <button
+        type="button"
+        cardAction
+        [appButton]="data.request.tone === 'danger' ? 'danger' : 'ink'"
+        (click)="ref.close(true)"
+      >
+        {{ data.request.action }}
+      </button>
+    </app-dialog-card>
   `,
 })
 class ConfirmDialogCard {
-  protected readonly data = inject<ConfirmData>(DIALOG_DATA);
+  protected readonly data = inject<{ request: ConfirmRequest }>(DIALOG_DATA);
   protected readonly ref = inject<DialogRef<boolean>>(DialogRef);
-  protected readonly announcer = announcerId(inject(Injector));
 }
 
 /** Asks a yes-or-no question in a modal dialog (docs/design/design-system.md 5.5 Dialog, confirm): focus starts on Cancel, Escape and the backdrop cancel, and focus returns to the element that had it. One at a time: a second question while one is open is answered no at once, so two clicks never stack two dialogs. */
@@ -92,22 +143,12 @@ export class ConfirmDialog {
   async confirm(request: ConfirmRequest): Promise<boolean> {
     if (this.asking) return false;
     this.asking = true;
-    const id = `wl-dialog-${++dialogs}`;
-    const data: ConfirmData = { request, headingId: `${id}-heading`, bodyId: `${id}-body` };
     try {
-      const ref = this.dialog.open<boolean, ConfirmData, ConfirmDialogCard>(ConfirmDialogCard, {
-        data,
-        role: 'dialog',
-        ariaModal: true,
-        ariaLabelledBy: data.headingId,
-        ariaDescribedBy: data.bodyId,
-        // A selector, not 'first-tabbable': the safe answer is the one to start on, whatever comes first.
-        autoFocus: '[data-autofocus]',
-        restoreFocus: true,
-        hasBackdrop: true,
-        backdropClass: 'wl-veil',
-        panelClass: 'wl-dialog-pane',
-      });
+      const ref = openDialogCard<boolean, { request: ConfirmRequest }, ConfirmDialogCard>(
+        this.dialog,
+        ConfirmDialogCard,
+        { request },
+      );
       return (await firstValueFrom(ref.closed)) === true;
     } finally {
       this.asking = false;

@@ -1,4 +1,4 @@
-import type { ResolveFn, Routes } from '@angular/router';
+import type { CanDeactivateFn, ResolveFn, Routes } from '@angular/router';
 import { DEV_ROUTES } from './dev-routes';
 import { NotFoundPage } from './not-found/not-found-page';
 import { signedIn, signedOut } from './session/session.guards';
@@ -7,6 +7,14 @@ import { StatusPage } from './status/status-page';
 /** The page's key in the title: `FLT – wilco`. */
 const keyTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: – wilco`;
+
+/** The settings' title: `FLT settings – wilco`. */
+const settingsTitle: ResolveFn<string> = (route) =>
+  $localize`${route.paramMap.get('key') ?? ''}:key: settings – wilco`;
+
+/** A section with a draft (settings General, later Workflow) decides itself whether it may be left: it asks through its own dialog, so this file, which is in the initial bundle, imports nothing of the settings. No section is there while the page is loading, failed or missing: nothing to keep. */
+const leaveDraft: CanDeactivateFn<{ canLeave(): boolean | Promise<boolean> } | null> = (section) =>
+  section?.canLeave() ?? true;
 
 /** The members page's title: `SEC members – wilco`. */
 const membersTitle: ResolveFn<string> = (route) =>
@@ -36,6 +44,24 @@ export const routes: Routes = [
     loadComponent: () => import('./people/members-page').then((m) => m.MembersPage),
     canActivate: [signedIn],
     title: membersTitle,
+  },
+  {
+    path: 'projects/:key/settings',
+    loadComponent: () => import('./settings/settings-page').then((m) => m.SettingsPage),
+    // The sections inline, each its own chunk: `loadChildren` would bring the router's module loading into the initial bundle (about 6 kB, measured).
+    children: [
+      {
+        path: '',
+        loadComponent: () => import('./settings/general-section').then((m) => m.GeneralSection),
+        canDeactivate: [leaveDraft],
+      },
+      {
+        path: 'types',
+        loadComponent: () => import('./settings/types-section').then((m) => m.TypesSection),
+      },
+    ],
+    canActivate: [signedIn],
+    title: settingsTitle,
   },
   {
     path: 'issues/:key',

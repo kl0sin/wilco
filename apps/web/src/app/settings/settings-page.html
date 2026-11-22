@@ -1,0 +1,95 @@
+<app-page>
+  <!-- While Try again runs, the failed state stays (its button busy and focused) instead of the loading state. -->
+  @let state = retry.busy() ? 'failed' : store.state();
+  @let project = state === 'ready' ? store.project() : null;
+  @if (state === 'missing') {
+    <app-page-state
+      kind="missing"
+      heading="Project not found"
+      i18n-heading
+      message="There is no project with this key, or you cannot see it."
+      i18n-message
+    >
+      <a action appLink routerLink="/" i18n>All projects</a>
+    </app-page-state>
+  } @else {
+    <!-- One header while loading, failed and ready, so its h1 stays the same element (settings-general frames 01, 15, 16). -->
+    <app-page-header [lead]="project && project.role !== 'Admin' ? readOnlyLead : undefined">
+      <div heading class="heading">
+        @if (project) {
+          <app-project-tile [project]="project" />
+        } @else {
+          <span class="tile-wait" [class.wl-skeleton]="state === 'loading'"></span>
+        }
+        <div class="titles">
+          @if (project) {
+            <a class="crumb" appLink tone="crumb" [routerLink]="['/projects', project.key]"
+              ><app-icon name="chevron-left" /><span class="crumb-name"
+                >{{ project.name }}&ngsp;</span
+              ><span class="crumb-key">{{ project.key }}</span></a
+            >
+          } @else {
+            <span class="crumb-wait" [class.wl-skeleton]="state === 'loading'"></span>
+          }
+          <h1 class="wl-page-title" i18n>Settings</h1>
+        </div>
+      </div>
+    </app-page-header>
+    @if (state === 'failed') {
+      <app-page-state
+        kind="failed"
+        message="Settings could not be loaded. Check your connection and try again."
+        i18n-message
+        [busy]="retry.busy()"
+        (retry)="tryAgain()"
+      />
+    } @else if (!project) {
+      <app-page-state kind="loading" message="Loading the settings…" i18n-message>
+        <div class="grid">
+          <div class="nav-wait">
+            @for (width of navWait; track $index) {
+              <span class="wl-skeleton bar" [style.--wait-width]="width"></span>
+            }
+          </div>
+          <div class="wl-card form-wait">
+            @for (field of [1, 2, 3]; track field) {
+              <span class="wl-skeleton label-wait"></span>
+              <span class="wl-skeleton field-wait"></span>
+            }
+          </div>
+        </div>
+      </app-page-state>
+    } @else {
+      @if (project.archivedAt) {
+        <div class="banner" role="status" animate.enter="wl-enter">
+          <app-icon name="archive" [size]="16" />
+          <p i18n>{{ project.name }} is archived. It is read-only.</p>
+          @if (project.role === 'Admin') {
+            <button
+              type="button"
+              appButton="ink"
+              data-unarchive
+              [busy]="store.busy().has('unarchive')"
+              busyLabel="Unarchiving…"
+              i18n-busyLabel
+              (click)="unarchive()"
+              i18n
+            >
+              Unarchive
+            </button>
+          }
+        </div>
+      }
+      <div class="grid">
+        <app-settings-nav label="Project settings" i18n-label [items]="sections()" />
+        <app-split>
+          <div main><router-outlet /></div>
+          <aside aside>
+            <h2 class="wl-heading-small" i18n>What settings change</h2>
+            <p i18n>Changes apply to this project only. Every change is kept in Changes.</p>
+          </aside>
+        </app-split>
+      </div>
+    }
+  }
+</app-page>

@@ -49,6 +49,25 @@ describe('shouldSkipTransition', () => {
       true,
     );
   });
+  it('skips a move between two sections of one page, whose header and nav stay (settings), and lets a move to another project’s run', () => {
+    const SETTINGS: Route = { path: 'projects/:key/settings' };
+    const GENERAL: Route = { path: '' };
+    const TYPES: Route = { path: 'types' };
+    const section = (key: string, child: Route): RouteSnapshot => ({
+      routeConfig: null,
+      params: {},
+      firstChild: {
+        routeConfig: SETTINGS,
+        params: { key },
+        firstChild: { routeConfig: child, params: {}, firstChild: null },
+      },
+    });
+    expect(shouldSkipTransition(section('FLT', GENERAL), section('FLT', TYPES), false)).toBe(true);
+    expect(shouldSkipTransition(section('FLT', TYPES), section('HRB', TYPES), false)).toBe(false);
+    expect(shouldSkipTransition(section('FLT', TYPES), at(LIST, { key: 'FLT' }), false)).toBe(
+      false,
+    );
+  });
   it('lets a move between two pages without a route config run (the root alone)', () => {
     const root: RouteSnapshot = { routeConfig: null, params: {}, firstChild: null };
     expect(shouldSkipTransition(root, at(LIST, { key: 'FLT' }), false)).toBe(false);

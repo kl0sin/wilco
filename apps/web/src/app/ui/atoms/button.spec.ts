@@ -24,7 +24,16 @@ const announced = () => document.getElementById('wl-announcer')?.textContent ?? 
         Create project
       </button>
     </form>
-    <button appButton id="bare" type="button" i18n>Cancel</button>
+    <button
+      appButton
+      id="bare"
+      type="button"
+      [unavailable]="unavailable()"
+      (click)="clicked = clicked + 1"
+      i18n
+    >
+      Cancel
+    </button>
     <button appButton="ghost" block id="block" type="button" i18n>Wide</button>
     <a
       appButton="accent"
@@ -41,6 +50,7 @@ class Host {
   readonly variant = signal<ButtonVariant>('accent');
   readonly size = signal<ButtonSize>('lg');
   readonly busy = signal(false);
+  readonly unavailable = signal(false);
   clicked = 0;
   submitted = 0;
 }
@@ -123,6 +133,46 @@ describe('ButtonDirective', () => {
       submit.disabled,
       document.activeElement === submit,
     ]).toEqual(['true', 'true', false, true]);
+  });
+
+  it('keeps an unavailable button focusable, says aria-disabled without busy, and swallows its clicks', async () => {
+    const { host, el, settle } = await render();
+    const cancel = el.querySelector<HTMLButtonElement>('#bare');
+    cancel?.focus();
+    host.unavailable.set(true);
+    await settle();
+    expect([
+      cancel?.getAttribute('aria-disabled'),
+      cancel?.getAttribute('aria-busy'),
+      cancel?.disabled,
+      document.activeElement === cancel,
+    ]).toEqual(['true', null, false, true]);
+    cancel?.click();
+    expect(host.clicked).toBe(0);
+    host.unavailable.set(false);
+    await settle();
+    cancel?.click();
+    expect([host.clicked, cancel?.getAttribute('aria-disabled')]).toEqual([1, null]);
+  });
+
+  it('is described by the words its page names, and by nothing otherwise', async () => {
+    @Component({
+      imports: [ButtonDirective],
+      template: `
+        <button type="button" appButton [describedBy]="why()" i18n>Archive project</button>
+        <p id="archive-why" i18n>Save or discard your changes first.</p>
+      `,
+    })
+    class Described {
+      readonly why = signal<string | null>('archive-why');
+    }
+    const fixture = TestBed.createComponent(Described);
+    await fixture.whenStable();
+    const button = (fixture.nativeElement as HTMLElement).querySelector('button');
+    expect(button?.getAttribute('aria-describedby')).toBe('archive-why');
+    fixture.componentInstance.why.set(null);
+    await fixture.whenStable();
+    expect(button?.hasAttribute('aria-describedby')).toBe(false);
   });
 
   it('swallows a click while busy: no submit, and the consumer’s own click handler does not run', async () => {

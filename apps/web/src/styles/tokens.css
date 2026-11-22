@@ -324,6 +324,7 @@
   --z-sticky: 10; /* sticky column heads */
   /* CDK's .cdk-overlay-container sits at 1000 and needs no token. */
   --z-toast: 1100; /* over menus: a failure is never hidden behind an open menu */
+  --toast-lift: 0px; /* set on the root by a save bar in sight: the distance from the window's bottom to its top, so the toast sits above it */
 
   --page-wide: 1152px; /* project list, people, tokens; border-box, includes gutters */
   --page-form: 1040px; /* new project, settings, request form */

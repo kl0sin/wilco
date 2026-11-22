@@ -18,6 +18,11 @@ describe('Icon', () => {
     'lock',
     'people',
     'warning',
+    'arrow-up',
+    'arrow-down',
+    'grip',
+    'sliders',
+    'archive',
   ] as IconName[])(
     'draws %s in the colour around it, hidden from screen readers, 14 px unless told otherwise',
     async (name) => {

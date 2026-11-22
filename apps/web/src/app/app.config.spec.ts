@@ -1,6 +1,6 @@
 import { ApplicationInitStatus } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { convertToParamMap, type ResolveFn } from '@angular/router';
+import { Router, convertToParamMap, type ResolveFn } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer } from './api/testing';
 import { appConfig } from './app.config';
@@ -8,6 +8,7 @@ import { routes } from './app.routes';
 import { DEV_ROUTES as PRODUCTION_DEV_ROUTES } from './dev-routes.prod';
 import { FLEET, fleetIssue } from './issues/testing';
 import { SessionClient } from './session/session.client';
+import { FLEET_SETTINGS } from './settings/testing';
 import { ANNA } from './session/testing';
 
 describe('appConfig', () => {
@@ -34,6 +35,7 @@ describe('appConfig', () => {
       ['projects/new', 'New project – wilco', 1, true],
       ['projects/:key', 'resolver', 1, true],
       ['projects/:key/members', 'resolver', 1, true],
+      ['projects/:key/settings', 'resolver', 1, true],
       ['issues/:key', 'resolver', 1, true],
       ['connect', 'Connect your assistant – wilco', 1, true],
       ['people', 'People – wilco', 1, true],
@@ -52,6 +54,69 @@ describe('appConfig', () => {
         title({ paramMap: convertToParamMap({ key: 'SEC' }) } as never, {} as never),
       ),
     ).toBe('SEC members – wilco');
+  });
+  it('titles the settings after the project’s key, loads them lazily with their sections', () => {
+    const route = routes.find((each) => each.path === 'projects/:key/settings');
+    const title = route?.title as ResolveFn<string>;
+    expect(
+      TestBed.runInInjectionContext(() =>
+        title({ paramMap: convertToParamMap({ key: 'FLT' }) } as never, {} as never),
+      ),
+    ).toBe('FLT settings – wilco');
+    expect(route?.loadComponent).toBeDefined();
+    expect(
+      (route?.children ?? []).map((child) => [
+        child.path,
+        child.loadComponent !== undefined,
+        child.canDeactivate?.length ?? 0,
+      ]),
+    ).toEqual([
+      ['', true, 1],
+      ['types', true, 0],
+    ]);
+  });
+  it('hands the key in the address to the settings', async () => {
+    const server = fakeServer({
+      'GET /projects/FLT/settings': { status: 200, body: FLEET_SETTINGS },
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    TestBed.configureTestingModule({
+      providers: [
+        ...appConfig.providers,
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/projects/FLT/settings');
+    await harness.fixture.whenStable();
+    const el = harness.routeNativeElement;
+    expect(el?.querySelector('h1')?.textContent?.trim()).toBe('Settings');
+    expect(el?.querySelector('h2')?.textContent?.trim()).toBe('General');
+  });
+  it.each([
+    ['missing', 404],
+    ['failed', 500],
+  ])('lets a person leave a settings page that is %s', async (_state, status) => {
+    const server = fakeServer({
+      'GET /projects/FLT/settings': {
+        status,
+        body: {
+          statusCode: status,
+          code: status === 404 ? 'project_not_found' : 'x',
+          message: 'x',
+        },
+      },
+    });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    TestBed.configureTestingModule({
+      providers: [
+        ...appConfig.providers,
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ],
+    });
+    const harness = await RouterTestingHarness.create('/projects/FLT/settings');
+    await harness.fixture.whenStable();
+    await expect(harness.navigateByUrl('/status')).resolves.toBeDefined();
+    expect(TestBed.inject(Router).url).toBe('/status');
   });
   it('has no development routes in production', () => {
     expect(PRODUCTION_DEV_ROUTES).toEqual([]);

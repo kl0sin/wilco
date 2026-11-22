@@ -35,6 +35,9 @@
           <a appButton="line" size="md" [routerLink]="['/projects', key(), 'members']"
             ><app-icon name="people" /><ng-container i18n>Members</ng-container></a
           >
+          <a appButton="line" size="md" [routerLink]="['/projects', key(), 'settings']"
+            ><app-icon name="sliders" /><ng-container i18n>Settings</ng-container></a
+          >
           @if (mayAdd()) {
             <div class="add-box">
               <label class="add">

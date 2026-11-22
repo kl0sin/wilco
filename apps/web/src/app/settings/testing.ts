@@ -1,0 +1,116 @@
+import type {
+  CustomField,
+  FieldSwitch,
+  IssueType,
+  ProjectDetail,
+  ProjectRole,
+  ProjectSettings,
+  Status,
+} from '@wilco/contracts';
+
+/** For specs only: Fleet (FLT) as its settings read, with the software template's types and statuses, every status reachable from any status, and four organisation fields, all switched off. Invented data. */
+const id = (n: number) => `019aa0c0-0000-7000-8000-${String(n).padStart(12, '0')}`;
+
+export const TASK: IssueType = { id: id(301), name: 'Task', icon: 'task', level: 'standard' };
+export const BUG: IssueType = { id: id(302), name: 'Bug', icon: 'bug', level: 'standard' };
+export const EPIC: IssueType = { id: id(303), name: 'Epic', icon: 'epic', level: 'epic' };
+
+const status = (n: number, name: string, category: Status['category'], color: string): Status => ({
+  id: id(n),
+  name,
+  category,
+  color,
+  resolutions: [],
+});
+export const TO_DO = status(401, 'To do', 'todo', 'st-todo');
+export const REOPENED = status(402, 'Reopened', 'todo', 'st-reopened');
+export const IN_PROGRESS = status(403, 'In progress', 'in_progress', 'st-progress');
+export const CODE_REVIEW = status(404, 'Code review', 'in_progress', 'st-review');
+export const READY_FOR_QA = status(405, 'Ready for QA', 'in_progress', 'st-readyqa');
+export const IN_QA = status(406, 'In QA', 'in_progress', 'st-inqa');
+export const DONE = status(407, 'Done', 'done', 'st-done');
+export const CLOSED: Status = {
+  ...status(408, 'Closed', 'done', 'st-closed'),
+  resolutions: ['Duplicate', "Won't do", 'No repro'],
+};
+const STATUSES = [TO_DO, REOPENED, IN_PROGRESS, CODE_REVIEW, READY_FOR_QA, IN_QA, DONE, CLOSED];
+
+const field = (
+  n: number,
+  name: string,
+  type: CustomField['type'],
+  options: CustomField['options'] = [],
+): CustomField => ({
+  id: id(n),
+  name,
+  type,
+  options,
+  version: 1,
+  retiredAt: null,
+});
+export const customer = field(501, 'Customer', 'select', [
+  { id: id(511), label: 'Northwind', color: 'st-review', retired: false },
+  { id: id(512), label: 'Contoso Ltd', color: 'st-inqa', retired: false },
+  { id: id(513), label: 'Fabrikam', color: 'st-closed', retired: true },
+]);
+export const due = field(502, 'Due', 'date');
+export const reviewer = field(503, 'Reviewer', 'user');
+export const needsDesign = field(504, 'Needs design', 'checkbox');
+const off = (each: CustomField): FieldSwitch => ({
+  field: each,
+  enabled: false,
+  required: false,
+  typeIds: null,
+});
+
+export const FLEET_DETAIL: ProjectDetail = {
+  id: id(100),
+  key: 'FLT',
+  name: 'Fleet',
+  description: 'Driver app and offline sync for depots',
+  visibility: 'organisation',
+  archivedAt: null,
+  types: [TASK, BUG, EPIC],
+  statuses: STATUSES,
+  transitions: STATUSES.map((each, index) => ({
+    id: id(600 + index),
+    name: each.name,
+    fromStatusId: null,
+    toStatusId: each.id,
+  })),
+  fields: [],
+  configVersion: 7,
+  role: 'Admin',
+};
+
+export const FLEET_SETTINGS: ProjectSettings = {
+  project: FLEET_DETAIL,
+  inUse: { statuses: [TO_DO.id], types: [TASK.id] },
+  fields: [customer, due, reviewer, needsDesign].map(off),
+};
+
+/** Fleet's settings as someone with this role in it reads them. */
+export const settingsAs = (role: ProjectRole): ProjectSettings => ({
+  ...FLEET_SETTINGS,
+  project: { ...FLEET_DETAIL, role },
+});
+
+/** The same settings after a command: the answer carries the next version. */
+export const answered = (
+  settings: ProjectSettings,
+  project: Partial<ProjectDetail> = {},
+  rest: Partial<Omit<ProjectSettings, 'project'>> = {},
+): ProjectSettings => ({
+  ...settings,
+  ...rest,
+  project: {
+    ...settings.project,
+    configVersion: settings.project.configVersion + 1,
+    ...project,
+  },
+});
+
+export const refused = (status: number, code: string, extra: object = {}) => ({
+  status,
+  body: { statusCode: status, code, message: 'Refused.', ...extra },
+});

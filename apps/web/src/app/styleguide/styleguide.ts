@@ -27,6 +27,7 @@ import { ListRow } from '../ui/molecules/list-row';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { StatusFlow } from '../ui/molecules/status-flow';
 import { PeopleControls } from './people-controls';
+import { SettingsControls } from './settings-controls';
 import { PropertyControls } from './property-controls';
 import { IssueParts } from './issue-parts';
 import { ValueLabels } from './value-labels';
@@ -75,6 +76,7 @@ class SampleToasts {
     StatusFlow,
     SharedControls,
     PeopleControls,
+    SettingsControls,
     PropertyControls,
     IssueParts,
     ValueLabels,

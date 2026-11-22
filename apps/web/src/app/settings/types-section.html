@@ -1,0 +1,181 @@
+<section aria-labelledby="settings-types-heading">
+  <h2 id="settings-types-heading" class="wl-heading-section" i18n>Issue types</h2>
+  @if (store.project(); as project) {
+    <p class="lead">{{ lead() }}</p>
+    <app-reorder-list
+      label="Issue types"
+      i18n-label
+      [items]="project.types"
+      [nameOf]="nameOf"
+      [idOf]="idOf"
+      [disabled]="!store.editable()"
+      [busy]="held()"
+      [editing]="renaming()"
+      (moved)="move($event)"
+    >
+      <ng-template appReorderRow [appReorderRowOf]="project.types" let-type>
+        @if (renaming() === type.id) {
+          <form class="rename" novalidate (submit)="$event.preventDefault(); rename(type)">
+            <app-form-field
+              #renameField
+              [label]="renameLabel(type)"
+              hideLabel
+              [error]="renameError()"
+            >
+              <input
+                appInput
+                name="rename"
+                maxlength="50"
+                autocomplete="off"
+                [value]="draft()"
+                (input)="draft.set($any($event.target).value)"
+                (keydown.escape)="stopRenaming(type.id)"
+              />
+            </app-form-field>
+            <div class="rename-actions">
+              <button
+                type="submit"
+                appButton="ink"
+                [busy]="store.busy().has('type:' + type.id)"
+                [unavailable]="held()"
+                busyLabel="Saving…"
+                i18n-busyLabel
+                i18n
+              >
+                Save
+              </button>
+              <button type="button" appButton (click)="stopRenaming(type.id)" i18n>Cancel</button>
+            </div>
+          </form>
+        } @else {
+          <span class="type"
+            ><span class="title"
+              ><span class="glyph"
+                ><app-type-icon [icon]="type.icon" [name]="type.name" aria-hidden="true" /></span
+              ><b>{{ type.name }}</b></span
+            >&ngsp;<app-chip>{{ levelName(type.level) }}</app-chip>
+            @if (type.id === defaultId()) {
+              &ngsp;<app-chip tone="quiet" i18n>Default for new issues</app-chip>
+            }
+            @if (store.busy().has('type:' + type.id)) {
+              <span class="wl-spinner" aria-hidden="true"></span>
+            }
+          </span>
+        }
+      </ng-template>
+      <ng-template appReorderRowEnd [appReorderRowEndOf]="project.types" let-type>
+        @if (store.editable() && renaming() !== type.id) {
+          <button
+            type="button"
+            class="more"
+            appButton="ghost"
+            size="sm"
+            [cdkMenuTriggerFor]="held() ? null : menu"
+            [cdkMenuTriggerData]="{ $implicit: type }"
+            [cdkMenuPosition]="positions"
+            [attr.aria-label]="moreLabel(type)"
+            [unavailable]="held()"
+          >
+            <app-icon name="more" />
+          </button>
+        }
+      </ng-template>
+    </app-reorder-list>
+
+    <ng-template #menu let-type>
+      <div cdkMenu appMenuPanel class="row-menu">
+        <button
+          type="button"
+          cdkMenuItem
+          appMenuItem
+          (cdkMenuItemTriggered)="startRenaming(type)"
+          i18n
+        >
+          Rename
+        </button>
+        @let level = levelReason(type);
+        <button
+          type="button"
+          cdkMenuItem
+          appMenuItem
+          [cdkMenuItemDisabled]="level !== null"
+          (cdkMenuItemTriggered)="changeLevel(type)"
+        >
+          <span class="words"
+            ><span class="item">{{ levelAction(type) }}</span>
+            @if (level) {
+              <span class="reason">{{ level }}</span>
+            }
+          </span>
+        </button>
+        @let removal = removeReason(type);
+        <button
+          type="button"
+          cdkMenuItem
+          appMenuItem
+          tone="danger"
+          [cdkMenuItemDisabled]="removal !== null"
+          (cdkMenuItemTriggered)="later(type)"
+        >
+          <span class="words"
+            ><span class="item" i18n>Remove {{ type.name }}…</span>
+            @if (removal) {
+              <span class="reason">{{ removal }}</span>
+            }
+          </span>
+        </button>
+      </div>
+    </ng-template>
+
+    @if (store.editable()) {
+      <form
+        class="add"
+        aria-labelledby="settings-add-type"
+        novalidate
+        (submit)="$event.preventDefault(); add()"
+      >
+        <h3 id="settings-add-type" class="wl-heading-small" i18n>Add issue type</h3>
+        <div class="add-grid">
+          <app-form-field #addField class="add-name" label="Name" i18n-label [error]="addError()">
+            <input
+              appInput
+              name="type-name"
+              maxlength="50"
+              autocomplete="off"
+              placeholder="Spike"
+              i18n-placeholder
+              [value]="addName()"
+              (input)="typeAddName($any($event.target).value)"
+            />
+          </app-form-field>
+          <app-swatch-group
+            legend="Icon"
+            i18n-legend
+            [glyph]="'type'"
+            [options]="icons"
+            [value]="addIcon()"
+            (chosen)="addIcon.set($event)"
+          />
+          <app-swatch-group
+            legend="Level"
+            i18n-legend
+            [options]="levels"
+            [value]="addLevel()"
+            (chosen)="addLevel.set($event)"
+          />
+          <button
+            type="submit"
+            appButton="ink"
+            [busy]="store.busy().has('add-type')"
+            [unavailable]="held()"
+            busyLabel="Adding…"
+            i18n-busyLabel
+            i18n
+          >
+            Add
+          </button>
+        </div>
+      </form>
+    }
+  }
+</section>

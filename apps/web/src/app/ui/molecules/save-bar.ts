@@ -1,0 +1,170 @@
+import {
+  Component,
+  DOCUMENT,
+  ElementRef,
+  Injector,
+  effect,
+  inject,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
+import { announcePolitely } from '../atoms/announce';
+import { ButtonDirective } from '../atoms/button';
+import { Icon } from '../atoms/icon';
+
+/** Save and Discard for a draft (docs/design/design-system.md 5.5 Save bar, settings-controls frame 04, settings-general frames 03 to 05): a region named "Unsaved changes" with the orange dot (the page's one accent while there is something to save), Save (ink) and Discard (line), sticky at the bottom of the form column; after a save the region is named "Changes saved". While it is in sight it lifts the app's toast above itself (`--toast-lift` on the root: the distance from the bottom of the window to the bar's top), so a failure said in a toast never hides Save and Discard (app-designed). It enters with `wl-enter` and leaves with `wl-exit`, instant under reduced motion. After a save it stays until the next edit: Save `aria-disabled` and still focused, "Saved" beside it (the inline confirmation of 4.2, a new element for each save, said politely), Discard gone. Busy keeps Save's width with its spinner and holds Discard. */
+@Component({
+  selector: 'app-save-bar',
+  imports: [ButtonDirective, Icon],
+  template: `
+    @if (dirty() || saved()) {
+      <div
+        #bar
+        class="bar"
+        role="region"
+        [attr.aria-label]="dirty() ? unsavedName : savedName"
+        animate.enter="wl-enter"
+        animate.leave="wl-exit"
+      >
+        @if (dirty()) {
+          <span class="label"
+            ><span class="dot"></span><ng-container i18n>Unsaved changes</ng-container></span
+          >
+        }
+        <div class="actions">
+          <button
+            type="button"
+            appButton="ink"
+            [busy]="busy()"
+            busyLabel="Saving…"
+            i18n-busyLabel
+            [unavailable]="!dirty()"
+            (click)="save.emit()"
+            i18n
+          >
+            Save
+          </button>
+          @if (dirty()) {
+            <button type="button" appButton [unavailable]="busy()" (click)="discard.emit()" i18n>
+              Discard
+            </button>
+          } @else {
+            <span class="saved" animate.enter="wl-enter"
+              ><app-icon name="check" [size]="12" /><ng-container i18n>Saved</ng-container></span
+            >
+          }
+        </div>
+      </div>
+    }
+  `,
+  styles: `
+    :host {
+      position: sticky;
+      inset-block-end: var(--space-16);
+      z-index: var(--z-sticky);
+      display: block;
+    }
+    .bar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--space-10) var(--space-12);
+      margin-block-start: var(--space-16);
+      padding-block: var(--space-10);
+      padding-inline: var(--space-18) var(--space-10);
+      border-radius: var(--radius-panel);
+      background: var(--card);
+      box-shadow: var(--ring-hairline), var(--toast-shadow);
+    }
+    .label {
+      flex: 1 1 auto;
+      display: flex;
+      align-items: center;
+      gap: var(--space-8);
+      min-inline-size: 0;
+      font-weight: var(--fw-semibold);
+    }
+    .dot {
+      --save-dot: 8px;
+      flex-shrink: 0;
+      inline-size: var(--save-dot);
+      block-size: var(--save-dot);
+      border-radius: var(--radius-round);
+      background: var(--accent);
+    }
+    .actions {
+      display: flex;
+      align-items: center;
+      gap: var(--space-10);
+      margin-inline-start: auto;
+    }
+    .saved {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-6);
+      font-size: var(--fs-small);
+      font-weight: var(--fw-semibold);
+      color: var(--text);
+    }
+    .saved app-icon {
+      color: var(--chip-ok);
+    }
+    @media (width < 640px) {
+      .bar {
+        padding: var(--space-10);
+      }
+      .label {
+        flex-basis: 100%;
+      }
+      .actions {
+        flex: 1 1 100%;
+      }
+      .actions > button {
+        flex: 1;
+      }
+    }
+  `,
+})
+export class SaveBar {
+  readonly dirty = input.required<boolean>();
+  readonly busy = input(false);
+  /** The last save worked and nothing changed since: the bar stays with "Saved". */
+  readonly saved = input(false);
+  readonly save = output<void>();
+  readonly discard = output<void>();
+
+  protected readonly unsavedName = $localize`Unsaved changes`;
+  protected readonly savedName = $localize`Changes saved`;
+  private readonly bar = viewChild<ElementRef<HTMLElement>>('bar');
+
+  constructor() {
+    const injector = inject(Injector);
+    const root = inject(DOCUMENT).documentElement;
+    const view = inject(DOCUMENT).defaultView;
+    effect((onCleanup) => {
+      const bar = this.bar()?.nativeElement;
+      if (!bar || !view || typeof ResizeObserver !== 'function') return;
+      // How far the bar's top is from the bottom of the window while it is in sight: sticky at the bottom, or still in the page above it.
+      const place = () => {
+        const { top, bottom } = bar.getBoundingClientRect();
+        const lift = top < view.innerHeight && bottom > 0 ? Math.ceil(view.innerHeight - top) : 0;
+        root.style.setProperty('--toast-lift', `${lift}px`);
+      };
+      const observer = new ResizeObserver(place);
+      observer.observe(bar);
+      view.addEventListener('scroll', place, { passive: true, capture: true });
+      view.addEventListener('resize', place, { passive: true });
+      onCleanup(() => {
+        observer.disconnect();
+        view.removeEventListener('scroll', place, { capture: true });
+        view.removeEventListener('resize', place);
+        root.style.removeProperty('--toast-lift');
+      });
+    });
+    effect(() => {
+      if (this.saved() && !this.dirty())
+        announcePolitely(injector, $localize`Saved`, () => this.saved() && !this.dirty());
+    });
+  }
+}

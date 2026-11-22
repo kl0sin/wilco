@@ -16,6 +16,7 @@ test('the styleguide passes axe in light and dark', async ({ page }) => {
   await expect(
     page.getByRole('heading', { level: 2, name: 'People and filter controls' }),
   ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Settings controls' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Issue parts' })).toBeVisible();
   // The skeleton shows once the wait has lasted: scan it in sight.
   await page.waitForTimeout(500);
@@ -320,6 +321,99 @@ test('the people and filter controls pass axe with the searchable select and the
   await checkAccessibility(page, 'the styleguide with the default-tone dialog open');
   await page.keyboard.press('Escape');
   await expect(page.locator('#styleguide-promote-answer')).toHaveText('Last answer: cancel');
+});
+
+test('the settings controls switch, move and choose from the keyboard, drag a row, and pass axe', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await expect(page.getByRole('heading', { level: 2, name: 'Settings controls' })).toBeVisible();
+  // The switch asks, waits for the answer busy, then shows what was taken up; its name is the setting.
+  const fleet = page.getByRole('switch', { name: 'Show in Fleet' });
+  await expect(fleet).toHaveAttribute('aria-checked', 'false');
+  await fleet.focus();
+  await page.keyboard.press('Space');
+  await expect(fleet).toHaveAttribute('aria-busy', 'true');
+  await expect(fleet).toHaveAttribute('aria-checked', 'true');
+  await expect(fleet).toBeFocused();
+  await expect(
+    page.getByRole('switch', { name: 'Needs design required' }),
+  ).toHaveAccessibleDescription('A checkbox is never required.');
+  // Move up from the keyboard: the row moves at once, focus stays on the button, and the move is said once the answer agrees.
+  const list = page.getByRole('list', { name: 'Issue types', exact: true });
+  const up = list.getByRole('button', { name: 'Move Bug up' });
+  // With motion on, the row slides inside a view transition: focus never falls to the page on the way.
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await up.focus();
+  const lost = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        let body = 0;
+        const timer = setInterval(() => {
+          if (document.activeElement === document.body) body++;
+        }, 20);
+        setTimeout(() => {
+          clearInterval(timer);
+          resolve(body);
+        }, 1200);
+      }),
+  );
+  await page.keyboard.press('Enter');
+  expect(await lost).toBe(0);
+  await expect(list.getByRole('listitem').nth(1)).toContainText('Bug');
+  await expect(up).toBeFocused();
+  await expect(page.locator('#wl-announcer')).toHaveText('Bug moved to position 2.');
+  // To the top: Move up is gone there, so focus goes to the row's Move down.
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#wl-announcer')).toHaveText('Bug moved to position 1.');
+  await expect(list.getByRole('button', { name: 'Move Bug up' })).toHaveCount(0);
+  await expect(list.getByRole('button', { name: 'Move Bug down' })).toBeFocused();
+  // The swatches: arrows move and choose, and every colour is named by its look.
+  const grey = page.getByRole('radio', { name: 'Grey dashed ring' });
+  await grey.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByRole('radio', { name: 'Red ring' })).toBeChecked();
+  // A status offers only its category's colours.
+  await expect(page.getByRole('group', { name: 'Colour of In QA' }).getByRole('radio')).toHaveCount(
+    4,
+  );
+  // The save bar: there while the draft differs, Save keeps the focus after the save and "Saved" stands beside it.
+  const name = page.getByRole('textbox', { name: 'Settings sample name' });
+  await name.fill('Fleet north');
+  const bar = page.locator('app-save-bar [role="region"]');
+  await expect(bar).toHaveAccessibleName('Unsaved changes');
+  await expect(bar.getByRole('button', { name: 'Discard' })).toBeVisible();
+  await checkAccessibility(page, 'the styleguide with the save bar');
+  const save = bar.getByRole('button', { name: 'Save' });
+  await save.focus();
+  await page.keyboard.press('Enter');
+  await expect(bar).toContainText('Saved');
+  await expect(save).toBeFocused();
+  await expect(save).toHaveAttribute('aria-disabled', 'true');
+  await expect(bar.getByRole('button', { name: 'Discard' })).toHaveCount(0);
+  await expect(bar).toHaveAccessibleName('Changes saved');
+  // A name that wraps keeps its icon beside its first line, and only the level goes under it.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const longRow = list.getByRole('listitem').filter({ hasText: 'Service request' });
+  const icon = await longRow.locator('app-type-icon').boundingBox();
+  const words = await longRow.locator('b').boundingBox();
+  const chip = await longRow.locator('app-chip').boundingBox();
+  if (!icon || !words || !chip) throw new Error('the long row is not drawn');
+  expect(words.height).toBeGreaterThan(icon.height * 2);
+  expect(Math.abs(icon.y - words.y)).toBeLessThan(icon.height);
+  expect(icon.x).toBeLessThan(words.x);
+  expect(chip.y).toBeGreaterThanOrEqual(words.y + words.height - 1);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // A drag from the handle (the browser's own drag): the row lands where it is dropped, and the move is said once the answer agrees.
+  const rows = list.getByRole('listitem');
+  const before = await rows.allInnerTexts();
+  const handle = rows.nth(3).locator('.handle');
+  await handle.scrollIntoViewIfNeeded();
+  await handle.dragTo(rows.nth(1));
+  await expect(page.locator('#wl-announcer')).toHaveText(/moved to position 2\.$/);
+  const after = await rows.allInnerTexts();
+  expect(after[1]).toBe(before[3]);
+  await checkAccessibility(page, 'the styleguide after a row was dragged');
 });
 
 test('the filter menus pass axe open, keep the search field outside the menu, and stay open on a toggle', async ({

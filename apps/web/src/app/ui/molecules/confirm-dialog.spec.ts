@@ -110,6 +110,19 @@ describe('ConfirmDialog', () => {
     expect(button('Leave')?.classList.contains('wl-btn--danger')).toBe(false);
   });
 
+  it('words the safe answer as asked, and still starts on it', async () => {
+    const { open } = await render();
+    const { answer } = await open({ action: 'Leave', cancel: 'Stay' });
+    const stay = button('Stay');
+    expect([stay !== undefined, button('Cancel'), document.activeElement === stay]).toEqual([
+      true,
+      undefined,
+      true,
+    ]);
+    stay?.click();
+    expect(await answer).toBe(false);
+  });
+
   it('never opens two at once: a second ask while one is open answers false', async () => {
     const { host, settle } = await render();
     const first = host.ask();

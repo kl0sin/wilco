@@ -33,7 +33,8 @@ export const BUSY_DELAY_MS = 300;
     '[class.wl-btn--xl]': "size() === 'xl'",
     '[class.wl-btn--block]': 'block()',
     '[attr.aria-busy]': "busy() ? 'true' : null",
-    '[attr.aria-disabled]': "busy() ? 'true' : null",
+    '[attr.aria-disabled]': "busy() || unavailable() ? 'true' : null",
+    '[attr.aria-describedby]': 'describedBy()',
   },
 })
 export class ButtonDirective {
@@ -46,12 +47,16 @@ export class ButtonDirective {
   readonly block = input(false, { transform: booleanAttribute });
   readonly busy = input(false);
   readonly busyLabel = input<string>();
+  /** Not to be pressed now, but kept in the tab order with its focus: `aria-disabled`, faded, clicks swallowed, as busy does without the spinner (the save bar's Save after a save, a Move button while a move is on its way). A native `disabled` takes focus away; this does not. */
+  readonly unavailable = input(false);
+  /** The id of the words that say why it is unavailable, shown beside it ("Save or discard your changes first."): the atom wires the description, so a page never writes it by hand (token-test rule 9). */
+  readonly describedBy = input<string | null>(null);
 
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     // In the capture phase, so it runs before any (click) on the same element and before routerLink.
     const swallow = (event: Event) => {
-      if (!this.busy()) return;
+      if (!this.busy() && !this.unavailable()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     };

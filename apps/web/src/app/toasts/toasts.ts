@@ -22,11 +22,11 @@ import { ToastService } from './toast.service';
     }
   `,
   styles: `
-    /* Centred without a transform, which the enter and exit motion animate. As wide as the message, within the narrow gutter. */
+    /* Centred without a transform, which the enter and exit motion animate. As wide as the message, within the narrow gutter. Above a save bar that is shown (--toast-lift). */
     .toast {
       position: fixed;
       inset-inline: 0;
-      bottom: var(--space-24);
+      bottom: max(var(--space-24), calc(var(--toast-lift) + var(--space-8)));
       z-index: var(--z-toast);
       box-sizing: border-box;
       width: max-content;

@@ -20,7 +20,8 @@ const tabStops = (page: Page): Promise<Stop[]> =>
     ].filter(
       (node) =>
         node.tabIndex >= 0 &&
-        !(node as HTMLButtonElement).disabled &&
+        // :disabled, not .disabled: a control inside a disabled fieldset (a read-only swatch group) is disabled too.
+        !node.matches(':disabled') &&
         !node.closest('[inert], [aria-hidden="true"]') &&
         node.checkVisibility({ visibilityProperty: true }),
     );
@@ -149,7 +150,14 @@ test.describe('keyboard walk', () => {
         // Not vacuous: the walk met the parts by name.
         expect(stops.length).toBeGreaterThan(40);
         const names = stops.map((stop) => stop.name);
-        for (const name of ['Make it busy', 'Create project', 'Software team', 'Show a failure'])
+        for (const name of [
+          'Make it busy',
+          'Create project',
+          'Software team',
+          'Show a failure',
+          'Move Bug up',
+          'Grey dashed ring',
+        ])
           expect(
             names.some((stop) => stop.includes(name)),
             name,

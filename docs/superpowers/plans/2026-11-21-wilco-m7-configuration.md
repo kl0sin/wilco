@@ -6,7 +6,7 @@
 
 **Architecture:** Migration `0007_project_configuration` adds `project.config_version`, `retired_at` on `issue_type` and `status`, case-insensitive unique names among active rows, the checks the code has relied on (icons, palette tokens, resolutions only on done statuses, no self-move), the tables `custom_field` and `custom_field_project`, an index for the project's configuration changes in `audit_log`, and narrows the application role's update grants to the columns the product changes (so a key, a type's project, a field's type can never change in SQL). Every settings command runs through one helper, `configCommand` (`apps/api/src/projects/config-command.ts`): the organisation row `for share`, the project row `FOR UPDATE` (an explicit `select … for update`), the caller's live bindings and an ability built from them, 404/403/409 in a fixed order, the work, `config_version + 1`, and the new `ProjectSettings` read in the same transaction. Every issue command takes the project row `FOR KEY SHARE` (create keeps `FOR NO KEY UPDATE`) before its issue row, so a settings command and an issue command never interleave, and checks `archived_at` under that lock. Statuses and types are retired, never deleted; the issues in one are moved by a set-based method under `src/issues/` on the caller's transaction (the one write path), with `transitioned` or `field_changed` history rows under the same request id as the audit entry. Custom values live in `issue.custom_values` (spec 7) and are written by `IssueService.update` with one `field_changed` row per field. The web gains a `settings/` feature (a settings shell with its nav and store, one section component per screen, the organisation fields page), three shared parts in `ui/` (Switch, Reorderable list, Colour swatch group), and custom fields in the issue page's Details rail after wave C.
 
-**Tech Stack:** everything from milestones 1 to 6 and the design system's waves A and C, unchanged. No new dependency (`@angular/cdk/drag-drop` is part of the pinned CDK 22.3.0).
+**Tech Stack:** everything from milestones 1 to 6 and the design system's waves A and C, unchanged. No new dependency. (`@angular/cdk/drag-drop` was planned for the reorderable list; as built in Task 16 the list uses the browser's own drag instead, because CDK's drag and drop brought about 1.6 kB of rxjs schedulers into the initial bundle.)
 
 **Spec:** `docs/superpowers/specs/2026-11-19-wilco-design.md` sections 2, 5 (Concepts, Built-in templates, "Changing configuration that issues already use"), 6 (One write path, API), 7, 8, 9, 10, 11 ("Not drawn yet"), 17 (milestone 7, "The issue page in phase 1", "Other screens in phase 1"), 18. Design: `docs/design/design-system.md` sections 1 (principle 8), 4.2 (disclosure, inline confirmation, reorder), 5.5 (Switch, Settings nav, Reorderable list, Colour swatch group, Transition list, Save bar), 6.4, 7.2, 9, 11 row B5; mockups in `docs/design/beacon/`.
 
@@ -109,7 +109,7 @@ Each is binding for the tasks below. "Owner question" marks a default the owner 
 34. **Grants** (0007). `project`: update only `name, description, visibility, archived_at, next_issue_number, config_version`. `issue_type`: update only `name, icon, level, position, retired_at`. `status`: update only `name, category, color, position, resolutions, retired_at`. `workflow_transition`: update only `name` (rows are replaced by delete and insert; delete stays: transitions are not history). `custom_field`: no delete, update only `name, options, position, version, retired_at`. `custom_field_project`: no delete, update only `enabled, required, type_ids`. The role guard (`db/role-guard.ts`) does not change: these tables are not history; `role-guard.e2e-spec.ts` stays green and Task 2's test asserts every grant.
 35. **Index ceilings.** No index on `issue (project_id, status_id)`: the in-use read and the mover read the project's live rows through `issue_project_list` (0006), `ponytail:` fine to tens of thousands of issues per project, add `issue (status_id) where deleted_at is null` when measured slow. No GIN index on `custom_values` until filtering by fields arrives.
 36. **What the settings screens show to whom.** Project Admin: every control. Member and Viewer: the same sections read-only (no add rows, no switches, no save bar, values as text and glyphs), with a lead "Only project Admins can change these settings." An archived project: every section read-only with the archived banner and, for Admins, Unarchive.
-37. **Colour names.** The swatch group and the option colour picker name each palette token by its look, in words (defaults, Task 1 may change them and the plan follows): `st-todo` "Grey ring", `st-reopened` "Red ring", `st-progress` "Amber", `st-review` "Blue", `st-readyqa` "Pink", `st-inqa` "Teal", `st-done` "Green check", `st-closed` "Grey check". The names live once in `ui/atoms/status-glyph.ts` (`STATUS_LOOK_NAMES`).
+37. **Colour names.** The swatch group and the option colour picker name each palette token by its look, in words (defaults, Task 1 may change them and the plan follows): `st-todo` "Grey dashed ring", `st-reopened` "Red ring", `st-progress` "Amber", `st-review` "Blue", `st-readyqa` "Pink", `st-inqa` "Teal", `st-done` "Green check", `st-closed` "Grey cross". The names live once in `ui/atoms/status-glyph.ts` (`STATUS_LOOK_NAMES`).
 
 ## Mockups
 
@@ -172,7 +172,7 @@ packages/contracts/src/
   mcp.ts                                            (changed) getProjectSchemaOutput without configVersion
   index.ts                                          (changed) exports
 apps/web/src/app/
-  ui/atoms/switch.ts (+ .spec.ts)                   button[appSwitch]
+  ui/atoms/switch.ts (+ .spec.ts)                   app-switch (as built: a component around a native button)
   ui/atoms/status-glyph.ts                          (changed) STATUS_LOOK_NAMES
   ui/molecules/reorder-list.ts (+ .spec.ts)         app-reorder-list
   ui/molecules/swatch-group.ts (+ .spec.ts)         app-swatch-group
@@ -196,7 +196,7 @@ apps/web/src/app/
   settings/org-fields-page.ts, .html (+ .spec.ts)
   settings/field-form.ts (+ .spec.ts)               create and edit a field, the options editor
   settings/testing.ts                               fixtures: FLEET_SETTINGS, CUSTOMER, …
-  settings/settings.routes.ts                       child routes
+  settings/refusals.ts                              the toast words of a refusal, shared by the sections (as built; no settings.routes.ts: the sections are inline children in app.routes.ts)
   issues/custom-field-property.ts (+ .spec.ts)      one custom field in the rail (after wave C)
   issues/custom-value.ts (+ .spec.ts)               pure: a value to its words, an input to a value
   issues/details-rail.*, activity-list.*            (changed) the custom fields; wording for custom changes
@@ -3160,6 +3160,8 @@ Runs in the worktree `wilco-m7-web` on `feat/m7-web`, after Task 1's mockups and
 
 **Depth.** The pure functions are given whole with their specs (`workflow-draft.ts`, `change-sentence.ts`, `issues/custom-value.ts`), and the store's request code; components are written by the implementer from the interfaces, the spec names (each spec asserts what its title says), the mockup frames and the edge cases, as milestone 6's web tasks were.
 
+**As built in Tasks 16 to 18 (read before Tasks 19 to 26; the listings below are left as planned, these lines win where they differ).** (1) `ui/atoms/switch.ts` is `app-switch`, a component around a native `button role="switch"` (the selector rule wants element selectors, and a component keeps its look out of the global styles): `checked`, `busy`, `disabled` (aria-disabled, still focusable), `labelledBy` (an id), `toggled`; inside `app-form-field` the label names it and the hint describes it. (2) `app-swatch-group` is generic: `options: SwatchOption<T>[]` (`{ value, label }`), `value`, `glyph: 'status' | 'type' | null`, `disabled`, `chosen`; `colourOptions(colours?)` makes the palette options with `STATUS_LOOK_NAMES`. (3) `app-reorder-list` drags with the browser's own drag from the handle (no `@angular/cdk/drag-drop`: about 1.6 kB of rxjs schedulers would join the initial bundle), has an `ng-template[appReorderRowEnd]` for what follows the Move buttons and `editing` (a row's id whose Move buttons give way to an in-place editor). (4) No `settings.routes.ts` and no `loadChildren` (it costs about 6 kB of the initial bundle, measured): the sections are inline `children` of `projects/:key/settings` in `app.routes.ts`, each `loadComponent`, and a section with a draft is guarded by `canDeactivate: [leaveDraft]`, which calls the section's own `canLeave()` (`askToLeave(dialog, dirty)` in `settings/unsaved.ts`); `HasDraft` is `{ dirty(); canLeave() }`. The initial bundle has about 0.3 kB left under the 396 kB warning: each later section's child route line costs about 0.1 kB. (5) `openRemoveDialog(dialog, data): Promise<void>` keeps the dialog open while the removal runs: `data.remove(choice)` answers null (done or already said) or the sentence to show under the choice; `inUse` and `targets` are functions, read again after a refusal. (6) Shared refusal words are in `settings/refusals.ts` (`CONFLICT`, `refusalText`). (7) `appButton` gained `unavailable` (aria-disabled, focusable) and `describedBy`; `app-form-field` gained `counter` and `readonly`; `ConfirmRequest` gained `cancel`; `app-chip` gained `tone="quiet"`. (8) The settings nav lists only the sections built so far; each section task adds its line in `settings-page.ts` and its child route.
+
 ### Task 16: Switch, Reorderable list, Colour swatch group
 
 **Files:**
@@ -3427,7 +3429,7 @@ export interface RemoveDialogData {
   name: string;
   targets: readonly { id: string; name: string; glyph: string; resolutions: readonly string[] }[];
 }
-export function openRemoveDialog(dialog: Dialog, data: RemoveDialogData): Promise<RemoveChoice | null>; // null: cancelled
+export function openRemoveDialog(dialog: Dialog, data: RemoveDialogData): Promise<RemoveChoice | null>; // null: cancelled (as built: Promise<void> with data.remove, see "As built in Tasks 16 to 18")
 ```
 
 - [ ] **Step 1: Write the failing specs**

@@ -1,8 +1,8 @@
 import { Component, input } from '@angular/core';
 
-export type ChipTone = 'neutral' | 'warn' | 'count' | 'role' | 'label';
+export type ChipTone = 'neutral' | 'warn' | 'count' | 'role' | 'label' | 'quiet';
 
-/** A small pill of plain text (the whole sentence, never a bare number): `neutral` for a label ("You"), `role` for a person's role ("Owner"), `warn` for "Development only", `label` for an issue's label (its text ends in an ellipsis when the cell is narrower; the caller gives the chip the whole label as `title`), `count` for the viewer's own capped count ("3 assigned to you", "99+ assigned to you"), never a total that grows with data. */
+/** A small pill of plain text (the whole sentence, never a bare number): `neutral` for a label ("You"), `role` for a person's role ("Owner"), `warn` for "Development only", `quiet` for a note beside a name ("Default for new issues"), `label` for an issue's label (its text ends in an ellipsis when the cell is narrower; the caller gives the chip the whole label as `title`), `count` for the viewer's own capped count ("3 assigned to you", "99+ assigned to you"), never a total that grows with data. */
 @Component({
   selector: 'app-chip',
   host: { '[attr.data-tone]': 'tone()' },
@@ -49,6 +49,11 @@ export type ChipTone = 'neutral' | 'warn' | 'count' | 'role' | 'label';
       min-inline-size: 0;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+    /* A note beside a name rather than a value of it ("Default for new issues", settings-types frame 01): the track fill, no ring. */
+    :host([data-tone='quiet']) {
+      background: var(--strip-track);
+      box-shadow: none;
     }
     :host([data-tone='count']) {
       color: var(--text);

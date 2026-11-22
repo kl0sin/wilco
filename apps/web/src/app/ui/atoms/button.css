@@ -108,7 +108,8 @@
     font-weight: var(--fw-semibold);
   }
 
-  .wl-btn:disabled {
+  .wl-btn:disabled,
+  .wl-btn[aria-disabled='true']:not([aria-busy='true']) {
     opacity: 0.5;
     cursor: not-allowed;
   }

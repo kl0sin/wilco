@@ -452,6 +452,18 @@ describe('IssueListPage', () => {
     const link = [...el.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Members');
     expect(link?.getAttribute('href')).toBe('/projects/FLT/members');
   });
+  it.each(['Admin', 'Member', 'Viewer'] as const)(
+    'links to the project’s settings for everyone who reads the project (%s)',
+    async (role) => {
+      const { el } = await render({
+        'GET /projects/FLT': { status: 200, body: { ...FLEET, role } },
+        'GET /projects/FLT/issues': page([]),
+      });
+      const link = [...el.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Settings');
+      expect(link?.getAttribute('href')).toBe('/projects/FLT/settings');
+      expect(link?.querySelector('app-icon')).not.toBeNull();
+    },
+  );
   it('says when the next page could not be loaded', async () => {
     const { fixture, more } = await render({
       'GET /projects/FLT/issues': page([loop], 'b2s'),

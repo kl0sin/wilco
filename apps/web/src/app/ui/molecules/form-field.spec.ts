@@ -181,6 +181,46 @@ describe('FormField', () => {
     });
   });
 
+  it('counts at the end of its hint line and in the description, and does not require a read-only value', async () => {
+    @Component({
+      imports: [FormField, InputDirective],
+      template: `
+        <app-form-field
+          label="Description"
+          i18n-label
+          hint="Shown under the name on the project list."
+          i18n-hint
+          [counter]="count()"
+          optional
+        >
+          <textarea appInput name="description"></textarea>
+        </app-form-field>
+        <app-form-field label="Key" i18n-label hint="Keys cannot change yet." i18n-hint readonly>
+          <input appInput name="key" readonly value="FLT" />
+        </app-form-field>
+      `,
+    })
+    class Counted {
+      readonly count = signal<string | null>('38 of 200');
+    }
+    const fixture = TestBed.createComponent(Counted);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const described = (name: string) =>
+      (el.querySelector(`[name="${name}"]`)?.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent?.trim());
+    expect(described('description')).toEqual([
+      'Shown under the name on the project list.',
+      '38 of 200',
+    ]);
+    fixture.componentInstance.count.set(null);
+    await fixture.whenStable();
+    expect(described('description')).toEqual(['Shown under the name on the project list.']);
+    const key = el.querySelector<HTMLInputElement>('[name="key"]');
+    expect([key?.required, described('key')]).toEqual([false, ['Keys cannot change yet.']]);
+  });
+
   it('hides its label visually and keeps it as the control’s name', async () => {
     @Component({
       imports: [FormField, InputDirective],

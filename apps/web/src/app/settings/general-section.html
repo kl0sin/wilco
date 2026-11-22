@@ -1,0 +1,119 @@
+<section aria-labelledby="settings-general-heading">
+  <h2 id="settings-general-heading" class="wl-heading-section" i18n>General</h2>
+  @let project = store.project();
+  @if (project) {
+    @if (store.editable()) {
+      <form class="wl-card form" novalidate (submit)="$event.preventDefault()">
+        <app-form-field #nameField label="Name" i18n-label [error]="nameError()">
+          <input
+            appInput
+            name="name"
+            maxlength="100"
+            autocomplete="off"
+            [value]="name()"
+            (input)="edit('name', $any($event.target).value)"
+          />
+        </app-form-field>
+        <app-form-field
+          #descriptionField
+          label="Description"
+          i18n-label
+          optional
+          hint="Shown under the name on the project list."
+          i18n-hint
+          [counter]="count()"
+          [error]="descriptionError()"
+        >
+          <textarea
+            appInput
+            name="description"
+            rows="3"
+            maxlength="200"
+            [value]="description()"
+            (input)="edit('description', $any($event.target).value)"
+          ></textarea>
+        </app-form-field>
+        <app-form-field
+          class="key"
+          label="Key"
+          i18n-label
+          hint="Keys cannot change yet."
+          i18n-hint
+          readonly
+        >
+          <input appInput mono readonly [value]="project.key" />
+        </app-form-field>
+        <app-radio-tiles
+          legend="Who sees it"
+          i18n-legend
+          [value]="visibility()"
+          (valueChange)="edit('visibility', $event)"
+        >
+          <app-radio-tile value="organisation" heading="Everyone in the organisation" i18n-heading>
+            <span i18n>Everyone who signs in can see it and add issues.</span>
+          </app-radio-tile>
+          <app-radio-tile value="private" heading="Private" i18n-heading>
+            <span i18n>Visible to its members and to organisation Owners and Admins.</span>
+          </app-radio-tile>
+        </app-radio-tiles>
+      </form>
+      <app-save-bar
+        [dirty]="dirty()"
+        [busy]="store.busy().has('general')"
+        [saved]="saved()"
+        (save)="save()"
+        (discard)="discard()"
+      />
+      <div class="danger">
+        <div class="words">
+          <b i18n>Archive</b>
+          <p i18n>An archived project is read-only. You can unarchive it at any time.</p>
+        </div>
+        <div class="act">
+          <button
+            type="button"
+            appButton="danger"
+            [unavailable]="dirty()"
+            [describedBy]="dirty() ? 'settings-archive-why' : null"
+            [busy]="store.busy().has('archive')"
+            busyLabel="Archiving…"
+            i18n-busyLabel
+            (click)="archive()"
+            i18n
+          >
+            Archive project
+          </button>
+          @if (dirty()) {
+            <p class="why" id="settings-archive-why" i18n>Save or discard your changes first.</p>
+          }
+        </div>
+      </div>
+    } @else {
+      <dl class="wl-card read">
+        <dt i18n>Name</dt>
+        <dd class="name">{{ project.name }}</dd>
+        <dt i18n>Description</dt>
+        <dd>
+          @if (project.description) {
+            {{ project.description }}
+          } @else {
+            <span class="quiet" i18n>No description.</span>
+          }
+        </dd>
+        <dt i18n>Key</dt>
+        <dd>
+          <span class="key-text">{{ project.key }}&ngsp;</span>
+          <span class="wl-hint" i18n>Keys cannot change yet.</span>
+        </dd>
+        <dt i18n>Who sees it</dt>
+        <dd>
+          @if (project.visibility === 'private') {
+            <ng-container i18n>Private</ng-container>
+          } @else {
+            <ng-container i18n>Everyone in the organisation</ng-container>
+          }
+        </dd>
+      </dl>
+    }
+  }
+</section>

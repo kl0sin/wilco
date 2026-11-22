@@ -1,0 +1,384 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { Me, ProjectSettings } from '@wilco/contracts';
+import { fakeServer, type Reply } from '../api/testing';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { ANNA, PIOTR } from '../session/testing';
+import { ToastService } from '../toasts/toast.service';
+import { ConfirmDialog, type ConfirmRequest } from '../ui/molecules/confirm-dialog';
+import { GeneralSection } from './general-section';
+import { SettingsStore } from './settings.store';
+import { FLEET_SETTINGS, answered, refused, settingsAs } from './testing';
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
+const CONFLICT =
+  'Somebody else changed these settings. Your change was not saved; check it and save again.';
+
+async function render(
+  routes: Record<string, Reply | readonly Reply[]>,
+  options: { me?: Me; confirm?: boolean } = {},
+) {
+  const server = fakeServer(routes);
+  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  const asked: ConfirmRequest[] = [];
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      SettingsStore,
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(options.me ?? ANNA) } },
+      {
+        provide: ConfirmDialog,
+        useValue: {
+          confirm: (request: ConfirmRequest) => {
+            asked.push(request);
+            return Promise.resolve(options.confirm ?? true);
+          },
+        },
+      },
+    ],
+  });
+  await TestBed.inject(SessionStore).load();
+  const store = TestBed.inject(SettingsStore);
+  await store.load('FLT');
+  const toast = vi.spyOn(TestBed.inject(ToastService), 'show');
+  const fixture = TestBed.createComponent(GeneralSection);
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  const settle = () => fixture.whenStable();
+  /** The control a visible label names. */
+  const control = <T extends HTMLElement = HTMLInputElement>(label: string) => {
+    const node = [...el.querySelectorAll('label')].find((each) =>
+      each.textContent?.replace(/\s+/g, ' ').trim().startsWith(label),
+    );
+    return (node?.htmlFor ? document.getElementById(node.htmlFor) : null) as T | null;
+  };
+  const type = async (label: string, value: string) => {
+    const field = control<HTMLInputElement | HTMLTextAreaElement>(label);
+    if (!field) throw new Error(`no field ${label}`);
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+    await settle();
+  };
+  const button = (name: string) =>
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (node) => node.textContent?.replace(/\s+/g, ' ').trim() === name,
+    );
+  const radio = (name: string) =>
+    [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')].find((node) =>
+      (node.getAttribute('aria-labelledby') ?? '')
+        .split(' ')
+        .some((id) => document.getElementById(id)?.textContent?.trim() === name),
+    );
+  const bar = () => el.querySelector('app-save-bar [role="region"]');
+  const patches = () => server.calls.filter((call) => call.method === 'PATCH');
+  return {
+    fixture,
+    el,
+    server,
+    store,
+    toast,
+    asked,
+    settle,
+    control,
+    type,
+    button,
+    radio,
+    bar,
+    patches,
+    describedBy: (node: Element | null) =>
+      (node?.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent?.trim()),
+  };
+}
+
+const loaded = (settings: ProjectSettings = FLEET_SETTINGS) => ({
+  'GET /projects/FLT/settings': ok(settings),
+});
+
+describe('GeneralSection', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('fills the form from the settings', async () => {
+    const { el, control, radio } = await render(loaded());
+    expect(el.querySelector('h2')?.textContent?.trim()).toBe('General');
+    expect(control('Name')?.value).toBe('Fleet');
+    expect(control<HTMLTextAreaElement>('Description')?.value).toBe(
+      'Driver app and offline sync for depots',
+    );
+    expect(radio('Everyone in the organisation')?.checked).toBe(true);
+  });
+
+  it('shows the key read-only with "Keys cannot change yet."', async () => {
+    const { control, describedBy } = await render(loaded());
+    const key = control('Key');
+    expect([key?.value, key?.readOnly, key?.required]).toEqual(['FLT', true, false]);
+    expect(describedBy(key)).toEqual(['Keys cannot change yet.']);
+  });
+
+  it('counts the description’s characters as "38 of 200"', async () => {
+    const { control, describedBy, type } = await render(loaded());
+    const description = control<HTMLTextAreaElement>('Description');
+    expect(describedBy(description)).toEqual([
+      'Shown under the name on the project list.',
+      '38 of 200',
+    ]);
+    await type('Description', 'x'.repeat(200));
+    expect(describedBy(description)).toContain('200 of 200');
+    expect(description?.maxLength).toBe(200);
+  });
+
+  it('shows the save bar once something changes and hides it on Discard', async () => {
+    const { bar, type, button, control, settle } = await render(loaded());
+    expect(bar()).toBeNull();
+    await type('Name', 'Fleet north');
+    expect(bar()).not.toBeNull();
+    // Back to what is stored: nothing to save.
+    await type('Name', 'Fleet');
+    expect(bar()).toBeNull();
+    await type('Name', 'Fleet north');
+    button('Discard')?.click();
+    await settle();
+    expect(bar()).toBeNull();
+    expect(control('Name')?.value).toBe('Fleet');
+  });
+
+  it('lets the address change when nothing is unsaved, and asks "Leave without saving?" when something is', async () => {
+    const { fixture, type, asked } = await render(loaded(), { confirm: false });
+    expect(await fixture.componentInstance.canLeave()).toBe(true);
+    await type('Name', 'Fleet north');
+    expect(await fixture.componentInstance.canLeave()).toBe(false);
+    expect(asked.map((request) => [request.heading, request.cancel])).toEqual([
+      ['Leave without saving?', 'Stay'],
+    ]);
+  });
+
+  it('puts focus on the first field after Discard', async () => {
+    const { fixture, type, button, control } = await render(loaded());
+    await type('Name', 'Fleet north');
+    button('Discard')?.click();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(control('Name'));
+  });
+
+  it('sends only what changed, with the version', async () => {
+    const { type, button, patches, settle } = await render({
+      ...loaded(),
+      'PATCH /projects/FLT': ok(answered(FLEET_SETTINGS, { name: 'Fleet north' })),
+    });
+    await type('Name', 'Fleet north');
+    button('Save')?.click();
+    await settle();
+    expect(patches().map((call) => call.body)).toEqual([{ name: 'Fleet north', version: 7 }]);
+  });
+
+  it('says Saved after a save', async () => {
+    const { type, button, bar, settle } = await render({
+      ...loaded(),
+      'PATCH /projects/FLT': ok(answered(FLEET_SETTINGS, { name: 'Fleet north' })),
+    });
+    await type('Name', 'Fleet north');
+    const save = button('Save');
+    save?.focus();
+    save?.click();
+    await settle();
+    expect(bar()?.textContent).toContain('Saved');
+    expect(document.activeElement).toBe(save);
+    expect(save?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('asks for a name before sending an empty one', async () => {
+    const { type, button, patches, control, describedBy, settle } = await render(loaded());
+    await type('Name', '   ');
+    button('Save')?.click();
+    await settle();
+    expect(patches()).toEqual([]);
+    expect(describedBy(control('Name'))).toContain('Enter a name.');
+    expect(control('Name')?.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(control('Name'));
+  });
+
+  it('shows the server’s field errors under their fields and focuses the first', async () => {
+    const { type, button, control, describedBy, settle } = await render({
+      ...loaded(),
+      'PATCH /projects/FLT': refused(422, 'validation_failed', {
+        fields: { description: 'too_big', name: 'too_big' },
+      }),
+    });
+    await type('Name', 'N'.repeat(101));
+    await type('Description', 'Too long somehow');
+    button('Save')?.click();
+    await settle();
+    expect(describedBy(control('Name'))).toContain('At most 100 characters.');
+    expect(describedBy(control('Description'))).toContain('At most 200 characters.');
+    expect(document.activeElement).toBe(control('Name'));
+  });
+
+  it('keeps the draft and says so when somebody else saved first', async () => {
+    const theirs = answered(FLEET_SETTINGS, { description: 'Theirs' });
+    const { type, button, control, toast, settle, bar } = await render({
+      'GET /projects/FLT/settings': [ok(FLEET_SETTINGS), ok(theirs)],
+      'PATCH /projects/FLT': refused(409, 'version_conflict', { version: 8 }),
+    });
+    await type('Name', 'Fleet north');
+    button('Save')?.click();
+    await settle();
+    expect(toast).toHaveBeenCalledWith(CONFLICT);
+    expect(control('Name')?.value).toBe('Fleet north');
+    // What the person did not touch shows the other change.
+    expect(control<HTMLTextAreaElement>('Description')?.value).toBe('Theirs');
+    expect(bar()).not.toBeNull();
+  });
+
+  it('takes the conflict toast away once a save works', async () => {
+    const theirs = answered(FLEET_SETTINGS, { description: 'Theirs' });
+    const { type, button, settle } = await render({
+      'GET /projects/FLT/settings': [ok(FLEET_SETTINGS), ok(theirs)],
+      'PATCH /projects/FLT': [
+        refused(409, 'version_conflict', { version: 8 }),
+        ok(answered(theirs, { name: 'Fleet north' })),
+      ],
+    });
+    const toasts = TestBed.inject(ToastService);
+    await type('Name', 'Fleet north');
+    button('Save')?.click();
+    await settle();
+    expect(toasts.message()).toBe(CONFLICT);
+    button('Save')?.click();
+    await settle();
+    expect(toasts.message()).toBeNull();
+  });
+
+  it('after a conflict sends only the fields the person edited, never an untouched visibility or description from before the reload', async () => {
+    const theirs = answered(FLEET_SETTINGS, { description: 'Theirs', visibility: 'private' });
+    const { type, button, patches, settle } = await render({
+      'GET /projects/FLT/settings': [ok(FLEET_SETTINGS), ok(theirs)],
+      'PATCH /projects/FLT': [
+        refused(409, 'version_conflict', { version: 8 }),
+        ok(answered(theirs, { name: 'Fleet north' })),
+      ],
+    });
+    await type('Name', 'Fleet north');
+    button('Save')?.click();
+    await settle();
+    button('Save')?.click();
+    await settle();
+    expect(patches().map((call) => call.body)).toEqual([
+      { name: 'Fleet north', version: 7 },
+      { name: 'Fleet north', version: 8 },
+    ]);
+  });
+
+  it('reseeds untouched fields from every answer', async () => {
+    const { store, control, type, settle } = await render({
+      'GET /projects/FLT/settings': [
+        ok(FLEET_SETTINGS),
+        ok(answered(FLEET_SETTINGS, { name: 'Renamed', description: 'New words' })),
+      ],
+    });
+    await type('Description', 'Mine');
+    await store.load('FLT');
+    await settle();
+    expect(control('Name')?.value).toBe('Renamed');
+    expect(control<HTMLTextAreaElement>('Description')?.value).toBe('Mine');
+  });
+
+  it('asks before making the project private, with who loses access', async () => {
+    const { radio, button, asked, patches, settle, fixture } = await render(loaded(), {
+      confirm: false,
+    });
+    radio('Private')?.click();
+    await fixture.whenStable();
+    button('Save')?.click();
+    await settle();
+    expect(asked).toEqual([
+      {
+        heading: 'Make Fleet private?',
+        body: 'Members of the organisation who are not added to Fleet will no longer see it or its issues. Their assistant tokens limited to Fleet stop reading it.',
+        action: 'Make private',
+        tone: 'default',
+      },
+    ]);
+    // No: nothing is sent and the draft stays.
+    expect(patches()).toEqual([]);
+    expect(radio('Private')?.checked).toBe(true);
+  });
+
+  it('asks before making the project visible to the organisation', async () => {
+    const secret = answered(FLEET_SETTINGS, { visibility: 'private' });
+    const { radio, button, asked, patches, settle, fixture } = await render({
+      ...loaded(secret),
+      'PATCH /projects/FLT': ok(answered(secret, { visibility: 'organisation' })),
+    });
+    radio('Everyone in the organisation')?.click();
+    await fixture.whenStable();
+    button('Save')?.click();
+    await settle();
+    expect(asked.map((request) => [request.heading, request.body, request.action])).toEqual([
+      [
+        'Make Fleet visible to the organisation?',
+        'Every member of the organisation will see Fleet and its issues.',
+        'Make visible',
+      ],
+    ]);
+    expect(patches().map((call) => call.body)).toEqual([
+      { visibility: 'organisation', version: 8 },
+    ]);
+  });
+
+  it('disables Archive while there are unsaved changes, with its reason', async () => {
+    const { type, button, describedBy, asked } = await render(loaded());
+    expect(button('Archive project')?.getAttribute('aria-disabled')).toBeNull();
+    await type('Name', 'Fleet north');
+    const archive = button('Archive project');
+    // Still in the tab order, so its reason is heard on the way.
+    expect([archive?.disabled, archive?.getAttribute('aria-disabled')]).toEqual([false, 'true']);
+    expect(describedBy(archive ?? null)).toEqual(['Save or discard your changes first.']);
+    archive?.click();
+    expect(asked).toEqual([]);
+  });
+
+  it('archives after its confirm, in the danger tone', async () => {
+    const { button, asked, server, settle } = await render({
+      ...loaded(),
+      'POST /projects/FLT/archive': ok(
+        answered(FLEET_SETTINGS, { archivedAt: '2026-11-22T10:00:00.000Z' }),
+      ),
+    });
+    button('Archive project')?.click();
+    await settle();
+    expect(asked.map((request) => [request.heading, request.action, request.tone])).toEqual([
+      ['Archive Fleet?', 'Archive Fleet', 'danger'],
+    ]);
+    expect(server.calls.at(-1)).toEqual({
+      method: 'POST',
+      path: '/projects/FLT/archive',
+      body: { version: 7 },
+    });
+    expect(button('Archive project')).toBeUndefined();
+  });
+
+  it('is read-only for a Member and for an archived project', async () => {
+    const member = await render(loaded(settingsAs('Member')), { me: PIOTR });
+    const read = (el: HTMLElement) =>
+      [...el.querySelectorAll('dt')].map((term) => [
+        term.textContent?.trim(),
+        term.nextElementSibling?.textContent?.replace(/\s+/g, ' ').trim(),
+      ]);
+    expect(read(member.el)).toEqual([
+      ['Name', 'Fleet'],
+      ['Description', 'Driver app and offline sync for depots'],
+      ['Key', 'FLT Keys cannot change yet.'],
+      ['Who sees it', 'Everyone in the organisation'],
+    ]);
+    expect(member.el.querySelectorAll('input, textarea, button').length).toBe(0);
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const archived = await render(
+      loaded(answered(FLEET_SETTINGS, { archivedAt: '2026-11-13T09:00:00.000Z' })),
+    );
+    expect(archived.el.querySelectorAll('input, textarea, button').length).toBe(0);
+    expect(archived.el.querySelectorAll('dt').length).toBe(4);
+  });
+});

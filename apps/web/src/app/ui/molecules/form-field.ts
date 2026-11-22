@@ -23,7 +23,14 @@ import { FIELD_CONTEXT, nextFieldId, type FieldContext } from '../atoms/field-co
       }
     </label>
     <ng-content />
-    @if (hint()) {
+    @if (counter(); as counter) {
+      <div class="hints">
+        @if (hint()) {
+          <p class="wl-hint" [id]="hintId">{{ hint() }}</p>
+        }
+        <p class="wl-hint count" [id]="counterId">{{ counter }}</p>
+      </div>
+    } @else if (hint()) {
       <p class="wl-hint" [id]="hintId">{{ hint() }}</p>
     }
     @if (error()) {
@@ -41,6 +48,18 @@ import { FIELD_CONTEXT, nextFieldId, type FieldContext } from '../atoms/field-co
       font-weight: var(--fw-regular);
       color: var(--text3);
     }
+    .hints {
+      display: flex;
+      gap: var(--space-12);
+    }
+    .hints > p {
+      margin: 0;
+    }
+    .hints > .count {
+      margin-inline-start: auto;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
   `,
 })
 export class FormField implements FieldContext {
@@ -51,16 +70,25 @@ export class FormField implements FieldContext {
   readonly optional = input(false, { transform: booleanAttribute });
   /** Keeps the label as the control's name but out of sight, where a visible label beside it already says it (the Labels field in the issue's Details, next to its row's term). */
   readonly hideLabel = input(false, { transform: booleanAttribute });
+  /** How much of the room is used, in words ("38 of 200"), at the end of the hint's line and in the control's description (settings-general frame 02). */
+  readonly counter = input<string | null>(null);
+  /** The control shows a value nobody changes here (the project's key): it is not required. */
+  readonly readonly = input(false, { transform: booleanAttribute });
 
   readonly id = nextFieldId();
   readonly labelId = `${this.id}-label`;
   protected readonly hintId = `${this.id}-hint`;
   protected readonly errorId = `${this.id}-error`;
+  protected readonly counterId = `${this.id}-counter`;
   readonly invalid = computed(() => !!this.error());
-  readonly required = computed(() => !this.optional());
+  readonly required = computed(() => !this.optional() && !this.readonly());
   readonly describedBy = computed(
     () =>
-      [this.hint() ? this.hintId : null, this.error() ? this.errorId : null]
+      [
+        this.hint() ? this.hintId : null,
+        this.counter() ? this.counterId : null,
+        this.error() ? this.errorId : null,
+      ]
         .filter((id) => id !== null)
         .join(' ') || null,
   );

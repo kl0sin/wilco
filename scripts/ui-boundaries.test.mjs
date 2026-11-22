@@ -14,6 +14,7 @@ const FEATURES = [
   'people',
   'status',
   'not-found',
+  'settings',
   'styleguide',
 ];
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
