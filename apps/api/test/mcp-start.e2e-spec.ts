@@ -256,7 +256,7 @@ describe('the start action', () => {
     }
   });
 
-  it('starts an issue while the project is being imported (M4 decision 7)', async () => {
+  it('starts an issue and reads the board while the project is being imported (M4 decision 7)', async () => {
     const issue = await createIssue(f, { title: 'Tide table import' });
     await rows(sql`update project set importing_since = now() where id = ${f.fleet.id}::uuid`);
     const mcp = await mcpClient(f.app, await writeToken(), 'modern');
@@ -267,6 +267,11 @@ describe('the start action', () => {
         assignee_id: f.piotr.userId,
         status_id: id('In progress'),
       });
+      // The board reads as it is while the import runs, with the started issue on it.
+      const shown = await callTool(mcp, 'get_board', { project: 'FLT', scope: 'open' });
+      expect(shown.isError).toBe(false);
+      expect(shown.text).toContain(issue.key);
+      expect(shown.text.split('\n')[0]).toBe('All open issues:');
     } finally {
       await mcp.close();
       await rows(sql`update project set importing_since = null where id = ${f.fleet.id}::uuid`);
