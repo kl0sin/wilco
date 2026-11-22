@@ -1,0 +1,83 @@
+/* What the sections with a reorderable list of named rows share (the issue types and the statuses, settings-types and settings-statuses): the heading and lead, a row's glyph box, the rename in place, the row's More and its menu with held reasons, and the add row. Each section adds its own rules in its own stylesheet, after this one. */
+:host {
+  --add-name-basis: 220px;
+  display: block;
+}
+h2 {
+  margin: 0;
+}
+.lead {
+  margin: var(--space-4) 0 var(--space-16);
+  color: var(--text2);
+}
+/* The glyph or icon in a box one line high, so it stays beside the name's first line. */
+.glyph {
+  display: flex;
+  flex: none;
+  align-items: center;
+  block-size: var(--lh-emphasis);
+}
+.rename {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+.rename-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.more {
+  --button-height: var(--control-sm);
+  --button-pad: 0;
+  --button-width: var(--control-sm);
+  color: var(--text2);
+}
+.row-menu {
+  --menu-min-width: 280px;
+  max-inline-size: min(var(--menu-min-width), 100vw - 2 * var(--space-16));
+}
+/* An item and the reason it is held, one under the other (settings-types frames 10 and 11, settings-statuses frames 04 and 09). */
+.words,
+.item,
+.reason {
+  display: block;
+  min-inline-size: 0;
+  text-align: start;
+}
+.reason {
+  margin-block-start: var(--space-2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-regular);
+  color: var(--text2);
+  white-space: normal;
+}
+.add {
+  margin-block-start: var(--space-16);
+  padding: var(--space-20) var(--space-24) var(--space-24);
+  border-radius: var(--radius-card);
+  box-shadow: var(--ring-frame);
+}
+/* One wrapping line: the name grows, the other controls beside it. */
+.add-grid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-16) var(--space-20);
+}
+.add-grid > * {
+  min-inline-size: 0;
+}
+.add-name {
+  flex: 1 1 var(--add-name-basis);
+}
+@media (width < 640px) {
+  .add {
+    padding: var(--space-16);
+  }
+  .more {
+    --button-height: var(--control-xxl);
+    --button-width: var(--control-xxl);
+  }
+}

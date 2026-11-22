@@ -1,7 +1,7 @@
 import { DestroyRef, inject, type Signal } from '@angular/core';
 import type { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 
-/** A section with a draft the save bar keeps (General, later Workflow): the route's `canDeactivate` (in `app.routes.ts`) calls its `canLeave`. */
+/** A section with a draft the save bar keeps (General, Workflow): the route's `canDeactivate` (in `app.routes.ts`) calls its `canLeave`. */
 export interface HasDraft {
   dirty(): boolean;
   canLeave(): boolean | Promise<boolean>;

@@ -49,7 +49,42 @@ class Summarised {
   protected readonly text = { heading: 'Details', summary: 'Reopened, Piotr', body: 'Rows' };
 }
 
+@Component({
+  imports: [Disclosure],
+  template: `
+    <app-disclosure [heading]="text.heading" described [(open)]="open"
+      ><span toggleText i18n>Can reach <i class="glyph"></i>{{ text.name }} from</span
+      ><span summary>{{ text.summary }}</span>
+      <p>{{ text.body }}</p></app-disclosure
+    >
+  `,
+})
+class Drawn {
+  readonly open = signal(false);
+  protected readonly text = {
+    heading: 'Can reach In QA from',
+    name: 'In QA',
+    summary: 'From In progress, Code review',
+    body: 'Sources',
+  };
+}
+
 describe('Disclosure', () => {
+  it('draws projected toggle text in place of its heading, and is described by its summary while closed', async () => {
+    const fixture = TestBed.createComponent(Drawn);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const toggle = el.querySelector('button');
+    expect(toggle?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Can reach In QA from');
+    expect(toggle?.querySelector('.glyph')).not.toBeNull();
+    const described = () =>
+      el.querySelector(`[id="${toggle?.getAttribute('aria-describedby')}"]`)?.textContent?.trim();
+    expect(described()).toBe('From In progress, Code review');
+    toggle?.click();
+    await fixture.whenStable();
+    expect(toggle?.getAttribute('aria-describedby')).toBeNull();
+  });
+
   it('shows its summary only while closed, and is a heading when given a level', async () => {
     const fixture = TestBed.createComponent(Summarised);
     await fixture.whenStable();

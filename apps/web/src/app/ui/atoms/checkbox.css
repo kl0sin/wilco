@@ -45,6 +45,7 @@
   }
 
   .wl-checkbox:disabled,
+  .wl-checkbox[aria-disabled='true'],
   .wl-checkbox--disabled {
     --checkbox-tick: var(--text3);
     background: var(--strip-track);

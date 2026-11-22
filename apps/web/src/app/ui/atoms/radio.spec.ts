@@ -59,3 +59,28 @@ describe('RadioDirective', () => {
     ]);
   });
 });
+
+@Component({
+  imports: [RadioDirective],
+  template: `<label
+      ><input type="radio" name="d" appRadio [describedBy]="described()" /><span i18n
+        >Chosen types</span
+      ></label
+    >
+    <p id="types-error" i18n>Choose at least one type.</p>`,
+})
+class DescribedHost {
+  readonly described = signal<string | null>(null);
+}
+
+describe('RadioDirective describedBy', () => {
+  it('is described by the words it is given, and by nothing without them', async () => {
+    const fixture = TestBed.createComponent(DescribedHost);
+    await fixture.whenStable();
+    const radio = (fixture.nativeElement as HTMLElement).querySelector('input');
+    expect(radio?.hasAttribute('aria-describedby')).toBe(false);
+    fixture.componentInstance.described.set('types-error');
+    await fixture.whenStable();
+    expect(radio?.getAttribute('aria-describedby')).toBe('types-error');
+  });
+});

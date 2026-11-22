@@ -1,0 +1,238 @@
+<section aria-labelledby="settings-statuses-heading">
+  <h2 id="settings-statuses-heading" class="wl-heading-section" i18n>Statuses</h2>
+  @if (store.project(); as project) {
+    <p class="lead">{{ lead() }}</p>
+    <div class="wl-card card">
+      @for (group of groups(); track group.category; let firstGroup = $first) {
+        <h3 class="group" [class.first]="firstGroup" [id]="'settings-category-' + group.category">
+          {{ group.name }}
+        </h3>
+        <app-reorder-list
+          [label]="group.name"
+          [framed]="false"
+          [items]="group.statuses"
+          [nameOf]="nameOf"
+          [idOf]="idOf"
+          [disabled]="!store.editable()"
+          [busy]="held()"
+          [editing]="renaming()"
+          (moved)="move(group.category, $event)"
+        >
+          <ng-template appReorderRow [appReorderRowOf]="group.statuses" let-status>
+            @if (renaming() === status.id) {
+              <form class="rename" novalidate (submit)="$event.preventDefault(); rename(status)">
+                <app-form-field
+                  #renameField
+                  [label]="renameLabel(status)"
+                  hideLabel
+                  [error]="renameError()"
+                >
+                  <input
+                    appInput
+                    name="rename"
+                    maxlength="50"
+                    autocomplete="off"
+                    [value]="draft()"
+                    (input)="draft.set($any($event.target).value)"
+                    (keydown.escape)="stopRenaming(status.id)"
+                  />
+                </app-form-field>
+                <div class="rename-actions">
+                  <button
+                    type="submit"
+                    appButton="ink"
+                    [busy]="store.busy().has('status:' + status.id)"
+                    [unavailable]="held()"
+                    busyLabel="Saving…"
+                    i18n-busyLabel
+                    i18n
+                  >
+                    Save
+                  </button>
+                  <button type="button" appButton (click)="stopRenaming(status.id)" i18n>
+                    Cancel
+                  </button>
+                </div>
+              </form>
+            } @else {
+              <div class="status">
+                @if (store.editable()) {
+                  <app-status-colour
+                    [status]="status"
+                    [held]="held()"
+                    (chosen)="recolour(status, $event)"
+                  />
+                } @else {
+                  <span class="glyph"><app-status-glyph [color]="status.color" /></span>
+                }
+                <b class="name">{{ status.name }}</b>
+                @if (!store.editable()) {
+                  &ngsp;<span class="look">{{ look(status) }}</span>
+                }
+                @if (store.busy().has('status:' + status.id)) {
+                  <span class="wl-spinner" aria-hidden="true"></span>
+                }
+              </div>
+            }
+          </ng-template>
+          <ng-template appReorderRowEnd [appReorderRowEndOf]="group.statuses" let-status>
+            @if (store.editable() && renaming() !== status.id) {
+              <button
+                type="button"
+                class="more"
+                appButton="ghost"
+                size="sm"
+                [cdkMenuTriggerFor]="menu"
+                [appMenuHeld]="held()"
+                [cdkMenuTriggerData]="{ $implicit: status }"
+                [cdkMenuPosition]="positions"
+                [attr.aria-label]="moreLabel(status)"
+                [unavailable]="held()"
+              >
+                <app-icon name="more" />
+              </button>
+            }
+          </ng-template>
+          <ng-template appReorderRowBelow [appReorderRowBelowOf]="group.statuses" let-status>
+            @if (renaming() !== status.id && status.category === 'done') {
+              @if (resolving() === status.id) {
+                <app-resolutions-editor
+                  [name]="status.name"
+                  [value]="status.resolutions"
+                  [busy]="store.busy().has('status:' + status.id)"
+                  [held]="held()"
+                  [error]="resolutionsError()"
+                  (save)="saveResolutions(status, $event)"
+                  (cancelled)="closeResolutions(status.id)"
+                />
+              } @else if (status.resolutions.length || store.editable()) {
+                <div class="resolutions">
+                  @for (resolution of status.resolutions; track resolution) {
+                    &ngsp;<app-chip tone="label" [title]="resolution">{{ resolution }}</app-chip>
+                  }
+                  @if (store.editable()) {
+                    @if (!status.resolutions.length) {
+                      <span class="none" i18n>No resolutions.</span>
+                    }
+                    <button
+                      type="button"
+                      appLink
+                      data-resolutions
+                      (click)="openResolutions(status)"
+                    >
+                      @if (status.resolutions.length) {
+                        <ng-container i18n>Edit resolutions</ng-container>
+                      } @else {
+                        <ng-container i18n>Add resolutions</ng-container>
+                      }
+                    </button>
+                  }
+                </div>
+              }
+            }
+          </ng-template>
+        </app-reorder-list>
+      }
+    </div>
+
+    <ng-template #menu let-status>
+      <div cdkMenu appMenuPanel class="row-menu">
+        <button
+          type="button"
+          cdkMenuItem
+          appMenuItem
+          (cdkMenuItemTriggered)="startRenaming(status)"
+          i18n
+        >
+          Rename
+        </button>
+        @let category = categoryReason(status);
+        @for (move of moves(status); track move.category) {
+          <button
+            type="button"
+            cdkMenuItem
+            appMenuItem
+            [cdkMenuItemDisabled]="category !== null"
+            (cdkMenuItemTriggered)="changeCategory(status, move.category)"
+          >
+            <span class="words"
+              ><span class="item">{{ move.words }}</span>
+              @if (category) {
+                <span class="reason">{{ category }}</span>
+              }
+            </span>
+          </button>
+        }
+        @let removal = removeReason(status);
+        <button
+          type="button"
+          cdkMenuItem
+          appMenuItem
+          tone="danger"
+          [cdkMenuItemDisabled]="removal !== null"
+          (cdkMenuItemTriggered)="later(status)"
+        >
+          <span class="words"
+            ><span class="item" i18n>Remove {{ status.name }}…</span>
+            @if (removal) {
+              <span class="reason">{{ removal }}</span>
+            }
+          </span>
+        </button>
+      </div>
+    </ng-template>
+
+    @if (store.editable()) {
+      <form
+        class="add"
+        aria-labelledby="settings-add-status"
+        novalidate
+        (submit)="$event.preventDefault(); add()"
+      >
+        <h3 id="settings-add-status" class="wl-heading-small" i18n>Add status</h3>
+        <div class="add-grid">
+          <app-form-field #addField class="add-name" label="Name" i18n-label [error]="addError()">
+            <input
+              appInput
+              name="status-name"
+              maxlength="50"
+              autocomplete="off"
+              placeholder="Blocked"
+              i18n-placeholder
+              [value]="addName()"
+              (input)="typeAddName($any($event.target).value)"
+            />
+          </app-form-field>
+          <app-form-field class="add-category" label="Category" i18n-label>
+            <app-select
+              [options]="categoryOptions"
+              [value]="addCategory()"
+              (valueChange)="chooseCategory($event)"
+            />
+          </app-form-field>
+        </div>
+        <div class="add-grid">
+          <app-swatch-group
+            legend="Colour"
+            i18n-legend
+            [glyph]="'status'"
+            [options]="addColours()"
+            [value]="addColour()"
+            (chosen)="addColour.set($event)"
+          />
+          <button
+            type="submit"
+            appButton="ink"
+            [busy]="store.busy().has('add-status')"
+            [unavailable]="held()"
+            busyLabel="Adding…"
+            i18n-busyLabel
+            i18n
+          >
+            Add
+          </button>
+        </div>
+      </form>
+    }
+  }
+</section>

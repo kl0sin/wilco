@@ -1,0 +1,150 @@
+<section aria-labelledby="settings-fields-heading">
+  <h2 id="settings-fields-heading" class="wl-heading-section" i18n>Fields</h2>
+  @if (store.project(); as project) {
+    <p class="lead" i18n>
+      The organisation defines the fields; each project chooses which to show and for which types. A
+      required field is asked for when someone clears it; existing issues are not blocked.
+    </p>
+    @if (fields().length) {
+      <span id="settings-required-why" class="tw:sr-only" i18n
+        >Asked when someone clears it. Existing issues are not blocked.</span
+      >
+      <ul class="wl-list" aria-labelledby="settings-fields-heading">
+        @for (item of fields(); track item.field.id) {
+          <li class="wl-row field">
+            <div class="head">
+              <div class="titles">
+                <b class="name">{{ item.field.name }}</b>&ngsp;<span class="kind">{{
+                  kind(item.field.type)
+                }}</span>
+              </div>
+              @if (store.editable()) {
+                <span class="show">
+                  <span aria-hidden="true" i18n>Show in {{ project.name }}</span>
+                  <span class="tw:sr-only" [id]="'show-' + item.field.id">{{
+                    showLabel(item, project.name)
+                  }}</span>
+                  <app-switch
+                    [labelledBy]="'show-' + item.field.id"
+                    [checked]="item.enabled"
+                    [busy]="spinning(item, 'show')"
+                    [disabled]="held()"
+                    (toggled)="show(item, $event)"
+                  />
+                </span>
+              } @else {
+                &ngsp;<span class="state">
+                  @if (item.enabled) {
+                    <ng-container i18n>Shown</ng-container>
+                  } @else {
+                    <ng-container i18n>Off</ng-container>
+                  }
+                </span>
+              }
+            </div>
+            @if (!item.enabled) {
+              &ngsp;
+              <p class="quiet" i18n>Off. Values on issues are kept.</p>
+            } @else if (!store.editable()) {
+              &ngsp;
+              <p class="quiet">{{ scope(item) }}</p>
+            } @else {
+              @let chosen = chosenMode(item);
+              @let checked = this.checked(item);
+              <div class="body">
+                <fieldset class="line">
+                  <legend class="label">
+                    <span aria-hidden="true" i18n>Show for</span
+                    ><span class="tw:sr-only">{{ forLabel(item) }}</span>
+                  </legend>
+                  <div class="controls">
+                    <div class="choices">
+                      <label class="choice"
+                        ><input
+                          type="radio"
+                          appRadio
+                          [name]="'for-' + item.field.id"
+                          [checked]="!chosen"
+                          (change)="showFor(item, 'all', $event)"
+                        /><span i18n>All types</span></label
+                      >
+                      <label class="choice"
+                        ><input
+                          type="radio"
+                          appRadio
+                          [name]="'for-' + item.field.id"
+                          [checked]="chosen"
+                          [describedBy]="checked.size ? null : 'types-error-' + item.field.id"
+                          (change)="showFor(item, 'chosen', $event)"
+                        /><span i18n>Chosen types</span></label
+                      >
+                    </div>
+                    @if (chosen) {
+                      <div class="types">
+                        @for (type of types(); track type.id) {
+                          <label class="choice"
+                            ><input
+                              type="checkbox"
+                              appCheckbox
+                              [attr.aria-label]="typeLabel(item, type.name)"
+                              [checked]="checked.has(type.id)"
+                              [unavailable]="held()"
+                              [describedBy]="checked.size ? null : 'types-error-' + item.field.id"
+                              (change)="toggleType(item, type.id, $event)"
+                            /><app-type-icon
+                              [icon]="type.icon"
+                              [name]="type.name"
+                              aria-hidden="true"
+                            /><span class="type-name">{{ type.name }}</span></label
+                          >
+                        }
+                      </div>
+                      @if (!checked.size) {
+                        <p
+                          class="wl-error"
+                          [id]="'types-error-' + item.field.id"
+                          animate.enter="wl-enter"
+                        >
+                          <app-icon name="warning" /><ng-container i18n
+                            >Choose at least one type.</ng-container
+                          >
+                        </p>
+                      }
+                    }
+                  </div>
+                </fieldset>
+                <div class="line">
+                  <span class="label" aria-hidden="true" i18n>Required</span>
+                  <div class="controls">
+                    @if (item.field.type === 'checkbox') {
+                      <p class="quiet" i18n>A checkbox is never required.</p>
+                    } @else {
+                      <span class="tw:sr-only" [id]="'required-' + item.field.id">{{
+                        requiredLabel(item)
+                      }}</span>
+                      <app-switch
+                        [labelledBy]="'required-' + item.field.id"
+                        [describedBy]="'settings-required-why'"
+                        [checked]="item.required"
+                        [busy]="spinning(item, 'required')"
+                        [disabled]="held()"
+                        (toggled)="require(item, $event)"
+                      />
+                    }
+                  </div>
+                </div>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    } @else {
+      <app-empty-state lead="No fields in this organisation yet." i18n-lead>
+        <app-icon art name="fields" [size]="36" />
+        @if (mayDefine()) {
+          <a appButton size="md" routerLink="/settings/fields" i18n>Create fields</a>
+        }
+      </app-empty-state>
+    }
+  }
+</section>

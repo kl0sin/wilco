@@ -57,6 +57,19 @@ export class ReorderRowEnd<T> {
   }
 }
 
+/** What goes under a row's line, across its content and its buttons' column (a status's resolutions and their editor, settings-statuses frames 01 and 05): `<ng-template appReorderRowBelow [appReorderRowBelowOf]="items" let-item>`. */
+@Directive({ selector: 'ng-template[appReorderRowBelow]' })
+export class ReorderRowBelow<T> {
+  readonly appReorderRowBelowOf = input<readonly T[]>([]);
+  readonly template = inject<TemplateRef<ReorderRowContext<T>>>(TemplateRef);
+  static ngTemplateContextGuard<T>(
+    directive: ReorderRowBelow<T>,
+    context: unknown,
+  ): context is ReorderRowContext<T> {
+    return directive !== null && context !== null;
+  }
+}
+
 type Direction = 'up' | 'down';
 type DocumentWithTransitions = Document & {
   startViewTransition?: (update: () => void) => { finished: Promise<void> };
@@ -70,7 +83,7 @@ const reducedMotion = () =>
   selector: 'app-reorder-list',
   imports: [NgTemplateOutlet, ButtonDirective, Icon],
   template: `
-    <ul class="wl-list" [attr.aria-label]="label()">
+    <ul class="wl-list" [class.bare]="!framed()" [attr.aria-label]="label()">
       @for (item of shown(); track idOf()(item); let index = $index, first = $first, last = $last) {
         <li
           class="wl-row row"
@@ -136,6 +149,13 @@ const reducedMotion = () =>
               />
             }
           </div>
+          @if (below(); as below) {
+            <div class="below">
+              <ng-container
+                *ngTemplateOutlet="below.template; context: { $implicit: item, index, first, last }"
+              />
+            </div>
+          }
         </li>
       }
     </ul>
@@ -146,6 +166,12 @@ const reducedMotion = () =>
       --reorder-slot-edge: 1.5px;
       display: block;
       min-inline-size: 0;
+    }
+    /* In a card the page draws (one list per status category, settings-statuses frame 01): no card of its own. */
+    .bare {
+      border-radius: 0;
+      background: none;
+      box-shadow: none;
     }
     .row {
       display: grid;
@@ -175,14 +201,21 @@ const reducedMotion = () =>
       gap: var(--space-6);
       min-block-size: var(--control-md);
     }
-    .move,
-    .slot {
+    /* What goes under the row's line, across the content and the buttons' column (a status's resolutions, settings-statuses frame 01). */
+    .below {
+      grid-column: 2 / -1;
+      min-inline-size: 0;
+    }
+    .move {
       --button-height: var(--reorder-move);
       --button-pad: 0;
-      box-sizing: border-box;
-      inline-size: var(--reorder-move);
+      --button-width: var(--reorder-move);
       flex-shrink: 0;
       color: var(--text2);
+    }
+    .slot {
+      flex-shrink: 0;
+      inline-size: var(--reorder-move);
     }
     /* Dragging (the browser's own drag, started from the handle only): the row picked up fades, and the row it would land on shows the dashed slot (settings-controls frame 02). */
     .dragged > * {
@@ -221,12 +254,15 @@ export class ReorderList<T> {
   readonly disabled = input(false);
   /** A move is with the server: the controls stay in place, `aria-disabled`, and ignore clicks. The page turns it on in the same turn as it handles `moved` and off once the answer is in: the pending order settles only after busy went on and off, so a page that answers a move without ever turning busy on leaves the moved order on screen. */
   readonly busy = input(false);
+  /** False when the list sits in a card the page draws (several lists under headings in one card): it draws no card of its own. */
+  readonly framed = input(true);
   /** The id of a row being edited in place (a rename): its Move buttons give way to the editor's own Save and Cancel. */
   readonly editing = input<string | null>(null);
   readonly moved = output<{ from: number; to: number }>();
 
   protected readonly row = contentChild.required<ReorderRowTemplate<T>>(ReorderRowTemplate);
   protected readonly end = contentChild<ReorderRowEnd<T>>(ReorderRowEnd);
+  protected readonly below = contentChild<ReorderRowBelow<T>>(ReorderRowBelow);
   private readonly pending = signal<readonly T[] | null>(null);
   /** Rows added after the first render enter with `wl-enter`; the first rows arrive with the page. A removed row fades (opacity only: the card clips). Instant under reduced motion. */
   protected readonly entering = signal<readonly string[]>([]);

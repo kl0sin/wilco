@@ -1,4 +1,4 @@
-/* The look of ButtonDirective (button.ts), docs/design/design-system.md 5.1. Public component tokens, set on the element from a parent's styles: --button-height, --button-pad, --button-pad-block (the room above and below a label that wraps; the segmented tabs set 0 to stay 28 px), --button-font and --button-gap (the provider button: 44 high, 15 px, 12 between logo and words). A label longer than its line wraps, centred, with room above and below, so it never touches the pill's edge (a part that must stay one line, such as the project switcher, ellipsizes its own text). Hover is app-designed (no mockup draws it): a faint veil of the text colour, the same idea on every variant and in both themes. */
+/* The look of ButtonDirective (button.ts), docs/design/design-system.md 5.1. Public component tokens, set on the element from a parent's styles: --button-height, --button-pad, --button-pad-block (the room above and below a label that wraps; the segmented tabs set 0 to stay 28 px), --button-width (a square icon button sets it to its height), --button-font and --button-gap (the provider button: 44 high, 15 px, 12 between logo and words). A label longer than its line wraps, centred, with room above and below, so it never touches the pill's edge (a part that must stay one line, such as the project switcher, ellipsizes its own text). Hover is app-designed (no mockup draws it): a faint veil of the text colour, the same idea on every variant and in both themes. */
 @layer components {
   .wl-btn {
     --button-height: var(--control-lg);
@@ -6,6 +6,7 @@
     --button-pad-block: var(--space-6);
     --button-font: var(--fs-body);
     --button-gap: var(--space-8);
+    --button-width: auto;
     --button-fg: var(--text);
     --button-veil: var(--hover-veil);
     --spinner-size: 14px;
@@ -17,6 +18,7 @@
     justify-content: center;
     gap: var(--button-gap);
     min-block-size: var(--button-height);
+    inline-size: var(--button-width);
     padding: var(--button-pad-block) var(--button-pad);
     border: 0;
     border-radius: var(--radius-pill);

@@ -191,12 +191,15 @@ export class SettingsPage {
   protected readonly readOnlyLead = $localize`Only project Admins can change these settings.`;
   /** The skeleton nav's bars, as wide as the section names roughly are. */
   protected readonly navWait = ['55%', '65%', '50%', '58%', '45%', '62%'];
-  /** The sections built so far; each later section adds its line (plan M7 Tasks 19 to 23). */
+  /** The sections built so far; Changes adds its line with its task (plan M7 Task 23). */
   protected readonly sections = computed(() => {
     const base = ['/projects', this.key(), 'settings'];
     return [
       { label: $localize`General`, link: base },
       { label: $localize`Issue types`, link: [...base, 'types'] },
+      { label: $localize`Statuses`, link: [...base, 'statuses'] },
+      { label: $localize`Workflow`, link: [...base, 'workflow'] },
+      { label: $localize`Fields`, link: [...base, 'fields'] },
     ];
   });
 

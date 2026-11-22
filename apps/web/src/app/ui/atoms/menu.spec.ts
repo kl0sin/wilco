@@ -1,7 +1,7 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { MENU_POSITIONS, MenuItem, MenuPanel } from './menu';
+import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from './menu';
 
 @Component({
   imports: [CdkMenuTrigger, CdkMenu, CdkMenuItem, MenuPanel, MenuItem],
@@ -82,5 +82,59 @@ describe('MenuPanel and MenuItem', () => {
       ['end', 'bottom', 'end', 'top'],
       ['end', 'top', 'end', 'bottom'],
     ]);
+  });
+});
+
+@Component({
+  imports: [CdkMenuTrigger, CdkMenu, CdkMenuItem, MenuHeld],
+  template: `
+    <button type="button" [cdkMenuTriggerFor]="menu" [appMenuHeld]="held()" i18n>
+      More for Piotr
+    </button>
+    <ng-template #menu>
+      <div cdkMenu><button type="button" cdkMenuItem i18n>Enable Piotr</button></div>
+    </ng-template>
+  `,
+})
+class HeldHost {
+  readonly held = signal(false);
+}
+
+describe('MenuHeld', () => {
+  afterEach(() => {
+    document.querySelectorAll('.cdk-overlay-container').forEach((node) => node.replaceChildren());
+  });
+
+  it('opens nothing while held, by click or by key, and keeps the menu bound (aria-expanded false, never a stale aria-controls alone)', async () => {
+    const fixture = TestBed.createComponent(HeldHost);
+    await fixture.whenStable();
+    const trigger = (fixture.nativeElement as HTMLElement).querySelector('button') as HTMLElement;
+    const key = (name: string, keyCode: number) =>
+      trigger.dispatchEvent(
+        new KeyboardEvent('keydown', { key: name, keyCode, bubbles: true, cancelable: true }),
+      );
+    trigger.click();
+    await fixture.whenStable();
+    expect(menu()).not.toBeNull();
+    // Closed again: CDK keeps naming the menu in aria-controls.
+    trigger.click();
+    await fixture.whenStable();
+    expect(menu()).toBeNull();
+    fixture.componentInstance.held.set(true);
+    await fixture.whenStable();
+    trigger.click();
+    key('ArrowDown', 40);
+    key('ArrowUp', 38);
+    key('Enter', 13);
+    key(' ', 32);
+    await fixture.whenStable();
+    expect(menu()).toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    fixture.componentInstance.held.set(false);
+    await fixture.whenStable();
+    key('ArrowDown', 40);
+    await fixture.whenStable();
+    expect(menu()).not.toBeNull();
   });
 });

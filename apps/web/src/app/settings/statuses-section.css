@@ -1,0 +1,87 @@
+/* The statuses section (settings-statuses frames 01 to 19), after settings-list.css. */
+:host {
+  --add-category-width: 160px;
+  --group-rule: inset 0 -1px 0 var(--hairline2);
+}
+/* One card: each category's heading over its list (frame 01). */
+.card {
+  overflow: hidden;
+}
+.group {
+  margin: 0;
+  padding: var(--space-16) var(--space-24) var(--space-6);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--text3);
+  box-shadow: var(--divider), var(--group-rule);
+}
+.group.first {
+  box-shadow: var(--group-rule);
+}
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  min-inline-size: 0;
+  font-size: var(--fs-emphasis);
+  line-height: var(--lh-emphasis);
+}
+app-status-colour {
+  align-self: center;
+}
+.name {
+  min-inline-size: 0;
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+.look {
+  flex: none;
+  font-size: var(--fs-small);
+  color: var(--text2);
+}
+.resolutions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-6);
+  margin-block-start: var(--space-8);
+  padding-inline-start: var(--space-24);
+}
+.none {
+  font-size: var(--fs-small);
+  color: var(--text2);
+}
+.resolutions [appLink] {
+  margin-inline-start: var(--space-4);
+  font-size: var(--fs-small);
+}
+app-resolutions-editor {
+  padding-inline-start: var(--space-24);
+}
+.add {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+.add h3 {
+  margin: 0;
+}
+.add-category {
+  flex: 0 1 var(--add-category-width);
+}
+app-select {
+  --select-width: 100%;
+}
+@media (width < 640px) {
+  .group {
+    padding-inline: var(--space-16);
+  }
+  .resolutions,
+  app-resolutions-editor {
+    padding-inline-start: 0;
+  }
+  .add-category {
+    flex-basis: 100%;
+  }
+}

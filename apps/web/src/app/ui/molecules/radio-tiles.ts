@@ -53,11 +53,7 @@ let tiles = 0;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--radio-tiles-gap);
     }
-    /* issue-c frame 12: the warning sign before the sentence. */
     .wl-error {
-      display: flex;
-      align-items: center;
-      gap: var(--space-6);
       margin-block-start: var(--space-8);
     }
     @media (width < 640px) {

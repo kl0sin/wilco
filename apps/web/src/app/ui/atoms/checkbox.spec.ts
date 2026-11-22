@@ -6,9 +6,13 @@ import { CheckboxDirective } from './checkbox';
   imports: [CheckboxDirective],
   template: `
     <label
-      ><input type="checkbox" appCheckbox [checked]="fleet()" (change)="toggle($event)" /><span i18n
-        >Fleet&ngsp;</span
-      ><span i18n>FLT</span></label
+      ><input
+        type="checkbox"
+        appCheckbox
+        [checked]="fleet()"
+        [unavailable]="held()"
+        (change)="toggle($event)"
+      /><span i18n>Fleet&ngsp;</span><span i18n>FLT</span></label
     >
     <label><input type="checkbox" appCheckbox disabled checked /><span i18n>Platform</span></label>
     <label><input type="checkbox" /><span i18n>Plain</span></label>
@@ -16,6 +20,7 @@ import { CheckboxDirective } from './checkbox';
 })
 class Host {
   readonly fleet = signal(false);
+  readonly held = signal(false);
   protected toggle(event: Event): void {
     this.fleet.set((event.target as HTMLInputElement).checked);
   }
@@ -33,6 +38,20 @@ async function render() {
 }
 
 describe('CheckboxDirective', () => {
+  it('keeps its state, its focus and swallows clicks while unavailable', async () => {
+    const { fixture, boxes } = await render();
+    const [fleet] = boxes;
+    fixture.componentInstance.held.set(true);
+    await fixture.whenStable();
+    fleet?.focus();
+    fleet?.click();
+    await fixture.whenStable();
+    expect([fleet?.checked, fixture.componentInstance.fleet()]).toEqual([false, false]);
+    expect(fleet?.getAttribute('aria-disabled')).toBe('true');
+    expect(fleet?.disabled).toBe(false);
+    expect(document.activeElement).toBe(fleet);
+  });
+
   it('stays a native checkbox named by its label', async () => {
     const { fixture, boxes, name } = await render();
     const [fleet, platform] = boxes;
@@ -55,5 +74,28 @@ describe('CheckboxDirective', () => {
   it('draws itself with the system look on the checkbox it is on only', async () => {
     const { boxes } = await render();
     expect(boxes.map((box) => box.classList.contains('wl-checkbox'))).toEqual([true, true, false]);
+  });
+});
+
+@Component({
+  imports: [CheckboxDirective],
+  template: `<label
+      ><input type="checkbox" appCheckbox [describedBy]="described()" /><span i18n>Bug</span></label
+    >
+    <p id="types-error" i18n>Choose at least one type.</p>`,
+})
+class DescribedHost {
+  readonly described = signal<string | null>(null);
+}
+
+describe('CheckboxDirective describedBy', () => {
+  it('is described by the words it is given, and by nothing without them', async () => {
+    const fixture = TestBed.createComponent(DescribedHost);
+    await fixture.whenStable();
+    const box = (fixture.nativeElement as HTMLElement).querySelector('input');
+    expect(box?.hasAttribute('aria-describedby')).toBe(false);
+    fixture.componentInstance.described.set('types-error');
+    await fixture.whenStable();
+    expect(box?.getAttribute('aria-describedby')).toBe('types-error');
   });
 });

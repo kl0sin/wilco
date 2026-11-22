@@ -2,7 +2,7 @@ import type { CdkDragDrop } from '@angular/cdk/drag-drop';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ANNOUNCE_DELAY_MS } from '../atoms/announce';
-import { ReorderList, ReorderRowEnd, ReorderRowTemplate } from './reorder-list';
+import { ReorderList, ReorderRowBelow, ReorderRowEnd, ReorderRowTemplate } from './reorder-list';
 
 interface Kind {
   id: string;
@@ -18,7 +18,7 @@ const BUG = kind(3, 'Bug');
 const EPIC = kind(4, 'Epic');
 
 @Component({
-  imports: [ReorderList, ReorderRowTemplate, ReorderRowEnd],
+  imports: [ReorderList, ReorderRowTemplate, ReorderRowEnd, ReorderRowBelow],
   template: `
     <app-reorder-list
       label="Issue types"
@@ -28,6 +28,7 @@ const EPIC = kind(4, 'Epic');
       [idOf]="idOf"
       [busy]="busy()"
       [disabled]="disabled()"
+      [framed]="framed()"
       (moved)="moves.push($event)"
     >
       <ng-template appReorderRow [appReorderRowOf]="items()" let-item let-index="index">
@@ -36,6 +37,11 @@ const EPIC = kind(4, 'Epic');
       <ng-template appReorderRowEnd [appReorderRowEndOf]="items()" let-item>
         <button type="button" class="more" i18n>More for {{ item.name }}</button>
       </ng-template>
+      <ng-template appReorderRowBelow [appReorderRowBelowOf]="items()" let-item>
+        @if (item.name === 'Bug') {
+          <p class="note" i18n>Fixes keep their word.</p>
+        }
+      </ng-template>
     </app-reorder-list>
   `,
 })
@@ -43,6 +49,7 @@ class Host {
   readonly items = signal<readonly Kind[]>([TASK, INCIDENT, BUG, EPIC]);
   readonly busy = signal(false);
   readonly disabled = signal(false);
+  readonly framed = signal(true);
   readonly moves: { from: number; to: number }[] = [];
   readonly nameOf = (item: Kind) => item.name;
   readonly idOf = (item: Kind) => item.id;
@@ -307,5 +314,26 @@ describe('ReorderList', () => {
     await fixture.whenStable();
     expect(el.querySelectorAll('.handle, button[aria-label^="Move"]').length).toBe(0);
     expect(el.querySelectorAll('li').length).toBe(4);
+  });
+
+  it('draws its own card unless it sits in one the page draws', async () => {
+    const { fixture, el, host } = await render();
+    expect(el.querySelector('ul')?.classList.contains('bare')).toBe(false);
+    host.framed.set(false);
+    await fixture.whenStable();
+    expect(el.querySelector('ul')?.classList.contains('bare')).toBe(true);
+    expect(el.querySelectorAll('li').length).toBe(4);
+  });
+
+  it('draws what goes under a row after its buttons, across the row', async () => {
+    const { el } = await render();
+    const bug = [...el.querySelectorAll('li')].find(
+      (row) => row.querySelector('.name')?.textContent === 'Bug',
+    );
+    const below = bug?.querySelector('.below');
+    expect(below?.textContent?.trim()).toBe('Fixes keep their word.');
+    // After the Move buttons in the reading order.
+    expect(below?.previousElementSibling?.classList.contains('end')).toBe(true);
+    expect(el.querySelectorAll('.note').length).toBe(1);
   });
 });

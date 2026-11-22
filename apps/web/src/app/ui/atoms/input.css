@@ -74,9 +74,15 @@
     cursor: not-allowed;
   }
 
-  /* App-designed: a field that cannot be changed drops its fill and keeps its ring. */
+  /* App-designed: a text area that cannot be changed (a secret shown once) drops its fill and keeps its ring. */
   .wl-input:read-only:not(:disabled) {
     background: none;
+  }
+
+  /* A one-line value that cannot be changed (the project's key, settings-general frame 02): the canvas fill and a hairline ring, so it does not read as a field to type in. */
+  input.wl-input:read-only:not(:disabled) {
+    background: var(--canvas);
+    box-shadow: var(--ring-hairline);
   }
 
   .wl-label {
@@ -100,5 +106,11 @@
     font-size: var(--fs-small);
     line-height: var(--lh-small);
     color: var(--danger-text);
+  }
+  /* A warning sign before the sentence (issue-c frame 12, settings-fields frame 02). */
+  .wl-error:has(> app-icon) {
+    display: flex;
+    align-items: center;
+    gap: var(--space-6);
   }
 }

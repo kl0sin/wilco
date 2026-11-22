@@ -55,7 +55,13 @@ describe('SettingsPage', () => {
     expect(nav?.getAttribute('aria-label')).toBe('Project settings');
     expect(
       [...(nav?.querySelectorAll('a') ?? [])].map((link) => link.getAttribute('href')),
-    ).toEqual(['/projects/FLT/settings', '/projects/FLT/settings/types']);
+    ).toEqual([
+      '/projects/FLT/settings',
+      '/projects/FLT/settings/types',
+      '/projects/FLT/settings/statuses',
+      '/projects/FLT/settings/workflow',
+      '/projects/FLT/settings/fields',
+    ]);
     // The nav comes before the content in the reading order, the note after it.
     expect(el.querySelector('aside')?.textContent).toContain('What settings change');
   });

@@ -5,7 +5,7 @@ import type { OrganisationRole, UserListItem } from '@wilco/contracts';
 import { Chip } from '../ui/atoms/chip';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
-import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
+import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { Select, type SelectOption } from '../ui/molecules/select';
 import { ROLE_NAMES } from './role-names';
 import type { RowActions } from './row-actions';
@@ -21,6 +21,7 @@ import type { RowActions } from './row-actions';
     Chip,
     Face,
     Icon,
+    MenuHeld,
     MenuPanel,
     MenuItem,
     Select,
@@ -70,7 +71,8 @@ import type { RowActions } from './row-actions';
       @if (actions().disable || actions().enable) {
         <button
           type="button"
-          [cdkMenuTriggerFor]="busy() ? null : menu"
+          [cdkMenuTriggerFor]="menu"
+          [appMenuHeld]="busy()"
           [cdkMenuPosition]="positions"
           [attr.aria-label]="moreLabel()"
           [attr.aria-disabled]="busy() ? 'true' : null"

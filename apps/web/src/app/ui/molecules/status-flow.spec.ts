@@ -26,4 +26,20 @@ describe('StatusFlow', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll('[role="listitem"]'),
     ).toHaveLength(0);
   });
+  it('draws an arrow between two statuses when asked, hidden from screen readers', async () => {
+    const fixture = TestBed.createComponent(StatusFlow);
+    fixture.componentRef.setInput('statuses', [
+      { name: 'To do', color: 'st-todo' },
+      { name: 'Done', color: 'st-done' },
+    ]);
+    fixture.componentRef.setInput('arrows', true);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const arrows = [...el.querySelectorAll('app-icon')];
+    expect(arrows).toHaveLength(1);
+    expect(arrows[0]?.getAttribute('aria-hidden')).toBe('true');
+    expect(
+      [...el.querySelectorAll('[role="listitem"]')].map((item) => item.textContent?.trim()),
+    ).toEqual(['To do', 'Done']);
+  });
 });

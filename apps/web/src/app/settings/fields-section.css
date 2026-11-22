@@ -1,0 +1,144 @@
+/* The project's fields (settings-fields frames 01 to 10). */
+:host {
+  --field-label-width: 76px;
+  display: block;
+}
+h2 {
+  margin: 0;
+}
+.lead {
+  margin: var(--space-4) 0 var(--space-16);
+  color: var(--text2);
+}
+.field {
+  padding: var(--space-18) var(--space-20);
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+.titles {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+}
+.name {
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+.kind,
+.state {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.state {
+  flex: none;
+  align-self: flex-start;
+}
+/* The words wrap beside the switch (a project name may be 100 characters), in at most 60% of the row, so the field's name keeps the rest. */
+.show {
+  display: flex;
+  flex: 0 1 auto;
+  max-inline-size: 60%;
+  align-items: center;
+  gap: var(--space-10);
+  min-inline-size: 0;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+.show app-switch {
+  flex: none;
+}
+.quiet {
+  margin: var(--space-8) 0 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  margin-block-start: var(--space-14);
+  padding-block-start: var(--space-16);
+  box-shadow: var(--divider);
+}
+.line {
+  display: grid;
+  grid-template-columns: var(--field-label-width) minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-24);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+/* A legend is not a grid item: it is taken out and placed in the first column by hand. */
+.line > legend {
+  float: inline-start;
+  inline-size: var(--field-label-width);
+  padding: 0;
+}
+.label {
+  min-block-size: var(--space-24);
+  font-size: var(--fs-small);
+  line-height: var(--space-24);
+  font-weight: var(--fw-semibold);
+}
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-inline-size: 0;
+}
+fieldset.line {
+  display: block;
+}
+fieldset.line > .controls {
+  margin-inline-start: calc(var(--field-label-width) + var(--space-24));
+}
+.choices,
+.types {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8) var(--space-20);
+}
+.choice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--space-24);
+  min-inline-size: 0;
+  cursor: pointer;
+}
+.type-name {
+  overflow-wrap: anywhere;
+}
+.controls .quiet {
+  margin: 0;
+  line-height: var(--space-24);
+}
+/* The empty state's drawing in the quiet colour (frame 05). */
+app-icon[art] {
+  color: var(--text3);
+}
+@media (width < 640px) {
+  .field {
+    padding: var(--space-16);
+  }
+  .line {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--space-8);
+  }
+  .line > legend {
+    float: none;
+    margin-block-end: var(--space-8);
+  }
+  fieldset.line > .controls {
+    margin-inline-start: 0;
+  }
+}

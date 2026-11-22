@@ -7,8 +7,10 @@ import { Switch } from './switch';
   imports: [Switch, FormField],
   template: `
     <span id="customer-required" i18n>Customer required</span>
+    <span id="required-why" i18n>Asked when someone clears it.</span>
     <app-switch
       labelledBy="customer-required"
+      [describedBy]="'required-why'"
       [checked]="on()"
       [busy]="busy()"
       (toggled)="asked.push($event)"
@@ -43,6 +45,13 @@ const key = (button: HTMLButtonElement | undefined, which: string) => {
 };
 
 describe('Switch', () => {
+  it('is described by the words its page names outside a form field', async () => {
+    const { named } = await render();
+    expect(
+      document.getElementById(named?.getAttribute('aria-describedby') ?? '')?.textContent?.trim(),
+    ).toBe('Asked when someone clears it.');
+  });
+
   it('is a switch named by its label, with aria-checked', async () => {
     const { fixture, named, inField, name, host } = await render();
     expect([named?.getAttribute('role'), named?.type, name(named)]).toEqual([

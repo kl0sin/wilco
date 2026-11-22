@@ -304,6 +304,12 @@ export class Styleguide {
     { name: $localize`Done`, color: 'st-done' },
     { name: $localize`Closed`, color: 'st-closed' },
   ];
+  /** A 50-character status name in one word: its chip wraps inside the flow at 390 px. */
+  protected readonly longFlow = [
+    { name: $localize`To do`, color: 'st-todo' },
+    { name: $localize`Außendienstmitarbeiterverwaltungsübersichtsseitenx`, color: 'st-review' },
+    { name: $localize`Done`, color: 'st-done' },
+  ];
   protected readonly simpleFlow = this.flow.filter((status) =>
     ['st-todo', 'st-progress', 'st-done'].includes(status.color),
   );

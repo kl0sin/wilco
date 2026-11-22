@@ -1,0 +1,25 @@
+/* The issue types section (settings-types frames 01 to 19), after settings-list.css. */
+/* The icon stays beside the name's first line and the name wraps beside it; only the chips go to the next line (settings-types frame 19). */
+.type {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  font-size: var(--fs-emphasis);
+  line-height: var(--lh-emphasis);
+}
+.title {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+.title b {
+  min-inline-size: 0;
+  font-weight: var(--fw-semibold);
+  overflow-wrap: anywhere;
+}
+.add h3 {
+  margin: 0 0 var(--space-14);
+}

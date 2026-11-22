@@ -2,7 +2,6 @@ import type { CanDeactivateFn, ResolveFn, Routes } from '@angular/router';
 import { DEV_ROUTES } from './dev-routes';
 import { NotFoundPage } from './not-found/not-found-page';
 import { signedIn, signedOut } from './session/session.guards';
-import { StatusPage } from './status/status-page';
 
 /** The page's key in the title: `FLT – wilco`. */
 const keyTitle: ResolveFn<string> = (route) =>
@@ -12,7 +11,7 @@ const keyTitle: ResolveFn<string> = (route) =>
 const settingsTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: settings – wilco`;
 
-/** A section with a draft (settings General, later Workflow) decides itself whether it may be left: it asks through its own dialog, so this file, which is in the initial bundle, imports nothing of the settings. No section is there while the page is loading, failed or missing: nothing to keep. */
+/** A section with a draft (settings General and Workflow) decides itself whether it may be left: it asks through its own dialog, so this file, which is in the initial bundle, imports nothing of the settings. No section is there while the page is loading, failed or missing: nothing to keep. */
 const leaveDraft: CanDeactivateFn<{ canLeave(): boolean | Promise<boolean> } | null> = (section) =>
   section?.canLeave() ?? true;
 
@@ -59,6 +58,19 @@ export const routes: Routes = [
         path: 'types',
         loadComponent: () => import('./settings/types-section').then((m) => m.TypesSection),
       },
+      {
+        path: 'statuses',
+        loadComponent: () => import('./settings/statuses-section').then((m) => m.StatusesSection),
+      },
+      {
+        path: 'workflow',
+        loadComponent: () => import('./settings/workflow-section').then((m) => m.WorkflowSection),
+        canDeactivate: [leaveDraft],
+      },
+      {
+        path: 'fields',
+        loadComponent: () => import('./settings/fields-section').then((m) => m.FieldsSection),
+      },
     ],
     canActivate: [signedIn],
     title: settingsTitle,
@@ -83,7 +95,7 @@ export const routes: Routes = [
   },
   {
     path: 'status',
-    component: StatusPage,
+    loadComponent: () => import('./status/status-page').then((m) => m.StatusPage),
     canActivate: [signedIn],
     title: $localize`Status – wilco`,
   },

@@ -11,7 +11,7 @@ import { FIELD_CONTEXT } from './field-context';
       class="wl-switch"
       [attr.id]="field?.id ?? null"
       [attr.aria-labelledby]="labelledBy() ?? null"
-      [attr.aria-describedby]="field?.describedBy() ?? null"
+      [attr.aria-describedby]="field?.describedBy() ?? describedBy()"
       [attr.aria-checked]="checked()"
       [attr.aria-busy]="busy() ? 'true' : null"
       [attr.aria-disabled]="busy() || disabled() ? 'true' : null"
@@ -114,6 +114,8 @@ export class Switch {
   readonly disabled = input(false);
   /** The id of the words that name it, outside a form field. */
   readonly labelledBy = input<string | null>(null);
+  /** The id of the words that describe it, outside a form field (Required's "Asked when someone clears it…", said in the section's lead). */
+  readonly describedBy = input<string | null>(null);
   /** The state asked for: the other one. */
   readonly toggled = output<boolean>();
 

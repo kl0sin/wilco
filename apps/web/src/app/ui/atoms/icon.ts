@@ -22,9 +22,11 @@ export type IconName =
   | 'warning'
   | 'arrow-up'
   | 'arrow-down'
+  | 'arrow-right'
   | 'grip'
   | 'sliders'
-  | 'archive';
+  | 'archive'
+  | 'fields';
 
 /** The icons drawn on a 10 px grid; the rest are on 14 px. */
 const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevron-up', 'close'];
@@ -113,6 +115,9 @@ const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevr
         @case ('arrow-up') {
           <path d="M7 11.5v-9M3.6 5.9 7 2.5l3.4 3.4"></path>
         }
+        @case ('arrow-right') {
+          <path d="M2.5 7h9M8 3.5 11.5 7 8 10.5"></path>
+        }
         @case ('arrow-down') {
           <path d="M7 2.5v9M3.6 8.1 7 11.5l3.4-3.4"></path>
         }
@@ -130,6 +135,11 @@ const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevr
         @case ('archive') {
           <rect x="1.8" y="2.5" width="10.4" height="3" rx="1"></rect>
           <path d="M2.8 5.5v5a1 1 0 0 0 1 1h6.4a1 1 0 0 0 1-1v-5M5.6 8h2.8"></path>
+        }
+        @case ('fields') {
+          <rect x="1.8" y="2.2" width="10.4" height="3.6" rx="1.2"></rect>
+          <rect x="1.8" y="8.2" width="10.4" height="3.6" rx="1.2"></rect>
+          <path d="M4 4h2.5M4 10h4"></path>
         }
         @case ('search') {
           <circle cx="6.2" cy="6.2" r="3.9"></circle>
@@ -150,6 +160,7 @@ const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevr
 })
 export class Icon {
   readonly name = input.required<IconName>();
-  readonly size = input<10 | 12 | 14 | 16>(14);
+  /** 36: the drawing of an empty state (settings-fields frame 05). */
+  readonly size = input<10 | 12 | 14 | 16 | 36>(14);
   protected readonly small = computed(() => SMALL_GRID.includes(this.name()));
 }

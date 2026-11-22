@@ -4,7 +4,6 @@ import {
   Component,
   ElementRef,
   Injector,
-  afterNextRender,
   computed,
   inject,
   signal,
@@ -16,14 +15,14 @@ import { ButtonDirective } from '../ui/atoms/button';
 import { Chip } from '../ui/atoms/chip';
 import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
-import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
-import { refocusAfterRender } from '../ui/atoms/refocus';
+import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { FormField } from '../ui/molecules/form-field';
 import { ReorderList, ReorderRowEnd, ReorderRowTemplate } from '../ui/molecules/reorder-list';
 import { SwatchGroup, type SwatchOption } from '../ui/molecules/swatch-group';
 import { openRemoveDialog, type RemoveChoice } from './remove-dialog';
 import { refocusInSettings, refusalText, reloaded } from './refusals';
+import { RowEditing, nameError } from './row-editing';
 import { SettingsStore, type SettingsOutcome } from './settings.store';
 
 type Level = IssueType['level'];
@@ -45,6 +44,7 @@ const LEVEL_NAMES: Record<Level, string> = {
     Icon,
     InputDirective,
     MenuItem,
+    MenuHeld,
     MenuPanel,
     TypeIcon,
     FormField,
@@ -54,113 +54,7 @@ const LEVEL_NAMES: Record<Level, string> = {
     SwatchGroup,
   ],
   templateUrl: './types-section.html',
-  styles: `
-    :host {
-      --add-name-basis: 220px;
-      display: block;
-    }
-    h2 {
-      margin: 0;
-    }
-    .lead {
-      margin: var(--space-4) 0 var(--space-16);
-      color: var(--text2);
-    }
-    /* The icon stays beside the name's first line and the name wraps beside it; only the chips go to the next line (settings-types frame 19). */
-    .type {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-8);
-      min-inline-size: 0;
-      font-size: var(--fs-emphasis);
-      line-height: var(--lh-emphasis);
-    }
-    .title {
-      display: flex;
-      align-items: flex-start;
-      gap: var(--space-8);
-      min-inline-size: 0;
-    }
-    .glyph {
-      display: flex;
-      flex: none;
-      align-items: center;
-      block-size: var(--lh-emphasis);
-    }
-    .title b {
-      min-inline-size: 0;
-      font-weight: var(--fw-semibold);
-      overflow-wrap: anywhere;
-    }
-    .rename {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-10);
-    }
-    .rename-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-8);
-    }
-    .more {
-      --button-height: var(--control-sm);
-      --button-pad: 0;
-      inline-size: var(--control-sm);
-      color: var(--text2);
-    }
-    .row-menu {
-      --menu-min-width: 280px;
-      max-inline-size: min(var(--menu-min-width), 100vw - 2 * var(--space-16));
-    }
-    /* An item and the reason it is held, one under the other (settings-types frames 10 and 11). */
-    .words,
-    .item,
-    .reason {
-      display: block;
-      min-inline-size: 0;
-      text-align: start;
-    }
-    .reason {
-      margin-block-start: var(--space-2);
-      font-size: var(--fs-caption);
-      line-height: var(--lh-caption);
-      font-weight: var(--fw-regular);
-      color: var(--text2);
-      white-space: normal;
-    }
-    .add {
-      margin-block-start: var(--space-16);
-      padding: var(--space-20) var(--space-24) var(--space-24);
-      border-radius: var(--radius-card);
-      box-shadow: var(--ring-frame);
-    }
-    .add h3 {
-      margin: 0 0 var(--space-14);
-    }
-    /* One wrapping line, as settings-types frame 01: Name grows, Icon beside it, then Level with Add beside it. */
-    .add-grid {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-end;
-      gap: var(--space-16) var(--space-20);
-    }
-    .add-grid > * {
-      min-inline-size: 0;
-    }
-    .add-name {
-      flex: 1 1 var(--add-name-basis);
-    }
-    @media (width < 640px) {
-      .add {
-        padding: var(--space-16);
-      }
-      .more {
-        --button-height: var(--control-xxl);
-        inline-size: var(--control-xxl);
-      }
-    }
-  `,
+  styleUrls: ['./settings-list.css', './types-section.css'],
 })
 export class TypesSection {
   protected readonly store = inject(SettingsStore);
@@ -198,9 +92,10 @@ export class TypesSection {
       : $localize`Menus list the types in this order.`;
   });
 
-  protected readonly renaming = signal<string | null>(null);
-  protected readonly draft = signal('');
-  protected readonly renameError = signal<string | null>(null);
+  private readonly rows = new RowEditing(this.injector, this.host);
+  protected readonly renaming = this.rows.renaming;
+  protected readonly draft = this.rows.draft;
+  protected readonly renameError = this.rows.renameError;
   protected readonly addName = signal('');
   protected readonly addIcon = signal<TypeIconName>('task');
   protected readonly addLevel = signal<Level>('standard');
@@ -242,56 +137,23 @@ export class TypesSection {
     return null;
   }
 
-  /** From the menu: once it has closed and given focus back to More, the name becomes a field in the row, focused with its text selected. */
   protected startRenaming(type: IssueType): void {
-    queueMicrotask(() => {
-      this.renaming.set(type.id);
-      this.draft.set(type.name);
-      this.renameError.set(null);
-      afterNextRender(
-        () => {
-          const field = this.host.querySelector<HTMLInputElement>('input[name="rename"]');
-          field?.focus();
-          field?.select();
-        },
-        { injector: this.injector },
-      );
-    });
+    this.rows.startRenaming(type);
   }
 
   protected stopRenaming(id: string): void {
-    this.renaming.set(null);
-    this.renameError.set(null);
-    this.focusMore(id);
+    this.rows.stopRenaming(id);
   }
 
   protected async rename(type: IssueType): Promise<void> {
     if (this.held()) return;
-    const name = this.draft().trim();
-    if (!name) {
-      this.renameError.set($localize`Enter a name.`);
-      this.renameField()?.focus();
-      return;
-    }
-    if (name === type.name) {
-      this.stopRenaming(type.id);
-      return;
-    }
-    const outcome = await this.store.send(`type:${type.id}`, 'patch', `/types/${type.id}`, {
-      name,
+    await this.rows.rename(type, {
+      field: this.renameField(),
+      send: (name) => this.store.send(`type:${type.id}`, 'patch', `/types/${type.id}`, { name }),
+      taken: (name) => this.taken(name),
+      refused: (outcome) =>
+        this.refused(outcome, $localize`${type.name}:name: was not renamed. Try again.`),
     });
-    if (outcome.ok) {
-      this.stopRenaming(type.id);
-      return;
-    }
-    if (outcome.reason === 'invalid') {
-      this.renameError.set(this.nameError(outcome.fields['name'], name));
-      this.renameField()?.focus();
-      return;
-    }
-    // The typed name stays in the field, unless the type itself is gone (decision 31).
-    this.refused(outcome, $localize`${type.name}:name: was not renamed. Try again.`);
-    if (outcome.reason === 'gone' || outcome.reason === 'forbidden') this.renaming.set(null);
   }
 
   protected async changeLevel(type: IssueType): Promise<void> {
@@ -336,7 +198,7 @@ export class TypesSection {
       return;
     }
     if (outcome.reason === 'invalid') {
-      this.addError.set(this.nameError(outcome.fields['name'], name));
+      this.addError.set(nameError(outcome.fields['name'], () => this.taken(name)));
       this.addField()?.focus();
       return;
     }
@@ -392,14 +254,7 @@ export class TypesSection {
         return null;
       },
     });
-    if (!removed) return;
-    // The row and its More are gone: the next row's More takes the focus, the previous one's after the last row.
-    refocusAfterRender(this.injector, this.host, () => {
-      // Not the row that is fading out.
-      const rows = this.host.querySelectorAll('li[data-id]:not(.wl-fade-out)');
-      const row = rows[index] ?? rows[index - 1];
-      return row?.querySelector<HTMLElement>('.more') ?? null;
-    });
+    if (removed) this.rows.refocusAfterRemove(index);
   }
 
   private inUse(type: IssueType): boolean {
@@ -419,19 +274,9 @@ export class TypesSection {
   }
 
   /** A taken name is said in the spelling of the type that has it ("bug" typed, "A type named Bug exists."). */
-  private nameError(code: string | undefined, name: string): string {
+  private taken(name: string): string {
     const taken = this.types().find((type) => type.name.toLowerCase() === name.toLowerCase());
-    if (code === 'taken') return $localize`A type named ${taken?.name ?? name}:name: exists.`;
-    if (code === 'too_small') return $localize`Enter a name.`;
-    if (code === 'too_big') return $localize`At most 50 characters.`;
-    return $localize`The name has a character that cannot be kept. Remove it.`;
-  }
-
-  private focusMore(id: string): void {
-    afterNextRender(
-      () => this.host.querySelector<HTMLElement>(`li[data-id="${id}"] .more`)?.focus(),
-      { injector: this.injector },
-    );
+    return $localize`A type named ${taken?.name ?? name}:name: exists.`;
   }
 
   /** A refusal other than a field: the store has read the settings again where it says so. */
