@@ -134,6 +134,8 @@ The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role chang
 - Better Auth prints unexpected errors in its own routes to the console, with the whole error. A database error's detail can echo an email address, so treat the API's console logs as personal data.
 - Google sign-in has never been tried against real Google, only against a stubbed token endpoint in the tests.
 - The rate limits of `/mcp` are kept in memory, per process: two API processes count separately.
+- The `/mcp` rate limit counts in fixed windows, so a client that sends at the end of one window and the start of the next can make up to twice the limit within one window's length.
+- `search_issues` scans the issues it filters without a text index; how it behaves on a project with many thousands of issues was not measured.
 - The Claude Code line stores the token in `~/.claude.json`, and pasted into a terminal it is kept in the shell history: start the line with a space if your shell leaves such lines out, or remove it from the history afterwards. "Keep it out of files" on the panel shows the line for the shell profile and a `.mcp.json` that names the variable, never the token.
 - A token's name and last use are visible to its owner only.
 - A token that may change issues lets an assistant act on text other people wrote (titles, descriptions, notes), which can carry instructions meant for the assistant. The server tells assistants to treat issue text as data, but prefer read tokens, and limit a token to the projects it needs.
