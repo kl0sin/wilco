@@ -11,7 +11,9 @@ import { forbidden } from '../http/api-error.js';
 import { type actorColumns, json, systemColumns } from './history-rows.js';
 
 // The organisation's day (decision 12): its settings.timeZone when PostgreSQL knows that zone, UTC otherwise, so a bad setting never fails a read. pg_timezone_names reads every zone file (about 4 ms), so it is asked only when a zone is set. ponytail: one zone for the organisation, looked up on each use; read it once per request. Nothing writes settings.timeZone yet (M7 does not): whatever first does must validate it with Intl, and this may then trust it.
-export const today = sql<string>`((now() at time zone coalesce((select case when o.settings ? 'timeZone' then (select z.name from pg_timezone_names z where z.name = o.settings->>'timeZone') end from organisation o limit 1), 'UTC'))::date)`;
+// The zone is named once, so the board's days and "today" agree (part B).
+export const orgZone = sql<string>`coalesce((select case when o.settings ? 'timeZone' then (select z.name from pg_timezone_names z where z.name = o.settings->>'timeZone') end from organisation o limit 1), 'UTC')`;
+export const today = sql<string>`((now() at time zone ${orgZone})::date)`;
 
 // The organisation's day as `YYYY-MM-DD`.
 export async function todayOf(db: Kysely<DB>): Promise<string> {

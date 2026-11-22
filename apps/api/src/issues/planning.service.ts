@@ -10,7 +10,6 @@ import {
   type SprintList,
   type Visibility,
 } from '@wilco/contracts';
-import { generateNKeysBetween } from 'fractional-indexing';
 import { type Kysely, type SqlBool, sql } from 'kysely';
 import { allowed } from '../access/ability.js';
 import type { Access } from '../access/access.js';
@@ -28,11 +27,11 @@ import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
 import { actorColumns, json } from './history-rows.js';
 import { parseIssueKey } from './issue-key.js';
+import { neighbours, placeBlock, type Project, rankRow, type Target } from './rank.js';
 import {
   addDays,
   carryOver,
   daysBetween,
-  inBacklog,
   lockProject,
   settleIn,
   settleSprints,
@@ -52,10 +51,6 @@ const refuse = {
     apiError(409, 'version_conflict', 'This sprint has changed since you loaded it.', { version }),
 };
 
-type ReadableProject = { id: string; key: string; visibility: string };
-// A key longer than this is rewritten with the whole project's order (decision 8).
-export const RANK_REBALANCE_LENGTH = 64;
-
 type Moving = {
   id: string;
   number: number;
@@ -66,9 +61,6 @@ type Moving = {
   sprint_ended: boolean;
   done: boolean;
 };
-// The list a body moves issues into: a sprint, or the backlog (null).
-type Target = { id: string; number: number; name: string } | null;
-type Between = { low: string | null; high: string | null; words: string };
 type SprintAction = 'sprint_created' | 'sprint_changed' | 'sprint_ended';
 // A refusal's action with the details of that very action, so the entry type-checks without a cast.
 type SprintRefusal = { [A in SprintAction]: { action: A; details: AuditDetails[A] } }[SprintAction];
@@ -191,18 +183,6 @@ export class PlanningService {
           input.sprint === undefined ? undefined : await openSprint(trx, project.id, input.sprint);
         const ids = moving.map((row) => row.id);
         const between = await neighbours(trx, project, ids, input.at, anchor, target);
-        // Decision 7: when the rows strictly between the neighbours are exactly the moved ones in this order, they keep their keys. ponytail: judged in the whole order, so a row of another list or a deleted row in the gap makes a move that changes nothing on screen write once (new keys, a rank row); the repeat is a no-op. Judge it within the target list if those rows ever matter.
-        let ranks: string[] | null = null;
-        if (between) {
-          const { rows: inGap } = await sql<{ id: string }>`
-            select id from issue
-            where project_id = ${project.id}
-              and (${between.low}::text is null or rank > ${between.low})
-              and (${between.high}::text is null or rank < ${between.high})
-            order by rank`.execute(trx);
-          const inPlace = inGap.length === ids.length && inGap.every((row, i) => row.id === ids[i]);
-          if (!inPlace) ranks = generateNKeysBetween(between.low, between.high, ids.length);
-        }
         // An issue of an ended sprint is already in the backlog (decision 18): sending it there changes nothing.
         const movesSprint = (row: Moving): boolean =>
           target !== undefined &&
@@ -211,64 +191,47 @@ export class PlanningService {
             : row.sprint_id !== target.id);
         const sprintAfter = (row: Moving): string | null =>
           movesSprint(row) ? (target?.id ?? null) : row.sprint_id;
-        // A done issue stays in the sprint it was done in (decision 38).
+        // A done issue stays in the sprint it was done in (decision 38): refused before anything is written.
         if (moving.some((row) => row.done && movesSprint(row)))
           throw validationFailed({ keys: 'done' });
 
-        if (ranks !== null || moving.some(movesSprint)) {
-          const newRanks = moving.map((row, i) => ranks?.[i] ?? row.rank);
+        // The one block placement (part B, decision 13): null when the block already sits there (decision 7).
+        const ranks = between ? await placeBlock(trx, project.id, moving, between) : null;
+        if (moving.some(movesSprint))
           await sql`
-            update issue set rank = v.rank, sprint_id = v.sprint_id
-            from unnest(${ids}::uuid[], ${newRanks}::text[], ${moving.map(sprintAfter)}::uuid[]) as v(id, rank, sprint_id)
+            update issue set sprint_id = v.sprint_id
+            from unnest(${ids}::uuid[], ${moving.map(sprintAfter)}::uuid[]) as v(id, sprint_id)
             where issue.id = v.id`.execute(trx);
-          if (ranks?.some((rank) => rank.length > RANK_REBALANCE_LENGTH)) {
-            await rebalance(trx, project.id);
-            const fresh = await trx
-              .selectFrom('issue')
-              .select(['id', 'rank'])
-              .where(sql<SqlBool>`id = any(${ids}::uuid[])`)
-              .execute();
-            ranks = moving.map(
-              (row) => fresh.find((issue) => issue.id === row.id)?.rank ?? row.rank,
-            );
-          }
-          const by = {
-            ...actorColumns(access.caller),
-            project_id: project.id,
-            kind: 'field_changed',
-          };
-          const history = moving.flatMap((row, i) => [
-            ...(movesSprint(row)
-              ? [
-                  {
-                    ...by,
-                    issue_id: row.id,
-                    field_key: 'sprint',
-                    old_value: json(row.sprint_id),
-                    new_value: json(target?.id ?? null),
-                    // An ended sprint's issue was in the backlog: it is shown as coming from there.
-                    old_display: row.sprint_ended ? null : row.sprint_name,
-                    new_display: target?.name ?? null,
-                  },
-                ]
-              : []),
-            ...(ranks !== null && between
-              ? [
-                  {
-                    ...by,
-                    issue_id: row.id,
-                    field_key: 'rank',
-                    old_value: json(row.rank),
-                    new_value: json(ranks[i]),
-                    old_display: null,
-                    new_display:
-                      i === 0 ? between.words : `after ${project.key}-${moving[i - 1]?.number}`,
-                  },
-                ]
-              : []),
-          ]);
-          if (history.length > 0) await trx.insertInto('issue_event').values(history).execute();
-        }
+        const history = moving.flatMap((row, i) => [
+          ...(movesSprint(row)
+            ? [
+                {
+                  ...actorColumns(access.caller),
+                  project_id: project.id,
+                  kind: 'field_changed',
+                  issue_id: row.id,
+                  field_key: 'sprint',
+                  old_value: json(row.sprint_id),
+                  new_value: json(target?.id ?? null),
+                  // An ended sprint's issue was in the backlog: it is shown as coming from there.
+                  old_display: row.sprint_ended ? null : row.sprint_name,
+                  new_display: target?.name ?? null,
+                },
+              ]
+            : []),
+          ...(ranks !== null && between
+            ? [
+                rankRow(
+                  access.caller,
+                  project.id,
+                  row,
+                  ranks[i] ?? row.rank,
+                  i === 0 ? between.words : `after ${project.key}-${moving[i - 1]?.number}`,
+                ),
+              ]
+            : []),
+        ]);
+        if (history.length > 0) await trx.insertInto('issue_event').values(history).execute();
         return {
           issues: moving.map((row) => ({
             key: `${project.key}-${row.number}`,
@@ -542,11 +505,7 @@ export class PlanningService {
   }
 
   // Readable without the right (a Viewer, a read token): 403, recorded before any lock is taken (decision 20).
-  private async mayPlan(
-    access: Access,
-    project: ReadableProject,
-    refusal: SprintRefusal,
-  ): Promise<void> {
+  private async mayPlan(access: Access, project: Project, refusal: SprintRefusal): Promise<void> {
     const row = subject('Project', {
       id: project.id,
       visibility: project.visibility as Visibility,
@@ -578,85 +537,4 @@ async function openSprint(
   if (!sprint) throw validationFailed({ sprint: 'unknown' });
   if (sprint.ended_at !== null) throw refuse.sprintEnded();
   return { id: sprint.id, number: sprint.number, name: sprint.name };
-}
-
-// Where the block goes (decisions 3, 4): the anchor's rank and its neighbour, both read under the project lock, among every row of the project but the moved ones (deleted rows keep their ranks: the unique key covers them). Null: no place was sent, the order is kept.
-async function neighbours(
-  trx: Kysely<DB>,
-  project: ReadableProject,
-  ids: readonly string[],
-  at: 'top' | 'bottom' | undefined,
-  anchor: { field: 'before' | 'after'; number: number } | undefined,
-  target: Target | undefined,
-): Promise<Between | null> {
-  const others = sql<SqlBool>`issue.project_id = ${project.id} and not (issue.id = any(${ids}::uuid[]))`;
-  const below = async (rank: string) =>
-    (
-      await sql<{
-        rank: string;
-      }>`select rank from issue where ${others} and rank < ${rank} order by rank desc limit 1`.execute(
-        trx,
-      )
-    ).rows[0]?.rank ?? null;
-  const above = async (rank: string) =>
-    (
-      await sql<{
-        rank: string;
-      }>`select rank from issue where ${others} and rank > ${rank} order by rank limit 1`.execute(
-        trx,
-      )
-    ).rows[0]?.rank ?? null;
-
-  if (anchor) {
-    const row = await trx
-      .selectFrom('issue')
-      .select('rank')
-      .where('project_id', '=', project.id)
-      .where('number', '=', anchor.number)
-      .where('deleted_at', 'is', null)
-      .where(sql<SqlBool>`not (id = any(${ids}::uuid[]))`)
-      .executeTakeFirst();
-    if (!row) throw validationFailed({ [anchor.field]: 'unknown' });
-    const key = `${project.key}-${anchor.number}`;
-    return anchor.field === 'before'
-      ? { low: await below(row.rank), high: row.rank, words: `before ${key}` }
-      : { low: row.rank, high: await above(row.rank), words: `after ${key}` };
-  }
-  if (at === undefined) return null;
-  const inList = target
-    ? sql<SqlBool>`issue.sprint_id = ${target.id} and issue.deleted_at is null`
-    : inBacklog;
-  const words = `${at} of ${target ? target.name : 'the backlog'}`;
-  const { rows } = await sql<{ rank: string }>`
-    select rank from issue where ${others} and ${inList}
-    order by rank ${sql.raw(at === 'top' ? 'asc' : 'desc')} limit 1`.execute(trx);
-  const edge = rows[0]?.rank;
-  if (edge === undefined) {
-    // An empty list: after the last issue of the whole order, where a new issue would go (decision 4).
-    const last =
-      (
-        await sql<{
-          rank: string;
-        }>`select rank from issue where ${others} order by rank desc limit 1`.execute(trx)
-      ).rows[0]?.rank ?? null;
-    return { low: last, high: null, words };
-  }
-  return at === 'top'
-    ? { low: await below(edge), high: edge, words }
-    : { low: edge, high: await above(edge), words };
-}
-
-// Short, evenly spread keys for the whole project in its current order (decision 8): the order does not change, so no history and no version. ponytail: every row of the project in one statement; a window around the long keys if it is ever measured slow.
-async function rebalance(trx: Kysely<DB>, projectId: string): Promise<void> {
-  const rows = await trx
-    .selectFrom('issue')
-    .select('id')
-    .where('project_id', '=', projectId)
-    .orderBy('rank')
-    .execute();
-  const keys = generateNKeysBetween(null, null, rows.length);
-  await sql`
-    update issue set rank = v.rank
-    from unnest(${rows.map((row) => row.id)}::uuid[], ${keys}::text[]) as v(id, rank)
-    where issue.id = v.id`.execute(trx);
 }

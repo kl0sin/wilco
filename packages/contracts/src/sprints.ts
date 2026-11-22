@@ -4,6 +4,8 @@ import { storable } from './projects.js';
 
 // A calendar day as `YYYY-MM-DD`: sprints have days, not times (decision 12).
 export const isoDateSchema = z.iso.date();
+// A time PostgreSQL can store: it has no year 0000, which would fail the query instead of the parse. The rule reaches a model's JSON Schema as a pattern.
+export const dbDateTime = z.iso.datetime().check(z.regex(/^(?!0000)/));
 export const SPRINT_WEEKS_MAX = 4;
 export const OPEN_SPRINTS_CAP = 10;
 export const PLACE_KEYS_CAP = 50;

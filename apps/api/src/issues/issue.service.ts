@@ -49,14 +49,23 @@ import { containsPattern, prefixPattern } from '../db/like.js';
 import type { DB, Json } from '../db/db.types.js';
 import { isUniqueViolation } from '../db/unique-violation.js';
 import { checkValue, displayOf, lowerIds, sameValue, UUID } from '../fields/custom-values.js';
-import { apiError, forbidden, validationFailed } from '../http/api-error.js';
+import { apiError, forbidden, isApiError, validationFailed } from '../http/api-error.js';
 import { bigintId, decodeCursor, encodeCursor } from '../http/cursor.js';
 import { httpsImage } from '../people/https-image.js';
 import { settingsError } from '../projects/config-command.js';
 import { shownFields, toProjectField } from '../projects/project-detail.js';
 import { actorColumns, json } from './history-rows.js';
 import { parseIssueKey } from './issue-key.js';
-import { inBacklog, lockProject, settleSprints, stillMay, today } from './sprint-settle.js';
+import {
+  inBacklog,
+  lockProject,
+  orgZone,
+  settleIn,
+  settleSprints,
+  stillMay,
+  today,
+} from './sprint-settle.js';
+import { applyTransition, moveRefusals, reachableFrom } from './transition-step.js';
 
 const refuse = {
   forbidden,
@@ -64,18 +73,12 @@ const refuse = {
   archived: settingsError.archived,
   idConflict: () => apiError(409, 'id_conflict', 'This id is already used.'),
   issueNotFound: () => apiError(404, 'issue_not_found', 'Issue not found'),
-  resolutionInvalid: () =>
-    apiError(422, 'resolution_invalid', 'This resolution is not offered by this status.'),
-  resolutionRequired: () => apiError(422, 'resolution_required', 'This status needs a resolution.'),
   projectImporting: () =>
     apiError(
       409,
       'project_importing',
       'This project is being imported and takes no new issues until the import ends.',
     ),
-  sameStatus: () => apiError(409, 'same_status', 'The issue is already in this status.'),
-  transitionNotAllowed: () =>
-    apiError(422, 'transition_not_allowed', 'This move is not allowed by the workflow.'),
   versionConflict: (version: number) =>
     apiError(409, 'version_conflict', 'This issue has changed since you loaded it.', { version }),
 };
@@ -107,6 +110,8 @@ export type IssueFilter = {
   updatedSince?: string | undefined;
   text?: string | undefined; // part of the title, or the start of the key
   sprint?: 'backlog' | number | undefined; // the backlog (decision 18) or one sprint by number; needs projectKey
+  open?: boolean | undefined; // true: not done; false: done (resolved_at, M3's invariant: never a status name)
+  resolvedSince?: string | undefined; // a YYYY-MM-DD day of the organisation: done on or after it
 };
 // `rank`: open issues first, each group by rank, in one project: the issue list's order, so a filter removes rows and never reorders them. `updated`: most recently changed first (MCP). Each has its own cursor shape, so a cursor of the other order is 400 `invalid_cursor`.
 export type IssueOrder = 'rank' | 'updated';
@@ -587,91 +592,7 @@ export class IssueService {
         // After the ability, so a Viewer's refusal is still recorded; before the version, so a stale version on an archived project says archived.
         if (project.archived_at !== null) throw refuse.archived();
         if (input.version !== current.version) throw refuse.versionConflict(current.version);
-        if (input.toStatusId === current.status_id) throw refuse.sameStatus();
-        const from = await trx
-          .selectFrom('status')
-          .select(['name', 'category'])
-          .where('id', '=', current.status_id)
-          .executeTakeFirstOrThrow();
-
-        // A status of this project that a transition leads to, from any status or from the current one.
-        const target = await trx
-          .selectFrom('status')
-          .select(['status.id', 'status.name', 'status.category', 'status.resolutions'])
-          .where('status.id', '=', input.toStatusId)
-          .where('status.project_id', '=', current.project_id)
-          .where('status.retired_at', 'is', null)
-          .where((eb) =>
-            eb.exists(
-              eb
-                .selectFrom('workflow_transition as t')
-                .select('t.id')
-                .where('t.project_id', '=', current.project_id)
-                .whereRef('t.to_status_id', '=', 'status.id')
-                .where((inner) =>
-                  inner.or([
-                    inner('t.from_status_id', 'is', null),
-                    inner('t.from_status_id', '=', current.status_id),
-                  ]),
-                ),
-            ),
-          )
-          .executeTakeFirst();
-        if (!target) throw refuse.transitionNotAllowed();
-        if (target.resolutions.length > 0 && input.resolution === undefined)
-          throw refuse.resolutionRequired();
-        if (input.resolution !== undefined && !target.resolutions.includes(input.resolution))
-          throw refuse.resolutionInvalid();
-        const resolution = input.resolution ?? null;
-        const done = target.category === 'done';
-
-        await trx
-          .updateTable('issue')
-          .set((eb) => ({
-            status_id: target.id,
-            resolution,
-            // Set on entering the done category, cleared on leaving it, untouched between two done statuses.
-            ...(done && from.category === 'done'
-              ? {}
-              : { resolved_at: done ? sql<Date>`now()` : null }),
-            version: eb('version', '+', 1),
-            updated_at: sql`now()`,
-          }))
-          .where('id', '=', current.id)
-          .execute();
-        const by = {
-          ...actorColumns(caller),
-          issue_id: current.id,
-          project_id: current.project_id,
-        };
-        await trx
-          .insertInto('issue_event')
-          .values([
-            {
-              ...by,
-              kind: 'transitioned',
-              field_key: 'status',
-              old_value: json(current.status_id),
-              new_value: json(target.id),
-              old_display: from.name,
-              new_display: target.name,
-              meta: JSON.stringify(input.note === undefined ? {} : { note: input.note }),
-            },
-            ...(resolution === current.resolution
-              ? []
-              : [
-                  {
-                    ...by,
-                    kind: 'field_changed',
-                    field_key: 'resolution',
-                    old_value: json(current.resolution),
-                    new_value: json(resolution),
-                    old_display: current.resolution,
-                    new_display: resolution,
-                  },
-                ]),
-          ])
-          .execute();
+        await applyTransition(trx, caller, current, input);
         const loaded = await this.load(trx, idIs(current.id));
         if (!loaded) throw new Error('The issue just moved cannot be read back.');
         return loaded.issue;
@@ -679,15 +600,132 @@ export class IssueService {
     );
   }
 
-  // A key that is malformed, unknown, deleted, in a project the caller cannot see, or refused on the ability is not found.
-  async get(access: Access, issueKey: string): Promise<Issue> {
+  // The start action (part B, decision 23): assigns the issue to the caller unless it is theirs and, from a to-do status, moves it to the first in-progress status the workflow reaches, writing both under one request with one new version. The board move's lock order (decision 11): the project, the caller, a due sprint settled, then the issue.
+  async start(access: Access, issueKey: string): Promise<{ issue: Issue; changed: boolean }> {
+    const { caller } = access;
     const parsed = parseIssueKey(issueKey);
     if (!parsed) throw refuse.issueNotFound();
-    const loaded = await this.load(this.db, (eb) =>
+    const key = `${parsed.projectKey}-${parsed.number}`;
+    // A hidden or missing project's issue is a missing issue, before the lock and after it (stillMay below); any other failure stays what it is.
+    const missingIssue = (error: unknown): never => {
+      throw isApiError(error, 'project_not_found') ? refuse.issueNotFound() : error;
+    };
+    const project = await readableProject(this.db, access, parsed.projectKey).catch(missingIssue);
+    return this.audit
+      .refusals(() =>
+        this.db.transaction().execute(async (trx) => {
+          const locked = await lockProject(trx, project.id);
+          await stillActive(trx, access, project.id);
+          // Before any issue is looked up, as the board move: a project made private meanwhile is a missing one, and a due sprint is settled first.
+          stillMay(access, locked, 'read');
+          await settleIn(trx, this.audit, project.id);
+          const current = await trx
+            .selectFrom('issue')
+            // No join on the status: a transition that held this row (it takes no project lock) would leave the waiting row joined to its old status and lose the issue.
+            .select(['id', 'project_id', 'status_id', 'resolution', 'assignee_id'])
+            .where('project_id', '=', project.id)
+            .where('number', '=', parsed.number)
+            .where('deleted_at', 'is', null)
+            .forNoKeyUpdate()
+            .executeTakeFirst();
+          if (!current) throw refuse.issueNotFound();
+          const row = subject('Issue', {
+            id: current.id,
+            projectId: project.id,
+            projectVisibility: locked.visibility as Visibility,
+          });
+          for (const [action, audited] of [
+            ['update', 'issue_updated'],
+            ['transition', 'issue_transitioned'],
+          ] as const)
+            if (!allowed(access.ability, action, row))
+              throw new Denied({
+                action: audited,
+                outcome: 'denied',
+                ...byCaller(caller),
+                target: { type: 'issue', id: current.id },
+                details: { key },
+              });
+          // After the ability, so a Viewer's refusal is still recorded (M7 decision 17). An import refuses nothing here: existing issues stay movable while one runs (M4 decision 7).
+          if (locked.archived_at !== null) throw refuse.archived();
+          const { category } = await trx
+            .selectFrom('status')
+            .select('category')
+            .where('id', '=', current.status_id)
+            .executeTakeFirstOrThrow();
+          if (category === 'done')
+            throw apiError(422, 'issue_done', `${key} is done. Reopen it first.`);
+          // Never another person's issue (decision 23); a concurrent start that won meanwhile is named here too.
+          if (current.assignee_id !== null && current.assignee_id !== caller.userId) {
+            const holder = await trx
+              .selectFrom('user')
+              .select('name')
+              .where('id', '=', current.assignee_id)
+              .executeTakeFirst();
+            const name = holder?.name ?? 'someone else';
+            throw apiError(
+              409,
+              'issue_taken',
+              `${key} is assigned to ${name}${name.endsWith('.') ? '' : '.'} Ask them, or reassign it first.`,
+            );
+          }
+          const target =
+            category === 'todo'
+              ? await trx
+                  .selectFrom('status')
+                  .select('status.id')
+                  .where('status.category', '=', 'in_progress')
+                  .where(reachableFrom(current))
+                  .orderBy('status.position')
+                  .limit(1)
+                  .executeTakeFirst()
+              : undefined;
+          if (category === 'todo' && !target) throw moveRefusals.transitionNotAllowed();
+          // The caller may be assigned: they still read the project (stillMay above), which is findAssignee's rule.
+          const assign = current.assignee_id !== caller.userId;
+          if (assign) {
+            await trx
+              .updateTable('issue')
+              .set((eb) => ({
+                assignee_id: caller.userId,
+                // applyTransition bumps the version when it runs; an assignment alone bumps it here, so the command adds one version.
+                ...(target ? {} : { version: eb('version', '+', 1), updated_at: sql`now()` }),
+              }))
+              .where('id', '=', current.id)
+              .execute();
+            await trx
+              .insertInto('issue_event')
+              .values({
+                ...actorColumns(caller),
+                issue_id: current.id,
+                project_id: project.id,
+                kind: 'field_changed',
+                field_key: 'assignee',
+                old_value: json(current.assignee_id),
+                new_value: json(caller.userId),
+                old_display: null,
+                new_display: null,
+              })
+              .execute();
+          }
+          if (target) await applyTransition(trx, caller, current, { toStatusId: target.id });
+          const loaded = await this.load(trx, idIs(current.id));
+          if (!loaded) throw new Error('The issue just started cannot be read back.');
+          return { issue: loaded.issue, changed: assign || target !== undefined };
+        }),
+      )
+      .catch(missingIssue);
+  }
+
+  // A key that is malformed, unknown, deleted, in a project the caller cannot see, or refused on the ability is not found. `db` is a caller's transaction when it reads back what it just wrote (the board move).
+  async get(access: Access, issueKey: string, db: Kysely<DB> = this.db): Promise<Issue> {
+    const parsed = parseIssueKey(issueKey);
+    if (!parsed) throw refuse.issueNotFound();
+    const loaded = await this.load(db, (eb) =>
       eb.and([
         eb('project.key', '=', parsed.projectKey),
         eb('issue.number', '=', parsed.number),
-        eb('issue.project_id', 'in', visibleProjectIds(this.db, access)),
+        eb('issue.project_id', 'in', visibleProjectIds(db, access)),
       ]),
     );
     if (!loaded || !allowed(access.ability, 'read', subject('Issue', { ...loaded.subject })))
@@ -695,13 +733,14 @@ export class IssueService {
     return loaded.issue;
   }
 
-  // Visible, not deleted issues matching every filter, `pageSize` a page, in `order`: one query for the issue list (REST, `rank`) and `search_issues` (MCP, `updated`), decision 44. The project check runs before any filter, so a filter cannot probe a hidden project. A read, not a write path.
+  // Visible, not deleted issues matching every filter, `pageSize` a page, in `order`: one query for the issue list (REST, `rank`) and `search_issues` (MCP, `updated`), decision 44. The project check runs before any filter, so a filter cannot probe a hidden project. A read, not a write path. `db` is a caller's read transaction (the board reads its cards and panel from one snapshot); that caller has settled the sprints first, as a read-only transaction cannot.
   async search(
     access: Access,
     filter: IssueFilter,
     order: IssueOrder,
     cursor: string | undefined,
     pageSize: number,
+    db: Kysely<DB> = this.db,
   ): Promise<IssueList> {
     // Decoded first, as before: a cursor that is not ours is 400 whatever the project.
     const afterRank =
@@ -709,15 +748,16 @@ export class IssueService {
     const afterTime =
       order === 'updated' && cursor !== undefined ? decodeSearchCursor(cursor) : undefined;
     const { projectKey, statuses, category, assignees, types, priorities, labels } = filter;
-    const { parentKey, updatedSince, text, sprint } = filter;
+    const { parentKey, updatedSince, text, sprint, open, resolvedSince } = filter;
     if (order === 'rank' && projectKey === undefined)
       throw new Error('The rank order is per project.');
     if (sprint !== undefined && projectKey === undefined)
       throw new Error('A sprint is per project.');
     const project =
-      projectKey === undefined ? undefined : await readableProject(this.db, access, projectKey);
+      projectKey === undefined ? undefined : await readableProject(db, access, projectKey);
     // A sprint's list is a sprint read: sprints whose last day passed end first (decision 17).
-    if (sprint !== undefined && project) await settleSprints(this.db, this.audit, project.id);
+    if (sprint !== undefined && project && !db.isTransaction)
+      await settleSprints(db, this.audit, project.id);
     // A parent that cannot exist is a filter that matches nothing, not a lookup that fails.
     const parent = parentKey === undefined ? undefined : parseIssueKey(parentKey);
     if (parent === null) return { items: [], nextCursor: null };
@@ -727,7 +767,7 @@ export class IssueService {
     const done = sql<boolean>`(issue.resolved_at is not null)`;
     const time = utcMicroseconds('issue.updated_at');
     // Every list is one bound array, never `in ()` (decision 15). Names and labels match case-insensitively, lowered in SQL on both sides.
-    const filtered = listRows(this.db)
+    const filtered = listRows(db)
       .innerJoin('project', 'project.id', 'issue.project_id')
       .select([
         'project.key as project_key',
@@ -737,7 +777,7 @@ export class IssueService {
         done.as('done'),
         time.as('time'),
       ])
-      .where('issue.project_id', 'in', visibleProjectIds(this.db, access))
+      .where('issue.project_id', 'in', visibleProjectIds(db, access))
       .where('issue.deleted_at', 'is', null)
       // A named project is searched archived or not; across projects, archived ones are left out (decision 17).
       .$if(project === undefined, (query) => query.where('project.archived_at', 'is', null))
@@ -750,6 +790,14 @@ export class IssueService {
         ),
       )
       .$if(category !== undefined, (query) => query.where('status.category', '=', category ?? ''))
+      .$if(open !== undefined, (query) =>
+        query.where('issue.resolved_at', open ? 'is' : 'is not', null),
+      )
+      .$if(resolvedSince !== undefined, (query) =>
+        query.where(
+          sql<SqlBool>`(issue.resolved_at at time zone ${orgZone})::date >= ${resolvedSince}::date`,
+        ),
+      )
       .$if(assignees !== undefined, (query) =>
         query.where(
           sql<SqlBool>`(issue.assignee_id = any(${assigned}::uuid[]) or (${unassigned}::boolean and issue.assignee_id is null))`,
@@ -778,7 +826,7 @@ export class IssueService {
             .where('parent_project.key', '=', parent?.projectKey ?? '')
             .where('parent.number', '=', parent?.number ?? 0)
             .where('parent.deleted_at', 'is', null)
-            .where('parent.project_id', 'in', visibleProjectIds(this.db, access)),
+            .where('parent.project_id', 'in', visibleProjectIds(db, access)),
         ),
       )
       .$if(updatedSince !== undefined, (query) =>
@@ -1169,7 +1217,8 @@ const ID_FIELDS = new Set(['status', 'type', 'assignee']); // a custom field's r
 // `[done, rank]` of the last issue sent.
 // No NUL: PostgreSQL refuses it in text.
 const listCursor = z.tuple([z.boolean(), z.string().regex(/^[^\0]+$/)]);
-const decodeListCursor = (cursor: string) => decodeCursor(cursor, listCursor);
+// Exported for a read that answers an empty page without a query (the board without a sprint): its cursor is refused the same.
+export const decodeListCursor = (cursor: string) => decodeCursor(cursor, listCursor);
 
 // A column's time as PostgreSQL writes it, to the microsecond, in UTC: a JavaScript `Date` would cut it to milliseconds and skip rows. Cursors carry it.
 const utcMicroseconds = (column: string) =>

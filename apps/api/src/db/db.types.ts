@@ -75,6 +75,12 @@ export interface AuditLog {
   via: string;
 }
 
+export interface BoardVisit {
+  project_id: string;
+  seen_at: Generated<Timestamp>;
+  user_id: string;
+}
+
 export interface CustomField {
   created_at: Generated<Timestamp>;
   created_by: string;
@@ -264,6 +270,7 @@ export interface DB {
   account: Account;
   api_token: ApiToken;
   audit_log: AuditLog;
+  board_visit: BoardVisit;
   custom_field: CustomField;
   custom_field_project: CustomFieldProject;
   issue: Issue;

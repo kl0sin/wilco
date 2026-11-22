@@ -15,6 +15,8 @@ import { ReadinessService } from './health/readiness.service.js';
 import { McpHandler } from './mcp/mcp.handler.js';
 import { MembershipService } from './people/membership.service.js';
 import { UsersController } from './people/users.controller.js';
+import { BoardController } from './issues/board.controller.js';
+import { BoardService } from './issues/board.service.js';
 import { IssueService } from './issues/issue.service.js';
 import { IssuesController } from './issues/issues.controller.js';
 import { PlanningController } from './issues/planning.controller.js';
@@ -37,6 +39,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ProjectsController,
     IssuesController,
     PlanningController,
+    BoardController,
     TokensController,
     FieldsController,
   ],
@@ -50,6 +53,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ProjectWorkflowService,
     IssueService,
     PlanningService,
+    BoardService,
     TokenService,
     CustomFieldService,
     McpHandler,

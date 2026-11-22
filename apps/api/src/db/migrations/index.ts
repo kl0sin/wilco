@@ -8,6 +8,7 @@ import { projectAccess } from './0006_project_access.js';
 import { projectImporting } from './0007_project_importing.js';
 import { projectConfiguration } from './0008_project_configuration.js';
 import { orderAndSprints } from './0009_order_and_sprints.js';
+import { boardVisits } from './0010_board_visits.js';
 
 // A new migration is a new file plus one entry here. Names sort in the order they run.
 const factories: Record<string, (appRole: string) => Migration> = {
@@ -20,6 +21,7 @@ const factories: Record<string, (appRole: string) => Migration> = {
   '0007_project_importing': projectImporting,
   '0008_project_configuration': projectConfiguration,
   '0009_order_and_sprints': orderAndSprints,
+  '0010_board_visits': boardVisits,
 };
 
 export const MIGRATION_NAMES: readonly string[] = Object.keys(factories).sort();
