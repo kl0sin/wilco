@@ -4,21 +4,17 @@ import {
   ACTIVITY_DAYS,
   ASSIGNED_CAP,
   type CreateProject,
-  type IssueType,
   type PersonRef,
   type Project,
   type ProjectDetail,
   type ProjectListItem,
-  type ProjectRole,
-  type StatusCategory,
   type Visibility,
 } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
-import { allowed, projectRoleOf, type ProjectSubject } from '../access/ability.js';
+import { allowed } from '../access/ability.js';
 import type { Access } from '../access/access.js';
 import { stillActive } from '../access/still-active.js';
 import {
-  drifted,
   projectIdIs,
   readableProject,
   readersOf,
@@ -31,6 +27,7 @@ import { containsPattern } from '../db/like.js';
 import { organisationId } from '../db/organisation.js';
 import { apiError, forbidden } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
+import { detailOf, readRole, snapshot } from './project-detail.js';
 import { TEMPLATES } from './templates/index.js';
 
 const refuse = {
@@ -78,7 +75,7 @@ export class ProjectService {
         .returning(['id', 'key', 'name', 'description'])
         .executeTakeFirst();
       if (!inserted) throw refuse.keyTaken();
-      const project = { ...inserted, visibility };
+      const project = { ...inserted, visibility, archivedAt: null };
       await trx
         .insertInto('role_binding')
         .values({
@@ -139,7 +136,11 @@ export class ProjectService {
   }
 
   // The projects the caller can see, the most recently changed first, then by name. One query whatever the number of projects, issues or history rows: every figure below reads one project's range of an index (see migration 0004), and none counts all of a project's issues or history. History of a deleted issue counts nowhere, as no read shows a deleted issue.
-  async list(access: Access): Promise<ProjectListItem[]> {
+  // Every project the caller reads; `list_projects` leaves archived ones out, the REST list keeps them for the web to show apart (decision 17).
+  async list(
+    access: Access,
+    options: { includeArchived: boolean } = { includeArchived: true },
+  ): Promise<ProjectListItem[]> {
     // An anti-join through `issue_deleted`, which holds the deleted issues only, so it never reads the issue table.
     const notDeleted = sql`not exists (select 1 from issue d where d.id = e.issue_id and d.deleted_at is not null)`;
     const { rows } = await sql<{
@@ -148,13 +149,14 @@ export class ProjectService {
       name: string;
       description: string | null;
       visibility: Visibility;
+      archived_at: Date | null;
       assignedToMe: number;
       activity: number[];
       lastChangeAt: Date | null;
       recentActors: PersonRef[] | null;
     }>`
       with today as (select (now() at time zone 'UTC')::date as day)
-      select p.id, p.key, p.name, p.description, p.visibility,
+      select p.id, p.key, p.name, p.description, p.visibility, p.archived_at,
         (select count(*)::int from (
           select 1 from issue i join status s on s.id = i.status_id
           where i.assignee_id = ${access.caller.userId} and i.project_id = p.id
@@ -179,6 +181,7 @@ export class ProjectService {
           ) r join "user" u on u.id = r.actor_id) as "recentActors"
       from project p cross join today
       where p.id in (${visibleProjectIds(this.db, access)})
+        ${options.includeArchived ? sql`` : sql`and p.archived_at is null`}
       order by "lastChangeAt" desc nulls last, lower(p.name), p.key
     `.execute(this.db);
     return rows.map((row) => ({
@@ -187,6 +190,7 @@ export class ProjectService {
       name: row.name,
       description: row.description,
       visibility: row.visibility,
+      archivedAt: row.archived_at?.toISOString() ?? null,
       role: readRole(access, { id: row.id, visibility: row.visibility }),
       assignedToMe: row.assignedToMe,
       activity: row.activity,
@@ -210,64 +214,11 @@ export class ProjectService {
     return rows.map((row) => ({ id: row.id, name: row.name, image: httpsImage(row.image) }));
   }
 
-  // The project's types and statuses by position, and its transitions by the position of their target. One the caller cannot see answers like one that does not exist.
+  // The project's active types and statuses by position, its transitions by the position of their target and its fields, read in one snapshot (decision 5). One the caller cannot see answers like one that does not exist.
   async getSchema(access: Access, key: string): Promise<ProjectDetail> {
-    const found = await readableProject(this.db, access, key);
-    const { description } = await this.db
-      .selectFrom('project')
-      .select('description')
-      .where('id', '=', found.id)
-      .executeTakeFirstOrThrow();
-    const project = { ...found, description };
-
-    const [types, statuses, transitions] = await Promise.all([
-      this.db
-        .selectFrom('issue_type')
-        .select(['id', 'name', 'icon', 'level'])
-        .where('project_id', '=', project.id)
-        .orderBy('position')
-        .execute(),
-      this.db
-        .selectFrom('status')
-        .select(['id', 'name', 'category', 'color', 'resolutions'])
-        .where('project_id', '=', project.id)
-        .orderBy('position')
-        .execute(),
-      this.db
-        .selectFrom('workflow_transition as t')
-        .innerJoin('status as target', 'target.id', 't.to_status_id')
-        .select(['t.id', 't.name', 't.from_status_id', 't.to_status_id'])
-        .where('t.project_id', '=', project.id)
-        .orderBy('target.position')
-        .orderBy('t.id')
-        .execute(),
-    ]);
-    return {
-      id: project.id,
-      key: project.key,
-      name: project.name,
-      description: project.description,
-      visibility: project.visibility,
-      role: readRole(access, project),
-      types: types.map((type) => ({ ...type, level: type.level as IssueType['level'] })),
-      statuses: statuses.map((status) => ({
-        ...status,
-        category: status.category as StatusCategory,
-      })),
-      transitions: transitions.map((transition) => ({
-        id: transition.id,
-        name: transition.name,
-        fromStatusId: transition.from_status_id,
-        toStatusId: transition.to_status_id,
-      })),
-    };
+    // The visibility check inside the snapshot too: checked outside it, a change in between made `readRole` see a project the check had let through as unreadable (a 500).
+    return snapshot(this.db, async (trx) =>
+      detailOf(trx, access, (await readableProject(trx, access, key)).id),
+    );
   }
-}
-
-// The caller's role in a project the SQL filter let through. The ability refusing it, or no role, means the SQL and the rules have drifted: fail loudly, never drop or show the row (decision 25).
-function readRole(access: Access, project: ProjectSubject): ProjectRole {
-  const role = projectRoleOf(access.bindings, project);
-  if (role === null || !allowed(access.ability, 'read', subject('Project', { ...project })))
-    throw drifted('project', project.id);
-  return role;
 }

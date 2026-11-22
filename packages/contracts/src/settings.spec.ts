@@ -1,0 +1,117 @@
+import { describe, expect, it } from 'vitest';
+import {
+  changeFieldSchema,
+  customValuesPatchSchema,
+  reorderSchema,
+  retireSchema,
+  setProjectFieldSchema,
+  updateIssueSchema,
+  updateProjectSchema,
+  workflowSchema,
+} from './index.js';
+
+const ID = '019aa0c0-0000-7000-8000-000000000001';
+const codes = (result: {
+  success: boolean;
+  error?: { issues: { code: string; path: PropertyKey[] }[] };
+}) => result.error?.issues.map((issue) => [issue.path.join('.'), issue.code]) ?? [];
+
+describe('settings contracts', () => {
+  it('trims a project name and refuses an empty one', () => {
+    expect(updateProjectSchema.parse({ version: 3, name: '  Fleet  ' })).toEqual({
+      version: 3,
+      name: 'Fleet',
+    });
+    expect(codes(updateProjectSchema.safeParse({ version: 3, name: '  ' }))).toEqual([
+      ['name', 'too_small'],
+    ]);
+  });
+  it('refuses a body without a version, and any unknown key', () => {
+    expect(codes(retireSchema.safeParse({ moveTo: ID }))).toEqual([['version', 'invalid_type']]);
+    expect(codes(reorderSchema.safeParse({ version: 1, ids: [ID], extra: 1 }))).toEqual([
+      ['', 'unrecognized_keys'],
+    ]);
+  });
+  it('lower-cases ids', () => {
+    expect(reorderSchema.parse({ version: 1, ids: [ID.toUpperCase()] }).ids).toEqual([ID]);
+  });
+  it("takes a workflow target from 'any' or from a list", () => {
+    expect(
+      workflowSchema.parse({ version: 1, targets: [{ toStatusId: ID, from: 'any' }] }).targets[0]
+        ?.from,
+    ).toBe('any');
+    expect(
+      workflowSchema.parse({ version: 1, targets: [{ toStatusId: ID, from: [] }] }).targets[0]
+        ?.from,
+    ).toEqual([]);
+    expect(
+      workflowSchema.safeParse({ version: 1, targets: [{ toStatusId: ID, from: 'all' }] }).success,
+    ).toBe(false);
+  });
+  it('takes null typeIds for every type and refuses an empty list', () => {
+    expect(
+      setProjectFieldSchema.safeParse({ version: 1, enabled: true, required: false, typeIds: null })
+        .success,
+    ).toBe(true);
+    expect(
+      setProjectFieldSchema.safeParse({ version: 1, enabled: true, required: false, typeIds: [] })
+        .success,
+    ).toBe(false);
+  });
+  it('takes options with or without an id, and needs retired on each', () => {
+    expect(
+      changeFieldSchema.safeParse({
+        version: 1,
+        options: [{ label: 'Northwind', color: 'st-review', retired: false }],
+      }).success,
+    ).toBe(true);
+    expect(
+      changeFieldSchema.safeParse({
+        version: 1,
+        options: [{ label: 'Northwind', color: 'st-review' }],
+      }).success,
+    ).toBe(false);
+    expect(
+      changeFieldSchema.safeParse({
+        version: 1,
+        options: [{ label: 'Northwind', color: '#00f', retired: false }],
+      }).success,
+    ).toBe(false);
+  });
+  it('takes custom values by field id, null to clear, at most 50', () => {
+    expect(
+      updateIssueSchema.parse({ version: 2, customValues: { [ID]: null } }).customValues,
+    ).toEqual({ [ID]: null });
+    expect(
+      updateIssueSchema.safeParse({ version: 2, customValues: { 'not-an-id': 'x' } }).success,
+    ).toBe(false);
+    expect(
+      updateIssueSchema.safeParse({
+        version: 2,
+        customValues: { [ID]: Number.POSITIVE_INFINITY },
+      }).success,
+    ).toBe(false);
+    const many = Object.fromEntries(
+      Array.from({ length: 51 }, (_, i) => [
+        `019aa0c0-0000-7000-8000-${String(i).padStart(12, '0')}`,
+        'x',
+      ]),
+    );
+    expect(customValuesPatchSchema.safeParse(many).success).toBe(false);
+  });
+  it.each([
+    ['a 2,001-character text', 'x'.repeat(2001)],
+    ['a text with a NUL', 'a\u0000b'],
+    ['21 option ids', Array.from({ length: 21 }, () => ID)],
+    ['an option id with a NUL', [ID, '\u0000']],
+    ['a 2,001-character item', ['x'.repeat(2001)]],
+  ])('refuses %s as a custom value', (_name, value) => {
+    expect(customValuesPatchSchema.safeParse({ [ID]: value }).success).toBe(false);
+  });
+  it('takes the longest text and the most option ids a custom value may hold', () => {
+    const longest = { [ID]: 'x'.repeat(2000) };
+    const most = { [ID]: Array.from({ length: 20 }, () => ID) };
+    expect(customValuesPatchSchema.parse(longest)).toEqual(longest);
+    expect(customValuesPatchSchema.parse(most)).toEqual(most);
+  });
+});

@@ -1,7 +1,7 @@
 import type { TokenScope } from '@wilco/contracts';
 
-// The channel a request came through. `api` joins when tokens reach /api/v1 (decision 17 of milestone 5 keeps them on /mcp only).
-export type Via = 'web' | 'mcp';
+// The channel a request came through. `api` joins when tokens reach /api/v1 (decision 17 of milestone 5 keeps them on /mcp only). Only the trial import's audit entry uses `import` (milestone 4, decision 6).
+export type Via = 'web' | 'mcp' | 'import';
 export type { TokenScope } from '@wilco/contracts';
 export type RequestOrigin = {
   via: Via;

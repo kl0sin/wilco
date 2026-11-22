@@ -12,10 +12,12 @@ export type Credential =
 export type Check =
   | 'project read'
   | 'project administer'
+  | 'project plan'
   | 'issue read'
   | 'issue create'
   | 'issue update'
-  | 'issue transition';
+  | 'issue transition'
+  | 'fields define';
 export type Row = {
   org: OrgRole;
   visibility: Visibility;
@@ -29,10 +31,12 @@ export type Row = {
 export const CHECKS: readonly Check[] = [
   'project read',
   'project administer',
+  'project plan',
   'issue read',
   'issue create',
   'issue update',
   'issue transition',
+  'fields define',
 ];
 const LEVEL = { none: 0, Viewer: 1, Member: 2, Admin: 3 } as const;
 const ROLE = [null, 'Viewer', 'Member', 'Admin'] as const;
@@ -60,10 +64,14 @@ function row(org: OrgRole, visibility: Visibility, bound: Bound, credential: Cre
     allowed: {
       'project read': reads,
       'project administer': effective === 3 && scope === null,
+      // Planning is issue work for a session; no token plans (decision 20).
+      'project plan': writes && scope === null,
       'issue read': reads,
       'issue create': writes,
       'issue update': writes,
       'issue transition': writes,
+      // Organisation-wide: the visibility and the binding do not matter, and no token ever defines fields (decision 18).
+      'fields define': (org === 'Owner' || org === 'Admin') && credential === 'session',
     },
   };
 }

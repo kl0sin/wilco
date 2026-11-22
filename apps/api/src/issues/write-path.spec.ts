@@ -96,3 +96,33 @@ describe('the token write path', () => {
     expect(writing.sort()).toEqual(['people/membership.service.ts', 'tokens/token.service.ts']);
   });
 });
+
+// The shape of WRITES above, for sprint (Global Constraints: only the planning service and the settle write sprints).
+const SPRINT_WRITES =
+  /(?:insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\(\s*(?:sql\.table\(\s*)?['"`](?:public\.)?"?sprint"?(?:\s+as\s+\w+)?['"`]|\b(?:insert\s+into|update|delete\s+from|truncate(?:\s+table)?|merge\s+into)\s+(?:only\s+)?(?:public\.)?"?sprint"?(?![\w.])/i;
+
+describe('the sprint write path', () => {
+  it('recognises a write to sprint and not to sprint_id or a read', () => {
+    expect(
+      [
+        'db.updateTable("sprint")',
+        "trx.insertInto('sprint')",
+        'update sprint set ended_at = now()',
+      ].filter((t) => !SPRINT_WRITES.test(t)),
+    ).toEqual([]);
+    expect(
+      ['update issue set sprint_id = null', "selectFrom('sprint')", 'update sprints set'].filter(
+        (t) => SPRINT_WRITES.test(t),
+      ),
+    ).toEqual([]);
+  });
+  it('finds writes to sprint only in the planning service and the settle', () => {
+    const writing = files.filter(
+      (file) =>
+        !file.startsWith('db/migrations/') &&
+        file !== 'db/db.types.ts' &&
+        SPRINT_WRITES.test(withoutComments(readFileSync(join(SRC, file), 'utf8'))),
+    );
+    expect(writing.sort()).toEqual(['issues/planning.service.ts', 'issues/sprint-settle.ts']);
+  });
+});

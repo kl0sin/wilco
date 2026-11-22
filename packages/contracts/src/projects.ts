@@ -19,12 +19,17 @@ export type Visibility = z.infer<typeof visibilitySchema>;
 export const statusCategorySchema = z.enum(['todo', 'in_progress', 'done']);
 export type StatusCategory = z.infer<typeof statusCategorySchema>;
 
+export const projectNameSchema = z
+  .string()
+  .check(z.trim(), z.minLength(1), z.maxLength(100), storable());
+// One sentence under the name. The API stores an empty one as null.
+export const projectDescriptionSchema = z.string().check(z.trim(), z.maxLength(200), storable());
+
 export const createProjectSchema = z.strictObject({
   key: projectKeySchema,
-  name: z.string().check(z.trim(), z.minLength(1), z.maxLength(100), storable()),
+  name: projectNameSchema,
   template: templateNameSchema,
-  // One sentence under the name. The API stores an empty one as null.
-  description: z.optional(z.string().check(z.trim(), z.maxLength(200), storable())),
+  description: z.optional(projectDescriptionSchema),
   // Chosen once, here; changing it is project settings (milestone 7). The API takes a missing one as `organisation`.
   visibility: z.optional(visibilitySchema),
 });
@@ -36,6 +41,7 @@ export const projectSchema = z.object({
   name: z.string(),
   description: z.nullable(z.string()),
   visibility: visibilitySchema,
+  archivedAt: z.nullable(z.iso.datetime()),
 });
 export type Project = z.infer<typeof projectSchema>;
 
@@ -84,10 +90,76 @@ export const transitionSchema = z.object({
 });
 export type Transition = z.infer<typeof transitionSchema>;
 
+// The eight palette tokens a status or a select option is drawn with; the glyph's shape is tied to the token (design system 5.1).
+export const STATUS_COLOURS = [
+  'st-todo',
+  'st-reopened',
+  'st-progress',
+  'st-review',
+  'st-readyqa',
+  'st-inqa',
+  'st-done',
+  'st-closed',
+] as const;
+export const statusColourSchema = z.enum(STATUS_COLOURS);
+export type StatusColour = z.infer<typeof statusColourSchema>;
+// The tokens whose glyph fits each category (decision 14): rings for to do, partly filled for in progress, checks for done. The first is the default.
+export const STATUS_COLOURS_BY_CATEGORY = {
+  todo: ['st-todo', 'st-reopened'],
+  in_progress: ['st-progress', 'st-review', 'st-readyqa', 'st-inqa'],
+  done: ['st-done', 'st-closed'],
+} as const satisfies Record<StatusCategory, readonly StatusColour[]>;
+// The icons the interface draws.
+export const TYPE_ICONS = ['task', 'bug', 'epic'] as const;
+export const typeIconSchema = z.enum(TYPE_ICONS);
+export type TypeIcon = z.infer<typeof typeIconSchema>;
+export const typeLevelSchema = z.enum(['epic', 'standard']);
+
+export const CUSTOM_FIELD_TYPES = [
+  'text',
+  'number',
+  'date',
+  'checkbox',
+  'select',
+  'multi_select',
+  'user',
+] as const;
+export const customFieldTypeSchema = z.enum(CUSTOM_FIELD_TYPES);
+export type CustomFieldType = z.infer<typeof customFieldTypeSchema>;
+export const fieldOptionSchema = z.object({
+  id: z.uuid(),
+  label: z.string(),
+  color: statusColourSchema,
+  retired: z.boolean(),
+});
+export type FieldOption = z.infer<typeof fieldOptionSchema>;
+// An organisation's field definition (decision 19).
+export const customFieldSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  type: customFieldTypeSchema,
+  options: z.array(fieldOptionSchema),
+  version: z.int().check(z.positive()),
+  retiredAt: z.nullable(z.iso.datetime()),
+});
+export type CustomField = z.infer<typeof customFieldSchema>;
+// A field switched on in a project, as issues show it (decision 24): options include retired ones, flagged; typeIds null for every type.
+export const projectFieldSchema = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  type: customFieldTypeSchema,
+  options: z.array(fieldOptionSchema),
+  required: z.boolean(),
+  typeIds: z.nullable(z.array(z.uuid())),
+});
+export type ProjectField = z.infer<typeof projectFieldSchema>;
+
 export const projectDetailSchema = z.extend(projectSchema, {
   types: z.array(issueTypeSchema),
   statuses: z.array(statusSchema),
   transitions: z.array(transitionSchema),
+  fields: z.array(projectFieldSchema),
+  configVersion: z.int().check(z.positive()),
   role: projectRoleSchema,
 });
 export type ProjectDetail = z.infer<typeof projectDetailSchema>;

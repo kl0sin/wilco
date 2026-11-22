@@ -26,6 +26,7 @@ const fleet = {
   name: 'Fleet',
   description: null,
   visibility: 'organisation',
+  archivedAt: null,
 };
 
 describe('ApiClient', () => {

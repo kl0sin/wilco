@@ -125,11 +125,24 @@ describe('MCP security', () => {
     );
     try {
       const before = (await eventRows()).length;
-      for (const name of ['create_issue', 'update_issue', 'transition_issue'])
+      for (const name of [
+        'create_issue',
+        'update_issue',
+        'transition_issue',
+        'move_issues_to_sprint',
+      ])
         await expect(
           mcp.callTool({
             name,
-            arguments: { project: 'FLT', key: 'FLT-1', version: 1, title: 'x', to: 'Done' },
+            arguments: {
+              project: 'FLT',
+              key: 'FLT-1',
+              version: 1,
+              title: 'x',
+              to: 'Done',
+              keys: ['FLT-1'],
+              sprint: 'backlog',
+            },
           }),
         ).rejects.toThrow(new RegExp(`Tool ${name} not found`));
       expect((await eventRows()).length).toBe(before);

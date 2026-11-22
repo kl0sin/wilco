@@ -17,6 +17,7 @@ const FLT = {
   lastChangeAt: '2026-11-20T14:35:00.000Z',
   recentActors: [],
   visibility: 'organisation',
+  archivedAt: null,
   role: 'Admin',
 };
 async function render(me: Me, reply: Reply, server = fakeServer({ 'GET /projects': reply })) {

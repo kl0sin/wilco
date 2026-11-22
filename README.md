@@ -200,6 +200,38 @@ The first run downloads Playwright's Chromium. On Linux, install the browser's s
 
 The flow needs `anna@example.com` to be an Owner or Admin. That holds on a new database, and on a kept one unless another active Owner demoted her; then that Owner raises her again through the people API (`PATCH /api/v1/users/:id/role`), since there is no people screen yet.
 
+## Trial import from Jira
+
+The trial import reads one Jira Cloud project, its issues and their history, into a wilco project of the same key, so that the history model can be checked against real data before anything else builds on it (spec section 13). It runs on a development instance only: the command refuses to start unless `NODE_ENV` is `development` or `test`. Run it first on a throw-away database. People are matched by display name, which can attribute history to the wrong person, and history cannot be corrected once written.
+
+Before the run:
+
+1. Create a wilco project with the Jira project's key from the software template. It must be empty, or hold only issues imported from the same Jira site.
+2. Ask the people who should be matched to sign in to wilco once. Each Jira account is matched to the one wilco person whose name equals its display name; every other account gets a disabled placeholder.
+3. Set the environment in the terminal you run it from: `DATABASE_URL` as the application role (the command refuses the migration role, and refuses to start when `MIGRATION_DATABASE_URL` is set), `JIRA_EMAIL` (the Jira administrator's email) and `JIRA_API_TOKEN`. Use a classic API token, without scopes: a scoped token is not supported. Read the token with `read -rs JIRA_API_TOKEN && export JIRA_API_TOKEN`, so it is never written into a file or the shell history, and run `unset JIRA_API_TOKEN JIRA_EMAIL` as soon as the run ends, so no later command in that shell inherits them. The command takes it from the environment only; it has no option for it.
+
+Then run, in a plain terminal and not inside an agent session, because the report it prints names people from Jira:
+
+```sh
+NODE_ENV=development pnpm --filter @wilco/api import:jira -- --site https://your-site.atlassian.net --project FLT --as anna@example.com --size-field customfield_10016
+```
+
+`--site` is required and has no default; it must be the bare `https://` address of the site. `--as` is the email of a wilco person who is Admin of the project, recorded as the one who ran the import. `--size-field` is optional: the id of the field that holds the size or the story points. Find it in Jira's list of fields (`/rest/api/3/field` on the site, opened in a browser where you are signed in) by its name, "Story point estimate" in team-managed projects or "Story Points" in company-managed ones; its id has the form `customfield_` and digits. Story points are not converted to sizes: the report lists them.
+
+The command first fetches everything into a run folder, then imports from it. The folder is `~/.wilco-import/<KEY>-<time>-<hex>/` by default, or under `--out <folder>`. `--out` and `--replay` take absolute paths only: pnpm runs the script in `apps/api`, so a relative path would land inside the checkout, and the command refuses it. The folder holds every response Jira sent, as files (emails blanked), and the reports. It contains people's names and avatar addresses from Jira, so keep it out of the repository, git and any build context, and delete it after the trial. `.gitignore` and `.dockerignore` list `.wilco-import` in case it ends up inside the checkout anyway.
+
+To rework the mapping without asking Jira again, start a fresh database and replay the folder: `NODE_ENV=development pnpm --filter @wilco/api import:jira -- --replay /absolute/path/to/the/run/folder --project FLT --as anna@example.com`. A replay needs no Jira variables. Running the import again, or replaying it, writes nothing that is already there.
+
+What can go wrong:
+
+- A stop while fetching (Jira answers 401 or 429, an error, a timeout, a redirect) writes nothing to wilco. The message names the request; for a 429 it gives Jira's `Retry-After` and reason. Run again later; a fetch is never resumed.
+- An issue the database refuses (a value it cannot store, a time in the future) is skipped and named in the report, and the run goes on. So is an issue the mapping cannot handle.
+- While the import runs, the project takes no new issues. Any other failure leaves it locked; run again with `--replay` of the same folder to finish. If a replay keeps failing, clear the lock as the migration role: `update project set importing_since = null where key = 'FLT';`.
+
+Placeholders are disabled people without a role. They cannot sign in, do not appear on the people screen, and show only in imported history and as imported assignees. They can be renamed only with SQL on the database (no screen or route does it), and never deleted, because history refers to them.
+
+The report ends with what looked wrong in the history model. Copy its numbers, never names, keys or text from Jira, into [docs/release/import-trial-findings.md](docs/release/import-trial-findings.md).
+
 ## Settings
 
 | Variable                      | Used by         | Meaning                                                                                                                                                                                                            |

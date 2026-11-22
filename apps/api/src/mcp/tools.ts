@@ -13,6 +13,8 @@ import {
   type Issue,
   listProjectsInput,
   listProjectsOutput,
+  moveIssuesToSprintInput,
+  moveIssuesToSprintOutput,
   searchIssuesInput,
   searchIssuesOutput,
   transitionIssueInput,
@@ -21,20 +23,24 @@ import {
 } from '@wilco/contracts';
 import * as z from 'zod/mini';
 import type { Access } from '../access/access.js';
-import { apiError } from '../http/api-error.js';
+import { apiError, validationFailed } from '../http/api-error.js';
 import { RATE_LIMITED } from '../http/error-body.js';
 import type { Limiter } from '../http/limiter.js';
 import { assigneeIds, type IssueService, resolveMe, SEARCH_PAGE } from '../issues/issue.service.js';
+import { parseIssueKey } from '../issues/issue-key.js';
+import type { PlanningService } from '../issues/planning.service.js';
 import type { MembershipService } from '../people/membership.service.js';
 import type { ProjectService } from '../projects/project.service.js';
 import { withJsonSchema } from './json-schema.js';
 import {
+  type CustomContext,
   cleanClientName,
   historyLines,
   issueLines,
   issueText,
   oneLine,
   personLines,
+  placedLines,
   projectLines,
   schemaLines,
   sliceText,
@@ -46,6 +52,7 @@ export type ToolContext = {
   userAgent: string | null;
   projects: ProjectService;
   issues: IssueService;
+  planning: PlanningService;
   people: MembershipService;
   calls: Limiter; // the handler's per-token limiter; each tool call counts under `call:<token id>` (decision 6 of this plan)
   logger: Logger;
@@ -75,15 +82,31 @@ export function callAccess(context: ToolContext, ctx: ServerContext): Access {
 }
 
 // An issue as every tool answers it, its description cut by sliceText (decision 14 of this plan): the text get_issue shows, and the structured result parsed through its contract, which keeps only its own keys. update_issue and transition_issue replace the text with their one sentence.
-function shown(issue: Issue, descriptionCursor?: string): ToolOutcome {
+function shown(issue: Issue, descriptionCursor?: string, custom?: CustomContext): ToolOutcome {
   const description = sliceText(issue.description, descriptionCursor);
   return {
-    text: issueText(issue, description),
+    text: issueText(issue, description, custom),
     structured: z.parse(getIssueOutput, {
       issue: { ...issue, description: description.text },
       descriptionNextCursor: description.next,
     }),
   };
+}
+
+// What the text of an issue with custom values needs: its project's fields and the names of the people it holds. Read only when it has values.
+async function customOf(
+  context: ToolContext,
+  access: Access,
+  issue: Issue,
+): Promise<CustomContext | undefined> {
+  const values = Object.values(issue.customValues);
+  if (values.length === 0) return undefined;
+  const { fields } = await context.projects.getSchema(access, issue.projectKey);
+  const ids = fields.flatMap((field) => {
+    const value = issue.customValues[field.id];
+    return field.type === 'user' && typeof value === 'string' ? [value] : [];
+  });
+  return { fields, people: await context.issues.peopleNames(ids) };
 }
 
 const READ = {
@@ -95,23 +118,23 @@ const READ = {
 
 // Registers the read tools for every token and the write tools for issues:write only (decision 31). One registerTool call per tool, so each handler's arguments are typed from its own schema. Each structured result is built from its output contract, never by spreading a service object: the SDK neither strips nor refuses keys beyond the outputSchema.
 export function registerTools(server: McpServer, context: ToolContext): void {
-  const { projects, issues, people, logger } = context;
+  const { projects, issues, planning, people, logger } = context;
 
   server.registerTool(
     'list_projects',
     {
       title: 'List projects',
       description:
-        'The projects you can see, with their keys. Start here: every other tool takes a project or issue key.',
+        'The projects you can see, with their keys. Start here: every other tool takes a project or issue key. Archived projects are left out.',
       inputSchema: withJsonSchema(listProjectsInput),
       outputSchema: withJsonSchema(listProjectsOutput),
       annotations: READ,
     },
     (_args, ctx) =>
       runTool(async () => {
-        const list = (await projects.list(callAccess(context, ctx))).map(
-          ({ key, name, description }) => ({ key, name, description }),
-        );
+        const list = (
+          await projects.list(callAccess(context, ctx), { includeArchived: false })
+        ).map(({ key, name, description }) => ({ key, name, description }));
         return { text: projectLines(list), structured: { projects: list } };
       }, logger),
   );
@@ -121,18 +144,20 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: "Get a project's schema",
       description:
-        "A project's issue types, statuses (with their category and resolutions), allowed moves, priorities and sizes. Types and statuses differ per project: read this before creating or moving issues.",
+        "A project's issue types, statuses (with their category and resolutions), open sprints, allowed moves, priorities and sizes, and the project's fields. Types and statuses differ per project: read this before creating or moving issues. Says Archived. for an archived project, which takes no change.",
       inputSchema: withJsonSchema(getProjectSchemaInput),
       outputSchema: withJsonSchema(getProjectSchemaOutput),
       annotations: READ,
     },
     ({ project }, ctx) =>
       runTool(async () => {
-        // Parsed through the contract, which keeps only its own keys at every level.
-        const detail = z.parse(
-          getProjectSchemaOutput,
-          await projects.getSchema(callAccess(context, ctx), project),
-        );
+        const access = callAccess(context, ctx);
+        const schema = await projects.getSchema(access, project);
+        // Parsed through the contract, which keeps only its own keys at every level: no version, no tally.
+        const detail = z.parse(getProjectSchemaOutput, {
+          ...schema,
+          sprints: (await planning.sprints(access, schema.key)).sprints,
+        });
         return { text: schemaLines(detail), structured: detail };
       }, logger),
   );
@@ -159,14 +184,19 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Search issues',
       description:
-        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none" or an id from find_users), type, priority, label, parent key, updatedSince (ISO time), text (part of the title, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language.',
+        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none" or an id from find_users), type, priority, label, parent key, sprint ("current", "next", "backlog" or a sprint\'s name; needs project), updatedSince (ISO time), text (part of the title, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language. Archived projects are searched only when named.',
       inputSchema: withJsonSchema(searchIssuesInput),
       outputSchema: withJsonSchema(searchIssuesOutput),
       annotations: READ,
     },
-    ({ project, status, assignee, type, priority, label, parent, cursor, ...filter }, ctx) =>
+    (
+      { project, status, assignee, type, priority, label, parent, sprint, cursor, ...filter },
+      ctx,
+    ) =>
       runTool(async () => {
         const access = callAccess(context, ctx);
+        if (sprint !== undefined && project === undefined)
+          throw apiError(422, 'sprint_needs_project', 'Name the project to search a sprint.');
         // The tool keeps its one-value arguments; the shared search takes lists (decision 44).
         const one = <T>(value: T | undefined) => (value === undefined ? undefined : [value]);
         const list = await issues.search(
@@ -180,6 +210,10 @@ export function registerTools(server: McpServer, context: ToolContext): void {
             priorities: one(priority),
             labels: one(label),
             assignees: assignee === undefined ? undefined : assigneeIds(access, [assignee]),
+            sprint:
+              sprint === undefined || project === undefined
+                ? undefined
+                : await sprintNumberOf(planning, access, project, sprint),
           },
           'updated',
           cursor,
@@ -200,16 +234,17 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Get an issue',
       description:
-        'One issue by key: its fields, its version (needed to change it) and the statuses it can move to, then its description. A long description comes in parts: pass descriptionCursor for the next.',
+        'One issue by key: its fields and custom field values, its version (needed to change it) and the statuses it can move to, then its description. A long description comes in parts: pass descriptionCursor for the next.',
       inputSchema: withJsonSchema(getIssueInput),
       outputSchema: withJsonSchema(getIssueOutput),
       annotations: READ,
     },
     ({ key, descriptionCursor }, ctx) =>
-      runTool(
-        async () => shown(await issues.get(callAccess(context, ctx), key), descriptionCursor),
-        logger,
-      ),
+      runTool(async () => {
+        const access = callAccess(context, ctx);
+        const issue = await issues.get(access, key);
+        return shown(issue, descriptionCursor, await customOf(context, access, issue));
+      }, logger),
   );
 
   server.registerTool(
@@ -250,7 +285,12 @@ export function registerTools(server: McpServer, context: ToolContext): void {
             typeId: await typeIdOf(projects, access, project, type),
             assigneeId: resolveMe(access, assignee),
           });
-          const { text, structured } = shown(issue);
+          // A repeat answers the issue as it is now, its custom values included.
+          const { text, structured } = shown(
+            issue,
+            undefined,
+            await customOf(context, access, issue),
+          );
           const first = created
             ? `Created ${issue.key}: ${oneLine(issue.title)} (version ${issue.version}).`
             : `${issue.key} already exists: your earlier call with this id created it.`;
@@ -316,6 +356,45 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           };
         }, logger),
     );
+
+    server.registerTool(
+      'move_issues_to_sprint',
+      {
+        title: 'Move issues to a sprint or in the backlog',
+        description:
+          'Plan issues: put them in a sprint ("current", "next" or its name) or the backlog ("backlog"), and optionally at a place: position "top" or "bottom" of that list, or right before or after one issue. The issues keep their order among themselves as listed. With the same sprint and a place, this reorders. Repeating a call changes nothing.',
+        inputSchema: withJsonSchema(moveIssuesToSprintInput),
+        outputSchema: withJsonSchema(moveIssuesToSprintOutput),
+        annotations: { ...WRITE, idempotentHint: true },
+      },
+      ({ keys, sprint, position, before, after }, ctx) =>
+        runTool(async () => {
+          const access = callAccess(context, ctx);
+          // The first key names the project; place() answers a key of any other as unknown, and so is a key the one parser refuses.
+          const projectKey = parseIssueKey(keys[0] ?? '')?.projectKey;
+          if (projectKey === undefined) throw validationFailed({ keys: 'unknown' });
+          const number = await sprintNumberOf(planning, access, projectKey, sprint);
+          const placed = await planning.place(access, projectKey, {
+            keys,
+            sprint: number === 'backlog' ? null : number,
+            ...(before === undefined ? {} : { before }),
+            ...(after === undefined ? {} : { after }),
+            ...(position === undefined ? {} : { at: position }),
+          });
+          const words =
+            before !== undefined
+              ? `before ${before}`
+              : after !== undefined
+                ? `after ${after}`
+                : position !== undefined
+                  ? `at the ${position}`
+                  : '';
+          return {
+            text: placedLines(placed, words),
+            structured: z.parse(moveIssuesToSprintOutput, placed),
+          };
+        }, logger),
+    );
   }
 }
 
@@ -334,6 +413,42 @@ function byName<T extends { name: string }>(list: readonly T[], name: string): T
 
 const names = (list: readonly { name: string }[]) =>
   list.map(({ name }) => oneLine(name)).join(', ');
+
+// A sprint word of an assistant as the number the services take (decision 26): "backlog", "current" (the running sprint), "next" (the first planned one), or a name in any case. Settles first, through `sprints`.
+async function sprintNumberOf(
+  planning: PlanningService,
+  access: Access,
+  projectKey: string,
+  word: string,
+): Promise<'backlog' | number> {
+  const wanted = word.trim().toLocaleLowerCase('en');
+  if (wanted === 'backlog') return 'backlog';
+  const { sprints } = await planning.sprints(access, projectKey);
+  if (wanted === 'current' || wanted === 'next') {
+    const found = sprints.find((s) => s.state === (wanted === 'current' ? 'active' : 'planned'));
+    if (found) return found.number;
+    throw apiError(
+      422,
+      'unknown_sprint',
+      `${projectKey} has no ${wanted === 'current' ? 'running' : 'planned'} sprint.${sprints.length === 0 ? '' : ` Its sprints: ${names(sprints)}.`}`,
+    );
+  }
+  // Names are not unique: a name two open sprints share is never resolved to the first (decision 26).
+  const same = sprints.filter((s) => s.name.trim().toLocaleLowerCase('en') === wanted);
+  const [found] = same;
+  if (same.length > 1)
+    throw apiError(
+      422,
+      'ambiguous_sprint',
+      `${projectKey} has ${same.length} sprints named ${JSON.stringify(oneLine(found?.name ?? word))}: Sprint numbers ${same.map((s) => s.number).join(' and ')}. Use current or next, or rename one of them.`,
+    );
+  if (found) return found.number;
+  throw apiError(
+    422,
+    'unknown_sprint',
+    `${projectKey} has no sprint ${JSON.stringify(oneLine(word.trim()))}. Its sprints: ${names(sprints) || 'none'}.`,
+  );
+}
 
 // A type name of the project as its id; undefined when none was sent. An unknown name lists the project's types.
 async function typeIdOf(

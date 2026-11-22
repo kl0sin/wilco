@@ -1,13 +1,18 @@
 import {
+  type CustomValue,
+  type getProjectSchemaOutput,
   type HistoryChange,
   type HistoryPage,
   type Issue,
   type IssueList,
   type ProjectDetail,
+  type ProjectField,
+  type PlacedIssues,
   prioritySchema,
   sizeSchema,
   type Via,
 } from '@wilco/contracts';
+import type * as z from 'zod/mini';
 import { apiError } from '../http/api-error.js';
 
 // Control and format characters (bidi controls and zero-width characters among them) and lone surrogates.
@@ -75,8 +80,29 @@ export function projectLines(
     .join('\n');
 }
 
-// A project's schema as the model reads it: types, statuses with their category and resolutions, moves, priorities and sizes.
-export function schemaLines(project: Omit<ProjectDetail, 'role'>): string {
+// One line per field the project shows: its type, its active options, and the types it is shown or required for (decision 28).
+function fieldLines(project: Omit<ProjectDetail, 'role' | 'configVersion'>): string[] {
+  if (project.fields.length === 0) return [];
+  const typeNames = (ids: readonly string[]) =>
+    project.types
+      .filter((type) => ids.includes(type.id))
+      .map((type) => oneLine(type.name))
+      .join(', ');
+  return [
+    'Fields:',
+    ...project.fields.map(({ name, type, options, required, typeIds }) => {
+      const active = options.filter((o) => !o.retired).map((o) => oneLine(o.label));
+      const kind = `${type.replace('_', '-')}${active.length > 0 ? `: ${active.join(', ')}` : ''}`;
+      const where = typeIds === null ? '' : ` for ${typeNames(typeIds)}`;
+      const scope = required ? `; required${where}` : where === '' ? '' : `;${where}`;
+      return `${oneLine(name)} (${kind}${scope})`;
+    }),
+  ];
+}
+
+// A project's schema as the model reads it: types, statuses with their category and resolutions, open sprints, moves, its fields, priorities and sizes; "Archived." under the name when it is.
+export function schemaLines(project: z.infer<typeof getProjectSchemaOutput>): string {
+  const { sprints } = project;
   const names = new Map(project.statuses.map((status) => [status.id, oneLine(status.name)]));
   const { transitions } = project;
   const anyToAny =
@@ -95,6 +121,7 @@ export function schemaLines(project: Omit<ProjectDetail, 'role'>): string {
       ];
   return [
     `${oneLine(project.name)} (${project.key})`,
+    ...(project.archivedAt === null ? [] : ['Archived.']),
     `Types: ${project.types.map(({ name, level }) => (level === 'epic' ? `${oneLine(name)} (epic)` : oneLine(name))).join(', ')}`,
     `Statuses: ${project.statuses
       .map(({ name, category, resolutions }) =>
@@ -103,7 +130,18 @@ export function schemaLines(project: Omit<ProjectDetail, 'role'>): string {
           : `${oneLine(name)} (${category})`,
       )
       .join(', ')}`,
+    `Sprints: ${
+      sprints.length === 0
+        ? 'none planned.'
+        : sprints
+            .map(
+              (s) =>
+                `${oneLine(s.name)} (${s.state}, ${s.startDate} to ${s.endDate}${s.goal === '' ? '' : `, goal ${quoted(s.goal)}`})`,
+            )
+            .join(', ')
+    }`,
     ...moves,
+    ...fieldLines(project),
     `Priorities: ${prioritySchema.options.join(', ')}`,
     `Sizes: ${sizeSchema.options.join(', ')}`,
   ].join('\n');
@@ -133,10 +171,47 @@ export function issueLines({ items, nextCursor }: IssueList): string {
 const person = (who: { id: string; name: string } | null) =>
   who === null ? '-' : `${oneLine(who.name)} (${who.id})`;
 
-// An issue as the model reads it: its fields, its version and where it can move, then the slice of its description and how to read on.
+// What an issue's custom values are printed with: the fields its project shows, and the names of the people a person field holds.
+export type CustomContext = {
+  fields: readonly ProjectField[];
+  people: ReadonlyMap<string, string>;
+};
+const NO_CUSTOM: CustomContext = { fields: [], people: new Map() };
+
+// One value in words: an option by its label ("(retired)" after a retired one), a person by name ("Someone" when there is no such person), yes or no for a checkbox.
+function valueWords(
+  field: ProjectField,
+  value: CustomValue,
+  people: CustomContext['people'],
+): string {
+  const label = (id: string) => {
+    const found = field.options.find((o) => o.id === id);
+    if (!found) return id;
+    return found.retired ? `${oneLine(found.label)} (retired)` : oneLine(found.label);
+  };
+  if (field.type === 'checkbox') return value === true ? 'yes' : 'no';
+  if (field.type === 'select' && typeof value === 'string') return label(value);
+  if (field.type === 'multi_select' && Array.isArray(value)) return value.map(label).join(', ');
+  if (field.type === 'user' && typeof value === 'string')
+    return oneLine(people.get(value) ?? 'Someone');
+  return oneLine(String(value));
+}
+
+// One line per custom value, by field name, in the order of the project's fields.
+function customLines(issue: Issue, { fields, people }: CustomContext): string[] {
+  return fields.flatMap((field) => {
+    const value = issue.customValues[field.id];
+    return value === undefined
+      ? []
+      : [`${oneLine(field.name)}: ${valueWords(field, value, people)}`];
+  });
+}
+
+// An issue as the model reads it: its fields and custom values, its version and where it can move, then the slice of its description and how to read on.
 export function issueText(
   issue: Issue,
   description: { text: string; next: string | null },
+  custom: CustomContext = NO_CUSTOM,
 ): string {
   return [
     `${issue.key}: ${oneLine(issue.title)}`,
@@ -147,7 +222,10 @@ export function issueText(
     `Reporter: ${person(issue.reporter)}`,
     `Priority: ${issue.priority}`,
     `Size: ${issue.size ?? '-'}`,
+    // A done issue in no open sprint is not in the backlog (decision 38).
+    `Sprint: ${issue.sprint ? oneLine(issue.sprint.name) : issue.resolvedAt !== null ? 'none' : 'backlog'}`,
     `Labels: ${issue.labels.map(oneLine).join(', ') || '-'}`,
+    ...customLines(issue, custom),
     `Version: ${issue.version}`,
     `Created: ${issue.createdAt}`,
     `Updated: ${issue.updatedAt}`,
@@ -196,6 +274,13 @@ function changeWords(change: HistoryChange): string {
       return to === null ? 'cleared the size' : `changed the size from ${from} to ${to}`;
     case 'labels':
       return 'changed the labels';
+    case 'sprint':
+      if (from === null) return `moved this to ${to}`;
+      return to === null
+        ? `moved this from ${from} to the backlog`
+        : `moved this from ${from} to ${to}`;
+    case 'rank':
+      return `moved this in the order, ${to}`;
     default:
       return 'changed a field';
   }
@@ -214,5 +299,15 @@ export function historyLines({ items, nextCursor }: HistoryPage): string {
       );
     }),
     ...more(nextCursor),
+  ].join('\n');
+}
+
+// What move_issues_to_sprint did: the place when one was sent (`words`), then one line per issue with where it is now, `FLT-1: Sprint 1` or `FLT-1: backlog`.
+export function placedLines({ issues }: PlacedIssues, words: string): string {
+  return [
+    ...(words === '' ? [] : [`Placed ${issues.map(({ key }) => key).join(', ')} ${words}.`]),
+    ...issues.map(
+      ({ key, sprint }) => `${key}: ${sprint === null ? 'backlog' : oneLine(sprint.name)}`,
+    ),
   ].join('\n');
 }

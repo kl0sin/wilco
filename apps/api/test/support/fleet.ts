@@ -3,11 +3,20 @@ import {
   type Issue,
   type IssueType,
   issueSchema,
+  type PlacedIssues,
+  placedIssuesSchema,
   type ProjectDetail,
   projectDetailSchema,
+  type ProjectSettings,
+  projectSettingsSchema,
+  type SprintList,
+  sprintListSchema,
   type Status,
 } from '@wilco/contracts';
 import { sql } from 'kysely';
+import { type CallerBinding, defineAbilityFor } from '../../src/access/ability.js';
+import type { Access } from '../../src/access/access.js';
+import type { Caller } from '../../src/access/caller.js';
 import { signInAs } from './auth.js';
 import { freshDatabase, one } from './db.js';
 import { startApp } from './env.js';
@@ -20,6 +29,9 @@ export type Fleet = {
   fleet: ProjectDetail;
   status(name: string): Status;
   type(name: string): IssueType;
+  // FLT's settings as `who` reads them (Anna by default), and its configuration version now.
+  settings(who?: Person): Promise<ProjectSettings>;
+  version(): Promise<number>;
 };
 
 function byName<T extends { name: string }>(list: T[], name: string): T {
@@ -40,6 +52,10 @@ export async function startFleet(): Promise<Fleet> {
   const fleet = projectDetailSchema.parse(
     (await client(app, anna).get('/projects/FLT').expect(200)).body,
   );
+  const settings = async (who: Person = anna) =>
+    projectSettingsSchema.parse(
+      (await client(app, who).get('/projects/FLT/settings').expect(200)).body,
+    );
   return {
     app,
     anna,
@@ -47,6 +63,8 @@ export async function startFleet(): Promise<Fleet> {
     fleet,
     status: (name) => byName(fleet.statuses, name),
     type: (name) => byName(fleet.types, name),
+    settings,
+    version: async () => (await settings()).project.configVersion,
   };
 }
 
@@ -59,4 +77,61 @@ export async function createIssue(f: Fleet, body: object, who: Person = f.anna):
 // Node has no UUIDv7, so the database makes one.
 export async function uuidv7(): Promise<string> {
   return (await one(sql<{ id: string }>`select uuidv7() as id`)).id;
+}
+
+// A sprint with the days a test needs, inserted as the migration role: the product plans no sprint in the past. `ended` stamps ended_at, as a settle would.
+export async function pastSprint(
+  f: Fleet,
+  {
+    number,
+    start,
+    end,
+    ended = false,
+    project = f.fleet.id,
+  }: { number: number; start: string; end: string; ended?: boolean; project?: string },
+): Promise<{ id: string }> {
+  return one(sql<{
+    id: string;
+  }>`insert into sprint (project_id, number, name, start_date, end_date, created_by, ended_at)
+    values (${project}::uuid, ${number}, ${`Sprint ${number}`}, ${start}::date, ${end}::date, ${f.anna.userId}::uuid, ${ended ? sql`now()` : null})
+    returning id`);
+}
+
+// A day relative to the organisation's today (UTC unless a test set a zone), as `YYYY-MM-DD`.
+export async function day(offset = 0): Promise<string> {
+  return (
+    await one(
+      sql<{ day: string }>`select ((now() at time zone 'UTC')::date + ${offset}::int)::text as day`,
+    )
+  ).day;
+}
+
+// Moves FLT's issues as the person (Anna unless named) and answers where they are.
+export async function place(f: Fleet, body: object, who: Person = f.anna): Promise<PlacedIssues> {
+  return placedIssuesSchema.parse(
+    (await client(f.app, who).post('/projects/FLT/order', body).expect(200)).body,
+  );
+}
+
+// Plans FLT's next sprint as Anna and answers the open sprints.
+export async function planSprint(f: Fleet, body: object = {}): Promise<SprintList> {
+  return sprintListSchema.parse(
+    (await client(f.app, f.anna).post('/projects/FLT/sprints', body).expect(201)).body,
+  );
+}
+
+// An Owner's ability and bindings, for a test that calls a service directly: the only reason left to refuse is what the command reads from the database.
+export async function ownerAccess(userId: string): Promise<Access> {
+  const org = (await one(sql<{ id: string }>`select id from organisation`)).id;
+  const owner: CallerBinding[] = [{ scopeType: 'organisation', scopeId: org, role: 'Owner' }];
+  const caller: Caller = {
+    userId,
+    credential: { kind: 'session', id: '019aa0c0-0000-7000-8000-0000000000b0' },
+    via: 'web',
+    ip: null,
+    userAgent: null,
+    requestId: await uuidv7(),
+    clientName: null,
+  };
+  return { caller, ability: defineAbilityFor(caller, owner), bindings: owner };
 }

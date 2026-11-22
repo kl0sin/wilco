@@ -75,6 +75,27 @@ export interface AuditLog {
   via: string;
 }
 
+export interface CustomField {
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  id: Generated<string>;
+  name: string;
+  options: Generated<Json>;
+  org_id: string;
+  position: number;
+  retired_at: Timestamp | null;
+  type: string;
+  version: Generated<number>;
+}
+
+export interface CustomFieldProject {
+  enabled: boolean;
+  field_id: string;
+  project_id: string;
+  required: Generated<boolean>;
+  type_ids: string[] | null;
+}
+
 export interface Issue {
   assignee_id: string | null;
   created_at: Generated<Timestamp>;
@@ -96,6 +117,7 @@ export interface Issue {
   resolved_at: Timestamp | null;
   size: string | null;
   source: string | null;
+  sprint_id: string | null;
   status_id: string;
   title: string;
   type_id: string;
@@ -135,6 +157,7 @@ export interface IssueType {
   name: string;
   position: number;
   project_id: string;
+  retired_at: Timestamp | null;
 }
 
 export interface Organisation {
@@ -146,10 +169,12 @@ export interface Organisation {
 
 export interface Project {
   archived_at: Timestamp | null;
+  config_version: Generated<number>;
   created_at: Generated<Timestamp>;
   created_by: string;
   description: string | null;
   id: Generated<string>;
+  importing_since: Timestamp | null;
   key: string;
   name: string;
   next_issue_number: Generated<number>;
@@ -180,6 +205,20 @@ export interface Session {
   user_id: string;
 }
 
+export interface Sprint {
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  end_date: Timestamp;
+  ended_at: Timestamp | null;
+  goal: Generated<string>;
+  id: Generated<string>;
+  name: string;
+  number: number;
+  project_id: string;
+  start_date: Timestamp;
+  version: Generated<number>;
+}
+
 export interface Status {
   category: string;
   color: string;
@@ -188,6 +227,7 @@ export interface Status {
   position: number;
   project_id: string;
   resolutions: Generated<string[]>;
+  retired_at: Timestamp | null;
 }
 
 export interface User {
@@ -224,6 +264,8 @@ export interface DB {
   account: Account;
   api_token: ApiToken;
   audit_log: AuditLog;
+  custom_field: CustomField;
+  custom_field_project: CustomFieldProject;
   issue: Issue;
   issue_event: IssueEvent;
   issue_type: IssueType;
@@ -231,6 +273,7 @@ export interface DB {
   project: Project;
   role_binding: RoleBinding;
   session: Session;
+  sprint: Sprint;
   status: Status;
   user: User;
   verification: Verification;

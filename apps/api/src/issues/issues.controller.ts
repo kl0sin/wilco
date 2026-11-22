@@ -44,7 +44,7 @@ export class IssuesController {
     @Param('key') key: string,
     @Query(new ZodPipe(issueListQuery)) query: IssueListQuery,
   ): Promise<IssueList> {
-    const { text, status, type, assignee, priority, label, cursor, limit } = query;
+    const { text, status, type, assignee, priority, label, sprint, cursor, limit } = query;
     return this.issues.search(
       access,
       {
@@ -55,6 +55,7 @@ export class IssuesController {
         assignees: assignee && assigneeIds(access, assignee),
         priorities: priority,
         labels: label,
+        sprint,
       },
       'rank',
       cursor,
