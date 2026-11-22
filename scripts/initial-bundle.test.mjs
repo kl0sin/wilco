@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { checkInitialBundle, MARKER } from './initial-bundle.mjs';
+
+// A fake browser output folder: { 'main-X.js': '...', 'chunk-Y.js': '...' }.
+function build(files) {
+  const dir = mkdtempSync(join(tmpdir(), 'wilco-bundle-'));
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  return dir;
+}
+
+test('the marker is still in the MCP schemas, so the check follows them', () => {
+  assert.ok(readFileSync('packages/contracts/src/mcp.ts', 'utf8').includes(MARKER));
+});
+
+test('passes when the marker is only in a lazy chunk', () => {
+  const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': `x${MARKER}y` });
+  assert.equal(checkInitialBundle(dir), null);
+});
+
+test('fails when the marker is in main', () => {
+  const dir = build({ 'main-A.js': `x${MARKER}y`, 'chunk-B.js': 'lazy' });
+  assert.match(checkInitialBundle(dir), /contracts index is in the initial bundle/);
+  assert.match(checkInitialBundle(dir), /add a subpath export/);
+});
+
+test('fails when the marker is in no chunk, so it cannot pass vacuously', () => {
+  const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': 'lazy' });
+  assert.match(checkInitialBundle(dir), /is in no chunk/);
+});
+
+test('fails when no main-*.js exists, so a renamed initial chunk cannot pass vacuously', () => {
+  const dir = build({ 'chunk-B.js': `x${MARKER}y` });
+  assert.match(checkInitialBundle(dir), /no main-\*\.js/);
+});
+
+test('fails when the folder is missing', () => {
+  assert.match(checkInitialBundle(join(tmpdir(), 'wilco-no-such-dir')), /no main-\*\.js/);
+});
