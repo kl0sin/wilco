@@ -10,6 +10,7 @@ import { ImportRefused } from '../import/jira-site.js';
 import { PLACEHOLDER_DOMAIN } from '../people/placeholder-users.js';
 import { json } from './history-rows.js';
 import { rankAfterLast } from './issue.service.js';
+import { lockProject } from './sprint-settle.js';
 
 export type ImportRun = {
   runId: string;
@@ -40,15 +41,17 @@ export class IssueImport {
       `--as: no active person with that email can administer ${projectKey}.`,
     );
     const outcome = await this.db.transaction().execute(async (trx) => {
-      const project = await trx
+      const found = await trx
         .selectFrom('project')
-        .select(['id', 'key', 'visibility'])
+        .select('id')
         .where('key', '=', projectKey)
         .executeTakeFirst();
-      if (!project)
+      if (!found)
         throw new ImportRefused(
           `There is no project ${projectKey} in wilco: create it from a template first.`,
         );
+      // The project first, then the person and the bindings: the order every member command and configuration command takes, so begin never deadlocks with one.
+      const project = await lockProject(trx, found.id);
       const user = await trx
         .selectFrom('user')
         .select('id')
@@ -63,15 +66,8 @@ export class IssueImport {
         visibility: project.visibility as Visibility,
       });
       if (role !== 'Admin') return { denied: { userId: user.id, projectId: project.id } } as const;
-
-      const locked = await trx
-        .selectFrom('project')
-        .select('archived_at')
-        .where('id', '=', project.id)
-        .forNoKeyUpdate()
-        .executeTakeFirstOrThrow();
       // Under the lock: an archive that committed while this waited is seen (milestone 7 refuses an archive once `importing_since` is set).
-      if (locked.archived_at !== null) throw archived(projectKey);
+      if (project.archived_at !== null) throw archived(projectKey);
       // Decision 5: imported numbers never meet anyone else's.
       const foreign = await trx
         .selectFrom('issue')
@@ -147,13 +143,8 @@ export class IssueImport {
     events: readonly ImportedEvent[],
   ): Promise<{ issue: boolean; events: number; existed: boolean } | { elsewhere: true }> {
     return this.db.transaction().execute(async (trx) => {
-      const locked = await trx
-        .selectFrom('project')
-        .select('archived_at')
-        .where('id', '=', run.project.id)
-        .forNoKeyUpdate()
-        .executeTakeFirstOrThrow();
-      if (locked.archived_at !== null) throw archived(run.project.key);
+      if ((await lockProject(trx, run.project.id)).archived_at !== null)
+        throw archived(run.project.key);
       const rank = await rankAfterLast(trx, run.project.id);
       const inserted = await trx
         .insertInto('issue')

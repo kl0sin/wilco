@@ -6,7 +6,7 @@ import type { ImportedEvent, ImportedIssue } from '../src/import/jira-mapper.js'
 import { ImportRefused } from '../src/import/jira-site.js';
 import { type ImportRun, IssueImport } from '../src/issues/issue-import.js';
 import { placeholderEmail } from '../src/people/placeholder-users.js';
-import { auditRows, eventRows, one, rows, TEST_APP_URL } from './support/db.js';
+import { auditRows, eventRows, holdingProject, one, rows, TEST_APP_URL } from './support/db.js';
 import { createIssue, type Fleet, startFleet } from './support/fleet.js';
 import { client } from './support/http.js';
 
@@ -114,6 +114,38 @@ describe('the import writer', () => {
     await expect(begin(placeholder)).rejects.toThrow(ImportRefused);
     expect(await auditRows('jira_imported')).toHaveLength(entries);
     expect((await begin('ANNA@Example.COM')).actorId).toBe(f.anna.userId);
+  });
+
+  // The global lock order is the project, then the person, then the bindings: begin waiting on the project must hold neither, or a member command holding the project and waiting on them deadlocks with it.
+  it('locks the project before the person and the bindings', async () => {
+    let held: unknown = null;
+    const started = await holdingProject(
+      async (trx) => {
+        // `nowait` fails at once on a row begin holds; caught, so the holder still commits and begin goes on.
+        await sql`savepoint probe`.execute(trx);
+        try {
+          await sql`select 1 from "user" where id = ${f.anna.userId} for update nowait`.execute(
+            trx,
+          );
+          await sql`select 1 from role_binding where principal_id = ${f.anna.userId} for update nowait`.execute(
+            trx,
+          );
+        } catch (error) {
+          held = error;
+          await sql`rollback to savepoint probe`.execute(trx);
+        }
+      },
+      () =>
+        writer.begin({
+          projectKey: 'FLT',
+          asEmail: 'anna@example.com',
+          runId: RUN_ID,
+          source: SOURCE,
+          replay: false,
+        }),
+    );
+    expect(held).toBeNull();
+    expect(started.actorId).toBe(f.anna.userId);
   });
 
   it('sets the import lock and hands over the project shape', async () => {
