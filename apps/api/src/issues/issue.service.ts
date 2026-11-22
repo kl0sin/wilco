@@ -67,12 +67,15 @@ import {
 } from './sprint-settle.js';
 import { applyTransition, moveRefusals, reachableFrom } from './transition-step.js';
 
+// Also the board's: one body for an issue that is missing, hidden or of another project.
+export const issueNotFound = () => apiError(404, 'issue_not_found', 'Issue not found');
+
 const refuse = {
   forbidden,
   // One definition of the body, the settings commands' (decision 30).
   archived: settingsError.archived,
   idConflict: () => apiError(409, 'id_conflict', 'This id is already used.'),
-  issueNotFound: () => apiError(404, 'issue_not_found', 'Issue not found'),
+  issueNotFound,
   projectImporting: () =>
     apiError(
       409,

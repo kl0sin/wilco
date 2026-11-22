@@ -1,6 +1,6 @@
 import { sql } from 'kysely';
 import { auditRows, eventRows, one, rows, TEST_APP_URL } from './support/db.js';
-import { createIssue, type Fleet, startFleet, uuidv7 } from './support/fleet.js';
+import { createIssue, day, type Fleet, startFleet, uuidv7 } from './support/fleet.js';
 import { client } from './support/http.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
@@ -119,6 +119,24 @@ describe('a project being imported', () => {
       ).toEqual({ archived: false, retired: 0 });
       // Other settings still change: only what the import depends on is held.
       await as.patch('/projects/FLT', { version, description: 'Harbour fleet' }).expect(200);
+    } finally {
+      await importing(false);
+    }
+  });
+
+  it('still lets sprints be planned, filled, changed and ended (M4 decision 7)', async () => {
+    await importing(true);
+    try {
+      const as = client(f.app, f.anna);
+      await as.post('/projects/FLT/sprints', { startDate: await day(0), weeks: 2 }).expect(201);
+      await as.post('/projects/FLT/order', { keys: ['FLT-1'], sprint: 1 }).expect(200);
+      await as.patch('/projects/FLT/sprints/1', { version: 1, goal: 'Berths' }).expect(200);
+      await as.post('/projects/FLT/sprints/1/end').expect(200);
+      expect(
+        (await auditRows())
+          .map((row) => row.action)
+          .filter((action) => action.startsWith('sprint')),
+      ).toEqual(['sprint_created', 'sprint_changed', 'sprint_ended']);
     } finally {
       await importing(false);
     }

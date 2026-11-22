@@ -23,7 +23,13 @@ import type { DB } from '../db/db.types.js';
 import { apiError, validationFailed } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
 import { cardSignals, usualStays } from './board-cards.js';
-import { assigneeIds, decodeListCursor, type IssueFilter, IssueService } from './issue.service.js';
+import {
+  assigneeIds,
+  decodeListCursor,
+  type IssueFilter,
+  IssueService,
+  issueNotFound,
+} from './issue.service.js';
 import { parseIssueKey } from './issue-key.js';
 import { neighbours, placeBlock, rankRow } from './rank.js';
 import {
@@ -37,7 +43,7 @@ import {
 import { applyTransition } from './transition-step.js';
 
 const refuse = {
-  issueNotFound: () => apiError(404, 'issue_not_found', 'Issue not found'),
+  issueNotFound,
   statusChanged: () => apiError(409, 'status_changed', 'Somebody moved this issue meanwhile.'),
 };
 

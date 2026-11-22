@@ -251,6 +251,22 @@ describe('the start action', () => {
       // An open project's board says nothing of an archive.
       const open = await callTool(mcp, 'get_board', { project: 'FLT', scope: 'open' });
       expect(open.text.split('\n')[0]).toBe('All open issues:');
+
+      // A Viewer is refused on the ability first, and that refusal is recorded (M7 decision 17). Private, so the binding is all Piotr holds there.
+      await rows(sql`update project set visibility = 'private' where id = ${arc}::uuid`);
+      await rows(
+        sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role) select o.id, 'user', ${f.piotr.userId}::uuid, 'project', ${arc}::uuid, 'Viewer' from organisation o`,
+      );
+      const seen = [(await eventRows()).length, (await auditRows()).length] as const;
+      const viewer = await callTool(mcp, 'start_issue', { key: 'ARC-1' });
+      expect([viewer.isError, viewer.text]).toEqual([
+        true,
+        'You are not allowed to do this. Your token or your role does not allow this.',
+      ]);
+      expect(
+        (await auditRows()).slice(seen[1]).map((row) => [row.action, row.outcome, row.actor_id]),
+      ).toEqual([['issue_updated', 'denied', f.piotr.userId]]);
+      expect((await eventRows()).length).toBe(seen[0]);
     } finally {
       await mcp.close();
     }

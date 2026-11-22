@@ -99,8 +99,8 @@ export const searchIssuesInput = z.strictObject({
   priority: z.optional(prioritySchema),
   label: z.optional(labelInput),
   parent: z.optional(issueKeyInput),
-  // PostgreSQL has no year 0000; the rule reaches the model's JSON Schema as a pattern.
-  updatedSince: z.optional(dbDateTime),
+  // PostgreSQL has no year 0000; the rule reaches the model's JSON Schema as a pattern. Written out here, not as dbDateTime: scripts/initial-bundle.mjs looks for this pattern to find mcp.js in the build.
+  updatedSince: z.optional(z.iso.datetime().check(z.regex(/^(?!0000)/))),
   text: z.optional(textInput),
   sprint: z.optional(sprintWord), // needs project
   cursor: z.optional(cursorInput),

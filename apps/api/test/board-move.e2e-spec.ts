@@ -437,7 +437,18 @@ describe('moving cards on the board', () => {
       ]);
     }
     // The board still reads, and settles nothing: the due sprint stays open.
-    await as.get('/projects/ARC/board?scope=open').expect(200);
+    const { readAt } = (await as.get('/projects/ARC/board?scope=open').expect(200)).body as {
+      readAt: string;
+    };
+    // The visit is the reader's own marker, not a change to the project (no history, no audit), so an archived board still takes it.
+    await as.post('/projects/ARC/board/visit', { readAt }).expect(204);
+    expect(
+      await one(
+        sql<{
+          n: number;
+        }>`select count(*)::int as n from board_visit where project_id = ${arc}::uuid and user_id = ${f.anna.userId}::uuid`,
+      ),
+    ).toEqual({ n: 1 });
     expect(
       await one(
         sql<{
