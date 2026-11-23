@@ -36,8 +36,10 @@ const tabStops = (page: Page): Promise<Stop[]> =>
     });
     return stops.map((node, index) => {
       node.dataset['walk'] = String(index);
-      // A radio drawn by its tile, or a link stretched over its row: the part the eye follows is the tile or row.
-      const box = (node.closest('label, .wl-row') ?? node).getBoundingClientRect();
+      // A radio drawn by its tile, or a link stretched over its row (a board card and a done panel row too): the part the eye follows is the tile, row or card.
+      const box = (
+        node.closest('label, .wl-row, app-board-card, app-board-done-panel .row') ?? node
+      ).getBoundingClientRect();
       return {
         index,
         name: (
@@ -82,7 +84,9 @@ const focused = (page: Page) =>
     };
     // A transparent native radio over its tile keeps the base outline nobody sees: skip it and read the tile's.
     const own = node.checkVisibility({ opacityProperty: true }) ? outline(node) : null;
-    const ring = own ?? outline(node.closest('label, .wl-row'));
+    // A board card and a done panel row ring the whole card or row when their stretched link has focus (design-system.md 5.3).
+    const ring =
+      own ?? outline(node.closest('label, .wl-row, app-board-card, app-board-done-panel .row'));
     // A control on the ink toast rings in --on-ink; every other ring is --text (design-system.md 2.4).
     const expected = resolve(node.closest('.toast') ? 'var(--on-ink)' : 'var(--text)');
     return {
@@ -321,8 +325,9 @@ test.describe('390 px', () => {
         const small = await page.evaluate(() =>
           [...document.querySelectorAll<HTMLElement>('[data-walk]')]
             .map((node) => {
-              // What the pointer hits: a native radio's label takes its click, and a row link is stretched over its row.
-              const target = node.closest('label, .wl-row') ?? node;
+              // What the pointer hits: a native radio's label takes its click, and a row link is stretched over its row (a board card's over the card, a done panel row's over the row).
+              const target =
+                node.closest('label, .wl-row, app-board-card, app-board-done-panel .row') ?? node;
               const box = target.getBoundingClientRect();
               return {
                 name: (node.getAttribute('aria-label') ?? node.textContent ?? '').trim(),

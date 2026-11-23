@@ -177,6 +177,14 @@ describe('BoardDonePanel', () => {
     ]);
   });
 
+  it('shows a row’s handle at once on keyboard focus, so its ring is never drawn faint', async () => {
+    const { el } = await render((host) => host.canMove.set(true));
+    const handle = el.querySelector('li app-board-handle') as Element;
+    expect(declared(handle, 'transition')).toContain('opacity');
+    (handle.querySelector('button') as HTMLElement).focus();
+    expect(declared(handle, 'transition')).toContain('none');
+  });
+
   it('makes each section a drop list that never sorts, taking what its status may take', async () => {
     const { fixture } = await render((host) => host.canMove.set(true));
     const lists = fixture.debugElement

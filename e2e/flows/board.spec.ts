@@ -1,0 +1,821 @@
+import { expect, test, type APIResponse, type Locator, type Page } from '@playwright/test';
+import { checkAccessibility } from '../accessibility.js';
+import { moving } from '../motion.js';
+
+// The development database is kept between runs and nothing deletes a project: every test makes a project of its own through the API, writes only inside it, and archives it at the end (the one tidying the product allows), also when the test fails. The key is made inside the test, so a repeated run never meets a key it made before.
+let made = 0;
+const keyFor = (letter: string) =>
+  `${letter}${(Date.now() + made++).toString(36).toUpperCase().slice(-7)}`;
+
+interface StatusRef {
+  id: string;
+  name: string;
+}
+
+async function signIn(page: Page, email: string, name: string): Promise<void> {
+  await page.goto('/sign-in');
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+}
+
+const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
+
+async function ok(response: Promise<APIResponse>): Promise<APIResponse> {
+  const answer = await response;
+  expect(answer.ok(), `${answer.url()} answered ${answer.status()}`).toBe(true);
+  return answer;
+}
+
+/** A software-template project with its issues (KEY-1, KEY-2, … in that order), and with `sprint` issues in an active Sprint 1 from today (the organisation's day). */
+async function seed(
+  page: Page,
+  key: string,
+  titles: readonly string[],
+  { sprint = [] as readonly number[], visibility = 'organisation' } = {},
+): Promise<void> {
+  await ok(
+    page.request.post('/api/v1/projects', {
+      data: { key, name: 'Fleet', template: 'software', visibility },
+      headers: origin(page),
+    }),
+  );
+  for (const title of titles)
+    await ok(
+      page.request.post(`/api/v1/projects/${key}/issues`, {
+        data: { title },
+        headers: origin(page),
+      }),
+    );
+  if (!sprint.length) return;
+  const { today } = (await (
+    await ok(page.request.get(`/api/v1/projects/${key}/sprints`))
+  ).json()) as { today: string };
+  await ok(
+    page.request.post(`/api/v1/projects/${key}/sprints`, {
+      data: { startDate: today, goal: 'Crew app works offline on the depot Wi-Fi' },
+      headers: origin(page),
+    }),
+  );
+  await ok(
+    page.request.post(`/api/v1/projects/${key}/order`, {
+      data: { keys: sprint.map((n) => `${key}-${n}`), sprint: 1 },
+      headers: origin(page),
+    }),
+  );
+}
+
+async function project(page: Page, key: string) {
+  return (await (await ok(page.request.get(`/api/v1/projects/${key}`))).json()) as {
+    configVersion: number;
+    statuses: StatusRef[];
+  };
+}
+
+async function statusOf(page: Page, key: string, name: string): Promise<StatusRef> {
+  const found = (await project(page, key)).statuses.find((status) => status.name === name);
+  expect(found, `${key} has a status named ${name}`).toBeTruthy();
+  return found!;
+}
+
+/** Archives the test's project, so it leaves the project list's active rows. */
+async function archive(page: Page, key: string): Promise<void> {
+  const answer = await page.request.get(`/api/v1/projects/${key}`);
+  if (!answer.ok()) return;
+  const { configVersion } = (await answer.json()) as { configVersion: number };
+  await page.request.post(`/api/v1/projects/${key}/archive`, {
+    data: { version: configVersion },
+    headers: origin(page),
+  });
+}
+
+/** The answer to the next board move (moves are shown at once and sent after): registered before the key press, click or drop that sends it. */
+const moved = (page: Page, key: string) =>
+  page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith(`/api/v1/projects/${key}/board/move`),
+  );
+const visited = (page: Page, key: string) =>
+  page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith(`/api/v1/projects/${key}/board/visit`),
+  );
+const boardRead = (page: Page, key: string) =>
+  page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname === `/api/v1/projects/${key}/board`,
+  );
+
+/** Every request that changes an issue, from the moment this is called: what "writes nothing" is checked against. The visit stamp is left out: it is the reader's own marker, sent by every entry that shows the whole board. */
+function writes(page: Page): string[] {
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    const url = request.url();
+    if (request.method() !== 'GET' && url.includes('/api/v1/') && !url.endsWith('/board/visit'))
+      sent.push(`${request.method()} ${new URL(url).pathname}`);
+  });
+  return sent;
+}
+
+const card = (page: Page, key: string) => page.locator(`li[data-key="${key}"]`);
+const handle = (page: Page, key: string) => page.getByRole('button', { name: `Move ${key}` });
+const column = (page: Page, name: string) =>
+  page.locator('app-board-column').filter({
+    has: page.locator('h2 .name').getByText(name, { exact: true }),
+  });
+const section = (page: Page, name: string) =>
+  page.locator('app-board-done-panel section').filter({
+    has: page.locator('h2').getByText(name, { exact: true }),
+  });
+/** The keys a lane shows, in order. */
+const keysIn = (lane: Locator) =>
+  lane
+    .locator('li[data-key]')
+    .evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset['key']));
+const announced = (page: Page) => page.locator('#wl-announcer');
+const noSidewaysScroll = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      ),
+    )
+    .toBeLessThanOrEqual(0);
+
+async function openBoard(page: Page, key: string, query = ''): Promise<void> {
+  const read = boardRead(page, key);
+  await page.goto(`/projects/${key}/board${query}`);
+  expect((await read).ok()).toBe(true);
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+}
+
+/** Drags the card `key` by its handle (the one drag handle) with the real mouse, in steps as CDK needs, to the point `to` gives, waits until `ready` says the drop is where it should be (CDK's placeholder, a refusal in a head), and lets go there. No sleeps: every wait is for what the page shows. */
+async function drag(
+  page: Page,
+  key: string,
+  to: () => Promise<{ x: number; y: number }>,
+  ready: () => Promise<void>,
+): Promise<void> {
+  const item = card(page, key);
+  await item.scrollIntoViewIfNeeded();
+  await item.hover();
+  const grip = await handle(page, key).boundingBox();
+  expect(grip).toBeTruthy();
+  const start = { x: grip!.x + grip!.width / 2, y: grip!.y + grip!.height / 2 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x, start.y - 4, { steps: 2 });
+  await page.mouse.move(start.x, start.y - 12, { steps: 3 });
+  await expect(page.locator('.cdk-drag-preview')).toBeVisible();
+  const point = await to();
+  await page.mouse.move(point.x, point.y + 12, { steps: 20 });
+  await page.mouse.move(point.x, point.y, { steps: 5 });
+  await ready();
+  await page.mouse.up();
+  await expect(page.locator('.cdk-drag-preview')).toHaveCount(0);
+}
+
+/** The key of the card drawn right under CDK's placeholder in a lane (null: the placeholder is last, or not there). CDK sorts with transforms, not in the DOM, so this reads where things are drawn; its preview lives in the same list and is left out. */
+const afterPlaceholder = (lane: Locator) =>
+  lane.locator('ol').evaluate((list) => {
+    const placeholder = list.querySelector('.cdk-drag-placeholder');
+    if (!placeholder) return null;
+    const line = placeholder.getBoundingClientRect().y;
+    const below = [...list.querySelectorAll<HTMLElement>('li[data-key]')]
+      .filter((item) => !item.matches('.cdk-drag-placeholder, .cdk-drag-preview'))
+      .map((item) => ({ key: item.dataset['key'] ?? null, y: item.getBoundingClientRect().y }))
+      .filter((item) => item.y > line)
+      .sort((one, two) => one.y - two.y);
+    return below[0]?.key ?? null;
+  });
+
+test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Move to from a card and from a done row through the move panel, and the heads in view over a long column', async ({
+  page,
+}) => {
+  const KEY = keyFor('K');
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    await seed(
+      page,
+      KEY,
+      [
+        'Sync stalls when the device clock changes',
+        'Crew switcher in the header',
+        'Dark map style',
+        'Route sheet opens without a signal',
+        'Depot picker remembers the last depot',
+      ],
+      { sprint: [1, 2, 3, 4] },
+    );
+
+    // 1. The board from the project nav: the API chooses the running sprint (the Scrum scope), its four issues in To do, the fifth (in the backlog) not on it, no counts.
+    await page.goto(`/projects/${KEY}`);
+    const read = boardRead(page, KEY);
+    await page
+      .getByRole('navigation', { name: 'Project' })
+      .getByRole('link', { name: 'Board' })
+      .click();
+    expect((await read).ok()).toBe(true);
+    await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/board$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'Sprint 1' })).toBeVisible();
+    await expect(page.getByText('Crew app works offline on the depot Wi-Fi')).toBeVisible();
+    await expect(
+      page
+        .getByText(/^(\d+ working days left|Last day|No working days left)$/)
+        .filter({ visible: true }),
+    ).toBeVisible();
+    const scope = page.getByRole('navigation', { name: 'Board scope' });
+    await expect(scope.getByRole('link', { name: 'Sprint 1' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
+    await expect
+      .poll(() => keysIn(column(page, 'To do')))
+      .toEqual([1, 2, 3, 4].map((n) => `${KEY}-${n}`));
+    await expect(card(page, `${KEY}-5`)).toHaveCount(0);
+    for (const head of await page.locator('app-board-column h2').allTextContents())
+      expect(head).not.toMatch(/\d/);
+    await noSidewaysScroll(page);
+    await checkAccessibility(page, 'the Scrum board');
+
+    // 2. With the keyboard alone, on the first card's link: Alt+ArrowRight to Reopened, Alt+ArrowLeft back, Alt+ArrowDown and Alt+ArrowUp within To do. Each is said, keeps focus on the card's handle and never moves the browser back or forward.
+    const url = page.url();
+    await card(page, `${KEY}-1`).getByRole('link').first().focus();
+    let move = moved(page, KEY);
+    await page.keyboard.press('Alt+ArrowRight');
+    expect((await move).ok()).toBe(true);
+    await expect(announced(page)).toHaveText(`Moved ${KEY}-1 to Reopened.`);
+    await expect(
+      column(page, 'Reopened').getByRole('button', { name: `Move ${KEY}-1` }),
+    ).toBeFocused();
+    expect(page.url()).toBe(url);
+    move = moved(page, KEY);
+    await page.keyboard.press('Alt+ArrowLeft');
+    expect((await move).ok()).toBe(true);
+    await expect(announced(page)).toHaveText(`Moved ${KEY}-1 to To do.`);
+    await expect(
+      column(page, 'To do').getByRole('button', { name: `Move ${KEY}-1` }),
+    ).toBeFocused();
+    expect(page.url()).toBe(url);
+    move = moved(page, KEY);
+    await page.keyboard.press('Alt+ArrowDown');
+    const down = await move;
+    expect(down.ok()).toBe(true);
+    expect(down.request().postDataJSON()).toMatchObject({ key: `${KEY}-1`, after: `${KEY}-2` });
+    await expect(announced(page)).toHaveText(`Moved ${KEY}-1 below ${KEY}-2.`);
+    await expect
+      .poll(() => keysIn(column(page, 'To do')))
+      .toEqual([2, 1, 3, 4].map((n) => `${KEY}-${n}`));
+    move = moved(page, KEY);
+    await page.keyboard.press('Alt+ArrowUp');
+    expect((await move).ok()).toBe(true);
+    await expect(announced(page)).toHaveText(`Moved ${KEY}-1 above ${KEY}-2.`);
+    const atTop = writes(page);
+    await page.keyboard.press('Alt+ArrowUp');
+    await expect(announced(page)).toHaveText(`${KEY}-1 is already at the top.`);
+    await page.reload();
+    await expect
+      .poll(() => keysIn(column(page, 'To do')))
+      .toEqual([1, 2, 3, 4].map((n) => `${KEY}-${n}`));
+    expect(atTop).toEqual([]);
+
+    // 3. Move to from a card: Closed asks for a resolution in the move panel, then takes the note; the card lands in the done panel with its resolution.
+    await handle(page, `${KEY}-2`).focus();
+    await page.keyboard.press('Enter');
+    const menu = page.getByRole('menu', { name: 'Move to' });
+    await expect(menu).toBeVisible();
+    await expect(menu.getByRole('menuitem', { name: 'Copy line for assistant' })).toBeVisible();
+    await checkAccessibility(page, 'the board with Move to open');
+    await menu.getByRole('menuitem', { name: 'Closed', exact: true }).click();
+    const panel = page.getByRole('dialog', { name: new RegExp(`^Move ${KEY}-2 to\\s*Closed$`) });
+    await expect(panel).toBeVisible();
+    await panel.getByRole('button', { name: 'Move', exact: true }).click();
+    await expect(panel.getByText('Choose a resolution.')).toBeVisible();
+    await panel.getByRole('radio', { name: "Won't do" }).check();
+    await panel.getByRole('textbox', { name: /^Note/ }).fill('Dropped with the old map provider');
+    await checkAccessibility(page, 'the board with the move panel open');
+    move = moved(page, KEY);
+    await panel.getByRole('button', { name: 'Move', exact: true }).click();
+    const closed = await move;
+    expect(closed.ok()).toBe(true);
+    expect(closed.request().postDataJSON()).toMatchObject({
+      key: `${KEY}-2`,
+      resolution: "Won't do",
+      note: 'Dropped with the old map provider',
+    });
+    await expect(panel).toHaveCount(0);
+    const closedRow = section(page, 'Closed').locator(`li[data-key="${KEY}-2"]`);
+    await expect(closedRow).toContainText("Won't do");
+    await expect(closedRow.getByRole('button', { name: `Move ${KEY}-2` })).toBeFocused();
+
+    // 4. Move to from the done row: Reopened, through the panel (a note is always possible), back among the columns.
+    await page.keyboard.press('Enter');
+    await expect(menu.getByRole('menuitem', { name: 'Move up' })).toHaveCount(0);
+    await menu.getByRole('menuitem', { name: 'Reopened', exact: true }).click();
+    const reopen = page.getByRole('dialog', { name: new RegExp(`^Move ${KEY}-2 to\\s*Reopened$`) });
+    move = moved(page, KEY);
+    await reopen.getByRole('button', { name: 'Move', exact: true }).click();
+    expect((await move).ok()).toBe(true);
+    await expect.poll(() => keysIn(column(page, 'Reopened'))).toEqual([`${KEY}-2`]);
+    await expect(section(page, 'Closed').locator('li[data-key]')).toHaveCount(0);
+
+    // 5. The issue's activity keeps the close with its note.
+    await page.goto(`/issues/${KEY}-2`);
+    const activity = page.getByRole('list', { name: 'Activity' });
+    await expect(activity.getByText('Dropped with the old map provider')).toBeVisible();
+    await expect(activity.getByText(/moved this from To do to Closed/)).toBeVisible();
+
+    // 6. All open (the Kanban scope): "Board", the backlog's issue too, the done panel's 14 days; filtered by assignee through the address.
+    await openBoard(page, KEY);
+    await scope.getByRole('link', { name: 'All open' }).click();
+    await expect(page).toHaveURL(/scope=open/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
+    await expect(card(page, `${KEY}-5`)).toBeVisible();
+    await expect(page.getByText('Done in the last 14 days')).toBeVisible();
+    await checkAccessibility(page, 'the Kanban board');
+    const me = (
+      (await (await ok(page.request.get('/api/v1/me'))).json()) as { user: { id: string } }
+    ).user.id;
+    const five = (await (await ok(page.request.get(`/api/v1/issues/${KEY}-5`))).json()) as {
+      version: number;
+    };
+    await ok(
+      page.request.patch(`/api/v1/issues/${KEY}-5`, {
+        data: { version: five.version, assigneeId: me },
+        headers: origin(page),
+      }),
+    );
+    await openBoard(page, KEY, '?scope=open&assignee=me');
+    await expect(page.locator('app-board-column li[data-key]')).toHaveCount(1);
+    await expect(card(page, `${KEY}-5`)).toBeVisible();
+    await expect(page.getByText('Showing issues assigned to you.')).toBeVisible();
+
+    // 7. Twenty-five more in To do: the strip scrolls inside itself to the column's foot, and every head stays at its top.
+    for (let n = 0; n < 25; n++)
+      await ok(
+        page.request.post(`/api/v1/projects/${KEY}/issues`, {
+          data: { title: `Gate scanner reading ${n + 1}` },
+          headers: origin(page),
+        }),
+      );
+    await openBoard(page, KEY, '?scope=open');
+    const strip = page.getByRole('region', { name: 'Board columns' });
+    await expect(column(page, 'To do').locator('li[data-key]')).toHaveCount(29);
+    await strip.evaluate((element) => (element.scrollTop = element.scrollHeight));
+    await expect.poll(() => strip.evaluate((element) => element.scrollTop)).toBeGreaterThan(200);
+    const stripBox = await strip.boundingBox();
+    const head = await column(page, 'To do').locator('h2').boundingBox();
+    expect(stripBox && head && head.y >= stripBox.y && head.y < stripBox.y + 4).toBe(true);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  } finally {
+    await archive(page, KEY);
+  }
+});
+
+test('drags a card within a column and across, through the move panel into Closed (its error, Cancel, Move), writes nothing for a release outside every lane, and is refused a column the workflow no longer allows', async ({
+  page,
+}) => {
+  const KEY = keyFor('W');
+  // Tall enough for the whole To do column in the strip: a drop target scrolled out of the strip is no target.
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    await seed(page, KEY, [
+      'Sync stalls when the device clock changes',
+      'Crew switcher in the header',
+      'Dark map style',
+      'Route sheet opens without a signal',
+    ]);
+    await openBoard(page, KEY);
+    await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
+    const todo = column(page, 'To do');
+    const reopened = column(page, 'Reopened');
+    const box = async (locator: Locator) => {
+      const found = await locator.boundingBox();
+      expect(found).toBeTruthy();
+      return found!;
+    };
+
+    // 1. Within To do: the fourth card dropped above the second lands after the first (the card above the gap is its place), and stays there.
+    let move = moved(page, KEY);
+    await drag(
+      page,
+      `${KEY}-4`,
+      async () => {
+        const target = await box(card(page, `${KEY}-2`));
+        return { x: target.x + target.width / 2, y: target.y + 8 };
+      },
+      () => expect.poll(() => afterPlaceholder(todo)).toBe(`${KEY}-2`),
+    );
+    const within = await move;
+    expect(within.ok()).toBe(true);
+    expect(within.request().postDataJSON()).toMatchObject({ key: `${KEY}-4`, after: `${KEY}-1` });
+    await expect.poll(() => keysIn(todo)).toEqual([1, 4, 2, 3].map((n) => `${KEY}-${n}`));
+    await page.reload();
+    await expect.poll(() => keysIn(todo)).toEqual([1, 4, 2, 3].map((n) => `${KEY}-${n}`));
+
+    // 2. Across: the third card into the empty Reopened, with no place.
+    const toReopened = await statusOf(page, KEY, 'Reopened');
+    move = moved(page, KEY);
+    await drag(
+      page,
+      `${KEY}-3`,
+      async () => {
+        const target = await box(reopened);
+        return { x: target.x + target.width / 2, y: target.y + 80 };
+      },
+      () => expect(reopened.locator('.cdk-drag-placeholder')).toHaveCount(1),
+    );
+    const across = await move;
+    expect(across.ok()).toBe(true);
+    const body = across.request().postDataJSON() as Record<string, unknown>;
+    expect(body).toMatchObject({ key: `${KEY}-3`, toStatusId: toReopened.id });
+    expect(body['before'] ?? body['after']).toBeUndefined();
+    await expect.poll(() => keysIn(reopened)).toEqual([`${KEY}-3`]);
+
+    // 3. Into Closed: the move panel asks for a resolution; Cancel puts the card back and sends nothing; then Move.
+    const closed = section(page, 'Closed');
+    const intoClosed = () =>
+      drag(
+        page,
+        `${KEY}-2`,
+        async () => {
+          const target = await box(closed);
+          return { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+        },
+        () => expect(closed.locator('.cdk-drag-placeholder')).toHaveCount(1),
+      );
+    const sent = writes(page);
+    await intoClosed();
+    const panel = page.getByRole('dialog', { name: new RegExp(`^Move ${KEY}-2 to\\s*Closed$`) });
+    await expect(panel).toBeVisible();
+    await panel.getByRole('button', { name: 'Move', exact: true }).click();
+    await expect(panel.getByText('Choose a resolution.')).toBeVisible();
+    await panel.getByRole('button', { name: 'Cancel' }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(todo.getByRole('button', { name: `Move ${KEY}-2` })).toBeFocused();
+    await expect.poll(() => keysIn(todo)).toEqual([1, 4, 2].map((n) => `${KEY}-${n}`));
+    expect(sent).toEqual([]);
+    await intoClosed();
+    await expect(panel).toBeVisible();
+    await panel.getByRole('radio', { name: 'Duplicate' }).check();
+    move = moved(page, KEY);
+    await panel.getByRole('button', { name: 'Move', exact: true }).click();
+    const into = await move;
+    expect(into.ok()).toBe(true);
+    expect(into.request().postDataJSON()).toMatchObject({
+      key: `${KEY}-2`,
+      resolution: 'Duplicate',
+    });
+    await expect(closed.locator(`li[data-key="${KEY}-2"]`)).toContainText('Duplicate');
+    await expect(closed.getByRole('button', { name: `Move ${KEY}-2` })).toBeFocused();
+
+    // 4. Let go over the top bar, outside every lane: the card goes back and nothing is written.
+    sent.length = 0;
+    await drag(
+      page,
+      `${KEY}-1`,
+      async () => ({ x: 640, y: 20 }),
+      () => expect(page.locator('.cdk-drag-preview')).toBeVisible(),
+    );
+    await expect.poll(() => keysIn(todo)).toEqual([1, 4].map((n) => `${KEY}-${n}`));
+    // The server agrees after a fresh read.
+    await openBoard(page, KEY);
+    await expect.poll(() => keysIn(todo)).toEqual([1, 4].map((n) => `${KEY}-${n}`));
+    expect(sent).toEqual([]);
+
+    // 5. The workflow narrowed while the board is open (Reopened only from Closed): the next Alt+ArrowRight is refused by the server, said, and the board read again.
+    const settings = await project(page, KEY);
+    const closedStatus = settings.statuses.find((status) => status.name === 'Closed')!;
+    await ok(
+      page.request.put(`/api/v1/projects/${KEY}/workflow`, {
+        data: {
+          version: settings.configVersion,
+          targets: settings.statuses.map((status) => ({
+            toStatusId: status.id,
+            from: status.id === toReopened.id ? [closedStatus.id] : 'any',
+          })),
+        },
+        headers: origin(page),
+      }),
+    );
+    await card(page, `${KEY}-1`).getByRole('link').first().focus();
+    move = moved(page, KEY);
+    const again = boardRead(page, KEY);
+    await page.keyboard.press('Alt+ArrowRight');
+    expect((await move).status()).toBe(422);
+    expect((await again).ok()).toBe(true);
+    await expect(
+      page.getByRole('alert').filter({
+        hasText: `Moving ${KEY}-1 to Reopened is not allowed from To do. The board was loaded again.`,
+      }),
+    ).toBeVisible();
+    await expect.poll(() => keysIn(todo)).toEqual([1, 4].map((n) => `${KEY}-${n}`));
+    await expect(todo.getByRole('button', { name: `Move ${KEY}-1` })).toBeFocused();
+
+    // 6. Now the board knows: Alt+ArrowRight skips Reopened, and a drag over it says it is not allowed, and a release there writes nothing.
+    move = moved(page, KEY);
+    await page.keyboard.press('Alt+ArrowRight');
+    expect((await move).ok()).toBe(true);
+    await expect(announced(page)).toHaveText(`Moved ${KEY}-1 to In progress.`);
+    sent.length = 0;
+    await drag(
+      page,
+      `${KEY}-4`,
+      async () => {
+        const target = await box(reopened);
+        return { x: target.x + target.width / 2, y: target.y + 80 };
+      },
+      () => expect(reopened.locator('h2')).toContainText('Not allowed from To do'),
+    );
+    await expect.poll(() => keysIn(todo)).toEqual([`${KEY}-4`]);
+    await expect(reopened.locator('h2')).not.toContainText('Not allowed');
+    expect(sent).toEqual([]);
+  } finally {
+    await archive(page, KEY);
+  }
+});
+
+test('since your last visit: another person changes two cards; the line, the marks, Next changed and J, the changed filter with Back and Forward; then that person, as a Viewer, reads the board without moving a card', async ({
+  page,
+  browser,
+}) => {
+  const KEY = keyFor('V');
+  const run = Date.now().toString(36);
+  const PIOTR = { email: `piotr.b.${run}@example.com`, name: `Piotr ${run}` };
+  const second = await browser.newContext();
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    const piotr = await second.newPage();
+    await signIn(piotr, PIOTR.email, PIOTR.name);
+    const piotrId = (
+      (await (await ok(piotr.request.get('/api/v1/me'))).json()) as { user: { id: string } }
+    ).user.id;
+    // A private project, so a project role decides what Piotr may do (an organisation Member is a Member of every organisation project).
+    await seed(
+      page,
+      KEY,
+      [
+        'Sync stalls when the device clock changes',
+        'Crew switcher in the header',
+        'Dark map style',
+        'Route sheet opens without a signal',
+      ],
+      { visibility: 'private' },
+    );
+    await ok(
+      page.request.put(`/api/v1/projects/${KEY}/members/${piotrId}`, {
+        data: { role: 'Member' },
+        headers: origin(page),
+      }),
+    );
+    const todo = await statusOf(page, KEY, 'To do');
+    const inProgress = await statusOf(page, KEY, 'In progress');
+    await ok(
+      page.request.post(`/api/v1/projects/${KEY}/board/move`, {
+        data: { key: `${KEY}-3`, fromStatusId: todo.id, toStatusId: inProgress.id },
+        headers: origin(page),
+      }),
+    );
+
+    // 1. Anna's first visit: no line, no marks; the visit is stamped once the whole board was shown.
+    const stamp = visited(page, KEY);
+    await openBoard(page, KEY);
+    expect((await stamp).ok()).toBe(true);
+    await expect(page.getByText(/^Your last visit was/)).toHaveCount(0);
+    await expect(page.getByRole('img', { name: 'Changed since your last visit' })).toHaveCount(0);
+
+    // 2. Piotr changes the titles of two cards in To do (the first and the last) and the priority of one in In progress.
+    for (const [key, change] of [
+      [`${KEY}-1`, { title: 'Sync stalls when the device clock jumps' }],
+      [`${KEY}-4`, { title: 'Route sheet opens without any signal' }],
+      [`${KEY}-3`, { priority: 'high' }],
+    ] as const) {
+      const { version } = (await (await ok(piotr.request.get(`/api/v1/issues/${key}`))).json()) as {
+        version: number;
+      };
+      await ok(
+        piotr.request.patch(`/api/v1/issues/${key}`, {
+          data: { version, ...change },
+          headers: origin(piotr),
+        }),
+      );
+    }
+
+    // 3. Anna's next visit (a full load): the line without a number, the marks on those three cards only.
+    await openBoard(page, KEY);
+    await expect(
+      page.getByText(/^Your last visit was .+\. Marked cards changed since then\.$/),
+    ).toBeVisible();
+    const mark = (key: string) =>
+      card(page, key).getByRole('img', { name: 'Changed since your last visit' });
+    await expect(mark(`${KEY}-1`)).toBeVisible();
+    await expect(mark(`${KEY}-3`)).toBeVisible();
+    await expect(mark(`${KEY}-4`)).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Changed since your last visit' })).toHaveCount(3);
+    await checkAccessibility(page, 'the board since the last visit');
+
+    // 4. Next changed goes to the first changed card in column order, then rank order (KEY-1, KEY-4 in To do, then KEY-3 in In progress); J goes on, and back at the round's start says there is no other, focus kept.
+    const next = page.getByRole('button', { name: 'Next changed' });
+    await expect(next).toHaveAttribute('aria-keyshortcuts', 'J');
+    await next.click();
+    const link = (key: string) => card(page, key).getByRole('link').first();
+    await expect(link(`${KEY}-1`)).toBeFocused();
+    await page.keyboard.press('j');
+    await expect(link(`${KEY}-4`)).toBeFocused();
+    await page.keyboard.press('j');
+    await expect(link(`${KEY}-3`)).toBeFocused();
+    await page.keyboard.press('j');
+    await expect(announced(page)).toHaveText('No more changed cards.');
+    await expect(link(`${KEY}-3`)).toBeFocused();
+    // A round begun in the middle wraps past the board's end once: KEY-4, KEY-3, KEY-1, then no other.
+    await link(`${KEY}-4`).focus();
+    await page.keyboard.press('j');
+    await expect(link(`${KEY}-3`)).toBeFocused();
+    await page.keyboard.press('j');
+    await expect(link(`${KEY}-1`)).toBeFocused();
+    await page.keyboard.press('j');
+    await expect(announced(page)).toHaveText('No more changed cards.');
+    await expect(link(`${KEY}-1`)).toBeFocused();
+    // 5. The changed filter, through the address: three cards; Back shows all four again, Forward the three.
+    const all = page.locator('app-board-column li[data-key]');
+    await expect(all).toHaveCount(4);
+    const pill = page.getByRole('button', { name: 'Changed since my last visit' });
+    await pill.click();
+    await expect(page).toHaveURL(/changed=1/);
+    await expect(pill).toHaveAttribute('aria-pressed', 'true');
+    await expect(all).toHaveCount(3);
+    await expect(page.getByText('Showing issues changed since your last visit.')).toBeVisible();
+    await checkAccessibility(page, 'the board with the changed filter on');
+    await page.goBack();
+    await expect(page).not.toHaveURL(/changed=1/);
+    await expect(all).toHaveCount(4);
+    await page.goForward();
+    await expect(page).toHaveURL(/changed=1/);
+    await expect(all).toHaveCount(3);
+    await expect(mark(`${KEY}-1`)).toBeVisible();
+
+    // 6. Piotr made a Viewer: the board with the since-line and the filters, and no handle, no Move to, no keyboard sentence; Alt+ArrowRight moves nothing.
+    await ok(
+      page.request.put(`/api/v1/projects/${KEY}/members/${piotrId}`, {
+        data: { role: 'Viewer' },
+        headers: origin(page),
+      }),
+    );
+    await openBoard(piotr, KEY);
+    await expect(piotr.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
+    await expect(card(piotr, `${KEY}-2`)).toBeVisible();
+    await expect(piotr.getByRole('button', { name: /^Move / })).toHaveCount(0);
+    await expect(piotr.getByText('Move a card with Alt')).toHaveCount(0);
+    const viewerWrites = writes(piotr);
+    await card(piotr, `${KEY}-2`).getByRole('link').first().focus();
+    // The board acts on Alt+Arrow only after preventDefault: a key press that went through without it was handled and moved nothing.
+    await piotr.evaluate(() =>
+      window.addEventListener(
+        'keydown',
+        (event) =>
+          setTimeout(() => (document.body.dataset['prevented'] = String(event.defaultPrevented))),
+        { once: true },
+      ),
+    );
+    await piotr.keyboard.press('Alt+ArrowRight');
+    await expect(piotr.locator('body')).toHaveAttribute('data-prevented', 'false');
+    expect(viewerWrites).toEqual([]);
+    await openBoard(piotr, KEY);
+    await expect(column(piotr, 'To do').locator(`li[data-key="${KEY}-2"]`)).toBeVisible();
+    expect(viewerWrites).toEqual([]);
+    await checkAccessibility(piotr, "a Viewer's board");
+  } finally {
+    await second.close();
+    await archive(page, KEY);
+  }
+});
+
+test('copies the line for an assistant and changes nothing, opens the board from the backlog’s folded sprint, moves without motion under reduced motion, and shows one column at a time at 390 px', async ({
+  page,
+  context,
+}) => {
+  const KEY = keyFor('G');
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    await seed(
+      page,
+      KEY,
+      [
+        'Sync stalls when the device clock changes',
+        'Crew switcher in the header',
+        'Dark map style',
+      ],
+      { sprint: [1, 2] },
+    );
+
+    // 1. The backlog folds the running sprint to its header; Open board shows it on the board.
+    await page.goto(`/projects/${KEY}/backlog`);
+    const sprint = page
+      .locator('app-sprint-card')
+      .filter({ has: page.getByRole('heading', { name: 'Sprint 1', exact: true }) });
+    await expect(sprint.getByText('active', { exact: true })).toBeVisible();
+    await expect(sprint.getByRole('link', { name: new RegExp(`^${KEY}-1 `) })).toHaveCount(0);
+    const read = boardRead(page, KEY);
+    await sprint.getByRole('link', { name: 'Open board' }).click();
+    expect((await read).ok()).toBe(true);
+    await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/board\\?scope=sprint$`));
+    await expect(page.getByRole('heading', { level: 1, name: 'Sprint 1' })).toBeVisible();
+    await expect.poll(() => keysIn(column(page, 'To do'))).toEqual([`${KEY}-1`, `${KEY}-2`]);
+
+    // 2. Copy line for assistant, last in Move to: the line is on the clipboard, the toast says so, and nothing is written.
+    const sent = writes(page);
+    await handle(page, `${KEY}-1`).focus();
+    await page.keyboard.press('Enter');
+    await page
+      .getByRole('menu', { name: 'Move to' })
+      .getByRole('menuitem', { name: 'Copy line for assistant' })
+      .click();
+    await expect(
+      page
+        .getByRole('status')
+        .filter({ hasText: `Line for ${KEY}-1 copied. Paste it to your assistant.` }),
+    ).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      `Start ${KEY}-1 in wilco: call start_issue with key ${KEY}-1, then work from its brief.`,
+    );
+    await expect(handle(page, `${KEY}-1`)).toBeFocused();
+    expect(sent).toEqual([]);
+
+    // 3. Reduced motion: a keyboard move slides nothing, and a lifted card is not tilted.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // What began before the switch (the menu's close, the handle's colours) runs on at its old length: let it end first, so the sample below sees only what the move starts.
+    await page.evaluate(() =>
+      Promise.all(
+        document
+          .getAnimations()
+          .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+          .map((animation) => animation.finished.catch(() => undefined)),
+      ),
+    );
+    let move = moved(page, KEY);
+    await page.keyboard.press('Alt+ArrowRight');
+    // One sample at once, while a slide would still run (a poll would wait for it to end).
+    expect(await moving(page)).toEqual([]);
+    expect((await move).ok()).toBe(true);
+    await expect(announced(page)).toHaveText(`Moved ${KEY}-1 to Reopened.`);
+    expect(await moving(page)).toEqual([]);
+    await card(page, `${KEY}-2`).hover();
+    const grip = await handle(page, `${KEY}-2`).boundingBox();
+    expect(grip).toBeTruthy();
+    await page.mouse.move(grip!.x + grip!.width / 2, grip!.y + grip!.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(grip!.x + grip!.width / 2, grip!.y - 20, { steps: 6 });
+    const preview = page.locator('.cdk-drag-preview');
+    await expect(preview).toBeVisible();
+    expect(await preview.evaluate((element) => getComputedStyle(element).rotate)).toBe('none');
+    await page.mouse.move(640, 20, { steps: 10 });
+    await page.mouse.up();
+    await expect(preview).toHaveCount(0);
+    await expect(card(page, `${KEY}-2`)).toBeVisible();
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // 4. At 390 px: no drag, one column at a time with the Column select, Move to as a sheet; the select follows the moved card; nothing scrolls sideways.
+    await page.setViewportSize({ width: 390, height: 844 });
+    const select = page.getByRole('button', { name: /^Column/ });
+    await expect(select).toContainText('To do');
+    await expect(page.locator('app-board-column')).toHaveCount(1);
+    await expect(card(page, `${KEY}-2`)).toBeVisible();
+    await noSidewaysScroll(page);
+    await checkAccessibility(page, 'the board at 390 px');
+    await select.click();
+    await page.getByRole('option', { name: 'Reopened' }).click();
+    await expect(select).toContainText('Reopened');
+    await expect(card(page, `${KEY}-1`)).toBeVisible();
+    await select.click();
+    await page.getByRole('option', { name: 'To do' }).click();
+    await handle(page, `${KEY}-2`).click();
+    const sheet = page.getByRole('dialog', { name: `Move ${KEY}-2 to` });
+    await expect(sheet).toBeVisible();
+    await noSidewaysScroll(page);
+    await checkAccessibility(page, 'the Move to sheet at 390 px');
+    await sheet.getByRole('menuitem', { name: 'In progress', exact: true }).click();
+    const panel = page.getByRole('dialog', {
+      name: new RegExp(`^Move ${KEY}-2 to\\s*In progress$`),
+    });
+    move = moved(page, KEY);
+    await panel.getByRole('button', { name: 'Move', exact: true }).click();
+    expect((await move).ok()).toBe(true);
+    await expect(select).toContainText('In progress');
+    await expect(handle(page, `${KEY}-2`)).toBeFocused();
+    await noSidewaysScroll(page);
+    // The panel's entry, named from the done statuses.
+    await select.click();
+    await page.getByRole('option', { name: 'Done and Closed' }).click();
+    await expect(page.getByRole('complementary', { name: 'Done issues' })).toBeVisible();
+    await noSidewaysScroll(page);
+  } finally {
+    await archive(page, KEY);
+  }
+});

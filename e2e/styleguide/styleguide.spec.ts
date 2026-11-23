@@ -20,6 +20,7 @@ test('the styleguide passes axe in light and dark', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 2, name: 'Configuration parts' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Issue parts' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Planning' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Board' })).toBeVisible();
   // The skeleton shows once the wait has lasted: scan it in sight.
   await page.waitForTimeout(500);
   await checkAccessibility(page, 'the styleguide');
@@ -184,6 +185,65 @@ test('the planning parts pass axe with a Move to menu, the sprint dialog and the
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(parts.locator('app-sprint-meter').nth(5)).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('the board parts pass axe with a card’s Move to open, toggle the changed pill, refuse a card on the refused surface, and fit 390 px', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  const parts = page.locator('app-board-parts');
+  await expect(page.getByRole('heading', { level: 2, name: 'Board' })).toBeVisible();
+  // A card's handle opens Move to from the keyboard: the statuses, the steps, back to the backlog and the copy line; Escape gives focus back.
+  const handle = parts.locator('ul.cards').getByRole('button', { name: 'Move FLT-508' });
+  await handle.focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Move to' });
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Copy line for assistant' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Back to the backlog' })).toBeVisible();
+  await checkAccessibility(page, 'the board parts with Move to open');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(handle).toBeFocused();
+  // A done row's Move to offers statuses only.
+  await parts.locator('app-board-done-panel').getByRole('button', { name: 'Move FLT-516' }).click();
+  await expect(menu.getByRole('menuitem', { name: 'Move up' })).toHaveCount(0);
+  await menu.getByRole('menuitem', { name: 'Reopened', exact: true }).click();
+  await expect(parts.getByText('Last pick: FLT-516: Reopened')).toBeVisible();
+  // The toggle pill turns off and on, and says so in aria-pressed.
+  const toggle = parts.locator('app-filter-pill button[aria-pressed]').nth(1);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  // The refusing column says why, on its own surface.
+  const refused = parts.locator('app-board-column.refused');
+  await expect(refused.getByRole('heading', { level: 2 })).toContainText(
+    'Not allowed from Reopened',
+  );
+  // A column has no surface of its own; the refusing one takes --refused-surface.
+  const [surface, plain] = await parts
+    .locator('app-board-column')
+    .evaluateAll((columns) => columns.map((column) => getComputedStyle(column).backgroundColor));
+  expect([surface, plain]).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+  // The token's own value, resolved in this theme by a probe that uses it.
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    const [taken, token] = await refused.evaluate((column) => {
+      const probe = document.createElement('span');
+      probe.style.backgroundColor = 'var(--refused-surface)';
+      document.body.append(probe);
+      const value = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return [getComputedStyle(column).backgroundColor, value];
+    });
+    expect(token).not.toBe('rgba(0, 0, 0, 0)');
+    expect(taken, `the refused surface in ${colorScheme}`).toBe(token);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(parts.locator('ul.cards app-board-card').first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await checkAccessibility(page, 'the board parts at 390 px');
 });
 
 test('the property selects pass axe open, with faces and a search, with glyphs and with chips', async ({

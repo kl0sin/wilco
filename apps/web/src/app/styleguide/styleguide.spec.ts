@@ -552,13 +552,37 @@ describe('Styleguide', () => {
     expect([
       // The page layout's sample list, not the issue parts' or the planning parts' rows.
       [...el.querySelectorAll('.wl-list > .wl-row a.wl-row-link')].filter(
-        (link) => !link.closest('app-issue-parts, app-planning-parts'),
+        (link) => !link.closest('app-issue-parts, app-planning-parts, app-board-parts'),
       ).length,
       [...el.querySelectorAll('app-split > [main], app-split > [aside]')].length,
       [...el.querySelectorAll('.wl-skeleton')].every((node) =>
         node.closest('[aria-hidden="true"]'),
       ),
     ]).toEqual([3, 2, true]);
+  });
+
+  it('shows the board parts: the key cap, the toggle pill off and on, the since-line, the cards in their states (one read-only), a column, an empty one and one refusing a card, the done panel, and the copy parts', async () => {
+    const { el } = await render();
+    const section = el.querySelector('section[aria-labelledby="styleguide-board"]') as HTMLElement;
+    const text = section.textContent?.replace(/\s+/g, ' ') ?? '';
+    expect([
+      section.querySelector('h2')?.textContent?.trim(),
+      section.querySelector('app-key-cap')?.textContent?.trim(),
+      [...section.querySelectorAll('app-filter-pill button[aria-pressed]')].map((pill) =>
+        pill.getAttribute('aria-pressed'),
+      ),
+      text.includes('Marked cards changed since then.'),
+      section.querySelectorAll('ul.cards app-board-card').length,
+      section.querySelectorAll('ul.cards app-board-handle').length,
+      section.querySelectorAll('app-board-column').length,
+      section.querySelectorAll('app-board-column.refused').length,
+      text.includes('Not allowed from Reopened'),
+      section.querySelectorAll('app-board-done-panel li[data-key]').length,
+      text.includes('4 days here, usually 1 day'),
+      text.includes('usually under a day'),
+      text.includes('wilco moved this to Sprint 15'),
+      section.querySelectorAll('app-code-block').length,
+    ]).toEqual(['Board', 'J', ['false', 'true'], true, 6, 5, 3, 1, true, 3, true, true, true, 1]);
   });
 
   it('shows the project list atoms with their edge data', async () => {

@@ -29,6 +29,11 @@ const STYLEGUIDE_SHOWS = [
   'issues/backlog-list.ts',
   'issues/sprint-card.ts',
   'issues/sprint-dialog.ts',
+  'issues/board.ts',
+  'issues/board-card.ts',
+  'issues/board-column.ts',
+  'issues/board-done-panel.ts',
+  'issues/board-since.ts',
   'issues/testing.ts',
 ];
 

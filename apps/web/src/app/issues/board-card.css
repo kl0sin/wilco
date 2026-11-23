@@ -117,6 +117,11 @@ app-board-handle:has([aria-expanded='true']) {
   opacity: 1;
 }
 
+/* Keyboard focus shows the handle at once, as the backlog's (design system 10, phase 2 part A): a ring on a part still fading in would be drawn faint for a moment. The pointer's hover keeps the fade. */
+:host(:has(:focus-visible)) app-board-handle {
+  transition: none;
+}
+
 @media (hover: none) {
   app-board-handle {
     opacity: 1;

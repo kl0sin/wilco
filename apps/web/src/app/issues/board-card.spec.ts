@@ -264,6 +264,14 @@ describe('BoardCardView', () => {
     expect(declared(handle, 'opacity', '(hover: none)')).toBe('1');
   });
 
+  it('shows the handle at once on keyboard focus, as the backlog does, so its ring is never drawn faint', async () => {
+    const { host } = await render(BOARD.cards[1]!, true);
+    const handle = host.querySelector('app-board-handle') as Element;
+    expect(declared(handle, 'transition')).toContain('opacity');
+    (host.querySelector('app-board-handle button') as HTMLElement).focus();
+    expect(declared(handle, 'transition')).toContain('none');
+  });
+
   it('never says Start and never shows a channel', async () => {
     const { host } = await render(BOARD.cards[3]!, true);
     expect(words(host)).not.toMatch(/\bStart\b/);

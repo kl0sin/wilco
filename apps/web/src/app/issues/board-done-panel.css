@@ -165,6 +165,11 @@ section {
   opacity: 1;
 }
 
+/* Keyboard focus shows the handle at once, as on a card and in the backlog. */
+.row:has(:focus-visible) app-board-handle {
+  transition: none;
+}
+
 @media (hover: none) {
   .row app-board-handle {
     opacity: 1;

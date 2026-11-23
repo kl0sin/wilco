@@ -1,0 +1,258 @@
+import { Component, signal } from '@angular/core';
+import type { BoardCard } from '@wilco/contracts';
+import { cardMoves, cardsIn, lanesOf, windowDays, type CardMove } from '../issues/board';
+import { BoardCardView } from '../issues/board-card';
+import { BoardColumn } from '../issues/board-column';
+import { BoardDonePanel } from '../issues/board-done-panel';
+import { BoardSince } from '../issues/board-since';
+import { BOARD, FLEET, PEOPLE, boardCard, status } from '../issues/testing';
+import { ChangedMark } from '../ui/atoms/changed-mark';
+import { CodeBlock } from '../ui/atoms/code-block';
+import { CopyButton } from '../ui/atoms/copy-button';
+import { KeyCap } from '../ui/atoms/key-cap';
+import { NOW } from '../ui/format/now';
+import { FilterPill } from '../ui/molecules/filter-pill';
+
+/** The board's clock: Monday 23 November 2026, 10:00 in the viewer's zone (the day `BOARD` is read). */
+const BOARD_NOW = new Date(2026, 10, 23, 10, 0);
+const LONG_TITLE =
+  'Offline sync drops the last edit when the crew loses signal under the ferry deck and the queue replays out of order after reconnecting at the harbour gate tonight, twice';
+const LINE = 'Start FLT-501 in wilco: call start_issue with key FLT-501, then work from its brief.';
+const [ONE, CHANGED, STUCK] = [
+  BOARD.cards.find((card) => card.key === 'FLT-527')!,
+  BOARD.cards.find((card) => card.key === 'FLT-508')!,
+  BOARD.cards.find((card) => card.key === 'FLT-504')!,
+];
+
+/** The board's feature-local parts and the atoms it brought (plan P2B Tasks 11 to 16; board-c, board-c-states frame 16, board-c-moves), as they are, on Fleet's board of Monday 23 Nov 2026 (`BOARD`): the key cap, the changed mark as a decorative legend and in its quiet tone, the filter pill's toggle mode off and on, the since-line; the card in every state (idle, changed, stuck, the system's change, a 160-character title with a 10-character key and no assignee, every priority, usually under a day, read-only), a column, an empty column, a column refusing the dragged card on the refused surface, the done panel with its rows and their Move to; the quiet named copy button and the code block selected after a failed copy, as the issue page uses them. Moves change nothing here: the last pick is written under the parts. Invented data only. */
+@Component({
+  selector: 'app-board-parts',
+  imports: [
+    BoardCardView,
+    BoardColumn,
+    BoardDonePanel,
+    BoardSince,
+    ChangedMark,
+    CodeBlock,
+    CopyButton,
+    FilterPill,
+    KeyCap,
+  ],
+  providers: [{ provide: NOW, useValue: () => BOARD_NOW }],
+  template: `
+    <h3 i18n>Key cap, the changed mark as a legend and in its quiet tone, the toggle pill</h3>
+    <ul class="row">
+      <li><app-key-cap [key]="'J'" /></li>
+      <li><app-changed-mark size="line" decorative /></li>
+      <li><app-changed-mark size="line" decorative tone="quiet" /></li>
+      <li>
+        <app-filter-pill label="Changed since my last visit" i18n-label [pressed]="false"
+          ><app-changed-mark pillGlyph size="line" decorative tone="quiet"
+        /></app-filter-pill>
+      </li>
+      <li>
+        <app-filter-pill
+          label="Changed since my last visit"
+          i18n-label
+          [pressed]="pressed()"
+          (pressedChange)="pressed.set($event)"
+          ><app-changed-mark pillGlyph size="line" decorative tone="quiet"
+        /></app-filter-pill>
+      </li>
+    </ul>
+
+    <h3 i18n>Since your last visit</h3>
+    <app-board-since [since]="since" (next)="said.set('next changed')" />
+
+    <h3 i18n>
+      Cards: idle, changed, stuck, the system's change, a long title with a 10-character key and no
+      assignee, usually under a day, read-only
+    </h3>
+    <ul class="cards">
+      @for (card of cards; track card.key; let i = $index) {
+        <li [attr.data-key]="card.key">
+          <app-board-card
+            [card]="card"
+            [days]="days"
+            [today]="today"
+            [canMove]="i < cards.length - 1"
+            [moves]="movesOf(card)"
+            (picked)="pick(card, $event)"
+          />
+        </li>
+      }
+    </ul>
+
+    <h3 i18n>
+      Columns: with cards, empty, and refusing the card being dragged (Not allowed from Reopened)
+    </h3>
+    <div class="lanes">
+      <app-board-column
+        [status]="todo"
+        [cards]="todoCards"
+        [days]="days"
+        [today]="today"
+        [canMove]="true"
+        [movesOf]="movesOf"
+        [dragOff]="true"
+        (picked)="pick($event.card, $event.move)"
+      />
+      <app-board-column
+        [status]="readyForQa"
+        [cards]="[]"
+        [days]="days"
+        [today]="today"
+        [dragOff]="true"
+      />
+      <app-board-column
+        [status]="inQa"
+        [cards]="[]"
+        [days]="days"
+        [today]="today"
+        [dragOff]="true"
+        [dragged]="dragged"
+        [accepts]="refuse"
+      />
+      <app-board-done-panel
+        [statuses]="lanes.done"
+        [cards]="done"
+        [scope]="'open'"
+        [projectKey]="'FLT'"
+        [more]="true"
+        [canMove]="true"
+        [movesOf]="movesOf"
+        [dragOff]="true"
+        (picked)="pick($event.card, $event.move)"
+      />
+    </div>
+
+    <h3 i18n>Copy line for assistant on the issue page, and the line after a failed copy</h3>
+    <ul class="row">
+      <li>
+        <app-copy-button
+          kind="named"
+          quiet
+          size="md"
+          [text]="line"
+          label="Copy line for assistant"
+          i18n-label
+        />
+      </li>
+    </ul>
+    <!-- Under the button, as the issue header puts it (board-c-moves frame 26). -->
+    <div class="block">
+      <app-code-block
+        [code]="line"
+        label="Line for assistant"
+        i18n-label
+        caption="Line for assistant"
+        i18n-caption
+        [captionIcon]="'copy'"
+        [selected]="1"
+        copyAs="Copy again"
+        i18n-copyAs
+      />
+    </div>
+    <p class="said" role="status" i18n>Last pick: {{ said() }}</p>
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+    h3 {
+      margin: var(--space-24) 0 var(--space-12);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+    }
+    .row,
+    .cards {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-16);
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .cards {
+      align-items: flex-start;
+    }
+    .cards > li {
+      inline-size: var(--board-column);
+      max-inline-size: 100%;
+    }
+    .lanes {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: var(--board-gap);
+    }
+    .block {
+      margin-block-start: var(--space-12);
+      min-inline-size: 0;
+    }
+    .said {
+      margin: var(--space-8) 0 0;
+      font-size: var(--fs-small);
+      color: var(--text2);
+    }
+  `,
+})
+export class BoardParts {
+  protected readonly since = BOARD.lastVisit ?? '';
+  protected readonly today = BOARD.today;
+  protected readonly days = windowDays(BOARD);
+  protected readonly lanes = lanesOf(FLEET);
+  protected readonly todo = status('To do');
+  protected readonly readyForQa = status('Ready for QA');
+  protected readonly inQa = status('In QA');
+  protected readonly done = BOARD.done;
+  protected readonly line = LINE;
+  protected readonly pressed = signal(true);
+  protected readonly said = signal('');
+  /** A card being dragged from Reopened, which the refusing column says it may not take. */
+  protected readonly dragged = boardCard('FLT-449', { status: status('Reopened') });
+  protected readonly refuse = () => false;
+  protected readonly cards: readonly BoardCard[] = [
+    ONE,
+    { ...CHANGED, priority: 'highest' },
+    STUCK,
+    boardCard('FLT-530', {
+      title: 'Depot list loads the next sprint’s routes',
+      priority: 'high',
+      lastChange: {
+        kind: 'field_changed',
+        field: 'sprint',
+        newDisplay: 'Sprint 15',
+        actor: null,
+        at: '2026-11-23T06:30:00.000Z',
+      },
+      ticks: ['2026-11-23'],
+    }),
+    boardCard('LOGISTICS1-1234', {
+      title: LONG_TITLE,
+      status: status('In progress'),
+      size: 'XL',
+      priority: 'low',
+      assignee: null,
+      stuck: { days: 3, usualDays: 0 },
+      changed: true,
+      lastChange: {
+        kind: 'created',
+        field: null,
+        newDisplay: null,
+        actor: PEOPLE.jan,
+        at: '2026-11-20T12:00:00.000Z',
+      },
+      ticks: ['2026-11-20'],
+    }),
+    { ...ONE, key: 'FLT-531', id: '019aa0c0-0000-7000-8000-000000000531', assignee: PEOPLE.anna },
+  ];
+  protected readonly todoCards = cardsIn(BOARD.cards, this.todo.id);
+  protected readonly movesOf = (card: BoardCard): CardMove[] =>
+    cardMoves(FLEET, 'sprint', card, cardsIn(BOARD.cards, card.status.id), true);
+
+  protected pick(card: BoardCard, move: CardMove): void {
+    this.said.set(`${card.key}: ${move.kind === 'status' ? move.status.name : move.kind}`);
+  }
+}
