@@ -3,16 +3,14 @@ import {
   issueListSchema,
   issueSchema,
   projectDetailSchema,
-  projectLabelsSchema,
-  projectPeopleSchema,
   type Issue,
   type IssueListItem,
-  type PersonRef,
   type ProjectDetail,
 } from '@wilco/contracts';
-import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
+import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { newId } from '../api/new-id';
+import { FilterChoices } from './filter-choices';
 import { filterPairs, NO_FILTERS, type Filters } from './filters';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
@@ -37,26 +35,22 @@ export class IssueListStore {
   /** A filter change is on its way: the rows shown are the last filters' until it answers. */
   readonly refreshing = signal(false);
   /** The project's people for the assignee filter, and its labels for the label filter: null until asked for (milestone 6 decision 46). */
-  readonly people = signal<readonly PersonRef[] | null>(null);
-  readonly labels = signal<readonly string[] | null>(null);
+  private readonly choices = new FilterChoices();
+  readonly people = this.choices.people.asReadonly();
+  readonly labels = this.choices.labels.asReadonly();
   private key = '';
   /** Counts loads: an answer that arrives after the next load began is for a list no longer shown. */
   private run = 0;
   /** Counts the list's requests (a load or a refresh): a page or a refresh answering after a newer one began is dropped. */
   private listRun = 0;
   private loadingMore = false;
-  private asked = { people: false, labels: false };
   /** The last attempt that failed: the same title sends the same id again (spec section 6). */
   private failed: { id: string; title: string } | null = null;
 
   load(key: string, filters: Filters = NO_FILTERS): Promise<void> {
     const run = ++this.run;
     ++this.listRun;
-    if (key !== this.key) {
-      this.people.set(null);
-      this.labels.set(null);
-      this.asked = { people: false, labels: false };
-    }
+    this.choices.use(key);
     this.key = key;
     this.failed = null;
     this.loadingMore = false;
@@ -101,26 +95,12 @@ export class IssueListStore {
 
   /** The project's people, once per project (for the assignee filter). */
   loadPeople(): Promise<void> {
-    if (this.asked.people) return Promise.resolve();
-    this.asked.people = true;
-    return this.once(
-      `/projects/${encodeURIComponent(this.key)}/people`,
-      projectPeopleSchema,
-      (data) => this.people.set(data),
-      () => (this.asked.people = false),
-    );
+    return this.choices.loadPeople();
   }
 
   /** The project's labels, once per project (for the label filter). */
   loadLabels(): Promise<void> {
-    if (this.asked.labels) return Promise.resolve();
-    this.asked.labels = true;
-    return this.once(
-      `/projects/${encodeURIComponent(this.key)}/labels`,
-      projectLabelsSchema,
-      (data) => this.labels.set(data),
-      () => (this.asked.labels = false),
-    );
+    return this.choices.loadLabels();
   }
 
   /** Asks once while a page is on its way, so a second press does not repeat rows; nothing while a refresh runs, whose answer replaces the rows. The next page of the rows on screen: their filters (`shown`) with their cursor, never the filters of a refresh that failed. False when the page could not be loaded, null when nothing was asked or the list moved on. */
@@ -187,22 +167,6 @@ export class IssueListStore {
     if (cursor !== undefined) pairs.push(['cursor', cursor]);
     const query = pairs.map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('&');
     return `/projects/${encodeURIComponent(key)}/issues${query ? `?${query}` : ''}`;
-  }
-
-  /** Reads a list that only fills a menu: a failure leaves it null, and the menu says it has nothing to choose from until the next ask (`forget` lets it ask again). */
-  private once<T>(
-    path: string,
-    parser: Parser<T>,
-    keep: (data: T) => void,
-    forget: () => void,
-  ): Promise<void> {
-    const { key } = this;
-    return trackPending(this.tasks, async () => {
-      const result = await this.api.get(path, parser);
-      if (this.key !== key) return;
-      if (result.ok) keep(result.data);
-      else forget();
-    });
   }
 
   /** Keeps the project it had when the new answer does not come. */

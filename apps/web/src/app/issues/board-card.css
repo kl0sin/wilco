@@ -1,0 +1,131 @@
+/* One card of the board (board-c-states frame 16): the dense card's 12 px radius (design system 2.6), --card on --card-shadow, the hover lift of a free-standing card with no tint (4.2), the ring round the whole card when its link has focus. */
+:host {
+  --card-pad-block: var(--space-14);
+  --card-pad-inline: var(--space-16);
+  --mark-room: var(--space-24);
+  --mark-top: calc(var(--space-14) + var(--space-6));
+  --handle-pull-block: calc(var(--space-10) * -1);
+  --handle-pull-inline: calc(var(--space-12) * -1);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  padding: var(--card-pad-block) var(--card-pad-inline);
+  border-radius: var(--radius-panel);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  color: var(--text);
+  min-inline-size: 0;
+  transition:
+    box-shadow var(--dur-fast) var(--curve-out),
+    transform var(--dur-fast) var(--curve-out);
+}
+
+:host(:has(.title:hover)) {
+  box-shadow: var(--hover-shadow);
+  transform: translateY(var(--lift));
+}
+
+:host(:has(.title:focus-visible)) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+}
+
+.title:focus-visible {
+  outline: none;
+}
+
+.mark {
+  position: absolute;
+  inset-block-start: var(--mark-top);
+  inset-inline-end: var(--card-pad-inline);
+}
+
+.last {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-8);
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text2);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+:host(.marked) .last {
+  padding-inline-end: var(--mark-room);
+}
+
+.last b {
+  color: var(--text);
+  font-weight: var(--fw-semibold);
+}
+
+.title {
+  font-size: var(--fs-emphasis);
+  line-height: var(--lh-emphasis);
+  font-weight: var(--fw-ui);
+  letter-spacing: var(--tracking-display);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: break-word;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--control-chip);
+  min-inline-size: 0;
+}
+
+.grow {
+  flex: 1;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-6);
+}
+
+.foot {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--space-8);
+  min-block-size: var(--space-24);
+  padding-block-start: var(--space-2);
+}
+
+/* Over the link's stretched hit area, shown on hover and focus, always where there is no hover (a touch screen between 900 and 1280 too). */
+app-board-handle {
+  position: relative;
+  z-index: var(--z-content);
+  margin-block: var(--handle-pull-block);
+  margin-inline-end: var(--handle-pull-inline);
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--curve-out);
+}
+
+:host(:hover) app-board-handle,
+:host(:focus-within) app-board-handle,
+app-board-handle:has([aria-expanded='true']) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  app-board-handle {
+    opacity: 1;
+  }
+}
+
+/* Below the split the handle is the way to move a card: always in sight. */
+@media (width < 900px) {
+  app-board-handle {
+    opacity: 1;
+  }
+}

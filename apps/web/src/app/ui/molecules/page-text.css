@@ -11,6 +11,12 @@
     overflow-wrap: anywhere;
   }
 
+  /* The compact h1 of the board's header (design system 2.6: 34/34 for board and backlog until they are re-mocked; board-c frame 01). */
+  .wl-page-title.wl-page-title--compact {
+    font-size: var(--fs-display-compact);
+    line-height: var(--lh-display-compact);
+  }
+
   .wl-lead {
     margin: var(--space-8) 0 0;
     font-size: var(--fs-lead);

@@ -63,6 +63,6 @@ import { Component, input } from '@angular/core';
 })
 export class Mark {
   /** 16 (footer), 24 (top bar), 40 (empty state). */
-  readonly size = input<16 | 24 | 40>(24);
+  readonly size = input<16 | 22 | 24 | 40>(24);
   readonly tone = input<'accent' | 'quiet' | 'ink'>('accent');
 }

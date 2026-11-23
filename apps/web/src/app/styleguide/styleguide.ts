@@ -15,6 +15,7 @@ import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { FormField } from '../ui/molecules/form-field';
 import { ActivityStrip } from '../ui/atoms/activity-strip';
+import { ChangedMark } from '../ui/atoms/changed-mark';
 import { Chip } from '../ui/atoms/chip';
 import { Icon, type IconName } from '../ui/atoms/icon';
 import { Mark } from '../ui/atoms/mark';
@@ -65,6 +66,7 @@ class SampleToasts {
     Toasts,
     RouterLink,
     ActivityStrip,
+    ChangedMark,
     Chip,
     Icon,
     Mark,
@@ -363,6 +365,21 @@ export class Styleguide {
     [0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 2, 0],
     [1, 0, 2, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 400],
   ];
+  /** A card's history strip (board-c frames 01 and 04): Sprint 14's nine working days on Mon 23 Nov (today the sixth, the days after it the track), the Kanban view's 14 days, and a quiet sprint. */
+  protected readonly history = (() => {
+    const sprint = ['16', '17', '18', '19', '20', '23', '24', '25', '26'].map(
+      (d) => `2026-11-${d}`,
+    );
+    const fortnight = Array.from({ length: 14 }, (_, i) =>
+      new Date(Date.UTC(2026, 10, 10 + i)).toISOString().slice(0, 10),
+    );
+    return [
+      { days: [1, 0, 1, 0, 1, 0, 0, 0, 0], dates: sprint, today: 5 },
+      { days: [1, 0, 1, 1, 0, 1, 1, 0, 1], dates: sprint, today: 8 },
+      { days: [0, 0, 0, 0, 0, 0, 0, 0, 0], dates: sprint, today: 5 },
+      { days: [0, 0, 1, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1], dates: fortnight, today: 13 },
+    ];
+  })();
   protected readonly rule = {
     id: '019aa0c0-0000-7000-8000-0000000000aa',
     name: 'Automation',

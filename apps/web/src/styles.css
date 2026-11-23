@@ -17,6 +17,7 @@
 @import './app/ui/atoms/property.css';
 @import './app/ui/molecules/dialog.css';
 @import './app/ui/molecules/list.css';
+@import './app/ui/molecules/segmented.css';
 @import './app/ui/molecules/page-text.css';
 @import './app/ui/molecules/card.css';
 @import './app/ui/molecules/entries.css';

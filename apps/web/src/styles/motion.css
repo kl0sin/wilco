@@ -83,6 +83,11 @@
     animation-delay: calc(min(var(--i, 0), var(--stagger-max)) * var(--dur-stagger));
   }
 
+  /* Opacity only: content that follows a skeleton that came into sight (the board, plan P2B decision 27); instant under reduced motion through the duration tokens. */
+  .wl-fade-in {
+    animation: wl-fade-in var(--dur-slow) var(--curve-out) both;
+  }
+
   /* A placeholder for content that is on its way, sized by the caller and always inside an element with aria-hidden="true" (the page state says the words). It appears only once the wait has lasted, then shimmers. */
   .wl-skeleton {
     border-radius: var(--radius-md);

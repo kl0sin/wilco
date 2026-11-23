@@ -1,0 +1,290 @@
+<!-- While Try again runs, the failed state stays (its button busy and focused) instead of the loading state. -->
+@let state = retry.busy() ? 'failed' : store.state();
+@let project = store.project();
+@switch (state) {
+  @case ('missing') {
+    <app-page width="full">
+      <app-page-state
+        look="framed"
+        kind="missing"
+        heading="Project not found"
+        i18n-heading
+        message="There is no project with this key, or you cannot see it."
+        i18n-message
+      >
+        <a action appLink routerLink="/" i18n>All projects</a>
+      </app-page-state>
+    </app-page>
+  }
+  @case ('failed') {
+    <app-page width="full">
+      <app-page-state
+        look="framed"
+        kind="failed"
+        heading="Board"
+        i18n-heading
+        message="The board could not be loaded. Check your connection and try again."
+        i18n-message
+        [busy]="retry.busy()"
+        (retry)="tryAgain()"
+      />
+    </app-page>
+  }
+  @case ('loading') {
+    <div class="gutters">
+      <app-page-state
+        look="framed"
+        kind="loading"
+        heading="Board"
+        i18n-heading
+        message="Loading the board…"
+        i18n-message
+      >
+        <app-board-skeleton [single]="single()" />
+      </app-page-state>
+    </div>
+  }
+  @case ('ready') {
+    @if (board(); as board) {
+      <div class="gutters">
+        @if (project?.archivedAt) {
+          <!-- An archived project is read-only everywhere (M7 decision 17), as on the issue list and the backlog. -->
+          <app-banner class="archived" [icon]="'archive'">
+            <ng-container i18n>{{ project?.name }} is archived. It is read-only.</ng-container>
+            @if (project?.role === 'Admin') {
+              <a action appLink [routerLink]="['/projects', key(), 'settings']" i18n
+                >Unarchive in settings</a
+              >
+            }
+          </app-banner>
+        }
+        <!-- The meter beside the heading on a wide window (frame 01); below the split under the goal (frame 09), and below narrow before it (frame 11). CSS shows one of the two. -->
+        <ng-template #meter>
+          @if (sprint(); as sprint) {
+            <app-sprint-meter
+              [start]="sprint.startDate"
+              [end]="sprint.endDate"
+              [today]="board.today"
+            />
+            @if (left() === 1) {
+              <span class="days" i18n>Last day</span>
+            } @else {
+              <span class="days" i18n>{left(), plural,
+                =0 {No working days left}
+                other {{{ left() }} working days left}
+              }</span>
+            }
+          }
+        </ng-template>
+        <app-page-header>
+          <h1 heading class="wl-page-title wl-page-title--compact">
+            @if (sprint(); as sprint) {
+              {{ sprint.name }}
+            } @else {
+              <ng-container i18n>Board</ng-container>
+            }
+          </h1>
+          @if (sprint(); as sprint) {
+            <div lead class="lead" [class.no-goal]="!sprint.goal">
+              @if (sprint.goal; as goal) {
+                <p class="goal">{{ goal }}</p>
+              }
+              <span class="meter meter-narrow"><ng-container [ngTemplateOutlet]="meter" /></span>
+            </div>
+          }
+          @if (sprint()) {
+            <span actions class="meter meter-wide"
+              ><ng-container [ngTemplateOutlet]="meter"
+            /></span>
+          }
+        </app-page-header>
+        <div class="tools">
+          <nav class="wl-segmented scope" aria-label="Board scope" i18n-aria-label>
+            <a
+              appButton="ghost"
+              size="sm"
+              routerLink="."
+              [queryParams]="{ scope: 'sprint' }"
+              [queryParamsHandling]="'merge'"
+              [attr.aria-current]="board.scope === 'sprint' ? 'page' : null"
+            >
+              @if (board.sprint; as running) {
+                <!-- One line: a long sprint name ends in an ellipsis, and stays whole in the link's name. -->
+                <span class="sprint-name">{{ running.name }}</span>
+              } @else {
+                <ng-container i18n>Sprint</ng-container>
+              }
+            </a>
+            <a
+              appButton="ghost"
+              size="sm"
+              routerLink="."
+              [queryParams]="{ scope: 'open' }"
+              [queryParamsHandling]="'merge'"
+              [attr.aria-current]="board.scope === 'open' ? 'page' : null"
+              i18n
+              >All open</a
+            >
+          </nav>
+          @if (!noSprint() && project) {
+            <app-filter-bar
+              [filters]="filters()"
+              [project]="project"
+              [withStatus]="false"
+              [people]="store.people()"
+              [labels]="store.labels()"
+              [me]="session.person()"
+              (changed)="change($event)"
+              (wanted)="want($event)"
+            />
+          }
+        </div>
+        @if (summaryLine()) {
+          <p class="summary">
+            <!-- A new answer (the board the cards on screen show) is said again, even with the same sentence. -->
+            <app-result-summary
+              [text]="summary()"
+              [busy]="store.refreshing()"
+              [revision]="store.shown()"
+            />
+            @if (updateFailed()) {
+              <span role="alert">{{ updateFailedText }}</span>&ngsp;
+              <button type="button" appLink (click)="againUpdate()" i18n>Try again</button>
+            }
+            @if (shownFiltered() && !empty()) {
+              <button type="button" appLink (click)="clear()" i18n>Clear filters</button>
+            }
+          </p>
+        }
+        @if (board.nextCursor !== null) {
+          <!-- One cursor fills every column at once, so more cards come for the whole board (plan decision 7): no number. -->
+          <p class="more">
+            @if (more() === 'failed') {
+              <span role="alert">{{ moreFailed }}</span>&ngsp;
+            } @else {
+              <span i18n>Some cards are not shown yet.</span>&ngsp;
+            }
+            <!-- A link-look button (board-c frame 04), one element through idle, busy and failed, so it keeps its place and focus (frame 05, states frame 03); busy, it shows the spinner after --delay-busy and the page says "Loading more cards…". -->
+            <button type="button" appLink (click)="showMore()">
+              @if (more() === 'failed' || more() === 'retrying') {
+                <ng-container i18n>Try again</ng-container>
+              } @else {
+                <ng-container i18n>Show more</ng-container>
+              }
+              @if (more() === 'busy' || more() === 'retrying') {
+                <span class="wl-spinner" aria-hidden="true"></span>
+              }
+            </button>
+          </p>
+        }
+      </div>
+      @if (noSprint(); as said) {
+        <!-- No sprint running (board-c-states frames 05 and 06): no since-line, no filters, no empty columns, only the two ways on. -->
+        <div class="gutters no-sprint">
+          <app-empty-state [lead]="said">
+            <app-quiet-meter art />
+            <span class="ways">
+              <a appLink [routerLink]="['/projects', key(), 'backlog']" i18n>Plan in the backlog</a>
+              <a
+                appButton="line"
+                size="md"
+                routerLink="."
+                [queryParams]="{ scope: 'open' }"
+                [queryParamsHandling]="'merge'"
+                i18n
+                >Show all open issues</a
+              >
+            </span>
+          </app-empty-state>
+        </div>
+      } @else if (empty()) {
+        <div class="gutters">
+          @if (shownFiltered()) {
+            <app-empty-state lead="No card matches these filters." i18n-lead>
+              <button type="button" appButton="line" size="md" (click)="clear()" i18n>
+                Clear filters
+              </button>
+            </app-empty-state>
+          } @else if (mayAdd()) {
+            <app-empty-state
+              lead="No open issues. Add issues from the issue list or the backlog."
+              i18n-lead
+            >
+              <app-type-tiles art />
+            </app-empty-state>
+          } @else {
+            <app-empty-state lead="No open issues." i18n-lead>
+              <app-type-tiles art />
+            </app-empty-state>
+          }
+        </div>
+      } @else if (single()) {
+        <div class="gutters single-board board" [class.wl-fade-in]="waited()">
+          <app-form-field label="Column" i18n-label>
+            <app-select [options]="choices()" [value]="chosen()" (picked)="chosen.set($event)">
+              <ng-template appSelectOption [appSelectOptionOf]="choices()" let-option>
+                <span class="choice"
+                  ><span class="glyphs">
+                    @for (status of option.statuses; track status.id) {
+                      <app-status-glyph [color]="status.color" />
+                    }
+                  </span>
+                  {{ option.label }}</span
+                >
+              </ng-template>
+            </app-select>
+          </app-form-field>
+          @if (chosen() === panel) {
+            <app-board-done-panel
+              [statuses]="lanes().done"
+              [cards]="board.done"
+              [more]="board.doneMore"
+              [scope]="board.scope"
+              [projectKey]="key()"
+              [canMove]="canMove"
+              [filtered]="shownFiltered()"
+            />
+          } @else {
+            @for (column of columns(); track column.status.id) {
+              @if (column.status.id === chosen()) {
+                <app-board-column
+                  hideHead
+                  [status]="column.status"
+                  [cards]="column.cards"
+                  [days]="days()"
+                  [today]="board.today"
+                  [canMove]="canMove"
+                />
+              }
+            }
+          }
+        </div>
+      } @else {
+        <div class="body board" [class.wl-fade-in]="waited()">
+          <div class="strip" role="region" aria-label="Board columns" i18n-aria-label>
+            <div class="columns">
+              @for (column of columns(); track column.status.id) {
+                <app-board-column
+                  [status]="column.status"
+                  [cards]="column.cards"
+                  [days]="days()"
+                  [today]="board.today"
+                  [canMove]="canMove"
+                />
+              }
+            </div>
+          </div>
+          <app-board-done-panel
+            [statuses]="lanes().done"
+            [cards]="board.done"
+            [more]="board.doneMore"
+            [scope]="board.scope"
+            [projectKey]="key()"
+            [canMove]="canMove"
+            [filtered]="shownFiltered()"
+          />
+        </div>
+      }
+    }
+  }
+}

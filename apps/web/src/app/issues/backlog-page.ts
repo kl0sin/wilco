@@ -43,6 +43,7 @@ import type { ListId } from './placement';
 import { mayWork } from './project-role';
 import { SprintCard } from './sprint-card';
 import { openSprintDialog, type SprintAnswer, type SprintDialogMode } from './sprint-dialog';
+import { QuietMeter } from './quiet-meter';
 import { TypeTiles } from './type-tiles';
 
 /** Below the split the panes stack and drag is off (plan decision 31). */
@@ -71,6 +72,7 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
     SprintCard,
     ButtonDirective,
     TypeTiles,
+    QuietMeter,
   ],
   providers: [BacklogStore],
   templateUrl: './backlog-page.html',
@@ -131,19 +133,6 @@ export class BacklogPage {
     const day = formatDay(last.endDate);
     return $localize`${last.name}:name: ended on ${day}:day:.`;
   });
-  /** The empty sprint pane's picture: a quiet meter, three days gone (backlog-c frame 02). */
-  protected readonly ghostBars = [
-    true,
-    true,
-    true,
-    false,
-    false,
-    false,
-    false,
-    false,
-    false,
-    false,
-  ];
   private readonly quickAdd = viewChild(QuickAdd);
 
   constructor() {

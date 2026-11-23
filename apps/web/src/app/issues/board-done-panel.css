@@ -1,0 +1,128 @@
+/* The done panel (board-c frame 01): the panel surface at the board's right, its own scroll; compact rows that change their background on hover, as rows do (design system 4.2), with the ring inside the row. --done-panel-width is public: the one-column board sets 100 %. */
+:host {
+  --row-handle: var(--handle);
+  display: block;
+  inline-size: var(--done-panel-width, var(--board-done-panel));
+  flex: 0 0 var(--done-panel-width, var(--board-done-panel));
+  box-sizing: border-box;
+  padding: var(--space-6) 0 var(--space-10);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
+  overflow: auto;
+}
+
+.lead {
+  margin: var(--space-8) var(--space-16) var(--space-2);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+
+section {
+  padding: var(--space-6) var(--space-12) 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin: 0;
+  padding: var(--space-8) var(--space-4);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+.head app-status-glyph {
+  display: flex;
+}
+
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: var(--space-6) var(--space-8) var(--space-6) var(--space-4);
+  border-radius: var(--radius-md);
+  transition: var(--transition-colors);
+}
+
+.row.movable {
+  grid-template-columns: var(--row-handle) minmax(0, 1fr);
+  column-gap: var(--space-6);
+}
+
+/* Below the split the handle is a 44 px target (board-c frame 09): its column grows with it. */
+@media (width < 900px) {
+  :host {
+    --row-handle: var(--handle-hit);
+  }
+}
+
+.row:has(.title:hover) {
+  background: var(--hover-veil);
+}
+
+.row:has(.title:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset-inset);
+}
+
+.title:focus-visible {
+  outline: none;
+}
+
+app-board-handle {
+  grid-row: 1 / span 2;
+  position: relative;
+  z-index: var(--z-content);
+  align-self: center;
+}
+
+.line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--control-chip);
+  min-inline-size: 0;
+}
+
+.resolution {
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text2);
+}
+
+.grow {
+  flex: 1;
+}
+
+.title {
+  grid-column: -2;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text);
+}
+
+.none {
+  margin: 0 var(--space-4) var(--space-8);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text3);
+}
+
+.foot {
+  margin: 0;
+  padding: var(--space-6) var(--space-16) var(--space-2);
+}

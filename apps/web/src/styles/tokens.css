@@ -297,6 +297,10 @@
   --control-xl: 40px; /* text field, full-width submit, toast */
   --control-xxl: 44px; /* provider button, backlog row */
   --control-chip: 22px; /* a chip; also the row a custom multi-select lines its chips up with (m7 fix: promoted from app-chip's own --chip-height) */
+  --handle: 24px; /* the Move to handle of a backlog row, a board card and a done panel row (P2B fix: promoted from the two handles' own tokens) */
+  --handle-hit: var(
+    --control-xxl
+  ); /* the same handle below the split, where it is the way to move: a 44 px touch target */
   --bar-height: 64px;
 
   /* Rings: the inset idiom of the mockups. They resolve per theme, because the colour changes on the same :root. */
@@ -307,6 +311,7 @@
   --ring-frame: inset 0 0 0 1.5px var(--hairline2); /* empty state, dev banner */
   --ring-selected: inset 0 0 0 2px var(--select-ring); /* template tile */
   --ring-invalid: inset 0 0 0 1.5px var(--danger-text); /* app-designed */
+  --ring-open: inset 0 0 0 1.5px var(--select-ring); /* a control while the menu it opened is open: a line button, a Move to handle (P2B fix: one token for both) */
   --ring-gap: 0 0 0 2px var(--card); /* face in a stack, assigned face */
   --ring-edge: 0 0 0 1px var(--face-edge);
   --divider: inset 0 1px 0 var(--hairline2); /* Gen 2 row divider */
@@ -333,6 +338,9 @@
   --aside-width: 300px;
   --rail-width: 340px; /* issue page details rail */
   --rail-width-compact: 320px; /* the rail on a window narrower than 1280 (issue-c frame 05) */
+  --board-column: 314px; /* a board column and its cards' fixed width (plan P2B decision 30, board-c frame 01) */
+  --board-done-panel: 280px; /* the board's done panel (board-c frame 01) */
+  --board-gap: var(--space-16); /* between board columns, and between the strip and the panel */
   --auth-width: 440px; /* sign-in card */
   --measure: 440px; /* empty-state lead */
   --measure-prose: 760px; /* a description's lines (issue-c frame 17) */

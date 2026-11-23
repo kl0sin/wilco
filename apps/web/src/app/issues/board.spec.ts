@@ -1,0 +1,220 @@
+import type { ProjectDetail } from '@wilco/contracts';
+import {
+  applyMove,
+  cardMoves,
+  cardsIn,
+  columnEdge,
+  dropPlace,
+  lanesOf,
+  nextChanged,
+  stepAcross,
+  targetsOf,
+  visualOrder,
+  windowDays,
+} from './board';
+import { boardCard, FLEET, status } from './testing';
+
+const keys = (cards: readonly { key: string }[]) => cards.map((card) => card.key);
+// Fleet's software template, with In QA reachable from Ready for QA only.
+const NARROW: ProjectDetail = {
+  ...FLEET,
+  transitions: FLEET.transitions
+    .filter((t) => t.toStatusId !== status('In QA').id)
+    .concat({
+      id: 'tq',
+      name: 'In QA',
+      fromStatusId: status('Ready for QA').id,
+      toStatusId: status('In QA').id,
+    }),
+};
+
+describe('lanesOf', () => {
+  it('makes the open statuses columns in their order and the done ones the panel', () => {
+    const { open, done } = lanesOf(FLEET);
+    expect(open.map((s) => s.name)).toEqual([
+      'To do',
+      'Reopened',
+      'In progress',
+      'Code review',
+      'Ready for QA',
+      'In QA',
+    ]);
+    expect(done.map((s) => s.name)).toEqual(['Done', 'Closed']);
+  });
+});
+
+describe('targetsOf and stepAcross', () => {
+  it('allows every other status in the template, and only what the workflow says once narrowed', () => {
+    expect(targetsOf(FLEET, status('Reopened').id).has(status('In QA').id)).toBe(true);
+    expect(targetsOf(FLEET, status('Reopened').id).has(status('Reopened').id)).toBe(false);
+    expect(targetsOf(NARROW, status('Reopened').id).has(status('In QA').id)).toBe(false);
+  });
+
+  it('steps to the nearest allowed column, skipping refused ones, into the panel after the last column', () => {
+    const card = boardCard('FLT-449', { status: status('Ready for QA') });
+    expect(stepAcross(NARROW, card, 1)?.name).toBe('In QA');
+    expect(stepAcross(NARROW, boardCard('FLT-1', { status: status('Code review') }), 1)?.name).toBe(
+      'Ready for QA',
+    );
+    expect(stepAcross(NARROW, boardCard('FLT-2', { status: status('In QA') }), 1)?.name).toBe(
+      'Done',
+    );
+    expect(stepAcross(NARROW, boardCard('FLT-3', { status: status('Closed') }), 1)).toBeNull();
+    expect(stepAcross(NARROW, boardCard('FLT-4', { status: status('To do') }), -1)).toBeNull();
+    // Leftwards from Done, In QA refuses (it is reached from Ready for QA only), so the step skips it.
+    expect(stepAcross(NARROW, boardCard('FLT-5', { status: status('Done') }), -1)?.name).toBe(
+      'Ready for QA',
+    );
+  });
+});
+
+describe('dropPlace and columnEdge', () => {
+  const column = [boardCard('FLT-1'), boardCard('FLT-2'), boardCard('FLT-3')];
+
+  it("names the card above the gap or the first card as part A's placeForDrop does, and no place in an empty column", () => {
+    expect(dropPlace(column, 2)).toEqual({ after: 'FLT-2' });
+    expect(dropPlace(column, 0)).toEqual({ before: 'FLT-1' });
+    expect(dropPlace(column, 3)).toEqual({ after: 'FLT-3' });
+    expect(dropPlace([], 0)).toEqual({});
+  });
+
+  it('anchors the top on the first card and the bottom on the last only when nothing is left to load, and nothing at an end already', () => {
+    expect(columnEdge(column, 'FLT-2', 'top', false)).toEqual({ before: 'FLT-1' });
+    expect(columnEdge(column, 'FLT-2', 'bottom', true)).toEqual({ after: 'FLT-3' });
+    expect(columnEdge(column, 'FLT-2', 'bottom', false)).toBeNull();
+    expect(columnEdge(column, 'FLT-1', 'top', true)).toBeNull();
+    expect(columnEdge(column, 'FLT-3', 'bottom', true)).toBeNull();
+  });
+});
+
+describe('applyMove', () => {
+  it('moves a card into its new column next to its anchor, keeps the rest, and ticks today', () => {
+    const cards = [
+      boardCard('FLT-1'),
+      boardCard('FLT-2', { status: status('Code review') }),
+      boardCard('FLT-3', { status: status('Code review') }),
+    ];
+    const next = applyMove(cards, 'FLT-1', status('Code review'), { after: 'FLT-2' }, '2026-11-23');
+    expect(keys(cardsIn(next, status('Code review').id))).toEqual(['FLT-2', 'FLT-1', 'FLT-3']);
+    expect(next.find((c) => c.key === 'FLT-1')?.ticks).toContain('2026-11-23');
+    expect(keys(cardsIn(cards, status('To do').id))).toEqual(['FLT-1']);
+  });
+
+  it('keeps the rank place when no anchor is sent, and ticks a day once', () => {
+    const cards = [
+      boardCard('FLT-1', { status: status('Code review') }),
+      boardCard('FLT-2', { ticks: ['2026-11-23'] }),
+      boardCard('FLT-3', { status: status('Code review') }),
+    ];
+    const next = applyMove(cards, 'FLT-2', status('Code review'), {}, '2026-11-23');
+    expect(keys(next)).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    expect(next[1]?.ticks).toEqual(['2026-11-23']);
+  });
+
+  it('keeps a card in place when its anchor is not loaded, and leaves the cards alone for a key it does not hold', () => {
+    const cards = [boardCard('FLT-1'), boardCard('FLT-2')];
+    expect(
+      keys(applyMove(cards, 'FLT-1', status('To do'), { after: 'FLT-9' }, '2026-11-23')),
+    ).toEqual(['FLT-1', 'FLT-2']);
+    expect(applyMove(cards, 'FLT-7', status('Done'), {}, '2026-11-23')).toEqual(cards);
+  });
+});
+
+describe('nextChanged', () => {
+  it('finds the next changed card after the focused one in column order, wrapping once', () => {
+    const order = [
+      boardCard('FLT-1', { changed: true }),
+      boardCard('FLT-2'),
+      boardCard('FLT-3', { changed: true }),
+    ];
+    expect(nextChanged(order, null)?.key).toBe('FLT-1');
+    expect(nextChanged(order, 'FLT-1')?.key).toBe('FLT-3');
+    expect(nextChanged(order, 'FLT-3')?.key).toBe('FLT-1');
+    expect(nextChanged([boardCard('FLT-2')], null)).toBeNull();
+  });
+
+  it('orders column by column, then the panel', () => {
+    const board = {
+      cards: [boardCard('FLT-1', { status: status('Code review') }), boardCard('FLT-2')],
+      done: [boardCard('FLT-3', { status: status('Done') })],
+    };
+    expect(keys(visualOrder(FLEET, board))).toEqual(['FLT-2', 'FLT-1', 'FLT-3']);
+  });
+});
+
+describe('cardMoves', () => {
+  const column = [boardCard('FLT-1'), boardCard('FLT-2'), boardCard('FLT-3')];
+
+  it('offers the allowed statuses in order, then the steps and edges that move the card, the backlog on the Scrum view, and the copy line', () => {
+    const entries = cardMoves(FLEET, 'sprint', column[1]!, column, true);
+    expect(
+      entries
+        .filter((e) => e.kind === 'status')
+        .map((e) => (e.kind === 'status' ? e.status.name : '')),
+    ).toEqual([
+      'Reopened',
+      'In progress',
+      'Code review',
+      'Ready for QA',
+      'In QA',
+      'Done',
+      'Closed',
+    ]);
+    expect(entries.filter((e) => e.kind !== 'status')).toEqual([
+      { kind: 'up', place: { before: 'FLT-1' } },
+      { kind: 'down', place: { after: 'FLT-3' } },
+      { kind: 'top', place: { before: 'FLT-1' } },
+      { kind: 'bottom', place: { after: 'FLT-3' } },
+      { kind: 'backlog' },
+      { kind: 'copy' },
+    ]);
+  });
+
+  it('offers no step past an end, no bottom while cards are left to load, no backlog on the Kanban view, and for a done card its statuses only', () => {
+    const others = (entries: { kind: string }[]) =>
+      entries.map((e) => e.kind).filter((k) => k !== 'status');
+    expect(others(cardMoves(FLEET, 'open', column[0]!, column, true))).toEqual([
+      'down',
+      'bottom',
+      'copy',
+    ]);
+    expect(others(cardMoves(FLEET, 'open', column[0]!, column, false))).toEqual(['down', 'copy']);
+    const done = boardCard('FLT-9', { status: status('Closed') });
+    const doneMoves = cardMoves(FLEET, 'sprint', done, [done], true);
+    expect(doneMoves.map((e) => e.kind).every((k) => k === 'status')).toBe(true);
+    expect(doneMoves.some((e) => e.kind === 'status' && e.status.name === 'Reopened')).toBe(true);
+    expect(
+      cardMoves(NARROW, 'open', boardCard('FLT-4', { status: status('Reopened') }), [], true).some(
+        (e) => e.kind === 'status' && e.status.name === 'In QA',
+      ),
+    ).toBe(false);
+  });
+});
+
+describe('windowDays', () => {
+  it("is the sprint's working days on the Scrum view and the last 14 days on the Kanban view", () => {
+    const sprint = {
+      number: 14,
+      name: 'Sprint 14',
+      goal: '',
+      startDate: '2026-11-16',
+      endDate: '2026-11-26',
+    };
+    expect(windowDays({ scope: 'sprint', today: '2026-11-23', sprint })).toEqual([
+      '2026-11-16',
+      '2026-11-17',
+      '2026-11-18',
+      '2026-11-19',
+      '2026-11-20',
+      '2026-11-23',
+      '2026-11-24',
+      '2026-11-25',
+      '2026-11-26',
+    ]);
+    const open = windowDays({ scope: 'open', today: '2026-11-20', sprint: null });
+    expect(open).toHaveLength(14);
+    expect([open[0], open.at(-1)]).toEqual(['2026-11-07', '2026-11-20']);
+    // The Kanban view keeps its 14 days while a sprint runs (the answer carries the sprint on both scopes).
+    expect(windowDays({ scope: 'open', today: '2026-11-23', sprint })).toHaveLength(14);
+  });
+});

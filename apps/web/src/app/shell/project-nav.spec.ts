@@ -58,15 +58,18 @@ describe('ProjectNav', () => {
     ['/projects/FLT?status=To%20do', 'Issues'],
     ['/issues/FLT-449', 'Issues'],
     ['/projects/FLT/backlog', 'Backlog'],
+    ['/projects/FLT/board', 'Board'],
+    ['/projects/FLT/board?scope=open&assignee=me', 'Board'],
     ['/projects/FLT/members', null],
     ['/projects/FLT/settings/types', null],
   ])(
-    'shows Issues and Backlog for the open project and marks the current one: %s',
+    'shows Issues, Board and Backlog for the open project and marks the current one: %s',
     async (url, current) => {
       const { el, links } = await at(url);
       expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('Project');
       expect(links()).toEqual([
         ['Issues', '/projects/FLT', current === 'Issues' ? 'page' : null],
+        ['Board', '/projects/FLT/board', current === 'Board' ? 'page' : null],
         ['Backlog', '/projects/FLT/backlog', current === 'Backlog' ? 'page' : null],
       ]);
     },
@@ -76,6 +79,7 @@ describe('ProjectNav', () => {
     const { links } = await at('/issues/LOGISTICS1-1234');
     expect(links().map(([, href]) => href)).toEqual([
       '/projects/LOGISTICS1',
+      '/projects/LOGISTICS1/board',
       '/projects/LOGISTICS1/backlog',
     ]);
   });
@@ -101,11 +105,11 @@ describe('ProjectNav', () => {
         body: [project('FLT'), { ...project('OPS'), key: 'OPS', name: 'Operations' }],
       },
     ]);
-    expect(el.querySelectorAll('nav a').length).toBe(2);
+    expect(el.querySelectorAll('nav a').length).toBe(3);
   });
 
   it('keeps the nav when the list could not be loaded', async () => {
     const { el } = await at('/projects/FLT', { status: 500, body: '' });
-    expect(el.querySelectorAll('nav a').length).toBe(2);
+    expect(el.querySelectorAll('nav a').length).toBe(3);
   });
 });

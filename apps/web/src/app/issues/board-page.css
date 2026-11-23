@@ -1,0 +1,217 @@
+/* The board page (board-c frame 01; plan decisions 30, 31). From 600 px a ready board is bounded to the window below the top bar (`--board-top`, measured): the header takes its own height and the body the rest, where the strip of columns is the one scroll container in both directions, its column heads sticky at its top, and the done panel beside it scrolls on its own; the page itself does not scroll. On a short window (a phone held sideways, a laptop at 200 % zoom) the body keeps at least `--board-body-min`, and the page scrolls to it instead of squeezing the strip to its heads. The strip runs to the window's left edge, its first column on the gutter. Below 600 px the page scrolls as a whole, one column at a time. */
+:host {
+  --board-top: 0px;
+  --board-gutter: var(--gutter);
+  --board-foot: var(--space-24);
+  --board-body-min: min(60dvh, 420px);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding-block-start: var(--page-pad-top);
+  padding-block-end: var(--page-pad-bottom);
+}
+
+:host(.bounded) {
+  block-size: calc(100dvh - var(--board-top));
+  padding-block-end: 0;
+}
+
+.gutters {
+  padding-inline: var(--board-gutter);
+}
+
+.archived {
+  margin-block-end: var(--space-24);
+}
+
+app-page-header {
+  --page-header-space: var(--space-16);
+}
+
+.lead {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+  margin-block-start: var(--space-6);
+}
+
+.goal {
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  color: var(--text2);
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+}
+
+.meter {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding-block-end: var(--space-2);
+}
+
+.meter-narrow,
+.lead.no-goal {
+  display: none;
+}
+
+.days {
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+  white-space: nowrap;
+}
+
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-10) var(--space-16);
+  margin-block-end: var(--space-14);
+}
+
+.tools app-filter-bar {
+  flex: 1 1 0;
+  min-inline-size: 0;
+}
+
+.scope {
+  flex-shrink: 0;
+  max-inline-size: 100%;
+}
+
+/* A long sprint name stays on one line (the contract allows 60 characters). */
+.sprint-name {
+  min-inline-size: 0;
+  max-inline-size: var(--board-column);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.summary,
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-16);
+  margin: 0 0 var(--space-16);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+
+.summary [role='alert'],
+.more [role='alert'] {
+  color: var(--danger-text);
+}
+
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-12) var(--space-20);
+}
+
+.body {
+  flex: 1 0 0;
+  min-block-size: var(--board-body-min);
+  display: flex;
+  gap: var(--board-gap);
+}
+
+.strip {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+/* Every column as tall as the longest, so each sticky head stays at the strip's top however short its column (board-c frame 02). */
+.columns {
+  display: flex;
+  align-items: stretch;
+  gap: var(--board-gap);
+  inline-size: max-content;
+  min-block-size: 100%;
+  box-sizing: border-box;
+  padding: 0 var(--space-4) var(--board-foot) var(--board-gutter);
+}
+
+app-board-done-panel {
+  align-self: stretch;
+  margin: 0 var(--board-gutter) var(--board-foot) 0;
+}
+
+.single-board {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+}
+
+.single-board app-board-column {
+  --column-width: 100%;
+}
+
+.single-board app-board-done-panel {
+  --done-panel-width: 100%;
+  margin: 0;
+}
+
+.single-board app-select {
+  --select-width: 100%;
+}
+
+.choice,
+.glyphs {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.glyphs {
+  gap: var(--space-2);
+}
+
+/* Below the split the meter goes under the goal, at the left (board-c frame 09); below narrow before it (frame 11). */
+@media (width < 900px) {
+  .meter-wide {
+    display: none;
+  }
+  .meter-narrow,
+  .lead.no-goal {
+    display: flex;
+  }
+}
+
+@media (width < 640px) {
+  .meter-narrow {
+    order: -1;
+  }
+  :host {
+    --board-gutter: var(--gutter-narrow);
+  }
+  /* The goal on two lines at most (board-c frame 11); the scope links full width. */
+  .goal {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .scope {
+    display: flex;
+    flex-wrap: nowrap;
+    inline-size: 100%;
+  }
+  /* Two equal halves; a long sprint name ends in its ellipsis inside its half. */
+  .scope a {
+    flex: 1 1 0;
+    min-inline-size: 0;
+  }
+  .tools app-filter-bar {
+    flex-basis: 100%;
+  }
+}

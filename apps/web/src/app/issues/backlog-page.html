@@ -127,11 +127,7 @@
           />
         } @empty {
           <div class="no-sprint">
-            <span class="ghost" aria-hidden="true">
-              @for (bar of ghostBars; track $index) {
-                <span class="ghost-bar" [class.past]="bar"></span>
-              }
-            </span>
+            <app-quiet-meter />
             <h3 class="empty-heading" i18n>No sprint planned</h3>
             &ngsp;
             @if (mayPlan()) {

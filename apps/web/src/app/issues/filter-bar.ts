@@ -55,16 +55,28 @@ const notFound = (value: string) => $localize`${value}:value: (not found)`;
       (valueChange)="typed($event)"
       (focusin)="fresh.text = true"
     />
-    <app-filter-pill
-      label="Status"
-      i18n-label
-      clearLabel="Clear the status filter"
-      i18n-clearLabel
-      [values]="shown().status"
-      [menu]="statusMenu.menu()"
-      (opened)="opened('status')"
-      (cleared)="set('status', [], true)"
-    />
+    <!-- The board leaves Status out: its columns are the statuses (plan P2B decision 28). -->
+    @if (withStatus()) {
+      <app-filter-pill
+        label="Status"
+        i18n-label
+        clearLabel="Clear the status filter"
+        i18n-clearLabel
+        [values]="shown().status"
+        [menu]="statusMenu.menu()"
+        (opened)="opened('status')"
+        (cleared)="set('status', [], true)"
+      />
+      <app-filter-menu
+        #statusMenu
+        label="Status"
+        i18n-label
+        [options]="options().status"
+        [values]="checked().status"
+        [notFound]="lost().status"
+        (valuesChange)="set('status', $event)"
+      />
+    }
     <app-filter-pill
       label="Type"
       i18n-label
@@ -110,15 +122,6 @@ const notFound = (value: string) => $localize`${value}:value: (not found)`;
       (cleared)="set('label', [], true)"
     />
 
-    <app-filter-menu
-      #statusMenu
-      label="Status"
-      i18n-label
-      [options]="options().status"
-      [values]="checked().status"
-      [notFound]="lost().status"
-      (valuesChange)="set('status', $event)"
-    />
     <app-filter-menu
       #typeMenu
       label="Type"
@@ -216,6 +219,8 @@ export class FilterBar {
   readonly labels = input<readonly string[] | null>(null);
   /** The viewer: "Me" in the assignee menu and the group pill. */
   readonly me = input<PersonRef | null>(null);
+  /** Offers the Status pill: the board leaves it out (plan P2B decision 28), the one key that can be left out. */
+  readonly withStatus = input(true);
   readonly changed = output<FilterChange>();
   readonly wanted = output<'people' | 'labels'>();
 

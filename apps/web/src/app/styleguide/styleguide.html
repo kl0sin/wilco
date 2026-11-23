@@ -354,6 +354,24 @@
     }
   </ul>
 
+  <h3 i18n>
+    History strip (the activity strip with dates): a sprint's working days with today outlined and
+    later days empty, more than five changed days, a quiet sprint, the Kanban view's 14 days
+  </h3>
+  <ul>
+    @for (strip of history; track $index) {
+      <li>
+        <app-activity-strip [days]="strip.days" [dates]="strip.dates" [todayIndex]="strip.today" />
+      </li>
+    }
+  </ul>
+
+  <h3 i18n>Changed mark: on a card (16 × 11) and in a sentence (14 × 9)</h3>
+  <ul>
+    <li><app-changed-mark /></li>
+    <li><app-changed-mark size="line" /></li>
+  </ul>
+
   <h3 i18n>Face stack: nobody, one, two, three, and four people (three shown, no +N)</h3>
   <ul>
     @for (count of [0, 1, 2, 3, 4]; track count) {

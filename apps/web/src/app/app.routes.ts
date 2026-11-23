@@ -19,6 +19,10 @@ const leaveDraft: CanDeactivateFn<{ canLeave(): boolean | Promise<boolean> } | n
 const backlogTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: backlog – wilco`;
 
+/** The board's title: `FLT board – wilco`. */
+const boardTitle: ResolveFn<string> = (route) =>
+  $localize`${route.paramMap.get('key') ?? ''}:key: board – wilco`;
+
 /** The members page's title: `SEC members – wilco`. */
 const membersTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: members – wilco`;
@@ -47,6 +51,12 @@ export const routes: Routes = [
     loadComponent: () => import('./issues/backlog-page').then((m) => m.BacklogPage),
     canActivate: [signedIn],
     title: backlogTitle,
+  },
+  {
+    path: 'projects/:key/board',
+    loadComponent: () => import('./issues/board-page').then((m) => m.BoardPage),
+    canActivate: [signedIn],
+    title: boardTitle,
   },
   {
     path: 'projects/:key/members',

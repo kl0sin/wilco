@@ -35,6 +35,7 @@ describe('appConfig', () => {
       ['projects/new', 'New project – wilco', 1, true],
       ['projects/:key', 'resolver', 1, true],
       ['projects/:key/backlog', 'resolver', 1, true],
+      ['projects/:key/board', 'resolver', 1, true],
       ['projects/:key/members', 'resolver', 1, true],
       ['projects/:key/settings', 'resolver', 1, true],
       ['issues/:key', 'resolver', 1, true],
@@ -58,6 +59,20 @@ describe('appConfig', () => {
         title({ paramMap: convertToParamMap({ key: 'LOGISTICS1' }) } as never, {} as never),
       ),
     ).toBe('LOGISTICS1 backlog – wilco');
+    expect([
+      route?.loadComponent !== undefined,
+      route?.component,
+      route?.canActivate?.length,
+    ]).toEqual([true, undefined, 1]);
+  });
+  it('titles the board after the project’s key and loads it lazily for people signed in', () => {
+    const route = routes.find((each) => each.path === 'projects/:key/board');
+    const title = route?.title as ResolveFn<string>;
+    expect(
+      TestBed.runInInjectionContext(() =>
+        title({ paramMap: convertToParamMap({ key: 'FLT' }) } as never, {} as never),
+      ),
+    ).toBe('FLT board – wilco');
     expect([
       route?.loadComponent !== undefined,
       route?.component,

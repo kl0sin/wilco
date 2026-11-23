@@ -1,0 +1,401 @@
+import { Injectable, PendingTasks, inject, signal } from '@angular/core';
+import {
+  boardMovedSchema,
+  boardSchema,
+  placedIssuesSchema,
+  projectDetailSchema,
+  type Board,
+  type BoardCard,
+  type BoardScope,
+  type Place,
+  type ProjectDetail,
+  type Status,
+} from '@wilco/contracts';
+import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
+import { trackPending } from '../api/pending';
+import { applyMove, cardsIn } from './board';
+import { BoardVisits } from './board-visits';
+import { FilterChoices } from './filter-choices';
+import { filterPairs, type Filters } from './filters';
+import { orderRefusal, samePlace } from './placement';
+
+type State = 'loading' | 'ready' | 'missing' | 'failed';
+
+/** What a load asks for: the scope from the address (null: the API chooses) and the filters. */
+export interface BoardLoad {
+  scope: BoardScope | null;
+  filters: Filters;
+}
+/** Why a move did not land (plan decision 26): somebody moved the card meanwhile, the workflow refused it, its neighbour moved, the person may no longer move cards (or see the project), the project was archived, the server did not answer, or the move was given up because the page moved on or the move before it was refused. */
+export type MoveReason =
+  'changed' | 'not_allowed' | 'anchor' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
+export type MoveOutcome = { ok: true } | { ok: false; reason: MoveReason };
+
+/** A move shown before its answer: to a status and a place, or back to the backlog (`to` null). `epoch` is the refusal count when it was made. */
+interface Move {
+  key: string;
+  to: Status | null;
+  place: Place;
+  extra: { resolution?: string; note?: string };
+  epoch: number;
+}
+
+/** A read that came: the project, the board of the pages read, the query it answers and how many pages it holds. */
+interface Shown {
+  project: ProjectDetail;
+  board: Board;
+  query: BoardLoad | null;
+  pages: number;
+}
+type Read = Shown | 'missing' | 'failed';
+
+const DROPPED = { ok: false, reason: 'dropped' } as const;
+/** The visit's stamp answers 204, with no body. */
+const NO_BODY: Parser<null> = { safeParse: () => ({ success: true, data: null }) };
+
+/** Why the board's move route refused (plan decision 26). */
+function moveRefusal(result: { status: number; error: { code: string } }): MoveReason {
+  const { code } = result.error;
+  if (code === 'project_archived') return 'archived';
+  if (code === 'status_changed') return 'changed';
+  if (code === 'transition_not_allowed') return 'not_allowed';
+  if (code === 'validation_failed') return 'anchor';
+  if (result.status === 403 || result.status === 404) return 'forbidden';
+  return 'not_saved';
+}
+
+/** A first visit shows no marks (plan decision 18): the server's marks against its new stamp are not news to this person. */
+const unmarked = (board: Board): Board => ({
+  ...board,
+  cards: board.cards.map((card) => (card.changed ? { ...card, changed: false } : card)),
+  done: board.done.map((card) => (card.changed ? { ...card, changed: false } : card)),
+});
+
+/** One project's board (plan decision 27): the project and the board's answer, the cards in the one order with the next page's cursor, the panel of the first page. Provided by the page; it shows no toast and navigates nowhere (design system 7.2): every command answers an outcome. As part A's `BacklogStore`, moves show at once and leave one after another; the board on screen is always the server's last answer with the moves still on their way applied on top, and a refused move takes itself and the moves waiting behind it off the screen and reads the board again. The visit (`since`) is held per page entry from `BoardVisits`, sent on every later read and stamped once per entry. Requests run as pending tasks, so `whenStable()` waits for them. */
+@Injectable()
+export class BoardStore {
+  private readonly api = inject(ApiClient);
+  private readonly tasks = inject(PendingTasks);
+  private readonly visits = inject(BoardVisits);
+  private readonly choices = new FilterChoices();
+  private readonly projectValue = signal<ProjectDetail | null>(null);
+  private readonly boardValue = signal<Board | null>(null);
+  private readonly stateValue = signal<State>('loading');
+  private readonly sinceValue = signal<string | null>(null);
+  private readonly shownValue = signal<BoardLoad | null>(null);
+  private readonly refreshingValue = signal(false);
+  readonly project = this.projectValue.asReadonly();
+  /** `cards` grows with `more()`; `done` comes with the first page. */
+  readonly board = this.boardValue.asReadonly();
+  readonly state = this.stateValue.asReadonly();
+  /** The visit this page entry compares with; while null (a first visit), no card is shown as changed. */
+  readonly since = this.sinceValue.asReadonly();
+  /** The query of the cards on screen: the last answer's, not the address's while a change is on its way or after one failed. */
+  readonly shown = this.shownValue.asReadonly();
+  /** A reload is on its way: the cards shown are the last answer's until it comes. */
+  readonly refreshing = this.refreshingValue.asReadonly();
+  /** For the filter bar's menus. */
+  readonly people = this.choices.people.asReadonly();
+  readonly labels = this.choices.labels.asReadonly();
+  /** The board as the server last answered it, with the moves it agreed to; the screen adds `pending` on top (`paint`). */
+  private base: Board | null = null;
+  private pending: Move[] = [];
+  private key = '';
+  /** What the board asks for: the last query given, which `shown` catches up with when its answer comes. */
+  private query: BoardLoad | null = null;
+  /** The pages of cards on screen (the first and those `more` brought): a reload of the same query reads them all again. */
+  private pages = 1;
+  /** Counts loads (page entries and other projects): an answer for an older one is dropped. */
+  private run = 0;
+  /** Counts the board's reads (a load or a reload): a page of `more` or a reload answering after a newer read began is dropped. */
+  private list = 0;
+  /** Counts refused moves: a move still waiting behind a refused one is given up. */
+  private epoch = 0;
+  private queue: Promise<unknown> = Promise.resolve();
+  private loadingMore = false;
+  /** This entry's visit was stamped. */
+  private stamped = false;
+
+  /** A new page entry (plan decision 18): the visit from `BoardVisits`, else the answer's `lastVisit`, then remembered; the visit is stamped with the answer's `readAt` after the first ready load. */
+  load(key: string, query: BoardLoad): Promise<void> {
+    const run = ++this.run;
+    ++this.list;
+    this.key = key;
+    this.query = query;
+    this.pages = 1;
+    this.pending = [];
+    this.loadingMore = false;
+    this.refreshingValue.set(false);
+    this.shownValue.set(null);
+    this.stamped = false;
+    this.choices.use(key);
+    const held = this.visits.since(key);
+    this.sinceValue.set(held ?? null);
+    this.stateValue.set('loading');
+    return trackPending(this.tasks, async () => {
+      const loaded = await this.read(run, query, 1);
+      if (loaded === null) return;
+      if (typeof loaded === 'string') {
+        this.stateValue.set(loaded);
+        return;
+      }
+      if (held === undefined) {
+        this.visits.remember(key, loaded.board.lastVisit);
+        this.sinceValue.set(this.visits.since(key) ?? null);
+      }
+      this.show(loaded);
+      if (this.stamped) return;
+      this.stamped = true;
+      // The marks are a convenience: a stamp that fails is not said.
+      await this.api.post(
+        `/projects/${encodeURIComponent(key)}/board/visit`,
+        { readAt: loaded.board.readAt },
+        NO_BODY,
+      );
+    });
+  }
+
+  /** The same entry again (a refusal, a return to the tab, or with `query` a scope or filter change): the visit kept and sent, the board kept on screen until the answer replaces it. The same query reads again every page on screen, so the cards Show more brought stay; another query reads its first page. True when the answer replaced the board, false when it could not be read (the board stays, and `shown` with it), null when a newer read took over or the project can no longer be read (the state says missing). */
+  reload(query?: BoardLoad): Promise<boolean | null> {
+    if (query) this.query = query;
+    const asked = this.query;
+    const pages = asked !== null && asked === this.shownValue() ? this.pages : 1;
+    const { run } = this;
+    const mine = ++this.list;
+    // A page of `more` still on its way is for the board this read replaces.
+    this.loadingMore = false;
+    this.refreshingValue.set(true);
+    return trackPending(this.tasks, async () => {
+      const loaded = await this.read(run, asked, pages);
+      if (loaded === null || this.list !== mine) return null;
+      this.refreshingValue.set(false);
+      if (loaded === 'missing') {
+        this.stateValue.set('missing');
+        return null;
+      }
+      if (loaded === 'failed') return false;
+      this.show(loaded);
+      return true;
+    });
+  }
+
+  /** The next page of cards: true when it came, false when it could not be loaded (the cards stay), null when nothing was asked (no more, one on its way) or the page moved on. */
+  more(): Promise<boolean | null> {
+    const cursor = this.base?.nextCursor ?? null;
+    if (cursor === null || this.loadingMore || this.refreshingValue()) return Promise.resolve(null);
+    const { run, list } = this;
+    // The next page of the cards on screen: their query, never one whose reload failed.
+    const query = this.shownValue();
+    this.loadingMore = true;
+    return trackPending(this.tasks, async () => {
+      try {
+        const page = await this.api.get(this.boardPath(query, cursor), boardSchema);
+        if (this.run !== run || this.list !== list || !this.base) return null;
+        if (!page.ok) return false;
+        // A card the board already shows is not repeated: one moved meanwhile, or a page that overlaps the last.
+        const shown = new Set([...this.base.cards, ...this.base.done].map((card) => card.id));
+        const fresh = this.marked(page.data).cards.filter((card) => !shown.has(card.id));
+        this.paint({
+          ...this.base,
+          cards: [...this.base.cards, ...fresh],
+          nextCursor: page.data.nextCursor,
+        });
+        ++this.pages;
+        return true;
+      } finally {
+        if (this.run === run && this.list === list) this.loadingMore = false;
+      }
+    });
+  }
+
+  /** Moves a card to `to` at `place` (one neighbour, or none: it lands where its rank sorts): at once on screen, then sent after the moves before it, from the status the card shows then. Nothing is sent for a card already there. */
+  move(
+    key: string,
+    to: Status,
+    place: Place,
+    extra: { resolution?: string; note?: string } = {},
+  ): Promise<MoveOutcome> {
+    const board = this.boardValue();
+    const card = board && [...board.cards, ...board.done].find((each) => each.key === key);
+    if (!board || !card) return Promise.resolve(DROPPED);
+    const anchored = place.before !== undefined || place.after !== undefined;
+    if (
+      card.status.id === to.id &&
+      (!anchored || samePlace(cardsIn([...board.cards, ...board.done], to.id), [key], place))
+    )
+      return Promise.resolve({ ok: true });
+    const body = {
+      key,
+      fromStatusId: card.status.id,
+      toStatusId: to.id,
+      ...(place.before !== undefined ? { before: place.before } : {}),
+      ...(place.after !== undefined ? { after: place.after } : {}),
+      ...extra,
+    };
+    return this.enqueue(
+      { key, to, place, extra, epoch: this.epoch },
+      () =>
+        this.api.post(
+          `/projects/${encodeURIComponent(this.key)}/board/move`,
+          body,
+          boardMovedSchema,
+        ),
+      (answer) => answer,
+    );
+  }
+
+  /** "Back to the backlog" on the Scrum view (plan decision 16): part A's order route with no sprint; the card leaves the board. */
+  toBacklog(key: string): Promise<MoveOutcome> {
+    return this.enqueue(
+      { key, to: null, place: {}, extra: {}, epoch: this.epoch },
+      () =>
+        this.api.post(
+          `/projects/${encodeURIComponent(this.key)}/order`,
+          { keys: [key], sprint: null },
+          placedIssuesSchema,
+        ),
+      // The card left the board: nothing of it to patch.
+      () => ({}),
+    );
+  }
+
+  loadPeople(): Promise<void> {
+    return this.choices.loadPeople();
+  }
+
+  loadLabels(): Promise<void> {
+    return this.choices.loadLabels();
+  }
+
+  /** `patch` reads what the server answered into the card's fields: its status, resolution and last change. */
+  private enqueue<T>(
+    move: Move,
+    post: () => Promise<ApiResult<T>>,
+    patch: (answer: T) => Partial<BoardCard>,
+  ): Promise<MoveOutcome> {
+    const { run } = this;
+    this.pending.push(move);
+    this.paint();
+    const send = async (): Promise<MoveOutcome> => {
+      if (this.run !== run || this.epoch !== move.epoch) return DROPPED;
+      const result = await post();
+      if (this.run !== run) return DROPPED;
+      if (result.ok) {
+        // The server agreed: the move is part of what it holds now, with the answer's status, resolution and last change.
+        this.pending = this.pending.filter((each) => each !== move);
+        const answer = patch(result.data);
+        this.paint(this.base && this.answered(this.applied(this.base, move), move.key, answer));
+        return { ok: true };
+      }
+      if (this.epoch === move.epoch) {
+        ++this.epoch;
+        this.pending = this.pending.filter((each) => each.epoch !== move.epoch);
+        this.paint();
+      }
+      await this.reload();
+      if (move.to !== null) return { ok: false, reason: moveRefusal(result) };
+      const reason = orderRefusal(result);
+      return { ok: false, reason: reason === 'gone' ? 'changed' : reason };
+    };
+    const done = this.queue.then(send);
+    this.queue = done;
+    return trackPending(this.tasks, () => done);
+  }
+
+  /** The project and `pages` pages of the board for `query`, as one board (a card two pages hold is shown once); a string for a missing or failed page (a refusal to read is missing: plan decision 29 answers it as a 404), null when a newer load took over. */
+  private async read(run: number, query: BoardLoad | null, pages: number): Promise<Read | null> {
+    const [project, first] = await Promise.all([
+      this.api.get(`/projects/${encodeURIComponent(this.key)}`, projectDetailSchema),
+      this.api.get(this.boardPath(query), boardSchema),
+    ]);
+    if (this.run !== run) return null;
+    if (!project.ok || !first.ok)
+      return [project, first].some((answer) => answer.status === 404 || answer.status === 403)
+        ? 'missing'
+        : 'failed';
+    let board = first.data;
+    let read = 1;
+    while (read < pages && board.nextCursor !== null) {
+      const page = await this.api.get(this.boardPath(query, board.nextCursor), boardSchema);
+      if (this.run !== run) return null;
+      if (!page.ok) return 'failed';
+      const shown = new Set(board.cards.map((card) => card.id));
+      board = {
+        ...board,
+        cards: [...board.cards, ...page.data.cards.filter((card) => !shown.has(card.id))],
+        nextCursor: page.data.nextCursor,
+      };
+      ++read;
+    }
+    return { project: project.data, board, query, pages: read };
+  }
+
+  private show({ project, board, query, pages }: Shown): void {
+    this.projectValue.set(project);
+    this.shownValue.set(query);
+    this.pages = pages;
+    this.paint(this.marked(board));
+    this.stateValue.set('ready');
+  }
+
+  private marked(board: Board): Board {
+    return this.sinceValue() === null ? unmarked(board) : board;
+  }
+
+  /** Puts `base` (the server's board) on screen with the moves still on their way applied on top: every change of the board goes through here. */
+  private paint(base: Board | null = this.base): void {
+    this.base = base;
+    this.boardValue.set(
+      base && this.pending.reduce<Board>((board, move) => this.applied(board, move), base),
+    );
+  }
+
+  /** The board after a move: the card leaves its list (the open cards or the panel) for the target's, next to its anchor, or leaves the board for the backlog. A card from the other list goes to the end of the target until the next load sorts it by rank. */
+  private applied(board: Board, move: Move): Board {
+    const { key, to } = move;
+    const card = [...board.cards, ...board.done].find((each) => each.key === key);
+    if (!card) return board;
+    if (to === null) return { ...board, cards: board.cards.filter((each) => each.key !== key) };
+    const toDone = to.category === 'done';
+    const from = board.cards.includes(card) ? 'cards' : 'done';
+    const target = toDone ? 'done' : 'cards';
+    const shown = {
+      ...card,
+      resolution: move.extra.resolution ?? (toDone ? card.resolution : null),
+    };
+    const list = (from === target ? board[target] : [...board[target], card]).map((each) =>
+      each === card ? shown : each,
+    );
+    const placed = applyMove(list, key, to, move.place, board.today);
+    return from === target
+      ? { ...board, [target]: placed }
+      : { ...board, [from]: board[from].filter((each) => each !== card), [target]: placed };
+  }
+
+  /** The card as the server answered the move: its status, resolution and last change; its `changed` and `ticks` stay the board's. */
+  private answered(board: Board, key: string, answer: Partial<BoardCard>): Board {
+    if (answer.status === undefined) return board;
+    const patch = (card: BoardCard): BoardCard =>
+      card.key === key
+        ? {
+            ...card,
+            status: answer.status ?? card.status,
+            resolution: answer.resolution ?? null,
+            lastChange: answer.lastChange ?? card.lastChange,
+          }
+        : card;
+    return { ...board, cards: board.cards.map(patch), done: board.done.map(patch) };
+  }
+
+  /** The board request for `query`: the scope, the filters without status (the columns are the statuses: plan decision 28), the visit and the cursor, as repeated keys; no query at all without any. */
+  private boardPath(query: BoardLoad | null, cursor?: string): string {
+    const pairs: [string, string][] = [];
+    if (query?.scope) pairs.push(['scope', query.scope]);
+    if (query) pairs.push(...filterPairs({ ...query.filters, status: [] }));
+    const since = this.sinceValue();
+    if (since !== null) pairs.push(['since', since]);
+    if (cursor !== undefined) pairs.push(['cursor', cursor]);
+    const search = pairs.map(([name, value]) => `${name}=${encodeURIComponent(value)}`).join('&');
+    return `/projects/${encodeURIComponent(this.key)}/board${search ? `?${search}` : ''}`;
+  }
+}

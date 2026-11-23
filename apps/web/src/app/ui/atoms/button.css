@@ -68,7 +68,7 @@
   }
 
   .wl-btn--line {
-    --button-open-ring: inset 0 0 0 1.5px var(--select-ring);
+    --button-open-ring: var(--ring-open);
     box-shadow: var(--ring-control);
   }
 

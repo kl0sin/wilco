@@ -397,8 +397,8 @@ const PAIRS = [
   ['--chip-ok', '--card', 3], // the check beside "Copied" next to the secret
   ['--meter-future', '--card', 3], // the outline of a sprint meter's day still to come, its only cue
   ['--control-ring', '--canvas', 3], // the dashed slot where a dragged backlog row will land (backlog-c frame 09)
-  ['--control-ring', '--card', 3], // the dashed drop area of an empty sprint (sprint frame 02)
-  ['--accent', '--card', 3], // today's bar of the sprint meter
+  ['--control-ring', '--card', 3], // the dashed drop area of an empty sprint (sprint frame 02), and today's outlined slot of a card's history strip (board-c frame 01)
+  ['--accent', '--card', 3], // today's bar of the sprint meter, and the board's changed mark on a card (plan P2B Task 11)
 ];
 
 for (const selector of [LIGHT, DARK]) {

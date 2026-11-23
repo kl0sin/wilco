@@ -92,7 +92,7 @@ describe('BacklogHandle', () => {
     const { button, open } = await render();
     const menu = await open();
     expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(declared(button, 'box-shadow')).toBe('var(--handle-open-ring)');
+    expect(declared(button, 'box-shadow')).toBe('var(--ring-open)');
     expect(declared(menu as Element, '--menu-item-height', '(width < 900px)')).toBe(
       'var(--control-xxl)',
     );

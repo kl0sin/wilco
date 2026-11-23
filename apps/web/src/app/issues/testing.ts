@@ -1,6 +1,9 @@
 import type {
+  Board,
+  BoardCard,
   Issue,
   IssueListItem,
+  PersonRef,
   IssueType,
   ProjectDetail,
   ProjectField,
@@ -195,3 +198,187 @@ export function backlogItem(
     ...rest,
   };
 }
+
+/** For specs and the styleguide's board parts: the people of the board mockups (board-c), invented. */
+export const PEOPLE: Readonly<Record<'anna' | 'piotr' | 'jan' | 'tom', PersonRef>> = {
+  anna: { id: ANNA.user.id, name: 'Anna K.', image: null },
+  piotr: { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null },
+  jan: { id: '019aa0c0-0000-7000-8000-000000000003', name: 'Jan S.', image: null },
+  tom: { id: '019aa0c0-0000-7000-8000-000000000004', name: 'Tom R.', image: null },
+};
+
+/** A card of the board: a Fleet Task in To do with the given key (its id follows the key's number), no signals. */
+export function boardCard(key: string, overrides: Partial<BoardCard> = {}): BoardCard {
+  return {
+    ...backlogItem(key),
+    resolution: null,
+    lastChange: null,
+    ticks: [],
+    changed: false,
+    stuck: null,
+    ...overrides,
+  };
+}
+
+/** Fleet's board on Monday 23 Nov 2026 (board-c frame 01): Sprint 14 running (16 to 26 Nov, working day 6 of 9, four working days left), Anna's last visit four hours earlier, eight open cards across the columns and three done ones (Closed with its resolution), as `GET /projects/FLT/board` answers them. */
+export const BOARD: Board = {
+  scope: 'sprint',
+  sprint: {
+    number: 14,
+    name: 'Sprint 14',
+    goal: 'Crew app works offline on the depot Wi-Fi, and queued photos reach the office within five minutes of the signal returning',
+    startDate: '2026-11-16',
+    endDate: '2026-11-26',
+  },
+  nextSprint: null,
+  today: '2026-11-23',
+  lastVisit: '2026-11-23T05:00:00.000Z',
+  readAt: '2026-11-23T09:00:00.000Z',
+  cards: [
+    boardCard('FLT-527', {
+      title: 'Route sheet opens without a signal',
+      size: 'M',
+      lastChange: {
+        kind: 'created',
+        field: null,
+        newDisplay: null,
+        actor: PEOPLE.piotr,
+        at: '2026-11-16T09:00:00.000Z',
+      },
+      ticks: ['2026-11-16', '2026-11-19'],
+    }),
+    boardCard('FLT-501', {
+      title: 'Offline queue for proof-of-delivery photos',
+      size: 'L',
+      priority: 'high',
+      assignee: PEOPLE.anna,
+      lastChange: {
+        kind: 'field_changed',
+        field: 'assignee',
+        newDisplay: null,
+        actor: PEOPLE.piotr,
+        at: '2026-11-20T09:00:00.000Z',
+      },
+      ticks: ['2026-11-16', '2026-11-18', '2026-11-20'],
+    }),
+    boardCard('FLT-508', {
+      title: 'Compress photos before they are queued',
+      size: 'M',
+      assignee: PEOPLE.tom,
+      lastChange: {
+        kind: 'field_changed',
+        field: 'size',
+        newDisplay: 'M',
+        actor: PEOPLE.tom,
+        at: '2026-11-23T08:20:00.000Z',
+      },
+      ticks: ['2026-11-17', '2026-11-23'],
+      changed: true,
+    }),
+    boardCard('FLT-449', {
+      title: 'Sign-in loop with single sign-on on the depot tablets',
+      type: type('Bug'),
+      status: status('Reopened'),
+      size: 'M',
+      priority: 'highest',
+      assignee: PEOPLE.piotr,
+      lastChange: {
+        kind: 'transitioned',
+        field: 'status',
+        newDisplay: 'Reopened',
+        actor: PEOPLE.tom,
+        at: '2026-11-23T06:00:00.000Z',
+      },
+      ticks: ['2026-11-16', '2026-11-17', '2026-11-23'],
+      changed: true,
+    }),
+    boardCard('FLT-450', {
+      title: 'Badge count stays stale after sync',
+      type: type('Bug'),
+      status: status('Reopened'),
+      size: 'S',
+      assignee: PEOPLE.jan,
+      lastChange: {
+        kind: 'field_changed',
+        field: 'title',
+        newDisplay: 'Badge count stays stale after sync',
+        actor: PEOPLE.jan,
+        at: '2026-11-19T09:00:00.000Z',
+      },
+      ticks: ['2026-11-19'],
+    }),
+    boardCard('FLT-504', {
+      title: 'Retry uploads when the signal comes back',
+      status: status('In progress'),
+      size: 'M',
+      assignee: PEOPLE.tom,
+      lastChange: {
+        kind: 'transitioned',
+        field: 'status',
+        newDisplay: 'In progress',
+        actor: PEOPLE.tom,
+        at: '2026-11-19T09:00:00.000Z',
+      },
+      ticks: ['2026-11-16', '2026-11-18', '2026-11-19'],
+      stuck: { days: 4, usualDays: 1 },
+    }),
+    boardCard('FLT-509', {
+      title: 'Queue survives an app restart',
+      status: status('In progress'),
+      size: 'M',
+      priority: 'high',
+      lastChange: {
+        kind: 'field_changed',
+        field: 'priority',
+        newDisplay: 'High',
+        actor: PEOPLE.piotr,
+        at: '2026-11-23T07:00:00.000Z',
+      },
+      ticks: ['2026-11-18', '2026-11-23'],
+      changed: true,
+    }),
+    boardCard('FLT-502', {
+      title: 'Upload status on the job sheet',
+      status: status('Code review'),
+      size: 'S',
+      assignee: PEOPLE.jan,
+      lastChange: {
+        kind: 'transitioned',
+        field: 'status',
+        newDisplay: 'Code review',
+        actor: PEOPLE.jan,
+        at: '2026-11-23T08:00:00.000Z',
+      },
+      ticks: ['2026-11-20', '2026-11-23'],
+      changed: true,
+    }),
+  ],
+  nextCursor: null,
+  done: [
+    boardCard('FLT-503', {
+      title: "Store photos in the app's private folder",
+      status: status('Done'),
+      assignee: PEOPLE.anna,
+      lastChange: {
+        kind: 'transitioned',
+        field: 'status',
+        newDisplay: 'Done',
+        actor: PEOPLE.anna,
+        at: '2026-11-20T09:00:00.000Z',
+      },
+    }),
+    boardCard('FLT-516', {
+      title: 'Driver app crashes on a missing route',
+      status: status('Closed'),
+      resolution: 'Duplicate',
+      assignee: PEOPLE.piotr,
+    }),
+    boardCard('FLT-517', {
+      title: 'Old export button in the settings',
+      status: status('Closed'),
+      resolution: "Won't do",
+      assignee: PEOPLE.tom,
+    }),
+  ],
+  doneMore: false,
+};

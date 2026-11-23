@@ -14,7 +14,7 @@ export function projectShown(
   return projects === null || failed || projects.some((project) => project.key === key);
 }
 
-/** The open project's pages in the top bar (plan 2A decision 33, backlog-c frame 01): "Issues" (the issue list, and the issue pages that belong to it: sprint frame 19) and "Backlog", the current one ink with `aria-current="page"`, in a `nav` named "Project"; on the project's other pages (members, settings) neither is current. Under 900 it takes its own line under the bar (backlog-c frame 24). Deferred with the switcher: it reads the person's project list, which eager code may not load. */
+/** The open project's pages in the top bar (plan 2A decision 33, backlog-c frame 01): "Issues" (the issue list, and the issue pages that belong to it: sprint frame 19), "Board" (plan P2B decision 34, board-c frame 01) and "Backlog", the current one ink with `aria-current="page"`, in a `nav` named "Project"; on the project's other pages (members, settings) none is current. Under 900 it takes its own line under the bar (backlog-c frame 24). Deferred with the switcher: it reads the person's project list, which eager code may not load. */
 @Component({
   selector: 'app-project-nav',
   imports: [RouterLink, ButtonDirective],
@@ -28,6 +28,14 @@ export function projectShown(
           [attr.aria-current]="links.issues.current() ? 'page' : null"
           i18n
           >Issues</a
+        >
+        <a
+          appButton="ghost"
+          size="md"
+          [routerLink]="links.board.link"
+          [attr.aria-current]="links.board.current() ? 'page' : null"
+          i18n
+          >Board</a
         >
         <a
           appButton="ghost"
@@ -85,6 +93,7 @@ export class ProjectNav {
     const onIssue = computed(() => this.url().startsWith('/issues/'));
     return {
       issues: { ...issues, current: computed(() => issues.current() || onIssue()) },
+      board: entry(['/projects', key, 'board']),
       backlog: entry(['/projects', key, 'backlog']),
     };
   });

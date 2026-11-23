@@ -584,7 +584,16 @@ describe('Styleguide', () => {
       'No activity in the last 14 days',
       'Active on 3 of the last 14 days',
       'Active on 5 of the last 14 days',
+      'Changed on Mon 16 Nov, Wed 18 Nov, Fri 20 Nov',
+      'Changed on 6 of 9 days',
+      'No changes in these days',
+      'Changed on Thu 12 Nov, Mon 16 Nov, Thu 19 Nov, Mon 23 Nov',
     ]);
+    expect(
+      [...(section?.querySelectorAll('app-changed-mark svg') ?? [])].map((mark) =>
+        mark.getAttribute('aria-label'),
+      ),
+    ).toEqual(['Changed since your last visit', 'Changed since your last visit']);
     expect(
       [...(section?.querySelectorAll('app-face-stack') ?? [])].map((stack) =>
         stack.getAttribute('aria-label'),

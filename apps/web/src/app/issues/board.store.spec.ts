@@ -1,0 +1,539 @@
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { Board, BoardMoved } from '@wilco/contracts';
+import { fakeServer, type Reply } from '../api/testing';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { ANNA, PIOTR } from '../session/testing';
+import { ToastService } from '../toasts/toast.service';
+import { BoardStore, type BoardLoad } from './board.store';
+import { NO_FILTERS, type Filters } from './filters';
+import { BOARD, boardCard, FLEET, PEOPLE, status } from './testing';
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
+const refused = (code: number, word: string): Reply => ({
+  status: code,
+  body: { statusCode: code, code: word, message: word },
+});
+const BOARD_PATH = 'GET /projects/FLT/board';
+const VISIT = 'POST /projects/FLT/board/visit';
+const MOVE = 'POST /projects/FLT/board/move';
+const SINCE = `?since=${encodeURIComponent(BOARD.lastVisit ?? '')}`;
+const LOAD: BoardLoad = { scope: null, filters: NO_FILTERS };
+const READY: Record<string, Reply | readonly Reply[]> = {
+  'GET /projects/FLT': ok(FLEET),
+  [BOARD_PATH]: ok(BOARD),
+  [`${BOARD_PATH}${SINCE}`]: ok(BOARD),
+  [VISIT]: { status: 204 },
+};
+const moved = (key: string, name: string, extra: Partial<BoardMoved> = {}): Reply =>
+  ok({
+    key,
+    status: status(name),
+    resolution: null,
+    lastChange: {
+      kind: 'transitioned',
+      field: 'status',
+      newDisplay: name,
+      actor: PEOPLE.anna,
+      at: '2026-11-23T09:30:00.000Z',
+    },
+    ...extra,
+  } satisfies BoardMoved);
+
+/** An answer the spec lets through when it chooses. */
+function gate(): { promise: Promise<void>; open: () => void } {
+  let open = () => undefined as void;
+  const promise = new Promise<void>((resolve) => (open = resolve));
+  return { promise, open };
+}
+
+async function setup(
+  routes: Record<string, Reply | readonly Reply[]> = {},
+  held: Record<string, Promise<void>> = {},
+  me = ANNA,
+) {
+  const server = fakeServer({ ...READY, ...routes });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    await held[`${(init?.method ?? 'GET').toUpperCase()} ${url.replace('/api/v1', '')}`];
+    return server.fetch(input, init);
+  });
+  let person = me;
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      BoardStore,
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(person) } },
+      {
+        provide: ToastService,
+        useFactory: () => {
+          throw new Error('The store asked for the toast service.');
+        },
+      },
+    ],
+  });
+  await TestBed.inject(SessionStore).load();
+  const store = TestBed.inject(BoardStore);
+  const keys = (cards: readonly { key: string }[] | undefined) => (cards ?? []).map((c) => c.key);
+  const sent = (method: string, path: string) =>
+    server.calls.filter((call) => call.method === method && call.path === path);
+  const gets = () =>
+    server.calls.filter((c) => c.method === 'GET' && c.path.startsWith('/projects/FLT/board'));
+  /** A second page entry of the board route: a new store, the same root BoardVisits. */
+  const entry = () => TestBed.runInInjectionContext(() => new BoardStore());
+  const signIn = async (next: typeof ANNA) => {
+    person = next;
+    await TestBed.inject(SessionStore).refresh();
+  };
+  return { store, server, keys, sent, gets, entry, signIn };
+}
+
+describe('BoardStore', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('loads the project and the board, and stamps the visit once after the first load', async () => {
+    const { store, server } = await setup();
+    expect(store.state()).toBe('loading');
+    await store.load('FLT', LOAD);
+    expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual([
+      'GET /projects/FLT',
+      BOARD_PATH,
+      VISIT,
+    ]);
+    expect(store.state()).toBe('ready');
+    expect(store.project()?.key).toBe('FLT');
+    expect(store.board()?.cards.length).toBe(BOARD.cards.length);
+    await store.reload();
+    expect(server.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+  });
+
+  it('stamps the visit with the time the board was read', async () => {
+    const { store, sent } = await setup();
+    await store.load('FLT', LOAD);
+    expect(sent('POST', '/projects/FLT/board/visit').map((call) => call.body)).toEqual([
+      { readAt: BOARD.readAt },
+    ]);
+  });
+
+  it('keeps the visit it compared with for the whole visit', async () => {
+    const later = { ...BOARD, lastVisit: '2026-11-23T09:00:00.000Z' };
+    const { store, gets } = await setup({ [`${BOARD_PATH}${SINCE}`]: ok(later) });
+    await store.load('FLT', LOAD);
+    expect(store.since()).toBe(BOARD.lastVisit);
+    await store.reload();
+    await store.reload();
+    expect(gets().map((call) => call.path)).toEqual([
+      '/projects/FLT/board',
+      `/projects/FLT/board${SINCE}`,
+      `/projects/FLT/board${SINCE}`,
+    ]);
+    expect(store.since()).toBe(BOARD.lastVisit);
+  });
+
+  it('shows no marks on a first visit entered again', async () => {
+    const first = { ...BOARD, lastVisit: null };
+    const { store, entry, gets } = await setup({ [BOARD_PATH]: ok(first) });
+    await store.load('FLT', LOAD);
+    expect(store.since()).toBeNull();
+    expect(store.board()?.cards.some((card) => card.changed)).toBe(false);
+    // The server marks against the stamp of the first entry; the second entry still shows none.
+    const again = entry();
+    await again.load('FLT', LOAD);
+    expect(gets().map((call) => call.path)).toEqual(['/projects/FLT/board', '/projects/FLT/board']);
+    expect(again.since()).toBeNull();
+    expect(again.board()?.cards.some((card) => card.changed)).toBe(false);
+  });
+
+  it('opening a card and coming back keeps the marks', async () => {
+    const newer = { ...BOARD, lastVisit: '2026-11-23T09:00:00.000Z' };
+    const { store, entry, gets } = await setup({ [`${BOARD_PATH}${SINCE}`]: ok(newer) });
+    await store.load('FLT', LOAD);
+    const back = entry();
+    await back.load('FLT', LOAD);
+    expect(gets().at(-1)?.path).toBe(`/projects/FLT/board${SINCE}`);
+    expect(back.since()).toBe(BOARD.lastVisit);
+    expect(back.board()?.cards.filter((card) => card.changed).length).toBe(4);
+  });
+
+  it('keeps one person’s visit from another who signs in after them', async () => {
+    const { store, entry, gets, signIn } = await setup();
+    await store.load('FLT', LOAD);
+    await signIn(PIOTR);
+    const piotr = entry();
+    await piotr.load('FLT', LOAD);
+    expect(gets().map((call) => call.path)).toEqual(['/projects/FLT/board', '/projects/FLT/board']);
+  });
+
+  it('reloads without the skeleton', async () => {
+    const held = gate();
+    const { store } = await setup({}, { [`${BOARD_PATH}${SINCE}`]: held.promise });
+    await store.load('FLT', LOAD);
+    const shown = store.board();
+    const reloading = store.reload();
+    expect(store.state()).toBe('ready');
+    expect(store.board()).toBe(shown);
+    held.open();
+    await reloading;
+    expect(store.state()).toBe('ready');
+  });
+
+  it('sends the scope and the filters it was given, and keeps the scope the API chose', async () => {
+    const path = `${BOARD_PATH}?scope=open&text=tokens&assignee=me`;
+    const { store, gets } = await setup({ [path]: ok({ ...BOARD, scope: 'open' }) });
+    await store.load('FLT', {
+      scope: 'open',
+      filters: { ...NO_FILTERS, text: 'tokens', assignee: ['me'], status: ['Done'] },
+    });
+    // No status: the columns are the statuses (plan decision 28).
+    expect(gets()[0]?.path).toBe('/projects/FLT/board?scope=open&text=tokens&assignee=me');
+    expect(store.board()?.scope).toBe('open');
+    await store.reload({ scope: null, filters: NO_FILTERS });
+    expect(gets().at(-1)?.path).toBe(`/projects/FLT/board${SINCE}`);
+    expect(store.board()?.scope).toBe('sprint');
+  });
+
+  it('says missing for a project it cannot see and failed for anything else', async () => {
+    const missing = await setup({ 'GET /projects/FLT': refused(404, 'project_not_found') });
+    await missing.store.load('FLT', LOAD);
+    expect(missing.store.state()).toBe('missing');
+    expect(missing.sent('POST', '/projects/FLT/board/visit')).toEqual([]);
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const failed = await setup({ [BOARD_PATH]: 'offline' });
+    await failed.store.load('FLT', LOAD);
+    expect(failed.store.state()).toBe('failed');
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const broken = await setup({ [BOARD_PATH]: ok({ ...BOARD, cards: 'no' }) });
+    await broken.store.load('FLT', LOAD);
+    expect(broken.store.state()).toBe('failed');
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    // A refusal to read is not a connection problem: the board is not there for this person.
+    const refusedRead = await setup({ [BOARD_PATH]: refused(403, 'forbidden') });
+    await refusedRead.store.load('FLT', LOAD);
+    expect(refusedRead.store.state()).toBe('missing');
+  });
+
+  it('drops the answers of a load that a newer load replaced', async () => {
+    const held = gate();
+    const { store } = await setup(
+      {
+        'GET /projects/HRB': ok({ ...FLEET, key: 'HRB', name: 'Harbour' }),
+        'GET /projects/HRB/board': ok({ ...BOARD, cards: [] }),
+        'POST /projects/HRB/board/visit': { status: 204 },
+      },
+      { [BOARD_PATH]: held.promise },
+    );
+    const first = store.load('FLT', LOAD);
+    await store.load('HRB', LOAD);
+    held.open();
+    await first;
+    expect(store.project()?.key).toBe('HRB');
+    expect(store.board()?.cards).toEqual([]);
+  });
+
+  it('pages the cards with more, appending without repeating, and keeps the panel of the first page', async () => {
+    const more = `${BOARD_PATH}?since=${encodeURIComponent(BOARD.lastVisit ?? '')}&cursor=c1`;
+    const { store, keys } = await setup({
+      [BOARD_PATH]: ok({ ...BOARD, nextCursor: 'c1' }),
+      [more]: ok({
+        ...BOARD,
+        cards: [BOARD.cards[0]!, boardCard('FLT-600')],
+        done: [],
+        nextCursor: null,
+      } satisfies Board),
+    });
+    await store.load('FLT', LOAD);
+    expect(await store.more()).toBe(true);
+    expect(keys(store.board()?.cards).slice(-2)).toEqual(['FLT-502', 'FLT-600']);
+    expect(keys(store.board()?.cards).filter((key) => key === 'FLT-527')).toHaveLength(1);
+    expect(store.board()?.nextCursor).toBeNull();
+    expect(keys(store.board()?.done)).toEqual(['FLT-503', 'FLT-516', 'FLT-517']);
+    expect(await store.more()).toBeNull();
+  });
+
+  it('answers false when more cards could not be loaded, and keeps the cards', async () => {
+    const more = `${BOARD_PATH}?since=${encodeURIComponent(BOARD.lastVisit ?? '')}&cursor=c1`;
+    const { store } = await setup({
+      [BOARD_PATH]: ok({ ...BOARD, nextCursor: 'c1' }),
+      [more]: 'offline',
+    });
+    await store.load('FLT', LOAD);
+    expect(await store.more()).toBe(false);
+    expect(store.board()?.cards.length).toBe(BOARD.cards.length);
+    expect(store.board()?.nextCursor).toBe('c1');
+  });
+
+  it('drops a page of more that a reload for another query overtook, and asks for none while a reload runs', async () => {
+    const more = `${BOARD_PATH}${SINCE}&cursor=c1`;
+    const open = `${BOARD_PATH}?scope=open&since=${encodeURIComponent(BOARD.lastVisit ?? '')}`;
+    const held = gate();
+    const reloading = gate();
+    const { store, keys, gets } = await setup(
+      {
+        [BOARD_PATH]: ok({ ...BOARD, nextCursor: 'c1' }),
+        [more]: ok({ ...BOARD, cards: [boardCard('FLT-600')], done: [], nextCursor: 'c2' }),
+        [open]: ok({ ...BOARD, scope: 'open', cards: [boardCard('FLT-900')], nextCursor: null }),
+      },
+      { [more]: held.promise, [open]: reloading.promise },
+    );
+    await store.load('FLT', LOAD);
+    const paging = store.more();
+    const switched = store.reload({ scope: 'open', filters: NO_FILTERS });
+    expect(store.refreshing()).toBe(true);
+    // A reload is on its way: Show more asks for nothing, the answer will replace the cards.
+    expect(await store.more()).toBeNull();
+    reloading.open();
+    expect(await switched).toBe(true);
+    held.open();
+    expect(await paging).toBeNull();
+    expect(keys(store.board()?.cards)).toEqual(['FLT-900']);
+    expect(store.board()?.nextCursor).toBeNull();
+    expect(store.refreshing()).toBe(false);
+    expect(gets().filter((call) => call.path.includes('cursor'))).toHaveLength(1);
+  });
+
+  it('reads again every page shown when the same board is reloaded, and only the first for another query', async () => {
+    const page2 = `${BOARD_PATH}${SINCE}&cursor=c1`;
+    const open = `${BOARD_PATH}?scope=open&since=${encodeURIComponent(BOARD.lastVisit ?? '')}`;
+    const { store, keys, gets } = await setup({
+      [BOARD_PATH]: ok({ ...BOARD, nextCursor: 'c1' }),
+      [`${BOARD_PATH}${SINCE}`]: ok({ ...BOARD, nextCursor: 'c1' }),
+      [page2]: ok({ ...BOARD, cards: [boardCard('FLT-600')], done: [], nextCursor: null }),
+      [open]: ok({ ...BOARD, scope: 'open', nextCursor: 'c9' }),
+    });
+    await store.load('FLT', LOAD);
+    await store.more();
+    expect(await store.reload()).toBe(true);
+    expect(keys(store.board()?.cards)).toContain('FLT-600');
+    expect(store.board()?.nextCursor).toBeNull();
+    expect(gets().filter((call) => `GET ${call.path}` === page2)).toHaveLength(2);
+    await store.reload({ scope: 'open', filters: NO_FILTERS });
+    expect(keys(store.board()?.cards)).not.toContain('FLT-600');
+    expect(store.board()?.nextCursor).toBe('c9');
+  });
+
+  it('keeps the board shown when a reload of the later pages fails, and says so', async () => {
+    const page2 = `${BOARD_PATH}${SINCE}&cursor=c1`;
+    const { store, keys } = await setup({
+      [BOARD_PATH]: ok({ ...BOARD, nextCursor: 'c1' }),
+      [`${BOARD_PATH}${SINCE}`]: ok({ ...BOARD, cards: [], nextCursor: 'c1' }),
+      [page2]: [
+        ok({ ...BOARD, cards: [boardCard('FLT-600')], done: [], nextCursor: null }),
+        'offline',
+      ],
+    });
+    await store.load('FLT', LOAD);
+    await store.more();
+    const before = keys(store.board()?.cards);
+    expect(await store.reload()).toBe(false);
+    expect(keys(store.board()?.cards)).toEqual(before);
+  });
+
+  it('says whether a filter change replaced the board, and keeps the filters of the cards shown', async () => {
+    const high: Filters = { ...NO_FILTERS, priority: ['high'] };
+    const path = `${BOARD_PATH}?priority=high&since=${encodeURIComponent(BOARD.lastVisit ?? '')}`;
+    const { store } = await setup({ [path]: ['offline', ok({ ...BOARD, cards: [] })] });
+    await store.load('FLT', LOAD);
+    expect(store.shown()).toEqual(LOAD);
+    expect(await store.reload({ scope: null, filters: high })).toBe(false);
+    expect(store.shown()).toEqual(LOAD);
+    expect(store.board()?.cards.length).toBe(BOARD.cards.length);
+    expect(store.refreshing()).toBe(false);
+    expect(await store.reload()).toBe(true);
+    expect(store.shown()).toEqual({ scope: null, filters: high });
+    expect(store.board()?.cards).toEqual([]);
+  });
+
+  it('pages with the query of the cards shown after a filter change failed', async () => {
+    const high: Filters = { ...NO_FILTERS, priority: ['high'] };
+    const path = `${BOARD_PATH}?priority=high&since=${encodeURIComponent(BOARD.lastVisit ?? '')}`;
+    const more = `${BOARD_PATH}${SINCE}&cursor=c1`;
+    const { store, gets } = await setup({
+      [BOARD_PATH]: ok({ ...BOARD, nextCursor: 'c1' }),
+      [path]: 'offline',
+      [more]: ok({ ...BOARD, cards: [boardCard('FLT-600')], done: [], nextCursor: null }),
+    });
+    await store.load('FLT', LOAD);
+    await store.reload({ scope: null, filters: high });
+    expect(await store.more()).toBe(true);
+    expect(gets().at(-1)?.path).toBe(more.replace('GET ', ''));
+  });
+
+  it('moves at once and sends the card, the status it showed, the target and the place', async () => {
+    const held = gate();
+    const { store, keys, sent } = await setup(
+      { [MOVE]: moved('FLT-527', 'Code review') },
+      { [MOVE]: held.promise },
+    );
+    await store.load('FLT', LOAD);
+    const moving = store.move('FLT-527', status('Code review'), { after: 'FLT-502' });
+    const column = () =>
+      keys(store.board()?.cards.filter((card) => card.status.name === 'Code review'));
+    expect(column()).toEqual(['FLT-502', 'FLT-527']);
+    held.open();
+    expect(await moving).toEqual({ ok: true });
+    expect(sent('POST', '/projects/FLT/board/move').map((call) => call.body)).toEqual([
+      {
+        key: 'FLT-527',
+        fromStatusId: status('To do').id,
+        toStatusId: status('Code review').id,
+        after: 'FLT-502',
+      },
+    ]);
+    const card = store.board()?.cards.find((each) => each.key === 'FLT-527');
+    expect(card?.lastChange?.newDisplay).toBe('Code review');
+    expect(card?.ticks).toContain('2026-11-23');
+    expect(column()).toEqual(['FLT-502', 'FLT-527']);
+  });
+
+  it('moves a card into the panel and back, and keeps its changed mark', async () => {
+    const { store, keys } = await setup({
+      [MOVE]: [
+        moved('FLT-508', 'Closed', { resolution: "Won't do" }),
+        moved('FLT-508', 'Reopened'),
+      ],
+    });
+    await store.load('FLT', LOAD);
+    await store.move('FLT-508', status('Closed'), {}, { resolution: "Won't do", note: 'Not now' });
+    expect(keys(store.board()?.cards)).not.toContain('FLT-508');
+    const done = store.board()?.done.find((card) => card.key === 'FLT-508');
+    expect(done?.resolution).toBe("Won't do");
+    expect(done?.changed).toBe(true);
+    await store.move('FLT-508', status('Reopened'), {});
+    expect(keys(store.board()?.done)).not.toContain('FLT-508');
+    expect(store.board()?.cards.find((card) => card.key === 'FLT-508')?.status.name).toBe(
+      'Reopened',
+    );
+  });
+
+  it('sends moves one after another, each from the state the previous left', async () => {
+    const held = gate();
+    const { store, sent } = await setup(
+      { [MOVE]: [moved('FLT-527', 'Reopened'), moved('FLT-527', 'In progress')] },
+      { [MOVE]: held.promise },
+    );
+    await store.load('FLT', LOAD);
+    const one = store.move('FLT-527', status('Reopened'), {});
+    const two = store.move('FLT-527', status('In progress'), {});
+    held.open();
+    await Promise.all([one, two]);
+    expect(
+      sent('POST', '/projects/FLT/board/move').map((call) => [
+        (call.body as { fromStatusId: string }).fromStatusId,
+        (call.body as { toStatusId: string }).toStatusId,
+      ]),
+    ).toEqual([
+      [status('To do').id, status('Reopened').id],
+      [status('Reopened').id, status('In progress').id],
+    ]);
+    expect(store.board()?.cards.find((card) => card.key === 'FLT-527')?.status.name).toBe(
+      'In progress',
+    );
+  });
+
+  it('rolls back and reloads when a move is refused', async () => {
+    const cases: [Reply, string][] = [
+      [refused(409, 'status_changed'), 'changed'],
+      [refused(422, 'transition_not_allowed'), 'not_allowed'],
+      [refused(422, 'validation_failed'), 'anchor'],
+      [refused(409, 'project_archived'), 'archived'],
+      [refused(403, 'forbidden'), 'forbidden'],
+      [refused(404, 'issue_not_found'), 'forbidden'],
+      [refused(500, 'internal'), 'not_saved'],
+      ['offline', 'not_saved'],
+    ];
+    for (const [reply, reason] of cases) {
+      const held = gate();
+      const { store, gets } = await setup({ [MOVE]: reply }, { [MOVE]: held.promise });
+      await store.load('FLT', LOAD);
+      const moving = store.move('FLT-527', status('Code review'), {});
+      expect(store.board()?.cards[0]?.status.name).toBe('Code review');
+      held.open();
+      expect(await moving).toEqual({ ok: false, reason });
+      expect(store.board()?.cards[0]?.status.name).toBe('To do');
+      // Loaded again, keeping the visit.
+      expect(gets().at(-1)?.path).toBe(`/projects/FLT/board${SINCE}`);
+      expect(gets()).toHaveLength(2);
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+    }
+  });
+
+  it('sends nothing for a drop where the card already is', async () => {
+    const { store, sent } = await setup();
+    await store.load('FLT', LOAD);
+    expect(await store.move('FLT-501', status('To do'), { after: 'FLT-527' })).toEqual({
+      ok: true,
+    });
+    expect(await store.move('FLT-501', status('To do'), {})).toEqual({ ok: true });
+    expect(sent('POST', '/projects/FLT/board/move')).toEqual([]);
+  });
+
+  it('answers dropped for a move of a board no longer shown', async () => {
+    const held = gate();
+    const { store, sent } = await setup(
+      {
+        [MOVE]: moved('FLT-527', 'Reopened'),
+        'GET /projects/HRB': ok({ ...FLEET, key: 'HRB' }),
+        'GET /projects/HRB/board': ok({ ...BOARD, cards: [] }),
+        'POST /projects/HRB/board/visit': { status: 204 },
+      },
+      { [MOVE]: held.promise },
+    );
+    await store.load('FLT', LOAD);
+    const first = store.move('FLT-527', status('Reopened'), {});
+    const second = store.move('FLT-501', status('Reopened'), {});
+    await store.load('HRB', LOAD);
+    held.open();
+    expect(await first).toEqual({ ok: false, reason: 'dropped' });
+    expect(await second).toEqual({ ok: false, reason: 'dropped' });
+    expect(store.board()?.cards).toEqual([]);
+    expect(sent('POST', '/projects/FLT/board/move').length).toBeLessThanOrEqual(1);
+  });
+
+  it('sends a card back to the backlog through the order route and removes it', async () => {
+    const { store, keys, sent } = await setup({
+      'POST /projects/FLT/order': ok({ issues: [{ key: 'FLT-527', sprint: null }] }),
+    });
+    await store.load('FLT', LOAD);
+    expect(await store.toBacklog('FLT-527')).toEqual({ ok: true });
+    expect(sent('POST', '/projects/FLT/order').map((call) => call.body)).toEqual([
+      { keys: ['FLT-527'], sprint: null },
+    ]);
+    expect(keys(store.board()?.cards)).not.toContain('FLT-527');
+  });
+
+  it('puts a card refused on its way to the backlog back, and reloads', async () => {
+    const { store, keys, gets } = await setup({
+      'POST /projects/FLT/order': refused(409, 'sprint_ended'),
+    });
+    await store.load('FLT', LOAD);
+    expect(await store.toBacklog('FLT-527')).toEqual({ ok: false, reason: 'changed' });
+    expect(keys(store.board()?.cards)).toContain('FLT-527');
+    expect(gets()).toHaveLength(2);
+  });
+
+  it('loads the people and the labels once each, for the filters', async () => {
+    const { store, sent } = await setup({
+      'GET /projects/FLT/people': ok([PEOPLE.anna, PEOPLE.piotr]),
+      'GET /projects/FLT/labels': ok(['auth', 'tablet']),
+    });
+    await store.load('FLT', LOAD);
+    await store.loadPeople();
+    await store.loadPeople();
+    await store.loadLabels();
+    expect(store.people()?.map((person) => person.name)).toEqual(['Anna K.', 'Piotr']);
+    expect(store.labels()).toEqual(['auth', 'tablet']);
+    expect(sent('GET', '/projects/FLT/people')).toHaveLength(1);
+  });
+
+  it('injects nothing from the UI', async () => {
+    const { store } = await setup();
+    // The toast service throws when asked for (setup): a load and a refused move ask for none.
+    await store.load('FLT', LOAD);
+    expect(store.state()).toBe('ready');
+  });
+});

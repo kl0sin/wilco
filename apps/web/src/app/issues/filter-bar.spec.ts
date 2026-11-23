@@ -23,6 +23,7 @@ const GONE = '019aa0c0-0000-7000-8000-000000000009';
       [people]="people()"
       [labels]="labels()"
       [me]="me"
+      [withStatus]="withStatus()"
       (changed)="changes.push($event)"
       (wanted)="wanted.push($event)"
     />
@@ -32,6 +33,7 @@ class Host {
   readonly filters = signal<Filters>(NO_FILTERS);
   readonly people = signal<readonly PersonRef[] | null>(null);
   readonly labels = signal<readonly string[] | null>(null);
+  readonly withStatus = signal(true);
   readonly project = FLEET;
   readonly me = ANNA;
   readonly changes: FilterChange[] = [];
@@ -81,6 +83,13 @@ describe('FilterBar', () => {
     expect(order[0]).toBe(field());
     expect(field().getAttribute('aria-label')).toBe('Filter by title or key');
     expect(pills()).toEqual(['Status', 'Type', 'Assignee', 'Priority', 'Label']);
+  });
+
+  it('leaves the Status pill out when asked to', async () => {
+    const { pills, host, settle } = await render();
+    host.withStatus.set(false);
+    await settle();
+    expect(pills()).toEqual(['Type', 'Assignee', 'Priority', 'Label']);
   });
 
   it('names a pill by its values in the project’s names, and a missing one "(not found)"', async () => {
