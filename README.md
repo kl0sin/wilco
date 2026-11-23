@@ -159,7 +159,7 @@ The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role chang
 - The "stuck" chip is worked out on every board read from the project's last eight weeks of moves, without a cache; with 200,000 history rows in one project it was measured at about 55 ms.
 - A card whose status was removed after the board was loaded is not shown until the board is read again.
 - Escape does not cancel a drag on the board or the backlog: let go outside every column to put the card back.
-- `get_board` shows no "changed since" marks (a token has no visit), lists the done statuses empty on a later page (the panel comes with the first), and says nothing while a project is being imported. A board visit is recorded in an archived project too.
+- `get_board` shows no "changed since" marks (a token has no visit), shows no done panel on a later page (the panel comes with the first), and says nothing while a project is being imported. A board visit is recorded in an archived project too.
 - A request to `/api/auth` may carry at most 16 kB of body. A larger one is answered with the JSON 413 before Better Auth reads it; wilco's own routes under `/api/v1` keep their limit of 100 kB.
 
 ## Develop

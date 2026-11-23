@@ -4090,9 +4090,51 @@ The controller appends an "As built" section to this plan: what each task change
 
 Saved templates (phase 2, spec 16); key changes and aliases (phase 3); restoring a retired status or type (decision 6); custom values over MCP and at create (decisions 21, 28); filtering issues by custom fields across projects (with a GIN index, when filters grow); per-project field order; an organisation-wide audit view (phase 3); WIP limits per status (docs/ideas.md); team conventions as a settings section (docs/ideas.md); restoring a deleted issue into a retired status (the delete milestone decides where it goes).
 
-## As built
+## As built (2026-11-23)
 
-Written by Task 29 when the milestone is done.
+Where the code departs from this plan or settled what it left open, taken from the reports of groups m7a, m7b and m7c (API), m7w-a to m7w-d (web), `m7-mockups-report.md` and the API integration int1, all in `.superpowers/sdd/2026-11-21-wave-a-design-system-and-pages/`. The dated "As built in Tasks ..." paragraphs above stay as written and win over the listings; this section summarises them and adds what they do not say. The plan above is not rewritten. Commits: the plan `0b98940`; the mockups `f6e720a` (52 `settings-*` files); API part 1 (Tasks 0, 2 to 5 with their fixes) `a36c3e0`; part 2 (Tasks 6 to 9) `5f150ca`, `1139620`, fix round `344278a`; part 3 (Tasks 10 to 15, fixes inside) `978966f`; the integration on `feat/api-integration`: M4 `6518e9b`, M7 `831ce4e`, part A `f2d23c1`, `4b6b48e`, fixes `26d3ab1`, `eb0cad4`, `0f2bff2`, merged at `90594d3`; web part 1 `cb89e0f`; the bundle remedy `cb5857f`; part 2 `1daee0d`, `dc3a32e`; part 3 `b91f159`, `f8378c2`; part B's API merged into the web branch `21c09bf`; part 4 `d7e6717`; documents `bbb3f8a`. `feat/m7-web` reached `main` by fast-forward.
+
+### Departures and rulings
+
+- The owner's message of 2026-11-21 ("just work until the app has the full flow of backlog, boards, configuration") replaced the mockup-approval gate of Task 1 and Task 29: the `settings-*` mockups were drawn and built with this plan's default answers, and no owner approval of any mockup is recorded. The screenshots and Task 1's choices below are still owed to the owner.
+- Migration as built: `0008_project_configuration`, not `0007_project_configuration` as this plan says throughout. Milestone 4's `0007_project_importing` reached the integration first; the rename was made in `831ce4e`. Part A became `0009_order_and_sprints` and part B `0010_board_visits`. int1 added `importing_since` to 0008's update grant on `project`.
+- Placement: no `wilco-m7-web` worktree from `feat/m7-api`. The API went through `feat/api-integration` into `main` (`90594d3`); `feat/m7-web` was cut from `main` there, after wave C had merged, so there was no wave C gate merge. Part B's API was merged into the web branch before Tasks 26 to 28.
+- Owner decisions 6, 16, 21/28 and 22 were built with their defaults and spec section 18 lists them as open: no restoring a retired status or type (6); no token revoked when a project goes private (16); no custom values at create or over MCP (21, 28); "required" refused only when cleared (22, the narrow reading).
+- Task 1 choices taken: crumb plus h1 ("‹ Fleet FLT" over "Settings"); the nav at 390 a list of pills, not a select; `--settings-nav-width: 200px` inside `--page-wide`; decision 37's six colour names kept, `st-todo` "Grey dashed ring" and `st-closed` "Grey cross"; the rail label column 112 px; section headings `h2.h3`; the category moved into More. The drag handle is pointer-only (Task 16), which the mockups report asked to confirm with the owner.
+- Task 2 fix round: the insert grant on `custom_field` names its columns; `custom_field_options` refuses non-object elements.
+- Task 5: `IssueService.create` decides read and create under the project lock on the locked visibility (a `visibleProjectIds` filter in a locked select keeps its pre-wait snapshot); `getSchema` runs `readableProject` inside its snapshot.
+- Task 6: one `lockVisibleProject` helper in `access/visible-projects.ts`; `liveBindings` answers 403 to a caller disabled while waiting; no `stillActive` in `configCommand` (REST is session-only). All path ids are lower-cased in `uuidParam` (`1139620`), so a retire into itself is refused whatever the case.
+- Task 7: field switches follow the destination only when issues moved; the activity's `to` is `issuesMoved > 0 ? to : null` (decision 20 over the listing at Task 7).
+- Tasks 8 and 9: history is one sorted insert; `nameFree` compares with PostgreSQL `lower()`; a stored mix of null and explicit workflow sources counts as a change.
+- Tasks 10 to 15: option ids from one `generate_series`; `typeIds` stored sorted; `checkValue` treats `null`, `''` and `[]` alike and dates in years 0001 to 0099 are accepted; `create_issue` also prints custom values; the cursor codec moved to `src/http/cursor.ts`; the hidden-versus-missing sweep is `configuration-leaks.e2e-spec.ts` over 15 routes.
+- Integration with milestone 4 (int1): while a project is importing, 409 `project_importing` answers retiring a status or type, archiving, and changing a status's category or resolutions or a type's level; the import maps onto active rows only and refuses archived projects; the import takes the project lock before the person and the bindings (`26d3ab1`); the role guard refuses DELETE on `custom_field` and `custom_field_project` (`eb0cad4`).
+- Web part 1: the remove dialog preselects no destination (frame 05 preselects Task) and treats a gone destination as 422 (frame 08: 404); "New issues get the type Task."; the Settings link is a line button; one `DialogCard` for every confirm, and under 640 px every confirm stacks its actions full width with the action on top; the toast rises above the save bar (`--toast-lift`); a section change inside the page runs no page transition.
+- Web part 2: a colour chosen with the arrow keys is sent at once; every control of a section is held while any command runs (frame 13 keeps other rows usable); lists use `Intl.ListFormat`.
+- Web part 3: Markdown nesting is bounded (256 block, 64 inline levels), which ended the `markdown-view` flake; `app-banner` is a `ui/` molecule; a comma before exactly three digits is refused in numbers; a half-deleted date is invalid, never a clear; a multi-select's value is sent in option order.
+- Web part 4: `.claude` was added to `.prettierignore`, because a local settings file appeared in the repository folder (git-ignored globally); the connect flow waits on the `POST /tokens` answer; the custom fields flow cleans up leftover `Customer`/`Due` fields.
+- Initial bundle: 389.23 kB through the API work, 394.51 kB at the web start, 395.80 kB after part 1, 358.90 kB after the remedy `cb5857f` and part 2, 361.03 kB final (warning 396 kB, error 420 kB).
+
+### How it was verified
+
+Each group had an implementer, an engineering reviewer, a second reviewer (security for the API groups, design for the web groups) and a fixer working test-first. API on real PostgreSQL (`wilco_test_m7`, then `wilco_test_int`); the security reviewers probed hidden-equals-missing, CSRF, bearer tokens, cross-project ids and races. Web in Chrome only (Playwright, channel chrome) against the built image with the Content-Security-Policy, light and dark, 1280 and 390 px, reduced motion, keyboard walks and axe-core 4.14.1 on WCAG 2.2 AA tags; writes were answered or aborted in the browser until Task 27's flows, the first to write through the real API.
+
+Final CI (`m7w-d-fix-report.md`): contracts 84, API unit 737 in 27 files, API e2e 1314 in 70 files, web 1497 in 141 files, Playwright 58, token and boundary tests 50. Before: contracts 38, API unit 544, API e2e 817, web about 1120, Playwright 52 before Tasks 26 and 27.
+
+### Not verified
+
+- Safari and Firefox (Chrome only), a screen reader (VoiceOver or NVDA: axe and keyboard walks only), touch input, real Google sign-in (the development sign-in only), two real people against the real API at once (concurrency is pinned by e2e races, not by two browsers), and the MCP smoke checklist with real assistant clients (`docs/release/mcp-smoke.md` still says "not run yet").
+- The m7b and m7c engineering reviewers ran no database test; the m7w-a engineering reviewer ran neither Playwright nor the full CI.
+- `m7w-c-fix-report.md` left its CI and final-shots sections as placeholders and `shots/m7w-c-final/` is empty; its CI is attested only by m7w-d's baseline run (web 1493 in 141 files). Intermediate commits were not built one by one.
+- What Stay leaves behind in the 401 leave dialog; the "Nothing moves into ..." warning on screen; the session client's chunk-failure path; some frames (org fields 06, 09, 10; changes 02; issue fields 14, 16 to 18) checked against captions only; about 60 of 332 mockup crops read.
+- Whether `place`'s per-issue recheck records its refusal (int1).
+- Seen failing intermittently: about-2 s 500s on `GET /projects/FLT` and in `issues-create` (m7a, m7b), `access-races` once, `placeholder-users` once (int1). The cause, a TCP self-connect on `[::1]:54320`, was found later (`flake-investigation.md`) and fixed by `cf23e10` (test addresses use 127.0.0.1), merged at `a365c34`. `result-summary.spec.ts:44` failed 1 in 10 loaded runs and is left open.
+
+### Carried forward
+
+- Owner: the screenshots of the settings screens at 1280 and 390, light and dark, and Task 1's choices as taken; decisions 6, 16, 21/28, 22; the app-designed states of design-system section 10 "Milestone 7" (40 % drag row, busy switch thumb, held sentences, swatch hover veil), still not drawn; `.claude` in `.prettierignore`.
+- API: `PUT /workflow` with 60 statuses all-to-all is 141,866 bytes and hits the 100 kB body limit (413); `PATCH /issues` can set an epic-level type on a standard issue; `config_version` has no guard against going down; table-wide grants (issue UPDATE, project INSERT, organisation DELETE) for a later migration; `__proto__` in `customValues`, trimming before the 2,000 cap, line breaks in names; `get_issue` reads `getSchema` second, so a visibility change between them answers `project_not_found`; switching a field off hides it but history keeps its values.
+- Web: toast ids; WCAG 2.5.3 switch names ("Show Customer in Fleet"); activity dates in ISO while the rail says "12 Dec 2026"; draft loss on `/settings/fields`; a person value "Someone" and the checkbox history value need contract changes; rows 56 px at 390 against about 64 in frame 16.
+- Development database leftovers: archived project `AWS5O1NE` and retired field `Customer ZZZZZ`.
 
 ## Check log
 
