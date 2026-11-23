@@ -5,14 +5,16 @@ import {
   cardsIn,
   columnEdge,
   dropPlace,
+  laneBeside,
   lanesOf,
+  moveOnBoard,
   nextChanged,
   stepAcross,
   targetsOf,
   visualOrder,
   windowDays,
 } from './board';
-import { boardCard, FLEET, status } from './testing';
+import { BOARD, boardCard, FLEET, status } from './testing';
 
 const keys = (cards: readonly { key: string }[]) => cards.map((card) => card.key);
 // Fleet's software template, with In QA reachable from Ready for QA only.
@@ -117,6 +119,43 @@ describe('applyMove', () => {
       keys(applyMove(cards, 'FLT-1', status('To do'), { after: 'FLT-9' }, '2026-11-23')),
     ).toEqual(['FLT-1', 'FLT-2']);
     expect(applyMove(cards, 'FLT-7', status('Done'), {}, '2026-11-23')).toEqual(cards);
+  });
+});
+
+describe('moveOnBoard', () => {
+  const board = {
+    ...BOARD,
+    cards: [boardCard('FLT-1'), boardCard('FLT-2', { status: status('Code review') })],
+    done: [boardCard('FLT-3', { status: status('Closed'), resolution: 'Duplicate' })],
+  };
+
+  it('moves an open card into the panel with its resolution, and a done one back without it', () => {
+    const closed = moveOnBoard(board, 'FLT-1', status('Closed'), {}, "Won't do");
+    expect(keys(closed.cards)).toEqual(['FLT-2']);
+    expect(closed.done.map((card) => [card.key, card.resolution])).toEqual([
+      ['FLT-3', 'Duplicate'],
+      ['FLT-1', "Won't do"],
+    ]);
+    const reopened = moveOnBoard(board, 'FLT-3', status('Reopened'), {});
+    expect(keys(reopened.done)).toEqual([]);
+    expect(reopened.cards.find((card) => card.key === 'FLT-3')?.resolution).toBeNull();
+  });
+
+  it('places a card next to its anchor in its column, and takes it off the board for the backlog', () => {
+    expect(
+      keys(moveOnBoard(board, 'FLT-1', status('Code review'), { before: 'FLT-2' }).cards),
+    ).toEqual(['FLT-1', 'FLT-2']);
+    expect(keys(moveOnBoard(board, 'FLT-1', null, {}).cards)).toEqual(['FLT-2']);
+    expect(moveOnBoard(board, 'FLT-9', status('Done'), {})).toBe(board);
+  });
+});
+
+describe('laneBeside', () => {
+  it('names the next lane in a direction, the panel after the last column, and none past an end', () => {
+    expect(laneBeside(FLEET, status('Reopened').id, -1)?.name).toBe('To do');
+    expect(laneBeside(FLEET, status('In QA').id, 1)?.name).toBe('Done');
+    expect(laneBeside(FLEET, status('To do').id, -1)).toBeNull();
+    expect(laneBeside(FLEET, status('Closed').id, 1)).toBeNull();
   });
 });
 

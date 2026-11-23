@@ -156,8 +156,14 @@ export class ActivityList {
   /** What an entry without a person is called: wilco wrote it (a sprint that ended, plan decision 34). */
   protected readonly system = $localize`wilco`;
   protected readonly via = VIA;
-  /** The entries as shown: order moves folded (plan decision 40). */
-  protected readonly shown = computed(() => foldOrderMoves(this.entries()));
+  /** The entries as shown: order moves folded (plan decision 40), and the place of a board move that also changed the status left out, since "moved this from Reopened to Code review" says it (P2B plan decision 12). */
+  protected readonly shown = computed(() =>
+    foldOrderMoves(this.entries()).map((entry) =>
+      entry.changes.some((change) => change.kind === 'transitioned')
+        ? { ...entry, changes: entry.changes.filter((change) => change.field !== 'rank') }
+        : entry,
+    ),
+  );
   protected readonly place = orderPlace;
 
   protected color(id: string | null): string {

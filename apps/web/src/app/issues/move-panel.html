@@ -1,8 +1,15 @@
 <section class="wl-card wl-enter" aria-labelledby="move-heading">
   <h2 id="move-heading">
-    <ng-container i18n
-      >Move to <app-status-glyph [color]="status().color" />{{ status().name }}</ng-container
-    >
+    @if (key(); as key) {
+      <ng-container i18n
+        >Move <app-issue-key size="md" [key]="key" /> to
+        <app-status-glyph [color]="status().color" />{{ status().name }}</ng-container
+      >
+    } @else {
+      <ng-container i18n
+        >Move to <app-status-glyph [color]="status().color" />{{ status().name }}</ng-container
+      >
+    }
   </h2>
   @if (status().resolutions.length > 0) {
     <app-radio-tiles

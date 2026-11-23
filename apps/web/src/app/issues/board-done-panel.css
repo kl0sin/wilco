@@ -126,3 +126,59 @@ app-board-handle {
   margin: 0;
   padding: var(--space-6) var(--space-16) var(--space-2);
 }
+
+.head {
+  flex-wrap: wrap;
+}
+
+/* A section the dragged card may not enter dims (board-c-moves frame 01), its rows keeping their contrast. */
+section.refused {
+  border-radius: var(--radius-md);
+  background: var(--refused-surface);
+}
+
+/* An empty section keeps its list over "No cards.", the drop target. */
+section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.none,
+.rows {
+  grid-row: 2;
+  grid-column: 1;
+}
+
+.rows.bare {
+  min-block-size: var(--control-xxl);
+}
+
+/* The handle shows on hover and focus (board-c-moves frame 07), always where there is no hover and below the split, where it is the way to move. */
+.row app-board-handle {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--curve-out);
+}
+
+.row:hover app-board-handle,
+.row:focus-within app-board-handle,
+.row app-board-handle:has([aria-expanded='true']) {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .row app-board-handle {
+    opacity: 1;
+  }
+}
+
+@media (width < 900px) {
+  .row app-board-handle {
+    opacity: 1;
+  }
+}
+
+/* The section a card is dragged over (board-c-moves frame 02): ringed. Its insertion line stays where CDK put the placeholder (the section never sorts): a rule here cannot reach a placeholder that came from a column, which carries the column's style scope. */
+section:has(> .rows.cdk-drop-list-dragging) {
+  border-radius: var(--radius-md);
+  box-shadow: var(--ring-open);
+}

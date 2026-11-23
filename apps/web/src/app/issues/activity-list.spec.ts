@@ -496,6 +496,25 @@ describe('ActivityList', () => {
       ]);
     });
 
+    it('hides the rank line of an entry that moved the issue to another status (plan decision 12)', async () => {
+      const moved = change(
+        'transitioned',
+        'status',
+        'Reopened',
+        'Code review',
+        status('Reopened').id,
+        status('Code review').id,
+      );
+      const { text } = await render([
+        entry([moved, rank('after FLT-502')]),
+        entry([rank('before FLT-530')], { requestId: '019aa0c0-0000-7000-8000-000000000601' }),
+      ]);
+      expect(text('.line')).toEqual([
+        'moved this from Reopened to Code review',
+        'moved this in the order, before FLT-530',
+      ]);
+    });
+
     it('says both rows of a move into a sprint at a place, sprint first, under one entry', async () => {
       const { text } = await render([
         entry([sprint(null, 'Sprint 15'), rank('bottom of Sprint 15')]),

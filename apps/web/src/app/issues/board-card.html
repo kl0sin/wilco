@@ -15,9 +15,11 @@
     >
   </p>
 }
+<!-- Not draggable: Chrome would drag the link itself from under the handle and cancel the card's drag (pointercancel). -->
 <a
   class="title"
   appListRow
+  [draggable]="false"
   [details]="details()"
   [routerLink]="['/issues', card.key]"
   [attr.aria-keyshortcuts]="canMove() ? shortcuts : null"
@@ -71,9 +73,12 @@
   />
   @if (canMove()) {
     <app-board-handle
+      cdkDragHandle
       [key]="card.key"
       [moves]="moves()"
       [hintId]="hintId()"
+      [held]="held()"
+      [sheet]="sheet()"
       (picked)="picked.emit($event)"
     />
   }

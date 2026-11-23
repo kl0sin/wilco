@@ -1,13 +1,18 @@
+import { CdkDrag, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
+import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
-import type { Board, ProjectDetail } from '@wilco/contracts';
+import type { Board, BoardCard, BoardMoved, ProjectDetail, Status } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
+import { ToastService } from '../toasts/toast.service';
+import { reordering } from '../ui/atoms/reorder-motion';
 import { NOW } from '../ui/format/now';
 import { BoardPage } from './board-page';
-import { BOARD, boardCard, FLEET, status } from './testing';
+import { BOARD, boardCard, FLEET, PEOPLE, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const BOARD_GET = 'GET /projects/FLT/board';
@@ -19,6 +24,42 @@ const READY: Record<string, Reply | readonly Reply[]> = {
   'POST /projects/FLT/board/visit': { status: 204 },
 };
 const words = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+const MOVE = 'POST /projects/FLT/board/move';
+const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
+const refused = (code: number, word: string): Reply => ({
+  status: code,
+  body: { statusCode: code, code: word, message: word },
+});
+const moved = (key: string, name: string, extra: Partial<BoardMoved> = {}): Reply =>
+  ok({
+    key,
+    status: status(name),
+    resolution: null,
+    lastChange: {
+      kind: 'transitioned',
+      field: 'status',
+      newDisplay: name,
+      actor: PEOPLE.anna,
+      at: '2026-11-23T09:30:00.000Z',
+    },
+    ...extra,
+  } satisfies BoardMoved);
+/** Fleet with To do refused from Reopened (board-c-moves frames 01 and 10). */
+const NARROW: ProjectDetail = {
+  ...FLEET,
+  transitions: FLEET.transitions
+    .filter((t) => t.toStatusId !== status('To do').id)
+    .concat(
+      FLEET.statuses
+        .filter((s) => s.name !== 'Reopened' && s.name !== 'To do')
+        .map((s, i) => ({
+          id: `00000000-0000-7000-8000-0000000009${String(i).padStart(2, '0')}`,
+          name: 'To do',
+          fromStatusId: s.id,
+          toStatusId: status('To do').id,
+        })),
+    ),
+};
 
 /** An answer the spec lets through when it chooses. */
 function gate(): { promise: Promise<void>; open: () => void } {
@@ -27,10 +68,17 @@ function gate(): { promise: Promise<void>; open: () => void } {
   return { promise, open };
 }
 
-/** `narrow`: the window is under 600 px (the one-column board). */
-function media({ narrow = false } = {}) {
+/** `narrow`: the window is under 600 px (the one-column board); `split`: under 900 px (no drag); `reduce`: reduced motion. */
+function media({
+  narrow = false,
+  split = narrow,
+  reduce = false,
+}: { narrow?: boolean; split?: boolean; reduce?: boolean } = {}) {
   vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: narrow && query.includes('600px'),
+    matches:
+      (narrow && query.includes('600px')) ||
+      (split && query.includes('900px')) ||
+      (reduce && query.includes('reduce')),
     addEventListener: () => undefined,
     removeEventListener: () => undefined,
   }));
@@ -280,18 +328,31 @@ describe('BoardPage', () => {
     expect(missing.link('All projects')?.getAttribute('href')).toBe('/');
   });
 
-  it('shows no handle, no Move to and no copy line to a Viewer, nor yet to a Member, and the same read-only board in an archived project', async () => {
+  it('shows no handle, no Move to and no copy line to a Viewer, and the same read-only board in an archived project, where Alt+Arrow moves nothing', async () => {
     for (const project of [
       { ...FLEET, role: 'Viewer' },
-      FLEET,
       { ...FLEET, archivedAt: '2026-11-22T10:00:00.000Z' },
     ] satisfies ProjectDetail[]) {
-      const { el } = await render({ 'GET /projects/FLT': ok(project) });
+      const { el, fixture, server } = await render({ 'GET /projects/FLT': ok(project) });
       expect(el.querySelectorAll('app-board-card').length).toBeGreaterThan(0);
       expect(el.querySelector('app-board-handle')).toBeNull();
       expect(el.querySelector('[aria-keyshortcuts]')).toBeNull();
       expect(el.textContent).not.toContain('Copy line for assistant');
       expect(el.textContent).not.toContain('Alt (Option on a Mac)');
+      const link = el.querySelector<HTMLElement>('li[data-key="FLT-449"] a');
+      link?.focus();
+      const event = new KeyboardEvent('keydown', {
+        key: 'ArrowRight',
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      link?.dispatchEvent(event);
+      await fixture.whenStable();
+      expect(event.defaultPrevented).toBe(false);
+      expect(
+        server.calls.filter((call) => call.method === 'POST' && call.path.endsWith('/move')),
+      ).toEqual([]);
       if (project.archivedAt)
         expect(words(el.querySelector('app-banner'))).toContain(
           'Fleet is archived. It is read-only.',
@@ -299,6 +360,22 @@ describe('BoardPage', () => {
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
     }
+  });
+
+  it('gives a Member the Move to handle on cards and panel rows, with the keyboard sentence', async () => {
+    const { el } = await render();
+    expect(el.querySelectorAll('app-board-card app-board-handle')).toHaveLength(BOARD.cards.length);
+    expect(el.querySelectorAll('app-board-done-panel app-board-handle')).toHaveLength(
+      BOARD.done.length,
+    );
+    const hint = el.querySelector('#wl-board-keys');
+    expect(words(hint)).toBe(
+      'Move a card with Alt (Option on a Mac) and the arrow keys, or with its Move to button.',
+    );
+    expect(hint?.classList.contains('tw:sr-only')).toBe(true);
+    const handle = el.querySelector('li[data-key="FLT-449"] app-board-handle button');
+    expect(handle?.getAttribute('aria-describedby')).toBe('wl-board-keys');
+    expect(handle?.getAttribute('aria-label')).toBe('Move FLT-449');
   });
 
   it('loads the board again when the tab becomes visible, keeping the visit and the board on screen', async () => {
@@ -498,5 +575,589 @@ describe('BoardPage', () => {
     // One for wide windows beside the heading, one under the goal below the split: CSS shows one.
     expect(el.querySelector('.meter-wide app-sprint-meter')).not.toBeNull();
     expect(el.querySelector('.lead .meter-narrow app-sprint-meter')).not.toBeNull();
+  });
+
+  describe('moving cards', () => {
+    afterEach(() => {
+      document.querySelector('.cdk-overlay-container')?.replaceChildren();
+      delete (document as { startViewTransition?: unknown }).startViewTransition;
+    });
+
+    /** The page with the board ready, and what a move needs: a key pressed on a card, its menu, the panel, the posts. */
+    async function board(routes: Record<string, Reply | readonly Reply[]> = {}, options = {}) {
+      const page = await render(routes, options);
+      const { el, fixture, server } = page;
+      const item = (key: string) => el.querySelector<HTMLElement>(`li[data-key="${key}"]`);
+      const handle = (key: string) =>
+        item(key)?.querySelector<HTMLButtonElement>('app-board-handle button') ?? null;
+      const press = async (key: string, arrow: string) => {
+        const target = handle(key) ?? item(key)?.querySelector<HTMLElement>('a');
+        target?.focus();
+        const event = new KeyboardEvent('keydown', {
+          key: arrow,
+          altKey: true,
+          bubbles: true,
+          cancelable: true,
+        });
+        target?.dispatchEvent(event);
+        await fixture.whenStable();
+        return event;
+      };
+      const menu = async (key: string) => {
+        handle(key)?.click();
+        await fixture.whenStable();
+        return [
+          ...document.querySelectorAll<HTMLElement>('.cdk-overlay-container [role="menuitem"]'),
+        ];
+      };
+      const pick = async (key: string, name: string) => {
+        const items = await menu(key);
+        items.find((each) => words(each) === name)?.click();
+        await fixture.whenStable();
+      };
+      const panel = () =>
+        document.querySelector<HTMLElement>('.cdk-overlay-container app-move-panel');
+      const panelButton = (name: string) =>
+        [...(panel()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find(
+          (each) => words(each) === name,
+        );
+      const moves = () =>
+        server.calls
+          .filter((call) => `${call.method} ${call.path}` === MOVE)
+          .map((call) => call.body);
+      const columnOf = (key: string) =>
+        words(item(key)?.closest('app-board-column, section')?.querySelector('h2'));
+      const lists = () =>
+        fixture.debugElement
+          .queryAll(By.directive(CdkDropList))
+          .map((node) => node.injector.get(CdkDropList) as CdkDropList<Status>);
+      const list = (name: string) =>
+        lists().find((each) => each.data.name === name) as CdkDropList<Status>;
+      const drag = (key: string) =>
+        fixture.debugElement
+          .queryAll(By.directive(CdkDrag))
+          .map((node) => node.injector.get(CdkDrag) as CdkDrag<BoardCard>)
+          .find((each) => each.data.key === key) as CdkDrag<BoardCard>;
+      const drop = async (key: string, into: string, index: number, over = true) => {
+        const source = drag(key);
+        source.started.emit({ source, event: new MouseEvent('mousedown') } as never);
+        const from = source.dropContainer as CdkDropList<Status>;
+        list(into).dropped.emit({
+          previousContainer: from,
+          container: list(into),
+          previousIndex: from.getSortedItems().indexOf(source),
+          currentIndex: index,
+          item: source,
+          isPointerOverContainer: over,
+        } as unknown as CdkDragDrop<Status, Status, BoardCard>);
+        source.ended.emit({ source } as never);
+        await fixture.whenStable();
+      };
+      return {
+        ...page,
+        item,
+        handle,
+        press,
+        menu,
+        pick,
+        panel,
+        panelButton,
+        moves,
+        columnOf,
+        lists,
+        list,
+        drag,
+        drop,
+      };
+    }
+
+    it('moves a card with Alt+ArrowRight to the next allowed column and says where', async () => {
+      const { press, moves, columnOf, handle } = await board({
+        [MOVE]: moved('FLT-449', 'In progress'),
+      });
+      const event = await press('FLT-449', 'ArrowRight');
+      expect(event.defaultPrevented).toBe(true);
+      expect(moves()).toEqual([
+        {
+          key: 'FLT-449',
+          fromStatusId: status('Reopened').id,
+          toStatusId: status('In progress').id,
+        },
+      ]);
+      expect(columnOf('FLT-449')).toBe('In progress');
+      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-449 to In progress.'));
+      expect(document.activeElement).toBe(handle('FLT-449'));
+    });
+
+    it('slides the cards of both columns on a keyboard or menu move, and not under reduced motion', async () => {
+      const seen: string[][] = [];
+      Object.assign(document, {
+        startViewTransition: ({ update, types }: { update: () => void; types: string[] }) => {
+          seen.push([...types, ...reordering()]);
+          update();
+          return { finished: Promise.resolve() };
+        },
+      });
+      vi.stubGlobal('ViewTransition', { prototype: { types: null } });
+      const { press, pick, item, fixture } = await board({
+        [MOVE]: [moved('FLT-449', 'In progress'), ok({}), moved('FLT-449', 'In progress')],
+      });
+      await press('FLT-449', 'ArrowRight');
+      expect(seen).toEqual([
+        ['reorder', `board-${status('Reopened').id}`, `board-${status('In progress').id}`],
+      ]);
+      await pick('FLT-509', 'Move up');
+      await fixture.whenStable();
+      expect(seen.at(-1)).toEqual(['reorder', `board-${status('In progress').id}`]);
+      expect(item('FLT-509')?.style.viewTransitionName).toBe('');
+      media({ reduce: true });
+      await press('FLT-449', 'ArrowDown');
+      expect(seen).toHaveLength(2);
+    });
+
+    it('says when no column in that direction allows the card, naming the one beside it, and at the board’s ends', async () => {
+      const { press, moves } = await board({ 'GET /projects/FLT': ok(NARROW) });
+      await press('FLT-449', 'ArrowLeft');
+      await vi.waitFor(() =>
+        expect(announced()).toBe('FLT-449 cannot move to To do from Reopened.'),
+      );
+      await press('FLT-527', 'ArrowLeft');
+      await vi.waitFor(() => expect(announced()).toBe('FLT-527 cannot move further left.'));
+      await press('FLT-517', 'ArrowRight');
+      await vi.waitFor(() => expect(announced()).toBe('FLT-517 cannot move further right.'));
+      expect(moves()).toEqual([]);
+    });
+
+    it('moves a card with Alt+ArrowUp within its column, and says when it is already at the top', async () => {
+      const { press, moves, item } = await board({
+        [MOVE]: moved('FLT-450', 'Reopened'),
+      });
+      await press('FLT-450', 'ArrowUp');
+      expect(moves()).toEqual([
+        {
+          key: 'FLT-450',
+          fromStatusId: status('Reopened').id,
+          toStatusId: status('Reopened').id,
+          before: 'FLT-449',
+        },
+      ]);
+      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-450 above FLT-449.'));
+      expect(item('FLT-450')?.nextElementSibling?.getAttribute('data-key')).toBe('FLT-449');
+      await press('FLT-450', 'ArrowUp');
+      await vi.waitFor(() => expect(announced()).toBe('FLT-450 is already at the top.'));
+      expect(moves()).toHaveLength(1);
+    });
+
+    it('offers every move of a drag in the Move to menu', async () => {
+      const { menu, fixture } = await board();
+      const items = await menu('FLT-509');
+      expect(items.map(words)).toEqual([
+        'To do',
+        'Reopened',
+        'Code review',
+        'Ready for QA',
+        'In QA',
+        'Done',
+        'Closed',
+        'Move up',
+        'To the top',
+        'Back to the backlog',
+      ]);
+      expect(items[0]?.querySelector('app-status-glyph')).not.toBeNull();
+      document.querySelector('.cdk-overlay-container')?.replaceChildren();
+      const row = await menu('FLT-516');
+      expect(row.map(words)).toEqual([
+        'To do',
+        'Reopened',
+        'In progress',
+        'Code review',
+        'Ready for QA',
+        'In QA',
+        'Done',
+      ]);
+      document.querySelector('.cdk-overlay-container')?.replaceChildren();
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const open = await board(
+        { [`${BOARD_GET}?scope=open`]: ok({ ...BOARD, scope: 'open', nextCursor: 'c1' }) },
+        { url: '/?scope=open' },
+      );
+      const kanban = (await open.menu('FLT-449')).map(words);
+      expect(kanban).not.toContain('Back to the backlog');
+      expect(kanban).not.toContain('To the bottom');
+      expect(kanban).toContain('Move down');
+      void fixture;
+    });
+
+    it('moves a closed card out of the panel with the keyboard and with Move to', async () => {
+      const { press, pick, panel, panelButton, moves, columnOf, fixture } = await board({
+        [MOVE]: [moved('FLT-516', 'Done'), moved('FLT-517', 'Reopened')],
+      });
+      await press('FLT-516', 'ArrowLeft');
+      expect(moves()[0]).toEqual({
+        key: 'FLT-516',
+        fromStatusId: status('Closed').id,
+        toStatusId: status('Done').id,
+      });
+      expect(columnOf('FLT-516')).toBe('Done');
+      const up = await press('FLT-517', 'ArrowUp');
+      expect(up.defaultPrevented).toBe(false);
+      expect(moves()).toHaveLength(1);
+      await pick('FLT-517', 'Reopened');
+      expect(panel()).not.toBeNull();
+      panelButton('Move')?.click();
+      await fixture.whenStable();
+      expect(moves()[1]).toEqual({
+        key: 'FLT-517',
+        fromStatusId: status('Closed').id,
+        toStatusId: status('Reopened').id,
+      });
+      expect(columnOf('FLT-517')).toBe('Reopened');
+    });
+
+    it('opens the move panel for a status with resolutions, and for every status from the menu', async () => {
+      const { press, pick, panel, panelButton, moves, item, handle, columnOf, fixture } =
+        await board({ [MOVE]: moved('FLT-449', 'In progress') });
+      // Alt+ArrowRight on a Done row reaches Closed, which asks for a resolution.
+      await press('FLT-503', 'ArrowRight');
+      expect(words(panel()?.querySelector('h2'))).toBe('Move FLT-503 to Closed');
+      expect(panel()?.contains(document.activeElement)).toBe(true);
+      // The card waits in Closed, hidden from screen readers until it is settled (moves frame 04).
+      expect(columnOf('FLT-503')).toBe('Closed');
+      expect(item('FLT-503')?.getAttribute('aria-hidden')).toBe('true');
+      expect(item('FLT-503')?.querySelector('app-board-handle')).toBeNull();
+      panelButton('Cancel')?.click();
+      await fixture.whenStable();
+      expect(panel()).toBeNull();
+      expect(moves()).toEqual([]);
+      expect(columnOf('FLT-503')).toBe('Done');
+      expect(document.activeElement).toBe(handle('FLT-503'));
+      await pick('FLT-449', 'In progress');
+      expect(words(panel()?.querySelector('h2'))).toBe('Move FLT-449 to In progress');
+      const note = panel()?.querySelector('textarea') as HTMLTextAreaElement;
+      note.value = 'Back on it';
+      note.dispatchEvent(new Event('input'));
+      panelButton('Move')?.click();
+      await fixture.whenStable();
+      expect(moves()).toEqual([
+        {
+          key: 'FLT-449',
+          fromStatusId: status('Reopened').id,
+          toStatusId: status('In progress').id,
+          note: 'Back on it',
+        },
+      ]);
+      expect(panel()).toBeNull();
+      await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-449')));
+      expect(columnOf('FLT-449')).toBe('In progress');
+    });
+
+    it('sends the resolution chosen in the panel, and asks for one before it moves', async () => {
+      const { press, panel, panelButton, moves, fixture } = await board({
+        [MOVE]: moved('FLT-503', 'Closed', { resolution: 'Duplicate' }),
+      });
+      await press('FLT-503', 'ArrowRight');
+      panelButton('Move')?.click();
+      await fixture.whenStable();
+      expect(words(panel())).toContain('Choose a resolution.');
+      expect(moves()).toEqual([]);
+      (panel()?.querySelector('input[value="Duplicate"]') as HTMLInputElement).click();
+      await fixture.whenStable();
+      panelButton('Move')?.click();
+      await fixture.whenStable();
+      expect(moves()).toEqual([
+        {
+          key: 'FLT-503',
+          fromStatusId: status('Done').id,
+          toStatusId: status('Closed').id,
+          resolution: 'Duplicate',
+        },
+      ]);
+    });
+
+    it('waits with a reload while the move panel is open or a drag runs', async () => {
+      const { press, panel, panelButton, boardGets, fixture, drag } = await board({
+        [MOVE]: refused(409, 'status_changed'),
+      });
+      await press('FLT-503', 'ArrowRight');
+      const note = panel()?.querySelector('textarea') as HTMLTextAreaElement;
+      note.value = 'Half typed';
+      note.dispatchEvent(new Event('input'));
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await fixture.whenStable();
+      expect(boardGets()).toHaveLength(1);
+      expect((panel()?.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Half typed');
+      panelButton('Cancel')?.click();
+      await fixture.whenStable();
+      expect(boardGets()).toHaveLength(2);
+      const source = drag('FLT-527');
+      source.started.emit({ source, event: new MouseEvent('mousedown') } as never);
+      document.dispatchEvent(new Event('visibilitychange'));
+      await fixture.whenStable();
+      expect(boardGets()).toHaveLength(2);
+      source.ended.emit({ source } as never);
+      const from = source.dropContainer as CdkDropList<Status>;
+      from.dropped.emit({
+        previousContainer: from,
+        container: from,
+        previousIndex: 0,
+        currentIndex: 0,
+        item: source,
+        isPointerOverContainer: true,
+      } as unknown as CdkDragDrop<Status, Status, BoardCard>);
+      await fixture.whenStable();
+      expect(boardGets()).toHaveLength(3);
+    });
+
+    it('does not let a card into a column the workflow refuses, and says why', async () => {
+      const { el, fixture, drag, list } = await board({ 'GET /projects/FLT': ok(NARROW) });
+      const source = drag('FLT-449');
+      source.started.emit({ source, event: new MouseEvent('mousedown') } as never);
+      fixture.detectChanges();
+      const head = (name: string) =>
+        [...el.querySelectorAll('h2')].find((h) => words(h)?.startsWith(name));
+      expect(words(head('To do'))).toBe('To do Not allowed from Reopened');
+      expect(words(head('In progress'))).toBe('In progress');
+      expect(list('To do').enterPredicate(source, list('To do'))).toBe(false);
+      expect(list('In progress').enterPredicate(source, list('In progress'))).toBe(true);
+      // Its own column takes it back.
+      expect(list('Reopened').enterPredicate(source, list('Reopened'))).toBe(true);
+      source.ended.emit({ source } as never);
+      fixture.detectChanges();
+      expect(words(head('To do'))).toBe('To do');
+    });
+
+    it('places a drop within a column by the card above the gap once the card itself is left out, and sends nothing for a drop where it was', async () => {
+      const { drop, moves, item } = await board({
+        [MOVE]: [moved('FLT-527', 'To do'), moved('FLT-508', 'To do')],
+      });
+      // To do holds FLT-527, FLT-501, FLT-508: FLT-527 dropped at the foot lands after FLT-508.
+      await drop('FLT-527', 'To do', 2);
+      expect(moves()).toEqual([
+        {
+          key: 'FLT-527',
+          fromStatusId: status('To do').id,
+          toStatusId: status('To do').id,
+          after: 'FLT-508',
+        },
+      ]);
+      // Now FLT-501, FLT-508, FLT-527: FLT-508 dropped at the top lands before FLT-501.
+      await drop('FLT-508', 'To do', 0);
+      expect(moves()[1]).toMatchObject({ key: 'FLT-508', before: 'FLT-501' });
+      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-508 above FLT-501.'));
+      // A drop where the card already was: nothing sent, nothing said.
+      const said = announced();
+      const at = [...(item('FLT-501')?.parentElement?.children ?? [])].indexOf(
+        item('FLT-501') as Element,
+      );
+      await drop('FLT-501', 'To do', at);
+      expect(moves()).toHaveLength(2);
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      expect(announced()).toBe(said);
+    });
+
+    it('writes nothing for a release outside every lane, and lets the reloads go', async () => {
+      const { drop, moves, boardGets, columnOf, fixture } = await board();
+      vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+      await drop('FLT-449', 'Done', 0, false);
+      expect(moves()).toEqual([]);
+      expect(columnOf('FLT-449')).toBe('Reopened');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await fixture.whenStable();
+      expect(boardGets().length).toBeGreaterThan(1);
+    });
+
+    it('focuses the card in its new place after Move in a panel a drop opened', async () => {
+      const { drop, panel, panelButton, handle, columnOf, fixture } = await board({
+        [MOVE]: moved('FLT-504', 'Closed', { resolution: 'Duplicate' }),
+      });
+      await drop('FLT-504', 'Closed', 0);
+      (panel()?.querySelector('input[value="Duplicate"]') as HTMLInputElement).click();
+      await fixture.whenStable();
+      panelButton('Move')?.click();
+      await fixture.whenStable();
+      expect(columnOf('FLT-504')).toBe('Closed');
+      await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-504')));
+    });
+
+    it('says which other moves a refusal took back with it', async () => {
+      const { press, columnOf } = await board({
+        [MOVE]: [refused(500, 'internal'), moved('FLT-527', 'Reopened')],
+      });
+      await Promise.all([press('FLT-449', 'ArrowRight'), press('FLT-527', 'ArrowRight')]);
+      await vi.waitFor(() =>
+        expect(TestBed.inject(ToastService).message()).toBe(
+          'Your move was not saved. Try again. Your move of FLT-527 was undone too.',
+        ),
+      );
+      expect(columnOf('FLT-527')).toBe('To do');
+      expect(columnOf('FLT-449')).toBe('Reopened');
+    });
+
+    it('scrolls the card into view where it is after a rollback', async () => {
+      const seen: (string | null)[] = [];
+      Element.prototype.scrollIntoView = function (this: Element) {
+        seen.push(this.getAttribute('data-key'));
+      };
+      try {
+        const { press } = await board({ [MOVE]: refused(500, 'internal') });
+        await press('FLT-449', 'ArrowRight');
+        await vi.waitFor(() => expect(seen.at(-1)).toBe('FLT-449'));
+      } finally {
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      }
+    });
+
+    it('sends a drop with the card above the gap as its place, and opens the panel for a drop into Closed', async () => {
+      const { drop, moves, columnOf, panel } = await board({
+        [MOVE]: moved('FLT-449', 'Code review'),
+      });
+      await drop('FLT-449', 'Code review', 1);
+      expect(moves()).toEqual([
+        {
+          key: 'FLT-449',
+          fromStatusId: status('Reopened').id,
+          toStatusId: status('Code review').id,
+          after: 'FLT-502',
+        },
+      ]);
+      expect(columnOf('FLT-449')).toBe('Code review');
+      await drop('FLT-450', 'Ready for QA', 0);
+      expect(moves()[1]).toEqual({
+        key: 'FLT-450',
+        fromStatusId: status('Reopened').id,
+        toStatusId: status('Ready for QA').id,
+      });
+      await drop('FLT-504', 'Closed', 0);
+      expect(words(panel()?.querySelector('h2'))).toBe('Move FLT-504 to Closed');
+      expect(moves()).toHaveLength(2);
+    });
+
+    it('rolls back, reloads and says why when a move is refused', async () => {
+      const cases: [Reply, string, number][] = [
+        [
+          refused(409, 'status_changed'),
+          'Somebody moved FLT-449 meanwhile. The board was loaded again.',
+          2,
+        ],
+        [
+          refused(422, 'transition_not_allowed'),
+          'Moving FLT-449 to In progress is not allowed from Reopened. The board was loaded again.',
+          2,
+        ],
+        [refused(422, 'validation_failed'), 'The board changed meanwhile. It was loaded again.', 2],
+        [refused(403, 'forbidden'), 'You can no longer move cards in this project.', 2],
+        [refused(409, 'project_archived'), 'This project is archived. Its board is read-only.', 2],
+        [refused(500, 'internal'), 'Your move was not saved. Try again.', 1],
+      ];
+      for (const [reply, toast, reads] of cases) {
+        const { press, columnOf, boardGets, handle } = await board({ [MOVE]: reply });
+        await press('FLT-449', 'ArrowRight');
+        expect(TestBed.inject(ToastService).message()).toBe(toast);
+        expect(columnOf('FLT-449')).toBe('Reopened');
+        expect(boardGets()).toHaveLength(reads);
+        await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-449')));
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+      }
+    });
+
+    it('keeps focus on the moved card after a move, a rollback and a reload', async () => {
+      const elsewhere = {
+        ...BOARD,
+        cards: BOARD.cards.map((card) =>
+          card.key === 'FLT-449' ? { ...card, status: status('In QA') } : card,
+        ),
+      } satisfies Board;
+      const gone = { ...BOARD, cards: BOARD.cards.filter((card) => card.key !== 'FLT-449') };
+      const first = await board({
+        [MOVE]: refused(409, 'status_changed'),
+        [`${BOARD_GET}?${SINCE}`]: ok(elsewhere),
+      });
+      await first.press('FLT-449', 'ArrowRight');
+      expect(first.columnOf('FLT-449')).toBe('In QA');
+      await vi.waitFor(() => expect(document.activeElement).toBe(first.handle('FLT-449')));
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const second = await board({
+        [MOVE]: refused(409, 'status_changed'),
+        [`${BOARD_GET}?${SINCE}`]: ok(gone),
+      });
+      await second.press('FLT-449', 'ArrowRight');
+      expect(second.item('FLT-449')).toBeNull();
+      await vi.waitFor(() => expect(words(document.activeElement)).toBe('Reopened'));
+      expect(document.activeElement?.tagName).toBe('H2');
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      // Refused because the person became a Viewer: the board is read-only now, focus on the card's link (moves frame 18).
+      const viewer = await board({
+        [MOVE]: refused(403, 'forbidden'),
+        'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, role: 'Viewer' })],
+      });
+      await viewer.press('FLT-449', 'ArrowRight');
+      expect(viewer.handle('FLT-449')).toBeNull();
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(viewer.item('FLT-449')?.querySelector('a')),
+      );
+    });
+
+    it('shows the target column first below 600 px', async () => {
+      media({ narrow: true });
+      const { el, press, pick, panelButton, handle, fixture } = await board({
+        [MOVE]: [moved('FLT-527', 'Reopened'), moved('FLT-527', 'Code review')],
+      });
+      const chosen = () => words(el.querySelector('app-select button'));
+      expect(chosen()).toContain('To do');
+      await press('FLT-527', 'ArrowRight');
+      expect(chosen()).toContain('Reopened');
+      await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-527')));
+      await pick('FLT-527', 'Code review');
+      expect(chosen()).toContain('Code review');
+      panelButton('Move')?.click();
+      await fixture.whenStable();
+      expect(chosen()).toContain('Code review');
+      await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-527')));
+    });
+
+    it('lets the drop lists follow the strip’s own scroll during a drag', async () => {
+      const { fixture } = await board();
+      const strip = fixture.debugElement.query(By.directive(CdkScrollable));
+      expect(strip?.nativeElement.classList.contains('strip')).toBe(true);
+    });
+
+    it('turns drag off below 900 px and keeps Move to', async () => {
+      media({ split: true });
+      const { lists, el } = await board();
+      expect(lists().length).toBeGreaterThan(0);
+      expect(lists().every((each) => each.disabled)).toBe(true);
+      expect(el.querySelectorAll('app-board-handle').length).toBeGreaterThan(0);
+    });
+
+    it('announces "To the top" and "To the bottom" with part A’s words', async () => {
+      const { pick, moves } = await board({
+        [MOVE]: [moved('FLT-508', 'To do'), moved('FLT-527', 'To do')],
+      });
+      await pick('FLT-508', 'To the top');
+      expect(moves()[0]).toMatchObject({ key: 'FLT-508', before: 'FLT-527' });
+      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-508 to the top.'));
+      await pick('FLT-527', 'To the bottom');
+      expect(moves()[1]).toMatchObject({ key: 'FLT-527', after: 'FLT-501' });
+      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-527 to the bottom.'));
+    });
+
+    it('moves a card back to the backlog from the Scrum view', async () => {
+      const { pick, server, item, fixture } = await board({
+        'POST /projects/FLT/order': ok({ issues: [{ key: 'FLT-449', sprint: null }] }),
+      });
+      await pick('FLT-449', 'Back to the backlog');
+      await fixture.whenStable();
+      expect(
+        server.calls.filter((call) => call.path === '/projects/FLT/order').map((call) => call.body),
+      ).toEqual([{ keys: ['FLT-449'], sprint: null }]);
+      expect(item('FLT-449')).toBeNull();
+      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-449 to the backlog.'));
+      await vi.waitFor(() => expect(words(document.activeElement)).toBe('Reopened'));
+    });
   });
 });

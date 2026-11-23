@@ -1,0 +1,103 @@
+/* A drag on the board (board-c-moves frames 01 to 03), for the columns and the done panel's sections alike: where the card will land is CDK's placeholder, a copy of the card drawn as the orange insertion line with a ring at its start, or as a dashed ghost in the list it came from; the lifted card is CDK's preview, a copy of the card a little tilted with the lifted shadow. The other cards make room smoothly; at once, and without the tilt, under reduced motion (the duration tokens). */
+:host {
+  --ins-line: 2px;
+  --ins-dot: 8px;
+  --drag-tilt: 1.2deg;
+  --ghost-ring: 1.5px;
+  --refusal-indent: calc(var(--space-14) + var(--space-8));
+}
+
+/* A lane the dragged card may not enter says so in words under its name, never by colour alone (board-c-moves frame 01). */
+.refusal {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  flex-basis: 100%;
+  padding-inline-start: var(--refusal-indent);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-medium);
+  color: var(--text2);
+}
+
+/* A card waiting for the move panel (board-c-moves frame 04): outlined, without its handle. */
+li.pending > app-board-card,
+li.pending.row {
+  outline: var(--ghost-ring) solid var(--control-ring);
+  outline-offset: calc(-1 * var(--ghost-ring));
+}
+
+.cdk-drop-list-dragging > li:not(.cdk-drag-placeholder) {
+  transition: transform var(--dur-base) var(--curve-move);
+}
+
+li.cdk-drag-placeholder {
+  position: relative;
+  block-size: var(--ins-line);
+  min-block-size: 0;
+  padding: 0;
+  overflow: visible;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+li.cdk-drag-placeholder > * {
+  visibility: hidden;
+}
+
+:not(.origin) > li.cdk-drag-placeholder > * {
+  display: none;
+}
+
+li.cdk-drag-placeholder::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: calc(-1 * var(--ins-dot) / 2);
+  inset-block-start: calc((var(--ins-line) - var(--ins-dot)) / 2);
+  inline-size: var(--ins-dot);
+  block-size: var(--ins-dot);
+  box-sizing: border-box;
+  border-radius: var(--radius-round);
+  box-shadow: inset 0 0 0 var(--ins-line) var(--accent);
+  background: var(--card);
+}
+
+/* In the list it came from, the card's own place: a dashed ghost as tall as the card. */
+.origin > li.cdk-drag-placeholder {
+  block-size: auto;
+  border-radius: var(--radius-panel);
+  outline: var(--ghost-ring) dashed var(--control-ring);
+  outline-offset: calc(-1 * var(--ghost-ring));
+  background: var(--canvas);
+}
+
+.origin > li.cdk-drag-placeholder::before {
+  content: none;
+}
+
+/* It hangs just under the pointer, so the insertion line it is over stays in sight (frame 01): CDK keeps the point it was picked up by (the handle, at the card's foot) under the pointer, and the card is moved down by its own height less that. On the drop it settles onto its place. */
+li.cdk-drag-preview {
+  box-sizing: border-box;
+  list-style: none;
+  border-radius: var(--radius-panel);
+  box-shadow: var(--drag-shadow);
+  rotate: var(--drag-tilt);
+  translate: var(--space-12) calc(100% - var(--space-12));
+}
+
+li.cdk-drag-preview > app-board-card {
+  box-shadow: none;
+}
+
+li.cdk-drag-animating {
+  translate: none;
+  transition:
+    transform var(--dur-base) var(--curve-move),
+    translate var(--dur-base) var(--curve-move);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  li.cdk-drag-preview {
+    rotate: none;
+  }
+}

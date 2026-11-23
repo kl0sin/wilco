@@ -1,3 +1,4 @@
+import { CdkDragHandle } from '@angular/cdk/drag-drop';
 import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { BoardCard } from '@wilco/contracts';
@@ -36,6 +37,7 @@ let cards = 0;
     TypeIcon,
     RelativeTimePipe,
     BoardHandle,
+    CdkDragHandle,
   ],
   templateUrl: './board-card.html',
   styleUrl: './board-card.css',
@@ -50,6 +52,10 @@ export class BoardCardView {
   readonly moves = input<readonly CardMove[]>([]);
   /** The id of the board's keyboard sentence. */
   readonly hintId = input<string | null>(null);
+  /** A drag just ended: the handle opens no menu for the click that ends it. */
+  readonly held = input(false);
+  /** Below 640 px: Move to opens as a sheet. */
+  readonly sheet = input(false);
   readonly picked = output<CardMove>();
   protected readonly shortcuts = CARD_SHORTCUTS;
   protected readonly ids = (() => {

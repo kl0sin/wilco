@@ -13,7 +13,7 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
-import { applyMove, cardsIn } from './board';
+import { cardsIn, moveOnBoard } from './board';
 import { BoardVisits } from './board-visits';
 import { FilterChoices } from './filter-choices';
 import { filterPairs, type Filters } from './filters';
@@ -29,7 +29,8 @@ export interface BoardLoad {
 /** Why a move did not land (plan decision 26): somebody moved the card meanwhile, the workflow refused it, its neighbour moved, the person may no longer move cards (or see the project), the project was archived, the server did not answer, or the move was given up because the page moved on or the move before it was refused. */
 export type MoveReason =
   'changed' | 'not_allowed' | 'anchor' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
-export type MoveOutcome = { ok: true } | { ok: false; reason: MoveReason };
+/** `undone`: the other cards whose moves waited behind a refused one and were taken off the screen with it, so the page can say so. */
+export type MoveOutcome = { ok: true } | { ok: false; reason: MoveReason; undone?: string[] };
 
 /** A move shown before its answer: to a status and a place, or back to the backlog (`to` null). `epoch` is the refusal count when it was made. */
 interface Move {
@@ -46,6 +47,8 @@ interface Shown {
   board: Board;
   query: BoardLoad | null;
   pages: number;
+  /** The count of saved moves when the read began: a move saved after it is not in this answer yet. */
+  since: number;
 }
 type Read = Shown | 'missing' | 'failed';
 
@@ -71,7 +74,7 @@ const unmarked = (board: Board): Board => ({
   done: board.done.map((card) => (card.changed ? { ...card, changed: false } : card)),
 });
 
-/** One project's board (plan decision 27): the project and the board's answer, the cards in the one order with the next page's cursor, the panel of the first page. Provided by the page; it shows no toast and navigates nowhere (design system 7.2): every command answers an outcome. As part A's `BacklogStore`, moves show at once and leave one after another; the board on screen is always the server's last answer with the moves still on their way applied on top, and a refused move takes itself and the moves waiting behind it off the screen and reads the board again. The visit (`since`) is held per page entry from `BoardVisits`, sent on every later read and stamped once per entry. Requests run as pending tasks, so `whenStable()` waits for them. */
+/** One project's board (plan decision 27): the project and the board's answer, the cards in the one order with the next page's cursor, the panel of the first page. Provided by the page; it shows no toast and navigates nowhere (design system 7.2): every command answers an outcome. As part A's `BacklogStore`, moves show at once and leave one after another; the board on screen is always the server's last answer with the moves still on their way applied on top, and a refused move takes itself and the moves waiting behind it off the screen and reads the board again (not a move that was only not saved). Reloads wait while the page holds them (`hold`). The visit (`since`) is held per page entry from `BoardVisits`, sent on every later read and stamped once per entry. Requests run as pending tasks, so `whenStable()` waits for them. */
 @Injectable()
 export class BoardStore {
   private readonly api = inject(ApiClient);
@@ -112,9 +115,18 @@ export class BoardStore {
   /** Counts refused moves: a move still waiting behind a refused one is given up. */
   private epoch = 0;
   private queue: Promise<unknown> = Promise.resolve();
+  /** Holds on reloads (`hold`), and the one reload owed when the last is let go. */
+  private holds = 0;
+  private owed: {
+    promise: Promise<boolean | null>;
+    resolve: (done: boolean | null) => void;
+  } | null = null;
   private loadingMore = false;
   /** This entry's visit was stamped. */
   private stamped = false;
+  /** Counts the moves the server agreed to, and keeps each with its answer until a read that began after it is shown: a read that began before a move was saved does not hold it yet, and the move is put on top of it (a reload racing a move never shows the card back where it was). */
+  private saves = 0;
+  private saved: { move: Move; answer: Partial<BoardCard>; seq: number }[] = [];
 
   /** A new page entry (plan decision 18): the visit from `BoardVisits`, else the answer's `lastVisit`, then remembered; the visit is stamped with the answer's `readAt` after the first ready load. */
   load(key: string, query: BoardLoad): Promise<void> {
@@ -124,6 +136,7 @@ export class BoardStore {
     this.query = query;
     this.pages = 1;
     this.pending = [];
+    this.saved = [];
     this.loadingMore = false;
     this.refreshingValue.set(false);
     this.shownValue.set(null);
@@ -158,6 +171,15 @@ export class BoardStore {
   /** The same entry again (a refusal, a return to the tab, or with `query` a scope or filter change): the visit kept and sent, the board kept on screen until the answer replaces it. The same query reads again every page on screen, so the cards Show more brought stay; another query reads its first page. True when the answer replaced the board, false when it could not be read (the board stays, and `shown` with it), null when a newer read took over or the project can no longer be read (the state says missing). */
   reload(query?: BoardLoad): Promise<boolean | null> {
     if (query) this.query = query;
+    if (this.holds > 0) {
+      // Held (the move panel is open or a drag runs: plan decision 27): read once when let go, with the last query asked for.
+      if (!this.owed) {
+        let resolve: (done: boolean | null) => void = () => undefined;
+        const promise = new Promise<boolean | null>((done) => (resolve = done));
+        this.owed = { promise, resolve };
+      }
+      return this.owed.promise;
+    }
     const asked = this.query;
     const pages = asked !== null && asked === this.shownValue() ? this.pages : 1;
     const { run } = this;
@@ -177,6 +199,20 @@ export class BoardStore {
       this.show(loaded);
       return true;
     });
+  }
+
+  /** Holds every reload until the function it answers is called (once; later calls do nothing): a refusal's, a return to the tab's, a query change's. The board under an open move panel or a running drag is never replaced (plan decision 27); the last hold let go reads it once if a reload was asked for meanwhile. */
+  hold(): () => void {
+    ++this.holds;
+    let held = true;
+    return () => {
+      if (!held) return;
+      held = false;
+      if (--this.holds > 0 || !this.owed) return;
+      const { resolve } = this.owed;
+      this.owed = null;
+      void this.reload().then(resolve);
+    };
   }
 
   /** The next page of cards: true when it came, false when it could not be loaded (the cards stay), null when nothing was asked (no more, one on its way) or the page moved on. */
@@ -284,18 +320,27 @@ export class BoardStore {
         // The server agreed: the move is part of what it holds now, with the answer's status, resolution and last change.
         this.pending = this.pending.filter((each) => each !== move);
         const answer = patch(result.data);
+        this.saved.push({ move, answer, seq: ++this.saves });
         this.paint(this.base && this.answered(this.applied(this.base, move), move.key, answer));
         return { ok: true };
       }
+      // The moves of other cards that waited behind this one go with it: the outcome names them, so the page can say so.
+      let undone: string[] = [];
       if (this.epoch === move.epoch) {
         ++this.epoch;
+        const behind = this.pending.filter((each) => each.epoch === move.epoch);
+        undone = [...new Set(behind.map((each) => each.key).filter((key) => key !== move.key))];
         this.pending = this.pending.filter((each) => each.epoch !== move.epoch);
         this.paint();
       }
-      await this.reload();
-      if (move.to !== null) return { ok: false, reason: moveRefusal(result) };
-      const reason = orderRefusal(result);
-      return { ok: false, reason: reason === 'gone' ? 'changed' : reason };
+      const why = move.to !== null ? moveRefusal(result) : orderRefusal(result);
+      const reason: MoveReason = why === 'gone' ? 'changed' : why;
+      // A refusal says the board changed: it is read again (at once, or when the hold on it is let go: the outcome does not wait). A move that was not saved says nothing about the board: it is only rolled back (moves frame 20).
+      if (reason !== 'not_saved') {
+        const reloaded = this.reload();
+        if (this.holds === 0) await reloaded;
+      }
+      return undone.length ? { ok: false, reason, undone } : { ok: false, reason };
     };
     const done = this.queue.then(send);
     this.queue = done;
@@ -304,6 +349,7 @@ export class BoardStore {
 
   /** The project and `pages` pages of the board for `query`, as one board (a card two pages hold is shown once); a string for a missing or failed page (a refusal to read is missing: plan decision 29 answers it as a 404), null when a newer load took over. */
   private async read(run: number, query: BoardLoad | null, pages: number): Promise<Read | null> {
+    const since = this.saves;
     const [project, first] = await Promise.all([
       this.api.get(`/projects/${encodeURIComponent(this.key)}`, projectDetailSchema),
       this.api.get(this.boardPath(query), boardSchema),
@@ -327,14 +373,20 @@ export class BoardStore {
       };
       ++read;
     }
-    return { project: project.data, board, query, pages: read };
+    return { project: project.data, board, query, pages: read, since };
   }
 
-  private show({ project, board, query, pages }: Shown): void {
+  private show({ project, board, query, pages, since }: Shown): void {
     this.projectValue.set(project);
     this.shownValue.set(query);
     this.pages = pages;
-    this.paint(this.marked(board));
+    this.saved = this.saved.filter((each) => each.seq > since);
+    this.paint(
+      this.saved.reduce(
+        (shown, { move, answer }) => this.answered(this.applied(shown, move), move.key, answer),
+        this.marked(board),
+      ),
+    );
     this.stateValue.set('ready');
   }
 
@@ -350,26 +402,9 @@ export class BoardStore {
     );
   }
 
-  /** The board after a move: the card leaves its list (the open cards or the panel) for the target's, next to its anchor, or leaves the board for the backlog. A card from the other list goes to the end of the target until the next load sorts it by rank. */
+  /** The board after a move (`moveOnBoard`, the page's pending card uses it too). */
   private applied(board: Board, move: Move): Board {
-    const { key, to } = move;
-    const card = [...board.cards, ...board.done].find((each) => each.key === key);
-    if (!card) return board;
-    if (to === null) return { ...board, cards: board.cards.filter((each) => each.key !== key) };
-    const toDone = to.category === 'done';
-    const from = board.cards.includes(card) ? 'cards' : 'done';
-    const target = toDone ? 'done' : 'cards';
-    const shown = {
-      ...card,
-      resolution: move.extra.resolution ?? (toDone ? card.resolution : null),
-    };
-    const list = (from === target ? board[target] : [...board[target], card]).map((each) =>
-      each === card ? shown : each,
-    );
-    const placed = applyMove(list, key, to, move.place, board.today);
-    return from === target
-      ? { ...board, [target]: placed }
-      : { ...board, [from]: board[from].filter((each) => each !== card), [target]: placed };
+    return moveOnBoard(board, move.key, move.to, move.place, move.extra.resolution);
   }
 
   /** The card as the server answered the move: its status, resolution and last change; its `changed` and `ticks` stay the board's. */

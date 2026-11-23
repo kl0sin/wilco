@@ -434,18 +434,19 @@ describe('BoardStore', () => {
     );
   });
 
-  it('rolls back and reloads when a move is refused', async () => {
-    const cases: [Reply, string][] = [
-      [refused(409, 'status_changed'), 'changed'],
-      [refused(422, 'transition_not_allowed'), 'not_allowed'],
-      [refused(422, 'validation_failed'), 'anchor'],
-      [refused(409, 'project_archived'), 'archived'],
-      [refused(403, 'forbidden'), 'forbidden'],
-      [refused(404, 'issue_not_found'), 'forbidden'],
-      [refused(500, 'internal'), 'not_saved'],
-      ['offline', 'not_saved'],
+  it('rolls back and reloads when a move is refused, and rolls back without a reload when it was not saved', async () => {
+    const cases: [Reply, string, number][] = [
+      [refused(409, 'status_changed'), 'changed', 2],
+      [refused(422, 'transition_not_allowed'), 'not_allowed', 2],
+      [refused(422, 'validation_failed'), 'anchor', 2],
+      [refused(409, 'project_archived'), 'archived', 2],
+      [refused(403, 'forbidden'), 'forbidden', 2],
+      [refused(404, 'issue_not_found'), 'forbidden', 2],
+      // Moves frame 20: the network or a 500 says nothing about the board, so it is not read again; the person can try the same move.
+      [refused(500, 'internal'), 'not_saved', 1],
+      ['offline', 'not_saved', 1],
     ];
-    for (const [reply, reason] of cases) {
+    for (const [reply, reason, reads] of cases) {
       const held = gate();
       const { store, gets } = await setup({ [MOVE]: reply }, { [MOVE]: held.promise });
       await store.load('FLT', LOAD);
@@ -455,11 +456,118 @@ describe('BoardStore', () => {
       expect(await moving).toEqual({ ok: false, reason });
       expect(store.board()?.cards[0]?.status.name).toBe('To do');
       // Loaded again, keeping the visit.
-      expect(gets().at(-1)?.path).toBe(`/projects/FLT/board${SINCE}`);
-      expect(gets()).toHaveLength(2);
+      if (reads === 2) expect(gets().at(-1)?.path).toBe(`/projects/FLT/board${SINCE}`);
+      expect(gets()).toHaveLength(reads);
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
     }
+  });
+
+  it('keeps a saved move on screen when a reload read before the move was answered comes after it', async () => {
+    const post = gate();
+    const read = gate();
+    const { store } = await setup(
+      { [MOVE]: moved('FLT-527', 'Code review') },
+      { [MOVE]: post.promise, [`${BOARD_PATH}${SINCE}`]: read.promise },
+    );
+    await store.load('FLT', LOAD);
+    const column = () => store.board()?.cards.find((card) => card.key === 'FLT-527')?.status.name;
+    const moving = store.move('FLT-527', status('Code review'), {});
+    // A return to the tab: the board is read while the move is on its way, and answers after it.
+    const reloading = store.reload();
+    post.open();
+    expect(await moving).toEqual({ ok: true });
+    read.open();
+    expect(await reloading).toBe(true);
+    expect(column()).toBe('Code review');
+    expect(
+      store.board()?.cards.find((card) => card.key === 'FLT-527')?.lastChange?.newDisplay,
+    ).toBe('Code review');
+  });
+
+  it('keeps a saved move on screen when a held reload let go with it answers after the move', async () => {
+    const post = gate();
+    const read = gate();
+    const { store } = await setup(
+      { [MOVE]: moved('FLT-527', 'Code review') },
+      { [MOVE]: post.promise, [`${BOARD_PATH}${SINCE}`]: read.promise },
+    );
+    await store.load('FLT', LOAD);
+    const release = store.hold();
+    const owed = store.reload();
+    const moving = store.move('FLT-527', status('Code review'), {});
+    release();
+    post.open();
+    await moving;
+    read.open();
+    await owed;
+    expect(store.board()?.cards.find((card) => card.key === 'FLT-527')?.status.name).toBe(
+      'Code review',
+    );
+  });
+
+  it('shows what the server holds once a reload began after the move was answered', async () => {
+    const { store } = await setup({ [MOVE]: moved('FLT-527', 'Code review') });
+    await store.load('FLT', LOAD);
+    await store.move('FLT-527', status('Code review'), {});
+    // Somebody moved it on since: the server's board is the truth now.
+    await store.reload();
+    expect(store.board()?.cards.find((card) => card.key === 'FLT-527')?.status.name).toBe('To do');
+  });
+
+  it('gives up the moves waiting behind one that was not saved, and names them in its outcome', async () => {
+    const held = gate();
+    const { store, sent } = await setup(
+      { [MOVE]: [refused(500, 'internal'), moved('FLT-501', 'Reopened')] },
+      { [MOVE]: held.promise },
+    );
+    await store.load('FLT', LOAD);
+    const first = store.move('FLT-449', status('In progress'), {});
+    const second = store.move('FLT-501', status('Reopened'), {});
+    const third = store.move('FLT-449', status('Code review'), {});
+    held.open();
+    expect(await first).toEqual({ ok: false, reason: 'not_saved', undone: ['FLT-501'] });
+    expect(await second).toEqual({ ok: false, reason: 'dropped' });
+    expect(await third).toEqual({ ok: false, reason: 'dropped' });
+    expect(sent('POST', '/projects/FLT/board/move')).toHaveLength(1);
+    expect(store.board()?.cards.find((card) => card.key === 'FLT-501')?.status.name).toBe('To do');
+    expect(store.board()?.cards.find((card) => card.key === 'FLT-449')?.status.name).toBe(
+      'Reopened',
+    );
+  });
+
+  it('holds every reload while asked to, answers a refusal at once, and reads the board once when let go', async () => {
+    const { store, gets } = await setup({ [MOVE]: refused(409, 'status_changed') });
+    await store.load('FLT', LOAD);
+    const release = store.hold();
+    expect(await store.move('FLT-527', status('Code review'), {})).toEqual({
+      ok: false,
+      reason: 'changed',
+    });
+    expect(store.board()?.cards[0]?.status.name).toBe('To do');
+    const later = store.reload();
+    expect(gets()).toHaveLength(1);
+    release();
+    release();
+    expect(await later).toBe(true);
+    expect(gets().map((call) => call.path)).toEqual([
+      '/projects/FLT/board',
+      `/projects/FLT/board${SINCE}`,
+    ]);
+  });
+
+  it('reads nothing when let go if no reload was asked for, and waits for the last of two holds', async () => {
+    const { store, gets } = await setup();
+    await store.load('FLT', LOAD);
+    store.hold()();
+    expect(gets()).toHaveLength(1);
+    const first = store.hold();
+    const second = store.hold();
+    void store.reload();
+    first();
+    expect(gets()).toHaveLength(1);
+    second();
+    await vi.waitFor(() => expect(gets()).toHaveLength(2));
   });
 
   it('sends nothing for a drop where the card already is', async () => {

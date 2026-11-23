@@ -30,6 +30,7 @@ const MOVES: CardMove[] = [
       [canMove]="canMove()"
       [moves]="moves()"
       [hintId]="'hint'"
+      [sheet]="sheet()"
       (picked)="picked.push($event)"
     />`,
 })
@@ -38,6 +39,7 @@ class Host {
   readonly canMove = signal(false);
   readonly moves = signal<readonly CardMove[]>([]);
   readonly today = signal('2026-11-23');
+  readonly sheet = signal(false);
   readonly days = DAYS;
   readonly picked: CardMove[] = [];
 }
@@ -230,6 +232,11 @@ describe('BoardCardView', () => {
     expect(fixture.componentInstance.picked).toEqual([MOVES[1]]);
   });
 
+  it('never lets the browser drag its link, which would cancel the card’s drag', async () => {
+    const { link } = await render(BOARD.cards[1]!, true);
+    expect((link() as HTMLAnchorElement).draggable).toBe(false);
+  });
+
   it('has two tab stops, the link and the handle', async () => {
     const { host } = await render(BOARD.cards[1]!, true);
     const stops = [...host.querySelectorAll<HTMLElement>('a, button, [tabindex]')].filter(
@@ -261,5 +268,43 @@ describe('BoardCardView', () => {
     const { host } = await render(BOARD.cards[3]!, true);
     expect(words(host)).not.toMatch(/\bStart\b/);
     expect(words(host)).not.toMatch(/\b(web|API|over MCP)\b/);
+  });
+
+  it('opens Move to as a sheet at the window’s foot below 640 px, named for the card, with Cancel (board-c-moves frame 30)', async () => {
+    const { handle, fixture } = await render(BOARD.cards[1]!, true);
+    fixture.componentInstance.sheet.set(true);
+    await fixture.whenStable();
+    expect(handle()?.getAttribute('aria-haspopup')).toBe('dialog');
+    handle()?.click();
+    await fixture.whenStable();
+    const sheet = () =>
+      document.querySelector<HTMLElement>('.cdk-overlay-container [role="dialog"]');
+    expect(sheet()?.getAttribute('aria-label')).toBe('Move FLT-501 to');
+    expect(words(sheet()?.querySelector('.heading'))).toBe('Move FLT-501 to');
+    const items = [...(sheet()?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    expect(items.map(words)).toEqual([
+      'Reopened',
+      'Code review',
+      'Move up',
+      'Move down',
+      'To the top',
+      'To the bottom',
+      'Back to the backlog',
+      'Copy line for assistant',
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+    items[1]?.click();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.picked).toEqual([MOVES[1]]);
+    expect(sheet()).toBeNull();
+    handle()?.click();
+    await fixture.whenStable();
+    [...(sheet()?.querySelectorAll<HTMLButtonElement>('button') ?? [])]
+      .find((button) => words(button) === 'Cancel')
+      ?.click();
+    await fixture.whenStable();
+    expect(sheet()).toBeNull();
+    expect(fixture.componentInstance.picked).toHaveLength(1);
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
   });
 });

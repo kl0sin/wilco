@@ -1,10 +1,13 @@
+import { CdkDropList } from '@angular/cdk/drag-drop';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
-import type { BoardCard, BoardScope, ProjectDetail } from '@wilco/contracts';
+import type { BoardCard, BoardScope, ProjectDetail, Status } from '@wilco/contracts';
 import { cardMoves, lanesOf, type CardMove } from './board';
 import { BoardDonePanel } from './board-done-panel';
-import { BOARD, FLEET } from './testing';
+import { declared } from '../ui/atoms/testing';
+import { BOARD, FLEET, status } from './testing';
 
 const words = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
 
@@ -19,6 +22,9 @@ const words = (node: Element | null | undefined) => node?.textContent?.replace(/
     [canMove]="canMove()"
     [filtered]="filtered()"
     [movesOf]="movesOf"
+    [accepts]="accepts"
+    [dragged]="dragged()"
+    [pendingKey]="pendingKey()"
     (picked)="picked.push($event)"
   />`,
 })
@@ -32,6 +38,11 @@ class Host {
   readonly movesOf = (card: BoardCard): readonly CardMove[] =>
     cardMoves(FLEET, 'sprint', card, [card], true);
   readonly picked: { card: BoardCard; move: CardMove }[] = [];
+  /** Closed is refused from Reopened. */
+  readonly accepts = (card: BoardCard, to: Status) =>
+    !(card.status.name === 'Reopened' && to.name === 'Closed');
+  readonly dragged = signal<BoardCard | null>(null);
+  readonly pendingKey = signal<string | null>(null);
 }
 
 async function render(change: (host: Host) => void = () => undefined) {
@@ -140,5 +151,66 @@ describe('BoardDonePanel', () => {
     expect(fixture.componentInstance.picked.map((p) => [p.card.key, p.move.kind])).toEqual([
       ['FLT-516', 'status'],
     ]);
+  });
+
+  it('makes each section a drop list that never sorts, taking what its status may take', async () => {
+    const { fixture } = await render((host) => host.canMove.set(true));
+    const lists = fixture.debugElement
+      .queryAll(By.directive(CdkDropList))
+      .map((node) => node.injector.get(CdkDropList));
+    expect(lists.map((list) => [list.data.name, list.sortingDisabled])).toEqual([
+      ['Done', true],
+      ['Closed', true],
+    ]);
+    const reopened = { data: BOARD.cards[3] } as never;
+    void status;
+    expect(lists[0]?.enterPredicate(reopened, lists[0])).toBe(true);
+    expect(lists[1]?.enterPredicate(reopened, lists[1])).toBe(false);
+  });
+
+  it('says in a section’s head that the card being dragged may not come in', async () => {
+    const { el } = await render((host) => host.dragged.set(BOARD.cards[3] ?? null));
+    expect([...el.querySelectorAll('h2')].map(words)).toEqual([
+      'Done',
+      'Closed Not allowed from Reopened',
+    ]);
+    expect(el.querySelectorAll('section')[1]?.classList.contains('refused')).toBe(true);
+  });
+
+  it('shows a row waiting for the move panel without its handle, hidden from screen readers', async () => {
+    const { el } = await render((host) => {
+      host.canMove.set(true);
+      host.pendingKey.set('FLT-516');
+    });
+    const row = el.querySelector('li[data-key="FLT-516"]');
+    expect(row?.getAttribute('aria-hidden')).toBe('true');
+    expect(row?.querySelector('app-board-handle')).toBeNull();
+    expect(el.querySelector('li[data-key="FLT-517"] app-board-handle')).not.toBeNull();
+  });
+
+  it('rings the section a card is dragged over (board-c-moves frame 02)', async () => {
+    const { el } = await render((host) => host.canMove.set(true));
+    const section = el.querySelectorAll('section')[0] as HTMLElement;
+    const rows = section.querySelector('ul') as HTMLElement;
+    rows.classList.add('cdk-drop-list-dragging');
+    expect(declared(section, 'box-shadow')).toBe('var(--ring-open)');
+  });
+
+  it('never lets the browser drag a row’s link, which would cancel the row’s drag', async () => {
+    const { el } = await render((host) => host.canMove.set(true));
+    expect(el.querySelector<HTMLAnchorElement>('li a')?.draggable).toBe(false);
+  });
+
+  it('names Alt+ArrowLeft and Alt+ArrowRight as the keys of a row, and none to a reader', async () => {
+    const reader = await render();
+    expect(reader.el.querySelector('[aria-keyshortcuts]')).toBeNull();
+    TestBed.resetTestingModule();
+    const { el } = await render((host) => host.canMove.set(true));
+    expect(el.querySelector('li a')?.getAttribute('aria-keyshortcuts')).toBe(
+      'Alt+ArrowLeft Alt+ArrowRight',
+    );
+    expect(el.querySelector('li button')?.getAttribute('aria-keyshortcuts')).toBe(
+      'Alt+ArrowLeft Alt+ArrowRight',
+    );
   });
 });

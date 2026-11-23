@@ -101,6 +101,42 @@ export function applyMove(
   return [...rest.slice(0, index), moved, ...rest.slice(index)];
 }
 
+/** The board after a move: the card leaves its list (the open cards or the panel) for the target's, next to its anchor, or leaves the board for the backlog (`to` null). A card from the other list goes to the end of the target until the next load sorts it by rank. The resolution is the one sent, kept between two done statuses, and gone outside the panel. The store paints its moves on their way with it, and the page the card it shows pending under the move panel. */
+export function moveOnBoard(
+  board: Board,
+  key: string,
+  to: Status | null,
+  place: Place,
+  resolution?: string,
+): Board {
+  const card = [...board.cards, ...board.done].find((each) => each.key === key);
+  if (!card) return board;
+  if (to === null) return { ...board, cards: board.cards.filter((each) => each.key !== key) };
+  const toDone = to.category === 'done';
+  const from = board.cards.includes(card) ? 'cards' : 'done';
+  const target = toDone ? 'done' : 'cards';
+  const shown = { ...card, resolution: resolution ?? (toDone ? card.resolution : null) };
+  const list = (from === target ? board[target] : [...board[target], card]).map((each) =>
+    each === card ? shown : each,
+  );
+  const placed = applyMove(list, key, to, place, board.today);
+  return from === target
+    ? { ...board, [target]: placed }
+    : { ...board, [from]: board[from].filter((each) => each !== card), [target]: placed };
+}
+
+/** The lane next to `statusId` in a direction, the panel's sections after the last column, allowed or not: the one an Alt+Arrow that found no allowed lane names (moves frame 10). Null past either end. */
+export function laneBeside(
+  project: ProjectDetail,
+  statusId: string,
+  direction: -1 | 1,
+): Status | null {
+  const { open, done } = lanesOf(project);
+  const lanes = [...open, ...done];
+  const at = lanes.findIndex((status) => status.id === statusId);
+  return at < 0 ? null : (lanes[at + direction] ?? null);
+}
+
 /** Every card as the eye reads the board: column by column, then the panel's sections (plan decision 17). */
 export function visualOrder(
   project: ProjectDetail,

@@ -46,6 +46,11 @@
   --tick-person: #3f4860;
   --tick-auto: #6e7891;
   --strip-track: #e6e9f0;
+  --refused-surface: var(
+    --strip-track
+  ); /* a board column the dragged card may not enter (board-c-moves frame 01) */
+  --drag-shadow:
+    0 2px 4px #0d142614, 0 16px 32px #0d142629; /* the lifted board card: a shadow only, no ring, so it never reads as focus */
   --face-1: #d6339a;
   --face-1-ink: #ffe6f6;
   --face-1-shade: #5a0b3e;
@@ -116,6 +121,8 @@
   --tick-person: #c9d0e2;
   --tick-auto: #8c96b0;
   --strip-track: #3a4566;
+  --refused-surface: color-mix(in srgb, var(--canvas) 60%, var(--card));
+  --drag-shadow: 0 2px 4px #00000080, 0 16px 32px #000000b3;
   --face-1: #f25ab4;
   --face-1-ink: #3d0a2b;
   --face-1-shade: #7a1a52;
@@ -187,6 +194,8 @@
     --tick-person: #c9d0e2;
     --tick-auto: #8c96b0;
     --strip-track: #3a4566;
+    --refused-surface: color-mix(in srgb, var(--canvas) 60%, var(--card));
+    --drag-shadow: 0 2px 4px #00000080, 0 16px 32px #000000b3;
     --face-1: #f25ab4;
     --face-1-ink: #3d0a2b;
     --face-1-shade: #7a1a52;

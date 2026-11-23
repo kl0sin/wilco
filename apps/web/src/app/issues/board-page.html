@@ -139,6 +139,11 @@
             />
           }
         </div>
+        @if (canMove()) {
+          <p class="tw:sr-only" [id]="hintId" i18n>
+            Move a card with Alt (Option on a Mac) and the arrow keys, or with its Move to button.
+          </p>
+        }
         @if (summaryLine()) {
           <p class="summary">
             <!-- A new answer (the board the cards on screen show) is said again, even with the same sentence. -->
@@ -219,7 +224,7 @@
           }
         </div>
       } @else if (single()) {
-        <div class="gutters single-board board" [class.wl-fade-in]="waited()">
+        <div class="gutters single-board board" [class.wl-fade-in]="waited()" cdkDropListGroup>
           <app-form-field label="Column" i18n-label>
             <app-select [options]="choices()" [value]="chosen()" (picked)="chosen.set($event)">
               <ng-template appSelectOption [appSelectOptionOf]="choices()" let-option>
@@ -241,8 +246,20 @@
               [more]="board.doneMore"
               [scope]="board.scope"
               [projectKey]="key()"
-              [canMove]="canMove"
               [filtered]="shownFiltered()"
+              [canMove]="canMove()"
+              [movesOf]="movesOf()"
+              [hintId]="canMove() ? hintId : null"
+              [dragOff]="!canMove() || split()"
+              [accepts]="accepts()"
+              [dragged]="dragged()"
+              [pendingKey]="waiting()?.card?.key ?? null"
+              [held]="held()"
+              [sheet]="sheet()"
+              (picked)="picked($event)"
+              (lifted)="lifted($event)"
+              (landed)="landed()"
+              (dropped)="dropped($event)"
             />
           } @else {
             @for (column of columns(); track column.status.id) {
@@ -253,15 +270,28 @@
                   [cards]="column.cards"
                   [days]="days()"
                   [today]="board.today"
-                  [canMove]="canMove"
+                  [canMove]="canMove()"
+                  [movesOf]="movesOf()"
+                  [hintId]="canMove() ? hintId : null"
+                  [dragOff]="!canMove() || split()"
+                  [accepts]="accepts()"
+                  [dragged]="dragged()"
+                  [pendingKey]="waiting()?.card?.key ?? null"
+                  [held]="held()"
+                  [sheet]="sheet()"
+                  (picked)="picked($event)"
+                  (lifted)="lifted($event)"
+                  (landed)="landed()"
+                  (dropped)="dropped($event)"
                 />
               }
             }
           }
         </div>
       } @else {
-        <div class="body board" [class.wl-fade-in]="waited()">
-          <div class="strip" role="region" aria-label="Board columns" i18n-aria-label>
+        <div class="body board" [class.wl-fade-in]="waited()" cdkDropListGroup>
+          <!-- cdkScrollable: CDK follows the strip's own scroll during a drag (its auto-scroll near an edge), or the drop lists keep the places they had before it scrolled. -->
+          <div class="strip" cdkScrollable role="region" aria-label="Board columns" i18n-aria-label>
             <div class="columns">
               @for (column of columns(); track column.status.id) {
                 <app-board-column
@@ -269,7 +299,19 @@
                   [cards]="column.cards"
                   [days]="days()"
                   [today]="board.today"
-                  [canMove]="canMove"
+                  [canMove]="canMove()"
+                  [movesOf]="movesOf()"
+                  [hintId]="canMove() ? hintId : null"
+                  [dragOff]="!canMove() || split()"
+                  [accepts]="accepts()"
+                  [dragged]="dragged()"
+                  [pendingKey]="waiting()?.card?.key ?? null"
+                  [held]="held()"
+                  [sheet]="sheet()"
+                  (picked)="picked($event)"
+                  (lifted)="lifted($event)"
+                  (landed)="landed()"
+                  (dropped)="dropped($event)"
                 />
               }
             </div>
@@ -280,11 +322,35 @@
             [more]="board.doneMore"
             [scope]="board.scope"
             [projectKey]="key()"
-            [canMove]="canMove"
             [filtered]="shownFiltered()"
+            [canMove]="canMove()"
+            [movesOf]="movesOf()"
+            [hintId]="canMove() ? hintId : null"
+            [dragOff]="!canMove() || split()"
+            [accepts]="accepts()"
+            [dragged]="dragged()"
+            [pendingKey]="waiting()?.card?.key ?? null"
+            [held]="held()"
+            [sheet]="sheet()"
+            (picked)="picked($event)"
+            (lifted)="lifted($event)"
+            (landed)="landed()"
+            (dropped)="dropped($event)"
           />
         </div>
       }
     }
   }
 }
+<!-- The move panel (plan decision 14): wave C's panel in a dialog beside the lane the card goes to, or a sheet below 640 px. -->
+<ng-template #movePanel>
+  @if (waiting(); as waiting) {
+    <app-move-panel
+      class="board-move"
+      [key]="waiting.card.key"
+      [status]="waiting.to"
+      (confirmed)="confirmPanel($event)"
+      (cancelled)="cancelPanel()"
+    />
+  }
+</ng-template>

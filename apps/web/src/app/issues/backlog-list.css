@@ -8,7 +8,7 @@
   --ins-line: 2px;
   --ins-dot: 8px;
   --drag-tilt: 1deg;
-  --drag-shadow: var(--hover-shadow);
+  --row-lift-shadow: var(--hover-shadow);
 }
 
 /* The head, then the rows (or, under them, what an empty list says), then Show more and the list's foot. */
@@ -159,7 +159,7 @@ li:has(:focus-visible) .lead {
 .lifted {
   border-radius: var(--radius-md);
   background: var(--card);
-  box-shadow: var(--drag-shadow);
+  box-shadow: var(--row-lift-shadow);
   rotate: var(--drag-tilt);
   /* CDK moves the row's corner with the pointer; this takes it back to the list's start and to the slot's foot, so it steps with the slot (no transition: it would lag behind the pointer). */
   translate: var(--lift-x) calc(var(--lift-y) + var(--lift-offset));

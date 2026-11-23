@@ -11,6 +11,7 @@ import {
 import type { Status } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { InputDirective } from '../ui/atoms/input';
+import { IssueKey } from '../ui/atoms/issue-key';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { FormField } from '../ui/molecules/form-field';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
@@ -20,7 +21,15 @@ const CHOOSE = $localize`Choose a resolution.`;
 /** Confirms a move to one status: its resolution when it has a list, and an optional note. Sends nothing itself. issue-c frames 12, 14 and 22: a page card under the status row, the resolutions as compact radio tiles (one column under 640), the note without a resize grip; it enters with wl-enter and leaves at once. */
 @Component({
   selector: 'app-move-panel',
-  imports: [StatusGlyph, ButtonDirective, InputDirective, FormField, RadioTiles, RadioTile],
+  imports: [
+    StatusGlyph,
+    ButtonDirective,
+    InputDirective,
+    IssueKey,
+    FormField,
+    RadioTiles,
+    RadioTile,
+  ],
   templateUrl: './move-panel.html',
   host: { '(keydown.escape)': 'cancelled.emit()' },
   styles: `
@@ -73,6 +82,8 @@ const CHOOSE = $localize`Choose a resolution.`;
 })
 export class MovePanel {
   readonly status = input.required<Status>();
+  /** The issue moved, named in the heading where the panel stands apart from it (the board's: "Move FLT-449 to Closed", board-c-moves frame 04); none on the issue page. */
+  readonly key = input<string | null>(null);
   readonly confirmed = output<{ resolution?: string; note?: string }>();
   readonly cancelled = output<void>();
   /** The chosen resolution, `''` while none is. */
