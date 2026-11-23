@@ -121,7 +121,8 @@ export function configureApp(app: INestApplication, config: Config): void {
 
 export async function createApp(config: Config): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule.forRoot(config), {
-    logger: config.nodeEnv === 'test' ? false : new ConsoleLogger({ json: true }),
+    // Tests keep the errors only: an unexpected 500 then prints its cause instead of nothing.
+    logger: config.nodeEnv === 'test' ? ['error'] : new ConsoleLogger({ json: true }),
   });
   configureApp(app, config);
   await finishApp(app);

@@ -4,24 +4,35 @@ import { createDb } from '../../src/db/create-db.js';
 import type { DB } from '../../src/db/db.types.js';
 import { migrateToLatest } from '../../src/db/migrate.js';
 
-export const TEST_MIGRATION_URL =
-  process.env.TEST_MIGRATION_DATABASE_URL ??
-  'postgres://wilco_migrator:wilco_migrator@localhost:54320/wilco_test';
+// The database is published on 127.0.0.1 only. `localhost` dials [::1] first, where nothing listens, and 54320 lies in the ephemeral port range: about once in 16,384 dials (one pass of the sequential counter) the kernel hands out 54320 itself as the source port, the socket connects to itself and hangs until the pool's 2-second connect timeout, and a request answers 500. So the tests refuse `localhost`.
+export function loopbackAddress(url: string): string {
+  if (new URL(url).hostname === 'localhost')
+    throw new Error(`Use 127.0.0.1, not localhost, in ${url}: see test/support/db.ts.`);
+  return url;
+}
 
-export const TEST_APP_URL =
-  process.env.TEST_DATABASE_URL ?? 'postgres://wilco_app:wilco_app@localhost:54320/wilco_test';
+export const TEST_MIGRATION_URL = loopbackAddress(
+  process.env.TEST_MIGRATION_DATABASE_URL ??
+    'postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco_test',
+);
+
+export const TEST_APP_URL = loopbackAddress(
+  process.env.TEST_DATABASE_URL ?? 'postgres://wilco_app:wilco_app@127.0.0.1:54320/wilco_test',
+);
 
 export function connect(url: string): Kysely<unknown> {
   return createDb(url);
 }
 
-// Leaves an empty schema `public` in the state init.sql creates it in, so every migration runs from scratch.
+// Leaves an empty schema `public` in the state init.sql creates it in, so every migration runs from scratch. One transaction, and `if exists`: a run cut off halfway leaves the old schema, and a database that lost it anyway recovers.
 export async function resetTestDatabase(): Promise<void> {
   const db = connect(TEST_MIGRATION_URL);
   try {
-    await sql`drop schema public cascade`.execute(db);
-    await sql`create schema public`.execute(db);
-    await sql`grant usage on schema public to wilco_app`.execute(db);
+    await db.transaction().execute(async (trx) => {
+      await sql`drop schema if exists public cascade`.execute(trx);
+      await sql`create schema public`.execute(trx);
+      await sql`grant usage on schema public to wilco_app`.execute(trx);
+    });
   } finally {
     await db.destroy();
   }
