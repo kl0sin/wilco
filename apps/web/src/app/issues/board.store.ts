@@ -16,7 +16,7 @@ import { trackPending } from '../api/pending';
 import { cardsIn, moveOnBoard } from './board';
 import { BoardVisits } from './board-visits';
 import { FilterChoices } from './filter-choices';
-import { filterPairs, type Filters } from './filters';
+import { filterPairs, hasFilters, type Filters } from './filters';
 import { orderRefusal, samePlace } from './placement';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
@@ -74,7 +74,7 @@ const unmarked = (board: Board): Board => ({
   done: board.done.map((card) => (card.changed ? { ...card, changed: false } : card)),
 });
 
-/** One project's board (plan decision 27): the project and the board's answer, the cards in the one order with the next page's cursor, the panel of the first page. Provided by the page; it shows no toast and navigates nowhere (design system 7.2): every command answers an outcome. As part A's `BacklogStore`, moves show at once and leave one after another; the board on screen is always the server's last answer with the moves still on their way applied on top, and a refused move takes itself and the moves waiting behind it off the screen and reads the board again (not a move that was only not saved). Reloads wait while the page holds them (`hold`). The visit (`since`) is held per page entry from `BoardVisits`, sent on every later read and stamped once per entry. Requests run as pending tasks, so `whenStable()` waits for them. */
+/** One project's board (plan decision 27): the project and the board's answer, the cards in the one order with the next page's cursor, the panel of the first page. Provided by the page; it shows no toast and navigates nowhere (design system 7.2): every command answers an outcome. As part A's `BacklogStore`, moves show at once and leave one after another; the board on screen is always the server's last answer with the moves still on their way applied on top, and a refused move takes itself and the moves waiting behind it off the screen and reads the board again (not a move that was only not saved). Reloads wait while the page holds them (`hold`). The visit (`since`) is held per page entry from `BoardVisits`, sent on every later read and stamped once per entry, once the whole board was shown. Requests run as pending tasks, so `whenStable()` waits for them. */
 @Injectable()
 export class BoardStore {
   private readonly api = inject(ApiClient);
@@ -124,11 +124,13 @@ export class BoardStore {
   private loadingMore = false;
   /** This entry's visit was stamped. */
   private stamped = false;
+  /** When this entry's first board was read: the stamp's time, however late it is sent (plan decision 18). */
+  private readAt: string | null = null;
   /** Counts the moves the server agreed to, and keeps each with its answer until a read that began after it is shown: a read that began before a move was saved does not hold it yet, and the move is put on top of it (a reload racing a move never shows the card back where it was). */
   private saves = 0;
   private saved: { move: Move; answer: Partial<BoardCard>; seq: number }[] = [];
 
-  /** A new page entry (plan decision 18): the visit from `BoardVisits`, else the answer's `lastVisit`, then remembered; the visit is stamped with the answer's `readAt` after the first ready load. */
+  /** A new page entry (plan decision 18): the visit from `BoardVisits`, else the answer's `lastVisit`, then remembered; the visit is stamped with the first answer's `readAt` once the whole board was shown (`stampOnceWhole`). */
   load(key: string, query: BoardLoad): Promise<void> {
     const run = ++this.run;
     ++this.list;
@@ -141,6 +143,7 @@ export class BoardStore {
     this.refreshingValue.set(false);
     this.shownValue.set(null);
     this.stamped = false;
+    this.readAt = null;
     this.choices.use(key);
     const held = this.visits.since(key);
     this.sinceValue.set(held ?? null);
@@ -156,15 +159,8 @@ export class BoardStore {
         this.visits.remember(key, loaded.board.lastVisit);
         this.sinceValue.set(this.visits.since(key) ?? null);
       }
+      this.readAt = loaded.board.readAt;
       this.show(loaded);
-      if (this.stamped) return;
-      this.stamped = true;
-      // The marks are a convenience: a stamp that fails is not said.
-      await this.api.post(
-        `/projects/${encodeURIComponent(key)}/board/visit`,
-        { readAt: loaded.board.readAt },
-        NO_BODY,
-      );
     });
   }
 
@@ -237,6 +233,7 @@ export class BoardStore {
           nextCursor: page.data.nextCursor,
         });
         ++this.pages;
+        this.stampOnceWhole();
         return true;
       } finally {
         if (this.run === run && this.list === list) this.loadingMore = false;
@@ -388,6 +385,19 @@ export class BoardStore {
       ),
     );
     this.stateValue.set('ready');
+    this.stampOnceWhole();
+  }
+
+  /** Stamps the visit once this entry has shown the whole board: every page, no filter (the changed filter is the page's and reads nothing). Until then the cards not read are not seen, so stamping would hide their changes for good; a visit that never shows the whole board is not stamped, and the next one marks more, never less. The stamp is the first read's time, so a change made since is still marked next time. The marks are a convenience: a stamp that fails is not said and not sent again, and the board does not wait for it (a pending task of its own, so whenStable still does). */
+  private stampOnceWhole(): void {
+    const query = this.shownValue();
+    if (this.stamped || this.readAt === null || this.base?.nextCursor !== null) return;
+    if (query && hasFilters(query.filters)) return;
+    this.stamped = true;
+    const readAt = this.readAt;
+    void trackPending(this.tasks, () =>
+      this.api.post(`/projects/${encodeURIComponent(this.key)}/board/visit`, { readAt }, NO_BODY),
+    );
   }
 
   private marked(board: Board): Board {

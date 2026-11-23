@@ -121,6 +121,8 @@ const notFound = (value: string) => $localize`${value}:value: (not found)`;
       (opened)="opened('label')"
       (cleared)="set('label', [], true)"
     />
+    <!-- A filter of the page's own after the pills (the board's "Changed since my last visit"). -->
+    <ng-content />
 
     <app-filter-menu
       #typeMenu

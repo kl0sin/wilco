@@ -76,6 +76,11 @@ app-page-header {
   min-inline-size: 0;
 }
 
+/* With the since-line, the scope and the line share the first row and the filters take their own (board-c frames 01, 09); without it, the filters sit beside the scope (states frame 13). */
+.tools.with-since app-filter-bar {
+  flex-basis: 100%;
+}
+
 .scope {
   flex-shrink: 0;
   max-inline-size: 100%;
@@ -103,7 +108,8 @@ app-page-header {
 }
 
 .summary [role='alert'],
-.more [role='alert'] {
+.more [role='alert'],
+.ways [role='alert'] {
   color: var(--danger-text);
 }
 

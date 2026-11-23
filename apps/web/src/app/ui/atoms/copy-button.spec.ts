@@ -84,6 +84,27 @@ describe('CopyButton', () => {
     expect(button?.querySelector('app-icon')).not.toBeNull();
   });
 
+  it('shows what it copies as its words, quiet and 32 px, when it names that itself (the issue page’s copy line)', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: Clipboard, useValue: { copy: () => true } }],
+    });
+    const fixture = TestBed.createComponent(CopyButton);
+    fixture.componentRef.setInput('text', 'Start FLT-501 in wilco');
+    fixture.componentRef.setInput('label', 'Copy line for assistant');
+    fixture.componentRef.setInput('kind', 'named');
+    fixture.componentRef.setInput('size', 'md');
+    fixture.componentRef.setInput('quiet', true);
+    await fixture.whenStable();
+    const button = (fixture.nativeElement as HTMLElement).querySelector('button');
+    expect([
+      button?.textContent?.trim(),
+      button?.hasAttribute('aria-label'),
+      button?.classList.contains('wl-btn--ghost'),
+      button?.classList.contains('wl-btn--md'),
+      button?.querySelector('app-icon') !== null,
+    ]).toEqual(['Copy line for assistant', false, true, true, true]);
+  });
+
   it('copies the text and says "Copied" beside the button, then politely to screen readers', async () => {
     const { fixture, copy, pressNow, copied } = await render(true);
     vi.useFakeTimers();

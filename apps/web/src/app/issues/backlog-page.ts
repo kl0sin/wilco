@@ -164,15 +164,25 @@ export class BacklogPage {
     return outcome;
   }
 
-  /** A move asked for on a list (plan decisions 29, 30): said at once; Alt+Arrow and Move to slide the rows of the lists it touches and keep focus on the moved row (its link after Alt+Arrow, its handle in its new list after Move to, or that list's heading when the row landed past its loaded rows); a drop does neither (CDK animates it, the pointer is the person's). A refused move is put back and the lists are read again: focus goes to the moved row if a list still shows it, else to the heading of the list it was in (after a drop, only when focus went with the row). Nothing is focused once the page has gone. */
+  /** A move asked for on a list (plan decisions 29, 30): said at once; Alt+Arrow and Move to slide the rows of the lists it touches and keep focus on the moved row (its link after Alt+Arrow, its handle in its new list after Move to, or that list's heading when the row landed past its loaded rows); a drop does neither (CDK animates it, the pointer is the person's), except onto the folded active sprint, which shows no row: focus goes to its heading. A refused move is put back and the lists are read again: focus goes to the moved row if a list still shows it, else to the heading of the list it was in (after a drop, only when focus went with the row). Nothing is focused once the page has gone. */
   protected async moved({ keys, from, to, place, how }: Moved): Promise<void> {
     const key = keys[0] ?? '';
     const sprint = this.store.sprints()?.sprints.find((each) => each.number === to);
     announcePolitely(this.injector, moveSentence(key, from === to, place, sprint?.name ?? null));
     const on = how === 'step' ? 'link' : 'handle';
     let outcome: Promise<PlanOutcome>;
-    if (how === 'drag') outcome = this.move(keys, to, place);
-    else {
+    if (how === 'drag') {
+      outcome = this.move(keys, to, place);
+      // The folded sprint shows no row to go with: focus goes to its heading, as after Move to, unless the pointer put it somewhere.
+      if (sprint?.state === 'active')
+        afterNextRender(
+          () => {
+            const focused = document.activeElement;
+            if (!this.left && (!focused || focused === document.body)) this.focusListHeading(to);
+          },
+          { injector: this.injector },
+        );
+    } else {
       outcome = Promise.resolve({ ok: true });
       await withReorderMotion(
         () => {

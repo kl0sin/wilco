@@ -116,6 +116,30 @@ describe('BoardDonePanel', () => {
     expect(el.querySelector('.none')).toBeNull();
   });
 
+  it('says "No cards." once when filters leave no done issue (board-c-states frame 12)', async () => {
+    const { el } = await render((host) => {
+      host.cards.set([]);
+      host.filtered.set(true);
+    });
+    expect(el.querySelector('h2')).toBeNull();
+    expect(words(el.querySelector('aside'))).toBe('No cards.');
+  });
+
+  it('marks a row changed since the last visit, and says so in what describes its link', async () => {
+    const { el } = await render((host) =>
+      host.cards.set(BOARD.done.map((card) => ({ ...card, changed: card.key === 'FLT-516' }))),
+    );
+    const marks = el.querySelectorAll('app-changed-mark');
+    expect(marks).toHaveLength(1);
+    const row = el.querySelector('li[data-key="FLT-516"]');
+    const details = document.getElementById(
+      row?.querySelector('a')?.getAttribute('aria-describedby') ?? '',
+    );
+    expect(details?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
+      'Changed since your last visit',
+    );
+  });
+
   it('names each section once: the region by its heading, the list without a second name', async () => {
     const { el } = await render();
     const section = el.querySelector('section');

@@ -202,4 +202,43 @@ describe('FilterPill', () => {
     expect(update).toHaveBeenCalledTimes(1);
     vi.restoreAllMocks();
   });
+
+  it('is a pressed toggle with its own glyph and no menu when given pressed (the board’s changed filter)', async () => {
+    @Component({
+      imports: [FilterPill],
+      template: `<app-filter-pill
+        [label]="label"
+        [pressed]="on()"
+        (pressedChange)="asked.push($event)"
+        ><span pillGlyph class="glyph">*</span></app-filter-pill
+      >`,
+    })
+    class Toggle {
+      protected readonly label = 'Changed since my last visit';
+      readonly on = signal(false);
+      readonly asked: boolean[] = [];
+    }
+    const fixture = TestBed.createComponent(Toggle);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const button = el.querySelector('button') as HTMLButtonElement;
+    expect([
+      el.querySelectorAll('button').length,
+      button.getAttribute('aria-pressed'),
+      button.hasAttribute('aria-haspopup'),
+      button.textContent?.replace(/\s+/g, ' ').trim(),
+      button.querySelector('.glyph') !== null,
+      el.querySelector('.pill')?.classList.contains('on'),
+    ]).toEqual([1, 'false', false, '*Changed since my last visit', true, false]);
+    button.click();
+    fixture.componentInstance.on.set(true);
+    await fixture.whenStable();
+    expect(fixture.componentInstance.asked).toEqual([true]);
+    // Pressed: the active pill's ring and a check, so the state never rests on colour.
+    expect([
+      button.getAttribute('aria-pressed'),
+      el.querySelector('.pill')?.classList.contains('on'),
+      button.querySelector('app-icon') !== null,
+    ]).toEqual(['true', true, true]);
+  });
 });

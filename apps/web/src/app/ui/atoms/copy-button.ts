@@ -1,11 +1,19 @@
 import { Clipboard } from '@angular/cdk/clipboard';
-import { Component, Injector, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  Injector,
+  booleanAttribute,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { announcePolitely } from './announce';
 import { ButtonDirective } from './button';
 import { Icon } from './icon';
 
-/** `xl` sits beside a 40 px field (the secret), `sm` in a code block's bar. */
-export type CopyButtonSize = 'sm' | 'xl';
+/** `xl` sits beside a 40 px field (the secret), `md` beside a 32 px pill (the issue page's copy line), `sm` in a code block's bar. */
+export type CopyButtonSize = 'sm' | 'md' | 'xl';
 
 /** Copies a text and says so (controls mockup): the one home of the inline "Copied" confirmation (docs/design/design-system.md 4.2). It copies through CDK's Clipboard, which needs no secure context; the text is never rendered, put in an attribute or announced. After a copy, "Copied" (a check in --chip-ok, the word in --text) enters beside the button, on the side away from the edge (`confirm`), and is said politely; the next copy shows it again. When the copy does not work, nothing is said here and `failed` fires (and `copied` when it does), so the part around it selects the text for the person and says how to copy it by hand. */
 @Component({
@@ -13,9 +21,17 @@ export type CopyButtonSize = 'sm' | 'xl';
   imports: [ButtonDirective, Icon],
   host: { '[attr.data-confirm]': 'confirm()' },
   template: `
-    <button type="button" appButton [size]="size()" [attr.aria-label]="label()" (click)="copy()">
+    <button
+      type="button"
+      [appButton]="quiet() ? 'ghost' : 'line'"
+      [size]="size()"
+      [attr.aria-label]="kind() === 'named' ? null : label()"
+      (click)="copy()"
+    >
       @if (kind() === 'link') {
         <app-icon name="link" /><span i18n>Copy link</span>
+      } @else if (kind() === 'named') {
+        <app-icon name="copy" /><span>{{ label() }}</span>
       } @else {
         <app-icon name="copy" /><span i18n>Copy</span>
       }
@@ -61,8 +77,10 @@ export class CopyButton {
   readonly size = input<CopyButtonSize>('xl');
   /** Where "Copied" appears: after the button (`end`, beside a field) or before it (`start`, at the end of a bar), so the button never moves. */
   readonly confirm = input<'start' | 'end'>('end');
-  /** What it copies, in its word and icon: `copy` ("Copy", a secret or a command), `link` ("Copy link", an address). */
-  readonly kind = input<'copy' | 'link'>('copy');
+  /** What it copies, in its word and icon: `copy` ("Copy", a secret or a command), `link` ("Copy link", an address), `named` (its label is its words: "Copy line for assistant"). */
+  readonly kind = input<'copy' | 'link' | 'named'>('copy');
+  /** The ghost look, for a quiet action beside others (the issue page's copy line: never the accent, plan P2B decision 22). */
+  readonly quiet = input(false, { transform: booleanAttribute });
   readonly failed = output<void>();
   /** A copy worked: the part around it takes its failure line away. */
   readonly copied = output<void>();

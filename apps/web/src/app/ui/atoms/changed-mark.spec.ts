@@ -32,4 +32,17 @@ describe('ChangedMark', () => {
     const card = (await render()).querySelector('svg');
     expect([card?.getAttribute('width'), card?.getAttribute('height')]).toEqual(['16', '11']);
   });
+
+  it('is decorative where words beside it say what it means, and quiet in a control', async () => {
+    const fixture = TestBed.createComponent(ChangedMark);
+    fixture.componentRef.setInput('decorative', true);
+    fixture.componentRef.setInput('tone', 'quiet');
+    await fixture.whenStable();
+    const host = fixture.nativeElement as HTMLElement;
+    expect(host.getAttribute('aria-hidden')).toBe('true');
+    expect(host.querySelector('[role="img"]')).toBeNull();
+    expect(host.querySelector('[aria-label]')).toBeNull();
+    expect(host.classList.contains('quiet')).toBe(true);
+    expect((await render()).classList.contains('quiet')).toBe(false);
+  });
 });

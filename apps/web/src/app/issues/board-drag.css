@@ -20,6 +20,11 @@
   color: var(--text2);
 }
 
+/* A card scrolled into view (J, a move) keeps room for its focus ring at the strip's edge (board-c-moves frame 14). */
+li[data-key] {
+  scroll-margin: var(--space-8);
+}
+
 /* A card waiting for the move panel (board-c-moves frame 04): outlined, without its handle. */
 li.pending > app-board-card,
 li.pending.row {

@@ -102,12 +102,18 @@ describe('BacklogPage', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('shows the backlog and the sprints of the project in two panes, under the one heading', async () => {
-    const { el, text, keys } = await render();
+    const { el, text, keys, server } = await render();
     expect([...el.querySelectorAll('h1')].map(text)).toEqual(['Backlog']);
+    // The folded active sprint's rows are on the board: they are not read here.
+    expect(server.calls.map((call) => call.path)).not.toContain(
+      '/projects/FLT/issues?sprint=14&limit=100',
+    );
     expect([...el.querySelectorAll('h2')].map(text)).toEqual(['Backlog', 'Sprints']);
     expect([...el.querySelectorAll('h3')].map(text)).toEqual(['Sprint 14', 'Sprint 15']);
     expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
-    expect(keys('Sprint 14')).toEqual(['FLT-501', 'FLT-503']);
+    // The active sprint is folded: its rows are on the board (plan P2B decision 33).
+    expect(keys('Sprint 14')).toEqual([]);
+    expect(text(el.querySelector('app-sprint-card a'))).toBe('Open board');
     expect(text(el.querySelector('.lead p'))).toBe('Your order: what is on top is worked on next.');
     // The rows are wave C's, without a status (plan decision 28).
     expect(el.querySelector('app-issue-row .status')).toBeNull();
@@ -149,7 +155,7 @@ describe('BacklogPage', () => {
     late.open();
     await fixture.whenStable();
     expect(el.querySelector('.wl-skeleton')).toBeNull();
-    expect(el.querySelectorAll('ul[aria-labelledby] li').length).toBe(4);
+    expect(el.querySelectorAll('ul[aria-labelledby] li').length).toBe(2);
   });
 
   it('says the backlog could not be loaded and loads again on Try again', async () => {
@@ -221,7 +227,7 @@ describe('BacklogPage', () => {
   it('shows no quick-add to a Viewer, nor in an archived project, which says it is read-only', async () => {
     const viewer = await render({ 'GET /projects/FLT': ok({ ...FLEET, role: 'Viewer' }) });
     expect(viewer.field()).toBeNull();
-    expect(viewer.el.querySelectorAll('ul li').length).toBe(4);
+    expect(viewer.el.querySelectorAll('ul li').length).toBe(2);
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const archived = await render({
@@ -330,7 +336,13 @@ describe('BacklogPage', () => {
   });
 
   it('moves a row to a sprint from Move to, says so and puts focus on its handle there', async () => {
-    const { fixture, keys, posts, row } = await render({ 'POST /projects/FLT/order': PLACED });
+    const { fixture, keys, posts, row } = await render({
+      'POST /projects/FLT/order': PLACED,
+      'GET /projects/FLT/issues?sprint=15&limit=100': page([
+        backlogItem('FLT-512'),
+        backlogItem('FLT-513', { done: true }),
+      ]),
+    });
     const handle = row('FLT-530')?.querySelector<HTMLButtonElement>('app-backlog-handle button');
     handle?.focus();
     handle?.click();
@@ -342,20 +354,39 @@ describe('BacklogPage', () => {
       'Sprint 14 · active',
       'Sprint 15',
     ]);
-    items[2]?.click();
+    items[3]?.click();
     await fixture.whenStable();
     expect(posts().map((call) => call.body)).toEqual([
-      { keys: ['FLT-530'], sprint: 14, at: 'bottom' },
+      { keys: ['FLT-530'], sprint: 15, at: 'bottom' },
     ]);
     // Placed after the open rows: a done row stays at the sprint's foot (decision 38).
-    expect(keys('Sprint 14')).toEqual(['FLT-501', 'FLT-530', 'FLT-503']);
-    await vi.waitFor(() => expect(announced()).toBe('Moved FLT-530 to Sprint 14.'));
+    expect(keys('Sprint 15')).toEqual(['FLT-512', 'FLT-530', 'FLT-513']);
+    await vi.waitFor(() => expect(announced()).toBe('Moved FLT-530 to Sprint 15.'));
     await vi.waitFor(() =>
       expect(document.activeElement?.getAttribute('aria-label')).toBe('Move FLT-530'),
     );
     expect(document.activeElement?.closest('ul')?.getAttribute('aria-labelledby')).toBe(
-      'wl-sprint-14',
+      'wl-sprint-15',
     );
+  });
+
+  it('moves a row into the folded active sprint from Move to, and puts focus on its heading', async () => {
+    const { fixture, keys, posts, row } = await render({ 'POST /projects/FLT/order': PLACED });
+    const handle = row('FLT-530')?.querySelector<HTMLButtonElement>('app-backlog-handle button');
+    handle?.focus();
+    handle?.click();
+    await fixture.whenStable();
+    [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')]
+      .find((item) => item.textContent?.trim() === 'Sprint 14 · active')
+      ?.click();
+    await fixture.whenStable();
+    expect(posts().map((call) => call.body)).toEqual([
+      { keys: ['FLT-530'], sprint: 14, at: 'bottom' },
+    ]);
+    expect(keys('Backlog')).toEqual(['FLT-529']);
+    expect(row('FLT-530')).toBeNull();
+    await vi.waitFor(() => expect(announced()).toBe('Moved FLT-530 to Sprint 14.'));
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('wl-sprint-14'));
   });
 
   it('puts focus on the sprint heading after Move to into a sprint whose row lands past the loaded rows', async () => {
@@ -431,6 +462,26 @@ describe('BacklogPage', () => {
     expect(declared(document.activeElement as Element, 'outline')).toBe('var(--focus-ring)');
   });
 
+  it('puts focus on the folded sprint’s heading after a drop on it, as Move to does', async () => {
+    const { fixture, posts } = await render({ 'POST /projects/FLT/order': PLACED });
+    const [backlog, active] = fixture.debugElement
+      .queryAll(By.directive(CdkDropList))
+      .map((node) => node.injector.get(CdkDropList));
+    (document.activeElement as HTMLElement | null)?.blur();
+    (active as CdkDropList).dropped.emit({
+      previousContainer: backlog,
+      container: active,
+      previousIndex: 1,
+      currentIndex: 0,
+      item: { data: 'FLT-530' },
+    } as unknown as CdkDragDrop<ListId, ListId, string>);
+    await fixture.whenStable();
+    expect(posts().map((call) => call.body)).toEqual([
+      { keys: ['FLT-530'], sprint: 14, at: 'bottom' },
+    ]);
+    await vi.waitFor(() => expect(document.activeElement?.id).toBe('wl-sprint-14'));
+  });
+
   it("puts focus on the sprints' heading after a refused move when its sprint is gone", async () => {
     const { fixture, press } = await render({
       'POST /projects/FLT/order': {
@@ -439,9 +490,9 @@ describe('BacklogPage', () => {
       },
       'GET /projects/FLT/sprints': [
         ok(SPRINTS),
-        ok({ ...SPRINTS, sprints: SPRINTS.sprints.slice(1) } satisfies SprintList),
+        ok({ ...SPRINTS, sprints: SPRINTS.sprints.slice(0, 1) } satisfies SprintList),
       ],
-      'GET /projects/FLT/issues?sprint=14&limit=100': page([
+      'GET /projects/FLT/issues?sprint=15&limit=100': page([
         backlogItem('FLT-501'),
         backlogItem('FLT-502'),
       ]),
@@ -671,7 +722,9 @@ describe('BacklogPage', () => {
       await vi.waitFor(() =>
         expect([...el.querySelectorAll('h3')].map(text)).toEqual(['Sprint 15']),
       );
-      expect(keys('Sprint 15')).toEqual(['FLT-501']);
+      // Sprint 15 runs now: folded, its rows on the board.
+      expect(keys('Sprint 15')).toEqual([]);
+      expect(text(el.querySelector('app-sprint-card a'))).toBe('Open board');
       expect(text(el.querySelector('.ended'))).toBe('Sprint 14 ended on Sat 21 Nov.');
       // Its card and its More went with it: focus goes to the Sprints heading, and the notice is said.
       await vi.waitFor(() => expect(document.activeElement?.id).toBe('wl-sprints-pane'));

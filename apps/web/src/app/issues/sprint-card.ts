@@ -1,8 +1,10 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { Component, computed, input, output, viewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { IssueListItem, Sprint } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
+import { LinkDirective } from '../ui/atoms/link';
 import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { SizeTally } from '../ui/atoms/size-tally';
 import { SprintMeter, daysLeft, formatDay } from '../ui/atoms/sprint-meter';
@@ -11,7 +13,7 @@ import { BacklogList, type Moved } from './backlog-list';
 /** The sentence of an empty sprint's drop area (plan decision 34). */
 export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.`;
 
-/** One open sprint in the sprint pane (sprint frames 01, 02 and 12; backlog-c frames 01, 16, 18, 24): its header, its list (a `BacklogList`, named by the card's `h3`) and, for a planned sprint, the foot with the size tally and when it begins. The active sprint: name, "active", the meter, the working days left ("Last day" on its last) and the goal, with a More menu ("Edit sprint", "End sprint now"); a planned one: name, Edit, its dates and its goal. Nothing in the header says "Start" (decision 34). Presentational: it emits `edit`, `end` and its list's `moved` and `more`. */
+/** One open sprint in the sprint pane (sprint frames 01, 02 and 12; backlog-c frames 01, 16, 18, 24): its header, its list (a `BacklogList`, named by the card's `h3`) and, for a planned sprint, the foot with the size tally and when it begins. The active sprint is folded to its header and "Open board" (board-c-moves frames 27, 28; plan P2B decision 33): its rows are on the board, and a row dropped on it goes to its bottom. The active sprint: name, "active", the meter, the working days left ("Last day" on its last) and the goal, with a More menu ("Edit sprint", "End sprint now"); a planned one: name, Edit, its dates and its goal. Nothing in the header says "Start" (decision 34). Presentational: it emits `edit`, `end` and its list's `moved` and `more`. */
 @Component({
   selector: 'app-sprint-card',
   imports: [
@@ -20,6 +22,8 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
     CdkMenuItem,
     ButtonDirective,
     Icon,
+    LinkDirective,
+    RouterLink,
     MenuItem,
     MenuPanel,
     SizeTally,
@@ -31,12 +35,13 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
     <app-backlog-list
       [id]="sprint.number"
       [labelledBy]="headingId()"
-      [items]="items()"
+      [items]="active() ? [] : items()"
       [sprints]="sprints()"
       [canPlan]="canPlan()"
       [dragOff]="dragOff()"
-      [hasMore]="hasMore()"
-      [emptyText]="canPlan() ? dropText : null"
+      [hasMore]="!active() && hasMore()"
+      [folded]="active()"
+      [emptyText]="canPlan() && !active() ? dropText : null"
       (moved)="moved.emit($event)"
       (more)="more.emit()"
     >
@@ -98,7 +103,19 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
           <p class="goal">{{ sprint.goal }}</p>
         }
       </div>
-      @if (!active()) {
+      @if (active()) {
+        <!-- Folded (plan P2B decision 33): its rows are on the board. -->
+        <div listEmpty class="foot">
+          <a
+            appLink
+            class="open-board"
+            [routerLink]="['/projects', projectKey(), 'board']"
+            [queryParams]="{ scope: 'sprint' }"
+            i18n
+            >Open board</a
+          >
+        </div>
+      } @else {
         <div listFoot class="foot">
           <app-size-tally [tally]="sprint.tally" />
           <p class="begins">{{ begins() }}</p>
@@ -222,6 +239,8 @@ export class SprintCard {
   readonly sprints = input.required<readonly Sprint[]>();
   readonly canPlan = input(false);
   readonly dragOff = input(false);
+  /** For the folded active sprint's "Open board". */
+  readonly projectKey = input.required<string>();
   readonly hasMore = input(false);
   readonly moved = output<Moved>();
   readonly more = output<void>();

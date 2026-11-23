@@ -79,6 +79,25 @@ describe('CodeBlock', () => {
     );
   });
 
+  it('selects its code and says how to copy by hand when a copy of it failed elsewhere, under its own caption icon', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: Clipboard, useValue: { copy: () => true } }],
+    });
+    const fixture = TestBed.createComponent(CodeBlock);
+    fixture.componentRef.setInput('code', 'Start FLT-501 in wilco');
+    fixture.componentRef.setInput('label', 'line for assistant');
+    fixture.componentRef.setInput('caption', 'Line for assistant');
+    fixture.componentRef.setInput('captionIcon', 'copy');
+    fixture.componentRef.setInput('selected', true);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.textContent).toContain(
+      'Copy did not work. The text is selected: press Ctrl+C or ⌘C.',
+    );
+    expect(document.getSelection()?.toString()).toBe('Start FLT-501 in wilco');
+    expect(el.querySelector('.caption')?.textContent?.trim()).toBe('Line for assistant');
+  });
+
   it('takes the failure line away when a later copy works', async () => {
     const { fixture, second } = await render([false, true]);
     second?.querySelector('button')?.click();

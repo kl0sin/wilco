@@ -3,15 +3,18 @@ import {
   DOCUMENT,
   ElementRef,
   Injector,
+  afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { announcePolitely } from './announce';
 import { CopyButton } from './copy-button';
-import { Icon } from './icon';
+import { Icon, type IconName } from './icon';
 
 /** Text a person pastes somewhere (controls mockup; docs/design/design-system.md 5.5 Code block): a region named by `label`, a bar with where the text goes (`caption`) and its own Copy ("Copy <label>"), and the code in a `pre` that keeps its lines as they are and scrolls sideways inside itself, never the page; the `pre` takes focus, so a keyboard can scroll it. A `prompt` draws "$ " before a command, which is never copied. When copying fails, the code is selected and the block says how to copy it by hand. */
 @Component({
@@ -22,14 +25,14 @@ import { Icon } from './icon';
       <div class="bar">
         <span class="caption">
           @if (caption(); as caption) {
-            <app-icon name="terminal" [size]="12" />{{ caption }}
+            <app-icon [name]="captionIcon()" [size]="12" />{{ caption }}
           }
         </span>
         <app-copy-button
           size="sm"
           [confirm]="'start'"
           [text]="code()"
-          [label]="copyLabel()"
+          [label]="copyAs() ?? copyLabel()"
           (failed)="selectByHand()"
           (copied)="failed.set(false)"
         />
@@ -115,11 +118,24 @@ export class CodeBlock {
   /** Where the text goes, shown in the bar: "Terminal", "~/.zshrc". */
   readonly caption = input<string>();
   readonly prompt = input(false, { transform: (value: boolean | '') => value !== false });
+  /** The caption's icon: a terminal for a command, a copy icon for a line to paste. */
+  readonly captionIcon = input<IconName>('terminal');
+  /** A copy of this code failed elsewhere (a button that copies it without the block): the code is selected and the block says how to copy by hand, as after its own failure. A count of those failures selects it again at each new one. */
+  readonly selected = input<boolean | number>(false);
+  /** The name of the block's own Copy where "Copy <label>" would repeat the name of the button beside it ("Copy again"). */
+  readonly copyAs = input<string | null>(null);
   protected readonly failed = signal(false);
   private readonly text = viewChild.required<ElementRef<HTMLElement>>('text');
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
   protected readonly copyLabel = computed(() => $localize`Copy ${this.label()}:what:`);
+
+  constructor() {
+    effect(() => {
+      if (this.selected())
+        untracked(() => afterNextRender(() => this.selectByHand(), { injector: this.injector }));
+    });
+  }
 
   protected selectByHand(): void {
     const range = this.document.createRange();

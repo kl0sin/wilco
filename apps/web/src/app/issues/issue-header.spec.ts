@@ -1,12 +1,18 @@
+import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
 import type { Issue } from '@wilco/contracts';
 import { IssueHeader } from './issue-header';
-import { FLEET, fleetIssue } from './testing';
+import { FLEET, fleetIssue, status } from './testing';
 
 const PIOTR = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
 
-async function render(issue: Issue) {
+const LINE = 'Start FLT-449 in wilco: call start_issue with key FLT-449, then work from its brief.';
+
+async function render(issue: Issue, { canCopy = false, copies = true } = {}) {
+  const copy = vi.fn<(text: string) => boolean>(() => copies);
+  TestBed.configureTestingModule({ providers: [{ provide: Clipboard, useValue: { copy } }] });
   const fixture = TestBed.createComponent(IssueHeader);
+  fixture.componentRef.setInput('canCopy', canCopy);
   fixture.componentRef.setInput('issue', issue);
   fixture.componentRef.setInput('statuses', FLEET.statuses);
   fixture.componentRef.setInput('canUpdate', true);
@@ -14,7 +20,7 @@ async function render(issue: Issue) {
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
-  return { el, text };
+  return { el, text, fixture, copy };
 }
 
 describe('IssueHeader', () => {
@@ -46,5 +52,57 @@ describe('IssueHeader', () => {
       text(el.querySelector('.assigned')),
       el.querySelector('.assigned app-person-label svg.empty') !== null,
     ]).toEqual(['Assigned to Unassigned', true]);
+  });
+
+  it('offers a quiet Copy line for assistant that changes nothing', async () => {
+    const { el, fixture, copy } = await render(fleetIssue(), { canCopy: true });
+    const button = el.querySelector<HTMLButtonElement>('app-copy-button button');
+    expect([
+      button?.textContent?.trim(),
+      button?.classList.contains('wl-btn--accent'),
+      button?.classList.contains('wl-btn--ghost'),
+    ]).toEqual(['Copy line for assistant', false, true]);
+    // Between the status and who it is assigned to (board-c-moves frame 24).
+    expect(
+      el.querySelector('.row app-status-control + app-copy-button + .assigned'),
+    ).not.toBeNull();
+    button?.click();
+    await fixture.whenStable();
+    expect(copy.mock.calls).toEqual([[LINE]]);
+    expect(el.querySelector('app-copy-button .copied')?.textContent?.trim()).toBe('Copied');
+    expect(el.textContent).not.toMatch(/\bStart\b/);
+  });
+
+  it('offers no copy line on a done issue or to a person who may not work', async () => {
+    const done = await render(fleetIssue({ status: status('Done') }), { canCopy: true });
+    expect(done.el.querySelector('app-copy-button')).toBeNull();
+    TestBed.resetTestingModule();
+    const viewer = await render(fleetIssue());
+    expect(viewer.el.querySelector('app-copy-button')).toBeNull();
+  });
+
+  it('shows the line to copy by hand when the copy fails', async () => {
+    const { el, fixture } = await render(fleetIssue(), { canCopy: true, copies: false });
+    el.querySelector<HTMLButtonElement>('app-copy-button button')?.click();
+    await fixture.whenStable();
+    const block = el.querySelector('app-code-block');
+    expect(block?.querySelector('pre')?.textContent).toContain(LINE);
+    expect(document.getSelection()?.toString()).toBe(LINE);
+    expect(block?.textContent).toContain('Copy did not work. The text is selected');
+    // One control per name: the block's own Copy is not a second "Copy line for assistant".
+    const names = [...el.querySelectorAll('button')].map(
+      (b) => b.getAttribute('aria-label') ?? b.textContent?.trim(),
+    );
+    expect(names.filter((name) => name === 'Copy line for assistant')).toHaveLength(1);
+    expect(names).toContain('Copy again');
+    // A second failure selects the line again, as the sentence says.
+    document.getSelection()?.removeAllRanges();
+    el.querySelector<HTMLButtonElement>('app-copy-button button')?.click();
+    await fixture.whenStable();
+    expect(document.getSelection()?.toString()).toBe(LINE);
+    // Another issue starts without it.
+    fixture.componentRef.setInput('issue', fleetIssue({ key: 'FLT-450' }));
+    await fixture.whenStable();
+    expect(el.querySelector('app-code-block')).toBeNull();
   });
 });

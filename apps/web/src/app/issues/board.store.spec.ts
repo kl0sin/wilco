@@ -1,3 +1,4 @@
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Board, BoardMoved } from '@wilco/contracts';
@@ -114,6 +115,85 @@ describe('BoardStore', () => {
     expect(sent('POST', '/projects/FLT/board/visit').map((call) => call.body)).toEqual([
       { readAt: BOARD.readAt },
     ]);
+  });
+
+  it('shows the board without waiting for the stamp, and says nothing when the stamp fails', async () => {
+    const held = gate();
+    const { store, sent } = await setup({ [VISIT]: { status: 500 } }, { [VISIT]: held.promise });
+    let loaded = false;
+    void store.load('FLT', LOAD).then(() => (loaded = true));
+    await vi.waitFor(() => expect(loaded).toBe(true));
+    expect(store.state()).toBe('ready');
+    // The stamp is still a pending task: whenStable waits for it.
+    let stable = false;
+    void TestBed.inject(ApplicationRef)
+      .whenStable()
+      .then(() => (stable = true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(stable).toBe(false);
+    held.open();
+    await vi.waitFor(() => expect(sent('POST', '/projects/FLT/board/visit')).toHaveLength(1));
+    // A failed stamp is not sent again: the next entry stamps.
+    await store.reload();
+    expect(store.state()).toBe('ready');
+    expect(sent('POST', '/projects/FLT/board/visit')).toHaveLength(1);
+  });
+
+  it('stamps nothing for a board it could not read, and once with the time of the read that worked', async () => {
+    const later = { ...BOARD, readAt: '2026-11-23T09:05:00.000Z' };
+    const { store, sent } = await setup({ [BOARD_PATH]: [{ status: 500 }, ok(later)] });
+    await store.load('FLT', LOAD);
+    expect(store.state()).toBe('failed');
+    expect(sent('POST', '/projects/FLT/board/visit')).toEqual([]);
+    await store.load('FLT', LOAD);
+    expect(store.state()).toBe('ready');
+    expect(sent('POST', '/projects/FLT/board/visit').map((call) => call.body)).toEqual([
+      { readAt: later.readAt },
+    ]);
+  });
+
+  it('stamps the visit only once every card of the board was read, with the time of the first read', async () => {
+    const more = `${BOARD_PATH}${SINCE}&cursor=c1`;
+    const paged = { ...BOARD, nextCursor: 'c1' };
+    const second = {
+      ...BOARD,
+      readAt: '2026-11-23T09:10:00.000Z',
+      cards: [boardCard('FLT-600', { changed: true })],
+      nextCursor: null,
+      done: [],
+    };
+    const { store, sent } = await setup({ [BOARD_PATH]: ok(paged), [more]: ok(second) });
+    await store.load('FLT', LOAD);
+    // Cards not read yet are not seen: stamping now would hide their changes for good.
+    expect(sent('POST', '/projects/FLT/board/visit')).toEqual([]);
+    expect(await store.more()).toBe(true);
+    // The later page was compared with the previous visit, and keeps its mark.
+    expect(store.board()?.cards.find((card) => card.key === 'FLT-600')?.changed).toBe(true);
+    await vi.waitFor(() =>
+      expect(sent('POST', '/projects/FLT/board/visit').map((call) => call.body)).toEqual([
+        { readAt: BOARD.readAt },
+      ]),
+    );
+  });
+
+  it('stamps nothing while filters show part of the board, and stamps once the whole board is shown', async () => {
+    const filtered: BoardLoad = { scope: null, filters: { ...NO_FILTERS, priority: ['high'] } };
+    const { store, sent } = await setup({ [`${BOARD_PATH}?priority=high`]: ok(BOARD) });
+    await store.load('FLT', filtered);
+    expect(sent('POST', '/projects/FLT/board/visit')).toEqual([]);
+    await store.reload(LOAD);
+    await vi.waitFor(() =>
+      expect(sent('POST', '/projects/FLT/board/visit').map((call) => call.body)).toEqual([
+        { readAt: BOARD.readAt },
+      ]),
+    );
+  });
+
+  it('stamps nothing for a project it cannot see', async () => {
+    const { store, sent } = await setup({ [BOARD_PATH]: refused(404, 'project_not_found') });
+    await store.load('FLT', LOAD);
+    expect(store.state()).toBe('missing');
+    expect(sent('POST', '/projects/FLT/board/visit')).toEqual([]);
   });
 
   it('keeps the visit it compared with for the whole visit', async () => {

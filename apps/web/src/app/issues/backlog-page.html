@@ -113,6 +113,7 @@
         @for (each of sprintLists(); track each.sprint.number) {
           <app-sprint-card
             [sprint]="each.sprint"
+            [projectKey]="key()"
             [today]="sprints.today"
             [previous]="each.previous"
             [items]="each.items"

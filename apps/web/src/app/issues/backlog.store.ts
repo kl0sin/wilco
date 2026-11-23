@@ -50,6 +50,8 @@ interface Move {
 const DROPPED = { ok: false, reason: 'dropped' } as const;
 /** A sprint's list in one page as a rule (plan Task 10): a sprint holds what a team does in a few weeks. */
 const SPRINT_PAGE = 100;
+/** The active sprint's list as the backlog holds it: folded, nothing read (plan P2B decision 33). */
+const FOLDED: IssueList = { items: [], nextCursor: null };
 
 /** One project's backlog page (plan decision 27): the project, its open sprints, and the lists of the page (the backlog and each open sprint's issues) in the one order, with the next page of each. Provided by the page; it shows no toast and navigates nowhere (design system 7.2): every command answers an outcome. Moves show at once and are sent one after another; the lists on screen are always the server's last answer with the moves still on their way applied on top, so no answer (a reload, a page, an early end) wipes a move from the screen. A refused move takes itself and the moves still waiting behind it off the screen and reads the lists again. Requests run as pending tasks, so `whenStable()` waits for them. */
 @Injectable()
@@ -300,10 +302,13 @@ export class BacklogStore {
     };
   }
 
+  /** The first page of each sprint's list; the active sprint's is not read (the backlog folds it: its rows are on the board, plan P2B decision 33), so it is an empty list with nothing more to load. */
   private async sprintPages(key: string, list: SprintList): Promise<IssueList[] | null> {
     const answers = await Promise.all(
       list.sprints.map((sprint) =>
-        this.api.get(this.listPath(key, sprint.number), issueListSchema),
+        sprint.state === 'active'
+          ? Promise.resolve({ ok: true as const, data: FOLDED })
+          : this.api.get(this.listPath(key, sprint.number), issueListSchema),
       ),
     );
     return answers.every((answer) => answer.ok) ? answers.map((answer) => answer.data) : null;
@@ -369,7 +374,11 @@ export class BacklogStore {
   private async syncLists(key: string, list: SprintList, run: number): Promise<void> {
     const fresh = list.sprints.filter((sprint) => !this.base.has(sprint.number));
     const pages = await Promise.all(
-      fresh.map((sprint) => this.api.get(this.listPath(key, sprint.number), issueListSchema)),
+      fresh.map((sprint) =>
+        sprint.state === 'active'
+          ? Promise.resolve({ ok: true as const, data: FOLDED })
+          : this.api.get(this.listPath(key, sprint.number), issueListSchema),
+      ),
     );
     if (this.run !== run) return;
     const now = this.base;

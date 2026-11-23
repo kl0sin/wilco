@@ -5,6 +5,7 @@ import {
   CdkDragPreview,
   CdkDropList,
   type CdkDragDrop,
+  type CdkDragEnd,
   type CdkDragMove,
   type CdkDragStart,
 } from '@angular/cdk/drag-drop';
@@ -80,6 +81,7 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
         class="wl-list list-grid compact rows"
         [class.bare]="!items().length"
         [class.in-sprint]="id() !== 'backlog'"
+        [class.folded]="folded()"
         [attr.role]="items().length ? 'list' : 'none'"
         [attr.aria-labelledby]="items().length ? labelledBy() : null"
         cdkDropList
@@ -111,7 +113,7 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
               (cdkDragStarted)="lifted($event)"
               (cdkDragEntered)="over($event.container)"
               (cdkDragMoved)="follow($event)"
-              (cdkDragEnded)="released()"
+              (cdkDragEnded)="released($event)"
             >
               <app-issue-row
                 [item]="item"
@@ -167,7 +169,7 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
       <ng-content select="[listFoot]" />
     </div>
   `,
-  styleUrls: ['./issue-list.css', './backlog-list.css'],
+  styleUrls: ['./issue-list.css', './backlog-list.css', './backlog-fold.css'],
 })
 export class BacklogList {
   readonly id = input.required<ListId>();
@@ -182,6 +184,8 @@ export class BacklogList {
   readonly labelledBy = input.required<string>();
   /** An empty list's drop sentence ("Drop issues here, or use Move to on an issue."), in the drop area that lights while a row is dragged over it. */
   readonly emptyText = input<string | null>(null);
+  /** The active sprint folded to its header (plan P2B decision 33): given no rows, the list covers the whole card while a row is dragged, so a drop on the header lands at the sprint's bottom. */
+  readonly folded = input(false);
   readonly moved = output<Moved>();
   readonly more = output<void>();
   protected readonly isDone = isDone;
@@ -241,7 +245,10 @@ export class BacklogList {
     if (from === this.id() && event.previousIndex === event.currentIndex) return;
     // The open rows without the dragged one: CDK counts only them (done rows are no drag items), and an index past them (the pointer entered below the done rows) lands after the last.
     const open = movable(this.items()).filter((item) => item.key !== key);
-    const place = placeForDrop(open, Math.min(event.currentIndex, open.length));
+    // A folded list shows none of its rows: a drop on it goes to its bottom.
+    const place = this.folded()
+      ? { at: 'bottom' as const }
+      : placeForDrop(open, Math.min(event.currentIndex, open.length));
     this.moved.emit({ keys: [key], from, to: this.id(), place, how: 'drag' });
   }
 
@@ -270,6 +277,8 @@ export class BacklogList {
   }
 
   protected lifted({ source, event }: CdkDragStart): void {
+    // CDK keeps the lifted row's hidden original at the body's end until the drop: inert, so it is no stray list item with a link and a button in the accessibility tree (as the board's cards).
+    source.element.nativeElement.inert = true;
     this.held.set(true);
     const point = 'touches' in event ? event.touches[0] : event;
     this.pointer.set({ x: point?.clientX ?? 0, y: point?.clientY ?? 0 });
@@ -295,7 +304,8 @@ export class BacklogList {
     this.slotFoot.set(slot.height > 0 || !area ? slot.bottom : (area.top + area.bottom) / 2);
   }
 
-  protected released(): void {
+  protected released({ source }: CdkDragEnd): void {
+    source.element.nativeElement.inert = false;
     // After the click that may end the drag on the handle.
     setTimeout(() => this.held.set(false));
   }

@@ -9,6 +9,7 @@ import {
 import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { BOARD_DAYS, type BoardCard, type BoardScope, type Status } from '@wilco/contracts';
+import { ChangedMark } from '../ui/atoms/changed-mark';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
 import { IssueKey } from '../ui/atoms/issue-key';
@@ -30,6 +31,7 @@ let panels = 0;
     CdkDropList,
     CdkDrag,
     CdkDragHandle,
+    ChangedMark,
     Face,
     Icon,
     IssueKey,
@@ -110,6 +112,10 @@ let panels = 0;
                   @if (card.resolution; as resolution) {
                     <span class="resolution">{{ resolution }}</span>&ngsp;
                   }
+                  @if (card.changed) {
+                    <!-- Named in the link's description, as on a card (plan decision 19). -->
+                    <app-changed-mark size="line" />
+                  }
                   <span class="grow"></span>
                   @if (card.assignee; as who) {
                     <span class="tw:sr-only" i18n>Assigned to {{ who.name }}</span>
@@ -130,6 +136,10 @@ let panels = 0;
             }
           </ul>
         </section>
+      }
+      @if (filtered() && !sections().length) {
+        <!-- Filters leave no done issue (board-c-states frame 12): said as the panel's lead. -->
+        <p class="lead" i18n>No cards.</p>
       }
       @if (more()) {
         <p class="foot">

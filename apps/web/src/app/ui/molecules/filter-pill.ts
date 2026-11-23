@@ -53,6 +53,21 @@ const SHOWN_FACES = 3;
           <app-icon [name]="group.isOpen() ? 'chevron-up' : 'chevron-down'" [size]="10" />
         </button>
       </div>
+    } @else if (pressed() !== null) {
+      <!-- A filter of its own state, without a menu (the board's "Changed since my last visit"): a toggle with the page's glyph, the active ring and a check while pressed. -->
+      <div class="pill" [class.on]="pressed()">
+        <button
+          type="button"
+          class="open toggled"
+          [attr.aria-pressed]="pressed()"
+          (click)="pressedChange.emit(!pressed())"
+        >
+          <ng-content select="[pillGlyph]" /><span>{{ label() }}</span>
+          @if (pressed()) {
+            <app-icon name="check" [size]="10" />
+          }
+        </button>
+      </div>
     } @else {
       <div class="pill" [class.on]="active()">
         <button
@@ -138,6 +153,10 @@ const SHOWN_FACES = 3;
     .label {
       color: var(--text2);
     }
+    .toggled {
+      gap: var(--space-8);
+      padding-inline-start: var(--space-12);
+    }
     /* 8 px between the label and the first face, as frame 02 draws it (the pill's own gap is 4). */
     .pill[role='group'] > .label {
       padding-inline: var(--space-14) var(--space-4);
@@ -207,7 +226,11 @@ export class FilterPill {
   readonly clearLabel = input<string>();
   /** The display names of the chosen values, in order. */
   readonly values = input<readonly string[]>([]);
-  readonly menu = input.required<TemplateRef<unknown>>();
+  /** The menu the pill opens; none for a toggle (`pressed`). */
+  readonly menu = input<TemplateRef<unknown> | null>(null);
+  /** Given, the pill is a toggle of this state instead of a menu (its glyph projected as `pillGlyph`), and emits the state asked for. */
+  readonly pressed = input<boolean | null>(null);
+  readonly pressedChange = output<boolean>();
   /** A group pill when given (assignee): "Me" and the people already chosen. */
   readonly faces = input<readonly FilterFace[]>([]);
   /** A face's person id. */

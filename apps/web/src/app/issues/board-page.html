@@ -98,7 +98,7 @@
             /></span>
           }
         </app-page-header>
-        <div class="tools">
+        <div class="tools" [class.with-since]="!noSprint() && store.since() !== null">
           <nav class="wl-segmented scope" aria-label="Board scope" i18n-aria-label>
             <a
               appButton="ghost"
@@ -126,6 +126,12 @@
               >All open</a
             >
           </nav>
+          @if (!noSprint()) {
+            @if (store.since(); as since) {
+              <!-- Since your last visit (plan decisions 17, 19): not on a first visit, which stays unmarked. -->
+              <app-board-since [since]="since" (next)="nextChanged(true)" />
+            }
+          }
           @if (!noSprint() && project) {
             <app-filter-bar
               [filters]="filters()"
@@ -136,7 +142,18 @@
               [me]="session.person()"
               (changed)="change($event)"
               (wanted)="want($event)"
-            />
+            >
+              @if (store.since() !== null || changedOnly()) {
+                <app-filter-pill
+                  class="changed"
+                  label="Changed since my last visit"
+                  i18n-label
+                  [pressed]="changedOnly()"
+                  (pressedChange)="toggleChanged($event)"
+                  ><app-changed-mark pillGlyph size="line" decorative tone="quiet"
+                /></app-filter-pill>
+              }
+            </app-filter-bar>
           }
         </div>
         @if (canMove()) {
@@ -150,7 +167,7 @@
             <app-result-summary
               [text]="summary()"
               [busy]="store.refreshing()"
-              [revision]="store.shown()"
+              [revision]="summaryRevision()"
             />
             @if (updateFailed()) {
               <span role="alert">{{ updateFailedText }}</span>&ngsp;
@@ -161,7 +178,20 @@
             }
           </p>
         }
-        @if (board.nextCursor !== null) {
+        <!-- A link-look button (board-c frame 04), one element through idle, busy and failed, so it keeps its place and focus (frame 05, states frame 03); busy, it shows the spinner after --delay-busy and the page says "Loading more cards…". -->
+        <ng-template #moreButton>
+          <button type="button" appLink (click)="showMore()">
+            @if (more() === 'failed' || more() === 'retrying') {
+              <ng-container i18n>Try again</ng-container>
+            } @else {
+              <ng-container i18n>Show more</ng-container>
+            }
+            @if (more() === 'busy' || more() === 'retrying') {
+              <span class="wl-spinner" aria-hidden="true"></span>
+            }
+          </button>
+        </ng-template>
+        @if (board.nextCursor !== null && !changedUnloaded()) {
           <!-- One cursor fills every column at once, so more cards come for the whole board (plan decision 7): no number. -->
           <p class="more">
             @if (more() === 'failed') {
@@ -169,17 +199,7 @@
             } @else {
               <span i18n>Some cards are not shown yet.</span>&ngsp;
             }
-            <!-- A link-look button (board-c frame 04), one element through idle, busy and failed, so it keeps its place and focus (frame 05, states frame 03); busy, it shows the spinner after --delay-busy and the page says "Loading more cards…". -->
-            <button type="button" appLink (click)="showMore()">
-              @if (more() === 'failed' || more() === 'retrying') {
-                <ng-container i18n>Try again</ng-container>
-              } @else {
-                <ng-container i18n>Show more</ng-container>
-              }
-              @if (more() === 'busy' || more() === 'retrying') {
-                <span class="wl-spinner" aria-hidden="true"></span>
-              }
-            </button>
+            <ng-container [ngTemplateOutlet]="moreButton" />
           </p>
         }
       </div>
@@ -204,7 +224,23 @@
         </div>
       } @else if (empty()) {
         <div class="gutters">
-          @if (shownFiltered()) {
+          @if (changedUnloaded()) {
+            <!-- The changed filter reads the loaded cards only: while more are left it says so, never that nothing matches (one Show more, here). -->
+            <app-empty-state
+              lead="None of the cards loaded so far changed since your last visit."
+              i18n-lead
+            >
+              <span class="ways">
+                @if (more() === 'failed') {
+                  <span role="alert">{{ moreFailed }}</span>
+                }
+                <ng-container [ngTemplateOutlet]="moreButton" />
+                <button type="button" appButton="line" size="md" (click)="clear()" i18n>
+                  Clear filters
+                </button>
+              </span>
+            </app-empty-state>
+          } @else if (shownFiltered()) {
             <app-empty-state lead="No card matches these filters." i18n-lead>
               <button type="button" appButton="line" size="md" (click)="clear()" i18n>
                 Clear filters

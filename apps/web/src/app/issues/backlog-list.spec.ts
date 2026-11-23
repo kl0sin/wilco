@@ -384,6 +384,25 @@ describe('BacklogList', () => {
     expect(menu()).not.toBeNull();
   });
 
+  it('makes the lifted row’s hidden original inert while it is dragged, so it is no stray list item', async () => {
+    const { fixture, rows } = await render();
+    const [first] = rows(0);
+    const drag = fixture.debugElement
+      .queryAll(By.directive(CdkDrag))
+      .map((node) => node.injector.get(CdkDrag))
+      .find((each) => each.data === 'FLT-529') as CdkDrag;
+    vi.spyOn(drag, 'getPlaceholderElement').mockReturnValue(document.createElement('li'));
+    drag.started.emit({ source: drag, event: new MouseEvent('mousedown') });
+    expect((first as HTMLElement).inert).toBe(true);
+    drag.ended.emit({
+      source: drag,
+      distance: { x: 0, y: 0 },
+      dropPoint: { x: 0, y: 0 },
+      event: new MouseEvent('mouseup'),
+    });
+    expect((first as HTMLElement).inert).toBe(false);
+  });
+
   it('lifts a row that nothing in it can take focus from, with its grip, at the width of the list it is over and hanging from the slot', async () => {
     const { fixture, backlogList, sprintList } = await render();
     const node = fixture.debugElement

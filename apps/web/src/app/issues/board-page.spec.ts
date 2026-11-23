@@ -1,4 +1,5 @@
 import { CdkDrag, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
+import { Clipboard } from '@angular/cdk/clipboard';
 import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -336,7 +337,8 @@ describe('BoardPage', () => {
       const { el, fixture, server } = await render({ 'GET /projects/FLT': ok(project) });
       expect(el.querySelectorAll('app-board-card').length).toBeGreaterThan(0);
       expect(el.querySelector('app-board-handle')).toBeNull();
-      expect(el.querySelector('[aria-keyshortcuts]')).toBeNull();
+      // J's Next changed is no move: a Viewer has it too.
+      expect(el.querySelector('[aria-keyshortcuts]:not([aria-keyshortcuts="J"])')).toBeNull();
       expect(el.textContent).not.toContain('Copy line for assistant');
       expect(el.textContent).not.toContain('Alt (Option on a Mac)');
       const link = el.querySelector<HTMLElement>('li[data-key="FLT-449"] a');
@@ -762,6 +764,7 @@ describe('BoardPage', () => {
         'Move up',
         'To the top',
         'Back to the backlog',
+        'Copy line for assistant',
       ]);
       expect(items[0]?.querySelector('app-status-glyph')).not.toBeNull();
       document.querySelector('.cdk-overlay-container')?.replaceChildren();
@@ -1158,6 +1161,534 @@ describe('BoardPage', () => {
       expect(item('FLT-449')).toBeNull();
       await vi.waitFor(() => expect(announced()).toBe('Moved FLT-449 to the backlog.'));
       await vi.waitFor(() => expect(words(document.activeElement)).toBe('Reopened'));
+    });
+
+    describe('copy line for assistant', () => {
+      const LINE =
+        'Start FLT-501 in wilco: call start_issue with key FLT-501, then work from its brief.';
+      const clipboard = (answer: boolean) => {
+        const copy = vi.fn<(text: string) => boolean>(() => answer);
+        TestBed.overrideProvider(Clipboard, { useValue: { copy } });
+        return copy;
+      };
+
+      it('offers the copy line on open cards of people who may work, last in Move to', async () => {
+        const { menu } = await board();
+        for (const key of ['FLT-527', 'FLT-449', 'FLT-504']) {
+          const items = await menu(key);
+          expect(items.map(words).at(-1)).toBe('Copy line for assistant');
+          // After a separator of its own.
+          expect(items.at(-1)?.previousElementSibling?.getAttribute('role')).toBe('separator');
+          document.querySelector('.cdk-overlay-container')?.replaceChildren();
+        }
+        expect((await menu('FLT-516')).map(words)).not.toContain('Copy line for assistant');
+      });
+
+      it('copies the line and says so, and changes nothing', async () => {
+        const copy = clipboard(true);
+        const toasts = vi.spyOn(ToastService.prototype, 'show');
+        const { pick, server } = await board();
+        const before = server.calls.length;
+        await pick('FLT-501', 'Copy line for assistant');
+        expect(copy.mock.calls).toEqual([[LINE]]);
+        expect(toasts.mock.calls).toEqual([
+          ['Line for FLT-501 copied. Paste it to your assistant.', 'done'],
+        ]);
+        expect(server.calls.slice(before).filter((call) => call.method !== 'GET')).toEqual([]);
+      });
+
+      it('says so when the copy fails', async () => {
+        clipboard(false);
+        const toasts = vi.spyOn(ToastService.prototype, 'show');
+        const { pick } = await board();
+        await pick('FLT-501', 'Copy line for assistant');
+        expect(toasts.mock.calls).toEqual([
+          ['The line could not be copied. Open FLT-501 and copy it there.', 'failure'],
+        ]);
+      });
+    });
+
+    describe('since your last visit', () => {
+      const FIRST = { ...BOARD, lastVisit: null } satisfies Board;
+      const quiet = (board: Board): Board => ({
+        ...board,
+        cards: board.cards.map((card) => ({ ...card, changed: false })),
+        done: board.done.map((card) => ({ ...card, changed: false })),
+      });
+      const link = (el: HTMLElement, key: string) =>
+        el.querySelector<HTMLElement>(`li[data-key="${key}"] a`);
+      const focusedKey = () =>
+        document.activeElement?.closest<HTMLElement>('li[data-key]')?.dataset['key'] ?? null;
+      /** J pressed where focus is (or on `on`), with a modifier when asked. */
+      const j = async (
+        fixture: { whenStable: () => Promise<unknown> },
+        on?: HTMLElement | null,
+        init: KeyboardEventInit = {},
+      ) => {
+        on?.focus();
+        const event = new KeyboardEvent('keydown', {
+          key: 'j',
+          bubbles: true,
+          cancelable: true,
+          ...init,
+        });
+        (document.activeElement ?? document.body).dispatchEvent(event);
+        await fixture.whenStable();
+        return event;
+      };
+      let scrolled: ScrollIntoViewOptions[] = [];
+      beforeEach(() => {
+        scrolled = [];
+        Element.prototype.scrollIntoView = function (options?: boolean | ScrollIntoViewOptions) {
+          if (typeof options === 'object') scrolled.push(options);
+        };
+      });
+      afterEach(() => {
+        delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+      });
+
+      it('says when the last visit was, without a number, and nothing on the first visit', async () => {
+        const { el } = await board();
+        const line = el.querySelector('.since');
+        expect(words(line?.querySelector('.said'))).toBe(
+          'Your last visit was 4 hours ago. Marked cards changed since then.',
+        );
+        expect(line?.querySelector('time')?.getAttribute('datetime')).toBe(BOARD.lastVisit);
+        // The mark leads the line as its legend: the sentence says it, so it is not named twice.
+        expect(line?.querySelector('[role="img"]')).toBeNull();
+        expect(line?.querySelector('app-changed-mark')?.getAttribute('aria-hidden')).toBe('true');
+        const next = [...(line?.querySelectorAll('button') ?? [])].find(
+          (b) => b.getAttribute('aria-keyshortcuts') === 'J',
+        );
+        expect(words(next?.querySelector('.words'))).toBe('Next changed');
+        expect(next?.querySelector('app-key-cap')?.getAttribute('aria-hidden')).toBe('true');
+        expect(el.querySelectorAll('app-board-card app-changed-mark')).toHaveLength(4);
+        expect(line?.textContent).not.toMatch(/\d+ (card|issue)/);
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+        const first = await board({ [BOARD_GET]: ok(FIRST) });
+        expect(first.el.querySelector('.since')).toBeNull();
+        expect(first.el.querySelector('app-changed-mark')).toBeNull();
+        expect(first.el.textContent).not.toContain('Next changed');
+        expect(first.el.textContent).not.toContain('Changed since my last visit');
+      });
+
+      it('moves focus to the next changed card with Next changed and with J, wrapping once', async () => {
+        const { el, fixture } = await board();
+        el.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="J"]')?.click();
+        await fixture.whenStable();
+        await vi.waitFor(() => expect(document.activeElement).toBe(link(el, 'FLT-508')));
+        expect(scrolled.at(-1)).toMatchObject({ behavior: 'smooth' });
+        // Column by column, then rank order: To do, Reopened, In progress, Code review.
+        const seen: (string | null)[] = [];
+        for (let i = 0; i < 3; i++) {
+          const event = await j(fixture);
+          expect(event.defaultPrevented).toBe(true);
+          await vi.waitFor(() => expect(focusedKey()).not.toBe(seen.at(-1) ?? 'FLT-508'));
+          seen.push(focusedKey());
+        }
+        expect(seen).toEqual(['FLT-449', 'FLT-509', 'FLT-502']);
+        // Round the board once: back at the first it found, it stays and says so.
+        await j(fixture);
+        await vi.waitFor(() => expect(announced()).toBe('No more changed cards.'));
+        expect(focusedKey()).toBe('FLT-502');
+        // The next J starts a new round from where focus is.
+        await j(fixture);
+        await vi.waitFor(() => expect(focusedKey()).toBe('FLT-508'));
+      });
+
+      it('goes on from the last card it found when Next changed is pressed again, wherever focus went meanwhile', async () => {
+        const { el, fixture } = await board();
+        const next = async () => {
+          el.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="J"]')?.click();
+          await fixture.whenStable();
+        };
+        await next();
+        await vi.waitFor(() => expect(focusedKey()).toBe('FLT-508'));
+        el.querySelector<HTMLInputElement>('app-filter-bar input')?.focus();
+        await next();
+        await vi.waitFor(() => expect(focusedKey()).toBe('FLT-449'));
+        await next();
+        await vi.waitFor(() => expect(focusedKey()).toBe('FLT-509'));
+      });
+
+      it('scrolls the found card into view at once under reduced motion', async () => {
+        media({ reduce: true });
+        const { el, fixture } = await board();
+        await j(fixture, link(el, 'FLT-527'));
+        await vi.waitFor(() => expect(focusedKey()).toBe('FLT-508'));
+        expect(scrolled.at(-1)).toMatchObject({ behavior: 'instant' });
+      });
+
+      it('says there is no changed card when none changed, or only the one focused', async () => {
+        const none = await board({
+          [BOARD_GET]: ok(quiet(BOARD)),
+          [`${BOARD_GET}?${SINCE}`]: ok(quiet(BOARD)),
+        });
+        await j(none.fixture, link(none.el, 'FLT-527'));
+        await vi.waitFor(() => expect(announced()).toBe('No more changed cards.'));
+        expect(focusedKey()).toBe('FLT-527');
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+        const lone: Board = {
+          ...quiet(BOARD),
+          cards: quiet(BOARD).cards.map((card) =>
+            card.key === 'FLT-509' ? { ...card, changed: true } : card,
+          ),
+        };
+        const one = await board({ [BOARD_GET]: ok(lone) });
+        await j(one.fixture, link(one.el, 'FLT-527'));
+        await vi.waitFor(() => expect(focusedKey()).toBe('FLT-509'));
+        document.getElementById('wl-announcer')?.replaceChildren();
+        await j(one.fixture);
+        await vi.waitFor(() => expect(announced()).toBe('No more changed cards.'));
+        expect(focusedKey()).toBe('FLT-509');
+      });
+
+      it('shows the found card’s column first below 600 px', async () => {
+        media({ narrow: true });
+        const { el, fixture } = await board();
+        const chosen = () => words(el.querySelector('app-select button'));
+        expect(chosen()).toContain('To do');
+        await j(fixture, link(el, 'FLT-508'));
+        expect(chosen()).toContain('Reopened');
+        await vi.waitFor(() => expect(document.activeElement).toBe(link(el, 'FLT-449')));
+      });
+
+      it('answers J only inside the board region, and not on a first visit', async () => {
+        const { el, fixture } = await board();
+        const field = el.querySelector<HTMLInputElement>('app-filter-bar input');
+        const typed = await j(fixture, field);
+        expect(typed.defaultPrevented).toBe(false);
+        expect(document.activeElement).toBe(field);
+        for (const modifier of ['ctrlKey', 'shiftKey', 'altKey', 'metaKey'] as const) {
+          const held = await j(fixture, link(el, 'FLT-527'), { key: 'J', [modifier]: true });
+          expect(held.defaultPrevented).toBe(false);
+          expect(focusedKey()).toBe('FLT-527');
+        }
+        const outside = await j(fixture, el.querySelector<HTMLElement>('nav a'));
+        expect(outside.defaultPrevented).toBe(false);
+        const on = await j(fixture, link(el, 'FLT-527'));
+        expect(on.defaultPrevented).toBe(true);
+        await vi.waitFor(() => expect(focusedKey()).toBe('FLT-508'));
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+        const first = await board({ [BOARD_GET]: ok(FIRST) });
+        const quietJ = await j(first.fixture, link(first.el, 'FLT-527'));
+        expect(quietJ.defaultPrevented).toBe(false);
+        expect(focusedKey()).toBe('FLT-527');
+      });
+
+      it('shows only changed cards with the changed filter, through the URL', async () => {
+        const { el, fixture, router, boardGets, button } = await board({}, { url: '/?changed=1' });
+        const keys = () =>
+          [...el.querySelectorAll<HTMLElement>('li[data-key]')].map((li) => li.dataset['key']);
+        expect(keys()).toEqual(['FLT-508', 'FLT-449', 'FLT-509', 'FLT-502']);
+        expect(words(el.querySelector('app-result-summary'))).toBe(
+          'Showing issues changed since your last visit.',
+        );
+        const toggle = el.querySelector<HTMLButtonElement>('app-filter-pill.changed button');
+        expect(words(toggle)).toBe('Changed since my last visit');
+        expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+        // A filter of the cards on screen: the address changes, the board is not read again.
+        toggle?.click();
+        await fixture.whenStable();
+        expect(router.url).toBe('/');
+        expect(keys()).toHaveLength(BOARD.cards.length + BOARD.done.length);
+        expect(toggle?.getAttribute('aria-pressed')).toBe('false');
+        toggle?.click();
+        await fixture.whenStable();
+        expect(router.url).toBe('/?changed=1');
+        expect(boardGets()).toEqual(['/projects/FLT/board']);
+        button('Clear filters')?.click();
+        await fixture.whenStable();
+        expect(router.url).toBe('/');
+        expect(boardGets()).toEqual(['/projects/FLT/board']);
+      });
+
+      it('says the changed filter with others as matching your filters, and finds nothing when nothing changed', async () => {
+        const both = await board(
+          { [`${BOARD_GET}?priority=high`]: ok(BOARD) },
+          { url: '/?priority=high&changed=1' },
+        );
+        expect(words(both.el.querySelector('app-result-summary'))).toBe(
+          'Showing issues matching your filters.',
+        );
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+        const none = await board({ [BOARD_GET]: ok(quiet(BOARD)) }, { url: '/?changed=1' });
+        expect(words(none.el.querySelector('app-empty-state'))).toContain(
+          'No card matches these filters.',
+        );
+        none.button('Clear filters')?.click();
+        await none.fixture.whenStable();
+        expect(none.router.url).toBe('/');
+        expect(none.el.querySelectorAll('li[data-key]').length).toBeGreaterThan(0);
+      });
+
+      it('moves among the cards the changed filter shows', async () => {
+        const { press, moves, menu } = await board({}, { url: '/?changed=1' });
+        await press('FLT-509', 'ArrowUp');
+        await vi.waitFor(() => expect(announced()).toBe('FLT-509 is already at the top.'));
+        expect(moves()).toEqual([]);
+        const items = (await menu('FLT-509')).map((each) => words(each));
+        expect(items).not.toContain('Move up');
+        expect(items).not.toContain('Move down');
+      });
+
+      it('finds a changed row of the done panel, below 600 px with the panel chosen first', async () => {
+        const closed: Board = {
+          ...BOARD,
+          done: BOARD.done.map((card) =>
+            card.key === 'FLT-516' ? { ...card, changed: true } : card,
+          ),
+        };
+        const wide = await board({ [BOARD_GET]: ok(closed) });
+        await j(wide.fixture, link(wide.el, 'FLT-502'));
+        await vi.waitFor(() => expect(focusedKey()).toBe('FLT-516'));
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+        media({ narrow: true });
+        const narrow = await board({ [BOARD_GET]: ok(closed) });
+        const chosen = () => words(narrow.el.querySelector('app-select button'));
+        // Next changed goes on from the last one found: FLT-508, 449, 509, 502, then the panel.
+        const next = () =>
+          narrow.el.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="J"]')?.click();
+        for (const key of ['FLT-508', 'FLT-449', 'FLT-509', 'FLT-502']) {
+          next();
+          await narrow.fixture.whenStable();
+          await vi.waitFor(() => expect(focusedKey()).toBe(key));
+        }
+        next();
+        await narrow.fixture.whenStable();
+        expect(chosen()).toContain('Done and Closed');
+        await vi.waitFor(() => expect(focusedKey()).toBe('FLT-516'));
+      });
+
+      it('takes no J while the move panel is open or a drag runs', async () => {
+        const { el, fixture, pick, drag } = await board();
+        await pick('FLT-449', 'Code review');
+        const during = await j(fixture, link(el, 'FLT-527'));
+        expect(during.defaultPrevented).toBe(false);
+        document.querySelector('.cdk-overlay-container')?.replaceChildren();
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+        const second = await board();
+        const source = second.drag('FLT-527');
+        source.started.emit({ source, event: new MouseEvent('mousedown') } as never);
+        await second.fixture.whenStable();
+        const dragging = await j(second.fixture, link(second.el, 'FLT-527'));
+        expect(dragging.defaultPrevented).toBe(false);
+        source.ended.emit({ source } as never);
+        void drag;
+      });
+
+      it('places a drop among the cards the changed filter shows', async () => {
+        const { drop, moves } = await board(
+          { [MOVE]: moved('FLT-449', 'To do') },
+          { url: '/?changed=1' },
+        );
+        // To do shows FLT-508 alone: the drop at its top lands before it, not before FLT-527.
+        await drop('FLT-449', 'To do', 0);
+        expect(moves()[0]).toMatchObject({ key: 'FLT-449', before: 'FLT-508' });
+      });
+
+      it('keeps the changed filter usable on a first visit: pressed, empty, and cleared', async () => {
+        const { el, fixture, router, button } = await board(
+          { [BOARD_GET]: ok(FIRST) },
+          { url: '/?changed=1' },
+        );
+        const toggle = el.querySelector<HTMLButtonElement>('app-filter-pill.changed button');
+        expect(toggle?.getAttribute('aria-pressed')).toBe('true');
+        expect(words(el.querySelector('app-empty-state'))).toContain(
+          'No card matches these filters.',
+        );
+        button('Clear filters')?.click();
+        await fixture.whenStable();
+        expect(router.url).toBe('/');
+        expect(el.querySelector('app-filter-pill.changed')).toBeNull();
+        expect(el.querySelectorAll('li[data-key]').length).toBeGreaterThan(0);
+      });
+
+      it('says a last visit a day or more back by its day', async () => {
+        for (const [lastVisit, said] of [
+          [
+            '2026-11-22T08:00:00.000Z',
+            'Your last visit was yesterday. Marked cards changed since then.',
+          ],
+          [
+            '2026-11-12T08:00:00.000Z',
+            'Your last visit was 12 Nov. Marked cards changed since then.',
+          ],
+        ] as const) {
+          const page = await board({
+            [BOARD_GET]: ok({ ...BOARD, lastVisit }),
+            [`${BOARD_GET}?since=${encodeURIComponent(lastVisit)}`]: ok({ ...BOARD, lastVisit }),
+          });
+          expect(words(page.el.querySelector('.since .said'))).toBe(said);
+          vi.restoreAllMocks();
+          TestBed.resetTestingModule();
+        }
+      });
+
+      it('says the summary again when the changed filter turns on beside other filters', async () => {
+        const two = `${BOARD_GET}?type=Bug&priority=high`;
+        const { el, fixture } = await board(
+          { [two]: ok(BOARD), [`${two}&${SINCE}`]: ok(BOARD) },
+          { url: '/?type=Bug&priority=high' },
+        );
+        document.getElementById('wl-announcer')?.replaceChildren();
+        el.querySelector<HTMLButtonElement>('app-filter-pill.changed button')?.click();
+        await fixture.whenStable();
+        await vi.waitFor(() => expect(announced()).toBe('Showing issues matching your filters.'));
+      });
+
+      describe('with cards on a page not loaded yet', () => {
+        const PAGE_2 = `${BOARD_GET}?${SINCE}&cursor=c1`;
+        const first = { ...quiet(BOARD), nextCursor: 'c1' } satisfies Board;
+        const later = (changed: boolean, nextCursor: string | null = null): Board => ({
+          ...quiet(BOARD),
+          cards: [boardCard('FLT-600', { changed })],
+          done: [],
+          nextCursor,
+        });
+
+        it('loads the next page when J runs out of changed cards, and says no more only when none is left', async () => {
+          const { el, fixture, boardGets } = await board({
+            [BOARD_GET]: ok(first),
+            [PAGE_2]: ok(later(true)),
+          });
+          await j(fixture, link(el, 'FLT-527'));
+          await vi.waitFor(() => expect(focusedKey()).toBe('FLT-600'));
+          expect(boardGets()).toEqual([
+            '/projects/FLT/board',
+            `/projects/FLT/board?${SINCE}&cursor=c1`,
+          ]);
+          document.getElementById('wl-announcer')?.replaceChildren();
+          await j(fixture);
+          await vi.waitFor(() => expect(announced()).toBe('No more changed cards.'));
+          expect(focusedKey()).toBe('FLT-600');
+        });
+
+        it('says more cards are shown when the page it loaded has no changed card, and goes on with the next press', async () => {
+          const PAGE_3 = `${BOARD_GET}?${SINCE}&cursor=c2`;
+          const { el, fixture, button } = await board({
+            [BOARD_GET]: ok(first),
+            [PAGE_2]: ok(later(false, 'c2')),
+            [PAGE_3]: ok({ ...later(true), cards: [boardCard('FLT-601', { changed: true })] }),
+          });
+          void button;
+          el.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="J"]')?.click();
+          await fixture.whenStable();
+          await vi.waitFor(() => expect(announced()).toBe('More cards are shown.'));
+          el.querySelector<HTMLButtonElement>('button[aria-keyshortcuts="J"]')?.click();
+          await fixture.whenStable();
+          await vi.waitFor(() => expect(focusedKey()).toBe('FLT-601'));
+        });
+
+        it('says under the changed filter that no card loaded so far changed, with Show more, never that nothing matches', async () => {
+          const { el, fixture } = await board(
+            { [BOARD_GET]: ok(first), [PAGE_2]: ok(later(true)) },
+            { url: '/?changed=1' },
+          );
+          const empty = el.querySelector('app-empty-state');
+          expect(words(empty)).toContain(
+            'None of the cards loaded so far changed since your last visit.',
+          );
+          expect(el.textContent).not.toContain('No card matches these filters.');
+          // One Show more, inside the empty state.
+          const more = [...el.querySelectorAll<HTMLButtonElement>('button')].filter(
+            (b) => words(b) === 'Show more',
+          );
+          expect(more).toHaveLength(1);
+          expect(empty?.contains(more[0] ?? null)).toBe(true);
+          more[0]?.click();
+          await fixture.whenStable();
+          expect(el.querySelector('li[data-key="FLT-600"]')).not.toBeNull();
+          expect(el.querySelector('app-empty-state')).toBeNull();
+        });
+      });
+
+      it('keeps the marks for the whole visit', async () => {
+        const after = {
+          ...BOARD,
+          cards: BOARD.cards.map((card) =>
+            card.key === 'FLT-449' ? { ...card, status: status('In progress') } : card,
+          ),
+        } satisfies Board;
+        const { el, fixture, press, boardGets } = await board({
+          [MOVE]: moved('FLT-449', 'In progress'),
+          [`${BOARD_GET}?${SINCE}`]: ok(after),
+        });
+        await press('FLT-449', 'ArrowRight');
+        expect(
+          el.querySelector(
+            'li[data-key="FLT-449"].marked, li[data-key="FLT-449"] app-changed-mark',
+          ),
+        ).not.toBeNull();
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await fixture.whenStable();
+        expect(boardGets().at(-1)).toBe(`/projects/FLT/board?${SINCE}`);
+        expect(el.querySelector('li[data-key="FLT-449"] app-changed-mark')).not.toBeNull();
+        // Opening a card and coming back is a new entry of the board route: the same visit.
+        fixture.destroy();
+        const back = TestBed.createComponent(BoardPage);
+        back.componentRef.setInput('key', 'FLT');
+        await back.whenStable();
+        const again = back.nativeElement as HTMLElement;
+        expect(boardGets().at(-1)).toBe(`/projects/FLT/board?${SINCE}`);
+        expect(words(again.querySelector('.since .said'))).toBe(
+          'Your last visit was 4 hours ago. Marked cards changed since then.',
+        );
+        expect(again.querySelectorAll('app-changed-mark').length).toBeGreaterThan(1);
+      });
+
+      it('stamps the visit once and says nothing when the stamp fails', async () => {
+        const toasts = vi.spyOn(ToastService.prototype, 'show');
+        const { el, server, fixture } = await board({
+          'POST /projects/FLT/board/visit': { status: 500 },
+        });
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await fixture.whenStable();
+        expect(server.calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+        expect(toasts).not.toHaveBeenCalled();
+        expect(el.querySelector('.since')).not.toBeNull();
+      });
+
+      it('shows the board after Try again while the stamp is still on its way', async () => {
+        const held = gate();
+        const { el, fixture, button } = await board(
+          { [BOARD_GET]: [{ status: 500 }, ok(BOARD)] },
+          { held: { 'POST /projects/FLT/board/visit': held.promise } },
+        );
+        button('Try again')?.click();
+        await vi.waitFor(() => {
+          fixture.detectChanges();
+          expect(el.querySelectorAll('app-board-column').length).toBe(6);
+        });
+        held.open();
+        await fixture.whenStable();
+      });
+
+      it('gives a Viewer and an archived project the line, Next changed and J, and stamps their visit', async () => {
+        for (const project of [
+          { ...FLEET, role: 'Viewer' },
+          { ...FLEET, archivedAt: '2026-11-22T10:00:00.000Z' },
+        ] satisfies ProjectDetail[]) {
+          const { el, fixture, server } = await board({ 'GET /projects/FLT': ok(project) });
+          expect(el.querySelector('.since')).not.toBeNull();
+          expect(el.querySelector('[aria-keyshortcuts="J"]')).not.toBeNull();
+          await j(fixture, link(el, 'FLT-527'));
+          await vi.waitFor(() => expect(focusedKey()).toBe('FLT-508'));
+          expect(
+            server.calls.filter((call) => call.path === '/projects/FLT/board/visit'),
+          ).toHaveLength(1);
+          vi.restoreAllMocks();
+          TestBed.resetTestingModule();
+        }
+      });
     });
   });
 });

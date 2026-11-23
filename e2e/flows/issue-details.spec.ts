@@ -39,8 +39,10 @@ test('the Details rail works with the keyboard alone, keeps its values after a r
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/issues/${KEY}-1$`));
 
-  // From the status pill, Tab goes into the rail: its first control is the assignee.
+  // From the status pill, Tab goes to the copy line for an assistant (an open issue, P2B decision 22), then into the rail: its first control is the assignee.
   await page.getByRole('button', { name: 'To do', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('button', { name: 'Copy line for assistant' })).toBeFocused();
   await page.keyboard.press('Tab');
   const assignee = page.getByRole('button', { name: 'Assignee: Unassigned' });
   await expect(assignee).toBeFocused();

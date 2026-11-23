@@ -1,9 +1,11 @@
-import { CdkDropListGroup } from '@angular/cdk/drag-drop';
+import { CdkDropList, CdkDropListGroup, type CdkDragDrop } from '@angular/cdk/drag-drop';
+import { By } from '@angular/platform-browser';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { IssueListItem, Sprint } from '@wilco/contracts';
 import { declared } from '../ui/atoms/testing';
+import type { Moved } from './backlog-list';
 import { SprintCard } from './sprint-card';
 import { backlogItem, SPRINTS } from './testing';
 
@@ -19,6 +21,9 @@ const [ACTIVE, PLANNED] = SPRINTS.sprints as [Sprint, Sprint];
       [items]="items()"
       [sprints]="sprints"
       [canPlan]="canPlan()"
+      [hasMore]="hasMore()"
+      [projectKey]="'FLT'"
+      (moved)="moves.push($event)"
       (edit)="edited()"
       (end)="ends = ends + 1"
     />
@@ -31,6 +36,8 @@ class Host {
   readonly previous = signal<Sprint | null>(null);
   readonly items = signal<IssueListItem[]>([backlogItem('FLT-501'), backlogItem('FLT-502')]);
   readonly canPlan = signal(true);
+  readonly hasMore = signal(false);
+  readonly moves: Moved[] = [];
   edits = 0;
   ends = 0;
   /** Where focus was when the card asked for the dialog: the dialog returns focus there. */
@@ -158,8 +165,51 @@ describe('SprintCard', () => {
     expect(declared(el.querySelector('.goal') as Element, 'text-overflow')).toBe('');
   });
 
+  it('folds the active sprint to its header with Open board (plan P2B decision 33)', async () => {
+    const { el, text, fixture, host } = await render((each) => each.hasMore.set(true));
+    expect(el.querySelectorAll('li')).toHaveLength(0);
+    expect(el.textContent).not.toContain('Show more');
+    expect(el.textContent).not.toContain('Drop issues here');
+    const open = [...el.querySelectorAll('a')].find((a) => text(a) === 'Open board');
+    expect(open?.getAttribute('href')).toBe('/projects/FLT/board?scope=sprint');
+    // The header stays whole: name, active, meter, days left, goal, More; the list covers the card and its rows, and the head keeps the one column.
+    expect(text(el.querySelector('h3'))).toBe('Sprint 14');
+    const folded = el.querySelector('ul.rows') as Element;
+    // The last declaration that applies wins.
+    const last = (node: Element, property: string) => declared(node, property).split(' | ').at(-1);
+    expect([last(folded, 'grid-row'), last(folded, 'pointer-events')]).toEqual([
+      '1 / span 2',
+      'none',
+    ]);
+    expect(last(el.querySelector('.head') as Element, 'grid-column')).toBe('1');
+    expect(el.querySelector('app-sprint-meter')).not.toBeNull();
+    // A row dropped on the folded card goes to the sprint's bottom.
+    const list = fixture.debugElement.query(By.directive(CdkDropList)).injector.get(CdkDropList);
+    list.dropped.emit({
+      previousContainer: { data: 'backlog' },
+      container: list,
+      previousIndex: 2,
+      currentIndex: 0,
+      item: { data: 'FLT-531' },
+      isPointerOverContainer: true,
+    } as unknown as CdkDragDrop<unknown>);
+    expect(host.moves).toEqual([
+      {
+        keys: ['FLT-531'],
+        from: 'backlog',
+        to: ACTIVE.number,
+        place: { at: 'bottom' },
+        how: 'drag',
+      },
+    ]);
+    TestBed.resetTestingModule();
+    const planned = await render((each) => each.sprint.set(PLANNED));
+    expect(planned.el.querySelectorAll('li[data-key]')).toHaveLength(2);
+    expect(planned.el.textContent).not.toContain('Open board');
+  });
+
   it('names its list by its heading, and puts focus on a row it holds or on its heading', async () => {
-    const { fixture, el } = await render();
+    const { fixture, el } = await render((host) => host.sprint.set(PLANNED));
     const heading = el.querySelector('h3') as HTMLElement;
     expect(el.querySelector('ul')?.getAttribute('aria-labelledby')).toBe(heading.id);
     const card = fixture.debugElement.children[0]?.children[0]?.componentInstance as SprintCard;

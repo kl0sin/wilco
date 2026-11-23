@@ -80,9 +80,12 @@ const END_HOLD_MS = 10_000;
       </app-backlog-list>
     </div>
 
-    <h3 i18n>Sprint cards: active with a done row at its foot, planned with its tally, empty</h3>
+    <h3 i18n>
+      Sprint cards: active folded to its header with Open board, planned with its tally, empty
+    </h3>
     <div class="cards">
       <app-sprint-card
+        [projectKey]="'FLT'"
         [sprint]="active"
         [today]="today"
         [items]="activeRows"
@@ -93,6 +96,7 @@ const END_HOLD_MS = 10_000;
         (end)="end()"
       />
       <app-sprint-card
+        [projectKey]="'FLT'"
         [sprint]="planned"
         [today]="today"
         [previous]="active"
@@ -103,6 +107,7 @@ const END_HOLD_MS = 10_000;
         (edit)="edit(planned)"
       />
       <app-sprint-card
+        [projectKey]="'FLT'"
         [sprint]="empty"
         [today]="today"
         [previous]="planned"

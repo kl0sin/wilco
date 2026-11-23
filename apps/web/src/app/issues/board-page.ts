@@ -1,3 +1,4 @@
+import { Clipboard } from '@angular/cdk/clipboard';
 import { Dialog, type DialogRef } from '@angular/cdk/dialog';
 import { CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { CdkScrollable } from '@angular/cdk/scrolling';
@@ -31,6 +32,7 @@ import type { BoardCard, BoardScope, Place, ProjectDetail, Status } from '@wilco
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
+import { ChangedMark } from '../ui/atoms/changed-mark';
 import { LinkDirective } from '../ui/atoms/link';
 import { announcePolitely } from '../ui/atoms/announce';
 import { BUSY_DELAY_MS } from '../ui/atoms/button';
@@ -43,6 +45,7 @@ import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { waitSeen } from '../ui/atoms/wait-seen';
 import { Page } from '../ui/layout/page';
 import { Banner } from '../ui/molecules/banner';
+import { FilterPill } from '../ui/molecules/filter-pill';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { FormField } from '../ui/molecules/form-field';
 import { PageHeader } from '../ui/molecules/page-header';
@@ -56,13 +59,17 @@ import {
   laneBeside,
   lanesOf,
   moveOnBoard,
+  nextChanged,
   stepAcross,
   targetsOf,
+  visualOrder,
   windowDays,
   type CardMove,
 } from './board';
+import { BoardSince } from './board-since';
 import { BoardColumn, laneMotion, type BoardDrop } from './board-column';
 import { moveMessage, undoneToo } from './board-messages';
+import { copyLine } from './board-words';
 import { BoardDonePanel } from './board-done-panel';
 import { BoardSkeleton } from './board-skeleton';
 import { QuietMeter } from './quiet-meter';
@@ -120,8 +127,9 @@ const MORE_FAILED = $localize`More cards could not be loaded.`;
 const LOADING_MORE = $localize`Loading more cards…`;
 const MORE_SHOWN = $localize`More cards are shown.`;
 const UPDATE_FAILED = $localize`The board could not be updated.`;
+const NO_MORE_CHANGED = $localize`No more changed cards.`;
 
-/** The board page (`/projects/:key/board`, plan Task 13, board-c frames 01 to 13 and board-c-states 01 to 22): the container. It reads the scope and the filters from the address and loads the board through its own `BoardStore`: a new key is a new page entry, a change of the query reloads it with the board kept on screen, and so does a return to the tab. It shows the compact header (the sprint's name, goal, meter and working days left on the Scrum view, "Board" on the Kanban view), the scope links and the filter bar, the board-level "Show more", the states, and the board: the columns in a strip that scrolls both ways under their sticky heads and the done panel beside it, or below 600 px one column at a time, chosen with the Column select. The board is read-only in this part: moving cards, "since your last visit" and the copy line come with plan Tasks 14 to 16. */
+/** The board page (`/projects/:key/board`, plan Task 13, board-c frames 01 to 13 and board-c-states 01 to 22): the container. It reads the scope and the filters from the address and loads the board through its own `BoardStore`: a new key is a new page entry, a change of the query reloads it with the board kept on screen, and so does a return to the tab. It shows the compact header (the sprint's name, goal, meter and working days left on the Scrum view, "Board" on the Kanban view), the scope links and the filter bar, the board-level "Show more", the states, and the board: the columns in a strip that scrolls both ways under their sticky heads and the done panel beside it, or below 600 px one column at a time, chosen with the Column select. Cards move (plan Task 14), "since your last visit" marks what changed with J and the changed filter (Task 15), and Move to copies the line for an assistant (Task 16). */
 @Component({
   selector: 'app-board-page',
   imports: [
@@ -149,6 +157,9 @@ const UPDATE_FAILED = $localize`The board could not be updated.`;
     FilterBar,
     TypeTiles,
     MovePanel,
+    BoardSince,
+    FilterPill,
+    ChangedMark,
   ],
   providers: [BoardStore],
   host: {
@@ -173,6 +184,7 @@ export class BoardPage {
   private readonly appRef = inject(ApplicationRef);
   private readonly toasts = inject(ToastService);
   private readonly dialog = inject(Dialog);
+  private readonly clipboard = inject(Clipboard);
   private readonly movePanel = viewChild.required<TemplateRef<unknown>>('movePanel');
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
   /** The filters of the address, without status; equal filters are one value, so they never ask again. */
@@ -185,10 +197,14 @@ export class BoardPage {
     const scope = this.params().get('scope');
     return scope === 'sprint' || scope === 'open' ? scope : null;
   });
-  protected readonly filtered = computed(() => hasFilters(this.filters()));
+  /** "Changed since my last visit" (`changed=1`, plan decision 19): a filter of the loaded cards, applied here, never sent. */
+  protected readonly changedOnly = computed(() => this.params().get('changed') === '1');
+  protected readonly filtered = computed(() => hasFilters(this.filters()) || this.changedOnly());
   /** The filters of the cards on screen: the last answer's, not the address's while a change is on its way or after one failed. */
   protected readonly shownFilters = computed(() => this.store.shown()?.filters ?? NO_FILTERS);
-  protected readonly shownFiltered = computed(() => hasFilters(this.shownFilters()));
+  protected readonly shownFiltered = computed(
+    () => hasFilters(this.shownFilters()) || this.changedOnly(),
+  );
   /** The last scope or filter change could not be loaded: the address asks for a board the cards are not, and the summary line offers Try again until a reload answers. */
   protected readonly updateFailed = signal(false);
   protected readonly updateFailedText = UPDATE_FAILED;
@@ -222,10 +238,10 @@ export class BoardPage {
     return (card: BoardCard, to: Status) =>
       !!project && targetsOf(project, card.status.id).has(to.id);
   });
-  /** Move to of a card or a row (plan decisions 16, 22), without the copy line, which comes with plan Task 16. */
+  /** Move to of a card or a row (plan decisions 16, 22), among the cards on screen (with the changed filter on, Move up names a card it shows). */
   protected readonly movesOf = computed(() => {
     const project = this.store.project();
-    const board = this.store.board();
+    const board = this.board();
     return (card: BoardCard): CardMove[] =>
       project && board
         ? cardMoves(
@@ -234,7 +250,7 @@ export class BoardPage {
             card,
             cardsIn(board.cards, card.status.id),
             board.nextCursor === null,
-          ).filter((move) => move.kind !== 'copy')
+          )
         : [];
   });
   /** The page has gone: nothing more is focused. */
@@ -242,14 +258,22 @@ export class BoardPage {
   private releaseDrag: (() => void) | null = null;
   private dialogOpen: { ref: DialogRef<unknown>; done: (extra: Extra | null) => void } | null =
     null;
+  /** The round J and Next changed are on: the card it began at (or found first) and the last one found (plan decision 17). */
+  private round: { start: string; last: string } | null = null;
 
-  /** The board on screen: the store's, with the card waiting for the move panel in its new place. */
+  /** The cards on screen, which every move and J read: the store's, with the card waiting for the move panel in its new place, and only the changed ones while `changed=1` is on. */
   protected readonly board = computed(() => {
     const board = this.store.state() === 'ready' ? this.store.board() : null;
     const waiting = this.waiting();
-    return board && waiting
-      ? moveOnBoard(board, waiting.card.key, waiting.to, waiting.place)
-      : board;
+    const shown =
+      board && waiting ? moveOnBoard(board, waiting.card.key, waiting.to, waiting.place) : board;
+    return shown && this.changedOnly()
+      ? {
+          ...shown,
+          cards: shown.cards.filter((card) => card.changed),
+          done: shown.done.filter((card) => card.changed),
+        }
+      : shown;
   });
   protected readonly lanes = computed(() => {
     const project = this.store.project();
@@ -284,15 +308,25 @@ export class BoardPage {
   });
   /** `mayWork` is false in an archived project too: nobody is told to add issues to it. */
   protected readonly mayAdd = computed(() => mayWork(this.store.project()));
-  /** What the cards on screen show; while a change is on its way the line keeps its sentence (and says "Updating…" once the wait lasts). */
-  protected readonly summary = computed(() =>
-    summary(this.shownFilters(), (id) => nameIn(this.store.people(), id)),
-  );
+  /** What the cards on screen show; while a change is on its way the line keeps its sentence (and says "Updating…" once the wait lasts). The changed filter has its own sentence alone, and is one of "your filters" with others. */
+  protected readonly summary = computed(() => {
+    if (!this.changedOnly())
+      return summary(this.shownFilters(), (id) => nameIn(this.store.people(), id));
+    return hasFilters(this.shownFilters())
+      ? $localize`Showing issues matching your filters.`
+      : $localize`Showing issues changed since your last visit.`;
+  });
+  /** A new answer, or the changed filter turned on or off: the summary is said again even when its sentence stays ("matching your filters"). */
+  protected readonly summaryRevision = computed(() => [this.store.shown(), this.changedOnly()]);
   /** The summary line: while filters are asked for or shown, and after a change that failed (a scope change too, and from the no-sprint state, which have no other place to say it). */
   protected readonly summaryLine = computed(
     () =>
       this.updateFailed() ||
       (!this.noSprint() && (this.filtered() || this.shownFiltered()) && !this.emptyResult()),
+  );
+  /** The changed filter emptied the loaded cards while more are left: the empty state says so and offers Show more (it cannot say nothing matches). */
+  protected readonly changedUnloaded = computed(
+    () => this.empty() && this.changedOnly() && this.board()?.nextCursor !== null,
   );
   /** The empty result of filters, which has its own Clear filters. */
   protected readonly emptyResult = computed(() => this.empty() && this.shownFiltered());
@@ -382,9 +416,9 @@ export class BoardPage {
     void this.navigate({ ...filters, status: [] }, push);
   }
 
-  /** Clear filters, a gesture of its own; focus goes to the filter field, which outlives the change. */
+  /** Clear filters, a gesture of its own (the changed filter too); focus goes to the filter field, which outlives the change. */
   protected async clear(): Promise<void> {
-    await this.navigate(NO_FILTERS, true);
+    await this.navigate(NO_FILTERS, true, { changed: null });
     afterNextRender(
       () => {
         const field = this.host.querySelector<HTMLInputElement>('app-filter-bar input');
@@ -400,9 +434,9 @@ export class BoardPage {
   }
 
   /** The board-level "Show more" (plan decision 7): one button through idle, busy and failed (named Try again after a failure), so focus stays on it (board-c frame 05, states frame 03). Busy, it says "Loading more cards…" once the wait lasts; the cards that came are said, and when the last page takes the line away focus goes to the first card that arrived. */
-  protected async showMore(): Promise<void> {
+  protected async showMore(focusFirst = true): Promise<boolean | null> {
     const now = this.more();
-    if (now === 'busy' || now === 'retrying') return;
+    if (now === 'busy' || now === 'retrying') return null;
     const before = new Set(this.board()?.cards.map((card) => card.id));
     this.more.set(now === 'failed' ? 'retrying' : 'busy');
     const busy = () => this.more() === 'busy' || this.more() === 'retrying';
@@ -413,12 +447,14 @@ export class BoardPage {
     const loaded = await this.store.more();
     clearTimeout(timer);
     this.more.set(loaded === false ? 'failed' : 'idle');
-    if (!loaded) return;
+    if (!loaded) return loaded;
     announcePolitely(this.injector, MORE_SHOWN);
+    if (!focusFirst) return true;
     const first = this.board()?.cards.find((card) => !before.has(card.id));
     refocusAfterRender(this.injector, this.host, () =>
       first ? this.host.querySelector<HTMLElement>(`li[data-key="${first.key}"] a`) : null,
     );
+    return true;
   }
 
   /** The summary line's Try again after a failed change: the address's board, asked again; nothing while a reload is on its way. */
@@ -445,10 +481,62 @@ export class BoardPage {
     if (done) refocusAfterRender(this.injector, this.host);
   }
 
-  private navigate(filters: Filters, push: boolean): Promise<boolean> {
+  /** "Changed since my last visit" on or off: the address only (the cards are filtered here), one history entry per press. */
+  protected toggleChanged(on: boolean): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { changed: on ? '1' : null },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  /** J or Next changed (plan decision 17): focus on the next changed card after the focused one (J) or after the last one found (the button), in column order then rank order; past the last one loaded while more cards are left it reads the next page and goes on there (one page a press); wrapping once round the board: back at the card the round began, focus stays and "No more changed cards." is said, and the next press begins a new round. Below 600 px the Column select shows the card's column first. */
+  protected async nextChanged(fromButton = false): Promise<void> {
+    const project = this.store.project();
+    const board = this.board();
+    if (!project || !board) return;
+    let order = visualOrder(project, board);
+    const focused =
+      document.activeElement?.closest<HTMLElement>('li[data-key]')?.dataset['key'] ?? null;
+    const from = fromButton ? (this.round?.last ?? null) : focused;
+    const going = this.round !== null && this.round.last === from ? this.round : null;
+    const start =
+      going?.start ?? (order.some((card) => card.key === from && card.changed) ? from : null);
+    // No changed card after this one among those loaded, and more are left: read the next page first (one per press, said as Show more says it), and go on there.
+    const at = order.findIndex((card) => card.key === from);
+    if (board.nextCursor !== null && !order.slice(at + 1).some((card) => card.changed)) {
+      const before = new Set(order.map((card) => card.key));
+      if (!(await this.showMore(false))) return;
+      const now = this.board();
+      if (!now) return;
+      order = visualOrder(project, now);
+      const fresh = order.find((card) => card.changed && !before.has(card.key));
+      if (fresh) {
+        this.round = { start: start ?? fresh.key, last: fresh.key };
+        this.focusCard(fresh.key, fresh.status, 'link', true);
+        return;
+      }
+      // "More cards are shown." was said: the next press reads on.
+      if (now.nextCursor !== null) return;
+    }
+    const next = nextChanged(order, from);
+    if (!next || next.key === start) {
+      this.round = null;
+      this.say(NO_MORE_CHANGED);
+      return;
+    }
+    this.round = { start: start ?? next.key, last: next.key };
+    this.focusCard(next.key, next.status, 'link', true);
+  }
+
+  private navigate(
+    filters: Filters,
+    push: boolean,
+    extra: Record<string, string | null> = {},
+  ): Promise<boolean> {
     return this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { ...filterParams(filters), status: null },
+      queryParams: { ...filterParams(filters), status: null, ...extra },
       queryParamsHandling: 'merge',
       replaceUrl: !push,
     });
@@ -456,13 +544,17 @@ export class BoardPage {
 
   /** Alt and an arrow on a card or a done row (plan decision 16): one place up or down in its column, or to the nearest lane in that direction its status may enter (a status with resolutions opens the move panel); said when nothing moves. The browser's own Alt+ArrowLeft and Alt+ArrowRight (Back and Forward) never run. Nothing for a person who may not move cards, and nothing while the move panel is open. A done row is never reordered: Alt+ArrowUp and Alt+ArrowDown do nothing there. */
   protected keydown(event: KeyboardEvent): void {
+    if (event.key === 'j' || event.key === 'J') {
+      this.jPressed(event);
+      return;
+    }
     const arrow = ARROWS[event.key];
     if (!arrow || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const key = (event.target as Element | null)?.closest<HTMLElement>('li[data-key]')?.dataset[
       'key'
     ];
     const project = this.store.project();
-    const board = this.store.board();
+    const board = this.board();
     const card = board && [...board.cards, ...board.done].find((each) => each.key === key);
     if (!project || !board || !card || !this.canMove() || this.waiting()) return;
     if (!arrow.across && card.status.category === 'done') return;
@@ -484,6 +576,26 @@ export class BoardPage {
     else this.say(this.stuck(project, card, arrow.step));
   }
 
+  /** J inside the board region only (a column, the done panel), never in a field, with a modifier, while the move panel is open or a drag runs, or on a first visit (plan decision 17: a single-key shortcut active only on focus, WCAG 2.2 SC 2.1.4). */
+  private jPressed(event: KeyboardEvent): void {
+    const target = event.target as Element | null;
+    if (
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      event.isComposing ||
+      !target?.closest('app-board-column, app-board-done-panel') ||
+      target.closest('input, textarea, select, [contenteditable], [role="menu"]') ||
+      this.store.since() === null ||
+      this.waiting() ||
+      this.dragged()
+    )
+      return;
+    event.preventDefault();
+    void this.nextChanged();
+  }
+
   /** A move picked in a card's or a row's Move to: every status opens the move panel, so a note is always possible (plan decision 14). */
   protected picked({ card, move }: { card: BoardCard; move: CardMove }): void {
     switch (move.kind) {
@@ -494,10 +606,25 @@ export class BoardPage {
         void this.toBacklog(card);
         return;
       case 'copy':
+        this.copyFor(card);
         return;
       default:
         void this.moveCard(card, card.status, move.place, 'menu', move.kind);
     }
+  }
+
+  /** "Copy line for assistant" (plan decision 22): copies the line and changes nothing; the toast follows what the copy answered, never before it. */
+  private copyFor(card: BoardCard): void {
+    if (this.clipboard.copy(copyLine(card.key)))
+      this.toasts.show(
+        $localize`Line for ${card.key}:key: copied. Paste it to your assistant.`,
+        'done',
+      );
+    else
+      this.toasts.show(
+        $localize`The line could not be copied. Open ${card.key}:key: and copy it there.`,
+        'failure',
+      );
   }
 
   /** A drag began: the lanes the card may not enter say so, and the board is not read again underneath it (plan decision 27). */
@@ -518,7 +645,7 @@ export class BoardPage {
   protected dropped(drop: BoardDrop): void {
     const release = this.releaseDrag;
     this.releaseDrag = null;
-    const board = this.store.board();
+    const board = this.board();
     const done = drop.to.category === 'done';
     // Let go outside every lane: never mind (CDK puts the card back where it was).
     if (board && !drop.outside && !(drop.within && (done || drop.previousIndex === drop.index))) {
@@ -608,10 +735,15 @@ export class BoardPage {
     this.focusCard(card.key, from);
   }
 
-  /** Puts focus on the card `key` once the board shows it (below 600 px its column chosen first): on its handle, on its link when it may not be moved, or on the heading of `fallback`'s lane when the board no longer shows it. */
-  private focusCard(key: string, fallback: Status): void {
+  /** Puts focus on the card `key` once the board shows it (below 600 px its column chosen first): on its handle (`on` its link for J), on its link when it may not be moved, or on the heading of `fallback`'s lane when the board no longer shows it. `glide` scrolls it into view smoothly, at once under reduced motion (J: plan decision 17). */
+  private focusCard(
+    key: string,
+    fallback: Status,
+    on: 'handle' | 'link' = 'handle',
+    glide = false,
+  ): void {
     if (this.gone) return;
-    const board = this.store.board();
+    const board = this.board();
     const card = board && [...board.cards, ...board.done].find((each) => each.key === key);
     const lane = card?.status ?? fallback;
     if (this.single()) this.chosen.set(lane.category === 'done' ? PANEL : lane.id);
@@ -620,12 +752,16 @@ export class BoardPage {
         if (this.gone) return;
         const item = this.host.querySelector(`li[data-key="${key}"]`);
         // The whole card in view, not only its handle (after a rollback the strip keeps the scroll the move gave it).
-        item?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
-        const target =
-          item?.querySelector<HTMLElement>('app-board-handle button') ??
-          item?.querySelector<HTMLElement>('a') ??
-          this.laneHeading(lane);
-        target?.focus();
+        item?.scrollIntoView?.({
+          block: 'nearest',
+          inline: 'nearest',
+          ...(glide ? { behavior: reducedMotion() ? 'instant' : 'smooth' } : {}),
+        });
+        const handle =
+          on === 'handle' ? item?.querySelector<HTMLElement>('app-board-handle button') : null;
+        const target = handle ?? item?.querySelector<HTMLElement>('a') ?? this.laneHeading(lane);
+        // The scroll above is the one that moves the strip: a smooth one is not cut short.
+        target?.focus({ preventScroll: glide });
       },
       { injector: this.injector },
     );

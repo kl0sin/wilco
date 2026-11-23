@@ -7,9 +7,14 @@ import { SessionClient } from '../session/session.client';
 import { ToastService } from '../toasts/toast.service';
 import { BacklogStore } from './backlog.store';
 import type { ListId } from './placement';
-import { backlogItem, FLEET, fleetIssue, SPRINTS } from './testing';
+import { backlogItem, FLEET, fleetIssue, SPRINTS as WITH_ACTIVE } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
+/** The lists of these specs are the sprints' rows, which the backlog reads for planned sprints only (the active one is folded: plan P2B decision 33). */
+const SPRINTS: SprintList = {
+  ...WITH_ACTIVE,
+  sprints: WITH_ACTIVE.sprints.map((sprint) => ({ ...sprint, state: 'planned' })),
+};
 const refused = (status: number, code: string, extra: object = {}): Reply => ({
   status,
   body: { statusCode: status, code, message: code, ...extra },
@@ -91,6 +96,15 @@ describe('BacklogStore', () => {
       [],
     ]);
     expect([...store.cursors().values()]).toEqual([null, null, null]);
+  });
+
+  it('reads no rows for the active sprint, which the backlog folds', async () => {
+    const { store, server, keys } = setup({ 'GET /projects/FLT/sprints': ok(WITH_ACTIVE) });
+    await store.load('FLT');
+    expect(server.calls.map((call) => `${call.method} ${call.path}`)).not.toContain(SPRINT_14);
+    expect(server.calls.map((call) => `${call.method} ${call.path}`)).toContain(SPRINT_15);
+    expect(keys(14)).toEqual([]);
+    expect(store.cursors().get(14)).toBeNull();
   });
 
   it('loads only the backlog when no sprint is open', async () => {
