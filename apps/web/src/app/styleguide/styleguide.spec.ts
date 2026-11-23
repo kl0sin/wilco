@@ -51,6 +51,56 @@ describe('Styleguide', () => {
     );
   });
 
+  it('shows the planning parts: meters, tallies, backlog rows for a planner and a Viewer, three sprint cards, and the dialog and the busy confirm on demand', async () => {
+    const { el, fixture } = await render();
+    const section = el.querySelector(
+      'section[aria-labelledby="styleguide-planning"]',
+    ) as HTMLElement;
+    const lists = [
+      ...section.querySelectorAll(':scope app-planning-parts > .list app-backlog-list'),
+    ];
+    expect([
+      section.querySelector('h2')?.textContent?.trim(),
+      section.querySelectorAll('app-sprint-meter').length,
+      section.querySelectorAll('app-size-tally').length,
+      lists.map((list) => list.querySelectorAll('app-backlog-handle').length),
+      section.querySelectorAll('app-sprint-card').length,
+      // The cards add the active meter, the planned cards' tallies and the empty one's drop sentence.
+      section.textContent?.includes('Drop issues here, or use Move to on an issue.'),
+      el.querySelector('[aria-labelledby="styleguide-glyphs"] app-sprint-meter'),
+      // Each meter sample says its state under it, so the samples tell apart by eye.
+      [...section.querySelectorAll('.meter .caption')].map((caption) =>
+        caption.textContent?.trim(),
+      ),
+    ]).toEqual([
+      'Planning',
+      7 + 1,
+      4 + 2,
+      [5, 0],
+      3,
+      true,
+      null,
+      [
+        'First day',
+        'Mid-sprint',
+        'Last day',
+        'A weekend',
+        'Before it begins',
+        'Four weeks',
+        'After it ended',
+      ],
+    ]);
+    button(section, 'End Sprint 14 now').click();
+    await fixture.whenStable();
+    const confirm = document.querySelector('[role="dialog"]');
+    expect(confirm?.querySelector('h2')?.textContent?.trim()).toBe('End Sprint 14 now?');
+    (
+      [...(confirm?.querySelectorAll('button') ?? [])].find(
+        (node) => node.textContent?.trim() === 'Cancel',
+      ) as HTMLButtonElement
+    ).click();
+    await fixture.whenStable();
+  });
   it('dates the history sample’s changes as the Changes section does, and puts focus on the first change that arrived when the foot goes', async () => {
     const { el, fixture } = await render();
     const history = el.querySelector(
@@ -500,9 +550,9 @@ describe('Styleguide', () => {
       '/styleguide/pages/missing-framed',
     ]);
     expect([
-      // The page layout's sample list, not the issue parts' rows.
+      // The page layout's sample list, not the issue parts' or the planning parts' rows.
       [...el.querySelectorAll('.wl-list > .wl-row a.wl-row-link')].filter(
-        (link) => !link.closest('app-issue-parts'),
+        (link) => !link.closest('app-issue-parts, app-planning-parts'),
       ).length,
       [...el.querySelectorAll('app-split > [main], app-split > [aside]')].length,
       [...el.querySelectorAll('.wl-skeleton')].every((node) =>

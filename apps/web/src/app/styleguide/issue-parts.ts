@@ -6,7 +6,7 @@ import { DetailsRail } from '../issues/details-rail';
 import { IssueList } from '../issues/issue-list';
 import { MovePanel } from '../issues/move-panel';
 import { StatusControl } from '../issues/status-control';
-import { FLEET, fleetIssue, listItem, status, type } from '../issues/testing';
+import { FLEET, SPRINTS, fleetIssue, listItem, status, type } from '../issues/testing';
 
 const person = (n: number, name: string): PersonRef => ({
   id: `019aa0c0-0000-7000-8000-00000000000${n}`,
@@ -58,9 +58,18 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
       </li>
     </ul>
 
-    <h3 i18n>Details rail: every value, every value empty, read-only, the labels refused</h3>
+    <h3 i18n>
+      Details rail: every value with the Sprint row's choices, every value empty, read-only, the
+      labels refused
+    </h3>
     <div class="rails">
-      <app-details-rail [issue]="full" [project]="project" [people]="people" [canUpdate]="true" />
+      <app-details-rail
+        [issue]="full"
+        [project]="project"
+        [people]="people"
+        [canUpdate]="true"
+        [sprints]="sprints"
+      />
       <app-details-rail [issue]="empty" [project]="project" [people]="people" [canUpdate]="true" />
       <app-details-rail [issue]="full" [project]="project" [people]="people" />
       <app-details-rail
@@ -157,6 +166,8 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
 })
 export class IssueParts {
   protected readonly project = FLEET;
+  /** The first rail offers the Sprint row's choices (sprint frame 17). */
+  protected readonly sprints = SPRINTS;
   protected readonly statuses = FLEET.statuses;
   protected readonly people = [ANNA, PIOTR, JAN, TOM];
   protected readonly issue = fleetIssue();
@@ -166,6 +177,7 @@ export class IssueParts {
     priority: 'highest',
     size: 'L',
     labels: ['auth', 'Übergabeschein', 'tablet-sign-in-loop-after-the-session-token-expires'],
+    sprint: { number: 15, name: 'Sprint 15' },
   });
   protected readonly empty = fleetIssue({ type: type('Task'), priority: 'lowest' });
   protected readonly targets: Status[] = [status('Closed'), status('In progress')];

@@ -153,6 +153,12 @@ export class IssueEditor {
     return this.settle(this.store.update(change), this.visit);
   }
 
+  /** The rail's Sprint row: nothing is sent for the sprint the issue is in. */
+  plan(sprint: number | null): Promise<EditResult> {
+    if (sprint === (this.store.issue()?.sprint?.number ?? null)) return Promise.resolve(CLOSED);
+    return this.settle(this.store.plan(sprint), this.visit);
+  }
+
   /** Opens the Labels field untouched: until something is typed it shows the issue's labels and saves nothing. */
   editLabels(): void {
     this.editingLabels.set(true);

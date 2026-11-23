@@ -157,6 +157,8 @@ test.describe('keyboard walk', () => {
           'Show a failure',
           'Move Bug up',
           'Grey dashed ring',
+          'Move FLT-531',
+          'Plan the first sprint',
         ])
           expect(
             names.some((stop) => stop.includes(name)),
@@ -185,7 +187,7 @@ test.describe('keys', () => {
   /** Tabs until the element named `name` (by role) has focus, at most the whole page. */
   async function tabTo(page: Page, role: 'button' | 'link' | 'radio' | 'textbox', name: string) {
     const target = page.getByRole(role, { name, exact: true }).first();
-    for (let i = 0; i < 200; i++) {
+    for (let i = 0; i < 400; i++) {
       if (await target.evaluate((node) => node === document.activeElement)) return target;
       await page.keyboard.press('Tab');
     }

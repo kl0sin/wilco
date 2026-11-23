@@ -229,15 +229,15 @@ describe('ActivityList', () => {
       ['blockquote', '', 'Kept in FLT-12.'],
     ]);
   });
-  it('rings the System’s rounded-square face with a rounded square, and a person’s round face with a circle', async () => {
+  it('draws wilco’s mark without a ring, and rings a person’s round face with a circle', async () => {
     const { el } = await render([
       entry([change('created', null)], { actor: null, via: 'automation' }),
       entry([change('created', null)], { requestId: '019aa0c0-0000-7000-8000-000000000601' }),
     ]);
     expect(
       [...el.querySelectorAll('li > .face')].map((face) => [
-        face.classList.contains('rule'),
-        getComputedStyle(face).borderRadius === '26%',
+        face.classList.contains('mark'),
+        getComputedStyle(face).boxShadow === 'none',
       ]),
     ).toEqual([
       [true, true],
@@ -288,19 +288,33 @@ describe('ActivityList', () => {
     const { el } = await render([entry([change('created', null)])]);
     expect(el.querySelector('li')?.getAttribute('tabindex')).toBe('-1');
   });
-  it('draws the System with the rule face and every person with a decorative face', async () => {
-    const { el } = await render([
-      entry([change('created', null)], { actor: null, via: 'automation' }),
+  it('draws the system’s entry with the wilco mark and the automation channel (sprint frame 18)', async () => {
+    const { el, text } = await render([
+      entry([change('field_changed', 'sprint', 'Sprint 14', 'Sprint 15')], {
+        actor: null,
+        via: 'automation',
+      }),
       entry([change('created', null)], { requestId: '019aa0c0-0000-7000-8000-000000000601' }),
     ]);
-    expect(
-      [...el.querySelectorAll('li > .face app-face')].map((face) => [
-        face.getAttribute('aria-hidden'),
-        face.querySelector('svg')?.getAttribute('data-face') === 'rule',
-      ]),
-    ).toEqual([
-      ['true', true],
-      ['true', false],
+    const [system, person] = [...el.querySelectorAll('li > .face')];
+    expect([
+      text('.who'),
+      text('.via'),
+      text('.first .line'),
+      system?.querySelector('app-mark')?.getAttribute('aria-hidden'),
+      system?.querySelector('app-mark')?.classList.contains('ink'),
+      system?.querySelector('app-face'),
+      person?.querySelector('app-face')?.getAttribute('aria-hidden'),
+      person?.querySelector('app-mark'),
+    ]).toEqual([
+      ['wilco', 'Anna K.'],
+      ['automation', 'web'],
+      ['moved this from Sprint 14 to Sprint 15', 'created this issue'],
+      'true',
+      true,
+      null,
+      'true',
+      null,
     ]);
   });
   it('renders nothing for an empty history', async () => {
@@ -320,7 +334,7 @@ describe('ActivityList', () => {
     ]);
     expect(text('.line')).toEqual(['changed a field', 'changed a field']);
   });
-  it('names nobody as System, and draws a status it no longer knows as to do', async () => {
+  it('names nobody as wilco, and draws a status it no longer knows as to do', async () => {
     const gone = '019aa0c0-0000-7000-8000-000000000399';
     const { el, text } = await render([
       entry([change('transitioned', 'status', 'Triage', 'To do', gone, status('To do').id)], {
@@ -328,10 +342,7 @@ describe('ActivityList', () => {
         via: 'automation',
       }),
     ]);
-    expect([text('.who'), text('.line')]).toEqual([
-      ['System'],
-      ['moved this from Triage to To do'],
-    ]);
+    expect([text('.who'), text('.line')]).toEqual([['wilco'], ['moved this from Triage to To do']]);
     expect(
       [...el.querySelectorAll('.line app-status-glyph svg')].map((glyph) =>
         glyph.getAttribute('data-glyph'),
@@ -434,6 +445,86 @@ describe('ActivityList', () => {
       expect(text('.line')).toEqual([
         'changed Due from soon to 19 Dec 2026',
         'set Estimate hours to 6',
+      ]);
+    });
+  });
+
+  describe('order and sprints', () => {
+    const sprint = (from: string | null, to: string | null) =>
+      change('field_changed', 'sprint', from, to);
+    const rank = (place: string | null) => change('field_changed', 'rank', null, place);
+    const at = (n: number, minutes: number, extra: Partial<HistoryEntry> = {}) =>
+      entry([rank('after FLT-512')], {
+        requestId: `019aa0c0-0000-7000-8000-0000000007${String(n).padStart(2, '0')}`,
+        occurredAt: new Date(Date.UTC(2026, 10, 20, 9, 0) + minutes * 60_000).toISOString(),
+        ...extra,
+      });
+
+    it.each([
+      [sprint(null, 'Sprint 15'), 'moved this to Sprint 15'],
+      [sprint('Sprint 14', 'Sprint 15'), 'moved this from Sprint 14 to Sprint 15'],
+      [sprint('Sprint 14', null), 'moved this from Sprint 14 to the backlog'],
+      [sprint(null, null), 'moved this to the backlog'],
+    ])('says a move into, between and out of sprints: %o', async (shown, words) => {
+      const { el, text } = await render([entry([shown])]);
+      expect([text('.line'), [...el.querySelectorAll('.line .value')].length]).toEqual([
+        [words],
+        [shown.oldDisplay, shown.newDisplay].filter((side) => side !== null).length,
+      ]);
+    });
+
+    it.each([
+      ['after FLT-512', 'moved this in the order, after FLT-512'],
+      ['before FLT-530', 'moved this in the order, before FLT-530'],
+      ['top of the backlog', 'moved this in the order, to the top of the backlog'],
+      ['bottom of the backlog', 'moved this in the order, to the bottom of the backlog'],
+      ['top of Sprint 15', 'moved this in the order, to the top of Sprint 15'],
+      ['bottom of Sprint 15', 'moved this in the order, to the bottom of Sprint 15'],
+      ['somewhere new', 'moved this in the order, somewhere new'],
+      [null, 'moved this in the order'],
+    ])('says a move in the order with its place: %s', async (place, words) => {
+      const { text } = await render([entry([rank(place)])]);
+      expect(text('.line')).toEqual([words]);
+    });
+
+    it('draws the key of a place with the key atom, never broken inside', async () => {
+      const { el } = await render([entry([rank('after FLT-512')])]);
+      const key = el.querySelector('.line app-issue-key') as HTMLElement;
+      expect([key.textContent?.replace(/\s+/g, ''), getComputedStyle(key).whiteSpace]).toEqual([
+        'FLT-512',
+        'nowrap',
+      ]);
+    });
+
+    it('says both rows of a move into a sprint at a place, sprint first, under one entry', async () => {
+      const { text } = await render([
+        entry([sprint(null, 'Sprint 15'), rank('bottom of Sprint 15')]),
+      ]);
+      expect(text('.line')).toEqual([
+        'moved this to Sprint 15',
+        'moved this in the order, to the bottom of Sprint 15',
+      ]);
+    });
+
+    it('folds eight order moves by one person into one line with the last place, and keeps moves by two people or split by a comment apart', async () => {
+      const PIOTR = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
+      // Newest first, as history answers: eight moves by Anna K. within ten minutes, the newest to the top.
+      const eight = [7, 6, 5, 4, 3, 2, 1, 0].map((n) => at(n, n));
+      eight[0] = { ...eight[0]!, changes: [rank('top of the backlog')] };
+      const folded = await render([...eight, entry([change('created', null)])]);
+      const split = await render([
+        at(3, 3),
+        at(2, 2, { actor: PIOTR }),
+        at(1, 1),
+        entry([change('field_changed', 'title', 'A', 'B')], {
+          requestId: '019aa0c0-0000-7000-8000-000000000799',
+          occurredAt: '2026-11-20T09:00:30.000Z',
+        }),
+        at(0, 0),
+      ]);
+      expect([folded.text('.first .line'), split.text('.who')]).toEqual([
+        ['moved this in the order, to the top of the backlog', 'created this issue'],
+        ['Anna K.', 'Piotr', 'Anna K.', 'Anna K.', 'Anna K.'],
       ]);
     });
   });

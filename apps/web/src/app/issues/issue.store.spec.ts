@@ -6,7 +6,7 @@ import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { ANNA } from '../session/testing';
 import { IssueStore } from './issue.store';
-import { CUSTOMER, DUE, ESTIMATE, FLEET, fleetIssue, status } from './testing';
+import { CUSTOMER, DUE, ESTIMATE, FLEET, SPRINTS, fleetIssue, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const refused = (status: number, code: string, extra: object = {}): Reply => ({
@@ -327,5 +327,152 @@ describe('IssueStore', () => {
       ],
     });
     expect(TestBed.inject(IssueStore)).toBeInstanceOf(IssueStore);
+  });
+
+  describe('planning the issue', () => {
+    const MOVED = {
+      requestId: '019aa0c0-0000-7000-8000-000000000610',
+      occurredAt: '2026-11-21T10:00:00.000Z',
+      actor: PEOPLE[0],
+      via: 'web',
+      clientName: null,
+      changes: [
+        {
+          kind: 'field_changed',
+          field: 'sprint',
+          oldId: null,
+          newId: null,
+          oldDisplay: null,
+          newDisplay: 'Sprint 15',
+        },
+      ],
+    };
+    const placed = (sprint: { number: number; name: string } | null) =>
+      ok({ issues: [{ key: 'FLT-449', sprint }] });
+    const planRoutes = (extra: Record<string, Reply | readonly Reply[]> = {}) => ({
+      'GET /projects/FLT/sprints': ok(SPRINTS),
+      'GET /issues/FLT-449/history': [
+        ok({ items: [], nextCursor: null }),
+        ok({ items: [MOVED], nextCursor: null }),
+      ],
+      ...extra,
+    });
+
+    it("loads the project's sprints beside its detail, and none for a Viewer", async () => {
+      const member = await setup({ 'GET /projects/FLT/sprints': ok(SPRINTS) });
+      const memberSprints = member.store.sprints();
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const viewer = await setup({
+        'GET /projects/FLT': ok({ ...FLEET, role: 'Viewer' }),
+        'GET /projects/FLT/sprints': ok(SPRINTS),
+      });
+      expect([
+        memberSprints,
+        member.store.state(),
+        viewer.store.sprints(),
+        viewer.server.calls.some((call) => call.path === '/projects/FLT/sprints'),
+      ]).toEqual([SPRINTS, 'ready', null, false]);
+    });
+
+    it('keeps the page working without the sprints when they could not be read', async () => {
+      const { store } = await setup({ 'GET /projects/FLT/sprints': { status: 500, body: '' } });
+      expect([store.state(), store.sprints(), store.issue()?.key]).toEqual([
+        'ready',
+        null,
+        'FLT-449',
+      ]);
+    });
+
+    it('plans the issue into a sprint and reads its history again', async () => {
+      const { store, writes } = await setup(
+        planRoutes({ 'POST /projects/FLT/order': placed({ number: 15, name: 'Sprint 15' }) }),
+      );
+      const planning = store.plan(15);
+      // Shown at once, as every change of the page is.
+      const shown = store.issue()?.sprint;
+      expect([
+        shown,
+        await planning,
+        store.issue()?.sprint,
+        store.issue()?.version,
+        writes(),
+        store.history(),
+      ]).toEqual([
+        { number: 15, name: 'Sprint 15' },
+        { ok: true },
+        { number: 15, name: 'Sprint 15' },
+        fleetIssue().version, // a sprint change bumps no version (decision 19)
+        [{ method: 'POST', path: '/projects/FLT/order', body: { keys: ['FLT-449'], sprint: 15 } }],
+        [MOVED],
+      ]);
+    });
+
+    it('sends the backlog as null and waits for the change before it', async () => {
+      const { store, writes } = await setup(
+        planRoutes({
+          'GET /issues/FLT-449': ok(fleetIssue({ sprint: { number: 14, name: 'Sprint 14' } })),
+          'PATCH /issues/FLT-449': ok(
+            fleetIssue({ sprint: { number: 14, name: 'Sprint 14' }, priority: 'high', version: 4 }),
+          ),
+          'POST /projects/FLT/order': placed(null),
+        }),
+      );
+      const outcomes = await Promise.all([store.update({ priority: 'high' }), store.plan(null)]);
+      expect([
+        outcomes,
+        writes().map((call) => call.method),
+        writes()[1]?.body,
+        store.issue()?.sprint,
+        store.issue()?.priority,
+      ]).toEqual([
+        [{ ok: true }, { ok: true }],
+        ['PATCH', 'POST'],
+        { keys: ['FLT-449'], sprint: null },
+        null,
+        'high',
+      ]);
+    });
+
+    it('answers not_saved and keeps the issue for a refused plan', async () => {
+      const { store } = await setup(
+        planRoutes({ 'POST /projects/FLT/order': { status: 500, body: '' } }),
+      );
+      expect([await store.plan(15), store.issue()?.sprint, store.history()]).toEqual([
+        { ok: false, reason: 'not_saved' },
+        null,
+        [],
+      ]);
+    });
+
+    it.each([
+      [refused(422, 'validation_failed', { fields: { keys: 'done' } }), 'gone'],
+      [refused(409, 'sprint_ended'), 'gone'],
+      [FORBIDDEN, 'forbidden'],
+      [refused(409, 'project_archived'), 'archived'],
+    ] as const)(
+      'reads the issue and its sprints again after a plan refused with %o',
+      async (reply, reason) => {
+        const { store, server } = await setup(
+          planRoutes({
+            'POST /projects/FLT/order': reply,
+            'GET /issues/FLT-449': [ok(fleetIssue()), ok(fresh)],
+            'GET /projects/FLT/sprints': [ok(SPRINTS), ok({ ...SPRINTS, sprints: [] })],
+          }),
+        );
+        const read = (path: string) => server.calls.filter((call) => call.path === path).length;
+        expect([
+          await store.plan(15),
+          store.issue()?.title,
+          store.sprints()?.sprints.length,
+          read('/projects/FLT'),
+        ]).toEqual([
+          { ok: false, reason },
+          fresh.title,
+          0,
+          reason === 'forbidden' || reason === 'archived' ? 2 : 1,
+        ]);
+      },
+    );
   });
 });

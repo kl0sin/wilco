@@ -1,6 +1,6 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import type { Issue, PersonRef } from '@wilco/contracts';
+import type { Issue, PersonRef, SprintList } from '@wilco/contracts';
 import { DetailsRail } from './details-rail';
 import {
   CUSTOMER,
@@ -13,7 +13,9 @@ import {
   RELEASE_NOTE,
   REVIEWER,
   SEVERITY,
+  SPRINTS,
   fleetIssue,
+  status,
 } from './testing';
 
 const ANNA_REF = { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null };
@@ -64,8 +66,13 @@ const options = () => [...(listbox()?.querySelectorAll<HTMLElement>('[role="opti
 
 async function render(
   shown: Issue = issue,
-  { canUpdate = true, people = [ANNA_REF, PIOTR] as readonly PersonRef[] } = {},
+  {
+    canUpdate = true,
+    people = [ANNA_REF, PIOTR] as readonly PersonRef[],
+    sprints = null as SprintList | null,
+  } = {},
 ) {
+  TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } }],
   });
@@ -74,8 +81,11 @@ async function render(
   fixture.componentRef.setInput('project', FLEET);
   fixture.componentRef.setInput('people', people);
   fixture.componentRef.setInput('canUpdate', canUpdate);
+  fixture.componentRef.setInput('sprints', sprints);
   const changed = vi.fn();
   fixture.componentInstance.changed.subscribe(changed);
+  const planned = vi.fn();
+  fixture.componentInstance.planned.subscribe(planned);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const rows = () =>
@@ -88,7 +98,7 @@ async function render(
     control(term).click();
     await fixture.whenStable();
   };
-  return { fixture, el, changed, rows, control, open };
+  return { fixture, el, changed, planned, rows, control, open };
 }
 
 describe('DetailsRail', () => {
@@ -106,6 +116,7 @@ describe('DetailsRail', () => {
       ['Type', 'Bug'],
       ['Priority', 'High'],
       ['Size', 'M'],
+      ['Sprint', 'Backlog'],
       ['Labels', 'auth tablet'],
       ['Created', 'Tue 10 Nov'],
     ]);
@@ -187,6 +198,7 @@ describe('DetailsRail', () => {
         ['Type', 'Bug'],
         ['Priority', 'High'],
         ['Size', 'M'],
+        ['Sprint', 'Backlog'],
         ['Labels', 'auth tablet'],
         ['Created', 'Tue 10 Nov'],
       ],
@@ -261,7 +273,7 @@ describe('DetailsRail', () => {
       const { fixture, el, rows } = await render(valued);
       fixture.componentRef.setInput('project', withFields());
       await fixture.whenStable();
-      expect(rows().slice(7)).toEqual([
+      expect(rows().slice(8)).toEqual([
         ['Customer', 'Northwind'],
         ['Due', '12 Dec 2026'],
         ['Estimate hours', '6'],
@@ -274,10 +286,10 @@ describe('DetailsRail', () => {
         ['Created', 'Tue 10 Nov'],
       ]);
       const terms = [...el.querySelectorAll('dl > div')];
-      expect(terms[7]?.classList.contains('group')).toBe(true);
+      expect(terms[8]?.classList.contains('group')).toBe(true);
       // The long names keep to one line in a column 112 wide with the fields (the mockups report's ruling C1-I18).
       expect(el.querySelector('.rail')?.classList.contains('with-fields')).toBe(true);
-      expect(terms[7]?.querySelector('dt')?.getAttribute('title')).toBe('Customer');
+      expect(terms[8]?.querySelector('dt')?.getAttribute('title')).toBe('Customer');
     });
 
     it('leaves out a field shown for other types only, and shows it after a change to its type', async () => {
@@ -319,6 +331,127 @@ describe('DetailsRail', () => {
       expect(row?.querySelector('.wl-error')?.textContent?.trim()).toBe(
         'Choose a value for Customer; it is required.',
       );
+    });
+  });
+
+  describe('the Sprint row', () => {
+    const sprintRow = (rows: () => string[][]) => rows().find(([term]) => term === 'Sprint');
+    const done = fleetIssue({ status: status('Done'), resolvedAt: '2026-11-20T09:00:00.000Z' });
+
+    it('shows the issue’s sprint, or Backlog for an open issue and None for a done one', async () => {
+      const said = async (shown: Issue) => {
+        const { rows } = await render(shown);
+        return [
+          sprintRow(rows),
+          rows()
+            .map(([term]) => term)
+            .slice(5, 8),
+        ];
+      };
+      const inSprint = await said(fleetIssue({ sprint: { number: 15, name: 'Sprint 15' } }));
+      const open = await said(fleetIssue({ sprint: null }));
+      const doneNone = await said(done);
+      const doneInSprint = await said({ ...done, sprint: { number: 14, name: 'Sprint 14' } });
+      expect([
+        inSprint[0],
+        open[0],
+        doneNone[0],
+        doneInSprint[0],
+        // After Size, before Labels (sprint frame 17).
+        open[1],
+      ]).toEqual([
+        ['Sprint', 'Sprint 15'],
+        ['Sprint', 'Backlog'],
+        ['Sprint', 'None'],
+        ['Sprint', 'Sprint 14'],
+        ['Size', 'Sprint', 'Labels'],
+      ]);
+    });
+
+    it('offers the Sprint row as plain text to a Viewer and for a done issue', async () => {
+      const said = async (
+        shown: Issue,
+        options: { canUpdate?: boolean; sprints: SprintList | null },
+      ) => {
+        const { rows, control } = await render(shown, options);
+        return [control('Sprint'), sprintRow(rows)];
+      };
+      const viewer = await said(fleetIssue({ sprint: { number: 15, name: 'Sprint 15' } }), {
+        canUpdate: false,
+        sprints: SPRINTS,
+      });
+      const finished = await said(done, { sprints: SPRINTS });
+      // Until the sprints are read there is nothing to offer: plain text too.
+      const loading = await said(fleetIssue(), { sprints: null });
+      expect([...viewer, ...finished, ...loading]).toEqual([
+        null,
+        ['Sprint', 'Sprint 15'],
+        null,
+        ['Sprint', 'None'],
+        null,
+        ['Sprint', 'Backlog'],
+      ]);
+    });
+
+    it('emits the chosen sprint, or the backlog as null', async () => {
+      const { control, open, planned, fixture } = await render(
+        fleetIssue({ sprint: { number: 15, name: 'Sprint 15' } }),
+        { sprints: SPRINTS },
+      );
+      const name = nameOf(control('Sprint'));
+      await open('Sprint');
+      const offered = options().map((option) => [
+        tidy(spoken(option)),
+        tidy(seen(option)),
+        option.getAttribute('aria-selected'),
+      ]);
+      options()[1]?.click();
+      await fixture.whenStable();
+      await open('Sprint');
+      options()[0]?.click();
+      await fixture.whenStable();
+      await open('Sprint');
+      options()[2]?.click(); // the sprint it is in: nothing to send
+      await fixture.whenStable();
+      expect([name, offered, planned.mock.calls]).toEqual([
+        'Sprint: Sprint 15',
+        [
+          ['Backlog', 'Backlog', 'false'],
+          ['Sprint 14 · active', 'Sprint 14 · active', 'false'],
+          ['Sprint 15', 'Sprint 15', 'true'],
+        ],
+        [[14], [null]],
+      ]);
+    });
+
+    it('shows a sprint the list does not hold as the value it has', async () => {
+      const { control } = await render(fleetIssue({ sprint: { number: 16, name: 'Sprint 16' } }), {
+        sprints: SPRINTS,
+      });
+      expect(nameOf(control('Sprint'))).toBe('Sprint: Sprint 16');
+    });
+
+    it('ellipsizes a long sprint name in the row and lets it wrap in the options (sprint frame 17)', async () => {
+      const long = 'Sprint 15: tachograph reviews and Lagerverwaltungssoftware 2';
+      const sprints: SprintList = {
+        ...SPRINTS,
+        sprints: SPRINTS.sprints.map((sprint) =>
+          sprint.number === 15 ? { ...sprint, name: long } : sprint,
+        ),
+      };
+      const { control, open } = await render(fleetIssue({ sprint: { number: 15, name: long } }), {
+        sprints,
+      });
+      const drawn = control('Sprint').querySelector('.drawn > span') as HTMLElement;
+      const inRow = getComputedStyle(drawn);
+      const row = [inRow.whiteSpace, inRow.overflow, inRow.textOverflow];
+      await open('Sprint');
+      const option = options()[2]?.querySelector('.drawn > span') as HTMLElement;
+      expect([nameOf(control('Sprint')), row, getComputedStyle(option).whiteSpace]).toEqual([
+        `Sprint: ${long}`,
+        ['nowrap', 'hidden', 'ellipsis'],
+        'normal',
+      ]);
     });
   });
 });

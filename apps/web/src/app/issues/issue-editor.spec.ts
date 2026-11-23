@@ -275,6 +275,23 @@ describe('IssueEditor', () => {
     expect(writes()).toHaveLength(1);
   });
 
+  it('sends nothing for the sprint the issue is in, and plans any other', async () => {
+    const { editor, writes } = await setup(
+      {
+        'GET /projects/FLT/sprints': ok({ today: '2026-11-21', sprints: [], lastEnded: null }),
+        'POST /projects/FLT/order': ok({
+          issues: [{ key: 'FLT-449', sprint: null }],
+        }),
+      },
+      { issue: fleetIssue({ sprint: { number: 15, name: 'Sprint 15' } }) },
+    );
+    expect([await editor.plan(15), writes(), await editor.plan(null), writes().length]).toEqual([
+      CLOSED,
+      [],
+      { ok: true },
+      1,
+    ]);
+  });
   it('says a draft is open while any of the four is', async () => {
     const { editor } = await setup();
     const open = () => editor.draftOpen();

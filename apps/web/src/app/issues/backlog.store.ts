@@ -17,7 +17,7 @@ import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { newId } from '../api/new-id';
 import { listItemOf } from './issue-list.store';
-import { applyPlace, samePlace, type ListId, type Lists } from './placement';
+import { applyPlace, orderRefusal, samePlace, type ListId, type Lists } from './placement';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
 
@@ -50,14 +50,6 @@ interface Move {
 const DROPPED = { ok: false, reason: 'dropped' } as const;
 /** A sprint's list in one page as a rule (plan Task 10): a sprint holds what a team does in a few weeks. */
 const SPRINT_PAGE = 100;
-
-/** Why the server refused a move (plan Task 10): a 422 or a 409 is a backlog that changed meanwhile, 403 or 404 a right or a project that went, an archived project its own reason (M7: read-only for everyone); anything else was not saved. */
-function refusal(result: { status: number; error: { code: string } }): PlanReason {
-  if (result.error.code === 'project_archived') return 'archived';
-  if (result.status === 403 || result.status === 404) return 'forbidden';
-  if (result.status === 409 || result.status === 422) return 'gone';
-  return 'not_saved';
-}
 
 /** One project's backlog page (plan decision 27): the project, its open sprints, and the lists of the page (the backlog and each open sprint's issues) in the one order, with the next page of each. Provided by the page; it shows no toast and navigates nowhere (design system 7.2): every command answers an outcome. Moves show at once and are sent one after another; the lists on screen are always the server's last answer with the moves still on their way applied on top, so no answer (a reload, a page, an early end) wipes a move from the screen. A refused move takes itself and the moves still waiting behind it off the screen and reads the lists again. Requests run as pending tasks, so `whenStable()` waits for them. */
 @Injectable()
@@ -171,7 +163,7 @@ export class BacklogStore {
         this.paint();
       }
       await this.reload(run);
-      return { ok: false, reason: refusal(result) };
+      return { ok: false, reason: orderRefusal(result) };
     };
     const done = this.queue.then(send);
     this.queue = done;
@@ -278,7 +270,7 @@ export class BacklogStore {
     }
     const { code, fields } = result.error;
     if (code === 'validation_failed') return { ok: false, reason: 'invalid', fields: fields ?? {} };
-    const reason = refusal(result);
+    const reason = orderRefusal(result);
     if (reason === 'not_saved') return { ok: false, reason };
     // What the server holds now: the sprints (a newer version, a sprint that ended), or the project (a lost right, an archive).
     await this.reload(run);

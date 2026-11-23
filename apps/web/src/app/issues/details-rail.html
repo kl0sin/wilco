@@ -144,6 +144,43 @@
       </dd>
     </div>
     <div>
+      <dt i18n>Sprint</dt>
+      <dd>
+        @if (sprintEditable()) {
+          <app-select
+            look="property"
+            [options]="sprintChoices()"
+            [value]="issue().sprint?.number ?? null"
+            controlled
+            (picked)="pickSprint($event)"
+            [fallback]="sprintShown()"
+            label="Sprint:"
+            i18n-label
+          >
+            <!-- One line ending in an ellipsis in the row (the full name is the trigger's name), wrapping in the options (sprint frame 17). -->
+            <ng-template
+              appSelectOption
+              [appSelectOptionOf]="sprintChoices()"
+              let-option
+              let-inTrigger="inTrigger"
+            >
+              <span [class.line]="inTrigger"
+                >{{ option.name }}
+                @if (option.active) {
+                  &ngsp;<span class="quiet">{{ activeWord }}</span>
+                }
+              </span>
+            </ng-template>
+          </app-select>
+        } @else {
+          <!-- "None" is quiet, as the rail's other empty values are (sprint frame 17). -->
+          <span class="value" [class.quiet]="!issue().sprint && issue().resolvedAt !== null">{{
+            sprintText()
+          }}</span>
+        }
+      </dd>
+    </div>
+    <div>
       <dt i18n>Labels</dt>
       <dd>
         <app-labels-property

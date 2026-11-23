@@ -25,6 +25,7 @@ import { LinkDirective } from '../ui/atoms/link';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { BacklogHandle, ROW_SHORTCUTS, type LabelledMove } from './backlog-handle';
 import { IssueRow } from './issue-row';
+import { sprintPlace } from './property-options';
 import {
   isDone,
   menuMoves,
@@ -315,8 +316,7 @@ export class BacklogList {
       case 'list': {
         if (move.to === 'backlog') return $localize`Backlog`;
         const sprint = sprints.find((each) => each.number === move.to);
-        const name = sprint?.name ?? '';
-        return sprint?.state === 'active' ? $localize`${name}:name: · active` : name;
+        return sprintPlace(sprint?.name ?? '', sprint?.state === 'active');
       }
     }
   }

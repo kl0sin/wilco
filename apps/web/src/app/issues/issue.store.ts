@@ -2,16 +2,21 @@ import { Injectable, PendingTasks, inject, signal } from '@angular/core';
 import {
   historyPageSchema,
   issueSchema,
+  placedIssuesSchema,
   projectDetailSchema,
   projectPeopleSchema,
+  sprintListSchema,
   type HistoryEntry,
   type Issue,
   type PersonRef,
   type ProjectDetail,
+  type SprintList,
   type UpdateIssue,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { orderRefusal } from './placement';
+import { mayWork } from './project-role';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
 
@@ -42,6 +47,8 @@ export class IssueStore {
   readonly historyCursor = signal<string | null>(null);
   /** Who an issue can be assigned to: the project's people, as the server answers them (people who can read it, none disabled). */
   readonly people = signal<PersonRef[]>([]);
+  /** The project's open sprints, for the Details rail's Sprint row (plan Task 15): read after the page is shown, and only for a person who may plan; null until then, and for everyone else. */
+  readonly sprints = signal<SprintList | null>(null);
   readonly state = signal<State>('loading');
   private key = '';
   /** Counts loads: an answer that arrives after the next load began is for an issue no longer shown. */
@@ -70,6 +77,7 @@ export class IssueStore {
     this.history.set([]);
     this.historyCursor.set(null);
     this.people.set([]);
+    this.sprints.set(null);
     this.state.set('loading');
     return trackPending(this.tasks, async () => {
       const path = `/issues/${encodeURIComponent(key)}`;
@@ -101,7 +109,19 @@ export class IssueStore {
       // Without the people the page still works: the assignee menu offers "Unassigned" only.
       this.people.set(people.ok ? people.data : []);
       this.state.set('ready');
+      // A Viewer sees the issue's sprint as text and needs no list; without the list the row stays text too.
+      if (mayWork(project.data)) await this.readSprints(run);
     });
+  }
+
+  private async readSprints(run: number): Promise<void> {
+    const key = this.project()?.key;
+    if (key === undefined) return;
+    const sprints = await this.api.get(
+      `/projects/${encodeURIComponent(key)}/sprints`,
+      sprintListSchema,
+    );
+    if (this.run === run && sprints.ok) this.sprints.set(sprints.data);
   }
 
   /** A missing issue whose key names a project the person sees: the page leads back to that project's issues (issue-c-states frame 04). Any refusal leaves `project` empty, and the page leads to all projects (frame 08). */
@@ -155,6 +175,51 @@ export class IssueStore {
     return this.enqueue((version) =>
       this.api.post(path, { version, toStatusId, ...extra }, issueSchema),
     );
+  }
+
+  /** Puts the issue into an open sprint, or the backlog (null), keeping its place in the order (plan decision 35): shown at once, sent after the changes before it, then its history is read again. A refusal the server explains (a sprint that ended, a done issue, a lost right, an archive) reads the issue and the sprints again. A move needs no version (decision 19). */
+  plan(sprint: number | null): Promise<SaveOutcome> {
+    const named = this.sprints()?.sprints.find((each) => each.number === sprint);
+    const shown = sprint === null ? null : { number: sprint, name: named?.name ?? '' };
+    this.issue.update((issue) => issue && { ...issue, sprint: shown });
+    const { generation, run } = this;
+    this.waiting++;
+    const step = this.queue.then(async (): Promise<SaveOutcome> => {
+      try {
+        if (generation !== this.generation || this.confirmed === null) return DROPPED;
+        const projectKey = this.confirmed.projectKey;
+        const result = await this.api.post(
+          `/projects/${encodeURIComponent(projectKey)}/order`,
+          { keys: [this.confirmed.key], sprint },
+          placedIssuesSchema,
+        );
+        if (this.run !== run) return DROPPED;
+        if (result.ok) {
+          const placed = result.data.issues[0]?.sprint ?? null;
+          this.confirmed = { ...this.confirmed, sprint: placed };
+          this.issue.update((issue) => issue && { ...issue, sprint: placed });
+          await this.reloadHistory(run);
+          return SAVED;
+        }
+        this.generation++;
+        const reason = orderRefusal(result);
+        if (reason === 'not_saved') {
+          this.issue.set(this.confirmed);
+          return { ok: false, reason };
+        }
+        if (reason !== 'gone') await this.reloadProject(run);
+        await this.readSprints(run);
+        if (!(await this.refresh(run))) {
+          if (this.run !== run) return DROPPED;
+          this.issue.set(this.confirmed);
+        }
+        return { ok: false, reason };
+      } finally {
+        if (this.run === run) this.waiting--;
+      }
+    });
+    this.queue = step;
+    return trackPending(this.tasks, () => step);
   }
 
   private applied(issue: Issue, change: Omit<UpdateIssue, 'version'>): Issue {

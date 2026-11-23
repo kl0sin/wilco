@@ -1,5 +1,5 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, LOCALE_ID, inject, input } from '@angular/core';
+import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
 import type {
   HistoryChange,
   HistoryEntry,
@@ -10,10 +10,13 @@ import type {
   Via,
 } from '@wilco/contracts';
 import { Face } from '../ui/atoms/face';
+import { IssueKey } from '../ui/atoms/issue-key';
+import { Mark } from '../ui/atoms/mark';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityLabel } from '../ui/atoms/priority-label';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { StatusLabel } from '../ui/atoms/status-label';
+import { foldOrderMoves } from './activity-fold';
 import { dateWords } from './custom-value';
 
 const VIA: Record<Via, string> = {
@@ -40,13 +43,45 @@ interface CustomChange {
   next: CustomSide | null;
 }
 
+/** A place in the order as history froze it in English (`after FLT-512`, `before FLT-530`, `top of the backlog`, `bottom of Sprint 15`: the API's rank words, plan decision 6), read back so the sentence is translated; a shape it does not know is shown as it is (`raw`). `list` null is the backlog. */
+export type OrderPlace =
+  | { kind: 'after' | 'before'; key: string }
+  | { kind: 'top' | 'bottom'; list: string | null }
+  | { kind: 'raw'; words: string }
+  | { kind: 'none' };
+
+const NEXT_TO = /^(after|before) ([A-Z][A-Z0-9]{1,9}-[1-9][0-9]*)$/;
+const LIST_END = /^(top|bottom) of (.+)$/s;
+
+export function orderPlace(display: string | null): OrderPlace {
+  if (display === null) return { kind: 'none' };
+  const next = NEXT_TO.exec(display);
+  if (next) return { kind: next[1] as 'after' | 'before', key: next[2] ?? '' };
+  const end = LIST_END.exec(display);
+  if (end) {
+    const list = end[2] ?? '';
+    return { kind: end[1] as 'top' | 'bottom', list: list === 'the backlog' ? null : list };
+  }
+  return { kind: 'raw', words: display };
+}
+
 /** A field id: the history field of a custom value (decision 23); the built-in fields are words. */
 const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The issue's history (issue-c frames 01, 07 and 08; custom values, plan M7 Task 25: "set Customer to Northwind", "changed Due from 12 Dec 2026 to 19 Dec 2026", "cleared Reviewer"): one row per save with the actor's face, the first change as a sentence followed by its channel, the other changes of the same save under it, the notes after them, and the time in its own column (under the sentence below 640). */
+/** The issue's history (issue-c frames 01, 07 and 08; custom values, plan M7 Task 25: "set Customer to Northwind", "changed Due from 12 Dec 2026 to 19 Dec 2026", "cleared Reviewer"; the order and sprints, plan P2A Task 15 and sprint frame 18: "moved this to Sprint 15", "moved this in the order, after FLT-512", the system's entries as "wilco" with its mark): one row per save with the actor's face, the first change as a sentence followed by its channel, the other changes of the same save under it, the notes after them, and the time in its own column (under the sentence below 640). Runs of order moves by one person fold into their last (`foldOrderMoves`). */
 @Component({
   selector: 'app-activity-list',
-  imports: [DatePipe, NgTemplateOutlet, Face, PersonLabel, PriorityLabel, SizeChip, StatusLabel],
+  imports: [
+    DatePipe,
+    NgTemplateOutlet,
+    Face,
+    IssueKey,
+    Mark,
+    PersonLabel,
+    PriorityLabel,
+    SizeChip,
+    StatusLabel,
+  ],
   templateUrl: './activity-list.html',
   styles: `
     /* The rows, their dividers and the time column are the shared .wl-entries (ui/molecules/entries.css). */
@@ -63,9 +98,9 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
       border-radius: var(--radius-round);
       box-shadow: var(--ring-edge);
     }
-    /* The System's rule face is a rounded square (face.ts), and its ring follows it. */
-    .face.rule {
-      border-radius: 26%;
+    /* wilco's own changes carry its mark in ink, without the faces' edge ring (sprint frame 18). */
+    .face.mark {
+      box-shadow: none;
     }
     .body {
       min-inline-size: 0;
@@ -89,6 +124,10 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
       --value-label-display: inline; /* the channel after a status or a name stays on its line */
       font-weight: var(--fw-ui);
       color: var(--text);
+    }
+    /* A key in a sentence ("after FLT-512") is never broken inside, though the body breaks long words anywhere (sprint frame 18). */
+    app-issue-key {
+      white-space: nowrap;
     }
     /* A chip sits in the line of text as the text does. */
     app-size-chip {
@@ -114,12 +153,12 @@ export class ActivityList {
   /** The project's custom fields, for the type of a value a change names (a date, a text); a field it no longer shows is worded as history froze it. */
   readonly fields = input<readonly ProjectField[]>([]);
   private readonly locale = inject(LOCALE_ID);
-  protected readonly system = {
-    id: '00000000-0000-0000-0000-000000000000',
-    name: $localize`System`,
-    image: null,
-  };
+  /** What an entry without a person is called: wilco wrote it (a sprint that ended, plan decision 34). */
+  protected readonly system = $localize`wilco`;
   protected readonly via = VIA;
+  /** The entries as shown: order moves folded (plan decision 40). */
+  protected readonly shown = computed(() => foldOrderMoves(this.entries()));
+  protected readonly place = orderPlace;
 
   protected color(id: string | null): string {
     return this.statuses().find((status) => status.id === id)?.color ?? 'st-todo';

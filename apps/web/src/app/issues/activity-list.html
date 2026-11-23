@@ -102,6 +102,73 @@
         @case ('labels') {
           <ng-container i18n>changed the labels</ng-container>
         }
+        @case ('sprint') {
+          <!-- An issue coming from an ended sprint has no old display: it came from the backlog, which is no sprint (plan decisions 16, 34). -->
+          @if (change.oldDisplay === null) {
+            @if (change.newDisplay === null) {
+              <ng-container i18n>moved this to the backlog</ng-container>
+            } @else {
+              <ng-container i18n
+                >moved this to <span class="value">{{ change.newDisplay }}</span></ng-container
+              >
+            }
+          } @else if (change.newDisplay === null) {
+            <ng-container i18n
+              >moved this from <span class="value">{{ change.oldDisplay }}</span> to the
+              backlog</ng-container
+            >
+          } @else {
+            <ng-container i18n
+              >moved this from <span class="value">{{ change.oldDisplay }}</span> to
+              <span class="value">{{ change.newDisplay }}</span></ng-container
+            >
+          }
+        }
+        @case ('rank') {
+          @let where = place(change.newDisplay);
+          @switch (where.kind) {
+            @case ('after') {
+              <ng-container i18n
+                >moved this in the order, after
+                <app-issue-key class="value" size="sm" [key]="where.key"
+              /></ng-container>
+            }
+            @case ('before') {
+              <ng-container i18n
+                >moved this in the order, before
+                <app-issue-key class="value" size="sm" [key]="where.key"
+              /></ng-container>
+            }
+            @case ('top') {
+              @if (where.list; as list) {
+                <ng-container i18n
+                  >moved this in the order, to the top of
+                  <span class="value">{{ list }}</span></ng-container
+                >
+              } @else {
+                <ng-container i18n>moved this in the order, to the top of the backlog</ng-container>
+              }
+            }
+            @case ('bottom') {
+              @if (where.list; as list) {
+                <ng-container i18n
+                  >moved this in the order, to the bottom of
+                  <span class="value">{{ list }}</span></ng-container
+                >
+              } @else {
+                <ng-container i18n
+                  >moved this in the order, to the bottom of the backlog</ng-container
+                >
+              }
+            }
+            @case ('raw') {
+              <ng-container i18n>moved this in the order, {{ where.words }}</ng-container>
+            }
+            @default {
+              <ng-container i18n>moved this in the order</ng-container>
+            }
+          }
+        }
         @default {
           <!-- A custom field (plan M7 decision 23): named by its current name, its values as history froze them. -->
           @if (custom(change, entry); as shown) {
@@ -147,21 +214,20 @@
 </ng-template>
 
 <ol class="wl-entries" aria-label="Activity" i18n-aria-label>
-  @for (entry of entries(); track entry.requestId) {
+  @for (entry of shown(); track entry.requestId) {
     <!-- tabindex -1: focus can be put on the first row of a page that arrived (Show earlier changes went with it). -->
     <li tabindex="-1">
-      <span class="face" [class.rule]="!entry.actor">
-        <app-face
-          [person]="entry.actor ?? system"
-          [drawing]="entry.actor ? null : 'rule'"
-          [size]="24"
-          decorative
-        />
+      <span class="face" [class.mark]="!entry.actor">
+        @if (entry.actor; as actor) {
+          <app-face [person]="actor" [size]="24" decorative />
+        } @else {
+          <app-mark tone="ink" [size]="24" />
+        }
       </span>
       <div class="body">
         <!-- Who, the first change and the channel in one run of text; the channel starts with a no-break space and nothing stands between it and the sentence, so it never stands alone on a line. -->
         <p class="first">
-          <b class="who">{{ entry.actor?.name ?? system.name }}</b>&ngsp;
+          <b class="who">{{ entry.actor?.name ?? system }}</b>&ngsp;
           @if (entry.changes[0]; as first) {
             <span class="line"
               ><ng-container *ngTemplateOutlet="line; context: { $implicit: first, entry }"

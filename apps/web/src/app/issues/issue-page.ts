@@ -232,6 +232,11 @@ export class IssuePage {
     this.settle(await this.editor.pick(change));
   }
 
+  /** The Sprint row's choice (plan decision 35): what a refusal says is the page's other saves' words. */
+  protected async plan(sprint: number | null): Promise<void> {
+    this.settle(await this.editor.plan(sprint));
+  }
+
   /** Edit labels opens the field with the labels as they are, focused (wave C decision 10). */
   protected editLabels(): void {
     this.editor.editLabels();

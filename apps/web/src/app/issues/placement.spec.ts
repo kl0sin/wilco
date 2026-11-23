@@ -4,6 +4,7 @@ import {
   isDone,
   menuMoves,
   movable,
+  orderRefusal,
   placeForDrop,
   placeForStep,
   samePlace,
@@ -188,5 +189,19 @@ describe('samePlace', () => {
     expect(samePlace(items, ['FLT-2'], { at: 'top' })).toBe(false);
     expect(samePlace(items, ['FLT-3', 'FLT-2'], { after: 'FLT-1' })).toBe(false);
     expect(samePlace(items, ['FLT-9'], { at: 'top' })).toBe(false);
+  });
+});
+
+describe('orderRefusal', () => {
+  const refused = (status: number, code = 'x') => orderRefusal({ status, error: { code } });
+
+  it('reads a refused order the same way for the backlog and the issue page', () => {
+    expect(refused(409, 'project_archived')).toBe('archived');
+    expect(refused(403)).toBe('forbidden');
+    expect(refused(404)).toBe('forbidden');
+    expect(refused(409, 'sprint_ended')).toBe('gone');
+    expect(refused(422, 'validation_failed')).toBe('gone');
+    expect(refused(500)).toBe('not_saved');
+    expect(refused(0, 'network')).toBe('not_saved');
   });
 });

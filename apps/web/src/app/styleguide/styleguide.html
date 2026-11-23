@@ -59,23 +59,6 @@
     }
   </ul>
 
-  <h3 i18n>
-    Sprint meter: first day, mid-sprint, last day, a weekend, before it begins, four weeks, after it
-    ended
-  </h3>
-  <ul>
-    @for (meter of meters; track $index) {
-      <li><app-sprint-meter [start]="meter.start" [end]="meter.end" [today]="meter.today" /></li>
-    }
-  </ul>
-
-  <h3 i18n>Size tally: every size, sizes with zeros left out, no size only, nothing</h3>
-  <ul>
-    @for (tally of tallies; track $index) {
-      <li><app-size-tally [tally]="tally" /></li>
-    }
-  </ul>
-
   <h3 i18n>Face, the four drawings at 22 and 30 px</h3>
   <ul>
     @for (person of people; track person.id) {
@@ -323,12 +306,13 @@
 <section aria-labelledby="styleguide-project-atoms">
   <h2 id="styleguide-project-atoms" i18n>Project list atoms</h2>
 
-  <h3 i18n>Mark at 16, 24 and 40 px, and quiet at 40; icons at 10 to 16 px</h3>
+  <h3 i18n>Mark at 16, 24 and 40 px, quiet at 40 and ink at 24; icons at 10 to 16 px</h3>
   <ul>
     <li><app-mark [size]="16" /></li>
     <li><app-mark /></li>
     <li><app-mark [size]="40" /></li>
     <li><app-mark tone="quiet" [size]="40" /></li>
+    <li><app-mark tone="ink" /></li>
     @for (icon of icons; track icon) {
       <li><app-icon [name]="icon" [size]="10" /><app-icon [name]="icon" [size]="16" /></li>
     }
@@ -480,6 +464,11 @@
 <section aria-labelledby="styleguide-issue-parts">
   <h2 id="styleguide-issue-parts" i18n>Issue parts</h2>
   <app-issue-parts />
+</section>
+
+<section aria-labelledby="styleguide-planning">
+  <h2 id="styleguide-planning" i18n>Planning</h2>
+  <app-planning-parts />
 </section>
 
 <section aria-labelledby="styleguide-motion">

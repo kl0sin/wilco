@@ -2,11 +2,14 @@ import {
   assigneeOptions,
   personOption,
   priorityOptions,
+  SPRINT_ACTIVE,
   sizeOptions,
+  sprintOptions,
+  sprintPlace,
   typeOption,
   typeOptions,
 } from './property-options';
-import { FLEET } from './testing';
+import { FLEET, SPRINTS } from './testing';
 
 const PIOTR = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
 const TOM = { id: '019aa0c0-0000-7000-8000-000000000004', name: 'Tom R.', image: null };
@@ -58,5 +61,28 @@ describe('property options', () => {
       { value: PIOTR.id, label: 'Piotr', face: PIOTR },
       'Story',
     ]);
+  });
+
+  it('offers the backlog first, then the open sprints with the running one marked', () => {
+    // The label names the option and drives type-ahead (sprint frame 17); `active` lets the template draw "· active" quietly.
+    expect(
+      sprintOptions(SPRINTS).map(({ value, label, name, active }) => [value, label, name, active]),
+    ).toEqual([
+      [null, 'Backlog', 'Backlog', false],
+      [14, 'Sprint 14 · active', 'Sprint 14', true],
+      [15, 'Sprint 15', 'Sprint 15', false],
+    ]);
+    expect(sprintOptions({ ...SPRINTS, sprints: [] }).map((option) => option.label)).toEqual([
+      'Backlog',
+    ]);
+  });
+
+  it('words the running sprint from one translation unit, which the rail draws quietly too', () => {
+    // The rail draws the name and SPRINT_ACTIVE apart; the label the trigger is named by must use the same words.
+    expect([
+      SPRINT_ACTIVE,
+      sprintPlace('Sprint 14', true),
+      sprintPlace('Sprint 15', false),
+    ]).toEqual(['· active', `Sprint 14 ${SPRINT_ACTIVE}`, 'Sprint 15']);
   });
 });

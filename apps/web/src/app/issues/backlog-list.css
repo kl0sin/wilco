@@ -71,6 +71,11 @@ li:focus-within .lead,
   opacity: 1;
 }
 
+/* Keyboard focus shows the handle at once: a ring on a part still fading in would be drawn faint for a moment (and read as no ring by the styleguide's walk). The pointer's hover, and a click that focuses the row's link or handle, keep the fade. */
+li:has(:focus-visible) .lead {
+  transition: none;
+}
+
 @media (hover: none) {
   .lead {
     opacity: 1;

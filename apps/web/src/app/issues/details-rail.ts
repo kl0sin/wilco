@@ -17,6 +17,7 @@ import type {
   PersonRef,
   ProjectDetail,
   Size,
+  SprintList,
   UpdateIssue,
 } from '@wilco/contracts';
 import { PersonLabel } from '../ui/atoms/person-label';
@@ -35,6 +36,9 @@ import {
   personOption,
   priorityOptions,
   sizeOptions,
+  SPRINT_ACTIVE,
+  sprintOption,
+  sprintOptions,
   typeOption,
   typeOptions,
 } from './property-options';
@@ -134,6 +138,16 @@ const NARROW = '(width < 640px)';
       min-inline-size: 0;
       padding-inline: var(--space-8);
     }
+    .line {
+      min-inline-size: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    /* "· active" after a sprint's name, quieter (sprint frame 17); in the chosen option it takes the label's colour. */
+    .quiet {
+      color: var(--value-label-quiet, var(--text3));
+    }
     .created {
       font-family: var(--font-mono);
       font-stretch: var(--stretch-mono);
@@ -172,9 +186,13 @@ export class DetailsRail {
   readonly labelsEditing = input(false);
   readonly labelsDraft = input<string | null>(null);
   readonly labelsError = input('');
+  /** The project's open sprints for the Sprint row's choices; null shows the row as text (still loading, or a person who may not plan). */
+  readonly sprints = input<SprintList | null>(null);
   /** The sentence of a refused save, by custom field id. */
   readonly fieldErrors = input<Readonly<Record<string, string>>>({});
   readonly changed = output<Omit<UpdateIssue, 'version'>>();
+  /** The sprint chosen in the Sprint row, or null for the backlog; only when it differs from the issue's. */
+  readonly planned = output<number | null>();
   readonly labelsEdit = output();
   readonly labelsTyped = output<string>();
   readonly labelsSave = output<{ back: boolean }>();
@@ -190,6 +208,25 @@ export class DetailsRail {
     return assignee ? personOption(assignee) : undefined;
   });
   protected readonly typeShown = computed(() => typeOption(this.issue().type));
+  protected readonly sprintChoices = computed(() => {
+    const list = this.sprints();
+    return list ? sprintOptions(list) : [];
+  });
+  /** The Sprint row is a choice for an open issue, once the sprints are read, for a person who may plan; a done issue keeps the sprint it was done in (plan decision 38). */
+  protected readonly sprintEditable = computed(
+    () => this.canUpdate() && this.sprints() !== null && this.issue().resolvedAt === null,
+  );
+  /** What the row says: the issue's open sprint, else where it shows: the backlog when open, nowhere ("None") when done (plan decision 35). */
+  protected readonly sprintText = computed(() => {
+    const issue = this.issue();
+    return issue.sprint?.name ?? (issue.resolvedAt !== null ? $localize`None` : $localize`Backlog`);
+  });
+  protected readonly activeWord = SPRINT_ACTIVE;
+  /** An open sprint the list does not hold yet, drawn in the trigger as the issue has it. Drawn without "· active": the issue's sprint reference carries no state, so a sprint that began after the list was read says so once the list is read again. */
+  protected readonly sprintShown = computed(() => {
+    const sprint = this.issue().sprint;
+    return sprint ? sprintOption(sprint.name, sprint.number) : undefined;
+  });
   /** The project's fields this issue shows (decision 24): for its type, in the organisation's order. */
   protected readonly fields = computed(() =>
     fieldsFor(this.project()?.fields ?? [], this.issue().type.id),
@@ -225,6 +262,10 @@ export class DetailsRail {
 
   protected pickValue(id: string, value: CustomValue | null): void {
     this.changed.emit({ customValues: { [id]: value } });
+  }
+
+  protected pickSprint(sprint: number | null): void {
+    if (sprint !== (this.issue().sprint?.number ?? null)) this.planned.emit(sprint);
   }
 
   protected pickSize(size: Size | null): void {

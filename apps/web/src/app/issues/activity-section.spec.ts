@@ -105,4 +105,31 @@ describe('ActivitySection', () => {
       null,
     ]);
   });
+
+  it('finds the shown row of an entry when order moves fold (plan decision 40)', async () => {
+    const move = (n: number, minute: number): HistoryEntry => ({
+      ...created,
+      requestId: `019aa0c0-0000-7000-8000-00000000063${n}`,
+      occurredAt: `2026-11-20T09:0${minute}:00.000Z`,
+      changes: [
+        {
+          kind: 'field_changed',
+          field: 'rank',
+          oldId: null,
+          newId: null,
+          oldDisplay: null,
+          newDisplay: `after FLT-${n}`,
+        },
+      ],
+    });
+    // Shown: move 3 (holding 2 and 1), then created. A page that arrived at index 1 or 2 starts inside the fold.
+    const { fixture, el } = await render(false, [move(3, 3), move(2, 2), move(1, 1), created]);
+    const rows = [...el.querySelectorAll('ol > li')];
+    const section = fixture.componentInstance;
+    expect([rows.length, section.row(1) === rows[1], section.row(3) === rows[1]]).toEqual([
+      2,
+      true,
+      true,
+    ]);
+  });
 });

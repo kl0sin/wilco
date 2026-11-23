@@ -1,6 +1,6 @@
 import { Component, Injectable, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { Priority, Size, SizeTally as TallyCounts } from '@wilco/contracts';
+import type { Priority, Size } from '@wilco/contracts';
 import { ThemeService, themeOptions } from '../theme/theme.service';
 import { ToastService, type ToastTone } from '../toasts/toast.service';
 import { Toasts } from '../toasts/toasts';
@@ -11,8 +11,6 @@ import { IssueKey } from '../ui/atoms/issue-key';
 import { LinkDirective } from '../ui/atoms/link';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
 import { SizeChip } from '../ui/atoms/size-chip';
-import { SizeTally } from '../ui/atoms/size-tally';
-import { SprintMeter } from '../ui/atoms/sprint-meter';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { FormField } from '../ui/molecules/form-field';
@@ -33,6 +31,7 @@ import { SettingsControls } from './settings-controls';
 import { ConfigParts } from './config-parts';
 import { PropertyControls } from './property-controls';
 import { IssueParts } from './issue-parts';
+import { PlanningParts } from './planning-parts';
 import { ValueLabels } from './value-labels';
 import { SharedControls } from './shared-controls';
 import { SAMPLE_PAGES } from './styleguide-page';
@@ -61,8 +60,6 @@ class SampleToasts {
     IssueKey,
     PriorityGlyph,
     SizeChip,
-    SizeTally,
-    SprintMeter,
     StatusGlyph,
     TypeIcon,
     Toasts,
@@ -85,6 +82,7 @@ class SampleToasts {
     ConfigParts,
     PropertyControls,
     IssueParts,
+    PlanningParts,
     ValueLabels,
   ],
   providers: [
@@ -281,23 +279,6 @@ export class Styleguide {
     { value: 'lowest', name: $localize`Lowest` },
   ];
   protected readonly sizes: readonly Size[] = ['XS', 'S', 'M', 'L', 'XL'];
-  /** Sprint 14 (16 to 26 Nov 2026) on its first day, mid-sprint, its last day and a Saturday; a sprint that begins on Mon 30 Nov; four weeks (sprint frame 01); Sprint 14 the day after it ended. */
-  protected readonly meters = [
-    { start: '2026-11-16', end: '2026-11-26', today: '2026-11-16' },
-    { start: '2026-11-16', end: '2026-11-26', today: '2026-11-23' },
-    { start: '2026-11-16', end: '2026-11-26', today: '2026-11-26' },
-    { start: '2026-11-16', end: '2026-11-26', today: '2026-11-21' },
-    { start: '2026-11-30', end: '2026-12-11', today: '2026-11-23' },
-    { start: '2026-11-16', end: '2026-12-11', today: '2026-11-23' },
-    { start: '2026-11-16', end: '2026-11-26', today: '2026-11-27' },
-  ];
-  /** Sprint frame 02's tallies. */
-  protected readonly tallies: readonly TallyCounts[] = [
-    { XS: 1, S: 4, M: 3, L: 2, XL: 1, none: 2 },
-    { XS: 0, S: 4, M: 0, L: 2, XL: 0, none: 0 },
-    { XS: 0, S: 0, M: 0, L: 0, XL: 0, none: 7 },
-    { XS: 0, S: 0, M: 0, L: 0, XL: 0, none: 0 },
-  ];
   protected readonly keys = ['FLT-449', 'FLEETOPS10-1234'];
   /** Sample field values: data, not interface text. */
   protected readonly values = {

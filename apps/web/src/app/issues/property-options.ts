@@ -1,4 +1,4 @@
-import type { IssueType, PersonRef, Priority, Size } from '@wilco/contracts';
+import type { IssueType, PersonRef, Priority, Size, SprintList } from '@wilco/contracts';
 import { PRIORITY_NAMES } from '../ui/atoms/priority-label';
 import { SIZE_NAMES, SIZE_NONE } from '../ui/atoms/size-label';
 import type { SelectOption } from '../ui/molecules/select';
@@ -8,6 +8,8 @@ import type { SelectOption } from '../ui/molecules/select';
 export type PersonOption = SelectOption<string | null> & { face: PersonRef | null };
 export type TypeOption = SelectOption<string> & { type: IssueType };
 export type SizeOption = SelectOption<Size | null> & { size: Size | null };
+/** `name` is what the template draws, `active` adds the quiet "· active" after it; `label` says both. */
+export type SprintOption = SelectOption<number | null> & { name: string; active: boolean };
 
 const PRIORITIES: readonly Priority[] = ['highest', 'high', 'medium', 'low', 'lowest'];
 const SIZES: readonly Size[] = ['XS', 'S', 'M', 'L', 'XL'];
@@ -39,5 +41,27 @@ export function sizeOptions(): SizeOption[] {
   return [
     { value: null, label: SIZE_NONE, size: null },
     ...SIZES.map((size) => ({ value: size, label: SIZE_NAMES[size], size })),
+  ];
+}
+
+/** The running sprint's word after its name, one translation unit: the Details rail draws it quietly beside the name, and `sprintPlace` puts it in the label the trigger and the Move to menu are named by, so both say the same. */
+export const SPRINT_ACTIVE = $localize`:@@sprintActive:· active`;
+
+/** The words of a sprint in a list of places: "Sprint 14 · active" for the running one (plan decision 30, the Move to menu says the same). */
+export function sprintPlace(name: string, active: boolean): string {
+  return active ? $localize`${name}:name: ${SPRINT_ACTIVE}:active:` : name;
+}
+
+export function sprintOption(name: string, number: number | null, active = false): SprintOption {
+  return { value: number, label: sprintPlace(name, active), name, active };
+}
+
+/** Backlog first (the value null), then each open sprint in the sprints' order (sprint frame 17, plan decision 35). */
+export function sprintOptions(list: SprintList): SprintOption[] {
+  return [
+    sprintOption($localize`Backlog`, null),
+    ...list.sprints.map((sprint) =>
+      sprintOption(sprint.name, sprint.number, sprint.state === 'active'),
+    ),
   ];
 }

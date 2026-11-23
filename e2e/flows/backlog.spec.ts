@@ -1,0 +1,291 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { checkAccessibility } from '../accessibility.js';
+
+// The development database is kept between runs and nothing deletes a project: the flow makes a project of its own through the API, as the other flows do, and archives it at the end (the one tidying the product allows).
+const KEY = `B${Date.now().toString(36).toUpperCase().slice(-7)}`;
+const SYNC = 'Sync stalls when the device clock changes';
+const CREW = 'Crew switcher in the header';
+const MAP = 'Dark map style';
+
+async function signIn(page: Page): Promise<void> {
+  await page.goto('/sign-in');
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await page.getByLabel('Email', { exact: true }).fill('anna@example.com');
+  await page.getByLabel('Name', { exact: true }).fill('Anna K.');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+}
+
+const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
+
+/** Moves are shown at once and sent after: wait for the answer to the move a key press or a click sends (registered before it). */
+const placed = (page: Page) =>
+  page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith(`/api/v1/projects/${KEY}/order`),
+  );
+const sprintCommand = (page: Page) =>
+  page.waitForResponse(
+    (response) =>
+      response.request().method() !== 'GET' &&
+      response.url().includes(`/api/v1/projects/${KEY}/sprints`),
+  );
+
+/** The titles a list shows, in order: each row's link is named by its key and title. */
+const titles = async (list: Locator): Promise<string[]> =>
+  (await list.getByRole('link').allTextContents()).map((name) =>
+    name.replace(new RegExp(`^\\s*${KEY}-\\d+\\s*`), '').trim(),
+  );
+const backlog = (page: Page) => page.getByRole('list', { name: 'Backlog' });
+const sprint = (page: Page, name: string) => page.getByRole('list', { name, exact: true });
+const row = (page: Page, title: string) =>
+  page.getByRole('link', { name: new RegExp(`^${KEY}-\\d+ ${title}`) });
+
+async function openBacklog(page: Page): Promise<void> {
+  await page.goto(`/projects/${KEY}/backlog`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Sprints' })).toBeVisible();
+}
+
+test('the backlog: added, reordered with the keyboard, the mouse and Move to, planned into sprints, a sprint ended early, at 390 px, in light and dark', async ({
+  page,
+}) => {
+  await signIn(page);
+  const created = await page.request.post('/api/v1/projects', {
+    data: { key: KEY, name: 'Fleet', template: 'software', visibility: 'organisation' },
+    headers: origin(page),
+  });
+  expect(created.ok()).toBe(true);
+
+  // 1. Backlog from the project nav; three issues through the quick-add land in that order.
+  await page.goto(`/projects/${KEY}`);
+  await page
+    .getByRole('navigation', { name: 'Project' })
+    .getByRole('link', { name: 'Backlog' })
+    .click();
+  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/backlog$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'No sprint planned' })).toBeVisible();
+  const add = page.getByRole('textbox', { name: 'Add an issue, press Enter' });
+  for (const title of [SYNC, CREW, MAP]) {
+    await add.fill(title);
+    await page.keyboard.press('Enter');
+    await expect(row(page, title)).toBeVisible();
+  }
+  await expect.poll(() => titles(backlog(page))).toEqual([SYNC, CREW, MAP]);
+  await checkAccessibility(page, 'the backlog with three issues and no sprint');
+
+  // 2. With the keyboard alone: Alt+ArrowUp twice on the third row's link moves it to the top, and it stays there.
+  await row(page, MAP).focus();
+  let move = placed(page);
+  await page.keyboard.press('Alt+ArrowUp');
+  expect((await move).ok()).toBe(true);
+  await expect(row(page, MAP)).toBeFocused();
+  move = placed(page);
+  await page.keyboard.press('Alt+ArrowUp');
+  expect((await move).ok()).toBe(true);
+  await expect.poll(() => titles(backlog(page))).toEqual([MAP, SYNC, CREW]);
+  // At the top, a third press sends nothing and says so.
+  await page.keyboard.press('Alt+ArrowUp');
+  await expect(page.getByText(`${KEY}-3 is already at the top.`)).toBeAttached();
+  await page.reload();
+  await expect.poll(() => titles(backlog(page))).toEqual([MAP, SYNC, CREW]);
+
+  // 3. Plan a sprint from today (the organisation's day, as the server reads it), two weeks, with a goal.
+  const today = (
+    (await (await page.request.get(`/api/v1/projects/${KEY}/sprints`)).json()) as {
+      today: string;
+    }
+  ).today;
+  await page.getByRole('button', { name: 'Plan a sprint' }).click();
+  const plan = page.getByRole('dialog', { name: 'Plan a sprint' });
+  await expect(plan).toBeVisible();
+  await plan.getByLabel('First day').fill(today);
+  await plan.getByLabel('Goal').fill('First pilot');
+  await checkAccessibility(page, 'the backlog with the plan dialog open');
+  let command = sprintCommand(page);
+  await plan.getByRole('button', { name: 'Plan sprint' }).click();
+  expect((await command).ok()).toBe(true);
+  await expect(plan).toHaveCount(0);
+  const first = page
+    .locator('app-sprint-card')
+    .filter({ has: page.getByRole('heading', { name: 'Sprint 1', exact: true }) });
+  await expect(first.getByText('active', { exact: true })).toBeVisible();
+  await expect(first.getByText('First pilot')).toBeVisible();
+  // One unit in the meter's name and the days left: a working day shows today's bar, a weekend says so.
+  await expect(
+    first.getByRole('img', {
+      name: /^(Working day 1 of \d+|Weekend, \d+ of \d+ working days left)$/,
+    }),
+  ).toBeVisible();
+  await expect(first.getByText(/^\d+ working days left$/)).toBeVisible();
+
+  // 4. Move to: Tab from the row's link to its handle, Enter, the sprint; the row lands in the sprint and stays there.
+  await row(page, CREW).focus();
+  await page.keyboard.press('Tab');
+  const handle = page.getByRole('button', { name: `Move ${KEY}-2` });
+  await expect(handle).toBeFocused();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Move to' });
+  await expect(menu).toBeVisible();
+  await checkAccessibility(page, 'the backlog with Move to open');
+  move = placed(page);
+  await menu.getByRole('menuitem', { name: 'Sprint 1 · active' }).click();
+  expect((await move).ok()).toBe(true);
+  await expect.poll(() => titles(sprint(page, 'Sprint 1'))).toEqual([CREW]);
+  await expect.poll(() => titles(backlog(page))).toEqual([MAP, SYNC]);
+  await page.reload();
+  await expect.poll(() => titles(sprint(page, 'Sprint 1'))).toEqual([CREW]);
+
+  // 5. A real pointer drag (CDK needs the pointer moved in steps): Sync stalls dropped above Crew switcher.
+  const from = page.locator('li[data-key]').filter({ has: row(page, SYNC) });
+  await from.hover();
+  const grip = await from.getByRole('button', { name: /^Move / }).boundingBox();
+  const target = await page
+    .locator('li[data-key]')
+    .filter({ has: row(page, CREW) })
+    .boundingBox();
+  expect(grip && target).toBeTruthy();
+  move = placed(page);
+  await page.mouse.move(grip!.x + 12, grip!.y + 12);
+  await page.mouse.down();
+  await page.mouse.move(grip!.x + 12, grip!.y + 16, { steps: 1 });
+  await page.mouse.move(grip!.x + 12, grip!.y + 22, { steps: 3 });
+  await page.mouse.move(target!.x + 80, target!.y + target!.height / 2 - 8, { steps: 25 });
+  // Entering a list puts the slot where CDK first sorts it; moving on into the top half of the row takes the slot above it.
+  await page.mouse.move(target!.x + 80, target!.y + 6, { steps: 5 });
+  await page.waitForTimeout(300);
+  await page.mouse.up();
+  expect((await move).ok()).toBe(true);
+  await expect.poll(() => titles(sprint(page, 'Sprint 1'))).toEqual([SYNC, CREW]);
+  await expect.poll(() => titles(backlog(page))).toEqual([MAP]);
+
+  // 6. The moved issue says its sprint in the Details rail and the move in its activity; the Sprint row plans it with the keyboard.
+  await row(page, SYNC).click();
+  await expect(page.getByRole('heading', { level: 1, name: SYNC })).toBeVisible();
+  const sprintRow = page.getByRole('button', { name: 'Sprint: Sprint 1 · active' });
+  await expect(sprintRow).toBeVisible();
+  const activity = page.getByRole('list', { name: 'Activity' });
+  await expect(activity.getByText('moved this to Sprint 1', { exact: true })).toBeVisible();
+  await sprintRow.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('option', { name: 'Sprint 1 · active' })).toBeFocused();
+  await checkAccessibility(page, 'the issue page with the Sprint row open');
+  move = placed(page);
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Enter');
+  expect((await move).ok()).toBe(true);
+  await expect(page.getByRole('button', { name: 'Sprint: Backlog' })).toBeFocused();
+  await expect(
+    activity.getByText('moved this from Sprint 1 to the backlog', { exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('option', { name: 'Backlog' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByRole('option', { name: 'Sprint 1 · active' })).toBeFocused();
+  move = placed(page);
+  await page.keyboard.press('Enter');
+  expect((await move).ok()).toBe(true);
+  await expect(sprintRow).toBeFocused();
+
+  // 7. Plan next sprint: it says when it begins; its tally shows once an issue with a size is in it.
+  await openBacklog(page);
+  command = sprintCommand(page);
+  await page.getByRole('button', { name: 'Plan next sprint' }).click();
+  const next = page.getByRole('dialog', { name: 'Plan next sprint' });
+  await expect(next).toBeVisible();
+  await next.getByRole('button', { name: 'Plan sprint' }).click();
+  expect((await command).ok()).toBe(true);
+  const second = page
+    .locator('app-sprint-card')
+    .filter({ has: page.getByRole('heading', { name: 'Sprint 2', exact: true }) });
+  await expect(second.getByText(/^Begins when Sprint 1 ends on /)).toBeVisible();
+  await expect(second.getByRole('img', { name: /^Sizes:/ })).toHaveCount(0);
+  await row(page, MAP).click();
+  await expect(page.getByRole('heading', { level: 1, name: MAP })).toBeVisible();
+  const sized = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PATCH' && response.url().includes(`/issues/${KEY}-3`),
+  );
+  await page.getByRole('button', { name: 'Size: None' }).click();
+  await page.getByRole('option', { name: 'Medium' }).click();
+  expect((await sized).ok()).toBe(true);
+  await openBacklog(page);
+  await row(page, MAP).focus();
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Enter');
+  move = placed(page);
+  await page
+    .getByRole('menu', { name: 'Move to' })
+    .getByRole('menuitem', { name: 'Sprint 2' })
+    .click();
+  expect((await move).ok()).toBe(true);
+  await expect(second.getByRole('img', { name: 'Sizes: medium 1' })).toBeVisible();
+  await checkAccessibility(page, 'the backlog with an active and a planned sprint');
+
+  // 8. End sprint now: the next sprint runs from today with the unfinished issues, and the notice says the first ended.
+  await first.getByRole('button', { name: 'More for Sprint 1' }).click();
+  await page.getByRole('menuitem', { name: 'End sprint now' }).click();
+  const confirm = page.getByRole('dialog', { name: 'End Sprint 1 now?' });
+  await expect(confirm).toContainText(
+    'Unfinished issues move to Sprint 2, and Sprint 2 begins today.',
+  );
+  await expect(confirm.getByRole('button', { name: 'Cancel' })).toBeFocused();
+  command = sprintCommand(page);
+  await confirm.getByRole('button', { name: 'End sprint' }).click();
+  expect((await command).ok()).toBe(true);
+  await expect(confirm).toHaveCount(0);
+  // Ended early, it ended today, written as the backlog page writes a day (formatDay: "Mon 23 Nov").
+  const day = new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).formatToParts(new Date(`${today}T00:00:00Z`));
+  const part = (type: string) => day.find((each) => each.type === type)?.value ?? '';
+  await expect(
+    page.getByText(`Sprint 1 ended on ${part('weekday')} ${part('day')} ${part('month')}.`, {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: 'Sprint 1', exact: true })).toHaveCount(
+    0,
+  );
+  await expect(second.getByText('active', { exact: true })).toBeVisible();
+  await expect
+    .poll(async () => (await titles(sprint(page, 'Sprint 2'))).sort())
+    .toEqual([CREW, MAP, SYNC].sort());
+
+  // 9. At 390 × 844: no sideways scroll, the handles are buttons, and Move up in a row's menu moves it one place.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(390);
+  const order = await titles(sprint(page, 'Sprint 2'));
+  const last = order.at(-1) ?? '';
+  await row(page, last).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator(':focus')).toHaveAttribute('aria-haspopup', 'menu');
+  await page.keyboard.press('Enter');
+  move = placed(page);
+  await page
+    .getByRole('menu', { name: 'Move to' })
+    .getByRole('menuitem', { name: 'Move up' })
+    .click();
+  expect((await move).ok()).toBe(true);
+  await expect
+    .poll(() => titles(sprint(page, 'Sprint 2')))
+    .toEqual([...order.slice(0, -2), last, order.at(-2)]);
+  await checkAccessibility(page, 'the backlog at 390 px');
+
+  // Tidy up: archive the flow's project, so it leaves the project list's active rows.
+  const project = (await (await page.request.get(`/api/v1/projects/${KEY}`)).json()) as {
+    configVersion: number;
+  };
+  const archived = await page.request.post(`/api/v1/projects/${KEY}/archive`, {
+    data: { version: project.configVersion },
+    headers: origin(page),
+  });
+  expect(archived.ok()).toBe(true);
+});

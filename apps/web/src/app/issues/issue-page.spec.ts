@@ -12,7 +12,7 @@ import { readDraft } from '../session/drafts';
 import { ANNA, PIOTR } from '../session/testing';
 import { IssuePage } from './issue-page';
 import { IssueStore } from './issue.store';
-import { CUSTOMER, DUE, FLEET, fleetIssue, status } from './testing';
+import { CUSTOMER, DUE, FLEET, SPRINTS, fleetIssue, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const PIOTR_REF = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
@@ -189,6 +189,7 @@ describe('IssuePage', () => {
       ['Type', 'Bug'],
       ['Priority', 'High'],
       ['Size', 'M'],
+      ['Sprint', 'Backlog'],
       ['Labels', 'auth tablet'],
       ['Created', 'Tue 10 Nov'],
     ]);
@@ -227,7 +228,7 @@ describe('IssuePage', () => {
       text(el.querySelector('h1')),
       el.querySelector('.prose p')?.textContent,
       [...el.querySelectorAll('dt')].length,
-    ]).toEqual([[], 'Sign-in loop with single sign-on', deep, 8]);
+    ]).toEqual([[], 'Sign-in loop with single sign-on', deep, 9]);
   });
   it('keeps the failure toast while a retry of earlier changes is on its way', async () => {
     const { fixture, earlier } = await render({
@@ -261,7 +262,8 @@ describe('IssuePage', () => {
       el.textContent?.replace(/\s+/g, ' ').includes('Assigned to Unassigned'),
       tidy(seen(el.querySelectorAll('dd')[5])),
       tidy(seen(el.querySelectorAll('dd')[6])),
-    ]).toEqual(['No description.', null, true, 'None', 'None']);
+      tidy(seen(el.querySelectorAll('dd')[7])),
+    ]).toEqual(['No description.', null, true, 'None', 'Backlog', 'None']);
   });
   it('says the issue could not be loaded when its project or history fails, under a heading', async () => {
     for (const broken of ['GET /projects/FLT', 'GET /issues/FLT-449/history']) {
@@ -978,6 +980,74 @@ describe('IssuePage editing', () => {
       el.querySelector('textarea')?.value,
       el.querySelector('app-conflict-banner [role="alert"]')?.textContent?.trim() ?? null,
     ]).toEqual(['Mine', 'This issue changed while you were editing. Your change was not saved.']);
+  });
+  it('plans the issue from the Sprint row, keeps its place in the order, and says the move in the activity', async () => {
+    const moved: HistoryEntry = {
+      ...titled,
+      requestId: '019aa0c0-0000-7000-8000-000000000620',
+      changes: [
+        {
+          kind: 'field_changed',
+          field: 'sprint',
+          oldId: null,
+          newId: null,
+          oldDisplay: null,
+          newDisplay: 'Sprint 15',
+        },
+      ],
+    };
+    const { el, fixture, server, lines } = await render({
+      'GET /projects/FLT/sprints': ok(SPRINTS),
+      'GET /projects/FLT/people': ok([]),
+      'POST /projects/FLT/order': ok({
+        issues: [{ key: 'FLT-449', sprint: { number: 15, name: 'Sprint 15' } }],
+      }),
+      'GET /issues/FLT-449/history': [
+        ok({ items: [titled], nextCursor: 'c1' }),
+        ok({ items: [moved, titled], nextCursor: 'c1' }),
+      ],
+    });
+    const trigger = () =>
+      [...el.querySelectorAll('dt')]
+        .find((dt) => dt.textContent?.trim() === 'Sprint')
+        ?.nextElementSibling?.querySelector('button');
+    const before = nameOf(trigger()!);
+    trigger()?.click();
+    await fixture.whenStable();
+    options()[2]?.click(); // Sprint 15
+    await fixture.whenStable();
+    expect([
+      before,
+      nameOf(trigger()!),
+      server.calls.filter((call) => call.method === 'POST').map((call) => call.body),
+      lines()[0],
+      TestBed.inject(ToastService).message(),
+    ]).toEqual([
+      'Sprint: Backlog',
+      'Sprint: Sprint 15',
+      [{ keys: ['FLT-449'], sprint: 15 }],
+      'moved this to Sprint 15',
+      null,
+    ]);
+  });
+  it('puts the sprint back and says so when a plan is refused', async () => {
+    const { el, fixture } = await render({
+      'GET /projects/FLT/sprints': ok(SPRINTS),
+      'GET /projects/FLT/people': ok([]),
+      'POST /projects/FLT/order': { status: 500, body: '' },
+    });
+    const trigger = () =>
+      [...el.querySelectorAll('dt')]
+        .find((dt) => dt.textContent?.trim() === 'Sprint')
+        ?.nextElementSibling?.querySelector('button');
+    trigger()?.click();
+    await fixture.whenStable();
+    options()[1]?.click(); // Sprint 14 · active
+    await fixture.whenStable();
+    expect([nameOf(trigger()!), TestBed.inject(ToastService).message()]).toEqual([
+      'Sprint: Backlog',
+      'Your change was not saved. Try again.',
+    ]);
   });
   it('keeps the move panel, with its note, when the move is refused', async () => {
     const { el, fixture, server } = await render({

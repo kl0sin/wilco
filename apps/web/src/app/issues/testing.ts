@@ -88,6 +88,7 @@ export function fleetIssue(overrides: Partial<Issue> = {}): Issue {
     resolvedAt: null,
     transitions: FLEET.transitions.filter((transition) => transition.toStatusId !== current.id),
     customValues: {},
+    sprint: null,
     ...overrides,
   };
 }

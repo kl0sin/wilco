@@ -4,6 +4,17 @@ import type { IssueListItem, Place, Sprint } from '@wilco/contracts';
 export type ListId = 'backlog' | number;
 export type Lists = ReadonlyMap<ListId, readonly IssueListItem[]>;
 
+/** Why the server refused `POST /projects/:key/order` (plan Task 10), read once for the backlog page and the issue page's Sprint row: an archived project its own reason, 403 or 404 a right or a project that went, a 409 or a 422 an order or a sprint that changed meanwhile (the sprint ended, the issue is done); anything else was not saved. */
+export function orderRefusal(result: {
+  status: number;
+  error: { code: string };
+}): 'gone' | 'forbidden' | 'archived' | 'not_saved' {
+  if (result.error.code === 'project_archived') return 'archived';
+  if (result.status === 403 || result.status === 404) return 'forbidden';
+  if (result.status === 409 || result.status === 422) return 'gone';
+  return 'not_saved';
+}
+
 /** The place of an issue dropped at `index` of `list`, a list that no longer holds it: after the issue above the gap, before the first, or the top of an empty list (plan decision 3). */
 export function placeForDrop(list: readonly IssueListItem[], index: number): Place {
   const above = list[index - 1];
