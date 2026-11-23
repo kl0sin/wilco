@@ -1,0 +1,22 @@
+<div class="cmdk-scrim" id="cmdk" aria-hidden="true">
+  <div class="cmdk" role="dialog" aria-modal="true" aria-label="Search or jump to">
+    <div class="cmdk-in"><svg class="i"><use href="#i-search"/></svg><input type="text" placeholder="Search issues, pages and actions" aria-label="Search or jump to" aria-controls="cmdk-list"><span class="kbd">Esc</span></div>
+    <div class="cmdk-list" id="cmdk-list" role="listbox">
+      <div class="cmdk-g">Jump to</div>
+      <div class="cmdk-r" role="option" aria-selected="true"><svg class="i"><use href="#i-board"/></svg><span class="grow"><b>Board</b> in Fleet</span><span class="kbd">G D</span></div>
+      <div class="cmdk-r" role="option"><svg class="i"><use href="#i-backlog"/></svg><span class="grow"><b>Backlog</b> in Fleet</span><span class="kbd">G B</span></div>
+      <div class="cmdk-r" role="option"><svg class="i"><use href="#i-issues"/></svg><span class="grow"><b>Issues</b> in Fleet</span><span class="kbd">G I</span></div>
+      <div class="cmdk-r" role="option"><svg width="16" height="16"><use href="#t-hrb"/></svg><span class="grow"><b>Harbour</b> board</span><span class="kbd">P</span></div>
+      <div class="cmdk-g">Issues you looked at</div>
+      <div class="cmdk-r" role="option"><svg width="14" height="14"><use href="#s-progress"/></svg><span class="key">FLT-<b>441</b></span><span class="grow"><b>Driver app loses the route after a call</b></span></div>
+      <div class="cmdk-r" role="option"><svg width="14" height="14"><use href="#s-review"/></svg><span class="key">FLT-<b>438</b></span><span class="grow"><b>Import vehicles from a CSV file</b></span></div>
+      <div class="cmdk-r" role="option"><svg width="14" height="14"><use href="#s-todo"/></svg><span class="key">HRB-<b>112</b></span><span class="grow"><b>Berth list shows yesterday's arrivals</b></span></div>
+      <div class="cmdk-g">Actions</div>
+      <div class="cmdk-r" role="option"><svg class="i"><use href="#i-plus"/></svg><span class="grow"><b>New issue</b></span><span class="kbd">C</span></div>
+      <div class="cmdk-r" role="option"><svg class="i"><use href="#i-moon"/></svg><span class="grow"><b>Switch theme</b></span></div>
+      <div class="cmdk-r" role="option"><svg class="i"><use href="#i-beacon"/></svg><span class="grow"><b>Connect your assistant</b></span></div>
+    </div>
+    <div class="cmdk-foot"><span class="hint"><span class="kbd sym">↑</span><span class="kbd sym">↓</span><span>move</span></span><span class="hint"><span class="kbd sym">↵</span><span>open</span></span><span class="hint"><span class="kbd">Esc</span><span>close</span></span></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>

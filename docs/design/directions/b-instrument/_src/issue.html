@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FLT-449, Fleet</title>
+<!--@head-->
+<style>
+.app{height:auto;min-height:100vh;background:linear-gradient(90deg,var(--canvas) 231px,var(--rule) 231px 232px,transparent 232px)}
+.sb{border-right:0}
+.sb{position:sticky;top:0;height:100vh}
+.crumb{display:flex;align-items:center;gap:6px;color:var(--ink-3);font-weight:500}
+.crumb a:hover{color:var(--ink)}
+.crumb svg.i{width:14px;height:14px}
+.crumb .key{font-size:12.5px}
+.nav-kbd{display:flex;align-items:center;gap:4px;color:var(--ink-3);font-size:12px}
+.read{display:grid;grid-template-columns:minmax(0,1fr) 384px;flex:1}
+.doc{padding:36px 56px 64px;min-width:0}
+.doc>*{max-width:680px}
+.kline{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--ink-3)}
+.kline .key{font-size:12.5px}
+.doc h1{font-size:28px;line-height:1.2;font-weight:650;letter-spacing:-.018em;margin:10px 0 16px;text-wrap:balance}
+.ctl{display:flex;align-items:center;gap:8px;margin-bottom:28px}
+.stbtn{height:32px;padding:0 8px 0 10px;gap:8px}
+.stbtn svg.i{width:14px;height:14px;color:var(--ink-3)}
+.since{color:var(--ink-3);font-size:12.5px;display:flex;align-items:center;gap:6px;margin-left:6px}
+.since .face{width:18px;height:18px}
+.prose{font-size:15px;line-height:1.62;color:var(--ink);padding-bottom:32px;border-bottom:1px solid var(--rule)}
+.prose p{margin:0 0 14px}
+.prose h3{font-size:15px;font-weight:650;margin:22px 0 8px}
+.prose ol{margin:0 0 14px;padding-left:22px}
+.prose li{margin:4px 0;padding-left:4px}
+.prose li::marker{color:var(--ink-3)}
+.prose code{font:500 12.5px/1 var(--f-mono);font-stretch:87.5%;background:var(--sunk);border:1px solid var(--rule);border-radius:4px;padding:2px 5px}
+.prose pre{margin:4px 0 14px;font:400 12.5px/1.6 var(--f-mono);font-stretch:87.5%;background:var(--sunk);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;color:var(--ink-2);overflow:auto}
+.prose pre b{color:var(--ink);font-weight:600}
+.act h2{font-size:15px;font-weight:650;margin:28px 0 14px;display:flex;align-items:center;gap:10px}
+.act h2 .seg{margin-left:auto}
+.ev{display:grid;grid-template-columns:24px 1fr auto;gap:10px;align-items:center;padding:7px 0;font-size:13.5px;color:var(--ink-2);position:relative}
+.ev .face{width:20px;height:20px;justify-self:center}
+.ev b{color:var(--ink);font-weight:600}
+.ev .to{display:inline-flex;align-items:center;gap:5px;color:var(--ink);font-weight:550;vertical-align:-2px}
+.ev time{font-size:12px;color:var(--ink-3)}
+.ev:not(:last-child)::before{content:"";position:absolute;left:11.5px;top:30px;bottom:-8px;width:1px;background:var(--rule)}
+.cmt{grid-column:2/4;margin-top:6px;border:1px solid var(--rule);border-radius:10px;background:var(--raised);padding:12px 14px;color:var(--ink);font-size:14px;line-height:1.55}
+.ev.c{align-items:start}
+.ev.c .face{margin-top:1px}
+.compose{margin-top:14px;display:flex;align-items:center;gap:10px;border:1px solid var(--rule-2);border-radius:10px;background:var(--raised);padding:10px 10px 10px 14px;color:var(--ink-3)}
+.compose span{flex:1}
+.compose .face{width:22px;height:22px}
+
+.det{background:var(--pane);border-left:1px solid var(--rule);padding:20px 20px 40px}
+.det-in{position:sticky;top:20px}
+.det h2{font-size:13px;font-weight:650;display:flex;align-items:center;justify-content:space-between;padding:0 8px 10px}
+.dl{display:grid;grid-template-columns:104px 1fr auto;align-items:center;margin:0}
+.dl dt{color:var(--ink-3);font-size:12.5px;padding-left:8px}
+.dl dd{margin:0;grid-column:2/4;display:grid;grid-template-columns:1fr auto;align-items:center;min-height:36px;border-radius:7px;padding:0 8px;cursor:pointer;transition:background-color .12s}
+.dl dd:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.dl dd:hover kbd{opacity:1}
+.dl dd .v{display:flex;align-items:center;gap:8px;font-weight:500;min-width:0;flex-wrap:wrap}
+.dl dd .v .muted{color:var(--ink-3);font-weight:400}
+.dl dd kbd{opacity:.75}
+.dl .sep{grid-column:1/4;height:1px;background:var(--rule);margin:8px 8px}
+.dl .face{width:20px;height:20px}
+.custom{font-size:11px;color:var(--ink-3);border:1px solid var(--rule-2);border-radius:4px;padding:1px 5px;margin-left:6px}
+.det .assist{margin:20px 8px 0;display:flex;gap:10px;padding:12px;border:1px solid var(--rule);border-radius:10px;background:var(--raised);font-size:12.5px;color:var(--ink-2);line-height:1.45}
+.det .assist svg.i{color:var(--ink-3);margin-top:1px}
+.det .assist b{color:var(--ink);font-weight:600;display:block}
+
+/* the grid, drawn to scale under the page */
+.spec{border-top:1px solid var(--rule-2);background:var(--canvas);padding:28px 0 36px;font-size:12px;color:var(--ink-2)}
+.spec h2{font-size:14px;font-weight:650;color:var(--ink);margin:0 0 4px 24px}
+.spec>p{margin:0 0 40px 24px;color:var(--ink-3);max-width:760px}
+.row{position:relative;height:64px;margin-bottom:44px}
+.row:last-child{margin-bottom:0}
+.row .lab{position:absolute;left:24px;top:-22px;font-weight:600;color:var(--ink)}
+.bx{position:absolute;top:0;height:64px;border-radius:6px;display:flex;align-items:flex-end;padding:6px 8px}
+.bx.sbx{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.bx.work{background:color-mix(in srgb,var(--st-prog) 12%,transparent);border:1px dashed color-mix(in srgb,var(--st-prog) 50%,transparent)}
+.bx.meas{background:color-mix(in srgb,var(--st-prog) 16%,transparent)}
+.bx.pane{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.bx.gut{background:repeating-linear-gradient(-45deg,transparent 0 4px,color-mix(in srgb,var(--ink) 12%,transparent) 4px 5px)}
+.bx b{font-weight:650;color:var(--ink);margin-right:6px}
+</style>
+</head>
+<body>
+<!--@sprite-->
+<!--@toggle-->
+<div class="app">
+<!--@sidebar:issues-->
+<main class="main">
+  <header class="hd">
+    <nav class="crumb" aria-label="Breadcrumb"><a href="#">Issues</a><svg class="i"><use href="#i-right"/></svg><span class="key"><i>FLT-</i><b>449</b></span></nav>
+    <span class="nav-kbd"><button class="btn ghost icon" title="Previous issue" style="width:26px;height:26px"><svg class="i"><use href="#i-left"/></svg></button><kbd>K</kbd><kbd>J</kbd><button class="btn ghost icon" title="Next issue" style="width:26px;height:26px"><svg class="i"><use href="#i-right"/></svg></button></span>
+    <span class="sp"></span>
+    <button class="btn ghost"><svg class="i"><use href="#i-link"/></svg>Copy link</button>
+    <button class="btn"><svg class="i"><use href="#i-copy"/></svg>Copy line for assistant</button>
+    <button class="btn icon" title="More"><svg class="i"><use href="#i-more"/></svg></button>
+  </header>
+  <div class="read">
+    <article class="doc">
+      <div class="kline"><svg class="g ty-bug"><use href="#ty-bug"/></svg><span class="key"><i>FLT-</i><b>449</b></span><span>Bug in Fleet</span></div>
+      <h1>Driver app loses the route after a call</h1>
+      <div class="ctl">
+        <button class="btn stbtn"><svg class="g st-prog"><use href="#st-prog"/></svg>In progress<svg class="i"><use href="#i-down"/></svg></button>
+        <kbd>S</kbd>
+        <span class="since"><svg class="face"><use href="#f-jan"/></svg>Jan S. has been on it since Tuesday</span>
+      </div>
+      <div class="prose">
+        <p>When a driver takes a phone call during a trip, the app comes back to the start screen instead of the route. The next stop is lost and the driver has to find the trip again under <code>Today</code>. Three drivers on the north run reported it this week.</p>
+        <h3>Steps to reproduce</h3>
+        <ol>
+          <li>Start any trip with at least two stops.</li>
+          <li>Take an incoming call and stay on it for more than 30 seconds.</li>
+          <li>Hang up and return to the app.</li>
+        </ol>
+        <p>The route screen is rebuilt from scratch. Android drops the activity while the call screen is in front, and we do not save the open trip.</p>
+<pre><b>RouteActivity</b> onSaveInstanceState: tripId=null, stopIndex=-1</pre>
+        <p>Expected: the app reopens on the same stop, with the map where the driver left it.</p>
+      </div>
+      <section class="act">
+        <h2>Activity <div class="seg" role="group" aria-label="Show"><button aria-pressed="true">All</button><button aria-pressed="false">Comments</button></div></h2>
+        <div class="ev"><svg class="face"><use href="#f-anna"/></svg><span><b>Anna K.</b> created this as <span class="to"><svg class="g ty-bug"><use href="#ty-bug"/></svg>Bug</span></span><time>Mon 16 Nov, 09:12</time></div>
+        <div class="ev"><svg class="face"><use href="#f-piotr"/></svg><span><b>Piotr</b> set priority to <span class="to"><svg class="g pr-high"><use href="#pr-high"/></svg>High</span></span><time>Mon 16 Nov, 10:40</time></div>
+        <div class="ev"><svg class="face"><use href="#f-jan"/></svg><span><b>Jan S.</b> moved this from <span class="to"><svg class="g st-todo"><use href="#st-todo"/></svg>To do</span> to <span class="to"><svg class="g st-prog"><use href="#st-prog"/></svg>In progress</span></span><time>Tue 17 Nov, 08:55</time></div>
+        <div class="ev c"><svg class="face"><use href="#f-tom"/></svg><div style="display:contents"><span><b>Tom R.</b> commented</span><time>Tue 17 Nov, 14:03</time><p class="cmt">Reproduced on two depot phones, one new and one old. On iOS the route survives the call, so this looks Android only. I can test the fix on the depot phones on Thursday.</p></div></div>
+        <div class="ev"><svg class="face"><use href="#f-jan"/></svg><span><b>Jan S.</b> linked a pull request <span class="to">Keep the open trip across restarts</span></span><time>9 min ago</time></div>
+        <div class="compose"><svg class="face"><use href="#f-anna"/></svg><span>Write a comment</span><kbd>⌘</kbd><kbd>↵</kbd></div>
+      </section>
+    </article>
+    <aside class="det" aria-label="Details">
+      <div class="det-in">
+        <h2>Details</h2>
+        <dl class="dl">
+          <dt>Status</dt><dd><span class="v"><svg class="g st-prog"><use href="#st-prog"/></svg>In progress</span><kbd>S</kbd></dd>
+          <dt>Assignee</dt><dd><span class="v"><svg class="face"><use href="#f-jan"/></svg>Jan S.</span><kbd>A</kbd></dd>
+          <dt>Reporter</dt><dd><span class="v"><svg class="face"><use href="#f-anna"/></svg>Anna K.</span></dd>
+          <div class="sep"></div>
+          <dt>Type</dt><dd><span class="v"><svg class="g ty-bug"><use href="#ty-bug"/></svg>Bug</span><kbd>T</kbd></dd>
+          <dt>Priority</dt><dd><span class="v"><svg class="g pr-high"><use href="#pr-high"/></svg>High</span><kbd>P</kbd></dd>
+          <dt>Size</dt><dd><span class="v"><span class="size">M</span>Medium</span><kbd>Z</kbd></dd>
+          <dt>Sprint</dt><dd><span class="v">Sprint 14 <span class="muted">ends Fri 27 Nov</span></span></dd>
+          <dt>Labels</dt><dd><span class="v"><span class="lb" style="--lc:var(--face-2)">android</span><span class="lb" style="--lc:var(--face-1)">drivers</span></span><kbd>L</kbd></dd>
+          <div class="sep"></div>
+          <dt>Customer</dt><dd><span class="v">North region pilot <span class="custom">Custom</span></span></dd>
+          <dt>Created</dt><dd style="cursor:default"><span class="v">Mon 16 Nov 2026 <span class="muted">by Anna K.</span></span></dd>
+        </dl>
+        <div class="assist"><svg class="i"><use href="#i-assistant"/></svg><span><b>Hand this to your assistant</b>Copy line for assistant gives it the key, the title and a link, so it can read the whole issue.</span></div>
+      </div>
+    </aside>
+  </div>
+</main>
+</div>
+<section class="spec" aria-label="Layout grid">
+  <h2>The grid, at 1440 and to scale</h2>
+  <p>Every page hangs from the same lines: the 232 sidebar, a 24 gutter (56 on reading pages) and a right pane docked to the edge. Workspace pages run fluid; reading pages hold text to a 680 measure.</p>
+  <div class="row"><span class="lab">Workspace pages: board, backlog, issues</span>
+    <div class="bx sbx" style="left:0;width:232px"><b>232</b>sidebar</div>
+    <div class="bx gut" style="left:232px;width:24px"></div>
+    <div class="bx work" style="left:256px;width:896px"><b>fluid</b>columns or list, min 840</div>
+    <div class="bx pane" style="left:1152px;width:288px"><b>288 to 384</b>docked pane</div>
+  </div>
+  <div class="row"><span class="lab">Reading pages: issue, settings, people</span>
+    <div class="bx sbx" style="left:0;width:232px"><b>232</b>sidebar</div>
+    <div class="bx gut" style="left:232px;width:56px"></div>
+    <div class="bx meas" style="left:288px;width:680px"><b>680</b>reading measure, about 72 characters at 15 px</div>
+    <div class="bx gut" style="left:968px;width:88px"></div>
+    <div class="bx pane" style="left:1056px;width:384px"><b>384</b>details</div>
+  </div>
+</section>
+</body>
+</html>

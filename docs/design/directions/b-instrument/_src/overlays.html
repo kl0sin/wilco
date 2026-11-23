@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Overlays, Instrument</title>
+<!--@head-->
+<style>
+body{background:var(--canvas);min-height:100vh}
+.tt{left:auto;right:20px}
+.desk{display:flex;gap:24px;padding:28px 32px 32px;align-items:flex-start}
+.cap{margin:0 0 10px 2px}
+.cap b{display:block;font-weight:650;font-size:13.5px}
+.cap span{color:var(--ink-3);font-size:12.5px}
+.frame{position:relative;border:1px solid var(--rule-2);border-radius:12px;overflow:hidden;background:var(--paper);box-shadow:0 1px 2px rgba(14,26,47,.05)}
+.frame .sb{height:100%}
+.ab{display:grid;grid-template-columns:232px 1fr;width:350px;height:600px}
+.stub{border-left:0}
+.stub .hd{padding:0 16px}
+.stub .bar{height:10px;border-radius:5px;background:var(--sunk);margin:18px 16px 0}
+.pop{position:absolute;z-index:5;background:var(--raised);border:1px solid var(--rule-2);border-radius:12px;box-shadow:var(--sh-over);padding:6px;font-size:13.5px}
+.pop .q{display:flex;align-items:center;gap:8px;height:36px;padding:0 8px 0 10px;margin:-6px -6px 6px;border-bottom:1px solid var(--rule);color:var(--ink-3)}
+.pop .q span{flex:1}
+.pop h4{margin:0;font-size:12px;font-weight:600;color:var(--ink-3);padding:6px 8px 4px}
+.pop .o{display:flex;align-items:center;gap:10px;height:36px;padding:0 8px;border-radius:7px;color:var(--ink);font-weight:500;cursor:pointer;transition:background-color .12s}
+.pop .o:hover,.pop .o.on{background:var(--sunk)}
+.pop .o .key{margin-left:2px;color:var(--ink-3);font-size:11px}
+.pop .o .end{margin-left:auto;display:flex;gap:2px;align-items:center}
+.pop .o svg.i.ck{width:14px;height:14px;color:var(--ink)}
+.pop hr{border:0;border-top:1px solid var(--rule);margin:6px -6px}
+.sw .proj{background:var(--sunk);box-shadow:0 0 0 1px var(--rule-2)}
+.switcher{left:10px;top:54px;width:308px}
+.switcher .o b{font-weight:600}
+.acctm{left:10px;bottom:56px;width:308px}
+.who{display:flex;align-items:center;gap:10px;padding:8px 8px 10px}
+.who .face{width:32px;height:32px}
+.who b{display:block;font-weight:650}
+.who span{color:var(--ink-3);font-size:12.5px}
+.theme{padding:6px 8px 8px}
+.theme .lbl{display:flex;justify-content:space-between;align-items:baseline;font-weight:550;margin-bottom:8px}
+.theme .lbl span{font-weight:400;color:var(--ink-3);font-size:12px}
+.seg3{display:grid;grid-template-columns:repeat(3,1fr);padding:2px;border-radius:8px;background:var(--sunk);border:1px solid var(--rule)}
+.seg3 button{height:28px;border-radius:6px;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--ink-3);font-weight:550;font-size:12.5px}
+.seg3 button svg.i{width:14px;height:14px}
+.seg3 button[aria-pressed=true]{background:var(--raised);color:var(--ink);box-shadow:0 0 0 1px var(--rule-2),0 1px 2px rgba(14,26,47,.06)}
+.acc .acct{background:var(--sunk);box-shadow:0 0 0 1px var(--rule-2)}
+
+/* collapsed */
+.cfr{display:grid;grid-template-columns:56px 1fr;width:190px;height:600px}
+.mini{background:var(--canvas);border-right:1px solid var(--rule);display:flex;flex-direction:column;align-items:center}
+.mini .top{height:56px;border-bottom:1px solid var(--rule);width:100%;display:grid;place-items:center}
+.mini .ib{position:relative;width:36px;height:36px;border-radius:8px;display:grid;place-items:center;color:var(--ink-3);margin-top:2px;transition:background-color .14s,color .14s}
+.mini .ib:hover{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+.mini .ib.on{background:var(--raised);color:var(--ink);box-shadow:0 0 0 1px var(--rule)}
+.mini .ib.on::after{content:"";position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:var(--signal);box-shadow:0 0 0 2px var(--signal-soft)}
+.mini .gap{width:24px;border-top:1px solid var(--rule);margin:10px 0 8px}
+.mini .ib.hov{background:color-mix(in srgb,var(--ink) 6%,transparent);color:var(--ink)}
+.mini .foot{margin-top:auto;border-top:1px solid var(--rule);width:100%;display:grid;place-items:center;height:60px}
+.mini .foot .face{width:26px;height:26px}
+.tip{position:absolute;z-index:5;left:62px;display:flex;align-items:center;gap:8px;height:28px;padding:0 6px 0 10px;border-radius:7px;background:var(--ink);color:var(--on-ink);font-size:12px;font-weight:550;white-space:nowrap;box-shadow:var(--sh-hover)}
+.tip kbd{background:transparent;color:var(--on-ink);border-color:color-mix(in srgb,var(--on-ink) 40%,transparent)}
+.tip::before{content:"";position:absolute;left:-4px;top:10px;width:8px;height:8px;background:var(--ink);transform:rotate(45deg);border-radius:1px}
+
+/* 390 */
+.phone{width:390px;height:780px}
+.ph-hd{height:52px;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid var(--rule)}
+.ph-hd b{font-size:16px;font-weight:650}
+.ph-card{margin:10px 12px 0;height:96px;border:1px solid var(--rule);border-radius:8px;background:var(--raised)}
+.slide{position:absolute;inset:0 auto 0 0;width:312px;z-index:4;box-shadow:var(--sh-over);display:flex}
+.slide .sb{width:100%;border-right:1px solid var(--rule-2)}
+.slide .close{position:absolute;right:10px;top:12px;z-index:2}
+.phone .scrim{position:absolute;inset:0;background:var(--scrim);z-index:3}
+.slide .sb-top{padding-right:48px}
+</style>
+</head>
+<body>
+<!--@sprite-->
+<!--@toggle-->
+<div class="desk">
+  <!-- (a) project switcher -->
+  <div>
+    <p class="cap"><b>Project switcher</b><span>Opens from the project button. Type to filter.</span></p>
+    <div class="frame ab sw">
+      <!--@sidebar:board-->
+      <div class="stub"><div class="hd"><h1>Board</h1></div><div class="bar"></div><div class="bar" style="width:60%"></div></div>
+      <div class="pop switcher" role="menu" aria-label="Switch project">
+        <div class="q"><svg class="i"><use href="#i-search"/></svg><span>Find a project</span><kbd>⌘</kbd><kbd>P</kbd></div>
+        <h4>Recent</h4>
+        <div class="o on"><span class="tile s" style="--tc:var(--face-1)"><span>FLT</span></span><b>Fleet</b><span class="key">FLT</span><span class="end"><svg class="i ck"><use href="#i-check"/></svg></span></div>
+        <div class="o"><span class="tile s" style="--tc:var(--face-3)"><span>HRB</span></span><b>Harbour</b><span class="key">HRB</span></div>
+        <div class="o"><span class="tile s" style="--tc:var(--face-4)"><span>DPT</span></span><b>Depot</b><span class="key">DPT</span></div>
+        <div class="o"><span class="tile s" style="--tc:var(--face-2)"><span>YRD</span></span><b>Yard</b><span class="key">YRD</span></div>
+        <hr>
+        <div class="o"><svg class="i" style="color:var(--ink-3)"><use href="#i-projects"/></svg>All projects<span class="end"><kbd>G</kbd><kbd>P</kbd></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- (b) account menu -->
+  <div>
+    <p class="cap"><b>Account menu</b><span>Opens upward from the account row.</span></p>
+    <div class="frame ab acc">
+      <!--@sidebar:board-->
+      <div class="stub"><div class="hd"><h1>Board</h1></div><div class="bar"></div><div class="bar" style="width:60%"></div></div>
+      <div class="pop acctm" role="menu" aria-label="Account">
+        <div class="who"><svg class="face"><use href="#f-anna"/></svg><div><b>Anna K.</b><span>anna@fleet-team.example</span></div></div>
+        <hr>
+        <div class="theme">
+          <div class="lbl">Theme <span>Auto follows your system</span></div>
+          <div class="seg3" role="group" aria-label="Theme">
+            <button aria-pressed="false"><svg class="i"><use href="#i-sun"/></svg>Light</button>
+            <button aria-pressed="false"><svg class="i"><use href="#i-moon"/></svg>Dark</button>
+            <button aria-pressed="true"><svg class="i"><use href="#i-auto"/></svg>Auto</button>
+          </div>
+        </div>
+        <hr>
+        <div class="o"><svg class="i" style="color:var(--ink-3)"><use href="#i-assistant"/></svg>Connect your assistant</div>
+        <div class="o"><svg class="i" style="color:var(--ink-3)"><use href="#i-signout"/></svg>Sign out</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- (c) collapsed and 390 -->
+  <div>
+    <p class="cap"><b>Collapsed, and at 390 wide</b><span>Icons only with <kbd>[</kbd>; on a phone the full sidebar slides over.</span></p>
+    <div style="display:flex;gap:16px;align-items:flex-start">
+      <div class="frame cfr">
+        <nav class="mini" aria-label="Fleet">
+          <div class="top"><span class="tile" style="--tc:var(--face-1)"><span>FLT</span></span></div>
+          <div style="height:8px"></div>
+          <span class="ib"><svg class="i"><use href="#i-search"/></svg></span>
+          <div class="gap"></div>
+          <span class="ib"><svg class="i"><use href="#i-issues"/></svg></span>
+          <span class="ib hov"><svg class="i"><use href="#i-backlog"/></svg></span>
+          <span class="ib on"><svg class="i"><use href="#i-board"/></svg></span>
+          <span class="ib"><svg class="i"><use href="#i-members"/></svg></span>
+          <span class="ib"><svg class="i"><use href="#i-settings"/></svg></span>
+          <div class="gap"></div>
+          <span class="ib"><svg class="i"><use href="#i-projects"/></svg></span>
+          <span class="ib"><svg class="i"><use href="#i-people"/></svg></span>
+          <span class="ib"><svg class="i"><use href="#i-fields"/></svg></span>
+          <span class="ib"><svg class="i"><use href="#i-assistant"/></svg></span>
+          <div class="foot"><svg class="face"><use href="#f-anna"/></svg></div>
+        </nav>
+        <div class="stub"><div class="hd"><h1>Board</h1></div><div class="bar"></div><div class="bar" style="width:60%"></div></div>
+        <div class="tip" style="top:149px">Backlog<kbd>G</kbd><kbd>L</kbd></div>
+      </div>
+      <div class="frame phone">
+        <div class="ph-hd"><button class="btn ghost icon"><svg class="i"><use href="#i-menu"/></svg></button><b>Board</b><span class="sp" style="flex:1"></span><button class="btn pri icon" title="New issue"><svg class="i"><use href="#i-plus"/></svg></button></div>
+        <div class="ph-card"></div><div class="ph-card"></div><div class="ph-card"></div><div class="ph-card"></div>
+        <div class="scrim"></div>
+        <div class="slide">
+          <!--@sidebar:board-->
+          <button class="btn ghost icon close" title="Close"><svg class="i"><use href="#i-x"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

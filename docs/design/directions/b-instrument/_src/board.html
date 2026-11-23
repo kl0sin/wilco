@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Board, Fleet</title>
+<!--@head-->
+<style>
+.board{position:relative;flex:1;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 44px 288px}
+.col{border-right:1px solid var(--rule);display:flex;flex-direction:column;min-width:0;min-height:0}
+.col-h{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px 0 16px;font-weight:600;font-size:13px}
+.col-h .add{margin-left:auto;width:24px;height:24px;border-radius:6px;display:grid;place-items:center;color:var(--ink-3);opacity:0;transition:opacity .14s}
+.col:hover .col-h .add{opacity:1}
+.col-h .add:hover{background:var(--sunk);color:var(--ink)}
+.col-b{display:flex;flex-direction:column;gap:8px;padding:2px 10px 16px 10px}
+.col.target{background:color-mix(in srgb,var(--signal) 4%,transparent)}
+.col.target .col-h::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--signal);box-shadow:0 0 0 3px var(--signal-soft),0 0 10px 1px var(--signal-soft);order:2}
+.col.target .col-h .add{order:3}
+.col.refused .col-h{color:var(--ink-3)}
+.col.refused .col-h svg.g{opacity:.5}
+.col.refused .card{opacity:.36}
+.refuse{display:flex;gap:8px;align-items:flex-start;padding:9px 10px;border-radius:8px;border:1px solid var(--rule-2);background:var(--raised);color:var(--ink-2);font-size:12.5px;line-height:1.35}
+.refuse svg.i{width:14px;height:14px;margin-top:1px;color:var(--ink-3)}
+.refuse b{color:var(--ink);font-weight:600}
+
+.card{position:relative;background:var(--raised);border:1px solid var(--rule);border-radius:8px;padding:10px 12px 10px;display:flex;flex-direction:column;gap:7px;cursor:grab;
+  transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease,border-color .16s ease,background-color .24s ease,color .24s}
+.card:hover{transform:translateY(-1px);border-color:var(--rule-2);box-shadow:var(--sh-hover)}
+.card:hover .k-num{color:var(--ink)}
+.card:focus-visible{outline:2px solid var(--signal);outline-offset:1px}
+.c-top{display:flex;align-items:center;gap:6px;height:20px}
+.c-top .face{margin-left:auto}
+.card h3{font-size:13.5px;font-weight:550;line-height:1.35;letter-spacing:-.003em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.c-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.c-last{font-size:11.5px;color:var(--ink-3);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-top:7px;border-top:1px solid var(--rule)}
+.c-last b{font-weight:550;color:var(--ink-2)}
+.card.preview{border:1.5px solid var(--signal);background:color-mix(in srgb,var(--signal) 5%,var(--raised));box-shadow:0 0 0 3px var(--signal-soft)}
+.card.preview>*{opacity:.55}
+.ghost{height:139px;border-radius:8px;border:1.5px dashed var(--rule-3);background:repeating-linear-gradient(-45deg,transparent 0 7px,color-mix(in srgb,var(--ink) 5%,transparent) 7px 8px)}
+.lifted{position:absolute;z-index:40;width:212px;left:486px;top:262px;transform:rotate(-2.5deg) scale(1.03);box-shadow:var(--sh-lift);border-color:var(--rule-2);cursor:grabbing}
+.lifted:hover{transform:rotate(-2.5deg) scale(1.03)}
+.hand{position:absolute;z-index:41;left:596px;top:272px;width:26px;height:26px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.25))}
+.droptip{position:absolute;z-index:41;left:470px;top:432px;display:flex;align-items:center;gap:8px;height:28px;padding:0 6px 0 10px;border-radius:7px;background:var(--ink);color:var(--on-ink);font-size:12px;font-weight:500;white-space:nowrap;box-shadow:var(--sh-hover)}
+.droptip kbd{background:transparent;color:var(--on-ink);border-color:color-mix(in srgb,var(--on-ink) 40%,transparent)}
+.droptip span{opacity:.8}
+
+.rail{border-right:1px solid var(--rule);display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:14px;cursor:pointer;transition:background-color .14s}
+.rail:hover{background:var(--sunk)}
+.rail span{writing-mode:vertical-rl;font-weight:600;font-size:13px;color:var(--ink-2)}
+.rail svg.i{width:14px;height:14px;color:var(--ink-3)}
+
+.done{background:var(--pane);display:flex;flex-direction:column;min-height:0}
+.done .col-h{padding-right:8px}
+.done .col-h small{font-weight:400;color:var(--ink-3);font-size:12px;margin-left:2px}
+.done .col-h .btn{margin-left:auto}
+.dgrp{padding:6px 8px 10px}
+.dgrp h4{margin:0;display:flex;align-items:center;gap:8px;font-size:12px;font-weight:600;color:var(--ink-2);padding:6px 8px}
+.drow{display:grid;grid-template-columns:auto 1fr auto;column-gap:10px;row-gap:2px;align-items:center;padding:7px 8px;border-radius:7px;transition:background-color .12s}
+.drow:hover{background:color-mix(in srgb,var(--ink) 5%,transparent)}
+.drow .t{grid-column:1/3;font-size:12.5px;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.drow .face{grid-row:1/3;grid-column:3;width:18px;height:18px}
+.drow .res{font-size:11.5px;color:var(--ink-3);justify-self:start}
+.done-foot{margin-top:auto;padding:12px 16px;border-top:1px solid var(--rule);font-size:12px;color:var(--ink-3)}
+.done-foot a{color:var(--ink-2);font-weight:550;text-decoration:underline;text-decoration-color:var(--rule-3);text-underline-offset:3px}
+</style>
+</head>
+<body>
+<!--@sprite-->
+<!--@toggle-->
+<div class="app">
+<!--@sidebar:board-->
+<main class="main">
+  <header class="hd">
+    <h1>Board</h1>
+    <span class="vr"></span>
+    <div class="scale" title="Sprint 14, day 7 of 10">
+      <b>Sprint 14</b>
+      <span class="ticks" aria-hidden="true"><i class="p wk"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="p wk"></i><i class="now"></i><i></i><i></i><i class="wk"></i></span>
+      <span>4 days left</span>
+    </div>
+    <span class="sp"></span>
+    <div class="seg" role="group" aria-label="Show"><button aria-pressed="true">Sprint</button><button aria-pressed="false">All open</button></div>
+    <button class="btn pri"><svg class="i"><use href="#i-plus"/></svg>New issue<kbd>C</kbd></button>
+  </header>
+  <div class="tb">
+    <label class="field"><svg class="i"><use href="#i-search"/></svg><span>Filter by title or key</span><kbd>/</kbd></label>
+    <button class="fchip">Type<svg class="i"><use href="#i-down"/></svg></button>
+    <button class="fchip">Assignee<svg class="i"><use href="#i-down"/></svg></button>
+    <button class="fchip">Priority<svg class="i"><use href="#i-down"/></svg></button>
+    <button class="fchip">Label<svg class="i"><use href="#i-down"/></svg></button>
+  </div>
+
+  <section class="board" aria-label="Sprint 14 board">
+    <!-- To do -->
+    <div class="col">
+      <div class="col-h"><svg class="g st-todo"><use href="#st-todo"/></svg>To do<button class="add" aria-label="Add to To do"><svg class="i"><use href="#i-plus"/></svg></button></div>
+      <div class="col-b">
+        <article class="card" tabindex="0">
+          <div class="c-top"><svg class="g ty-bug"><use href="#ty-bug"/></svg><span class="key"><i>FLT-</i><b class="k-num">457</b></span><svg class="face"><use href="#f-anna"/></svg></div>
+          <h3>Fuel card report totals are off by one day</h3>
+          <div class="c-meta"><svg class="g pr-high"><use href="#pr-high"/></svg><span class="size">S</span><span class="lb" style="--lc:var(--face-3)">reports</span></div>
+          <p class="c-last"><b>Anna</b> raised priority, 20 min ago</p>
+        </article>
+        <article class="card" tabindex="0">
+          <div class="c-top"><svg class="g ty-story"><use href="#ty-story"/></svg><span class="key"><i>FLT-</i><b class="k-num">462</b></span><svg class="face"><use href="#f-tom"/></svg></div>
+          <h3>Let dispatchers pin a depot on the map</h3>
+          <div class="c-meta"><svg class="g pr-med"><use href="#pr-med"/></svg><span class="size">M</span><span class="lb" style="--lc:var(--face-4)">dispatch</span></div>
+          <p class="c-last"><b>Tom</b> added a sketch, yesterday</p>
+        </article>
+        <article class="card" tabindex="0">
+          <div class="c-top"><svg class="g ty-task"><use href="#ty-task"/></svg><span class="key"><i>FLT-</i><b class="k-num">465</b></span><svg class="face"><use href="#f-none"/></svg></div>
+          <h3>Show tyre check reminders in the morning summary</h3>
+          <div class="c-meta"><svg class="g pr-low"><use href="#pr-low"/></svg><span class="size">XS</span></div>
+          <p class="c-last"><b>Jan</b> created this, Mon</p>
+        </article>
+      </div>
+    </div>
+    <!-- In progress: origin -->
+    <div class="col">
+      <div class="col-h"><svg class="g st-prog"><use href="#st-prog"/></svg>In progress<button class="add" aria-label="Add to In progress"><svg class="i"><use href="#i-plus"/></svg></button></div>
+      <div class="col-b">
+        <article class="card" tabindex="0">
+          <div class="c-top"><svg class="g ty-task"><use href="#ty-task"/></svg><span class="key"><i>FLT-</i><b class="k-num">451</b></span><svg class="face"><use href="#f-piotr"/></svg></div>
+          <h3>Sync delivery photos over a weak signal</h3>
+          <div class="c-meta"><svg class="g pr-high"><use href="#pr-high"/></svg><span class="size">L</span><span class="lb" style="--lc:var(--face-2)">android</span></div>
+          <p class="c-last"><b>Piotr</b> pushed a branch, 1 h ago</p>
+        </article>
+        <div class="ghost" aria-hidden="true"></div>
+        <article class="card" tabindex="0">
+          <div class="c-top"><svg class="g ty-task"><use href="#ty-task"/></svg><span class="key"><i>FLT-</i><b class="k-num">458</b></span><svg class="face"><use href="#f-jan"/></svg></div>
+          <h3>Speed up the depot list for large fleets</h3>
+          <div class="c-meta"><svg class="g pr-med"><use href="#pr-med"/></svg><span class="size">M</span><span class="lb" style="--lc:var(--face-3)">web</span></div>
+          <p class="c-last"><b>Jan</b> moved this here, 3 h ago</p>
+        </article>
+      </div>
+    </div>
+    <!-- Code review: drop target -->
+    <div class="col target">
+      <div class="col-h"><svg class="g st-review"><use href="#st-review"/></svg>Code review<button class="add" aria-label="Add to Code review"><svg class="i"><use href="#i-plus"/></svg></button></div>
+      <div class="col-b">
+        <article class="card" tabindex="0">
+          <div class="c-top"><svg class="g ty-bug"><use href="#ty-bug"/></svg><span class="key"><i>FLT-</i><b class="k-num">440</b></span><svg class="face"><use href="#f-tom"/></svg></div>
+          <h3>Proof of delivery signature is cropped on small phones</h3>
+          <div class="c-meta"><svg class="g pr-urgent"><use href="#pr-urgent"/></svg><span class="size">S</span><span class="lb" style="--lc:var(--face-2)">android</span></div>
+          <p class="c-last"><b>Anna</b> reviewed this, 2 h ago</p>
+        </article>
+        <article class="card preview" aria-hidden="true">
+          <div class="c-top"><svg class="g ty-bug"><use href="#ty-bug"/></svg><span class="key"><i>FLT-</i><b>449</b></span><svg class="face"><use href="#f-jan"/></svg></div>
+          <h3>Driver app loses the route after a call</h3>
+          <div class="c-meta"><svg class="g pr-high"><use href="#pr-high"/></svg><span class="size">M</span><span class="lb" style="--lc:var(--face-2)">android</span></div>
+          <p class="c-last"><b>Jan</b> linked a pull request, 9 min ago</p>
+        </article>
+        <article class="card" tabindex="0">
+          <div class="c-top"><svg class="g ty-story"><use href="#ty-story"/></svg><span class="key"><i>FLT-</i><b class="k-num">446</b></span><svg class="face"><use href="#f-anna"/></svg></div>
+          <h3>Export route history as a spreadsheet</h3>
+          <div class="c-meta"><svg class="g pr-med"><use href="#pr-med"/></svg><span class="size">M</span><span class="lb" style="--lc:var(--face-3)">reports</span></div>
+          <p class="c-last"><b>Tom</b> approved, 25 min ago</p>
+        </article>
+      </div>
+    </div>
+    <!-- Ready for QA: refused by the workflow -->
+    <div class="col refused">
+      <div class="col-h"><svg class="g st-ready"><use href="#st-ready"/></svg>Ready for QA</div>
+      <div class="col-b">
+        <p class="refuse"><svg class="i"><use href="#i-lock"/></svg><span>Issues come here only from <b>Code review</b>.</span></p>
+        <article class="card">
+          <div class="c-top"><svg class="g ty-bug"><use href="#ty-bug"/></svg><span class="key"><i>FLT-</i><b>438</b></span><svg class="face"><use href="#f-piotr"/></svg></div>
+          <h3>Driver can't sign out while a trip is open</h3>
+          <div class="c-meta"><svg class="g pr-high"><use href="#pr-high"/></svg><span class="size">S</span><span class="lb" style="--lc:var(--face-2)">android</span></div>
+          <p class="c-last"><b>Piotr</b> moved this here, today</p>
+        </article>
+        <article class="card">
+          <div class="c-top"><svg class="g ty-task"><use href="#ty-task"/></svg><span class="key"><i>FLT-</i><b>436</b></span><svg class="face"><use href="#f-jan"/></svg></div>
+          <h3>Harbour gate times show in UTC instead of local time</h3>
+          <div class="c-meta"><svg class="g pr-med"><use href="#pr-med"/></svg><span class="size">XS</span><span class="lb" style="--lc:var(--face-3)">web</span></div>
+          <p class="c-last"><b>Jan</b> moved this here, yesterday</p>
+        </article>
+      </div>
+    </div>
+    <!-- In QA: folded -->
+    <button class="rail" title="Unfold In QA"><svg class="g st-qa"><use href="#st-qa"/></svg><span>In QA</span><svg class="i"><use href="#i-right"/></svg></button>
+    <!-- Done -->
+    <aside class="done" aria-label="Done">
+      <div class="col-h"><svg class="g st-done"><use href="#st-done"/></svg>Done <small>in the last 14 days</small><button class="btn ghost icon" title="Fold Done" style="width:28px;height:28px"><svg class="i"><use href="#i-fold"/></svg></button></div>
+      <div class="dgrp">
+        <a class="drow" href="#"><span class="key"><i>FLT-</i><b>431</b></span><svg class="face"><use href="#f-jan"/></svg><span class="t">Route planner skips the last stop</span></a>
+        <a class="drow" href="#"><span class="key"><i>FLT-</i><b>433</b></span><svg class="face"><use href="#f-anna"/></svg><span class="t">Wrong currency on fuel receipts</span></a>
+        <a class="drow" href="#"><span class="key"><i>FLT-</i><b>427</b></span><svg class="face"><use href="#f-piotr"/></svg><span class="t">Sign-in screen freezes on older Android phones</span></a>
+        <a class="drow" href="#"><span class="key"><i>FLT-</i><b>430</b></span><svg class="face"><use href="#f-tom"/></svg><span class="t">Depot opening hours editor</span></a>
+      </div>
+      <div class="dgrp" style="border-top:1px solid var(--rule)">
+        <h4><svg class="g st-closed"><use href="#st-closed"/></svg>Closed without a change</h4>
+        <a class="drow" href="#"><span class="key"><i>FLT-</i><b>429</b></span><svg class="face"><use href="#f-piotr"/></svg><span class="t">Trip appears twice after an app restart</span><span class="res">Duplicate of FLT-412</span></a>
+        <a class="drow" href="#"><span class="key"><i>FLT-</i><b>425</b></span><svg class="face"><use href="#f-tom"/></svg><span class="t">Dark map for night dispatch</span><span class="res">Won't do</span></a>
+      </div>
+      <p class="done-foot">Older work lives in <a href="#">Issues</a>.</p>
+    </aside>
+
+    <!-- the card in the air -->
+    <article class="card lifted" aria-hidden="true">
+      <div class="c-top"><svg class="g ty-bug"><use href="#ty-bug"/></svg><span class="key"><i>FLT-</i><b>449</b></span><svg class="face"><use href="#f-jan"/></svg></div>
+      <h3>Driver app loses the route after a call</h3>
+      <div class="c-meta"><svg class="g pr-high"><use href="#pr-high"/></svg><span class="size">M</span><span class="lb" style="--lc:var(--face-2)">android</span></div>
+      <p class="c-last"><b>Jan</b> linked a pull request, 9 min ago</p>
+    </article>
+    <svg class="hand" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-pointer"/></svg>
+    <div class="droptip" aria-hidden="true">Release to move to Code review <kbd>Esc</kbd><span>cancels</span></div>
+  </section>
+</main>
+</div>
+</body>
+</html>

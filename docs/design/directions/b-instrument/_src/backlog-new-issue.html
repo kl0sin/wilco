@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Backlog, Fleet</title>
+<!--@head-->
+<style>
+.wrap{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 384px}
+.list{min-width:0;padding:0 0 24px}
+.lhead{display:flex;align-items:baseline;gap:10px;padding:18px 24px 10px}
+.lhead h2{font-size:13.5px;font-weight:650}
+.lhead p{color:var(--ink-3);font-size:12.5px}
+.addrow{display:flex;align-items:center;gap:10px;height:40px;margin:0 24px;padding:0 10px;border:1px dashed var(--rule-2);border-radius:8px;color:var(--ink-3)}
+.addrow span{flex:1}
+.rows{margin:8px 12px 0}
+.r{display:grid;grid-template-columns:16px 14px 14px 64px minmax(0,1fr) auto 14px 26px 20px;align-items:center;gap:10px;height:40px;padding:0 12px;border-radius:7px;border-bottom:1px solid var(--rule);transition:background-color .12s}
+.r:hover{background:color-mix(in srgb,var(--ink) 4%,transparent)}
+.r .grip{width:16px;height:16px;color:var(--ink-4);opacity:0}
+.r:hover .grip{opacity:1}
+.r .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.r .lbs{display:flex;gap:4px}
+.r .face{width:20px;height:20px}
+.r.sel{background:color-mix(in srgb,var(--st-prog) 8%,transparent);box-shadow:inset 2px 0 0 var(--st-prog)}
+
+.sprints{background:var(--pane);border-left:1px solid var(--rule);padding:16px 20px;display:flex;flex-direction:column;gap:12px}
+.sp-h{display:flex;align-items:center;justify-content:space-between}
+.sp-h h2{font-size:13.5px;font-weight:650}
+.sc{border:1px solid var(--rule);background:var(--raised);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.sc.now{border-color:var(--rule-2);box-shadow:0 1px 2px rgba(14,26,47,.05)}
+.sc-t{display:flex;align-items:center;gap:8px}
+.sc-t b{font-weight:650;font-size:14px}
+.state{font-size:11.5px;font-weight:550;color:var(--ink-2);border:1px solid var(--rule-2);border-radius:999px;padding:1px 8px}
+.state.live{display:inline-flex;align-items:center;gap:6px;border-color:transparent;background:var(--signal-soft);color:var(--ink)}
+.state.live::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--signal)}
+.sc-t .btn{margin-left:auto;height:26px;font-size:12.5px}
+.dates{color:var(--ink-3);font-size:12.5px}
+.goal{font-size:13px;color:var(--ink-2);line-height:1.45}
+.goal b{font-weight:600;color:var(--ink)}
+.drop{border:1px dashed var(--rule-2);border-radius:8px;padding:10px 12px;color:var(--ink-3);font-size:12.5px}
+
+/* the modal */
+.scrim{position:fixed;inset:0;z-index:60;background:var(--scrim)}
+.modal{position:fixed;z-index:61;left:calc(50% - 8px);top:96px;width:640px;transform:translateX(-50%);background:var(--raised);border-radius:14px;box-shadow:var(--sh-over);border:1px solid var(--rule-2);display:flex;flex-direction:column}
+.m-h{display:flex;align-items:center;gap:10px;padding:14px 16px 0 20px;color:var(--ink-3);font-size:13px}
+.m-h .pbtn{display:inline-flex;align-items:center;gap:8px;height:28px;padding:0 8px 0 4px;border-radius:7px;border:1px solid var(--rule);color:var(--ink);font-weight:600}
+.m-h .pbtn svg.i{width:12px;height:12px;color:var(--ink-3)}
+.m-h .x{margin-left:auto;display:flex;align-items:center;gap:6px}
+.m-b{padding:14px 20px 0}
+.ti{font-size:21px;font-weight:650;letter-spacing:-.012em;line-height:1.3;color:var(--ink);display:flex;align-items:center}
+.caret{display:inline-block;width:2px;height:24px;margin-left:1px;background:var(--signal);animation:blink 1.1s steps(1) infinite}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+.de{margin-top:10px;min-height:132px;font-size:14.5px;line-height:1.6;color:var(--ink-2)}
+.de .ph{color:var(--ink-3)}
+.de code{font:500 12px/1 var(--f-mono);font-stretch:87.5%;background:var(--sunk);border:1px solid var(--rule);border-radius:4px;padding:2px 4px}
+.props{display:flex;flex-wrap:wrap;gap:6px;padding:14px 20px 16px}
+.pc{height:28px;display:inline-flex;align-items:center;gap:7px;padding:0 10px 0 8px;border-radius:7px;border:1px solid var(--rule-2);background:var(--raised);font-size:12.5px;font-weight:550;color:var(--ink);position:relative}
+.pc:hover{border-color:var(--rule-3)}
+.pc .face{width:18px;height:18px}
+.pc.empty{border-style:dashed;color:var(--ink-3);font-weight:500}
+.pc.open{border-color:var(--ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 10%,transparent)}
+.menu{position:absolute;left:-1px;top:34px;z-index:5;width:236px;background:var(--raised);border:1px solid var(--rule-2);border-radius:10px;box-shadow:var(--sh-over);padding:6px;font-weight:500}
+.menu .q{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;color:var(--ink-3);border-bottom:1px solid var(--rule);margin:-2px -6px 6px;padding-left:14px}
+.menu .o{display:flex;align-items:center;gap:10px;height:32px;padding:0 8px;border-radius:6px;color:var(--ink)}
+.menu .o.on{background:var(--sunk)}
+.menu .o kbd{margin-left:auto}
+.menu .o svg.i{margin-left:auto;width:14px;height:14px;color:var(--ink)}
+.m-f{display:flex;align-items:center;gap:10px;padding:12px 16px 12px 20px;border-top:1px solid var(--rule);background:var(--pane);border-radius:0 0 14px 14px}
+.tog{display:flex;align-items:center;gap:8px;color:var(--ink-2);font-size:12.5px;font-weight:500;cursor:pointer}
+.tog input{appearance:none;margin:0;width:28px;height:16px;border-radius:999px;background:var(--rule-3);position:relative;cursor:pointer;transition:background-color .18s}
+.tog input::after{content:"";position:absolute;left:2px;top:2px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.tog input:checked{background:var(--ink)}
+.tog input:checked::after{transform:translateX(12px);background:var(--paper)}
+.m-f .sp{flex:1}
+</style>
+</head>
+<body>
+<!--@sprite-->
+<!--@toggle-->
+<div class="app">
+<!--@sidebar:backlog-->
+<main class="main">
+  <header class="hd">
+    <h1>Backlog</h1>
+    <span class="sp"></span>
+    <button class="btn pri"><svg class="i"><use href="#i-plus"/></svg>New issue<kbd>C</kbd></button>
+  </header>
+  <div class="tb">
+    <label class="field"><svg class="i"><use href="#i-search"/></svg><span>Filter by title or key</span><kbd>/</kbd></label>
+    <button class="fchip">Type<svg class="i"><use href="#i-down"/></svg></button>
+    <button class="fchip">Assignee<svg class="i"><use href="#i-down"/></svg></button>
+    <button class="fchip">Priority<svg class="i"><use href="#i-down"/></svg></button>
+    <button class="fchip">Label<svg class="i"><use href="#i-down"/></svg></button>
+  </div>
+  <div class="wrap">
+    <section class="list" aria-label="Backlog">
+      <div class="lhead"><p>Top of the list is worked on next. Drag to reorder, or move an issue with <kbd>⌥</kbd> <kbd>↑</kbd> <kbd>↓</kbd>.</p></div>
+      <div class="addrow"><svg class="i"><use href="#i-plus"/></svg><span>Add an issue, press Enter</span><kbd>↵</kbd></div>
+      <div class="rows">
+        <div class="r"><svg class="i grip"><use href="#i-grip"/></svg><svg class="g st-todo"><use href="#st-todo"/></svg><svg class="g ty-bug"><use href="#ty-bug"/></svg><span class="key"><i>FLT-</i><b>466</b></span><span class="t">Fuel card report totals are off by one day near midnight</span><span class="lbs"><span class="lb" style="--lc:var(--face-3)">reports</span></span><svg class="g pr-urgent"><use href="#pr-urgent"/></svg><span class="size">S</span><svg class="face"><use href="#f-anna"/></svg></div>
+        <div class="r sel"><svg class="i grip"><use href="#i-grip"/></svg><svg class="g st-todo"><use href="#st-todo"/></svg><svg class="g ty-story"><use href="#ty-story"/></svg><span class="key"><i>FLT-</i><b>470</b></span><span class="t">Depot opening hours for every site in Harbour</span><span class="lbs"><span class="lb" style="--lc:var(--face-4)">dispatch</span></span><svg class="g pr-high"><use href="#pr-high"/></svg><span class="size">L</span><svg class="face"><use href="#f-tom"/></svg></div>
+        <div class="r"><svg class="i grip"><use href="#i-grip"/></svg><svg class="g st-todo"><use href="#st-todo"/></svg><svg class="g ty-task"><use href="#ty-task"/></svg><span class="key"><i>FLT-</i><b>468</b></span><span class="t">Warn the driver before the van's next service is due</span><span class="lbs"><span class="lb" style="--lc:var(--face-1)">drivers</span></span><svg class="g pr-med"><use href="#pr-med"/></svg><span class="size">M</span><svg class="face"><use href="#f-piotr"/></svg></div>
+        <div class="r"><svg class="i grip"><use href="#i-grip"/></svg><svg class="g st-todo"><use href="#st-todo"/></svg><svg class="g ty-bug"><use href="#ty-bug"/></svg><span class="key"><i>FLT-</i><b>461</b></span><span class="t">Map pins overlap when two vans share a depot</span><span class="lbs"><span class="lb" style="--lc:var(--face-3)">web</span></span><svg class="g pr-med"><use href="#pr-med"/></svg><span class="size">S</span><svg class="face"><use href="#f-none"/></svg></div>
+        <div class="r"><svg class="i grip"><use href="#i-grip"/></svg><svg class="g st-todo"><use href="#st-todo"/></svg><svg class="g ty-story"><use href="#ty-story"/></svg><span class="key"><i>FLT-</i><b>459</b></span><span class="t">Let drivers report a blocked loading bay with one tap</span><span class="lbs"><span class="lb" style="--lc:var(--face-2)">android</span></span><svg class="g pr-med"><use href="#pr-med"/></svg><span class="size">M</span><svg class="face"><use href="#f-jan"/></svg></div>
+        <div class="r"><svg class="i grip"><use href="#i-grip"/></svg><svg class="g st-todo"><use href="#st-todo"/></svg><svg class="g ty-task"><use href="#ty-task"/></svg><span class="key"><i>FLT-</i><b>455</b></span><span class="t">Move trip exports to the night queue</span><span class="lbs"></span><svg class="g pr-low"><use href="#pr-low"/></svg><span class="size">S</span><svg class="face"><use href="#f-piotr"/></svg></div>
+        <div class="r"><svg class="i grip"><use href="#i-grip"/></svg><svg class="g st-todo"><use href="#st-todo"/></svg><svg class="g ty-bug"><use href="#ty-bug"/></svg><span class="key"><i>FLT-</i><b>453</b></span><span class="t">Odometer photo upload fails on a full phone</span><span class="lbs"><span class="lb" style="--lc:var(--face-2)">android</span></span><svg class="g pr-high"><use href="#pr-high"/></svg><span class="size">XS</span><svg class="face"><use href="#f-none"/></svg></div>
+        <div class="r"><svg class="i grip"><use href="#i-grip"/></svg><svg class="g st-todo"><use href="#st-todo"/></svg><svg class="g ty-story"><use href="#ty-story"/></svg><span class="key"><i>FLT-</i><b>448</b></span><span class="t">Weekly fuel summary by van for the fleet manager</span><span class="lbs"><span class="lb" style="--lc:var(--face-3)">reports</span></span><svg class="g pr-low"><use href="#pr-low"/></svg><span class="size">L</span><svg class="face"><use href="#f-anna"/></svg></div>
+        <div class="r"><svg class="i grip"><use href="#i-grip"/></svg><svg class="g st-todo"><use href="#st-todo"/></svg><svg class="g ty-task"><use href="#ty-task"/></svg><span class="key"><i>FLT-</i><b>444</b></span><span class="t">Remove the old trip sync endpoint</span><span class="lbs"><span class="lb" style="--lc:var(--face-3)">web</span></span><svg class="g pr-low"><use href="#pr-low"/></svg><span class="size">XS</span><svg class="face"><use href="#f-jan"/></svg></div>
+        <div class="r"><svg class="i grip"><use href="#i-grip"/></svg><svg class="g st-todo"><use href="#st-todo"/></svg><svg class="g ty-bug"><use href="#ty-bug"/></svg><span class="key"><i>FLT-</i><b>441</b></span><span class="t">Night shift drivers see yesterday's route list</span><span class="lbs"><span class="lb" style="--lc:var(--face-1)">drivers</span></span><svg class="g pr-med"><use href="#pr-med"/></svg><span class="size">M</span><svg class="face"><use href="#f-tom"/></svg></div>
+      </div>
+    </section>
+    <aside class="sprints" aria-label="Sprints">
+      <div class="sp-h"><h2>Sprints</h2><button class="btn" style="height:28px;font-size:12.5px"><svg class="i"><use href="#i-plus"/></svg>Plan a sprint</button></div>
+      <div class="sc now">
+        <div class="sc-t"><b>Sprint 14</b><span class="state live">Running</span><button class="btn ghost">Open board</button></div>
+        <div class="scale"><span class="ticks" aria-hidden="true"><i class="p wk"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i><i class="p wk"></i><i class="now"></i><i></i><i></i><i class="wk"></i></span><span>4 days left, ends Fri 27 Nov</span></div>
+        <p class="goal"><b>Goal.</b> Drivers never lose a trip, even when the phone rings or the signal drops.</p>
+      </div>
+      <div class="sc">
+        <div class="sc-t"><b>Sprint 15</b><span class="state">Planned</span><button class="btn ghost">Edit</button></div>
+        <p class="dates">Mon 30 Nov to Fri 11 Dec</p>
+        <p class="goal"><b>Goal.</b> Every Harbour site has opening hours dispatch can trust.</p>
+        <p class="drop">Drag issues here to plan them for this sprint.</p>
+      </div>
+      <div class="sc">
+        <div class="sc-t"><b>Sprint 16</b><span class="state">Planned</span><button class="btn ghost">Edit</button></div>
+        <p class="dates">Mon 14 Dec to Fri 25 Dec</p>
+        <p class="goal" style="color:var(--ink-3)">No goal yet.</p>
+      </div>
+    </aside>
+  </div>
+</main>
+</div>
+
+<div class="scrim"></div>
+<section class="modal" role="dialog" aria-modal="true" aria-label="New issue">
+  <div class="m-h">New issue in <button class="pbtn"><span class="tile s" style="--tc:var(--face-1)"><span>FLT</span></span>Fleet<svg class="i"><use href="#i-down"/></svg></button>
+    <span class="x"><kbd>Esc</kbd><button class="btn ghost icon" title="Close" style="width:28px;height:28px"><svg class="i"><use href="#i-x"/></svg></button></span></div>
+  <div class="m-b">
+    <div class="ti">Driver app loses the route after a call<span class="caret"></span></div>
+    <div class="de"><span class="ph">Add a description. Markdown works, and a pasted screenshot is attached.</span></div>
+  </div>
+  <div class="props" aria-label="Properties">
+    <button class="pc"><svg class="g st-todo"><use href="#st-todo"/></svg>To do</button>
+    <button class="pc"><svg class="g ty-bug"><use href="#ty-bug"/></svg>Bug</button>
+    <span style="position:relative;display:inline-flex"><button class="pc open"><svg class="g pr-high"><use href="#pr-high"/></svg>High</button>
+      <div class="menu" role="listbox">
+        <div class="q"><svg class="i"><use href="#i-search"/></svg>Set priority</div>
+        <div class="o"><svg class="g pr-urgent"><use href="#pr-urgent"/></svg>Urgent<kbd>1</kbd></div>
+        <div class="o on"><svg class="g pr-high"><use href="#pr-high"/></svg>High<kbd>2</kbd></div>
+        <div class="o"><svg class="g pr-med"><use href="#pr-med"/></svg>Medium<kbd>3</kbd></div>
+        <div class="o"><svg class="g pr-low"><use href="#pr-low"/></svg>Low<kbd>4</kbd></div>
+      </div></span>
+    <button class="pc"><span class="size">M</span>Medium</button>
+    <button class="pc"><svg class="face"><use href="#f-jan"/></svg>Jan S.</button>
+    <button class="pc"><span class="lb" style="--lc:var(--face-2);background:none;padding:0">android</span></button>
+    <button class="pc empty"><svg class="i" style="width:14px;height:14px"><use href="#i-cal"/></svg>Sprint</button>
+  </div>
+  <div class="m-f">
+    <label class="tog"><input type="checkbox" checked>Create another</label>
+    <span class="sp"></span>
+    <button class="btn ghost">Cancel</button>
+    <button class="btn pri">Create issue<kbd>⌘</kbd><kbd style="margin-left:-4px">↵</kbd></button>
+  </div>
+</section>
+</body>
+</html>
