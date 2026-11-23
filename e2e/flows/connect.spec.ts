@@ -16,7 +16,6 @@ test('a person creates a read-only token, an assistant lists seven tools with it
   page,
   context,
   request,
-  baseURL,
 }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.goto('/sign-in');
@@ -26,7 +25,7 @@ test('a person creates a read-only token, an assistant lists seven tools with it
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 
-  // The database is kept between runs and the cap is 20 active tokens: every run names its own token and revokes it, in the finally too.
+  // The flows share one database during a run and the cap is 20 active tokens: every run names its own token and revokes it, in the finally too.
   const name = `Flow ${Date.now().toString(36)}`;
   try {
     await page.getByRole('button', { name: /^Signed in as/ }).click();
@@ -138,7 +137,7 @@ test('a person creates a read-only token, an assistant lists seven tools with it
       };
       for (const token of items.filter((item) => item.name === name && item.revokedAt === null))
         await page.request.post(`/api/v1/tokens/${token.id}/revoke`, {
-          headers: { Origin: new URL(baseURL ?? 'http://localhost:3000').origin },
+          headers: { Origin: new URL(page.url()).origin },
         });
     }
   }

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 
-// The development database is kept between runs: Jan and Piotr are new people on every run, and no run changes Anna K.'s role.
+// The flows share one database during a run: Jan and Piotr are new people on every run, and no run changes Anna K.'s role.
 const run = Date.now().toString(36);
 const JAN = { email: `jan.${run}@example.com`, name: `Jan S. ${run}` };
 const PIOTR = { email: `piotr.${run}@example.com`, name: `Piotr ${run}` };

@@ -2,7 +2,7 @@ import { expect, test, type APIResponse, type Locator, type Page } from '@playwr
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 
-// The development database is kept between runs and nothing deletes a project: every test makes a project of its own through the API, writes only inside it, and archives it at the end (the one tidying the product allows), also when the test fails. The key is made inside the test, so a repeated run never meets a key it made before.
+// The flows share one database during a run and nothing deletes a project: every test makes a project of its own through the API, writes only inside it, and archives it at the end (the one tidying the product allows), also when the test fails. The key is made inside the test, so a repeated run never meets a key it made before.
 let made = 0;
 const keyFor = (letter: string) =>
   `${letter}${(Date.now() + made++).toString(36).toUpperCase().slice(-7)}`;

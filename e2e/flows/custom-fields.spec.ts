@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 
-// Field definitions belong to the whole organisation and are never deleted, and the development database is kept between runs: each run names its fields after itself and retires them at the end (in the finally too), so no other flow and no later run meets them.
+// Field definitions belong to the whole organisation and are never deleted, and the flows share one database during a run: each run names its fields after itself and retires them at the end (in the finally too), so no other flow and no later run meets them.
 const run = Date.now().toString(36).toUpperCase();
 const KEY = `C${run.slice(-7)}`;
 const CUSTOMER = `Customer ${run.slice(-5)}`;
@@ -67,7 +67,6 @@ async function fieldSwitch(page: Page, name: string): Promise<void> {
 
 test('a field from its definition to the issue page: required for Bug, refused when cleared, a retired option kept, switched off and on with its value', async ({
   page,
-  baseURL,
 }) => {
   await page.goto('/sign-in');
   await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
@@ -75,7 +74,7 @@ test('a field from its definition to the issue page: required for Bug, refused w
   await page.getByLabel('Name', { exact: true }).fill('Anna K.');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
-  const origin = new URL(baseURL ?? 'http://localhost:3000').origin;
+  const origin = new URL(page.url()).origin;
   // A run that timed out ran out of test time in its finally too: whatever it left active goes first, so fields never pile up run after run.
   await retireFields(page, origin, (name) => LEFT_BY_A_RUN.test(name));
 

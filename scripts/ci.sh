@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The whole CI run, the same locally and on GitHub. Leaves the db container running.
+# The whole CI run, the same locally and on GitHub. Leaves the db container running. The end-to-end flow runs on its own stack and database (scripts/e2e.sh), so a running development app on port 3000 and its database wilco stay as they were.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 
-// The development database is kept between runs and nothing deletes a project, so every run makes a project of its own.
+// The flows share one database during a run and nothing deletes a project, so every flow makes a project of its own.
 const KEY = `F${Date.now().toString(36).toUpperCase().slice(-7)}`;
 
 test('a person creates an issue, edits it and moves it, and the activity shows each change', async ({

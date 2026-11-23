@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 
-// The development database is kept between runs: the project and the person are new on every run (the kept database holds a Piotr from every earlier one).
+// The flows share one database during a run: the project and the person are new on every run, so no other flow meets them.
 const run = Date.now().toString(36);
 const tail = run.slice(-6).toUpperCase();
 const KEY = `S${tail}`;

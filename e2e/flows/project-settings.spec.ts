@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 
-// The development database is kept between runs and nothing deletes a project: every test makes a project of its own, so no test writes to data another flow reads.
+// The flows share one database during a run and nothing deletes a project: every test makes a project of its own, so no test writes to data another flow reads.
 const run = Date.now().toString(36).toUpperCase();
 const keyFor = (letter: string) => `${letter}${run.slice(-7)}`;
 

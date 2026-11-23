@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 
-// The development database is kept between runs and nothing deletes a project: the flow makes a project of its own through the API, as the other flows do, and archives it at the end (the one tidying the product allows).
+// The flows share one database during a run and nothing deletes a project: the flow makes a project of its own through the API, as the other flows do, and archives it at the end (the one tidying the product allows).
 const KEY = `B${Date.now().toString(36).toUpperCase().slice(-7)}`;
 const SYNC = 'Sync stalls when the device clock changes';
 const CREW = 'Crew switcher in the header';
