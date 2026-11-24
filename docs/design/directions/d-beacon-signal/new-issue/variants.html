@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<title>New issue: two variants</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Martian+Mono:wght@500;700&family=Big+Shoulders+Display:wght@800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --rail: #E9EDF4; --sheet: #F6F7FA; --lane: #ECEFF4; --card: #FFFFFF; --soft: #F3F5F9;
+    --text: #0E1428; --text2: #3A4359; --text3: #545E76; --ring: #C9CEDA; --ring2: #848CA0;
+    --hair: rgba(13,20,38,.12); --signal: #FF4F00; --on-signal: #0E1428; --blue: #2F6FE8; --veil: rgba(14,20,40,.38);
+  }
+  [data-theme="dark"] {
+    --rail: #070B17; --sheet: #0D1324; --lane: #111930; --card: #18213A; --soft: #202A47;
+    --text: #EAEEF8; --text2: #BAC2D6; --text3: #A1AAC1; --ring: #36415F; --ring2: #6E7892;
+    --hair: rgba(255,255,255,.12); --signal: #FF6420; --on-signal: #0A0F1E; --blue: #5B93FF; --veil: rgba(3,6,14,.6);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--sheet); color: var(--text); font: 400 14px/20px "Instrument Sans", system-ui, sans-serif; padding: 28px 32px 80px; }
+  h1 { font: 800 34px/36px "Big Shoulders Display", sans-serif; margin: 0 0 6px; }
+  p.lead { margin: 0 0 22px; color: var(--text2); max-width: 78ch; }
+  h2 { font-size: 16px; margin: 34px 0 4px; }
+  p.why { margin: 0 0 14px; color: var(--text2); max-width: 82ch; }
+  .stage { background: var(--veil); border-radius: 14px; padding: 44px 24px; display: flex; justify-content: center; }
+  .theme { position: fixed; top: 18px; right: 22px; border: 0; border-radius: 999px; padding: 8px 14px; background: var(--text); color: var(--card); font: 600 13px/18px "Instrument Sans"; cursor: pointer; }
+
+  .dialog { background: var(--card); border-radius: 18px; box-shadow: 0 0 0 1px var(--hair), 0 24px 60px rgba(8,12,26,.28); overflow: hidden; }
+  .top { display: flex; align-items: center; gap: 10px; padding: 14px 16px 14px 22px; }
+  .tile { width: 26px; height: 26px; border-radius: 7px; background: #D22B8B; color: #fff; display: grid; place-items: center; font: 800 12px/1 "Big Shoulders Display"; letter-spacing: .02em; }
+  .proj { font-weight: 600; }
+  .crumb { color: var(--text3); }
+  .grow { flex: 1; }
+  kbd { font: 700 10px/1 "Martian Mono", monospace; padding: 4px 5px; border-radius: 5px; box-shadow: 0 0 0 1px var(--ring2); color: var(--text2); }
+  .x { width: 28px; height: 28px; display: grid; place-items: center; color: var(--text2); font-size: 16px; }
+  .title { font: 600 24px/30px "Instrument Sans"; color: var(--text3); }
+  .desc { color: var(--text3); }
+  .hint { color: var(--text3); font-size: 12px; }
+  .foot { display: flex; align-items: center; gap: 12px; padding: 14px 18px 14px 22px; box-shadow: inset 0 1px var(--hair); }
+  .switch { width: 34px; height: 20px; border-radius: 999px; background: var(--ring); position: relative; }
+  .switch::after { content: ""; position: absolute; inset: 3px auto 3px 3px; width: 14px; border-radius: 50%; background: var(--card); }
+  .btn { height: 36px; padding: 0 16px; border-radius: 999px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+  .ghost { color: var(--text); }
+  .accent { background: var(--signal); color: var(--on-signal); }
+  .accent kbd { box-shadow: none; background: rgba(255,255,255,.85); color: #0E1428; }
+  .ico { width: 16px; height: 16px; flex: none; }
+  .chev { margin-left: auto; color: var(--text3); width: 12px; height: 12px; flex: none; }
+  .face { width: 20px; height: 20px; border-radius: 50%; border: 1.5px dashed var(--ring2); flex: none; }
+  .quiet { color: var(--text3); }
+
+  /* Variant A: one surface, uniform field controls */
+  .a { width: 920px; }
+  .a .body { display: grid; grid-template-columns: minmax(0,1fr) 340px; box-shadow: inset 0 1px var(--hair); }
+  .a .main { padding: 22px 22px 18px; display: flex; flex-direction: column; gap: 14px; min-height: 330px; }
+  .a .main .hint { margin-top: auto; }
+  .a .side { padding: 20px 22px 22px 22px; box-shadow: inset 1px 0 var(--hair); display: grid; gap: 14px; align-content: start; }
+  .a .field { display: grid; gap: 6px; }
+  .a .field label { font-size: 12.5px; font-weight: 600; color: var(--text2); }
+  .a .control { height: 36px; border-radius: 9px; background: var(--soft); box-shadow: inset 0 0 0 1px var(--hair); display: flex; align-items: center; gap: 8px; padding: 0 10px 0 11px; font-weight: 500; }
+  .a .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  /* Variant B: a document with a row of property chips */
+  .b { width: 760px; }
+  .b .main { padding: 6px 24px 16px; display: flex; flex-direction: column; gap: 12px; min-height: 250px; }
+  .b .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 22px 18px; }
+  .b .chip { height: 32px; border-radius: 999px; box-shadow: inset 0 0 0 1px var(--ring); display: inline-flex; align-items: center; gap: 7px; padding: 0 12px 0 10px; font-weight: 500; font-size: 13px; }
+  .b .chip .k { color: var(--text3); font-weight: 400; }
+  .b .chip.set { background: var(--soft); box-shadow: inset 0 0 0 1px var(--hair); }
+  .note { margin: 10px 2px 0; color: var(--text2); font-size: 13px; max-width: 82ch; }
+</style>
+</head>
+<body>
+<button class="theme" onclick="const h=document.documentElement;h.dataset.theme=h.dataset.theme==='dark'?'light':'dark'">Light / dark</button>
+<h1>New issue: two variants of the right-hand part</h1>
+<p class="lead">Today's right-hand section does not fit, because it is a grey slab with bare text: the values do not look like controls, the arrows hang far to the right, and one field (Labels) is a frame among frameless fields. Below are two ways to fix it. These are static drawings, without working lists.</p>
+
+<h2>A. One sheet, uniform fields</h2>
+<p class="why">The grey slab goes: the right column lies on the same white sheet, separated by a thin line. Every property is the same field with its label above it, so you see at once what can be clicked. Type and Priority, Size and Sprint stand in pairs. Good when properties keep being added (custom fields).</p>
+<div class="stage">
+  <div class="dialog a">
+    <div class="top"><span class="tile">DSP</span><span class="proj">Dispatch</span><span class="crumb">New issue</span><span class="grow"></span><kbd>Esc</kbd><span class="x">✕</span></div>
+    <div class="body">
+      <div class="main">
+        <div class="title">What needs doing?</div>
+        <div class="desc">Add steps, a screenshot or a log line</div>
+        <div class="hint">Markdown works: **bold**, - list, `code`.</div>
+      </div>
+      <div class="side">
+        <div class="two">
+          <div class="field"><label>Type</label><div class="control"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="var(--blue)" stroke-width="1.6"><rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="m5.5 8 2 2 3-4"/></svg>Task<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3 4.5 3 3 3-3"/></svg></div></div>
+          <div class="field"><label>Priority</label><div class="control"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="var(--text3)" stroke-width="1.6"><path d="M8 5.5 10.5 8 8 10.5 5.5 8z"/></svg>Medium<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3 4.5 3 3 3-3"/></svg></div></div>
+        </div>
+        <div class="field"><label>Assignee</label><div class="control"><span class="face"></span><span class="quiet">Unassigned</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3 4.5 3 3 3-3"/></svg></div></div>
+        <div class="two">
+          <div class="field"><label>Size</label><div class="control"><span class="quiet">None</span><svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3 4.5 3 3 3-3"/></svg></div></div>
+          <div class="field"><label>Sprint</label><div class="control">Backlog<svg class="chev" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3 4.5 3 3 3-3"/></svg></div></div>
+        </div>
+        <div class="field"><label>Labels</label><div class="control"><span class="quiet">auth, tablet</span></div><span class="hint">Separate labels with commas.</span></div>
+      </div>
+    </div>
+    <div class="foot"><span class="switch"></span>Create another<span class="grow"></span><span class="btn ghost">Cancel</span><span class="btn accent">Create issue <kbd>⌘↵</kbd></span></div>
+  </div>
+</div>
+
+<h2>B. A document with a row of pills</h2>
+<p class="why">No right column. The window is the title and the description, and the properties are a row of pills underneath: each opens its own list. Set values are filled, unset ones only outlined. The lightest and the closest to what modern tools do, but with many custom fields the row wraps.</p>
+<div class="stage">
+  <div class="dialog b">
+    <div class="top"><span class="tile">DSP</span><span class="proj">Dispatch</span><span class="crumb">New issue</span><span class="grow"></span><kbd>Esc</kbd><span class="x">✕</span></div>
+    <div class="main">
+      <div class="title">What needs doing?</div>
+      <div class="desc">Add steps, a screenshot or a log line</div>
+    </div>
+    <div class="chips">
+      <span class="chip set"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="var(--blue)" stroke-width="1.6"><rect x="2.5" y="2.5" width="11" height="11" rx="3"/><path d="m5.5 8 2 2 3-4"/></svg>Task</span>
+      <span class="chip set"><svg class="ico" viewBox="0 0 16 16" fill="none" stroke="var(--text3)" stroke-width="1.6"><path d="M8 5.5 10.5 8 8 10.5 5.5 8z"/></svg>Medium</span>
+      <span class="chip"><span class="face" style="width:16px;height:16px"></span><span class="k">Assignee</span></span>
+      <span class="chip"><span class="k">Size</span></span>
+      <span class="chip"><span class="k">Labels</span></span>
+      <span class="chip set"><span class="k">Sprint</span>Backlog</span>
+    </div>
+    <div class="foot"><span class="switch"></span>Create another<span class="grow"></span><span class="btn ghost">Cancel</span><span class="btn accent">Create issue <kbd>⌘↵</kbd></span></div>
+  </div>
+</div>
+<p class="note">In both variants the title has no heavy focus frame: the caret and a thin line under the field are enough.</p>
+</body>
+</html>
