@@ -141,7 +141,9 @@ export class DescriptionLink {
 
   /** Focus went somewhere else on the page: the popover goes, the caret stays where focus went. */
   protected left(event: FocusEvent): void {
-    const to = event.relatedTarget as Node | null;
+    const to = event.relatedTarget as Element | null;
+    // Tab past either end lands on the focus trap's anchor, which sends focus round: that is staying.
+    if (to?.classList?.contains('cdk-focus-trap-anchor')) return;
     if (to && !(event.currentTarget as Element).contains(to)) this.closed.emit(false);
   }
 }

@@ -6,6 +6,8 @@ import { Paragraph } from '@tiptap/extension-paragraph';
 import { TableKit } from '@tiptap/extension-table';
 import { Markdown } from '@tiptap/markdown';
 import { StarterKit } from '@tiptap/starter-kit';
+import type { Node as ProseNode } from '@tiptap/pm/model';
+import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Marked, type marked } from 'marked';
 
 /** Addresses a link may keep: web, mail and same-site (`/path`, `#id`, `./x`). Everything else (`javascript:`, `data:`, `vbscript:`, `file:`) is refused. */
@@ -14,10 +16,10 @@ export const SAFE_HREF = /^(?:https?:\/\/|mailto:|#|\/(?![/\\])|\.{1,2}\/)/i;
 /** The name a "Kept as Markdown" block shows and is read by. */
 export const KEPT_AS_MARKDOWN = $localize`Kept as Markdown`;
 
-/** Text such as "1. not a list" or "# not a heading" at the start of a paragraph line is written back escaped, or it would come back as a list or a heading: the serializer of @tiptap/markdown 3.35 does not do this. */
+/** Text such as "1. not a list" or "# not a heading" at the start of a paragraph line is written back escaped, or it would come back as a list or a heading; so is a line of only dashes or equals signs (it would make the line above a heading, or cut a list), a rule of stars or underscores, and a code fence: the serializer of @tiptap/markdown 3.35 does not do this. */
 export const escapeBlockStarts = (markdown: string): string =>
   markdown.replace(
-    /^( {0,3})(#{1,6}(?=\s|$)|>|[-+*](?=\s)|\d{1,9}(?=[.)]\s))/gm,
+    /^( {0,3})(#{1,6}(?=\s|$)|>|[-+*](?=\s|$)|\d{1,9}(?=[.)](?:\s|$))|[-=]+(?=[ \t]*$)|(?:[*_][ \t]*){3,}$|`{3,}(?=[^`]*$)|~{3,})/gm,
     (_match, space: string, mark: string) =>
       /^\d/.test(mark) ? `${space}${mark}\\` : `${space}\\${mark}`,
   );
@@ -64,10 +66,54 @@ export const SoftBreak = Node.create({
   inline: true,
   atom: true,
   selectable: false,
+  // ProseMirror turns this node into a new line when its paragraph becomes a code block, and a new line back into it when the code block becomes a paragraph again (the hard break is not: a code block's lines are soft).
+  linebreakReplacement: true,
   parseHTML: () => [{ tag: 'span[data-soft-break]', priority: 60 }],
   renderHTML: () => ['span', { 'data-soft-break': '', class: 'wl-soft-break' }, ' '],
   renderText: () => '\n',
   renderMarkdown: () => '\n',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('softBreaks'),
+        // One place for a block-type change (with `linebreakReplacement` above): a new line left in the text of a paragraph becomes a soft break; in a heading, which is one line in Markdown, a soft break, a line break or a new line becomes a space.
+        appendTransaction: (transactions, _before, state) => {
+          if (!transactions.some((tr) => tr.docChanged)) return null;
+          const fixes: { from: number; to: number; heading: boolean; text?: string }[] = [];
+          state.doc.descendants((node, pos, parent) => {
+            if (!parent || !parent.isTextblock || parent.type.spec.code) return true;
+            const heading = parent.type.name === 'heading';
+            if ((node.type.name === 'softBreak' || node.type.name === 'hardBreak') && heading)
+              fixes.push({ from: pos, to: pos + 1, heading });
+            if (node.isText && node.text?.includes('\n'))
+              fixes.push({ from: pos, to: pos + node.nodeSize, heading, text: node.text });
+            return false;
+          });
+          if (!fixes.length) return null;
+          const tr = state.tr;
+          for (const fix of fixes.reverse()) {
+            const marks = state.doc.resolve(fix.from + 1).marks();
+            if (fix.text === undefined) {
+              tr.replaceWith(fix.from, fix.to, state.schema.text(' ', marks));
+              continue;
+            }
+            const parts: ProseNode[] = [];
+            fix.text.split('\n').forEach((part, i) => {
+              if (i > 0)
+                parts.push(
+                  fix.heading
+                    ? state.schema.text(' ', marks)
+                    : state.schema.nodes['softBreak']!.create(null, null, marks),
+                );
+              if (part) parts.push(state.schema.text(part, marks));
+            });
+            tr.replaceWith(fix.from, fix.to, parts);
+          }
+          return tr;
+        },
+      }),
+    ];
+  },
 });
 
 /** The soft breaks of parsed Markdown: a text holding a new line becomes text, soft break, text (with its marks), outside code. */
@@ -90,6 +136,12 @@ export function withSoftBreaks(nodes: JSONContent[]): JSONContent[] {
   });
 }
 
+/** The editor-wide keys, which a task box hands on to the editor. */
+const OWN_KEYS = (event: KeyboardEvent) =>
+  event.key === 'Escape' ||
+  (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) ||
+  (event.key === 'F10' && event.altKey);
+
 /** The task item with its checkbox to itself: a key pressed on the box (Tab, Shift+Tab, Space) is the browser's, never the editor's list keys (which would lift the task out of its list), and a tick changes the task without taking focus back to the text. */
 const OwnBoxTaskItem = TaskItem.extend({
   addNodeView() {
@@ -108,14 +160,17 @@ const OwnBoxTaskItem = TaskItem.extend({
       box.addEventListener('mousedown', (event) => event.preventDefault());
       box.addEventListener('change', () => {
         const at = typeof getPos === 'function' ? getPos() : undefined;
-        if (!editor.isEditable || typeof at !== 'number') {
-          box.checked = !box.checked;
-          return;
-        }
-        const current = editor.state.doc.nodeAt(at);
-        editor.view.dispatch(
-          editor.state.tr.setNodeMarkup(at, undefined, { ...current?.attrs, checked: box.checked }),
-        );
+        const current = typeof at === 'number' ? editor.state.doc.nodeAt(at) : null;
+        if (typeof at === 'number')
+          editor.view.dispatch(
+            editor.state.tr.setNodeMarkup(at, undefined, {
+              ...current?.attrs,
+              checked: box.checked,
+            }),
+          );
+        // The box shows what the text holds: a tick the read-only guard refused goes back.
+        const now = typeof at === 'number' ? editor.state.doc.nodeAt(at) : null;
+        box.checked = !!now?.attrs['checked'];
       });
       item.dataset['type'] = this.name;
       item.dataset['checked'] = String(!!node.attrs['checked']);
@@ -126,7 +181,10 @@ const OwnBoxTaskItem = TaskItem.extend({
       return {
         dom: item,
         contentDOM: content,
-        stopEvent: (event: Event) => label.contains(event.target as globalThis.Node),
+        // The editor's own keys (Ctrl/⌘+Enter, Escape, Alt+F10) work on the box as in the text; every other event on it is the browser's.
+        stopEvent: (event: Event) =>
+          label.contains(event.target as globalThis.Node) &&
+          !(event instanceof KeyboardEvent && OWN_KEYS(event)),
         ignoreMutation: (mutation: { target: globalThis.Node }) => label.contains(mutation.target),
         update: (updated) => {
           if (updated.type !== node.type) return false;
@@ -179,6 +237,7 @@ declare module '@tiptap/core' {
 function authorsHardBreak() {
   const style = { markdown: '  \n' };
   return HardBreak.extend({
+    linebreakReplacement: false,
     addStorage: () => ({ style }),
     renderMarkdown: () => style.markdown,
   });

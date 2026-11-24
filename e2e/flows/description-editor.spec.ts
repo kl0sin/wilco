@@ -201,6 +201,21 @@ test('the description editor on the issue page keeps every line it was not asked
   );
   expect(await toolbar(page).evaluate((bar) => bar.scrollWidth > bar.clientWidth)).toBe(true);
   await checkAccessibility(page, 'the description editor at 390 px');
+  // The link popover stays on the screen, and Tab goes round inside it, Add included (KEYBOARD-3, KEYBOARD-5).
+  await caretAfter(page, editor(page).getByText('ask QA twice', { exact: true }));
+  await page.keyboard.press('ControlOrMeta+k');
+  const popover = page.getByRole('dialog', { name: 'Link' });
+  await expect(popover.getByRole('textbox', { name: 'Address' })).toBeFocused();
+  const box = await popover.boundingBox();
+  expect(box && box.x >= 0 && box.x + box.width <= 390).toBe(true);
+  await page.keyboard.press('Tab');
+  await expect(popover.getByRole('button', { name: 'Add' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(popover.getByRole('textbox', { name: 'Address' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(popover.getByRole('button', { name: 'Add' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(popover).toHaveCount(0);
 });
 
 test('the New issue dialog writes its description in the same editor, toolbar on top, and creates it formatted', async ({
@@ -289,6 +304,10 @@ test('the keyboard reaches a task box and the toolbar without changing the list,
   await expect(page.getByRole('checkbox', { name: 'Done: task a' })).toBeFocused();
   await page.keyboard.press('Shift+Tab');
   await expect(page.getByRole('checkbox', { name: 'Done: task a' })).not.toBeFocused();
+  // The editor's own keys work on the box as in the text (KEYBOARD-4).
+  await page.getByRole('checkbox', { name: 'Done: task a' }).focus();
+  await page.keyboard.press('Alt+F10');
+  await expect(toolbar(page).getByRole('button', { name: 'Bold' })).toBeFocused();
   // Alt+F10 from the text goes to the toolbar (Shift+Tab indents in a list); Ctrl/⌘+Enter there saves.
   await caretAfter(page, editor(page).getByText('task b', { exact: true }));
   await page.keyboard.press('Alt+F10');

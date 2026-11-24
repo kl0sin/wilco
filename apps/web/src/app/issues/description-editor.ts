@@ -14,11 +14,18 @@ import {
   viewChild,
 } from '@angular/core';
 import { Editor, Extension } from '@tiptap/core';
-import { EditorState } from '@tiptap/pm/state';
+import { EditorState, Plugin } from '@tiptap/pm/state';
 import { Placeholder } from '@tiptap/extensions';
 import { DescriptionLink } from './description-link';
-import { loadDescription, pastedNodes, saveDescription, type Baseline } from './description-save';
+import {
+  LOADING,
+  loadDescription,
+  pastedNodes,
+  saveDescription,
+  type Baseline,
+} from './description-save';
 import { descriptionExtensions } from './description-schema';
+import { restoreEndings } from './line-endings';
 import { DescriptionToolbar } from './description-toolbar';
 
 /** Markdown typed or copied as plain text (from a terminal, an assistant, a .md file): it is pasted as formatted content. */
@@ -46,6 +53,9 @@ const BELOW: ConnectedPosition[] = [
     offsetY: -6,
     offsetX: -8,
   },
+  // A Link near the right edge (a narrow screen): the popover ends at its end instead.
+  { originX: 'end', originY: 'bottom', overlayX: 'end', overlayY: 'top', offsetY: 6, offsetX: 8 },
+  { originX: 'end', originY: 'top', overlayX: 'end', overlayY: 'bottom', offsetY: -6, offsetX: 8 },
 ];
 
 /**
@@ -87,6 +97,8 @@ const BELOW: ConnectedPosition[] = [
       [cdkConnectedOverlayOrigin]="linkAt() ?? host"
       [cdkConnectedOverlayOpen]="!!linkAt()"
       [cdkConnectedOverlayPositions]="below"
+      [cdkConnectedOverlayPush]="true"
+      [cdkConnectedOverlayViewportMargin]="16"
       (overlayOutsideClick)="closeLink(false)"
       (detach)="closeLink(false)"
     >
@@ -126,6 +138,8 @@ export class DescriptionEditor {
   private sent = '';
   private timer: ReturnType<typeof setTimeout> | null = null;
   private wantsFocus = false;
+  /** The Markdown as it was when the source mode opened: the endings the text area's LF are given back from. */
+  private sourceFrom = '';
   private readonly injector = inject(Injector);
 
   constructor() {
@@ -148,15 +162,9 @@ export class DescriptionEditor {
       const readOnly = this.readOnly();
       const editor = this.editor();
       if (!editor) return;
-      editor.setEditable(!readOnly, false);
-      // Read-only, the text is no stop of its own: with no caret it would show focus nowhere (the text has no ring, the owner's ruling). It stays readable and selectable.
-      if (readOnly) {
-        editor.view.dom.setAttribute('aria-readonly', 'true');
-        editor.view.dom.removeAttribute('tabindex');
-      } else {
-        editor.view.dom.removeAttribute('aria-readonly');
-        editor.view.dom.setAttribute('tabindex', '0');
-      }
+      // Read-only, the text stays an editing host, so it keeps its tab stop and its caret (its only focus mark: the text has no ring, the owner's ruling) to read and select by keyboard; the guard below takes no change.
+      if (readOnly) editor.view.dom.setAttribute('aria-readonly', 'true');
+      else editor.view.dom.removeAttribute('aria-readonly');
     });
   }
 
@@ -171,13 +179,14 @@ export class DescriptionEditor {
     else editor.commands.focus('end');
   }
 
-  /** Sends the Markdown now if it changed: before a save or a create reads it. */
-  flush(): void {
+  /** Sends the Markdown now if it changed: before a save or a create reads it (`stored`: read back in context, see `saveDescription`). */
+  flush(stored = true): void {
     if (this.timer !== null) clearTimeout(this.timer);
     this.timer = null;
     const editor = this.editor();
     if (!editor || !this.base || this.source()) return;
-    const markdown = saveDescription(editor, this.base);
+    // A rest while typing keeps the draft; a save, a blur, a closing or a hidden page reads the whole text back in context (`saveDescription`).
+    const markdown = saveDescription(editor, this.base, { check: stored });
     if (markdown === this.sent) return;
     this.sent = markdown;
     this.changed.emit(markdown);
@@ -214,14 +223,38 @@ export class DescriptionEditor {
           editor.isActive('tableCell') || editor.isActive('tableHeader'),
       }),
     });
+    const readOnly = () => untracked(this.readOnly);
+    // ponytail: composition text (IME) cannot be cancelled before it lands; the guard refuses the change it makes, and the next transaction draws the text again.
+    const guard = Extension.create({
+      name: 'readOnlyGuard',
+      addProseMirrorPlugins: () => [
+        new Plugin({
+          filterTransaction: (tr) =>
+            !tr.docChanged ||
+            !readOnly() ||
+            !!tr.getMeta(LOADING) ||
+            !!tr.getMeta('appendedTransaction'),
+          props: {
+            handleDOMEvents: {
+              beforeinput: (_view, event) => {
+                if (readOnly()) event.preventDefault();
+                return readOnly();
+              },
+              // Read-only, Tab and Shift+Tab move focus on (in a list they would indent): true leaves the key to the browser.
+              keydown: (_view, event) => readOnly() && event.key === 'Tab',
+            },
+          },
+        }),
+      ],
+    });
     const editor: Editor = new Editor({
       element: this.surface().nativeElement,
       extensions: descriptionExtensions([
         keys,
+        guard,
         Placeholder.configure({ placeholder: this.placeholder() }),
       ]),
       injectCSS: false,
-      editable: !this.readOnly(),
       editorProps: {
         attributes: {
           class: 'prose',
@@ -255,7 +288,7 @@ export class DescriptionEditor {
 
   private rest(): void {
     if (this.timer !== null) clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.flush(), REST_MS);
+    this.timer = setTimeout(() => this.flush(false), REST_MS);
   }
 
   /** A new baseline: the text loaded as it came, and nothing before it left to undo. */
@@ -277,6 +310,7 @@ export class DescriptionEditor {
     if (!this.source()) {
       this.flush();
       this.text.set(this.sent);
+      this.sourceFrom = this.sent;
       this.source.set(true);
       afterNextRender(() => this.sourceField()?.nativeElement.focus(), { injector: this.injector });
     } else {
@@ -288,7 +322,8 @@ export class DescriptionEditor {
 
   /** A text area gives its value with LF line breaks: a description that came with CRLF keeps them. */
   protected typeSource(typed: string): void {
-    const markdown = this.base?.crlf ? typed.replace(/\r?\n/g, '\r\n') : typed;
+    // A text area hands back LF: the description's own endings come back through the one exit.
+    const markdown = restoreEndings(this.sourceFrom, typed);
     this.text.set(markdown);
     this.sent = markdown;
     this.changed.emit(markdown);

@@ -17,6 +17,7 @@ import {
   type OutputRef,
   type Type,
 } from '@angular/core';
+import { restoreEndings, toLF } from './line-endings';
 
 /** What the field asks of the loaded editor (`description-editor.ts`). */
 export interface LoadedDescriptionEditor {
@@ -72,7 +73,7 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
           [attr.aria-label]="label()"
           [placeholder]="placeholder()"
           [readOnly]="readOnly()"
-          (input)="value.set($any($event.target).value)"
+          (input)="typePlain($any($event.target).value)"
           (keydown)="key($event)"
         ></textarea>
       }
@@ -154,6 +155,9 @@ export class DescriptionField {
   private readonly slot = viewChild.required('slot', { read: ViewContainerRef });
   private readonly plain = viewChild<ElementRef<HTMLTextAreaElement>>('plain');
   private editor: ComponentRef<LoadedDescriptionEditor> | null = null;
+  /** The value as it came from outside, and the value last made by typing in the plain text area. */
+  private baseline = '';
+  private typed = '';
   private readonly injector = inject(Injector);
 
   constructor() {
@@ -163,8 +167,11 @@ export class DescriptionField {
     // Not a [value] binding: a value set back to what was last bound (Create another clears what was typed but never bound) would not reach the text area.
     effect(() => {
       const value = this.value();
+      // A value that did not come from typing here is the text the endings are given back from.
+      if (value !== this.typed) this.baseline = value;
       const plain = this.plain()?.nativeElement;
-      if (plain && plain.value !== value) plain.value = value;
+      // A text area holds LF whatever it is given: compared as such, so the caret does not jump.
+      if (plain && plain.value !== toLF(value)) plain.value = value;
     });
     afterNextRender(() => {
       load().then(
@@ -213,6 +220,12 @@ export class DescriptionField {
     this.editor = editor;
     this.loaded.set(true);
     if (typing) editor.instance.focus();
+  }
+
+  /** Typed into the plain text area, which hands back LF: the description's endings come back through the one exit. */
+  protected typePlain(text: string): void {
+    this.typed = restoreEndings(this.baseline, text);
+    this.value.set(this.typed);
   }
 
   protected key(event: KeyboardEvent): void {

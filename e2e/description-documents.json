@@ -1,0 +1,210 @@
+[
+  {
+    "name": "N01 nested blockquotes",
+    "markdown": "Context from Anna K.:\n\n> First level quote with some text.\n>\n> > Second level, nested quote here.\n> > It wraps onto a second line.\n>\n> Back to first level.\n\nAfter the quote we continue.\n"
+  },
+  {
+    "name": "N02 list inside quote",
+    "markdown": "Notes from the call:\n\n> Agreed items:\n>\n> - ship the dispatch board\n> - move the cron to Monday\n> - ask Piotr about backups\n\nThat is all for today.\n"
+  },
+  {
+    "name": "N03 quote inside list item",
+    "markdown": "Steps:\n\n1. Read the incident report.\n\n   > The queue stalled at 03:12 because the worker ran out of memory.\n\n2. Restart the worker.\n3. Check the dashboard.\n"
+  },
+  {
+    "name": "N04 item with two paragraphs",
+    "markdown": "- First item has a paragraph.\n\n  And a second paragraph in the same item.\n\n- Second item is short.\n- Third item.\n"
+  },
+  {
+    "name": "N05 ordered from 7",
+    "markdown": "Continuing the list:\n\n7. seventh step\n8. eighth step\n9. ninth step\n"
+  },
+  {
+    "name": "N06 paren markers",
+    "markdown": "1) open the settings\n2) choose Dispatch\n3) press save\n\nDone by Jan S. yesterday.\n"
+  },
+  {
+    "name": "N07 tasks under bullets",
+    "markdown": "- Backend\n  - [ ] migrate the schema\n  - [x] add the index\n- Frontend\n  - [ ] new board view\n"
+  },
+  {
+    "name": "N08 table escaped pipes",
+    "markdown": "| Command | Meaning |\n|---|---|\n| `a \\| b` | pipe in code |\n| x \\| y | escaped pipe |\n| plain | text here |\n"
+  },
+  {
+    "name": "N09 table align empty emph link",
+    "markdown": "| Name | Status | Owner |\n|:-----|:------:|------:|\n| Dispatch | *active* | [Anna K.](https://example.com/anna) |\n| Backup |  | Piotr |\n| Search | **paused** | Jan S. |\n"
+  },
+  {
+    "name": "N10 closing hashes",
+    "markdown": "## Summary ##\n\nThe board is slow today.\n\n### Details ###\n\nIt takes ten seconds to load.\n"
+  },
+  {
+    "name": "N11 multi-line setext",
+    "markdown": "Release notes\nfor Dispatch\n============\n\nThe board is slow today.\n\nDetails\n---\n\nIt takes ten seconds to load.\n"
+  },
+  {
+    "name": "N12 intraword underscores",
+    "markdown": "Rename snake_case_name to camelCaseName in the config_loader module, and keep __init__ as is.\n\nSecond paragraph mentions my_var_2 and MAX_RETRY_COUNT.\n"
+  },
+  {
+    "name": "N13 star by punctuation",
+    "markdown": "This is *really*, truly important.\nAlso: \"*quoted*\" and (*parens*).\n\nA star * alone and 2 * 3 = 6.\n"
+  },
+  {
+    "name": "N14 nested bold italic",
+    "markdown": "This is ***very*** important and _a *b* c_ too.\n\nAlso **bold _italic inside_ bold** here.\n"
+  },
+  {
+    "name": "N15 code with backticks",
+    "markdown": "Use ``code with ` backtick`` and `` `ticks` `` here.\n\nThen run `npm test` again.\n"
+  },
+  {
+    "name": "N16 link titles",
+    "markdown": "See [the docs](https://example.com/docs \"Docs title\") for more.\n\nAnd [another](https://example.com/a 'single quoted') link.\n"
+  },
+  {
+    "name": "N17 angle dest and parens",
+    "markdown": "Read [the spec](<https://example.com/a b>) today.\n\nAnd [paren](https://en.wikipedia.org/wiki/Foo_(bar)) too.\n"
+  },
+  {
+    "name": "N18 image link",
+    "markdown": "[![Build status](https://example.com/badge.svg)](https://example.com/ci) Build is green.\n\nMore text here for later.\n"
+  },
+  {
+    "name": "N19 autolinks punctuation",
+    "markdown": "Visit https://example.com/path, then <https://example.org>. Or www.example.net!\n\nMail anna@example.com today.\n"
+  },
+  {
+    "name": "N20 backslash breaks",
+    "markdown": "First line\\\nsecond line\\\nthird line.\n\nAnother paragraph here.\n"
+  },
+  {
+    "name": "N21 space breaks mixed",
+    "markdown": "Line one  \nline two   \nline three\n\nNext para  \nwith break.\n"
+  },
+  {
+    "name": "N22 trailing ws and ws lines",
+    "markdown": "Para one ends with a space \nand continues.\n   \nPara two after a whitespace-only line.\t\n\n  \nThird paragraph.\n"
+  },
+  {
+    "name": "N23 tabs",
+    "markdown": "Item\twith\ttabs inside.\n\n\tindented code with tab\n\nAfter the code block.\n"
+  },
+  {
+    "name": "N24 nbsp",
+    "markdown": "Price: 10 EUR, page 5 of the report.\n\nNo break here either.\n"
+  },
+  {
+    "name": "N25 emoji cjk rtl",
+    "markdown": "Launch 🚀 done 👍🏽 by the team 👨‍👩‍👧 today.\n\nCafé and naïve words.\n\n日本語のテキストです。中文。\n\nשלום עולם and مرحبا بالعالم here.\n"
+  },
+  {
+    "name": "N26 long line",
+    "markdown": "dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron, monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker, anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema, view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup, cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue, worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index, schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan, backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board, queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search, index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr, jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch, board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday, search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna, piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view, dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron, monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker, anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema, view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup, cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue, worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index, schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue worker anna piotr jan, backup cron monday search index schema view dispatch board queue worker anna piotr jan backup cron monday search index schema view dispatch board queue.\n\nShort second paragraph.\n"
+  },
+  {
+    "name": "N27 no final newline",
+    "markdown": "First paragraph without end.\n\nLast line has no newline"
+  },
+  {
+    "name": "N28 three final newlines",
+    "markdown": "First paragraph here.\n\nSecond paragraph here.\n\n\n"
+  },
+  {
+    "name": "N29 CR only",
+    "markdown": "First paragraph here.\r\rSecond paragraph here.\r\r- item one\r- item two\r"
+  },
+  {
+    "name": "N30 only whitespace",
+    "markdown": "   \n\n  \t\n"
+  },
+  {
+    "name": "N31 entities",
+    "markdown": "Use &lt;div&gt; and &amp; and &copy; 2026 &mdash; ok.\n\nAlso &#169; and &#x2014; here.\n"
+  },
+  {
+    "name": "N32 escaped throughout",
+    "markdown": "\\*not emphasis\\*, \\_not\\_, \\# not heading, \\[not a link\\](x), 1\\. not list, \\`not code\\`.\n\nPlain paragraph here.\n"
+  },
+  {
+    "name": "N33 assistant report",
+    "markdown": "## Summary\n\nThe `dispatch-worker` crashes when the queue is empty.\n\n## Steps to reproduce\n\n1. Start the worker with `QUEUE=empty`.\n2. Wait 30 seconds.\n3. Observe the crash:\n\n   ```\n   TypeError: Cannot read properties of undefined\n   ```\n\n## Expected\n\nThe worker idles.\n\n## Notes\n\n- Seen on **v2.3.1** and _v2.4.0_.\n- Related: #123\n"
+  },
+  {
+    "name": "N34 CRLF assistant table",
+    "markdown": "## Plan\r\n\r\nWe split the work in two.\r\n\r\n| Step | Owner |\r\n| --- | --- |\r\n| Schema | Anna K. |\r\n| Board | Piotr |\r\n\r\n- first item\r\n- second item\r\n"
+  },
+  {
+    "name": "N35 star list four-space nest",
+    "markdown": "* item with *emphasis* and `code`\n* item with [link](https://example.com)\n    * four-space nested\n* last item\n"
+  },
+  {
+    "name": "N36 paren seven nested",
+    "markdown": "7) seven\n   - sub a\n   - sub b\n8) eight\n"
+  },
+  {
+    "name": "N37 headings closing deep",
+    "markdown": "# Title #\n\n#### Deep ####\n\nText under deep heading.\n\n###### Six\n"
+  },
+  {
+    "name": "N38 loose list code",
+    "markdown": "- one\n\n- two\n\n  ```js\n  let x = 1;\n  ```\n\n- three\n"
+  },
+  {
+    "name": "N39 quote lazy hard break",
+    "markdown": "> Quoted line with break  \n> next line\n> lazy goes\non here\n\nAfter the quote.\n"
+  },
+  {
+    "name": "N40 table empty first cell",
+    "markdown": "| a | b |\n| --- | :-: |\n| `x` | y |\n|  | z |\n"
+  },
+  {
+    "name": "N41 inline html",
+    "markdown": "Press <kbd>Ctrl</kbd>+<kbd>K</kbd> to search.\n\nNormal paragraph here.\n"
+  },
+  {
+    "name": "N42 tildes",
+    "markdown": "This is ~struck~ and ~~double~~ text.\n\nNext paragraph here.\n"
+  },
+  {
+    "name": "N43 underscore style",
+    "markdown": "_Italic_ start and __bold__ middle and ___both___ end.\n\n- _item italic_\n- __item bold__\n"
+  },
+  {
+    "name": "N44 nine ten eleven",
+    "markdown": "9. nine\n10. ten\n11. eleven\n"
+  },
+  {
+    "name": "N45 lazy list continuation",
+    "markdown": "Things to do:\n- one thing\n- two things\nAnd after that.\n"
+  },
+  {
+    "name": "N46 tight headings",
+    "markdown": "# Title\nText right under it.\n## Sub\nMore text below.\n"
+  },
+  {
+    "name": "N47 thematic breaks",
+    "markdown": "Above the line.\n\n***\n\nMiddle part here.\n\n- - -\n\n___\n\nBelow the line.\n"
+  },
+  {
+    "name": "N48 image title brackets",
+    "markdown": "![diagram [v2]](https://example.com/d.png \"Diagram\")\n\nCaption text here.\n"
+  },
+  {
+    "name": "N49 angle emails",
+    "markdown": "Contact <anna@example.com> or <mailto:piotr@example.com> soon.\n\nThanks a lot.\n"
+  },
+  {
+    "name": "N50 quote no space",
+    "markdown": ">no space quote\n>second line\n\nText after the quote.\n"
+  },
+  {
+    "name": "N51 CRLF nested quote list",
+    "markdown": "> - one\r\n>   - nested\r\n> - two\r\n\r\nEnd paragraph.\r\n"
+  },
+  {
+    "name": "N52 escaped pipe outside table, brackets",
+    "markdown": "Use a \\| b in shell and [x] boxes.\n\nAlso [not linked] and [x]: y.\n"
+  }
+]

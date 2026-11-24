@@ -351,6 +351,39 @@ describe('the description editor', () => {
     await vi.waitFor(() => expect(host.value()).toBe('Tasks:\n\n- [x] task a\n- [ ] task b\n'));
   });
 
+  it('takes Ctrl/⌘+Enter, Escape and Alt+F10 on a task box as in the text (KEYBOARD-4)', async () => {
+    const { el, host, ready, key, tool } = await render('- [ ] task a\n');
+    await ready();
+    const box = el.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    box.focus();
+    key(box, { key: 'Enter', ctrlKey: true });
+    key(box, { key: 'Escape' });
+    box.focus();
+    key(box, { key: 'F10', altKey: true });
+    expect([host.commits, host.escapes, document.activeElement === tool('Bold')]).toEqual([
+      1,
+      1,
+      true,
+    ]);
+  });
+
+  it('stays open when Tab reaches an end of the link popover, where the trap sends focus round (KEYBOARD-3; the round trip itself is checked in the browser flow)', async () => {
+    const { ready, tool, fixture } = await render('See the docs');
+    const editor = await ready();
+    editor.commands.setTextSelection({ from: 9, to: 13 });
+    tool('Link')?.click();
+    await fixture.whenStable();
+    const pop = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Link"]');
+    await vi.waitFor(() => expect(document.activeElement).toBe(pop()?.querySelector('input')));
+    // Tab past the last control lands on the trap's end anchor, which sends focus round to the first.
+    const anchor = pop()!.parentElement!.querySelector<HTMLElement>(
+      '.cdk-focus-trap-anchor:last-child',
+    )!;
+    anchor.focus();
+    await fixture.whenStable();
+    expect(pop()).not.toBeNull();
+  });
+
   it('reaches the toolbar from anywhere in the text with Alt+F10, which the toolbar says, and commits from it with Ctrl/⌘+Enter (I6, I7)', async () => {
     const { el, host, ready, tool, key } = await render('- one\n- two\n');
     const editor = await ready();
@@ -366,18 +399,42 @@ describe('the description editor', () => {
     expect(host.commits).toBe(1);
   });
 
-  it('reads only, with the toolbar off, for a person who may no longer edit', async () => {
-    const { el, host, ready, fixture } = await render('Mine');
+  it('reads only after a lost role, still a stop to select in by keyboard, with the toolbar off and nothing typed taken (KEYBOARD-8)', async () => {
+    const { el, host, ready, fixture, key } = await render('Mine\n\n- [ ] task\n');
     const editor = await ready();
     host.readOnly.set(true);
     await fixture.whenStable();
+    const dom = el.querySelector<HTMLElement>('.ProseMirror')!;
+    const before = editor.state.doc;
+    editor.commands.insertContent('typed');
+    editor.commands.toggleBold();
+    const box = el.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    box.click();
+    const typing = new InputEvent('beforeinput', {
+      inputType: 'insertText',
+      data: 'x',
+      bubbles: true,
+      cancelable: true,
+    });
+    dom.dispatchEvent(typing);
+    editor.commands.setTextSelection({ from: 1, to: 3 });
+    const tab = key(dom, { key: 'Tab' }); // not cancelled: the browser moves focus on
     expect([
-      editor.isEditable,
-      el.querySelector('.ProseMirror')?.getAttribute('aria-readonly'),
-      el.querySelector('.ProseMirror')?.getAttribute('tabindex'),
+      tab,
+      dom.getAttribute('contenteditable'),
+      dom.getAttribute('aria-readonly'),
+      dom.getAttribute('tabindex'),
+      editor.state.doc.eq(before),
+      box.checked,
+      typing.defaultPrevented,
+      editor.state.selection.empty,
       [...el.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')].every(
         (b) => b.disabled,
       ),
-    ]).toEqual([false, 'true', null, true]);
+    ]).toEqual([true, 'true', 'true', '0', true, false, true, false, true]);
+    host.readOnly.set(false);
+    await fixture.whenStable();
+    editor.commands.insertContent('!');
+    expect([dom.getAttribute('aria-readonly'), editor.state.doc.eq(before)]).toEqual([null, false]);
   });
 });

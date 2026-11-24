@@ -1,7 +1,8 @@
 import type { Editor, JSONContent } from '@tiptap/core';
-import type { Node as ProseNode } from '@tiptap/pm/model';
+import { DOMSerializer, type Node as ProseNode } from '@tiptap/pm/model';
 import { Marked, type Token, type Tokens } from 'marked';
 import { SAFE_HREF, withSoftBreaks } from './description-schema';
+import { restoreEndings, toLF } from './line-endings';
 
 /**
  * Loading a description into the editor and writing it back (docs/superpowers/specs/2026-11-24-wilco-description-editor-design.md). What a person did not touch is written back byte for byte, line endings included: every top-level block keeps its source. In a block that was edited, typed or deleted text is put into the block's own source where it belongs (the author's emphasis, escapes, links, soft line breaks and spacing stay), checked by reading the result back; a list or a table whose items or rows changed keeps the source of every item and row that did not; only what cannot be placed that way is written by the editor's serializer. A block the editor could not write back the way it came opens as a "Kept as Markdown" block: shown, edited and saved as its source. No Angular and no DOM of its own: it works on a Tiptap editor of `description-schema.ts`.
@@ -21,7 +22,8 @@ interface Block {
   readonly nodes: JSONContent[];
   pm: ProseNode[];
   readonly kept: boolean;
-  readonly list?: boolean;
+  /** A list's items with their sources, read once at load. */
+  readonly items?: readonly Part[];
   readonly rows?: { readonly parts: readonly Part[]; readonly delimiter: string };
 }
 
@@ -31,8 +33,6 @@ export interface Baseline {
   readonly original: string;
   /** The same with LF line endings: what the blocks are cut from. */
   readonly source: string;
-  /** Every line ending of the description is CRLF: new lines are written with CRLF too. */
-  readonly crlf: boolean;
   readonly blocks: readonly Block[];
   /** How many blocks opened as "Kept as Markdown". */
   readonly kept: number;
@@ -57,7 +57,8 @@ const keptNode = (text: string): JSONContent => ({
   content: text ? [{ type: 'text', text }] : [],
 });
 
-const trailing = (text: string) => /\n*$/.exec(text)?.[0] ?? '';
+/** The blank lines at the end of a text, a line of only spaces or tabs counted as blank (marked reads it so). */
+const trailing = (text: string) => /(?:\n|[ \t]+(?=\n|$))*$/.exec(text)?.[0] ?? '';
 const withoutTrailing = (text: string) => text.slice(0, text.length - trailing(text).length);
 const leading = (text: string) => /^\n*/.exec(text)?.[0] ?? '';
 
@@ -111,6 +112,9 @@ const TASK_BOX = /^\[([ xX])\]/;
 /** A footnote reference or definition: the serializer would escape it into plain text. */
 const FOOTNOTE = /\[\^[^\]\s]+\]/;
 
+/** An emptied list item as 3.35 writes it, its marker and `&nbsp;`: the marker alone is the same empty item. */
+const EMPTY_ITEM = /^([ \t>]*(?:[-+*]|\d{1,9}[.)])(?: \[[ xX]\])? )&nbsp;$/gm;
+
 /** A list item written by the serializer with the author's marker (bullet, number and the spaces after it): continuation lines move with the marker's width. */
 function writeItem(
   editor: Editor,
@@ -126,12 +130,16 @@ function writeItem(
   if (!markdown || !own) return null;
   const from = own[0].length;
   const to = marker.length;
+  // An item left empty is its marker alone (3.35 writes `&nbsp;`), and a lazy line (a soft break in the item's text) is indented under the item, the shape every reader keeps in it.
   return (marker + withoutTrailing(markdown.slice(from)))
     .split('\n')
     .map((line, i) =>
-      i === 0 || line === '' || !line.startsWith(' '.repeat(from))
+      (i === 0 || line === ''
         ? line
-        : ' '.repeat(to) + line.slice(from),
+        : line.startsWith(' '.repeat(from))
+          ? ' '.repeat(to) + line.slice(from)
+          : ' '.repeat(to) + line
+      ).replace(EMPTY_ITEM, '$1'),
     )
     .join('\n');
 }
@@ -244,7 +252,8 @@ function itemsOf(body: string, list: ProseNode): Part[] | null {
   // The last item's line breaks are the block's own, written after it.
   return token.items.map((item, i) => {
     const text = withoutTrailing(item.raw);
-    const first = item.tokens.find((child) => child.type !== 'space');
+    // A task item's box is a token of its own in marked 18: the first block is the text after it.
+    const first = item.tokens.find((child) => child.type !== 'space' && child.type !== 'checkbox');
     const head = first ? withoutTrailing(first.raw).split('\n').length : 1;
     return {
       node: list.child(i),
@@ -289,7 +298,7 @@ function writeEdited(
   };
   const typed = splice(part.body, was.textContent, now.textContent, (source) => {
     const item = asList(source);
-    return !!item && item.eq(now) && bareMarkers(source) <= bareMarkers(part.body);
+    return !!item && alike(item, now) && bareMarkers(source) <= bareMarkers(part.body);
   });
   if (typed !== null) return typed;
   if (was.content.eq(now.content) && was.attrs['checked'] !== now.attrs['checked']) {
@@ -306,9 +315,8 @@ function writeEdited(
     const below = writeBelow(editor, tail, was, now);
     if (top !== null && below !== null) return `${top}\n${below}`;
   }
-  // Written whole: only when it reads back as the item it is.
-  const whole = writeItem(editor, list, now, marker);
-  return whole !== null && asList(whole)?.eq(now) ? whole : null;
+  // Else the item, and only the item, written anew in the list's own marker and indent.
+  return writeItem(editor, list, now, marker);
 }
 
 /** The sources of an item's blocks after its first (its nested lists, code, quotes), dedented, as marked cuts them, or null when they do not add up to the item's lines. */
@@ -360,10 +368,11 @@ function writeListFrom(
   source: string,
   before: ProseNode,
   list: ProseNode,
+  known: readonly Part[] | null = null,
 ): string | null {
   if (list.type !== before.type || JSON.stringify(list.attrs) !== JSON.stringify(before.attrs))
     return null;
-  const items = itemsOf(source, before);
+  const items = known ?? itemsOf(source, before);
   if (!items) return null;
   const now = childrenOf(list);
   const markers = items.map((item) => LIST_MARKER.exec(item.body)?.[0] ?? '- ');
@@ -430,10 +439,22 @@ function writeTable(
     if (!node) return null;
     const own = 'same' in fate ? fate.same : 'edited' in fate ? fate.edited : null;
     const part = own === null ? null : rows.parts[own];
+    // Typed into a row: put into the row's own line where it reads back as the row, else the changed cells written anew.
+    const rowFits = (candidate: string) => {
+      const header = rows.parts[0]?.body ?? '';
+      const nodes = parsed(
+        editor,
+        j === 0 ? `${candidate}\n${rows.delimiter}` : `${header}\n${rows.delimiter}\n${candidate}`,
+      );
+      const read = nodes.length === 1 ? editor.schema.nodeFromJSON(nodes[0]!) : null;
+      const row = read?.type === table.type ? read.child(j === 0 ? 0 : read.childCount - 1) : null;
+      return !!row && alike(row, node);
+    };
     const line =
       'same' in fate
         ? (part?.body ?? null)
-        : writeRow(editor, part?.node ?? null, node, part?.body ?? previous);
+        : ((part && splice(part.body, part.node.textContent, node.textContent, rowFits)) ??
+          writeRow(editor, part?.node ?? null, node, part?.body ?? previous));
     if (line === null) return null;
     lines.push(line);
     if (j === 0) lines.push(rows.delimiter);
@@ -456,7 +477,7 @@ function rowsOf(body: string, table: ProseNode): Block['rows'] | null {
   return { parts, delimiter: lines[1] ?? '' };
 }
 
-/** Two nodes that draw alike: the same, or the same but for bold or italic on spaces (invisible there), which typing on after a mark that ends (a link) gives. */
+/** Two nodes that draw alike: the same, or the same but for spaces at a textblock's ends and bold or italic on spaces (none of it drawn), which deleting a last word or typing on after a mark that ends (a link) gives. */
 function alike(a: ProseNode, b: ProseNode): boolean {
   if (a.eq(b)) return true;
   if (a.type !== b.type || JSON.stringify(a.attrs) !== JSON.stringify(b.attrs)) return false;
@@ -478,6 +499,9 @@ function alike(a: ProseNode, b: ProseNode): boolean {
         out.push(char + JSON.stringify(marks.map((mark) => mark.toJSON())));
       }
     });
+    // Spaces at the start and the end of a textblock are not drawn (deleting an item's last word leaves one).
+    while (out.length && /^\s/.test(out[0]!)) out.shift();
+    while (out.length && /^\s/.test(out[out.length - 1]!)) out.pop();
     return out.join('\u0000');
   };
   return runs(a) === runs(b);
@@ -596,19 +620,25 @@ function writeChanged(editor: Editor, block: Block, node: ProseNode): string | n
       bareMarkers(candidate) <= bareMarkers(body)
     );
   };
-  const typed = splice(body, was.textContent, node.textContent, fits);
-  if (typed !== null) return lead + typed;
-  const parts = block.list
-    ? writeListFrom(editor, body, was, node)
+  // A list item by item and a table row by row: the unit is the item or the row, and a long list is not read back whole on every rest.
+  const parts = block.items
+    ? writeListFrom(editor, body, was, node, block.items)
     : block.rows
       ? writeTable(editor, block, node, block.rows)
       : null;
-  return parts === null ? null : lead + parts;
+  if (parts !== null) return lead + parts;
+  const typed = splice(body, was.textContent, node.textContent, fits);
+  return typed === null ? null : lead + typed;
 }
 
 /** Whether a list can be edited item by item without changing what it draws: each item with its first block written by the serializer (with the list's own marker) and the rest of its lines as they are, and each nested list the same, one level further down. An item written whole (a new one, or one whose nested blocks changed in more than one place) is checked when it is written. */
-function listHolds(editor: Editor, body: string, list: ProseNode): boolean {
-  const items = itemsOf(body, list);
+function listHolds(
+  editor: Editor,
+  body: string,
+  list: ProseNode,
+  known: readonly Part[] | null = null,
+): boolean {
+  const items = known ?? itemsOf(body, list);
   if (!items) return false;
   let out = '';
   for (const item of items) {
@@ -747,8 +777,9 @@ export function blocksOf(
       // The editor nests the list as marked does (a list the editor would nest otherwise is kept), and every item can be written back by itself.
       const tokens = compare.lexer(body).filter((token) => token.type !== 'space');
       if (tokens.length !== 1 || shapeOfToken(tokens[0]!) !== shapeOfNode(only)) return kept();
-      if (!listHolds(editor, body, only)) return kept();
-      return { raw, nodes, pm: [], kept: false, list: true };
+      const items = itemsOf(body, only);
+      if (!items || !listHolds(editor, body, only, items)) return kept();
+      return { raw, nodes, pm: [], kept: false, items };
     }
     // A list or a table the editor makes two of (task and plain items mixed) cannot be written back where it came from.
     if (
@@ -778,12 +809,16 @@ export function pastedNodes(editor: Editor, markdown: string): JSONContent[] {
   }
 }
 
+/** The meta of a transaction that loads a description: a read-only editor still takes it. */
+export const LOADING = 'descriptionLoad';
+
 /** Puts the blocks into the editor (not a step to undo) and says whether the document came out as the blocks one by one. */
 function place(editor: Editor, blocks: readonly Block[]): boolean {
   const content = blocks.flatMap((block) => block.nodes);
   editor
     .chain()
     .setMeta('addToHistory', false)
+    .setMeta(LOADING, true)
     .setContent(
       { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] },
       { emitUpdate: false },
@@ -799,10 +834,8 @@ function place(editor: Editor, blocks: readonly Block[]): boolean {
 
 /** Loads a description into the editor. When its blocks do not line up with the document they make, or the source is nested too deep to read, the whole description opens as one kept block, never rewritten. */
 export function loadDescription(editor: Editor, original: string): Baseline {
-  // Worked on with LF; every line written back that was there keeps its own ending.
-  const markdown = original.replace(/\r\n/g, '\n');
-  const endings = original.match(/\r?\n/g) ?? [];
-  const crlf = endings.length > 0 && endings.every((ending) => ending === '\r\n');
+  // Worked on with LF; every line written back that was there keeps its own ending (`restoreEndings`).
+  const markdown = toLF(original);
   editor.storage.hardBreak.style.markdown =
     /\\\n/.test(markdown) && !/ {2}\n/.test(markdown) ? '\\\n' : '  \n';
   let blocks: Block[] | null;
@@ -819,7 +852,6 @@ export function loadDescription(editor: Editor, original: string): Baseline {
   return {
     original,
     source: markdown,
-    crlf,
     blocks,
     kept: blocks.filter((block) => block.kept).length,
   };
@@ -876,30 +908,164 @@ function matchBy<T>(
   return out;
 }
 
-/** The written text with each line that was there before given back its own line ending (a description may mix CRLF and LF); a new line takes CRLF when every line of the description had it. */
-function withEndings(base: Baseline, written: string): string {
-  if (written === base.source) return base.original;
-  const before = base.source.split('\n');
-  const endings = (base.original.match(/\r?\n/g) ?? []) as string[];
-  const now = written.split('\n');
-  const matched = matchBy(before, now, (a, b) => a === b);
-  const fresh = base.crlf ? '\r\n' : '\n';
-  let out = '';
-  for (let j = 0; j < now.length; j++) {
-    out += now[j];
-    if (j === now.length - 1) break;
-    // The ending before the next line that was there, or else after this line if it was there; else the new one.
-    const next = matched[j + 1] ?? -1;
-    const was = matched[j] ?? -1;
-    out += next > 0 ? (endings[next - 1] ?? fresh) : was >= 0 ? (endings[was] ?? fresh) : fresh;
-  }
-  return out;
+/** A stretch of the written description: a block's source (with its blank lines), or Markdown written anew (joined by blank lines); the editor's nodes it draws, and whether it was written in this save (only those are ever repaired). */
+interface Piece {
+  text: string;
+  /** What follows a block's own text: its blank lines and the blocks that draw nothing after it. */
+  after?: string;
+  at?: number;
+  md: boolean;
+  nodes: ProseNode[];
+  edited: boolean;
 }
 
-type Piece = { raw: string; at: number } | { md: string };
+/** A drawing as a string of its structure and text (blocks, list kinds and task states, words and the marks and links on them, as sets, so nesting order does not count), to compare what marked draws from the stored text with what the editor shows. */
+function drawing(element: Element): string {
+  const out: string[] = [];
+  const text = (value: string, marks: readonly string[]) => {
+    if (!value) return;
+    const last = out[out.length - 1];
+    // A space carries no mark a reader sees: it goes with the words before it.
+    if (!value.trim()) {
+      if (last?.startsWith('{')) out[out.length - 1] = `${last} `;
+      else out.push('{} ');
+      return;
+    }
+    const key = `{${[...new Set(marks)].sort().join('|')}}`;
+    if (last?.startsWith(key)) out[out.length - 1] = last + value;
+    else out.push(key + value);
+  };
+  const walk = (node: Node, marks: readonly string[]): void => {
+    if (node.nodeType === 3) return text(node.textContent ?? '', marks);
+    if (!(node instanceof Element)) return;
+    const tag = node.tagName.toLowerCase();
+    if (node.hasAttribute('data-soft-break')) return text(' ', marks);
+    if (tag === 'br') return void out.push('␤');
+    if (tag === 'label' || tag === 'input' || tag === 'colgroup') return;
+    const children = (inner = marks) => node.childNodes.forEach((child) => walk(child, inner));
+    const wrap = (name: string) => {
+      out.push(`<${name}>`);
+      children();
+      out.push(`</${name}>`);
+    };
+    if (tag === 'p' && node.parentElement?.closest('li, td, th')) {
+      if (node.parentElement.querySelector(':scope > p, :scope > div > p') !== node) out.push('¶');
+      return children();
+    }
+    if (tag === 'li') {
+      const input = node.querySelector<HTMLInputElement>('input[type=checkbox]');
+      const box =
+        node.getAttribute('data-checked') ??
+        (input ? String(input.checked || input.hasAttribute('checked')) : null);
+      return wrap(box === null ? 'li' : box === 'true' ? 'li[x]' : 'li[ ]');
+    }
+    if (tag === 'ol')
+      return wrap(
+        `ol${node.getAttribute('start') && node.getAttribute('start') !== '1' ? node.getAttribute('start') : ''}`,
+      );
+    const marksOf: Record<string, string> = {
+      strong: 'b',
+      b: 'b',
+      em: 'i',
+      i: 'i',
+      s: 's',
+      del: 's',
+    };
+    if (tag === 'a') return children([...marks, `a ${node.getAttribute('href') ?? ''}`]);
+    if (marksOf[tag]) return children([...marks, marksOf[tag]]);
+    if (tag === 'code' && node.parentElement?.tagName !== 'PRE')
+      return children([...marks, 'code']);
+    if (
+      [
+        'p',
+        'ul',
+        'blockquote',
+        'pre',
+        'table',
+        'tr',
+        'hr',
+        'img',
+        'h1',
+        'h2',
+        'h3',
+        'h4',
+        'h5',
+        'h6',
+      ].includes(tag)
+    )
+      return wrap(tag === 'img' ? `img ${node.getAttribute('src') ?? ''}` : tag);
+    if (tag === 'td' || tag === 'th') return wrap('cell');
+    children();
+  };
+  walk(element, []);
+  return out
+    .join('')
+    .replace(/\s+/g, ' ')
+    .replace(/ ?(\{[^}]*\}) ?/g, '$1')
+    .replace(/ +(?=<|␤|¶|$)/g, '')
+    .replace(/\{[^}]*\}(?=<|␤|¶|\{|$)/g, '')
+    .replace(/<(p|h[1-6])><\/\1>/g, '')
+    .trim();
+}
+
+/** What the editor shows of a node, as `drawing` reads it; null for a kept block (compared by its bytes, not its drawing). */
+function shown(editor: Editor, node: ProseNode): string | null {
+  if (node.type.name === 'rawMarkdown') return null;
+  const box = document.createElement('div');
+  box.append(DOMSerializer.fromSchema(editor.schema).serializeNode(node));
+  return drawing(box.firstElementChild ?? box);
+}
+
+/** What marked draws of the written text, top-level block by top-level block, the kept blocks taken out. */
+function stored(text: string, kept: readonly string[]): string[] {
+  let markdown = text;
+  for (const block of kept) markdown = markdown.replace(block, '\n\n');
+  const box = document.createElement('div');
+  box.innerHTML = compare.parse(markdown, { async: false });
+  return [...box.children].map(drawing).filter((each) => each !== '');
+}
+
+/** The serializer's text made safe where marked reads plain text as more than it is: a bare address, which marked makes a link (the serializer already writes `&` as `&amp;`), outside code. */
+function safe(markdown: string): string {
+  return markdown
+    .split(/(`+[^`]*`+|^```[\s\S]*?^```)/m)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part
+            .replace(/(^|[^(<[\w/])(https?|ftp):\/\//gm, '$1$2\\://')
+            .replace(/(^|[^\w])www\./gm, '$1www\\.'),
+    )
+    .join('');
+}
+
+/** Bullets swapped, so a list written next to another stays a list of its own (marked runs two lists of one bullet into one). */
+function otherBullet(markdown: string, neighbour: string): string {
+  const marker = (text: string) => /^ {0,3}([-*+]|\d{1,9}[.)])[ \t]/m.exec(text)?.[1] ?? '';
+  const kind = (each: string) => (/\d/.test(each) ? each.slice(-1) : each);
+  const own = marker(markdown);
+  const near = marker(neighbour);
+  // Already apart: an ordered list and a bullet list, or two different bullets or delimiters.
+  if (!own || kind(own) !== kind(near)) return markdown;
+  if (/\d/.test(own)) {
+    const delimiter = own.endsWith('.') ? ')' : '.';
+    return markdown.replace(/^( {0,3}\d{1,9})[.)](?=[ \t])/gm, `$1${delimiter}`);
+  }
+  const bullet = ['-', '*', '+'].find((each) => each !== near) ?? '*';
+  return markdown.replace(/^( {0,3})[-*+](?=[ \t])/gm, `$1${bullet}`);
+}
+
+interface SaveOptions {
+  /** Read the whole written text back as marked draws it and mend what draws otherwise than the editor shows (a save that is stored). Off while typing rests. */
+  readonly check: boolean;
+}
 
 /** Writes the editor's document back as Markdown, keeping the source of everything that was not touched: whole blocks, and in an edited block its text around the edit, or its items and rows. */
-export function saveDescription(editor: Editor, base: Baseline): string {
+export function saveDescription(
+  editor: Editor,
+  base: Baseline,
+  options: SaveOptions = { check: true },
+): string {
   const manager = editor.markdown;
   if (!manager) throw new Error('The editor has no Markdown extension');
   const blocks = base.blocks;
@@ -933,10 +1099,14 @@ export function saveDescription(editor: Editor, base: Baseline): string {
   const serialize = (nodes: readonly ProseNode[]) =>
     manager
       .serialize({ type: 'doc', content: nodes.map((node) => node.toJSON() as JSONContent) })
-      .replace(/^\n+|\n+$/g, '');
-  const write = (nodes: readonly ProseNode[]) => {
-    const md = nodes.length ? serialize(nodes) : '';
-    if (md) pieces.push({ md });
+      .replace(/^\n+|\n+$/g, '')
+      .replace(EMPTY_ITEM, '$1');
+  // Each block a piece of its own, so the check below can mend one (two new lists drawn as one take other bullets).
+  const write = (nodes: ProseNode[]) => {
+    for (const node of nodes) {
+      const md = serialize([node]);
+      if (md) pieces.push({ text: md, md: true, nodes: [node], edited: true });
+    }
   };
   // What lies between two kept blocks: paired one to one with the old blocks there, each is written from its own source where it can be.
   let last = -1;
@@ -951,14 +1121,53 @@ export function saveDescription(editor: Editor, base: Baseline): string {
         const node = pending[i] as ProseNode;
         const written = writeChanged(editor, block, node) ?? serialize([node]);
         done[at] = true;
-        if (written) pieces.push({ raw: written + trailing(block.raw) + silentAfter(at), at });
+        if (written)
+          pieces.push({
+            text: written,
+            after: trailing(block.raw) + silentAfter(at),
+            at,
+            md: false,
+            nodes: [node],
+            edited: true,
+          });
       });
-    } else write(pending);
+    } else {
+      // A structure change (a list split by taking one item out of it, a paragraph split in two): each new block written by itself, a list from the source of the list it came out of, so its other items keep their bytes.
+      const lists = gap.filter((at) => blocks[at]?.items);
+      for (const node of pending) {
+        let written: string | null = null;
+        if (LISTS.includes(node.type.name))
+          for (const at of lists) {
+            const block = blocks[at] as Block;
+            const was = block.pm[0];
+            const shared = was
+              ? childrenOf(node).some((item) => childrenOf(was).some((old) => old.eq(item)))
+              : false;
+            if (!was || !shared) continue;
+            written = writeListFrom(
+              editor,
+              withoutTrailing(block.raw).replace(/^\n+/, ''),
+              was,
+              node,
+              block.items ?? null,
+            );
+            if (written !== null) break;
+          }
+        if (written) pieces.push({ text: written, md: true, nodes: [node], edited: true });
+        else write([node]);
+      }
+    }
     pending = [];
   };
   if (blocks[0] && !blocks[0].pm.length && !blocks[0].kept) {
     done[0] = true;
-    pieces.push({ raw: (blocks[0].raw ?? '') + silentAfter(0), at: 0 });
+    pieces.push({
+      text: (blocks[0].raw ?? '') + silentAfter(0),
+      at: 0,
+      md: false,
+      nodes: [],
+      edited: false,
+    });
     last = 0;
   }
   for (const [j, kid] of kids.entries()) {
@@ -968,7 +1177,14 @@ export function saveDescription(editor: Editor, base: Baseline): string {
       if (flat[f]?.k === 0) {
         flush(at);
         done[at] = true;
-        pieces.push({ raw: (blocks[at]?.raw ?? '') + silentAfter(at), at });
+        const nodes = kids.slice(j, j + (blocks[at]?.pm.length ?? 1));
+        pieces.push({
+          text: (blocks[at]?.raw ?? '') + silentAfter(at),
+          at,
+          md: false,
+          nodes,
+          edited: false,
+        });
         last = at;
       }
     } else pending.push(kid);
@@ -978,26 +1194,88 @@ export function saveDescription(editor: Editor, base: Baseline): string {
   const orphans = blocks
     .filter((block, at) => !block.pm.length && !block.kept && !done[at] && block.raw.trim())
     .map((block) => withoutTrailing(block.raw.replace(/^\n+/, '')));
-  if (orphans.length) pieces.push({ md: orphans.join('\n\n') });
-  let out = '';
-  for (const [x, piece] of pieces.entries()) {
-    if ('raw' in piece) {
-      // A block after a rewritten stretch keeps the blank lines its predecessor had.
-      const previous = pieces[x - 1];
-      if (previous && 'md' in previous) {
-        const before = piece.at > 0 ? trailing(blocks[piece.at - 1]?.raw ?? '') : '';
-        out += before.length >= 2 ? before : '\n\n';
+  if (orphans.length)
+    pieces.push({ text: orphans.join('\n\n'), md: true, nodes: [], edited: false });
+  const assemble = () => {
+    let out = '';
+    for (const [x, piece] of pieces.entries()) {
+      if (!piece.md) {
+        // A block after a rewritten stretch keeps the blank lines its predecessor had.
+        const previous = pieces[x - 1];
+        if (previous?.md) {
+          const before =
+            (piece.at ?? 0) > 0 ? trailing(blocks[(piece.at ?? 0) - 1]?.raw ?? '') : '';
+          out += before.length >= 2 ? before : '\n\n';
+        }
+        out += piece.text + (piece.after ?? '');
+      } else {
+        if (out && !out.endsWith('\n\n')) out += out.endsWith('\n') ? '\n' : '\n\n';
+        out += piece.text;
       }
-      out += piece.raw;
-    } else {
-      if (out && !out.endsWith('\n\n')) out += out.endsWith('\n') ? '\n' : '\n\n';
-      out += piece.md;
+    }
+    // The end of the description is its own: when its last block went (or something new came last), it ends as it ended before.
+    const lastBlock = blocks.reduce((found, block, at) => (block.pm.length ? at : found), -1);
+    const end = pieces[pieces.length - 1];
+    if (end && !(!end.md && end.at === lastBlock))
+      out = withoutTrailing(out) + trailing(base.source);
+    return out;
+  };
+  let out = assemble();
+  // Read in context: what marked draws of the whole text must be what the editor shows; a piece written in this save that draws otherwise (a typed `---` making a heading of the line above, two lists run into one, an address or an entity marked reads as more) is mended, never a piece that was kept.
+  if (options.check && pieces.some((piece) => piece.edited)) {
+    const keptTexts = kids
+      .filter((kid) => kid.type.name === 'rawMarkdown')
+      .map((kid) => kid.textContent);
+    // What each block draws: a kept block and an empty paragraph draw nothing to compare.
+    const drawnKids = kids
+      .map((kid) => [kid, shown(editor, kid)] as const)
+      .filter((each): each is readonly [ProseNode, string] => !!each[1]);
+    const want = drawnKids.map(([, drawing]) => drawing);
+    const owner = (k: number) => {
+      // The piece drawing the k-th drawn node.
+      const node = drawnKids[Math.min(k, drawnKids.length - 1)]?.[0];
+      const x = pieces.findIndex((piece) => !!node && piece.nodes.includes(node));
+      return x < 0 ? pieces.length - 1 : x;
+    };
+    for (let round = 0; round < 6; round++) {
+      const got = stored(out, keptTexts);
+      let k = 0;
+      while (k < want.length && k < got.length && want[k] === got[k]) k++;
+      if (k === want.length && k === got.length) break;
+      const x = owner(k);
+      const piece = pieces[x];
+      const previous = pieces[x - 1];
+      const listy = (piece?: Piece) => piece?.nodes.some((node) => LISTS.includes(node.type.name));
+      // Two lists drawn as one: this one and the one before it, or the one after it.
+      const pair = [previous, pieces[x + 1]]
+        .map((other) => [piece, other] as const)
+        .find(([one, other]) => listy(one) && listy(other) && (one?.edited || other?.edited));
+      if (got.length < want.length && pair) {
+        // The one written now takes other bullets.
+        const [one, two] = pair as unknown as [Piece, Piece];
+        const mend = one.edited ? one : two;
+        const other = mend === one ? two : one;
+        const swapped = otherBullet(mend.text, other.text);
+        if (swapped === mend.text) break;
+        mend.text = swapped;
+      } else {
+        const mend = [piece, previous, pieces[x + 1]].find(
+          (each) => each?.edited && each.nodes.length,
+        );
+        if (!mend) break;
+        // Written anew, a list keeps apart from a list beside it.
+        const at = pieces.indexOf(mend);
+        const text = [pieces[at - 1], pieces[at + 1]].reduce(
+          (written, near) =>
+            near && listy(near) && listy(mend) ? otherBullet(written, near.text) : written,
+          safe(serialize(mend.nodes)),
+        );
+        if (text === mend.text) break;
+        mend.text = text;
+        mend.edited = false;
+      }
+      out = assemble();
     }
   }
-  // The end of the description is its own: when its last block went (or something new came last), it ends as it ended before.
-  const lastBlock = blocks.reduce((found, block, at) => (block.pm.length ? at : found), -1);
-  const end = pieces[pieces.length - 1];
-  if (end && !('raw' in end && end.at === lastBlock))
-    out = withoutTrailing(out) + trailing(base.source);
-  return withEndings(base, out);
+  return restoreEndings(base.original, out);
 }
