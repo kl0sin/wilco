@@ -98,6 +98,8 @@ const focused = (page: Page) =>
         return at < 0 ? null : String(at);
       })(),
       visible: node.matches(':focus-visible'),
+      // The description editor's text shows focus with its caret in the signal colour alone (the owner's ruling): no ring by design.
+      caret: node.isContentEditable && getComputedStyle(node).caretColor !== 'rgba(0, 0, 0, 0)',
       ring,
       expected,
     };
@@ -131,6 +133,7 @@ async function walk(page: Page, path: string, label: string) {
     expect(now, `${label}: Tab ${stop.index} (${stop.name}) left the page`).not.toBeNull();
     reached.push(now?.walk ?? 'none');
     expect(now?.visible, `${label}: ${stop.name} matches :focus-visible`).toBe(true);
+    if (now?.caret) continue;
     expect(now?.ring, `${label}: ${stop.name} shows a ring`).not.toBeNull();
     expect(now?.ring?.width, `${label}: ${stop.name} ring width`).toBeGreaterThanOrEqual(2);
     expect(now?.ring?.color, `${label}: ${stop.name} ring colour`).toBe(now?.expected);

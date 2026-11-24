@@ -331,6 +331,41 @@ describe('the description editor', () => {
     await vi.waitFor(() => expect(host.value()).toBe('## Steps\n\n- one\n\n<kbd>x</kbd>'));
   });
 
+  it('leaves Tab and Shift+Tab on a task box to the browser, and Space ticks it with focus kept there (B3)', async () => {
+    const { el, host, ready, key, fixture } = await render(
+      'Tasks:\n\n- [ ] task a\n- [ ] task b\n',
+    );
+    const editor = await ready();
+    const box = el.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    box.focus();
+    const before = editor.state.doc;
+    expect([
+      key(box, { key: 'Tab', shiftKey: true }),
+      key(box, { key: 'Tab' }),
+      editor.state.doc.eq(before),
+    ]).toEqual([true, true, true]); // not cancelled: the browser moves focus
+    box.click(); // what Space does on a focused checkbox
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(box);
+    editor.commands.blur();
+    await vi.waitFor(() => expect(host.value()).toBe('Tasks:\n\n- [x] task a\n- [ ] task b\n'));
+  });
+
+  it('reaches the toolbar from anywhere in the text with Alt+F10, which the toolbar says, and commits from it with Ctrl/⌘+Enter (I6, I7)', async () => {
+    const { el, host, ready, tool, key } = await render('- one\n- two\n');
+    const editor = await ready();
+    editor.commands.setTextSelection(4);
+    key(editor.view.dom, { key: 'F10', altKey: true });
+    const bar = el.querySelector('[role="toolbar"]')!;
+    expect([
+      document.activeElement === tool('Bold'),
+      bar.getAttribute('aria-keyshortcuts'),
+      bar.getAttribute('aria-description'),
+    ]).toEqual([true, 'Alt+F10', expect.stringContaining('Alt+F10')]);
+    key(tool('Bold')!, { key: 'Enter', ctrlKey: true });
+    expect(host.commits).toBe(1);
+  });
+
   it('reads only, with the toolbar off, for a person who may no longer edit', async () => {
     const { el, host, ready, fixture } = await render('Mine');
     const editor = await ready();
@@ -339,9 +374,10 @@ describe('the description editor', () => {
     expect([
       editor.isEditable,
       el.querySelector('.ProseMirror')?.getAttribute('aria-readonly'),
+      el.querySelector('.ProseMirror')?.getAttribute('tabindex'),
       [...el.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')].every(
         (b) => b.disabled,
       ),
-    ]).toEqual([false, 'true', true]);
+    ]).toEqual([false, 'true', null, true]);
   });
 });

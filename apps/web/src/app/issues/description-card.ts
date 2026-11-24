@@ -21,6 +21,7 @@ import { MarkdownView } from './markdown-view';
 import { opensOnKey } from './new-issue';
 
 const RESTORED = $localize`Restored what you were writing.`;
+const OVER_LIMIT = $localize`Not saved: a description has at most 50,000 characters.`;
 
 /** The description (issue-c frames 01, 16, 17 and 18): a page card (`.wl-card`) headed "Description" with its Markdown, "No description." when empty, and for a person who may edit it a quiet Edit (or E) that opens the description editor (`DescriptionField`, design 2026-11-24) with Cancel and Save (or Ctrl/⌘+Enter; Escape cancels), and a count in the last tenth before the 50,000-character limit, past which Save is unavailable. A draft that came back from storage says so beside the actions, once aloud. An editor left open for a person who may no longer edit (a 403 for the role) stays read-only with Close only, so what was typed can be copied. Sends nothing itself. */
 @Component({
@@ -196,6 +197,7 @@ export class DescriptionCard {
   private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
   private readonly field = viewChild<DescriptionField>('field');
   private readonly dialogs = inject(Dialog);
+  private readonly injector = inject(Injector);
   protected readonly limit = 50_000;
   /** The count shows in the last tenth before the limit. */
   protected readonly nearLimit = 45_000;
@@ -206,7 +208,7 @@ export class DescriptionCard {
   protected readonly saveCap = shortcutCaps('Mod Enter').join(ON_MAC ? '' : ' ');
 
   constructor() {
-    const injector = inject(Injector);
+    const injector = this.injector;
     // The line is seen beside the actions; the page opened with the editor already there, so it is also said once.
     effect(() => {
       if (this.restored() && this.editing())
@@ -229,7 +231,11 @@ export class DescriptionCard {
   protected commit(): void {
     if (!this.canEdit() || this.saving()) return;
     this.field()?.flush();
-    if (this.draft().length > this.limit) return;
+    if (this.draft().length > this.limit) {
+      // Save is unavailable then; Ctrl/⌘+Enter says why, once.
+      announcePolitely(this.injector, OVER_LIMIT, () => this.editing());
+      return;
+    }
     this.save.emit();
   }
 

@@ -1,6 +1,6 @@
 import { Editor } from '@tiptap/core';
 import { loadDescription, pastedNodes, saveDescription } from './description-save';
-import { descriptionExtensions } from './description-schema';
+import { SAFE_HREF, descriptionExtensions } from './description-schema';
 
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => new DOMRect();
@@ -148,5 +148,70 @@ describe('the description save', () => {
     expect(
       pastedNodes(editor, '## Steps\r\n\r\n- one\r\n\r\n<kbd>Ctrl</kbd>').map((node) => node.type),
     ).toEqual(['heading', 'bulletList', 'rawMarkdown']);
+  });
+
+  it('keeps a soft line break a soft line break when the text is drawn and read back, as a browser does on typing (B1)', () => {
+    const source =
+      'This paragraph is hard wrapped at\nsixty characters by an assistant.\n\n> quoted line one\nlazy line two\n';
+    const { editor, save } = open(source);
+    // What ProseMirror does when an input in the paragraph makes it read the DOM again.
+    editor.commands.setContent(editor.getHTML(), { emitUpdate: false });
+    expect(save()).toBe(source);
+    typeAfter(
+      editor,
+      'This paragraph is hard wrapped atsixty characters by an assistant.',
+      ' More.',
+    );
+    expect(save()).toBe(
+      'This paragraph is hard wrapped at\nsixty characters by an assistant. More.\n\n> quoted line one\nlazy line two\n',
+    );
+  });
+
+  it('gives back mixed line endings untouched, and writes only the edited line anew (B2)', () => {
+    const source =
+      'First paragraph.\r\n\r\nSecond paragraph.\n\nThird paragraph.\r\n\n* a\n* b\r\n';
+    const { editor, save } = open(source);
+    expect(save()).toBe(source);
+    typeAfter(editor, 'Second paragraph.', ' More.');
+    expect(save()).toBe(
+      'First paragraph.\r\n\r\nSecond paragraph. More.\n\nThird paragraph.\r\n\n* a\n* b\r\n',
+    );
+  });
+
+  it('refuses a script or data address as a link in the schema itself, and same-site addresses that browsers read as another host', () => {
+    const { editor } = open('A word here.\n');
+    for (const href of ['javascript:alert(1)', 'data:text/html,x', 'JaVaScRiPt:x'])
+      expect(editor.chain().setTextSelection({ from: 3, to: 7 }).setLink({ href }).run()).toBe(
+        false,
+      );
+    expect(
+      editor
+        .chain()
+        .setTextSelection({ from: 3, to: 7 })
+        .setLink({ href: 'https://example.com' })
+        .run(),
+    ).toBe(true);
+    expect(
+      ['/\\evil.example', '//evil.example', '/path', '#here', './x'].map((href) =>
+        SAFE_HREF.test(href),
+      ),
+    ).toEqual([false, false, true, true, true]);
+  });
+
+  it('opens a block with a script link kept, and keeps every line around an edit in a list with an italic or an upper X item', () => {
+    const { base } = open('Click [here](javascript:alert(1)).\n\nNext.\n');
+    expect(base.kept).toBe(1);
+    const list = open('- an _italic_ item\n- plain\n\n* [X] upper\n* [ ] lower\n');
+    typeAfter(list.editor, 'plain', ' more');
+    typeAfter(list.editor, 'lower', ' more');
+    expect(list.save()).toBe('- an _italic_ item\n- plain more\n\n* [X] upper\n* [ ] lower more\n');
+  });
+
+  it('puts text typed on after a bold link into its own bold, leaving the link as it was written', () => {
+    const { editor, save } = open('[**bold link**](https://example.com)\n');
+    const end = editor.state.doc.child(0).nodeSize - 1;
+    const bold = editor.schema.marks['bold']!.create();
+    editor.view.dispatch(editor.state.tr.insert(end, editor.schema.text(' typed', [bold])));
+    expect(save()).toBe('[**bold link**](https://example.com) **typed**\n');
   });
 });

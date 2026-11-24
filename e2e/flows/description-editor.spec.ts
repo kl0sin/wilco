@@ -262,3 +262,61 @@ test('the New issue dialog writes its description in the same editor, toolbar on
     '## Steps\n\n1. Scan a badge\n2. Wait for the **green** light',
   );
 });
+
+test('the keyboard reaches a task box and the toolbar without changing the list, and Ctrl/⌘+Enter works from the toolbar in both places', async ({
+  page,
+}) => {
+  const key = `T${KEY.slice(1)}`;
+  const created = await page.request.post('/api/v1/projects', {
+    data: { key, name: 'Dispatch', template: 'software', visibility: 'organisation' },
+    headers: origin(page),
+  });
+  expect(created.ok()).toBe(true);
+  const written = 'Tasks for the gate,\nwrapped by hand:\n\n- [ ] task a\n- [ ] task b\n';
+  const issue = await page.request.post(`/api/v1/projects/${key}/issues`, {
+    data: { title: 'Gate scanner checks', description: written },
+    headers: origin(page),
+  });
+  expect(issue.ok()).toBe(true);
+  const ISSUE = `${key}-1`;
+  await page.goto(`/issues/${ISSUE}`);
+  await page.getByRole('button', { name: 'Edit description' }).click();
+  await caretAfter(page, editor(page).getByText('task a', { exact: true }));
+  // Tab to the box, Space ticks it and focus stays there, Shift+Tab goes back: the task stays in its list.
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('checkbox', { name: 'Not done: task a' })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('checkbox', { name: 'Done: task a' })).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.getByRole('checkbox', { name: 'Done: task a' })).not.toBeFocused();
+  // Alt+F10 from the text goes to the toolbar (Shift+Tab indents in a list); Ctrl/⌘+Enter there saves.
+  await caretAfter(page, editor(page).getByText('task b', { exact: true }));
+  await page.keyboard.press('Alt+F10');
+  await expect(toolbar(page).getByRole('button', { name: 'Bold' })).toBeFocused();
+  const save = saved(page, ISSUE);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  expect((await save).ok()).toBe(true);
+  // The soft line break of the first paragraph is still one, and only the box changed.
+  expect(await stored(page, ISSUE)).toBe(written.replace('- [ ] task a', '- [x] task a'));
+
+  // The dialog creates from its toolbar too.
+  await page.goto(`/projects/${key}`);
+  await page.getByRole('button', { name: 'New issue' }).click();
+  const dialog = page.getByRole('dialog', { name: 'New issue' });
+  await dialog.getByRole('textbox', { name: 'Title' }).fill('From the toolbar');
+  await dialog.getByRole('textbox', { name: 'Description', exact: true }).click();
+  await page.keyboard.type('- [ ] typed as Markdown');
+  await page.keyboard.press('Alt+F10');
+  await expect(dialog.getByRole('button', { name: 'Bold' })).toBeFocused();
+  const posted = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith(`/api/v1/projects/${key}/issues`),
+  );
+  await page.keyboard.press('ControlOrMeta+Enter');
+  const answer = await posted;
+  expect(answer.ok()).toBe(true);
+  await expect(dialog).toHaveCount(0);
+  const { key: made } = (await answer.json()) as { key: string };
+  expect(await stored(page, made)).toBe('- [ ] typed as Markdown');
+});

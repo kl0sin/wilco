@@ -1,4 +1,4 @@
-import { Node, type AnyExtension, type JSONContent } from '@tiptap/core';
+import { Extension, InputRule, Node, type AnyExtension, type JSONContent } from '@tiptap/core';
 import { HardBreak } from '@tiptap/extension-hard-break';
 import { Image } from '@tiptap/extension-image';
 import { TaskItem, TaskList } from '@tiptap/extension-list';
@@ -9,7 +9,7 @@ import { StarterKit } from '@tiptap/starter-kit';
 import { Marked, type marked } from 'marked';
 
 /** Addresses a link may keep: web, mail and same-site (`/path`, `#id`, `./x`). Everything else (`javascript:`, `data:`, `vbscript:`, `file:`) is refused. */
-export const SAFE_HREF = /^(?:https?:\/\/|mailto:|#|\/(?!\/)|\.{1,2}\/)/i;
+export const SAFE_HREF = /^(?:https?:\/\/|mailto:|#|\/(?![/\\])|\.{1,2}\/)/i;
 
 /** The name a "Kept as Markdown" block shows and is read by. */
 export const KEPT_AS_MARKDOWN = $localize`Kept as Markdown`;
@@ -57,6 +57,118 @@ const EscapingParagraph = Paragraph.extend({
   },
 });
 
+/** A soft line break of the source (a new line inside a paragraph that draws as a space): its own node, so the browser's editing never turns it into a hard break (`<br>`), and written back as the new line it was. Drawn as a space in a span the parse rule reads back as itself. */
+export const SoftBreak = Node.create({
+  name: 'softBreak',
+  group: 'inline',
+  inline: true,
+  atom: true,
+  selectable: false,
+  parseHTML: () => [{ tag: 'span[data-soft-break]', priority: 60 }],
+  renderHTML: () => ['span', { 'data-soft-break': '', class: 'wl-soft-break' }, ' '],
+  renderText: () => '\n',
+  renderMarkdown: () => '\n',
+});
+
+/** The soft breaks of parsed Markdown: a text holding a new line becomes text, soft break, text (with its marks), outside code. */
+export function withSoftBreaks(nodes: JSONContent[]): JSONContent[] {
+  return nodes.map((node) => {
+    if (!node.content || node.type === 'codeBlock' || node.type === 'rawMarkdown') return node;
+    const content: JSONContent[] = [];
+    for (const child of withSoftBreaks(node.content)) {
+      if (child.type !== 'text' || !child.text?.includes('\n')) {
+        content.push(child);
+        continue;
+      }
+      child.text.split('\n').forEach((part, i) => {
+        const marks = child.marks ? { marks: child.marks } : {};
+        if (i > 0) content.push({ type: 'softBreak', ...marks });
+        if (part) content.push({ ...child, text: part });
+      });
+    }
+    return { ...node, content };
+  });
+}
+
+/** The task item with its checkbox to itself: a key pressed on the box (Tab, Shift+Tab, Space) is the browser's, never the editor's list keys (which would lift the task out of its list), and a tick changes the task without taking focus back to the text. */
+const OwnBoxTaskItem = TaskItem.extend({
+  addNodeView() {
+    return ({ node, getPos, editor }) => {
+      const item = document.createElement('li');
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      const content = document.createElement('div');
+      const name = (current: typeof node) => {
+        const label = this.options.a11y?.checkboxLabel?.(current, !!current.attrs['checked']);
+        if (label) box.setAttribute('aria-label', label);
+      };
+      label.contentEditable = 'false';
+      box.type = 'checkbox';
+      // A click keeps the caret where it was; a key press on the box keeps focus on it.
+      box.addEventListener('mousedown', (event) => event.preventDefault());
+      box.addEventListener('change', () => {
+        const at = typeof getPos === 'function' ? getPos() : undefined;
+        if (!editor.isEditable || typeof at !== 'number') {
+          box.checked = !box.checked;
+          return;
+        }
+        const current = editor.state.doc.nodeAt(at);
+        editor.view.dispatch(
+          editor.state.tr.setNodeMarkup(at, undefined, { ...current?.attrs, checked: box.checked }),
+        );
+      });
+      item.dataset['type'] = this.name;
+      item.dataset['checked'] = String(!!node.attrs['checked']);
+      box.checked = !!node.attrs['checked'];
+      name(node);
+      label.append(box);
+      item.append(label, content);
+      return {
+        dom: item,
+        contentDOM: content,
+        stopEvent: (event: Event) => label.contains(event.target as globalThis.Node),
+        ignoreMutation: (mutation: { target: globalThis.Node }) => label.contains(mutation.target),
+        update: (updated) => {
+          if (updated.type !== node.type) return false;
+          item.dataset['checked'] = String(!!updated.attrs['checked']);
+          box.checked = !!updated.attrs['checked'];
+          name(updated);
+          return true;
+        },
+      };
+    };
+  },
+});
+
+/** Typing `[ ] ` or `[x] ` at the start of the only item of a bullet list (the Markdown habit `- [ ] `) makes it a task. */
+const TaskFromBullet = Extension.create({
+  name: 'taskFromBullet',
+  addInputRules() {
+    return [
+      new InputRule({
+        find: /^\[([ xX])\]\s$/,
+        handler: ({ state, range, match, chain }) => {
+          const { $from } = state.selection;
+          const item = $from.node(-1);
+          const list = $from.node(-2);
+          if (
+            item?.type.name !== 'listItem' ||
+            list?.type.name !== 'bulletList' ||
+            list.childCount !== 1
+          )
+            return null;
+          chain()
+            .deleteRange(range)
+            .toggleTaskList()
+            .updateAttributes('taskItem', { checked: match[1] !== ' ' })
+            .run();
+          return undefined;
+        },
+      }),
+    ];
+  },
+});
+
 declare module '@tiptap/core' {
   interface Storage {
     hardBreak: { style: { markdown: string } };
@@ -94,7 +206,7 @@ export function descriptionExtensions(extra: AnyExtension[] = []): AnyExtension[
     EscapingParagraph,
     authorsHardBreak(),
     TaskList,
-    TaskItem.configure({
+    OwnBoxTaskItem.configure({
       nested: true,
       a11y: {
         checkboxLabel: (node, checked) =>
@@ -112,6 +224,8 @@ export function descriptionExtensions(extra: AnyExtension[] = []): AnyExtension[
       marked: new Marked() as unknown as typeof marked,
     }),
     RawMarkdown,
+    SoftBreak,
+    TaskFromBullet,
     ...extra,
   ];
 }

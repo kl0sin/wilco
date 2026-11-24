@@ -18,4 +18,5 @@ minimumReleaseAgeExclude:
   - '@schematics/angular@22.3.0'
 
 overrides:
+  # One marked for the read view and the description editor (the app's 18.2.1), outside the ^17 @tiptap/markdown declares: decided with the description corpus green on it. scripts/marked-range.test.mjs fails when either side changes, so an upgrade decides again.
   '@tiptap/markdown>marked': 18.2.1

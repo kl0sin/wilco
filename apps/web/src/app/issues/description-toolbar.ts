@@ -176,13 +176,15 @@ const ABOVE: ConnectedPosition[] = [
   { originX: 'center', originY: 'bottom', overlayX: 'center', overlayY: 'top', offsetY: 6 },
 ];
 
-/** The description editor's toolbar (prototype.html): quiet icon buttons on a 30 px grid in groups split by a hairline, one tab stop that the arrow keys, Home and End move, pressed states, and a tooltip with the action and its keys in this platform's words on hover and on keyboard focus. A press keeps the editor's selection and focus. Undo, Redo and Markdown source sit at the end; in source mode only Markdown source stays. Sends what was pressed; runs the editor's commands itself. */
+/** The description editor's toolbar (prototype.html): quiet icon buttons on a 30 px grid in groups split by a hairline, one tab stop that the arrow keys, Home and End move and Alt+F10 reaches from anywhere in the text (said in its description), pressed states, and a tooltip with the action and its keys in this platform's words on hover and on keyboard focus. A press keeps the editor's selection and focus. Undo, Redo and Markdown source sit at the end; in source mode only Markdown source stays. Sends what was pressed; runs the editor's commands itself. */
 @Component({
   selector: 'app-description-toolbar',
   imports: [CdkConnectedOverlay, FormatIcon, KeyCap],
   host: {
     role: 'toolbar',
     '[attr.aria-label]': 'label',
+    'aria-keyshortcuts': 'Alt+F10',
+    '[attr.aria-description]': 'description',
     '[attr.aria-disabled]': "readOnly() ? 'true' : null",
     '(keydown)': 'key($event)',
     '(mousedown)': 'hold($event)',
@@ -328,8 +330,11 @@ export class DescriptionToolbar {
   readonly sourceToggled = output();
   /** Escape in the toolbar: back to the text. */
   readonly back = output();
+  /** Ctrl/⌘+Enter on a button: save or create, as from the text. */
+  readonly commit = output();
   protected readonly tools = TOOLS;
   protected readonly label = $localize`Formatting`;
+  protected readonly description = $localize`Alt+F10 in the text comes here, Escape goes back.`;
   protected readonly above = ABOVE;
   protected readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly tip = signal<{ tool: Tool; at: HTMLElement } | null>(null);
@@ -379,7 +384,19 @@ export class DescriptionToolbar {
     if ((event.target as Element).closest('.tool')) event.preventDefault();
   }
 
+  /** Focus on the tab stop: Alt+F10 from the text. */
+  focusStop(): void {
+    this.host.nativeElement
+      .querySelector<HTMLButtonElement>(`[data-tool="${this.stop()}"]`)
+      ?.focus();
+  }
+
   protected key(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      this.commit.emit();
+      return;
+    }
     if (event.key === 'Escape') {
       if (this.tip()) {
         this.tip.set(null);

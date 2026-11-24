@@ -186,6 +186,13 @@ describe('DescriptionCard', () => {
     fixture.componentRef.setInput('draft', 'x'.repeat(50_001));
     await fixture.whenStable();
     button('Save')?.click();
+    el.querySelector('textarea')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS));
+    expect(document.getElementById('wl-announcer')?.textContent).toBe(
+      'Not saved: a description has at most 50,000 characters.',
+    );
     expect([
       el.querySelector('.count')?.classList.contains('over'),
       button('Save')?.getAttribute('aria-disabled'),

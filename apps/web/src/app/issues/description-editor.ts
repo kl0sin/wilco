@@ -65,6 +65,7 @@ const BELOW: ConnectedPosition[] = [
         (link)="openLink($event)"
         (sourceToggled)="toggleSource()"
         (back)="focus()"
+        (commit)="flush(); commit.emit()"
       />
     }
     <div #surface class="wl-editor-surface" [hidden]="source()"></div>
@@ -118,6 +119,7 @@ export class DescriptionEditor {
   protected readonly sourceLabel = $localize`Description, Markdown source`;
   protected readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly surface = viewChild.required<ElementRef<HTMLElement>>('surface');
+  private readonly toolbar = viewChild(DescriptionToolbar);
   private readonly sourceField = viewChild<ElementRef<HTMLTextAreaElement>>('sourceField');
   private base: Baseline | null = null;
   /** The Markdown last sent (or loaded): what `value` is compared with. */
@@ -147,8 +149,14 @@ export class DescriptionEditor {
       const editor = this.editor();
       if (!editor) return;
       editor.setEditable(!readOnly, false);
-      if (readOnly) editor.view.dom.setAttribute('aria-readonly', 'true');
-      else editor.view.dom.removeAttribute('aria-readonly');
+      // Read-only, the text is no stop of its own: with no caret it would show focus nowhere (the text has no ring, the owner's ruling). It stays readable and selectable.
+      if (readOnly) {
+        editor.view.dom.setAttribute('aria-readonly', 'true');
+        editor.view.dom.removeAttribute('tabindex');
+      } else {
+        editor.view.dom.removeAttribute('aria-readonly');
+        editor.view.dom.setAttribute('tabindex', '0');
+      }
     });
   }
 
@@ -184,6 +192,11 @@ export class DescriptionEditor {
         'Mod-Enter': () => {
           this.flush();
           this.commit.emit();
+          return true;
+        },
+        // The toolbar from anywhere in the text (Shift+Tab indents in a list), the ARIA practices' key.
+        'Alt-F10': () => {
+          this.toolbar()?.focusStop();
           return true;
         },
         'Mod-k': () => {

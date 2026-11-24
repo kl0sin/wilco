@@ -1,45 +1,36 @@
 import { Editor } from '@tiptap/core';
+import type { Node as ProseNode } from '@tiptap/pm/model';
 import corpus from './description-corpus.json';
-import { blocksOf, drawn, loadDescription, saveDescription } from './description-save';
+import hostile from './description-hostile.json';
+import { blocksOf, loadDescription, saveDescription } from './description-save';
 import { descriptionExtensions } from './description-schema';
 
-// The fidelity test of the description editor (design 2026-11-24, "Verification"): the spike's corpus of 63 documents, run through the real editor and the real save on the pinned packages. It fails on any change or loss of content after load and save, and on any other line changing after an edit in a paragraph, two paragraphs, a list item or a table cell. A document that still cannot be clean opens that block as "Kept as Markdown", and the counts below pin which.
+// The fidelity test of the description editor (design 2026-11-24, "Verification"; review fix round 1): the spike's corpus of 63 documents and the review's hostile ones (CRLF, mixed line endings, hard-wrapped paragraphs and items, autolinks, `<br>` in a table, `*` and `+` nested lists, `[X]`, escapes), run through the real editor and the real save on the pinned packages, and judged by bytes: a document opened and saved untouched comes back byte for byte; after typing into a paragraph, the middle of one, any list item or any table cell, the result less the typed text is the document byte for byte; a new list item adds its own line and changes no other; a ticked box changes its own line only. A block that still cannot be written back that way opens as "Kept as Markdown", and the counts below pin which. Typing in a real browser is the flow `e2e/flows/description-fidelity.spec.ts`.
 
 // jsdom draws nothing: ProseMirror asks for rectangles when it scrolls a selection into view.
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => new DOMRect();
 
-const editorFor = (markdown: string) =>
-  new Editor({
+const DOCUMENTS = [...corpus, ...hostile];
+const TYPED = ' (edited)';
+
+function opened(markdown: string) {
+  const editor = new Editor({
     element: document.createElement('div'),
     extensions: descriptionExtensions(),
-    content: markdown,
-    contentType: 'markdown',
     injectCSS: false,
   });
+  const base = loadDescription(editor, markdown);
+  return { editor, base, save: () => saveDescription(editor, base) };
+}
 
-/** Appends " (edited)" to the end of a textblock picked by `where`, as a person typing there would; the number of places edited, 0 when the document has none. */
-function editAt(editor: Editor, where: Edit, nth = 0): number {
-  const doc = editor.state.doc;
-  const targets: number[] = [];
-  if (where === 'paragraph' || where === 'two paragraphs') {
-    let offset = 0;
-    doc.forEach((child) => {
-      const isText =
-        (child.type.name === 'paragraph' || child.type.name === 'rawMarkdown') &&
-        child.textContent.trim() &&
-        !(
-          child.type.name === 'rawMarkdown' &&
-          /^\s*([-*+]|\d+[.)]|\||<|#|>)/.test(child.textContent)
-        );
-      if (isText) targets.push(offset + child.nodeSize - 1);
-      offset += child.nodeSize;
-    });
-    if (where === 'paragraph') targets.splice(1);
-    else if (targets.length < 2) return 0;
-    else targets.splice(1, targets.length - 2);
-  } else {
-    const parent = where === 'list item' ? /^(listItem|taskItem)$/ : /^(tableCell|tableHeader)$/;
+type Kind = 'paragraph' | 'middle' | 'two paragraphs' | 'list item' | 'table cell';
+
+/** The places `kind` types at: positions in the document, after which the text goes. */
+function places(doc: ProseNode, kind: Kind): number[] {
+  const out: number[] = [];
+  if (kind === 'list item' || kind === 'table cell') {
+    const parent = kind === 'list item' ? /^(listItem|taskItem)$/ : /^(tableCell|tableHeader)$/;
     doc.descendants((node, pos, inside) => {
       if (
         node.type.name === 'paragraph' &&
@@ -47,194 +38,270 @@ function editAt(editor: Editor, where: Edit, nth = 0): number {
         parent.test(inside.type.name) &&
         node.textContent.trim()
       )
-        targets.push(pos + node.nodeSize - 1);
+        out.push(pos + node.nodeSize - 1);
       return true;
     });
-    // The first one by default, as the spike measured; `nth` picks another, nested items and body cells included.
-    targets.splice(0, targets.length, ...targets.slice(nth, nth + 1));
+    return out;
   }
-  if (!targets.length) return 0;
-  let tr = editor.state.tr;
-  for (const at of targets.sort((a, b) => b - a))
-    tr = tr.insert(at, editor.schema.text(' (edited)'));
-  editor.view.dispatch(tr);
-  return targets.length;
+  let offset = 0;
+  doc.forEach((child) => {
+    const text = child.textContent;
+    if ((child.type.name === 'paragraph' || child.type.name === 'rawMarkdown') && text.trim()) {
+      if (kind === 'middle') {
+        // After the first word: inside the text, not at its end.
+        let found = -1;
+        child.descendants((node, pos) => {
+          if (found < 0 && node.isText && node.text) {
+            const space = node.text.indexOf(' ', 1);
+            if (space > 0) found = offset + 1 + pos + space;
+          }
+          return found < 0;
+        });
+        if (found >= 0) out.push(found);
+      } else out.push(offset + child.nodeSize - 1);
+    }
+    offset += child.nodeSize;
+  });
+  if (kind === 'two paragraphs') return out.length < 2 ? [] : [out[0]!, out[out.length - 1]!];
+  return out.slice(0, 1);
 }
 
-const EDITS = ['paragraph', 'two paragraphs', 'list item', 'table cell'] as const;
-type Edit = (typeof EDITS)[number];
+const count = (text: string, part: string) => text.split(part).length - 1;
 
-/** Lines that differ between two texts (a line diff by longest common subsequence). */
-function changedLines(a: string, b: string): number {
-  const x = a.split('\n');
-  const y = b.split('\n');
-  const dp = Array.from({ length: x.length + 1 }, () => new Uint32Array(y.length + 1));
-  for (let i = x.length - 1; i >= 0; i--)
-    for (let j = y.length - 1; j >= 0; j--)
-      dp[i]![j] = x[i] === y[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
-  return x.length + y.length - 2 * dp[0]![0]!;
-}
-
-/** Lines changed beyond the edited ones (one removed and one added per edit), with a dropped final newline not counted. */
-const churn = (before: string, after: string, edits: number) => {
-  const norm = (text: string) => text.replace(/\r\n/g, '\n').replace(/\n+$/, '');
-  return Math.max(0, changedLines(norm(before), norm(after)) - 2 * edits);
-};
-
-interface Row {
+interface Result {
   name: string;
   kept: number;
-  /** Blocks kept by the drawing check alone, as in the spike, before lists and tables were checked part by part. */
-  keptByDrawing: number;
-  identical: boolean;
-  /** Tiptap's own round trip, without this module: same bytes, same drawing, or changed. */
-  plain: 'identical' | 'same drawing' | 'changed';
-  edits: Partial<Record<Edit, { plain: number; keep: number; edited: string }>>;
+  untouched: boolean;
+  /** Each typed edit: where, and whether the result less the typed text is the source byte for byte. */
+  typed: { kind: Kind; nth: number; clean: boolean; out: string }[];
+  /** A new list item after the first one: no line of the source lost or changed. */
+  newItem: { clean: boolean; out: string } | null;
+  /** The first box ticked or unticked: its own line changed, nothing else. */
+  tick: { clean: boolean; out: string } | null;
 }
 
-function measure(name: string, markdown: string): Row {
-  const plainEditor = editorFor(markdown);
-  const once = plainEditor.getMarkdown();
-  plainEditor.destroy();
-  const editor = editorFor('');
-  const base = loadDescription(editor, markdown);
-  const saved = saveDescription(editor, base);
-  editor.destroy();
-  const check = editorFor('');
-  const keptByDrawing = blocksOf(check, markdown.replace(/\r\n/g, '\n'), { parts: false }).filter(
-    (block) => block.kept,
-  ).length;
-  check.destroy();
-  const row: Row = {
+function lines(text: string) {
+  return text.split('\n');
+}
+
+/** Whether every line of `before` is in `after`, in order (the rest of `after` is added). */
+function keepsEveryLine(before: string, after: string, added: (line: string) => boolean): boolean {
+  const x = lines(before);
+  const y = lines(after);
+  let i = 0;
+  for (const line of y) {
+    if (i < x.length && line === x[i]) i++;
+    else if (!added(line)) return false;
+  }
+  return i === x.length;
+}
+
+function measure(name: string, markdown: string): Result {
+  const first = opened(markdown);
+  const result: Result = {
     name,
-    kept: base.kept,
-    keptByDrawing,
-    identical: saved === markdown,
-    plain:
-      once === markdown
-        ? 'identical'
-        : drawn(once) === drawn(markdown)
-          ? 'same drawing'
-          : 'changed',
-    edits: {},
+    kept: first.base.kept,
+    untouched: first.save() === markdown,
+    typed: [],
+    newItem: null,
+    tick: null,
   };
-  for (const where of EDITS) {
-    const alone = editorFor(markdown);
-    const n1 = editAt(alone, where);
-    const plain = n1 ? churn(markdown, alone.getMarkdown(), n1) : 0;
-    alone.destroy();
-    const kept = editorFor('');
-    const loaded = loadDescription(kept, markdown);
-    const n2 = editAt(kept, where);
-    if (n2) {
-      const edited = saveDescription(kept, loaded);
-      row.edits[where] = { plain, keep: churn(markdown, edited, n2), edited };
-    }
-    kept.destroy();
-  }
-  return row;
-}
-
-const rows = corpus.map(({ name, markdown }) => measure(name, markdown));
-
-/** Every list item paragraph (nested ones too) and every table cell of every document, each edited alone in a fresh editor: the lines changed beyond it. */
-function everyPlace(where: 'list item' | 'table cell') {
-  const dirty: string[] = [];
-  let places = 0;
-  for (const { name, markdown } of corpus) {
-    for (let nth = 0; ; nth++) {
-      const editor = editorFor('');
-      const base = loadDescription(editor, markdown);
-      const edited = editAt(editor, where, nth);
-      if (edited) {
-        places++;
-        const out = saveDescription(editor, base);
-        const extra = churn(markdown, out, edited);
-        if (extra) dirty.push(`${name}, ${where} ${nth + 1}: ${extra} other lines\n${out}`);
-      }
+  const doc = first.editor.state.doc;
+  first.editor.destroy();
+  for (const kind of [
+    'paragraph',
+    'middle',
+    'two paragraphs',
+    'list item',
+    'table cell',
+  ] as const) {
+    const all = places(doc, kind);
+    // Every place, or in a very long document its first and last few (each place is a fresh editor).
+    const some = all.length > 16 ? [...all.slice(0, 8), ...all.slice(-8)] : all;
+    const each = kind === 'two paragraphs' ? [all] : some.map((at) => [at]);
+    each.forEach((at, nth) => {
+      if (!at.length) return;
+      const { editor, save } = opened(markdown);
+      let tr = editor.state.tr;
+      for (const pos of [...at].sort((a, b) => b - a)) tr = tr.insertText(TYPED, pos);
+      editor.view.dispatch(tr);
+      const out = save();
+      const clean = count(out, TYPED) === at.length && out.split(TYPED).join('') === markdown;
+      result.typed.push({ kind, nth, clean, out: clean ? '' : out });
       editor.destroy();
-      if (!edited) break;
-    }
+    });
   }
-  return { dirty, places };
+  // Enter at the end of the first item that ends with its text (Enter in an item followed by its own nested list or code moves them into the new item).
+  let item: number | undefined;
+  doc.descendants((node, pos, inside) => {
+    if (
+      item === undefined &&
+      node.type.name === 'paragraph' &&
+      inside &&
+      /^(listItem|taskItem)$/.test(inside.type.name) &&
+      inside.lastChild === node &&
+      node.textContent.trim()
+    )
+      item = pos + node.nodeSize - 1;
+    return item === undefined;
+  });
+  if (item !== undefined) {
+    const { editor, save } = opened(markdown);
+    editor.commands.setTextSelection(item);
+    const type = editor.state.selection.$from.node(-1).type.name;
+    editor.commands.splitListItem(type);
+    editor.commands.insertContent('(new)');
+    const out = save();
+    result.newItem = {
+      clean:
+        count(out, '(new)') === 1 &&
+        keepsEveryLine(
+          markdown.replace(/\r\n/g, '\n'),
+          out.replace(/\r\n/g, '\n'),
+          (line) => line.includes('(new)') || !line.replace(/^[\s>]*/, ''),
+        ),
+      out,
+    };
+    editor.destroy();
+  }
+  let box = -1;
+  doc.descendants((node, pos) => {
+    if (box < 0 && node.type.name === 'taskItem') box = pos;
+    return box < 0;
+  });
+  if (box >= 0) {
+    const { editor, save } = opened(markdown);
+    const node = editor.state.doc.nodeAt(box)!;
+    editor.view.dispatch(
+      editor.state.tr.setNodeMarkup(box, undefined, {
+        ...node.attrs,
+        checked: !node.attrs['checked'],
+      }),
+    );
+    const out = save();
+    const x = lines(markdown);
+    const y = lines(out);
+    const changed = x.flatMap((line, i) => (line === y[i] ? [] : [[line, y[i] ?? '']]));
+    result.tick = {
+      clean:
+        x.length === y.length &&
+        changed.length === 1 &&
+        changed[0]![0]!.replace(/\[[ xX]\]/, '[?]') === changed[0]![1]!.replace(/\[[ xX]\]/, '[?]'),
+      out,
+    };
+    editor.destroy();
+  }
+  return result;
 }
-const tally = (where: Edit, key: 'plain' | 'keep') => {
-  const has = rows.filter((row) => row.edits[where]);
-  return `${has.filter((row) => row.edits[where]?.[key] === 0).length} of ${has.length}`;
+
+const results = DOCUMENTS.map(({ name, markdown }) => measure(name, markdown));
+const tally = (kind: Kind) => {
+  const all = results.flatMap((result) => result.typed.filter((edit) => edit.kind === kind));
+  return `${kind}: ${all.filter((edit) => edit.clean).length} of ${all.length}`;
 };
 
 describe('the description corpus', () => {
-  it('has the 63 documents of the spike', () => {
-    expect(rows.length).toBe(63);
+  it('has the 63 documents of the spike and the 43 of the review', () => {
+    expect([corpus.length, hostile.length]).toEqual([63, 43]);
   });
 
-  it('gives back every document byte for byte when it is opened and saved untouched', () => {
-    expect(rows.filter((row) => !row.identical).map((row) => row.name)).toEqual([]);
+  it('gives back every document byte for byte when it is opened and saved untouched, line endings included', () => {
+    expect(results.filter((result) => !result.untouched).map((result) => result.name)).toEqual([]);
   });
 
-  it('changes no other line when a paragraph, two paragraphs, a list item or a table cell is edited', () => {
-    const dirty = rows.flatMap((row) =>
-      Object.entries(row.edits)
-        .filter(([, edit]) => edit.keep !== 0)
-        .map(([where, edit]) => `${row.name}, ${where}: ${edit.keep} other lines\n${edit.edited}`),
+  it('changes no other byte when text is typed into a paragraph, the middle of one, two paragraphs, any list item or any table cell', () => {
+    const dirty = results.flatMap((result) =>
+      result.typed
+        .filter((edit) => !edit.clean)
+        .map(
+          (edit) => `${result.name}, ${edit.kind} ${edit.nth + 1}:\n${JSON.stringify(edit.out)}`,
+        ),
     );
     expect(dirty).toEqual([]);
-    expect(EDITS.map((where) => `${where}: ${tally(where, 'keep')}`)).toEqual([
-      'paragraph: 37 of 37',
-      'two paragraphs: 12 of 12',
-      'list item: 15 of 15',
-      'table cell: 6 of 6',
-    ]);
+    expect(
+      (['paragraph', 'middle', 'two paragraphs', 'list item', 'table cell'] as const).map(tally),
+    ).toEqual(TALLY);
   });
 
-  it('changes no other line when any one list item, nested or not, or any one table cell is edited', () => {
-    const items = everyPlace('list item');
-    const cells = everyPlace('table cell');
-    expect([...items.dirty, ...cells.dirty]).toEqual([]);
-    expect([items.places, cells.places]).toEqual([PLACES.items, PLACES.cells]);
-  });
-
-  it('keeps every edit it was given: the text is there, drawn, as often as it was typed', () => {
-    const lost = rows.flatMap((row) =>
-      Object.entries(row.edits)
-        .filter(([where, edit]) => {
-          const times = where === 'two paragraphs' ? 2 : 1;
-          return (drawn(edit.edited).match(/\(edited\)/g) ?? []).length !== times;
-        })
-        .map(([where]) => `${row.name}, ${where}`),
+  it('adds a new list item on its own line and loses or changes no other line, in the list’s own marker', () => {
+    const dirty = results.flatMap((result) =>
+      result.newItem && !result.newItem.clean
+        ? [`${result.name}:\n${JSON.stringify(result.newItem.out)}`]
+        : [],
     );
-    expect(lost).toEqual([]);
+    expect(dirty).toEqual([]);
+    expect(results.filter((result) => result.newItem).length).toBe(NEW_ITEMS);
   });
 
-  it('opens as "Kept as Markdown" exactly the blocks it cannot write back as they came', () => {
+  it('changes the ticked box’s line only, and only its box', () => {
+    const dirty = results.flatMap((result) =>
+      result.tick && !result.tick.clean
+        ? [`${result.name}:\n${JSON.stringify(result.tick.out)}`]
+        : [],
+    );
+    expect(dirty).toEqual([]);
+    expect(results.filter((result) => result.tick).length).toBe(TICKS);
+  });
+
+  it('opens as "Kept as Markdown" exactly the blocks it cannot draw or write back as they came', () => {
     const kept = Object.fromEntries(
-      rows.filter((row) => row.kept).map((row) => [row.name, row.kept]),
+      results.filter((result) => result.kept).map((result) => [result.name, result.kept]),
     );
     expect(kept).toEqual(KEPT);
-    // Where the part-by-part check keeps more than the drawing check did: a list whose items do not come back as written.
-    const byParts = rows
-      .filter((row) => row.kept !== row.keptByDrawing)
-      .map((row) => [row.name, row.keptByDrawing, row.kept]);
-    expect(byParts).toEqual(KEPT_BY_PARTS);
+  });
+
+  it('keeps a pasted link to an address a link may not keep as its text, and checks a paste as it checks a load', () => {
+    const { editor } = opened('');
+    const blocks = blocksOf(
+      editor,
+      'Click [here](javascript:alert(1)) or [ok](https://example.com).',
+      { parts: false },
+    );
+    expect(JSON.stringify(blocks[0]?.nodes)).not.toContain('javascript:');
+    expect(JSON.stringify(blocks[0]?.nodes)).toContain('https://example.com');
+    editor.destroy();
   });
 });
 
-/** The blocks of the corpus that open as "Kept as Markdown", by document. */
+/** Every typed place of the documents above, all clean. */
+const TALLY = [
+  'paragraph: 74 of 74',
+  'middle: 56 of 56',
+  'two paragraphs: 41 of 41',
+  'list item: 109 of 109',
+  'table cell: 76 of 76',
+];
+/** Documents with a list that took a new item, and with a box that was ticked. */
+const NEW_ITEMS = 32;
+const TICKS = 8;
+/** The blocks that open as "Kept as Markdown", by document. */
 const KEPT: Record<string, number> = {
-  'Assistant wrote this': 2,
-  'Code block inside a list': 1,
-  'Code containing backticks': 1,
+  // Raw HTML, comments and entities: drawn as they are only by marked.
+  'Assistant wrote this': 4,
   Entities: 1,
+  'H10 entities': 1,
+  'H25 html then markdown no blank': 1,
+  'H9 raw html, inline html, comments': 3,
   'HTML comment': 1,
   'Inline HTML': 1,
-  'Loose list (blank lines between items)': 1,
   'Over-escaping risks': 1,
   'Raw HTML block <details>': 2,
+  // Footnotes and reference links with their definitions: the serializer would write them as escaped text.
+  'Footnote-like line': 2,
+  'H11 references and footnotes': 4,
+  'H43 three-space hard break and escapes': 2,
   'Reference-style links': 3,
-  'Tabs as indentation': 1,
+  // A link to an address a link may not keep.
+  'H12 javascript link': 1,
+  'Unsafe links': 1,
+  // Fences of four backticks or more, which the serializer writes as three.
+  'Code containing backticks': 1,
+  'H30 code fence 4 backticks': 1,
+  // A table whose cells marked cuts otherwise than the editor (`x||y` in code).
+  'H6 table escaped pipes and code': 1,
+  // Lists the editor nests or numbers otherwise than marked draws them: a 0 start, an ordered list under a bullet at its content column, a bullet under a number at two spaces, task and plain items in one list.
+  'H31 ordered from 0 and )': 1,
+  'H7 nested 4 levels mixed': 1,
+  'H41 ordered with a 2-space bullet': 1,
   'Task and plain items mixed': 1,
 };
-/** Documents where checking lists and tables part by part keeps a block the drawing check let through: [name, by drawing, in all]. */
-const KEPT_BY_PARTS: [string, number, number][] = [['Tabs as indentation', 0, 1]];
-/** How many list item paragraphs and table cells the corpus has outside kept blocks: each is edited alone. */
-const PLACES = { items: 47, cells: 44 };
