@@ -75,6 +75,21 @@ export const issueListQuery = z.strictObject({
 });
 export type IssueListQuery = z.infer<typeof issueListQuery>;
 
+// `GET /api/v1/issues`: the command menu's search across every project the caller can see, by part of the title or the start of a key, as `search_issues` takes `text`. One short page, newest change first, no cursor.
+export const issueSearchQuery = z.strictObject({
+  text: textInput,
+  limit: z._default(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(20)), 7),
+});
+export type IssueSearchQuery = z.infer<typeof issueSearchQuery>;
+export const issueSearchSchema = z.object({
+  items: z.array(
+    z.extend(issueListItemSchema, {
+      project: z.object({ key: z.string(), name: z.string() }),
+    }),
+  ),
+});
+export type IssueSearch = z.infer<typeof issueSearchSchema>;
+
 // `GET /api/v1/projects/:key/board`: the issue list's filters without `status` (the columns are the statuses), the scope, the visit the marks compare with (decisions 18, 28), and the cards' cursor.
 export const boardQuery = z.strictObject({
   scope: z.optional(boardScopeSchema),

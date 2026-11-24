@@ -8,6 +8,7 @@ import {
   type Issue,
   type IssueList,
   type IssueListItem,
+  type IssueSearch,
   LABELS_CAP,
   type TransitionIssue,
   type IssueType,
@@ -898,6 +899,32 @@ export class IssueService {
         found.length > pageSize && last
           ? encodeCursor(order === 'rank' ? [last.done, last.rank] : [last.time, last.id])
           : null,
+    };
+  }
+
+  // The command menu's search (`GET /issues?text=`): `search` across every project the caller reads, archived ones left out, in `search_issues`'s order, then the names of those projects. A project that became hidden between the two reads drops its rows rather than showing them nameless.
+  async find(access: Access, text: string, limit: number): Promise<IssueSearch> {
+    const { items } = await this.search(access, { text }, 'updated', undefined, limit);
+    const keyOf = (issueKey: string) => parseIssueKey(issueKey)?.projectKey ?? '';
+    const keys = [...new Set(items.map((item) => keyOf(item.key)))];
+    const names = new Map(
+      keys.length === 0
+        ? []
+        : (
+            await this.db
+              .selectFrom('project')
+              .select(['key', 'name'])
+              .where(sql<SqlBool>`key = any(${keys}::text[])`)
+              .where('id', 'in', visibleProjectIds(this.db, access))
+              .execute()
+          ).map((project) => [project.key, project.name] as const),
+    );
+    return {
+      items: items.flatMap((item) => {
+        const key = keyOf(item.key);
+        const name = names.get(key);
+        return name === undefined ? [] : [{ ...item, project: { key, name } }];
+      }),
     };
   }
 

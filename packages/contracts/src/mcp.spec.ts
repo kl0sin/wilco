@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
-import { FILTER_VALUE, issueListQuery } from './mcp.js';
+import { FILTER_VALUE, issueListQuery, issueSearchQuery } from './mcp.js';
 
 describe('issueListQuery', () => {
   it('takes one value as a string and several as an array, trimmed, with limit 50 by default', () => {
@@ -37,5 +37,28 @@ describe('issueListQuery', () => {
       '019aa0c0-0000-7000-8000-000000000001',
     );
     expect(z.safeParse(FILTER_VALUE.assignee, 'ME').success).toBe(false);
+  });
+});
+
+describe('issueSearchQuery', () => {
+  it('takes the text trimmed, with limit 7 by default', () => {
+    expect(z.parse(issueSearchQuery, { text: ' route ' })).toEqual({ text: 'route', limit: 7 });
+    expect(z.parse(issueSearchQuery, { text: 'DSP-1', limit: '20' })).toEqual({
+      text: 'DSP-1',
+      limit: 20,
+    });
+  });
+  it.each([
+    ['no text', {}],
+    ['blank text', { text: '   ' }],
+    ['101 characters', { text: 'a'.repeat(101) }],
+    ['text twice', { text: ['a', 'b'] }],
+    ['a NUL', { text: 'a\u0000' }],
+    ['a limit of 0', { text: 'a', limit: '0' }],
+    ['a limit of 21', { text: 'a', limit: '21' }],
+    ['a cursor', { text: 'a', cursor: 'x' }],
+    ['a project', { text: 'a', project: 'DSP' }],
+  ])('refuses %s', (_name, query) => {
+    expect(z.safeParse(issueSearchQuery, query).success).toBe(false);
   });
 });

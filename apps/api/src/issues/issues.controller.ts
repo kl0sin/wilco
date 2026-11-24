@@ -8,6 +8,9 @@ import {
   type IssueList,
   type IssueListQuery,
   issueListQuery,
+  type IssueSearch,
+  type IssueSearchQuery,
+  issueSearchQuery,
   type TransitionIssue,
   transitionIssueSchema,
   type UpdateIssue,
@@ -61,6 +64,15 @@ export class IssuesController {
       cursor,
       limit,
     );
+  }
+
+  // Across every project the caller reads: the command menu's search.
+  @Get('issues')
+  find(
+    @CurrentAccess() access: Access,
+    @Query(new ZodPipe(issueSearchQuery)) query: IssueSearchQuery,
+  ): Promise<IssueSearch> {
+    return this.issues.find(access, query.text, query.limit);
   }
 
   @Get('projects/:key/labels')

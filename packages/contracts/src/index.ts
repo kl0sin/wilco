@@ -167,6 +167,8 @@ export {
   getProjectSchemaOutput,
   issueKeyInput,
   issueListQuery,
+  issueSearchQuery,
+  issueSearchSchema,
   listProjectsInput,
   listProjectsOutput,
   moveIssuesToSprintInput,
@@ -181,6 +183,8 @@ export {
   writeIssueOutput,
   type BoardQuery,
   type IssueListQuery,
+  type IssueSearch,
+  type IssueSearchQuery,
   type SearchIssuesInput,
 } from './mcp.js';
 export {
