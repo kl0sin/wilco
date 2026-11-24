@@ -1,0 +1,813 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Search or jump to: one list</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Martian+Mono:wght@500;700&family=Big+Shoulders+Display:wght@800&display=swap" rel="stylesheet">
+<style>
+/* ===== tokens: names follow new-issue/variants.html, extras from overlays.html ===== */
+:root{
+  --rail:#E9EDF4; --sheet:#F6F7FA; --lane:#ECEFF4; --card:#FFFFFF; --soft:#F3F5F9; --field:#FFFFFF;
+  --text:#0E1428; --text2:#3A4359; --text3:#545E76; --ring:#C9CEDA; --ring2:#848CA0;
+  --hair:rgba(13,20,38,.08); --hair2:rgba(13,20,38,.14);
+  --hover:rgba(14,20,40,.045); --press:rgba(14,20,40,.07);
+  --signal:#FF4F00; --on-signal:#0E1428; --blue:#2F6FE8; --veil:rgba(14,20,40,.38); --focus:#2F6FE8;
+  --sh-card:0 0 0 1px rgba(14,20,40,.06), 0 1px 2px rgba(14,20,40,.04);
+  --sh-pop:0 0 0 1px rgba(14,20,40,.11), 0 16px 40px -8px rgba(14,20,40,.22), 0 40px 80px -24px rgba(14,20,40,.36);
+  --st-todo:#6F788F; --st-progress:#A87800; --st-review:#2F6FE8; --st-readyqa:#C81E95; --st-inqa:#0A8F89; --st-done:#1C8F50;
+  --type-task:#2F6FE8; --type-bug:#D92D50; --type-story:#1C8F50;
+  --face-anna:#D6339A; --face-anna-ink:#FFE6F6; --face-anna-shade:#5A0B3E;
+  --face-piotr:#D96500; --face-piotr-ink:#FFF0E0; --face-piotr-shade:#5E2A00;
+  --face-jan:#1E7FD6; --face-jan-ink:#E6F2FF; --face-jan-shade:#0A3D73;
+  --face-tom:#00998A; --face-tom-ink:#DDFBF6; --face-tom-shade:#00433B;
+  --face-maja:#7A52D6; --face-maja-ink:#F1EBFF; --face-maja-shade:#35207A;
+  --face-olek:#5E7A1E; --face-olek-ink:#F0F8DD; --face-olek-shade:#2C3A0A;
+  --dur-fast:120ms; --dur-base:180ms; --dur-move:140ms; --curve-out:cubic-bezier(.2,0,0,1);
+  color-scheme:light;
+}
+[data-theme=dark]{
+  --rail:#070B17; --sheet:#0D1324; --lane:#111930; --card:#18213A; --soft:#202A47; --field:#121A2E;
+  --text:#EAEEF8; --text2:#BAC2D6; --text3:#A1AAC1; --ring:#36415F; --ring2:#6E7892;
+  --hair:rgba(255,255,255,.08); --hair2:rgba(255,255,255,.14);
+  --hover:rgba(255,255,255,.055); --press:rgba(255,255,255,.085);
+  --signal:#FF6420; --on-signal:#0A0F1E; --blue:#5B93FF; --veil:rgba(3,6,14,.6); --focus:#6FA0FF;
+  --sh-card:0 0 0 1px rgba(255,255,255,.08), 0 1px 2px rgba(0,0,0,.25);
+  --sh-pop:0 0 0 1px rgba(255,255,255,.12), 0 18px 44px -8px rgba(0,0,0,.7), 0 40px 80px -24px rgba(0,0,0,.6);
+  --st-todo:#8E97AD; --st-progress:#EDC044; --st-review:#5B93FF; --st-readyqa:#F06BCF; --st-inqa:#2CC4BC; --st-done:#3CC27A;
+  --type-task:#6FA0FF; --type-bug:#FF6B86; --type-story:#3CC27A;
+  --face-anna:#F25AB4; --face-anna-ink:#3D0A2B; --face-anna-shade:#7A1A52;
+  --face-piotr:#FF8A2A; --face-piotr-ink:#3D1A00; --face-piotr-shade:#7A3500;
+  --face-jan:#4A9DFF; --face-jan-ink:#0A2148; --face-jan-shade:#1B4F8F;
+  --face-tom:#22C4B0; --face-tom-ink:#03302B; --face-tom-shade:#065A50;
+  --face-maja:#A585FF; --face-maja-ink:#1E1040; --face-maja-shade:#4E3399;
+  --face-olek:#A3C450; --face-olek-ink:#1C2606; --face-olek-shade:#4D6418;
+  color-scheme:dark;
+}
+@media (prefers-reduced-motion:reduce){
+  :root{--dur-fast:.01ms;--dur-base:.01ms;--dur-move:.01ms}
+}
+
+/* ===== base ===== */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--rail);color:var(--text);font:400 14px/20px 'Instrument Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:8px}
+svg{display:block;flex-shrink:0}
+.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.grow{flex:1}
+.display{font-family:'Big Shoulders Display',system-ui,sans-serif;font-weight:800;letter-spacing:-.005em}
+.key{font-family:'Martian Mono',ui-monospace,monospace;font-size:11px;letter-spacing:-.02em;color:var(--text3);white-space:nowrap;font-weight:500}
+.key b{color:var(--text);font-weight:700}
+.kbd{font-family:'Martian Mono',ui-monospace,monospace;font-size:10px;line-height:16px;min-width:18px;height:18px;padding:0 5px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;gap:2px;flex:none;color:var(--text3);box-shadow:inset 0 0 0 1px var(--hair2);background:var(--sheet);font-weight:500}
+.kbd .sym{font:12px/1 system-ui,-apple-system,sans-serif}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ===== shell ===== */
+.shell{display:grid;grid-template-columns:248px minmax(0,1fr);height:100vh;height:100dvh}
+.side{display:flex;flex-direction:column;padding:12px;gap:4px;min-height:0;background:var(--rail)}
+.brand{display:flex;align-items:center;gap:8px;height:36px;padding:0 4px 0 8px;font:800 24px/1 'Big Shoulders Display',system-ui,sans-serif}
+.iconbtn{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--text3);transition:background-color var(--dur-fast),color var(--dur-fast)}
+.iconbtn:hover{background:var(--hover);color:var(--text)}
+.themebtn .sun{display:none}
+[data-theme=dark] .themebtn .sun{display:block}
+[data-theme=dark] .themebtn .moon{display:none}
+.switch{display:grid;grid-template-columns:32px 1fr 16px;align-items:center;gap:10px;height:52px;padding:0 10px 0 8px;border-radius:12px;text-align:left;margin:6px 0 2px;transition:background-color var(--dur-fast)}
+.switch:hover{background:var(--hover)}
+.switch b{display:block;font-weight:600;line-height:18px}
+.switch small{display:block;font:500 11px/14px 'Martian Mono',monospace;color:var(--text3)}
+.switch .i{color:var(--text3)}
+.jump{display:flex;align-items:center;gap:8px;height:34px;padding:0 6px 0 10px;margin:4px 0 12px;border-radius:9px;background:var(--field);box-shadow:inset 0 0 0 1px var(--hair2);color:var(--text3);text-align:left;width:100%;transition:box-shadow var(--dur-fast),color var(--dur-fast)}
+.jump:hover{box-shadow:inset 0 0 0 1px var(--ring2);color:var(--text2)}
+.jump .i{width:14px;height:14px}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{position:relative;display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:9px;color:var(--text2);font-weight:500;text-decoration:none;transition:background-color var(--dur-fast),color var(--dur-fast)}
+.nav a .i{color:var(--text3)}
+.nav a:hover{background:var(--hover);color:var(--text)}
+.nav a[aria-current]{background:var(--card);color:var(--text);font-weight:600;box-shadow:var(--sh-card)}
+.nav a[aria-current] .i{color:var(--text)}
+.nav a[aria-current]::before{content:"";position:absolute;left:-12px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--signal)}
+.group{font-size:12px;line-height:16px;color:var(--text3);padding:18px 10px 6px;font-weight:500}
+.acct{display:grid;grid-template-columns:28px 1fr;align-items:center;gap:10px;height:48px;padding:0 10px 0 8px;border-radius:12px;text-align:left;width:100%}
+.acct b{display:block;font-weight:600;line-height:18px}
+.acct small{display:block;font-size:12px;line-height:16px;color:var(--text3)}
+.sheet{margin:8px 8px 8px 0;background:var(--sheet);border-radius:16px;box-shadow:var(--sh-card);min-width:0;min-height:0;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.topline{display:none}
+
+/* ===== page header ===== */
+.phead{padding:16px 28px 0}
+.prow{display:flex;align-items:center;gap:20px;height:40px}
+.prow h1{margin:0;font-size:38px;line-height:40px}
+.ctx{display:flex;align-items:center;gap:12px;padding-left:20px;height:28px;box-shadow:inset 1px 0 0 var(--hair2);white-space:nowrap}
+.ctx b{font-weight:600}
+.ctx small{font-size:13px;color:var(--text3)}
+.meter{display:flex;gap:3px;align-items:flex-end;height:18px}
+.meter i{width:3.5px;height:14px;border-radius:2px;background:var(--ring2);opacity:.55}
+.meter i.p{background:var(--text);opacity:1}
+.meter i.now{background:var(--signal);height:18px;opacity:1}
+.btn{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 10px 0 12px;border-radius:9px;font-weight:600;white-space:nowrap}
+.btn.primary{background:var(--signal);color:var(--on-signal)}
+.btn.primary .kbd{background:rgba(14,20,40,.1);box-shadow:none;color:var(--on-signal)}
+.frow{display:flex;align-items:center;gap:4px;margin-top:12px;padding-bottom:12px;box-shadow:inset 0 -1px 0 var(--hair)}
+.fsearch{display:flex;align-items:center;gap:8px;height:30px;width:232px;padding:0 10px;border-radius:8px;background:var(--field);box-shadow:inset 0 0 0 1px var(--hair2);color:var(--text3);margin-right:8px}
+.chipf{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 9px 0 11px;border-radius:8px;color:var(--text2);font-weight:500}
+.chipf .i{width:12px;height:12px;color:var(--text3)}
+.body{flex:1;min-height:0;overflow:hidden;padding:16px 28px}
+
+/* board */
+.cols{display:flex;gap:12px;height:100%}
+.col{flex:0 0 220px;display:flex;flex-direction:column;gap:6px;background:var(--lane);border-radius:14px;padding:4px}
+.colh{display:flex;align-items:center;gap:8px;height:34px;padding:0 8px;font-weight:600}
+.card{background:var(--card);border-radius:11px;padding:10px 11px 9px;box-shadow:var(--sh-card)}
+.card .t{margin:4px 0 8px;font-weight:500;line-height:19px}
+.card .f{display:flex;align-items:center;gap:8px}
+/* issue */
+.issue{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:36px;max-width:1128px}
+.crumb{display:flex;align-items:center;gap:8px;color:var(--text3);font-weight:500;height:24px}
+.issue h1{margin:10px 0 14px;font-size:40px;line-height:44px;max-width:20ch}
+.prose{color:var(--text2);font-size:15px;line-height:25px;max-width:68ch}
+.prose p{margin:0 0 12px}
+.details{background:var(--card);border-radius:14px;box-shadow:var(--sh-card);padding:8px}
+.details h2{margin:0;padding:8px 12px 6px;font-size:13px;font-weight:600;color:var(--text3)}
+.prop{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:12px;min-height:38px;padding:0 12px}
+.prop span:first-child{color:var(--text3);font-size:13px}
+.prop span:last-child{display:flex;align-items:center;gap:8px;font-weight:500}
+/* backlog */
+.blist{display:flex;flex-direction:column;gap:16px;max-width:820px}
+.bhead{display:flex;align-items:baseline;gap:10px;padding:0 4px 8px}
+.bhead b{font-weight:600}
+.bhead small{color:var(--text3);font-size:13px}
+.rows{background:var(--card);border-radius:14px;box-shadow:var(--sh-card);padding:4px}
+.row{display:grid;grid-template-columns:14px 64px minmax(0,1fr) 20px;gap:10px;align-items:center;height:40px;padding:0 10px;border-radius:9px}
+.row .t{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+
+/* the quiet line a run leaves in the page */
+.would{position:absolute;left:28px;bottom:16px;display:flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 12px;border-radius:10px;background:var(--card);box-shadow:var(--sh-card);color:var(--text3);font-size:13px;opacity:0;transition:opacity var(--dur-base) var(--curve-out);pointer-events:none;max-width:calc(100% - 56px)}
+.would.on{opacity:1}
+.would code{font:500 11.5px/16px 'Martian Mono',monospace;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.would .i{color:var(--signal);width:14px;height:14px}
+
+/* ===== the prototype's own controls (not part of the design) ===== */
+.proto{position:fixed;bottom:16px;right:16px;z-index:120;display:flex;align-items:center;gap:8px;padding:4px;border-radius:12px;background:var(--card);box-shadow:var(--sh-pop)}
+.proto .lab{font-size:12px;color:var(--text3);padding:0 4px 0 8px;white-space:nowrap}
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--lane)}
+.seg button{height:28px;padding:0 10px;border-radius:7px;font-weight:600;font-size:13px;color:var(--text3);white-space:nowrap;transition:color var(--dur-fast),background-color var(--dur-fast)}
+.seg button:hover{color:var(--text)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:var(--sh-card)}
+
+/* ===== command menu ===== */
+.scrim{position:fixed;inset:0;z-index:90;background:var(--veil);display:none}
+.scrim.on{display:block;animation:fade var(--dur-base) var(--curve-out) both}
+.cmdk{position:absolute;left:calc(50% + 124px);top:96px;width:640px;max-width:calc(100vw - 32px);translate:-50% 0;background:var(--card);border-radius:16px;box-shadow:var(--sh-pop);overflow:hidden;display:flex;flex-direction:column;max-height:calc(100dvh - 140px)}
+.scrim.on .cmdk{animation:rise var(--dur-base) var(--curve-out) both}
+@keyframes fade{from{opacity:0}}
+@keyframes rise{from{opacity:0;transform:translateY(6px) scale(.985)}}
+@media (prefers-reduced-motion:reduce){.scrim.on,.scrim.on .cmdk{animation:none}}
+.cmdk-in{display:flex;align-items:center;gap:12px;height:56px;padding:0 14px 0 18px;box-shadow:inset 0 -1px 0 var(--hair);flex:none}
+.cmdk-in .i{color:var(--text3)}
+.cmdk-in input{flex:1;min-width:0;border:0;outline:0;background:transparent;font-size:16px;line-height:24px;caret-color:var(--signal);padding:0}
+.cmdk-in input::placeholder{color:var(--text3)}
+.cmdk-in input::-webkit-search-cancel-button{display:none}
+.list{position:relative;padding:6px 8px 8px;overflow-y:auto;overscroll-behavior:contain;min-height:0;scrollbar-width:thin}
+.hl{position:absolute;left:8px;right:8px;top:0;height:40px;border-radius:10px;background:var(--hover);box-shadow:inset 0 0 0 1px var(--hair);pointer-events:none;transition:transform var(--dur-move) var(--curve-out),height var(--dur-move) var(--curve-out);opacity:0}
+.hl.on{opacity:1}
+.hl::after{content:"";position:absolute;right:8px;top:50%;width:3px;height:16px;margin-top:-8px;border-radius:2px;background:var(--signal)}
+.g{padding:12px 10px 4px;font-size:12px;line-height:16px;color:var(--text3);font-weight:500}
+.g:first-child{padding-top:6px}
+.r{position:relative;display:grid;grid-template-columns:16px 58px minmax(0,1fr) auto;column-gap:12px;align-items:center;height:40px;padding:0 22px 0 12px;border-radius:10px;color:var(--text2);cursor:pointer;user-select:none}
+.r .ic{display:grid;place-items:center;width:16px;height:16px;color:var(--text3)}
+.r .lbl{grid-column:2/4;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.r .key+.lbl{grid-column:3}
+.r .lbl b{font-weight:500;color:var(--text)}
+.r .lbl .q{color:var(--text3)}
+.r mark{background:none;color:var(--text);font-weight:700;box-shadow:inset 0 -1.5px 0 var(--ring2)}
+.r .key mark{box-shadow:none;color:var(--text);font-weight:700;background:var(--soft);border-radius:3px}
+.r .end{display:flex;align-items:center;gap:8px;color:var(--text3);font-size:12.5px;white-space:nowrap}
+.r .tile16{border-radius:4px}
+.none{padding:18px 12px 12px;display:grid;gap:2px}
+.none b{font-weight:600}
+.none span{color:var(--text3);font-size:13px;line-height:19px}
+.none+.g{padding-top:8px}
+.cmdk-foot{display:flex;gap:18px;align-items:center;height:40px;padding:0 16px;box-shadow:inset 0 1px 0 var(--hair);background:var(--sheet);flex:none;color:var(--text3);font-size:12.5px;white-space:nowrap}
+.cmdk-foot .h{display:inline-flex;align-items:center;gap:4px}
+.cmdk-foot .h span{margin-left:3px}
+.cmdk-foot .scope{margin-left:auto;overflow:hidden;text-overflow:ellipsis}
+
+/* ===== narrow ===== */
+@media (max-width:899px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .side{position:fixed;left:0;top:0;bottom:0;width:316px;z-index:60;box-shadow:16px 0 40px -12px rgba(14,20,40,.4);transform:translateX(-105%);visibility:hidden;transition:transform var(--dur-base) var(--curve-out),visibility 0s var(--dur-base)}
+  .side.open{transform:none;visibility:visible;transition:transform var(--dur-base) var(--curve-out)}
+  .sidescrim{position:fixed;inset:0;z-index:55;background:var(--veil)}
+  .sheet{margin:0;border-radius:0;box-shadow:none}
+  .topline{display:flex;align-items:center;gap:8px;height:52px;padding:0 8px 0 6px;box-shadow:inset 0 -1px 0 var(--hair);flex:none}
+  .topline h2{margin:0;font-size:28px;line-height:30px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topline .btn{padding:0 10px}
+  .phead{display:none}
+  .body{padding:12px 16px;overflow:auto}
+  .cols{flex-direction:column;height:auto}
+  .col{flex:none}
+  .issue{grid-template-columns:minmax(0,1fr);gap:20px}
+  .issue h1{font-size:32px;line-height:36px}
+  .cmdk{left:50%;top:64px}
+  .would{left:16px;bottom:72px}
+  .proto{top:auto;bottom:12px;right:50%;translate:50% 0}
+  .proto .lab{display:none}
+}
+@media (max-width:640px){
+  .cmdk{top:0;left:0;right:0;width:auto;max-width:none;translate:none;border-radius:0 0 16px 16px;max-height:calc(100dvh - 76px)}
+  @keyframes rise{from{opacity:0;transform:translateY(-8px)}}
+  .cmdk-foot .scope{display:none}
+  .r .tw{display:none}
+  .r{padding-right:20px;column-gap:10px}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="var(--signal)"/><circle cx="12" cy="12" r="2.3" fill="var(--on-signal)"/><path d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="var(--on-signal)" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="f-anna" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="var(--face-anna)"/><clipPath id="ca"><circle cx="12" cy="12" r="12"/></clipPath><path clip-path="url(#ca)" d="M0 12.6V0H24V12.6C18.6 12.6 13.4 10 10.8 6.4 9 9.6 5 12.4 0 12.6Z" fill="var(--face-anna-shade)"/><circle cx="8.3" cy="14.6" r="1.9" fill="var(--face-anna-ink)"/><circle cx="15.7" cy="14.6" r="1.9" fill="var(--face-anna-ink)"/><path d="M9.2 18.2q2.8 2.2 5.6 0" fill="none" stroke-width="2" stroke-linecap="round" stroke="var(--face-anna-ink)"/></symbol>
+    <symbol id="f-piotr" viewBox="0 0 24 24"><clipPath id="cp"><rect width="24" height="24" rx="7.2"/></clipPath><g clip-path="url(#cp)"><rect width="24" height="24" fill="var(--face-piotr)"/><path d="M8 0H24V16C19 13 12.5 8 8 0Z" fill="var(--face-piotr-shade)"/></g><rect x="4.6" y="12.6" width="5.6" height="2.4" rx="1.2" fill="var(--face-piotr-ink)"/><rect x="13.4" y="12.6" width="5.6" height="2.4" rx="1.2" fill="var(--face-piotr-ink)"/><rect x="10" y="17.6" width="4" height="2.4" rx="1.2" fill="var(--face-piotr-ink)"/></symbol>
+    <symbol id="f-jan" viewBox="0 0 24 24"><rect width="24" height="24" rx="9" fill="var(--face-jan)"/><g fill="none" stroke-width="2.2" stroke="var(--face-jan-ink)"><circle cx="7.6" cy="11" r="3.9"/><circle cx="16.4" cy="11" r="3.9"/><path d="M11.5 11h1"/><path d="M9.8 18.2h4.4" stroke-linecap="round"/></g><circle cx="7.6" cy="11.2" r="1.3" fill="var(--face-jan-ink)"/><circle cx="16.4" cy="11.2" r="1.3" fill="var(--face-jan-ink)"/></symbol>
+    <symbol id="f-tom" viewBox="0 0 24 24"><clipPath id="ct"><circle cx="12" cy="12" r="12"/></clipPath><g clip-path="url(#ct)"><rect width="24" height="24" fill="var(--face-tom)"/><path d="M12 0H0V24H12Z" fill="var(--face-tom-shade)"/></g><circle cx="7.4" cy="11.4" r="2.1" fill="var(--face-tom)"/><circle cx="16.6" cy="11.4" r="2.1" fill="var(--face-tom-ink)"/><path d="M12 17.6h4.6" fill="none" stroke-width="2.2" stroke-linecap="round" stroke="var(--face-tom-ink)"/><path d="M7.4 17.6H12" fill="none" stroke-width="2.2" stroke-linecap="round" stroke="var(--face-tom)"/></symbol>
+    <symbol id="f-maja" viewBox="0 0 24 24"><rect width="24" height="24" rx="11" fill="var(--face-maja)"/><path d="M0 9C6 9 9 5 12 0H0Z" fill="var(--face-maja-shade)"/><path d="M5.6 13.6q1.8-2 3.6 0M14.8 13.6q1.8-2 3.6 0" fill="none" stroke-width="2" stroke-linecap="round" stroke="var(--face-maja-ink)"/><circle cx="12" cy="18.2" r="1.6" fill="var(--face-maja-ink)"/></symbol>
+    <symbol id="f-olek" viewBox="0 0 24 24"><rect width="24" height="24" rx="5" fill="var(--face-olek)"/><path d="M0 0H24V7H0Z" fill="var(--face-olek-shade)"/><circle cx="8" cy="12.6" r="2" fill="var(--face-olek-ink)"/><circle cx="16" cy="12.6" r="2" fill="var(--face-olek-ink)"/><path d="M8.6 18h6.8" fill="none" stroke-width="2.2" stroke-linecap="round" stroke="var(--face-olek-ink)"/></symbol>
+    <symbol id="t-dsp" viewBox="0 0 48 48"><clipPath id="tds"><rect width="48" height="48" rx="13"/></clipPath><g clip-path="url(#tds)"><rect width="48" height="48" fill="var(--face-anna)"/><path d="M0 13V0H48V11C38 11 28 8 22 2 18 8 9 12 0 13Z" fill="var(--face-anna-shade)"/></g><text x="24" y="39" text-anchor="middle" font-family="'Big Shoulders Display',system-ui,sans-serif" font-weight="800" font-size="24" fill="var(--face-anna-ink)">DSP</text></symbol>
+    <symbol id="t-dpf" viewBox="0 0 48 48"><clipPath id="tdp"><rect width="48" height="48" rx="13"/></clipPath><g clip-path="url(#tdp)"><rect width="48" height="48" fill="var(--face-tom)"/><path d="M24 0H0V16H24Z" fill="var(--face-tom-shade)"/></g><text x="24" y="39" text-anchor="middle" font-family="'Big Shoulders Display',system-ui,sans-serif" font-weight="800" font-size="24" fill="var(--face-tom-ink)">DPF</text></symbol>
+    <!-- 16 px tile for list rows: the 48 px drawing loses its letters at this size, so it keeps the colour and the cut only -->
+    <symbol id="m-dsp" viewBox="0 0 16 16"><clipPath id="mds"><rect width="16" height="16" rx="4.5"/></clipPath><g clip-path="url(#mds)"><rect width="16" height="16" fill="var(--face-anna)"/><path d="M0 4.3V0H16V3.7C12.7 3.7 9.3 2.7 7.3.7 6 2.7 3 4 0 4.3Z" fill="var(--face-anna-shade)"/></g></symbol>
+    <symbol id="m-dpf" viewBox="0 0 16 16"><clipPath id="mdp"><rect width="16" height="16" rx="4.5"/></clipPath><g clip-path="url(#mdp)"><rect width="16" height="16" fill="var(--face-tom)"/><path d="M8 0H0V5.3H8Z" fill="var(--face-tom-shade)"/></g></symbol>
+    <symbol id="y-task" viewBox="0 0 14 14"><g fill="none" stroke="var(--type-task)" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="1.75" width="10.5" height="10.5" rx="2.5"/><path d="M4.5 7.2 6.2 8.9 9.5 5.4"/></g></symbol>
+    <symbol id="y-bug" viewBox="0 0 14 14"><g fill="none" stroke="var(--type-bug)" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="5.25"/><path d="M3.3 10.7 10.7 3.3"/></g></symbol>
+    <symbol id="y-story" viewBox="0 0 14 14"><path d="M3 1.75h8v10.5L7 9.4l-4 2.85z" fill="none" stroke="var(--type-story)" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+    <symbol id="s-todo" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.4" fill="none" stroke-width="1.5" stroke-dasharray="2.3 1.9" stroke="var(--st-todo)"/></symbol>
+    <symbol id="s-progress" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.4" fill="none" stroke-width="1.5" stroke="var(--st-progress)"/><path d="M7 7V3.4A3.6 3.6 0 0 1 10.6 7Z" fill="var(--st-progress)"/></symbol>
+    <symbol id="s-review" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.4" fill="none" stroke-width="1.5" stroke="var(--st-review)"/><path d="M7 7V3.4A3.6 3.6 0 0 1 7 10.6Z" fill="var(--st-review)"/></symbol>
+    <symbol id="s-readyqa" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.4" fill="none" stroke-width="1.5" stroke="var(--st-readyqa)"/><path d="M7 7V3.4A3.6 3.6 0 1 1 3.4 7Z" fill="var(--st-readyqa)"/></symbol>
+    <symbol id="s-inqa" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.4" fill="none" stroke-width="1.5" stroke="var(--st-inqa)"/><path d="M7 7V3.4A3.6 3.6 0 1 1 4.45 4.45Z" fill="var(--st-inqa)"/></symbol>
+    <symbol id="s-done" viewBox="0 0 14 14"><circle cx="7" cy="7" r="6.15" fill="var(--st-done)"/><path d="M4.4 7.1 6.2 8.9 9.6 5.3" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" stroke="var(--card)"/></symbol>
+    <symbol id="i-issues" viewBox="0 0 16 16"><circle cx="3.2" cy="4" r=".6"/><circle cx="3.2" cy="8" r=".6"/><circle cx="3.2" cy="12" r=".6"/><path d="M6.5 4h7M6.5 8h7M6.5 12h5"/></symbol>
+    <symbol id="i-backlog" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="4.5" rx="1.5"/><path d="M2.5 10h11M2.5 13.5h7.5"/></symbol>
+    <symbol id="i-board" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2.2"/><path d="M6 2.5v11M10 2.5v7"/></symbol>
+    <symbol id="i-members" viewBox="0 0 16 16"><circle cx="6" cy="5.6" r="2.3"/><path d="M1.9 13.5c.6-2.4 2.2-3.6 4.1-3.6s3.5 1.2 4.1 3.6"/><path d="M10.6 3.6a2.1 2.1 0 0 1 0 4M11.8 9.9c1.2.4 2 1.6 2.3 3.6"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.1"/><path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2"/><circle cx="8" cy="8" r="4.6"/></symbol>
+    <symbol id="i-projects" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5" rx="1.5"/><rect x="9" y="2" width="5" height="5" rx="1.5"/><rect x="2" y="9" width="5" height="5" rx="1.5"/><rect x="9" y="9" width="5" height="5" rx="1.5"/></symbol>
+    <symbol id="i-people" viewBox="0 0 16 16"><circle cx="8" cy="5.8" r="2.6"/><path d="M3 14c.8-2.8 2.7-4.2 5-4.2s4.2 1.4 5 4.2"/></symbol>
+    <symbol id="i-fields" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="4" rx="1.4"/><rect x="2" y="9.5" width="8" height="4" rx="1.4"/><path d="M12.5 10.5v2"/></symbol>
+    <symbol id="i-beacon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none"/><path d="M5.6 5.6a3.4 3.4 0 0 0 0 4.8M10.4 5.6a3.4 3.4 0 0 1 0 4.8M3.6 3.6a6.2 6.2 0 0 0 0 8.8M12.4 3.6a6.2 6.2 0 0 1 0 8.8"/></symbol>
+    <symbol id="i-updown" viewBox="0 0 16 16"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></symbol>
+    <symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+    <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="8.5" rx="1.8"/><path d="M5.5 14h5M8 11.5V14"/></symbol>
+    <symbol id="i-out" viewBox="0 0 16 16"><path d="M9.5 3H4.2C3.5 3 3 3.5 3 4.2v7.6c0 .7.5 1.2 1.2 1.2h5.3M7 8h7M11.5 5.5 14 8l-2.5 2.5"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 5.5V4.2c0-.7-.5-1.2-1.2-1.2H4.2C3.5 3 3 3.5 3 4.2v5.1c0 .7.5 1.2 1.2 1.2h1.3"/></symbol>
+    <symbol id="i-cal" viewBox="0 0 16 16"><rect x="2.5" y="3.5" width="11" height="10" rx="2"/><path d="M2.5 7h11M5.5 2v3M10.5 2v3"/></symbol>
+    <symbol id="i-flag" viewBox="0 0 16 16"><path d="M3.5 14V2.5M3.5 3h8l-1.8 3 1.8 3h-8"/></symbol>
+    <symbol id="i-collapse" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2.2"/><path d="M6 2.5v11M10.5 6.5 9 8l1.5 1.5"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 16 16"><path d="M3 8h10M9 4l4 4-4 4"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 16 16"><path d="M2.5 4h11M4.5 8h7M6.5 12h3"/></symbol>
+  </defs>
+</svg>
+
+<div class="shell" id="shell">
+  <aside class="side" id="side" aria-label="Sidebar">
+    <div class="brand"><svg width="24" height="24" aria-hidden="true"><use href="#logo"/></svg><span style="margin-top:-2px">wilco</span><span class="grow"></span>
+      <button class="iconbtn themebtn" type="button" data-theme-toggle aria-label="Switch to the dark theme"><svg class="i moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="i sun" aria-hidden="true"><use href="#i-sun"/></svg></button></div>
+    <button class="switch" type="button" aria-haspopup="menu" aria-expanded="false">
+      <svg width="32" height="32" aria-hidden="true"><use href="#t-dsp"/></svg>
+      <span><b>Dispatch</b><small>DSP</small></span>
+      <svg class="i" aria-hidden="true"><use href="#i-updown"/></svg>
+    </button>
+    <button class="jump" type="button" id="jump" data-cmdk-open aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span class="grow">Search or jump to</span><span class="kbd" aria-hidden="true" data-mod></span></button>
+    <nav class="nav" aria-label="Project" id="pnav"></nav>
+    <div class="group" id="wsl">Workspace</div>
+    <nav class="nav" aria-labelledby="wsl">
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-projects"/></svg>Projects</a>
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-people"/></svg>People</a>
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-fields"/></svg>Custom fields</a>
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-beacon"/></svg>Connect your assistant</a>
+    </nav>
+    <div class="grow"></div>
+    <div class="acct"><svg width="28" height="28" aria-hidden="true"><use href="#f-anna"/></svg><span><b>Anna K.</b><small>Admin in Dispatch</small></span></div>
+  </aside>
+  <main class="sheet" id="sheet">
+    <div class="topline">
+      <button class="iconbtn" type="button" id="menuBtn" aria-label="Open the sidebar" aria-expanded="false" aria-controls="side"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <svg width="24" height="24" aria-hidden="true"><use href="#t-dsp"/></svg>
+      <h2 class="display" id="ttl">Board</h2><span class="grow"></span>
+      <button class="iconbtn" type="button" data-cmdk-open aria-haspopup="dialog" aria-label="Search or jump to" aria-keyshortcuts="Meta+K Control+K"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg></button>
+    </div>
+    <div id="page" style="display:contents"></div>
+    <div class="would" id="would" role="status"><svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg><span id="wouldText"></span></div>
+  </main>
+</div>
+
+<div class="proto" id="proto" role="group" aria-label="Prototype controls">
+  <span class="lab">Page behind</span>
+  <div class="seg" id="ctxSeg">
+    <button type="button" data-ctx="board" aria-pressed="true">Board</button>
+    <button type="button" data-ctx="issue" aria-pressed="false">DSP-14</button>
+    <button type="button" data-ctx="backlog" aria-pressed="false">Backlog</button>
+  </div>
+  <button class="iconbtn themebtn" type="button" data-theme-toggle aria-label="Switch to the dark theme"><svg class="i moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="i sun" aria-hidden="true"><use href="#i-sun"/></svg></button>
+</div>
+
+<div class="scrim" id="scrim">
+  <div class="cmdk" id="cmdk" role="dialog" aria-modal="true" aria-label="Search or jump to">
+    <div class="cmdk-in">
+      <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+      <input id="q" type="text" role="combobox" autocomplete="off" spellcheck="false" aria-expanded="true" aria-controls="list" aria-autocomplete="list" aria-describedby="cmdk-help" placeholder="Search issues, pages and actions" aria-label="Search or jump to">
+      <span class="kbd" aria-hidden="true" id="escCap">Esc</span>
+    </div>
+    <div class="list" id="listWrap"><div class="hl" id="hl" aria-hidden="true"></div><div id="list" role="listbox" aria-label="Results"></div></div>
+    <div class="cmdk-foot" aria-hidden="true">
+      <span class="h"><span class="kbd"><span class="sym">↑</span></span><span class="kbd"><span class="sym">↓</span></span><span>move</span></span>
+      <span class="h"><span class="kbd"><span class="sym">↵</span></span><span id="enterVerb">open</span></span>
+      <span class="h"><span class="kbd">Esc</span><span id="escVerb">close</span></span>
+      <span class="scope" id="scope"></span>
+    </div>
+    <p class="sr" id="cmdk-help">Type to search. Arrow keys move, Enter opens, Escape clears the search, then closes.</p>
+    <div class="sr" id="live" role="status" aria-live="polite"></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const root = document.documentElement;
+const ON_MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/* ===== invented data ===== */
+const PROJECTS = {
+  DSP: { key: 'DSP', name: 'Dispatch', method: 'Scrum', tile: 'm-dsp' },
+  DPF: { key: 'DPF', name: 'Depot floor', method: 'Kanban', tile: 'm-dpf' },
+};
+const PEOPLE = {
+  anna: { name: 'Anna K.', face: 'f-anna' }, piotr: { name: 'Piotr', face: 'f-piotr' }, jan: { name: 'Jan S.', face: 'f-jan' },
+  tom: { name: 'Tom R.', face: 'f-tom' }, maja: { name: 'Maja W.', face: 'f-maja' }, olek: { name: 'Olek B.', face: 'f-olek' },
+};
+const ME = 'anna';
+const STATUS = { todo: 'To do', progress: 'In progress', review: 'Review', readyqa: 'Ready for QA', inqa: 'In QA', done: 'Done' };
+const ISSUES = [
+  ['DSP-3', 'done', 'bug', 'jan', 'Route import fails on files with a byte order mark'],
+  ['DSP-7', 'done', 'story', 'maja', 'Dispatcher can pin a driver to a vehicle for the whole shift'],
+  ['DSP-9', 'inqa', 'task', 'tom', "Show the depot's opening hours on the stop sheet"],
+  ['DSP-11', 'readyqa', 'bug', 'jan', 'Stop sheet prints the wrong date after midnight'],
+  ['DSP-12', 'progress', 'story', 'anna', 'Let dispatch reassign a stop without calling the driver'],
+  ['DSP-14', 'progress', 'bug', 'piotr', 'Driver app loses the route after a phone call'],
+  ['DSP-15', 'review', 'bug', 'olek', 'Late-stop alert fires twice for the same stop'],
+  ['DSP-16', 'todo', 'story', null, 'Group stops by postcode on the day plan'],
+  ['DSP-17', 'todo', 'task', 'maja', 'Export the day plan as a CSV file'],
+  ['DSP-18', 'progress', 'story', 'tom', 'Drivers can mark a stop as refused at the door'],
+  ['DSP-19', 'todo', 'bug', null, 'Route map is blank on tablets in portrait'],
+  ['DSP-20', 'todo', 'task', 'anna', 'Remember the last depot a dispatcher used'],
+  ['DSP-21', 'done', 'bug', 'piotr', 'Vehicle list sorts plate numbers as text'],
+  ['DSP-22', 'review', 'task', 'maja', 'Add a note to a stop that only dispatch can see'],
+  ['DSP-23', 'inqa', 'bug', 'olek', 'Proof of delivery photo upload times out on a weak signal'],
+  ['DSP-24', 'todo', 'story', 'anna', 'Shift handover summary for the evening team'],
+  ['DSP-25', 'progress', 'task', 'jan', 'Speed up the day plan for routes with 200 stops'],
+  ['DSP-26', 'todo', 'task', null, "Warn when a route runs past the driver's shift"],
+  ['DSP-27', 'readyqa', 'bug', 'piotr', 'Customer signature is cropped on small phones'],
+  ['DSP-28', 'todo', 'story', 'tom', 'Reorder stops by dragging them on the map'],
+  ['DSP-29', 'todo', 'bug', null, 'Fuel card report totals are off by one day'],
+  ['DSP-30', 'todo', 'task', 'maja', 'Move stops from one route to another in bulk'],
+  ['DSP-31', 'todo', 'story', null, 'Show traffic delays next to each route'],
+  ['DSP-32', 'review', 'bug', 'jan', 'Driver chat keeps the keyboard open after sending'],
+  ['DSP-33', 'todo', 'task', 'olek', 'Daily report email for depot managers'],
+  ['DSP-34', 'todo', 'task', null, 'Archive routes older than a year'],
+  ['DPF-101', 'progress', 'bug', 'tom', 'Scanner beeps twice for one parcel'],
+  ['DPF-102', 'todo', 'bug', null, "Dock door board shows yesterday's arrivals"],
+  ['DPF-103', 'review', 'task', 'olek', 'Label printer queue per dock door'],
+  ['DPF-104', 'done', 'task', 'maja', 'Pallet count on the loading sheet'],
+  ['DPF-105', 'todo', 'story', null, 'Forklift checklist at the start of a shift'],
+  ['DPF-106', 'inqa', 'task', 'tom', 'Mark a dock door as blocked'],
+  ['DPF-107', 'todo', 'bug', 'jan', 'Loading sheet ignores mixed pallets'],
+  ['DPF-108', 'progress', 'task', 'anna', 'Pick list groups items by aisle'],
+  ['DPF-109', 'todo', 'task', null, 'Show which bay a returned parcel goes to'],
+  ['DPF-110', 'readyqa', 'story', 'piotr', 'Damaged goods photo on the receiving screen'],
+  ['DPF-111', 'todo', 'bug', 'olek', "Night shift sees the day shift's tasks"],
+  ['DPF-112', 'todo', 'story', null, 'Cycle count for one aisle at a time'],
+  ['DPF-113', 'done', 'bug', 'maja', 'Weigh station rounds kilograms down'],
+  ['DPF-114', 'review', 'task', 'jan', 'Print a route manifest for the driver at the dock'],
+].map(([key, status, type, who, title], rank) => ({ key, status, type, who, title, rank, project: key.split('-')[0], num: key.split('-')[1] }));
+const BY_KEY = Object.fromEntries(ISSUES.map(i => [i.key, i]));
+// What this person looked at, newest first (client-side, like the project recents).
+const RECENT = ['issue:DSP-14', 'project:DPF', 'issue:DSP-12', 'issue:DPF-108', 'issue:DSP-25'];
+const CURRENT_PROJECT = 'DSP';
+const SPRINT = { now: 'Sprint 14', next: 'Sprint 15', ends: 'ends Friday' };
+const DSP14_MOVES = ['todo', 'review', 'done']; // the transitions the workflow allows from In progress
+
+/* ===== state ===== */
+let ctx = 'board';
+let theme = 'light';
+let query = '';
+let rows = [];      // what the list shows, in order: options only
+let sel = 0;
+let back = null;    // where focus goes when the menu closes
+let announceTimer = 0;
+
+/* ===== what the menu can do ===== */
+const PAGE_DEFS = [
+  ['issues', 'Issues', 'i-issues', k => `/projects/${k}`],
+  ['backlog', 'Backlog', 'i-backlog', k => `/projects/${k}/backlog`],
+  ['board', 'Board', 'i-board', k => `/projects/${k}/board`],
+  ['members', 'Members', 'i-members', k => `/projects/${k}/members`],
+  ['settings', 'Settings', 'i-settings', k => `/projects/${k}/settings`],
+];
+const currentPage = () => ctx === 'issue' ? 'issues' : ctx;
+const currentIssue = () => ctx === 'issue' ? BY_KEY['DSP-14'] : null;
+
+function issueItem(i) {
+  return { id: 'issue-' + i.key, kind: 'issue', issue: i, text: i.title, path: '/issues/' + i.key };
+}
+function catalogue() {
+  const items = [];
+  for (const p of Object.values(PROJECTS)) {
+    for (const [id, label, icon, path] of PAGE_DEFS) {
+      const here = p.key === CURRENT_PROJECT && id === currentPage() && ctx !== 'issue';
+      items.push({ id: `page-${p.key}-${id}`, kind: 'page', icon, text: `${label} in ${p.name}`, label, where: p.name, path: path(p.key), project: p.key, here, kw: [p.key.toLowerCase()] });
+    }
+  }
+  const ws = [
+    ['projects', 'Projects', 'i-projects', '/', ['all projects']],
+    ['people', 'People', 'i-people', '/people', ['members', 'users']],
+    ['connect', 'Connect your assistant', 'i-beacon', '/connect', ['token', 'mcp']],
+    ['fields', 'Custom fields', 'i-fields', '/settings/fields', ['fields']],
+    ['newproject', 'New project', 'i-plus', '/projects/new', ['create project']],
+  ];
+  for (const [id, text, icon, path, kw] of ws) items.push({ id: 'page-' + id, kind: 'page', icon, text, path, kw });
+  for (const p of Object.values(PROJECTS)) {
+    const view = ctx === 'issue' ? '' : '/' + ctx;
+    items.push({ id: 'project-' + p.key, kind: 'project', project: p, text: p.name, path: `/projects/${p.key}${view}`, here: p.key === CURRENT_PROJECT, kw: [p.key.toLowerCase(), p.method.toLowerCase()] });
+  }
+  for (const i of ISSUES) items.push(issueItem(i));
+
+  // actions: only what the person may do here and now
+  items.push({ id: 'act-new', kind: 'action', icon: 'i-plus', text: 'New issue', sub: 'in Dispatch', cap: ctx === 'issue' ? '' : 'C', would: 'Would open New issue in Dispatch', kw: ['create', 'add issue'] });
+  const themes = [['light', 'Switch to the light theme', 'i-sun'], ['dark', 'Switch to the dark theme', 'i-moon'], ['auto', 'Let the system pick the theme', 'i-auto']];
+  for (const [t, text, icon] of themes) if (t !== theme) items.push({ id: 'act-theme-' + t, kind: 'action', icon, text, theme: t, kw: ['theme', 'appearance', 'mode'] });
+  items.push({ id: 'act-fold', kind: 'action', icon: 'i-collapse', text: 'Fold the sidebar', would: 'Would fold the sidebar to icons', kw: ['collapse', 'hide sidebar'] });
+  items.push({ id: 'act-signout', kind: 'action', icon: 'i-out', text: 'Sign out', would: 'Would sign out', kw: ['log out', 'logout'] });
+  const cur = currentIssue();
+  if (cur) {
+    items.push({ id: 'act-copy', kind: 'action', icon: 'i-copy', text: `Copy the line for ${cur.key}`, sub: 'for your assistant', would: `Would copy the line for ${cur.key} and say “Copied”`, kw: ['clipboard', 'assistant'] });
+    for (const s of DSP14_MOVES) items.push({ id: 'act-move-' + s, kind: 'action', dial: s, text: `Move ${cur.key} to ${STATUS[s]}`, would: s === 'done' ? `Would open the move panel to pick how ${cur.key} was resolved` : `Would move ${cur.key} to ${STATUS[s]}`, kw: ['status', 'transition'] });
+    for (const [id, p] of Object.entries(PEOPLE)) if (id !== cur.who) items.push({ id: 'act-assign-' + id, kind: 'action', face: p.face, text: id === ME ? `Assign ${cur.key} to me` : `Assign ${cur.key} to ${p.name}`, would: `Would assign ${cur.key} to ${id === ME ? 'you' : p.name}`, kw: ['assignee', 'give', id === ME ? 'anna' : ''], me: id === ME });
+    items.push({ id: 'act-sprint', kind: 'action', icon: 'i-cal', text: `Add ${cur.key} to ${SPRINT.next}`, would: `Would add ${cur.key} to ${SPRINT.next}`, kw: ['plan', 'sprint'] });
+  }
+  if (ctx === 'backlog') {
+    items.push({ id: 'act-plan', kind: 'action', icon: 'i-cal', text: 'Plan a sprint', sub: 'in Dispatch', would: 'Would open Plan a sprint on the backlog', kw: ['new sprint'] });
+    items.push({ id: 'act-end', kind: 'action', icon: 'i-flag', text: `End ${SPRINT.now} now`, would: `Would ask to confirm, then end ${SPRINT.now}`, kw: ['finish', 'close sprint', 'complete'] });
+  }
+  return items;
+}
+
+/* ===== matching and ranking ===== */
+const wordStart = (s, i) => i === 0 || /[\s\-/(“"']/.test(s[i - 1]);
+// Client-side rows (pages, projects, actions): the whole query anywhere, or every word at a word start.
+function matchLoose(text, q) {
+  const t = text.toLowerCase();
+  const at = t.indexOf(q);
+  if (at >= 0) return { score: at === 0 ? 300 : wordStart(t, at) ? 230 : 120, ranges: [[at, at + q.length]] };
+  const words = q.split(/\s+/).filter(Boolean);
+  if (words.length < 2) return null;
+  const ranges = [];
+  for (const w of words) {
+    let from = 0, hit = -1;
+    while ((from = t.indexOf(w, from)) >= 0) { if (wordStart(t, from) && !ranges.some(r => r[0] === from)) { hit = from; break; } from++; }
+    if (hit < 0) return null;
+    ranges.push([hit, hit + w.length]);
+  }
+  return { score: 180, ranges: ranges.sort((a, b) => a[0] - b[0]) };
+}
+// Issue titles: what the API does today, the title contains the text.
+function matchTitle(text, q) {
+  const at = text.toLowerCase().indexOf(q);
+  return at < 0 ? null : { score: at === 0 ? 260 : wordStart(text.toLowerCase(), at) ? 200 : 110, ranges: [[at, at + q.length]] };
+}
+const KEY_RE = /^([a-z]{2,5})-(\d+)$/i;
+
+function rank(raw, items) {
+  const q = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+  const out = [];
+  let missingKey = null;
+  const km = q.match(KEY_RE);
+  const exact = km ? (km[1] + '-' + km[2]).toUpperCase() : /^\d+$/.test(q) ? CURRENT_PROJECT + '-' + q : null;
+  if (km && !BY_KEY[exact]) missingKey = exact;
+  for (const it of items) {
+    let m = null, keyHit = null;
+    if (it.kind === 'issue') {
+      const i = it.issue, key = i.key.toLowerCase();
+      const recent = RECENT.includes('issue:' + i.key);
+      if (exact && i.key === exact) { out.push({ ...it, score: 10000, keyHit: [0, i.key.length], best: 'key' }); continue; }
+      // a key prefix searches that project: GET /projects/:key/issues?text=DSP-1
+      if (q.length >= 2 && key.startsWith(q.replace(/ /g, ''))) keyHit = [0, q.length];
+      if (/^\d+$/.test(q) && i.project === CURRENT_PROJECT && i.num.startsWith(q)) keyHit = [i.project.length + 1, i.project.length + 1 + q.length];
+      // titles are searched in the current project, and in what this person opened lately
+      if (q.length >= 2 && (i.project === CURRENT_PROJECT || recent)) m = matchTitle(i.title, q);
+      if (!m && !keyHit) continue;
+      let score = keyHit ? 520 - i.key.length * 4 : m.score;
+      score += (i.status !== 'done' ? 18 : 0) + (recent ? 45 : 0) + (i.project === CURRENT_PROJECT ? 8 : 0) - i.rank * .05;
+      out.push({ ...it, score, ranges: m ? m.ranges : [], keyHit });
+      continue;
+    }
+    m = matchLoose(it.text, q);
+    let score;
+    if (m) score = m.score;
+    else if ((it.kw || []).some(k => k && (k.startsWith(q) || q.split(' ').every(w => k.includes(w)))) && q.length >= 2) { score = 90; m = { ranges: [] }; }
+    else continue;
+    score += it.kind === 'project' ? 60 : it.kind === 'page' ? 45 : 25;
+    if (it.project === CURRENT_PROJECT) score += 20;
+    if (it.here) score -= 40;
+    if (it.me) score += 10;
+    if (it.kind === 'project' && RECENT.includes('project:' + it.project.key)) score += 30;
+    out.push({ ...it, score, ranges: m.ranges });
+  }
+  out.sort((a, b) => b.score - a.score);
+  // keep the list short enough to read: at most 12 issues
+  let n = 0;
+  return { rows: out.filter(r => r.kind !== 'issue' || ++n <= 12), missingKey };
+}
+
+/* ===== rendering ===== */
+function hiText(text, ranges) {
+  if (!ranges || !ranges.length) return esc(text);
+  let html = '', last = 0;
+  for (const [a, b] of ranges) { html += esc(text.slice(last, a)) + '<mark>' + esc(text.slice(a, b)) + '</mark>'; last = b; }
+  return html + esc(text.slice(last));
+}
+function keyHtml(key, hit) {
+  const [p, n] = key.split('-');
+  if (!hit) return `${p}-<b>${n}</b>`;
+  // mark the typed part of the key, keeping the quiet prefix and the bold number
+  return [...key].map((c, i) => {
+    const inNum = i > p.length, h = i >= hit[0] && i < hit[1];
+    const ch = esc(c);
+    return h ? `<mark>${inNum ? '<b>' + ch + '</b>' : ch}</mark>` : inNum ? `<b>${ch}</b>` : ch;
+  }).join('').replace(/<\/mark><mark>/g, '');
+}
+const TYPE_WORD = { issue: 'Issue', project: 'Project', page: 'Page', action: 'Action' };
+function rowHtml(r, k, typed) {
+  let ic, mid, end = '';
+  if (r.kind === 'issue') {
+    const i = r.issue;
+    ic = `<svg width="14" height="14"><use href="#s-${i.status}"/></svg>`;
+    mid = `<span class="key">${keyHtml(i.key, r.keyHit)}</span><span class="lbl"><b>${hiText(i.title, r.ranges)}</b></span>`;
+    const st = `${STATUS[i.status]}`;
+    end = i.project !== CURRENT_PROJECT ? PROJECTS[i.project].name : typed ? '<span class="tw">Issue</span>' : '';
+    r.sr = `${i.key}, ${i.title}, ${st}${i.project !== CURRENT_PROJECT ? ', in ' + PROJECTS[i.project].name : ''}`;
+  } else if (r.kind === 'project') {
+    ic = `<svg width="16" height="16" class="tile16"><use href="#${r.project.tile}"/></svg>`;
+    mid = `<span class="lbl"><b>${hiText(r.text, r.ranges)}</b> <span class="key">${r.project.key}</span></span>`;
+    end = r.here ? 'Current' : (typed ? '<span class="tw">Project</span>' : '');
+    r.sr = `${r.text}, project${r.here ? ', current' : ''}`;
+  } else {
+    if (r.dial) ic = `<svg width="14" height="14"><use href="#s-${r.dial}"/></svg>`;
+    else if (r.face) ic = `<svg width="16" height="16"><use href="#${r.face}"/></svg>`;
+    else ic = `<svg class="i"><use href="#${r.icon}"/></svg>`;
+    let label;
+    if (r.label && !typed) label = `<b>${esc(r.label)}</b>`;
+    else if (r.label) { // "Board in Dispatch": the page name strong, the project quiet
+      const cut = r.label.length;
+      const inLabel = (r.ranges || []).filter(([a]) => a < cut).map(([a, b]) => [a, Math.min(b, cut)]);
+      const inRest = (r.ranges || []).filter(([, b]) => b > cut).map(([a, b]) => [Math.max(a, cut) - cut, b - cut]);
+      label = `<b>${hiText(r.label, inLabel)}</b><span class="q">${hiText(r.text.slice(cut), inRest)}</span>`;
+    } else label = `<b>${hiText(r.text, r.ranges)}</b>${r.sub ? ` <span class="q">${esc(r.sub)}</span>` : ''}`;
+    mid = `<span class="lbl">${label}</span>`;
+    const cap = r.cap ? `<span class="kbd">${r.cap}</span>` : '';
+    end = (r.here ? 'Current' : typed ? `<span class="tw">${TYPE_WORD[r.kind]}</span>` : '') + cap;
+    r.sr = r.text + (r.sub ? ' ' + r.sub : '') + (r.here ? ', current page' : '') + (r.cap ? ', shortcut ' + r.cap : '');
+  }
+  return `<div class="r" role="option" id="o-${r.id}" data-k="${k}" aria-selected="false" aria-label="${esc(r.sr)}"><span class="ic" aria-hidden="true">${ic}</span>${mid}<span class="end" aria-hidden="true">${end}</span></div>`;
+}
+
+function emptyGroups(items) {
+  const byId = Object.fromEntries(items.map(i => [i.id, i]));
+  const recent = RECENT.map(r => { const [kind, key] = r.split(':'); return byId[kind + '-' + key]; })
+    .filter(r => r && !(r.kind === 'issue' && currentIssue() && r.issue.key === currentIssue().key)).slice(0, 4);
+  const pages = PAGE_DEFS.map(([id]) => byId[`page-${CURRENT_PROJECT}-${id}`]).filter(Boolean);
+  let acts;
+  if (ctx === 'issue') acts = ['act-move-review', 'act-assign-anna', 'act-copy', 'act-new'];
+  else if (ctx === 'backlog') acts = ['act-new', 'act-plan', 'act-end'];
+  else acts = ['act-new', theme === 'dark' ? 'act-theme-light' : 'act-theme-dark'];
+  return [
+    ['Recent', recent],
+    ['Dispatch', pages],
+    [ctx === 'issue' ? 'DSP-14' : 'Actions', acts.map(a => byId[a]).filter(Boolean)],
+  ];
+}
+
+function render() {
+  const items = catalogue();
+  const list = $('#list');
+  const typed = query.trim().length > 0;
+  let html = '';
+  rows = [];
+  if (!typed) {
+    emptyGroups(items).forEach(([label, rs], g) => {
+      if (!rs.length) return;
+      html += `<div role="group" aria-labelledby="g${g}"><div class="g" id="g${g}" role="presentation">${label}</div>`;
+      for (const r of rs) { html += rowHtml(r, rows.length, false); rows.push(r); }
+      html += '</div>';
+    });
+  } else {
+    const { rows: rs, missingKey } = rank(query, items);
+    if (!rs.length && missingKey) {
+      html += `<div class="none"><b>No ${esc(missingKey)}</b><span>It does not exist, or you cannot see it. Titles are searched in Dispatch, so a few words of it may find what you meant.</span></div>`;
+    } else if (!rs.length) {
+      const said = query.trim().length > 40 ? query.trim().slice(0, 40) + '…' : query.trim();
+      html += `<div class="none"><b>Nothing matches “${esc(said)}”</b><span>Issue titles are searched in Dispatch. A key like DPF-108 finds an issue in any project.</span></div>`;
+      const make = { id: 'act-new-titled', kind: 'action', icon: 'i-plus', text: `New issue “${said}”`, sub: 'in Dispatch', would: `Would open New issue in Dispatch with the title “${said}”` };
+      html += `<div class="g" role="presentation">You could</div>`;
+      html += rowHtml(make, 0, false); rows.push(make);
+    } else {
+      for (const r of rs) { html += rowHtml(r, rows.length, true); rows.push(r); }
+    }
+  }
+  list.innerHTML = html;
+  sel = 0;
+  select(0, false);
+  $('#escVerb').textContent = typed ? 'clear' : 'close';
+  $('#scope').textContent = 'Titles in Dispatch, keys anywhere';
+  if (typed) announce(rows.length && rows[0].id !== 'act-new-titled' ? `${rows.length} ${rows.length === 1 ? 'result' : 'results'}` : 'No results');
+  else announce('');
+}
+
+function announce(text) {
+  clearTimeout(announceTimer);
+  announceTimer = setTimeout(() => { $('#live').textContent = text; }, 350);
+}
+
+function select(k, animate) {
+  const els = [...document.querySelectorAll('#list .r')];
+  const hl = $('#hl');
+  if (!els.length) { hl.classList.remove('on'); $('#q').removeAttribute('aria-activedescendant'); return; }
+  sel = (k + els.length) % els.length;
+  els.forEach((e, i) => e.setAttribute('aria-selected', i === sel));
+  const el = els[sel];
+  $('#q').setAttribute('aria-activedescendant', el.id);
+  if (!animate) hl.style.transition = 'none';
+  hl.style.transform = `translateY(${el.offsetTop}px)`;
+  hl.style.height = el.offsetHeight + 'px';
+  hl.classList.add('on');
+  if (!animate) { hl.offsetHeight; hl.style.transition = ''; }
+  const r = rows[sel];
+  $('#enterVerb').textContent = r.kind === 'action' ? 'run' : 'open';
+  // keep the highlighted row in sight
+  const wrap = $('#listWrap'), top = el.offsetTop, bottom = top + el.offsetHeight;
+  if (top < wrap.scrollTop + 6) wrap.scrollTop = top - (sel === 0 ? 40 : 6);
+  else if (bottom > wrap.scrollTop + wrap.clientHeight - 6) wrap.scrollTop = bottom - wrap.clientHeight + 6;
+}
+
+/* ===== open, close, run ===== */
+const scrim = $('#scrim'), input = $('#q');
+const isOpen = () => scrim.classList.contains('on');
+function open(from) {
+  if (isOpen()) { input.focus(); return; }
+  closeSide();
+  back = from || (document.activeElement !== document.body ? document.activeElement : null);
+  query = ''; input.value = '';
+  scrim.classList.add('on');
+  $('#shell').inert = true;
+  render();
+  input.focus();
+}
+function close() {
+  if (!isOpen()) return;
+  scrim.classList.remove('on');
+  $('#shell').inert = false;
+  $('#live').textContent = '';
+  const target = back && back.isConnected && back.checkVisibility({ visibilityProperty: true }) ? back : visibleJump();
+  back = null;
+  target.focus();
+}
+function visibleJump() { return innerWidth < 900 ? document.querySelector('.topline [data-cmdk-open]') : $('#jump'); }
+
+function run(r) {
+  if (!r) return;
+  close();
+  if (r.theme) {
+    const want = r.theme === 'auto' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : r.theme;
+    setTheme(want);
+    say(r.theme === 'auto' ? 'The theme now follows your system' : `Switched to the ${r.theme} theme`);
+    return;
+  }
+  if (r.path) say(`Would open <code>${esc(r.path)}</code>`);
+  else say(esc(r.would || r.text));
+}
+let sayTimer = 0;
+function say(html) {
+  const w = $('#would');
+  $('#wouldText').innerHTML = html;
+  w.classList.add('on');
+  clearTimeout(sayTimer);
+  sayTimer = setTimeout(() => w.classList.remove('on'), 6000);
+}
+
+/* ===== events ===== */
+input.addEventListener('input', () => { query = input.value; render(); $('#listWrap').scrollTop = 0; });
+input.addEventListener('keydown', e => {
+  if (e.isComposing) return;
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); select(sel + (e.key === 'ArrowDown' ? 1 : -1), true); }
+  else if (e.key === 'Enter') { e.preventDefault(); run(rows[sel]); }
+  else if (e.key === 'Escape') { e.preventDefault(); if (input.value) { input.value = ''; query = ''; render(); } else close(); }
+  else if (e.key === 'Tab') e.preventDefault(); // focus stays in the field while the menu is open
+});
+let lastPointer = '';
+$('#list').addEventListener('mousemove', e => {
+  const at = e.clientX + ',' + e.clientY; if (at === lastPointer) return; lastPointer = at; // a scroll under a still pointer must not move the highlight
+  const r = e.target.closest('.r'); if (r && +r.dataset.k !== sel) select(+r.dataset.k, true);
+});
+$('#list').addEventListener('mousedown', e => e.preventDefault()); // keep focus in the field
+$('#list').addEventListener('click', e => { const r = e.target.closest('.r'); if (r) run(rows[+r.dataset.k]); });
+scrim.addEventListener('mousedown', e => { if (e.target === scrim) close(); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-cmdk-open]'); if (b) open(b); });
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') { e.preventDefault(); isOpen() ? close() : open(); return; }
+  if (e.key === 'Escape' && $('#side').classList.contains('open')) { closeSide(); $('#menuBtn').focus(); }
+});
+
+/* the sidebar slide-over under 900 px */
+let sideScrim = null;
+function closeSide() { $('#side').classList.remove('open'); $('#menuBtn').setAttribute('aria-expanded', 'false'); if (sideScrim) { sideScrim.remove(); sideScrim = null; } }
+$('#menuBtn').addEventListener('click', () => {
+  $('#side').classList.add('open'); $('#menuBtn').setAttribute('aria-expanded', 'true');
+  sideScrim = document.createElement('div'); sideScrim.className = 'sidescrim'; sideScrim.onclick = closeSide; document.body.append(sideScrim);
+  $('#jump').focus();
+});
+// opening from the slide-over gives focus back to the menu button
+$('#jump').addEventListener('click', e => { if (innerWidth < 900) { e.stopPropagation(); open($('#menuBtn')); } });
+
+/* theme */
+function setTheme(t) {
+  theme = t; root.dataset.theme = t;
+  document.querySelectorAll('[data-theme-toggle]').forEach(b => b.setAttribute('aria-label', `Switch to the ${t === 'dark' ? 'light' : 'dark'} theme`));
+  if (isOpen() && !query) render();
+}
+document.addEventListener('click', e => { if (e.target.closest('[data-theme-toggle]')) { setTheme(theme === 'dark' ? 'light' : 'dark'); if (isOpen()) input.focus(); } });
+
+/* context */
+document.querySelectorAll('[data-ctx]').forEach(b => b.addEventListener('click', () => {
+  ctx = b.dataset.ctx;
+  document.querySelectorAll('[data-ctx]').forEach(x => x.setAttribute('aria-pressed', x === b));
+  drawPage();
+  if (isOpen()) { render(); input.focus(); }
+}));
+
+/* ===== the page behind ===== */
+const face = (who, s = 20) => who ? `<svg width="${s}" height="${s}" aria-label="${PEOPLE[who].name}" role="img"><use href="#${PEOPLE[who].face}"/></svg>` : `<span style="width:${s}px;height:${s}px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ring2);display:block;opacity:.6" aria-label="Unassigned" role="img"></span>`;
+const dial = s => `<svg width="14" height="14" aria-hidden="true"><use href="#s-${s}"/></svg>`;
+const keyTag = k => `<span class="key">${k.split('-')[0]}-<b>${k.split('-')[1]}</b></span>`;
+const meter = `<span class="meter" aria-hidden="true">${'<i class="p"></i>'.repeat(6)}<i class="now"></i>${'<i></i>'.repeat(3)}</span>`;
+function header(title, extra) {
+  return `<div class="phead"><div class="prow"><h1 class="display">${title}</h1><div class="ctx"><svg width="20" height="20" aria-hidden="true"><use href="#t-dsp"/></svg><b>${SPRINT.now}</b>${meter}<small>${SPRINT.ends}</small></div><span class="grow"></span><span class="btn primary"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New issue<span class="kbd">C</span></span></div>
+  <div class="frow"><span class="fsearch"><svg class="i" style="width:14px;height:14px" aria-hidden="true"><use href="#i-filter"/></svg>Filter ${extra}</span><span class="chipf">Assignee<svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span><span class="chipf">Type<svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span><span class="chipf">Priority<svg class="i" aria-hidden="true"><use href="#i-down"/></svg></span></div></div>`;
+}
+function drawPage() {
+  const dsp = ISSUES.filter(i => i.project === 'DSP');
+  let html;
+  if (ctx === 'board') {
+    const lanes = ['todo', 'progress', 'review', 'readyqa'];
+    html = header('Board', 'cards') + `<div class="body"><div class="cols">${lanes.map(s => `<section class="col" aria-label="${STATUS[s]}"><div class="colh">${dial(s)}${STATUS[s]}</div>${dsp.filter(i => i.status === s).slice(0, 4).map(i => `<article class="card">${keyTag(i.key)}<div class="t">${esc(i.title)}</div><div class="f"><svg width="14" height="14" aria-hidden="true"><use href="#y-${i.type}"/></svg><span class="grow"></span>${face(i.who)}</div></article>`).join('')}</section>`).join('')}</div></div>`;
+  } else if (ctx === 'issue') {
+    const i = BY_KEY['DSP-14'];
+    html = `<div class="body" style="padding-top:22px"><div class="issue"><div><div class="crumb"><svg width="20" height="20" aria-hidden="true"><use href="#t-dsp"/></svg>Dispatch<span>/</span>${keyTag(i.key)}</div>
+      <h1 class="display">${esc(i.title)}</h1>
+      <div class="prose"><p>When a driver takes a phone call while the route is open, the app comes back to an empty map and the stop list is gone. It happens on both platforms, more often on older phones.</p><p>Steps: open today's route, take or make a call for longer than about a minute, come back to the app. The route is reloaded only after a full restart.</p><p>Expected: the route and the current stop are kept, and the map shows where the driver is.</p></div></div>
+      <aside class="details" aria-label="Details"><h2>Details</h2>
+        <div class="prop"><span>Status</span><span>${dial(i.status)}${STATUS[i.status]}</span></div>
+        <div class="prop"><span>Assignee</span><span>${face(i.who)}${PEOPLE[i.who].name}</span></div>
+        <div class="prop"><span>Type</span><span><svg width="14" height="14" aria-hidden="true"><use href="#y-bug"/></svg>Bug</span></div>
+        <div class="prop"><span>Priority</span><span>High</span></div>
+        <div class="prop"><span>Sprint</span><span>${SPRINT.now}</span></div>
+        <div class="prop"><span>Size</span><span class="key" style="color:var(--text)">3</span></div>
+      </aside></div></div>`;
+  } else {
+    const inSprint = dsp.filter(i => i.status !== 'done' && i.status !== 'todo').slice(0, 7);
+    const later = dsp.filter(i => i.status === 'todo').slice(0, 8);
+    const list = l => `<div class="rows">${l.map(i => `<div class="row">${dial(i.status)}${keyTag(i.key)}<span class="t">${esc(i.title)}</span>${face(i.who)}</div>`).join('')}</div>`;
+    html = header('Backlog', 'the backlog') + `<div class="body"><div class="blist"><section><div class="bhead"><b>${SPRINT.now}</b><small>${SPRINT.ends}</small></div>${list(inSprint)}</section><section><div class="bhead"><b>Backlog</b></div>${list(later)}</section></div></div>`;
+  }
+  $('#page').innerHTML = html;
+  $('#ttl').textContent = ctx === 'issue' ? 'DSP-14' : ctx === 'board' ? 'Board' : 'Backlog';
+  $('#pnav').innerHTML = PAGE_DEFS.map(([id, label, icon]) => `<a href="#"${id === currentPage() ? ' aria-current="page"' : ''}><svg class="i" aria-hidden="true"><use href="#${icon}"/></svg>${label}</a>`).join('');
+}
+
+/* ===== start ===== */
+document.querySelectorAll('[data-mod]').forEach(k => k.innerHTML = ON_MAC ? '<span class="sym">⌘</span>K' : 'Ctrl K');
+drawPage();
+open(visibleJump());
+window.cmdk = { rank: q => rank(q, catalogue()).rows.map(r => r.id), open, close, isOpen, setCtx: c => document.querySelector(`[data-ctx="${c}"]`).click() };
+</script>
+</body>
+</html>

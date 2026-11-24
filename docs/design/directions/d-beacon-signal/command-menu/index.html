@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Command menu: comparison</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:wght@600..900&family=Instrument+Sans:wdth,wght@75..100,400..700&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap">
+<style>
+:root{
+  --rail:#E9EDF4; --sheet:#F6F7FA; --lane:#ECEFF4; --card:#FFFFFF; --soft:#F3F5F9;
+  --text:#0E1428; --text2:#3A4359; --text3:#545E76; --ring:#C9CEDA; --ring2:#848CA0;
+  --hair:#0E142814; --hair2:#0E142824; --signal:#FF4F00; --on-signal:#0E1428; --signal-soft:#FFEDE3; --focus:#2F6FE8;
+  --sh-card:0 0 0 1px #0E14280F, 0 1px 2px #0E14280A; --sh-hover:0 0 0 1px #0E14281C, 0 6px 16px -6px #0E142833;
+  --dur-fast:120ms; --dur-base:180ms; --curve-out:cubic-bezier(.2,0,0,1);
+  color-scheme:light;
+}
+[data-theme=dark]{
+  --rail:#070B17; --sheet:#0D1324; --lane:#111930; --card:#18213A; --soft:#202A47;
+  --text:#EAEEF8; --text2:#BAC2D6; --text3:#A1AAC1; --ring:#36415F; --ring2:#6E7892;
+  --hair:#FFFFFF14; --hair2:#FFFFFF24; --signal:#FF6420; --on-signal:#0A0F1E; --signal-soft:#3A1E12; --focus:#6FA0FF;
+  --sh-card:0 0 0 1px #FFFFFF14, 0 1px 2px #00000040; --sh-hover:0 0 0 1px #FFFFFF26, 0 8px 20px -8px #000000B3;
+  color-scheme:dark;
+}
+@media (prefers-reduced-motion:reduce){:root{--dur-fast:.01ms;--dur-base:.01ms}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sheet);color:var(--text);font:400 14px/20px 'Instrument Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:12px}
+.wrap{max-width:1128px;margin:0 auto;padding:36px 28px 80px}
+.head{display:flex;align-items:flex-start;gap:16px}
+h1{font:800 38px/40px 'Big Shoulders',system-ui,sans-serif;margin:0 0 8px;letter-spacing:-.005em}
+.lead{margin:0;color:var(--text2);font-size:15px;line-height:25px;max-width:68ch}
+.theme{margin-left:auto;flex:none;height:34px;padding:0 14px;border-radius:9px;border:0;background:var(--card);box-shadow:var(--sh-card);color:var(--text);font:600 13px/1 'Instrument Sans',sans-serif;cursor:pointer}
+h2{font-size:15px;line-height:20px;font-weight:650;margin:40px 0 12px}
+.rec{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:28px;align-items:center;background:var(--card);border-radius:16px;box-shadow:var(--sh-card);padding:20px;margin-top:28px;text-decoration:none;transition:box-shadow var(--dur-fast) var(--curve-out),transform var(--dur-fast) var(--curve-out)}
+.rec:hover{box-shadow:var(--sh-hover);transform:translateY(-1px)}
+.rec img,.dir img{display:block;width:100%;height:auto;border-radius:10px;box-shadow:0 0 0 1px var(--hair2)}
+.tag{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border-radius:6px;background:var(--signal-soft);color:var(--text);font-size:12px;font-weight:650}
+.tag::before{content:"";width:3px;height:12px;border-radius:2px;background:var(--signal)}
+.rec h3{font:800 30px/32px 'Big Shoulders',system-ui,sans-serif;margin:10px 0 12px}
+.rec ul{margin:0 0 16px;padding-left:18px;color:var(--text2);line-height:22px}
+.rec li{margin-bottom:6px}
+.open{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:9px;background:var(--signal);color:var(--on-signal);font-weight:650}
+.more{margin:10px 0 0;color:var(--text3);font-size:13px}
+.more a{color:var(--text2)}
+.dirs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.dir{display:block;background:var(--card);border-radius:14px;box-shadow:var(--sh-card);padding:14px;text-decoration:none;transition:box-shadow var(--dur-fast) var(--curve-out),transform var(--dur-fast) var(--curve-out)}
+.dir:hover{box-shadow:var(--sh-hover);transform:translateY(-1px)}
+.dir h3{margin:14px 2px 8px;font-size:15px;font-weight:650}
+.dir p{margin:0 2px 6px;color:var(--text2);font-size:13.5px;line-height:20px}
+.dir p b{color:var(--text);font-weight:600}
+table{border-collapse:collapse;width:100%;max-width:720px;background:var(--card);border-radius:14px;box-shadow:var(--sh-card);overflow:hidden}
+th,td{text-align:left;padding:10px 16px;box-shadow:inset 0 -1px var(--hair)}
+th{font-size:12.5px;font-weight:500;color:var(--text3)}
+td.n{font-family:'Martian Mono',ui-monospace,monospace;font-stretch:87.5%;font-weight:700;font-size:13px}
+tr:last-child td{box-shadow:none}
+.win{color:var(--text3);font-weight:400;font-family:'Instrument Sans',sans-serif;font-size:12px;margin-left:6px}
+.foot{margin-top:12px;color:var(--text3);font-size:13px;max-width:82ch}
+@media (max-width:899px){.rec{grid-template-columns:minmax(0,1fr)}.dirs{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:599px){.wrap{padding:24px 16px 60px}.head{flex-direction:column}.theme{margin-left:0}th,td{padding:10px 10px}}
+@media (prefers-reduced-motion:reduce){.rec:hover,.dir:hover{transform:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>Command menu: “Search or jump to”</h1>
+      <p class="lead">Three directions for the menu under ⌘K / Ctrl+K, two ratings (use and accessibility, look and cost) and one recommended prototype that takes the best of them. Every prototype works in the browser: the switch at the top changes the page underneath (board, issue DSP-14, backlog) and the theme.</p>
+    </div>
+    <button class="theme" type="button" id="theme">Dark theme</button>
+  </div>
+
+  <a class="rec" href="recommended/index.html">
+    <img src="recommended/open-light.png" alt="The recommended menu open on the Dispatch board: New issue at the top, the project's pages, recent issues" width="1440" height="900">
+    <div>
+      <span class="tag">Recommended</span>
+      <h3>One list, with a second step</h3>
+      <ul>
+        <li>The base is list A: one field, one list, the exact key always at the top. The fewest keys to the three main targets (DSP-22, the Depot floor board, a new issue) on today's API.</li>
+        <li>From C: everything that changes data goes through a second step in the same window. Move picks the next status forward by default, and End sprint picks “Keep it running”.</li>
+        <li>The look is faithful to the approved window from overlays.html (620 px, 38 px rows, the caret alone in the accent colour), with a real Close button on the phone.</li>
+      </ul>
+      <span class="open">Open the prototype</span>
+    </div>
+  </a>
+  <p class="more">The reasoning, the scope of the first version and what waits for a new API: <a href="recommended/notes.md">recommended/notes.md</a></p>
+
+  <h2>Three directions</h2>
+  <div class="dirs">
+    <a class="dir" href="a-one-list/index.html">
+      <img src="a-one-list/open-light.png" alt="Direction A, one list" width="1440" height="900" loading="lazy">
+      <h3>A. One list</h3>
+      <p><b>Best:</b> nothing to learn. Enter always does the obvious thing, and no match or no key is clearly explained.</p>
+      <p><b>Weak:</b> Enter changed data straight from the list, and the window changed its height with every character.</p>
+    </a>
+    <a class="dir" href="b-scopes/index.html">
+      <img src="b-scopes/open-light.png" alt="Direction B, scopes" width="1440" height="900" loading="lazy">
+      <h3>B. Scopes</h3>
+      <p><b>Best:</b> you always see where you are searching, and the preview shows the issue's details.</p>
+      <p><b>Weak:</b> the window is 900 px instead of 620, and Tab and Backspace change the scope, so there is one more idea to learn.</p>
+    </a>
+    <a class="dir" href="c-actions/index.html">
+      <img src="c-actions/open-light.png" alt="Direction C, actions first" width="1440" height="900" loading="lazy">
+      <h3>C. Actions first</h3>
+      <p><b>Best:</b> the most polished. The second step, blocked statuses and a fixed window height.</p>
+      <p><b>Weak:</b> a dangerous Enter (route ↵ ↵ ended a sprint, ⌘K ↵ ↵ moved an issue back), and the first group changes from page to page.</p>
+    </a>
+  </div>
+
+  <h2>Ratings</h2>
+  <table>
+    <thead><tr><th>Direction</th><th>Use and accessibility</th><th>Look and cost</th></tr></thead>
+    <tbody>
+      <tr><td>A. One list</td><td class="n">7<span class="win">winner</span></td><td class="n">7</td></tr>
+      <tr><td>B. Scopes</td><td class="n">5</td><td class="n">4.5</td></tr>
+      <tr><td>C. Actions first</td><td class="n">6</td><td class="n">8<span class="win">winner</span></td></tr>
+    </tbody>
+  </table>
+  <p class="foot">The ratings differ in their winner. What decides is what leads faster to the three most common targets and fits today's API. That is why A is the base, and the second step and the finish come from C. Searching titles across all projects needs a new API and waits for later.</p>
+</div>
+<script>
+const b = document.getElementById('theme');
+b.addEventListener('click', () => {
+  const h = document.documentElement, dark = h.dataset.theme !== 'dark';
+  h.dataset.theme = dark ? 'dark' : 'light';
+  b.textContent = dark ? 'Light theme' : 'Dark theme';
+});
+</script>
+</body>
+</html>

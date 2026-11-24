@@ -1,0 +1,25 @@
+<div class="scrim" id="scrim"></div>
+<div class="pos" id="pos">
+  <div class="cmdk" id="cmdk" role="dialog" aria-modal="true" aria-label="Search or jump to">
+    <div class="inrow">
+      <span class="lead" id="lead"></span>
+      <span class="crumbs-in" id="crumbsIn"></span>
+      <input id="q" type="text" role="combobox" aria-expanded="true" aria-controls="lb" aria-autocomplete="list" aria-label="Search or jump to" aria-describedby="cm-msg cm-scope" autocomplete="off" spellcheck="false">
+      <span class="kbd kesc" aria-hidden="true">Esc</span>
+      <button class="closeb" type="button" id="closeb" aria-label="Close" aria-keyshortcuts="Escape"><svg class="i" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <div class="list" id="list">
+      <div class="msg" id="cm-msg"></div>
+      <div class="view" id="lb" role="listbox" aria-label="Results"></div>
+    </div>
+    <div class="foot">
+      <span class="hints" aria-hidden="true">
+        <span class="hint"><span class="kbd sym">↑</span><span class="kbd sym">↓</span><span>move</span></span>
+        <span class="hint"><span class="kbd sym">↵</span><span id="enterHint">open</span></span>
+        <span class="hint"><span class="kbd">Esc</span><span id="escHint">close</span></span>
+      </span>
+      <span class="where" id="cm-scope">Titles in Dispatch, keys anywhere</span>
+    </div>
+    <div class="sr" id="live" aria-live="polite"></div>
+  </div>
+</div>

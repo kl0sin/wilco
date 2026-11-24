@@ -1,0 +1,91 @@
+/* ===== command menu: the overlays.html panel (620 wide, top 96, radius 16, 56 input, 38 rows radius 9, list up to 420) ===== */
+.scrim{position:fixed;inset:0;z-index:90;background:var(--veil);display:none}
+.scrim.on{display:block;animation:fade var(--dur-base) var(--curve-out) both}
+.pos{position:fixed;z-index:91;top:96px;left:256px;right:8px;display:none;justify-content:center;pointer-events:none}
+.pos.on{display:flex}
+.cmdk{pointer-events:auto;width:min(620px,100% - 48px);background:var(--card);border-radius:16px;box-shadow:var(--sh-pop);overflow:hidden;display:flex;flex-direction:column;transform-origin:50% 0;animation:pop var(--dur-base) var(--curve-out) both}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{from{opacity:0;transform:translateY(-6px) scale(.98)}}
+.inrow{display:flex;align-items:center;gap:8px;height:56px;padding:0 12px 0 16px;box-shadow:inset 0 -1px 0 var(--hair);flex:none;min-width:0}
+.inrow .lead{width:20px;flex:none;display:grid;place-items:center;color:var(--text3)}
+.back{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--text2);flex:none;transition:background-color var(--dur-fast),color var(--dur-fast)}
+.back:hover{background:var(--hover);color:var(--text)}
+.crumbs-in{display:flex;align-items:center;gap:4px;min-width:0;flex:0 1 auto;color:var(--text);font-weight:600;white-space:nowrap}
+.crumbs-in:empty{display:none}
+.crumbs-in span{overflow:hidden;text-overflow:ellipsis}
+.crumbs-in .csep{width:12px;height:12px;color:var(--text3)}
+.inrow input{flex:1;min-width:60px;border:0;outline:0;background:transparent;font-size:16px;line-height:24px;padding:0;caret-color:var(--signal)}
+.inrow input:focus-visible{outline:0}
+.inrow input::placeholder{color:var(--text3)}
+.closeb{display:none;width:32px;height:32px;margin-right:-4px;border-radius:8px;place-items:center;color:var(--text2)}
+.list{max-height:420px;overflow-y:auto;overscroll-behavior:contain;padding:4px 8px 8px}
+.msg{padding:14px 12px 8px;color:var(--text3);font-size:13px;line-height:19px}
+.msg:empty{display:none}
+.msg>b{display:block;color:var(--text);font-size:14px;font-weight:600;margin-bottom:2px}
+.msg .key{font-size:11.5px}
+.view{position:relative}
+.view.fwd{animation:inF var(--dur-base) var(--curve-out) both}
+.view.bwd{animation:inB var(--dur-base) var(--curve-out) both}
+@keyframes inF{from{opacity:0;transform:translateX(12px)}}
+@keyframes inB{from{opacity:0;transform:translateX(-12px)}}
+.hl{position:absolute;left:0;right:0;top:0;height:38px;border-radius:9px;background:var(--sel);pointer-events:none;opacity:0;transition:transform var(--dur-fast) var(--curve-out)}
+.hl::after{content:"";position:absolute;right:8px;top:11px;width:3px;height:16px;border-radius:2px;background:var(--signal)}
+.gl{display:flex;align-items:baseline;gap:8px;padding:10px 10px 4px;font-size:12px;line-height:16px;color:var(--text3);font-weight:500;white-space:nowrap;overflow:hidden}
+.gl .key{font-size:11px}
+.gl .key b{color:var(--text2)}
+.gl em{font-style:normal;overflow:hidden;text-overflow:ellipsis}
+.r{position:relative;display:flex;align-items:center;gap:10px;height:38px;padding:0 20px 0 10px;border-radius:9px;cursor:pointer;color:var(--text)}
+.r .ic{width:20px;height:20px;display:grid;place-items:center;color:var(--text3);flex:none}
+.r[aria-selected=true] .ic{color:var(--text)}
+.r .t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.r .t .sub{color:var(--text3);font-weight:400}
+.r .m{display:flex;align-items:center;gap:6px;color:var(--text3);font-size:13px;white-space:nowrap;flex:none}
+.r .cur{color:var(--text3);font-size:12.5px;flex:none}
+.r .end{width:14px;height:14px;flex:none;color:var(--text3);display:grid;place-items:center}
+.r[aria-disabled=true]{cursor:default;color:var(--text3)}
+.r[aria-disabled=true] .t{font-weight:400}
+.r.iss .key{width:58px;flex:none}
+.r.pending .t{color:var(--text3);font-weight:400}
+.r .proj{display:flex;align-items:center;gap:6px}
+mark{background:none;color:inherit;font-weight:inherit;text-decoration:underline;text-decoration-color:var(--text);text-decoration-thickness:1px;text-underline-offset:3px}
+.foot{display:flex;gap:16px;align-items:center;height:40px;padding:0 16px;box-shadow:inset 0 1px 0 var(--hair);background:var(--sheet);flex:none;white-space:nowrap;overflow:hidden}
+.hints{display:flex;gap:16px;align-items:center}
+.hint{display:inline-flex;align-items:center;gap:4px;color:var(--text3);font-size:12.5px}
+.hint>span:last-child{margin-left:4px}
+.where{margin-left:auto;color:var(--text3);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;min-width:0}
+@media (prefers-reduced-motion:reduce){.hl{transition:none}.view.fwd,.view.bwd,.cmdk,.scrim.on{animation:none}}
+
+/* ===== narrow: under 900 the sidebar slides over, the menu is a sheet inset 8 px from the top ===== */
+@media (max-width:899px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .side{display:none}
+  .shell.open .side{display:flex;position:fixed;z-index:60;left:0;top:44px;bottom:0;width:316px;max-width:88vw;background:var(--rail);box-shadow:16px 0 40px -12px #0E142866}
+  .sheet{margin:8px}
+  .top{padding:6px 10px 6px 6px}
+  .narrow{display:grid}
+  .crumbs .wide{display:none}
+  .said{order:9;flex-basis:100%;margin:0 0 2px 6px}
+  .phead,.lanes,.ipage,.bl{padding-left:16px;padding-right:16px}
+  .ipage{grid-template-columns:minmax(0,1fr);gap:24px}
+  .ipage h1{font-size:34px;line-height:36px}
+  .ctx{padding-left:0;box-shadow:none}
+  .prow .btn{display:none}
+  .pos{top:52px;left:8px;right:8px}
+  .cmdk{width:100%;max-width:620px}
+}
+@media (max-width:599px){
+  .proto .what,.proto .lbl,.proto>.grow{display:none}
+  .long{display:none}.short{display:inline}
+  .proto{padding:0 8px 0 12px;gap:8px}
+  .proto .seg{flex:1;min-width:0}
+  .proto .seg button{flex:1;padding:0 8px}
+  .cmdk{border-radius:14px}
+  /* the sheet follows its rows and always leaves scrim below it to tap */
+  .list{max-height:min(420px,calc(100dvh - 52px - 56px - 40px - 120px))}
+  .r .m .nm{display:none}
+  .crumbs-in{max-width:55%}
+}
+@media (max-width:599px),(pointer:coarse){
+  .closeb{display:grid}
+  .kesc,.hints,.r .kbd{display:none}
+}
