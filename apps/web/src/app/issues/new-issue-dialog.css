@@ -1,13 +1,13 @@
-/* The New issue dialog (backlog-new-issue mockup): 800 wide, the writing column and a 264 px properties column on the lane surface, a foot with Create another and the actions; one column under 640. Motion from the README's table: rises 10 px from .97 (260 ms spring), closes 6 px down (140 ms); a fade only under reduced motion. */
+/* The New issue dialog (backlog-new-issue mockup, widened after the owner's review): 920 wide, the writing column and a 348 px properties column on the lane surface, a foot with Create another and the actions; one column under 640. Motion from the README's table: rises 10 px from .97 (260 ms spring), closes 6 px down (140 ms); a fade only under reduced motion. */
 :host {
   --dialog-rise: 260ms;
   --dialog-fall: 140ms;
-  --dialog-width: 800px;
-  --dialog-props: 264px;
-  --dialog-term: 76px;
+  --dialog-width: 920px;
+  --dialog-props: 348px;
+  --dialog-term: 96px;
   --dialog-drop: 6px;
   --dialog-lift: 10px;
-  --prop-row: var(--control-sm);
+  --prop-row: var(--control-md);
   display: block;
 }
 .dialog {
@@ -54,15 +54,18 @@
   gap: var(--space-12);
   padding: var(--space-12) var(--space-16) var(--space-12) var(--space-20);
 }
+/* The project as plain words beside its tile: it cannot be changed here, so it has no ring that would read as a control. */
 .chip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-8);
-  min-block-size: var(--control-sm);
-  padding-inline: var(--space-6) var(--space-12);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--ring-control);
+  min-inline-size: 0;
   font-weight: var(--fw-semibold);
+}
+.chip .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .heading {
   flex: 1;
@@ -70,6 +73,7 @@
   font-size: var(--fs-body);
   line-height: var(--lh-body);
   font-weight: var(--fw-regular);
+  white-space: nowrap;
   color: var(--text2);
 }
 .body {
@@ -107,24 +111,29 @@
 .description {
   padding-block: var(--space-6);
 }
-.labels {
-  white-space: nowrap;
+/* The Labels field keeps the height and the text of the property rows around it. */
+.props .wl-input {
+  --input-height: var(--prop-row);
+  --input-pad: var(--space-10);
+  --input-font: var(--fw-regular) var(--fs-body) / var(--lh-body) var(--font-sans);
+  border-radius: var(--radius-sm);
 }
 .props {
-  padding: var(--space-16);
+  padding: var(--space-20) var(--space-20) var(--space-24);
   background: var(--lane);
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
 }
 .props-heading {
-  margin: 0 0 var(--space-8) var(--space-8);
-  font-size: var(--fs-small);
-  font-weight: var(--fw-regular);
-  color: var(--text3);
+  margin: 0 0 var(--space-12) var(--space-8);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
 }
 dl {
   display: grid;
-  gap: var(--space-4);
+  gap: var(--space-6);
   margin: 0;
 }
 dl > div {

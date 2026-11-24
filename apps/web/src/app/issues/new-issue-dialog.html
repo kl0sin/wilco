@@ -55,7 +55,7 @@
           #descriptionInput
           class="description"
           appInput
-          rows="7"
+          rows="9"
           maxlength="50000"
           placeholder="Add steps, a screenshot or a log line"
           i18n-placeholder
@@ -148,7 +148,7 @@
               i18n-label
               hideLabel
               optional
-              hint="Comma-separated."
+              hint="Separate labels with commas."
               i18n-hint
               [error]="labelsError()"
             >
@@ -156,6 +156,8 @@
                 #labelsInput
                 appInput
                 autocomplete="off"
+                placeholder="auth, tablet"
+                i18n-placeholder
                 [value]="labels()"
                 (input)="labels.set(labelsInput.value); labelsError.set(null)"
               />
