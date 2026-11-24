@@ -1,0 +1,68 @@
+# wilco: a WYSIWYG editor for issue descriptions
+
+Status: the approach and the open choices were decided by the owner on 2026-11-24 after he tried the prototype in `docs/design/directions/d-beacon-signal/editor/prototype.html`. This document records them; the build follows it.
+
+## Intent and why
+
+Descriptions are edited today as raw Markdown in a text area. The owner wants "a simple way of entering content": a person formats text as in an ordinary editor, without knowing Markdown, in both places where a description is written: editing it on the issue page, and creating an issue in the New issue dialog. The spec planned this for phase 2 ("plain Markdown editing in phase 1, the rich editor in phase 2").
+
+## Goals
+
+1. One editor component used in both places, looking and behaving the same.
+2. What is stored stays Markdown, exactly as today: the REST API, the history and assistants over MCP read and write the same text.
+3. Fidelity: opening a description and changing one thing changes nothing else in the stored text.
+4. The editor loads only when someone edits; reading an issue costs nothing more than today.
+
+## Non-goals
+
+Uploading images or attachments (the product stores no files; an image by URL shows and survives as today). Mentions of people. A slash menu. Inserting new tables from the toolbar (tables already in a description stay editable cell by cell). Comments. Changing the API, the contracts or the 50,000-character limit.
+
+## Anti-goals
+
+An editor that rewrites or loses what it does not understand. A stored format that only this editor can read. A generic rich-text bar that looks pasted in. The editor in the initial bundle.
+
+## Approaches considered
+
+A. A true WYSIWYG on Tiptap 3 (ProseMirror) with the official `@tiptap/markdown` extension, storing Markdown. Chosen by the owner: the only one that gives a person who does not know Markdown a simple way to write.
+B. Markdown source with live formatting: no round-trip risk, but still marks in the text for a non-technical person.
+C. A text area with a toolbar and a preview: cheapest, not WYSIWYG.
+
+## What the spike found (2026-11-24, 63 Markdown documents)
+
+- Tiptap alone is not safe: load then save leaves 2 documents identical, 51 cosmetically different and 10 with content changed or lost (raw HTML and comments dropped, a code block inside a list damaged, entities and `<angle>` text rewritten, loose lists made tight, lists mixing task and plain items split).
+- Two measures make it safe: (1) on save, blocks the person did not touch are written back from their original source, byte for byte, and only new or changed blocks are serialised; (2) a block the editor cannot reproduce opens as an opaque "Kept as Markdown" source block that is shown, editable as text and saved verbatim. With both, load and save without edits is identical for 63 of 63, and adding a word to a paragraph leaves every other line unchanged in 36 of 37 documents (25 of 36 with Tiptap alone).
+- The weak spot: an edited top-level block is rewritten whole, so editing one list item rewrites the list's markers and numbering (8 of 16 clean) and editing one table cell re-pads the table (0 of 6). The same matching one level down, per list item and per table row, is required before this ships.
+- Two bugs of the stock packages are fixed by a replaced Paragraph extension: escaped block starts (`1\.`, `\#`) losing their escapes, and empty paragraphs saved as `&nbsp;`.
+- Weight: about 462 kB minified, 146 kB gzip as a lazy chunk when `marked` is shared with the read view (the app's 18.2.1 gives the same results on the corpus). With `injectCSS: false` and non-resizable tables there is no Content-Security-Policy violation.
+- Packages, all MIT, none Pro: `@tiptap/core`, `@tiptap/pm`, `@tiptap/starter-kit`, `@tiptap/markdown`, `@tiptap/extension-list`, `@tiptap/extension-table`, `@tiptap/extension-image`, `@tiptap/extensions`, at one exact pinned version (3.35.0 in the spike; pin what is current at build time and run the corpus on it). The docs still call `@tiptap/markdown` an early release, which is why the corpus runs in CI.
+
+## The owner's decisions
+
+1. The author's Markdown style is kept; nothing is normalised on save.
+2. Raw HTML and other blocks the editor cannot reproduce are shown as "Kept as Markdown" source blocks, never converted with loss and never stripped.
+3. The toolbar offers two heading levels.
+4. A quiet "Markdown source" toggle is available to everyone.
+5. In the New issue dialog the editor is the same as in the issue's edit mode: the same toolbar in the same place, always visible while the description is shown (the spike's foot toolbar that faded in on focus is dropped), so the two places look and work alike.
+
+## The design
+
+- One component, the description editor, loaded lazily (on Edit on the issue page; when the New issue dialog opens), with the Markdown string as its value and the loaded baseline kept beside it. While its chunk loads, the place shows the plain text area as today, so nothing blocks typing; if the chunk fails to load, the plain text area stays and a quiet line says so.
+- Toolbar, one tab stop with arrow keys, tooltips with shortcuts, pressed states: bold, italic, strikethrough, inline code, link (a small popover to enter, edit or remove the address; `javascript:` and `data:` refused), heading 2 and heading 3 (stored as `##` and `###`; the read view keeps shifting levels so the page has one h1), bullet list, numbered list, task list, quote, code block, undo, redo, and the quiet "Markdown source" toggle at its end.
+- Markdown shortcuts while typing; pasted Markdown becomes formatted content; pasted rich text is cleaned to the supported set; pasted or loaded blocks that fail the block check arrive as "Kept as Markdown" blocks.
+- Saving: the block-keeping save of the spike, extended one level down to list items and table rows; the stored string keeps the author's line endings and style.
+- The read view is unchanged (`marked` plus the existing sanitising and prose styles); the editor's content styles match it so that entering and leaving edit mode does not shift the text.
+- On the issue page everything the description card does today stays: Edit and its shortcut, Save and Cancel, Ctrl/⌘+Enter and Escape, the draft that survives a reload or an ended session (now the Markdown and its baseline, per issue and version), the version-conflict flow that keeps what was typed, the read-only state after a lost role, focus return, announcements.
+- In the New issue dialog everything it does today stays: the leave guard counts the description, Ctrl/⌘+Enter creates, Escape closes the link popover first and then asks to leave, the dialog's focus trap includes the popover, "Create another" clears the description.
+- Accessibility: the editing area is a labelled multi-line text box; task checkboxes are labelled; "Kept as Markdown" blocks have an accessible name; axe-clean in both themes; reduced motion; 390 px with the toolbar scrolling inside itself.
+- i18n for every label, tooltip and message; shortcut hints follow the platform.
+
+## Verification
+
+The round-trip corpus of the spike, extended with list-item and table-row edits, runs as a test in CI on the pinned versions and fails on any change or loss of content, and on any other line changing after an edit in a paragraph, a list item or a table cell. Unit specs for the save logic and the component; browser flows for both places (type, format with toolbar and shortcuts, link, a description with a table and raw HTML edited and saved with the stored Markdown asserted, the draft across a reload, a version conflict, the dialog); budgets (the initial bundle does not grow; the editor chunk's size recorded); a reviewer who did not build it checks it in the browser against the prototype.
+
+## Build order
+
+1. The editor component with the save logic, the corpus test in CI and the styleguide entry.
+2. The issue page's description card on the editor.
+3. The New issue dialog on the editor.
+4. Flows, README, spec and design-system updates.

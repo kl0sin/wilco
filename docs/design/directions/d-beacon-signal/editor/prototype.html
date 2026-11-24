@@ -1,0 +1,1121 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Description editor</title>
+<link rel="icon" href="data:,">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:wght@600..900&family=Instrument+Sans:wdth,wght@75..100,400..700&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap">
+<style>
+:root{
+  --rail:#E9EDF4; --sheet:#F6F7FA; --lane:#ECEFF4; --card:#FFFFFF; --field:#FFFFFF;
+  --text:#0E1428; --text2:#3A4359; --text3:#545E76; --text4:#6A7389;
+  --hair:#0E142814; --hair2:#0E142824; --control:#848CA0;
+  --hover:#0E14280A; --press:#0E142812;
+  --accent:#FF4F00; --accent-hover:#F04A00; --on-accent:#0E1428; --signal-soft:#FFEDE3;
+  --ink:#0E1428; --on-ink:#F4F6FA;
+  --sh-card:0 0 0 1px #0E14280F, 0 1px 2px #0E14280A;
+  --sh-pop:0 0 0 1px #0E14281C, 0 16px 40px -8px #0E142838, 0 3px 8px -2px #0E142814;
+  --scrim:#0E14284D;
+  --ok:#1C8F50; --warn:#A87800; --bad:#BE1C3E; --tile:#D6339A;
+  --focus:#2F6FE8;
+  color-scheme:light;
+}
+[data-theme=dark]{
+  --rail:#070B17; --sheet:#0D1324; --lane:#111930; --card:#18213A; --field:#121A2E;
+  --text:#EAEEF8; --text2:#BAC2D6; --text3:#A1AAC1; --text4:#8C96AE;
+  --hair:#FFFFFF14; --hair2:#FFFFFF24; --control:#6E7892;
+  --hover:#FFFFFF0D; --press:#FFFFFF16;
+  --accent:#FF6420; --accent-hover:#FF7638; --on-accent:#0A0F1E; --signal-soft:#3A1E12;
+  --ink:#EAEEF8; --on-ink:#0D1324;
+  --sh-card:0 0 0 1px #FFFFFF14, 0 1px 2px #00000040;
+  --sh-pop:0 0 0 1px #FFFFFF1F, 0 18px 44px -8px #000000B3;
+  --scrim:#02040A99;
+  --ok:#3CC27A; --warn:#EDC044; --bad:#FF8299; --tile:#F25AB4;
+  --focus:#6FA0FF;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{background:var(--rail);color:var(--text);font:400 14px/20px 'Instrument Sans',system-ui,sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:8px}
+svg{display:block;flex-shrink:0}
+.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.grow{flex:1}
+.kbd{font-family:'Martian Mono',ui-monospace,monospace;font-stretch:87.5%;font-size:10.5px;line-height:16px;min-width:18px;height:18px;padding:0 5px;border-radius:5px;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--text3);box-shadow:inset 0 0 0 1px var(--hair2);background:var(--sheet);font-weight:500}
+.kbd.mk{font-family:system-ui,-apple-system,sans-serif;font-size:12px}
+.display{font-family:'Big Shoulders',system-ui,sans-serif;font-weight:800;letter-spacing:-.005em}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* page frame: the rail and one inset sheet, as in the mockups */
+.sheet{margin:8px;background:var(--sheet);border-radius:16px;box-shadow:0 0 0 1px var(--hair);min-height:calc(100vh - 16px)}
+.wrap{max-width:1128px;margin:0 auto;padding:28px 28px 72px;box-sizing:content-box}
+.head{display:flex;align-items:flex-start;gap:16px}
+.head h1{margin:0;font-size:44px;line-height:46px}
+.lead{margin:10px 0 0;color:var(--text2);max-width:76ch;font-size:15px;line-height:24px}
+.theme{height:34px;padding:0 12px;border-radius:9px;display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--text2);box-shadow:inset 0 0 0 1px var(--control);background:var(--field)}
+.theme:hover{color:var(--text)}
+.part{margin-top:44px}
+.part > h2{margin:0;font-size:15px;line-height:20px;font-weight:650;display:flex;align-items:center;gap:10px}
+.part > h2 .n{font:700 11px/1 'Martian Mono',monospace;color:var(--text3)}
+.part > p.why{margin:6px 0 16px;color:var(--text2);max-width:84ch}
+.duo{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:24px;align-items:start}
+.samples{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 14px}
+.samples span{color:var(--text3);font-size:13px;margin-right:4px}
+.pill{height:28px;padding:0 11px;border-radius:999px;font-size:13px;font-weight:550;color:var(--text2);box-shadow:inset 0 0 0 1px var(--hair2)}
+.pill:hover{color:var(--text);box-shadow:inset 0 0 0 1px var(--control)}
+.pill[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:inset 0 0 0 1px var(--control)}
+
+/* the issue page's description card */
+.card{background:var(--card);border-radius:16px;box-shadow:var(--sh-card);padding:20px 24px 24px}
+.sech{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:15px;line-height:20px;font-weight:650}
+.btn{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px 0 14px;border-radius:9px;font-weight:600;white-space:nowrap;transition:background-color .12s,box-shadow .12s,transform .12s,color .12s}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent);color:var(--on-accent)}
+.btn.primary:hover{background:var(--accent-hover)}
+.btn.primary .kbd{background:#0E14281A;box-shadow:none;color:var(--on-accent)}
+.btn.primary:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{color:var(--text2)}
+.btn.ghost:hover{background:var(--hover);color:var(--text)}
+.sech .btn{height:28px;padding:0 8px 0 10px;font-size:13px}
+
+/* rendered Markdown (prose.css and the mockup's .md) */
+.md{font-size:15px;line-height:25px;max-width:68ch;overflow-wrap:break-word}
+.md > :first-child{margin-top:0}.md > :last-child{margin-bottom:0}
+.md p,.md ul,.md ol,.md blockquote{margin:0 0 12px}
+.md h3,.md h4,.md h5,.md h6{margin:18px 0 6px;font-size:15px;line-height:20px;font-weight:600}
+.md h3{font-weight:650}.md h5,.md h6{color:var(--text2)}
+.md ul,.md ol{padding-left:22px}
+.md li{margin:2px 0;padding-left:4px}
+.md li::marker{color:var(--text3);font-variant-numeric:tabular-nums}
+.md li > p{margin:0 0 4px}
+.md a{color:var(--text);font-weight:500;text-decoration:underline;text-decoration-color:var(--control);text-underline-offset:3px}
+.md code{font-family:'Martian Mono',monospace;font-stretch:87.5%;font-size:12.5px;padding:2px 6px;border-radius:6px;background:var(--lane);box-shadow:inset 0 0 0 1px var(--hair)}
+.md pre{margin:4px 0 14px;padding:12px 16px;border-radius:10px;background:var(--lane);box-shadow:inset 0 0 0 1px var(--hair);font:12.5px/20px 'Martian Mono',monospace;font-stretch:87.5%;color:var(--text2);overflow:auto;white-space:pre}
+.md pre code{padding:0;background:none;box-shadow:none;border-radius:0;font-size:inherit}
+.md blockquote{padding:2px 0 2px 14px;box-shadow:inset 2px 0 0 var(--hair2);color:var(--text2)}
+.md hr{height:1px;margin:18px 0;border:0;background:var(--hair2)}
+.md img{display:block;max-width:100%;height:auto;margin:4px 0 12px;border-radius:9px;box-shadow:0 0 0 1px var(--hair)}
+.md p img{display:inline-block;vertical-align:middle;margin:0}
+.md .table{overflow-x:auto;margin:0 0 14px}
+.md table{width:100%;border-collapse:collapse;font-size:13px;line-height:18px}
+.md th,.md td{padding:7px 16px 7px 0;box-shadow:inset 0 -1px 0 var(--hair2);text-align:start;vertical-align:top}
+.md th{padding-top:0;font-size:12.5px;font-weight:600;color:var(--text2)}
+.md li.task{list-style:none;position:relative;padding-left:26px;margin-left:-22px}
+.md li.task.done{color:var(--text2)}
+.box16{width:16px;height:16px;border-radius:5px;box-shadow:inset 0 0 0 1.5px var(--control);background:var(--field);display:inline-grid;place-items:center}
+.box16.on{background:var(--ink);box-shadow:none}
+.box16.on::after{content:"";width:8px;height:4px;border:solid var(--on-ink);border-width:0 0 1.6px 1.6px;transform:translateY(-1px) rotate(-45deg)}
+.md li.task > .box16,.md li.task > p:first-child > .box16{position:absolute;left:0;top:4.5px}
+.md .empty{color:var(--text3)}
+
+/* the editor: a field with the toolbar on top */
+.ed{position:relative;border-radius:12px;background:var(--field);border:1px solid var(--control);transition:border-color .12s}
+.ed:focus-within{border-color:var(--text2)}
+.ed .bar{position:sticky;top:0;z-index:2;border-radius:11px 11px 0 0;background:var(--field);box-shadow:inset 0 -1px 0 var(--hair)}
+.surface{padding:12px 16px 14px;min-height:180px}
+.ProseMirror h1,.ProseMirror h2,.ProseMirror h3,.ProseMirror h4,.ProseMirror h5,.ProseMirror h6{margin:18px 0 6px;font-size:15px;line-height:20px;font-weight:600}
+.ProseMirror h1{font-weight:650}.ProseMirror h3,.ProseMirror h4,.ProseMirror h5,.ProseMirror h6{color:var(--text2)}
+.ProseMirror{outline:none;caret-color:var(--accent);white-space:pre-wrap;word-wrap:break-word;font-variant-ligatures:none}
+.ProseMirror:focus-visible{outline:none}
+.ProseMirror p.is-editor-empty:first-child::before{content:attr(data-placeholder);float:left;height:0;pointer-events:none;color:var(--text3)}
+.ProseMirror pre{white-space:pre}
+.ProseMirror ul[data-type=taskList]{list-style:none;padding-left:2px}
+.ProseMirror ul[data-type=taskList] li{display:flex;gap:10px;align-items:flex-start;padding-left:0}
+.ProseMirror ul[data-type=taskList] li > label{flex:none;margin-top:4.5px;display:flex}
+.ProseMirror ul[data-type=taskList] li > div{flex:1;min-width:0}
+.ProseMirror ul[data-type=taskList] li[data-checked=true] > div{color:var(--text2)}
+.ProseMirror input[type=checkbox]{appearance:none;margin:0;width:16px;height:16px;border-radius:5px;box-shadow:inset 0 0 0 1.5px var(--control);background:var(--field);display:grid;place-items:center;cursor:pointer}
+.ProseMirror input[type=checkbox]:checked{background:var(--ink);box-shadow:none}
+.ProseMirror input[type=checkbox]:checked::after{content:"";width:8px;height:4px;border:solid var(--on-ink);border-width:0 0 1.6px 1.6px;transform:translateY(-1px) rotate(-45deg)}
+.ProseMirror table{table-layout:fixed}
+.ProseMirror td,.ProseMirror th{position:relative;min-width:60px}
+.ProseMirror .selectedCell{background:var(--hover)}
+.ProseMirror .tableWrapper{overflow-x:auto;margin:0 0 14px}
+.ProseMirror img.ProseMirror-selectednode{outline:2px solid var(--focus);outline-offset:2px}
+.ProseMirror .ProseMirror-gapcursor{display:none}
+.ProseMirror-gapcursor:after{content:"";display:block;position:absolute;top:-2px;width:20px;border-top:1px solid var(--text)}
+.ProseMirror-hideselection *::selection{background:transparent}
+.ProseMirror a{cursor:text}
+/* a block the editor cannot write back as it came: kept as its Markdown source */
+.raw-md{position:relative;margin:4px 0 14px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--hair2);background:repeating-linear-gradient(-45deg,transparent 0 6px,var(--hover) 6px 7px)}
+.raw-md::before{content:"Kept as Markdown";display:block;padding:7px 12px 0;font:600 11px/16px 'Instrument Sans';letter-spacing:.02em;color:var(--text3)}
+.raw-md pre{margin:0;padding:2px 12px 10px;background:none;box-shadow:none;color:var(--text2);white-space:pre-wrap}
+.raw-md code{background:none;box-shadow:none;padding:0}
+
+/* toolbar: quiet icons on a 32 px grid, groups split by a hairline */
+.bar{display:flex;align-items:center;gap:2px;padding:6px 8px;overflow-x:auto;scrollbar-width:none}
+.bar::-webkit-scrollbar{display:none}
+.tb{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--text3);flex:none;transition:background-color .12s,color .12s}
+.tb:hover{background:var(--hover);color:var(--text)}
+.tb[aria-pressed=true]{background:var(--press);color:var(--text);box-shadow:inset 0 0 0 1px var(--hair)}
+.tb:disabled{opacity:.4;cursor:default;background:none}
+.tb:focus-visible{outline-offset:-2px}
+.sep{width:1px;height:18px;background:var(--hair2);margin:0 5px;flex:none}
+.bar .end{margin-left:auto;display:flex;gap:2px}
+.tb svg text{font:700 6.5px 'Martian Mono',monospace;fill:currentColor;stroke:none}
+.tip{position:fixed;z-index:50;pointer-events:none;display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:8px;background:var(--ink);color:var(--on-ink);font-size:12.5px;font-weight:550;white-space:nowrap;opacity:0;transform:translateY(-2px);transition:opacity .12s,transform .12s}
+.tip.on{opacity:1;transform:none}
+.tip .kbd{background:transparent;color:var(--on-ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--on-ink) 35%,transparent);opacity:.85}
+.pop{position:absolute;z-index:5;width:320px;max-width:calc(100vw - 32px);padding:8px;border-radius:12px;background:var(--card);box-shadow:var(--sh-pop);display:flex;flex-direction:column;gap:8px;animation:drop .16s cubic-bezier(.2,0,0,1)}
+@keyframes drop{from{opacity:0;transform:translateY(-4px) scale(.98)}}
+.pop .row{display:flex;gap:6px}
+.pop input{flex:1;min-width:0;height:32px;border:0;border-radius:8px;padding:0 10px;background:var(--sheet);box-shadow:inset 0 0 0 1px var(--control);outline:none}
+.pop input:focus{box-shadow:inset 0 0 0 1px var(--text2)}
+.pop .msg{font-size:12.5px;color:var(--text3);padding:0 2px}
+.pop .msg.err{color:var(--bad)}
+.pop .btn{height:32px;padding:0 10px;font-size:13px}
+.foot{display:flex;align-items:center;gap:8px;margin-top:12px}
+.count{font:500 11.5px/16px 'Martian Mono',monospace;font-stretch:87.5%;color:var(--text3)}
+.count.over{color:var(--bad)}
+.note{font-size:12.5px;color:var(--text3);display:flex;gap:6px;align-items:center}
+.src{display:block;width:100%;min-height:220px;border:0;resize:vertical;padding:12px 16px;background:transparent;outline:none;font:12.5px/20px 'Martian Mono',monospace;font-stretch:87.5%;color:var(--text);caret-color:var(--accent)}
+.notice{margin:0 0 10px;padding:8px 12px;border-radius:10px;background:var(--lane);color:var(--text2);font-size:13px;line-height:18px}
+.saved{color:var(--text3);font-size:12.5px;margin-left:4px}
+
+/* stored-as panel */
+.stored{position:sticky;top:16px;background:var(--card);border-radius:14px;box-shadow:var(--sh-card);display:flex;flex-direction:column;max-height:calc(100vh - 32px)}
+.stored header{padding:14px 16px 10px;display:flex;flex-direction:column;gap:8px;box-shadow:inset 0 -1px 0 var(--hair)}
+.stored h3{margin:0;font-size:13px;line-height:18px;font-weight:650;display:flex;gap:8px;align-items:baseline}
+.stored h3 .count{margin-left:auto}
+.state{font-size:12.5px;line-height:17px;color:var(--text3)}
+.state b{font-weight:600;color:var(--text2)}
+.seg{display:inline-flex;padding:2px;border-radius:9px;background:var(--lane);gap:2px;align-self:flex-start}
+.seg button{height:24px;padding:0 9px;border-radius:7px;font-size:12px;font-weight:550;color:var(--text3)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--text);box-shadow:var(--sh-card)}
+.stored pre{margin:0;padding:10px 0 14px;overflow:auto;font:11.5px/18px 'Martian Mono',monospace;font-stretch:87.5%;color:var(--text2);min-height:120px}
+.stored pre .l{display:block;padding:0 16px 0 14px;border-left:2px solid transparent;white-space:pre-wrap;word-break:break-word;min-height:18px}
+.stored pre .l.d{border-left-color:var(--focus);background:var(--hover);color:var(--text)}
+.stored pre .ws{color:var(--control)}
+
+/* the New issue dialog, variant B */
+.stage{background:var(--scrim);border-radius:14px;padding:44px 24px;display:flex;justify-content:center;align-items:flex-start;min-height:520px}
+.dialog{width:760px;max-width:100%;background:var(--card);border-radius:18px;box-shadow:0 0 0 1px var(--hair),0 24px 60px rgba(8,12,26,.28);display:flex;flex-direction:column;transition:opacity .14s,translate .14s}
+.dialog.closing{opacity:0;translate:0 6px}
+.dtop{display:flex;align-items:center;gap:12px;padding:12px 16px 12px 20px}
+.tile{width:26px;height:26px;border-radius:7px;background:var(--tile);color:#fff;display:grid;place-items:center;font:800 12px/1 'Big Shoulders';letter-spacing:.02em}
+.proj{font-weight:600}.crumb{color:var(--text2)}
+.x{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;color:var(--text2)}
+.x:hover{background:var(--hover)}
+.dmain{display:flex;flex-direction:column;padding:4px 24px 12px;min-height:270px}
+.dtitle{border:0;outline:none;background:none;resize:none;padding:4px 0;font:600 24px/30px 'Instrument Sans';caret-color:var(--accent);field-sizing:content;overflow:hidden}
+.dtitle::placeholder{color:var(--text3)}
+.ded,.ded-in{flex:1;display:flex;flex-direction:column}
+.ded .surface{padding:6px 0 8px;min-height:120px;flex:1}
+.ded .ProseMirror{min-height:100%}
+/* The dialog's toolbar is always laid out at the foot of the writing column, in room the column already has, and only shows while the description (or the toolbar) has focus: nothing moves. */
+.ded .bar{position:sticky;bottom:0;margin:0 -8px;padding:6px 0;background:var(--card);opacity:0;visibility:hidden;transform:translateY(3px);transition:opacity .16s cubic-bezier(.2,0,0,1),transform .16s cubic-bezier(.2,0,0,1),visibility 0s .16s;box-shadow:inset 0 1px 0 var(--hair)}
+.ded.live .bar{opacity:1;visibility:visible;transform:none;transition:opacity .16s cubic-bezier(.2,0,0,1),transform .16s cubic-bezier(.2,0,0,1)}
+.dpills{display:flex;flex-wrap:wrap;gap:8px;padding:0 22px 18px}
+.chip{height:32px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--hair2);display:inline-flex;align-items:center;gap:7px;padding:0 12px 0 10px;font-weight:500;font-size:13px}
+.chip .k{color:var(--text3);font-weight:400}
+.chip.set{background:var(--lane);box-shadow:inset 0 0 0 1px var(--hair)}
+.dfoot{display:flex;align-items:center;gap:12px;padding:14px 18px 14px 22px;box-shadow:inset 0 1px var(--hair)}
+.switch{width:34px;height:20px;border-radius:999px;background:var(--hair2);position:relative}
+.switch::after{content:"";position:absolute;inset:3px auto 3px 3px;width:14px;border-radius:50%;background:var(--card)}
+.reopen{display:none}
+.closed .dialog{display:none}.closed .reopen{display:inline-flex}
+
+/* the fidelity table */
+.verdicts{width:100%;border-collapse:collapse;font-size:13px;line-height:18px;background:var(--card);border-radius:14px;box-shadow:var(--sh-card);overflow:hidden}
+.verdicts th,.verdicts td{padding:8px 12px;text-align:left;vertical-align:top;box-shadow:inset 0 -1px 0 var(--hair)}
+.verdicts th{font-size:12px;font-weight:600;color:var(--text2);background:var(--lane)}
+.verdicts td.k{color:var(--text3);font-size:12.5px}
+.verdicts code{font:11px/16px 'Martian Mono',monospace;font-stretch:87.5%;word-break:break-word}
+.v{display:inline-flex;align-items:center;gap:6px;font-weight:600;white-space:nowrap}
+.v::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.v.identical{color:var(--ok)}.v.cosmetic{color:var(--warn)}.v.changed{color:var(--bad)}
+.verdicts .open{color:var(--text2);text-decoration:underline;text-decoration-color:var(--control);text-underline-offset:3px;font-size:12.5px}
+.tablewrap{overflow-x:auto;border-radius:14px}
+.sum{color:var(--text2);max-width:90ch;margin:0 0 14px}
+.sum b{color:var(--text)}
+
+@media (max-width:980px){
+  .duo{grid-template-columns:minmax(0,1fr)}
+  .stored{position:static;max-height:none}
+  .stored pre{max-height:360px}
+}
+@media (max-width:640px){
+  .sheet{margin:0;border-radius:0}
+  .wrap{padding:20px 16px 56px}
+  .head h1{font-size:38px;line-height:40px}
+  .card{padding:16px}
+  .stage{padding:0;background:none;min-height:0}
+  .dialog{border-radius:14px}
+  .dmain{padding:4px 16px 12px;min-height:240px}
+  .dpills{padding:0 16px 16px}
+  .dfoot{padding:12px 16px;flex-wrap:wrap}
+  .dfoot .cl{display:none}
+  .verdicts .hide-s{display:none}
+  .bar{mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important}
+}
+</style>
+</head>
+<body>
+<div class="sheet"><div class="wrap">
+  <div class="head">
+    <div class="grow">
+      <h1 class="display">Description editor</h1>
+      <p class="lead">A WYSIWYG for issue descriptions that still stores Markdown: Tiptap 3 with its official Markdown extension, in the two places a description is written. Each one shows, live, the exact Markdown that would be saved. Untouched parts of a description are written back byte for byte, and a block the editor cannot draw faithfully stays as its Markdown source.</p>
+    </div>
+    <button class="theme" type="button" id="theme"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.2"/><path d="M8 2.8v10.4" /><path d="M8 2.8a5.2 5.2 0 0 1 0 10.4z" fill="currentColor" stroke="none"/></svg><span>Dark</span></button>
+  </div>
+
+  <section class="part" aria-labelledby="p1">
+    <h2 id="p1"><span class="n">01</span>On the issue page</h2>
+    <p class="why">The Description card reads as rendered Markdown. Edit (or <span class="kbd">E</span>) turns it into the editor in place. Save with <span class="kbd mk">⌘↵</span>, cancel with <span class="kbd">Esc</span>.</p>
+    <div class="samples" role="group" aria-label="Load a sample description"><span>Load</span></div>
+    <div class="duo">
+      <div class="card" id="issue">
+        <h2 class="sech">Description<span class="grow"></span><button class="btn ghost" type="button" id="edit">Edit<span class="kbd">E</span></button></h2>
+        <div class="md" id="read"></div>
+        <div id="editing" hidden></div>
+      </div>
+      <aside class="stored" id="stored-issue" aria-label="Stored as Markdown, issue page"></aside>
+    </div>
+  </section>
+
+  <section class="part" aria-labelledby="p2">
+    <h2 id="p2"><span class="n">02</span>In the New issue dialog</h2>
+    <p class="why">Variant B as built: one column, a borderless title and description, a row of property pills. The description is the same editor. Its toolbar is always laid out at the foot of the writing column, in room the column already has, and fades in only while the description has focus, so the dialog never changes size.</p>
+    <div class="duo">
+      <div class="stage" id="stage">
+        <button class="btn primary reopen" type="button" id="reopen">New issue<span class="kbd">C</span></button>
+        <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlg-h" id="dialog">
+          <div class="dtop"><span class="tile">DSP</span><span class="proj">Dispatch</span><h3 class="crumb" id="dlg-h" style="margin:0;font:inherit;font-weight:400;color:var(--text2)">New issue</h3><span class="grow"></span><span class="kbd">Esc</span><button class="x" type="button" id="dlg-x" aria-label="Close"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
+          <div class="dmain">
+            <textarea class="dtitle" rows="1" placeholder="What needs doing?" aria-label="Title" id="dtitle"></textarea>
+            <div class="ded" id="dialog-ed"></div>
+          </div>
+          <div class="dpills">
+            <span class="chip set"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><g fill="none" stroke="#2F6FE8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.75" y="1.75" width="10.5" height="10.5" rx="2.5"/><path d="M4.5 7.2 6.2 8.9 9.5 5.4"/></g></svg>Task</span>
+            <span class="chip set"><svg width="16" height="16" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 5.5h7M3.5 8.5h7" fill="none" stroke="var(--text2)" stroke-width="1.6" stroke-linecap="round"/></svg>Medium</span>
+            <span class="chip"><span class="k">Assignee</span></span>
+            <span class="chip"><span class="k">Size</span></span>
+            <span class="chip"><span class="k">Labels</span></span>
+            <span class="chip set"><span class="k">Sprint</span>Backlog</span>
+          </div>
+          <div class="dfoot"><span class="switch cl"></span><span class="cl">Create another</span><span class="grow"></span><button class="btn ghost" type="button" id="dlg-cancel">Cancel</button><button class="btn primary" type="button" id="create">Create issue<span class="kbd mk">⌘↵</span></button></div>
+        </div>
+      </div>
+      <aside class="stored" id="stored-dialog" aria-label="Stored as Markdown, New issue dialog"></aside>
+    </div>
+  </section>
+
+  <section class="part" aria-labelledby="p3">
+    <h2 id="p3"><span class="n">03</span>Does Markdown survive the editor?</h2>
+    <p class="why">Every document below is parsed by this page's editor and written back, live, in your browser. <b>Identical</b>: byte for byte. <b>Cosmetic</b>: different bytes, the same rendering (marked 18, GitHub flavour, raw HTML passed through). <b>Changed</b>: something would look different or be lost. The same code runs in Node as <code>roundtrip.mjs</code>.</p>
+    <p class="sum" id="sum">Running the corpus…</p>
+    <div class="tablewrap"><table class="verdicts" id="verdicts"><thead><tr><th>Document</th><th>Tiptap's own round trip</th><th class="hide-s">What differs</th><th>In the editor</th><th class="hide-s">Other lines changed by an edit, this page's save</th><th></th></tr></thead><tbody></tbody></table></div>
+  </section>
+</div></div>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script type="application/json" id="corpus">[["Empty document",""],["One line, no trailing newline","The route is lost after a call."],["One line with trailing newline","The route is lost after a call.\n"],["Short bug report","When a driver takes a call, the route is gone.\n\n## Steps to reproduce\n\n1. Start a route with two legs.\n2. Answer a call and hang up.\n3. Return to the app: the stop list shows.\n\n**Expected:** the map with the active route.\n"],["Headings 1 to 6","# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six\n"],["Setext headings","Title\n=====\n\nSubtitle\n--------\n\nText.\n"],["Closing hashes on a heading","## Steps ##\n\nText.\n"],["Bullets with *","* one\n* two\n* three\n"],["Bullets with +","+ one\n+ two\n"],["Bullets with -","- one\n- two\n"],["Bold with __","__bold__ and *italic*\n"],["Bold with ** and italic with _","**bold** and _italic_\n"],["Strikethrough and inline code","~~old~~ and `code` and ~single~\n"],["Ordered list starting at 3","3. three\n4. four\n5. five\n"],["Ordered list with )","1) one\n2) two\n"],["Ordered list all ones","1. one\n1. two\n1. three\n"],["Nested list of mixed kinds","- fruit\n  1. apple\n  2. pear\n     - green\n     - red\n- veg\n  - [ ] buy carrots\n  - [x] buy leeks\n"],["List item with two paragraphs","- First item.\n\n  Its second paragraph.\n\n- Second item.\n"],["Code block inside a list","1. Run this:\n\n   ```sh\n   pnpm test\n   ```\n\n2. Read the output.\n"],["Loose list (blank lines between items)","- one\n\n- two\n\n- three\n"],["Task list","- [ ] write the fix\n- [x] reproduce on Android 14\n- [ ] ask QA\n"],["Task and plain items mixed","- [x] done item\n- plain item\n- [ ] open item\n"],["Quote with two paragraphs","> Dispatch needs this before Thursday.\n>\n> Second paragraph of the quote.\n"],["Quote with a list inside","> Notes:\n>\n> - one\n> - two\n"],["Lazy quote continuation","> first line\nlazy continuation\n"],["Fenced code with language","```ts\nconst a = 1;\nif (a > 0) console.log(a);\n```\n"],["Tilde fence","~~~\nplain\n~~~\n"],["Code containing backticks","````md\n```js\nx()\n```\n````\n"],["Indented code block","Before.\n\n    indented code\n    second line\n\nAfter.\n"],["Inline code with a backtick","Use `` a`b `` here.\n"],["Table plain","| Expected | Actual |\n|---|---|\n| board | sign-in |\n"],["Table with alignment","| Left | Centre | Right |\n|:-----|:------:|------:|\n| a | b | c |\n| 10 | 20 | 30 |\n"],["Table with inline code and pipes","| Command | Note |\n| --- | --- |\n| `a \\| b` | pipe in code |\n| x \\| y | escaped pipe |\n"],["Table with formatting in cells","| Field | Value |\n| ----- | ----- |\n| **bold** | [link](https://example.com) |\n"],["Links: inline, titled, autolink","See [the docs](https://example.com/docs \"Docs\") and \u003chttps://example.com/raw> and https://example.com/bare.\n"],["Reference-style links","Read [the guide][guide] and [faq].\n\n[guide]: https://example.com/guide\n[faq]: https://example.com/faq \"FAQ\"\n"],["Unsafe links","[click](javascript:alert(1)) and [data](data:text/html,hi) and [ok](https://example.com)\n"],["Images","![map](https://example.com/map.png)\n\n![titled](https://example.com/a.png \"A title\")\n\n![http](http://example.com/a.png)\n"],["Image inline in text","Before ![icon](https://example.com/i.png) after.\n"],["Hard line break with two spaces","line one  \nline two\n"],["Hard line break with backslash","line one\\\nline two\n"],["Hard-wrapped paragraph (soft breaks)","This paragraph was wrapped\nat a fixed column by an\nassistant or an editor.\n"],["Trailing spaces at line ends","Text with a trailing space \n\nNext.\n"],["Several blank lines between blocks","One.\n\n\n\nTwo.\n"],["Horizontal rules","Above.\n\n---\n\nBetween.\n\n***\n\nBelow.\n"],["Raw HTML block \u003cdetails>","\u003cdetails>\n\u003csummary>Log\u003c/summary>\n\nW/RouteScreen: state lost\n\n\u003c/details>\n"],["Inline HTML","Press \u003ckbd>Ctrl\u003c/kbd> and \u003cb>bold\u003c/b>.\n"],["HTML comment","Visible.\n\n\u003c!-- hidden note for the assistant -->\n\nAlso visible.\n"],["Entities","Fish &amp; chips &copy; 2026 &nbsp;and &lt;tag&gt;\n"],["Escaped characters","\\*not bold\\* and 1\\. not a list\n\n1\\. not a list at the start\n\n\\# not a heading\n"],["Over-escaping risks","snake_case_name and 2*3*4 and a_b and [brackets] and \u003cangle>\n"],["Footnote-like line","A claim.[^1]\n\n[^1]: The source of the claim.\n"],["Emoji","Works now 🎉 and 👍🏽 and 🇵🇱\n"],["Right-to-left text","שלום עולם, the route is lost.\n\nمرحبا بالعالم\n"],["Very long line","Long: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\n"],["CRLF line endings","First line.\r\n\r\n- item one\r\n- item two\r\n"],["Tabs as indentation","- one\n\t- nested with a tab\n"],["Emphasis nested","***bold italic*** and **bold _inner italic_ bold**\n"],["Link with bold text","[**bold link**](https://example.com)\n"],["Empty list item","- one\n-\n- three\n"],["Heading with trailing spaces and inline code","## Fix `RouteScreen.onPause`\n\nText.\n"],["Long description with everything","When a driver takes a phone call during navigation, the app comes back to the stop list and the active route is gone.\n\n## Steps to reproduce\n\n1. Start the route for any stop with more than one leg.\n2. Call the phone, answer, and hang up.\n   - on Android 14\n   - on Android 15\n3. Return to the driver app.\n\n## What we know\n\n| Device | Android | Route kept |\n| --- | --- | --- |\n| Pixel 7 | 14 | no |\n| Galaxy S23 | 15 | no |\n| iPhone 14 | iOS 18 | yes |\n\nThe log shows the screen being rebuilt, so we probably drop the state in `RouteScreen.onPause`:\n\n```text\nW/RouteScreen: state lost, routeId=null after resume (pid 18244)\n```\n\nA fix could look like this:\n\n```kotlin\noverride fun onSaveInstanceState(out: Bundle) {\n    out.putString(\"routeId\", routeId)\n}\n```\n\n> Dispatch needs this before the depot handover on Thursday.\n\n- [x] reproduce on the test phone\n- [ ] write the fix\n- [ ] ask QA to check iOS\n\nSee [the crash report](https://example.com/crash/18244) and the screenshot:\n\n![stop list after a call](https://placehold.co/640x240/png?text=Stop+list+after+a+call)\n"],["Assistant wrote this","## Summary\n\nThe sync job fails when a label contains a pipe. Root cause and fix below.\n\n| Step | Status | Duration |\n|:-----|:------:|---------:|\n| fetch | ok | 120 ms |\n| parse | **failed** | 4 ms |\n\nDetails are in the run log.[^log]\n\n[^log]: Run 4512, attached to the pipeline.\n\n\u003cdetails>\n\u003csummary>Full stack trace\u003c/summary>\n\n```\nError: unexpected token |\n    at parse (sync.ts:41)\n```\n\n\u003c/details>\n\nLine one of the address\nLine two of the address\n\nAutolink: \u003chttps://example.com/runs/4512>\n\nEscaped: \\*not bold\\* and 1\\. not a list\n"]]</script>
+<script type="module">
+import * as core from 'https://esm.sh/@tiptap/core@3.35.0'
+import { StarterKit } from 'https://esm.sh/@tiptap/starter-kit@3.35.0'
+import { Paragraph } from 'https://esm.sh/@tiptap/extension-paragraph@3.35.0'
+import { Markdown } from 'https://esm.sh/@tiptap/markdown@3.35.0?deps=marked@17.0.6'
+import { TaskList, TaskItem } from 'https://esm.sh/@tiptap/extension-list@3.35.0'
+import { TableKit } from 'https://esm.sh/@tiptap/extension-table@3.35.0'
+import { Image } from 'https://esm.sh/@tiptap/extension-image@3.35.0'
+import { Placeholder } from 'https://esm.sh/@tiptap/extensions@3.35.0'
+import { Marked, Renderer } from 'https://esm.sh/marked@18.2.1'
+
+const d = { ...core, StarterKit, Paragraph, Markdown, TaskList, TaskItem, TableKit, Image, Placeholder, document, marked18: new Marked() }
+const LIMIT = 50000
+const isMac = /Mac|iPhone|iPad/.test(navigator.platform)
+const MOD = isMac ? '⌘' : 'Ctrl'
+document.querySelectorAll('.mk').forEach((k) => (k.textContent = isMac ? '⌘↵' : 'Ctrl ↵'))
+const corpus = JSON.parse(document.getElementById('corpus').textContent)
+const sample = (name) => corpus.find(([n]) => n === name)[1]
+const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+
+// BEGIN shared: the editor's extension set and the fidelity checks. roundtrip.mjs reads this block out of prototype.html and runs it in Node, so the page and the test use one definition.
+/** Addresses a link may keep: web, mail, and same-site (`/path`, `#id`, `./x`). Everything else (`javascript:`, `data:`, `vbscript:`, `file:`) is refused. */
+export const SAFE_HREF = /^(?:https?:\/\/|mailto:|#|\/(?!\/)|\.{1,2}\/)/i
+
+/** The extension set of the prototype. `d` carries the imported modules; `raw` adds the opaque Markdown node. */
+export function extensionsFor(d, { raw = false, extra = [] } = {}) {
+  const list = [
+    d.StarterKit.configure({
+      paragraph: false, // replaced below by one that escapes a line start that would read as a block
+      underline: false, // Markdown has no underline: Ctrl+U would make `<u>` HTML
+      trailingNode: false, // it adds an empty paragraph after a final code block or table, which then saves as `&nbsp;`
+      heading: { levels: [1, 2, 3, 4, 5, 6] }, // all six stay in the schema so an assistant's ###### survives; the toolbar offers fewer
+      link: {
+        openOnClick: false,
+        autolink: true,
+        linkOnPaste: true,
+        defaultProtocol: 'https',
+        isAllowedUri: (url) => SAFE_HREF.test(url),
+      },
+    }),
+    d.Paragraph.extend({
+      renderMarkdown(node, h, ctx) {
+        // an empty paragraph (Enter pressed twice) is written as nothing, not as the `&nbsp;` line 3.35 writes
+        if (!node.content?.length) return ''
+        return escapeBlockStarts(this.parent(node, h, ctx))
+      },
+    }),
+    d.TaskList,
+    d.TaskItem.configure({ nested: true }),
+    d.TableKit.configure({ table: { resizable: false } }),
+    d.Image.configure({ inline: true }),
+    d.Markdown.configure({ indentation: { style: 'space', size: 2 } }),
+    ...extra,
+  ]
+  if (raw) list.push(rawMarkdownNode(d))
+  return list
+}
+
+/** Text such as "1. not a list" or "# not a heading" at the start of a paragraph line is written back escaped, or it would come back as a list or a heading. The serializer of @tiptap/markdown 3.35 does not do this. */
+export const escapeBlockStarts = (md) =>
+  md.replace(/^( {0,3})(#{1,6}(?=\s|$)|>|[-+*](?=\s)|\d{1,9}(?=[.)]\s))/gm, (m, sp, mark) => (/^\d/.test(mark) ? sp + mark + '\\' : sp + '\\' + mark))
+
+/** A block the editor cannot write back faithfully, kept as its Markdown source: shown as source, edited as text, saved verbatim. */
+export function rawMarkdownNode(d) {
+  return d.Node.create({
+    name: 'rawMarkdown',
+    group: 'block',
+    content: 'text*',
+    marks: '',
+    code: true,
+    defining: true,
+    isolating: true,
+    parseHTML: () => [{ tag: 'div[data-raw-markdown]', preserveWhitespace: 'full', contentElement: 'code' }],
+    renderHTML: () => ['div', { 'data-raw-markdown': '', class: 'raw-md' }, ['pre', { spellcheck: 'false' }, ['code', 0]]],
+    renderMarkdown: (node) => (node.content || []).map((t) => t.text || '').join(''),
+  })
+}
+
+export function makeEditor(d, markdown, opts = {}) {
+  return new d.Editor({
+    element: opts.element ?? d.document.createElement('div'),
+    extensions: extensionsFor(d, opts),
+    content: markdown,
+    contentType: 'markdown',
+    injectCSS: false,
+    ...opts.editorOptions,
+  })
+}
+
+// ---------- classification ----------
+/** Whitespace is collapsed outside code blocks only: a space added inside a <pre> is a change. */
+const ws = (html) => html.split(/(<pre[\s\S]*?<\/pre>)/).map((part, i) => (i % 2 ? part : part.replace(/\s+/g, ' ').replace(/> </g, '><'))).join('').trim()
+/** How marked 18 (the app's renderer, GFM, raw HTML passed through so a change to it shows) draws a source. */
+export function renderForCompare(d, md) {
+  return ws(d.marked18.parse(md.replace(/\r\n/g, '\n'), { gfm: true, async: false }))
+}
+
+const NORMALISERS = [
+  ['line endings', (s) => s.replace(/\r\n/g, '\n')],
+  ['trailing spaces or final newline', (s) => s.replace(/[ \t]+$/gm, '').replace(/\n+$/, '')],
+  ['blank lines', (s) => s.replace(/\n{3,}/g, '\n\n').replace(/^(\s*(?:[-*+]|\d+[.)]) .*)\n\n(?=\s*(?:[-*+]|\d+[.)]) )/gm, '$1\n')],
+  ['bullet character', (s) => s.replace(/^(\s*(?:>\s*)*)[*+](?= )/gm, '$1-')],
+  ['emphasis character', (s) => s.replace(/__(?=\S)(.+?)__/g, '**$1**').replace(/(^|[^\w*])\*(?=[^\s*])([^*\n]+?)\*(?![\w*])/g, '$1_$2_')],
+  ['escaping', (s) => s.replace(/\\([!-/:-@[-`{-~])/g, '$1').replace(/&nbsp;/g, ' ')],
+  ['heading style', (s) => s.replace(/^(.+)\n=+$/gm, '# $1').replace(/^(.+)\n-+$/gm, '## $1').replace(/^(#{1,6} .*?) #+$/gm, '$1')],
+  ['list numbering', (s) => s.replace(/^(\s*)\d+[.)](?= )/gm, '$11.')],
+  ['indentation', (s) => s.replace(/^[ \t]+/gm, (m) => ' '.repeat(m.replace(/\t/g, '  ').length > 0 ? 1 : 0))],
+  ['code fence', (s) => s.replace(/^(\s*)(?:~{3,}|`{4,})/gm, '$1```')],
+  ['table padding', (s) => s.replace(/^\|.*\|$/gm, (row) => row.replace(/ *\| */g, '|').replace(/\|:?-+:?(?=\|)/g, (c) => c.replace(/-+/, '-')))],
+  ['rule style', (s) => s.replace(/^(?:\*{3,}|_{3,}|-{3,})$/gm, '---')],
+  ['autolink brackets', (s) => s.replace(/<((?:https?|mailto):[^>\s]+)>/g, '$1')],
+  ['line wrapping', (s) => s.replace(/([^\n])\n(?=[^\n\s>*+\-#|`\d<])/g, '$1 ')],
+]
+const applyAll = (s, skip = -1) => NORMALISERS.reduce((acc, [, f], i) => (i === skip ? acc : f(acc)), s)
+
+/** identical | cosmetic (with the kinds of difference) | changed (the app would show something else). */
+export function classify(d, before, after) {
+  if (before === after) return { verdict: 'identical', kinds: [] }
+  const a = renderForCompare(d, before)
+  const b = renderForCompare(d, after)
+  if (a !== b) {
+    let i = 0
+    while (i < a.length && a[i] === b[i]) i++
+    const from = Math.max(0, i - 30)
+    return { verdict: 'changed', kinds: [], detail: { before: a.slice(from, i + 50), after: b.slice(from, i + 50) } }
+  }
+  if (applyAll(before) !== applyAll(after)) return { verdict: 'cosmetic', kinds: ['other formatting'] }
+  const kinds = NORMALISERS.filter((_, k) => applyAll(before, k) !== applyAll(after, k)).map(([n]) => n)
+  return { verdict: 'cosmetic', kinds: kinds.length ? kinds : ['several at once'] }
+}
+
+// ---------- source-preserving save ----------
+/** Top-level blocks of the source with their exact bytes (a block owns the blank lines after it) and the nodes each became. */
+export function blocksOf(editor, markdown, { raw = false, d } = {}) {
+  const tokens = editor.markdown.instance.lexer(markdown)
+  const groups = []
+  let lead = ''
+  for (const t of tokens) {
+    if (t.type === 'space') {
+      if (groups.length) groups[groups.length - 1].raw += t.raw
+      else lead += t.raw
+      continue
+    }
+    groups.push({ raw: lead + t.raw, type: t.type, nodes: [] })
+    lead = ''
+  }
+  if (lead) groups.push({ raw: lead, type: 'space', nodes: [] })
+  const joined = groups.map((g) => g.raw).join('')
+  // reference definitions are context: a block is judged with them present
+  const defs = tokens.filter((t) => t.type === 'def').map((t) => t.raw.trim()).join('\n')
+  const withDefs = (s) => (defs ? s + '\n\n' + defs : s)
+  for (const g of groups) {
+    const src = g.raw.replace(/\n+$/, '')
+    let nodes = src.trim() ? wrapInline(editor, editor.markdown.parse(src).content || []) : []
+    if (raw && src.trim()) {
+      const back = editor.markdown.serialize({ type: 'doc', content: nodes })
+      const safe = nodes.length > 0 && classify(d, withDefs(src), withDefs(back)).verdict !== 'changed'
+      if (!safe) nodes = [{ type: 'rawMarkdown', content: [{ type: 'text', text: src }] }]
+      g.kept = !safe
+    }
+    g.nodes = nodes
+  }
+  return { groups, complete: joined === markdown }
+}
+
+/** A block that is only an image comes back from the parser as a bare inline node; the document would merge neighbours into one paragraph. */
+function wrapInline(editor, nodes) {
+  const out = []
+  for (const n of nodes) {
+    if (editor.schema.nodes[n.type]?.isInline) {
+      const last = out[out.length - 1]
+      if (last?.wrapped) last.content.push(n)
+      else out.push({ type: 'paragraph', content: [n], wrapped: true })
+    } else out.push(n)
+  }
+  return out.map(({ wrapped, ...n }) => n)
+}
+
+/** Load for editing: with `raw`, every block that would not come back as it went in is an opaque source block. */
+export function loadWithBlocks(editor, source, d, raw) {
+  const crlf = source.includes('\r\n') // worked on as LF, written back as CRLF
+  const markdown = crlf ? source.replace(/\r\n/g, '\n') : source
+  const base = blocksOf(editor, markdown, { raw, d })
+  base.crlf = crlf
+  const content = base.groups.flatMap((g) => g.nodes)
+  // loading is not a step the person can undo
+  if (raw) editor.chain().setMeta('addToHistory', false).setContent({ type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] }, { emitUpdate: false }).run()
+  const schema = editor.schema
+  const doc = editor.state.doc
+  const flat = base.groups.flatMap((g) => g.nodes.map(() => g))
+  // The blocks line up with the document only if parsing them one by one gives what parsing the whole gave.
+  let aligned = base.complete && flat.length === doc.childCount
+  if (aligned) {
+    let i = 0
+    for (const g of base.groups) {
+      g.pm = g.nodes.map((n) => schema.nodeFromJSON(n))
+      for (const n of g.pm) if (!n.eq(doc.child(i++))) aligned = false
+    }
+  }
+  base.aligned = aligned
+  base.original = markdown
+  return base
+}
+
+/** Serialise only what changed: untouched blocks before and after the edit are written back byte for byte. */
+export function saveKeepingBlocks(editor, base) {
+  if (!base.aligned) return editor.getMarkdown()
+  const out = keepBlocks(editor, base)
+  return base.crlf ? out.replace(/\r?\n/g, '\r\n') : out
+}
+function keepBlocks(editor, base) {
+  const doc = editor.state.doc
+  const gs = base.groups
+  const flat = []
+  gs.forEach((g, gi) => g.pm.forEach((n, k) => flat.push({ n, gi, k })))
+  const kids = []
+  for (let k = 0; k < doc.childCount; k++) kids.push(doc.child(k))
+  const n = flat.length, m = kids.length
+  if (n * m > 4e6) return editor.getMarkdown() // ponytail: LCS is O(n·m); a 50,000-character description has a few hundred blocks
+  // match the loaded blocks to the document's blocks in order (longest common subsequence), so edits anywhere leave every other block alone
+  const dp = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1))
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = flat[i].n.eq(kids[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
+  const matchOf = new Array(m).fill(-1)
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (flat[i].n.eq(kids[j]) && dp[i][j] === dp[i + 1][j + 1] + 1) { matchOf[j] = i; i++; j++ }
+    else if (dp[i + 1][j] >= dp[i][j + 1]) i++
+    else j++
+  }
+  // a block is written back as it was only if all its nodes survived, side by side
+  const kept = gs.map((g, gi) => {
+    if (!g.pm.length) return false
+    const at = matchOf.map((f, j) => (f >= 0 && flat[f].gi === gi ? j : -1)).filter((j) => j >= 0)
+    return at.length === g.pm.length && at.every((j, k) => k === 0 || j === at[k - 1] + 1)
+  })
+  const silentAfter = (gi) => { let r = ''; for (let x = gi + 1; x < gs.length && !gs[x].pm.length; x++) { r += gs[x].raw; gs[x].done = true } return r }
+  gs.forEach((g) => (g.done = false))
+  const pieces = []
+  let lead = gs.length && !gs[0].pm.length ? (gs[0].done = true, gs[0].raw + silentAfter(0)) : ''
+  if (lead) pieces.push({ raw: lead })
+  let run = []
+  const flush = () => { if (run.length) pieces.push({ md: editor.markdown.serialize({ type: 'doc', content: run }) }); run = [] }
+  for (let j = 0; j < m; j++) {
+    const f = matchOf[j]
+    if (f >= 0 && kept[flat[f].gi]) {
+      if (flat[f].k === 0) { flush(); const gi = flat[f].gi; pieces.push({ raw: gs[gi].raw + silentAfter(gi), gi }) }
+    } else run.push(kids[j].toJSON())
+  }
+  flush()
+  // definitions and other blocks that draw nothing cannot be edited away: keep them at the end
+  const orphans = gs.filter((g) => !g.pm.length && !g.done).map((g) => g.raw.replace(/\n+$/, ''))
+  if (orphans.length) pieces.push({ md: orphans.join('\n\n') })
+  let out = ''
+  for (let x = 0; x < pieces.length; x++) {
+    const p = pieces[x]
+    if (p.raw !== undefined) {
+      // a block after a rewritten stretch keeps the blank lines its predecessor had
+      if (x > 0 && pieces[x - 1].md !== undefined) {
+        const prev = p.gi > 0 ? gs[p.gi - 1].raw.match(/\n*$/)[0] : ''
+        out += prev.length >= 2 ? prev : '\n\n'
+      }
+      out += p.raw
+    } else {
+      if (out && !out.endsWith('\n\n')) out += out.endsWith('\n') ? '\n' : '\n\n'
+      out += p.md
+    }
+  }
+  if (pieces.length && pieces[pieces.length - 1].md !== undefined && base.original.endsWith('\n')) out += '\n'
+  return out
+}
+
+/** The edits of the realistic test: append " (edited)" to the end of a textblock, picked by `where`. Returns how many lines were edited, 0 when the document has no such place. */
+export function editAt(editor, where) {
+  const doc = editor.state.doc
+  const isText = (node) => (node.type.name === 'paragraph' || node.type.name === 'rawMarkdown') && node.textContent.trim()
+  const targets = []
+  if (where === 'paragraph' || where === 'two paragraphs') {
+    let off = 0
+    for (let k = 0; k < doc.childCount; k++) { const c = doc.child(k); if (isText(c) && !(c.type.name === 'rawMarkdown' && /^\s*([-*+]|\d+[.)]|\||<|#|>)/.test(c.textContent))) targets.push(off + c.nodeSize - 1); off += c.nodeSize }
+    if (where === 'paragraph') targets.splice(1)
+    else if (targets.length < 2) return 0
+    else targets.splice(1, targets.length - 2)
+  } else {
+    const parent = where === 'list item' ? /^(listItem|taskItem)$/ : /^(tableCell|tableHeader)$/
+    doc.descendants((node, pos, par) => {
+      if (targets.length) return false
+      if (node.type.name === 'paragraph' && par && parent.test(par.type.name) && node.textContent.trim()) targets.push(pos + node.nodeSize - 1)
+    })
+  }
+  if (!targets.length) return 0
+  let tr = editor.state.tr
+  for (const at of targets.sort((x, y) => y - x)) tr = tr.insert(at, editor.schema.text(' (edited)'))
+  editor.view.dispatch(tr)
+  return targets.length
+}
+export const EDITS = ['paragraph', 'two paragraphs', 'list item', 'table cell']
+
+/** Lines that differ between two texts (an LCS line diff), to count churn outside the edit. */
+export function changedLines(a, b) {
+  const x = a.split('\n'), y = b.split('\n')
+  const m = x.length, n = y.length
+  if (m * n > 4e6) return Math.abs(m - n) + 1
+  const dp = Array.from({ length: m + 1 }, () => new Uint32Array(n + 1))
+  for (let i = m - 1; i >= 0; i--) for (let j = n - 1; j >= 0; j--) dp[i][j] = x[i] === y[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1])
+  return m + n - 2 * dp[0][0]
+}
+
+/** Every measurement for one document. Churn is the number of changed lines beyond the edited lines themselves (an LCS line diff against the source, less one removed and one added line per edit). */
+export function measure(d, markdown) {
+  const r = {}
+  const ed = makeEditor(d, markdown)
+  const once = ed.getMarkdown()
+  r.plain = classify(d, markdown, once)
+  r.out = once
+  const ed2 = makeEditor(d, once)
+  r.idempotent = ed2.getMarkdown() === once
+  ed2.destroy()
+  ed.destroy()
+  // the recommended save: blocks it cannot draw kept as source, untouched blocks written back as they were
+  const edr = makeEditor(d, '', { raw: true })
+  const baseR = loadWithBlocks(edr, markdown, d, true)
+  r.keptBlocks = baseR.groups.filter((g) => g.kept).length
+  r.rawPlain = classify(d, markdown, edr.getMarkdown())
+  r.rawKeep = classify(d, markdown, saveKeepingBlocks(edr, baseR)) // identical by construction when nothing was edited
+  edr.destroy()
+  r.edits = {}
+  for (const where of EDITS) {
+    const e1 = makeEditor(d, markdown)
+    const n1 = editAt(e1, where)
+    const e2 = makeEditor(d, '', { raw: true })
+    const b2 = loadWithBlocks(e2, markdown, d, true)
+    const n2 = editAt(e2, where)
+    const norm = (t) => t.replace(/\r\n/g, '\n').replace(/\n+$/, '') // a dropped final newline is not counted
+    const churn = (out, n) => Math.max(0, changedLines(norm(markdown), norm(out)) - 2 * n)
+    r.edits[where] = { plain: n1 ? churn(e1.getMarkdown(), n1) : null, keep: n2 ? churn(saveKeepingBlocks(e2, b2), n2) : null }
+    e1.destroy()
+    e2.destroy()
+  }
+  return r
+}
+// END shared
+
+// ---------- the read view: what markdown.ts draws today (headings two down, raw HTML as text, https images, safe links, drawn task boxes) ----------
+const reader = new Marked({
+  gfm: true,
+  renderer: {
+    html: ({ text }) => esc(text),
+    heading({ tokens, depth }) { const l = Math.min(depth + 2, 6); return `<h${l}>${this.parser.parseInline(tokens)}</h${l}>\n` },
+    listitem(item) { if (!item.task) return false; return `<li class="task${item.checked ? ' done' : ''}">${this.parser.parse(item.tokens)}</li>\n` },
+    checkbox: ({ checked }) => `<span class="box16${checked ? ' on' : ''}" role="img" aria-label="${checked ? 'Done' : 'Not done'}"></span>`,
+    code(t) { return Renderer.prototype.code.call(this, t).replace(/^<pre>/, '<pre tabindex="0">') },
+    table(t) { return `<div class="table" tabindex="0">${Renderer.prototype.table.call(this, t)}</div>\n` },
+    image: ({ href, text }) => (/^https:\/\//i.test(href) ? false : esc(text)),
+    link(t) { if (!/^(?:https?:|mailto:|[^&:/?#]*(?:[/?#]|$))/i.test(t.href)) return this.parser.parseInline(t.tokens); return Renderer.prototype.link.call(this, t).replace(/^<a href="[^"]*"/, '$& rel="noopener noreferrer" target="_blank"') },
+  },
+})
+const renderRead = (md) => (md.trim() ? reader.parse(md, { async: false }) : '<p class="empty">No description yet.</p>')
+
+// ---------- icons, drawn on the mockups' 16 px grid at 1.6 ----------
+const ICON = {
+  bold: '<path d="M5 3.4h3.4a2.25 2.25 0 0 1 0 4.5H5zM5 7.9h4a2.35 2.35 0 0 1 0 4.7H5z" stroke-width="1.8"/>',
+  italic: '<path d="M7.2 3.5h4.6M4.2 12.5h4.6M9.6 3.5 6.4 12.5"/>',
+  strike: '<path d="M2.8 8h10.4M10.9 5.1c-.4-1-1.5-1.6-2.9-1.6-1.7 0-2.9.9-2.9 2.1 0 .6.3 1.1.8 1.4M5 10.7c.3 1.1 1.5 1.8 3 1.8 1.8 0 3-.9 3-2.2 0-.4-.1-.7-.3-1"/>',
+  code: '<path d="M5.8 4.6 2.6 8l3.2 3.4M10.2 4.6 13.4 8l-3.2 3.4"/>',
+  link: '<path d="M7 9a2.5 2.5 0 0 0 3.6 0l2-2A2.5 2.5 0 0 0 9 3.4l-.6.6M9 7a2.5 2.5 0 0 0-3.6 0l-2 2A2.5 2.5 0 0 0 7 12.6l.6-.6"/>',
+  h2: '<path d="M2.8 3.8v8.4M8.2 3.8v8.4M2.8 8h5.4"/><text x="10.2" y="12.6">2</text>',
+  h3: '<path d="M2.8 3.8v8.4M8.2 3.8v8.4M2.8 8h5.4"/><text x="10.2" y="12.6">3</text>',
+  bullet: '<circle cx="3.2" cy="4" r=".6"/><circle cx="3.2" cy="8" r=".6"/><circle cx="3.2" cy="12" r=".6"/><path d="M6.5 4h7M6.5 8h7M6.5 12h5"/>',
+  ordered: '<path d="M6.8 4h6.7M6.8 8h6.7M6.8 12h5"/><path d="M2.4 3l1-.6v3.2" stroke-width="1.3"/><path d="M2.2 9.9c.1-.5.5-.8 1-.8s.9.3.9.8c0 .8-1.9 1.4-1.9 2.6h2" stroke-width="1.3"/>',
+  task: '<rect x="2" y="2.4" width="4.4" height="4.4" rx="1.3"/><path d="m3 4.7.9.9 1.6-1.7" stroke-width="1.3"/><rect x="2" y="9.2" width="4.4" height="4.4" rx="1.3"/><path d="M8.8 4.6h4.7M8.8 11.4h4.7"/>',
+  quote: '<path d="M3 3.5v9M6.4 5h6.6M6.4 8h6.6M6.4 11h4.2"/>',
+  codeblock: '<rect x="2" y="2.5" width="12" height="11" rx="2.4"/><path d="M6.4 6.2 4.8 8l1.6 1.8M9.6 6.2 11.2 8l-1.6 1.8"/>',
+  rule: '<path d="M2.5 8h11"/><path d="M4.5 4.5h7M4.5 11.5h7" opacity=".4"/>',
+  undo: '<path d="M5.4 3.8 2.8 6.4 5.4 9M2.8 6.4h6.7a3.3 3.3 0 0 1 0 6.6H7.6"/>',
+  redo: '<path d="M10.6 3.8l2.6 2.6L10.6 9M13.2 6.4H6.5a3.3 3.3 0 0 0 0 6.6h1.9"/>',
+  source: '<rect x="1.8" y="3.5" width="12.4" height="9" rx="2.2"/><path d="M4.3 10V6.2l1.6 1.9 1.6-1.9V10M10.6 6.2V10M9.2 8.7l1.4 1.4 1.4-1.4"/>',
+}
+const icon = (n) => `<svg class="i" viewBox="0 0 16 16" aria-hidden="true">${ICON[n]}</svg>`
+
+// ---------- tooltips: one floating label, the action and its keys ----------
+const tip = document.getElementById('tip')
+function showTip(el) {
+  const keys = el.dataset.keys ? el.dataset.keys.split(' ').map((k) => `<span class="kbd">${k}</span>`).join('') : ''
+  tip.innerHTML = `<span>${el.dataset.label}</span>${keys}`
+  const r = el.getBoundingClientRect()
+  tip.classList.add('on')
+  const w = tip.offsetWidth
+  tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px'
+  tip.style.top = r.top - tip.offsetHeight - 6 + 'px'
+}
+const hideTip = () => tip.classList.remove('on')
+addEventListener('scroll', hideTip, true)
+
+// ---------- the editor with its toolbar, link popover, source mode and counter ----------
+const TOOLS = [
+  ['bold', 'Bold', `${MOD} B`, (e) => e.chain().focus().toggleBold().run(), (e) => e.isActive('bold')],
+  ['italic', 'Italic', `${MOD} I`, (e) => e.chain().focus().toggleItalic().run(), (e) => e.isActive('italic')],
+  ['strike', 'Strikethrough', `${MOD} ⇧ S`, (e) => e.chain().focus().toggleStrike().run(), (e) => e.isActive('strike')],
+  ['code', 'Code', `${MOD} E`, (e) => e.chain().focus().toggleCode().run(), (e) => e.isActive('code')],
+  ['link', 'Link', `${MOD} K`, null, (e) => e.isActive('link')],
+  '|',
+  ['h2', 'Heading', `${MOD} ⌥ 2`, (e) => e.chain().focus().toggleHeading({ level: 2 }).run(), (e) => e.isActive('heading', { level: 2 })],
+  ['h3', 'Subheading', `${MOD} ⌥ 3`, (e) => e.chain().focus().toggleHeading({ level: 3 }).run(), (e) => e.isActive('heading', { level: 3 })],
+  '|',
+  ['bullet', 'Bulleted list', `${MOD} ⇧ 8`, (e) => e.chain().focus().toggleBulletList().run(), (e) => e.isActive('bulletList')],
+  ['ordered', 'Numbered list', `${MOD} ⇧ 7`, (e) => e.chain().focus().toggleOrderedList().run(), (e) => e.isActive('orderedList')],
+  ['task', 'Task list', `${MOD} ⇧ 9`, (e) => e.chain().focus().toggleTaskList().run(), (e) => e.isActive('taskList')],
+  '|',
+  ['quote', 'Quote', `${MOD} ⇧ B`, (e) => e.chain().focus().toggleBlockquote().run(), (e) => e.isActive('blockquote')],
+  ['codeblock', 'Code block', `${MOD} ⌥ C`, (e) => e.chain().focus().toggleCodeBlock().run(), (e) => e.isActive('codeBlock')],
+  ['rule', 'Divider', '---', (e) => e.chain().focus().setHorizontalRule().run(), null],
+]
+const fixKeys = (k) => (isMac ? k : k.replace('⌥', 'Alt').replace('⇧', 'Shift'))
+
+/** Markdown typed or copied as plain text (from a terminal, an assistant, a .md file) becomes formatted content. */
+const LOOKS_LIKE_MD = /(^|\n)\s{0,3}(#{1,6}\s|[-*+]\s|\d+[.)]\s|>|```|~~~|\|.*\||<[a-zA-Z!/])|&[a-z]+;|\*\*[^*]+\*\*|\[[^\]]+\]\([^)]+\)|`[^`]+`/
+
+function mountEditor(host, { initial, placeholder, onChange, onSave, onEscape, compact }) {
+  host.innerHTML = ''
+  const box = document.createElement('div')
+  box.className = compact ? 'ded-in' : 'ed'
+  const bar = document.createElement('div')
+  bar.className = 'bar'
+  bar.setAttribute('role', 'toolbar')
+  bar.setAttribute('aria-label', 'Formatting')
+  const surface = document.createElement('div')
+  surface.className = 'surface md'
+  const src = document.createElement('textarea')
+  src.className = 'src'
+  src.hidden = true
+  src.setAttribute('aria-label', 'Description, Markdown source')
+  src.spellcheck = false
+  const buttons = []
+  for (const t of TOOLS) {
+    if (t === '|') { bar.insertAdjacentHTML('beforeend', '<span class="sep" aria-hidden="true"></span>'); continue }
+    const [name, label, keys] = t
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.className = 'tb'
+    b.innerHTML = icon(name)
+    b.dataset.label = label
+    b.dataset.keys = fixKeys(keys)
+    b.setAttribute('aria-label', label)
+    if (keys.includes(MOD)) b.setAttribute('aria-keyshortcuts', fixKeys(keys).replace('⌘', 'Meta').replace(/ /g, '+'))
+    if (t[4]) b.setAttribute('aria-pressed', 'false')
+    b.tabIndex = buttons.length ? -1 : 0
+    b._tool = t
+    bar.append(b)
+    buttons.push(b)
+  }
+  const end = document.createElement('span')
+  end.className = 'end'
+  for (const [name, label, keys] of [['undo', 'Undo', `${MOD} Z`], ['redo', 'Redo', `${MOD} ⇧ Z`], ['source', 'Markdown source', '']]) {
+    const b = document.createElement('button')
+    b.type = 'button'; b.className = 'tb'; b.innerHTML = icon(name); b.dataset.label = label; b.dataset.keys = fixKeys(keys); b.setAttribute('aria-label', label); b.tabIndex = -1; b._name = name
+    if (name === 'source') b.setAttribute('aria-pressed', 'false')
+    end.append(b)
+    buttons.push(b)
+  }
+  bar.append(end)
+  if (compact) box.append(surface, src, bar)
+  else box.append(bar, surface, src)
+  host.append(box)
+
+  let popover = null
+  const keysExt = d.Extension.create({
+    name: 'appKeys',
+    priority: 1000,
+    addKeyboardShortcuts: () => ({
+      'Mod-Enter': () => (onSave(), true), // HardBreak binds Mod-Enter too; Shift-Enter still makes a line break
+      'Mod-k': () => (openLink(), true),
+      'Mod-Shift-b': ({ editor }) => editor.commands.toggleBlockquote(),
+      Escape: () => (popover ? closeLink(true) : onEscape(), true),
+    }),
+  })
+  const editor = makeEditor(d, '', {
+    raw: true,
+    element: surface,
+    extra: [keysExt, d.Placeholder.configure({ placeholder })],
+    editorOptions: {
+      editorProps: {
+        attributes: { 'aria-label': 'Description', 'aria-multiline': 'true', role: 'textbox', spellcheck: 'true' },
+        handlePaste(view, event) {
+          const dt = event.clipboardData
+          const text = dt?.getData('text/plain')
+          const html = dt?.getData('text/html')
+          if (!text || editor.isActive('codeBlock') || editor.isActive('rawMarkdown')) return false
+          // Rich text is left to ProseMirror, which keeps only what this schema has (bold, lists, links...) and drops styles, fonts and colours.
+          // Plain text (or HTML that is only a wrapper around plain text, as code editors put on the clipboard) that reads as Markdown is parsed as Markdown.
+          const plainish = !html || !/<(strong|b|em|i|ul|ol|li|h[1-6]|a |table|pre|blockquote)[\s>]/i.test(html)
+          if (!plainish || !LOOKS_LIKE_MD.test(text)) return false
+          // the same block check as loading: what the editor cannot draw arrives as a kept source block
+          const content = blocksOf(editor, text.replace(/\r\n/g, '\n'), { raw: true, d }).groups.flatMap((g) => g.nodes)
+          editor.chain().focus().insertContent(content).run()
+          return true
+        },
+      },
+    },
+  })
+  let base = loadWithBlocks(editor, initial, d, true)
+  let initialSource = initial
+  const ui = { editor, get base() { return base }, markdown, setSource, focus: () => editor.commands.focus('end'), destroy: () => editor.destroy(), box, bar }
+
+  function markdown() {
+    if (!src.hidden) return src.value
+    const out = state.strategy === 'keep' ? saveKeepingBlocks(editor, base) : editor.getMarkdown()
+    // empty paragraphs left at the end (Enter pressed a few times) are not stored
+    return out === initialSource ? out : out.replace(/\s+$/, /\n$/.test(initialSource) ? '\n' : '')
+  }
+  function setSource(md) { base = loadWithBlocks(editor, md, d, true); initialSource = md; update() }
+
+  function update() {
+    for (const b of buttons) {
+      if (b._tool) {
+        const [, , , run, active] = b._tool
+        if (active) b.setAttribute('aria-pressed', String(!!active(editor)))
+        b.disabled = !src.hidden || (b._tool[0] !== 'link' && !editor.can().chain().focus()[cmdName(b._tool[0])]?.(...cmdArgs(b._tool[0])).run?.())
+      } else if (b._name === 'undo') b.disabled = !src.hidden || !editor.can().undo()
+      else if (b._name === 'redo') b.disabled = !src.hidden || !editor.can().redo()
+    }
+    onChange(markdown(), base.groups.filter((g) => g.kept).length)
+  }
+  const cmdName = (n) => ({ bold: 'toggleBold', italic: 'toggleItalic', strike: 'toggleStrike', code: 'toggleCode', h2: 'toggleHeading', h3: 'toggleHeading', bullet: 'toggleBulletList', ordered: 'toggleOrderedList', task: 'toggleTaskList', quote: 'toggleBlockquote', codeblock: 'toggleCodeBlock', rule: 'setHorizontalRule' })[n]
+  const cmdArgs = (n) => (n === 'h2' ? [{ level: 2 }] : n === 'h3' ? [{ level: 3 }] : [])
+  editor.on('transaction', update)
+  src.addEventListener('input', update)
+  src.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); onSave() }
+    if (e.key === 'Escape') { e.preventDefault(); onEscape() }
+  })
+
+  // a real toolbar: one tab stop, arrows move, Home and End jump
+  bar.addEventListener('keydown', (e) => {
+    const live = buttons.filter((b) => !b.disabled)
+    const i = live.indexOf(document.activeElement)
+    const go = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: live.length - 1 }[e.key]
+    if (go === undefined || i < 0) { if (e.key === 'Escape') { e.preventDefault(); editor.commands.focus() } return }
+    e.preventDefault()
+    const next = live[(go + live.length) % live.length]
+    buttons.forEach((b) => (b.tabIndex = -1))
+    next.tabIndex = 0
+    next.focus()
+  })
+  bar.addEventListener('mousedown', (e) => { if (e.target.closest('.tb')) e.preventDefault() }) // keep the editor's selection
+  bar.addEventListener('click', (e) => {
+    const b = e.target.closest('.tb')
+    if (!b || b.disabled) return
+    buttons.forEach((x) => (x.tabIndex = -1))
+    b.tabIndex = 0
+    if (b._tool?.[0] === 'link') return openLink(b)
+    if (b._tool) return b._tool[3](editor)
+    if (b._name === 'undo') return editor.chain().focus().undo().run()
+    if (b._name === 'redo') return editor.chain().focus().redo().run()
+    if (b._name === 'source') toggleSource(b)
+  })
+  for (const b of buttons) {
+    b.addEventListener('pointerenter', () => showTip(b))
+    b.addEventListener('pointerleave', hideTip)
+    b.addEventListener('focus', () => b.matches(':focus-visible') && showTip(b))
+    b.addEventListener('blur', hideTip)
+  }
+
+  function toggleSource(b) {
+    const on = src.hidden
+    if (on) { src.value = markdown(); src.hidden = false; surface.hidden = true; src.focus() }
+    else { setSource(src.value); src.hidden = true; surface.hidden = false; editor.commands.focus() }
+    b.setAttribute('aria-pressed', String(on))
+    update()
+  }
+
+  // ---------- link popover ----------
+  function openLink(anchor) {
+    if (!src.hidden) return
+    closeLink(false)
+    anchor ??= buttons.find((b) => b._tool?.[0] === 'link')
+    const had = editor.getAttributes('link').href || ''
+    if (had) editor.chain().extendMarkRange('link').run()
+    popover = document.createElement('div')
+    popover.className = 'pop'
+    popover.setAttribute('role', 'dialog')
+    popover.setAttribute('aria-label', 'Link')
+    popover.innerHTML = `<div class="row"><input type="text" inputmode="url" placeholder="Paste or type an address" aria-label="Address" value="${esc(had)}"><button class="btn primary" type="button" data-a="apply">${had ? 'Update' : 'Add'}</button></div><div class="row"><span class="msg grow">Web and mail addresses. Enter to apply, Esc to close.</span>${had ? '<button class="btn ghost" type="button" data-a="remove">Remove link</button>' : ''}</div>`
+    box.append(popover)
+    const br = box.getBoundingClientRect(), ar = anchor.getBoundingClientRect()
+    popover.style.left = Math.max(8, Math.min(br.width - popover.offsetWidth - 8, ar.left - br.left - 8)) + 'px'
+    popover.style.top = compact ? ar.top - br.top - popover.offsetHeight - 6 + 'px' : ar.bottom - br.top + 6 + 'px'
+    const input = popover.querySelector('input')
+    input.focus()
+    input.select()
+    const apply = () => {
+      let href = input.value.trim()
+      if (!href) return closeLink(true)
+      if (!/^[a-z][a-z0-9+.-]*:|^[#/.]/i.test(href)) href = (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(href) ? 'mailto:' : 'https://') + href
+      if (!SAFE_HREF.test(href)) {
+        const m = popover.querySelector('.msg')
+        m.textContent = 'Only web, mail and same-site addresses can be links.'
+        m.classList.add('err')
+        return
+      }
+      const empty = editor.state.selection.empty
+      const chain = editor.chain().focus()
+      if (empty && !had) chain.insertContent({ type: 'text', text: input.value.trim(), marks: [{ type: 'link', attrs: { href } }] }).run()
+      else chain.extendMarkRange('link').setLink({ href }).run()
+      closeLink(false)
+    }
+    popover.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); apply() }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeLink(true) }
+    })
+    popover.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-a]')?.dataset.a
+      if (a === 'apply') apply()
+      if (a === 'remove') { editor.chain().focus().extendMarkRange('link').unsetLink().run(); closeLink(false) }
+    })
+    popover.addEventListener('focusout', (e) => { if (popover && !popover.contains(e.relatedTarget) && e.relatedTarget) closeLink(false) })
+  }
+  function closeLink(refocus) {
+    if (!popover) return
+    popover.remove()
+    popover = null
+    if (refocus) editor.commands.focus()
+  }
+
+  update()
+  return ui
+}
+
+// ---------- the stored-as panel ----------
+const state = { strategy: 'keep' }
+const panels = []
+function panel(el, title) {
+  el.innerHTML = `<header><h3>${title}<span class="count"></span></h3><div class="seg" role="group" aria-label="How a save is written"><button type="button" data-s="keep">Keep untouched blocks</button><button type="button" data-s="plain">Re-write everything</button></div><div class="state" aria-live="polite"></div></header><pre tabindex="0" aria-label="${title}"></pre>`
+  const p = { el, pre: el.querySelector('pre'), state: el.querySelector('.state'), count: el.querySelector('.count'), original: '', last: '' }
+  el.querySelector('.seg').addEventListener('click', (e) => {
+    const s = e.target.closest('[data-s]')?.dataset.s
+    if (!s) return
+    state.strategy = s
+    for (const q of panels) q.refresh?.()
+  })
+  p.show = (md, kept, note) => {
+    p.last = md
+    el.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.s === state.strategy)))
+    const orig = new Set(p.original.split('\n'))
+    p.pre.innerHTML = md.split('\n').map((l) => `<span class="l${orig.has(l) ? '' : ' d'}">${esc(l.replace(/\r$/, '')).replace(/( +)$/, (m) => `<span class="ws">${'·'.repeat(m.length)}</span>`)}</span>`).join('')
+    p.count.textContent = md.length.toLocaleString('en') + ' chars'
+    const diff = changedLines(p.original, md)
+    const parts = [note || (!p.original ? (md ? '<b>A new description.</b>' : 'Nothing written yet.') : md === p.original ? '<b>Same bytes as loaded.</b>' : `<b>${diff} line${diff === 1 ? '' : 's'}</b> differ from what was loaded.`)]
+    if (kept) parts.push(`${kept} block${kept === 1 ? '' : 's'} kept as Markdown source.`)
+    p.state.innerHTML = parts.join(' ')
+  }
+  panels.push(p)
+  return p
+}
+
+// ---------- context 1: the issue page ----------
+const issue = { md: sample('Short bug report'), ui: null }
+const pIssue = panel(document.getElementById('stored-issue'), 'Stored as Markdown')
+const read = document.getElementById('read')
+const editing = document.getElementById('editing')
+const editBtn = document.getElementById('edit')
+function showRead(note) {
+  read.innerHTML = renderRead(issue.md)
+  read.hidden = false
+  editing.hidden = true
+  editBtn.hidden = false
+  pIssue.original = issue.md
+  pIssue.show(issue.md, 0, note)
+  pIssue.refresh = () => pIssue.show(issue.md, 0, note)
+}
+function startEdit() {
+  read.hidden = true
+  editBtn.hidden = true
+  editing.hidden = false
+  editing.innerHTML = '<div id="issue-ed"></div><div class="foot"><span class="note" id="issue-note"></span><span class="grow"></span><span class="count" id="issue-count" hidden></span><button class="btn ghost" type="button" id="cancel">Cancel</button><button class="btn primary" type="button" id="save">Save<span class="kbd mk">' + (isMac ? '⌘↵' : 'Ctrl ↵') + '</span></button></div>'
+  pIssue.original = issue.md
+  issue.ui = mountEditor(document.getElementById('issue-ed'), {
+    initial: issue.md,
+    placeholder: 'Add steps, a screenshot or a log line',
+    onChange: (md, kept) => { pIssue.show(md, kept); counter(md, document.getElementById('issue-count'), document.getElementById('save')) },
+    onSave: save,
+    onEscape: cancel,
+  })
+  pIssue.refresh = () => issue.ui && pIssue.show(issue.ui.markdown(), issue.ui.base.groups.filter((g) => g.kept).length)
+  pIssue.refresh()
+  document.getElementById('save').onclick = save
+  document.getElementById('cancel').onclick = cancel
+  issue.ui.focus()
+}
+function save() {
+  const md = issue.ui.markdown()
+  if (md.length > LIMIT) return
+  const diff = changedLines(issue.md, md)
+  issue.md = md
+  issue.ui.destroy(); issue.ui = null
+  showRead(md === pIssue.original ? '<b>Saved.</b> Nothing changed.' : `<b>Saved.</b> ${diff} line${diff === 1 ? '' : 's'} changed.`)
+  editBtn.focus()
+}
+function cancel() { issue.ui.destroy(); issue.ui = null; showRead('<b>Cancelled.</b> Nothing was saved.'); editBtn.focus() }
+editBtn.onclick = startEdit
+addEventListener('keydown', (e) => {
+  if (e.key.toLowerCase() === 'e' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input, textarea, [contenteditable=true]') && !editBtn.hidden && !document.getElementById('stage').contains(e.target)) { e.preventDefault(); startEdit() }
+})
+function counter(md, el, btn) {
+  // quiet until the last tenth of the limit
+  el.hidden = md.length < LIMIT * 0.9
+  el.textContent = `${md.length.toLocaleString('en')} / ${LIMIT.toLocaleString('en')}`
+  el.classList.toggle('over', md.length > LIMIT)
+  if (btn) btn.disabled = md.length > LIMIT
+}
+
+const samples = document.querySelector('.samples')
+for (const [label, name] of [['Short bug report', 'Short bug report'], ['Long, with a table', 'Long description with everything'], ['Assistant wrote this', 'Assistant wrote this'], ['Escapes and HTML', 'Escaped characters'], ['Empty', 'Empty document'], ['Near the limit', null]]) {
+  const b = document.createElement('button')
+  b.type = 'button'; b.className = 'pill'; b.textContent = label; b.setAttribute('aria-pressed', String(name === 'Short bug report'))
+  b.onclick = () => {
+    samples.querySelectorAll('.pill').forEach((x) => x.setAttribute('aria-pressed', String(x === b)))
+    loadIssue(name ? sample(name) : nearLimit())
+  }
+  samples.append(b)
+}
+function loadIssue(md) {
+  issue.md = md
+  if (issue.ui) { issue.ui.destroy(); issue.ui = null; startEdit() } else showRead()
+}
+const nearLimit = () => { let s = sample('Long description with everything'); while (s.length < LIMIT - 400) s += '\n' + sample('Short bug report'); return s }
+
+// ---------- context 2: the New issue dialog ----------
+const pDialog = panel(document.getElementById('stored-dialog'), 'Would be created with')
+const ded = document.getElementById('dialog-ed')
+const stage = document.getElementById('stage')
+let dialogUi
+function mountDialog(md = '') {
+  dialogUi?.destroy()
+  pDialog.original = md
+  dialogUi = mountEditor(ded, {
+    initial: md,
+    compact: true,
+    placeholder: 'Add steps, a screenshot or a log line',
+    onChange: (m, kept) => pDialog.show(m, kept),
+    onSave: create,
+    onEscape: closeDialog,
+  })
+  pDialog.refresh = () => pDialog.show(dialogUi.markdown(), 0)
+  pDialog.refresh()
+}
+// the toolbar shows while focus is anywhere in the description, the toolbar or its popover
+ded.addEventListener('focusin', () => ded.classList.add('live'))
+ded.addEventListener('focusout', (e) => { if (!ded.contains(e.relatedTarget)) ded.classList.remove('live') })
+function create() {
+  const md = dialogUi.markdown()
+  pDialog.show(md, 0, `<b>Created</b> (prototype) with ${md.length.toLocaleString('en')} characters of description.`)
+}
+function closeDialog() {
+  const dlg = document.getElementById('dialog')
+  dlg.classList.add('closing')
+  setTimeout(() => { stage.classList.add('closed'); dlg.classList.remove('closing'); document.getElementById('reopen').focus() }, 140)
+}
+document.getElementById('create').onclick = create
+document.getElementById('dlg-cancel').onclick = closeDialog
+document.getElementById('dlg-x').onclick = closeDialog
+document.getElementById('reopen').onclick = () => { stage.classList.remove('closed'); dialogUi.focus() }
+document.getElementById('dtitle').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); create() }
+  else if (e.key === 'Enter') { e.preventDefault(); dialogUi.focus() }
+  if (e.key === 'Escape') closeDialog()
+})
+mountDialog('')
+
+// ---------- theme ----------
+const themeBtn = document.getElementById('theme')
+const setTheme = (t) => { document.documentElement.dataset.theme = t; themeBtn.querySelector('span').textContent = t === 'dark' ? 'Light' : 'Dark' }
+setTheme(new URLSearchParams(location.search).get('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'))
+themeBtn.onclick = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
+
+showRead()
+
+// ---------- the corpus, live ----------
+const tbody = document.querySelector('#verdicts tbody')
+const v = (r) => `<span class="v ${r.verdict}">${r.verdict[0].toUpperCase() + r.verdict.slice(1)}</span>`
+setTimeout(() => {
+  const host = document.createElement('div')
+  const rows = corpus.map(([name, md]) => { try { return { name, md, ...measure({ ...d, document }, md) } } catch (e) { return { name, md, error: String(e) } } })
+  window.__fidelity = rows.map(({ md, out, ...r }) => r)
+  const n = (k, verdict) => rows.filter((r) => r[k]?.verdict === verdict).length
+  const tally = (where, k) => { const has = rows.filter((r) => r.edits?.[where]?.[k] != null); return `${has.filter((r) => r.edits[where][k] === 0).length} of ${has.length}` }
+  document.getElementById('sum').innerHTML = `${rows.length} documents. Tiptap's own round trip: <b>${n('plain', 'identical')} identical, ${n('plain', 'cosmetic')} cosmetic, ${n('plain', 'changed')} changed</b>. Opened and saved untouched with this page's save, all come back identical, by construction: every block is written from its own source. What matters is an edit. With no other line changed, this page's save against Tiptap's own: a word added to a paragraph, <b>${tally('paragraph', 'keep')}</b> against ${tally('paragraph', 'plain')}; to two paragraphs far apart, <b>${tally('two paragraphs', 'keep')}</b> against ${tally('two paragraphs', 'plain')}; to a list item, <b>${tally('list item', 'keep')}</b> against ${tally('list item', 'plain')} (the edited list is rewritten whole); to a table cell, <b>${tally('table cell', 'keep')}</b> against ${tally('table cell', 'plain')} (the table is re-padded).`
+  const churn = (r) => EDITS.map((w) => [w, r.edits[w]]).filter(([, v]) => v.keep != null).map(([w, v]) => `${w}: ${v.keep === 0 ? 'none' : v.keep}${v.plain ? ` <span style="color:var(--text4)">(Tiptap ${v.plain})</span>` : ''}`).join('<br>') || 'nothing to edit'
+  tbody.innerHTML = rows.map((r, i) => r.error ? `<tr><td>${esc(r.name)}</td><td colspan="5">${esc(r.error)}</td></tr>` : `<tr><td>${esc(r.name)}</td><td>${v(r.plain)}</td><td class="k hide-s">${r.plain.kinds.join(', ')}${r.plain.detail ? `<code>${esc(r.plain.detail.before)}</code> became <code>${esc(r.plain.detail.after)}</code>` : ''}</td><td>${r.keptBlocks ? `${r.keptBlocks} block${r.keptBlocks === 1 ? '' : 's'} kept as source` : '<span style="color:var(--text3)">all editable</span>'}</td><td class="k hide-s">${churn(r)}</td><td><button class="open" type="button" data-i="${i}">Open</button></td></tr>`).join('')
+  tbody.addEventListener('click', (e) => {
+    const i = e.target.closest('[data-i]')?.dataset.i
+    if (i === undefined) return
+    samples.querySelectorAll('.pill').forEach((x) => x.setAttribute('aria-pressed', 'false'))
+    loadIssue(rows[i].md)
+    if (!issue.ui) startEdit()
+    document.getElementById('p1').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  })
+  document.body.dataset.fidelity = 'done'
+}, 50)
+</script>
+</body>
+</html>
