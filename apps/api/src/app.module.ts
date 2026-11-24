@@ -9,6 +9,8 @@ import { CONFIG, type Config } from './config/config.js';
 import { DbModule, KYSELY } from './db/db.module.js';
 import { CustomFieldService } from './fields/custom-field.service.js';
 import { FieldsController } from './fields/fields.controller.js';
+import { OrganisationController } from './organisation/organisation.controller.js';
+import { OrganisationService } from './organisation/organisation.service.js';
 import type { DB } from './db/db.types.js';
 import { HealthController } from './health/health.controller.js';
 import { ReadinessService } from './health/readiness.service.js';
@@ -42,6 +44,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     BoardController,
     TokensController,
     FieldsController,
+    OrganisationController,
   ],
   providers: [
     ReadinessService,
@@ -56,6 +59,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     BoardService,
     TokenService,
     CustomFieldService,
+    OrganisationService,
     McpHandler,
     // Every Nest route needs a session unless it is marked Public().
     { provide: APP_GUARD, useClass: AuthGuard },

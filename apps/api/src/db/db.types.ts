@@ -171,6 +171,7 @@ export interface Organisation {
   id: Generated<string>;
   name: string;
   settings: Generated<Json>;
+  version: Generated<number>;
 }
 
 export interface Project {

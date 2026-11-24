@@ -120,6 +120,33 @@ export const projectSettingsSchema = z.object({
 });
 export type ProjectSettings = z.infer<typeof projectSettingsSchema>;
 
+// The organisation's own settings: its name and the time zone its days ("today", sprint days, the board's days) are counted in. Read by every person with an organisation role, changed by Owners.
+// The runtime's spelling of an IANA zone, or undefined when it knows none of that name. The API also asks PostgreSQL, which reads the days, whether it knows the zone.
+const runtimeZone = (zone: string): string | undefined => {
+  try {
+    return new Intl.DateTimeFormat('en', { timeZone: zone }).resolvedOptions().timeZone;
+  } catch {
+    return undefined;
+  }
+};
+export const timeZoneSchema = z.string().check(
+  z.maxLength(64),
+  z.refine((zone) => runtimeZone(zone) !== undefined),
+  z.overwrite((zone) => runtimeZone(zone) ?? zone),
+);
+export const organisationSchema = z.object({
+  name: z.string(),
+  timeZone: z.string(), // the zone in use: UTC until one is set
+  version: z.number(),
+});
+export type Organisation = z.infer<typeof organisationSchema>;
+export const updateOrganisationSchema = z.strictObject({
+  version: versionSchema,
+  name: z.optional(projectNameSchema), // the rule a project's name follows
+  timeZone: z.optional(timeZoneSchema),
+});
+export type UpdateOrganisation = z.infer<typeof updateOrganisationSchema>;
+
 // The organisation's field definitions (decision 19).
 export const newOptionSchema = z.strictObject({
   label: configNameSchema,

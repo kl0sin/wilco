@@ -6,6 +6,7 @@ import {
   retireSchema,
   setProjectFieldSchema,
   updateIssueSchema,
+  updateOrganisationSchema,
   updateProjectSchema,
   workflowSchema,
 } from './index.js';
@@ -113,5 +114,41 @@ describe('settings contracts', () => {
     const most = { [ID]: Array.from({ length: 20 }, () => ID) };
     expect(customValuesPatchSchema.parse(longest)).toEqual(longest);
     expect(customValuesPatchSchema.parse(most)).toEqual(most);
+  });
+  it('trims an organisation name, writes a zone as the runtime spells it, and refuses one it does not know', () => {
+    expect(
+      updateOrganisationSchema.parse({
+        version: 1,
+        name: ' Depot floor ',
+        timeZone: 'europe/warsaw',
+      }),
+    ).toEqual({ version: 1, name: 'Depot floor', timeZone: 'Europe/Warsaw' });
+    expect(updateOrganisationSchema.parse({ version: 1, timeZone: 'Etc/UTC' }).timeZone).toBe(
+      'UTC',
+    );
+    expect(
+      codes(
+        updateOrganisationSchema.safeParse({
+          version: 1,
+          name: ' ',
+          timeZone: 'Mars/Olympus',
+        }),
+      ),
+    ).toEqual([
+      ['name', 'too_small'],
+      ['timeZone', 'custom'],
+    ]);
+    expect(
+      codes(updateOrganisationSchema.safeParse({ version: 1, name: 'x'.repeat(101) })),
+    ).toEqual([['name', 'too_big']]);
+    expect(codes(updateOrganisationSchema.safeParse({ version: 1, timeZone: '' }))).toEqual([
+      ['timeZone', 'custom'],
+    ]);
+    expect(codes(updateOrganisationSchema.safeParse({ name: 'Depot floor' }))).toEqual([
+      ['version', 'invalid_type'],
+    ]);
+    expect(
+      codes(updateOrganisationSchema.safeParse({ version: 1, settings: { timeZone: 'UTC' } })),
+    ).toEqual([['', 'unrecognized_keys']]);
   });
 });

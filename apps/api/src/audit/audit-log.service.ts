@@ -76,6 +76,8 @@ export type AuditDetails = {
   custom_field_changed: { fields?: ChangedFields; optionIds?: string[] };
   custom_field_retired: Record<string, never>;
   custom_field_restored: Record<string, never>;
+  // The organisation's own settings: which of them changed, never a value.
+  organisation_updated: { fields?: ('name' | 'timeZone')[] };
   // A project's sprints (decision 21): numbers and field names, never a name or a goal. `number` is absent on a refused create; `moved` counts the issues that moved on, `shifted` the later sprints whose days moved with it.
   sprint_created: { projectId: string; number?: number };
   sprint_changed: { projectId: string; number?: number; fields?: string[]; shifted?: number };
@@ -100,7 +102,7 @@ type AuditEntryOf<A extends AuditAction> = {
   // `automation` is the system's channel: only the settle of sprints writes it (decision 17).
   origin: Omit<RequestOrigin, 'via'> & { via: Via | 'automation' };
   target?: {
-    type: 'user' | 'project' | 'token' | 'issue' | 'custom_field' | 'sprint';
+    type: 'user' | 'project' | 'token' | 'issue' | 'custom_field' | 'sprint' | 'organisation';
     id: string;
   };
   details?: AuditDetails[A];
@@ -147,6 +149,7 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   custom_field_changed: ['fields', 'optionIds'],
   custom_field_retired: [],
   custom_field_restored: [],
+  organisation_updated: ['fields'],
   sprint_created: ['projectId', 'number'],
   sprint_changed: ['projectId', 'number', 'fields', 'shifted'],
   sprint_ended: ['projectId', 'number', 'early', 'moved', 'shifted'],
