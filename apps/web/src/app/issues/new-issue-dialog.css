@@ -92,13 +92,12 @@
 .main .wl-input:not([aria-invalid='true']) {
   box-shadow: none;
 }
-.main .wl-input:focus-visible {
-  --writing-focus-line: inset 0 -2px 0 var(--text);
-  outline-color: transparent;
-  box-shadow: var(--writing-focus-line);
+/* The owner's ruling: no ring and no line on the writing column's two fields: the caret, in the signal colour, shows where typing goes. The outline is kept transparent so forced-colours themes still draw one; the error ring stays. */
+.main .wl-input {
+  caret-color: var(--accent);
 }
-.main .wl-input[aria-invalid='true']:focus-visible {
-  box-shadow: var(--ring-invalid), var(--writing-focus-line);
+.main .wl-input:focus-visible {
+  outline-color: transparent;
 }
 /* One line of text that wraps and grows with what is typed instead of scrolling, as the issue page's title field does. */
 .title {
