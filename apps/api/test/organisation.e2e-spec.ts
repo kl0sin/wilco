@@ -2,7 +2,7 @@ import { organisationSchema, sprintListSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import request from 'supertest';
 import { signInAs } from './support/auth.js';
-import { auditRows, one, rows } from './support/db.js';
+import { auditRows, connect, one, rows, TEST_MIGRATION_URL, untilWaiting } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
 
@@ -133,5 +133,58 @@ describe('organisation settings', () => {
       );
       expect(sprints.today).toBe(expected.day);
     }
+  });
+
+  // Holds `change` uncommitted, sends the Owner's change, commits once the request waits on it, and answers what the request answered.
+  async function underChange(change: ReturnType<typeof sql>, body: object) {
+    const db = connect(TEST_MIGRATION_URL);
+    const trx = await db.startTransaction().execute();
+    try {
+      await change.execute(trx);
+      // supertest sends only once something calls then(): Promise.resolve does, now.
+      const answer = Promise.resolve(as(f.anna).patch('/organisation', body));
+      await untilWaiting(1);
+      await trx.commit().execute();
+      return await answer;
+    } finally {
+      await db.destroy();
+    }
+  }
+
+  it('refuses a change that read its version while another change was being written', async () => {
+    const { version } = await stored();
+    const answer = await underChange(sql`update organisation set version = version + 1`, {
+      version,
+      name: 'Raced',
+    });
+    expect([answer.status, answer.body.code, answer.body.version]).toEqual([
+      409,
+      'version_conflict',
+      version + 1,
+    ]);
+    expect(await stored()).toMatchObject({ name: 'Dispatch', version: version + 1 });
+  });
+
+  it('refuses an Owner made a Member while the change waited, from the role as it is now', async () => {
+    const { version } = await stored();
+    const setRole = (role: string) =>
+      sql`update role_binding set role = ${role} where principal_id = ${f.anna.userId} and scope_type = 'organisation'`;
+    try {
+      const answer = await underChange(setRole('Member'), { version, name: 'Raced' });
+      expect([answer.status, answer.body.code]).toEqual([403, 'forbidden']);
+      expect(await stored()).toMatchObject({ name: 'Dispatch', version });
+    } finally {
+      await rows(setRole('Owner'));
+    }
+  });
+
+  it('turns away a signed-in person without an organisation role, from a read too', async () => {
+    const tom = await signInAs(f.app, 'tom@example.com', 'Tom R.');
+    await rows(sql`delete from role_binding where principal_id = ${tom.userId}`);
+    for (const answer of [
+      await as(tom).get('/organisation'),
+      await as(tom).patch('/organisation', { version: 1, name: 'Dispatch' }),
+    ])
+      expect([answer.status, answer.body.code]).toEqual([403, 'no_organisation_role']);
   });
 });

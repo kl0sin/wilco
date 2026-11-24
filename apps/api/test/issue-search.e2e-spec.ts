@@ -2,6 +2,7 @@ import { type IssueSearch, issueSearchSchema, projectSettingsSchema } from '@wil
 import request from 'supertest';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
+import { IssueService } from '../src/issues/issue.service.js';
 import { auditRows, eventRows, rows } from './support/db.js';
 import { createIssue, type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
@@ -95,6 +96,23 @@ describe('searching issues across projects', () => {
       sql`update issue set deleted_at = now(), deleted_by = ${f.anna.userId} where title = 'Reroute a driver'`,
     );
     expect(await keys(f.piotr, 'text=reroute')).toEqual(['FLT-1']);
+  });
+  it('drops the rows of a project made private between the search and the names', async () => {
+    const service = f.app.get(IssueService);
+    const search = service.search.bind(service);
+    const spy = vi.spyOn(service, 'search').mockImplementationOnce(async (...args) => {
+      const found = await search(...args);
+      await rows(sql`update project set visibility = 'private' where key = 'FLT'`);
+      return found;
+    });
+    try {
+      expect(await keys(tom, 'text=reroute')).toEqual([]);
+      expect(spy).toHaveBeenCalledOnce();
+    } finally {
+      spy.mockRestore();
+      await rows(sql`update project set visibility = 'organisation' where key = 'FLT'`);
+    }
+    expect(await keys(tom, 'text=reroute')).toEqual(['FLT-1']);
   });
   it('takes % and _ as themselves', async () => {
     expect(await keys(f.piotr, 'text=100%25')).toEqual(['FLT-2']);
