@@ -8,6 +8,7 @@ import {
   type ChangeSprint,
   type CreateSprint,
   type IssueList,
+  type CreateIssue,
   type IssueListItem,
   type Place,
   type ProjectDetail,
@@ -173,13 +174,14 @@ export class BacklogStore {
   }
 
   /** Adds an issue by its title (it goes to the end of the order, so to the bottom of the backlog: plan decision 9), shown only while the same project is and the backlog's last page is loaded; the same title after a failure sends the same id again. */
-  add(title: string): Promise<ApiResult<IssueListItem>> {
+  add(body: CreateIssue): Promise<ApiResult<IssueListItem>> {
     const { key, run } = this;
-    const id = this.failed?.title === title ? this.failed.id : newId();
+    const { title } = body;
+    const id = body.id ?? (this.failed?.title === title ? this.failed.id : newId());
     return trackPending(this.tasks, async () => {
       const result = await this.api.post(
         `/projects/${encodeURIComponent(key)}/issues`,
-        { id, title },
+        { ...body, id },
         issueSchema,
       );
       if (!result.ok) {
@@ -200,6 +202,11 @@ export class BacklogStore {
         this.paint(new Map(this.base).set('backlog', [...shown, item]));
       return answer;
     });
+  }
+
+  /** Reads everything again without the loading state (after the New issue dialog placed an issue in a sprint). */
+  refresh(): Promise<void> {
+    return trackPending(this.tasks, () => this.reload(this.run));
   }
 
   /** Plans a sprint (plan decision 13); a second press while one is on its way plans nothing. */

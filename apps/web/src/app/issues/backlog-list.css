@@ -137,9 +137,17 @@ li:has(:focus-visible) .lead {
   background: var(--card);
 }
 
-/* An empty list takes the drop without a line: its area lights instead. */
+/* An empty list (and the folded active sprint) takes the drop without a line: its area lights instead. The slot keeps a box of no height at the list's top, so the drop's settle flies the row into the card: hidden (display: none) it measured at the window's corner, and the row flew up there before it landed (the stutter of a move into a sprint, measured in the shell redesign's stage 3). */
 .rows.bare .slot {
-  display: none;
+  min-block-size: 0;
+  block-size: 0;
+  margin: 0;
+  overflow: hidden;
+}
+
+.rows.bare .slot::before,
+.rows.bare .slot::after {
+  content: none;
 }
 
 /* The lifted row (backlog-c frames 09 and 10): the row on its own card, a little tilted, with the lifted shadow, at the width of the list it is over and hanging from the slot's foot, so the slot or the insertion line stays in sight; CDK settles it on the drop, where it rises onto the slot. No tilt and no settle under reduced motion (frame 12). */

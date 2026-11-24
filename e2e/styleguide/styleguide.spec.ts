@@ -218,7 +218,7 @@ test('the board parts pass axe with a card’s Move to open, toggle the changed 
   // The refusing column says why, on its own surface.
   const refused = parts.locator('app-board-column.refused');
   await expect(refused.getByRole('heading', { level: 2 })).toContainText(
-    'Not allowed from Reopened',
+    'The workflow does not go here from Reopened.',
   );
   // A column stands on the --lane surface (d-beacon-signal); the refusing one takes --refused-surface.
   const [plain, lane] = await parts

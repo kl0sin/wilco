@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { createIssue } from '../issues.js';
 
 // Field definitions belong to the whole organisation and are never deleted, and the flows share one database during a run: each run names its fields after itself and retires them at the end (in the finally too), so no other flow and no later run meets them.
 const run = Date.now().toString(36).toUpperCase();
@@ -118,10 +119,7 @@ test('a field from its definition to the issue page: required for Bug, refused w
 
     // A Bug: Customer and Due in its rail.
     await page.goto(`/projects/${KEY}`);
-    await page
-      .getByRole('textbox', { name: 'Add an issue, press Enter' })
-      .fill('Crane permit missing for berth 4');
-    await page.keyboard.press('Enter');
+    await createIssue(page, 'Crane permit missing for berth 4');
     await page.getByRole('link', { name: new RegExp(`${KEY}-1 `) }).click();
     const issue = `/api/v1/issues/${KEY}-1`;
     await expect(page.getByRole('button', { name: new RegExp(`^${DUE}:`) })).toBeVisible();

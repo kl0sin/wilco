@@ -1,0 +1,294 @@
+import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
+import {
+  placedIssuesSchema,
+  projectPeopleSchema,
+  sprintListSchema,
+  type PersonRef,
+  type Priority,
+  type Size,
+  type SprintList,
+} from '@wilco/contracts';
+import { ApiClient } from '../api/api-client';
+import { newId } from '../api/new-id';
+import { ButtonDirective } from '../ui/atoms/button';
+import { Icon } from '../ui/atoms/icon';
+import { InputDirective } from '../ui/atoms/input';
+import { KeyCap } from '../ui/atoms/key-cap';
+import { PersonLabel } from '../ui/atoms/person-label';
+import { PriorityLabel } from '../ui/atoms/priority-label';
+import { reducedMotion } from '../ui/atoms/reorder-motion';
+import { ProjectTile } from '../ui/atoms/project-tile';
+import { SizeLabel } from '../ui/atoms/size-label';
+import { Switch } from '../ui/atoms/switch';
+import { TypeLabel } from '../ui/atoms/type-label';
+import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
+import { FormField } from '../ui/molecules/form-field';
+import { Select, SelectOptionTemplate } from '../ui/molecules/select';
+import { parseLabels, type NewIssueData } from './new-issue';
+import {
+  assigneeOptions,
+  priorityOptions,
+  sizeOptions,
+  sprintOptions,
+  typeOptions,
+} from './property-options';
+
+const TITLE_EMPTY = $localize`Give the issue a title.`;
+const TITLE_LONG = $localize`A title has at most 255 characters.`;
+const LABELS_TOO_MANY = $localize`Up to 20 labels, each at most 50 characters.`;
+const NOT_CREATED = $localize`The issue was not created. Try again.`;
+const FORBIDDEN = $localize`Only people with access can add issues here.`;
+const ARCHIVED = $localize`This project is archived.`;
+
+/** Opens the dialog over the page; focus starts in Title and returns to `returnTo` (the New issue button) when it closes. Escape and the backdrop go through the dialog's own guard. */
+export function openNewIssue(
+  dialog: Dialog,
+  returnTo: HTMLElement,
+  data: NewIssueData,
+): DialogRef<void, NewIssueDialog> {
+  return dialog.open<void, NewIssueData, NewIssueDialog>(NewIssueDialog, {
+    data,
+    role: 'dialog',
+    ariaModal: true,
+    ariaLabelledBy: 'wl-new-issue-heading',
+    autoFocus: '[data-autofocus]',
+    restoreFocus: returnTo,
+    hasBackdrop: true,
+    disableClose: true,
+    backdropClass: 'wl-veil',
+    panelClass: 'wl-dialog-pane',
+  });
+}
+
+/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup): the project as a read-only chip, Title (required, one line, Enter creates), Description (Markdown), and the properties: Type, Priority, Size, Assignee (with search), Labels, and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed. */
+@Component({
+  selector: 'app-new-issue-dialog',
+  imports: [
+    ButtonDirective,
+    FormField,
+    Icon,
+    InputDirective,
+    KeyCap,
+    PersonLabel,
+    PriorityLabel,
+    ProjectTile,
+    Select,
+    SelectOptionTemplate,
+    SizeLabel,
+    Switch,
+    TypeLabel,
+  ],
+  host: { '(keydown)': 'keydown($event)' },
+  templateUrl: './new-issue-dialog.html',
+  styleUrl: './new-issue-dialog.css',
+})
+export class NewIssueDialog {
+  protected readonly data = inject<NewIssueData>(DIALOG_DATA);
+  private readonly ref = inject<DialogRef<void>>(DialogRef);
+  private readonly api = inject(ApiClient);
+  private readonly confirm = inject(ConfirmDialog);
+  private readonly titleField = viewChild.required<ElementRef<HTMLInputElement>>('titleInput');
+  private readonly descriptionField =
+    viewChild.required<ElementRef<HTMLTextAreaElement>>('descriptionInput');
+  private readonly titleRef = viewChild.required<FormField>('titleRef');
+  private readonly labelsRef = viewChild.required<FormField>('labelsRef');
+  protected readonly project = this.data.project;
+  protected readonly title = signal('');
+  protected readonly description = signal('');
+  protected readonly typeId = signal(this.project.types[0]?.id ?? '');
+  protected readonly priority = signal<Priority>('medium');
+  protected readonly size = signal<Size | null>(null);
+  protected readonly assignee = signal<string | null>(null);
+  protected readonly labels = signal('');
+  protected readonly sprint = signal<number | null>(null);
+  protected readonly another = signal(false);
+  protected readonly busy = signal(false);
+  protected readonly closing = signal(false);
+  protected readonly titleError = signal<string | null>(null);
+  protected readonly labelsError = signal<string | null>(null);
+  protected readonly problem = signal<string | null>(null);
+  protected readonly said = signal('');
+  private readonly people = signal<readonly PersonRef[]>([]);
+  private readonly sprints = signal<SprintList | null>(null);
+  /** One id per draft: a failed try sends the same id again, so a lost answer never makes two issues (spec section 6). */
+  private id = newId();
+  protected readonly types = typeOptions(this.project.types);
+  protected readonly priorities = priorityOptions();
+  protected readonly sizes = sizeOptions();
+  protected readonly assignees = computed(() => assigneeOptions(this.people()));
+  protected readonly sprintChoices = computed(() => {
+    const list = this.sprints();
+    return list && list.sprints.length > 0 ? sprintOptions(list) : null;
+  });
+  protected readonly nobody = (query: string) =>
+    $localize`Nobody matches “${query}:query:”. Check the spelling.`;
+  protected readonly typed = computed(
+    () => this.title().trim() !== '' || this.description() !== '',
+  );
+
+  constructor() {
+    void this.read();
+    this.ref.backdropClick.subscribe(() => void this.cancel());
+    const keys = this.ref.keydownEvents.subscribe((event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      void this.cancel();
+    });
+    inject(DestroyRef).onDestroy(() => keys.unsubscribe());
+  }
+
+  /** The project's people for Assignee, and its open sprints for Sprint (shown only when there are some). */
+  private async read(): Promise<void> {
+    const path = `/projects/${encodeURIComponent(this.project.key)}`;
+    const [people, sprints] = await Promise.all([
+      this.api.get(`${path}/people`, projectPeopleSchema),
+      this.api.get(`${path}/sprints`, sprintListSchema),
+    ]);
+    if (people.ok) this.people.set(people.data);
+    if (sprints.ok) {
+      this.sprints.set(sprints.data);
+      const wanted = this.data.sprint;
+      if (wanted !== null && sprints.data.sprints.some((each) => each.number === wanted))
+        this.sprint.set(wanted);
+    }
+  }
+
+  protected keydown(event: KeyboardEvent): void {
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      void this.create();
+    }
+  }
+
+  protected titleKey(event: Event): void {
+    event.preventDefault();
+    void this.create();
+  }
+
+  /** A title is one line: a pasted line break becomes a space. */
+  protected typeTitle(value: string): void {
+    this.title.set(value.replace(/[\r\n]+/g, ' '));
+    this.titleError.set(null);
+  }
+
+  protected async create(): Promise<void> {
+    if (this.busy() || this.closing()) return;
+    const title = this.title().trim();
+    const labels = parseLabels(this.labels());
+    this.titleError.set(title === '' ? TITLE_EMPTY : title.length > 255 ? TITLE_LONG : null);
+    this.labelsError.set(labels === null ? LABELS_TOO_MANY : null);
+    if (this.titleError()) return this.titleRef().focus();
+    if (labels === null) return this.labelsRef().focus();
+    this.problem.set(null);
+    this.busy.set(true);
+    try {
+      const description = this.description();
+      const result = await this.data.submit({
+        id: this.id,
+        title,
+        ...(description.trim() ? { description } : {}),
+        ...(this.typeId() ? { typeId: this.typeId() } : {}),
+        priority: this.priority(),
+        size: this.size(),
+        assigneeId: this.assignee(),
+        labels,
+      });
+      if (!result.ok)
+        return this.refusedWith(result.status, result.error.code, result.error.fields);
+      this.id = newId();
+      const sprint = this.sprint();
+      const sprintFailed = sprint === null ? null : await this.place(result.data.key, sprint);
+      const another = this.another();
+      this.data.created({
+        key: result.data.key,
+        sprint: sprintFailed === null ? sprint : null,
+        sprintFailed,
+        another,
+      });
+      if (!another) return this.close();
+      // The fields too: the bound value may not have changed since the last render.
+      this.title.set('');
+      this.description.set('');
+      this.titleField().nativeElement.value = '';
+      this.descriptionField().nativeElement.value = '';
+      this.said.set(
+        sprintFailed ?? $localize`Created ${result.data.key}:key:. Write the next one.`,
+      );
+      this.titleField().nativeElement.focus();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** The planning command, after the create: null when placed, else the sentence that says the issue is in the backlog and why. */
+  private async place(key: string, sprint: number): Promise<string | null> {
+    const placed = await this.api.post(
+      `/projects/${encodeURIComponent(this.project.key)}/order`,
+      { keys: [key], sprint, at: 'bottom' },
+      placedIssuesSchema,
+    );
+    if (placed.ok) return null;
+    const name = this.sprints()?.sprints.find((each) => each.number === sprint)?.name ?? '';
+    const why =
+      placed.status === 403
+        ? $localize`you may not plan sprints here`
+        : placed.status === 0
+          ? $localize`the request did not get through`
+          : $localize`the sprint no longer takes it`;
+    return $localize`Created ${key}:key: in the backlog: it could not be added to ${name}:sprint:, because ${why}:why:.`;
+  }
+
+  private refusedWith(status: number, code: string, fields?: Readonly<Record<string, string>>) {
+    if (status === 403 || code === 'project_archived') {
+      // Told once the dialog closed and focus went back, so the page can move focus on when the button left.
+      return this.close(() => this.data.refused(status === 403 ? FORBIDDEN : ARCHIVED));
+    }
+    if (code === 'validation_failed' && fields) {
+      if (fields['title']) {
+        this.titleError.set(TITLE_EMPTY);
+        return this.titleRef().focus();
+      }
+      if (fields['labels']) {
+        this.labelsError.set(LABELS_TOO_MANY);
+        return this.labelsRef().focus();
+      }
+    }
+    this.problem.set(NOT_CREATED);
+  }
+
+  protected async cancel(): Promise<void> {
+    if (this.busy() || this.closing()) return;
+    if (
+      this.typed() &&
+      !(await this.confirm.confirm({
+        heading: $localize`Discard this issue?`,
+        body: $localize`What you typed is not saved.`,
+        action: $localize`Discard`,
+        tone: 'danger',
+        cancel: $localize`Keep writing`,
+      }))
+    )
+      return;
+    this.close();
+  }
+
+  /** Closes 6 px down in 140 ms (README motion table), at once under reduced motion. */
+  private close(then?: () => void): void {
+    const shut = () => {
+      this.ref.close();
+      then?.();
+    };
+    if (reducedMotion()) return shut();
+    this.closing.set(true);
+    setTimeout(shut, 140);
+  }
+}

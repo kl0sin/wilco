@@ -5,7 +5,6 @@
   @case ('missing') {
     <app-page>
       <app-page-state
-        look="framed"
         kind="missing"
         heading="Project not found"
         i18n-heading
@@ -58,7 +57,7 @@
             }
           </app-banner>
         }
-        <!-- The board's header (d-beacon-signal): one line with the title, the sprint (its name, meter, working days left and goal) or the scope's words, and the scope switch; the filters, the changed filter and the since-line on the header's filter line, which wraps once at most at 1024 with the sidebar open. The primary action's place stays empty until "New issue" comes. -->
+        <!-- The board's header (d-beacon-signal): one line with the title, the sprint (its name, meter, working days left and goal) or the scope's words, and the scope switch; the filters, the changed filter and the since-line on the header's filter line, which wraps once at most at 1024 with the sidebar open. New issue at the end for people who may create issues. -->
         <app-page-header>
           <h1 heading class="wl-page-title" i18n>Board</h1>
           <div lead class="lead">
@@ -106,6 +105,16 @@
               >All open</a
             >
           </nav>
+          @if (project && canMove()) {
+            <app-new-issue-button
+              actions
+              [project]="project"
+              [sprint]="board.scope === 'sprint' ? (sprint()?.number ?? null) : null"
+              [submit]="submit"
+              (created)="created($event)"
+              [refused]="refused"
+            />
+          }
           @if (!noSprint()) {
             <div filters class="tools">
               @if (project) {

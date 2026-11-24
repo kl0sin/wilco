@@ -324,7 +324,7 @@ describe('BacklogStore', () => {
     );
     await store.load('FLT');
     const moving = store.place(['FLT-1'], 14, { at: 'bottom' });
-    expect((await store.add('Dark map style')).ok).toBe(true);
+    expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
     expect(keys('backlog')).toEqual(['FLT-2', 'FLT-3', 'FLT-7']);
     held.open();
     expect(await moving).toEqual({ ok: false, reason: 'gone' });
@@ -408,10 +408,10 @@ describe('BacklogStore', () => {
       'POST /projects/FLT/issues': ['offline', { status: 201, body: created }],
     });
     await store.load('FLT');
-    const failed = await store.add('Dark map style');
+    const failed = await store.add({ title: 'Dark map style' });
     expect(failed.ok).toBe(false);
     expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
-    const added = await store.add('Dark map style');
+    const added = await store.add({ title: 'Dark map style' });
     expect(added.ok && added.data.key).toBe('FLT-7');
     const ids = sent('POST', '/projects/FLT/issues').map(
       (call) => (call.body as { id: string }).id,
@@ -431,7 +431,7 @@ describe('BacklogStore', () => {
       'POST /projects/FLT/issues': { status: 201, body: created },
     });
     await store.load('FLT');
-    expect((await store.add('Dark map style')).ok).toBe(true);
+    expect((await store.add({ title: 'Dark map style' })).ok).toBe(true);
     expect(keys('backlog')).toEqual(['FLT-1']);
   });
 
@@ -441,7 +441,7 @@ describe('BacklogStore', () => {
       'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, archivedAt: '2026-11-21T10:00:00.000Z' })],
     });
     await store.load('FLT');
-    await store.add('Dark map style');
+    await store.add({ title: 'Dark map style' });
     expect(sent('GET', '/projects/FLT').length).toBe(2);
     expect(store.project()?.archivedAt).not.toBeNull();
   });

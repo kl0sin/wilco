@@ -220,9 +220,9 @@ describe('IssueListStore with filters', () => {
       'POST /projects/FLT/issues': { status: 201, body: created },
     });
     await store.load('FLT', filters({ type: ['Bug'] }));
-    const hidden = await store.add('Crew switcher', () => false);
+    const hidden = await store.add({ title: 'Crew switcher' }, () => false);
     expect([hidden.ok, keys()]).toEqual([true, ['FLT-449', 'FLT-451']]);
-    await store.add('Crew switcher', () => true);
+    await store.add({ title: 'Crew switcher' }, () => true);
     expect(keys()).toEqual(['FLT-449', 'FLT-452', 'FLT-451']);
   });
 

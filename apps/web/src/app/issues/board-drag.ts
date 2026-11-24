@@ -99,6 +99,8 @@ interface Drag {
   idle: ReturnType<typeof setTimeout> | undefined;
   edgeSince: number;
   raf: number;
+  /** What gets focus when the drag ends: the card's handle when it had focus, else its link (lifting makes the card inert, which drops focus). */
+  focus: 'handle' | 'link';
 }
 
 /** Strips what makes a copy findable as a card or a duplicate: ids, keys, focus stops; it is hidden from assistive technology and takes no input. */
@@ -297,8 +299,13 @@ export class BoardDrag {
     document.body.appendChild(clone);
     item.classList.add('wl-ghost');
     item.dataset['ghost'] = wasHere(card.key);
+    const focus =
+      document.activeElement?.closest('app-board-handle') && item.contains(document.activeElement)
+        ? 'handle'
+        : 'link';
     item.inert = true;
     this.drag = {
+      focus,
       item,
       card,
       from,
@@ -369,7 +376,10 @@ export class BoardDrag {
 
   /** Over a group of lanes but between them (the Done column's space under its sections): the nearest lane of the group, as the whole column is a target. */
   private nearestLane(under: Element | null, y: number): HTMLElement | null {
-    const group = under?.closest('[data-lanes]');
+    // The open Done column's space below its sections is the panel's own, outside the lanes' group.
+    const group =
+      under?.closest('[data-lanes]') ??
+      under?.closest('app-board-done-panel')?.querySelector('[data-lanes]');
     if (!group) return null;
     let best: HTMLElement | null = null;
     let distance = Infinity;
@@ -601,6 +611,7 @@ export class BoardDrag {
       this.phase = 'idle';
       this.hooks.landed();
       this.landedRing(s.card.key);
+      this.refocus(s.card.key, s.focus);
     };
     this.fly(s, to, DRAG_MOTION.settle, DRAG_MOTION.spring, finish);
   }
@@ -636,6 +647,17 @@ export class BoardDrag {
       outside: true,
     });
     this.hooks.landed();
+    this.refocus(s.card.key, s.focus);
+  }
+
+  /** Focus back on the card (in its new place after a drop), on the control that had it, unless a dialog took it meanwhile (the move panel for a resolution). */
+  private refocus(key: string, on: 'handle' | 'link'): void {
+    if (document.querySelector('.cdk-overlay-container [role="dialog"]')) return;
+    const item = this.root.querySelector<HTMLElement>(`li[data-key="${key}"]`);
+    const target =
+      (on === 'handle' ? item?.querySelector<HTMLElement>('app-board-handle button') : null) ??
+      item?.querySelector<HTMLElement>('a');
+    target?.focus({ preventScroll: true });
   }
 
   /** The card in its new place takes the orange ring, which fades. */

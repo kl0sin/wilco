@@ -223,7 +223,6 @@ const SCALE = [
     'display-page',
     'display-section',
     'display-brand',
-    'display-compact',
     'display-issue',
     'display-workspace',
     'display-reading',

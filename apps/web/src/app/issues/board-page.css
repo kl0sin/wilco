@@ -34,8 +34,8 @@ app-page-header {
 
 /* The context on the title's line: the sprint's name, its meter and days left, its goal cut to the room left (the whole goal in its title and its text). */
 .lead {
-  /* What the title, the switch and the gaps leave of the sheet's width: the context shrinks into it (the goal first, then the name) instead of wrapping under the title, so the header keeps one line. */
-  --lead-room: 440px;
+  /* What the title, the switch, New issue and the gaps leave of the sheet's width: the context shrinks into it (the goal first, then the name) instead of wrapping under the title, so the header keeps one line. */
+  --lead-room: 600px;
   display: flex;
   align-items: center;
   gap: var(--space-12);

@@ -1,0 +1,165 @@
+/* The New issue dialog (backlog-new-issue mockup): 800 wide, the writing column and a 264 px properties column on the lane surface, a foot with Create another and the actions; one column under 640. Motion from the README's table: rises 10 px from .97 (260 ms spring), closes 6 px down (140 ms); a fade only under reduced motion. */
+:host {
+  --dialog-rise: 260ms;
+  --dialog-fall: 140ms;
+  --dialog-width: 800px;
+  --dialog-props: 264px;
+  --dialog-term: 76px;
+  --dialog-drop: 6px;
+  --dialog-lift: 10px;
+  --prop-row: var(--control-sm);
+  display: block;
+}
+.dialog {
+  box-sizing: border-box;
+  inline-size: var(--dialog-width);
+  max-inline-size: 100%;
+  max-block-size: calc(100dvh - 2 * var(--space-24));
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  border-radius: var(--radius-modal);
+  background: var(--card);
+  box-shadow: var(--card-shadow), var(--toast-shadow);
+  color: var(--text);
+  transition:
+    opacity var(--dialog-fall) var(--curve-out),
+    translate var(--dialog-fall) var(--curve-out);
+}
+.wl-dialog-in {
+  animation: wl-dialog-rise var(--dialog-rise) cubic-bezier(0.34, 1.32, 0.64, 1) both;
+}
+.closing {
+  opacity: 0;
+  translate: 0 var(--dialog-drop);
+}
+@keyframes wl-dialog-rise {
+  from {
+    opacity: 0;
+    translate: 0 var(--dialog-lift);
+    scale: 0.97;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wl-dialog-in {
+    animation-name: wl-fade-in;
+  }
+  .closing {
+    translate: none;
+  }
+}
+.top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  padding: var(--space-12) var(--space-16) var(--space-12) var(--space-20);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--control-sm);
+  padding-inline: var(--space-6) var(--space-12);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--ring-control);
+  font-weight: var(--fw-semibold);
+}
+.heading {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  font-weight: var(--fw-regular);
+  color: var(--text2);
+}
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--dialog-props);
+  box-shadow: var(--divider), var(--divider-below);
+}
+.main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-16);
+  padding: var(--space-20);
+}
+.title {
+  font-size: var(--fs-name);
+  font-weight: var(--fw-semibold);
+}
+.props {
+  padding: var(--space-16);
+  background: var(--lane);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+}
+.props-heading {
+  margin: 0 0 var(--space-8) var(--space-8);
+  font-size: var(--fs-small);
+  font-weight: var(--fw-regular);
+  color: var(--text3);
+}
+dl {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+}
+dl > div {
+  display: grid;
+  grid-template-columns: var(--dialog-term) minmax(0, 1fr);
+  align-items: start;
+}
+dt {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--prop-row);
+  padding-inline-start: var(--space-8);
+  color: var(--text2);
+}
+dd {
+  margin: 0;
+  min-inline-size: 0;
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12) var(--space-16);
+  padding: var(--space-12) var(--space-16) var(--space-12) var(--space-20);
+}
+.another {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-10);
+}
+.said {
+  flex: 1;
+  margin: 0;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.problem {
+  flex-basis: 100%;
+  order: -1;
+  margin: 0;
+}
+.actions {
+  display: flex;
+  gap: var(--space-8);
+  margin-inline-start: auto;
+}
+.actions button {
+  gap: var(--space-8);
+}
+@media (width < 640px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .top app-key-cap {
+    display: none;
+  }
+  :host {
+    --prop-row: var(--control-lg);
+  }
+}

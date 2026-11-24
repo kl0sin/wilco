@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { MAX_ACTIVE_TOKENS, type ApiError, type CreateToken, type Token } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
+import { Icon } from '../ui/atoms/icon';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Retry } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
@@ -29,6 +30,7 @@ import { TokensStore } from './tokens.store';
   selector: 'app-connect-page',
   imports: [
     ButtonDirective,
+    Icon,
     Page,
     PageHeader,
     PageState,

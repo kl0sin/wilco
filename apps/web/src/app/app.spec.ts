@@ -68,7 +68,7 @@ describe('App, after a route change', () => {
     expect(document.activeElement).toBe(document.body);
     await go('/projects/FLT');
     const heading = el.querySelector('main h1');
-    expect([heading?.textContent?.trim(), document.activeElement]).toEqual(['Fleet', heading]);
+    expect([heading?.textContent?.trim(), document.activeElement]).toEqual(['Issues', heading]);
     expect(heading?.getAttribute('tabindex')).toBe('-1');
   });
   it('moves focus to the main landmark when the page has no heading', async () => {
@@ -79,7 +79,7 @@ describe('App, after a route change', () => {
   it('leaves focus alone when only the query changes', async () => {
     const { el, go } = await start();
     await go('/projects/FLT');
-    const field = el.querySelector<HTMLInputElement>('main input') as HTMLInputElement;
+    const field = el.querySelector<HTMLElement>('main app-new-issue-button button') as HTMLElement;
     field.focus();
     await go('/projects/FLT?page=2');
     expect(document.activeElement).toBe(field);

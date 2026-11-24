@@ -15,7 +15,6 @@ import type { ProjectMember, ProjectRole, UserListItem } from '@wilco/contracts'
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
-import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { Retry } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
@@ -42,7 +41,6 @@ const ROLES: readonly ProjectRole[] = ['Admin', 'Member', 'Viewer'];
   imports: [
     RouterLink,
     ButtonDirective,
-    Icon,
     LinkDirective,
     Page,
     PageHeader,
@@ -53,16 +51,6 @@ const ROLES: readonly ProjectRole[] = ['Admin', 'Member', 'Viewer'];
   providers: [MembersStore],
   templateUrl: './members-page.html',
   styles: `
-    .crumb-key {
-      font-family: var(--font-mono);
-      font-stretch: var(--stretch-mono);
-      font-size: var(--fs-mono-xs);
-      line-height: var(--lh-mono-xs);
-      color: var(--text3);
-    }
-    .crumb-name {
-      overflow-wrap: anywhere;
-    }
     /* Nobody holds a role yet (the last one removed): one quiet framed line where the list was (app-designed). */
     .nobody {
       margin: 0;

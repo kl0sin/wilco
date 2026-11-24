@@ -1375,7 +1375,7 @@ describe('IssuePage, its states', () => {
     await fixture.whenStable();
     expect(el.querySelector('app-issue-skeleton')).toBeNull();
   });
-  it('shows the failed and the missing issue in the quiet frame', async () => {
+  it('shows the failed issue in the quiet frame, and the missing one as every page does: the heading where the title stands', async () => {
     const frames: string[] = [];
     for (const reply of [
       failure,
@@ -1386,7 +1386,7 @@ describe('IssuePage, its states', () => {
     ]) {
       TestBed.resetTestingModule();
       const { el, text } = await render({ 'GET /issues/FLT-449': reply });
-      const frame = el.querySelector('app-page-state .frame');
+      const frame = el.querySelector('app-page-state .frame') ?? el.querySelector('app-page-state');
       frames.push(
         [...(frame?.children ?? [])]
           .map((part) => text(part))
@@ -1397,7 +1397,7 @@ describe('IssuePage, its states', () => {
     }
     expect(frames).toEqual([
       'The issue could not be loaded. | Try again',
-      'Issue not found | There is no issue with this key, or you cannot see it. | Issues in Fleet',
+      'Issue not found | There is no issue with this key, or you cannot see it.Issues in Fleet',
     ]);
   });
   it('leads a missing issue back to its project when the key names one the person sees, and to all projects otherwise', async () => {
@@ -1646,10 +1646,11 @@ describe('IssuePage, the conflict banner', () => {
     const head = el.querySelector('.head');
     expect([
       text(banner()),
-      head?.firstElementChild?.tagName.toLowerCase(),
+      // Under the crumb strip, above the issue's header.
+      [...(head?.children ?? [])].slice(0, 2).map((child) => child.tagName.toLowerCase()),
       input()?.value,
       TestBed.inject(ToastService).message(),
-    ]).toEqual([CONFLICT, 'app-conflict-banner', 'Mine', null]);
+    ]).toEqual([CONFLICT, ['nav', 'app-conflict-banner'], 'Mine', null]);
   });
   it('takes the banner away once the refused draft is saved or closed', async () => {
     const saved = await refusedTitle();

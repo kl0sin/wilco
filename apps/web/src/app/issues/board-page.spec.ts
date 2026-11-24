@@ -932,7 +932,7 @@ describe('BoardPage', () => {
       const lifted = drag('FLT-449');
       const head = (name: string) =>
         [...el.querySelectorAll('h2')].find((h) => words(h)?.startsWith(name));
-      expect(words(head('To do'))).toBe('To do Not allowed from Reopened');
+      expect(words(head('To do'))).toBe('To do The workflow does not go here from Reopened.');
       expect(words(head('In progress'))).toBe('In progress');
       const accepts = view().dragHooks().accepts;
       expect(accepts(lifted.card, status('To do'))).toBe(false);

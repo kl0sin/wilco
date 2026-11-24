@@ -30,6 +30,11 @@ export type PageWidth = 'workspace' | 'reading';
       :host {
         padding-inline: var(--gutter-narrow);
       }
+      /* One title size for every reading page on a phone: the section size, as the issue title takes there (settings-general frame 22). */
+      :host([data-width='reading']) {
+        --page-title-size: var(--fs-display-section);
+        --page-title-line: var(--lh-display-section);
+      }
     }
   `,
 })

@@ -23,7 +23,7 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
     <div class="filters"><ng-content select="[filters]" /></div>
   `,
   styles: `
-    /* --page-header-space is public: a header inside a card that spaces its own children sets it to 0. --page-header-heading-min is public too: the narrowest the title and its context may get beside the actions before they go under it (wide actions: the issue list's quick-add); by default 0. */
+    /* --page-header-space is public: a header inside a card that spaces its own children sets it to 0. --page-header-heading-min is public too: the narrowest the title and its context may get beside the actions before they go under it; by default 0. */
     :host {
       --context-rule: 1px;
       display: block;
@@ -39,11 +39,13 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
       gap: var(--space-12) var(--space-20);
       min-block-size: var(--control-xl);
     }
+    /* Clips the context's hairline when the context wraps to a line of its own (the hairline sits in the gap before it, outside its box). */
     .text {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--space-8) var(--space-20);
+      gap: var(--space-8) var(--space-40);
+      overflow: hidden;
       flex-grow: 1;
       flex-basis: var(--page-header-heading-min, 0);
       min-inline-size: 0;
@@ -57,11 +59,18 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
       flex: 0 1 auto;
       min-inline-size: 0;
       margin: 0;
-      padding-inline-start: var(--space-20);
-      box-shadow: inset var(--context-rule) 0 0 var(--hairline2);
+      position: relative;
       font-size: var(--fs-body);
       line-height: var(--lh-body);
       color: var(--text3);
+    }
+    .context::before {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: calc(-1 * var(--space-20));
+      inline-size: var(--context-rule);
+      background: var(--hairline2);
     }
     p {
       margin: 0;
@@ -90,16 +99,16 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
       display: none;
     }
     @media (width < 640px) {
+      /* The title has its own line here: no minimum, so a reading title (28/32) starts at the row's top with or without a context, as every other title does. */
       .row {
         gap: var(--space-16);
+        min-block-size: 0;
       }
       .text {
         flex-basis: 100%;
       }
       .context {
         flex-basis: 100%;
-        padding-inline-start: 0;
-        box-shadow: none;
       }
       .actions {
         flex-grow: 1;

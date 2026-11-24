@@ -53,7 +53,7 @@ let panels = 0;
             @if (refused) {
               <span class="refusal"
                 ><app-icon name="warning" [size]="14" /><ng-container i18n
-                  >Not allowed from {{ dragged()?.status?.name }}</ng-container
+                  >The workflow does not go here from {{ dragged()?.status?.name }}.</ng-container
                 ></span
               >
             }

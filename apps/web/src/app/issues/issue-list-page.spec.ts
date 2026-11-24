@@ -6,9 +6,16 @@ import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
-import { declared } from '../ui/atoms/testing';
 import { IssueListPage } from './issue-list-page';
-import { FLEET, fleetIssue, listItem, status, type } from './testing';
+import {
+  FLEET,
+  createInDialog,
+  fleetIssue,
+  listItem,
+  newIssueDialog,
+  status,
+  type,
+} from './testing';
 
 const PIOTR_REF = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
 const loop = listItem(
@@ -80,10 +87,10 @@ async function render(
   if (settle) await fixture.whenStable();
   else fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  const field = () =>
-    el.querySelector<HTMLInputElement>(
-      'input[aria-label="Add an issue, press Enter"]',
-    ) as HTMLInputElement;
+  /** The page's New issue button: null where the person may not create issues. */
+  const field = () => el.querySelector<HTMLButtonElement>('app-new-issue-button button');
+  /** The open dialog's Title; null once it closed. */
+  const title = () => document.querySelector<HTMLInputElement>('app-new-issue-dialog input.title');
   /** Each row's text as a screen reader meets it: what is aria-hidden (the key column's sizer, a face its sentence names) left out. */
   const rows = () =>
     [...el.querySelectorAll('ul[aria-label="Issues"] > li')].map((row) => {
@@ -91,22 +98,20 @@ async function render(
       copy.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
       return copy.textContent?.replace(/\s+/g, ' ').trim();
     });
-  const press = (title: string) => {
-    field().value = title;
-    field().dispatchEvent(new Event('input'));
-    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-  };
-  const add = async (title: string) => {
-    press(title);
+  const press = async (text: string) => createInDialog(await newIssueDialog(fixture), text);
+  /** Creates through the dialog and waits for the answer and the dialog's fall. */
+  const add = async (text: string) => {
+    await press(text);
     await fixture.whenStable();
+    await new Promise((done) => setTimeout(done, 200));
   };
-  const said = () => el.querySelector('[role="status"]')?.textContent?.trim();
+  const said = () => TestBed.inject(ToastService).message();
   const more = () =>
     [...el.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Show more');
   /** Switches to TWO and waits until it shows, while other answers may still be held. */
   const toTwo = async () => {
     fixture.componentRef.setInput('key', 'TWO');
-    await vi.waitFor(() => expect(el.querySelector('h1')?.textContent?.trim()).toBe('Two'));
+    await vi.waitFor(() => expect(el.textContent).toContain('TWO-7'));
   };
   const posts = () =>
     server.calls
@@ -116,14 +121,15 @@ async function render(
     server.calls
       .filter((call) => call.method === 'GET' && call.path.startsWith('/projects/FLT/issues'))
       .map((call) => call.path);
-  return { fixture, el, field, rows, press, add, said, more, toTwo, posts, issueGets };
+  return { fixture, el, field, title, rows, press, add, said, more, toTwo, posts, issueGets };
 }
 
 describe('IssueListPage', () => {
   afterEach(() => vi.restoreAllMocks());
   it('shows one row per issue with its type, key, title, status, priority, size and assignee', async () => {
     const { el, rows } = await render({ 'GET /projects/FLT/issues': page([loop, token]) });
-    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Fleet');
+    // The view's name, not the project's: the sidebar names the project (design 2026-11-23, rule 4).
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Issues');
     expect(rows()).toEqual([
       'FLT-449 Sign-in loop with single sign-on In progress M Assigned to Piotr',
       'FLT-450 Token expiry on a cold start Done',
@@ -145,32 +151,35 @@ describe('IssueListPage', () => {
       empty?.querySelector('h2')?.textContent?.trim(),
       [...(empty?.querySelectorAll('p') ?? [])].map((p) => p.textContent?.trim()),
       el.querySelector('ul[aria-label="Issues"]'),
-    ]).toEqual(['Start with the first issue', ['No issues yet. Add the first one above.'], null]);
+    ]).toEqual([
+      'Start with the first issue',
+      ['No issues yet. Create the first one with New issue.'],
+      null,
+    ]);
   });
-  it('keeps one header with the key while loading or failed, and shows the project once known', async () => {
+  it("keeps one header, the view's name, while loading, failed and ready, with no project tile", async () => {
     const late = gate();
     const { el, fixture } = await render(
       { 'GET /projects/FLT/issues': [{ status: 500, body: '' }, page([loop])] },
       { held: { 'GET /projects/FLT': late.promise }, settle: false },
     );
     const h1 = el.querySelector('app-page-header h1');
-    expect([h1?.textContent?.trim(), el.querySelectorAll('h1').length]).toEqual(['FLT', 1]);
+    expect([h1?.textContent?.trim(), el.querySelectorAll('h1').length]).toEqual(['Issues', 1]);
     expect(el.querySelector('app-page-state .wl-list')?.getAttribute('aria-hidden')).toBe('true');
     late.open();
     await fixture.whenStable();
     expect([
       el.querySelector('app-page-header h1') === h1,
-      h1?.textContent?.trim(),
-      el.querySelector('app-project-tile'),
       el.querySelectorAll('h1').length,
-    ]).toEqual([true, 'FLT', null, 1]);
+    ]).toEqual([true, 1]);
     [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Try again')?.click();
     await fixture.whenStable();
     expect([
       el.querySelector('app-page-header h1') === h1,
       h1?.textContent?.trim(),
-      el.querySelector('app-page-header app-project-tile') !== null,
-    ]).toEqual([true, 'Fleet', true]);
+      el.querySelector('app-project-tile'),
+      el.querySelector('app-page-header [filters] app-filter-bar') !== null,
+    ]).toEqual([true, 'Issues', null, true]);
   });
   it('puts focus on the first row that arrived when Show more goes away while it had focus', async () => {
     const { el, fixture, more } = await render({
@@ -214,56 +223,57 @@ describe('IssueListPage', () => {
     expect(fetches.filter((url) => url.endsWith('?cursor=b2s'))).toHaveLength(1);
   });
   it('adds an issue with Enter and shows it at once, in front of the done ones', async () => {
-    const { el, field, rows, add, posts } = await render({
+    const { el, title, rows, add, posts } = await render({
       'GET /projects/FLT/issues': page([loop, token]),
       'POST /projects/FLT/issues': { status: 201, body: crew },
     });
     await add('Crew switcher in the header');
     expect(posts()).toEqual([
-      {
+      expect.objectContaining({
         id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-7/),
         title: 'Crew switcher in the header',
-      },
+      }),
     ]);
     expect(rows()).toEqual([
       'FLT-449 Sign-in loop with single sign-on In progress M Assigned to Piotr',
       'FLT-451 Crew switcher in the header To do',
       'FLT-450 Token expiry on a cold start Done',
     ]);
-    expect([field().value, el.querySelector('[role="status"]')?.textContent?.trim()]).toEqual([
-      '',
-      'Added FLT-451.',
+    expect([title(), TestBed.inject(ToastService).current()]).toEqual([
+      null,
+      { text: 'Created FLT-451.', tone: 'done', link: ['/issues', 'FLT-451'] },
     ]);
+    expect(el.querySelector('h1')).not.toBeNull();
   });
   it('sends one create when Enter is pressed again while the first is on its way', async () => {
-    const { fixture, field, posts } = await render({
+    const { fixture, posts } = await render({
       'GET /projects/FLT/issues': page([]),
       'POST /projects/FLT/issues': { status: 201, body: crew },
     });
-    field().value = 'Crew switcher in the header';
-    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    const dialog = await newIssueDialog(fixture);
+    createInDialog(dialog, 'Crew switcher in the header');
+    createInDialog(dialog, 'Crew switcher in the header');
     await fixture.whenStable();
     expect(posts()).toHaveLength(1);
   });
-  it('sends the same id again when the first try failed', async () => {
-    const { field, add, posts } = await render({
+  it('sends the same id again when the first try failed, and keeps the title', async () => {
+    const { title, add, posts } = await render({
       'GET /projects/FLT/issues': page([]),
       'POST /projects/FLT/issues': ['offline', { status: 201, body: crew }],
     });
     await add('Crew switcher in the header');
-    expect([TestBed.inject(ToastService).message(), field().value]).toEqual([
-      'The issue was not added. Press Enter to try again.',
-      'Crew switcher in the header',
-    ]);
+    expect([
+      document.querySelector('app-new-issue-dialog [role="alert"]')?.textContent?.trim(),
+      title()?.value,
+    ]).toEqual(['The issue was not created. Try again.', 'Crew switcher in the header']);
     await add('Crew switcher in the header');
     await add('Keyboard shortcuts on the board');
     const [first, second, third] = posts();
-    expect([second?.id, field().value]).toEqual([first?.id, '']);
+    expect(second?.id).toBe(first?.id);
     expect(third?.id).not.toBe(first?.id);
   });
   it.each([
-    [page([]), 'No issues yet. Add the first one above.'],
+    [page([]), 'No issues yet. Create the first one with New issue.'],
     [{ status: 500, body: '' }, 'The issues could not be loaded.'],
   ] as const)('says when there is nothing to show', async (reply, sentence) => {
     expect((await render({ 'GET /projects/FLT/issues': reply })).el.textContent).toContain(
@@ -311,7 +321,7 @@ describe('IssueListPage', () => {
   });
   it('keeps an add that answers after the switch out of the new project', async () => {
     const late = gate();
-    const { fixture, rows, press, said, toTwo } = await render(
+    const { fixture, rows, press, toTwo } = await render(
       {
         'GET /projects/FLT/issues': page([]),
         'POST /projects/FLT/issues': { status: 201, body: crew },
@@ -320,23 +330,13 @@ describe('IssueListPage', () => {
       },
       { held: { 'POST /projects/FLT/issues': late.promise } },
     );
-    press('Crew switcher in the header');
+    await press('Crew switcher in the header');
     await toTwo();
     late.open();
     await fixture.whenStable();
-    expect([rows(), said()]).toEqual([['TWO-7 Ferry times To do'], '']);
+    expect(rows()).toEqual(['TWO-7 Ferry times To do']);
   });
-  it('forgets what it said when the project changes', async () => {
-    const { fixture, add, said } = await render({
-      'GET /projects/FLT/issues': page([]),
-      'POST /projects/FLT/issues': { status: 201, body: crew },
-      ...twoRoutes,
-    });
-    await add('Crew switcher in the header');
-    fixture.componentRef.setInput('key', 'TWO');
-    await fixture.whenStable();
-    expect(said()).toBe('');
-  });
+  // What the page said about the last project leaves with the navigation: the toast service clears every toast on a completed navigation (toasts.spec.ts).
   it('sends a new id in another project, even for the title that failed', async () => {
     const { fixture, add, posts } = await render({
       'GET /projects/FLT/issues': page([]),
@@ -359,7 +359,7 @@ describe('IssueListPage', () => {
     await add('Crew switcher in the header');
     expect([rows(), said()]).toEqual([
       ['FLT-449 Sign-in loop with single sign-on In progress M Assigned to Piotr'],
-      'Added FLT-451.',
+      'Created FLT-451.',
     ]);
   });
   it('does not show an issue twice when a repeated create answers with one already listed', async () => {
@@ -374,13 +374,16 @@ describe('IssueListPage', () => {
     ]);
   });
   it('takes the error away once the retry worked', async () => {
-    const { add } = await render({
+    const { add, said } = await render({
       'GET /projects/FLT/issues': page([]),
       'POST /projects/FLT/issues': ['offline', { status: 201, body: crew }],
     });
     await add('Crew switcher in the header');
     await add('Crew switcher in the header');
-    expect(TestBed.inject(ToastService).message()).toBeNull();
+    expect([document.querySelector('app-new-issue-dialog'), said()]).toEqual([
+      null,
+      'Created FLT-451.',
+    ]);
   });
   it('does not invite a retry that cannot work', async () => {
     const { add } = await render({
@@ -395,7 +398,7 @@ describe('IssueListPage', () => {
       'Only people with access can add issues here.',
     );
   });
-  it("offers quick add by the project's role, not the session's rules", async () => {
+  it("offers New issue by the project's role, not the session's rules", async () => {
     // Anna's session rules allow creating issues; her role in this project does not.
     const { el, field } = await render({
       'GET /projects/FLT': { status: 200, body: { ...FLEET, role: 'Viewer' } },
@@ -422,7 +425,7 @@ describe('IssueListPage', () => {
       secret.el.querySelector('app-page-header .wl-lead')?.textContent?.replace(/\s+/g, ' ').trim(),
     ).toBe('Private. Visible to its members and to organisation Owners and Admins.');
   });
-  it('removes quick add after a 403 forbidden', async () => {
+  it('closes the dialog and removes New issue after a 403 forbidden', async () => {
     const { el, add, field, fixture } = await render({
       'GET /projects/FLT': [
         { status: 200, body: FLEET },
@@ -434,7 +437,7 @@ describe('IssueListPage', () => {
         body: { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
       },
     });
-    field().focus();
+    field()?.focus();
     await add('Crew switcher in the header');
     await fixture.whenStable();
     expect([
@@ -445,7 +448,7 @@ describe('IssueListPage', () => {
     ]).toEqual([null, 'Only people with access can add issues here.', el.querySelector('h1'), 1]);
   });
   const ARCHIVED = '2026-11-13T10:00:00.000Z';
-  it('shows "Fleet is archived. It is read-only." and no quick-add for an archived project', async () => {
+  it('shows "Fleet is archived. It is read-only." and no New issue for an archived project', async () => {
     const { el, field } = await render({
       'GET /projects/FLT': {
         status: 200,
@@ -487,7 +490,7 @@ describe('IssueListPage', () => {
         body: { statusCode: 409, code: 'project_archived', message: 'This project is archived.' },
       },
     });
-    field().focus();
+    field()?.focus();
     await add('Crew switcher in the header');
     await fixture.whenStable();
     expect([
@@ -529,7 +532,7 @@ describe('IssueListPage', () => {
     expect([
       el.querySelector('h1')?.textContent?.trim(),
       el.querySelector('[role="status"]')?.textContent?.trim(),
-    ]).toEqual(['FLT', 'Loading issues…']);
+    ]).toEqual(['Issues', 'Loading issues…']);
     late.open();
     await fixture.whenStable();
   });
@@ -540,10 +543,10 @@ describe('IssueListPage', () => {
     expect([
       el.querySelector('h1')?.textContent?.trim(),
       el.querySelector('[role="alert"]')?.textContent?.trim(),
-    ]).toEqual(['FLT', 'The issues could not be loaded.']);
+    ]).toEqual(['Issues', 'The issues could not be loaded.']);
     [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Try again')?.click();
     await fixture.whenStable();
-    expect([el.querySelector('h1')?.textContent?.trim(), rows().length]).toEqual(['Fleet', 1]);
+    expect([el.querySelector('h1')?.textContent?.trim(), rows().length]).toEqual(['Issues', 1]);
   });
   it('keeps the failed state and focus on Try again while a retry runs, says a second failure again, and puts focus on the heading once it worked', async () => {
     const { el, fixture, rows } = await render({
@@ -570,7 +573,7 @@ describe('IssueListPage', () => {
     retry.click();
     await fixture.whenStable();
     await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
-    expect([el.querySelector('h1')?.textContent?.trim(), rows().length]).toEqual(['Fleet', 1]);
+    expect([el.querySelector('h1')?.textContent?.trim(), rows().length]).toEqual(['Issues', 1]);
   });
   it('fades the rows in only when the skeleton came into sight, and not again for the next project', async () => {
     const faded: (boolean | undefined)[] = [];
@@ -603,47 +606,7 @@ describe('IssueListPage', () => {
     }
     expect(faded).toEqual([false, false, true, false]);
   });
-  it('puts the actions under the heading when the heading would get too narrow beside them', async () => {
-    const { el } = await render({ 'GET /projects/FLT/issues': page([loop]) });
-    const header = el.querySelector('app-page-header') as Element;
-    // The page header reads it (page-header.spec.ts): by default the actions stay beside the heading.
-    expect(declared(header, '--page-header-heading-min') !== '').toBe(true);
-  });
-  it('keeps the live region of "Added FLT-11." rendered while it is empty, at every width', async () => {
-    const { el } = await render({ 'GET /projects/FLT/issues': page([loop]) });
-    const added = el.querySelector('app-quick-add p.said[role="status"]') as HTMLElement;
-    // A live region that appears together with its first sentence is often not announced (VoiceOver): none of its rules may take it out of the tree, the narrow ones included.
-    const displays = [...document.styleSheets]
-      .flatMap((sheet) => [...sheet.cssRules])
-      .flatMap((rule) => ('cssRules' in rule ? [...(rule as CSSGroupingRule).cssRules] : [rule]))
-      .filter((rule): rule is CSSStyleRule => rule instanceof CSSStyleRule)
-      .filter((rule) => rule.selectorText.includes('.said') && rule.selectorText.includes('['))
-      .map((rule) => rule.style.getPropertyValue('display'));
-    expect([added.textContent, displays.length > 0, displays.includes('none')]).toEqual([
-      '',
-      true,
-      false,
-    ]);
-  });
-  it('lets the waiting tile shimmer while loading, and keeps it still after a failure', async () => {
-    const late = gate();
-    const { el, fixture } = await render(
-      { 'GET /projects/FLT/issues': { status: 500, body: '' } },
-      { held: { 'GET /projects/FLT/issues': late.promise }, settle: false },
-    );
-    const tile = () => el.querySelector('.tile-wait') as Element;
-    // The skeleton class paints the shimmer (motion.css); a flat background of the page's own would cover it.
-    const loading = [tile().classList.contains('wl-skeleton'), declared(tile(), 'background')];
-    late.open();
-    await fixture.whenStable();
-    expect([
-      loading,
-      [tile().classList.contains('wl-skeleton'), declared(tile(), 'background')],
-    ]).toEqual([
-      [true, ''],
-      [false, 'var(--strip-track)'],
-    ]);
-  });
+  // The quick-add's width rule, its live region and the waiting project tile left with them: the header is the view's name and New issue (design 2026-11-23).
 });
 
 describe('IssueListPage filters', () => {
@@ -703,7 +666,7 @@ describe('IssueListPage filters', () => {
     );
     await go(fixture, '/?status=Done');
     expect(rows()).toEqual(['FLT-450 Token expiry on a cold start Done']);
-    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Fleet');
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('Issues');
   });
 
   it('says "Nothing matches these filters." with Clear filters, and "No issues yet." without filters', async () => {
@@ -726,7 +689,7 @@ describe('IssueListPage filters', () => {
       queryParams: { label: null },
       replaceUrl: false,
     });
-    expect(el.textContent).toContain('No issues yet. Add the first one above.');
+    expect(el.textContent).toContain('No issues yet. Create the first one with New issue.');
     // An empty project without filters has nothing to filter: no bar, no summary.
     expect([el.querySelector('app-filter-bar'), el.querySelector('app-result-summary')]).toEqual([
       null,
@@ -885,9 +848,9 @@ describe('IssueListPage filters', () => {
       { url: '/?type=Bug' },
     );
     await add('Crew switcher');
-    expect([said(), rows().length]).toEqual(['Added FLT-452. It is hidden by your filters.', 1]);
+    expect([said(), rows().length]).toEqual(['Created FLT-452. It is hidden by your filters.', 1]);
     await add('Crew bug');
-    expect([said(), rows().length]).toEqual(['Added FLT-453.', 2]);
+    expect([said(), rows().length]).toEqual(['Created FLT-453.', 2]);
   });
 
   it('pushes Clear filters from the summary line and puts focus in the text field', async () => {
@@ -924,8 +887,6 @@ describe('IssueListPage filters', () => {
     fixture.componentRef.setInput('key', 'TWO');
     await fixture.whenStable();
     expect(issueGets()).toEqual(['/projects/FLT/issues?type=Bug']);
-    expect((fixture.nativeElement as HTMLElement).querySelector('h1')?.textContent?.trim()).toBe(
-      'Two',
-    );
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('TWO-7');
   });
 });

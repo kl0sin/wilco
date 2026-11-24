@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { expectIssueList } from '../issues.js';
 
 // The flows share one database during a run and nothing deletes a project, so every flow makes a project of its own.
 const run = Date.now().toString(36);
@@ -75,7 +76,7 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
 
   // A pasted address: Bugs assigned to the viewer.
   await page.goto(`/projects/${KEY}?type=Bug&assignee=me`);
-  await expect(page.getByRole('heading', { level: 1, name: `Filters ${run}` })).toBeVisible();
+  await expectIssueList(page, `Filters ${run}`);
   await shown(['Bug one']);
   await expect(page.getByText('Showing issues matching your filters.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Type: Bug' })).toBeVisible();

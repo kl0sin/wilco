@@ -13,9 +13,9 @@
       </app-page-state>
     }
     @case ('missing') {
+      <!-- The one missing state of every page: the heading and its lead where the page title stands (design 2026-11-23). -->
       <app-page-state
         kind="missing"
-        look="framed"
         heading="Issue not found"
         i18n-heading
         message="There is no issue with this key, or you cannot see it."
@@ -46,6 +46,16 @@
         <div class="layout" [class.arrived]="waited()">
           <div class="head">
             @if (store.project(); as project) {
+              <!-- The crumb strip every reading page draws (design 2026-11-23, rule 4): the project, the view, the issue. -->
+              <nav class="wl-crumbs crumbs" aria-label="Breadcrumb" i18n-aria-label>
+                <a appLink tone="crumb" [routerLink]="['/projects', project.key]"
+                  ><app-project-tile [project]="project" [size]="28" />{{ project.name }}</a
+                >
+                <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+                <a appLink tone="crumb" [routerLink]="['/projects', project.key]" i18n>Issues</a>
+                <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+                <span [attr.aria-current]="'page'">{{ issue.key }}</span>
+              </nav>
               @if (project.archivedAt) {
                 <!-- An archived project is read-only (decision 17, settings-issue-fields frame 08): above the key line; an Admin finds Unarchive in its settings. -->
                 <app-banner class="archived" [icon]="'archive'">

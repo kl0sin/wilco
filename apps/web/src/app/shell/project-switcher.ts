@@ -15,20 +15,32 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ProjectsStore } from '../projects/projects.store';
+import { SessionStore } from '../session/session.store';
 import { Icon } from '../ui/atoms/icon';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { currentUrl, projectKeyOf } from './current-url';
 import { projectShown } from './project-nav';
 
 const RECENT_KEY = 'wilco.recent-projects';
+/** Recent projects are the signed-in person's own: one key per person, so another person on the same browser starts with none (and nobody's list is cleared). */
+const recentKey = (person: string) => `${RECENT_KEY}.${person}`;
+/** The project views a switch keeps: the same view in the other project (Board stays Board); an issue or a settings section goes to the view itself. */
+const VIEWS = ['backlog', 'board', 'members', 'settings'];
+
+/** Where choosing `key` goes from `url`: the same view of that project, else its issues. */
+export function switchTarget(url: string, key: string): string {
+  const view = /^\/projects\/[^/?#]+\/([^/?#]+)/.exec(url)?.[1];
+  return view && VIEWS.includes(view) ? `/projects/${key}/${view}` : `/projects/${key}`;
+}
 /** The recent projects the switcher keeps, and the most matches it lists: it stays short however many projects there are. */
 export const RECENT_MAX = 5;
 export const MATCHES_MAX = 8;
 
 /** The keys of the projects this browser visited last, newest first; nothing stored, something unreadable or blocked storage is none. */
-export function readRecent(): string[] {
+export function readRecent(person: string | null | undefined): string[] {
+  if (!person) return [];
   try {
-    const stored: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    const stored: unknown = JSON.parse(localStorage.getItem(recentKey(person)) ?? '[]');
     return Array.isArray(stored)
       ? stored.filter((key): key is string => typeof key === 'string').slice(0, RECENT_MAX)
       : [];
@@ -38,10 +50,11 @@ export function readRecent(): string[] {
 }
 
 /** Puts a visited project first among the recent ones. */
-export function rememberRecent(key: string): void {
-  const next = [key, ...readRecent().filter((known) => known !== key)].slice(0, RECENT_MAX);
+export function rememberRecent(key: string, person: string | null | undefined): void {
+  if (!person) return;
+  const next = [key, ...readRecent(person).filter((known) => known !== key)].slice(0, RECENT_MAX);
   try {
-    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+    localStorage.setItem(recentKey(person), JSON.stringify(next));
   } catch {
     // Blocked storage: the switcher falls back to the first projects of the list.
   }
@@ -88,6 +101,8 @@ const POSITIONS: ConnectedPosition[] = [
 export class ProjectSwitcher {
   private readonly router = inject(Router);
   private readonly store = inject(ProjectsStore);
+  private readonly session = inject(SessionStore);
+  private readonly person = computed(() => this.session.person()?.id ?? null);
   private readonly url = currentUrl();
   protected readonly key = computed(() => projectKeyOf(this.url()));
   private readonly all = computed(() => this.store.projects() ?? []);
@@ -105,7 +120,7 @@ export class ProjectSwitcher {
   protected readonly positions = POSITIONS;
   protected readonly open = signal(false);
   protected readonly query = signal('');
-  private readonly recent = signal(readRecent());
+  private readonly recent = signal<string[]>([]);
   protected readonly rows = computed(() =>
     switcherRows(this.projects(), this.recent(), this.query()),
   );
@@ -120,10 +135,10 @@ export class ProjectSwitcher {
     });
     effect(() => {
       const key = this.key();
-      if (key === null || !this.inProject()) return;
+      const person = this.person();
       untracked(() => {
-        rememberRecent(key);
-        this.recent.set(readRecent());
+        if (key !== null && this.inProject()) rememberRecent(key, person);
+        this.recent.set(readRecent(person));
       });
     });
     // The matches change: the first one is the keyboard's.
@@ -141,7 +156,7 @@ export class ProjectSwitcher {
   protected show(query = ''): void {
     void (this.store.failed() ? this.store.load() : this.store.ensure());
     this.query.set(query);
-    this.recent.set(readRecent());
+    this.recent.set(readRecent(this.person()));
     this.open.set(true);
   }
 
@@ -187,7 +202,7 @@ export class ProjectSwitcher {
 
   protected go(key: string): void {
     this.open.set(false);
-    void this.router.navigateByUrl(`/projects/${key}`);
+    void this.router.navigateByUrl(switchTarget(this.url(), key));
   }
 }
 

@@ -14,7 +14,6 @@ import {
   input,
   signal,
   untracked,
-  viewChild,
   viewChildren,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -33,8 +32,7 @@ import { Banner } from '../ui/molecules/banner';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
-import { QuickAdd } from '../ui/molecules/quick-add';
-import { addRefusal } from './add-refusal';
+import { NewIssueButton, type NewIssueCreated, type NewIssueSubmit } from './new-issue';
 import { BacklogList, motionName, type Moved } from './backlog-list';
 import { PLAN_MESSAGES, moveSentence } from './backlog-messages';
 import { BacklogStore, type PlanOutcome, type SprintOutcome } from './backlog.store';
@@ -53,7 +51,7 @@ const NOT_RUNNING = $localize`This sprint is no longer running. The sprints were
 const TEN = $localize`Ten sprints are planned. Plan more when one ends.`;
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 
-/** The backlog page (`/projects/:key/backlog`, plan Task 12, backlog-c frames 01 to 10): the container. It loads the project's backlog and open sprints through its own `BacklogStore`, shows them in two panes under the one heading, adds issues with the quick-add (the new issue goes to the bottom of the backlog: plan decision 9) and turns the store's outcomes into toasts and announcements (design system 7.2). Who may plan follows the role in the project and an archive, as on the issue pages (`mayWork`). */
+/** The backlog page (`/projects/:key/backlog`, plan Task 12, backlog-c frames 01 to 10): the container. It loads the project's backlog and open sprints through its own `BacklogStore`, shows them in two panes under the one heading, creates issues with the New issue dialog (a new issue goes to the bottom of the backlog: plan decision 9) and turns the store's outcomes into toasts and announcements (design system 7.2). Who may plan follows the role in the project and an archive, as on the issue pages (`mayWork`). */
 @Component({
   selector: 'app-backlog-page',
   imports: [
@@ -66,7 +64,7 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
     PageHeader,
     PageState,
     Banner,
-    QuickAdd,
+    NewIssueButton,
     IssueList,
     BacklogList,
     SprintCard,
@@ -101,12 +99,10 @@ export class BacklogPage {
     ),
   );
   protected readonly retry = new Retry();
-  /** Planning needs the right to work in the project, and no archive (M7 decision 17): the quick-add and, later, the handles, Move to and the sprint actions follow it. */
+  /** Planning needs the right to work in the project, and no archive (M7 decision 17): New issue and, later, the handles, Move to and the sprint actions follow it. */
   protected readonly mayPlan = computed(() => mayWork(this.store.project()));
-  /** The key of the issue the quick-add just added: "Added FLT-12.", a link to it (it may sit on a page of the backlog not loaded: plan decision 34). */
-  protected readonly added = signal<string | null>(null);
-  /** An add is on its way: Enter again sends nothing. */
-  protected readonly busy = signal(false);
+  /** The dialog creates through the store: the new row goes to the bottom of the backlog when its last page is loaded (plan decision 9). */
+  protected readonly submit: NewIssueSubmit = (body) => this.store.add(body);
   protected readonly backlog = computed(() => this.store.lists().get('backlog') ?? []);
   /** Each open sprint with the one before it, its rows and whether it has more. */
   protected readonly sprintLists = computed(() => {
@@ -133,7 +129,6 @@ export class BacklogPage {
     const day = formatDay(last.endDate);
     return $localize`${last.name}:name: ended on ${day}:day:.`;
   });
-  private readonly quickAdd = viewChild(QuickAdd);
 
   constructor() {
     inject(DestroyRef).onDestroy(() => (this.left = true));
@@ -147,9 +142,7 @@ export class BacklogPage {
     effect(() => {
       const key = this.key();
       untracked(() => {
-        // Another project: nothing said about the last one, and its add no longer blocks this one, nor does a Try again for it.
-        this.added.set(null);
-        this.busy.set(false);
+        // Another project: a Try again still on its way for the last one no longer holds this one.
         this.retry.forget();
         void this.store.load(key);
       });
@@ -340,28 +333,21 @@ export class BacklogPage {
     if (done.ok && said) announcePolitely(this.injector, said);
   }
 
-  protected async add(title: string): Promise<void> {
-    if (this.busy()) return;
-    const key = this.key();
-    this.busy.set(true);
-    try {
-      const result = await this.store.add(title);
-      // The person moved to another project meanwhile: this answer is not about what they see.
-      if (this.key() !== key) return;
-      if (!result.ok) {
-        this.added.set(null);
-        // A 403 or an archived project read the project again: when the quick-add went with it, focus goes to the heading.
-        if (!this.mayPlan()) refocusAfterRender(this.injector, this.host);
-        this.toasts.show(addRefusal(result));
-        return;
-      }
-      this.toasts.dismiss();
-      this.quickAdd()?.clear(title);
-      this.added.set(result.data.key);
-    } finally {
-      if (this.key() === key) this.busy.set(false);
-    }
+  /** A created issue is named in a toast with its link (it may sit on a page of the backlog not loaded: plan decision 34); placed in a sprint, the lists are read again quietly so it shows there. */
+  protected created({ key, sprint, sprintFailed }: NewIssueCreated): void {
+    if (sprint !== null) void this.store.refresh();
+    this.toasts.show(
+      sprintFailed ?? $localize`Created ${key}:key:.`,
+      sprintFailed ? 'failure' : 'done',
+      ['/issues', key],
+    );
   }
+
+  /** A lost right or an archive closed the dialog: the store read the project again, so the button is gone; focus goes to the heading. */
+  protected readonly refused = (message: string): void => {
+    refocusAfterRender(this.injector, this.host);
+    this.toasts.show(message);
+  };
 
   protected async more(list: ListId): Promise<void> {
     const loaded = await this.store.more(list);

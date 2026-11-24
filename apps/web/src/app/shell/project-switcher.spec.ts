@@ -3,7 +3,18 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer, type Reply } from '../api/testing';
 import { projectKeyOf } from './current-url';
-import { ProjectSwitcher, readRecent, rememberRecent, switcherRows } from './project-switcher';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { ANNA } from '../session/testing';
+import {
+  ProjectSwitcher,
+  readRecent,
+  rememberRecent,
+  switchTarget,
+  switcherRows,
+} from './project-switcher';
+
+const ME = ANNA.user.id;
 
 it.each([
   ['/projects/FLT', 'FLT'],
@@ -53,8 +64,12 @@ describe('ProjectSwitcher', () => {
     const server = fakeServer({ 'GET /projects': replies });
     vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
     TestBed.configureTestingModule({
-      providers: [provideRouter([{ path: '**', component: ProjectSwitcher }])],
+      providers: [
+        provideRouter([{ path: '**', component: ProjectSwitcher }]),
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ],
     });
+    await TestBed.inject(SessionStore).load();
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
     await harness.fixture.whenStable();
@@ -110,10 +125,13 @@ describe('ProjectSwitcher', () => {
     expect(words(document.querySelector('[role="dialog"] a'))).toBe('All projects');
   });
   it('lists the recent projects of this browser first, newest first, and keeps at most five', async () => {
-    rememberRecent('OPS');
-    expect(readRecent()).toEqual(['OPS']);
-    for (const key of ['A1', 'A2', 'A3', 'A4', 'A5', 'A6']) rememberRecent(key);
-    expect(readRecent()).toEqual(['A6', 'A5', 'A4', 'A3', 'A2']);
+    rememberRecent('OPS', ME);
+    expect(readRecent(ME)).toEqual(['OPS']);
+    for (const key of ['A1', 'A2', 'A3', 'A4', 'A5', 'A6']) rememberRecent(key, ME);
+    expect(readRecent(ME)).toEqual(['A6', 'A5', 'A4', 'A3', 'A2']);
+    // A project visited again moves to the top once, never twice in the list.
+    rememberRecent('A4', ME);
+    expect(readRecent(ME)).toEqual(['A4', 'A6', 'A5', 'A3', 'A2']);
     const rows = [
       { key: 'FLT', name: 'Fleet' },
       { key: 'OPS', name: 'Operations' },
@@ -126,15 +144,15 @@ describe('ProjectSwitcher', () => {
     ]);
   });
   it('falls back to the first projects when storage is empty, unreadable or blocked', () => {
-    localStorage.setItem('wilco.recent-projects', '{not json');
-    expect(readRecent()).toEqual([]);
+    localStorage.setItem(`wilco.recent-projects.${ME}`, '{not json');
+    expect(readRecent(ME)).toEqual([]);
     const original = Storage.prototype.getItem;
     Storage.prototype.getItem = () => {
       throw new Error('blocked');
     };
     try {
-      expect(readRecent()).toEqual([]);
-      expect(() => rememberRecent('FLT')).not.toThrow();
+      expect(readRecent(ME)).toEqual([]);
+      expect(() => rememberRecent('FLT', ME)).not.toThrow();
     } finally {
       Storage.prototype.getItem = original;
     }
@@ -157,7 +175,28 @@ describe('ProjectSwitcher', () => {
   });
   it('remembers the project in view as the most recent', async () => {
     await at('/projects/OPS/board');
-    expect(readRecent()).toEqual(['OPS']);
+    expect(readRecent(ME)).toEqual(['OPS']);
+  });
+  it("keeps each person's recent projects apart: another person on this browser starts with none, and nobody's list is cleared", () => {
+    rememberRecent('OPS', ME);
+    expect([readRecent('someone-else'), readRecent(null)]).toEqual([[], []]);
+    rememberRecent('FLT', 'someone-else');
+    expect([readRecent(ME), readRecent('someone-else')]).toEqual([['OPS'], ['FLT']]);
+  });
+  it('keeps the view when switching: Board stays Board, an issue or a section goes to the view', () => {
+    expect([
+      switchTarget('/projects/FLT/board?scope=open', 'OPS'),
+      switchTarget('/projects/FLT/backlog', 'OPS'),
+      switchTarget('/projects/FLT/settings/types', 'OPS'),
+      switchTarget('/projects/FLT', 'OPS'),
+      switchTarget('/issues/FLT-4', 'OPS'),
+    ]).toEqual([
+      '/projects/OPS/board',
+      '/projects/OPS/backlog',
+      '/projects/OPS/settings',
+      '/projects/OPS',
+      '/projects/OPS',
+    ]);
   });
   it('filters as the person types, moves with the arrows and opens the chosen one with Enter', async () => {
     const { trigger, settle } = await at('/projects/FLT');

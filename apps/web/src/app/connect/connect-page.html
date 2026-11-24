@@ -6,6 +6,11 @@
     lead="Your assistant works on issues as you, and history says “over MCP”."
     i18n-lead
   >
+    <nav crumb class="wl-crumbs" aria-label="Breadcrumb" i18n-aria-label>
+      <span i18n>Your organisation</span>
+      <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+      <span [attr.aria-current]="'page'" i18n>Connect your assistant</span>
+    </nav>
     <!-- Each a block of one element, so the header can project it into its actions. -->
     @if (ready() && store.atCap()) {
       <p actions class="cap" i18n>

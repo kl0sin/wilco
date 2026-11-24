@@ -11,7 +11,13 @@ describe('NotFoundPage', () => {
     const headings = element.querySelectorAll('h1');
     expect(headings.length).toBe(1);
     expect(headings[0]?.textContent?.trim()).toBe('Page not found');
-    const link = element.querySelector('a');
+    // The crumb strip of every reading page, then the way back under the lead.
+    expect(
+      element
+        .querySelector('nav[aria-label="Breadcrumb"] [aria-current="page"]')
+        ?.textContent?.trim(),
+    ).toBe('Page not found');
+    const link = element.querySelector('app-page-header ~ a');
     expect(link?.textContent?.trim()).toBe('Go to the start page');
     expect(link?.getAttribute('href')).toBe('/');
   });

@@ -14,6 +14,8 @@ import {
 import { RouterLink } from '@angular/router';
 import type { Status, UpdateIssue } from '@wilco/contracts';
 import { LinkDirective } from '../ui/atoms/link';
+import { Icon } from '../ui/atoms/icon';
+import { ProjectTile } from '../ui/atoms/project-tile';
 import { waitSeen } from '../ui/atoms/wait-seen';
 import { ToastService } from '../toasts/toast.service';
 import { refocusAfterRender } from '../ui/atoms/refocus';
@@ -42,6 +44,8 @@ const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
   imports: [
     RouterLink,
     LinkDirective,
+    Icon,
+    ProjectTile,
     Page,
     PageState,
     IssueHeader,
@@ -70,6 +74,9 @@ const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
     .head {
       grid-area: head;
       min-inline-size: 0;
+    }
+    .crumbs {
+      margin-block-end: var(--space-16);
     }
     /* issue-c frames 12 and 22: the move panel sits 24 under the status row, in the header's column, so it stays next to the pill at every width. */
     app-move-panel {

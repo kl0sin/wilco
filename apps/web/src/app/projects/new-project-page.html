@@ -5,9 +5,11 @@
     lead="Pick a template, name the project and choose the key that starts every issue."
     i18n-lead
   >
-    <a crumb appLink tone="crumb" routerLink="/"
-      ><app-icon name="chevron-left" /><ng-container i18n>All projects</ng-container></a
-    >
+    <nav crumb class="wl-crumbs" aria-label="Breadcrumb" i18n-aria-label>
+      <a appLink tone="crumb" routerLink="/" i18n>All projects</a>
+      <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+      <span [attr.aria-current]="'page'" i18n>New project</span>
+    </nav>
   </app-page-header>
   <app-split>
     <app-create-project-form

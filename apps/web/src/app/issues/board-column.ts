@@ -11,7 +11,7 @@ export const laneMotion = (status: Pick<Status, 'id'>): string => `board-${statu
 
 let columns = 0;
 
-/** One column of the board (board-c frame 01, board-c-moves frames 01 to 03; plan decisions 15, 30): its head, an `h2` with the status glyph and name and no count, sticky at the top of the board's strip, and while a card the workflow keeps out is dragged "Not allowed from Reopened" under it on a dimmed column; then its cards as a list named by the head, or a quiet "No cards." under the list, which stays and fills the column so an empty column takes a drop. The column is a lane of the board's drag (`BoardDrag`): the host is its `[data-lane]`, lit in its status colour (`--st`) while a card is over it, and the list its `[data-zone]`, where the live preview stands; it refuses a card its status may not enter (`accepts`). A card waiting for the move panel (`pendingKey`) is outlined, without its handle, and hidden from screen readers. */
+/** One column of the board (board-c frame 01, board-c-moves frames 01 to 03; plan decisions 15, 30): its head, an `h2` with the status glyph and name and no count, sticky at the top of the board's strip, and while a card the workflow keeps out is dragged "The workflow does not go here from Reopened." under it on a dimmed column; then its cards as a list named by the head, or a quiet "No cards." under the list, which stays and fills the column so an empty column takes a drop. The column is a lane of the board's drag (`BoardDrag`): the host is its `[data-lane]`, lit in its status colour (`--st`) while a card is over it, and the list its `[data-zone]`, where the live preview stands; it refuses a card its status may not enter (`accepts`). A card waiting for the move panel (`pendingKey`) is outlined, without its handle, and hidden from screen readers. */
 @Component({
   selector: 'app-board-column',
   host: {
@@ -34,7 +34,7 @@ let columns = 0;
       @if (refused()) {
         <span class="refusal"
           ><app-icon name="warning" [size]="14" /><ng-container i18n
-            >Not allowed from {{ dragged()?.status?.name }}</ng-container
+            >The workflow does not go here from {{ dragged()?.status?.name }}.</ng-container
           ></span
         >
       }

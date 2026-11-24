@@ -26,7 +26,14 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import type { BoardCard, BoardScope, Place, ProjectDetail, Status } from '@wilco/contracts';
+import {
+  issueSchema,
+  type BoardCard,
+  type BoardScope,
+  type Place,
+  type ProjectDetail,
+  type Status,
+} from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -72,6 +79,8 @@ import { copyLine } from './board-words';
 import { BoardDonePanel } from './board-done-panel';
 import { BoardDoneRail, readDoneChoice, startsFolded, storeDoneFolded } from './board-done-rail';
 import { BoardSkeleton } from './board-skeleton';
+import { NewIssueButton, type NewIssueCreated, type NewIssueSubmit } from './new-issue';
+import { ApiClient } from '../api/api-client';
 import { QuietMeter } from './quiet-meter';
 import { BoardStore, type MoveOutcome } from './board.store';
 import { FilterBar, type FilterChange } from './filter-bar';
@@ -133,6 +142,7 @@ const NO_MORE_CHANGED = $localize`No more changed cards.`;
 @Component({
   selector: 'app-board-page',
   imports: [
+    NewIssueButton,
     NgTemplateOutlet,
     RouterLink,
     ButtonDirective,
@@ -225,6 +235,20 @@ export class BoardPage {
   protected readonly moreFailed = MORE_FAILED;
   /** Cards move for a person who may work in the project, never in an archived one (`mayWork`, plan decision 25): the handles, Move to, drag and Alt+Arrow. */
   protected readonly canMove = computed(() => mayWork(this.store.project()));
+  private readonly api = inject(ApiClient);
+  /** The board has no list to insert into: the dialog creates, then the board is read again quietly, so the card shows in its lane when the scope holds it. */
+  protected readonly submit: NewIssueSubmit = async (body) => {
+    const key = this.key();
+    const result = await this.api.post(
+      `/projects/${encodeURIComponent(key)}/issues`,
+      body,
+      issueSchema,
+    );
+    // A lost right or an archive: read again, so the board shows its read-only state.
+    if (!result.ok && (result.status === 403 || result.error.code === 'project_archived'))
+      void this.store.reload();
+    return result;
+  };
   /** Below the split: drag is off, Move to stays. */
   protected readonly split = signal(false);
   /** Below 640 px: Move to and the move panel open as sheets at the window's foot (board-c-moves frames 30, 31). */
@@ -568,6 +592,22 @@ export class BoardPage {
       replaceUrl: !push,
     });
   }
+
+  /** A created issue: the board read again (its card lands in its lane), and a toast names it with its link. */
+  protected created({ key, sprintFailed }: NewIssueCreated): void {
+    void this.store.reload();
+    this.toasts.show(
+      sprintFailed ?? $localize`Created ${key}:key:.`,
+      sprintFailed ? 'failure' : 'done',
+      ['/issues', key],
+    );
+  }
+
+  /** A lost right or an archive closed the dialog: focus goes to the heading once the button is gone. */
+  protected readonly refused = (message: string): void => {
+    refocusAfterRender(this.injector, this.host);
+    this.toasts.show(message);
+  };
 
   /** Alt and an arrow on a card or a done row (plan decision 16): one place up or down in its column, or to the nearest lane in that direction its status may enter (a status with resolutions opens the move panel); said when nothing moves. The browser's own Alt+ArrowLeft and Alt+ArrowRight (Back and Forward) never run. Nothing for a person who may not move cards, and nothing while the move panel is open. A done row is never reordered: Alt+ArrowUp and Alt+ArrowDown do nothing there. */
   protected keydown(event: KeyboardEvent): void {

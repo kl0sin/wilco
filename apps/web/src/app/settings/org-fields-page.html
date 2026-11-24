@@ -6,6 +6,11 @@
     lead="Fields are defined once for the organisation. Each project chooses which to show. A retired field or option keeps its values and can be restored."
     i18n-lead
   >
+    <nav crumb class="wl-crumbs" aria-label="Breadcrumb" i18n-aria-label>
+      <span i18n>Your organisation</span>
+      <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+      <span [attr.aria-current]="'page'" i18n>Custom fields</span>
+    </nav>
     @if (mayDefine() && state === 'ready' && !form() && active().length > 0) {
       <button actions type="button" appButton="accent" (click)="openCreate()">
         <app-icon name="plus" /><ng-container i18n>Create field</ng-container>

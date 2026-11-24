@@ -16,14 +16,7 @@
       i18n-heading
       lead="Organisation Owners and Admins can administer every project."
       i18n-lead
-    >
-      @if (project) {
-        <a crumb appLink tone="crumb" [routerLink]="['/projects', project.key]"
-          ><app-icon name="chevron-left" /><span class="crumb-name">{{ project.name }}&ngsp;</span
-          ><span class="crumb-key">{{ project.key }}</span></a
-        >
-      }
-    </app-page-header>
+    />
     @if (store.state() === 'failed') {
       <app-page-state
         kind="failed"

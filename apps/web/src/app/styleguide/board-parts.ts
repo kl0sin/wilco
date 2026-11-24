@@ -94,7 +94,8 @@ const [ONE, CHANGED, STUCK] = [
     </ul>
 
     <h3 i18n>
-      Columns: with cards, empty, and refusing the card being dragged (Not allowed from Reopened)
+      Columns: with cards, empty, and refusing the card being dragged (The workflow does not go here
+      from Reopened.)
     </h3>
     <div class="lanes">
       <app-board-column

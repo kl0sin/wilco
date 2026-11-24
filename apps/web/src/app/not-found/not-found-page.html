@@ -4,6 +4,12 @@
     i18n-heading
     lead="There is nothing at this address."
     i18n-lead
-  />
+  >
+    <nav crumb class="wl-crumbs" aria-label="Breadcrumb" i18n-aria-label>
+      <a appLink tone="crumb" routerLink="/" i18n>All projects</a>
+      <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+      <span [attr.aria-current]="'page'" i18n>Page not found</span>
+    </nav>
+  </app-page-header>
   <a appLink routerLink="/" i18n>Go to the start page</a>
 </app-page>

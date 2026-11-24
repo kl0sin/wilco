@@ -4,7 +4,6 @@
   @let project = state === 'ready' ? store.project() : null;
   @if (state === 'missing') {
     <app-page-state
-      look="framed"
       kind="missing"
       heading="Project not found"
       i18n-heading
@@ -25,29 +24,34 @@
         }
       </app-banner>
     }
-    <!-- One header while loading, failed and ready, so its h1 stays the same element: the key until the project is known (list frames 06 and 07). -->
-    <app-page-header>
-      <div heading class="heading">
-        @if (project) {
-          <app-project-tile [project]="project" />
-        } @else {
-          <span class="tile-wait" [class.wl-skeleton]="state === 'loading'"></span>
-        }
-        <h1 class="wl-page-title">{{ project?.name ?? key() }}</h1>
-      </div>
+    <!-- One header while loading, failed and ready, so its h1 stays the same element (design 2026-11-23, rule 4): the view's name, the private line as its context, New issue at the end, the filters on the header's filter line. -->
+    <app-page-header heading="Issues" i18n-heading>
       @if (project?.visibility === 'private') {
         <p lead class="private" i18n>
           <app-icon name="lock" /><b>Private.</b> Visible to its members and to organisation Owners
           and Admins.
         </p>
       }
-      @if (project) {
-        <div actions class="tools">
-          @if (mayAdd()) {
-            <app-quick-add [busy]="busy()" (add)="add($event)"
-              ><ng-container quickAddSaid>{{ added() }}</ng-container></app-quick-add
-            >
-          }
+      @if (project && mayAdd()) {
+        <app-new-issue-button
+          actions
+          [project]="project"
+          [submit]="submit"
+          (created)="created($event)"
+          [refused]="refused"
+        />
+      }
+      @if (project && state === 'ready' && showBar()) {
+        <div filters class="bar">
+          <app-filter-bar
+            [filters]="filters()"
+            [project]="project"
+            [people]="store.people()"
+            [labels]="store.labels()"
+            [me]="session.person()"
+            (changed)="change($event)"
+            (wanted)="want($event)"
+          />
         </div>
       }
     </app-page-header>
@@ -69,16 +73,7 @@
       }
       @case ('ready') {
         @let items = store.items();
-        @if (project && (items.length > 0 || filtered() || matchedNothing())) {
-          <app-filter-bar
-            [filters]="filters()"
-            [project]="project"
-            [people]="store.people()"
-            [labels]="store.labels()"
-            [me]="session.person()"
-            (changed)="change($event)"
-            (wanted)="want($event)"
-          />
+        @if (project && showBar()) {
           <div class="summary">
             <!-- A new answer (the filters of the rows on screen) is said again, even with the same sentence. -->
             <app-result-summary

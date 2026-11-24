@@ -4,6 +4,7 @@ import {
   issueSchema,
   projectDetailSchema,
   type Issue,
+  type CreateIssue,
   type IssueListItem,
   type ProjectDetail,
 } from '@wilco/contracts';
@@ -126,15 +127,16 @@ export class IssueListStore {
 
   /** Inserts the new issue only while the same project is shown, and only when `show` says it belongs in the list as filtered (asked when the answer comes, so it reads the filters of that moment). */
   add(
-    title: string,
+    body: CreateIssue,
     show: (item: IssueListItem) => boolean = () => true,
   ): Promise<ApiResult<IssueListItem>> {
     const { key, run } = this;
-    const id = this.failed?.title === title ? this.failed.id : newId();
+    const { title } = body;
+    const id = body.id ?? (this.failed?.title === title ? this.failed.id : newId());
     return trackPending(this.tasks, async () => {
       const result = await this.api.post(
         `/projects/${encodeURIComponent(key)}/issues`,
-        { id, title },
+        { ...body, id },
         issueSchema,
       );
       if (!result.ok) {

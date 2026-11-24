@@ -43,3 +43,30 @@
     color: var(--text3);
   }
 }
+
+/* The reading pages' crumb strip (d-beacon-signal settings.html, issue.html): the project's tile and name, the view, the item; quiet, the current one in the text colour. Put in the page header's [crumb] slot. */
+@layer components {
+  .wl-crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4) var(--space-8);
+    min-block-size: var(--control-sm);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    color: var(--text2);
+  }
+  .wl-crumbs a {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-inline-size: 0;
+  }
+  .wl-crumbs [aria-current] {
+    color: var(--text);
+    font-weight: var(--fw-medium);
+  }
+  .wl-crumbs .crumb-sep {
+    color: var(--text3);
+  }
+}

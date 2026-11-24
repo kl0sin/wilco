@@ -131,11 +131,8 @@ describe('MembersPage', () => {
     expect(el.textContent).toContain(
       'Organisation Owners and Admins can administer every project.',
     );
-    const crumb = el.querySelector('a');
-    expect([crumb?.textContent?.replace(/\s+/g, ' ').trim(), crumb?.getAttribute('href')]).toEqual([
-      'Secret SEC',
-      '/projects/SEC',
-    ]);
+    // A workspace page: no crumb above the title (the sidebar names the project).
+    expect(el.querySelector('app-page-header a')).toBeNull();
     expect(names()).toEqual(['Anna K.', 'Piotr', 'Tom R.']);
   });
 

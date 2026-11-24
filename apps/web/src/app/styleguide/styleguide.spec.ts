@@ -605,7 +605,7 @@ describe('Styleguide', () => {
       section.querySelectorAll('ul.cards app-board-handle').length,
       section.querySelectorAll('app-board-column').length,
       section.querySelectorAll('app-board-column.refused').length,
-      text.includes('Not allowed from Reopened'),
+      text.includes('The workflow does not go here from Reopened.'),
       section.querySelectorAll('app-board-done-panel li[data-key]').length,
       text.includes('4 days here, usually 1 day'),
       text.includes('usually under a day'),

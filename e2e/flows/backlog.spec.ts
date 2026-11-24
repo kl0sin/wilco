@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { createIssue } from '../issues.js';
 
 // The flows share one database during a run and nothing deletes a project: the flow makes a project of its own through the API, as the other flows do, and archives it at the end (the one tidying the product allows).
 const KEY = `B${Date.now().toString(36).toUpperCase().slice(-7)}`;
@@ -8,6 +9,7 @@ const CREW = 'Crew switcher in the header';
 const MAP = 'Dark map style';
 const ROUTE = 'Route sheet opens without a signal';
 const DEPOT = 'Depot picker remembers the last depot';
+const PLANNED = 'Fuel card report shows Sunday on Monday';
 
 async function signIn(page: Page): Promise<void> {
   await page.goto('/sign-in');
@@ -66,7 +68,7 @@ test('the backlog: added, reordered with the keyboard, the mouse and Move to, pl
   });
   expect(created.ok()).toBe(true);
 
-  // 1. Backlog from the project nav; three issues through the quick-add land in that order.
+  // 1. Backlog from the project nav; three issues through the New issue dialog land in that order.
   await page.goto(`/projects/${KEY}`);
   await page
     .getByRole('navigation', { name: 'Project' })
@@ -75,10 +77,8 @@ test('the backlog: added, reordered with the keyboard, the mouse and Move to, pl
   await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/backlog$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 3, name: 'No sprint planned' })).toBeVisible();
-  const add = page.getByRole('textbox', { name: 'Add an issue, press Enter' });
   for (const title of [SYNC, CREW, MAP]) {
-    await add.fill(title);
-    await page.keyboard.press('Enter');
+    await createIssue(page, title);
     await expect(row(page, title)).toBeVisible();
   }
   await expect.poll(() => titles(backlog(page))).toEqual([SYNC, CREW, MAP]);
@@ -300,8 +300,7 @@ test('the backlog: added, reordered with the keyboard, the mouse and Move to, pl
   // 9. At 390 × 844: no sideways scroll, the handles are buttons, and Move up in a row's menu moves it one place (two new issues in the backlog: the running sprint is folded).
   await page.setViewportSize({ width: 390, height: 844 });
   for (const title of [ROUTE, DEPOT]) {
-    await add.fill(title);
-    await page.keyboard.press('Enter');
+    await createIssue(page, title);
     await expect(row(page, title)).toBeVisible();
   }
   await expect
@@ -323,6 +322,36 @@ test('the backlog: added, reordered with the keyboard, the mouse and Move to, pl
     .poll(() => titles(backlog(page)))
     .toEqual([...order.slice(0, -2), last, order.at(-2)]);
   await checkAccessibility(page, 'the backlog at 390 px');
+
+  // 10. New issue straight into a sprint: C opens the dialog, Escape after typing asks first and Keep writing stays, the Sprint row places it, Ctrl+Enter creates, the toast names it and focus goes back.
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByRole('heading', { level: 1, name: 'Backlog' }).click();
+  await page.keyboard.press('c');
+  const dialog = page.getByRole('dialog', { name: 'New issue' });
+  await expect(dialog.getByRole('textbox', { name: 'Title' })).toBeFocused();
+  await dialog.getByRole('textbox', { name: 'Title' }).fill(PLANNED);
+  await page.keyboard.press('Escape');
+  const guard = page.getByRole('dialog', { name: 'Discard this issue?' });
+  await guard.getByRole('button', { name: 'Keep writing' }).click();
+  await expect(guard).toHaveCount(0);
+  await dialog.getByRole('button', { name: /^Sprint:/ }).click();
+  await page.getByRole('option', { name: /^Sprint 2/ }).click();
+  await expect(dialog.getByRole('button', { name: /^Sprint: Sprint 2/ })).toBeVisible();
+  await checkAccessibility(page, 'the New issue dialog');
+  const createdIssue = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith(`/api/v1/projects/${KEY}/issues`),
+  );
+  move = placed(page);
+  await page.keyboard.press('Control+Enter');
+  expect((await createdIssue).ok()).toBe(true);
+  expect((await move).ok()).toBe(true);
+  await expect(dialog).toHaveCount(0);
+  const toast = page.getByRole('status').filter({ hasText: /Created \w+-\d+\./ });
+  await expect(toast.getByRole('link', { name: 'Open' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New issue' })).toBeFocused();
+  await expect.poll(() => inSprint(page, 2)).toContain(PLANNED);
 
   // Tidy up: archive the flow's project, so it leaves the project list's active rows.
   const project = (await (await page.request.get(`/api/v1/projects/${KEY}`)).json()) as {

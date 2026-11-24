@@ -206,7 +206,7 @@ describe('BoardDonePanel', () => {
     const { el } = await render((host) => host.dragged.set(BOARD.cards[3] ?? null));
     expect([...el.querySelectorAll('h2')].map(words)).toEqual([
       'Done',
-      'Closed Not allowed from Reopened',
+      'Closed The workflow does not go here from Reopened.',
     ]);
     expect(el.querySelectorAll('section')[1]?.classList.contains('refused')).toBe(true);
   });

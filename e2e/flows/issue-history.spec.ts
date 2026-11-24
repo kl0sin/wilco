@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { createIssue, expectIssueList } from '../issues.js';
 
 // The flows share one database during a run and nothing deletes a project, so every flow makes a project of its own.
 const KEY = `F${Date.now().toString(36).toUpperCase().slice(-7)}`;
@@ -32,13 +33,10 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
   await page.getByRole('button', { name: 'Create project' }).click();
 
   await expect(page).toHaveURL(new RegExp(`/projects/${KEY}$`));
-  await expect(page.getByRole('heading', { level: 1, name: 'Fleet' })).toBeVisible();
-  await expect(page.getByText('No issues yet. Add the first one above.')).toBeVisible();
+  await expectIssueList(page, 'Fleet');
+  await expect(page.getByText('No issues yet. Create the first one with New issue.')).toBeVisible();
   await checkAccessibility(page, 'the issue list');
-  await page
-    .getByRole('textbox', { name: 'Add an issue, press Enter' })
-    .fill('Sign-in loop with single sign-on');
-  await page.keyboard.press('Enter');
+  await createIssue(page, 'Sign-in loop with single sign-on');
   await page.getByRole('link', { name: new RegExp(`${KEY}-1`) }).click();
 
   await expect(page).toHaveURL(new RegExp(`/issues/${KEY}-1$`));

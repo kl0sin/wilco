@@ -13,7 +13,7 @@ import { declared } from '../ui/atoms/testing';
 import type { Moved } from './backlog-list';
 import { BacklogPage } from './backlog-page';
 import type { ListId } from './placement';
-import { backlogItem, FLEET, fleetIssue, SPRINTS } from './testing';
+import { backlogItem, createInDialog, FLEET, fleetIssue, newIssueDialog, SPRINTS } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const page = (items: IssueListItem[], nextCursor: string | null = null) =>
@@ -75,13 +75,13 @@ async function render(
     [...(list(heading)?.querySelectorAll('li a') ?? [])].map((link) =>
       text(link.querySelector('app-issue-key')),
     );
-  const field = () =>
-    el.querySelector<HTMLInputElement>('input[aria-label="Add an issue, press Enter"]');
-  const add = async (title: string) => {
-    const input = field() as HTMLInputElement;
-    input.value = title;
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  /** The header's New issue button: null where the person may not plan. */
+  const field = () => el.querySelector<HTMLButtonElement>('app-new-issue-button button');
+  const title = () => document.querySelector<HTMLInputElement>('app-new-issue-dialog input.title');
+  const add = async (text: string) => {
+    createInDialog(await newIssueDialog(fixture), text);
     await fixture.whenStable();
+    await new Promise((done) => setTimeout(done, 200));
   };
   const row = (key: string) => el.querySelector<HTMLElement>(`li[data-key="${key}"]`);
   const press = async (key: string, arrow: 'ArrowUp' | 'ArrowDown', on: 'a' | 'button' = 'a') => {
@@ -95,7 +95,7 @@ async function render(
     await fixture.whenStable();
   };
   const posts = () => server.calls.filter((call) => call.method === 'POST');
-  return { fixture, el, server, text, list, keys, field, add, row, press, posts };
+  return { fixture, el, server, text, list, keys, field, title, add, row, press, posts };
 }
 
 describe('BacklogPage', () => {
@@ -188,7 +188,7 @@ describe('BacklogPage', () => {
 
   it('says Nothing waiting with the sentence whole, and tells a Viewer who can add one', async () => {
     const { el, text } = await render({ [BACKLOG]: page([]) });
-    expect(text(el.querySelector('.empty'))).toBe('Nothing waiting. Add an issue above.');
+    expect(text(el.querySelector('.empty'))).toBe('Nothing waiting. Create one with New issue.');
     expect(el.querySelector('ul[aria-labelledby="wl-backlog-pane"]')).toBeNull();
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
@@ -224,7 +224,7 @@ describe('BacklogPage', () => {
     }
   });
 
-  it('shows no quick-add to a Viewer, nor in an archived project, which says it is read-only', async () => {
+  it('shows no New issue to a Viewer, nor in an archived project, which says it is read-only', async () => {
     const viewer = await render({ 'GET /projects/FLT': ok({ ...FLEET, role: 'Viewer' }) });
     expect(viewer.field()).toBeNull();
     expect(viewer.el.querySelectorAll('ul li').length).toBe(2);
@@ -239,41 +239,61 @@ describe('BacklogPage', () => {
     );
   });
 
-  it('adds an issue from the field, says Added FLT-7 with a link to it, and keeps an in-flight add from repeating', async () => {
+  it('creates an issue through the dialog, names it in a toast with a link, and keeps an in-flight create from repeating', async () => {
     const created = fleetIssue({
       id: '019aa0c0-0000-7000-8000-000000000999',
       key: 'FLT-7',
       title: 'Dark map style',
     });
     const late = gate();
-    const { el, fixture, server, keys, field } = await render(
+    const { el, fixture, server, keys, title } = await render(
       { 'POST /projects/FLT/issues': { status: 201, body: created } },
       { held: { 'POST /projects/FLT/issues': late.promise } },
     );
-    const input = field() as HTMLInputElement;
-    input.value = 'Dark map style';
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(el.querySelector('app-page-header app-new-issue-button[actions]')).not.toBeNull();
+    const dialog = await newIssueDialog(fixture);
+    createInDialog(dialog, 'Dark map style');
+    createInDialog(dialog, 'Dark map style');
     late.open();
     await fixture.whenStable();
+    await vi.waitFor(() => expect(title()).toBeNull());
     expect(server.calls.filter((call) => call.method === 'POST').length).toBe(1);
-    const said = el.querySelector('app-quick-add [role="status"]');
-    expect(said?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Added FLT-7.');
-    expect(said?.querySelector('a')?.getAttribute('href')).toBe('/issues/FLT-7');
-    expect(input.value).toBe('');
+    expect(TestBed.inject(ToastService).current()).toEqual({
+      text: 'Created FLT-7.',
+      tone: 'done',
+      link: ['/issues', 'FLT-7'],
+    });
     expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530', 'FLT-7']);
   });
 
-  it('says a refused add as a toast and keeps the title', async () => {
-    const { field, add } = await render({ 'POST /projects/FLT/issues': 'offline' });
-    await add('Dark map style');
-    expect(TestBed.inject(ToastService).message()).toBe(
-      'The issue was not added. Press Enter to try again.',
-    );
-    expect(field()?.value).toBe('Dark map style');
+  it('reads the lists again quietly when the dialog placed the new issue in a sprint, and says why when it could not', async () => {
+    const { fixture, server, el } = await render();
+    const page = fixture.componentInstance as unknown as {
+      created(outcome: { key: string; sprint: number | null; sprintFailed: string | null }): void;
+    };
+    const reads = () => server.calls.filter((call) => call.path === '/projects/FLT/sprints').length;
+    const before = reads();
+    page.created({ key: 'FLT-7', sprint: 15, sprintFailed: null });
+    await fixture.whenStable();
+    expect([reads(), el.querySelector('app-page-state')]).toEqual([before + 1, null]);
+    page.created({ key: 'FLT-8', sprint: null, sprintFailed: 'Created FLT-8 in the backlog: x.' });
+    await fixture.whenStable();
+    expect([reads(), TestBed.inject(ToastService).current()?.tone]).toEqual([
+      before + 1,
+      'failure',
+    ]);
   });
 
-  it('says an add refused for an archived project, and puts focus on the heading when the quick-add goes with it', async () => {
+  it('keeps the title and says so on the error line when the create did not get through', async () => {
+    const { title, add } = await render({ 'POST /projects/FLT/issues': 'offline' });
+    await add('Dark map style');
+    expect(document.querySelector('app-new-issue-dialog [role="alert"]')?.textContent?.trim()).toBe(
+      'The issue was not created. Try again.',
+    );
+    expect(title()?.value).toBe('Dark map style');
+  });
+
+  it('closes the dialog for an archived project, says so, and puts focus on the heading when New issue goes', async () => {
     const { el, field, add } = await render({
       'POST /projects/FLT/issues': {
         status: 409,

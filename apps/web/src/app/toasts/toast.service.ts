@@ -10,12 +10,17 @@ export type ToastTone = 'failure' | 'done';
 @Injectable({ providedIn: 'root' })
 export class ToastService {
   private readonly session = inject(SessionStore);
-  private readonly shown = signal<{ personId: string; text: string; tone: ToastTone } | null>(null);
+  private readonly shown = signal<{
+    personId: string;
+    text: string;
+    tone: ToastTone;
+    link?: readonly string[];
+  } | null>(null);
   /** The message shown to the person signed in now, with its tone. */
   readonly current = computed(() => {
     const shown = this.shown();
     return shown && shown.personId === this.session.person()?.id
-      ? { text: shown.text, tone: shown.tone }
+      ? { text: shown.text, tone: shown.tone, link: shown.link }
       : null;
   });
   readonly message = computed(() => this.current()?.text ?? null);
@@ -29,9 +34,10 @@ export class ToastService {
   }
 
   /** Every caller so far reports a failure, so that is the default. */
-  show(text: string, tone: ToastTone = 'failure'): void {
+  /** `link`: a route the toast offers as "Open" (a created issue). */
+  show(text: string, tone: ToastTone = 'failure', link?: readonly string[]): void {
     const personId = this.session.person()?.id;
-    if (personId) this.shown.set({ personId, text, tone });
+    if (personId) this.shown.set({ personId, text, tone, ...(link ? { link } : {}) });
   }
 
   dismiss(): void {

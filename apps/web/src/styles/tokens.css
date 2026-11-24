@@ -312,14 +312,12 @@
   --lh-display-section: 32px;
   --fs-display-brand: 28px;
   --lh-display-brand: 28px;
-  --fs-display-compact: 34px; /* Gen 1 board and backlog h1, until they are re-mocked */
-  --lh-display-compact: 34px;
   --fs-display-workspace: 38px; /* the page title of a workspace page (Issues, Backlog, Board, Projects, People, Members) */
   --lh-display-workspace: 40px;
   --fs-display-reading: 44px; /* the page title of a reading page (Issue, Settings, fields, Connect, New project, Status) */
   --lh-display-reading: 46px;
-  --fs-display-issue: 36px; /* the issue title (issue-c mockups, one step under the page h1) */
-  --lh-display-issue: 38px;
+  --fs-display-issue: 44px; /* the issue title: the reading page's title size (d-beacon-signal issue.html; design 2026-11-23, rule 4) */
+  --lh-display-issue: 46px;
   --fw-regular: 400;
   --fw-medium: 500;
   --fw-ui: 550;

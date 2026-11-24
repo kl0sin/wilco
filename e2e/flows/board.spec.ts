@@ -558,7 +558,9 @@ test('drags a card within a column and across, through the move panel into Close
         return { x: target.x + target.width / 2, y: target.y + 80 };
       },
       async () => {
-        await expect(reopened.locator('h2')).toContainText('Not allowed from To do');
+        await expect(reopened.locator('h2')).toContainText(
+          'The workflow does not go here from To do.',
+        );
         await expect(reopened.locator('.wl-preview')).toHaveCount(0);
       },
     );

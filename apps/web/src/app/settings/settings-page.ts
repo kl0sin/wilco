@@ -49,45 +49,9 @@ import { SettingsStore } from './settings.store';
     app-page-header {
       --page-header-space: var(--space-28);
     }
-    .heading {
-      --settings-tile: 48px;
-      display: flex;
-      align-items: center;
-      gap: var(--space-16);
-      min-inline-size: 0;
-    }
-    .titles {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      min-inline-size: 0;
-    }
-    .titles h1 {
-      overflow-wrap: anywhere;
-    }
-    .crumb-name {
-      overflow-wrap: anywhere;
-    }
-    .crumb-key {
-      font-family: var(--font-mono);
-      font-stretch: var(--stretch-mono);
-      font-size: var(--fs-mono-xs);
-      line-height: var(--lh-mono-xs);
-      color: var(--text3);
-    }
-    .tile-wait {
-      flex-shrink: 0;
-      inline-size: var(--settings-tile);
-      block-size: var(--settings-tile);
-      border-radius: 30%;
-    }
-    .tile-wait:not(.wl-skeleton) {
-      background: var(--strip-track);
-    }
     .crumb-wait {
-      inline-size: calc(var(--settings-tile) + var(--space-32));
+      inline-size: var(--space-72);
       block-size: var(--space-14);
-      margin-block: var(--space-6) var(--space-4);
     }
     /* The section tabs under the header, the section and its aside under them (d-beacon-signal settings.html). */
     .grid {
@@ -142,11 +106,6 @@ import { SettingsStore } from './settings.store';
       }
     }
     @media (width < 640px) {
-      /* The h1 in the section size beside the tile (settings-general frame 22). */
-      .titles h1 {
-        font-size: var(--fs-display-section);
-        line-height: var(--lh-display-section);
-      }
       .grid {
         gap: var(--space-20);
       }

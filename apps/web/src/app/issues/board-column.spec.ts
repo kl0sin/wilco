@@ -112,7 +112,9 @@ describe('BoardColumn', () => {
       accepts,
       dragged: BOARD.cards[3],
     });
-    expect(words(el.querySelector('h2'))).toBe('To do Not allowed from Reopened');
+    expect(words(el.querySelector('h2'))).toBe(
+      'To do The workflow does not go here from Reopened.',
+    );
     expect(el.querySelector('h2 app-icon')?.getAttribute('name')).toBe('warning');
     expect((el as HTMLElement).classList.contains('refused')).toBe(true);
   });

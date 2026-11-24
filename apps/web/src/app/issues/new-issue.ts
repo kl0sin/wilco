@@ -1,0 +1,150 @@
+import { Dialog, type DialogRef } from '@angular/cdk/dialog';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import type { CreateIssue, ProjectDetail } from '@wilco/contracts';
+import type { ApiResult } from '../api/api-client';
+import { ButtonDirective } from '../ui/atoms/button';
+import { Icon } from '../ui/atoms/icon';
+import { KeyCap } from '../ui/atoms/key-cap';
+
+/** What the page creates: the dialog sends one id per draft, the same again after a failed try (spec section 6). */
+export type NewIssueSubmit = (
+  body: CreateIssue & { id: string },
+) => Promise<ApiResult<{ key: string }>>;
+
+/** One issue the dialog made: its key, the sprint it was placed in (null: the backlog), and when the sprint was asked for but could not be placed, the sentence that says so. `another`: the dialog stays open for the next one. */
+export interface NewIssueCreated {
+  key: string;
+  sprint: number | null;
+  sprintFailed: string | null;
+  another: boolean;
+}
+
+export interface NewIssueData {
+  project: ProjectDetail;
+  /** The sprint chosen at first, when the project has it open (the board's Sprint scope: the active sprint); null is the backlog. */
+  sprint: number | null;
+  submit: NewIssueSubmit;
+  created: (outcome: NewIssueCreated) => void;
+  /** A lost right or an archived project: the dialog closed, the page shows its read-only state and says why. */
+  refused: (message: string) => void;
+}
+
+/** Labels as typed: split on commas, trimmed, blanks and repeats dropped (as the issue's Details save them); null when too many or too long. */
+export function parseLabels(typed: string): string[] | null {
+  const labels = [
+    ...new Set(
+      typed
+        .replaceAll('\u0000', '')
+        .split(',')
+        .map((label) => label.trim())
+        .filter((label) => label !== ''),
+    ),
+  ];
+  return labels.length > 20 || labels.some((label) => label.length > 50) ? null : labels;
+}
+
+/** Whether a key press may open the dialog: a bare C, outside every field, menu, list and dialog (WCAG 2.2 SC 2.1.4: a single-key shortcut that a field never takes). */
+export function opensOnKey(event: KeyboardEvent, openDialogs: number): boolean {
+  const target = event.target as Element | null;
+  return (
+    (event.key === 'c' || event.key === 'C') &&
+    !event.altKey &&
+    !event.ctrlKey &&
+    !event.metaKey &&
+    !event.shiftKey &&
+    !event.isComposing &&
+    !event.repeat &&
+    !event.defaultPrevented &&
+    openDialogs === 0 &&
+    !target?.closest?.(
+      // A trigger that opens on a typed letter (the project switcher, a select) keeps its letters.
+      'input, textarea, select, [contenteditable], [aria-haspopup], [role="menu"], [role="listbox"], [role="dialog"], .cdk-overlay-container',
+    )
+  );
+}
+
+/** The page header's primary action on Issues, Backlog and Board (design 2026-11-23, "New issue"): the orange button with its key cap, and the C key anywhere on the page outside a field, menu or dialog. The dialog is loaded on first open (its own chunk); focus returns to this button when it closes. The page shows it only to people who may create issues in a project that is not archived. */
+@Component({
+  selector: 'app-new-issue-button',
+  imports: [ButtonDirective, Icon, KeyCap],
+  host: { '(document:keydown)': 'key($event)' },
+  template: `
+    <button
+      #button
+      type="button"
+      appButton="accent"
+      size="md"
+      [attr.aria-keyshortcuts]="'C'"
+      [busy]="opening()"
+      (click)="open()"
+    >
+      <app-icon name="plus" /><ng-container i18n>New issue</ng-container><app-key-cap [key]="'C'" />
+    </button>
+  `,
+  styles: `
+    button {
+      gap: var(--space-8);
+    }
+  `,
+})
+export class NewIssueButton {
+  readonly project = input.required<ProjectDetail>();
+  readonly sprint = input<number | null>(null);
+  readonly submit = input.required<NewIssueSubmit>();
+  readonly created = output<NewIssueCreated>();
+  /** Told after a refusal closed the dialog, when the button itself may be gone with the rights: a function, not an output. */
+  readonly refused = input.required<(message: string) => void>();
+  private readonly dialog = inject(Dialog);
+  private readonly button = viewChild.required<ElementRef<HTMLButtonElement>>('button');
+  protected readonly opening = signal(false);
+  private ref: Pick<DialogRef, 'close'> | null = null;
+  private opened = '';
+
+  constructor() {
+    // The dialog belongs to the project it was opened for: another project, or the page going away, closes it unsent.
+    const key = computed(() => this.project().key);
+    effect(() => {
+      const now = key();
+      untracked(() => {
+        if (this.opened && now !== this.opened) this.ref?.close();
+      });
+    });
+    inject(DestroyRef).onDestroy(() => this.ref?.close());
+  }
+
+  protected key(event: KeyboardEvent): void {
+    if (!opensOnKey(event, this.dialog.openDialogs.length)) return;
+    event.preventDefault();
+    void this.open();
+  }
+
+  async open(): Promise<void> {
+    if (this.opening() || this.dialog.openDialogs.length > 0) return;
+    this.opening.set(true);
+    try {
+      const { openNewIssue } = await import('./new-issue-dialog');
+      this.opened = this.project().key;
+      this.ref = openNewIssue(this.dialog, this.button().nativeElement, {
+        project: this.project(),
+        sprint: this.sprint(),
+        submit: this.submit(),
+        created: (outcome) => this.created.emit(outcome),
+        refused: this.refused(),
+      });
+    } finally {
+      this.opening.set(false);
+    }
+  }
+}

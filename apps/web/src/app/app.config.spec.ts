@@ -48,7 +48,8 @@ describe('appConfig', () => {
       ['sign-in', 'Sign in – wilco', 1, true],
       // Development only: the production build replaces dev-routes.ts with dev-routes.prod.ts.
       ['styleguide', 'Styleguide – wilco', 0, false],
-      ['**', 'Page not found – wilco', 0, false],
+      // Lazy since the shell redesign's stage 3: it was the last eager user of the page header and page parts.
+      ['**', 'Page not found – wilco', 0, true],
     ]);
   });
   it('titles the backlog after the project’s key and loads it lazily for people signed in', () => {
@@ -183,7 +184,11 @@ describe('appConfig', () => {
     });
     const harness = await RouterTestingHarness.create('/projects/FLT');
     await harness.fixture.whenStable();
-    expect(harness.routeNativeElement?.querySelector('h1')?.textContent?.trim()).toBe('Fleet');
+    // The project the key names was read: its New issue button shows under the view's title.
+    expect([
+      harness.routeNativeElement?.querySelector('h1')?.textContent?.trim(),
+      harness.routeNativeElement?.querySelector('app-new-issue-button') !== null,
+    ]).toEqual(['Issues', true]);
   });
   it('hands the key in the address to the issue page', async () => {
     const server = fakeServer({

@@ -122,6 +122,12 @@ describe('the board drag', () => {
         { top: 180, height: 80 },
       ];
       expect(slotAt(pushed, { top: 90, height: 90 }, 120)).toBe(1);
+      // Below the pushed card's middle as if the hole were gone (180 - 90 + 40 = 130): the next slot, which keeps the preview from swinging back.
+      expect(slotAt(pushed, { top: 90, height: 90 }, 150)).toBe(2);
+      expect(slotAt(pushed, { top: 90, height: 90 }, 129)).toBe(1);
+      expect(slotAt(pushed, { top: 90, height: 90 }, 131)).toBe(2);
+      // A card above the hole is not shifted.
+      expect(slotAt(pushed, { top: 200, height: 90 }, 39)).toBe(0);
       expect(slotAt(items.slice(0, 2), null, 120)).toBe(1);
       expect(slotAt([], null, 10)).toBe(0);
     });
@@ -239,6 +245,50 @@ describe('the board drag', () => {
     window.dispatchEvent(pointer('pointermove', 400, 900));
     expect(lanes.progress.classList.contains('wl-lit')).toBe(true);
     expect(lanes.progress.querySelector('.wl-preview')).not.toBeNull();
+  });
+
+  it("takes the open Done column's space below its sections as a target too: the panel outside the lanes' group", () => {
+    made = board();
+    const { item, lanes, under, root } = made;
+    const panel = document.createElement('app-board-done-panel');
+    const group = document.createElement('aside');
+    group.setAttribute('data-lanes', '');
+    panel.append(group);
+    root.append(panel);
+    group.append(lanes.progress);
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    under.el = panel;
+    window.dispatchEvent(pointer('pointermove', 400, 700));
+    expect(lanes.progress.classList.contains('wl-lit')).toBe(true);
+    window.dispatchEvent(pointer('pointerup', 400, 700));
+    expect(made.seen.dropped).toEqual([expect.objectContaining({ outside: false })]);
+  });
+
+  it("gives focus back after a drop and after Escape: the card's link, or its handle when the handle had it", () => {
+    made = board();
+    const { item, lanes, under } = made;
+    const link = item('FLT-527').querySelector('a') as HTMLAnchorElement;
+    const lift = (key: string, y: number) => {
+      item(key).dispatchEvent(pointer('pointerdown', 100, y));
+      under.el = lanes.progress.querySelector('ol');
+      window.dispatchEvent(pointer('pointermove', 400, 60));
+      // Lifting makes the card inert, which drops focus to the page.
+      (document.activeElement as HTMLElement | null)?.blur();
+    };
+    link.focus();
+    lift('FLT-527', 60);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.activeElement).toBe(link);
+    lift('FLT-527', 60);
+    window.dispatchEvent(pointer('pointerup', 400, 60));
+    expect(document.activeElement).toBe(link);
+    const handle = document.createElement('app-board-handle');
+    handle.innerHTML = '<button type="button">Move FLT-501</button>';
+    item('FLT-501').append(handle);
+    (handle.firstElementChild as HTMLElement).focus();
+    lift('FLT-501', 150);
+    window.dispatchEvent(pointer('pointerup', 400, 60));
+    expect(document.activeElement).toBe(handle.firstElementChild);
   });
 
   it('opens nothing on the release after Escape put the card back, however late it comes', () => {

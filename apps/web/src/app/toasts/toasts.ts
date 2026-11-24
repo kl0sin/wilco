@@ -1,11 +1,12 @@
 import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { ButtonDirective } from '../ui/atoms/button';
 import { ToastService } from './toast.service';
 
 /** The one toast: fades in when a message appears and out when it is dismissed; a replaced message swaps its text in place. */
 @Component({
   selector: 'app-toasts',
-  imports: [ButtonDirective],
+  imports: [ButtonDirective, RouterLink],
   template: `
     @if (toasts.current(); as toast) {
       <div
@@ -15,6 +16,9 @@ import { ToastService } from './toast.service';
         animate.leave="wl-exit"
       >
         <p>{{ toast.text }}</p>
+        @if (toast.link; as link) {
+          <a class="open" [routerLink]="link" i18n>Open</a>
+        }
         <button type="button" appButton="ghost" size="md" (click)="toasts.dismiss()" i18n>
           Dismiss
         </button>
@@ -50,8 +54,13 @@ import { ToastService } from './toast.service';
       margin: 0;
       color: var(--on-ink);
     }
+    .open {
+      color: var(--on-ink);
+      font-weight: var(--fw-strong);
+    }
     /* The global ring is --text, which in light is the toast's own ink fill. */
-    button:focus-visible {
+    button:focus-visible,
+    .open:focus-visible {
       outline-color: var(--on-ink);
     }
   `,

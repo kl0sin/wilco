@@ -137,6 +137,38 @@ describe('Sidebar', () => {
     expect(el.querySelector('main')?.hasAttribute('inert')).toBe(false);
   });
 
+  it('closes the slide-over when the window grows past 900 px, and lifts the inert page', async () => {
+    const listeners: ((event: MediaQueryListEvent) => void)[] = [];
+    vi.stubGlobal(
+      'matchMedia',
+      (query: string) =>
+        ({
+          matches: false,
+          addEventListener: (_: string, listener: (event: MediaQueryListEvent) => void) => {
+            if (query.includes('900px')) listeners.push(listener);
+          },
+          removeEventListener: () => undefined,
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      const { el, settle } = await render(ANNA.user);
+      el.querySelector<HTMLButtonElement>('button[aria-controls="wl-sidebar"]')?.click();
+      await settle();
+      expect(el.querySelector('main')?.hasAttribute('inert')).toBe(true);
+      listeners.forEach((listener) => listener({ matches: false } as MediaQueryListEvent));
+      await settle();
+      expect(el.querySelector('main')?.hasAttribute('inert')).toBe(true);
+      listeners.forEach((listener) => listener({ matches: true } as MediaQueryListEvent));
+      await settle();
+      expect([listeners.length > 0, el.querySelector('main')?.hasAttribute('inert')]).toEqual([
+        true,
+        false,
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('switches the theme from the brand row and says which way it goes', async () => {
     const { el, settle } = await render(ANNA.user);
     TestBed.inject(ThemeService).set('light');

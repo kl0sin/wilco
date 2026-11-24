@@ -14,26 +14,20 @@
     </app-page-state>
   } @else {
     <!-- One header while loading, failed and ready, so its h1 stays the same element (settings-general frames 01, 15, 16). -->
+    <!-- One header while loading, failed and ready, so its h1 stays the same element (settings-general frames 01, 15, 16); the crumb strip as every reading page draws it (design 2026-11-23, rule 4). -->
     <app-page-header [lead]="project && project.role !== 'Admin' ? readOnlyLead : undefined">
-      <div heading class="heading">
+      <nav crumb class="wl-crumbs" aria-label="Breadcrumb" i18n-aria-label>
         @if (project) {
-          <app-project-tile [project]="project" />
+          <a appLink tone="crumb" [routerLink]="['/projects', project.key]"
+            ><app-project-tile [project]="project" [size]="28" />{{ project.name }}</a
+          >
         } @else {
-          <span class="tile-wait" [class.wl-skeleton]="state === 'loading'"></span>
+          <span class="crumb-wait" [class.wl-skeleton]="state === 'loading'"></span>
         }
-        <div class="titles">
-          @if (project) {
-            <a class="crumb" appLink tone="crumb" [routerLink]="['/projects', project.key]"
-              ><app-icon name="chevron-left" /><span class="crumb-name"
-                >{{ project.name }}&ngsp;</span
-              ><span class="crumb-key">{{ project.key }}</span></a
-            >
-          } @else {
-            <span class="crumb-wait" [class.wl-skeleton]="state === 'loading'"></span>
-          }
-          <h1 class="wl-page-title" i18n>Settings</h1>
-        </div>
-      </div>
+        <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+        <span [attr.aria-current]="'page'" i18n>Settings</span>
+      </nav>
+      <h1 heading class="wl-page-title" i18n>Settings</h1>
     </app-page-header>
     @if (state === 'failed') {
       <app-page-state

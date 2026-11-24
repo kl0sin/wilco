@@ -40,14 +40,12 @@ import { mayWork } from './project-role';
 import { ButtonDirective } from '../ui/atoms/button';
 import { LinkDirective } from '../ui/atoms/link';
 import { Icon } from '../ui/atoms/icon';
-import { ProjectTile } from '../ui/atoms/project-tile';
 import { Page } from '../ui/layout/page';
 import { Banner } from '../ui/molecules/banner';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
-import { QuickAdd } from '../ui/molecules/quick-add';
-import { addRefusal } from './add-refusal';
+import { NewIssueButton, type NewIssueCreated, type NewIssueSubmit } from './new-issue';
 
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 const UPDATE_FAILED = $localize`The issues could not be updated. Try again.`;
@@ -66,7 +64,6 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     ButtonDirective,
     LinkDirective,
     TypeTiles,
-    ProjectTile,
     Page,
     PageHeader,
     PageState,
@@ -77,7 +74,7 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     Mark,
     FilterBar,
     ResultSummary,
-    QuickAdd,
+    NewIssueButton,
   ],
   providers: [IssueListStore],
   host: { '(animationstart)': 'sawWait($event)' },
@@ -89,43 +86,6 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     }
     app-page-header {
       --page-header-space: var(--space-24);
-      /* Narrower than this beside Members and the quick-add, the heading breaks inside its words: the actions go under it instead (640 to about 850). */
-      --page-header-heading-min: 320px;
-    }
-    /* The tile on the heading's first line, as the actions are (a long name wraps under it). */
-    .heading {
-      --issue-list-tile: 48px;
-      display: flex;
-      align-items: flex-start;
-      gap: var(--space-16);
-      min-inline-size: 0;
-    }
-    .heading h1 {
-      margin-block-start: var(--space-2);
-      min-inline-size: 0;
-      overflow-wrap: break-word;
-    }
-    /* The tile's place while the project is not known: the skeleton while loading, still after a failure. */
-    .tile-wait {
-      flex-shrink: 0;
-      inline-size: var(--issue-list-tile);
-      block-size: var(--issue-list-tile);
-      border-radius: 30%;
-    }
-    .tile-wait:not(.wl-skeleton) {
-      background: var(--strip-track);
-    }
-    /* The actions centred on the heading's tile row, and on each other (the 32 px Members beside the 36 px field). */
-    .tools {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-8);
-      padding-block-start: var(--space-6);
-      min-inline-size: 0;
-    }
-    app-quick-add {
-      --quick-add-width: 320px;
     }
     /* The private project's line under the heading (filters mockup frame 10): the lock, then "Private." in the text colour. */
     .private {
@@ -140,10 +100,11 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
       color: var(--text);
       font-weight: var(--fw-strong);
     }
-    /* The bar, then the summary line with Clear filters at its end (filters frames 01 and 02). */
-    app-filter-bar {
-      margin-block-end: var(--space-12);
+    .bar {
+      flex: 1;
+      min-inline-size: 0;
     }
+    /* The summary line with Clear filters at its end, under the header's filter line (filters frames 01 and 02). */
     .summary {
       display: flex;
       flex-wrap: wrap;
@@ -156,12 +117,6 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-4) var(--space-16);
-    }
-    @media (width < 640px) {
-      .tools {
-        inline-size: 100%;
-        padding-block-start: 0;
-      }
     }
   `,
 })
@@ -194,9 +149,6 @@ export class IssueListPage {
   private readonly bar = viewChild(FilterBar);
   /** The last filter change could not be loaded: the address holds filters the rows do not, and the summary line offers Try again until a refresh answers. */
   protected readonly updateFailed = signal(false);
-  protected readonly added = signal('');
-  /** A create is on its way: Enter again sends nothing. */
-  protected readonly busy = signal(false);
   /** From the caller's role in the project (decision 6), never the session's rules. */
   protected readonly mayAdd = computed(() => mayWork(this.store.project()));
   protected readonly retry = new Retry();
@@ -207,13 +159,21 @@ export class IssueListPage {
     watch: $localize`Nothing here yet`,
   };
   protected readonly emptyLead = {
-    add: $localize`No issues yet. Add the first one above.`,
+    add: $localize`No issues yet. Create the first one with New issue.`,
     watch: $localize`Ask a project Admin or Member to add the first issue.`,
   };
   /** Where the last page that Show more brought starts: its rows stagger from their own first one. */
   protected readonly batchStart = signal(0);
   private readonly list = viewChild(IssueList);
-  private readonly quickAdd = viewChild(QuickAdd);
+  /** The filter bar and the summary line: while the project has issues, or filters are asked for. */
+  protected readonly showBar = computed(
+    () => this.store.items().length > 0 || this.filtered() || this.matchedNothing(),
+  );
+  /** The dialog creates through the store, which inserts the new row where it belongs as filtered. */
+  protected readonly submit: NewIssueSubmit = (body) => {
+    const me = this.session.person()?.id ?? null;
+    return this.store.add(body, (item) => matches(item, this.filters(), me));
+  };
 
   constructor() {
     let shownKey: string | null = null;
@@ -228,9 +188,6 @@ export class IssueListPage {
         }
         shownKey = key;
         this.updateFailed.set(false);
-        // Another project: nothing said about the last one, and its add no longer blocks this one.
-        this.added.set('');
-        this.busy.set(false);
         this.waited.set(false);
         this.batchStart.set(0);
         // …nor does a Try again still on its way for it hold the failed state up.
@@ -298,34 +255,24 @@ export class IssueListPage {
     void (what === 'people' ? this.store.loadPeople() : this.store.loadLabels());
   }
 
-  protected async add(title: string): Promise<void> {
-    if (this.busy()) return;
-    const key = this.key();
-    this.busy.set(true);
-    try {
-      const me = this.session.person()?.id ?? null;
-      const result = await this.store.add(title, (item) => matches(item, this.filters(), me));
-      // The person moved to another project meanwhile: this answer is not about what they see.
-      if (this.key() !== key) return;
-      if (!result.ok) {
-        this.added.set('');
-        // A 403 or an archived project read the project again: when quick add went with it, focus goes to the heading.
-        if (!this.mayAdd()) refocusAfterRender(this.injector, this.host);
-        this.toasts.show(addRefusal(result));
-        return;
-      }
-      this.toasts.dismiss();
-      // Not what the person typed meanwhile.
-      this.quickAdd()?.clear(title);
-      this.added.set(
-        matches(result.data, this.filters(), me)
-          ? $localize`Added ${result.data.key}:key:.`
-          : $localize`Added ${result.data.key}:key:. It is hidden by your filters.`,
-      );
-    } finally {
-      if (this.key() === key) this.busy.set(false);
-    }
+  /** A created issue is named in a toast with its link (the row is already in the list when the filters show it). */
+  protected created({ key, sprintFailed }: NewIssueCreated): void {
+    const hidden = this.filtered() && !this.store.items().some((each) => each.key === key);
+    this.toasts.show(
+      sprintFailed ??
+        (hidden
+          ? $localize`Created ${key}:key:. It is hidden by your filters.`
+          : $localize`Created ${key}:key:.`),
+      sprintFailed ? 'failure' : 'done',
+      ['/issues', key],
+    );
   }
+
+  /** A lost right or an archive closed the dialog: the store read the project again, so the button is gone; focus goes to the heading. */
+  protected readonly refused = (message: string): void => {
+    refocusAfterRender(this.injector, this.host);
+    this.toasts.show(message);
+  };
 
   protected tryAgain(): void {
     void this.retry.again(() => this.store.load(this.key(), this.filters()));

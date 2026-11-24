@@ -48,10 +48,15 @@ describe('SettingsPage', () => {
     const { el } = await render({ 'GET /projects/FLT/settings': ok(FLEET_SETTINGS) });
     expect(el.querySelectorAll('h1').length).toBe(1);
     expect(el.querySelector('h1')?.textContent?.trim()).toBe('Settings');
-    const crumb = el.querySelector<HTMLAnchorElement>('a[href="/projects/FLT"]');
-    expect(crumb?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Fleet FLT');
-    expect(el.querySelector('app-project-tile')).not.toBeNull();
-    const nav = el.querySelector('nav');
+    // The reading pages' crumb strip: the project (its tile is decorative), then Settings as the page here.
+    const crumbs = el.querySelector('nav[aria-label="Breadcrumb"]');
+    const crumb = crumbs?.querySelector<HTMLAnchorElement>('a[href="/projects/FLT"]');
+    expect([
+      crumb?.textContent?.replace('FLT', '').trim(),
+      crumb?.querySelector('app-project-tile')?.getAttribute('aria-hidden'),
+      crumbs?.querySelector('[aria-current="page"]')?.textContent?.trim(),
+    ]).toEqual(['Fleet', 'true', 'Settings']);
+    const nav = el.querySelector('nav[aria-label="Project settings"]');
     expect(nav?.getAttribute('aria-label')).toBe('Project settings');
     expect(
       [...(nav?.querySelectorAll('a') ?? [])].map((link) => link.getAttribute('href')),

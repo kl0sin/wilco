@@ -1,0 +1,212 @@
+<form
+  class="dialog"
+  [class.closing]="closing()"
+  novalidate
+  animate.enter="wl-dialog-in"
+  (submit)="$event.preventDefault(); create()"
+>
+  <header class="top">
+    <span class="chip"
+      ><app-project-tile [project]="project" [size]="28" /><span class="name">{{
+        project.name
+      }}</span></span
+    >
+    <h2 id="wl-new-issue-heading" class="heading" i18n>New issue</h2>
+    <app-key-cap [key]="'Esc'" />
+    <button
+      type="button"
+      class="x"
+      appButton="ghost"
+      size="sm"
+      aria-label="Close"
+      i18n-aria-label
+      (click)="cancel()"
+    >
+      <app-icon name="close" />
+    </button>
+  </header>
+  <div class="body">
+    <div class="main">
+      <app-form-field #titleRef label="Title" i18n-label [error]="titleError()">
+        <input
+          #titleInput
+          class="title"
+          appInput
+          data-autofocus
+          autocomplete="off"
+          maxlength="255"
+          placeholder="What needs doing?"
+          i18n-placeholder
+          [value]="title()"
+          (input)="typeTitle(titleInput.value)"
+          (keydown.enter)="titleKey($event)"
+        />
+      </app-form-field>
+      <app-form-field
+        label="Description"
+        i18n-label
+        optional
+        hint="Markdown works: **bold**, - list, `code`."
+        i18n-hint
+      >
+        <textarea
+          #descriptionInput
+          appInput
+          mono
+          rows="7"
+          maxlength="50000"
+          [value]="description()"
+          (input)="description.set(descriptionInput.value)"
+        ></textarea>
+      </app-form-field>
+    </div>
+    <div class="props" role="group" aria-labelledby="wl-new-issue-props">
+      <h3 id="wl-new-issue-props" class="props-heading" i18n>Properties</h3>
+      <dl>
+        <div>
+          <dt i18n>Type</dt>
+          <dd>
+            <app-select
+              look="property"
+              [options]="types"
+              [(value)]="typeId"
+              label="Type:"
+              i18n-label
+            >
+              <ng-template appSelectOption [appSelectOptionOf]="types" let-option>
+                <app-type-label [type]="option.type" />
+              </ng-template>
+            </app-select>
+          </dd>
+        </div>
+        <div>
+          <dt i18n>Priority</dt>
+          <dd>
+            <app-select
+              look="property"
+              [options]="priorities"
+              [(value)]="priority"
+              label="Priority:"
+              i18n-label
+            >
+              <ng-template appSelectOption [appSelectOptionOf]="priorities" let-option>
+                <app-priority-label [priority]="option.value" />
+              </ng-template>
+            </app-select>
+          </dd>
+        </div>
+        <div>
+          <dt i18n>Size</dt>
+          <dd>
+            <app-select look="property" [options]="sizes" [(value)]="size" label="Size:" i18n-label>
+              <ng-template
+                appSelectOption
+                [appSelectOptionOf]="sizes"
+                let-option
+                let-inTrigger="inTrigger"
+              >
+                <app-size-label [size]="option.size" [name]="option.label" [chipOnly]="inTrigger" />
+              </ng-template>
+            </app-select>
+          </dd>
+        </div>
+        <div>
+          <dt i18n>Assignee</dt>
+          <dd>
+            <app-select
+              look="property"
+              [options]="assignees()"
+              [(value)]="assignee"
+              searchable
+              searchLabel="Find a person"
+              i18n-searchLabel
+              label="Assignee:"
+              i18n-label
+              [noMatch]="nobody"
+            >
+              <ng-template
+                appSelectOption
+                [appSelectOptionOf]="assignees()"
+                let-option
+                let-inTrigger="inTrigger"
+              >
+                <app-person-label [person]="option.face" [size]="inTrigger ? 20 : 22" />
+              </ng-template>
+            </app-select>
+          </dd>
+        </div>
+        <div class="labels">
+          <dt i18n>Labels</dt>
+          <dd>
+            <app-form-field
+              #labelsRef
+              label="Labels"
+              i18n-label
+              hideLabel
+              optional
+              hint="Separate labels with commas."
+              i18n-hint
+              [error]="labelsError()"
+            >
+              <input
+                #labelsInput
+                appInput
+                autocomplete="off"
+                [value]="labels()"
+                (input)="labels.set(labelsInput.value); labelsError.set(null)"
+              />
+            </app-form-field>
+          </dd>
+        </div>
+        @if (sprintChoices(); as choices) {
+          <div>
+            <dt i18n>Sprint</dt>
+            <dd>
+              <app-select
+                look="property"
+                [options]="choices"
+                [(value)]="sprint"
+                label="Sprint:"
+                i18n-label
+              >
+                <ng-template appSelectOption [appSelectOptionOf]="choices" let-option>
+                  {{ option.label }}
+                </ng-template>
+              </app-select>
+            </dd>
+          </div>
+        }
+      </dl>
+    </div>
+  </div>
+  <footer class="foot">
+    <span class="another">
+      <app-switch
+        labelledBy="wl-new-issue-another"
+        [checked]="another()"
+        (toggled)="another.set($event)"
+      />
+      <span id="wl-new-issue-another" i18n>Create another</span>
+    </span>
+    <p class="said" role="status">{{ said() }}</p>
+    @if (problem(); as problem) {
+      <p class="wl-error problem" role="alert">
+        <app-icon name="warning" [size]="12" />{{ problem }}
+      </p>
+    }
+    <span class="actions">
+      <button type="button" appButton="ghost" size="md" (click)="cancel()" i18n>Cancel</button>
+      <button
+        type="submit"
+        appButton="accent"
+        size="md"
+        [attr.aria-keyshortcuts]="'Control+Enter Meta+Enter'"
+        [busy]="busy()"
+        busyLabel="Creating the issue…"
+        i18n-busyLabel
+      >
+        <ng-container i18n>Create issue</ng-container><app-key-cap [key]="'⌘↵'" />
+      </button>
+    </span>
+  </footer>
+</form>

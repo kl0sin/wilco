@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { createIssue, expectIssueList } from '../issues.js';
 
 // The flows share one database during a run: the project and the person are new on every run, so no other flow meets them.
 const run = Date.now().toString(36);
@@ -32,12 +33,9 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     await page.getByLabel('Key', { exact: true }).fill(KEY);
     await page.getByRole('radio', { name: 'Private' }).check();
     await page.getByRole('button', { name: 'Create project' }).click();
-    await expect(page.getByRole('heading', { level: 1, name: SECRET })).toBeVisible();
+    await expectIssueList(page, SECRET);
     await expect(page.getByText('Visible to its members and to organisation Owners')).toBeVisible();
-    await page
-      .getByRole('textbox', { name: 'Add an issue, press Enter' })
-      .fill('Contract renewal for the depot lease');
-    await page.keyboard.press('Enter');
+    await createIssue(page, 'Contract renewal for the depot lease');
     await expect(
       page.getByRole('link', { name: new RegExp(`${KEY}-1 Contract renewal`) }),
     ).toBeVisible();
@@ -58,10 +56,13 @@ test('a private project: hidden from a Member, read-only for a Viewer, hidden ag
     await expect(members.getByText(PIOTR, { exact: true })).toBeVisible();
     await checkAccessibility(page, 'the members screen');
 
-    // Piotr reads it, and changes nothing: no quick add, no edit controls.
+    // Piotr reads it, and changes nothing: no New issue, no edit controls.
     await piotr.goto(`/projects/${KEY}`);
-    await expect(piotr.getByRole('heading', { level: 1, name: SECRET })).toBeVisible();
-    await expect(piotr.getByRole('textbox', { name: 'Add an issue, press Enter' })).toHaveCount(0);
+    await expectIssueList(piotr, SECRET);
+    await expect(piotr.getByRole('button', { name: 'New issue' })).toHaveCount(0);
+    // C opens nothing for a reader.
+    await piotr.keyboard.press('c');
+    await expect(piotr.getByRole('dialog')).toHaveCount(0);
     await piotr.getByRole('link', { name: new RegExp(`${KEY}-1 Contract renewal`) }).click();
     await expect(piotr.getByRole('heading', { level: 1 })).toHaveText(
       'Contract renewal for the depot lease',

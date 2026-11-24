@@ -1,6 +1,5 @@
 import type { CanDeactivateFn, ResolveFn, Routes } from '@angular/router';
 import { DEV_ROUTES } from './dev-routes';
-import { NotFoundPage } from './not-found/not-found-page';
 import { signedIn, signedOut } from './session/session.guards';
 
 /** The page's key in the title: `FLT – wilco`. */
@@ -136,5 +135,10 @@ export const routes: Routes = [
     title: $localize`Sign in – wilco`,
   },
   ...DEV_ROUTES,
-  { path: '**', component: NotFoundPage, title: $localize`Page not found – wilco` },
+  // Lazy too: its page header and page parts are the only ones the first load would carry (the initial bundle budget).
+  {
+    path: '**',
+    loadComponent: () => import('./not-found/not-found-page').then((m) => m.NotFoundPage),
+    title: $localize`Page not found – wilco`,
+  },
 ];

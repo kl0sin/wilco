@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { createIssue, expectIssueList } from '../issues.js';
 
 // The flows share one database during a run and nothing deletes a project: every test makes a project of its own, so no test writes to data another flow reads.
 const run = Date.now().toString(36).toUpperCase();
@@ -22,7 +23,7 @@ async function openSettings(page: Page, key: string, name: string): Promise<void
   });
   expect(created.ok()).toBe(true);
   await page.goto(`/projects/${key}`);
-  await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+  await expectIssueList(page, name);
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/projects/${key}/settings$`));
   await expect(page.getByRole('heading', { level: 1, name: 'Settings' })).toBeVisible();
@@ -41,10 +42,9 @@ async function section(page: Page, name: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 2, name })).toBeVisible();
 }
 
-async function quickAdd(page: Page, key: string, title: string): Promise<void> {
+async function addIssue(page: Page, key: string, title: string): Promise<void> {
   await page.goto(`/projects/${key}`);
-  await page.getByRole('textbox', { name: 'Add an issue, press Enter' }).fill(title);
-  await page.keyboard.press('Enter');
+  await createIssue(page, title);
   await page.getByRole('link', { name: new RegExp(`${key}-1 `) }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(title);
 }
@@ -98,9 +98,9 @@ test('General: a rename saved from the save bar, then archived read-only with th
 
   // The issue list is read-only with the banner and its way back to settings.
   await page.goto(`/projects/${KEY}`);
-  await expect(page.getByRole('heading', { level: 1, name: RENAMED })).toBeVisible();
+  await expectIssueList(page, RENAMED);
   await expect(page.getByText(`${RENAMED} is archived. It is read-only.`)).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Add an issue, press Enter' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'New issue' })).toHaveCount(0);
   await checkAccessibility(page, 'the archived issue list');
   // At 390 the banner keeps its icon beside the sentence's first line and only its link wraps under; nothing scrolls sideways.
   const wide = page.viewportSize();
@@ -129,7 +129,7 @@ test('General: a rename saved from the save bar, then archived read-only with th
   await expect(page.getByText(`${RENAMED} is no longer archived.`)).toBeVisible();
   await expect(page.getByLabel('Name', { exact: true })).toBeFocused();
   await page.goto(`/projects/${KEY}`);
-  await expect(page.getByRole('textbox', { name: 'Add an issue, press Enter' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'New issue' })).toBeVisible();
 });
 
 test('Issue types, statuses and resolutions: added, moved from the keyboard, and a status removed with its issue moved', async ({
@@ -195,7 +195,7 @@ test('Issue types, statuses and resolutions: added, moved from the keyboard, and
   await checkAccessibility(page, 'Statuses');
 
   // An issue in Code review, then Code review removed: the dialog asks where its issues go.
-  await quickAdd(page, KEY, 'Mooring sensors report twice');
+  await addIssue(page, KEY, 'Mooring sensors report twice');
   await page.getByRole('button', { name: 'To do', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Code review', exact: true }).click();
   const moved = page.waitForResponse(
@@ -258,7 +258,7 @@ test('Workflow: In QA narrowed to Ready for QA, and the issue’s status menu fo
   await expect(toggle).toHaveAccessibleDescription('From Ready for QA');
 
   // A new issue in To do can no longer go straight to In QA.
-  await quickAdd(page, KEY, 'Gate camera drops frames at night');
+  await addIssue(page, KEY, 'Gate camera drops frames at night');
   await page.getByRole('button', { name: 'To do', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'In progress', exact: true })).toBeVisible();
   await expect(page.getByRole('menuitem', { name: 'In QA', exact: true })).toHaveCount(0);

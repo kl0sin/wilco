@@ -5,7 +5,6 @@
   @if (state === 'missing') {
     <!-- backlog-c frame 07: the page's one heading; no switcher and no project nav in the bar. -->
     <app-page-state
-      look="framed"
       kind="missing"
       heading="Project not found"
       i18n-heading
@@ -26,18 +25,16 @@
         }
       </app-banner>
     }
-    <!-- One header in every state, so its h1 stays the same element; the quick-add once the project is known and the person may plan. -->
+    <!-- One header in every state, so its h1 stays the same element (design 2026-11-23, rule 4): the view's name, New issue at the end once the project is known and the person may plan. -->
     <app-page-header heading="Backlog" i18n-heading>
       @if (project && mayPlan()) {
-        <app-quick-add actions [busy]="busy()" (add)="add($event)"
-          ><ng-container quickAddSaid>
-            @if (added(); as added) {
-              <app-icon class="done" name="check" [size]="12" />&ngsp;<ng-container i18n
-                >Added <a appLink [routerLink]="['/issues', added]">{{ added }}</a>.</ng-container
-              >
-            }
-          </ng-container></app-quick-add
-        >
+        <app-new-issue-button
+          actions
+          [project]="project"
+          [submit]="submit"
+          (created)="created($event)"
+          [refused]="refused"
+        />
       }
     </app-page-header>
     @switch (state) {
@@ -69,7 +66,15 @@
   <!-- One drop list group: a row drags within its list and to every other list of the page (plan decision 29). -->
   <div class="panes" cdkDropListGroup>
     <section class="pane" aria-labelledby="wl-backlog-pane">
-      <h2 id="wl-backlog-pane" class="pane-heading" tabindex="-1" i18n>Backlog</h2>
+      <!-- The page title already says Backlog (backlog-new-issue mockup: the panes have no headings of their own): each pane keeps its heading for the list's name and as a focus target after a move, out of sight until it has focus. -->
+      <h2
+        id="wl-backlog-pane"
+        class="pane-heading tw:sr-only tw:focus:not-sr-only"
+        tabindex="-1"
+        i18n
+      >
+        Backlog
+      </h2>
       @if (ready) {
         <app-backlog-list
           id="backlog"
@@ -90,7 +95,7 @@
             <p class="empty-heading" i18n>Nothing waiting.</p>
             &ngsp;
             @if (mayPlan()) {
-              <p class="empty-lead" i18n>Add an issue above.</p>
+              <p class="empty-lead" i18n>Create one with New issue.</p>
             } @else {
               <p class="empty-lead" i18n>Ask a project Admin or Member to add the first issue.</p>
             }
@@ -105,7 +110,14 @@
       }
     </section>
     <section class="pane" aria-labelledby="wl-sprints-pane">
-      <h2 id="wl-sprints-pane" class="pane-heading" tabindex="-1" i18n>Sprints</h2>
+      <h2
+        id="wl-sprints-pane"
+        class="pane-heading tw:sr-only tw:focus:not-sr-only"
+        tabindex="-1"
+        i18n
+      >
+        Sprints
+      </h2>
       @if (ready) {
         @if (ended(); as ended) {
           <p class="ended"><app-icon name="check" [size]="12" />{{ ended }}</p>

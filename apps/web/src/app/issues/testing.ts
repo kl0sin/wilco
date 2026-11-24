@@ -382,3 +382,39 @@ export const BOARD: Board = {
   ],
   doneMore: false,
 };
+
+/** Polls until `ready` holds (2 s at most), for what arrives after a lazy chunk and a timer. */
+async function until(ready: () => boolean, what: string): Promise<void> {
+  for (let i = 0; i < 200 && !ready(); i++) await new Promise((done) => setTimeout(done, 10));
+  if (!ready()) throw new Error(`Timed out waiting for ${what}`);
+}
+
+const openDialog = () => document.querySelector<HTMLElement>('app-new-issue-dialog');
+
+/** The New issue dialog a page's button opened (its chunk loaded and its first answers in); opens it when none is open. */
+export async function newIssueDialog(fixture: {
+  nativeElement: unknown;
+  whenStable(): Promise<unknown>;
+}): Promise<HTMLElement> {
+  if (!openDialog()) {
+    (fixture.nativeElement as HTMLElement)
+      .querySelector<HTMLButtonElement>('app-new-issue-button button')
+      ?.click();
+    await until(() => openDialog() !== null, 'the New issue dialog');
+    await fixture.whenStable();
+  }
+  return openDialog() as HTMLElement;
+}
+
+/** Types `title` into the open dialog's Title and presses Enter there, which creates. */
+export function createInDialog(dialog: HTMLElement, title: string): void {
+  const field = dialog.querySelector<HTMLInputElement>('input.title') as HTMLInputElement;
+  field.value = title;
+  field.dispatchEvent(new Event('input'));
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+}
+
+/** Waits until no New issue dialog is open (it closes after its short fall). */
+export function dialogClosed(): Promise<void> {
+  return until(() => openDialog() === null, 'the dialog to close');
+}
