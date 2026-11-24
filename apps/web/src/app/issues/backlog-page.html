@@ -63,8 +63,8 @@
 <!-- The two panes (backlog-c frame 01; plan decisions 31, 32): the backlog, then the sprints, side by side from 900 px, one under the other below. Null while loading: skeleton rows in both panes, the sprint cards shapes until their names are known (frame 05). -->
 <ng-template #panes let-sprints>
   @let ready = sprints !== null;
-  <!-- One drop list group: a row drags within its list and to every other list of the page (plan decision 29). -->
-  <div class="panes" cdkDropListGroup>
+  <!-- The page's drag runs over every list: a row drags within its list and to every other list of the page (plan decision 29). -->
+  <div class="panes">
     <section class="pane" aria-labelledby="wl-backlog-pane">
       <!-- The page title already says Backlog (backlog-new-issue mockup: the panes have no headings of their own): each pane keeps its heading for the list's name and as a focus target after a move, out of sight until it has focus. -->
       <h2

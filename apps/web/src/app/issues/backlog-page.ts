@@ -1,5 +1,4 @@
 import { Dialog } from '@angular/cdk/dialog';
-import { CdkDropListGroup } from '@angular/cdk/drag-drop';
 import { Location, NgTemplateOutlet } from '@angular/common';
 import {
   ApplicationRef,
@@ -17,7 +16,7 @@ import {
   viewChildren,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { OPEN_SPRINTS_CAP, type Place, type Sprint } from '@wilco/contracts';
+import { OPEN_SPRINTS_CAP, type IssueListItem, type Place, type Sprint } from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
 import { announcePolitely } from '../ui/atoms/announce';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -37,7 +36,8 @@ import { BacklogList, motionName, type Moved } from './backlog-list';
 import { PLAN_MESSAGES, moveSentence } from './backlog-messages';
 import { BacklogStore, type PlanOutcome, type SprintOutcome } from './backlog.store';
 import { IssueList } from './issue-list';
-import type { ListId } from './placement';
+import { movable, placeForDrop, type ListId } from './placement';
+import { PointerDrag, type DragDrop } from './pointer-drag';
 import { mayWork } from './project-role';
 import { SprintCard } from './sprint-card';
 import { openSprintDialog, type SprintAnswer, type SprintDialogMode } from './sprint-dialog';
@@ -55,7 +55,6 @@ const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 @Component({
   selector: 'app-backlog-page',
   imports: [
-    CdkDropListGroup,
     NgTemplateOutlet,
     RouterLink,
     LinkDirective,
@@ -131,7 +130,14 @@ export class BacklogPage {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => (this.left = true));
+    let drag: PointerDrag<IssueListItem, ListId> | null = null;
+    inject(DestroyRef).onDestroy(() => {
+      this.left = true;
+      drag?.destroy();
+    });
+    afterNextRender(() => (drag = new PointerDrag(this.host, this.dragHooks())), {
+      injector: this.injector,
+    });
     if (typeof matchMedia === 'function') {
       const query = matchMedia(SPLIT);
       this.narrow.set(query.matches);
@@ -157,7 +163,7 @@ export class BacklogPage {
     return outcome;
   }
 
-  /** A move asked for on a list (plan decisions 29, 30): said at once; Alt+Arrow and Move to slide the rows of the lists it touches and keep focus on the moved row (its link after Alt+Arrow, its handle in its new list after Move to, or that list's heading when the row landed past its loaded rows); a drop does neither (CDK animates it, the pointer is the person's), except onto the folded active sprint, which shows no row: focus goes to its heading. A refused move is put back and the lists are read again: focus goes to the moved row if a list still shows it, else to the heading of the list it was in (after a drop, only when focus went with the row). Nothing is focused once the page has gone. */
+  /** A move asked for on a list (plan decisions 29, 30): said at once; Alt+Arrow and Move to slide the rows of the lists it touches and keep focus on the moved row (its link after Alt+Arrow, its handle in its new list after Move to, or that list's heading when the row landed past its loaded rows); a drop does neither (the drag flies the row into its slot and focuses it there), except onto the folded active sprint, which shows no row: focus goes to its heading. A refused move is put back and the lists are read again: focus goes to the moved row if a list still shows it, else to the heading of the list it was in (after a drop, only when focus went with the row). Nothing is focused once the page has gone. */
   protected async moved({ keys, from, to, place, how }: Moved): Promise<void> {
     const key = keys[0] ?? '';
     const sprint = this.store.sprints()?.sprints.find((each) => each.number === to);
@@ -195,12 +201,62 @@ export class BacklogPage {
     if ((await outcome).ok || this.left) return;
     afterNextRender(
       () => {
-        // A drop leaves focus where the pointer put it, unless it went with the row.
-        if (how === 'drag' && document.activeElement !== document.body) return;
+        // A drop leaves focus where the pointer put it, unless it went with the row (on the row, which the rollback moves, or dropped to the page).
+        const active = document.activeElement;
+        if (
+          how === 'drag' &&
+          active &&
+          active !== document.body &&
+          !active.closest(`li[data-key="${key}"]`)
+        )
+          return;
         if (!this.focusRow(key, on)) this.focusListHeading(from);
       },
       { injector: this.injector },
     );
+  }
+
+  /** What the page's drag asks (`PointerDrag`, the board's language): the rows the lists show, the lists their zones stand for, whether a pick-up may start (a person who may plan, from 900 px), how far the lifted row leans, and where a drop goes. */
+  private dragHooks() {
+    return {
+      card: (key: string) =>
+        [...this.store.lists().values()].flat().find((item) => item.key === key),
+      status: (id: string): ListId | undefined =>
+        id === 'backlog'
+          ? 'backlog'
+          : this.store.sprints()?.sprints.find((sprint) => String(sprint.number) === id)?.number,
+      accepts: () => true,
+      enabled: () => this.mayPlan() && !this.narrow(),
+      reduced: reducedMotion,
+      lifted: () => undefined,
+      dropped: (drop: DragDrop<IssueListItem, ListId>) => this.dropped(drop),
+      landed: () => undefined,
+      render: () => this.appRef.tick(),
+      tilt: 0.5,
+      handle: 'app-backlog-handle',
+    };
+  }
+
+  /** A drop: at `index` of the target's open rows (done rows are no slot), at the bottom of the folded active sprint, which shows none; nothing for a release outside every list, a return, or a drop where the row was. */
+  protected dropped({
+    card,
+    to,
+    index,
+    within,
+    previousIndex,
+    outside,
+  }: DragDrop<IssueListItem, ListId>): void {
+    if (outside || (within && index === previousIndex)) return;
+    const lists = this.store.lists();
+    const from = [...lists].find(([, items]) => items.some((item) => item.key === card.key))?.[0];
+    if (from === undefined) return;
+    const folded =
+      this.store.sprints()?.sprints.find((each) => each.number === to)?.state === 'active';
+    const open = movable(lists.get(to) ?? []).filter((item) => item.key !== card.key);
+    const place: Place = folded
+      ? { at: 'bottom' }
+      : placeForDrop(open, Math.min(index, open.length));
+    void this.moved({ keys: [card.key], from, to, place, how: 'drag' });
   }
 
   /** Focus on the row `key` wherever a list shows it. */

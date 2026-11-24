@@ -1,5 +1,3 @@
-import { CdkDropList, CdkDropListGroup, type CdkDragDrop } from '@angular/cdk/drag-drop';
-import { By } from '@angular/platform-browser';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -12,8 +10,8 @@ import { backlogItem, SPRINTS } from './testing';
 const [ACTIVE, PLANNED] = SPRINTS.sprints as [Sprint, Sprint];
 
 @Component({
-  imports: [SprintCard, CdkDropListGroup],
-  template: `<div cdkDropListGroup>
+  imports: [SprintCard],
+  template: `<div>
     <app-sprint-card
       [sprint]="sprint()"
       [today]="today()"
@@ -166,42 +164,22 @@ describe('SprintCard', () => {
   });
 
   it('folds the active sprint to its header with Open board (plan P2B decision 33)', async () => {
-    const { el, text, fixture, host } = await render((each) => each.hasMore.set(true));
+    const { el, text } = await render((each) => each.hasMore.set(true));
     expect(el.querySelectorAll('li')).toHaveLength(0);
     expect(el.textContent).not.toContain('Show more');
     expect(el.textContent).not.toContain('Drop issues here');
     const open = [...el.querySelectorAll('a')].find((a) => text(a) === 'Open board');
     expect(open?.getAttribute('href')).toBe('/projects/FLT/board?scope=sprint');
-    // The header stays whole: name, active, meter, days left, goal, More; the list covers the card and its rows, and the head keeps the one column.
+    // The header stays whole: name, active, meter, days left, goal, More; the list sits under it (a lane of the page's drag: the whole card lights and previews the row), and the head keeps the one column.
     expect(text(el.querySelector('h3'))).toBe('Sprint 14');
     const folded = el.querySelector('ul.rows') as Element;
     // The last declaration that applies wins.
     const last = (node: Element, property: string) => declared(node, property).split(' | ').at(-1);
-    expect([last(folded, 'grid-row'), last(folded, 'pointer-events')]).toEqual([
-      '1 / span 2',
-      'none',
-    ]);
+    expect(last(folded, 'grid-row')).toBe('2');
+    expect(folded.getAttribute('data-zone')).toBe(String(ACTIVE.number));
+    expect(folded.closest('[data-lane]')).not.toBeNull();
     expect(last(el.querySelector('.head') as Element, 'grid-column')).toBe('1');
     expect(el.querySelector('app-sprint-meter')).not.toBeNull();
-    // A row dropped on the folded card goes to the sprint's bottom.
-    const list = fixture.debugElement.query(By.directive(CdkDropList)).injector.get(CdkDropList);
-    list.dropped.emit({
-      previousContainer: { data: 'backlog' },
-      container: list,
-      previousIndex: 2,
-      currentIndex: 0,
-      item: { data: 'FLT-531' },
-      isPointerOverContainer: true,
-    } as unknown as CdkDragDrop<unknown>);
-    expect(host.moves).toEqual([
-      {
-        keys: ['FLT-531'],
-        from: 'backlog',
-        to: ACTIVE.number,
-        place: { at: 'bottom' },
-        how: 'drag',
-      },
-    ]);
     TestBed.resetTestingModule();
     const planned = await render((each) => each.sprint.set(PLANNED));
     expect(planned.el.querySelectorAll('li[data-key]')).toHaveLength(2);

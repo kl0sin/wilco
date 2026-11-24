@@ -14,7 +14,7 @@
     </app-page-state>
   } @else {
     @if (project?.archivedAt) {
-      <!-- An archived project is read-only (decision 17, settings-issue-fields frames 09 and 10): no quick add; an Admin finds Unarchive in its settings. -->
+      <!-- An archived project is read-only (decision 17, settings-issue-fields frames 09 and 10): no New issue; an Admin finds Unarchive in its settings. -->
       <app-banner class="archived" [icon]="'archive'">
         <ng-container i18n>{{ project?.name }} is archived. It is read-only.</ng-container>
         @if (project?.role === 'Admin') {

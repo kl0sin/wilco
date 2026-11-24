@@ -27,7 +27,7 @@
   </header>
   <div class="body">
     <div class="main">
-      <app-form-field #titleRef label="Title" i18n-label [error]="titleError()">
+      <app-form-field #titleRef label="Title" i18n-label hideLabel [error]="titleError()">
         <input
           #titleInput
           class="title"
@@ -45,16 +45,19 @@
       <app-form-field
         label="Description"
         i18n-label
+        hideLabel
         optional
         hint="Markdown works: **bold**, - list, `code`."
         i18n-hint
       >
         <textarea
           #descriptionInput
+          class="description"
           appInput
-          mono
           rows="7"
           maxlength="50000"
+          placeholder="Add steps, a screenshot or a log line"
+          i18n-placeholder
           [value]="description()"
           (input)="description.set(descriptionInput.value)"
         ></textarea>
@@ -144,7 +147,7 @@
               i18n-label
               hideLabel
               optional
-              hint="Separate labels with commas."
+              hint="Comma-separated."
               i18n-hint
               [error]="labelsError()"
             >

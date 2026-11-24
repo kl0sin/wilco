@@ -1017,6 +1017,19 @@ describe('BoardPage', () => {
       expect(columnOf('FLT-449')).toBe('Reopened');
     });
 
+    it('puts focus back on the card where it returns after a drop the server refuses', async () => {
+      const { drop, handle, columnOf, item, fixture } = await board({
+        [MOVE]: refused(500, 'internal'),
+      });
+      const dropping = drop('FLT-449', 'Code review', 1);
+      // The drag focuses the card's link in its new place before the write is answered.
+      fixture.detectChanges();
+      item('FLT-449')?.querySelector<HTMLElement>('a')?.focus();
+      await dropping;
+      await vi.waitFor(() => expect(columnOf('FLT-449')).toBe('Reopened'));
+      await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-449')));
+    });
+
     it('scrolls the card into view where it is after a rollback', async () => {
       const seen: (string | null)[] = [];
       Element.prototype.scrollIntoView = function (this: Element) {

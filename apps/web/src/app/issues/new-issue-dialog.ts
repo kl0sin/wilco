@@ -131,8 +131,16 @@ export class NewIssueDialog {
   });
   protected readonly nobody = (query: string) =>
     $localize`Nobody matches “${query}:query:”. Check the spelling.`;
+  /** Something would be lost on close: text in Title, Description or Labels, or a property changed from its default. */
   protected readonly typed = computed(
-    () => this.title().trim() !== '' || this.description() !== '',
+    () =>
+      this.title().trim() !== '' ||
+      this.description() !== '' ||
+      this.labels().trim() !== '' ||
+      this.typeId() !== (this.project.types[0]?.id ?? '') ||
+      this.priority() !== 'medium' ||
+      this.size() !== null ||
+      this.assignee() !== null,
   );
 
   constructor() {

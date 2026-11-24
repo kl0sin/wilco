@@ -171,6 +171,57 @@ describe('the board drag', () => {
     expect(root.ownerDocument.documentElement.classList.contains('wl-dragging')).toBe(true);
   });
 
+  it('lifts no still item (a done row, a row with nowhere to go) and counts none as a slot, and stops the browser’s own drag of an item’s link', () => {
+    made = board();
+    const { item, seen } = made;
+    item('FLT-501').setAttribute('data-still', '');
+    item('FLT-501').dispatchEvent(pointer('pointerdown', 100, 150));
+    window.dispatchEvent(pointer('pointermove', 140, 190));
+    expect(seen.lifted).toEqual([]);
+    window.dispatchEvent(pointer('pointerup', 140, 190));
+    // The other card dropped below the still one asks for slot 0 of the open items: the still one is no slot.
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    window.dispatchEvent(pointer('pointermove', 110, 70));
+    window.dispatchEvent(pointer('pointermove', 110, 260));
+    window.dispatchEvent(pointer('pointerup', 110, 260));
+    expect(seen.dropped.at(-1)).toMatchObject({ index: 0, within: true, previousIndex: 0 });
+    const native = new Event('dragstart', { bubbles: true, cancelable: true });
+    item('FLT-527').querySelector('a')?.dispatchEvent(native);
+    expect(native.defaultPrevented).toBe(true);
+  });
+
+  it('leans the lifted item by the page’s resting tilt and gives focus back to the page’s handle', () => {
+    made = board();
+    made.drag.destroy();
+    const handle = document.createElement('app-backlog-handle');
+    handle.innerHTML = '<button type="button">Move FLT-501</button>';
+    made.item('FLT-501').append(handle);
+    const drag = new BoardDrag(made.root, {
+      ...made.hooks,
+      reduced: () => false,
+      tilt: 0.5,
+      handle: 'app-backlog-handle',
+    });
+    try {
+      (handle.firstElementChild as HTMLElement).focus();
+      made.item('FLT-501').dispatchEvent(pointer('pointerdown', 100, 150));
+      // Straight down: no travel to the side, so the copy rests on the page's tilt.
+      window.dispatchEvent(pointer('pointermove', 100, 160));
+      window.dispatchEvent(pointer('pointermove', 100, 162));
+      const copy = document.querySelector('.wl-lifted') as HTMLElement;
+      expect(copy.style.getPropertyValue('--wl-tilt')).toBe('-0.50deg');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      document
+        .querySelector('.wl-lifted')
+        ?.getAnimations?.()
+        .forEach((each) => each.finish());
+      drag.destroy();
+      expect(document.activeElement).toBe(handle.firstElementChild);
+    } finally {
+      drag.destroy();
+    }
+  });
+
   it('opens the issue on a plain click: a press under the threshold is no drag, and its click goes through', () => {
     made = board();
     const link = made.item('FLT-527').querySelector('a') as HTMLAnchorElement;

@@ -833,9 +833,15 @@ export class BoardPage {
         ? `${moveMessage(outcome.reason, card, to, from)} ${undoneToo(undone, this.locale)}`
         : moveMessage(outcome.reason, card, to, from),
     );
-    // The move panel of another card has focus; after a drop, focus stays where the pointer put it unless it went with the card.
+    // The move panel of another card has focus; after a drop, focus stays where the pointer put it unless it is on the card (which the rollback moves, dropping focus) or went with it.
     if (this.waiting()) return;
-    if (how === 'drag' && document.activeElement && document.activeElement !== document.body)
+    const active = document.activeElement;
+    if (
+      how === 'drag' &&
+      active &&
+      active !== document.body &&
+      !active.closest(`li[data-key="${card.key}"]`)
+    )
       return;
     this.focusCard(card.key, from);
   }

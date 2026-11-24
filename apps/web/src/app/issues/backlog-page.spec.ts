@@ -1,6 +1,4 @@
-import { CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import type { IssueListItem, SprintList } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
@@ -13,6 +11,7 @@ import { declared } from '../ui/atoms/testing';
 import type { Moved } from './backlog-list';
 import { BacklogPage } from './backlog-page';
 import type { ListId } from './placement';
+import type { DragDrop } from './pointer-drag';
 import { backlogItem, createInDialog, FLEET, fleetIssue, newIssueDialog, SPRINTS } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -95,7 +94,29 @@ async function render(
     await fixture.whenStable();
   };
   const posts = () => server.calls.filter((call) => call.method === 'POST');
-  return { fixture, el, server, text, list, keys, field, title, add, row, press, posts };
+  /** A drop as the page's drag tells it (`PointerDrag`'s hooks): jsdom lays nothing out, so the drag's own pointer work is pointer-drag's (board-drag.spec); `index` among the target's open rows without the row, `previousIndex` its index where it was. */
+  const drop = async (
+    key: string,
+    to: ListId,
+    index: number,
+    previousIndex = 0,
+    outside = false,
+  ) => {
+    const view = fixture.componentInstance as unknown as {
+      dropped(drop: DragDrop<IssueListItem, ListId>): void;
+    };
+    const from = row(key)?.closest('[data-zone]')?.getAttribute('data-zone');
+    view.dropped({
+      card: backlogItem(key),
+      to,
+      index,
+      within: from === String(to),
+      previousIndex,
+      outside,
+    });
+    await fixture.whenStable();
+  };
+  return { fixture, el, server, text, list, keys, field, title, add, row, press, posts, drop };
 }
 
 describe('BacklogPage', () => {
@@ -456,7 +477,7 @@ describe('BacklogPage', () => {
   });
 
   it('puts focus on the list heading after a refused drop took the row away', async () => {
-    const { fixture } = await render({
+    const { fixture, drop } = await render({
       'POST /projects/FLT/order': {
         status: 409,
         body: { statusCode: 409, code: 'sprint_ended', message: 'x' },
@@ -466,36 +487,61 @@ describe('BacklogPage', () => {
         page([backlogItem('FLT-529')]),
       ],
     });
-    const [backlog, , sprint15] = fixture.debugElement
-      .queryAll(By.directive(CdkDropList))
-      .map((node) => node.injector.get(CdkDropList));
-    (sprint15 as CdkDropList).dropped.emit({
-      previousContainer: backlog,
-      container: sprint15,
-      previousIndex: 1,
-      currentIndex: 0,
-      item: { data: 'FLT-530' },
-    } as unknown as CdkDragDrop<ListId, ListId, string>);
+    await drop('FLT-530', 15, 0, 1);
     await fixture.whenStable();
     await vi.waitFor(() => expect(document.activeElement?.id).toBe('wl-backlog-pane'));
     // With its ring, as the Sprints heading shows it.
     expect(declared(document.activeElement as Element, 'outline')).toBe('var(--focus-ring)');
   });
 
-  it('puts focus on the folded sprint’s heading after a drop on it, as Move to does', async () => {
-    const { fixture, posts } = await render({ 'POST /projects/FLT/order': PLACED });
-    const [backlog, active] = fixture.debugElement
-      .queryAll(By.directive(CdkDropList))
-      .map((node) => node.injector.get(CdkDropList));
-    (document.activeElement as HTMLElement | null)?.blur();
-    (active as CdkDropList).dropped.emit({
-      previousContainer: backlog,
-      container: active,
-      previousIndex: 1,
-      currentIndex: 0,
-      item: { data: 'FLT-530' },
-    } as unknown as CdkDragDrop<ListId, ListId, string>);
+  it('places a drop by the open rows of the target without the row: within the backlog, into a sprint, past its done rows', async () => {
+    const { posts, drop, fixture } = await render({
+      'POST /projects/FLT/order': [PLACED, PLACED, PLACED],
+      [BACKLOG]: page([backlogItem('FLT-529'), backlogItem('FLT-530'), backlogItem('FLT-531')]),
+      'GET /projects/FLT/issues?sprint=15&limit=100': page([
+        backlogItem('FLT-512'),
+        backlogItem('FLT-513'),
+        backlogItem('FLT-504', { done: true }),
+      ]),
+    });
+    // FLT-531 to the top of the backlog: above FLT-529.
+    await drop('FLT-531', 'backlog', 0, 2);
+    // FLT-529 (now second) to the foot: after the last of the others.
+    await drop('FLT-529', 'backlog', 2, 1);
+    // FLT-530 into Sprint 15 at an index past its open rows (among the done ones): after the last open row.
+    await drop('FLT-530', 15, 3, 0);
     await fixture.whenStable();
+    expect(posts().map((call) => call.body)).toEqual([
+      { keys: ['FLT-531'], sprint: null, before: 'FLT-529' },
+      { keys: ['FLT-529'], sprint: null, after: 'FLT-530' },
+      { keys: ['FLT-530'], sprint: 15, after: 'FLT-513' },
+    ]);
+  });
+
+  it('puts focus back on the row where it returns after a drop the server refuses, when focus was on the row', async () => {
+    const { fixture, drop, row, keys } = await render({
+      'POST /projects/FLT/order': {
+        status: 500,
+        body: { statusCode: 500, code: 'internal', message: 'x' },
+      },
+    });
+    const dropping = drop('FLT-530', 'backlog', 0, 1);
+    // The drag focuses the row's link in its new place before the write is answered.
+    fixture.detectChanges();
+    row('FLT-530')?.querySelector<HTMLElement>('a')?.focus();
+    await dropping;
+    await vi.waitFor(() => expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']));
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(
+        row('FLT-530')?.querySelector('app-backlog-handle button'),
+      ),
+    );
+  });
+
+  it('puts focus on the folded sprint’s heading after a drop on it, as Move to does', async () => {
+    const { posts, drop } = await render({ 'POST /projects/FLT/order': PLACED });
+    (document.activeElement as HTMLElement | null)?.blur();
+    await drop('FLT-530', 14, 0, 1);
     expect(posts().map((call) => call.body)).toEqual([
       { keys: ['FLT-530'], sprint: 14, at: 'bottom' },
     ]);
@@ -553,29 +599,19 @@ describe('BacklogPage', () => {
     Object.assign(document, { startViewTransition: start });
     vi.stubGlobal('ViewTransition', TYPED);
     try {
-      const { fixture, posts, keys } = await render({ 'POST /projects/FLT/order': PLACED });
-      const [backlog, , sprint15] = fixture.debugElement
-        .queryAll(By.directive(CdkDropList))
-        .map((node) => node.injector.get(CdkDropList));
-      const drop = (from: CdkDropList, to: CdkDropList, key: string, a: number, b: number) =>
-        to.dropped.emit({
-          previousContainer: from,
-          container: to,
-          previousIndex: a,
-          currentIndex: b,
-          item: { data: key },
-        } as unknown as CdkDragDrop<ListId, ListId, string>);
-      drop(backlog as CdkDropList, backlog as CdkDropList, 'FLT-529', 0, 0);
-      await fixture.whenStable();
+      const { posts, keys, drop } = await render({ 'POST /projects/FLT/order': PLACED });
+      await drop('FLT-529', 'backlog', 0, 0);
       expect(posts()).toEqual([]);
-      drop(backlog as CdkDropList, sprint15 as CdkDropList, 'FLT-529', 0, 0);
-      await fixture.whenStable();
+      // Let go outside every list, or put back: nothing sent.
+      await drop('FLT-529', 'backlog', 1, 0, true);
+      expect(posts()).toEqual([]);
+      await drop('FLT-529', 15, 0, 0);
       expect(posts().map((call) => call.body)).toEqual([
         { keys: ['FLT-529'], sprint: 15, at: 'top' },
       ]);
       expect(keys('Sprint 15')).toEqual(['FLT-529']);
       await vi.waitFor(() => expect(announced()).toBe('Moved FLT-529 to Sprint 15.'));
-      // CDK animates a drop; a second motion would be one too many (decision 29).
+      // The drag flies the row into its slot; a second motion would be one too many (decision 29).
       expect(start).not.toHaveBeenCalled();
     } finally {
       delete (document as { startViewTransition?: unknown }).startViewTransition;

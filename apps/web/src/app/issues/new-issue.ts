@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import type { CreateIssue, ProjectDetail } from '@wilco/contracts';
 import type { ApiResult } from '../api/api-client';
+import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { KeyCap } from '../ui/atoms/key-cap';
@@ -75,6 +76,8 @@ export function opensOnKey(event: KeyboardEvent, openDialogs: number): boolean {
   );
 }
 
+const LOAD_FAILED = $localize`The New issue form could not be loaded. Reload the page and try again.`;
+
 /** The page header's primary action on Issues, Backlog and Board (design 2026-11-23, "New issue"): the orange button with its key cap, and the C key anywhere on the page outside a field, menu or dialog. The dialog is loaded on first open (its own chunk); focus returns to this button when it closes. The page shows it only to people who may create issues in a project that is not archived. */
 @Component({
   selector: 'app-new-issue-button',
@@ -109,6 +112,9 @@ export class NewIssueButton {
   private readonly dialog = inject(Dialog);
   private readonly button = viewChild.required<ElementRef<HTMLButtonElement>>('button');
   protected readonly opening = signal(false);
+  private readonly toasts = inject(ToastService);
+  /** The dialog's lazy chunk; it fails in a stale tab after a redeploy or offline. */
+  protected load = () => import('./new-issue-dialog');
   private ref: Pick<DialogRef, 'close'> | null = null;
   private opened = '';
 
@@ -134,7 +140,13 @@ export class NewIssueButton {
     if (this.opening() || this.dialog.openDialogs.length > 0) return;
     this.opening.set(true);
     try {
-      const { openNewIssue } = await import('./new-issue-dialog');
+      let openNewIssue: Awaited<ReturnType<typeof this.load>>['openNewIssue'];
+      try {
+        ({ openNewIssue } = await this.load());
+      } catch {
+        this.toasts.show(LOAD_FAILED);
+        return;
+      }
       this.opened = this.project().key;
       this.ref = openNewIssue(this.dialog, this.button().nativeElement, {
         project: this.project(),

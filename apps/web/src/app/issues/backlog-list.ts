@@ -1,43 +1,14 @@
-import {
-  CdkDrag,
-  CdkDragHandle,
-  CdkDragPlaceholder,
-  CdkDragPreview,
-  CdkDropList,
-  type CdkDragDrop,
-  type CdkDragEnd,
-  type CdkDragMove,
-  type CdkDragStart,
-} from '@angular/cdk/drag-drop';
-import {
-  Component,
-  ElementRef,
-  Injector,
-  computed,
-  inject,
-  input,
-  output,
-  signal,
-} from '@angular/core';
+import { Component, ElementRef, Injector, computed, inject, input, output } from '@angular/core';
 import type { IssueListItem, Place, Sprint } from '@wilco/contracts';
 import { announcePolitely } from '../ui/atoms/announce';
-import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { BacklogHandle, ROW_SHORTCUTS, type LabelledMove } from './backlog-handle';
 import { IssueRow } from './issue-row';
 import { sprintPlace } from './property-options';
-import {
-  isDone,
-  menuMoves,
-  movable,
-  placeForDrop,
-  placeForStep,
-  type ListId,
-  type MenuMove,
-} from './placement';
+import { isDone, menuMoves, movable, placeForStep, type ListId, type MenuMove } from './placement';
 
-/** A move asked for on one of the page's lists: by a drag, Alt+Arrow (`step`) or Move to (`menu`), from the list `from` to `place` of the list `to`. */
+/** A move asked for on one of the page's lists: by a drag (the page's), Alt+Arrow (`step`) or Move to (`menu`), from the list `from` to `place` of the list `to`. */
 export interface Moved {
   keys: string[];
   from: ListId;
@@ -49,23 +20,14 @@ export interface Moved {
 /** The name a list goes by in a running reorder (`withReorderMotion`'s `lists`): its rows take view-transition names only while it is in `reordering()`. */
 export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' : `sprint-${id}`);
 
-/** One list of the backlog page, the backlog or a sprint's (backlog-c frames 01, 08 to 17, 24 to 26; plan Task 13): a page card with the list's head, its rows on the issue list's compact grid (`issue-list.css`, so both lists keep one geometry), "Show more" with no number and the list's foot. A row is wave C's `IssueRow` without a status; an open row of a person who may plan has a handle in its lead cell (drag handle and Move to) and moves with Alt+ArrowUp and Alt+ArrowDown on its link or its handle. A done row (a sprint's foot) has neither and is no drop position (plan decision 38). The list is one CDK drop list of the page's group, so a row drags within it and to the other lists; below the split drag is off and Move to is the way (decision 31). Presentational: it emits `moved` and says only what changes nothing ("FLT-531 is already at the top."); the page moves, announces and puts focus back. */
+/** One list of the backlog page, the backlog or a sprint's (backlog-c frames 01, 08 to 17, 24 to 26; plan Task 13): a page card with the list's head, its rows on the issue list's compact grid (`issue-list.css`, so both lists keep one geometry), "Show more" with no number and the list's foot. A row is wave C's `IssueRow` without a status; an open row of a person who may plan has a handle in its lead cell (drag handle and Move to) and moves with Alt+ArrowUp and Alt+ArrowDown on its link or its handle. A done row (a sprint's foot) has neither and is no drop position (plan decision 38). The card is a lane of the page's drag (`PointerDrag`, its list the zone), so a row is picked up anywhere and drags within it and to the other lists; below the split drag is off and Move to is the way (decision 31). Presentational: it emits `moved` and says only what changes nothing ("FLT-531 is already at the top."); the page moves, announces and puts focus back. */
 @Component({
   selector: 'app-backlog-list',
   host: { '(keydown)': 'keydown($event)' },
-  imports: [
-    CdkDropList,
-    CdkDrag,
-    CdkDragHandle,
-    CdkDragPlaceholder,
-    CdkDragPreview,
-    BacklogHandle,
-    Icon,
-    IssueRow,
-    LinkDirective,
-  ],
+  imports: [BacklogHandle, IssueRow, LinkDirective],
   template: `
-    <div class="wl-card card">
+    <!-- A lane of the page's drag (\`PointerDrag\`): lit while a row is over the card, the live preview at the slot in its list. -->
+    <div class="wl-card card" data-lane>
       <div class="head"><ng-content select="[listHead]" /></div>
       @if (!items().length) {
         <!-- Under the list, which stays and covers it, so an empty list still takes a drop (backlog-c frame 11). -->
@@ -84,15 +46,13 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
         [class.folded]="folded()"
         [attr.role]="items().length ? 'list' : 'none'"
         [attr.aria-labelledby]="items().length ? labelledBy() : null"
-        cdkDropList
-        [cdkDropListData]="id()"
-        [cdkDropListDisabled]="!canPlan() || dragOff()"
-        (cdkDropListDropped)="dropped($event)"
+        [attr.data-zone]="id()"
       >
         @for (item of items(); track item.id) {
           @if (isDone(item)) {
             <li
               class="wl-row list-row done"
+              data-still
               [attr.data-key]="item.key"
               [style.view-transition-name]="sliding() ? 'row-' + item.id : null"
             >
@@ -104,16 +64,10 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
             @let canMove = canPlan() && rowMoves.length > 0;
             <li
               class="wl-row list-row"
-              cdkDrag
-              [cdkDragData]="item.key"
-              [cdkDragDisabled]="!canMove || dragOff()"
-              [cdkDragPreviewContainer]="'parent'"
+              [class.movable]="canMove && !dragOff()"
+              [attr.data-still]="canMove && !dragOff() ? null : ''"
               [attr.data-key]="item.key"
               [style.view-transition-name]="sliding() ? 'row-' + item.id : null"
-              (cdkDragStarted)="lifted($event)"
-              (cdkDragEntered)="over($event.container)"
-              (cdkDragMoved)="follow($event)"
-              (cdkDragEnded)="released($event)"
             >
               <app-issue-row
                 [item]="item"
@@ -125,38 +79,12 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
                   <app-backlog-handle
                     issueRowLead
                     class="lead"
-                    cdkDragHandle
                     [key]="item.key"
                     [moves]="rowMoves"
-                    [held]="held()"
                     (pick)="picked(item.key, $event)"
                   />
                 }
               </app-issue-row>
-              <!-- Where the row will land (backlog-c frames 09 and 10): the dashed slot in the backlog, the orange insertion line in a sprint (drawn by the list it is over). -->
-              <ng-template cdkDragPlaceholder>
-                <li class="slot" aria-hidden="true"></li>
-              </ng-template>
-              <!-- The lifted row: the row on its own grid, as it is drawn in the list, as wide as the list it is over and below the pointer (backlog-c frame 10). In the list's DOM (CDK shows it in the top layer, so the card does not clip it), where it inherits the grid's tokens. A picture: inert, so its link takes no focus. -->
-              <ng-template cdkDragPreview>
-                <div
-                  class="preview"
-                  inert
-                  aria-hidden="true"
-                  [class.over-sprint]="liftBox()?.sprint"
-                  [style.inline-size.px]="liftBox()?.width"
-                  [style.--lift-x.px]="liftShift().x"
-                  [style.--lift-y.px]="liftShift().y"
-                >
-                  <div class="lifted list-grid compact">
-                    <div class="list-row">
-                      <app-issue-row [item]="item" [showStatus]="false" compact
-                        ><span issueRowLead class="lead grip"><app-icon name="grip" /></span
-                      ></app-issue-row>
-                    </div>
-                  </div>
-                </div>
-              </ng-template>
             </li>
           }
         }
@@ -190,20 +118,6 @@ export class BacklogList {
   readonly more = output<void>();
   protected readonly isDone = isDone;
   protected readonly shortcuts = ROW_SHORTCUTS;
-  /** A drag just ended: the handle it ended on opens no menu for the click that follows. */
-  protected readonly held = signal(false);
-  /** The list the lifted row is over: the row takes its width and lines up with it (backlog-c frame 10). */
-  protected readonly liftBox = signal<{ left: number; width: number; sprint: boolean } | null>(
-    null,
-  );
-  /** The pointer and the foot of the slot (or the insertion line): CDK puts the row's corner at the pointer, and the row is moved from there to the list's start and to just under the slot, so the slot or the line stays in sight (frames 09 and 10). */
-  private readonly pointer = signal({ x: 0, y: 0 });
-  private readonly slotFoot = signal(0);
-  private overList: HTMLElement | null = null;
-  protected readonly liftShift = computed(() => ({
-    x: (this.liftBox()?.left ?? 0) - this.pointer().x,
-    y: this.slotFoot() - this.pointer().y,
-  }));
   protected readonly sliding = computed(() => reordering().has(motionName(this.id())));
   /** Move to of each open row, with its words. */
   protected readonly moves = computed(() => {
@@ -239,19 +153,6 @@ export class BacklogList {
     document.getElementById(this.labelledBy())?.focus();
   }
 
-  protected dropped(event: CdkDragDrop<ListId, ListId, string>): void {
-    const key = event.item.data;
-    const from = event.previousContainer.data;
-    if (from === this.id() && event.previousIndex === event.currentIndex) return;
-    // The open rows without the dragged one: CDK counts only them (done rows are no drag items), and an index past them (the pointer entered below the done rows) lands after the last.
-    const open = movable(this.items()).filter((item) => item.key !== key);
-    // A folded list shows none of its rows: a drop on it goes to its bottom.
-    const place = this.folded()
-      ? { at: 'bottom' as const }
-      : placeForDrop(open, Math.min(event.currentIndex, open.length));
-    this.moved.emit({ keys: [key], from, to: this.id(), place, how: 'drag' });
-  }
-
   protected keydown(event: KeyboardEvent): void {
     if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
     const key = (event.target as Element).closest<HTMLElement>('li[data-key]')?.dataset['key'];
@@ -274,40 +175,6 @@ export class BacklogList {
 
   protected picked(key: string, move: MenuMove): void {
     this.moved.emit({ keys: [key], from: this.id(), to: move.to, place: move.place, how: 'menu' });
-  }
-
-  protected lifted({ source, event }: CdkDragStart): void {
-    // CDK keeps the lifted row's hidden original at the body's end until the drop: inert, so it is no stray list item with a link and a button in the accessibility tree (as the board's cards).
-    source.element.nativeElement.inert = true;
-    this.held.set(true);
-    const point = 'touches' in event ? event.touches[0] : event;
-    this.pointer.set({ x: point?.clientX ?? 0, y: point?.clientY ?? 0 });
-    this.over(source.dropContainer);
-    this.measureSlot(source);
-  }
-
-  protected over(list: CdkDropList<ListId>): void {
-    this.overList = list.element.nativeElement;
-    const { left, width } = this.overList.getBoundingClientRect();
-    this.liftBox.set({ left, width, sprint: list.data !== 'backlog' });
-  }
-
-  protected follow({ source, pointerPosition }: CdkDragMove): void {
-    this.pointer.set(pointerPosition);
-    this.measureSlot(source);
-  }
-
-  /** The slot's foot; over an empty list, which draws no slot but lights its drop area, the middle of that area (frame 11). */
-  private measureSlot(source: CdkDrag): void {
-    const slot = source.getPlaceholderElement().getBoundingClientRect();
-    const area = this.overList?.getBoundingClientRect();
-    this.slotFoot.set(slot.height > 0 || !area ? slot.bottom : (area.top + area.bottom) / 2);
-  }
-
-  protected released({ source }: CdkDragEnd): void {
-    source.element.nativeElement.inert = false;
-    // After the click that may end the drag on the handle.
-    setTimeout(() => this.held.set(false));
   }
 
   private labelOf(

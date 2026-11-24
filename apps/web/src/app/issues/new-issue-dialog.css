@@ -83,9 +83,26 @@
   gap: var(--space-16);
   padding: var(--space-20);
 }
+/* The writing column reads as a document (mockup): borderless Title on the display size, borderless Description; focus and error rings stay. */
+.main .wl-input {
+  --input-pad: var(--space-8);
+  margin-inline: calc(-1 * var(--space-8));
+  inline-size: calc(100% + 2 * var(--space-8));
+  background: none;
+  resize: none;
+}
+.main .wl-input:not([aria-invalid='true']) {
+  box-shadow: none;
+}
 .title {
-  font-size: var(--fs-name);
-  font-weight: var(--fw-semibold);
+  --input-font: var(--fw-semibold) var(--fs-display-section) / var(--lh-display-section)
+    var(--font-sans);
+}
+.description {
+  padding-block: var(--space-6);
+}
+.labels {
+  white-space: nowrap;
 }
 .props {
   padding: var(--space-16);

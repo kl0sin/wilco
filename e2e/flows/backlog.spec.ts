@@ -154,33 +154,52 @@ test('the backlog: added, reordered with the keyboard, the mouse and Move to, pl
   await page.reload();
   await expect.poll(() => titles(backlog(page))).toEqual([MAP, SYNC]);
 
-  // 5. Real pointer drags (CDK needs the pointer moved in steps), by the grip.
-  /** Drags the row `title` by its grip to (x, y), passing over a point just above that first, and lets go. */
-  const dragRow = async (title: string, to: () => Promise<{ x: number; y: number }>) => {
-    const from = page.locator('li[data-key]').filter({ has: row(page, title) });
-    await from.hover();
-    const grip = await from.getByRole('button', { name: /^Move / }).boundingBox();
-    expect(grip).toBeTruthy();
-    await page.mouse.move(grip!.x + 12, grip!.y + 12);
+  // 5. Real pointer drags in the board's language: a row is picked up anywhere on its body (here on its title), its live preview stands at the slot under the pointer before the release, and the release writes; Escape and a release outside every list put it back and write nothing.
+  let writes = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && request.url().endsWith(`/api/v1/projects/${KEY}/order`))
+      writes++;
+  });
+  /** Picks the row `title` up by its body and moves the pointer to (x, y) in steps, holding it there; the caller lets go or presses Escape. */
+  const liftRow = async (title: string, to: () => Promise<{ x: number; y: number }>) => {
+    const from = await page
+      .locator('li[data-key]')
+      .filter({ has: row(page, title) })
+      .boundingBox();
+    expect(from).toBeTruthy();
+    const x = from!.x + from!.width * 0.5;
+    const y = from!.y + from!.height / 2;
+    await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(grip!.x + 12, grip!.y + 16, { steps: 1 });
-    await page.mouse.move(grip!.x + 12, grip!.y + 22, { steps: 3 });
+    await page.mouse.move(x, y + 8, { steps: 2 });
+    await expect(page.locator('li.wl-ghost')).toHaveCount(1);
     const point = await to();
-    await page.mouse.move(point.x, point.y + 8, { steps: 25 });
-    await page.mouse.move(point.x, point.y, { steps: 5 });
-    await page.waitForTimeout(300);
-    await page.mouse.up();
+    await page.mouse.move(point.x, point.y + 8, { steps: 20 });
+    await page.mouse.move(point.x, point.y, { steps: 4 });
   };
-  // Within the backlog, Sync stalls dropped into the top half of Dark map style lands above it: a place computed from the drop's position.
-  move = placed(page);
-  await dragRow(SYNC, async () => {
+  const rowBox = async (title: string) => {
     const box = await page
       .locator('li[data-key]')
-      .filter({ has: row(page, MAP) })
+      .filter({ has: row(page, title) })
       .boundingBox();
     expect(box).toBeTruthy();
-    return { x: box!.x + 80, y: box!.y + 6 };
+    return box!;
+  };
+  // Within the backlog, Sync stalls held over the top half of Dark map style: its preview stands above that row, then the release lands it there.
+  move = placed(page);
+  await liftRow(SYNC, async () => {
+    const box = await rowBox(MAP);
+    return { x: box.x + 80, y: box.y + 6 };
   });
+  const preview = page.locator('app-backlog-list li.wl-preview');
+  await expect(preview).toHaveCount(1);
+  await expect(preview.getByText('Lands here')).toBeVisible();
+  expect(
+    await preview.evaluate(
+      (el) => (el.nextElementSibling as HTMLElement | null)?.dataset['key'] ?? null,
+    ),
+  ).toBe(`${KEY}-3`);
+  await page.mouse.up();
   const above = await move;
   expect(above.ok()).toBe(true);
   expect(above.request().postDataJSON()).toEqual({
@@ -189,15 +208,45 @@ test('the backlog: added, reordered with the keyboard, the mouse and Move to, pl
     before: `${KEY}-3`,
   });
   await expect.poll(() => titles(backlog(page))).toEqual([SYNC, MAP]);
+  // The click the release makes opens nothing, and focus is on the row in its new place.
+  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/backlog`));
+  await expect(row(page, SYNC)).toBeFocused();
+  await expect(page.locator('li.wl-preview, li.wl-ghost, li.wl-lifted')).toHaveCount(0);
   await page.reload();
+  await expect.poll(() => titles(backlog(page))).toEqual([SYNC, MAP]);
+  // Let go outside every list (over the page header): it flies back, nothing is written.
+  const before = writes;
+  await liftRow(MAP, async () => {
+    const box = await page.getByRole('heading', { level: 1, name: 'Backlog' }).boundingBox();
+    return { x: box!.x + 20, y: box!.y + box!.height / 2 };
+  });
+  await expect(preview).toHaveCount(0);
+  await page.mouse.up();
+  await expect(page.locator('li.wl-lifted')).toHaveCount(0);
+  await expect(row(page, MAP)).toBeFocused();
+  // Escape over the folded sprint, which lights and shows the row in it: it flies back, nothing is written.
+  await liftRow(MAP, async () => {
+    const box = await first.getByRole('heading', { name: 'Sprint 1', exact: true }).boundingBox();
+    return { x: box!.x + 90, y: box!.y + box!.height / 2 };
+  });
+  await expect(first.locator('.card.wl-lit')).toHaveCount(1);
+  await expect(first.locator('li.wl-preview').getByText('Lands here')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(page.locator('li.wl-lifted')).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/backlog`));
+  await expect(row(page, MAP)).toBeFocused();
+  await page.waitForTimeout(300);
+  expect(writes).toBe(before);
   await expect.poll(() => titles(backlog(page))).toEqual([SYNC, MAP]);
   // Onto the folded sprint's header: it lands at the sprint's bottom.
   move = placed(page);
-  await dragRow(SYNC, async () => {
+  await liftRow(SYNC, async () => {
     const box = await first.getByRole('heading', { name: 'Sprint 1', exact: true }).boundingBox();
     expect(box).toBeTruthy();
     return { x: box!.x + 90, y: box!.y + box!.height / 2 };
   });
+  await page.mouse.up();
   expect((await move).ok()).toBe(true);
   await expect.poll(() => titles(backlog(page))).toEqual([MAP]);
   expect(await inSprint(page, 1)).toEqual([CREW, SYNC]);
@@ -286,9 +335,11 @@ test('the backlog: added, reordered with the keyboard, the mouse and Move to, pl
   }).formatToParts(new Date(`${today}T00:00:00Z`));
   const part = (type: string) => day.find((each) => each.type === type)?.value ?? '';
   await expect(
-    page.getByText(`Sprint 1 ended on ${part('weekday')} ${part('day')} ${part('month')}.`, {
-      exact: true,
-    }),
+    page
+      .getByRole('region', { name: 'Sprints' })
+      .getByText(`Sprint 1 ended on ${part('weekday')} ${part('day')} ${part('month')}.`, {
+        exact: true,
+      }),
   ).toBeVisible();
   await expect(page.getByRole('heading', { level: 3, name: 'Sprint 1', exact: true })).toHaveCount(
     0,

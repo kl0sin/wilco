@@ -1,3 +1,5 @@
+import { ToastService } from '../toasts/toast.service';
+import { By } from '@angular/platform-browser';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -290,6 +292,38 @@ describe('NewIssueButton and its dialog', () => {
     await vi.waitFor(() => expect(discard()).toBeDefined());
     discard()!.click();
     await dialogClosed();
+  });
+
+  it('asks first when only Labels were typed, so what was typed there is not lost', async () => {
+    const { open, type } = await render();
+    const dialog = await open();
+    type(dialog, '.labels input', 'mobile, sync');
+    escape(dialog);
+    await vi.waitFor(() =>
+      expect(document.querySelector('app-confirm-dialog')?.textContent).toContain(
+        'Discard this issue?',
+      ),
+    );
+    expect(document.querySelector('app-new-issue-dialog')).not.toBeNull();
+    [...document.querySelectorAll<HTMLElement>('app-confirm-dialog button')]
+      .find((b) => b.textContent?.trim() === 'Discard')!
+      .click();
+    await dialogClosed();
+  });
+
+  it('says to reload when the dialog cannot be loaded (a stale tab, offline), and stays usable', async () => {
+    const { fixture, button } = await render();
+    const part = fixture.debugElement.query(By.directive(NewIssueButton))
+      .componentInstance as unknown as { load: () => Promise<unknown> };
+    part.load = () => Promise.reject(new Error('Failed to fetch dynamically imported module'));
+    button().click();
+    await vi.waitFor(() =>
+      expect(TestBed.inject(ToastService).message()).toBe(
+        'The New issue form could not be loaded. Reload the page and try again.',
+      ),
+    );
+    expect(document.querySelector('app-new-issue-dialog')).toBeNull();
+    expect(button().getAttribute('aria-busy')).not.toBe('true');
   });
 
   it('opens on C outside fields, and Ctrl+Enter anywhere creates', async () => {

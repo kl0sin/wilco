@@ -187,7 +187,7 @@ export class BacklogStore {
       if (!result.ok) {
         if (this.run !== run) return result;
         this.failed = { id, title };
-        // The role was lowered, or the project archived, while the page was open: read the project again, so quick add goes with it.
+        // The role was lowered, or the project archived, while the page was open: read the project again, so New issue goes with it.
         if (result.error.code === 'forbidden' || result.error.code === 'project_archived')
           await this.readProject(key, run);
         return result;

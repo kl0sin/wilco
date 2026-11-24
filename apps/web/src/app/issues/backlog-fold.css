@@ -1,25 +1,10 @@
-/* The active sprint folded to its header (plan P2B decision 33; board-c-moves frames 27 and 28): its list holds no row and covers the whole card, but takes the pointer only while a row is dragged, so the header's More and "Open board" stay pressable; the card is ringed while a row is over it. */
-:host {
-  --fold-ring: 2px;
-}
-
-/* The head keeps the one column: auto-placed, it would go beside the list that covers its row. */
+/* The active sprint folded to its header (plan P2B decision 33; board-c-moves frames 27 and 28): its list holds no row; a row dragged over the card lights it and is previewed in it, and lands at the sprint's bottom. */
 .head {
   grid-column: 1;
 }
 
+/* It holds no row to press: the header's More and "Open board" stay pressable (the drag finds the card under the pointer). */
 .rows.folded {
-  grid-row: 1 / span 2;
   min-block-size: 0;
   pointer-events: none;
-}
-
-.rows.folded.cdk-drop-list-receiving,
-.rows.folded.cdk-drop-list-dragging {
-  pointer-events: auto;
-}
-
-.card:has(> .rows.folded.cdk-drop-list-dragging) {
-  outline: var(--fold-ring) solid var(--select-ring);
-  outline-offset: calc(-1 * var(--fold-ring));
 }

@@ -46,9 +46,6 @@ import { SettingsStore } from './settings.store';
   styles: `
     :host {
     }
-    app-page-header {
-      --page-header-space: var(--space-28);
-    }
     .crumb-wait {
       inline-size: var(--space-72);
       block-size: var(--space-14);

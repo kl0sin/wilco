@@ -1,12 +1,3 @@
-import {
-  CdkDrag,
-  CdkDragPlaceholder,
-  CdkDragPreview,
-  CdkDropList,
-  CdkDropListGroup,
-  type CdkDragDrop,
-  type CdkDragMove,
-} from '@angular/cdk/drag-drop';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -20,11 +11,11 @@ import { backlogItem, SPRINTS } from './testing';
 const list = (...keys: string[]) => keys.map((key) => backlogItem(key));
 const SPRINT_PICKS: Pick<Sprint, 'number' | 'name' | 'state'>[] = SPRINTS.sprints;
 
-/** The backlog and Sprint 15 as the page draws them: two lists of one drop list group, each named by its heading. */
+/** The backlog and Sprint 15 as the page draws them: two lists, lanes of the page's drag, each named by its heading. */
 @Component({
-  imports: [BacklogList, CdkDropListGroup],
+  imports: [BacklogList],
   template: `
-    <div cdkDropListGroup>
+    <div>
       <h2 id="h-backlog" tabindex="-1" i18n>Backlog</h2>
       <app-backlog-list
         id="backlog"
@@ -73,37 +64,15 @@ async function render() {
   await fixture.whenStable();
   const host = fixture.componentInstance;
   const el = fixture.nativeElement as HTMLElement;
-  const [backlogList, sprintList] = fixture.debugElement
-    .queryAll(By.directive(CdkDropList))
-    .map((node) => node.injector.get(CdkDropList));
   const parts = fixture.debugElement
     .queryAll(By.directive(BacklogList))
     .map((node) => node.componentInstance as BacklogList);
   const rows = (index: number) => [
     ...(el.querySelectorAll('app-backlog-list')[index]?.querySelectorAll('li[data-key]') ?? []),
   ];
-  const drop = (
-    from: CdkDropList,
-    to: CdkDropList,
-    key: string,
-    previousIndex: number,
-    currentIndex: number,
-  ) => {
-    to.dropped.emit({
-      previousContainer: from,
-      container: to,
-      previousIndex,
-      currentIndex,
-      item: { data: key },
-      isPointerOverContainer: true,
-      distance: { x: 0, y: 40 },
-      dropPoint: { x: 0, y: 0 },
-      event: new MouseEvent('mouseup'),
-    } as unknown as CdkDragDrop<ListId, ListId, string>);
-  };
   const key = (link: Element, name: string, alt = true) =>
     link.dispatchEvent(new KeyboardEvent('keydown', { key: name, altKey: alt, bubbles: true }));
-  return { fixture, host, el, backlogList, sprintList, parts, rows, drop, key };
+  return { fixture, host, el, parts, rows, key };
 }
 
 const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
@@ -137,53 +106,13 @@ describe('BacklogList', () => {
     const done = rows(1)[2];
     expect(done?.querySelector('app-backlog-handle')).toBeNull();
     expect(done?.querySelector('a')?.getAttribute('aria-keyshortcuts')).toBeNull();
-    // A done row is no drag item (decision 38): only the open rows take part in a drag.
-    expect(done?.classList.contains('cdk-drag')).toBe(false);
-    expect(rows(1)[0]?.classList.contains('cdk-drag')).toBe(true);
-  });
-
-  it('emits the place of a drop within its list from the drop index, and nothing for a drop where the row was', async () => {
-    const { host, backlogList, drop } = await render();
-    drop(backlogList as CdkDropList, backlogList as CdkDropList, 'FLT-531', 2, 0);
-    drop(backlogList as CdkDropList, backlogList as CdkDropList, 'FLT-529', 0, 2);
-    drop(backlogList as CdkDropList, backlogList as CdkDropList, 'FLT-530', 1, 1);
-    expect(host.moves).toEqual([
-      {
-        keys: ['FLT-531'],
-        from: 'backlog',
-        to: 'backlog',
-        place: { before: 'FLT-529' },
-        how: 'drag',
-      },
-      {
-        keys: ['FLT-529'],
-        from: 'backlog',
-        to: 'backlog',
-        place: { after: 'FLT-531' },
-        how: 'drag',
-      },
-    ]);
-  });
-
-  it('emits a move into another list with its place, and at the top of an empty one', async () => {
-    const { fixture, host, backlogList, sprintList, drop } = await render();
-    drop(backlogList as CdkDropList, sprintList as CdkDropList, 'FLT-530', 1, 1);
-    host.sprint.set([]);
-    await fixture.whenStable();
-    drop(backlogList as CdkDropList, sprintList as CdkDropList, 'FLT-529', 0, 0);
-    expect(host.moves).toEqual([
-      { keys: ['FLT-530'], from: 'backlog', to: 15, place: { after: 'FLT-512' }, how: 'drag' },
-      { keys: ['FLT-529'], from: 'backlog', to: 15, place: { at: 'top' }, how: 'drag' },
-    ]);
-  });
-
-  it('refuses a drop among the done rows of a sprint: it lands after the last open row', async () => {
-    const { host, backlogList, sprintList, drop } = await render();
-    // CDK appends the placeholder after every row when the pointer enters below them: index past the open rows.
-    drop(backlogList as CdkDropList, sprintList as CdkDropList, 'FLT-531', 2, 3);
-    expect(host.moves).toEqual([
-      { keys: ['FLT-531'], from: 'backlog', to: 15, place: { after: 'FLT-513' }, how: 'drag' },
-    ]);
+    // A done row is no drag item (decision 38): only the open rows lift and count as slots.
+    expect(done?.hasAttribute('data-still')).toBe(true);
+    expect(rows(1)[0]?.hasAttribute('data-still')).toBe(false);
+    expect(rows(1)[0]?.classList.contains('movable')).toBe(true);
+    // Each card is a lane of the page's drag, its list the zone of the list's id.
+    expect(rows(1)[0]?.closest('[data-zone]')?.getAttribute('data-zone')).toBe('15');
+    expect(rows(1)[0]?.closest('[data-lane]')).not.toBeNull();
   });
 
   it('moves a row one place with Alt+ArrowUp and Alt+ArrowDown on its link or its handle, and nothing for a plain arrow', async () => {
@@ -294,10 +223,7 @@ describe('BacklogList', () => {
     );
     // The list stays, so the empty sprint takes a drop (backlog-c frame 11), with no list role while it holds nothing.
     const ul = sprint?.querySelector('ul') as HTMLElement;
-    expect([ul.classList.contains('cdk-drop-list'), ul.getAttribute('role')]).toEqual([
-      true,
-      'none',
-    ]);
+    expect([ul.getAttribute('data-zone'), ul.getAttribute('role')]).toEqual(['15', 'none']);
     const more = backlog?.querySelector('.foot button') as HTMLButtonElement;
     expect(more.textContent?.trim()).toBe('Show more');
     more.click();
@@ -305,21 +231,22 @@ describe('BacklogList', () => {
   });
 
   it('turns drag off below the breakpoint and keeps Move to', async () => {
-    const { fixture, host, backlogList, rows } = await render();
-    expect(backlogList?.disabled).toBe(false);
+    const { fixture, host, rows } = await render();
+    expect(rows(0)[0]?.hasAttribute('data-still')).toBe(false);
     host.dragOff.set(true);
     await fixture.whenStable();
-    expect(backlogList?.disabled).toBe(true);
+    expect(rows(0)[0]?.hasAttribute('data-still')).toBe(true);
+    expect(rows(0)[0]?.classList.contains('movable')).toBe(false);
     expect(rows(0)[0]?.querySelector('app-backlog-handle button')).not.toBeNull();
   });
 
   it('shows no handle and takes no drop or step for a person who may not plan', async () => {
-    const { fixture, host, backlogList, rows, key } = await render();
+    const { fixture, host, rows, key } = await render();
     host.canPlan.set(false);
     await fixture.whenStable();
     expect(rows(0).some((row) => row.querySelector('app-backlog-handle'))).toBe(false);
     expect(rows(0)[0]?.querySelector('a')?.getAttribute('aria-keyshortcuts')).toBeNull();
-    expect(backlogList?.disabled).toBe(true);
+    expect(rows(0).every((row) => row.hasAttribute('data-still'))).toBe(true);
     key(rows(0)[1]?.querySelector('a') as Element, 'ArrowUp');
     expect(host.moves).toEqual([]);
   });
@@ -345,146 +272,10 @@ describe('BacklogList', () => {
     const [only] = rows(0);
     expect(only?.querySelector('app-backlog-handle')).toBeNull();
     expect(only?.querySelector('a')?.getAttribute('aria-keyshortcuts')).toBeNull();
-    expect(only?.classList.contains('cdk-drag-disabled')).toBe(true);
+    expect(only?.hasAttribute('data-still')).toBe(true);
     // With a sprint to go to, the handle is back.
     host.sprints.set(SPRINT_PICKS);
     await fixture.whenStable();
     expect(rows(0)[0]?.querySelector('app-backlog-handle button')).not.toBeNull();
-  });
-
-  it('holds the handle from the start of a drag until just after its end, so the click that ends a drag opens no menu', async () => {
-    const { fixture, rows } = await render();
-    const [first] = rows(0);
-    const drag = fixture.debugElement
-      .queryAll(By.directive(CdkDrag))
-      .map((node) => node.injector.get(CdkDrag))
-      .find((each) => each.data === 'FLT-529') as CdkDrag;
-    const handle = first?.querySelector('app-backlog-handle button') as HTMLButtonElement;
-    const menu = () => document.querySelector('[role="menu"]');
-    // CDK's slot, which a drag started by hand has not made.
-    vi.spyOn(drag, 'getPlaceholderElement').mockReturnValue(document.createElement('li'));
-    drag.started.emit({ source: drag, event: new MouseEvent('mousedown') });
-    await fixture.whenStable();
-    handle.click();
-    await fixture.whenStable();
-    expect(menu()).toBeNull();
-    drag.ended.emit({
-      source: drag,
-      distance: { x: 0, y: 0 },
-      dropPoint: { x: 0, y: 0 },
-      event: new MouseEvent('mouseup'),
-    });
-    handle.click();
-    await fixture.whenStable();
-    expect(menu()).toBeNull();
-    await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
-    handle.click();
-    await fixture.whenStable();
-    expect(menu()).not.toBeNull();
-  });
-
-  it('makes the lifted row’s hidden original inert while it is dragged, so it is no stray list item', async () => {
-    const { fixture, rows } = await render();
-    const [first] = rows(0);
-    const drag = fixture.debugElement
-      .queryAll(By.directive(CdkDrag))
-      .map((node) => node.injector.get(CdkDrag))
-      .find((each) => each.data === 'FLT-529') as CdkDrag;
-    vi.spyOn(drag, 'getPlaceholderElement').mockReturnValue(document.createElement('li'));
-    drag.started.emit({ source: drag, event: new MouseEvent('mousedown') });
-    expect((first as HTMLElement).inert).toBe(true);
-    drag.ended.emit({
-      source: drag,
-      distance: { x: 0, y: 0 },
-      dropPoint: { x: 0, y: 0 },
-      event: new MouseEvent('mouseup'),
-    });
-    expect((first as HTMLElement).inert).toBe(false);
-  });
-
-  it('lifts a row that nothing in it can take focus from, with its grip, at the width of the list it is over and hanging from the slot', async () => {
-    const { fixture, backlogList, sprintList } = await render();
-    const node = fixture.debugElement
-      .queryAll(By.directive(CdkDrag))
-      .find((each) => each.injector.get(CdkDrag).data === 'FLT-529');
-    const drag = node?.injector.get(CdkDrag) as CdkDrag;
-    const preview = fixture.debugElement
-      .queryAllNodes(By.directive(CdkDragPreview))[0]
-      ?.injector.get(CdkDragPreview) as CdkDragPreview;
-    const view = preview.templateRef.createEmbeddedView({});
-    view.detectChanges();
-    const root = view.rootNodes.find((each) => each instanceof HTMLElement) as HTMLElement;
-    document.body.append(root);
-    const slot = document.createElement('li');
-    vi.spyOn(drag, 'getPlaceholderElement').mockReturnValue(slot);
-    const slotFoot = (bottom: number, height = 44) =>
-      vi.spyOn(slot, 'getBoundingClientRect').mockReturnValue({ bottom, height } as DOMRect);
-    const box = (list: CdkDropList, left: number, width: number, top = 0, bottom = 0) =>
-      vi
-        .spyOn(list.element.nativeElement, 'getBoundingClientRect')
-        .mockReturnValue({ left, width, top, bottom } as DOMRect);
-    const shift = () => [
-      root.style.inlineSize,
-      root.style.getPropertyValue('--lift-x'),
-      root.style.getPropertyValue('--lift-y'),
-      root.classList.contains('over-sprint'),
-    ];
-    try {
-      // The lifted row is a picture: its link takes no focus while it lasts (axe aria-hidden-focus).
-      expect(root.hasAttribute('inert')).toBe(true);
-      expect(declared(root.querySelector('.grip') as Element, 'opacity')).toContain('1');
-      expect(declared(root.querySelector('.lifted') as Element, 'translate')).toBe(
-        'var(--lift-x) calc(var(--lift-y) + var(--lift-offset))',
-      );
-      box(backlogList as CdkDropList, 40, 691);
-      box(sprintList as CdkDropList, 745, 517);
-      slotFoot(320);
-      // CDK puts the row's corner at the pointer: it goes back to the list's start, so it never runs past the window, and to the slot's foot.
-      drag.started.emit({
-        source: drag,
-        event: new MouseEvent('mousedown', { clientX: 52, clientY: 300 }),
-      });
-      view.detectChanges();
-      expect(shift()).toEqual(['691px', '-12px', '20px', false]);
-      drag.entered.emit({ container: sprintList as CdkDropList, item: drag, currentIndex: 0 });
-      slotFoot(422);
-      node?.triggerEventHandler('cdkDragMoved', {
-        source: drag,
-        pointerPosition: { x: 1000, y: 400 },
-      } as unknown as CdkDragMove);
-      view.detectChanges();
-      expect(shift()).toEqual(['517px', '-255px', '22px', true]);
-      // Over an empty sprint, which draws no slot, it hangs from the middle of the lit drop area.
-      box(sprintList as CdkDropList, 745, 517, 580, 680);
-      slotFoot(0, 0);
-      drag.entered.emit({ container: sprintList as CdkDropList, item: drag, currentIndex: 0 });
-      node?.triggerEventHandler('cdkDragMoved', {
-        source: drag,
-        pointerPosition: { x: 1000, y: 600 },
-      } as unknown as CdkDragMove);
-      view.detectChanges();
-      expect(shift()).toEqual(['517px', '-255px', '30px', true]);
-    } finally {
-      view.destroy();
-      root.remove();
-    }
-  });
-
-  it('keeps the dashed slot as tall as a row, so the rows around it keep their spacing', async () => {
-    const { fixture, el } = await render();
-    const placeholder = fixture.debugElement
-      .queryAllNodes(By.directive(CdkDragPlaceholder))[0]
-      ?.injector.get(CdkDragPlaceholder) as CdkDragPlaceholder;
-    const view = placeholder.templateRef.createEmbeddedView({});
-    const slot = view.rootNodes.find((node) => node instanceof HTMLElement) as HTMLElement;
-    el.querySelector('app-backlog-list ul')?.append(slot);
-    try {
-      expect(declared(slot, 'min-block-size')).toBe('var(--control-xxl)');
-      expect([declared(slot, 'margin'), declared(slot, 'margin-block')]).toEqual(['', '']);
-    } finally {
-      view.destroy();
-      slot.remove();
-    }
   });
 });

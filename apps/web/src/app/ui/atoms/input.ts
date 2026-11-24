@@ -21,7 +21,7 @@ export type InputShape = 'field' | 'pill';
   },
 })
 export class InputDirective {
-  /** `field` is 40 px with the 10 px corner of forms; `pill` is the 36 px search and quick-add field. */
+  /** `field` is 40 px with the 10 px corner of forms; `pill` is the 36 px search field. */
   readonly shape = input<InputShape>('field');
   readonly mono = input(false, { transform: booleanAttribute });
 
