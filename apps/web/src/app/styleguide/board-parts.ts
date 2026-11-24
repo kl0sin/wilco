@@ -104,22 +104,14 @@ const [ONE, CHANGED, STUCK] = [
         [today]="today"
         [canMove]="true"
         [movesOf]="movesOf"
-        [dragOff]="true"
         (picked)="pick($event.card, $event.move)"
       />
-      <app-board-column
-        [status]="readyForQa"
-        [cards]="[]"
-        [days]="days"
-        [today]="today"
-        [dragOff]="true"
-      />
+      <app-board-column [status]="readyForQa" [cards]="[]" [days]="days" [today]="today" />
       <app-board-column
         [status]="inQa"
         [cards]="[]"
         [days]="days"
         [today]="today"
-        [dragOff]="true"
         [dragged]="dragged"
         [accepts]="refuse"
       />
@@ -131,7 +123,6 @@ const [ONE, CHANGED, STUCK] = [
         [more]="true"
         [canMove]="true"
         [movesOf]="movesOf"
-        [dragOff]="true"
         (picked)="pick($event.card, $event.move)"
       />
     </div>

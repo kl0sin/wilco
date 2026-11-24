@@ -1,22 +1,35 @@
-import { Component, input, output } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  inject,
+  input,
+  output,
+} from '@angular/core';
 import { Icon } from '../ui/atoms/icon';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 
 const FOLDED_KEY = 'wilco.board-done';
 
-/** Whether the person folded the board's Done column to a rail in this browser; nothing stored, or storage blocked, is open. */
-export function readDoneFolded(): boolean {
+/** What the person chose for the board's Done column in this browser: folded, open, or nothing yet (also when storage is blocked). */
+export function readDoneChoice(): 'folded' | 'open' | null {
   try {
-    return localStorage.getItem(FOLDED_KEY) === 'folded';
+    const stored = localStorage.getItem(FOLDED_KEY);
+    return stored === 'folded' || stored === 'open' ? stored : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+/** Whether the Done column starts folded: the person's choice, or without one, whether the board's area is too narrow for two lanes beside the open Done column (`roomy` false). */
+export function startsFolded(choice: 'folded' | 'open' | null, roomy: boolean): boolean {
+  return choice === null ? !roomy : choice === 'folded';
 }
 
 export function storeDoneFolded(folded: boolean): void {
   try {
-    if (folded) localStorage.setItem(FOLDED_KEY, 'folded');
-    else localStorage.removeItem(FOLDED_KEY);
+    localStorage.setItem(FOLDED_KEY, folded ? 'folded' : 'open');
   } catch {
     // Blocked storage: the fold lasts for this visit.
   }
@@ -34,7 +47,7 @@ export function storeDoneFolded(folded: boolean): void {
         aria-expanded="false"
         aria-label="Show the Done column"
         i18n-aria-label
-        (click)="fold.emit(false)"
+        (click)="toggle(false)"
       >
         <app-status-glyph color="st-done" /><span class="word" i18n>Done</span>
       </button>
@@ -46,7 +59,7 @@ export function storeDoneFolded(folded: boolean): void {
         aria-expanded="true"
         aria-label="Fold the Done column"
         i18n-aria-label
-        (click)="fold.emit(true)"
+        (click)="toggle(true)"
       >
         <app-icon name="chevron-right" [size]="12" />
       </button>
@@ -93,4 +106,15 @@ export function storeDoneFolded(folded: boolean): void {
 export class BoardDoneRail {
   readonly folded = input(false);
   readonly fold = output<boolean>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+
+  /** Folds or opens; the button that replaces the one pressed takes the focus, so it never drops to the page. */
+  protected toggle(folded: boolean): void {
+    this.fold.emit(folded);
+    afterNextRender(
+      () => this.host.querySelector<HTMLElement>(folded ? '.rail' : '.fold')?.focus(),
+      { injector: this.injector },
+    );
+  }
 }

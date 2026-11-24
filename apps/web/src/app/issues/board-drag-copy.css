@@ -1,0 +1,177 @@
+/* The copy, the ghost, the preview and the arrival of the board's drag (board-drag.css holds the lanes' side), for the columns and the done panel. */
+/* The lifted copy (on the body, still in this style scope through its attributes): it follows the pointer, scaled and tilted (the tilt leans with the pointer's speed, set by the drag), on the orange rim and the lifted shadow (board-card.css draws the card's side). */
+li.wl-lifted {
+  --wl-lift: 160ms;
+  --wl-scale: 1;
+  --wl-rest-tilt: 0deg;
+  position: fixed;
+  z-index: var(--z-toast);
+  box-sizing: border-box;
+  margin: 0;
+  list-style: none;
+  pointer-events: none;
+  border-radius: var(--radius-tile);
+  transform: rotate(var(--wl-tilt, var(--wl-rest-tilt))) scale(var(--wl-scale));
+  transition: transform var(--wl-lift) var(--curve-out);
+}
+
+li.wl-lifted.up {
+  --wl-scale: 1.035;
+  --wl-rest-tilt: -1.5deg;
+}
+
+li.wl-lifted.flying {
+  transition: none;
+}
+
+li.wl-lifted.row.up,
+li.wl-preview.row,
+li.wl-preview:not(:has(app-board-card)) {
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+li.wl-lifted.row.up {
+  box-shadow:
+    0 0 0 var(--space-2) var(--accent),
+    var(--drag-shadow);
+}
+
+/* The card's place while it is away: hatched and dashed, saying how to put it back. */
+li.wl-ghost {
+  --wl-hatch: 6px;
+  --wl-hatch-line: 7px;
+  --wl-ring: 1.5px;
+  position: relative;
+  border-radius: var(--radius-tile);
+  outline: var(--wl-ring) dashed var(--control-ring);
+  outline-offset: calc(var(--wl-ring) * -1);
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 var(--wl-hatch),
+    var(--hover) var(--wl-hatch) var(--wl-hatch-line)
+  );
+}
+
+li.wl-ghost > * {
+  visibility: hidden;
+}
+
+li.wl-ghost::after {
+  content: attr(data-ghost);
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 0 var(--space-16);
+  text-align: center;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text3);
+}
+
+/* The live preview at the slot, with "Lands here" (board-card.css quiets the card inside). */
+li.wl-preview {
+  position: relative;
+  list-style: none;
+  border-radius: var(--radius-tile);
+}
+
+li.wl-preview.row,
+li.wl-preview:not(:has(app-board-card)) {
+  margin-block: var(--space-6);
+  background: var(--signal-soft);
+  box-shadow: inset 0 0 0 var(--space-2) var(--accent);
+}
+
+li.wl-preview.row > :not(.wl-lands) {
+  opacity: 0.55;
+}
+
+li.wl-preview:not(.row):not(:has(app-board-card)) {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-8) var(--space-10);
+}
+
+.wl-preview-key {
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  color: var(--text2);
+}
+
+.wl-preview-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+
+.wl-lands {
+  --wl-tag-h: 18px;
+  position: absolute;
+  inset-block-start: calc(var(--wl-tag-h) / -2);
+  inset-inline-end: var(--space-10);
+  z-index: var(--z-content);
+  block-size: var(--wl-tag-h);
+  padding: 0 var(--space-6);
+  border-radius: var(--radius-key);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-strong);
+  line-height: var(--wl-tag-h);
+  white-space: nowrap;
+}
+
+li.wl-landed.row {
+  --wl-ring-fade: 700ms;
+  animation: wl-ring var(--wl-ring-fade) var(--curve-out);
+}
+
+@keyframes wl-ring {
+  from {
+    box-shadow: 0 0 0 var(--space-2) var(--accent);
+  }
+  to {
+    box-shadow: 0 0 0 var(--space-2) transparent;
+  }
+}
+
+:host-context(.wl-dragging) li.movable {
+  cursor: grabbing;
+}
+
+/* The arrival, once per load: cards rise, lane by lane, then card by card. */
+:host-context(.wl-arrive) li[data-key] {
+  --wl-arrive: 420ms;
+  --wl-lane-step: 55ms;
+  --wl-card-step: 35ms;
+  animation: wl-arrive var(--wl-arrive) var(--curve-out) both;
+  animation-delay: calc(
+    var(--lane-i, 0) * var(--wl-lane-step) + min(var(--card-i, 0), 8) * var(--wl-card-step)
+  );
+}
+
+@keyframes wl-arrive {
+  from {
+    opacity: 0;
+    translate: 0 var(--shift-md);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  li.wl-lifted {
+    transition: none;
+  }
+  li.wl-lifted.up {
+    --wl-scale: 1;
+    --wl-rest-tilt: 0deg;
+  }
+  :host-context(.wl-arrive) li[data-key],
+  li.wl-landed.row {
+    animation: none;
+  }
+}

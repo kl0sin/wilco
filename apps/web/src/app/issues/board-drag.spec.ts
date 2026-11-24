@@ -1,0 +1,373 @@
+import type { BoardCard, Status } from '@wilco/contracts';
+import { BoardDrag, isDrag, slotAt, travelTilt, type BoardDrop } from './board-drag';
+import { BOARD, status } from './testing';
+
+/** A pointer event as the browser sends it; jsdom has no PointerEvent, so a MouseEvent carries the pointer's type. */
+function pointer(type: string, x: number, y: number, pointerType = 'mouse'): MouseEvent {
+  const event = new MouseEvent(type, {
+    button: 0,
+    clientX: x,
+    clientY: y,
+    bubbles: true,
+    cancelable: true,
+  });
+  Object.defineProperty(event, 'pointerType', { value: pointerType });
+  return event;
+}
+
+const box = (top: number, left = 0, height = 80, width = 300) =>
+  ({
+    top,
+    left,
+    height,
+    width,
+    bottom: top + height,
+    right: left + width,
+    x: left,
+    y: top,
+  }) as DOMRect;
+
+/** Two lanes, To do (two cards) and In progress (one), as the page draws them, each card 80 px tall with 10 px between; jsdom draws nothing, so every box is set here. */
+function board() {
+  const todo = status('To do');
+  const progress = status('In progress');
+  const root = document.createElement('div');
+  root.innerHTML = `
+    <section data-lane class="todo"><h2>To do</h2><ol data-zone="${todo.id}">
+      <li data-key="FLT-527" class="movable"><a class="title" id="t1" href="/issues/FLT-527">One</a><button class="handle">Move</button></li>
+      <li data-key="FLT-501" class="movable"><a class="title" href="/issues/FLT-501">Two</a></li>
+    </ol></section>
+    <section data-lane class="progress"><h2>In progress</h2><ol data-zone="${progress.id}">
+      <li data-key="FLT-509" class="movable"><a class="title" href="/issues/FLT-509">Three</a></li>
+    </ol></section>`;
+  document.body.append(root);
+  const lanes = {
+    todo: root.querySelector('.todo') as HTMLElement,
+    progress: root.querySelector('.progress') as HTMLElement,
+  };
+  const tops = new Map<Element, number>();
+  for (const [lane, left] of [
+    [lanes.todo, 0],
+    [lanes.progress, 320],
+  ] as const) {
+    lane.getBoundingClientRect = () => box(0, left, 600);
+    const zone = lane.querySelector('ol') as HTMLElement;
+    zone.getBoundingClientRect = () => box(40, left, 560);
+  }
+  // Each card's top follows its place among the visible items of its list.
+  const place = (li: HTMLElement) => {
+    const list = li.parentElement as HTMLElement;
+    const visible = [...list.children].filter((each) => !(each as HTMLElement).hidden);
+    const left = list.closest('.progress') ? 320 : 0;
+    return box(40 + visible.indexOf(li) * 90, left);
+  };
+  const watch = (li: HTMLElement) => {
+    li.getBoundingClientRect = () => place(li);
+    Object.defineProperty(li, 'offsetTop', { get: () => place(li).top - 40 });
+    Object.defineProperty(li, 'offsetHeight', { get: () => 80 });
+  };
+  root.querySelectorAll<HTMLElement>('li').forEach(watch);
+  const under = { el: null as Element | null };
+  Object.assign(document, { elementFromPoint: () => under.el });
+  const cards = [...BOARD.cards];
+  const card = (key: string) => cards.find((each) => each.key === key);
+  const seen: { lifted: string[]; dropped: BoardDrop[]; landed: number } = {
+    lifted: [],
+    dropped: [],
+    landed: 0,
+  };
+  const refuse = new Set<string>();
+  const hooks = {
+    card: (key: string) => {
+      const found = card(key) ?? (BOARD.cards[0] as BoardCard);
+      return { ...found, key, status: key === 'FLT-509' ? progress : todo } as BoardCard;
+    },
+    status: (id: string) => [todo, progress].find((each) => each.id === id) as Status | undefined,
+    accepts: (_card: BoardCard, to: Status) => !refuse.has(to.id),
+    enabled: vi.fn(() => true),
+    reduced: () => true,
+    lifted: (c: BoardCard) => seen.lifted.push(c.key),
+    dropped: (d: BoardDrop) => seen.dropped.push(d),
+    landed: () => seen.landed++,
+    render: vi.fn(),
+  };
+  const drag = new BoardDrag(root, hooks);
+  const item = (key: string) =>
+    root.querySelector<HTMLElement>(`li[data-key="${key}"]`) as HTMLElement;
+  return { root, lanes, drag, hooks, seen, refuse, under, item, tops, todo, progress, watch };
+}
+
+describe('the board drag', () => {
+  let made: ReturnType<typeof board>;
+  afterEach(() => {
+    made?.drag.destroy();
+    made?.root.remove();
+    document.querySelectorAll('.wl-lifted').forEach((each) => each.remove());
+    vi.useRealTimers();
+  });
+
+  describe('its arithmetic', () => {
+    it('finds the slot under the pointer as if the hole were not there', () => {
+      const items = [
+        { top: 0, height: 80 },
+        { top: 90, height: 80 },
+        { top: 180, height: 80 },
+      ];
+      expect(slotAt(items, null, 10)).toBe(0);
+      expect(slotAt(items, null, 50)).toBe(1);
+      expect(slotAt(items, null, 300)).toBe(3);
+      // A preview 90 px tall above the second card pushed it down: the same pointer asks for the same slot.
+      const pushed = [
+        { top: 0, height: 80 },
+        { top: 180, height: 80 },
+      ];
+      expect(slotAt(pushed, { top: 90, height: 90 }, 120)).toBe(1);
+      expect(slotAt(items.slice(0, 2), null, 120)).toBe(1);
+      expect(slotAt([], null, 10)).toBe(0);
+    });
+
+    it('leans the lifted card with the pointer’s speed, never past twice its rest', () => {
+      expect(travelTilt(0, 0)).toBe(0);
+      expect(travelTilt(0, 4)).toBeCloseTo(0.9);
+      expect(travelTilt(0, 400)).toBe(3);
+      expect(travelTilt(0, -400)).toBe(-3);
+    });
+
+    it('takes five pixels of travel for a drag, less is a click', () => {
+      expect(isDrag(3, 3)).toBe(false);
+      expect(isDrag(3, 4)).toBe(true);
+    });
+  });
+
+  it('picks a card up anywhere on it once the mouse travels, leaving a quiet ghost and a copy that is no card', () => {
+    made = board();
+    const { item, seen, root } = made;
+    item('FLT-527')
+      .querySelector('a')
+      ?.dispatchEvent(pointer('pointerdown', 100, 60));
+    window.dispatchEvent(pointer('pointermove', 102, 61));
+    expect(seen.lifted).toEqual([]);
+    window.dispatchEvent(pointer('pointermove', 110, 70));
+    expect(seen.lifted).toEqual(['FLT-527']);
+    expect(made.drag.state).toBe('lifted');
+    const ghost = item('FLT-527');
+    expect(ghost.classList.contains('wl-ghost')).toBe(true);
+    expect(ghost.inert).toBe(true);
+    expect(ghost.dataset['ghost']).toBe('FLT-527 was here. Escape puts it back.');
+    const copy = document.querySelector('.wl-lifted') as HTMLElement;
+    expect(copy.parentElement).toBe(document.body);
+    expect(copy.getAttribute('aria-hidden')).toBe('true');
+    expect(copy.inert).toBe(true);
+    expect(copy.hasAttribute('data-key')).toBe(false);
+    expect(copy.querySelector('[id]')).toBeNull();
+    // Lookups by key find the one real card.
+    expect(document.querySelectorAll('li[data-key="FLT-527"]')).toHaveLength(1);
+    expect(root.ownerDocument.documentElement.classList.contains('wl-dragging')).toBe(true);
+  });
+
+  it('opens the issue on a plain click: a press under the threshold is no drag, and its click goes through', () => {
+    made = board();
+    const link = made.item('FLT-527').querySelector('a') as HTMLAnchorElement;
+    link.dispatchEvent(pointer('pointerdown', 100, 60));
+    window.dispatchEvent(pointer('pointermove', 102, 62));
+    window.dispatchEvent(pointer('pointerup', 102, 62));
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link.addEventListener('click', (event) => event.preventDefault());
+    const reached = vi.fn();
+    link.addEventListener('click', reached);
+    link.dispatchEvent(click);
+    expect(reached).toHaveBeenCalled();
+    expect(made.seen.lifted).toEqual([]);
+  });
+
+  it('starts nothing for a person who may not move cards, on a card waiting for the move panel, or on a field', () => {
+    made = board();
+    made.hooks.enabled.mockReturnValue(false);
+    made.item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    window.dispatchEvent(pointer('pointermove', 140, 90));
+    expect(made.seen.lifted).toEqual([]);
+    made.hooks.enabled.mockReturnValue(true);
+    window.dispatchEvent(pointer('pointerup', 140, 90));
+    made.item('FLT-501').classList.add('pending');
+    made.item('FLT-501').dispatchEvent(pointer('pointerdown', 100, 150));
+    window.dispatchEvent(pointer('pointermove', 140, 190));
+    expect(made.seen.lifted).toEqual([]);
+  });
+
+  it('lights the lane under the pointer and stands the preview with "Lands here" at the slot, then drops there on release', () => {
+    made = board();
+    const { item, lanes, under, seen, progress } = made;
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    window.dispatchEvent(pointer('pointermove', 400, 50));
+    under.el = lanes.progress.querySelector('ol');
+    // Above the middle of FLT-509 (top 40, 80 tall): the first slot.
+    window.dispatchEvent(pointer('pointermove', 400, 60));
+    expect(lanes.progress.classList.contains('wl-lit')).toBe(true);
+    expect(lanes.todo.classList.contains('wl-lit')).toBe(false);
+    const preview = lanes.progress.querySelector('.wl-preview') as HTMLElement;
+    expect(preview.nextElementSibling).toBe(item('FLT-509'));
+    expect(preview.querySelector('.wl-lands')?.textContent).toBe('Lands here');
+    expect(preview.getAttribute('aria-hidden')).toBe('true');
+    expect(preview.hasAttribute('data-key')).toBe(false);
+    window.dispatchEvent(pointer('pointerup', 400, 60));
+    expect(seen.dropped).toEqual([
+      expect.objectContaining({
+        to: progress,
+        index: 0,
+        within: false,
+        previousIndex: 0,
+        outside: false,
+      }),
+    ]);
+    expect(seen.dropped[0]?.card.key).toBe('FLT-527');
+    expect(made.hooks.render).toHaveBeenCalled();
+    expect(seen.landed).toBe(1);
+    expect(document.querySelector('.wl-lifted, .wl-preview, .wl-ghost')).toBeNull();
+    expect(lanes.progress.classList.contains('wl-lit')).toBe(false);
+    expect(item('FLT-527').inert).toBe(false);
+  });
+
+  it('takes the nearest lane of a group when the pointer is between its lanes (the Done column under its sections)', () => {
+    made = board();
+    const { item, lanes, under, root } = made;
+    const group = document.createElement('div');
+    group.setAttribute('data-lanes', '');
+    root.append(group);
+    group.append(lanes.progress);
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    under.el = group;
+    window.dispatchEvent(pointer('pointermove', 400, 900));
+    expect(lanes.progress.classList.contains('wl-lit')).toBe(true);
+    expect(lanes.progress.querySelector('.wl-preview')).not.toBeNull();
+  });
+
+  it('opens nothing on the release after Escape put the card back, however late it comes', () => {
+    vi.useFakeTimers();
+    made = board();
+    const { item, lanes, under } = made;
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    under.el = lanes.progress.querySelector('ol');
+    window.dispatchEvent(pointer('pointermove', 100, 80));
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    vi.advanceTimersByTime(600);
+    window.dispatchEvent(pointer('pointerup', 100, 80));
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    item('FLT-527').querySelector('a')?.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+  });
+
+  it('swallows the click a drag ends with, so the title link opens nothing', () => {
+    made = board();
+    const { item, lanes, under } = made;
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    under.el = lanes.progress.querySelector('ol');
+    window.dispatchEvent(pointer('pointermove', 400, 200));
+    window.dispatchEvent(pointer('pointerup', 400, 200));
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    item('FLT-527').querySelector('a')?.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+  });
+
+  it('hides the card from its own lane while it previews lower there, and drops it at the slot counted without it', () => {
+    made = board();
+    const { item, lanes, under, seen, todo } = made;
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    under.el = lanes.todo.querySelector('ol');
+    // Below the middle of FLT-501: past it.
+    window.dispatchEvent(pointer('pointermove', 100, 200));
+    expect(item('FLT-527').hidden).toBe(true);
+    expect(lanes.todo.querySelector('ol')?.lastElementChild?.classList.contains('wl-preview')).toBe(
+      true,
+    );
+    window.dispatchEvent(pointer('pointerup', 100, 200));
+    expect(seen.dropped[0]).toMatchObject({
+      to: todo,
+      index: 1,
+      within: true,
+      previousIndex: 0,
+      outside: false,
+    });
+    expect(item('FLT-527').hidden).toBe(false);
+  });
+
+  it('offers no slot in a lane the workflow refuses, and puts the card back on a release there', () => {
+    made = board();
+    const { item, lanes, under, seen, refuse, progress } = made;
+    refuse.add(progress.id);
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    under.el = lanes.progress.querySelector('ol');
+    window.dispatchEvent(pointer('pointermove', 400, 60));
+    expect(lanes.progress.classList.contains('wl-lit')).toBe(false);
+    expect(lanes.progress.classList.contains('wl-over')).toBe(true);
+    expect(lanes.progress.querySelector('.wl-preview')).toBeNull();
+    expect(document.documentElement.classList.contains('wl-nope')).toBe(true);
+    window.dispatchEvent(pointer('pointerup', 400, 60));
+    expect(seen.dropped).toEqual([expect.objectContaining({ outside: true })]);
+    expect(seen.landed).toBe(1);
+    expect(document.documentElement.classList.contains('wl-nope')).toBe(false);
+  });
+
+  it('puts the card back and writes nothing on Escape, a release outside every lane, a pointer cancel and a lost window', () => {
+    made = board();
+    const { item, lanes, under, seen } = made;
+    const lift = () => {
+      item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+      under.el = lanes.progress.querySelector('ol');
+      window.dispatchEvent(pointer('pointermove', 400, 60));
+      expect(lanes.progress.querySelector('.wl-preview')).not.toBeNull();
+    };
+    lift();
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    window.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    lift();
+    under.el = document.body;
+    window.dispatchEvent(pointer('pointermove', 900, 5));
+    window.dispatchEvent(pointer('pointerup', 900, 5));
+    lift();
+    window.dispatchEvent(pointer('pointercancel', 400, 60));
+    lift();
+    window.dispatchEvent(new Event('blur'));
+    expect(seen.dropped).toHaveLength(4);
+    expect(seen.dropped.every((drop) => drop.outside)).toBe(true);
+    expect(seen.landed).toBe(4);
+    expect(document.querySelector('.wl-lifted, .wl-preview, .wl-ghost')).toBeNull();
+    expect(item('FLT-527').hidden).toBe(false);
+  });
+
+  it('picks a card up by touch only after a 250 ms hold, and lets the page scroll when the finger moves first', () => {
+    vi.useFakeTimers();
+    made = board();
+    const { item, seen } = made;
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60, 'touch'));
+    window.dispatchEvent(pointer('pointermove', 100, 90, 'touch'));
+    // The browser took the gesture for a scroll.
+    window.dispatchEvent(pointer('pointercancel', 100, 90, 'touch'));
+    vi.advanceTimersByTime(300);
+    expect(seen.lifted).toEqual([]);
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60, 'touch'));
+    vi.advanceTimersByTime(200);
+    expect(seen.lifted).toEqual([]);
+    // During the hold a swipe still scrolls the page.
+    const swipe = new Event('touchmove', { cancelable: true });
+    window.dispatchEvent(swipe);
+    expect(swipe.defaultPrevented).toBe(false);
+    const early = new Event('touchmove', { cancelable: true });
+    vi.advanceTimersByTime(60);
+    expect(seen.lifted).toEqual(['FLT-527']);
+    // Lifted, the finger moves the card, not the page.
+    window.dispatchEvent(early);
+    expect(early.defaultPrevented).toBe(true);
+    window.dispatchEvent(pointer('pointerup', 100, 60, 'touch'));
+    vi.runOnlyPendingTimers();
+  });
+
+  it('cleans up a running drag when the page goes', () => {
+    made = board();
+    made.item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    window.dispatchEvent(pointer('pointermove', 140, 90));
+    made.drag.destroy();
+    expect(document.querySelector('.wl-lifted, .wl-ghost')).toBeNull();
+    expect(document.documentElement.classList.contains('wl-dragging')).toBe(false);
+  });
+});

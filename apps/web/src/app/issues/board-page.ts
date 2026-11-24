@@ -1,7 +1,5 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { Dialog, type DialogRef } from '@angular/cdk/dialog';
-import { CdkDropListGroup } from '@angular/cdk/drag-drop';
-import { CdkScrollable } from '@angular/cdk/scrolling';
 import {
   createFlexibleConnectedPositionStrategy,
   createGlobalPositionStrategy,
@@ -67,11 +65,12 @@ import {
   type CardMove,
 } from './board';
 import { BoardSince } from './board-since';
-import { BoardColumn, laneMotion, type BoardDrop } from './board-column';
+import { BoardColumn, laneMotion } from './board-column';
+import { BoardDrag, type BoardDrop } from './board-drag';
 import { moveMessage, undoneToo } from './board-messages';
 import { copyLine } from './board-words';
 import { BoardDonePanel } from './board-done-panel';
-import { BoardDoneRail, readDoneFolded, storeDoneFolded } from './board-done-rail';
+import { BoardDoneRail, readDoneChoice, startsFolded, storeDoneFolded } from './board-done-rail';
 import { BoardSkeleton } from './board-skeleton';
 import { QuietMeter } from './quiet-meter';
 import { BoardStore, type MoveOutcome } from './board.store';
@@ -136,8 +135,6 @@ const NO_MORE_CHANGED = $localize`No more changed cards.`;
   imports: [
     NgTemplateOutlet,
     RouterLink,
-    CdkDropListGroup,
-    CdkScrollable,
     ButtonDirective,
     LinkDirective,
     ResultSummary,
@@ -213,8 +210,8 @@ export class BoardPage {
   protected readonly retry = new Retry();
   /** Below 600 px: one column at a time. */
   protected readonly single = signal(false);
-  /** The Done column folded to a rail, remembered per browser (design 2026-11-23). */
-  protected readonly doneFolded = signal(readDoneFolded());
+  /** The Done column folded to a rail, remembered per browser (design 2026-11-23); without a choice it starts folded where two lanes and the open Done column do not fit (measured once the page is drawn). */
+  protected readonly doneFolded = signal(readDoneChoice() === 'folded');
   protected foldDone(folded: boolean): void {
     this.doneFolded.set(folded);
     storeDoneFolded(folded);
@@ -261,6 +258,9 @@ export class BoardPage {
           )
         : [];
   });
+  /** The board's arrival sweep runs once per load of a page entry, never on a reload (d-beacon-signal motion table). */
+  protected readonly arriving = signal(false);
+  private drag: BoardDrag | null = null;
   /** The page has gone: nothing more is focused. */
   private gone = false;
   private releaseDrag: (() => void) | null = null;
@@ -371,8 +371,27 @@ export class BoardPage {
     const destroy = inject(DestroyRef);
     destroy.onDestroy(() => {
       this.gone = true;
+      this.drag?.destroy();
       this.dialogOpen?.ref.close();
       this.releaseDrag?.();
+    });
+    afterNextRender(
+      () => {
+        this.drag = new BoardDrag(this.host, this.dragHooks());
+        this.doneFolded.set(startsFolded(readDoneChoice(), this.roomy()));
+      },
+      { injector: this.injector },
+    );
+    let swept: string | null = null;
+    effect(() => {
+      const key = this.key();
+      const ready = this.store.state() === 'ready' && !!this.board();
+      if (swept === key || !ready) return;
+      swept = key;
+      if (reducedMotion()) return;
+      untracked(() => this.arriving.set(true));
+      const timer = setTimeout(() => this.arriving.set(false), 1400);
+      destroy.onDestroy(() => clearTimeout(timer));
     });
     if (typeof matchMedia === 'function') {
       for (const [width, value] of [
@@ -635,6 +654,41 @@ export class BoardPage {
       );
   }
 
+  /** Whether the board's area holds one lane and half of the next beside the open Done column, with a gap and the sheet's sides (863 px with today's tokens: folded at 1024 with the sidebar open, open at 1280); true where nothing is laid out (tests). */
+  private roomy(): boolean {
+    const width = this.host.clientWidth;
+    if (!width) return true;
+    const style = getComputedStyle(this.host);
+    const px = (name: string, fallback: number) =>
+      parseFloat(style.getPropertyValue(name)) || fallback;
+    // One lane and half of the next beside the open Done column: less, and Done would take the board.
+    const need =
+      1.5 * px('--board-column', 314) +
+      px('--done-open', 320) +
+      px('--board-gap', 16) +
+      2 * px('--sheet-pad', 28);
+    return width >= need;
+  }
+
+  /** What the board's drag asks the page (`BoardDrag`): the cards and statuses on screen, the workflow, whether a pick-up may start (a person who may move cards, from 900 px, no move panel open), and where its lift, drop and end go. */
+  private dragHooks() {
+    return {
+      card: (key: string) => {
+        const board = this.board();
+        return board ? [...board.cards, ...board.done].find((card) => card.key === key) : undefined;
+      },
+      status: (id: string) => this.store.project()?.statuses.find((status) => status.id === id),
+      accepts: (card: BoardCard, to: Status) =>
+        to.id === card.status.id || this.accepts()(card, to),
+      enabled: () => this.canMove() && !this.split() && !this.waiting() && !this.dialogOpen,
+      reduced: reducedMotion,
+      lifted: (card: BoardCard) => this.lifted(card),
+      dropped: (drop: BoardDrop) => this.dropped(drop),
+      landed: () => this.landed(),
+      render: () => this.appRef.tick(),
+    };
+  }
+
   /** A drag began: the lanes the card may not enter say so, and the board is not read again underneath it (plan decision 27). */
   protected lifted(card: BoardCard): void {
     this.dragged.set(card);
@@ -690,7 +744,10 @@ export class BoardPage {
     const from = card.status;
     const within = from.id === to.id;
     const words = edge === 'top' || edge === 'bottom' ? { at: edge } : place;
-    this.say(moveSentence(card.key, within, words, to.name));
+    const sentence = moveSentence(card.key, within, words, to.name);
+    // A drop says where the card went in a toast (role status, so it is heard once); a keyboard or menu move keeps focus on the card and is said by the announcer.
+    if (how === 'drag') this.toasts.show(sentence, 'done');
+    else this.say(sentence);
     const outcome = await this.run(how, [laneMotion(from), laneMotion(to)], card.key, from, () =>
       this.store.move(card.key, to, place, extra),
     );

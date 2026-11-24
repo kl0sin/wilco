@@ -154,44 +154,42 @@ async function openBoard(page: Page, key: string, query = ''): Promise<void> {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 }
 
-/** Drags the card `key` by its handle (the one drag handle) with the real mouse, in steps as CDK needs, to the point `to` gives, waits until `ready` says the drop is where it should be (CDK's placeholder, a refusal in a head), and lets go there. No sleeps: every wait is for what the page shows. */
+/** Picks the card `key` up by its body (the title's area, `at` its title or its foot) with the real mouse, moves in steps to the point `to` gives, waits until `ready` says the drop is where it should be (the live preview in a lane, a refusal in a head), and lets go there; the lifted copy then flies into place and goes. No sleeps: every wait is for what the page shows. */
 async function drag(
   page: Page,
   key: string,
   to: () => Promise<{ x: number; y: number }>,
   ready: () => Promise<void>,
+  { at = 'title', release = true }: { at?: 'title' | 'body'; release?: boolean } = {},
 ): Promise<void> {
   const item = card(page, key);
   await item.scrollIntoViewIfNeeded();
-  await item.hover();
-  const grip = await handle(page, key).boundingBox();
-  expect(grip).toBeTruthy();
-  const start = { x: grip!.x + grip!.width / 2, y: grip!.y + grip!.height / 2 };
+  const box = await item.boundingBox();
+  expect(box).toBeTruthy();
+  const start =
+    at === 'title'
+      ? { x: box!.x + box!.width / 2, y: box!.y + 40 }
+      : { x: box!.x + 24, y: box!.y + box!.height - 14 };
   await page.mouse.move(start.x, start.y);
   await page.mouse.down();
   await page.mouse.move(start.x, start.y - 4, { steps: 2 });
   await page.mouse.move(start.x, start.y - 12, { steps: 3 });
-  await expect(page.locator('.cdk-drag-preview')).toBeVisible();
+  await expect(page.locator('.wl-lifted')).toBeVisible();
   const point = await to();
   await page.mouse.move(point.x, point.y + 12, { steps: 20 });
   await page.mouse.move(point.x, point.y, { steps: 5 });
   await ready();
+  if (!release) return;
   await page.mouse.up();
-  await expect(page.locator('.cdk-drag-preview')).toHaveCount(0);
+  await expect(page.locator('.wl-lifted')).toHaveCount(0);
 }
 
-/** The key of the card drawn right under CDK's placeholder in a lane (null: the placeholder is last, or not there). CDK sorts with transforms, not in the DOM, so this reads where things are drawn; its preview lives in the same list and is left out. */
-const afterPlaceholder = (lane: Locator) =>
+/** The key of the card right after the live preview in a lane (null: the preview is last, or not there); the card being dragged, hidden while it previews in its own lane, is left out. */
+const afterPreview = (lane: Locator) =>
   lane.locator('ol').evaluate((list) => {
-    const placeholder = list.querySelector('.cdk-drag-placeholder');
-    if (!placeholder) return null;
-    const line = placeholder.getBoundingClientRect().y;
-    const below = [...list.querySelectorAll<HTMLElement>('li[data-key]')]
-      .filter((item) => !item.matches('.cdk-drag-placeholder, .cdk-drag-preview'))
-      .map((item) => ({ key: item.dataset['key'] ?? null, y: item.getBoundingClientRect().y }))
-      .filter((item) => item.y > line)
-      .sort((one, two) => one.y - two.y);
-    return below[0]?.key ?? null;
+    let next = list.querySelector('.wl-preview')?.nextElementSibling as HTMLElement | null;
+    while (next && next.hidden) next = next.nextElementSibling as HTMLElement | null;
+    return next?.dataset['key'] ?? null;
   });
 
 test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Move to from a card and from a done row through the move panel, and the heads in view over a long column', async ({
@@ -222,7 +220,8 @@ test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Mo
       .click();
     expect((await read).ok()).toBe(true);
     await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/board$`));
-    await expect(page.getByRole('heading', { level: 1, name: 'Sprint 1' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
+    await expect(page.locator('app-page-header .sprint')).toHaveText('Sprint 1');
     await expect(page.getByText('Crew app works offline on the depot Wi-Fi')).toBeVisible();
     await expect(
       page
@@ -230,7 +229,7 @@ test('the Scrum and Kanban scopes, a card moved with Alt and the four arrows, Mo
         .filter({ visible: true }),
     ).toBeVisible();
     const scope = page.getByRole('navigation', { name: 'Board scope' });
-    await expect(scope.getByRole('link', { name: 'Sprint 1' })).toHaveAttribute(
+    await expect(scope.getByRole('link', { name: 'Sprint', exact: true })).toHaveAttribute(
       'aria-current',
       'page',
     );
@@ -410,7 +409,7 @@ test('drags a card within a column and across, through the move panel into Close
         const target = await box(card(page, `${KEY}-2`));
         return { x: target.x + target.width / 2, y: target.y + 8 };
       },
-      () => expect.poll(() => afterPlaceholder(todo)).toBe(`${KEY}-2`),
+      () => expect.poll(() => afterPreview(todo)).toBe(`${KEY}-2`),
     );
     const within = await move;
     expect(within.ok()).toBe(true);
@@ -429,7 +428,13 @@ test('drags a card within a column and across, through the move panel into Close
         const target = await box(reopened);
         return { x: target.x + target.width / 2, y: target.y + 80 };
       },
-      () => expect(reopened.locator('.cdk-drag-placeholder')).toHaveCount(1),
+      async () => {
+        // The live preview stands in the lit lane before the release, and nothing is written yet.
+        await expect(reopened.locator('.wl-preview')).toHaveCount(1);
+        await expect(reopened.getByText('Lands here')).toBeVisible();
+        await expect(reopened).toHaveClass(/wl-lit/);
+      },
+      { at: 'body' },
     );
     const across = await move;
     expect(across.ok()).toBe(true);
@@ -448,7 +453,7 @@ test('drags a card within a column and across, through the move panel into Close
           const target = await box(closed);
           return { x: target.x + target.width / 2, y: target.y + target.height / 2 };
         },
-        () => expect(closed.locator('.cdk-drag-placeholder')).toHaveCount(1),
+        () => expect(closed.locator('.wl-preview')).toHaveCount(1),
       );
     const sent = writes(page);
     await intoClosed();
@@ -481,9 +486,30 @@ test('drags a card within a column and across, through the move panel into Close
       page,
       `${KEY}-1`,
       async () => ({ x: 640, y: 20 }),
-      () => expect(page.locator('.cdk-drag-preview')).toBeVisible(),
+      () => expect(page.locator('.wl-lifted')).toBeVisible(),
     );
     await expect.poll(() => keysIn(todo)).toEqual([1, 4].map((n) => `${KEY}-${n}`));
+    // Escape over a lane with the preview showing: the card flies back, nothing is written, axe finds nothing mid-drag before it.
+    await drag(
+      page,
+      `${KEY}-1`,
+      async () => {
+        const target = await box(reopened);
+        return { x: target.x + target.width / 2, y: target.y + 120 };
+      },
+      async () => {
+        await expect(reopened.locator('.wl-preview')).toHaveCount(1);
+        await expect(card(page, `${KEY}-1`)).toHaveClass(/wl-ghost/);
+        await checkAccessibility(page, 'the board mid-drag');
+      },
+      { release: false },
+    );
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.wl-lifted')).toHaveCount(0);
+    await expect(page.locator('.wl-preview')).toHaveCount(0);
+    await page.mouse.up();
+    await expect.poll(() => keysIn(todo)).toEqual([1, 4].map((n) => `${KEY}-${n}`));
+    await expect(card(page, `${KEY}-1`)).not.toHaveClass(/wl-ghost/);
     // The server agrees after a fresh read.
     await openBoard(page, KEY);
     await expect.poll(() => keysIn(todo)).toEqual([1, 4].map((n) => `${KEY}-${n}`));
@@ -531,7 +557,10 @@ test('drags a card within a column and across, through the move panel into Close
         const target = await box(reopened);
         return { x: target.x + target.width / 2, y: target.y + 80 };
       },
-      () => expect(reopened.locator('h2')).toContainText('Not allowed from To do'),
+      async () => {
+        await expect(reopened.locator('h2')).toContainText('Not allowed from To do');
+        await expect(reopened.locator('.wl-preview')).toHaveCount(0);
+      },
     );
     await expect.poll(() => keysIn(todo)).toEqual([`${KEY}-4`]);
     await expect(reopened.locator('h2')).not.toContainText('Not allowed');
@@ -673,6 +702,14 @@ test('since your last visit: another person changes two cards; the line, the mar
     await expect(piotr.getByRole('button', { name: /^Move / })).toHaveCount(0);
     await expect(piotr.getByText('Move a card with Alt')).toHaveCount(0);
     const viewerWrites = writes(piotr);
+    // A Viewer picks nothing up: a press and a pull on a card lifts no copy.
+    const viewed = await card(piotr, `${KEY}-2`).boundingBox();
+    await piotr.mouse.move(viewed!.x + viewed!.width / 2, viewed!.y + 40);
+    await piotr.mouse.down();
+    // Let go in the gap beside the card, so the press makes no click on its link.
+    await piotr.mouse.move(viewed!.x + viewed!.width + 6, viewed!.y + 80, { steps: 6 });
+    await expect(piotr.locator('.wl-lifted')).toHaveCount(0);
+    await piotr.mouse.up();
     await card(piotr, `${KEY}-2`).getByRole('link').first().focus();
     // The board acts on Alt+Arrow only after preventDefault: a key press that went through without it was handled and moved nothing.
     await piotr.evaluate(() =>
@@ -726,7 +763,7 @@ test('copies the line for an assistant and changes nothing, opens the board from
     await sprint.getByRole('link', { name: 'Open board' }).click();
     expect((await read).ok()).toBe(true);
     await expect(page).toHaveURL(new RegExp(`/projects/${KEY}/board\\?scope=sprint$`));
-    await expect(page.getByRole('heading', { level: 1, name: 'Sprint 1' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
     await expect.poll(() => keysIn(column(page, 'To do'))).toEqual([`${KEY}-1`, `${KEY}-2`]);
 
     // 2. Copy line for assistant, last in Move to: the line is on the clipboard, the toast says so, and nothing is written.
@@ -772,9 +809,12 @@ test('copies the line for an assistant and changes nothing, opens the board from
     await page.mouse.move(grip!.x + grip!.width / 2, grip!.y + grip!.height / 2);
     await page.mouse.down();
     await page.mouse.move(grip!.x + grip!.width / 2, grip!.y - 20, { steps: 6 });
-    const preview = page.locator('.cdk-drag-preview');
+    const preview = page.locator('.wl-lifted');
     await expect(preview).toBeVisible();
-    expect(await preview.evaluate((element) => getComputedStyle(element).rotate)).toBe('none');
+    // Neither scaled nor tilted under reduced motion.
+    expect(['none', 'matrix(1, 0, 0, 1, 0, 0)']).toContain(
+      await preview.evaluate((element) => getComputedStyle(element).transform),
+    );
     await page.mouse.move(640, 20, { steps: 10 });
     await page.mouse.up();
     await expect(preview).toHaveCount(0);

@@ -58,48 +58,33 @@
             }
           </app-banner>
         }
-        <!-- The meter beside the heading on a wide window (frame 01); below the split under the goal (frame 09), and below narrow before it (frame 11). CSS shows one of the two. -->
-        <ng-template #meter>
-          @if (sprint(); as sprint) {
-            <app-sprint-meter
-              [start]="sprint.startDate"
-              [end]="sprint.endDate"
-              [today]="board.today"
-            />
-            @if (left() === 1) {
-              <span class="days" i18n>Last day</span>
-            } @else {
-              <span class="days" i18n>{left(), plural,
-                =0 {No working days left}
-                other {{{ left() }} working days left}
-              }</span>
-            }
-          }
-        </ng-template>
+        <!-- The board's header (d-beacon-signal): one line with the title, the sprint (its name, meter, working days left and goal) or the scope's words, and the scope switch; the filters, the changed filter and the since-line on the header's filter line, which wraps once at most at 1024 with the sidebar open. The primary action's place stays empty until "New issue" comes. -->
         <app-page-header>
-          <h1 heading class="wl-page-title">
+          <h1 heading class="wl-page-title" i18n>Board</h1>
+          <div lead class="lead">
             @if (sprint(); as sprint) {
-              {{ sprint.name }}
-            } @else {
-              <ng-container i18n>Board</ng-container>
-            }
-          </h1>
-          @if (sprint(); as sprint) {
-            <div lead class="lead" [class.no-goal]="!sprint.goal">
-              @if (sprint.goal; as goal) {
-                <p class="goal">{{ goal }}</p>
+              <b class="sprint" [attr.title]="sprint.name">{{ sprint.name }}</b>
+              <app-sprint-meter
+                [start]="sprint.startDate"
+                [end]="sprint.endDate"
+                [today]="board.today"
+              />
+              @if (left() === 1) {
+                <span class="days" i18n>Last day</span>
+              } @else {
+                <span class="days" i18n>{left(), plural,
+                  =0 {No working days left}
+                  other {{{ left() }} working days left}
+                }</span>
               }
-              <span class="meter meter-narrow"><ng-container [ngTemplateOutlet]="meter" /></span>
-            </div>
-          }
-          @if (sprint()) {
-            <span actions class="meter meter-wide"
-              ><ng-container [ngTemplateOutlet]="meter"
-            /></span>
-          }
-        </app-page-header>
-        <div class="tools" [class.with-since]="!noSprint() && store.since() !== null">
-          <nav class="wl-segmented scope" aria-label="Board scope" i18n-aria-label>
+              @if (sprint.goal; as goal) {
+                <p class="goal" [attr.title]="goal">{{ goal }}</p>
+              }
+            } @else if (board.scope === 'open') {
+              <span i18n>Every open issue</span>
+            }
+          </div>
+          <nav actions class="wl-segmented scope" aria-label="Board scope" i18n-aria-label>
             <a
               appButton="ghost"
               size="sm"
@@ -107,14 +92,9 @@
               [queryParams]="{ scope: 'sprint' }"
               [queryParamsHandling]="'merge'"
               [attr.aria-current]="board.scope === 'sprint' ? 'page' : null"
+              i18n
+              >Sprint</a
             >
-              @if (board.sprint; as running) {
-                <!-- One line: a long sprint name ends in an ellipsis, and stays whole in the link's name. -->
-                <span class="sprint-name">{{ running.name }}</span>
-              } @else {
-                <ng-container i18n>Sprint</ng-container>
-              }
-            </a>
             <a
               appButton="ghost"
               size="sm"
@@ -127,35 +107,37 @@
             >
           </nav>
           @if (!noSprint()) {
-            @if (store.since(); as since) {
-              <!-- Since your last visit (plan decisions 17, 19): not on a first visit, which stays unmarked. -->
-              <app-board-since [since]="since" (next)="nextChanged(true)" />
-            }
-          }
-          @if (!noSprint() && project) {
-            <app-filter-bar
-              [filters]="filters()"
-              [project]="project"
-              [withStatus]="false"
-              [people]="store.people()"
-              [labels]="store.labels()"
-              [me]="session.person()"
-              (changed)="change($event)"
-              (wanted)="want($event)"
-            >
-              @if (store.since() !== null || changedOnly()) {
-                <app-filter-pill
-                  class="changed"
-                  label="Changed since my last visit"
-                  i18n-label
-                  [pressed]="changedOnly()"
-                  (pressedChange)="toggleChanged($event)"
-                  ><app-changed-mark pillGlyph size="line" decorative tone="quiet"
-                /></app-filter-pill>
+            <div filters class="tools">
+              @if (project) {
+                <app-filter-bar
+                  [filters]="filters()"
+                  [project]="project"
+                  [withStatus]="false"
+                  [people]="store.people()"
+                  [labels]="store.labels()"
+                  [me]="session.person()"
+                  (changed)="change($event)"
+                  (wanted)="want($event)"
+                >
+                  @if (store.since() !== null || changedOnly()) {
+                    <app-filter-pill
+                      class="changed"
+                      label="Changed since my last visit"
+                      i18n-label
+                      [pressed]="changedOnly()"
+                      (pressedChange)="toggleChanged($event)"
+                      ><app-changed-mark pillGlyph size="line" decorative tone="quiet"
+                    /></app-filter-pill>
+                  }
+                  @if (store.since(); as since) {
+                    <!-- Since your last visit (plan decisions 17, 19), at the filter line's end beside the changed filter: not on a first visit, which stays unmarked. -->
+                    <app-board-since [since]="since" (next)="nextChanged(true)" />
+                  }
+                </app-filter-bar>
               }
-            </app-filter-bar>
+            </div>
           }
-        </div>
+        </app-page-header>
         @if (canMove()) {
           <p class="tw:sr-only" [id]="hintId" i18n>
             Move a card with Alt (Option on a Mac) and the arrow keys, or with its Move to button.
@@ -260,7 +242,7 @@
           }
         </div>
       } @else if (single()) {
-        <div class="gutters single-board board" [class.wl-fade-in]="waited()" cdkDropListGroup>
+        <div class="gutters single-board board" [class.wl-fade-in]="waited()">
           <app-form-field label="Column" i18n-label>
             <app-select [options]="choices()" [value]="chosen()" (picked)="chosen.set($event)">
               <ng-template appSelectOption [appSelectOptionOf]="choices()" let-option>
@@ -286,16 +268,12 @@
               [canMove]="canMove()"
               [movesOf]="movesOf()"
               [hintId]="canMove() ? hintId : null"
-              [dragOff]="!canMove() || split()"
               [accepts]="accepts()"
               [dragged]="dragged()"
               [pendingKey]="waiting()?.card?.key ?? null"
               [held]="held()"
               [sheet]="sheet()"
               (picked)="picked($event)"
-              (lifted)="lifted($event)"
-              (landed)="landed()"
-              (dropped)="dropped($event)"
             />
           } @else {
             @for (column of columns(); track column.status.id) {
@@ -309,28 +287,25 @@
                   [canMove]="canMove()"
                   [movesOf]="movesOf()"
                   [hintId]="canMove() ? hintId : null"
-                  [dragOff]="!canMove() || split()"
                   [accepts]="accepts()"
                   [dragged]="dragged()"
                   [pendingKey]="waiting()?.card?.key ?? null"
                   [held]="held()"
                   [sheet]="sheet()"
                   (picked)="picked($event)"
-                  (lifted)="lifted($event)"
-                  (landed)="landed()"
-                  (dropped)="dropped($event)"
                 />
               }
             }
           }
         </div>
       } @else {
-        <div class="body board" [class.wl-fade-in]="waited()" cdkDropListGroup>
-          <!-- cdkScrollable: CDK follows the strip's own scroll during a drag (its auto-scroll near an edge), or the drop lists keep the places they had before it scrolled. -->
-          <div class="strip" cdkScrollable role="region" aria-label="Board columns" i18n-aria-label>
+        <div class="body board" [class.wl-fade-in]="waited()" [class.wl-arrive]="arriving()">
+          <!-- The strip is the board's one scroller: the drag scrolls it near its edges. -->
+          <div class="strip" role="region" aria-label="Board columns" i18n-aria-label>
             <div class="columns">
               @for (column of columns(); track column.status.id) {
                 <app-board-column
+                  [order]="$index"
                   [status]="column.status"
                   [cards]="column.cards"
                   [days]="days()"
@@ -338,21 +313,21 @@
                   [canMove]="canMove()"
                   [movesOf]="movesOf()"
                   [hintId]="canMove() ? hintId : null"
-                  [dragOff]="!canMove() || split()"
                   [accepts]="accepts()"
                   [dragged]="dragged()"
                   [pendingKey]="waiting()?.card?.key ?? null"
                   [held]="held()"
                   [sheet]="sheet()"
                   (picked)="picked($event)"
-                  (lifted)="lifted($event)"
-                  (landed)="landed()"
-                  (dropped)="dropped($event)"
                 />
               }
             </div>
           </div>
-          <app-board-done-rail [folded]="doneFolded()" (fold)="foldDone($event)">
+          <app-board-done-rail
+            [folded]="doneFolded()"
+            [style.--lane-i]="columns().length"
+            (fold)="foldDone($event)"
+          >
             <app-board-done-panel
               [statuses]="lanes().done"
               [cards]="board.done"
@@ -363,16 +338,12 @@
               [canMove]="canMove()"
               [movesOf]="movesOf()"
               [hintId]="canMove() ? hintId : null"
-              [dragOff]="!canMove() || split()"
               [accepts]="accepts()"
               [dragged]="dragged()"
               [pendingKey]="waiting()?.card?.key ?? null"
               [held]="held()"
               [sheet]="sheet()"
               (picked)="picked($event)"
-              (lifted)="lifted($event)"
-              (landed)="landed()"
-              (dropped)="dropped($event)"
             />
           </app-board-done-rail>
         </div>

@@ -1,14 +1,15 @@
 /* The done panel (board-c frame 01): the panel surface at the board's right, its own scroll; compact rows that change their background on hover, as rows do (design system 4.2), with the ring inside the row. --done-panel-width is public: the one-column board sets 100 %. */
 :host {
   --row-handle: var(--handle);
+  --row-rule: 1px;
   display: block;
   inline-size: var(--done-panel-width, var(--board-done-panel));
   flex: 0 0 var(--done-panel-width, var(--board-done-panel));
   box-sizing: border-box;
   padding: var(--space-6) 0 var(--space-10);
-  border-radius: var(--radius-panel);
-  background: var(--panel);
-  box-shadow: var(--panel-shadow);
+  border-radius: var(--radius-lane);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
   overflow: auto;
 }
 
@@ -20,7 +21,21 @@
 }
 
 section {
-  padding: var(--space-6) var(--space-12) 0;
+  margin: 0 var(--space-4);
+  padding: var(--space-6) var(--space-8) var(--space-4);
+  border-radius: var(--radius-lane);
+  transition:
+    background-color var(--dur-base) var(--curve-out),
+    box-shadow var(--dur-base) var(--curve-out);
+}
+
+/* Compact rows divided by a hairline (d-beacon-signal Done). */
+.row + .row::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--space-8) auto;
+  block-size: var(--row-rule);
+  background: var(--hairline2);
 }
 
 .head {
@@ -40,6 +55,7 @@ section {
 }
 
 .rows {
+  position: relative;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -131,12 +147,6 @@ app-board-handle {
   flex-wrap: wrap;
 }
 
-/* A section the dragged card may not enter dims (board-c-moves frame 01), its rows keeping their contrast. */
-section.refused {
-  border-radius: var(--radius-md);
-  background: var(--refused-surface);
-}
-
 /* An empty section keeps its list over "No cards.", the drop target. */
 section {
   display: grid;
@@ -180,10 +190,4 @@ section {
   .row app-board-handle {
     opacity: 1;
   }
-}
-
-/* The section a card is dragged over (board-c-moves frame 02): ringed. Its insertion line stays where CDK put the placeholder (the section never sorts): a rule here cannot reach a placeholder that came from a column, which carries the column's style scope. */
-section:has(> .rows.cdk-drop-list-dragging) {
-  border-radius: var(--radius-md);
-  box-shadow: var(--ring-open);
 }

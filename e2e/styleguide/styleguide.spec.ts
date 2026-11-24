@@ -220,14 +220,28 @@ test('the board parts pass axe with a card’s Move to open, toggle the changed 
   await expect(refused.getByRole('heading', { level: 2 })).toContainText(
     'Not allowed from Reopened',
   );
-  // A column has no surface of its own; the refusing one takes --refused-surface.
-  const [surface, plain] = await parts
-    .locator('app-board-column')
-    .evaluateAll((columns) => columns.map((column) => getComputedStyle(column).backgroundColor));
-  expect([surface, plain]).toEqual(['rgba(0, 0, 0, 0)', 'rgba(0, 0, 0, 0)']);
+  // A column stands on the --lane surface (d-beacon-signal); the refusing one takes --refused-surface.
+  const [plain, lane] = await parts
+    .locator('app-board-column:not(.refused)')
+    .first()
+    .evaluate((column) => {
+      const probe = document.createElement('span');
+      probe.style.backgroundColor = 'var(--lane)';
+      document.body.append(probe);
+      const value = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return [getComputedStyle(column).backgroundColor, value];
+    });
+  expect(plain).toBe(lane);
   // The token's own value, resolved in this theme by a probe that uses it.
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
+    // The lane's surface fades between themes (--dur-base): read it once the fade has ended.
+    await refused.evaluate((column) =>
+      Promise.all(
+        column.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
+      ),
+    );
     const [taken, token] = await refused.evaluate((column) => {
       const probe = document.createElement('span');
       probe.style.backgroundColor = 'var(--refused-surface)';

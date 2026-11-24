@@ -1,4 +1,3 @@
-import { CdkDragHandle } from '@angular/cdk/drag-drop';
 import { Component, computed, input, output } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { BoardCard } from '@wilco/contracts';
@@ -19,7 +18,7 @@ import { actorName, lastChangeWords } from './board-words';
 
 let cards = 0;
 
-/** One card of the board (board-c frame 01, board-c-states frame 16; plan decisions 8, 19 to 21): the changed mark at its corner, who did what last and when (face 22, or the wilco mark for the system), the title (three lines at most; the link to the issue, its name the whole title, stretched over the card and described by the rest), the key row (type, key, size, the priority glyph above Medium only, the assignee's face at its end), at most two chips (stuck is the only one with data), the history strip, and for a person who may move it the Move to handle (shown on hover and focus, always on a touch screen). Presentational: it sends nothing and emits the move picked. */
+/** One card of the board, laid out as the d-beacon-signal card (plan decisions 8, 19 to 21): the first line (type, key, then the priority glyph above Medium only, the size, the assignee's face and the changed mark), the title (two lines at most; the link to the issue, its name the whole title, stretched over the card and described by the rest), at most two chips (stuck is the only one with data), and under a hairline the quiet last change (face 22, or the wilco mark for the system), the history strip and, for a person who may move it, the Move to button (shown on hover and focus, always on a touch screen). The whole card is picked up by the board's drag; the button is Move to for the keyboard and touch. Presentational: it sends nothing and emits the move picked. */
 @Component({
   selector: 'app-board-card',
   host: { '[class.marked]': 'card().changed' },
@@ -37,7 +36,6 @@ let cards = 0;
     TypeIcon,
     RelativeTimePipe,
     BoardHandle,
-    CdkDragHandle,
   ],
   templateUrl: './board-card.html',
   styleUrl: './board-card.css',

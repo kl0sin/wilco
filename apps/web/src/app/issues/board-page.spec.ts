@@ -1,8 +1,5 @@
-import { CdkDrag, CdkDropList, type CdkDragDrop } from '@angular/cdk/drag-drop';
 import { Clipboard } from '@angular/cdk/clipboard';
-import { CdkScrollable } from '@angular/cdk/scrolling';
 import { TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
 import type { Board, BoardCard, BoardMoved, ProjectDetail, Status } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
@@ -13,6 +10,7 @@ import { ToastService } from '../toasts/toast.service';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { NOW } from '../ui/format/now';
 import { BoardPage } from './board-page';
+import type { BoardDrop } from './board-drag';
 import { BOARD, boardCard, FLEET, PEOPLE, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -137,10 +135,15 @@ describe('BoardPage', () => {
     vi.unstubAllGlobals();
   });
 
-  it('loads the board of the route’s key and shows the sprint header', async () => {
+  it('loads the board of the route’s key and shows the sprint header: the title, then the sprint’s name, meter, days left and goal on one line', async () => {
     const { el, boardGets } = await render();
     expect(boardGets()).toEqual(['/projects/FLT/board']);
-    expect([...el.querySelectorAll('h1')].map(words)).toEqual(['Sprint 14']);
+    expect([...el.querySelectorAll('h1')].map(words)).toEqual(['Board']);
+    expect(words(el.querySelector('app-page-header .lead .sprint'))).toBe('Sprint 14');
+    expect(
+      el.querySelector('app-page-header nav[actions][aria-label="Board scope"]'),
+    ).not.toBeNull();
+    expect(el.querySelector('app-page-header .filters app-filter-bar')).not.toBeNull();
     expect(words(el.querySelector('.goal'))).toBe(BOARD.sprint?.goal);
     expect(el.querySelector('app-sprint-meter')).not.toBeNull();
     expect(words(el.querySelector('.days'))).toBe('4 working days left');
@@ -179,13 +182,14 @@ describe('BoardPage', () => {
     });
     const nav = el.querySelector('nav[aria-label="Board scope"]') as HTMLElement;
     const links = () => [...nav.querySelectorAll('a')];
-    expect(links().map(words)).toEqual(['Sprint 14', 'All open']);
+    expect(links().map(words)).toEqual(['Sprint', 'All open']);
     expect(links().map((a) => a.getAttribute('aria-current'))).toEqual(['page', null]);
     expect(nav.querySelector('[role="tab"]')).toBeNull();
     expect(links()[1]?.getAttribute('href')).toBe('/?scope=open');
     await go('/?scope=open');
     expect(boardGets().at(-1)).toBe(`/projects/FLT/board?scope=open&${SINCE}`);
     expect([...el.querySelectorAll('h1')].map(words)).toEqual(['Board']);
+    expect(words(el.querySelector('app-page-header .lead'))).toBe('Every open issue');
     expect(el.querySelector('.goal')).toBeNull();
     expect(el.querySelector('app-sprint-meter')).toBeNull();
     expect(links().map((a) => a.getAttribute('aria-current'))).toEqual([null, 'page']);
@@ -316,7 +320,7 @@ describe('BoardPage', () => {
     );
     failed.button('Try again')?.click();
     await failed.fixture.whenStable();
-    expect([...failed.el.querySelectorAll('h1')].map(words)).toEqual(['Sprint 14']);
+    expect([...failed.el.querySelectorAll('h1')].map(words)).toEqual(['Board']);
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
     const missing = await render({
@@ -522,7 +526,7 @@ describe('BoardPage', () => {
     );
     expect(
       el.querySelector('nav[aria-label="Board scope"] a[aria-current]')?.textContent,
-    ).toContain('Sprint 14');
+    ).toContain('Sprint');
   });
 
   it('says on the no-sprint state too that the board for all open issues could not be loaded', async () => {
@@ -570,13 +574,11 @@ describe('BoardPage', () => {
     expect(words(el.querySelector('app-empty-state'))).toBe('No open issues.');
   });
 
-  it('shows the sprint meter once to every reader, after the goal in the header', async () => {
+  it('shows the sprint meter once, on the header’s line after the sprint’s name', async () => {
     const { el } = await render();
     const meters = [...el.querySelectorAll('app-sprint-meter')];
-    expect(meters).toHaveLength(2);
-    // One for wide windows beside the heading, one under the goal below the split: CSS shows one.
-    expect(el.querySelector('.meter-wide app-sprint-meter')).not.toBeNull();
-    expect(el.querySelector('.lead .meter-narrow app-sprint-meter')).not.toBeNull();
+    expect(meters).toHaveLength(1);
+    expect(meters[0]?.previousElementSibling?.classList.contains('sprint')).toBe(true);
   });
 
   describe('moving cards', () => {
@@ -629,30 +631,54 @@ describe('BoardPage', () => {
           .map((call) => call.body);
       const columnOf = (key: string) =>
         words(item(key)?.closest('app-board-column, section')?.querySelector('h2'));
-      const lists = () =>
-        fixture.debugElement
-          .queryAll(By.directive(CdkDropList))
-          .map((node) => node.injector.get(CdkDropList) as CdkDropList<Status>);
-      const list = (name: string) =>
-        lists().find((each) => each.data.name === name) as CdkDropList<Status>;
-      const drag = (key: string) =>
-        fixture.debugElement
-          .queryAll(By.directive(CdkDrag))
-          .map((node) => node.injector.get(CdkDrag) as CdkDrag<BoardCard>)
-          .find((each) => each.data.key === key) as CdkDrag<BoardCard>;
+      /** The page as the board's drag talks to it (BoardDrag's hooks): jsdom lays nothing out, so the drag's own pointer work is board-drag.spec's. */
+      const view = () =>
+        fixture.componentInstance as unknown as {
+          lifted(card: BoardCard): void;
+          dropped(drop: BoardDrop): void;
+          landed(): void;
+          dragHooks(): { enabled(): boolean; accepts(card: BoardCard, to: Status): boolean };
+        };
+      const cardOf = (key: string) => {
+        const shown = (fixture.componentInstance as unknown as { board(): Board | null }).board();
+        return [...(shown?.cards ?? []), ...(shown?.done ?? [])].find(
+          (each) => each.key === key,
+        ) as BoardCard;
+      };
+      /** A pick-up of `key`, as the drag tells it: `end` puts it back (Escape, a release outside), as the drag tells that. */
+      const drag = (key: string) => {
+        const card = cardOf(key);
+        view().lifted(card);
+        fixture.detectChanges();
+        return {
+          card,
+          end: async () => {
+            view().dropped({
+              card,
+              to: card.status,
+              index: 0,
+              within: true,
+              previousIndex: 0,
+              outside: true,
+            });
+            view().landed();
+            await fixture.whenStable();
+          },
+        };
+      };
       const drop = async (key: string, into: string, index: number, over = true) => {
-        const source = drag(key);
-        source.started.emit({ source, event: new MouseEvent('mousedown') } as never);
-        const from = source.dropContainer as CdkDropList<Status>;
-        list(into).dropped.emit({
-          previousContainer: from,
-          container: list(into),
-          previousIndex: from.getSortedItems().indexOf(source),
-          currentIndex: index,
-          item: source,
-          isPointerOverContainer: over,
-        } as unknown as CdkDragDrop<Status, Status, BoardCard>);
-        source.ended.emit({ source } as never);
+        const card = cardOf(key);
+        const lane = item(key)?.parentElement;
+        view().lifted(card);
+        view().dropped({
+          card,
+          to: status(into),
+          index,
+          within: card.status.name === into,
+          previousIndex: [...(lane?.children ?? [])].indexOf(item(key) as Element),
+          outside: !over,
+        });
+        view().landed();
         await fixture.whenStable();
       };
       return {
@@ -666,8 +692,7 @@ describe('BoardPage', () => {
         panelButton,
         moves,
         columnOf,
-        lists,
-        list,
+        view,
         drag,
         drop,
       };
@@ -894,39 +919,27 @@ describe('BoardPage', () => {
       panelButton('Cancel')?.click();
       await fixture.whenStable();
       expect(boardGets()).toHaveLength(2);
-      const source = drag('FLT-527');
-      source.started.emit({ source, event: new MouseEvent('mousedown') } as never);
+      const lifted = drag('FLT-527');
       document.dispatchEvent(new Event('visibilitychange'));
       await fixture.whenStable();
       expect(boardGets()).toHaveLength(2);
-      source.ended.emit({ source } as never);
-      const from = source.dropContainer as CdkDropList<Status>;
-      from.dropped.emit({
-        previousContainer: from,
-        container: from,
-        previousIndex: 0,
-        currentIndex: 0,
-        item: source,
-        isPointerOverContainer: true,
-      } as unknown as CdkDragDrop<Status, Status, BoardCard>);
-      await fixture.whenStable();
+      await lifted.end();
       expect(boardGets()).toHaveLength(3);
     });
 
     it('does not let a card into a column the workflow refuses, and says why', async () => {
-      const { el, fixture, drag, list } = await board({ 'GET /projects/FLT': ok(NARROW) });
-      const source = drag('FLT-449');
-      source.started.emit({ source, event: new MouseEvent('mousedown') } as never);
-      fixture.detectChanges();
+      const { el, fixture, drag, view } = await board({ 'GET /projects/FLT': ok(NARROW) });
+      const lifted = drag('FLT-449');
       const head = (name: string) =>
         [...el.querySelectorAll('h2')].find((h) => words(h)?.startsWith(name));
       expect(words(head('To do'))).toBe('To do Not allowed from Reopened');
       expect(words(head('In progress'))).toBe('In progress');
-      expect(list('To do').enterPredicate(source, list('To do'))).toBe(false);
-      expect(list('In progress').enterPredicate(source, list('In progress'))).toBe(true);
+      const accepts = view().dragHooks().accepts;
+      expect(accepts(lifted.card, status('To do'))).toBe(false);
+      expect(accepts(lifted.card, status('In progress'))).toBe(true);
       // Its own column takes it back.
-      expect(list('Reopened').enterPredicate(source, list('Reopened'))).toBe(true);
-      source.ended.emit({ source } as never);
+      expect(accepts(lifted.card, status('Reopened'))).toBe(true);
+      await lifted.end();
       fixture.detectChanges();
       expect(words(head('To do'))).toBe('To do');
     });
@@ -948,8 +961,13 @@ describe('BoardPage', () => {
       // Now FLT-501, FLT-508, FLT-527: FLT-508 dropped at the top lands before FLT-501.
       await drop('FLT-508', 'To do', 0);
       expect(moves()[1]).toMatchObject({ key: 'FLT-508', before: 'FLT-501' });
-      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-508 above FLT-501.'));
+      // A drop says where the card went in a toast, heard once (role status), not by the announcer too.
+      const toasts = TestBed.inject(ToastService);
+      await vi.waitFor(() =>
+        expect(toasts.current()).toEqual({ text: 'Moved FLT-508 above FLT-501.', tone: 'done' }),
+      );
       // A drop where the card already was: nothing sent, nothing said.
+      toasts.dismiss();
       const said = announced();
       const at = [...(item('FLT-501')?.parentElement?.children ?? [])].indexOf(
         item('FLT-501') as Element,
@@ -958,6 +976,7 @@ describe('BoardPage', () => {
       expect(moves()).toHaveLength(2);
       await new Promise((resolve) => setTimeout(resolve, 150));
       expect(announced()).toBe(said);
+      expect(toasts.current()).toBeNull();
     });
 
     it('writes nothing for a release outside every lane, and lets the reloads go', async () => {
@@ -1123,18 +1142,19 @@ describe('BoardPage', () => {
       await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-527')));
     });
 
-    it('lets the drop lists follow the strip’s own scroll during a drag', async () => {
-      const { fixture } = await board();
-      const strip = fixture.debugElement.query(By.directive(CdkScrollable));
-      expect(strip?.nativeElement.classList.contains('strip')).toBe(true);
-    });
-
-    it('turns drag off below 900 px and keeps Move to', async () => {
+    it('picks nothing up below 900 px, for a reader, or while the move panel is open, and keeps Move to', async () => {
       media({ split: true });
-      const { lists, el } = await board();
-      expect(lists().length).toBeGreaterThan(0);
-      expect(lists().every((each) => each.disabled)).toBe(true);
-      expect(el.querySelectorAll('app-board-handle').length).toBeGreaterThan(0);
+      const split = await board();
+      expect(split.view().dragHooks().enabled()).toBe(false);
+      expect(split.el.querySelectorAll('app-board-handle').length).toBeGreaterThan(0);
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      media();
+      const wide = await board();
+      expect(wide.view().dragHooks().enabled()).toBe(true);
+      expect(wide.el.querySelectorAll('li.movable').length).toBeGreaterThan(0);
+      await wide.pick('FLT-449', 'Code review');
+      expect(wide.view().dragHooks().enabled()).toBe(false);
     });
 
     it('announces "To the top" and "To the bottom" with part A’s words', async () => {
@@ -1474,12 +1494,11 @@ describe('BoardPage', () => {
         vi.restoreAllMocks();
         TestBed.resetTestingModule();
         const second = await board();
-        const source = second.drag('FLT-527');
-        source.started.emit({ source, event: new MouseEvent('mousedown') } as never);
+        const lifted = second.drag('FLT-527');
         await second.fixture.whenStable();
         const dragging = await j(second.fixture, link(second.el, 'FLT-527'));
         expect(dragging.defaultPrevented).toBe(false);
-        source.ended.emit({ source } as never);
+        await lifted.end();
         void drag;
       });
 

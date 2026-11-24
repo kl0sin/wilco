@@ -33,7 +33,7 @@ import { RelativeTimePipe } from '../ui/format/relative-time';
     }
     .since {
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
       align-items: center;
       gap: var(--space-6) var(--space-10);
       margin: 0;
@@ -41,8 +41,10 @@ import { RelativeTimePipe } from '../ui/format/relative-time';
       line-height: var(--lh-small);
       color: var(--text2);
     }
+    /* --since-said-max is public: the board's filter line keeps the sentence to two short lines beside the filters. */
     .said {
       min-inline-size: 0;
+      max-inline-size: var(--since-said-max, none);
     }
     app-changed-mark {
       align-self: flex-start;

@@ -1,21 +1,21 @@
 @let card = this.card();
-@if (card.changed) {
-  <app-changed-mark class="mark" [id]="ids.mark" />
-}
-@if (change(); as change) {
-  <p class="last" [id]="ids.last">
-    @if (change.actor; as actor) {
-      <app-face [person]="actor" decorative />
-    } @else {
-      <app-mark tone="ink" [size]="22" />
-    }
-    <span i18n
-      ><b>{{ change.who }}</b> {{ change.words }},
-      <time [attr.datetime]="change.at">{{ change.at | relativeTime }}</time></span
-    >
-  </p>
-}
-<!-- Not draggable: Chrome would drag the link itself from under the handle and cancel the card's drag (pointercancel). -->
+<div class="meta" [id]="ids.meta">
+  <app-type-icon [icon]="card.type.icon" [name]="card.type.name" />
+  <app-issue-key size="sm" [key]="card.key" />
+  <span class="grow"></span>
+  <app-priority-glyph [priority]="card.priority" named />
+  @if (card.size; as size) {
+    <app-size-chip [size]="size" />
+  }
+  @if (card.assignee; as who) {
+    <span class="tw:sr-only" i18n>Assigned to {{ who.name }}</span>
+    <app-face [person]="who" decorative />
+  }
+  @if (card.changed) {
+    <app-changed-mark class="mark" [id]="ids.mark" />
+  }
+</div>
+<!-- Not draggable: the browser would drag the link itself and cancel the card's drag (pointercancel). -->
 <a
   class="title"
   appListRow
@@ -25,19 +25,6 @@
   [attr.aria-keyshortcuts]="canMove() ? shortcuts : null"
   >{{ card.title }}</a
 >
-<div class="meta" [id]="ids.meta">
-  <app-type-icon [icon]="card.type.icon" [name]="card.type.name" />
-  <app-issue-key size="sm" [key]="card.key" />
-  @if (card.size; as size) {
-    <app-size-chip [size]="size" />
-  }
-  <app-priority-glyph [priority]="card.priority" named />
-  <span class="grow"></span>
-  @if (card.assignee; as who) {
-    <span class="tw:sr-only" i18n>Assigned to {{ who.name }}</span>
-    <app-face [person]="who" decorative />
-  }
-</div>
 @if (card.stuck; as stuck) {
   <div class="chips" [id]="ids.chips">
     <app-chip tone="warn"
@@ -65,21 +52,35 @@
   </div>
 }
 <div class="foot">
-  <app-activity-strip
-    [days]="ticks()"
-    [dates]="days()"
-    [todayIndex]="todayIndex()"
-    [markToday]="days().includes(today())"
-  />
-  @if (canMove()) {
-    <app-board-handle
-      cdkDragHandle
-      [key]="card.key"
-      [moves]="moves()"
-      [hintId]="hintId()"
-      [held]="held()"
-      [sheet]="sheet()"
-      (picked)="picked.emit($event)"
-    />
+  @if (change(); as change) {
+    <p class="last" [id]="ids.last">
+      @if (change.actor; as actor) {
+        <app-face [person]="actor" decorative />
+      } @else {
+        <app-mark tone="ink" [size]="22" />
+      }
+      <span i18n
+        ><b>{{ change.who }}</b> {{ change.words }},
+        <time [attr.datetime]="change.at">{{ change.at | relativeTime }}</time></span
+      >
+    </p>
   }
+  <div class="history">
+    <app-activity-strip
+      [days]="ticks()"
+      [dates]="days()"
+      [todayIndex]="todayIndex()"
+      [markToday]="days().includes(today())"
+    />
+    @if (canMove()) {
+      <app-board-handle
+        [key]="card.key"
+        [moves]="moves()"
+        [hintId]="hintId()"
+        [held]="held()"
+        [sheet]="sheet()"
+        (picked)="picked.emit($event)"
+      />
+    }
+  </div>
 </div>

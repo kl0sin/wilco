@@ -1,7 +1,5 @@
-import { CdkDropList } from '@angular/cdk/drag-drop';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import type { BoardCard, BoardScope, ProjectDetail, Status } from '@wilco/contracts';
 import { cardMoves, lanesOf, type CardMove } from './board';
@@ -185,19 +183,23 @@ describe('BoardDonePanel', () => {
     expect(declared(handle, 'transition')).toContain('none');
   });
 
-  it('makes each section a drop list that never sorts, taking what its status may take', async () => {
-    const { fixture } = await render((host) => host.canMove.set(true));
-    const lists = fixture.debugElement
-      .queryAll(By.directive(CdkDropList))
-      .map((node) => node.injector.get(CdkDropList));
-    expect(lists.map((list) => [list.data.name, list.sortingDisabled])).toEqual([
-      ['Done', true],
-      ['Closed', true],
+  it('makes each section a lane of the board’s drag that never sorts, lit in its status colour', async () => {
+    const { el } = await render((host) => host.canMove.set(true));
+    const sections = [...el.querySelectorAll<HTMLElement>('section')];
+    expect(sections.every((section) => section.hasAttribute('data-lane'))).toBe(true);
+    expect(sections.map((section) => section.style.getPropertyValue('--st'))).toEqual([
+      `var(--${status('Done').color}, var(--st-done))`,
+      `var(--${status('Closed').color}, var(--st-done))`,
     ]);
-    const reopened = { data: BOARD.cards[3] } as never;
-    void status;
-    expect(lists[0]?.enterPredicate(reopened, lists[0])).toBe(true);
-    expect(lists[1]?.enterPredicate(reopened, lists[1])).toBe(false);
+    expect(
+      sections.map((section) => {
+        const list = section.querySelector('ul') as HTMLElement;
+        return [list.dataset['zone'], list.dataset['sorting']];
+      }),
+    ).toEqual([
+      [status('Done').id, 'off'],
+      [status('Closed').id, 'off'],
+    ]);
   });
 
   it('says in a section’s head that the card being dragged may not come in', async () => {
@@ -220,12 +222,11 @@ describe('BoardDonePanel', () => {
     expect(el.querySelector('li[data-key="FLT-517"] app-board-handle')).not.toBeNull();
   });
 
-  it('rings the section a card is dragged over (board-c-moves frame 02)', async () => {
+  it('lights the section a card is dragged over in its status colour', async () => {
     const { el } = await render((host) => host.canMove.set(true));
     const section = el.querySelectorAll('section')[0] as HTMLElement;
-    const rows = section.querySelector('ul') as HTMLElement;
-    rows.classList.add('cdk-drop-list-dragging');
-    expect(declared(section, 'box-shadow')).toBe('var(--ring-open)');
+    section.classList.add('wl-lit');
+    expect(declared(section, 'box-shadow')).toContain('var(--st) 75%');
   });
 
   it('never lets the browser drag a row’s link, which would cancel the row’s drag', async () => {
