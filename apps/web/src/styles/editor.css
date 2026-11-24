@@ -24,15 +24,12 @@
   }
 
   /* A code block wraps while it is edited (ProseMirror's own rule): one that scrolled would be a scroll region a keyboard cannot reach inside the text (WCAG 2.1.1). */
-  /* Focus: the global ring around the text, inside the frame (design-system.md 5.2); in the New issue dialog the caret alone, as its title (the owner's ruling), the outline kept transparent for forced colours. */
+  /* Focus: the caret alone, in the signal colour, on the issue page and in the New issue dialog alike (the owner's ruling). The outline is kept transparent so a forced-colours theme still draws one. */
   .wl-editor-body .ProseMirror:focus-visible {
     outline: var(--focus-ring);
+    outline-color: transparent;
     outline-offset: var(--space-6);
     border-radius: var(--radius-sm);
-  }
-
-  .look-dialog .wl-editor-body .ProseMirror:focus-visible {
-    outline-color: transparent;
   }
 
   .wl-editor-body .ProseMirror pre {
@@ -209,7 +206,7 @@
     white-space: pre-wrap;
   }
 
-  /* Markdown source: the stored text, in the editor's frame and height. */
+  /* Markdown source: the stored text, at the editor's height. */
   .wl-editor-source {
     box-sizing: border-box;
     display: block;

@@ -242,10 +242,7 @@ const ABOVE: ConnectedPosition[] = [
       z-index: var(--z-content);
       block-size: var(--editor-bar);
       margin-inline: var(--editor-bar-margin, 0);
-      padding-inline: var(--editor-bar-pad, var(--space-8));
-      border-start-start-radius: var(--editor-bar-radius, 0);
-      border-start-end-radius: var(--editor-bar-radius, 0);
-      background: var(--editor-bar-bg, var(--field));
+      background: var(--card);
       overflow-x: auto;
       scrollbar-width: none;
       box-shadow: var(--divider-below);

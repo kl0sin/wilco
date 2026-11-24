@@ -55,7 +55,7 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
 );
 
 /**
- * Where a description is written (the issue page's card, look `card`; the New issue dialog, look `dialog`): the description editor, loaded the first time one is shown so that reading an issue costs nothing more. Until its chunk arrives the place is the plain Markdown text area, in the editor's own frame and height with the toolbar's room kept, so nothing blocks typing and nothing moves when the editor takes over with what was typed and the focus; if the chunk cannot load, the text area stays and a quiet line says so. The value is the Markdown, two-way.
+ * Where a description is written (the issue page's card, look `card`; the New issue dialog, look `dialog`): the description editor, loaded the first time one is shown so that reading an issue costs nothing more. Until its chunk arrives the place is the plain Markdown text area, at the editor's own height with the toolbar's room kept, so nothing blocks typing and nothing moves when the editor takes over with what was typed and the focus; if the chunk cannot load, the text area stays and a quiet line says so. The value is the Markdown, two-way.
  */
 @Component({
   selector: 'app-description-field',
@@ -84,45 +84,22 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
     }
   `,
   styles: `
+    /* One look in both places (the owner's ruling): no frame and no ring, the toolbar over a hairline, the text on the card's own surface in line with the read view. The bar reaches a button's inset past the text, so its first icon starts where the text does. */
     :host {
       --editor-bar: 42px; /* 30 px buttons, 6 above and below */
-      --editor-pad: var(--space-12) var(--space-16) var(--space-14);
-      --editor-pad-block: 26px; /* the two above */
+      --editor-pad: var(--space-8) 0;
+      --editor-pad-block: 16px; /* the two above */
       --editor-min: 154px; /* seven lines of 22 */
-      --editor-bar-bg: var(--field);
-      --editor-border: 1px;
-      --editor-bar-radius: calc(
-        var(--radius-lg) - var(--editor-border)
-      ); /* inside the frame's border */
+      --editor-bar-margin: calc(-1 * var(--space-8));
       display: block;
       min-inline-size: 0;
     }
     :host(.look-dialog) {
-      --editor-pad: var(--space-8) 0;
-      --editor-pad-block: 16px;
       --editor-min: 132px; /* six lines */
-      --editor-bar-bg: var(--card);
-      --editor-bar-radius: 0;
-      --editor-bar-pad: 0;
-      --editor-bar-margin: calc(-1 * var(--space-8));
-    }
-    /* A border, not the inset ring: the sticky toolbar's fill would cover a ring. */
-    .frame {
-      border: var(--editor-border) solid var(--control-ring);
-      border-radius: var(--radius-lg);
-      background: var(--field);
-      transition: var(--transition-colors);
-    }
-    .frame:focus-within {
-      border-color: var(--text2);
-    }
-    :host(.look-dialog) .frame {
-      border: 0;
-      border-radius: 0;
-      background: none;
     }
     .room {
       block-size: var(--editor-bar);
+      margin-inline: var(--editor-bar-margin);
       box-shadow: var(--divider-below);
     }
     .plain {
