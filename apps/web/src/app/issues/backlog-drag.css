@@ -145,6 +145,13 @@ li.wl-preview > :not(.wl-lands) {
   white-space: nowrap;
 }
 
+/* A narrow card (a sprint pane): the size column is gone, so the tag sits just before the face. */
+@container issue-list (width < 420px) {
+  .wl-lands {
+    inset-inline-end: calc(var(--issue-list-edge) + var(--issue-list-face) + var(--space-12));
+  }
+}
+
 /* A two-line row (below 640, where only the styleguide draws a preview: the drag is off below 900): on the first line, before the face. */
 @media (width < 640px) {
   .wl-lands {
