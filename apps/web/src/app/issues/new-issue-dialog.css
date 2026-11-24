@@ -94,9 +94,15 @@
 .main .wl-input:not([aria-invalid='true']) {
   box-shadow: none;
 }
+/* One line of text that wraps and grows with what is typed instead of scrolling, as the issue page's title field does. */
 .title {
   --input-font: var(--fw-semibold) var(--fs-display-section) / var(--lh-display-section)
     var(--font-sans);
+  padding-block: var(--space-4);
+  overflow-wrap: anywhere;
+  overflow: hidden;
+  resize: none;
+  field-sizing: content;
 }
 .description {
   padding-block: var(--space-6);
@@ -148,6 +154,7 @@ dd {
   display: inline-flex;
   align-items: center;
   gap: var(--space-10);
+  cursor: pointer;
 }
 .said {
   flex: 1;

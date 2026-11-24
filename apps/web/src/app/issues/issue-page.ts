@@ -22,6 +22,7 @@ import { refocusAfterRender } from '../ui/atoms/refocus';
 import { Retry, focusHeading } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
 import { Banner } from '../ui/molecules/banner';
+import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { ActivitySection } from './activity-section';
 import { ConflictBanner } from './conflict-banner';
@@ -56,6 +57,7 @@ const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
     ConflictBanner,
     IssueSkeleton,
     Banner,
+    PageHeader,
   ],
   providers: [IssueStore, IssueEditor],
   templateUrl: './issue-page.html',
@@ -75,8 +77,14 @@ const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
       grid-area: head;
       min-inline-size: 0;
     }
-    .crumbs {
-      margin-block-end: var(--space-16);
+    /* The page header spaces nothing here: the grid's gap stands between the header and the body, and the move panel its own 24. Its heading part is not clipped, so the focus ring of the title and the status shows. */
+    app-page-header {
+      --page-header-space: 0;
+      --page-header-text-overflow: visible;
+    }
+    .heading {
+      flex: 1 1 100%;
+      min-inline-size: 0;
     }
     /* issue-c frames 12 and 22: the move panel sits 24 under the status row, in the header's column, so it stays next to the pill at every width. */
     app-move-panel {

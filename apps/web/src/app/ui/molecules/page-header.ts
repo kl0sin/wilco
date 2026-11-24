@@ -23,7 +23,7 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
     <div class="filters"><ng-content select="[filters]" /></div>
   `,
   styles: `
-    /* --page-header-space is public: a header inside a card that spaces its own children sets it to 0. --page-header-heading-min is public too: the narrowest the title and its context may get beside the actions before they go under it; by default 0. */
+    /* --page-header-space is public: a header inside a card that spaces its own children sets it to 0. --page-header-heading-min is public too: the narrowest the title and its context may get beside the actions before they go under it; by default 0. --page-header-text-overflow is public: a heading of controls next to the edge (the issue page's title and status) sets it to visible so their focus ring is not clipped; it has no context to clip. */
     :host {
       --context-rule: 1px;
       display: block;
@@ -45,7 +45,7 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-8) var(--space-40);
-      overflow: hidden;
+      overflow: var(--page-header-text-overflow, hidden);
       flex-grow: 1;
       flex-basis: var(--page-header-heading-min, 0);
       min-inline-size: 0;

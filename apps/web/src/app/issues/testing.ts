@@ -408,7 +408,7 @@ export async function newIssueDialog(fixture: {
 
 /** Types `title` into the open dialog's Title and presses Enter there, which creates. */
 export function createInDialog(dialog: HTMLElement, title: string): void {
-  const field = dialog.querySelector<HTMLInputElement>('input.title') as HTMLInputElement;
+  const field = dialog.querySelector<HTMLTextAreaElement>('textarea.title') as HTMLTextAreaElement;
   field.value = title;
   field.dispatchEvent(new Event('input'));
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));

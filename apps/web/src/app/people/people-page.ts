@@ -70,7 +70,9 @@ const NOW_A: Record<OrganisationRole, (name: string) => string> = {
       --people-search-width: 320px;
       inline-size: var(--people-search-width);
       max-inline-size: 100%;
-      margin-block-end: var(--space-16);
+    }
+    .find {
+      display: contents;
     }
     /* Nobody matches: a quiet frame with three faded faces, the sentence and Clear search (people mockup frame 08). */
     .nobody {

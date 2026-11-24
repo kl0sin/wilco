@@ -412,9 +412,12 @@ describe('PeoplePage', () => {
       'GET /users': ['offline', ok(PEOPLE)],
     });
     expect(el.textContent).toContain('The people could not be loaded.');
+    expect(el.querySelector('input[type="search"]')).toBeNull();
     button('Try again')?.click();
     await settle();
     expect(names()).toEqual(['Anna K.', 'Jan S.', 'Piotr', 'Tom R.']);
+    // The search stands on the header's filter line, as on Issues and Board.
+    expect(el.querySelector('app-page-header .filters input[type="search"]')).not.toBeNull();
   });
 
   it('puts focus on the heading after a self-demotion took the controls away', async () => {

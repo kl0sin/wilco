@@ -76,7 +76,8 @@ async function render(
     );
   /** The header's New issue button: null where the person may not plan. */
   const field = () => el.querySelector<HTMLButtonElement>('app-new-issue-button button');
-  const title = () => document.querySelector<HTMLInputElement>('app-new-issue-dialog input.title');
+  const title = () =>
+    document.querySelector<HTMLTextAreaElement>('app-new-issue-dialog textarea.title');
   const add = async (text: string) => {
     createInDialog(await newIssueDialog(fixture), text);
     await fixture.whenStable();

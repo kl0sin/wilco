@@ -96,7 +96,7 @@ export class NewIssueDialog {
   private readonly ref = inject<DialogRef<void>>(DialogRef);
   private readonly api = inject(ApiClient);
   private readonly confirm = inject(ConfirmDialog);
-  private readonly titleField = viewChild.required<ElementRef<HTMLInputElement>>('titleInput');
+  private readonly titleField = viewChild.required<ElementRef<HTMLTextAreaElement>>('titleInput');
   private readonly descriptionField =
     viewChild.required<ElementRef<HTMLTextAreaElement>>('descriptionInput');
   private readonly titleRef = viewChild.required<FormField>('titleRef');

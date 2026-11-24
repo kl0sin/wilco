@@ -15,6 +15,26 @@
         />
       </div>
     }
+    @if (store.state() !== 'failed' && store.state() !== 'loading') {
+      <!-- The search on the header's filter line, as Issues and Board have theirs (design 2026-11-23, rule 4). -->
+      <div filters class="find">
+        @if (manages()) {
+          <app-search-field
+            label="Find by name or email"
+            i18n-label
+            [value]="query()"
+            (valueChange)="search($event)"
+          />
+        } @else {
+          <app-search-field
+            label="Find by name"
+            i18n-label
+            [value]="query()"
+            (valueChange)="search($event)"
+          />
+        }
+      </div>
+    }
   </app-page-header>
   @switch (store.state()) {
     @case ('failed') {
@@ -36,21 +56,6 @@
       </app-page-state>
     }
     @default {
-      @if (manages()) {
-        <app-search-field
-          label="Find by name or email"
-          i18n-label
-          [value]="query()"
-          (valueChange)="search($event)"
-        />
-      } @else {
-        <app-search-field
-          label="Find by name"
-          i18n-label
-          [value]="query()"
-          (valueChange)="search($event)"
-        />
-      }
       <span class="tw:sr-only"><app-result-summary [text]="summary()" /></span>
       <h2 class="tw:sr-only" id="people-list" i18n>Everyone in the organisation</h2>
       @if (shown().length) {

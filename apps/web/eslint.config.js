@@ -38,7 +38,13 @@ module.exports = defineConfig([
   {
     files: ['**/*.html'],
     extends: [angular.configs.templateRecommended, angular.configs.templateAccessibility],
-    rules: {},
+    rules: {
+      // app-switch renders a native button, which a label around it names and presses.
+      '@angular-eslint/template/label-has-associated-control': [
+        'error',
+        { controlComponents: ['app-switch'] },
+      ],
+    },
   },
   {
     // Component templates only: src/index.html is not compiled by Angular, and route titles replace its <title>.

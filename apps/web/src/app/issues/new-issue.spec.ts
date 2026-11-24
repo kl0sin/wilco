@@ -133,7 +133,7 @@ describe('NewIssueButton and its dialog', () => {
     button().focus();
     const dialog = await open();
     expect([
-      document.activeElement === dialog.querySelector('input.title'),
+      document.activeElement === dialog.querySelector('textarea.title'),
       dialog.querySelector('.chip .name')?.textContent?.trim(),
       dialog.closest('[role="dialog"]')?.getAttribute('aria-modal'),
       [...dialog.querySelectorAll('dt')].map((dt) => dt.textContent?.trim()),
@@ -143,7 +143,7 @@ describe('NewIssueButton and its dialog', () => {
       'true',
       ['Type', 'Priority', 'Size', 'Assignee', 'Labels', 'Sprint'],
     ]);
-    type(dialog, 'textarea', 'Steps: open the map.');
+    type(dialog, 'textarea.description', 'Steps: open the map.');
     type(dialog, '.labels input', 'maps, ui');
     createInDialog(dialog, '  Dark map style  ');
     await fixture.whenStable();
@@ -175,23 +175,46 @@ describe('NewIssueButton and its dialog', () => {
     ]);
   });
 
+  it('toggles Create another from its words as from the switch, once a click', async () => {
+    const { open, fixture } = await render();
+    const dialog = await open();
+    const toggle = dialog.querySelector('[role="switch"]') as HTMLElement;
+    const states = [toggle.getAttribute('aria-checked')];
+    (dialog.querySelector('.another .words') as HTMLElement).click();
+    await fixture.whenStable();
+    states.push(toggle.getAttribute('aria-checked'));
+    toggle.click();
+    await fixture.whenStable();
+    states.push(toggle.getAttribute('aria-checked'));
+    expect(states).toEqual(['false', 'true', 'false']);
+  });
+
+  it('writes the title in a text area of one row that wraps (it grows in the browser), and keeps it one line of text', async () => {
+    const { open, type, fixture } = await render();
+    const dialog = await open();
+    const title = dialog.querySelector('.title') as HTMLTextAreaElement;
+    type(dialog, 'textarea.title', 'Fuel card report '.repeat(12) + 'one\nline');
+    await fixture.whenStable();
+    expect([title.tagName, title.rows, title.value.includes('\n')]).toEqual(['TEXTAREA', 1, false]);
+  });
+
   it('with Create another stays open, clears title and description, keeps the properties and says what it made', async () => {
     const { host, open, type, fixture } = await render();
     const dialog = await open();
     (dialog.querySelector('[role="switch"]') as HTMLElement).click();
     await fixture.whenStable();
     type(dialog, '.labels input', 'maps');
-    type(dialog, 'textarea', 'Body');
+    type(dialog, 'textarea.description', 'Body');
     createInDialog(dialog, 'First');
     await fixture.whenStable();
     await vi.waitFor(() => expect(host.made.length).toBe(1));
     await fixture.whenStable();
     expect([
-      (dialog.querySelector('input.title') as HTMLInputElement).value,
-      (dialog.querySelector('textarea') as HTMLTextAreaElement).value,
+      (dialog.querySelector('textarea.title') as HTMLTextAreaElement).value,
+      (dialog.querySelector('textarea.description') as HTMLTextAreaElement).value,
       (dialog.querySelector('.labels input') as HTMLInputElement).value,
       dialog.querySelector('.said')?.textContent?.trim(),
-      document.activeElement === dialog.querySelector('input.title'),
+      document.activeElement === dialog.querySelector('textarea.title'),
     ]).toEqual(['', '', 'maps', 'Created FLT-1. Write the next one.', true]);
     createInDialog(dialog, 'Second');
     await fixture.whenStable();
@@ -273,7 +296,7 @@ describe('NewIssueButton and its dialog', () => {
     escape(await open());
     await dialogClosed();
     const dialog = await open();
-    type(dialog, 'input.title', 'Half a thought');
+    type(dialog, 'textarea.title', 'Half a thought');
     escape(dialog);
     await vi.waitFor(() => expect(document.querySelector('app-confirm-dialog')).not.toBeNull());
     const confirm = document.querySelector('app-confirm-dialog') as HTMLElement;
@@ -332,11 +355,11 @@ describe('NewIssueButton and its dialog', () => {
     await vi.waitFor(() => expect(document.querySelector('app-new-issue-dialog')).not.toBeNull());
     await fixture.whenStable();
     const dialog = document.querySelector('app-new-issue-dialog') as HTMLElement;
-    const title = dialog.querySelector('input.title') as HTMLInputElement;
+    const title = dialog.querySelector('textarea.title') as HTMLTextAreaElement;
     title.value = 'From the keyboard';
     title.dispatchEvent(new Event('input'));
     dialog
-      .querySelector('textarea')!
+      .querySelector('textarea.description')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
     await dialogClosed();
     expect(host.sent.map((body) => body.title)).toEqual(['From the keyboard']);

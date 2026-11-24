@@ -90,7 +90,8 @@ async function render(
   /** The page's New issue button: null where the person may not create issues. */
   const field = () => el.querySelector<HTMLButtonElement>('app-new-issue-button button');
   /** The open dialog's Title; null once it closed. */
-  const title = () => document.querySelector<HTMLInputElement>('app-new-issue-dialog input.title');
+  const title = () =>
+    document.querySelector<HTMLTextAreaElement>('app-new-issue-dialog textarea.title');
   /** Each row's text as a screen reader meets it: what is aria-hidden (the key column's sizer, a face its sentence names) left out. */
   const rows = () =>
     [...el.querySelectorAll('ul[aria-label="Issues"] > li')].map((row) => {

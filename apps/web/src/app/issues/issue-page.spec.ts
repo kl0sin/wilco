@@ -176,6 +176,15 @@ describe('IssuePage', () => {
     ]).toEqual(['FLT-449', 'Sign-in loop with single sign-on', 'Steps']);
     expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Assigned to Piotr');
   });
+  it('draws its header in the one page header: the crumb strip in its crumb slot, the title in its heading, the focus ring not clipped', async () => {
+    const { el } = await render();
+    const header = el.querySelector('.head app-page-header');
+    expect([
+      header?.querySelector('.crumb > nav[aria-label="Breadcrumb"]') !== null,
+      header?.querySelector('.text > [heading] app-issue-header h1') !== null,
+      getComputedStyle(header!.querySelector('.text')!).overflow,
+    ]).toEqual([true, true, 'visible']);
+  });
   it('lists the details in the rail', async () => {
     const { el, text } = await render();
     const terms = [...el.querySelectorAll('dt')].map((term) => [
@@ -1643,11 +1652,13 @@ describe('IssuePage, the conflict banner', () => {
   }
   it('says a conflict in a banner above the header instead of a toast, with the refused draft still open', async () => {
     const { el, banner, input, text } = await refusedTitle();
-    const head = el.querySelector('.head');
+    const header = el.querySelector('.head app-page-header');
     expect([
       text(banner()),
       // Under the crumb strip, above the issue's header.
-      [...(head?.children ?? [])].slice(0, 2).map((child) => child.tagName.toLowerCase()),
+      [header?.querySelector('.crumb > *'), header?.querySelector('.text > [heading] > *')].map(
+        (child) => child?.tagName.toLowerCase(),
+      ),
       input()?.value,
       TestBed.inject(ToastService).message(),
     ]).toEqual([CONFLICT, ['nav', 'app-conflict-banner'], 'Mine', null]);

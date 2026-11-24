@@ -28,11 +28,12 @@
   <div class="body">
     <div class="main">
       <app-form-field #titleRef label="Title" i18n-label hideLabel [error]="titleError()">
-        <input
+        <textarea
           #titleInput
           class="title"
           appInput
           data-autofocus
+          rows="1"
           autocomplete="off"
           maxlength="255"
           placeholder="What needs doing?"
@@ -40,7 +41,7 @@
           [value]="title()"
           (input)="typeTitle(titleInput.value)"
           (keydown.enter)="titleKey($event)"
-        />
+        ></textarea>
       </app-form-field>
       <app-form-field
         label="Description"
@@ -183,14 +184,15 @@
     </div>
   </div>
   <footer class="foot">
-    <span class="another">
+    <!-- A label around the switch: a click on its words presses the switch's button. -->
+    <label class="another">
       <app-switch
         labelledBy="wl-new-issue-another"
         [checked]="another()"
         (toggled)="another.set($event)"
       />
-      <span id="wl-new-issue-another" i18n>Create another</span>
-    </span>
+      <span id="wl-new-issue-another" class="words" i18n>Create another</span>
+    </label>
     <p class="said" role="status">{{ said() }}</p>
     @if (problem(); as problem) {
       <p class="wl-error problem" role="alert">

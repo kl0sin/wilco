@@ -106,10 +106,10 @@
   color: var(--text2);
 }
 
-/* No sprint yet: the missing thing in the quiet frame on the canvas, as a page's empty state (frame 02). */
+/* No sprint yet: the missing thing in a frame on the canvas (frame 02), its edge the backlog list card's beside it, so the two read as one card look. */
 .no-sprint {
   border-radius: var(--radius-card);
-  box-shadow: var(--ring-frame);
+  box-shadow: var(--card-shadow);
 }
 
 /* A loading sprint card's head: the shapes of its name and dates (frame 05). */

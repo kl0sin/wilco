@@ -45,49 +45,57 @@
       @if (store.issue(); as issue) {
         <div class="layout" [class.arrived]="waited()">
           <div class="head">
-            @if (store.project(); as project) {
-              <!-- The crumb strip every reading page draws (design 2026-11-23, rule 4): the project, the view, the issue. -->
-              <nav class="wl-crumbs crumbs" aria-label="Breadcrumb" i18n-aria-label>
-                <a appLink tone="crumb" [routerLink]="['/projects', project.key]"
-                  ><app-project-tile [project]="project" [size]="28" />{{ project.name }}</a
-                >
-                <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
-                <a appLink tone="crumb" [routerLink]="['/projects', project.key]" i18n>Issues</a>
-                <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
-                <span [attr.aria-current]="'page'">{{ issue.key }}</span>
-              </nav>
-              @if (project.archivedAt) {
-                <!-- An archived project is read-only (decision 17, settings-issue-fields frame 08): above the key line; an Admin finds Unarchive in its settings. -->
-                <app-banner class="archived" [icon]="'archive'">
-                  <ng-container i18n>{{ project.name }} is archived. It is read-only.</ng-container>
-                  @if (project.role === 'Admin') {
-                    <a action appLink [routerLink]="['/projects', project.key, 'settings']" i18n
-                      >Unarchive in settings</a
-                    >
-                  }
-                </app-banner>
+            <!-- The one page header (design 2026-11-23, rule 4): the crumb strip in its crumb slot; the banners, the key line, the title and the status row as its heading. -->
+            <app-page-header>
+              @if (store.project(); as project) {
+                <nav crumb class="wl-crumbs" aria-label="Breadcrumb" i18n-aria-label>
+                  <a appLink tone="crumb" [routerLink]="['/projects', project.key]"
+                    ><app-project-tile [project]="project" [size]="28" />{{ project.name }}</a
+                  >
+                  <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+                  <a appLink tone="crumb" [routerLink]="['/projects', project.key]" i18n>Issues</a>
+                  <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+                  <span [attr.aria-current]="'page'">{{ issue.key }}</span>
+                </nav>
               }
-            }
-            @if (conflict(); as shown) {
-              <app-conflict-banner
-                [message]="conflictMessage"
-                [count]="shown.count"
-                (dismissed)="clearConflict()"
-              />
-            }
-            <app-issue-header
-              [issue]="issue"
-              [canUpdate]="canUpdate()"
-              [canMove]="canMove()"
-              [canCopy]="canUpdate()"
-              [statuses]="store.project()?.statuses ?? []"
-              [editingTitle]="editor.editingTitle()"
-              [titleDraft]="editor.titleDraft()"
-              (editTitle)="editTitle()"
-              (saveTitle)="saveTitle($event)"
-              (closeTitle)="closeTitle($event)"
-              (startMove)="editor.startMove($event)"
-            />
+              <div heading class="heading">
+                @if (store.project(); as project) {
+                  @if (project.archivedAt) {
+                    <!-- An archived project is read-only (decision 17, settings-issue-fields frame 08): above the key line; an Admin finds Unarchive in its settings. -->
+                    <app-banner class="archived" [icon]="'archive'">
+                      <ng-container i18n
+                        >{{ project.name }} is archived. It is read-only.</ng-container
+                      >
+                      @if (project.role === 'Admin') {
+                        <a action appLink [routerLink]="['/projects', project.key, 'settings']" i18n
+                          >Unarchive in settings</a
+                        >
+                      }
+                    </app-banner>
+                  }
+                }
+                @if (conflict(); as shown) {
+                  <app-conflict-banner
+                    [message]="conflictMessage"
+                    [count]="shown.count"
+                    (dismissed)="clearConflict()"
+                  />
+                }
+                <app-issue-header
+                  [issue]="issue"
+                  [canUpdate]="canUpdate()"
+                  [canMove]="canMove()"
+                  [canCopy]="canUpdate()"
+                  [statuses]="store.project()?.statuses ?? []"
+                  [editingTitle]="editor.editingTitle()"
+                  [titleDraft]="editor.titleDraft()"
+                  (editTitle)="editTitle()"
+                  (saveTitle)="saveTitle($event)"
+                  (closeTitle)="closeTitle($event)"
+                  (startMove)="editor.startMove($event)"
+                />
+              </div>
+            </app-page-header>
             @for (target of editor.panels(); track target.id) {
               <app-move-panel
                 [status]="target"
