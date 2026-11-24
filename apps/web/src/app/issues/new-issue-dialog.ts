@@ -2,9 +2,13 @@ import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import {
   Component,
   DestroyRef,
+  Directive,
   ElementRef,
+  Injector,
+  afterNextRender,
   computed,
   inject,
+  input,
   signal,
   viewChild,
 } from '@angular/core';
@@ -18,8 +22,10 @@ import {
   type SprintList,
 } from '@wilco/contracts';
 import { ApiClient } from '../api/api-client';
+import { announcePolitely } from '../ui/atoms/announce';
 import { newId } from '../api/new-id';
 import { ButtonDirective } from '../ui/atoms/button';
+import { FIELD_CONTEXT, nextFieldId, type FieldContext } from '../ui/atoms/field-context';
 import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
 import { KeyCap } from '../ui/atoms/key-cap';
@@ -33,7 +39,7 @@ import { TypeLabel } from '../ui/atoms/type-label';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { FormField } from '../ui/molecules/form-field';
 import { Select, SelectOptionTemplate } from '../ui/molecules/select';
-import { parseLabels, type NewIssueData } from './new-issue';
+import { parseLabels, splitLabels, type NewIssueData } from './new-issue';
 import {
   assigneeOptions,
   priorityOptions,
@@ -69,7 +75,26 @@ export function openNewIssue(
   });
 }
 
-/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup): the project as a read-only chip, Title (required, one line, Enter creates), Description (Markdown), and the properties: Type, Priority, Size, Assignee (with search), Labels, and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed. */
+/** The Labels pill's field, as a form field would give it: the input atom takes its id, its description (the hint, and the error once there is one, both under the row of pills, outside this element) and its invalid state from here. */
+@Directive({
+  selector: '[appLabelsField]',
+  exportAs: 'labelsField',
+  providers: [{ provide: FIELD_CONTEXT, useExisting: LabelsField }],
+})
+export class LabelsField implements FieldContext {
+  readonly error = input<string | null>(null, { alias: 'appLabelsField' });
+  readonly id = nextFieldId();
+  readonly labelId = `${this.id}-label`;
+  readonly hintId = `${this.id}-hint`;
+  readonly errorId = `${this.id}-error`;
+  readonly invalid = computed(() => !!this.error());
+  readonly required = computed(() => false);
+  readonly describedBy = computed(() =>
+    this.invalid() ? `${this.hintId} ${this.errorId}` : this.hintId,
+  );
+}
+
+/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates), Description (Markdown), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed. */
 @Component({
   selector: 'app-new-issue-dialog',
   imports: [
@@ -78,6 +103,7 @@ export function openNewIssue(
     Icon,
     InputDirective,
     KeyCap,
+    LabelsField,
     PersonLabel,
     PriorityLabel,
     ProjectTile,
@@ -89,7 +115,8 @@ export function openNewIssue(
   ],
   host: { '(keydown)': 'keydown($event)' },
   templateUrl: './new-issue-dialog.html',
-  styleUrl: './new-issue-dialog.css',
+  // The Labels pill shares the select's pill look.
+  styleUrls: ['./new-issue-dialog.css', '../ui/atoms/property-pill.css'],
 })
 export class NewIssueDialog {
   protected readonly data = inject<NewIssueData>(DIALOG_DATA);
@@ -100,7 +127,8 @@ export class NewIssueDialog {
   private readonly descriptionField =
     viewChild.required<ElementRef<HTMLTextAreaElement>>('descriptionInput');
   private readonly titleRef = viewChild.required<FormField>('titleRef');
-  private readonly labelsRef = viewChild.required<FormField>('labelsRef');
+  private readonly labelsInput = viewChild<ElementRef<HTMLInputElement>>('labelsInput');
+  private readonly injector = inject(Injector);
   protected readonly project = this.data.project;
   protected readonly title = signal('');
   protected readonly description = signal('');
@@ -109,6 +137,22 @@ export class NewIssueDialog {
   protected readonly size = signal<Size | null>(null);
   protected readonly assignee = signal<string | null>(null);
   protected readonly labels = signal('');
+  /** The Labels pill is its text field while this is true: from its activation until the field loses focus. */
+  protected readonly editingLabels = signal(false);
+  /** The pill shows three labels as words, then "+ more" without a number; its name says them all. */
+  protected readonly labelList = computed(() => splitLabels(this.labels()));
+  protected readonly firstLabels = computed(() => this.labelList().slice(0, 3).join(', '));
+  protected readonly moreLabels = computed(() => this.labelList().length > 3);
+  protected readonly labelsName = computed(() => {
+    const list = this.labelList();
+    const rest = list.slice(3).join(', ');
+    if (!list.length) return $localize`Labels: none`;
+    return rest
+      ? $localize`Labels: ${this.firstLabels()}:shown: + more: ${rest}:rest:`
+      : $localize`Labels: ${this.firstLabels()}:shown:`;
+  });
+  /** The empty pill's word beside the dashed face; the list still says "Unassigned". */
+  protected readonly assigneeWord = $localize`Assignee`;
   protected readonly sprint = signal<number | null>(null);
   protected readonly another = signal(false);
   protected readonly busy = signal(false);
@@ -195,7 +239,7 @@ export class NewIssueDialog {
     this.titleError.set(title === '' ? TITLE_EMPTY : title.length > 255 ? TITLE_LONG : null);
     this.labelsError.set(labels === null ? LABELS_TOO_MANY : null);
     if (this.titleError()) return this.titleRef().focus();
-    if (labels === null) return this.labelsRef().focus();
+    if (labels === null) return this.focusLabels();
     this.problem.set(null);
     this.busy.set(true);
     try {
@@ -267,10 +311,25 @@ export class NewIssueDialog {
       }
       if (fields['labels']) {
         this.labelsError.set(LABELS_TOO_MANY);
-        return this.labelsRef().focus();
+        return this.focusLabels();
       }
     }
     this.problem.set(NOT_CREATED);
+  }
+
+  /** Turns the Labels pill into its field and puts focus in it once rendered; a field that already has focus is not read again, so its error is said politely instead (as `FormField.focus()` does). */
+  protected focusLabels(): void {
+    this.editingLabels.set(true);
+    afterNextRender(
+      () => {
+        const field = this.labelsInput()?.nativeElement;
+        if (!field) return;
+        const error = this.labelsError();
+        if (field !== document.activeElement) field.focus();
+        else if (error) announcePolitely(this.injector, error, () => field.isConnected);
+      },
+      { injector: this.injector },
+    );
   }
 
   protected async cancel(): Promise<void> {

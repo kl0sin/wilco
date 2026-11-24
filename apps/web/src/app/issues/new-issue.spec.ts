@@ -116,8 +116,43 @@ async function render(routes: Record<string, Reply | readonly Reply[]> = {}) {
     field.value = value;
     field.dispatchEvent(new Event('input'));
   };
-  return { fixture, host, server, button, open, type };
+  /** Activates the Labels pill, which turns into its field, and types into it. */
+  const typeLabels = async (dialog: HTMLElement, value: string) => {
+    labelsPill(dialog)!.click();
+    await fixture.whenStable();
+    type(dialog, '.labels input', value);
+  };
+  return { fixture, host, server, button, open, type, typeLabels };
 }
+
+/** The text a screen reader takes from an element: aria-hidden subtrees left out. */
+const spoken = (node: Node | null | undefined): string => {
+  if (!node) return '';
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent ?? '';
+  if ((node as Element).getAttribute?.('aria-hidden') === 'true') return '';
+  return [...node.childNodes].map(spoken).join('');
+};
+const squeeze = (text: string) => text.replace(/\s+/g, ' ').trim();
+/** A pill's accessible name: its aria-label, or the text of what aria-labelledby names (read even where that element is hidden itself). */
+const named = (button: Element | null | undefined) =>
+  button?.getAttribute('aria-label') ??
+  (button?.getAttribute('aria-labelledby') ?? '')
+    .split(' ')
+    .map((id) => squeeze([...(document.getElementById(id)?.childNodes ?? [])].map(spoken).join('')))
+    .join(' ');
+/** What a pill shows: its text without the words only screen readers get. */
+const shown = (button: Element | null | undefined) => {
+  const copy = button?.cloneNode(true) as Element | undefined;
+  copy?.querySelectorAll('.tw\\:sr-only').forEach((each) => each.remove());
+  return squeeze(copy?.textContent ?? '');
+};
+const pills = (dialog: HTMLElement) => [
+  ...dialog.querySelectorAll<HTMLButtonElement>('.pills button'),
+];
+const labelsPill = (dialog: HTMLElement) =>
+  dialog.querySelector<HTMLButtonElement>('.labels button');
+const labelsField = (dialog: HTMLElement) =>
+  dialog.querySelector<HTMLInputElement>('.labels input');
 
 const escape = (dialog: HTMLElement) =>
   dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -128,23 +163,30 @@ describe('NewIssueButton and its dialog', () => {
     document.querySelectorAll('.cdk-overlay-container').forEach((each) => each.replaceChildren());
   });
 
-  it('opens with focus in Title, the project as a chip and the properties, and creates with every field', async () => {
-    const { host, button, open, type, fixture } = await render();
+  it('opens with focus in Title, the project as a chip and the properties as a row of pills, and creates with every field', async () => {
+    const { host, button, open, type, typeLabels, fixture } = await render();
     button().focus();
     const dialog = await open();
     expect([
       document.activeElement === dialog.querySelector('textarea.title'),
       dialog.querySelector('.chip .name')?.textContent?.trim(),
       dialog.closest('[role="dialog"]')?.getAttribute('aria-modal'),
-      [...dialog.querySelectorAll('dt')].map((dt) => dt.textContent?.trim()),
-    ]).toEqual([
-      true,
-      'Fleet',
-      'true',
-      ['Type', 'Priority', 'Size', 'Assignee', 'Labels', 'Sprint'],
+      dialog.querySelector('.pills')?.getAttribute('aria-label'),
+      dialog.querySelector('dl, dt'),
+    ]).toEqual([true, 'Fleet', 'true', 'Properties', null]);
+    // Variant B: Type, Priority, Assignee, Size, Labels, Sprint; a value on a fill, an unset property as its name on an outline.
+    expect(
+      pills(dialog).map((pill) => [named(pill), shown(pill), pill.classList.contains('unset')]),
+    ).toEqual([
+      ['Type: Task', 'Task', false],
+      ['Priority: Medium', 'Medium', false],
+      ['Assignee: Unassigned', 'Assignee', true],
+      ['Size: None', 'Size', true],
+      ['Labels: none', 'Labels', true],
+      ['Sprint: Backlog', 'Sprint Backlog', false],
     ]);
     type(dialog, 'textarea.description', 'Steps: open the map.');
-    type(dialog, '.labels input', 'maps, ui');
+    await typeLabels(dialog, 'maps, ui');
     createInDialog(dialog, '  Dark map style  ');
     await fixture.whenStable();
     await dialogClosed();
@@ -199,11 +241,11 @@ describe('NewIssueButton and its dialog', () => {
   });
 
   it('with Create another stays open, clears title and description, keeps the properties and says what it made', async () => {
-    const { host, open, type, fixture } = await render();
+    const { host, open, type, typeLabels, fixture } = await render();
     const dialog = await open();
     (dialog.querySelector('[role="switch"]') as HTMLElement).click();
     await fixture.whenStable();
-    type(dialog, '.labels input', 'maps');
+    await typeLabels(dialog, 'maps');
     type(dialog, 'textarea.description', 'Body');
     createInDialog(dialog, 'First');
     await fixture.whenStable();
@@ -212,7 +254,7 @@ describe('NewIssueButton and its dialog', () => {
     expect([
       (dialog.querySelector('textarea.title') as HTMLTextAreaElement).value,
       (dialog.querySelector('textarea.description') as HTMLTextAreaElement).value,
-      (dialog.querySelector('.labels input') as HTMLInputElement).value,
+      shown(labelsPill(dialog)),
       dialog.querySelector('.said')?.textContent?.trim(),
       document.activeElement === dialog.querySelector('textarea.title'),
     ]).toEqual(['', '', 'maps', 'Created FLT-1. Write the next one.', true]);
@@ -271,6 +313,17 @@ describe('NewIssueButton and its dialog', () => {
     await vi.waitFor(() =>
       expect(dialog.textContent).toContain('Up to 20 labels, each at most 50 characters.'),
     );
+    // The Labels pill turned into its field, which has focus, is invalid and says why under the row.
+    await vi.waitFor(() => expect(document.activeElement).toBe(labelsField(dialog)));
+    const error = dialog.querySelector('.under .wl-error');
+    expect([
+      labelsField(dialog)?.getAttribute('aria-invalid'),
+      labelsField(dialog)
+        ?.getAttribute('aria-describedby')
+        ?.split(' ')
+        .includes(error?.id ?? '-'),
+      error?.textContent?.trim(),
+    ]).toEqual(['true', true, 'Up to 20 labels, each at most 50 characters.']);
     createInDialog(dialog, 'Dark map style');
     await vi.waitFor(() =>
       expect(dialog.querySelector('[role="alert"]')?.textContent?.trim()).toBe(
@@ -317,10 +370,56 @@ describe('NewIssueButton and its dialog', () => {
     await dialogClosed();
   });
 
-  it('asks first when only Labels were typed, so what was typed there is not lost', async () => {
-    const { open, type } = await render();
+  it('shows Labels as a pill that turns into the comma field in place, and back into its labels when focus leaves', async () => {
+    const { open, type, fixture } = await render();
     const dialog = await open();
-    type(dialog, '.labels input', 'mobile, sync');
+    expect(labelsField(dialog)).toBeNull();
+    labelsPill(dialog)!.click();
+    await fixture.whenStable();
+    const field = labelsField(dialog)!;
+    const hint = dialog.querySelector('.under .hint') as HTMLElement;
+    expect([
+      labelsPill(dialog),
+      document.activeElement === field,
+      field.getAttribute('aria-label'),
+      field.getAttribute('aria-describedby'),
+      hint.textContent?.trim(),
+      hint.classList.contains('away'),
+    ]).toEqual([null, true, 'Labels', hint.id, 'Separate labels with commas.', false]);
+    type(dialog, '.labels input', 'auth, tablet, auth, mobile, sync, ui');
+    (dialog.querySelector('textarea.title') as HTMLElement).focus();
+    await fixture.whenStable();
+    // Three labels as words, then "+ more" without a number; the name says them all.
+    expect([
+      labelsField(dialog),
+      shown(labelsPill(dialog)),
+      named(labelsPill(dialog)),
+      labelsPill(dialog)?.classList.contains('unset'),
+      hint.classList.contains('away'),
+    ]).toEqual([
+      null,
+      'auth, tablet, mobile + more',
+      'Labels: auth, tablet, mobile + more: sync, ui',
+      false,
+      true,
+    ]);
+    // Back in the field, with what was typed; emptied, the pill says its name again.
+    labelsPill(dialog)!.click();
+    await fixture.whenStable();
+    expect(labelsField(dialog)?.value).toBe('auth, tablet, auth, mobile, sync, ui');
+    type(dialog, '.labels input', ' , ');
+    (dialog.querySelector('textarea.title') as HTMLElement).focus();
+    await fixture.whenStable();
+    expect([shown(labelsPill(dialog)), named(labelsPill(dialog))]).toEqual([
+      'Labels',
+      'Labels: none',
+    ]);
+  });
+
+  it('asks first when only Labels were typed, so what was typed there is not lost', async () => {
+    const { open, typeLabels } = await render();
+    const dialog = await open();
+    await typeLabels(dialog, 'mobile, sync');
     escape(dialog);
     await vi.waitFor(() =>
       expect(document.querySelector('app-confirm-dialog')?.textContent).toContain(

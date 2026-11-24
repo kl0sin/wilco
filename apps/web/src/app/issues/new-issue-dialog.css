@@ -1,13 +1,11 @@
-/* The New issue dialog (backlog-new-issue mockup, widened after the owner's review): 920 wide, the writing column and a 348 px properties column on the lane surface, a foot with Create another and the actions; one column under 640. Motion from the README's table: rises 10 px from .97 (260 ms spring), closes 6 px down (140 ms); a fade only under reduced motion. */
+/* The New issue dialog (variant B of docs/design/directions/d-beacon-signal/new-issue/variants.html, the owner's choice): one 760 px column, the top line, Title and Description as a document, a row of property pills, the Labels field's hint and error under it, and the foot with Create another and the actions; full width under 640. Motion from the README's table: rises 10 px from .97 (260 ms spring), closes 6 px down (140 ms); a fade only under reduced motion. */
 :host {
   --dialog-rise: 260ms;
   --dialog-fall: 140ms;
-  --dialog-width: 920px;
-  --dialog-props: 348px;
-  --dialog-term: 96px;
+  --dialog-width: 760px;
   --dialog-drop: 6px;
   --dialog-lift: 10px;
-  --prop-row: var(--control-md);
+  --labels-field: 200px;
   display: block;
 }
 .dialog {
@@ -76,27 +74,31 @@
   white-space: nowrap;
   color: var(--text2);
 }
-.body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--dialog-props);
-  box-shadow: var(--divider), var(--divider-below);
-}
 .main {
   display: flex;
   flex-direction: column;
-  gap: var(--space-16);
-  padding: var(--space-20);
+  gap: var(--space-8);
+  padding: var(--space-4) var(--space-24) var(--space-12);
 }
-/* The writing column reads as a document (mockup): borderless Title on the display size, borderless Description; focus and error rings stay. */
+/* The writing column reads as a document (variant B): borderless Title on the display size, borderless Description. Focus is the caret and a 2 px line under the field in --text instead of the ring (the owner's call, design-system.md 5.2): the outline turns transparent, so a forced-colours theme still draws it; the error ring stays. */
 .main .wl-input {
   --input-pad: var(--space-8);
   margin-inline: calc(-1 * var(--space-8));
   inline-size: calc(100% + 2 * var(--space-8));
+  border-radius: var(--radius-sm);
   background: none;
   resize: none;
 }
 .main .wl-input:not([aria-invalid='true']) {
   box-shadow: none;
+}
+.main .wl-input:focus-visible {
+  --writing-focus-line: inset 0 -2px 0 var(--text);
+  outline-color: transparent;
+  box-shadow: var(--writing-focus-line);
+}
+.main .wl-input[aria-invalid='true']:focus-visible {
+  box-shadow: var(--ring-invalid), var(--writing-focus-line);
 }
 /* One line of text that wraps and grows with what is typed instead of scrolling, as the issue page's title field does. */
 .title {
@@ -111,48 +113,41 @@
 .description {
   padding-block: var(--space-6);
 }
-/* The Labels field keeps the height and the text of the property rows around it. */
-.props .wl-input {
-  --input-height: var(--prop-row);
-  --input-pad: var(--space-10);
-  --input-font: var(--fw-regular) var(--fs-body) / var(--lh-body) var(--font-sans);
-  border-radius: var(--radius-sm);
-}
-.props {
-  padding: var(--space-20) var(--space-20) var(--space-24);
-  background: var(--lane);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-}
-.props-heading {
-  margin: 0 0 var(--space-12) var(--space-8);
-  font-size: var(--fs-body);
-  line-height: var(--lh-body);
-  font-weight: var(--fw-semibold);
-  color: var(--text);
-}
-dl {
-  display: grid;
-  gap: var(--space-6);
-  margin: 0;
-}
-dl > div {
-  display: grid;
-  grid-template-columns: var(--dialog-term) minmax(0, 1fr);
-  align-items: start;
-}
-dt {
+.pills {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  min-block-size: var(--prop-row);
-  padding-inline-start: var(--space-8);
-  color: var(--text2);
+  gap: var(--space-8);
+  padding: 0 var(--space-24);
 }
-dd {
-  margin: 0;
-  min-inline-size: 0;
+/* The quiet word before the value ("Sprint"): the drawn value is a flex row, which drops the space between them. */
+.quiet {
+  font-weight: var(--fw-regular);
+  color: var(--text3);
+  margin-inline-end: var(--space-6);
+}
+.labels {
+  display: inline-flex;
+  max-inline-size: 100%;
+}
+.labels .wl-input {
+  --input-height: var(--control-md);
+  --input-pad: var(--space-12);
+  --input-font: var(--fw-regular) var(--fs-small) / var(--lh-small) var(--font-sans);
+  inline-size: var(--labels-field);
+}
+/* The hint keeps its line while hidden, so nothing under the row moves when the field closes. */
+.under {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-24) var(--space-10);
+}
+.hint.away {
+  visibility: hidden;
 }
 .foot {
+  box-shadow: var(--divider);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -186,13 +181,12 @@ dd {
   gap: var(--space-8);
 }
 @media (width < 640px) {
-  .body {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .top app-key-cap {
     display: none;
   }
-  :host {
-    --prop-row: var(--control-lg);
+  .main,
+  .pills,
+  .under {
+    padding-inline: var(--space-16);
   }
 }

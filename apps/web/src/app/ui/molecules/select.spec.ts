@@ -258,6 +258,31 @@ class Controlled {
   ];
 }
 
+/** The pill look (New issue dialog, variant B): a filled pill while a value is set, an outline while the chosen option is `unset`. */
+@Component({
+  imports: [Select, SelectOptionTemplate],
+  template: `
+    <app-select look="pill" [options]="people" [(value)]="person" [label]="text.assignee">
+      <ng-template
+        appSelectOption
+        [appSelectOptionOf]="people"
+        let-option
+        let-inTrigger="inTrigger"
+      >
+        <span class="drawn-person">{{ inTrigger && option.unset ? text.word : option.label }}</span>
+      </ng-template>
+    </app-select>
+  `,
+})
+class Pills {
+  readonly person = signal<string | null>(null);
+  protected readonly text = { assignee: 'Assignee:', word: 'Assignee' };
+  protected readonly people: readonly SelectOption<string | null>[] = [
+    { value: null, label: 'Unassigned', unset: true },
+    { value: 'p', label: 'Piotr' },
+  ];
+}
+
 const listbox = () => document.querySelector<HTMLElement>('[role="listbox"]');
 const options = () => [...(listbox()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
 /** The text a screen reader takes from an element's content: aria-hidden subtrees left out, an image's aria-label in its place. */
@@ -912,6 +937,55 @@ describe('Select', () => {
       type(field(), 'pi');
       await settle();
       expect(options().map((option) => drawn(option)[0]?.textContent?.trim())).toEqual(['Piotr']);
+    });
+  });
+
+  describe('the pill look', () => {
+    it('draws a pill without a chevron, as an outline while the chosen option is unset and filled once a value is set, named by the property and its value', async () => {
+      const { fixture, el, trigger, settle } = await render(Pills);
+      const look = () => [
+        el.querySelector('app-select')?.getAttribute('data-look'),
+        trigger?.classList.contains('pill'),
+        trigger?.classList.contains('unset'),
+        trigger?.querySelector('app-icon') !== null,
+        trigger?.querySelector('.drawn-person')?.textContent?.trim(),
+        nameOf(trigger),
+      ];
+      expect(look()).toEqual(['pill', true, true, false, 'Assignee', 'Assignee: Unassigned']);
+      fixture.componentInstance.person.set('p');
+      await settle();
+      expect(look()).toEqual(['pill', true, false, false, 'Piotr', 'Assignee: Piotr']);
+    });
+
+    it('opens the property panel from its start, falls back to its end, and keeps the keyboard and focus return', async () => {
+      const { fixture, el, trigger, press } = await render(Pills);
+      await press(trigger, 'ArrowDown', 40);
+      const overlay = fixture.debugElement
+        .queryAllNodes(By.directive(CdkConnectedOverlay))[0]
+        ?.injector.get(CdkConnectedOverlay);
+      expect([
+        overlay?.positions.map(({ originX, originY }) => [originX, originY]),
+        document
+          .querySelector('.cdk-overlay-container .panel')
+          ?.classList.contains('panel--property'),
+        said(document.activeElement),
+      ]).toEqual([
+        [
+          ['start', 'bottom'],
+          ['start', 'top'],
+          ['end', 'bottom'],
+          ['end', 'top'],
+        ],
+        true,
+        'Unassigned',
+      ]);
+      await press(document.activeElement, 'ArrowDown', 40);
+      await press(document.activeElement, 'Enter', 13);
+      expect([
+        fixture.componentInstance.person(),
+        listbox(),
+        document.activeElement === el.querySelector('app-select button'),
+      ]).toEqual(['p', null, true]);
     });
   });
 

@@ -25,165 +25,152 @@
       <app-icon name="close" />
     </button>
   </header>
-  <div class="body">
-    <div class="main">
-      <app-form-field #titleRef label="Title" i18n-label hideLabel [error]="titleError()">
-        <textarea
-          #titleInput
-          class="title"
-          appInput
-          data-autofocus
-          rows="1"
-          autocomplete="off"
-          maxlength="255"
-          placeholder="What needs doing?"
-          i18n-placeholder
-          [value]="title()"
-          (input)="typeTitle(titleInput.value)"
-          (keydown.enter)="titleKey($event)"
-        ></textarea>
-      </app-form-field>
-      <app-form-field
-        label="Description"
-        i18n-label
-        hideLabel
-        optional
-        hint="Markdown works: **bold**, - list, `code`."
-        i18n-hint
+  <div class="main">
+    <app-form-field #titleRef label="Title" i18n-label hideLabel [error]="titleError()">
+      <textarea
+        #titleInput
+        class="title"
+        appInput
+        data-autofocus
+        rows="1"
+        autocomplete="off"
+        maxlength="255"
+        placeholder="What needs doing?"
+        i18n-placeholder
+        [value]="title()"
+        (input)="typeTitle(titleInput.value)"
+        (keydown.enter)="titleKey($event)"
+      ></textarea>
+    </app-form-field>
+    <app-form-field
+      label="Description"
+      i18n-label
+      hideLabel
+      optional
+      hint="Markdown works: **bold**, - list, `code`."
+      i18n-hint
+    >
+      <textarea
+        #descriptionInput
+        class="description"
+        appInput
+        rows="7"
+        maxlength="50000"
+        placeholder="Add steps, a screenshot or a log line"
+        i18n-placeholder
+        [value]="description()"
+        (input)="description.set(descriptionInput.value)"
+      ></textarea>
+    </app-form-field>
+  </div>
+  <div class="pills" role="group" aria-label="Properties" i18n-aria-label>
+    <app-select look="pill" [options]="types" [(value)]="typeId" label="Type:" i18n-label>
+      <ng-template appSelectOption [appSelectOptionOf]="types" let-option>
+        <app-type-label [type]="option.type" />
+      </ng-template>
+    </app-select>
+    <app-select
+      look="pill"
+      [options]="priorities"
+      [(value)]="priority"
+      label="Priority:"
+      i18n-label
+    >
+      <ng-template appSelectOption [appSelectOptionOf]="priorities" let-option>
+        <app-priority-label [priority]="option.value" />
+      </ng-template>
+    </app-select>
+    <app-select
+      look="pill"
+      [options]="assignees()"
+      [(value)]="assignee"
+      searchable
+      searchLabel="Find a person"
+      i18n-searchLabel
+      label="Assignee:"
+      i18n-label
+      [noMatch]="nobody"
+    >
+      <ng-template
+        appSelectOption
+        [appSelectOptionOf]="assignees()"
+        let-option
+        let-inTrigger="inTrigger"
       >
-        <textarea
-          #descriptionInput
-          class="description"
-          appInput
-          rows="9"
-          maxlength="50000"
-          placeholder="Add steps, a screenshot or a log line"
-          i18n-placeholder
-          [value]="description()"
-          (input)="description.set(descriptionInput.value)"
-        ></textarea>
-      </app-form-field>
-    </div>
-    <div class="props" role="group" aria-labelledby="wl-new-issue-props">
-      <h3 id="wl-new-issue-props" class="props-heading" i18n>Properties</h3>
-      <dl>
-        <div>
-          <dt i18n>Type</dt>
-          <dd>
-            <app-select
-              look="property"
-              [options]="types"
-              [(value)]="typeId"
-              label="Type:"
-              i18n-label
-            >
-              <ng-template appSelectOption [appSelectOptionOf]="types" let-option>
-                <app-type-label [type]="option.type" />
-              </ng-template>
-            </app-select>
-          </dd>
-        </div>
-        <div>
-          <dt i18n>Priority</dt>
-          <dd>
-            <app-select
-              look="property"
-              [options]="priorities"
-              [(value)]="priority"
-              label="Priority:"
-              i18n-label
-            >
-              <ng-template appSelectOption [appSelectOptionOf]="priorities" let-option>
-                <app-priority-label [priority]="option.value" />
-              </ng-template>
-            </app-select>
-          </dd>
-        </div>
-        <div>
-          <dt i18n>Size</dt>
-          <dd>
-            <app-select look="property" [options]="sizes" [(value)]="size" label="Size:" i18n-label>
-              <ng-template
-                appSelectOption
-                [appSelectOptionOf]="sizes"
-                let-option
-                let-inTrigger="inTrigger"
-              >
-                <app-size-label [size]="option.size" [name]="option.label" [chipOnly]="inTrigger" />
-              </ng-template>
-            </app-select>
-          </dd>
-        </div>
-        <div>
-          <dt i18n>Assignee</dt>
-          <dd>
-            <app-select
-              look="property"
-              [options]="assignees()"
-              [(value)]="assignee"
-              searchable
-              searchLabel="Find a person"
-              i18n-searchLabel
-              label="Assignee:"
-              i18n-label
-              [noMatch]="nobody"
-            >
-              <ng-template
-                appSelectOption
-                [appSelectOptionOf]="assignees()"
-                let-option
-                let-inTrigger="inTrigger"
-              >
-                <app-person-label [person]="option.face" [size]="inTrigger ? 20 : 22" />
-              </ng-template>
-            </app-select>
-          </dd>
-        </div>
-        <div class="labels">
-          <dt i18n>Labels</dt>
-          <dd>
-            <app-form-field
-              #labelsRef
-              label="Labels"
-              i18n-label
-              hideLabel
-              optional
-              hint="Separate labels with commas."
-              i18n-hint
-              [error]="labelsError()"
-            >
-              <input
-                #labelsInput
-                appInput
-                autocomplete="off"
-                placeholder="auth, tablet"
-                i18n-placeholder
-                [value]="labels()"
-                (input)="labels.set(labelsInput.value); labelsError.set(null)"
-              />
-            </app-form-field>
-          </dd>
-        </div>
-        @if (sprintChoices(); as choices) {
-          <div>
-            <dt i18n>Sprint</dt>
-            <dd>
-              <app-select
-                look="property"
-                [options]="choices"
-                [(value)]="sprint"
-                label="Sprint:"
-                i18n-label
-              >
-                <ng-template appSelectOption [appSelectOptionOf]="choices" let-option>
-                  {{ option.label }}
-                </ng-template>
-              </app-select>
-            </dd>
-          </div>
+        <app-person-label
+          [person]="option.face"
+          [size]="inTrigger ? 20 : 22"
+          [empty]="inTrigger ? assigneeWord : option.label"
+        />
+      </ng-template>
+    </app-select>
+    <app-select look="pill" [options]="sizes" [(value)]="size" label="Size:" i18n-label>
+      <ng-template appSelectOption [appSelectOptionOf]="sizes" let-option let-inTrigger="inTrigger">
+        @if (inTrigger && !option.size) {
+          <ng-container i18n>Size</ng-container>
+        } @else {
+          <app-size-label [size]="option.size" [name]="option.label" [chipOnly]="inTrigger" />
         }
-      </dl>
-    </div>
+      </ng-template>
+    </app-select>
+    <span class="labels" #labelsField="labelsField" [appLabelsField]="labelsError()">
+      @if (editingLabels()) {
+        <input
+          #labelsInput
+          appInput
+          shape="pill"
+          autocomplete="off"
+          aria-label="Labels"
+          i18n-aria-label
+          placeholder="auth, tablet"
+          i18n-placeholder
+          [value]="labels()"
+          (input)="labels.set(labelsInput.value); labelsError.set(null)"
+          (blur)="editingLabels.set(false)"
+        />
+      } @else {
+        <button
+          type="button"
+          class="pill"
+          [class.unset]="!labelList().length"
+          [attr.aria-label]="labelsName()"
+          (click)="focusLabels()"
+        >
+          @if (labelList().length) {
+            {{ firstLabels() }}
+            @if (moreLabels()) {
+              &ngsp;<ng-container i18n>+ more</ng-container>
+            }
+          } @else {
+            <ng-container i18n>Labels</ng-container>
+          }
+        </button>
+      }
+    </span>
+    @if (sprintChoices(); as choices) {
+      <app-select look="pill" [options]="choices" [(value)]="sprint" label="Sprint:" i18n-label>
+        <ng-template
+          appSelectOption
+          [appSelectOptionOf]="choices"
+          let-option
+          let-inTrigger="inTrigger"
+        >
+          @if (inTrigger) {
+            <span class="quiet" i18n>Sprint</span>&ngsp;
+          }
+          {{ option.label }}
+        </ng-template>
+      </app-select>
+    }
+  </div>
+  <!-- The Labels field's hint (its room kept, so the foot does not move when the field closes) and its error, under the row. -->
+  <div class="under">
+    <p class="wl-hint hint" [class.away]="!editingLabels()" [id]="labelsField.hintId" i18n>
+      Separate labels with commas.
+    </p>
+    @if (labelsError(); as error) {
+      <p class="wl-error" [id]="labelsField.errorId" animate.enter="wl-enter">{{ error }}</p>
+    }
   </div>
   <footer class="foot">
     <!-- A label around the switch: a click on its words presses the switch's button. -->

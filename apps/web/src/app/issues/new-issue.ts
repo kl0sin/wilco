@@ -42,9 +42,9 @@ export interface NewIssueData {
   refused: (message: string) => void;
 }
 
-/** Labels as typed: split on commas, trimmed, blanks and repeats dropped (as the issue's Details save them); null when too many or too long. */
-export function parseLabels(typed: string): string[] | null {
-  const labels = [
+/** Labels as typed: split on commas, trimmed, blanks and repeats dropped (as the issue's Details save them), whatever their number and length. */
+export function splitLabels(typed: string): string[] {
+  return [
     ...new Set(
       typed
         .replaceAll('\u0000', '')
@@ -53,6 +53,11 @@ export function parseLabels(typed: string): string[] | null {
         .filter((label) => label !== ''),
     ),
   ];
+}
+
+/** The labels to send: `splitLabels`, or null when too many or too long. */
+export function parseLabels(typed: string): string[] | null {
+  const labels = splitLabels(typed);
   return labels.length > 20 || labels.some((label) => label.length > 50) ? null : labels;
 }
 

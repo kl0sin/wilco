@@ -35,6 +35,8 @@ export interface SelectOption<T> {
   person?: PersonRef;
   /** Drawn after a hairline: an action after the choices ("Clear", settings-issue-fields frame 03). */
   divided?: boolean;
+  /** The pill look draws the trigger as an outline, without its fill, while this option is chosen: the property has no value (Unassigned, no size). */
+  unset?: boolean;
 }
 
 /** What an option template receives: the option, whether it is the chosen one, and whether it is drawn in the trigger rather than in the list. */
@@ -73,9 +75,11 @@ const PROPERTY_POSITIONS: ConnectedPosition[] = POSITIONS.map((position) => ({
   originX: 'end',
   overlayX: 'end',
 }));
+/** The pill look: under the pill from its start, or from its end when a pill near the right edge has no room for the panel. */
+const PILL_POSITIONS: ConnectedPosition[] = [...POSITIONS, ...PROPERTY_POSITIONS];
 
-/** `field`: the 40 px form control. `property`: the Details rail's value (issue-c-rail frames 01 to 06), the shared `.wl-prop` look: as tall as a rail row (`--prop-row`), transparent until hovered, its chevron always there in `--text3`. */
-export type SelectLook = 'field' | 'property';
+/** `field`: the 40 px form control. `property`: the Details rail's value (issue-c-rail frames 01 to 06), the shared `.wl-prop` look: as tall as a rail row (`--prop-row`), transparent until hovered, its chevron always there in `--text3`. `pill`: a property in a row of pills (the New issue dialog, variant B), `property-pill.css`: as wide as its value, no chevron, filled while set and an outline while the chosen option is `unset`; the property look's panel. */
+export type SelectLook = 'field' | 'property' | 'pill';
 
 /** One choice from a list (controls and controls-m6 mockups; docs/design/design-system.md 5.5 Select menu): a 40 px trigger that shows the chosen label (or `placeholder` while no option has the value) and opens a listbox under it. Inside a field (FIELD_CONTEXT) the trigger takes the field's id and description and is named by the field's label and the value it shows ("Expires In 90 days"); outside one, `label` names it the same way ("Role of Piotr Member"), so the visible text is in the name. Enter, Space and the arrows open it on the chosen option; CDK's listbox gives arrows, Home, End and type-ahead; Enter or a click chooses, and Escape or a click outside closes without a change; focus goes back to the trigger. Tab and Shift+Tab close it too, with focus put back on the trigger before the browser moves it, so focus goes on to the next or previous stop of the form instead of the end of the page, where CDK's overlay keeps the list. `searchable` puts a search field before the listbox (a sibling, never inside it), focused on open: typing removes the options whose label does not match, Arrow Down moves into the list, the first Escape clears the field and the second closes. Disabled, it stays in the tab order, does not open and explains why through `aria-describedby`; busy, it keeps the old value, says so with `aria-busy` and does not open. */
 @Component({
@@ -101,6 +105,8 @@ export type SelectLook = 'field' | 'property';
       type="button"
       [class.trigger]="look() === 'field'"
       [class.wl-prop]="look() === 'property'"
+      [class.pill]="look() === 'pill'"
+      [class.unset]="look() === 'pill' && !!chosen()?.unset"
       cdkOverlayOrigin
       #origin="cdkOverlayOrigin"
       [id]="triggerId"
@@ -136,7 +142,7 @@ export type SelectLook = 'field' | 'property';
       </span>
       @if (busy()) {
         <span class="wl-spinner" aria-hidden="true"></span>
-      } @else if (!(disabled() && look() === 'property')) {
+      } @else if (look() === 'field' || (look() === 'property' && !disabled())) {
         <app-icon name="chevron-down" [size]="10" />
       }
     </button>
@@ -147,7 +153,7 @@ export type SelectLook = 'field' | 'property';
       cdkConnectedOverlay
       [cdkConnectedOverlayOrigin]="origin"
       [cdkConnectedOverlayOpen]="open()"
-      [cdkConnectedOverlayPositions]="look() === 'property' ? propertyPositions : positions"
+      [cdkConnectedOverlayPositions]="placed()"
       [cdkConnectedOverlayWidth]="(look() === 'field' && width()) || 'auto'"
       (overlayOutsideClick)="close(false)"
       (detach)="close(true)"
@@ -156,7 +162,7 @@ export type SelectLook = 'field' | 'property';
     >
       <div
         class="panel wl-menu-panel"
-        [class.panel--property]="look() === 'property'"
+        [class.panel--property]="look() !== 'field'"
         [style.--select-trigger-width.px]="width()"
       >
         @if (searchable()) {
@@ -221,6 +227,7 @@ export type SelectLook = 'field' | 'property';
       </div>
     </ng-template>
   `,
+  styleUrl: '../atoms/property-pill.css',
   styles: `
     :host {
       --select-width: 240px;
@@ -337,6 +344,9 @@ export type SelectLook = 'field' | 'property';
     :host([data-look='property']) {
       inline-size: 100%;
     }
+    :host([data-look='pill']) {
+      inline-size: auto;
+    }
     .wl-prop .value {
       flex: 1;
     }
@@ -416,8 +426,9 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   protected readonly valueId = `${this.base}-value`;
   protected readonly listboxId = `${this.base}-listbox`;
   protected readonly reasonId = `${this.base}-reason`;
-  protected readonly positions = POSITIONS;
-  protected readonly propertyPositions = PROPERTY_POSITIONS;
+  protected readonly placed = computed(
+    () => ({ field: POSITIONS, property: PROPERTY_POSITIONS, pill: PILL_POSITIONS })[this.look()],
+  );
   /** Draws the options and the trigger's value when given; without it they are their labels, as text. */
   protected readonly optionTemplate = contentChild<SelectOptionTemplate<O>>(SelectOptionTemplate);
   protected readonly find = $localize`Find`;

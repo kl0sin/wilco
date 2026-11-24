@@ -148,6 +148,77 @@ interface SizeOption extends SelectOption<Size | null> {
         </div>
       </dl>
     }
+    <h3 i18n>Pills</h3>
+    <!-- The pill look (the New issue dialog, variant B): set values on a fill, unset ones (Unassigned, no size) as their property's name on an outline. -->
+    <div class="pills">
+      <app-select look="pill" [options]="types" [(value)]="pillType" label="Type:" i18n-label>
+        <ng-template appSelectOption [appSelectOptionOf]="types" let-option>
+          <app-type-label [type]="option.type" />
+        </ng-template>
+      </app-select>
+      <app-select
+        look="pill"
+        [options]="priorities"
+        [(value)]="pillPriority"
+        label="Priority:"
+        i18n-label
+      >
+        <ng-template appSelectOption [appSelectOptionOf]="priorities" let-option>
+          <app-priority-label [priority]="option.value" />
+        </ng-template>
+      </app-select>
+      <app-select
+        look="pill"
+        [options]="people"
+        [(value)]="pillAssignee"
+        [searchable]="true"
+        searchLabel="Find a person"
+        i18n-searchLabel
+        label="Assignee:"
+        i18n-label
+        [noMatch]="nobody"
+      >
+        <ng-template
+          appSelectOption
+          [appSelectOptionOf]="people"
+          let-option
+          let-inTrigger="inTrigger"
+        >
+          <app-person-label
+            [person]="option.face"
+            [size]="inTrigger ? 20 : 22"
+            [empty]="inTrigger ? assigneeWord : option.label"
+          />
+        </ng-template>
+      </app-select>
+      <app-select look="pill" [options]="sizes" [(value)]="pillSize" label="Size:" i18n-label>
+        <ng-template
+          appSelectOption
+          [appSelectOptionOf]="sizes"
+          let-option
+          let-inTrigger="inTrigger"
+        >
+          @if (inTrigger && !option.size) {
+            <ng-container i18n>Size</ng-container>
+          } @else {
+            <app-size-label [size]="option.size" [name]="option.label" [chipOnly]="inTrigger" />
+          }
+        </ng-template>
+      </app-select>
+      <app-select look="pill" [options]="sprints" [(value)]="pillSprint" label="Sprint:" i18n-label>
+        <ng-template
+          appSelectOption
+          [appSelectOptionOf]="sprints"
+          let-option
+          let-inTrigger="inTrigger"
+        >
+          @if (inTrigger) {
+            <span class="quiet" i18n>Sprint</span>&ngsp;
+          }
+          {{ option.label }}
+        </ng-template>
+      </app-select>
+    </div>
   `,
   styles: `
     :host {
@@ -195,13 +266,38 @@ interface SizeOption extends SelectOption<Size | null> {
       margin: 0;
       min-inline-size: 0;
     }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-8);
+      max-inline-size: var(--rail-width);
+      padding: var(--space-16);
+      border-radius: var(--radius-card);
+      background: var(--card);
+      box-shadow: var(--card-shadow);
+    }
+    .quiet {
+      font-weight: var(--fw-regular);
+      color: var(--text3);
+      margin-inline-end: var(--space-6);
+    }
   `,
 })
 export class PropertyControls {
   protected readonly widths = [340, 320] as const;
+  protected readonly pillType = signal('task');
+  protected readonly pillPriority = signal<Priority>('medium');
+  protected readonly pillAssignee = signal<string | null>(null);
+  protected readonly pillSize = signal<Size | null>(null);
+  protected readonly pillSprint = signal<number | null>(null);
+  protected readonly assigneeWord = $localize`Assignee`;
+  protected readonly sprints: readonly SelectOption<number | null>[] = [
+    { value: null, label: $localize`Backlog` },
+    { value: 14, label: $localize`Sprint 14` },
+  ];
   protected readonly assignee = signal<string | null>('019aa0c0-0000-7000-8000-000000000002');
   protected readonly people: readonly PersonOption[] = [
-    { value: null, label: $localize`Unassigned`, face: null },
+    { value: null, label: $localize`Unassigned`, face: null, unset: true },
     ...[
       { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.' },
       { id: '019aa0c0-0000-7000-8000-000000000003', name: 'Jan S.' },
@@ -244,7 +340,7 @@ export class PropertyControls {
   ).map(([icon, name]) => ({ value: icon, label: name, type: { name, icon } }));
   protected readonly size = signal<Size | null>('L');
   protected readonly sizes: readonly SizeOption[] = [
-    { value: null, label: SIZE_NONE, size: null },
+    { value: null, label: SIZE_NONE, size: null, unset: true },
     ...(['XS', 'S', 'M', 'L', 'XL'] as const).map((size) => ({
       value: size,
       label: SIZE_NAMES[size],

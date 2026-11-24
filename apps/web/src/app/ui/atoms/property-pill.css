@@ -1,0 +1,44 @@
+/* The property pill (New issue dialog, variant B; docs/design/design-system.md 5.5 Select menu): a 32 px round control at 13 px. Set, a soft fill with a hairline ring; `.unset` (no assignee, no size), the property's name in the quiet colour on an outline. Component styles, not global: the select's pill look and the dialog's Labels pill include this file, both in lazy chunks. */
+.pill {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  max-inline-size: 100%;
+  min-block-size: var(--control-md);
+  padding: 0 var(--space-12) 0 var(--space-10);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
+  box-shadow: var(--ring-hairline);
+  font: inherit;
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  font-weight: var(--fw-ui);
+  color: var(--text);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: var(--transition-colors);
+}
+.pill.unset {
+  background: none;
+  box-shadow: var(--ring-chip);
+  font-weight: var(--fw-regular);
+  color: var(--text3);
+}
+.pill[aria-expanded='true'] {
+  box-shadow: var(--ring-open);
+}
+@media (hover: hover) {
+  .pill:hover {
+    background: var(--hover-veil);
+  }
+}
+/* Windows contrast themes drop box-shadow: the pill keeps an edge as an outline (not while the focus ring is on). */
+@media (forced-colors: active) {
+  .pill:not(:focus-visible) {
+    --forced-edge: 1px;
+    outline: var(--forced-edge) solid;
+    outline-offset: calc(-1 * var(--forced-edge));
+  }
+}

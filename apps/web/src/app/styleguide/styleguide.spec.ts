@@ -24,6 +24,25 @@ describe('Styleguide', () => {
     localStorage.clear();
   });
 
+  it('shows the select’s pill look in a row: set values filled, unset ones as an outline', async () => {
+    const { el } = await render();
+    const row = el.querySelector(
+      'section[aria-labelledby="styleguide-property-controls"] .pills',
+    ) as HTMLElement;
+    expect(
+      [...row.querySelectorAll('app-select')].map((select) => [
+        select.getAttribute('data-look'),
+        select.querySelector('button')?.classList.contains('unset'),
+      ]),
+    ).toEqual([
+      ['pill', false],
+      ['pill', false],
+      ['pill', true],
+      ['pill', true],
+      ['pill', false],
+    ]);
+  });
+
   it('shows the shell: the sidebar rows with the current one and the beacon; the board parts the folded Done rail', async () => {
     const { el, fixture } = await render();
     const section = el.querySelector('section[aria-labelledby="styleguide-shell"]') as HTMLElement;

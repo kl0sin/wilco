@@ -18,9 +18,12 @@ export function personOption(person: PersonRef): PersonOption {
   return { value: person.id, label: person.name, face: person };
 }
 
-/** Unassigned first, then the people in the order the store gives. */
+/** Unassigned first (`unset`: an empty pill), then the people in the order the store gives. */
 export function assigneeOptions(people: readonly PersonRef[]): PersonOption[] {
-  return [{ value: null, label: $localize`Unassigned`, face: null }, ...people.map(personOption)];
+  return [
+    { value: null, label: $localize`Unassigned`, face: null, unset: true },
+    ...people.map(personOption),
+  ];
 }
 
 export function typeOption(type: IssueType): TypeOption {
@@ -36,10 +39,10 @@ export function priorityOptions(): SelectOption<Priority>[] {
   return PRIORITIES.map((value) => ({ value, label: PRIORITY_NAMES[value] ?? value }));
 }
 
-/** None first, then XS to XL. */
+/** None first (`unset`: an empty pill), then XS to XL. */
 export function sizeOptions(): SizeOption[] {
   return [
-    { value: null, label: SIZE_NONE, size: null },
+    { value: null, label: SIZE_NONE, size: null, unset: true },
     ...SIZES.map((size) => ({ value: size, label: SIZE_NAMES[size], size })),
   ];
 }
