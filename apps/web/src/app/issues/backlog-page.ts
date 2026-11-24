@@ -38,7 +38,7 @@ import { BacklogStore, type PlanOutcome, type SprintOutcome } from './backlog.st
 import { IssueList } from './issue-list';
 import { movable, placeForDrop, type ListId } from './placement';
 import { PointerDrag, type DragDrop } from './pointer-drag';
-import { mayWork } from './project-role';
+import { mayWork } from '../session/project-role';
 import { SprintCard } from './sprint-card';
 import { openSprintDialog, type SprintAnswer, type SprintDialogMode } from './sprint-dialog';
 import { QuietMeter } from './quiet-meter';

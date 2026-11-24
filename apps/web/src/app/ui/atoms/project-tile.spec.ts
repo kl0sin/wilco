@@ -125,6 +125,25 @@ describe('ProjectTile', () => {
     expect(await draw('CREW')).toEqual(['28', 'CREW']);
     expect(await draw('LOGISTICS1')).toEqual(['28', null]);
   });
+  it('draws at 16 px in a menu row with its motif and tone and no letters, which the row prints beside it', async () => {
+    const fixture = TestBed.createComponent(ProjectTile);
+    fixture.componentRef.setInput('size', 16);
+    const draw = async (key: string) => {
+      fixture.componentRef.setInput('project', { id: '019aa0c0-0000-7000-8000-000000000200', key });
+      await fixture.whenStable();
+      const svg = (fixture.nativeElement as HTMLElement).querySelector('svg');
+      return [
+        svg?.getAttribute('width'),
+        svg?.getAttribute('data-motif'),
+        svg?.getAttribute('data-tone'),
+        svg?.querySelector('text') ?? null,
+      ];
+    };
+    for (const key of ['DSP', 'DPF', 'LOGISTICS1']) {
+      const { motif, tone } = tileLook(key);
+      expect(await draw(key)).toEqual(['16', String(motif), String(tone), null]);
+    }
+  });
 });
 
 describe('ProjectTile, quiet', () => {

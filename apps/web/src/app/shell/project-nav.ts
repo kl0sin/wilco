@@ -1,8 +1,9 @@
 import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { Router, RouterLink, isActive } from '@angular/router';
 import { ProjectsStore } from '../projects/projects.store';
-import { Icon, type IconName } from '../ui/atoms/icon';
+import { Icon } from '../ui/atoms/icon';
 import { currentUrl, projectKeyOf } from './current-url';
+import { projectViews } from './project-views';
 
 /** Whether a project page shows the project's own bar parts (the switcher, the project nav): while the person's project list is not known or could not be read, yes; once it is known, only for a project in it, so a missing project shows none (backlog-c frame 07). */
 export function projectShown(
@@ -53,31 +54,21 @@ export class ProjectNav {
   protected readonly links = computed(() => {
     const key = this.key();
     if (key === null) return null;
-    const entry = (
-      label: string,
-      icon: IconName,
-      link: readonly string[],
-      paths: 'exact' | 'subset' = 'exact',
-    ) => ({
-      label,
-      icon,
-      link,
-      current: isActive(this.router.createUrlTree([...link]), this.router, {
+    const onIssue = computed(() => this.url().startsWith('/issues/'));
+    return projectViews(key).map(({ label, icon, link, paths, id }) => {
+      const active = isActive(this.router.createUrlTree([...link]), this.router, {
         paths,
         queryParams: 'ignored',
         fragment: 'ignored',
         matrixParams: 'ignored',
-      }),
+      });
+      return {
+        label,
+        icon,
+        link,
+        current: id === 'issues' ? computed(() => active() || onIssue()) : active,
+      };
     });
-    const issues = entry($localize`Issues`, 'issues', ['/projects', key]);
-    const onIssue = computed(() => this.url().startsWith('/issues/'));
-    return [
-      { ...issues, current: computed(() => issues.current() || onIssue()) },
-      entry($localize`Backlog`, 'tray', ['/projects', key, 'backlog']),
-      entry($localize`Board`, 'board', ['/projects', key, 'board']),
-      entry($localize`Members`, 'members', ['/projects', key, 'members']),
-      entry($localize`Settings`, 'settings', ['/projects', key, 'settings'], 'subset'),
-    ];
   });
   /** The project the list was asked for again because it did not hold it (a project made visible after the list was read): once per key. */
   private askedAgainFor: string | null = null;

@@ -34,7 +34,7 @@ import { IssueHeader } from './issue-header';
 import { IssueSkeleton } from './issue-skeleton';
 import { IssueStore } from './issue.store';
 import { MovePanel } from './move-panel';
-import { mayWork } from './project-role';
+import { mayWork } from '../session/project-role';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
 
 const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;

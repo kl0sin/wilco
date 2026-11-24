@@ -96,7 +96,7 @@ import {
 } from './filters';
 import { MovePanel } from './move-panel';
 import { placeForStep } from './placement';
-import { mayWork } from './project-role';
+import { mayWork } from '../session/project-role';
 import { TypeTiles } from './type-tiles';
 
 /** Below this the board shows one column at a time (plan decision 31). Not a CSS breakpoint (the design system allows 640 and 900 only): the page reads it and sets a class. */

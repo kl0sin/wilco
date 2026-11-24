@@ -36,7 +36,7 @@ import { ToastService } from '../toasts/toast.service';
 import { IssueListStore } from './issue-list.store';
 import { IssueList } from './issue-list';
 import { TypeTiles } from './type-tiles';
-import { mayWork } from './project-role';
+import { mayWork } from '../session/project-role';
 import { ButtonDirective } from '../ui/atoms/button';
 import { LinkDirective } from '../ui/atoms/link';
 import { Icon } from '../ui/atoms/icon';

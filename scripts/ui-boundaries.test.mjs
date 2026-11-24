@@ -5,7 +5,7 @@ import { test } from 'node:test';
 
 // The dependency rule of docs/design/design-system.md 6.4, over the non-spec .ts files of apps/web/src/app. Paths are relative to that folder.
 const UI = ['ui/atoms', 'ui/molecules', 'ui/layout', 'ui/format'];
-const SERVICES = ['api', 'session', 'theme', 'toasts'];
+const SERVICES = ['api', 'session', 'theme', 'toasts', 'commands'];
 const FEATURES = [
   'sign-in',
   'projects',
@@ -159,6 +159,8 @@ test('allows what the table of section 6.4 allows', () => {
       'toasts/toasts.ts':
         "import { K } from '../ui/atoms/key';\nimport { F } from '../ui/molecules/field';\nimport { S } from '../session/store';",
       'session/store.ts': "import { Router } from '@angular/router';",
+      // The command registry and recent issues: an app service that reads other services.
+      'commands/x.ts': "import { S } from '../session/session.store';",
       'projects/page.ts':
         "import { F } from '../ui/molecules/field';\nimport { T } from '../toasts/toasts';\nimport { P } from './projects.store';",
       'projects/projects.store.ts': "import { S } from '../session/store';",
@@ -185,6 +187,10 @@ test('refuses each import the table forbids', () => {
       'only toasts, of the app services, imports ui/',
     ],
     'api/h.ts': ["import { P } from '../projects/page';", 'an app service imports only app'],
+    'commands/x.ts': [
+      "import { I } from '../ui/atoms/icon';",
+      'only toasts, of the app services, imports ui/',
+    ],
     'issues/i.ts': [
       "import { P } from '../projects/projects.store';",
       'a feature never imports another feature',

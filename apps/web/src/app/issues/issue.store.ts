@@ -16,7 +16,7 @@ import {
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { orderRefusal } from './placement';
-import { mayWork } from './project-role';
+import { mayWork } from '../session/project-role';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
 

@@ -259,6 +259,7 @@ const SCALE = [
   '--measure',
   '--measure-prose',
   '--dialog-width',
+  ...['width', 'top', 'input', 'row', 'list-max'].map((name) => `--command-${name}`),
   '--gutter',
   '--gutter-narrow',
   '--page-pad-top',

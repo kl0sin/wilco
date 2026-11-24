@@ -363,7 +363,10 @@
   <ul>
     @for (key of tileKeys; track key) {
       <li class="tile">
-        <app-project-tile [project]="{ id: key, key }" /><span class="key-name">{{ key }}</span>
+        <app-project-tile [project]="{ id: key, key }" /><app-project-tile
+          [project]="{ id: key, key }"
+          [size]="16"
+        /><span class="key-name">{{ key }}</span>
       </li>
     }
   </ul>

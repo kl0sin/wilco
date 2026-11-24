@@ -46,7 +46,7 @@ export function keyType(key: string): { size: 24 | 19 | 13; length: 40 | null } 
           <path d="M24 0H0V16H24Z" class="shade"></path>
         }
       }
-      @if (size() === 48 || project().key.length < 5) {
+      @if (size() === 48 || (size() === 28 && project().key.length < 5)) {
         <text
           x="24"
           y="39"
@@ -111,8 +111,8 @@ export function keyType(key: string): { size: 24 | 19 | 13; length: 40 | null } 
 })
 export class ProjectTile {
   readonly project = input.required<{ id: string; key: string }>();
-  /** 48 px on the project list; 28 px in a picker (the token form), where a key of five or more characters cannot be set legibly and is left out: the key is printed beside the tile there (connect mockup). */
-  readonly size = input<28 | 48>(48);
+  /** 48 px on the project list; 28 px in a picker (the token form), where a key of five or more characters cannot be set legibly and is left out: the key is printed beside the tile there (connect mockup); 16 px in a row of the command menu, motif and tone only, since letters would be about 8 px and the row prints the name and key beside it (design 2026-11-24). */
+  readonly size = input<16 | 28 | 48>(48);
   /** Greyed: the project is archived, read-only (its row still leads to it). */
   readonly quiet = input(false, { transform: booleanAttribute });
   protected readonly look = computed(() => tileLook(this.project().key));
