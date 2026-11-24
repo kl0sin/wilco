@@ -88,10 +88,11 @@ export function restoreEndings(original: string, edited: string): string {
   for (let j = 0; j < now.length; j++) {
     out += now[j];
     if (j === now.length - 1) break;
-    // The ending before the next line that was there, else the one after this line if it was there, else the fresh one.
+    // A line that was there keeps its own ending (when it had one); a new line takes the ending before the next line that was there, else the fresh one.
     const next = matched[j + 1] ?? -1;
     const was = matched[j] ?? -1;
-    out += next > 0 ? (endings[next - 1] ?? fresh) : was >= 0 ? (endings[was] ?? fresh) : fresh;
+    const own = was >= 0 ? endings[was] : undefined;
+    out += own ?? (next > 0 ? (endings[next - 1] ?? fresh) : fresh);
   }
   return out;
 }

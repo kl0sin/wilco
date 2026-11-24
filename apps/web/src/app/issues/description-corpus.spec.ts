@@ -265,7 +265,7 @@ describe('the description corpus', () => {
 
 /** Every typed place of the documents above, all clean. */
 const TALLY = [
-  'paragraph: 74 of 74',
+  'paragraph: 73 of 73',
   'middle: 56 of 56',
   'two paragraphs: 41 of 41',
   'list item: 109 of 109',
@@ -294,9 +294,6 @@ const KEPT: Record<string, number> = {
   // A link to an address a link may not keep.
   'H12 javascript link': 1,
   'Unsafe links': 1,
-  // Fences of four backticks or more, which the serializer writes as three.
-  'Code containing backticks': 1,
-  'H30 code fence 4 backticks': 1,
   // A table whose cells marked cuts otherwise than the editor (`x||y` in code).
   'H6 table escaped pipes and code': 1,
   // Lists the editor nests or numbers otherwise than marked draws them: a 0 start, an ordered list under a bullet at its content column, a bullet under a number at two spaces, task and plain items in one list.

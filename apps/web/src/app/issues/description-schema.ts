@@ -1,13 +1,15 @@
 import { Extension, InputRule, Node, type AnyExtension, type JSONContent } from '@tiptap/core';
 import { HardBreak } from '@tiptap/extension-hard-break';
 import { Image } from '@tiptap/extension-image';
-import { TaskItem, TaskList } from '@tiptap/extension-list';
+import { CodeBlock } from '@tiptap/extension-code-block';
+import { BulletList, OrderedList, TaskItem, TaskList } from '@tiptap/extension-list';
 import { Paragraph } from '@tiptap/extension-paragraph';
-import { TableKit } from '@tiptap/extension-table';
+import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table';
 import { Markdown } from '@tiptap/markdown';
 import { StarterKit } from '@tiptap/starter-kit';
 import type { Node as ProseNode } from '@tiptap/pm/model';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { Mapping } from '@tiptap/pm/transform';
 import { Marked, type marked } from 'marked';
 
 /** Addresses a link may keep: web, mail and same-site (`/path`, `#id`, `./x`). Everything else (`javascript:`, `data:`, `vbscript:`, `file:`) is refused. */
@@ -51,13 +53,173 @@ export const RawMarkdown = Node.create({
     (node.content ?? []).map((text) => text.text ?? '').join(''),
 });
 
-/** The paragraph of the starter kit, written back with its block starts escaped, and an empty one (Enter pressed twice) as nothing instead of the `&nbsp;` line 3.35 writes. */
+/** A paragraph's text without the spaces Markdown would read as more than the editor shows: at its start (they would move a list item's content and drop what is nested under it, or make code of the line), and at the end of a line (two before a soft break would make it a line break). */
+function withoutEdgeSpaces(node: JSONContent): JSONContent {
+  const content = (node.content ?? []).map((child) => ({ ...child }));
+  const first = content[0];
+  if (first?.type === 'text') first.text = (first.text ?? '').replace(/^[ \t]+/, '');
+  content.forEach((child, i) => {
+    const next = content[i + 1];
+    if (child.type === 'text' && (!next || next.type === 'softBreak'))
+      child.text = (child.text ?? '').replace(/[ \t]+$/, '');
+  });
+  return { ...node, content: content.filter((child) => child.type !== 'text' || child.text) };
+}
+
+/** The paragraph of the starter kit, written back with its block starts escaped and its edge spaces left out, and an empty one (Enter pressed twice) as nothing instead of the `&nbsp;` line 3.35 writes. */
 const EscapingParagraph = Paragraph.extend({
   renderMarkdown(node, helpers, context) {
     if (!node.content?.length) return '';
-    return escapeBlockStarts(this.parent?.(node, helpers, context) ?? '');
+    return escapeBlockStarts(this.parent?.(withoutEdgeSpaces(node), helpers, context) ?? '');
   },
 });
+
+/** A code block whose fence is longer than any run of backticks in it, so a line of backticks inside does not close it. */
+const FencedCodeBlock = CodeBlock.extend({
+  renderMarkdown(node) {
+    const text = (node.content ?? []).map((child) => child.text ?? '').join('');
+    const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+    const fence = '`'.repeat(Math.max(3, longest + 1));
+    return `${fence}${String(node.attrs?.['language'] ?? '')}\n${text}\n${fence}`;
+  },
+});
+
+/** The marker a list was written with in the source (`-`, `*`, `+`, or an ordered list's `.` or `)`), kept on the node, never drawn: two lists an edit puts side by side are one list to Markdown only when they share it. Null for a list made in the editor. */
+const sourceMarker = {
+  marker: { default: null, rendered: false, keepOnSplit: true },
+};
+const markerOf = (raw: unknown) =>
+  /^\s*(?:\d{1,9}([.)])|([-*+]))/
+    .exec(String(raw ?? ''))
+    ?.slice(1)
+    .find(Boolean) ?? null;
+function withMarker(node: JSONContent | JSONContent[], raw: unknown): JSONContent | JSONContent[] {
+  return Array.isArray(node) ? node : { ...node, attrs: { ...node.attrs, marker: markerOf(raw) } };
+}
+
+/** A bullet list or a task list right after the other kind takes another bullet for its own items (marked reads two neighbouring lists of one bullet as one list): a task list `*`, a bullet list `+`, so a run of them alternating never shares one. */
+const rebullet = (rendered: string, bullet: string) => rendered.replace(/^- /gm, `${bullet} `);
+const SeparateBulletList = BulletList.extend({
+  addAttributes() {
+    return { ...this.parent?.(), ...sourceMarker };
+  },
+  parseMarkdown(token, helpers) {
+    return withMarker(this.parent?.(token, helpers) ?? [], token.raw);
+  },
+  renderMarkdown(node, helpers, context) {
+    const out = this.parent?.(node, helpers, context) ?? '';
+    return context?.previousNode?.type === 'taskList' ? rebullet(out, '+') : out;
+  },
+});
+const SeparateTaskList = TaskList.extend({
+  addAttributes() {
+    return { ...this.parent?.(), ...sourceMarker };
+  },
+  parseMarkdown(token, helpers) {
+    return withMarker(this.parent?.(token, helpers) ?? [], token.raw);
+  },
+  renderMarkdown(node, helpers, context) {
+    const out = this.parent?.(node, helpers, context) ?? '';
+    return context?.previousNode?.type === 'bulletList' ? rebullet(out, '*') : out;
+  },
+});
+
+const MarkedOrderedList = OrderedList.extend({
+  addAttributes() {
+    return { ...this.parent?.(), ...sourceMarker };
+  },
+  parseMarkdown(token, helpers) {
+    return withMarker(this.parent?.(token, helpers) ?? [], token.raw);
+  },
+});
+
+/** The meta of a transaction that loads a description: what it opens is left as the source has it. */
+export const LOADING = 'descriptionLoad';
+
+const SAME_KIND = ['bulletList', 'orderedList', 'taskList'];
+
+/** Two lists of one kind side by side, which an edit made (Backspace joining an item into the one above, a list typed after another): joined, because Markdown reads them as one list, so the editor shows what will be stored. Lists that came side by side from the source are left as they are. */
+const JoinLists = Extension.create({
+  name: 'joinLists',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('joinLists'),
+        appendTransaction: (transactions, before, state) => {
+          if (
+            !transactions.some((tr) => tr.docChanged) ||
+            transactions.some((tr) => tr.getMeta(LOADING))
+          )
+            return null;
+          const back = new Mapping(transactions.flatMap((tr) => tr.mapping.maps)).invert();
+          const joins: number[] = [];
+          const markers = new Map<number, unknown>();
+          const pairs = (node: ProseNode, from: number) => {
+            let at = from;
+            for (let i = 0; i < node.childCount - 1; i++) {
+              const one = node.child(i);
+              const two = node.child(i + 1);
+              at += one.nodeSize;
+              if (one.type !== two.type || !SAME_KIND.includes(one.type.name)) continue;
+              // Written with other markers in the source, they stay two lists to Markdown: left apart.
+              const [x, y] = [one.attrs['marker'], two.attrs['marker']];
+              if (x && y && x !== y) continue;
+              // Side by side already before the edit (two lists of other bullets in the source): left as they are.
+              const was = before.doc.resolve(back.map(at));
+              if (was.nodeBefore?.type === one.type && was.nodeAfter?.type === two.type) continue;
+              joins.push(at);
+              markers.set(at, x ?? y ?? null);
+            }
+          };
+          pairs(state.doc, 0);
+          state.doc.descendants((node, pos) => {
+            if (node.isTextblock) return false;
+            pairs(node, pos + 1);
+            return true;
+          });
+          joins.sort((x, y) => x - y);
+          if (!joins.length) return null;
+          const tr = state.tr;
+          // The joined list keeps the marker either had in the source.
+          for (const at of joins.reverse()) {
+            const list = tr.doc.resolve(at).nodeBefore;
+            tr.join(at);
+            if (list) tr.setNodeAttribute(at - list.nodeSize, 'marker', markers.get(at));
+          }
+          return tr;
+        },
+      }),
+    ];
+  },
+});
+
+/** In a table cell or a list item `---` (or `***`, `___`) typed stays text: a rule cannot be in a cell (ProseMirror would split the table around it), and one at an item's start is not what Markdown reads back. Ahead of the input rules. */
+const NoRuleInCell = Extension.create({
+  name: 'noRuleInCell',
+  priority: 1000,
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        props: {
+          handleTextInput: (view, from, to, text) => {
+            const $from = view.state.doc.resolve(from);
+            const around = $from.node(-1)?.type.name ?? '';
+            if (!['tableCell', 'tableHeader', 'listItem', 'taskItem'].includes(around))
+              return false;
+            const before = $from.parent.textBetween(0, $from.parentOffset);
+            if (!/^(?:---|—-|___\s|\*\*\*\s)$/.test(before + text)) return false;
+            view.dispatch(view.state.tr.insertText(text, from, to));
+            return true;
+          },
+        },
+      }),
+    ];
+  },
+});
+
+/** A table cell holds one line of Markdown: text, marks, links and line breaks, never a list, a heading, a quote, a code block or a rule. */
+const InlineTableCell = TableCell.extend({ content: 'paragraph' });
+const InlineTableHeader = TableHeader.extend({ content: 'paragraph' });
 
 /** A soft line break of the source (a new line inside a paragraph that draws as a space): its own node, so the browser's editing never turns it into a hard break (`<br>`), and written back as the new line it was. Drawn as a space in a span the parse rule reads back as itself. */
 export const SoftBreak = Node.create({
@@ -251,6 +413,9 @@ export function descriptionExtensions(extra: AnyExtension[] = []): AnyExtension[
       hardBreak: false, // replaced above
       underline: false, // Markdown has no underline: Ctrl+U would make `<u>` HTML
       trailingNode: false, // it adds an empty paragraph after a final code block or table, which would then be saved
+      codeBlock: false, // replaced above: its fence is as long as it needs to be
+      bulletList: false, // replaced above
+      orderedList: false, // replaced above
       heading: { levels: [1, 2, 3, 4, 5, 6] }, // all six stay so an assistant's ###### survives; the toolbar offers two
       link: {
         openOnClick: false,
@@ -263,8 +428,11 @@ export function descriptionExtensions(extra: AnyExtension[] = []): AnyExtension[
       },
     }),
     EscapingParagraph,
+    FencedCodeBlock,
+    SeparateBulletList,
+    MarkedOrderedList,
     authorsHardBreak(),
-    TaskList,
+    SeparateTaskList,
     OwnBoxTaskItem.configure({
       nested: true,
       a11y: {
@@ -274,7 +442,10 @@ export function descriptionExtensions(extra: AnyExtension[] = []): AnyExtension[
             : $localize`Not done: ${node.textContent}:task:`,
       },
     }),
-    TableKit.configure({ table: { resizable: false } }), // a resizable table writes inline styles the policy refuses
+    TableKit.configure({ table: { resizable: false }, tableCell: false, tableHeader: false }), // a resizable table writes inline styles the policy refuses
+    InlineTableCell,
+    InlineTableHeader,
+    NoRuleInCell,
     Image.configure({ inline: true }),
     // Its own marked (the app's 18.2.1: pnpm-workspace.yaml overrides the extension's 17): the extension registers its tokenizers with `use()`, which on marked's shared instance would pile up with every editor made.
     Markdown.configure({
@@ -284,6 +455,7 @@ export function descriptionExtensions(extra: AnyExtension[] = []): AnyExtension[
     }),
     RawMarkdown,
     SoftBreak,
+    JoinLists,
     TaskFromBullet,
     ...extra,
   ];

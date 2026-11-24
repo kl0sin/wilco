@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { canonical, readView, unitsTouched } from '../description-oracle.js';
 
 // The description editor held to the review's matrices (fix round 2) in the real app in Chrome, typed with the keyboard and saved with Ctrl/⌘+Enter, with no expectation written per case: every case is held to the two checks of `description-oracle.ts` (no line outside the touched unit changed, its ending included; the stored Markdown, drawn as the read view draws it, holds what the editor showed at save), and every document to a third: opened and saved with nothing typed, or with everything typed undone, it sends no PATCH.
-// The documents are the review's 52 (`description-documents.json`), each in LF, CRLF, mixed and CR-only endings; the edits are the review's kinds of typing, and its formatting and structure actions on one styled document. CI runs a fixed sample: every document once, with the edit kind and the endings turning with it, and every action once, its endings turning. `WILCO_DESCRIPTION_MATRIX=full` runs every pair (1,872 cases, some 5 minutes).
+// The documents are the review's 52 (`description-documents.json`), each in LF, CRLF, mixed and CR-only endings; the edits are the review's kinds of typing, and its formatting and structure actions on one styled document. CI runs a fixed sample: every document once, with the edit kind and the endings turning with it, and every action once, its endings turning. `WILCO_DESCRIPTION_MATRIX=full` runs every pair (1,900 cases, some 5 minutes).
 
 const FULL = process.env['WILCO_DESCRIPTION_MATRIX'] === 'full';
 const KEY = `M${Date.now().toString(36).toUpperCase().slice(-7)}`;
@@ -168,6 +168,10 @@ const STYLED = [
   '|-|-|',
   '|a|b|',
   '|cell c|_d_|',
+  '',
+  '```',
+  'npm i -g dispatch',
+  '```',
   '',
   '> Quoted line one',
   '> quoted line two with _em_.',
@@ -422,6 +426,39 @@ const ACTIONS: Record<string, (page: Page) => Promise<unknown>> = {
     await caret(p, 'and a third.', 'end'),
     p.keyboard.type(' &mdash; Piotr &copy;')
   ),
+  // Review 3: typed text marked reads as more, a merge by Backspace, a fence inside code, a block start in a cell, spaces before a soft wrap, the first word of an ordered item.
+  'an address typed at the end of an item': async (p) => (
+    await caret(p, 'second bullet', 'end'),
+    p.keyboard.type(' www.example.com')
+  ),
+  'an email typed in a paragraph': async (p) => (
+    await caret(p, 'and a third.', 'end'),
+    p.keyboard.type(' anna@example.com')
+  ),
+  'Backspace twice at the start of an item': async (p) => (
+    await caret(p, 'third bullet', 0),
+    press(p, 'Backspace', 'Backspace')
+  ),
+  'a fence typed in a code block': async (p) => {
+    await caret(p, 'npm i -g dispatch', 'end');
+    await press(p, 'Enter');
+    await p.keyboard.type('```');
+    await press(p, 'Enter');
+    await p.keyboard.type('more');
+  },
+  'a list typed at the start of a cell': async (p) => (
+    await caret(p, 'cell c', 0),
+    p.keyboard.type('- ')
+  ),
+  'spaces typed before a soft wrap': async (p) => (
+    await caret(p, 'wrapped onto a second line by the author', 'end'),
+    p.keyboard.type(' end  ')
+  ),
+  'the first word of a step deleted': async (p) => {
+    await caret(p, 'step one', 0);
+    for (let i = 0; i < 4; i++) await press(p, 'Shift+ArrowRight');
+    await press(p, 'Backspace');
+  },
   'two new lists': async (p) => {
     await caret(p, ' text.', 'end');
     await press(p, 'Enter', SHORTCUT.bullets);
@@ -466,7 +503,13 @@ for (const [n, [name, edit]] of Object.entries(ACTIONS).entries())
       name: `${name} [${ending}]`,
       markdown: withEndings(STYLED, ending),
       edit,
-      units: name === 'select all and delete' ? 99 : name === 'two new lists' ? 2 : 1,
+      // Joining one item into another, or two new lists, touches two units.
+      units:
+        name === 'select all and delete'
+          ? 99
+          : ['two new lists', 'Backspace twice at the start of an item'].includes(name)
+            ? 2
+            : 1,
       untouched: n === 0,
     });
 
@@ -601,5 +644,5 @@ test('every document and edit of the review keeps its other lines and draws as t
   );
   expect(problems).toEqual([]);
   // The cases with a place for their edit: a change that stops edits from landing fails here.
-  if (!FULL) expect(edited).toBe(84);
+  if (!FULL) expect(edited).toBe(91);
 });

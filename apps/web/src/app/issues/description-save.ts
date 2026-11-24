@@ -1,7 +1,8 @@
 import type { Editor, JSONContent } from '@tiptap/core';
 import { DOMSerializer, type Node as ProseNode } from '@tiptap/pm/model';
 import { Marked, type Token, type Tokens } from 'marked';
-import { SAFE_HREF, withSoftBreaks } from './description-schema';
+import { canonical } from './description-drawing';
+import { LOADING, SAFE_HREF, withSoftBreaks } from './description-schema';
 import { restoreEndings, toLF } from './line-endings';
 
 /**
@@ -43,7 +44,15 @@ const compare = new Marked({ gfm: true });
 const collapse = (html: string) =>
   html
     .split(/(<pre[\s\S]*?<\/pre>)/)
-    .map((part, i) => (i % 2 ? part : part.replace(/\s+/g, ' ').replace(/> </g, '><')))
+    .map((part, i) =>
+      // Spaces at the start of a block are not drawn (marked keeps a paragraph's indent in its text).
+      i % 2
+        ? part
+        : part
+            .replace(/\s+/g, ' ')
+            .replace(/> </g, '><')
+            .replace(/(<(?:p|li|h[1-6]|td|th)>) /g, '$1'),
+    )
     .join('')
     .trim();
 
@@ -80,7 +89,38 @@ function wrapInline(editor: Editor, nodes: JSONContent[]): JSONContent[] {
 
 /** The editor's nodes for a piece of Markdown, as loading makes them. */
 function parsed(editor: Editor, markdown: string): JSONContent[] {
-  return withSoftBreaks(wrapInline(editor, editor.markdown?.parse(markdown).content ?? []));
+  return withCodeAsRead(
+    withSoftBreaks(wrapInline(editor, editor.markdown?.parse(markdown).content ?? [])),
+    markdown,
+  );
+}
+
+/** The code blocks' text as marked reads it: the editor's own list reader leaves a space more on each line of a code block inside an ordered item. Only when both find the same number of code blocks. */
+function withCodeAsRead(nodes: JSONContent[], markdown: string): JSONContent[] {
+  const texts: string[] = [];
+  const walk = (tokens: readonly Token[]): void =>
+    tokens.forEach((token) => {
+      if (token.type === 'code') return void texts.push((token as Tokens.Code).text);
+      if ('items' in token) (token as Tokens.List).items.forEach((item) => walk(item.tokens));
+      if ('tokens' in token && token.tokens) walk(token.tokens);
+    });
+  walk(compare.lexer(markdown));
+  let count = 0;
+  const countCode = (node: JSONContent): void => {
+    if (node.type === 'codeBlock') count++;
+    node.content?.forEach(countCode);
+  };
+  nodes.forEach(countCode);
+  if (!count || count !== texts.length) return nodes;
+  let at = 0;
+  const fix = (node: JSONContent): JSONContent => {
+    if (node.type === 'codeBlock') {
+      const text = texts[at++] ?? '';
+      return { ...node, content: text ? [{ type: 'text', text }] : [] };
+    }
+    return node.content ? { ...node, content: node.content.map(fix) } : node;
+  };
+  return nodes.map(fix);
 }
 
 /** Whether nodes hold a link to an address a link may not keep (`javascript:`, `data:`). */
@@ -131,7 +171,7 @@ function writeItem(
   const from = own[0].length;
   const to = marker.length;
   // An item left empty is its marker alone (3.35 writes `&nbsp;`), and a lazy line (a soft break in the item's text) is indented under the item, the shape every reader keeps in it.
-  return (marker + withoutTrailing(markdown.slice(from)))
+  return safe(marker + withoutTrailing(markdown.slice(from)))
     .split('\n')
     .map((line, i) =>
       (i === 0 || line === ''
@@ -175,7 +215,7 @@ function cellText(editor: Editor, cell: ProseNode): string | null {
     })
     .replace(/(?: {2,}|\\)\n/g, '<br>');
   if (text === undefined || text.includes('\n')) return null;
-  return text.replace(/(?<!\\)\|/g, '\\|');
+  return safe(text).replace(/(?<!\\)\|/g, '\\|');
 }
 
 /** A table row: on its own line, only the cells that changed are written anew, with the author's spacing around them; a new row follows the pipes of the one before it. */
@@ -298,7 +338,12 @@ function writeEdited(
   };
   const typed = splice(part.body, was.textContent, now.textContent, (source) => {
     const item = asList(source);
-    return !!item && alike(item, now) && bareMarkers(source) <= bareMarkers(part.body);
+    return (
+      !!item &&
+      alike(item, now) &&
+      bareMarkers(source) <= bareMarkers(part.body) &&
+      itemShowsAsDrawn(editor, list, now, source)
+    );
   });
   if (typed !== null) return typed;
   if (was.content.eq(now.content) && was.attrs['checked'] !== now.attrs['checked']) {
@@ -370,8 +415,12 @@ function writeListFrom(
   list: ProseNode,
   known: readonly Part[] | null = null,
 ): string | null {
-  if (list.type !== before.type || JSON.stringify(list.attrs) !== JSON.stringify(before.attrs))
-    return null;
+  // The number it starts at and the marker it remembers are written by the items themselves.
+  const otherThanStart = (node: ProseNode) =>
+    JSON.stringify({ ...node.attrs, start: null, marker: null });
+  if (list.type !== before.type || otherThanStart(list) !== otherThanStart(before)) return null;
+  // The numbers the editor shows: from the list's start, counting up when the source counted.
+  const start = list.type.name === 'orderedList' ? Number(list.attrs['start'] ?? 1) : null;
   const items = known ?? itemsOf(source, before);
   if (!items) return null;
   const now = childrenOf(list);
@@ -381,6 +430,7 @@ function writeListFrom(
   const last = items.length - 1;
   let out = '';
   let marker = markers[0] ?? '- ';
+  let renumber = false;
   const all = fates(
     items.map((item) => item.node),
     now,
@@ -404,6 +454,10 @@ function writeListFrom(
       body = writeItem(editor, list, node, marker);
     }
     if (body === null) return null;
+    // A list whose first number is no longer the one the editor shows (an item left it, or it was split) is numbered again from its start: only the numbers change, never a delimiter or a word.
+    if (j === 0) renumber = start !== null && Number(/^\s*(\d{1,9})/.exec(body)?.[1]) !== start;
+    const number = !renumber || start === null ? null : counts ? start + j : j === 0 ? start : null;
+    if (number !== null) body = body.replace(/^( {0,3})\d{1,9}(?=[.)])/, `$1${number}`);
     const end = j === all.length - 1;
     out +=
       body +
@@ -448,7 +502,9 @@ function writeTable(
       );
       const read = nodes.length === 1 ? editor.schema.nodeFromJSON(nodes[0]!) : null;
       const row = read?.type === table.type ? read.child(j === 0 ? 0 : read.childCount - 1) : null;
-      return !!row && alike(row, node);
+      return (
+        !!row && alike(row, node) && rowShowsAsDrawn(editor, table, node, j === 0, candidate, rows)
+      );
     };
     const line =
       'same' in fate
@@ -511,6 +567,22 @@ function alike(a: ProseNode, b: ProseNode): boolean {
 const bareMarkers = (text: string) =>
   (text.match(/^[ \t>]*(?:[-*+]|\d{1,9}[.)])[ \t]*$/gm) ?? []).length;
 
+/** Markdown made safe where marked reads plain text as more than it is: a bare web address or an email address, which marked makes a link (the serializer already writes `&` as `&amp;`), outside code. */
+function safe(markdown: string): string {
+  return markdown
+    .split(/(`+[^`]*`+|^`{3,}[\s\S]*?^`{3,})/m)
+    .map((part, i) =>
+      i % 2
+        ? part
+        : part
+            // Not in a link's destination: after an unescaped `](`.
+            .replace(/(^|[^(<[\w/]|(?<!(?:^|[^\\])\])\()(https?|ftp):\/\//gm, '$1$2\\://')
+            .replace(/(^|[^\w])www\./gm, '$1www\\.')
+            .replace(/(?<![<:\w.+-])([\w.+-]+)@(?=[\w-]+\.\w)/g, '$1\\@'),
+    )
+    .join('');
+}
+
 /** Characters Markdown reads as markup: typed text holding them is tried escaped too. */
 const escapeInline = (text: string) => text.replace(/[\\`*_[\]<>#~|!]/g, (char) => `\\${char}`);
 
@@ -539,7 +611,9 @@ function typings(typed: string): string[] {
   const wrapped = core
     ? ['**', '__', '*', '_', '~~', '`'].map((mark) => `${before}${mark}${core}${mark}${after}`)
     : [];
-  return [...new Set([typed, escapeInline(typed), ...wrapped])];
+  // Also as marked will not read more into it: a bare address or an email address, and an entity name.
+  const plain = safe(typed).replace(/&(?=#?\w+;)/g, '\\&');
+  return [...new Set([typed, escapeInline(typed), plain, safe(escapeInline(typed)), ...wrapped])];
 }
 
 /** Most places a typed or deleted stretch is tried at before the block is written by other means. */
@@ -617,7 +691,8 @@ function writeChanged(editor: Editor, block: Block, node: ProseNode): string | n
     return (
       nodes.length === 1 &&
       alike(editor.schema.nodeFromJSON(nodes[0]!), node) &&
-      bareMarkers(candidate) <= bareMarkers(body)
+      bareMarkers(candidate) <= bareMarkers(body) &&
+      showsAsDrawn(editor, [node.toJSON() as JSONContent], candidate)
     );
   };
   // A list item by item and a table row by row: the unit is the item or the row, and a long list is not read back whole on every rest.
@@ -754,6 +829,9 @@ export function blocksOf(
   return groups.map(({ raw }): Block => {
     const source = withoutTrailing(raw);
     if (!source.trim()) return { raw, nodes: [], pm: [], kept: false };
+    // The empty paragraph the save writes between two lists (`&nbsp;`, the serializer's own way) opens as one.
+    if (source.trim() === '&nbsp;')
+      return { raw, nodes: [{ type: 'paragraph' }], pm: [], kept: false };
     // The blank lines before the first block are the document's, not the block's.
     const nodes = parsed(editor, source.replace(/^\n+/, ''));
     const kept = (): Block => ({
@@ -770,6 +848,8 @@ export function blocksOf(
     }
     // A link the editor would refuse, and footnotes the serializer would escape into plain text, stay as they came.
     if (unsafeLink(nodes) || FOOTNOTE.test(source)) return kept();
+    // What the editor would show must be what the read view draws of the source (the editor's own reader can differ: a code block in an ordered item opens with a space more).
+    if (!showsAsDrawn(editor, nodes, withDefs(source.replace(/^\n+/, '')))) return kept();
     const only = nodes.length === 1 ? editor.schema.nodeFromJSON(nodes[0]!) : null;
     const body = source.replace(/^\n+/, '');
     // A list is judged as the editor would write it item by item (its markers and blank lines kept); anything else as the serializer writes it whole.
@@ -798,6 +878,56 @@ export function blocksOf(
   });
 }
 
+/** Whether the editor shows `nodes` as marked draws `source`, in the canonical form. */
+function showsAsDrawn(editor: Editor, nodes: readonly JSONContent[], source: string): boolean {
+  const box = document.createElement('div');
+  const serializer = DOMSerializer.fromSchema(editor.schema);
+  for (const node of nodes) box.append(serializer.serializeNode(editor.schema.nodeFromJSON(node)));
+  return (
+    canonical({ html: box.innerHTML, fromEditor: true }) ===
+    canonical({ html: compare.parse(source, { async: false }), fromEditor: false })
+  );
+}
+
+/** Whether an item's source draws as the editor shows the item, in a list of its own with the number the source gives it. */
+function itemShowsAsDrawn(
+  editor: Editor,
+  list: ProseNode,
+  item: ProseNode,
+  source: string,
+): boolean {
+  const number = /^\s*(\d{1,9})[.)]/.exec(source)?.[1];
+  const attrs = number === undefined ? list.attrs : { ...list.attrs, start: Number(number) };
+  return showsAsDrawn(
+    editor,
+    [{ type: list.type.name, attrs, content: [item.toJSON() as JSONContent] }],
+    source,
+  );
+}
+
+/** Whether a table row's line draws as the editor shows the row (read under the table's header and delimiter, or as the header). */
+function rowShowsAsDrawn(
+  editor: Editor,
+  table: ProseNode,
+  row: ProseNode,
+  header: boolean,
+  line: string,
+  rows: NonNullable<Block['rows']>,
+): boolean {
+  const source = header
+    ? `${line}\n${rows.delimiter}`
+    : `${rows.parts[0]?.body ?? ''}\n${rows.delimiter}\n${line}`;
+  const box = document.createElement('div');
+  box.append(
+    DOMSerializer.fromSchema(editor.schema).serializeNode(table.type.create(table.attrs, [row])),
+  );
+  const lastRow = (drawing: string) => /<tr>(?:(?!<tr>).)*<\/tr>(?=<\/table>)/.exec(drawing)?.[0];
+  return (
+    lastRow(canonical({ html: box.innerHTML, fromEditor: true })) ===
+    lastRow(canonical({ html: compare.parse(source, { async: false }), fromEditor: false }))
+  );
+}
+
 /** The nodes for pasted Markdown: the same block check as loading, so what the editor cannot draw arrives as a kept block, and a link to an address a link may not keep arrives as its text. */
 export function pastedNodes(editor: Editor, markdown: string): JSONContent[] {
   try {
@@ -810,7 +940,7 @@ export function pastedNodes(editor: Editor, markdown: string): JSONContent[] {
 }
 
 /** The meta of a transaction that loads a description: a read-only editor still takes it. */
-export const LOADING = 'descriptionLoad';
+export { LOADING };
 
 /** Puts the blocks into the editor (not a step to undo) and says whether the document came out as the blocks one by one. */
 function place(editor: Editor, blocks: readonly Block[]): boolean {
@@ -917,103 +1047,16 @@ interface Piece {
   md: boolean;
   nodes: ProseNode[];
   edited: boolean;
+  /** Written whole by the serializer in this save (a new block): its markers are its own to choose. */
+  fresh?: boolean;
 }
 
-/** A drawing as a string of its structure and text (blocks, list kinds and task states, words and the marks and links on them, as sets, so nesting order does not count), to compare what marked draws from the stored text with what the editor shows. */
-function drawing(element: Element): string {
-  const out: string[] = [];
-  const text = (value: string, marks: readonly string[]) => {
-    if (!value) return;
-    const last = out[out.length - 1];
-    // A space carries no mark a reader sees: it goes with the words before it.
-    if (!value.trim()) {
-      if (last?.startsWith('{')) out[out.length - 1] = `${last} `;
-      else out.push('{} ');
-      return;
-    }
-    const key = `{${[...new Set(marks)].sort().join('|')}}`;
-    if (last?.startsWith(key)) out[out.length - 1] = last + value;
-    else out.push(key + value);
-  };
-  const walk = (node: Node, marks: readonly string[]): void => {
-    if (node.nodeType === 3) return text(node.textContent ?? '', marks);
-    if (!(node instanceof Element)) return;
-    const tag = node.tagName.toLowerCase();
-    if (node.hasAttribute('data-soft-break')) return text(' ', marks);
-    if (tag === 'br') return void out.push('␤');
-    if (tag === 'label' || tag === 'input' || tag === 'colgroup') return;
-    const children = (inner = marks) => node.childNodes.forEach((child) => walk(child, inner));
-    const wrap = (name: string) => {
-      out.push(`<${name}>`);
-      children();
-      out.push(`</${name}>`);
-    };
-    if (tag === 'p' && node.parentElement?.closest('li, td, th')) {
-      if (node.parentElement.querySelector(':scope > p, :scope > div > p') !== node) out.push('¶');
-      return children();
-    }
-    if (tag === 'li') {
-      const input = node.querySelector<HTMLInputElement>('input[type=checkbox]');
-      const box =
-        node.getAttribute('data-checked') ??
-        (input ? String(input.checked || input.hasAttribute('checked')) : null);
-      return wrap(box === null ? 'li' : box === 'true' ? 'li[x]' : 'li[ ]');
-    }
-    if (tag === 'ol')
-      return wrap(
-        `ol${node.getAttribute('start') && node.getAttribute('start') !== '1' ? node.getAttribute('start') : ''}`,
-      );
-    const marksOf: Record<string, string> = {
-      strong: 'b',
-      b: 'b',
-      em: 'i',
-      i: 'i',
-      s: 's',
-      del: 's',
-    };
-    if (tag === 'a') return children([...marks, `a ${node.getAttribute('href') ?? ''}`]);
-    if (marksOf[tag]) return children([...marks, marksOf[tag]]);
-    if (tag === 'code' && node.parentElement?.tagName !== 'PRE')
-      return children([...marks, 'code']);
-    if (
-      [
-        'p',
-        'ul',
-        'blockquote',
-        'pre',
-        'table',
-        'tr',
-        'hr',
-        'img',
-        'h1',
-        'h2',
-        'h3',
-        'h4',
-        'h5',
-        'h6',
-      ].includes(tag)
-    )
-      return wrap(tag === 'img' ? `img ${node.getAttribute('src') ?? ''}` : tag);
-    if (tag === 'td' || tag === 'th') return wrap('cell');
-    children();
-  };
-  walk(element, []);
-  return out
-    .join('')
-    .replace(/\s+/g, ' ')
-    .replace(/ ?(\{[^}]*\}) ?/g, '$1')
-    .replace(/ +(?=<|␤|¶|$)/g, '')
-    .replace(/\{[^}]*\}(?=<|␤|¶|\{|$)/g, '')
-    .replace(/<(p|h[1-6])><\/\1>/g, '')
-    .trim();
-}
-
-/** What the editor shows of a node, as `drawing` reads it; null for a kept block (compared by its bytes, not its drawing). */
+/** What the editor shows of a node, in the canonical form; null for a kept block (compared by its bytes, not its drawing). */
 function shown(editor: Editor, node: ProseNode): string | null {
   if (node.type.name === 'rawMarkdown') return null;
   const box = document.createElement('div');
   box.append(DOMSerializer.fromSchema(editor.schema).serializeNode(node));
-  return drawing(box.firstElementChild ?? box);
+  return canonical({ html: box.innerHTML, fromEditor: true });
 }
 
 /** What marked draws of the written text, top-level block by top-level block, the kept blocks taken out. */
@@ -1022,21 +1065,9 @@ function stored(text: string, kept: readonly string[]): string[] {
   for (const block of kept) markdown = markdown.replace(block, '\n\n');
   const box = document.createElement('div');
   box.innerHTML = compare.parse(markdown, { async: false });
-  return [...box.children].map(drawing).filter((each) => each !== '');
-}
-
-/** The serializer's text made safe where marked reads plain text as more than it is: a bare address, which marked makes a link (the serializer already writes `&` as `&amp;`), outside code. */
-function safe(markdown: string): string {
-  return markdown
-    .split(/(`+[^`]*`+|^```[\s\S]*?^```)/m)
-    .map((part, i) =>
-      i % 2
-        ? part
-        : part
-            .replace(/(^|[^(<[\w/])(https?|ftp):\/\//gm, '$1$2\\://')
-            .replace(/(^|[^\w])www\./gm, '$1www\\.'),
-    )
-    .join('');
+  return [...box.children]
+    .map((child) => canonical({ html: child.outerHTML, fromEditor: false }))
+    .filter((each) => each !== '');
 }
 
 /** Bullets swapped, so a list written next to another stays a list of its own (marked runs two lists of one bullet into one). */
@@ -1101,11 +1132,21 @@ export function saveDescription(
       .serialize({ type: 'doc', content: nodes.map((node) => node.toJSON() as JSONContent) })
       .replace(/^\n+|\n+$/g, '')
       .replace(EMPTY_ITEM, '$1');
-  // Each block a piece of its own, so the check below can mend one (two new lists drawn as one take other bullets).
+  // Each block a piece of its own, so the check below can mend one; written after a stand-in of the block before it, so a list takes a bullet apart from a list of the other kind there.
   const write = (nodes: ProseNode[]) => {
     for (const node of nodes) {
-      const md = serialize([node]);
-      if (md) pieces.push({ text: md, md: true, nodes: [node], edited: true });
+      const before = kids[kids.indexOf(node) - 1];
+      const md =
+        before && LISTS.includes(before.type.name) && LISTS.includes(node.type.name)
+          ? manager
+              .serialize({
+                type: 'doc',
+                content: [{ type: before.type.name }, node.toJSON() as JSONContent],
+              })
+              .replace(/^\n+|\n+$/g, '')
+              .replace(EMPTY_ITEM, '$1')
+          : serialize([node]);
+      if (md) pieces.push({ text: md, md: true, nodes: [node], edited: true, fresh: true });
     }
   };
   // What lies between two kept blocks: paired one to one with the old blocks there, each is written from its own source where it can be.
@@ -1245,19 +1286,39 @@ export function saveDescription(
       const x = owner(k);
       const piece = pieces[x];
       const previous = pieces[x - 1];
-      const listy = (piece?: Piece) => piece?.nodes.some((node) => LISTS.includes(node.type.name));
-      // Two lists drawn as one: this one and the one before it, or the one after it.
-      const pair = [previous, pieces[x + 1]]
-        .map((other) => [piece, other] as const)
-        .find(([one, other]) => listy(one) && listy(other) && (one?.edited || other?.edited));
-      if (got.length < want.length && pair) {
-        // The one written now takes other bullets.
-        const [one, two] = pair as unknown as [Piece, Piece];
-        const mend = one.edited ? one : two;
-        const other = mend === one ? two : one;
-        const swapped = otherBullet(mend.text, other.text);
-        if (swapped === mend.text) break;
-        mend.text = swapped;
+      const listy = (piece?: Piece) =>
+        !!piece?.nodes.some((node) => LISTS.includes(node.type.name));
+      // Two lists drawn as one (this one and the one before it, or after it) are kept apart without touching a list that kept any of its source: a list written whole now takes other bullets, or the empty paragraph the editor shows between them is written as one.
+      const apart = (one?: Piece, two?: Piece) => {
+        if (!one || !two || !listy(one) || !listy(two)) return false;
+        const fresh = [two, one].find((each) => each.fresh);
+        if (fresh) {
+          const swapped = otherBullet(fresh.text, (fresh === one ? two : one).text);
+          if (swapped !== fresh.text) {
+            fresh.text = swapped;
+            return true;
+          }
+        }
+        const from = kids.indexOf(one.nodes[one.nodes.length - 1]!);
+        const to = kids.indexOf(two.nodes[0]!);
+        const between = kids.slice(from + 1, to);
+        if (
+          from < 0 ||
+          !between.length ||
+          !between.every((kid) => kid.type.name === 'paragraph' && !kid.childCount)
+        )
+          return false;
+        pieces.splice(pieces.indexOf(two), 0, {
+          text: '&nbsp;',
+          md: true,
+          nodes: [],
+          edited: true,
+        });
+        return true;
+      };
+      if (got.length < want.length && (apart(previous, piece) || apart(piece, pieces[x + 1]))) {
+        out = assemble();
+        continue;
       } else {
         const mend = [piece, previous, pieces[x + 1]].find(
           (each) => each?.edited && each.nodes.length,

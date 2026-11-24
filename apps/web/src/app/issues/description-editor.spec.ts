@@ -183,6 +183,30 @@ describe('the description editor', () => {
     expect([document.activeElement === tool('Bold'), tool('Bold')?.tabIndex]).toEqual([true, 0]);
   });
 
+  it('offers no block action while the caret is in a table cell, which holds one line of Markdown (STRUCTURE-4)', async () => {
+    const { ready, tool, fixture } = await render('|Col|Other|\n|-|-|\n|cell c|d|\n');
+    const editor = await ready();
+    let at = -1;
+    editor.state.doc.descendants((node, pos) => {
+      if (at < 0 && node.isTextblock && node.textContent === 'cell c') at = pos + 2;
+    });
+    editor.commands.setTextSelection(at);
+    await fixture.whenStable();
+    const names = [
+      'Heading',
+      'Subheading',
+      'Bulleted list',
+      'Numbered list',
+      'Task list',
+      'Quote',
+      'Code block',
+    ];
+    expect([names.map((name) => tool(name)?.disabled), tool('Bold')?.disabled]).toEqual([
+      names.map(() => true),
+      false,
+    ]);
+  });
+
   it('formats from the toolbar and with the Markdown shortcuts while typing, and undoes and redoes', async () => {
     const { host, ready, tool, fixture } = await render('');
     const editor = await ready();
