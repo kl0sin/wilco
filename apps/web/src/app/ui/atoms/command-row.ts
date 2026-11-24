@@ -115,7 +115,7 @@ export interface CommandRowView {
       }
       @if (row.otherProject; as project) {
         <span class="value"
-          ><app-project-tile [project]="project" [size]="16" /><span class="value-text">{{
+          ><app-project-tile [project]="project" [size]="16" /><span class="project-name">{{
             project.name
           }}</span></span
         >
@@ -161,6 +161,7 @@ export interface CommandRowView {
     :host {
       --key-col: 58px;
       --forced-outline: 2px;
+      --hidden-size: 1px;
       position: relative;
       display: flex;
       align-items: center;
@@ -236,11 +237,18 @@ export interface CommandRowView {
       font-weight: var(--fw-regular);
       color: var(--text3);
     }
-    /* Narrow or touch: no key caps, and a current value keeps its glyph without its words. */
+    /* Narrow or touch: no key caps, and a current value keeps its glyph without its words on screen; screen readers still say them (the glyph is decorative). */
     @media (width < 640px), (pointer: coarse) {
-      .cap,
-      .value-text {
+      .cap {
         display: none;
+      }
+      .value-text {
+        position: absolute;
+        inline-size: var(--hidden-size);
+        block-size: var(--hidden-size);
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
     }
     @media (forced-colors: active) {

@@ -60,7 +60,8 @@ const VEIL_BELOW_PX = 120;
   host: {
     '[attr.aria-owns]': 'announcer',
     '[class.wl-folded]': 'data.folded',
-    '(pointerdown)': 'veil($event)',
+    '(pointerdown)': 'press($event)',
+    '(click)': 'veil($event)',
     '(keydown.escape)': 'escapeOutsideField($event)',
   },
   template: `
@@ -123,6 +124,8 @@ export class CommandMenu {
   private readonly url = currentUrl();
   private readonly closed = firstValueFrom(this.ref.closed).then(() => undefined);
   private done = false;
+  /** The press under way started on the veil. */
+  private pressed = false;
   private sayTimer: ReturnType<typeof setTimeout> | undefined;
 
   protected readonly query = signal('');
@@ -260,14 +263,19 @@ export class CommandMenu {
     this.moved.set(true);
   }
 
-  /** A press on the veil (the host around the card) closes. */
-  protected veil(event: PointerEvent): void {
-    if (event.target === this.host) this.close();
+  protected press(event: PointerEvent): void {
+    this.pressed = event.target === this.host;
   }
 
-  /** Escape with focus on Close: the dialog does not close itself (`disableClose`), so it is a plain close here. */
+  /** A click or tap on the veil (the host around the card) closes, once the whole press has landed on it: closing on the press would hand its click to the page behind. A press that starts in the card (a drag out of the field) does not close. */
+  protected veil(event: MouseEvent): void {
+    if (this.pressed && event.target === this.host) this.close();
+    this.pressed = false;
+  }
+
+  /** Escape with focus on Close: the dialog does not close itself (`disableClose`), so it is a plain close here. An Escape that ends a composition in the field is the input method's. */
   protected escapeOutsideField(event: Event): void {
-    if (event.defaultPrevented) return;
+    if (event.defaultPrevented || (event as KeyboardEvent).isComposing) return;
     event.preventDefault();
     this.close();
   }
@@ -374,7 +382,7 @@ export class CommandMenu {
     const subject = group === 'subject' ? this.registry.page()?.().subject : undefined;
     return {
       id: group,
-      label: subject ? (subject.title ?? '') : this.groupLabel(group),
+      label: subject ? (subject.title ?? '') : this.groupLabel(group, ranked),
       ...(subject ? { labelKey: subject.key } : {}),
       rows: ranked.flatMap(({ row, marks, keyMarks }) => {
         const root = this.byId().get(row.id);
@@ -390,12 +398,15 @@ export class CommandMenu {
     };
   }
 
-  private groupLabel(group: GroupId): string {
+  private groupLabel(group: GroupId, ranked: ReturnType<typeof rank>[number]['rows']): string {
     switch (group) {
       case 'project':
         return this.projectName() ?? '';
       case 'projects':
-        return this.projectKey() === null ? $localize`Projects` : $localize`Other projects`;
+        // Typing the current project's name brings its own row into this group: then it is not only other projects.
+        return this.projectKey() === null || ranked.some(({ row }) => row.ownProjectRow)
+          ? $localize`Projects`
+          : $localize`Other projects`;
       case 'workspace':
         return $localize`Workspace`;
       case 'pages':

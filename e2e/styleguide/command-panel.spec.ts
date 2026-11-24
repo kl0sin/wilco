@@ -69,7 +69,7 @@ test.describe('wide, with a fine pointer', () => {
 });
 
 test.describe('390 px', () => {
-  test('Close shows and the Esc cap does not; the footer keeps its scope alone, rows lose their caps and value words, and the breadcrumb stops at 55 %', async ({
+  test('Close shows and the Esc cap does not; the footer keeps its scope alone or goes with none, rows lose their caps and the value words on screen but not for screen readers, another project keeps its name, and the breadcrumb stops at 55 %', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -79,9 +79,20 @@ test.describe('390 px', () => {
     await expect(live.locator('app-key-cap.esc')).toBeHidden();
     await expect(live.locator('.hints')).toBeHidden();
     await expect(panel(page, 2).locator('.scope')).toBeVisible();
+    // The root has no scope note: no empty footer band under the list.
+    await expect(panel(page, 1).locator('.foot')).toBeHidden();
+    await expect(
+      panel(page, 2)
+        .getByRole('option', { name: /^DPF-4 / })
+        .locator('.project-name'),
+    ).toBeVisible();
     await expect(panel(page, 1).locator('app-command-row app-key-cap')).toBeHidden();
     const move = live.getByRole('option', { name: /^Move DSP-14 to/ });
-    await expect(move.locator('.value-text')).toBeHidden();
+    // Clipped to one pixel, not removed: the glyph beside it is decorative, so the words are what a screen reader says.
+    expect(
+      await move.locator('.value-text').evaluate((node) => node.getBoundingClientRect().width),
+    ).toBeLessThanOrEqual(1);
+    await expect(move).toHaveAccessibleName(/Code review/);
     await expect(move.locator('.value app-status-glyph')).toBeVisible();
     const resolution = panel(page, 4);
     const row = await resolution.locator('.input-row').boundingBox();

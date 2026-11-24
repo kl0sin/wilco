@@ -287,6 +287,38 @@ describe('CommandPanel', () => {
     expect(words(step.el.querySelector('.hints'))).toEqual(['↑', '↓', 'move', 'Esc', 'back']);
   });
 
+  it('marks the footer bare when it has no scope note, so narrow screens can drop it', async () => {
+    const { el } = await render();
+    expect(el.querySelector('.foot')?.classList.contains('bare')).toBe(false);
+    const root = await render({ ...ROOT, scope: '' });
+    expect(root.el.querySelector('.foot')?.classList.contains('bare')).toBe(true);
+    expect(root.el.querySelector('.foot .scope')).not.toBeNull();
+  });
+
+  it('keeps another project’s name apart from a current value’s words', async () => {
+    const { el } = await render({
+      ...ROOT,
+      groups: [
+        {
+          id: 'issues',
+          label: 'Issues',
+          rows: [
+            row('DPF-4', 'Board view for the depot’s night crew', {
+              kind: 'issue',
+              issueKey: 'DPF-4',
+              otherProject: { id: 'p-dpf', key: 'DPF', name: 'Depot floor' },
+            }),
+          ],
+        },
+      ],
+    });
+    const name = el.querySelector('[role="option"] .project-name');
+    expect([name?.textContent?.trim(), name?.classList.contains('value-text')]).toEqual([
+      'Depot floor',
+      false,
+    ]);
+  });
+
   it('draws the days left with the sprint card’s words', async () => {
     const view = (daysLeft: number): CommandPanelView => ({
       ...STEP,

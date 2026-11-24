@@ -189,7 +189,7 @@ describe('CommandMenu', () => {
     expect([dialog(), document.activeElement]).toEqual([null, opener]);
   });
 
-  it('closes on Escape from Close too, and on a press on the veil', async () => {
+  it('closes on Escape from Close too, and on a click on the veil, never on the press alone', async () => {
     const { reopen, opener } = await at('/projects/DSP/board');
     const close = document.querySelector<HTMLButtonElement>('[role="dialog"] button.close');
     close?.focus();
@@ -198,9 +198,35 @@ describe('CommandMenu', () => {
     );
     expect([dialog(), document.activeElement]).toEqual([null, opener]);
     await reopen();
-    const host = document.querySelector('app-command-menu');
+    const host = document.querySelector<HTMLElement>('app-command-menu');
+    // The rest of the press (mouseup, the click, a touch's compatibility click) must land on the veil, not on the page behind it.
     host?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    expect(dialog()).not.toBeNull();
+    host?.click();
     expect([dialog(), document.activeElement]).toEqual([null, opener]);
+  });
+
+  it('stays open when a press starts in the card and ends on the veil, as a drag out of the field does', async () => {
+    await at('/projects/DSP/board');
+    field()?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    document.querySelector<HTMLElement>('app-command-menu')?.click();
+    expect(dialog()).not.toBeNull();
+  });
+
+  it('keeps the menu and its text on an Escape that ends a composition', async () => {
+    const { press, type } = await at('/projects/DSP/board');
+    await type('bac');
+    await press('Escape', { isComposing: true });
+    expect([dialog() !== null, field()?.value]).toEqual([true, 'bac']);
+  });
+
+  it('labels the projects group Projects when it holds the current project’s own row', async () => {
+    const { type } = await at('/projects/DSP/board');
+    await type('disp');
+    const labels = [...document.querySelectorAll('[role="dialog"] .group-label')].map((label) =>
+      label.textContent?.trim(),
+    );
+    expect(labels).toEqual(['Projects']);
   });
 
   it('jumps with Enter: closes without giving focus back, then navigates', async () => {

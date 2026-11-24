@@ -128,6 +128,21 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await close.click();
   await expect(menu(phone)).toBeHidden();
   await expect(top).toBeFocused();
+  // A tap on the veil over the Menu button closes the menu and stops there: its click never reaches the page behind.
+  const under = (await phone.getByRole('button', { name: 'Menu' }).boundingBox())!;
+  await top.click();
+  await expect(menu(phone)).toBeVisible();
+  const card = (await menu(phone).locator('app-command-panel').boundingBox())!;
+  const tap = { x: under.x + under.width / 2, y: under.y + under.height / 2 };
+  expect(tap.y < card.y || tap.y > card.y + card.height).toBe(true);
+  await phone.touchscreen.tap(tap.x, tap.y);
+  await expect(menu(phone)).toBeHidden();
+  await expect(phone.getByRole('button', { name: 'Menu' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(phone).toHaveURL(new RegExp(`/projects/${DSP}/board$`));
+  await expect(top).toBeFocused();
   await phone.getByRole('button', { name: 'Menu' }).click();
   await phone.locator('aside').getByRole('button', { name: 'Search or jump to' }).click();
   await expect(menu(phone)).toBeVisible();

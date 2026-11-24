@@ -167,13 +167,14 @@ input::placeholder {
     max-inline-size: 55%;
   }
 }
-/* Narrow or touch: a real Close in place of the Esc cap, and the footer keeps only its scope note. */
+/* Narrow or touch: a real Close in place of the Esc cap, and the footer keeps only its scope note, or goes when it has none (the note stays in the DOM, so the field's description keeps its target). */
 @media (width < 640px), (pointer: coarse) {
   .close {
     display: grid;
   }
   .esc,
-  .hints {
+  .hints,
+  .foot.bare {
     display: none;
   }
 }
