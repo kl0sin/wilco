@@ -1257,6 +1257,7 @@ const listRows = (db: Kysely<DB>) =>
       'issue.number',
       'issue.title',
       'issue.priority',
+      'issue.labels',
       'issue.size',
       'issue.updated_at',
       'type.id as type_id',
@@ -1301,6 +1302,7 @@ function toListItem(row: ListRow, projectKey: string): IssueListItem {
             image: httpsImage(row.assignee_image),
           },
     priority: row.priority as Priority,
+    labels: row.labels,
     size: row.size as Size | null,
     updatedAt: row.updated_at.toISOString(),
   };

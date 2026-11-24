@@ -1,4 +1,4 @@
-import { boardSchema, type Issue } from '@wilco/contracts';
+import { boardSchema, type Issue, issueSchema } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
 import { KYSELY } from '../src/db/db.module.js';
 import type { DB } from '../src/db/db.types.js';
@@ -405,5 +405,63 @@ describe('reading the board while an issue is closed', () => {
         )
       ).ended,
     ).toBe(false);
+  });
+});
+
+describe('labels on the cards', () => {
+  let f: Fleet;
+  beforeAll(async () => {
+    f = await startFleet();
+    await createIssue(f, { title: 'Sync stalls', labels: ['tablet', 'Auth', 'sync'] });
+    await createIssue(f, { title: 'Crew switcher' });
+    await createIssue(f, { title: 'Dark map style', labels: ['maps'] });
+    await client(f.app, f.anna)
+      .post('/issues/FLT-3/transition', { version: 1, toStatusId: f.status('Done').id })
+      .expect(200);
+    await client(f.app, f.anna)
+      .post('/projects', {
+        key: 'HRB',
+        name: 'Harbour',
+        template: 'software',
+        visibility: 'private',
+      })
+      .expect(201);
+    await client(f.app, f.anna)
+      .post('/projects/HRB/issues', { title: 'Key rotation', labels: ['harbour-only'] })
+      .expect(201);
+  });
+  afterAll(() => f.app.close());
+
+  it('carries the labels the issue reports, in its order, on the cards and in the panel, and none as an empty list', async () => {
+    const answer = await board(f, '', f.piotr);
+    expect(answer.cards.map(({ key, labels }) => [key, labels])).toEqual([
+      ['FLT-1', ['tablet', 'Auth', 'sync']],
+      ['FLT-2', []],
+    ]);
+    expect(answer.done.map(({ key, labels }) => [key, labels])).toEqual([['FLT-3', ['maps']]]);
+    const issue = issueSchema.parse(
+      (await client(f.app, f.piotr).get('/issues/FLT-1').expect(200)).body,
+    );
+    expect(answer.cards[0]?.labels).toEqual(issue.labels);
+  });
+
+  it("changes nothing about who sees what: a hidden project's labels stay out, and its board is not found", async () => {
+    const answer = await board(f, '?scope=open', f.piotr);
+    expect(JSON.stringify(answer)).not.toContain('harbour-only');
+    // The label filter does not reach across projects either.
+    const filtered = await board(f, '?scope=open&label=harbour-only', f.piotr);
+    expect([filtered.cards, filtered.done]).toEqual([[], []]);
+    expect((await client(f.app, f.piotr).get('/projects/HRB/board').expect(404)).body).toEqual({
+      statusCode: 404,
+      code: 'project_not_found',
+      message: 'Project not found',
+    });
+    // Anna sees Harbour, and its card carries its label.
+    const harbour = boardSchema.parse(
+      (await client(f.app, f.anna).get('/projects/HRB/board').expect(200)).body,
+    );
+    expect(harbour.cards.map(({ key, labels }) => [key, labels])).toEqual([
+      ['HRB-1', ['harbour-only']],
+    ]);
   });
 });

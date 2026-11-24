@@ -104,8 +104,8 @@ export function fleetIssue(overrides: Partial<Issue> = {}): Issue {
 }
 
 export function listItem(issue: Issue): IssueListItem {
-  const { id, key, title, type, status, assignee, priority, size, updatedAt } = issue;
-  return { id, key, title, type, status, assignee, priority, size, updatedAt };
+  const { id, key, title, type, status, assignee, priority, labels, size, updatedAt } = issue;
+  return { id, key, title, type, status, assignee, priority, labels, size, updatedAt };
 }
 
 /** Fleet's custom fields as an issue's project shows them (plan M7 decision 24), invented: one of each type, in the organisation's order. */
@@ -200,6 +200,7 @@ export function backlogItem(
     status: status(done ? 'Done' : 'To do'),
     assignee: null,
     priority: 'medium',
+    labels: [],
     size: null,
     updatedAt: '2026-11-20T09:00:00.000Z',
     ...rest,

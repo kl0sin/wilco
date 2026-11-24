@@ -107,6 +107,7 @@ export const issueListItemSchema = z.pick(issueSchema, {
   status: true,
   assignee: true,
   priority: true,
+  labels: true, // as the issue stores them, in its order: the board's cards and the backlog's rows draw them
   size: true,
   updatedAt: true,
 });

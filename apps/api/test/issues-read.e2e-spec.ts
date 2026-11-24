@@ -64,6 +64,7 @@ describe('reading issues and their history', () => {
       status: f.status('To do'),
       assignee: { id: f.piotr.userId, name: 'Piotr', image: null },
       priority: 'medium',
+      labels: [],
       size: 'S',
       updatedAt: expect.any(String),
     });

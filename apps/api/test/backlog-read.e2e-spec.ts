@@ -104,6 +104,20 @@ describe("the backlog and a sprint's list", () => {
     expect(await keys('')).toEqual(['FLT-2', 'FLT-5', 'FLT-4', 'FLT-6', 'FLT-1', 'FLT-3']);
   });
 
+  it('gives each backlog row the labels the issue reports, in its order', async () => {
+    await client(f.app, f.anna)
+      .patch('/issues/FLT-4', { version: 1, labels: ['offline', 'Maps'] })
+      .expect(200);
+    const backlog = issueListSchema.parse(
+      (await client(f.app, f.anna).get('/projects/FLT/issues?sprint=backlog').expect(200)).body,
+    );
+    expect(backlog.items.map(({ key, labels }) => [key, labels])).toEqual([
+      ['FLT-5', []],
+      ['FLT-4', ['offline', 'Maps']],
+      ['FLT-6', []],
+    ]);
+  });
+
   it('shows the open sprint an issue is in, and none for an ended one or for none', async () => {
     const issue = async (key: string) =>
       (await client(f.app, f.anna).get(`/issues/${key}`).expect(200)).body as Record<

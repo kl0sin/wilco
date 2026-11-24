@@ -91,6 +91,7 @@ describe('boardSchema', () => {
       },
       assignee: { id: '019aa0c0-0000-7000-8000-0000000000c1', name: 'Anna K.', image: null },
       priority: 'high',
+      labels: ['tablet', 'Auth'],
       size: 'M',
       updatedAt: '2026-11-20T09:14:00.000Z',
       resolution: null,
@@ -120,10 +121,22 @@ describe('boardSchema', () => {
       readAt: '2026-11-20T09:30:00.000Z',
       cards: [card],
       nextCursor: null,
-      done: [{ ...card, key: 'FLT-450', resolution: "Won't do", changed: false, stuck: null }],
+      done: [
+        {
+          ...card,
+          key: 'FLT-450',
+          labels: [],
+          resolution: "Won't do",
+          changed: false,
+          stuck: null,
+        },
+      ],
       doneMore: false,
     };
     expect(z.parse(boardSchema, board)).toEqual(board);
+    // A card always says its labels, an empty list when it has none.
+    const { labels: _labels, ...unlabelled } = card;
+    expect(z.safeParse(boardSchema, { ...board, cards: [unlabelled] }).success).toBe(false);
   });
   it('takes any history kind as the last change, so a new kind never breaks the board', () => {
     expect(

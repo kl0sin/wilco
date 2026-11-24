@@ -592,6 +592,7 @@ describe('boardOutput', () => {
     status: on,
     assignee: null,
     priority: 'medium',
+    labels: [],
     size: null,
     updatedAt: '2026-11-20T09:00:00.000Z',
     resolution: null,
