@@ -68,8 +68,9 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(menu(page)).toBeHidden();
   await expect(jump).toBeFocused();
 
-  // 3. "bac ↵" opens the Backlog, and focus is on its heading, as after a sidebar link.
+  // 3. "bac ↵" opens the Backlog, and focus is on its heading, as after a sidebar link. Typing waits for the field, as a person sees it before typing: letters typed before it has focus are the page's (C is New issue on the board).
   await jump.click();
+  await expect(field(page)).toBeFocused();
   await page.keyboard.type('bac');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/backlog$`));
@@ -78,6 +79,7 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   // 4. On the board, the other project's key opens its board: the same view.
   await openBoard(page, DSP);
   await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
   await page.keyboard.type(DPF.toLowerCase());
   await expect(selected(page)).toContainText('Depot floor');
   await page.keyboard.press('Enter');
@@ -87,18 +89,28 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   // 5. The theme row switches the theme and closes.
   await page.emulateMedia({ colorScheme: 'light' });
   await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
   await page.keyboard.type('dark');
   await expect(selected(page)).toContainText('Switch to the dark theme');
   await page.keyboard.press('Enter');
   await expect(menu(page)).toBeHidden();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
   await page.keyboard.type('auto theme');
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', /./);
 
   // 6. Folded to icons: a close with no opener to go back to puts focus on the folded field.
   await page.getByRole('button', { name: 'Fold the sidebar to icons' }).click();
+  // Folded, the field is its icon alone, centred in the nav icons' column, with no key cap.
+  const folded = page.locator('aside').getByRole('button', { name: 'Search or jump to' });
+  await expect(folded.locator('app-key-cap')).toBeHidden();
+  const navIcon = (await page.locator('aside .wl-nav-link app-icon').first().boundingBox())!;
+  const jumpIcon = (await folded.locator('app-icon').boundingBox())!;
+  expect(
+    Math.abs(jumpIcon.x + jumpIcon.width / 2 - (navIcon.x + navIcon.width / 2)),
+  ).toBeLessThanOrEqual(1);
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('ControlOrMeta+k');
   await expect(menu(page)).toBeVisible();

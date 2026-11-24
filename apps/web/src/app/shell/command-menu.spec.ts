@@ -9,7 +9,7 @@ import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { ThemeService } from '../theme/theme.service';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
-import { open, type CommandMenuHandle } from './command-menu';
+import { open, placeholderName, type CommandMenuHandle } from './command-menu';
 import { DEPOT, DISPATCH } from './testing';
 
 @Component({ template: '' })
@@ -61,8 +61,13 @@ function verb(id: CommandVerb['id'], label: string, more: Partial<CommandVerb> =
   return { id, label, synonyms: [], icon: 'plus', ...more };
 }
 
-async function at(url: string, options: { me?: Me; page?: PageCommands } = {}) {
-  const server = fakeServer({ 'GET /projects': { status: 200, body: [DISPATCH, DEPOT] } });
+async function at(
+  url: string,
+  options: { me?: Me; page?: PageCommands; projects?: readonly unknown[] } = {},
+) {
+  const server = fakeServer({
+    'GET /projects': { status: 200, body: options.projects ?? [DISPATCH, DEPOT] },
+  });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   TestBed.configureTestingModule({
     providers: [
@@ -143,6 +148,13 @@ describe('CommandMenu', () => {
       label.textContent?.trim(),
     );
     expect(labels).toEqual(['Dispatch', 'Other projects', 'General']);
+  });
+
+  it('cuts a project name over 28 characters in the placeholder with an ellipsis, as the field cannot', async () => {
+    const long = 'Northbound regional parcel consolidation and returns processing';
+    await at('/projects/DSP/board', { projects: [{ ...DISPATCH, name: long }, DEPOT] });
+    expect(field()?.placeholder).toBe('Search Northbound regional parcel…, or jump anywhere');
+    expect(placeholderName('x'.repeat(28))).toBe('x'.repeat(28));
   });
 
   it('puts the project in the placeholder, and not without a project or under 640 px', async () => {
@@ -415,5 +427,15 @@ describe('CommandMenu', () => {
     expect(count()).toBe('No results');
     await new Promise((resolve) => setTimeout(resolve, 300 + ANNOUNCE_DELAY_MS + 50));
     expect(document.getElementById('wl-announcer')?.textContent).toBe('No results');
+  });
+
+  it('says that nothing matches a query with no row, and nothing while rows match', async () => {
+    const { type } = await at('/projects/DSP/board');
+    const message = () => document.querySelector('.message')?.textContent?.trim();
+    expect(message()).toBe('');
+    await type('  zzqx ');
+    expect(message()).toBe('Nothing matches “zzqx”');
+    await type('bac');
+    expect(message()).toBe('');
   });
 });

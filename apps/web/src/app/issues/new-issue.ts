@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import type { CreateIssue, ProjectDetail } from '@wilco/contracts';
 import type { ApiResult } from '../api/api-client';
+import { menuLoading } from '../commands/menu-loading';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
@@ -141,8 +142,13 @@ export class NewIssueButton {
     void this.open();
   }
 
+  /** Another dialog is open, or the command menu is on its way: New issue never opens under or over it, also when one came while its chunk loaded (a C typed right after Mod+K, or just before it). */
+  private blocked(): boolean {
+    return this.dialog.openDialogs.length > 0 || menuLoading();
+  }
+
   async open(): Promise<void> {
-    if (this.opening() || this.dialog.openDialogs.length > 0) return;
+    if (this.opening() || this.blocked()) return;
     this.opening.set(true);
     try {
       let openNewIssue: Awaited<ReturnType<typeof this.load>>['openNewIssue'];
@@ -152,6 +158,7 @@ export class NewIssueButton {
         this.toasts.show(LOAD_FAILED);
         return;
       }
+      if (this.blocked()) return;
       this.opened = this.project().key;
       this.ref = openNewIssue(this.dialog, this.button().nativeElement, {
         project: this.project(),

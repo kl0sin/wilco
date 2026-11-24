@@ -1,8 +1,11 @@
 import {
   Component,
   ElementRef,
-  afterRenderEffect,
+  Injector,
+  afterNextRender,
   computed,
+  effect,
+  inject,
   input,
   output,
   viewChild,
@@ -76,29 +79,40 @@ export class CommandPanel {
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
   private readonly list = viewChild.required<ElementRef<HTMLElement>>('list');
 
+  /** The selection the highlight was last placed on, and the highlight element it was placed with. */
+  private shown: { selected: string | null; at: HTMLElement | null } | null = null;
+
   constructor() {
-    let shown: { selected: string | null; at: HTMLElement | null } | null = null;
-    afterRenderEffect({
-      write: () => {
-        const view = this.view();
-        const list = this.list().nativeElement;
-        const option = view.selected ? document.getElementById(this.optionId(view.selected)) : null;
-        const highlight = list.querySelector<HTMLElement>('.highlight');
-        if (option && highlight) {
-          const y = `translateY(${option.offsetTop}px)`;
-          if (shown?.at === highlight && shown.selected !== null) highlight.style.transform = y;
-          else {
-            // A highlight that just appeared jumps to its row: it slides only from one row to another.
-            highlight.style.transition = 'none';
-            highlight.style.transform = y;
-            void highlight.offsetHeight;
-            highlight.style.transition = '';
-          }
-        }
-        if (shown && option && shown.selected !== view.selected) this.reveal(list, option);
-        shown = { selected: view.selected, at: highlight };
-      },
+    // An effect that places the highlight after the next render, not `afterRenderEffect`: esbuild puts every part of @angular/core that any chunk uses into the main chunk, and `afterRenderEffect` alone cost the initial bundle 1.9 kB.
+    const injector = inject(Injector);
+    effect(() => {
+      this.view();
+      afterNextRender({ write: () => this.place() }, { injector });
     });
+    // A face that loads after the first placing changes the rows' offsets (the issue key's mono face in a group label): place it again then.
+    afterNextRender({ read: () => void document.fonts?.ready.then(() => this.place()) });
+  }
+
+  /** Moves the highlight under the selected option, and scrolls a newly selected one into view. */
+  private place(): void {
+    const view = this.view();
+    const list = this.list().nativeElement;
+    const option = view.selected ? document.getElementById(this.optionId(view.selected)) : null;
+    const highlight = list.querySelector<HTMLElement>('.highlight');
+    const shown = this.shown;
+    if (option && highlight) {
+      const y = `translateY(${option.offsetTop}px)`;
+      if (shown?.at === highlight && shown.selected !== null) highlight.style.transform = y;
+      else {
+        // A highlight that just appeared jumps to its row: it slides only from one row to another.
+        highlight.style.transition = 'none';
+        highlight.style.transform = y;
+        void highlight.offsetHeight;
+        highlight.style.transition = '';
+      }
+    }
+    if (shown && option && shown.selected !== view.selected) this.reveal(list, option);
+    this.shown = { selected: view.selected, at: highlight };
   }
 
   focusField(): void {

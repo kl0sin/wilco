@@ -32,6 +32,17 @@
   padding: 0 var(--space-12) 0 var(--space-20);
   box-shadow: var(--divider-below);
 }
+/* At the root the search glyph sits in the rows' icon column (the list's and a row's start padding, a 20 px box), and the field's text starts where the rows' labels do. */
+.input-row:has(> .glyph) {
+  gap: var(--space-10);
+  padding-inline-start: calc(var(--space-8) + var(--space-10));
+}
+.glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--space-20);
+}
 .back {
   inline-size: var(--control-sm);
   block-size: var(--control-sm);
@@ -79,6 +90,10 @@ input::placeholder {
 .message:empty {
   display: none;
 }
+/* A message with no list under it (nothing matches) keeps the same space below as above. */
+.message:has(+ .list[hidden]) {
+  padding-block-end: var(--space-14);
+}
 .message-text {
   font-size: var(--fs-body);
   font-weight: var(--fw-semibold);
@@ -123,6 +138,10 @@ input::placeholder {
   white-space: nowrap;
   text-overflow: ellipsis;
   color: var(--text3);
+}
+/* The key and the title of an issue group's label, apart as the key column and the title are in its rows. */
+.label-key {
+  margin-inline-end: var(--space-6);
 }
 .foot,
 .hints {

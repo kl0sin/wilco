@@ -20,7 +20,7 @@
       }
     </span>
   } @else {
-    <app-icon name="search" [size]="14" />
+    <span class="glyph"><app-icon name="search" [size]="14" /></span>
   }
   <input
     #field
@@ -58,10 +58,12 @@
     }
   }
 </div>
+<!-- tabindex -1: Chrome makes a scrolling box a Tab stop of its own, and Tab in the menu goes only over Back, the field and Close; focus stays in the field. -->
 <div
   #list
   class="list"
   role="listbox"
+  tabindex="-1"
   [id]="uid + '-list'"
   aria-label="Results"
   i18n-aria-label
@@ -80,7 +82,7 @@
           @if (group.label || group.labelKey) {
             <div class="group-label" role="presentation" [id]="groupId(group.id)">
               @if (group.labelKey) {
-                <app-issue-key [key]="group.labelKey" />&ngsp;&ngsp;
+                <app-issue-key class="label-key" [key]="group.labelKey" />&ngsp;
               }
               {{ group.label }}
             </div>

@@ -3,6 +3,9 @@ import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 import { SAMPLES } from './samples.js';
 
+// The open list or menu of a control: the styleguide's command menu samples draw listboxes and options of their own on the page, so the popups are found in the overlay container.
+const popup = (page: Page) => page.locator('.cdk-overlay-container');
+
 // The styleguide runs on the development server (the production build has none), with no database and no API behind it.
 test('the styleguide passes axe in light and dark', async ({ page }) => {
   await page.goto('/styleguide');
@@ -44,8 +47,8 @@ test('the shared controls pass axe with the select menu and the confirm dialog o
   await expect(page.getByRole('heading', { level: 2, name: 'Shared controls' })).toBeVisible();
   const expiry = page.getByRole('button', { name: /^Expires/ });
   await expiry.click();
-  await expect(page.getByRole('listbox')).toBeVisible();
-  await expect(page.getByRole('option', { name: 'In 90 days' })).toBeFocused();
+  await expect(popup(page).getByRole('listbox')).toBeVisible();
+  await expect(popup(page).getByRole('option', { name: 'In 90 days' })).toBeFocused();
   await checkAccessibility(page, 'the styleguide with the select menu open');
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
@@ -53,9 +56,9 @@ test('the shared controls pass axe with the select menu and the confirm dialog o
   await expect(expiry).toBeFocused();
   // Tab closes the open list and goes on to the stop after the trigger, not to the end of the page where the list lives.
   await expiry.click();
-  await expect(page.getByRole('listbox')).toBeVisible();
+  await expect(popup(page).getByRole('listbox')).toBeVisible();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(popup(page).getByRole('listbox')).toHaveCount(0);
   expect(
     await expiry.evaluate((trigger) => {
       const next = document.activeElement;
@@ -97,10 +100,10 @@ test('the issue parts pass axe with the status menu, a rail picker and the move 
   const assignee = parts.getByRole('button', { name: 'Assignee: Piotr' }).first();
   await assignee.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('listbox')).toBeVisible();
+  await expect(popup(page).getByRole('listbox')).toBeVisible();
   await checkAccessibility(page, 'the issue parts with the assignee picker open');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(popup(page).getByRole('listbox')).toHaveCount(0);
   await expect(assignee).toBeFocused();
   // The move panel takes focus on its first radio when it opens.
   await parts.getByRole('button', { name: 'Move to Closed' }).click();
@@ -283,7 +286,7 @@ test('the property selects pass axe open, with faces and a search, with glyphs a
     .locator('.cdk-overlay-container')
     .getByRole('searchbox', { name: 'Find a person' });
   await expect(find).toBeFocused();
-  await expect(page.getByRole('option', { name: 'Piotr' })).toHaveAttribute(
+  await expect(popup(page).getByRole('option', { name: 'Piotr' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
@@ -298,13 +301,13 @@ test('the property selects pass axe open, with faces and a search, with glyphs a
   );
   await checkAccessibility(page, 'the styleguide with a property select of people open');
   // A long name wraps inside its option (issue-c-rail frame 05) instead of ending in an ellipsis.
-  const long = page.getByRole('option', { name: /^Jan S\. – test account/ });
+  const long = popup(page).getByRole('option', { name: /^Jan S\. – test account/ });
   expect((await long.boundingBox())?.height).toBeGreaterThan(40);
   await find.fill('pi');
-  await expect(page.getByRole('option')).toHaveCount(1);
+  await expect(popup(page).getByRole('option')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(popup(page).getByRole('listbox')).toHaveCount(0);
   await expect(assignee).toBeFocused();
   for (const [name, chosen] of [
     ['Priority: Highest', 'Highest'],
@@ -313,7 +316,7 @@ test('the property selects pass axe open, with faces and a search, with glyphs a
     const select = page.getByRole('button', { name, exact: true }).first();
     await select.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('option', { name: chosen, exact: true })).toBeFocused();
+    await expect(popup(page).getByRole('option', { name: chosen, exact: true })).toBeFocused();
     await checkAccessibility(page, `the styleguide with the ${name} select open`);
     await page.keyboard.press('Escape');
     await expect(select).toBeFocused();
@@ -323,7 +326,7 @@ test('the property selects pass axe open, with faces and a search, with glyphs a
   const narrow = page.getByRole('button', { name: 'Assignee: Piotr' }).last();
   await narrow.scrollIntoViewIfNeeded();
   await narrow.click();
-  await expect(page.getByRole('listbox')).toBeVisible();
+  await expect(popup(page).getByRole('listbox')).toBeVisible();
   const box = await page.locator('.cdk-overlay-container .panel').boundingBox();
   expect(box && box.x).toBeGreaterThanOrEqual(0);
   expect(Math.round((box?.x ?? 0) + (box?.width ?? 0))).toBeLessThanOrEqual(390);
@@ -346,9 +349,9 @@ test('a property select chooses from its search with Enter, and a long list scro
   await reviewer.scrollIntoViewIfNeeded();
   await reviewer.click();
   await find.fill('person 7');
-  await expect(page.getByRole('option')).toHaveCount(1);
+  await expect(popup(page).getByRole('option')).toHaveCount(1);
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(popup(page).getByRole('listbox')).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'Reviewer: Person 7', exact: true }).first(),
   ).toBeFocused();
@@ -361,9 +364,9 @@ test('a property select chooses from its search with Enter, and a long list scro
     await reviewer.click();
     await expect(find).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(page.getByRole('option', { name: 'Person 7', exact: true })).toBeFocused();
+    await expect(popup(page).getByRole('option', { name: 'Person 7', exact: true })).toBeFocused();
     await page.keyboard.press('End');
-    const last = page.getByRole('option', { name: 'Person 40', exact: true });
+    const last = popup(page).getByRole('option', { name: 'Person 40', exact: true });
     await expect(last).toBeFocused();
     // The last of forty people is reachable in sight, and the search field stays above the list.
     await expect(last).toBeInViewport();
@@ -394,7 +397,7 @@ test('a chosen property option draws its glyphs, icons, chips and quiet words in
     if (name.startsWith('Assignee')) await page.keyboard.press('ArrowDown');
     await expect(page.locator('.cdk-overlay-container [role="option"]:focus')).toHaveCount(1);
     await page.keyboard.press('Home');
-    await expect(page.getByRole('option', { name: first, exact: true })).toBeFocused();
+    await expect(popup(page).getByRole('option', { name: first, exact: true })).toBeFocused();
     await page.keyboard.press('Enter');
   }
   /** What inside the chosen option is not drawn in the option's own colour: shapes (a face keeps its colours) and text. */
@@ -424,7 +427,7 @@ test('a chosen property option draws its glyphs, icons, chips and quiet words in
       const select = page.getByRole('button', { name, exact: true }).first();
       await select.focus();
       await page.keyboard.press('Enter');
-      await expect(page.getByRole('listbox')).toBeVisible();
+      await expect(popup(page).getByRole('listbox')).toBeVisible();
       expect(await offColour(), `${name} in ${colorScheme}`).toEqual([]);
       await page.keyboard.press('Escape');
       await expect(select).toBeFocused();
@@ -449,9 +452,9 @@ test('the people and filter controls pass axe with the searchable select and the
   await expect(find).toBeFocused();
   await checkAccessibility(page, 'the styleguide with the searchable select open');
   await find.fill('jan');
-  await expect(page.getByRole('option')).toHaveCount(2);
+  await expect(popup(page).getByRole('option')).toHaveCount(2);
   await page.keyboard.press('ArrowDown');
-  await expect(page.getByRole('option', { name: 'Jan S.', exact: true })).toBeFocused();
+  await expect(popup(page).getByRole('option', { name: 'Jan S.', exact: true })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(person).toBeFocused();
   await expect(page.getByRole('button', { name: 'Person to add Jan S.' })).toBeVisible();
@@ -462,7 +465,7 @@ test('the people and filter controls pass axe with the searchable select and the
   await page.keyboard.press('Escape');
   await expect(find).toHaveValue('');
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await expect(popup(page).getByRole('listbox')).toHaveCount(0);
   const more = page.getByRole('button', { name: 'More for Piotr' });
   await more.focus();
   await page.keyboard.press('Enter');
@@ -623,7 +626,7 @@ test('the configuration parts hold a menu, load earlier changes, choose a compac
   ).toHaveAccessibleDescription('Choose a value for Customer; it is required.');
   // The select's Clear stands last, after a hairline.
   await section.getByRole('button', { name: /^Region:/ }).click();
-  const clear = page.getByRole('option', { name: 'Clear' });
+  const clear = popup(page).getByRole('option', { name: 'Clear' });
   await expect(clear).toBeVisible();
   expect(await clear.evaluate((option) => option.classList.contains('divided'))).toBe(true);
   await checkAccessibility(page, 'the configuration parts with the Clear option open');

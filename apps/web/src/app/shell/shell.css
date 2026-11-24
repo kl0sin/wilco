@@ -213,10 +213,6 @@
       color: var(--text);
     }
 
-    .wl-collapsed .wl-jump app-key-cap {
-      display: none;
-    }
-
     .wl-collapsed :is(.wl-nav-link, .wl-jump):is(:hover, :focus-visible)::after {
       content: attr(data-tip);
       position: absolute;

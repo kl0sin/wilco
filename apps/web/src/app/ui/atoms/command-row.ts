@@ -206,6 +206,22 @@ export interface CommandRowView {
       align-items: center;
       gap: var(--space-6);
     }
+    /* A long current value gives way before the title does: it ends in an ellipsis past half the row. */
+    .end {
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      max-inline-size: 50%;
+    }
+    .value {
+      flex-shrink: 1;
+      min-inline-size: 0;
+    }
+    .value-text,
+    .project-name {
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .end {
       font-size: var(--fs-small);
       line-height: var(--lh-small);

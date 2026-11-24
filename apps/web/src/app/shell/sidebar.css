@@ -129,3 +129,10 @@
     padding-inline: var(--gutter-narrow);
   }
 }
+
+/* Folded to icons, the "Search or jump to" field drops its key cap. Here and not in shell.css: the cap's own host style is unlayered, so a rule in the components layer loses to it. */
+@media not (width < 900px) {
+  .wl-collapsed .wl-jump app-key-cap {
+    display: none;
+  }
+}

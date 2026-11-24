@@ -183,7 +183,7 @@ export class CommandMenu {
     const name = this.projectName();
     const placeholder =
       name && !this.data.narrow
-        ? $localize`Search ${name}:project:, or jump anywhere`
+        ? $localize`Search ${placeholderName(name)}:project:, or jump anywhere`
         : $localize`Search or jump to`;
     return {
       crumbs: [],
@@ -192,7 +192,11 @@ export class CommandMenu {
       query: this.query(),
       groups: this.ranked().map((group) => this.groupView(group.group, group.rows)),
       selected,
-      message: null,
+      // No match: the design's sentence; its scope line ("Issue titles are searched in Dispatch…") arrives with the title search in part 5, as the scope note does.
+      message:
+        this.query().trim() && this.ranked().length === 0
+          ? { text: $localize`Nothing matches “${this.query().trim()}:query:”` }
+          : null,
       // Decision 9: no scope note at the root until the search that makes it true.
       scope: '',
       enterVerb: row ? enterVerb(row) : null,
@@ -433,6 +437,11 @@ function enterVerb(row: RootRow): CommandPanelView['enterVerb'] {
 }
 
 /** Opens the menu (the lazy chunk's entry). `returnTo` is the element that had focus. */
+/** A project name as the wide placeholder shows it: whole up to 28 characters, which fit the narrowest wide field, else cut with an ellipsis. The field always has focus, and Chrome draws no text-overflow ellipsis in a focused field, so the cut is made here. */
+export function placeholderName(name: string, max = 28): string {
+  return name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name;
+}
+
 export function open(injector: Injector, returnTo: HTMLElement | null): CommandMenuHandle {
   const doc = injector.get(DOCUMENT);
   const data: MenuData = {

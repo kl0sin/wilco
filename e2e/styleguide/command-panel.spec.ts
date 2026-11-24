@@ -190,8 +190,16 @@ test.describe('motion', () => {
     await live.getByRole('combobox').focus();
     await page.keyboard.press('Enter');
     await expect(live.locator('.view')).toHaveAttribute('data-slide', 'forward');
-    expect(await moving(page)).not.toEqual([]);
-    await expect.poll(() => moving(page)).toEqual([]);
+    // The panel's own motion: the styleguide's spinners and skeletons elsewhere loop for ever without reduced motion.
+    const sliding = () =>
+      live.evaluate((node) =>
+        node
+          .getAnimations({ subtree: true })
+          .filter((animation) => animation.playState === 'running')
+          .map((animation) => (animation as CSSTransition).transitionProperty ?? 'animation'),
+      );
+    expect(await sliding()).toContain('transform');
+    await expect.poll(sliding).toEqual([]);
     await live.getByRole('button', { name: 'Back' }).click();
     await expect(live.locator('.view')).toHaveAttribute('data-slide', 'back');
     await expect(live.getByRole('combobox')).toHaveAttribute('aria-label', 'Search or jump to');

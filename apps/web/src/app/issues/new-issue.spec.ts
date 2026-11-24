@@ -7,6 +7,7 @@ import { DESCRIPTION_EDITOR } from './description-field';
 import { provideRouter } from '@angular/router';
 import type { ApiResult } from '../api/api-client';
 import { fakeServer, type Reply } from '../api/testing';
+import { setMenuLoading } from '../commands/menu-loading';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
@@ -458,6 +459,35 @@ describe('NewIssueButton and its dialog', () => {
     );
     expect(document.querySelector('app-new-issue-dialog')).toBeNull();
     expect(button().getAttribute('aria-busy')).not.toBe('true');
+  });
+
+  it('does not open while the command menu loads, nor when the menu started loading while its own chunk loaded (a C typed beside Mod+K)', async () => {
+    const { fixture } = await render();
+    const part = fixture.debugElement.query(By.directive(NewIssueButton))
+      .componentInstance as unknown as { load: () => Promise<unknown> };
+    const real = part.load;
+    const c = () =>
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    try {
+      setMenuLoading(true);
+      c();
+      setMenuLoading(false);
+      let arrived!: () => void;
+      part.load = () => new Promise<void>((done) => (arrived = done)).then(real);
+      c();
+      setMenuLoading(true);
+      arrived();
+      await new Promise((done) => setTimeout(done, 50));
+      await fixture.whenStable();
+      expect(document.querySelector('app-new-issue-dialog')).toBeNull();
+    } finally {
+      setMenuLoading(false);
+    }
+    part.load = real;
+    c();
+    await vi.waitFor(() => expect(document.querySelector('app-new-issue-dialog')).not.toBeNull());
+    escape(document.querySelector('app-new-issue-dialog') as HTMLElement);
+    await dialogClosed();
   });
 
   it('opens on C outside fields, and Ctrl+Enter anywhere creates', async () => {
