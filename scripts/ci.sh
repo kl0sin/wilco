@@ -34,7 +34,7 @@ if grep -rq 'wl-styleguide' apps/web/dist/web/browser; then
   exit 1
 fi
 
-step 'no MCP schemas in the initial bundle'
+step 'no MCP schemas, zod or description editor in the initial bundle'
 node scripts/initial-bundle.mjs apps/web/dist/web/browser
 
 step 'lint'

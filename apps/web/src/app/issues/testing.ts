@@ -11,6 +11,13 @@ import type {
   Status,
 } from '@wilco/contracts';
 import { ANNA } from '../session/testing';
+import { DESCRIPTION_EDITOR } from './description-field';
+
+/** A description editor whose chunk never arrives: the place stays the plain Markdown text area, as while it loads. Specs of the pages and the dialog use it; the editor itself has its own specs. */
+export const PLAIN_DESCRIPTION = {
+  provide: DESCRIPTION_EDITOR,
+  useValue: () => new Promise<never>(() => undefined),
+};
 
 /** For specs, and the styleguide's issue parts: Fleet as the software template makes it. */
 const id = (n: number) => `019aa0c0-0000-7000-8000-000000000${n}`;

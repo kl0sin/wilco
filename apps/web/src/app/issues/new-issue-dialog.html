@@ -42,26 +42,12 @@
         (keydown.enter)="titleKey($event)"
       ></textarea>
     </app-form-field>
-    <app-form-field
-      label="Description"
-      i18n-label
-      hideLabel
-      optional
-      hint="Markdown works: **bold**, - list, `code`."
-      i18n-hint
-    >
-      <textarea
-        #descriptionInput
-        class="description"
-        appInput
-        rows="7"
-        maxlength="50000"
-        placeholder="Add steps, a screenshot or a log line"
-        i18n-placeholder
-        [value]="description()"
-        (input)="description.set(descriptionInput.value)"
-      ></textarea>
-    </app-form-field>
+    <app-description-field
+      #descriptionRef
+      look="dialog"
+      [(value)]="description"
+      (commit)="create()"
+    />
   </div>
   <div class="pills" role="group" aria-label="Properties" i18n-aria-label>
     <app-select look="pill" [options]="types" [(value)]="typeId" label="Type:" i18n-label>
@@ -194,12 +180,12 @@
         type="submit"
         appButton="accent"
         size="md"
-        [attr.aria-keyshortcuts]="'Control+Enter Meta+Enter'"
+        [attr.aria-keyshortcuts]="createKeys"
         [busy]="busy()"
         busyLabel="Creating the issue…"
         i18n-busyLabel
       >
-        <ng-container i18n>Create issue</ng-container><app-key-cap [key]="'⌘↵'" />
+        <ng-container i18n>Create issue</ng-container><app-key-cap [key]="createCap" />
       </button>
     </span>
   </footer>

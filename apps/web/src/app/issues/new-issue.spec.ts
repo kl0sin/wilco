@@ -2,6 +2,8 @@ import { ToastService } from '../toasts/toast.service';
 import { By } from '@angular/platform-browser';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import type { Editor } from '@tiptap/core';
+import { DESCRIPTION_EDITOR } from './description-field';
 import { provideRouter } from '@angular/router';
 import type { ApiResult } from '../api/api-client';
 import { fakeServer, type Reply } from '../api/testing';
@@ -83,8 +85,16 @@ class Host {
 }
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
+/** The editor's chunk without its stylesheet, which jsdom never loads. */
+const REAL_DESCRIPTION = {
+  provide: DESCRIPTION_EDITOR,
+  useValue: () => import('./description-editor').then((loaded) => loaded.DescriptionEditor),
+};
 
-async function render(routes: Record<string, Reply | readonly Reply[]> = {}) {
+async function render(
+  routes: Record<string, Reply | readonly Reply[]> = {},
+  { editor = false } = {},
+) {
   const server = fakeServer({
     'GET /projects/FLT/people': ok([PEOPLE.piotr]),
     'GET /projects/FLT/sprints': ok(SPRINTS),
@@ -94,6 +104,8 @@ async function render(routes: Record<string, Reply | readonly Reply[]> = {}) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
+      // The real editor's chunk only where a spec asks for it (test-providers.ts): the rest type into the plain text area it starts as.
+      ...(editor ? [REAL_DESCRIPTION] : []),
       { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
     ],
   });
@@ -185,7 +197,7 @@ describe('NewIssueButton and its dialog', () => {
       ['Labels: none', 'Labels', true],
       ['Sprint: Backlog', 'Sprint Backlog', false],
     ]);
-    type(dialog, 'textarea.description', 'Steps: open the map.');
+    type(dialog, 'textarea[aria-label="Description"]', 'Steps: open the map.');
     await typeLabels(dialog, 'maps, ui');
     createInDialog(dialog, '  Dark map style  ');
     await fixture.whenStable();
@@ -246,14 +258,14 @@ describe('NewIssueButton and its dialog', () => {
     (dialog.querySelector('[role="switch"]') as HTMLElement).click();
     await fixture.whenStable();
     await typeLabels(dialog, 'maps');
-    type(dialog, 'textarea.description', 'Body');
+    type(dialog, 'textarea[aria-label="Description"]', 'Body');
     createInDialog(dialog, 'First');
     await fixture.whenStable();
     await vi.waitFor(() => expect(host.made.length).toBe(1));
     await fixture.whenStable();
     expect([
       (dialog.querySelector('textarea.title') as HTMLTextAreaElement).value,
-      (dialog.querySelector('textarea.description') as HTMLTextAreaElement).value,
+      (dialog.querySelector('textarea[aria-label="Description"]') as HTMLTextAreaElement).value,
       shown(labelsPill(dialog)),
       dialog.querySelector('.said')?.textContent?.trim(),
       document.activeElement === dialog.querySelector('textarea.title'),
@@ -458,9 +470,104 @@ describe('NewIssueButton and its dialog', () => {
     title.value = 'From the keyboard';
     title.dispatchEvent(new Event('input'));
     dialog
-      .querySelector('textarea.description')!
+      .querySelector('textarea[aria-label="Description"]')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }));
     await dialogClosed();
     expect(host.sent.map((body) => body.title)).toEqual(['From the keyboard']);
+  });
+
+  it('says a description over 50,000 characters is too long and sends nothing', async () => {
+    const { host, open, type, fixture } = await render();
+    const dialog = await open();
+    type(dialog, 'textarea.title', 'Long');
+    type(dialog, 'textarea[aria-label="Description"]', 'x'.repeat(50_001));
+    createInDialog(dialog, 'Long');
+    await fixture.whenStable();
+    expect([host.sent.length, dialog.querySelector('.problem')?.textContent?.trim()]).toEqual([
+      0,
+      'A description has at most 50,000 characters. Shorten it to create the issue.',
+    ]);
+  });
+
+  it('creates with Ctrl+Enter on a property pill too', async () => {
+    const { host, open, type, fixture } = await render();
+    const dialog = await open();
+    type(dialog, 'textarea.title', 'From a pill');
+    dialog.querySelector('app-select button')!.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await dialogClosed();
+    await fixture.whenStable();
+    expect(host.sent.map((body) => body.title)).toEqual(['From a pill']);
+  });
+
+  describe('with the description editor', () => {
+    Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+    Range.prototype.getBoundingClientRect = () => new DOMRect();
+    const editorIn = async (dialog: HTMLElement) => {
+      await vi.waitFor(() => expect(dialog.querySelector('.ProseMirror')).not.toBeNull());
+      return (dialog.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
+    };
+
+    it('shows the same toolbar on top, creates once with Ctrl+Enter in the text, with the Markdown written', async () => {
+      const { host, open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog);
+      await fixture.whenStable();
+      expect([
+        dialog.querySelector('app-description-field textarea'),
+        !!dialog.querySelector('app-description-field > .frame > app-description-editor'),
+      ]).toEqual([null, true]);
+      expect(
+        dialog.querySelector('app-description-editor')?.firstElementChild?.getAttribute('role'),
+      ).toBe('toolbar');
+      type(dialog, 'textarea.title', 'Formatted');
+      editor.commands.insertContent('<p>Steps: <strong>one</strong></p>');
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          ctrlKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await dialogClosed();
+      expect(host.sent.map((body) => [body.title, body.description])).toEqual([
+        ['Formatted', 'Steps: **one**'],
+      ]);
+    });
+
+    it('closes the link popover on Escape first, then asks before leaving what was typed', async () => {
+      const { open, type, fixture } = await render({}, { editor: true });
+      const dialog = await open();
+      const editor = await editorIn(dialog);
+      type(dialog, 'textarea.title', 'Half');
+      editor.commands.insertContent('Words');
+      dialog
+        .querySelector<HTMLButtonElement>('[role="toolbar"] button[aria-label="Link"]')
+        ?.click();
+      await fixture.whenStable();
+      const address = () =>
+        document.querySelector<HTMLInputElement>('[role="dialog"][aria-label="Link"] input');
+      await vi.waitFor(() => expect(document.activeElement).toBe(address()));
+      address()!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await fixture.whenStable();
+      expect([address(), document.querySelector('app-new-issue-dialog') !== null]).toEqual([
+        null,
+        true,
+      ]);
+      expect(document.body.textContent).not.toContain('Discard this issue?');
+      editor.view.dom.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await vi.waitFor(() => expect(document.body.textContent).toContain('Discard this issue?'));
+    });
   });
 });

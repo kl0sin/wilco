@@ -15,6 +15,30 @@ export interface MoveResult {
 const CLOSED: EditResult = { ok: true, closed: true };
 const DROPPED: SaveOutcome = { ok: false, reason: 'dropped' };
 const LABELS_TOO_MANY = $localize`Up to 20 labels, each at most 50 characters.`;
+/** A description draft as it is kept: the Markdown, and the description and version it was written against. */
+interface DescriptionDraft {
+  markdown: string;
+  baseline: string;
+  version: number;
+}
+
+/** A kept draft; one kept by an older version of the page is its plain text, taken as written against the issue as it is. */
+export function parseDraft(kept: string, description: string, version: number): DescriptionDraft {
+  try {
+    const draft = JSON.parse(kept) as Partial<DescriptionDraft> | null;
+    if (
+      draft &&
+      typeof draft.markdown === 'string' &&
+      typeof draft.baseline === 'string' &&
+      typeof draft.version === 'number'
+    )
+      return { markdown: draft.markdown, baseline: draft.baseline, version: draft.version };
+  } catch {
+    // Plain text: below.
+  }
+  return { markdown: kept, baseline: description, version };
+}
+
 /** PostgreSQL text cannot hold U+0000, and the API refuses it. */
 const clean = (text: string) => text.replaceAll('\u0000', '');
 
@@ -34,6 +58,8 @@ export class IssueEditor {
   private savingLabels = false;
   readonly editingDescription = signal(false);
   readonly descriptionDraft = signal('');
+  /** The description and the version the draft was written against: what the editor loaded. */
+  private descriptionBase: { baseline: string; version: number } = { baseline: '', version: 0 };
   /** The description editor holds a draft that came back from storage, until it closes or is opened afresh (issue-c frame 16). */
   readonly restoredDescription = signal(false);
   /** The description's save is on its way: one at a time, and Save shows it (busy). */
@@ -218,15 +244,23 @@ export class IssueEditor {
 
   editDescription(description: string): void {
     this.restoredDescription.set(false);
+    this.descriptionBase = { baseline: description, version: this.store.issue()?.version ?? 0 };
     this.descriptionDraft.set(description);
     this.editingDescription.set(true);
   }
 
-  /** What is typed is also kept for this person and issue, so it survives an ended session and comes back with the page. */
+  /** What is typed is also kept for this person and issue, with the description and version it was written against, so it survives an ended session and comes back with the page. */
   typeDescription(text: string): void {
+    // The editor writes what it holds once more as it closes (after a save or a cancel): that must not keep the draft again.
+    if (!this.editingDescription()) return;
     this.descriptionDraft.set(text);
+    this.keepDescription();
+  }
+
+  private keepDescription(): void {
     const person = this.session.person()?.id;
-    if (person) keepDraft(person, this.key, text);
+    const draft: DescriptionDraft = { markdown: this.descriptionDraft(), ...this.descriptionBase };
+    if (person) keepDraft(person, this.key, JSON.stringify(draft));
   }
 
   /** The editor stays open until the text is saved, so a refused save loses nothing. */
@@ -239,9 +273,21 @@ export class IssueEditor {
     }
     const visit = this.visit;
     this.savingDescription.set(true);
+    // Written against a description that has changed since (a draft kept across a reload): sent with its own version, so the server answers a conflict instead of the change being overwritten.
+    const { baseline, version } = this.descriptionBase;
+    const stale = baseline !== this.store.issue()?.description;
     try {
-      const outcome = await this.settle(this.store.update({ description }), visit);
+      const outcome = await this.settle(
+        this.store.update({ description }, stale ? version : undefined),
+        visit,
+      );
       if (outcome.ok) this.closeDescription();
+      else if (outcome.reason === 'conflict') {
+        // The issue was read again: the draft now stands against what is there, and the next Save is the person's choice.
+        const issue = this.store.issue();
+        if (issue) this.descriptionBase = { baseline: issue.description, version: issue.version };
+        this.keepDescription();
+      }
       return outcome;
     } finally {
       if (visit === this.visit) this.savingDescription.set(false);
@@ -268,9 +314,12 @@ export class IssueEditor {
     if (!person || visit !== this.visit || this.store.state() !== 'ready' || !mayUpdate()) {
       return;
     }
-    const draft = readDraft(person, key);
-    if (draft === null) return;
-    this.descriptionDraft.set(draft);
+    const kept = readDraft(person, key);
+    const issue = this.store.issue();
+    if (kept === null || !issue) return;
+    const draft = parseDraft(kept, issue.description, issue.version);
+    this.descriptionBase = { baseline: draft.baseline, version: draft.version };
+    this.descriptionDraft.set(draft.markdown);
     this.editingDescription.set(true);
     this.restoredDescription.set(true);
   }

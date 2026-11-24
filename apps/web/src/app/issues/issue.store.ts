@@ -158,11 +158,13 @@ export class IssueStore {
     });
   }
 
-  /** Shows the change at once and saves it after the changes before it, and answers what happened to it. */
-  update(change: Omit<UpdateIssue, 'version'>): Promise<SaveOutcome> {
+  /** Shows the change at once and saves it after the changes before it, and answers what happened to it. `basedOn`: the version the change was written against when that is older than the issue shown (a description draft kept across a reload), so a change made meanwhile answers as a conflict instead of being overwritten. */
+  update(change: Omit<UpdateIssue, 'version'>, basedOn?: number): Promise<SaveOutcome> {
     this.issue.update((issue) => issue && this.applied(issue, change));
     const path = `/issues/${encodeURIComponent(this.key)}`;
-    return this.enqueue((version) => this.api.patch(path, { version, ...change }, issueSchema));
+    return this.enqueue((version) =>
+      this.api.patch(path, { version: basedOn ?? version, ...change }, issueSchema),
+    );
   }
 
   /** A move goes only through the transition route, by the target status's id. */

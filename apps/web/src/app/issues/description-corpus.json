@@ -1,0 +1,254 @@
+[
+  {
+    "name": "Empty document",
+    "markdown": ""
+  },
+  {
+    "name": "One line, no trailing newline",
+    "markdown": "The route is lost after a call."
+  },
+  {
+    "name": "One line with trailing newline",
+    "markdown": "The route is lost after a call.\n"
+  },
+  {
+    "name": "Short bug report",
+    "markdown": "When a driver takes a call, the route is gone.\n\n## Steps to reproduce\n\n1. Start a route with two legs.\n2. Answer a call and hang up.\n3. Return to the app: the stop list shows.\n\n**Expected:** the map with the active route.\n"
+  },
+  {
+    "name": "Headings 1 to 6",
+    "markdown": "# One\n\n## Two\n\n### Three\n\n#### Four\n\n##### Five\n\n###### Six\n"
+  },
+  {
+    "name": "Setext headings",
+    "markdown": "Title\n=====\n\nSubtitle\n--------\n\nText.\n"
+  },
+  {
+    "name": "Closing hashes on a heading",
+    "markdown": "## Steps ##\n\nText.\n"
+  },
+  {
+    "name": "Bullets with *",
+    "markdown": "* one\n* two\n* three\n"
+  },
+  {
+    "name": "Bullets with +",
+    "markdown": "+ one\n+ two\n"
+  },
+  {
+    "name": "Bullets with -",
+    "markdown": "- one\n- two\n"
+  },
+  {
+    "name": "Bold with __",
+    "markdown": "__bold__ and *italic*\n"
+  },
+  {
+    "name": "Bold with ** and italic with _",
+    "markdown": "**bold** and _italic_\n"
+  },
+  {
+    "name": "Strikethrough and inline code",
+    "markdown": "~~old~~ and `code` and ~single~\n"
+  },
+  {
+    "name": "Ordered list starting at 3",
+    "markdown": "3. three\n4. four\n5. five\n"
+  },
+  {
+    "name": "Ordered list with )",
+    "markdown": "1) one\n2) two\n"
+  },
+  {
+    "name": "Ordered list all ones",
+    "markdown": "1. one\n1. two\n1. three\n"
+  },
+  {
+    "name": "Nested list of mixed kinds",
+    "markdown": "- fruit\n  1. apple\n  2. pear\n     - green\n     - red\n- veg\n  - [ ] buy carrots\n  - [x] buy leeks\n"
+  },
+  {
+    "name": "List item with two paragraphs",
+    "markdown": "- First item.\n\n  Its second paragraph.\n\n- Second item.\n"
+  },
+  {
+    "name": "Code block inside a list",
+    "markdown": "1. Run this:\n\n   ```sh\n   pnpm test\n   ```\n\n2. Read the output.\n"
+  },
+  {
+    "name": "Loose list (blank lines between items)",
+    "markdown": "- one\n\n- two\n\n- three\n"
+  },
+  {
+    "name": "Task list",
+    "markdown": "- [ ] write the fix\n- [x] reproduce on Android 14\n- [ ] ask QA\n"
+  },
+  {
+    "name": "Task and plain items mixed",
+    "markdown": "- [x] done item\n- plain item\n- [ ] open item\n"
+  },
+  {
+    "name": "Quote with two paragraphs",
+    "markdown": "> Dispatch needs this before Thursday.\n>\n> Second paragraph of the quote.\n"
+  },
+  {
+    "name": "Quote with a list inside",
+    "markdown": "> Notes:\n>\n> - one\n> - two\n"
+  },
+  {
+    "name": "Lazy quote continuation",
+    "markdown": "> first line\nlazy continuation\n"
+  },
+  {
+    "name": "Fenced code with language",
+    "markdown": "```ts\nconst a = 1;\nif (a > 0) console.log(a);\n```\n"
+  },
+  {
+    "name": "Tilde fence",
+    "markdown": "~~~\nplain\n~~~\n"
+  },
+  {
+    "name": "Code containing backticks",
+    "markdown": "````md\n```js\nx()\n```\n````\n"
+  },
+  {
+    "name": "Indented code block",
+    "markdown": "Before.\n\n    indented code\n    second line\n\nAfter.\n"
+  },
+  {
+    "name": "Inline code with a backtick",
+    "markdown": "Use `` a`b `` here.\n"
+  },
+  {
+    "name": "Table plain",
+    "markdown": "| Expected | Actual |\n|---|---|\n| board | sign-in |\n"
+  },
+  {
+    "name": "Table with alignment",
+    "markdown": "| Left | Centre | Right |\n|:-----|:------:|------:|\n| a | b | c |\n| 10 | 20 | 30 |\n"
+  },
+  {
+    "name": "Table with inline code and pipes",
+    "markdown": "| Command | Note |\n| --- | --- |\n| `a \\| b` | pipe in code |\n| x \\| y | escaped pipe |\n"
+  },
+  {
+    "name": "Table with formatting in cells",
+    "markdown": "| Field | Value |\n| ----- | ----- |\n| **bold** | [link](https://example.com) |\n"
+  },
+  {
+    "name": "Links: inline, titled, autolink",
+    "markdown": "See [the docs](https://example.com/docs \"Docs\") and <https://example.com/raw> and https://example.com/bare.\n"
+  },
+  {
+    "name": "Reference-style links",
+    "markdown": "Read [the guide][guide] and [faq].\n\n[guide]: https://example.com/guide\n[faq]: https://example.com/faq \"FAQ\"\n"
+  },
+  {
+    "name": "Unsafe links",
+    "markdown": "[click](javascript:alert(1)) and [data](data:text/html,hi) and [ok](https://example.com)\n"
+  },
+  {
+    "name": "Images",
+    "markdown": "![map](https://example.com/map.png)\n\n![titled](https://example.com/a.png \"A title\")\n\n![http](http://example.com/a.png)\n"
+  },
+  {
+    "name": "Image inline in text",
+    "markdown": "Before ![icon](https://example.com/i.png) after.\n"
+  },
+  {
+    "name": "Hard line break with two spaces",
+    "markdown": "line one  \nline two\n"
+  },
+  {
+    "name": "Hard line break with backslash",
+    "markdown": "line one\\\nline two\n"
+  },
+  {
+    "name": "Hard-wrapped paragraph (soft breaks)",
+    "markdown": "This paragraph was wrapped\nat a fixed column by an\nassistant or an editor.\n"
+  },
+  {
+    "name": "Trailing spaces at line ends",
+    "markdown": "Text with a trailing space \n\nNext.\n"
+  },
+  {
+    "name": "Several blank lines between blocks",
+    "markdown": "One.\n\n\n\nTwo.\n"
+  },
+  {
+    "name": "Horizontal rules",
+    "markdown": "Above.\n\n---\n\nBetween.\n\n***\n\nBelow.\n"
+  },
+  {
+    "name": "Raw HTML block <details>",
+    "markdown": "<details>\n<summary>Log</summary>\n\nW/RouteScreen: state lost\n\n</details>\n"
+  },
+  {
+    "name": "Inline HTML",
+    "markdown": "Press <kbd>Ctrl</kbd> and <b>bold</b>.\n"
+  },
+  {
+    "name": "HTML comment",
+    "markdown": "Visible.\n\n<!-- hidden note for the assistant -->\n\nAlso visible.\n"
+  },
+  {
+    "name": "Entities",
+    "markdown": "Fish &amp; chips &copy; 2026 &nbsp;and &lt;tag&gt;\n"
+  },
+  {
+    "name": "Escaped characters",
+    "markdown": "\\*not bold\\* and 1\\. not a list\n\n1\\. not a list at the start\n\n\\# not a heading\n"
+  },
+  {
+    "name": "Over-escaping risks",
+    "markdown": "snake_case_name and 2*3*4 and a_b and [brackets] and <angle>\n"
+  },
+  {
+    "name": "Footnote-like line",
+    "markdown": "A claim.[^1]\n\n[^1]: The source of the claim.\n"
+  },
+  {
+    "name": "Emoji",
+    "markdown": "Works now 🎉 and 👍🏽 and 🇵🇱\n"
+  },
+  {
+    "name": "Right-to-left text",
+    "markdown": "שלום עולם, the route is lost.\n\nمرحبا بالعالم\n"
+  },
+  {
+    "name": "Very long line",
+    "markdown": "Long: word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word\n"
+  },
+  {
+    "name": "CRLF line endings",
+    "markdown": "First line.\r\n\r\n- item one\r\n- item two\r\n"
+  },
+  {
+    "name": "Tabs as indentation",
+    "markdown": "- one\n\t- nested with a tab\n"
+  },
+  {
+    "name": "Emphasis nested",
+    "markdown": "***bold italic*** and **bold _inner italic_ bold**\n"
+  },
+  {
+    "name": "Link with bold text",
+    "markdown": "[**bold link**](https://example.com)\n"
+  },
+  {
+    "name": "Empty list item",
+    "markdown": "- one\n-\n- three\n"
+  },
+  {
+    "name": "Heading with trailing spaces and inline code",
+    "markdown": "## Fix `RouteScreen.onPause`\n\nText.\n"
+  },
+  {
+    "name": "Long description with everything",
+    "markdown": "When a driver takes a phone call during navigation, the app comes back to the stop list and the active route is gone.\n\n## Steps to reproduce\n\n1. Start the route for any stop with more than one leg.\n2. Call the phone, answer, and hang up.\n   - on Android 14\n   - on Android 15\n3. Return to the driver app.\n\n## What we know\n\n| Device | Android | Route kept |\n| --- | --- | --- |\n| Pixel 7 | 14 | no |\n| Galaxy S23 | 15 | no |\n| iPhone 14 | iOS 18 | yes |\n\nThe log shows the screen being rebuilt, so we probably drop the state in `RouteScreen.onPause`:\n\n```text\nW/RouteScreen: state lost, routeId=null after resume (pid 18244)\n```\n\nA fix could look like this:\n\n```kotlin\noverride fun onSaveInstanceState(out: Bundle) {\n    out.putString(\"routeId\", routeId)\n}\n```\n\n> Dispatch needs this before the depot handover on Thursday.\n\n- [x] reproduce on the test phone\n- [ ] write the fix\n- [ ] ask QA to check iOS\n\nSee [the crash report](https://example.com/crash/18244) and the screenshot:\n\n![stop list after a call](https://placehold.co/640x240/png?text=Stop+list+after+a+call)\n"
+  },
+  {
+    "name": "Assistant wrote this",
+    "markdown": "## Summary\n\nThe sync job fails when a label contains a pipe. Root cause and fix below.\n\n| Step | Status | Duration |\n|:-----|:------:|---------:|\n| fetch | ok | 120 ms |\n| parse | **failed** | 4 ms |\n\nDetails are in the run log.[^log]\n\n[^log]: Run 4512, attached to the pipeline.\n\n<details>\n<summary>Full stack trace</summary>\n\n```\nError: unexpected token |\n    at parse (sync.ts:41)\n```\n\n</details>\n\nLine one of the address\nLine two of the address\n\nAutolink: <https://example.com/runs/4512>\n\nEscaped: \\*not bold\\* and 1\\. not a list\n"
+  }
+]

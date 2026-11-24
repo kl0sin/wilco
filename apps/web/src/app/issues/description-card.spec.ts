@@ -24,7 +24,15 @@ async function render(
   fixture.componentInstance.closeEditor.subscribe(spies.close);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
-  const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+  // A key cap beside a button's words is hidden from screen readers (Edit E, Save ⌘↵): left out, as the name leaves it.
+  const spoken = (node: Node): string =>
+    node.nodeType === Node.TEXT_NODE
+      ? (node.textContent ?? '')
+      : (node as Element).getAttribute?.('aria-hidden') === 'true'
+        ? ''
+        : [...node.childNodes].map(spoken).join(' ');
+  const text = (node: Element | null | undefined) =>
+    node ? spoken(node).replace(/\s+/g, ' ').trim() : undefined;
   const button = (name: string) =>
     [...el.querySelectorAll('button')].find((node) => text(node) === name);
   return { fixture, el, text, button, ...spies };
@@ -129,5 +137,59 @@ describe('DescriptionCard', () => {
       1,
     ]);
     expect(el.querySelector('textarea')).not.toBeNull();
+  });
+
+  it('opens on E outside fields and dialogs, and names the shortcut on Edit', async () => {
+    const { el, button, edit, fixture } = await render({ canEdit: true });
+    const press = (target: EventTarget, init: KeyboardEventInit = {}) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true, ...init }));
+    const field = document.body.appendChild(document.createElement('input'));
+    press(field);
+    press(document.body, { ctrlKey: true });
+    expect(edit.mock.calls.length).toBe(0);
+    press(document.body);
+    expect([edit.mock.calls.length, button('Edit')?.getAttribute('aria-keyshortcuts')]).toEqual([
+      1,
+      'E',
+    ]);
+    field.remove();
+    fixture.componentRef.setInput('editing', true);
+    await fixture.whenStable();
+    press(document.body);
+    expect([edit.mock.calls.length, el.querySelector('#description-edit')]).toEqual([1, null]);
+  });
+
+  it('saves with Ctrl or ⌘ and Enter in the text, and Save names the shortcut', async () => {
+    const { el, button, save } = await render({ canEdit: true, editing: true, draft: 'x' });
+    el.querySelector('textarea')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+    );
+    el.querySelector('textarea')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true }),
+    );
+    expect([save.mock.calls.length, button('Save')?.getAttribute('aria-keyshortcuts')]).toEqual([
+      2,
+      expect.stringMatching(/^(Meta|Control)\+Enter$/),
+    ]);
+  });
+
+  it('counts in the last tenth before the limit, and takes Save away past it', async () => {
+    const { el, button, save, fixture } = await render({
+      canEdit: true,
+      editing: true,
+      draft: 'x'.repeat(44_999),
+    });
+    expect(el.querySelector('.count')).toBeNull();
+    fixture.componentRef.setInput('draft', 'x'.repeat(45_000));
+    await fixture.whenStable();
+    expect(el.querySelector('.count')?.textContent?.trim()).toBe('45,000 / 50,000');
+    fixture.componentRef.setInput('draft', 'x'.repeat(50_001));
+    await fixture.whenStable();
+    button('Save')?.click();
+    expect([
+      el.querySelector('.count')?.classList.contains('over'),
+      button('Save')?.getAttribute('aria-disabled'),
+      save.mock.calls.length,
+    ]).toEqual([true, 'true', 0]);
   });
 });

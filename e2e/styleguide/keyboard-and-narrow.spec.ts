@@ -35,7 +35,8 @@ const tabStops = (page: Page): Promise<Stop[]> =>
       return node === (group.find((radio) => radio.checked) ?? group[0]);
     });
     return stops.map((node, index) => {
-      node.dataset['walk'] = String(index);
+      // Kept in a list, not written on the node: an attribute written into a rich text editor's DOM makes it draw that node again, and the marker is gone.
+      (window as unknown as { walkStops: HTMLElement[] }).walkStops = stops;
       // A radio drawn by its tile, or a link stretched over its row (a board card and a done panel row too): the part the eye follows is the tile, row or card.
       const box = (
         node.closest('label, .wl-row, app-board-card, app-board-done-panel .row') ?? node
@@ -90,7 +91,12 @@ const focused = (page: Page) =>
     // A control on the ink toast rings in --on-ink; every other ring is --text (design-system.md 2.4).
     const expected = resolve(node.closest('.toast') ? 'var(--on-ink)' : 'var(--text)');
     return {
-      walk: node.dataset['walk'] ?? null,
+      walk: (() => {
+        const at = ((window as unknown as { walkStops?: HTMLElement[] }).walkStops ?? []).indexOf(
+          node,
+        );
+        return at < 0 ? null : String(at);
+      })(),
       visible: node.matches(':focus-visible'),
       ring,
       expected,
@@ -323,7 +329,7 @@ test.describe('390 px', () => {
         ).toBeLessThanOrEqual(390);
         await tabStops(page);
         const small = await page.evaluate(() =>
-          [...document.querySelectorAll<HTMLElement>('[data-walk]')]
+          ((window as unknown as { walkStops?: HTMLElement[] }).walkStops ?? [])
             .map((node) => {
               // What the pointer hits: a native radio's label takes its click, and a row link is stretched over its row (a board card's over the card, a done panel row's over the row).
               const target =

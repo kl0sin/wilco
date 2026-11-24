@@ -2,6 +2,7 @@ import { Component, signal } from '@angular/core';
 import type { IssueListItem, PersonRef, Status } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { ConflictBanner } from '../issues/conflict-banner';
+import { DescriptionField } from '../issues/description-field';
 import { DetailsRail } from '../issues/details-rail';
 import { IssueList } from '../issues/issue-list';
 import { MovePanel } from '../issues/move-panel';
@@ -26,10 +27,18 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
   ...overrides,
 });
 
-/** The issue page's and the issue list's feature-local parts as they are (wave C, issue-c, issue-c-rail and issue-list-c mockups), in their states: the status control with its moves, read-only and with none left; the Details rail full, empty, read-only and with the labels field refused; the move panel with and without resolutions (shown on demand, since it takes focus when it opens); the conflict banner; the issue rows with odd data, Show more, and the skeleton. Invented data only. */
+/** The issue page's and the issue list's feature-local parts as they are (wave C, issue-c, issue-c-rail and issue-list-c mockups), in their states: the status control with its moves, read-only and with none left; the Details rail full, empty, read-only and with the labels field refused; the move panel with and without resolutions (shown on demand, since it takes focus when it opens); the conflict banner; the description editor in the issue page's look (a table, a task list and a kept HTML block) and read-only (the dialog's look, focus shown by the caret alone, is checked by the New issue flow); the issue rows with odd data, Show more, and the skeleton. Invented data only. */
 @Component({
   selector: 'app-issue-parts',
-  imports: [ButtonDirective, StatusControl, DetailsRail, MovePanel, ConflictBanner, IssueList],
+  imports: [
+    ButtonDirective,
+    StatusControl,
+    DetailsRail,
+    MovePanel,
+    ConflictBanner,
+    DescriptionField,
+    IssueList,
+  ],
   template: `
     <h3 i18n>Status control: moves, read-only, no move left</h3>
     <ul class="row">
@@ -129,6 +138,12 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
       />
     }
 
+    <h3 i18n>Description editor: the issue page's, with a table, a task list and kept Markdown</h3>
+    <app-description-field class="editor" [(value)]="description" />
+
+    <h3 i18n>Description editor, read-only (a lost role): no toolbar, the text kept to copy</h3>
+    <app-description-field class="editor" [value]="readOnlyText" [readOnly]="true" />
+
     <h3 i18n>Issue rows: odd data, columns in line, Show more</h3>
     <app-issue-list [items]="items" [hasMore]="true" />
 
@@ -138,6 +153,12 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
   styles: `
     :host {
       display: block;
+    }
+    .editor {
+      --sample-width: 760px; /* the New issue dialog's column */
+      display: block;
+      max-inline-size: var(--sample-width);
+      margin-block-end: var(--space-12);
     }
     h3 {
       margin: var(--space-24) 0 var(--space-12);
@@ -165,6 +186,11 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
   `,
 })
 export class IssueParts {
+  /** Invented: what an assistant might have written on a Fleet issue. */
+  protected readonly description = signal(
+    '## Steps\n\n1. Start a route with two legs.\n2. Answer a call and hang up.\n\n| Device | Route kept |\n| --- | --- |\n| Tablet A | no |\n| Tablet B | yes |\n\n- [x] reproduce on the test tablet\n- [ ] write the fix\n\n<details>\n<summary>Log</summary>\n\nstate lost after resume\n\n</details>\n\nSee [the crash report](https://example.com/crash/18244).\n',
+  );
+  protected readonly readOnlyText = 'What was typed stays readable, and can be copied.';
   protected readonly project = FLEET;
   /** The first rail offers the Sprint row's choices (sprint frame 17). */
   protected readonly sprints = SPRINTS;

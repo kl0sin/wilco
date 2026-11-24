@@ -34,11 +34,13 @@ import { PriorityLabel } from '../ui/atoms/priority-label';
 import { reducedMotion } from '../ui/atoms/reorder-motion';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { SizeLabel } from '../ui/atoms/size-label';
+import { ON_MAC, shortcutAria, shortcutCaps } from '../ui/atoms/shortcut';
 import { Switch } from '../ui/atoms/switch';
 import { TypeLabel } from '../ui/atoms/type-label';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { FormField } from '../ui/molecules/form-field';
 import { Select, SelectOptionTemplate } from '../ui/molecules/select';
+import { DescriptionField } from './description-field';
 import { parseLabels, splitLabels, type NewIssueData } from './new-issue';
 import {
   assigneeOptions,
@@ -52,6 +54,7 @@ const TITLE_EMPTY = $localize`Give the issue a title.`;
 const TITLE_LONG = $localize`A title has at most 255 characters.`;
 const LABELS_TOO_MANY = $localize`Up to 20 labels, each at most 50 characters.`;
 const NOT_CREATED = $localize`The issue was not created. Try again.`;
+const DESCRIPTION_LONG = $localize`A description has at most 50,000 characters. Shorten it to create the issue.`;
 const FORBIDDEN = $localize`Only people with access can add issues here.`;
 const ARCHIVED = $localize`This project is archived.`;
 
@@ -94,11 +97,12 @@ export class LabelsField implements FieldContext {
   );
 }
 
-/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates), Description (Markdown), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed. */
+/** The "New issue" dialog (design 2026-11-23, backlog-new-issue mockup; its properties as variant B of new-issue/variants.html, the owner's choice): the project as read-only words, Title (required, one line, Enter creates), Description (the description editor with its toolbar on top, as on the issue page: design 2026-11-24), and a row of property pills: Type, Priority, Assignee (with search), Size, Labels (a pill that turns into its comma field in place), and Sprint when the project has open sprints (Backlog by default). "Create another" keeps it open after a create with the properties kept, the title and description cleared and focus in Title, and says what was made. Create issue (Ctrl or ⌘ and Enter anywhere) creates through the page, then places the issue in the chosen sprint; when that second step fails the issue stays created in the backlog and the page says why. Server refusals show on their field or on the error line; a lost right or an archive closes it. Cancel, Escape and the backdrop ask first when something was typed; Escape in the link popover closes only the popover. */
 @Component({
   selector: 'app-new-issue-dialog',
   imports: [
     ButtonDirective,
+    DescriptionField,
     FormField,
     Icon,
     InputDirective,
@@ -124,14 +128,15 @@ export class NewIssueDialog {
   private readonly api = inject(ApiClient);
   private readonly confirm = inject(ConfirmDialog);
   private readonly titleField = viewChild.required<ElementRef<HTMLTextAreaElement>>('titleInput');
-  private readonly descriptionField =
-    viewChild.required<ElementRef<HTMLTextAreaElement>>('descriptionInput');
+  private readonly descriptionField = viewChild.required<DescriptionField>('descriptionRef');
   private readonly titleRef = viewChild.required<FormField>('titleRef');
   private readonly labelsInput = viewChild<ElementRef<HTMLInputElement>>('labelsInput');
   private readonly injector = inject(Injector);
   protected readonly project = this.data.project;
   protected readonly title = signal('');
   protected readonly description = signal('');
+  protected readonly createKeys = shortcutAria('Mod Enter');
+  protected readonly createCap = shortcutCaps('Mod Enter').join(ON_MAC ? '' : ' ');
   protected readonly typeId = signal(this.project.types[0]?.id ?? '');
   protected readonly priority = signal<Priority>('medium');
   protected readonly size = signal<Size | null>(null);
@@ -214,7 +219,9 @@ export class NewIssueDialog {
     }
   }
 
+  /** Ctrl/⌘+Enter anywhere in the dialog; the description answers its own (`commit`), so it is not counted twice. */
   protected keydown(event: KeyboardEvent): void {
+    if ((event.target as Element | null)?.closest?.('app-description-field')) return;
     if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       void this.create();
@@ -234,9 +241,15 @@ export class NewIssueDialog {
 
   protected async create(): Promise<void> {
     if (this.busy() || this.closing()) return;
+    this.descriptionField().flush();
     const title = this.title().trim();
     const labels = parseLabels(this.labels());
     this.titleError.set(title === '' ? TITLE_EMPTY : title.length > 255 ? TITLE_LONG : null);
+    // The text area's maxlength went with the editor: the limit is said here instead.
+    if (!this.titleError() && this.description().length > 50_000) {
+      this.problem.set(DESCRIPTION_LONG);
+      return this.descriptionField().focus();
+    }
     this.labelsError.set(labels === null ? LABELS_TOO_MANY : null);
     if (this.titleError()) return this.titleRef().focus();
     if (labels === null) return this.focusLabels();
@@ -269,9 +282,8 @@ export class NewIssueDialog {
       if (!another) return this.close();
       // The fields too: the bound value may not have changed since the last render.
       this.title.set('');
-      this.description.set('');
+      this.descriptionField().clear();
       this.titleField().nativeElement.value = '';
-      this.descriptionField().nativeElement.value = '';
       this.said.set(
         sprintFailed ?? $localize`Created ${result.data.key}:key:. Write the next one.`,
       );
@@ -313,6 +325,10 @@ export class NewIssueDialog {
         this.labelsError.set(LABELS_TOO_MANY);
         return this.focusLabels();
       }
+      if (fields['description']) {
+        this.problem.set(DESCRIPTION_LONG);
+        return this.descriptionField().focus();
+      }
     }
     this.problem.set(NOT_CREATED);
   }
@@ -334,6 +350,8 @@ export class NewIssueDialog {
 
   protected async cancel(): Promise<void> {
     if (this.busy() || this.closing()) return;
+    // What was typed in the description a moment ago counts too.
+    this.descriptionField().flush();
     if (
       this.typed() &&
       !(await this.confirm.confirm({

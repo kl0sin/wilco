@@ -77,6 +77,11 @@ const spoken = (node: Node | null | undefined): string =>
         ? ''
         : [...node.childNodes].map(spoken).join('');
 const tidy = (text: string) => text.replace(/\s+/g, ' ').trim();
+/** The Markdown of Anna's kept description draft (kept with the description and version it was written against). */
+const keptText = () => {
+  const kept = readDraft(ANNA.user.id, 'FLT-449');
+  return kept === null ? null : (JSON.parse(kept) as { markdown: string }).markdown;
+};
 /** A button's accessible name: aria-label, else the text of what aria-labelledby points at, else its own. */
 const nameOf = (button: Element) => {
   const ids = button.getAttribute('aria-labelledby');
@@ -153,7 +158,9 @@ async function render(
   if (settle) await fixture.whenStable();
   else fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+  // Key caps are drawn beside a button's words and hidden from screen readers (Edit E, Save ⌘↵): left out, as the name leaves them.
+  const text = (node: Element | null | undefined) =>
+    node ? tidy(spoken(node)) || undefined : undefined;
   const lines = () => [...el.querySelectorAll('ol[aria-label="Activity"] .line')].map(text);
   const earlier = () =>
     [...el.querySelectorAll('button')].find((button) => text(button) === 'Show earlier changes');
@@ -962,10 +969,7 @@ describe('IssuePage editing', () => {
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     );
     await fixture.whenStable();
-    expect([el.querySelector('textarea'), document.activeElement?.textContent?.trim()]).toEqual([
-      null,
-      'Edit',
-    ]);
+    expect([el.querySelector('textarea'), text(document.activeElement)]).toEqual([null, 'Edit']);
   });
   it('keeps the conflict banner while a refused draft is still open', async () => {
     const { el, fixture, text } = await render({
@@ -1160,7 +1164,7 @@ describe('IssuePage editing', () => {
         },
       });
     const cardButtons = (el: HTMLElement) =>
-      [...el.querySelectorAll('app-description-card button')].map((b) => b.textContent?.trim());
+      [...el.querySelectorAll('app-description-card button')].map((b) => tidy(spoken(b)));
     const pickPriority = async (el: HTMLElement, fixture: { whenStable: () => Promise<void> }) => {
       [...el.querySelectorAll('dt')]
         .find((dt) => dt.textContent?.trim() === 'Priority')
@@ -1186,7 +1190,7 @@ describe('IssuePage editing', () => {
       const { el, fixture, server } = await lowered();
       await writeDescription(el, fixture, 'Two sentences. Both kept.');
       [...el.querySelectorAll('app-description-card button')]
-        .find((b) => b.textContent?.trim() === 'Save')
+        .find((b) => tidy(spoken(b)) === 'Save')
         ?.dispatchEvent(new MouseEvent('click'));
       await fixture.whenStable();
       const area = el.querySelector<HTMLTextAreaElement>('textarea');
@@ -1208,11 +1212,11 @@ describe('IssuePage editing', () => {
       ]);
       area?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await fixture.whenStable();
-      expect([
-        el.querySelector('textarea'),
-        readDraft(ANNA.user.id, 'FLT-449'),
-        document.activeElement,
-      ]).toEqual([null, 'Two sentences. Both kept.', el.querySelector('h1')]);
+      expect([el.querySelector('textarea'), keptText(), document.activeElement]).toEqual([
+        null,
+        'Two sentences. Both kept.',
+        el.querySelector('h1'),
+      ]);
     });
     it('takes Save away from a description being written when a rail change is refused, so nothing is sent twice', async () => {
       const { el, fixture, server } = await lowered();
@@ -1227,10 +1231,7 @@ describe('IssuePage editing', () => {
         .find((b) => b.textContent?.trim() === 'Close')
         ?.dispatchEvent(new MouseEvent('click'));
       await fixture.whenStable();
-      expect([el.querySelector('textarea'), readDraft(ANNA.user.id, 'FLT-449')]).toEqual([
-        null,
-        'Half a thought',
-      ]);
+      expect([el.querySelector('textarea'), keptText()]).toEqual([null, 'Half a thought']);
     });
     it('closes an open move panel when a rail change is refused', async () => {
       const { el, fixture, server } = await lowered();
@@ -1245,7 +1246,7 @@ describe('IssuePage editing', () => {
       expect([
         el.querySelector<HTMLTextAreaElement>('textarea')?.readOnly,
         cardButtons(el),
-      ]).toEqual([false, ['Save', 'Cancel']]);
+      ]).toEqual([false, ['Cancel', 'Save']]);
     });
   });
   it('leaves out a page of earlier changes asked for before a save reloaded the activity', async () => {
@@ -1818,21 +1819,18 @@ describe('IssuePage, a description draft', () => {
     await write('A long draft');
     TestBed.resetTestingModule();
     const { el } = await render({ 'GET /projects/FLT/people': ok([]) }, { me: PIOTR });
-    expect([el.querySelector('textarea'), readDraft(ANNA.user.id, 'FLT-449')]).toEqual([
-      null,
-      null,
-    ]);
+    expect([el.querySelector('textarea'), keptText()]).toEqual([null, null]);
   });
   it('forgets the draft once it is saved or cancelled', async () => {
     const saved = await write('Saved text');
     saved.press('Save');
     await saved.fixture.whenStable();
-    expect([saved.area(), readDraft(ANNA.user.id, 'FLT-449')]).toEqual([null, null]);
+    expect([saved.area(), keptText()]).toEqual([null, null]);
     TestBed.resetTestingModule();
     const cancelled = await write('Thrown away');
     cancelled.press('Cancel');
     await cancelled.fixture.whenStable();
-    expect(readDraft(ANNA.user.id, 'FLT-449')).toBeNull();
+    expect(keptText()).toBeNull();
   });
   it('edits and saves as before when storage is blocked', async () => {
     vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {

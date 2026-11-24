@@ -1065,3 +1065,37 @@ test('the page card holds a 44 px block button that sets the public button token
   });
   expect(look).toEqual({ height: 44, font: '15px', gap: '12px', fills: true });
 });
+
+test('the description editor in the styleguide: a kept block, the toolbar from the keyboard, the link popover, axe in light and dark', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await expect(page.getByRole('heading', { level: 2, name: 'Issue parts' })).toBeVisible();
+  const bar = page.getByRole('toolbar', { name: 'Formatting' }).first();
+  await bar.scrollIntoViewIfNeeded();
+  await expect(bar).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Kept as Markdown' }).first()).toContainText(
+    '<details>',
+  );
+  const text = page.getByRole('textbox', { name: 'Description', exact: true }).first();
+  await text.getByText('Steps', { exact: true }).click();
+  await expect(text).toBeFocused();
+  // One tab stop: Shift+Tab from the text lands on it, arrows move along it.
+  await page.keyboard.press('Shift+Tab');
+  await expect(bar.getByRole('button', { name: 'Bold' })).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(bar.getByRole('button', { name: 'Italic' })).toBeFocused();
+  await expect(page.getByRole('tooltip')).toContainText('Italic');
+  await page.keyboard.press('End');
+  await expect(bar.getByRole('button', { name: 'Markdown source' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(text).toBeFocused();
+  await checkAccessibility(page, 'the styleguide with the description editor');
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(page.getByRole('dialog', { name: 'Link' })).toBeVisible();
+  await checkAccessibility(page, 'the styleguide with the link popover');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Link' })).toHaveCount(0);
+  await expect(text).toBeFocused();
+});

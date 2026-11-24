@@ -1,0 +1,347 @@
+import { Component, signal, viewChild } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import type { Editor } from '@tiptap/core';
+import { DESCRIPTION_EDITOR, DescriptionField } from './description-field';
+
+Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
+Range.prototype.getBoundingClientRect = () => new DOMRect();
+
+@Component({
+  imports: [DescriptionField],
+  template: `<app-description-field
+    [(value)]="value"
+    [readOnly]="readOnly()"
+    (commit)="commits = commits + 1"
+    (escaped)="escapes = escapes + 1"
+  />`,
+})
+class Host {
+  readonly value = signal('');
+  readonly readOnly = signal(false);
+  readonly field = viewChild.required(DescriptionField);
+  commits = 0;
+  escapes = 0;
+}
+
+const realEditor = () => import('./description-editor').then((loaded) => loaded.DescriptionEditor);
+
+async function render(markdown: string, load: () => Promise<unknown> = realEditor) {
+  TestBed.configureTestingModule({ providers: [{ provide: DESCRIPTION_EDITOR, useValue: load }] });
+  const fixture = TestBed.createComponent(Host);
+  fixture.componentInstance.value.set(markdown);
+  document.body.append(fixture.nativeElement as HTMLElement);
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  const ready = async () => {
+    await vi.waitFor(() => expect(el.querySelector('.ProseMirror')).not.toBeNull());
+    await fixture.whenStable();
+    return (el.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
+  };
+  const tool = (name: string) =>
+    el.querySelector<HTMLButtonElement>(`[role="toolbar"] button[aria-label="${name}"]`);
+  const key = (target: Element, init: KeyboardEventInit) =>
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+    );
+  return { fixture, el, host: fixture.componentInstance, ready, tool, key };
+}
+
+/** Types at the end of the textblock whose text is `where`, as a person would. */
+function typeAfter(editor: Editor, where: string, text: string) {
+  let at = -1;
+  editor.state.doc.descendants((node, pos) => {
+    if (at < 0 && node.isTextblock && node.textContent === where) at = pos + node.nodeSize - 1;
+    return at < 0;
+  });
+  editor.view.dispatch(editor.state.tr.insertText(text, at));
+}
+
+/** Types as a keyboard does, one character at a time, so the Markdown shortcuts (input rules) see each one. */
+function typeText(editor: Editor, text: string) {
+  for (const char of text) {
+    const { view } = editor;
+    const { from, to } = view.state.selection;
+    const handled = view.someProp('handleTextInput', (input) =>
+      input(view, from, to, char, () => view.state.tr.insertText(char, from, to)),
+    );
+    if (!handled) view.dispatch(view.state.tr.insertText(char, from, to));
+  }
+}
+
+describe('the description editor', () => {
+  afterEach(() =>
+    document.querySelectorAll('[ng-version], app-description-field').forEach((n) => n.remove()),
+  );
+
+  it('shows the plain text area while its chunk loads, then the editor with what was typed and the focus', async () => {
+    let arrive = () => undefined as void;
+    const later = new Promise<void>((resolve) => (arrive = resolve));
+    const { el, host, ready } = await render('', () => later.then(realEditor));
+    const plain = el.querySelector('textarea') as HTMLTextAreaElement;
+    expect([
+      plain.getAttribute('aria-label'),
+      el.querySelector('.room')?.getAttribute('aria-hidden'),
+    ]).toEqual(['Description', 'true']);
+    plain.value = 'Typed **early**';
+    plain.dispatchEvent(new Event('input'));
+    plain.focus();
+    arrive();
+    const editor = await ready();
+    // Tiptap focuses on the next frame.
+    await vi.waitFor(() => expect(document.activeElement).toBe(editor.view.dom));
+    expect([
+      el.querySelector('textarea'),
+      el.querySelector('.ProseMirror strong')?.textContent,
+      host.value(),
+    ]).toEqual([null, 'early', 'Typed **early**']);
+  });
+
+  it('keeps the plain text area and says so quietly when the chunk cannot load', async () => {
+    const { el, fixture } = await render('Kept', () => Promise.reject(new Error('offline')));
+    await vi.waitFor(() => expect(el.querySelector('.failed')).not.toBeNull());
+    await fixture.whenStable();
+    expect([
+      (el.querySelector('textarea') as HTMLTextAreaElement).value,
+      el.querySelector('.failed')?.textContent?.trim(),
+    ]).toEqual(['Kept', 'The formatting tools did not load: Markdown works here as it is.']);
+  });
+
+  it('writes back every untouched line as it came after an edit in a list item and a table cell', async () => {
+    const source = '* one\n* two\n\n| Device  | Kept |\n|---------|------|\n| Pixel 7 | no   |\n';
+    const { host, ready } = await render(source);
+    const editor = await ready();
+    typeAfter(editor, 'two', ' (2)');
+    typeAfter(editor, 'no', 'pe');
+    await vi.waitFor(() =>
+      expect(host.value()).toBe(
+        '* one\n* two (2)\n\n| Device  | Kept |\n|---------|------|\n| Pixel 7 | nope   |\n',
+      ),
+    );
+  });
+
+  it('opens what it cannot draw as a named "Kept as Markdown" block, and names each task box', async () => {
+    const { el, ready } = await render(
+      '<details>\n<summary>Log</summary>\n</details>\n\n- [ ] write the fix\n',
+    );
+    await ready();
+    expect([
+      el.querySelector('.wl-kept')?.getAttribute('aria-label'),
+      el.querySelector('.wl-kept')?.textContent,
+      el.querySelector('input[type="checkbox"]')?.getAttribute('aria-label'),
+      el.querySelector('.ProseMirror')?.getAttribute('role'),
+      el.querySelector('.ProseMirror')?.getAttribute('aria-label'),
+      el.querySelector('.ProseMirror')?.getAttribute('aria-multiline'),
+    ]).toEqual([
+      'Kept as Markdown',
+      '<details>\n<summary>Log</summary>\n</details>',
+      'Not done: write the fix',
+      'textbox',
+      'Description',
+      'true',
+    ]);
+  });
+
+  it('has the design’s toolbar: one tab stop that arrows, Home and End move, pressed states and platform shortcuts', async () => {
+    const { el, ready, tool, key, fixture } = await render('**bold** text');
+    const editor = await ready();
+    const buttons = [...el.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')];
+    expect(buttons.map((button) => button.getAttribute('aria-label'))).toEqual([
+      'Bold',
+      'Italic',
+      'Strikethrough',
+      'Code',
+      'Link',
+      'Heading',
+      'Subheading',
+      'Bulleted list',
+      'Numbered list',
+      'Task list',
+      'Quote',
+      'Code block',
+      'Undo',
+      'Redo',
+      'Markdown source',
+    ]);
+    expect(buttons.filter((button) => button.tabIndex === 0).map((b) => b.ariaLabel)).toEqual([
+      'Bold',
+    ]);
+    expect(tool('Bold')?.getAttribute('aria-keyshortcuts')).toMatch(/^(Meta|Control)\+B$/);
+    editor.commands.setTextSelection(3);
+    await fixture.whenStable();
+    expect([
+      tool('Bold')?.getAttribute('aria-pressed'),
+      tool('Italic')?.getAttribute('aria-pressed'),
+    ]).toEqual(['true', 'false']);
+    expect([tool('Undo')?.disabled, tool('Redo')?.disabled]).toEqual([true, true]);
+    tool('Bold')?.focus();
+    key(tool('Bold')!, { key: 'ArrowRight' });
+    expect(document.activeElement).toBe(tool('Italic'));
+    key(tool('Italic')!, { key: 'End' });
+    expect(document.activeElement).toBe(tool('Markdown source'));
+    key(tool('Markdown source')!, { key: 'Home' });
+    await fixture.whenStable();
+    expect([document.activeElement === tool('Bold'), tool('Bold')?.tabIndex]).toEqual([true, 0]);
+  });
+
+  it('formats from the toolbar and with the Markdown shortcuts while typing, and undoes and redoes', async () => {
+    const { host, ready, tool, fixture } = await render('');
+    const editor = await ready();
+    const enter = () =>
+      editor.view.dom.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    typeText(editor, 'Steps');
+    tool('Heading')?.click();
+    editor.commands.setTextSelection(editor.state.doc.content.size);
+    enter();
+    typeText(editor, '[ ] write it');
+    enter();
+    enter(); // Enter on an empty item leaves the list
+    typeText(editor, 'Some **bold** words');
+    editor.commands.blur();
+    await vi.waitFor(() =>
+      expect(host.value()).toBe('## Steps\n\n- [ ] write it\n\nSome **bold** words'),
+    );
+    await fixture.whenStable();
+    expect(tool('Undo')?.disabled).toBe(false);
+    tool('Undo')?.click();
+    editor.commands.blur();
+    await vi.waitFor(() =>
+      expect(host.value()).not.toBe('## Steps\n\n- [ ] write it\n\nSome **bold** words'),
+    );
+    tool('Redo')?.click();
+    editor.commands.blur();
+    await vi.waitFor(() =>
+      expect(host.value()).toBe('## Steps\n\n- [ ] write it\n\nSome **bold** words'),
+    );
+  });
+
+  it('sends Ctrl/⌘+Enter with the latest Markdown already written, and Escape', async () => {
+    const { host, ready, key } = await render('Text.\n');
+    const editor = await ready();
+    typeAfter(editor, 'Text.', ' More.');
+    key(editor.view.dom, { key: 'Enter', ctrlKey: true });
+    expect([host.commits, host.value()]).toEqual([1, 'Text. More.\n']);
+    key(editor.view.dom, { key: 'Escape' });
+    expect(host.escapes).toBe(1);
+  });
+
+  it('adds a link from the popover, refuses a script address, and closes on Escape without leaving the text', async () => {
+    const { el, host, ready, tool, key, fixture } = await render('See the docs');
+    const editor = await ready();
+    editor.commands.setTextSelection({ from: 9, to: 13 });
+    tool('Link')?.click();
+    await fixture.whenStable();
+    const pop = () => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Link"]');
+    const address = () => pop()?.querySelector('input') as HTMLInputElement;
+    await vi.waitFor(() => expect(document.activeElement).toBe(address()));
+    address().value = 'javascript:alert(1)';
+    key(address(), { key: 'Enter' });
+    await fixture.whenStable();
+    expect([
+      address().getAttribute('aria-invalid'),
+      pop()?.querySelector('.wl-error')?.textContent?.trim(),
+    ]).toEqual(['true', 'Only web, mail and same-site addresses can be links.']);
+    address().value = 'example.com/docs';
+    key(address(), { key: 'Enter' });
+    await fixture.whenStable();
+    expect(pop()).toBeNull();
+    editor.commands.blur();
+    await vi.waitFor(() => expect(host.value()).toBe('See the [docs](https://example.com/docs)'));
+    tool('Link')?.click();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(address()?.value).toBe('https://example.com/docs'));
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    const outside = vi.fn();
+    document.addEventListener('keydown', outside);
+    address().dispatchEvent(escape);
+    document.removeEventListener('keydown', outside);
+    await fixture.whenStable();
+    expect([
+      pop(),
+      outside.mock.calls.length,
+      host.escapes,
+      el.querySelector('.ProseMirror') !== null,
+    ]).toEqual([null, 0, 0, true]);
+  });
+
+  it('shows and edits the stored Markdown in source mode, and takes it back as the new baseline', async () => {
+    const { el, host, ready, tool, fixture } = await render('Plain *text*\n');
+    await ready();
+    tool('Markdown source')?.click();
+    await fixture.whenStable();
+    const source = el.querySelector(
+      'textarea[aria-label="Description, Markdown source"]',
+    ) as HTMLTextAreaElement;
+    expect([
+      source.value,
+      tool('Markdown source')?.getAttribute('aria-pressed'),
+      tool('Bold')?.disabled,
+    ]).toEqual(['Plain *text*\n', 'true', true]);
+    source.value = 'Plain *text*\n\n<kbd>Ctrl</kbd>\n';
+    source.dispatchEvent(new Event('input'));
+    expect(host.value()).toBe('Plain *text*\n\n<kbd>Ctrl</kbd>\n');
+    tool('Markdown source')?.click();
+    await fixture.whenStable();
+    expect([
+      el.querySelector('.wl-editor-source'),
+      el.querySelector('.wl-kept')?.textContent,
+    ]).toEqual([null, '<kbd>Ctrl</kbd>']);
+  });
+
+  it('keeps CRLF line endings when the source is edited', async () => {
+    const { el, host, ready, tool, fixture } = await render('a\r\n\r\nb\r\n');
+    await ready();
+    tool('Markdown source')?.click();
+    await fixture.whenStable();
+    const source = el.querySelector('.wl-editor-source') as HTMLTextAreaElement;
+    source.value = 'a\n\nb!\n';
+    source.dispatchEvent(new Event('input'));
+    expect(host.value()).toBe('a\r\n\r\nb!\r\n');
+  });
+
+  it('loads a value set from outside afresh, as Create another does', async () => {
+    const { el, host, ready, fixture } = await render('Old');
+    await ready();
+    host.field().clear();
+    await fixture.whenStable();
+    expect([host.value(), el.querySelector('.ProseMirror')?.textContent]).toEqual(['', '']);
+    host.value.set('New **text**');
+    await fixture.whenStable();
+    expect(el.querySelector('.ProseMirror strong')?.textContent).toBe('text');
+  });
+
+  it('turns pasted Markdown into content, and keeps what it cannot draw as Markdown', async () => {
+    const { el, host, ready } = await render('');
+    const editor = await ready();
+    const event = {
+      clipboardData: {
+        getData: (type: string) =>
+          type === 'text/plain' ? '## Steps\n\n- one\n\n<kbd>x</kbd>' : '',
+      },
+    } as unknown as ClipboardEvent;
+    expect(
+      editor.view.someProp('handlePaste', (paste) =>
+        paste(editor.view, event, editor.state.doc.slice(0)),
+      ),
+    ).toBe(true);
+    expect([
+      el.querySelector('.ProseMirror h2')?.textContent,
+      el.querySelector('.ProseMirror li')?.textContent,
+    ]).toEqual(['Steps', 'one']);
+    editor.commands.blur();
+    await vi.waitFor(() => expect(host.value()).toBe('## Steps\n\n- one\n\n<kbd>x</kbd>'));
+  });
+
+  it('reads only, with the toolbar off, for a person who may no longer edit', async () => {
+    const { el, host, ready, fixture } = await render('Mine');
+    const editor = await ready();
+    host.readOnly.set(true);
+    await fixture.whenStable();
+    expect([
+      editor.isEditable,
+      el.querySelector('.ProseMirror')?.getAttribute('aria-readonly'),
+      [...el.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')].every(
+        (b) => b.disabled,
+      ),
+    ]).toEqual([false, 'true', true]);
+  });
+});

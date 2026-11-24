@@ -1,0 +1,230 @@
+/* The text of the description editor (issues/description-editor.ts): the read view's .prose rules (prose.css) sit on the editing element itself, so entering and leaving edit mode does not move the text; this adds only what editing needs (ProseMirror's base rules) and what Tiptap draws differently from marked (headings not shifted, a paragraph in each item and cell, task items as a label and a div, the table's wrapper), and the "Kept as Markdown" block. Not in the initial styles: built on its own (angular.json, inject false) and linked by description-field.ts when the editor's chunk loads. */
+@layer components {
+  .wl-editor-body {
+    display: block;
+  }
+
+  .wl-editor-surface {
+    padding: var(--editor-pad);
+  }
+
+  .wl-editor-body .ProseMirror {
+    --editor-box: 16px; /* the checkbox atom's box */
+    --editor-box-pad: 4px; /* to a 24 px target */
+    --editor-tick: 10px;
+    --editor-box-ring: inset 0 0 0 1.5px var(--control-ring);
+    --editor-hatch: repeating-linear-gradient(-45deg, transparent 0 6px, var(--hover) 6px 7px);
+    position: relative;
+    min-block-size: var(--editor-min);
+    white-space: pre-wrap;
+    white-space: break-spaces;
+    overflow-wrap: break-word;
+    font-variant-ligatures: none;
+    caret-color: var(--accent);
+  }
+
+  /* A code block wraps while it is edited (ProseMirror's own rule): one that scrolled would be a scroll region a keyboard cannot reach inside the text (WCAG 2.1.1). */
+  /* Focus: the global ring around the text, inside the frame (design-system.md 5.2); in the New issue dialog the caret alone, as its title (the owner's ruling), the outline kept transparent for forced colours. */
+  .wl-editor-body .ProseMirror:focus-visible {
+    outline: var(--focus-ring);
+    outline-offset: var(--space-6);
+    border-radius: var(--radius-sm);
+  }
+
+  .look-dialog .wl-editor-body .ProseMirror:focus-visible {
+    outline-color: transparent;
+  }
+
+  .wl-editor-body .ProseMirror pre {
+    white-space: pre-wrap;
+  }
+
+  .wl-editor-body .ProseMirror li {
+    position: relative;
+  }
+
+  .ProseMirror-hideselection *::selection {
+    background: transparent;
+  }
+
+  .ProseMirror-hideselection {
+    caret-color: transparent;
+  }
+
+  .wl-editor-body .ProseMirror [draggable][contenteditable='false'] {
+    user-select: text;
+  }
+
+  .wl-editor-body .ProseMirror-selectednode {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
+  .wl-editor-body li.ProseMirror-selectednode {
+    outline: none;
+  }
+
+  img.ProseMirror-separator {
+    display: inline !important;
+    border: none !important;
+    margin: 0 !important;
+  }
+
+  .wl-editor-body .ProseMirror-gapcursor {
+    display: none;
+  }
+
+  /* The read view shifts headings two levels down (# is an h3 under the card's h2): the editor's h1 to h4 wear its h3 to h6. */
+  .wl-editor-body .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+    margin: var(--space-18) 0 var(--space-6);
+    font-size: var(--fs-body);
+    line-height: var(--lh-body);
+    font-weight: var(--fw-semibold);
+    color: var(--text);
+  }
+
+  .wl-editor-body .ProseMirror h1 {
+    font-weight: var(--fw-strong);
+  }
+
+  .wl-editor-body .ProseMirror :is(h3, h4, h5, h6) {
+    color: var(--text2);
+  }
+
+  .wl-editor-body .ProseMirror > :first-child {
+    margin-block-start: 0;
+  }
+
+  /* Tiptap puts the text of each item and cell in a paragraph: drawn as the read view's tight list and plain cell. */
+  .wl-editor-body .ProseMirror li > p,
+  .wl-editor-body .ProseMirror :is(th, td) > p {
+    margin: 0;
+  }
+
+  .wl-editor-body .ProseMirror ul[data-type='taskList'] {
+    list-style: none;
+    padding-inline-start: var(--space-2);
+  }
+
+  .wl-editor-body .ProseMirror ul[data-type='taskList'] > li {
+    display: flex;
+    gap: var(--space-10);
+    align-items: flex-start;
+  }
+
+  /* The label is the 24 px target too (it takes the click), its extra 4 px on each side taken back by its margin. */
+  .wl-editor-body .ProseMirror ul[data-type='taskList'] > li > label {
+    flex: none;
+    display: flex;
+    margin: calc(var(--prose-task-top) - var(--editor-box-pad)) calc(-1 * var(--editor-box-pad)) 0;
+  }
+
+  .wl-editor-body .ProseMirror ul[data-type='taskList'] > li > div {
+    flex: 1;
+    min-inline-size: 0;
+  }
+
+  .wl-editor-body .ProseMirror li[data-checked='true'] > div {
+    color: var(--text2);
+  }
+
+  /* The checkbox atom's box (checkbox.css), on the input Tiptap draws: the 16 px box inside a 24 px target (WCAG 2.2 SC 2.5.8), the rest a transparent border that the label's negative margin takes back out of the line. */
+  .wl-editor-body .ProseMirror input[type='checkbox'] {
+    appearance: none;
+    display: inline-grid;
+    place-content: center;
+    box-sizing: border-box;
+    inline-size: calc(var(--editor-box) + 2 * var(--editor-box-pad));
+    block-size: calc(var(--editor-box) + 2 * var(--editor-box-pad));
+    margin: 0;
+    border: var(--editor-box-pad) solid transparent;
+    border-radius: calc(var(--radius-xs) + var(--editor-box-pad));
+    background: var(--field) padding-box;
+    box-shadow: var(--editor-box-ring);
+    cursor: pointer;
+  }
+
+  .wl-editor-body .ProseMirror input[type='checkbox']:checked {
+    background: var(--select-dot) padding-box;
+    box-shadow: none;
+  }
+
+  .wl-editor-body .ProseMirror input[type='checkbox']:checked::before {
+    content: '';
+    inline-size: var(--editor-tick);
+    block-size: var(--editor-tick);
+    background: var(--card);
+    clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 72%);
+  }
+
+  /* A table is as wide as the text and its cells wrap while it is edited: one that scrolled would be a scroll region a keyboard cannot reach inside the text (WCAG 2.1.1), as with code blocks. */
+  .wl-editor-body .ProseMirror .tableWrapper {
+    margin: 0 0 var(--space-12);
+  }
+
+  .wl-editor-body .ProseMirror table {
+    table-layout: fixed;
+  }
+
+  .wl-editor-body .ProseMirror :is(th, td) {
+    overflow-wrap: anywhere;
+  }
+
+  .wl-editor-body .ProseMirror .selectedCell {
+    background: var(--hover);
+  }
+
+  .wl-editor-body .ProseMirror p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: inline-start;
+    block-size: 0;
+    pointer-events: none;
+    color: var(--text3);
+  }
+
+  /* A block kept as its Markdown source: a hatched frame with its name above the source. */
+  .wl-editor-body .wl-kept {
+    margin: 0 0 var(--space-12);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--ring-hairline);
+    background: var(--editor-hatch);
+  }
+
+  .wl-editor-body .wl-kept::before {
+    content: attr(data-label);
+    display: block;
+    padding: var(--space-6) var(--space-12) 0;
+    font-size: var(--fs-caption);
+    line-height: var(--lh-caption);
+    font-weight: var(--fw-semibold);
+    color: var(--text3);
+  }
+
+  .wl-editor-body .wl-kept pre {
+    margin: 0;
+    padding: var(--space-2) var(--space-12) var(--space-10);
+    background: none;
+    box-shadow: none;
+    color: var(--text2);
+    white-space: pre-wrap;
+  }
+
+  /* Markdown source: the stored text, in the editor's frame and height. */
+  .wl-editor-source {
+    box-sizing: border-box;
+    display: block;
+    inline-size: 100%;
+    min-block-size: calc(var(--editor-min) + var(--editor-pad-block));
+    margin: 0;
+    padding: var(--editor-pad);
+    border: 0;
+    background: transparent;
+    resize: vertical;
+    field-sizing: content; /* the whole source in sight, as the text was */
+    outline: none;
+    font: var(--fw-regular) var(--fs-mono-md) / var(--lh-mono-md) var(--font-mono);
+    font-stretch: var(--stretch-mono);
+    color: var(--text);
+    caret-color: var(--accent);
+  }
+}

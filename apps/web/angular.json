@@ -25,7 +25,10 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.css"],
+            "styles": [
+              "src/styles.css",
+              { "input": "src/styles/editor.css", "bundleName": "editor", "inject": false }
+            ],
             "polyfills": ["@angular/localize/init"]
           },
           "configurations": {
@@ -76,7 +79,8 @@
           }
         },
         "test": {
-          "builder": "@angular/build:unit-test"
+          "builder": "@angular/build:unit-test",
+          "options": { "providersFile": "src/test-providers.ts" }
         },
         "lint": {
           "builder": "@angular-eslint/builder:lint",

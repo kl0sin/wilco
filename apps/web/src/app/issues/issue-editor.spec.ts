@@ -123,19 +123,28 @@ describe('IssueEditor', () => {
     expect([editor.labelsDraft(), writes()]).toEqual([null, []]);
   });
 
-  it('keeps and drops the stored description draft', async () => {
+  it('keeps and drops the stored description draft, with the description and version it was written against', async () => {
     const { editor } = await setup();
     editor.editDescription('');
     editor.typeDescription('Half a thought');
-    expect([editor.descriptionDraft(), readDraft(ANNA.user.id, 'FLT-449')]).toEqual([
+    expect([editor.descriptionDraft(), JSON.parse(readDraft(ANNA.user.id, 'FLT-449')!)]).toEqual([
       'Half a thought',
-      'Half a thought',
+      { markdown: 'Half a thought', baseline: '', version: 3 },
     ]);
     editor.closeDescription();
     expect([editor.editingDescription(), readDraft(ANNA.user.id, 'FLT-449')]).toEqual([
       false,
       null,
     ]);
+  });
+
+  it('keeps nothing the closing editor writes once more after a save or a cancel', async () => {
+    const { editor } = await setup();
+    editor.editDescription('');
+    editor.typeDescription('Half');
+    editor.closeDescription();
+    editor.typeDescription('Half a thought');
+    expect([editor.descriptionDraft(), readDraft(ANNA.user.id, 'FLT-449')]).toEqual(['Half', null]);
   });
 
   it('reopens a stored draft on open only for its person, a ready issue and a person who may update', async () => {
@@ -158,6 +167,44 @@ describe('IssueEditor', () => {
       },
     });
     expect(missing.editor.editingDescription()).toBe(false);
+  });
+
+  it('sends a draft written against a description that changed since with its own version, so it meets the conflict instead of overwriting', async () => {
+    keepDraft(
+      ANNA.user.id,
+      'FLT-449',
+      JSON.stringify({ markdown: 'Mine', baseline: 'As it was', version: 2 }),
+    );
+    const now = fleetIssue({ description: 'Changed by Piotr', version: 3 });
+    const { editor, writes } = await setup(
+      {
+        'PATCH /issues/FLT-449': [
+          refused('version_conflict', { version: 3 }),
+          ok(fleetIssue({ description: 'Mine', version: 4 })),
+        ],
+      },
+      { issue: now },
+    );
+    expect([editor.editingDescription(), editor.descriptionDraft()]).toEqual([true, 'Mine']);
+    expect(await editor.saveDescription()).toEqual({ ok: false, reason: 'conflict' });
+    // Still open with what was typed, and now kept against what is there: the next Save is the person's choice.
+    expect([
+      editor.editingDescription(),
+      editor.descriptionDraft(),
+      JSON.parse(readDraft(ANNA.user.id, 'FLT-449')!),
+    ]).toEqual([true, 'Mine', { markdown: 'Mine', baseline: 'Changed by Piotr', version: 3 }]);
+    expect((await editor.saveDescription())?.ok).toBe(true);
+    expect(writes().map((call) => (call.body as { version: number }).version)).toEqual([2, 3]);
+  });
+
+  it('sends a draft kept by an older page as plain text with the version shown', async () => {
+    keepDraft(ANNA.user.id, 'FLT-449', 'Left here');
+    const { editor, writes } = await setup({
+      'PATCH /issues/FLT-449': ok(fleetIssue({ description: 'Left here', version: 4 })),
+    });
+    expect(editor.descriptionDraft()).toBe('Left here');
+    expect((await editor.saveDescription())?.ok).toBe(true);
+    expect(writes().map((call) => call.body)).toEqual([{ version: 3, description: 'Left here' }]);
   });
 
   it('says a stored draft was restored until the description is closed or opened again', async () => {

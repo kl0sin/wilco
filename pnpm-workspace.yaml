@@ -16,3 +16,6 @@ minimumReleaseAgeExclude:
   - '@angular/build@22.3.0'
   - '@angular/cli@22.3.0'
   - '@schematics/angular@22.3.0'
+
+overrides:
+  '@tiptap/markdown>marked': 18.2.1
