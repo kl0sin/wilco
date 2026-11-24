@@ -104,9 +104,7 @@ describe('Styleguide', () => {
     const section = el.querySelector(
       'section[aria-labelledby="styleguide-planning"]',
     ) as HTMLElement;
-    const lists = [
-      ...section.querySelectorAll(':scope app-planning-parts > .list app-backlog-list'),
-    ];
+    const lists = [...section.querySelectorAll(':scope app-planning-parts .list app-backlog-list')];
     expect([
       section.querySelector('h2')?.textContent?.trim(),
       section.querySelectorAll('app-sprint-meter').length,
@@ -124,7 +122,7 @@ describe('Styleguide', () => {
       'Planning',
       7 + 1,
       4 + 2,
-      [5, 0],
+      [5, 0, 0],
       3,
       true,
       null,

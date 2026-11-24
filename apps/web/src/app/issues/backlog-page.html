@@ -26,7 +26,13 @@
       </app-banner>
     }
     <!-- One header in every state, so its h1 stays the same element (design 2026-11-23, rule 4): the view's name, New issue at the end once the project is known and the person may plan. -->
-    <app-page-header heading="Backlog" i18n-heading>
+    <!-- The lead says how the order works, after the title (d-beacon-signal: the board puts its sprint there). -->
+    <app-page-header
+      heading="Backlog"
+      i18n-heading
+      lead="Your order: what is on top is worked on next."
+      i18n-lead
+    >
       @if (project && mayPlan()) {
         <app-new-issue-button
           actions
@@ -66,15 +72,8 @@
   <!-- The page's drag runs over every list: a row drags within its list and to every other list of the page (plan decision 29). -->
   <div class="panes">
     <section class="pane" aria-labelledby="wl-backlog-pane">
-      <!-- The page title already says Backlog (backlog-new-issue mockup: the panes have no headings of their own): each pane keeps its heading for the list's name and as a focus target after a move, out of sight until it has focus. -->
-      <h2
-        id="wl-backlog-pane"
-        class="pane-heading tw:sr-only tw:focus:not-sr-only"
-        tabindex="-1"
-        i18n
-      >
-        Backlog
-      </h2>
+      <!-- Each pane's head over its card (d-beacon-signal backlog), the list's name and a focus target after a move. -->
+      <h2 id="wl-backlog-pane" class="pane-heading" tabindex="-1" i18n>Backlog</h2>
       @if (ready) {
         <app-backlog-list
           id="backlog"
@@ -110,14 +109,7 @@
       }
     </section>
     <section class="pane" aria-labelledby="wl-sprints-pane">
-      <h2
-        id="wl-sprints-pane"
-        class="pane-heading tw:sr-only tw:focus:not-sr-only"
-        tabindex="-1"
-        i18n
-      >
-        Sprints
-      </h2>
+      <h2 id="wl-sprints-pane" class="pane-heading" tabindex="-1" i18n>Sprints</h2>
       @if (ready) {
         @if (ended(); as ended) {
           <p class="ended"><app-icon name="check" [size]="12" />{{ ended }}</p>
@@ -158,8 +150,8 @@
           @if (full()) {
             <p class="ten">{{ ten }}</p>
           } @else {
-            <button type="button" class="plan-next" appButton="line" (click)="planSprint()">
-              <app-icon name="plus" /><ng-container i18n>Plan next sprint</ng-container>
+            <button type="button" class="plan-next" appButton="ghost" (click)="planSprint()">
+              <app-icon name="sprint" /><ng-container i18n>Plan next sprint</ng-container>
             </button>
           }
         }
@@ -177,7 +169,7 @@
   </div>
 </ng-template>
 
-<!-- The backlog card's head: "Skip to sprints" (in sight on focus, once there are sprints to skip to) and the lead. -->
+<!-- The backlog card's head, out of sight: "Skip to sprints" (in sight on focus, once there are sprints to skip to) and the keyboard's way. The lead sentence is the page header's. -->
 <ng-template #backlogHead let-ready>
   <div class="lead">
     @if (ready) {
@@ -189,7 +181,6 @@
         >Skip to sprints</a
       >
     }
-    <p i18n>Your order: what is on top is worked on next.</p>
     @if (ready && mayPlan()) {
       <!-- The keyboard's way, said once at the top of the order (plan decision 30); a person who may not plan moves nothing. -->
       <span class="keys tw:sr-only" i18n

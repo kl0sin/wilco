@@ -57,6 +57,8 @@ type Kind = 'past' | 'today' | 'future';
       --meter-gap: 3px;
       --meter-future-ring: 1.5px;
       --meter-bar-min: 2px;
+      /* Public: 1 shares the host's width out to the bars (a sprint card's meter across the card); 0 keeps them at their width. */
+      --meter-bar-grow: 0;
       display: inline-flex;
       min-inline-size: 0;
       max-inline-size: 100%;
@@ -65,11 +67,12 @@ type Kind = 'past' | 'today' | 'future';
       display: flex;
       align-items: flex-end;
       gap: var(--meter-gap);
+      flex-grow: var(--meter-bar-grow);
       block-size: var(--meter-today-height);
       min-inline-size: 0;
     }
     .bar {
-      flex: 0 1 var(--meter-bar-width);
+      flex: var(--meter-bar-grow) 1 var(--meter-bar-width);
       inline-size: var(--meter-bar-width);
       min-inline-size: var(--meter-bar-min);
       block-size: var(--meter-bar-height);

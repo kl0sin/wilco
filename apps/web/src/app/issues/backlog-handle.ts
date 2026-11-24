@@ -57,7 +57,7 @@ const ICONS: Readonly<Record<Exclude<MenuMove['kind'], 'list'>, IconName>> = {
       border: 0;
       border-radius: var(--radius-md);
       background: none;
-      color: var(--text2);
+      color: var(--text3);
       cursor: grab;
       transition: var(--transition-colors);
     }

@@ -137,7 +137,9 @@ describe('BacklogPage', () => {
     // The active sprint is folded: its rows are on the board (plan P2B decision 33).
     expect(keys('Sprint 14')).toEqual([]);
     expect(text(el.querySelector('app-sprint-card a'))).toBe('Open board');
-    expect(text(el.querySelector('.lead p'))).toBe('Your order: what is on top is worked on next.');
+    expect(text(el.querySelector('app-page-header .wl-lead p'))).toBe(
+      'Your order: what is on top is worked on next.',
+    );
     // The rows are wave C's, without a status (plan decision 28).
     expect(el.querySelector('app-issue-row .status')).toBeNull();
   });
@@ -689,7 +691,7 @@ describe('BacklogPage', () => {
     }
   });
 
-  it('tells a person who may plan how to move an issue, in a visually hidden sentence after the lead', async () => {
+  it('tells a person who may plan how to move an issue, in a visually hidden sentence at the top of the backlog', async () => {
     const { el, text } = await render();
     const hidden = el.querySelector('.lead .keys');
     expect(text(hidden)).toBe(

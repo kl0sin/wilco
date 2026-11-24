@@ -9,6 +9,7 @@
   --text: #0e1428;
   --text2: #3a4359;
   --text3: #545e76;
+  --hairline: #0e142814; /* a list row's inset divider (d-beacon-signal --hair) */
   --hairline2: #0d142629;
   --card-shadow: 0 0 0 1px #0e14280f, 0 1px 2px #0e14280a;
   --hover-shadow: 0 0 0 1.5px #0d1426, 0 2px 4px #0d142608, 0 10px 24px #0d14260d;
@@ -91,6 +92,7 @@
   --text: #eaeef8;
   --text2: #bac2d6;
   --text3: #a1aac1;
+  --hairline: #ffffff14;
   --hairline2: #ffffff29;
   --card-shadow: 0 0 0 1px #ffffff14, 0 1px 2px #00000040;
   --hover-shadow: 0 0 0 1.5px #eaeef8, 0 8px 24px #00000066;
@@ -171,6 +173,7 @@
     --text: #eaeef8;
     --text2: #bac2d6;
     --text3: #a1aac1;
+    --hairline: #ffffff14;
     --hairline2: #ffffff29;
     --card-shadow: 0 0 0 1px #ffffff14, 0 1px 2px #00000040;
     --hover-shadow: 0 0 0 1.5px #eaeef8, 0 8px 24px #00000066;
@@ -411,6 +414,7 @@
   --dur-fast: 120ms; /* hover, colour, small fades, exits */
   --dur-base: 180ms; /* enter of menus, toasts, panels, inline errors */
   --dur-slow: 280ms; /* page enter, list rows on first load */
+  --dur-ring: 700ms; /* a landed card's or row's ring fading out */
   --dur-stagger: 30ms; /* per list item */
   --stagger-max: 8; /* items after the eighth start together */
   --delay-busy: 300ms; /* spinner and skeleton appear only if the wait lasts */

@@ -1,15 +1,18 @@
-/* One list of the backlog page (backlog-c frames 01, 08 to 12, 24): what the issue list's grid (issue-list.css) does not draw, and the rows' side of the page's drag (pointer-drag.ts; d-beacon-signal backlog-new-issue): the lit card, the lifted row, its ghost and its live preview. */
+/* One list of the backlog page (backlog-c frames 01, 08 to 12, 24; d-beacon-signal backlog-new-issue): what the issue list's grid (issue-list.css) does not draw. The card is the board's lane look on a card: radius 14, 4 px inside it the rows on the sidebar's 9 px radius, divided by inset hairlines that step aside for a hovered row. The drag's states are in backlog-drag.css. */
+
 :host {
-  --slot-ring: 1.5px;
-  --wl-ring: 1.5px;
-  --wl-glow: 4px;
-  --wl-tag-h: 18px;
+  --wl-hair: 1px;
 }
 
-/* The head, then the rows (or, under them, what an empty list says), then Show more and the list's foot. */
+/* The head, then the rows (or, under them, what an empty list says), then Show more and the list's foot. The legacy .card's radius loses to this scoped rule. */
 .card {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  padding: var(--space-4);
+  border-radius: var(--radius-lane);
+  transition:
+    background-color var(--dur-base) var(--curve-out),
+    box-shadow var(--dur-base) var(--curve-out);
 }
 
 .head {
@@ -22,9 +25,10 @@
   grid-column: 1;
 }
 
-/* The drag measures its slots from the list's own top (the rows' offsetTop): the list is their offset parent. */
+/* The drag measures its slots from the list's own top (the rows' offsetTop): the list is their offset parent. Its clip follows the rows' corners, inside the card's. */
 .rows {
   position: relative;
+  border-radius: calc(var(--radius-lane) - var(--space-4));
 }
 
 /* An empty list keeps its ul over what it says: the drop target is the whole area. */
@@ -38,30 +42,36 @@
   flex-direction: column;
 }
 
-/* An empty sprint (sprint frame 02): the drop sentence in a dashed area, lit while a row is dragged over it (backlog-c frame 11). */
-.drop {
-  margin: var(--space-16);
-  padding: var(--space-20) var(--space-16);
-  border-radius: var(--radius-field);
-  outline: var(--slot-ring) dashed var(--control-ring);
-  outline-offset: calc(-1 * var(--slot-ring));
-  text-align: center;
-  font-size: var(--fs-small);
-  line-height: var(--lh-small);
-  color: var(--text2);
-  transition: var(--transition-colors);
+/* A row: the sidebar's radius, a hover fill, and an inset hairline over it that a hovered row and the row under it hide. Not on the drag's ghost and preview, which draw their own. */
+li.wl-row {
+  border-radius: var(--radius-nav);
+  box-shadow: none;
 }
 
-/* The card under a lifted row lights; an empty one shows the row previewed in it over what it says. */
-.card.wl-lit {
-  box-shadow:
-    inset 0 0 0 var(--wl-ring) var(--accent),
-    0 0 0 var(--wl-glow) var(--signal-soft);
+li.wl-row:not(.wl-ghost, .wl-preview):hover {
+  background: var(--hover);
 }
 
-.card:has(> .rows > .wl-preview) > .empty {
-  /* Hidden, not gone: the card keeps its height, so the pointer stays over it and the preview does not flicker. */
-  visibility: hidden;
+li.wl-row + li.wl-row::before,
+.foot::before {
+  content: '';
+  position: absolute;
+  inset: 0 var(--space-10) auto;
+  block-size: var(--wl-hair);
+  background: var(--hairline);
+  transition: opacity var(--dur-fast) var(--curve-out);
+}
+
+li.wl-row:hover::before,
+li.wl-row:hover + li::before {
+  opacity: 0;
+}
+
+/* Show more, under the same inset hairline as the rows. */
+.foot {
+  position: relative;
+  padding: var(--space-4) var(--space-6);
+  box-shadow: none;
 }
 
 /* The handle in the lead cell, over the link's stretched hit area (it comes after it), on both lines of a two-line row. Drawn on hover and focus; always where there is no hover, and below the split, where it is the way to move a row (backlog-c frames 08, 24). */
@@ -92,125 +102,6 @@ li:has(:focus-visible) .lead {
 /* A done row sits at the sprint's foot, also under a slot CDK puts after every row (decision 38). */
 .done {
   order: 1;
-}
-
-/* Picked up anywhere: a grab cursor and no text selected (the drag cancels the link's own drag). */
-li.movable {
-  cursor: grab;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-touch-callout: none;
-}
-
-:host-context(.wl-dragging) li.movable {
-  cursor: grabbing;
-}
-
-/* The lifted row, on the body (in this style scope through its attributes): scaled, a little tilted (leaning with the pointer's speed), on the orange rim and the lifted shadow. */
-li.wl-lifted {
-  --wl-scale: 1;
-  --wl-rest-tilt: 0deg;
-  position: fixed;
-  z-index: var(--z-toast);
-  box-sizing: border-box;
-  margin: 0;
-  list-style: none;
-  pointer-events: none;
-  border-radius: var(--radius-md);
-  background: var(--card);
-  transform: rotate(var(--wl-tilt, var(--wl-rest-tilt))) scale(var(--wl-scale));
-  transition: transform var(--dur-fast) var(--curve-out);
-}
-
-li.wl-lifted.up {
-  --wl-scale: 1.02;
-  --wl-rest-tilt: -0.5deg;
-  box-shadow:
-    0 0 0 var(--space-2) var(--accent),
-    var(--drag-shadow);
-}
-
-li.wl-lifted.flying {
-  transition: none;
-}
-
-li.wl-lifted .lead {
-  opacity: 1;
-}
-
-/* Its place while it is away: hatched and dashed, saying how to put it back. */
-li.wl-ghost {
-  position: relative;
-  outline: var(--slot-ring) dashed var(--control-ring);
-  outline-offset: calc(-1 * var(--slot-ring));
-  border-radius: var(--radius-md);
-  background: var(--hover-veil);
-}
-
-li.wl-ghost > * {
-  visibility: hidden;
-}
-
-li.wl-ghost::after {
-  content: attr(data-ghost);
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: var(--fs-small);
-  color: var(--text3);
-}
-
-/* The live preview at the slot, with "Lands here". */
-li.wl-preview {
-  position: relative;
-  border-radius: var(--radius-md);
-  background: var(--signal-soft);
-  box-shadow: inset 0 0 0 var(--space-2) var(--accent);
-}
-
-li.wl-preview > :not(.wl-lands) {
-  opacity: 0.55;
-}
-
-.wl-lands {
-  /* Inside the row, at its end: a card clips anything that stands out of its top slot. */
-  position: absolute;
-  inset-block-start: calc(50% - var(--wl-tag-h) / 2);
-  inset-inline-end: var(--space-10);
-  z-index: var(--z-content);
-  block-size: var(--wl-tag-h);
-  padding: 0 var(--space-6);
-  border-radius: var(--radius-key);
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: var(--fs-caption);
-  font-weight: var(--fw-strong);
-  line-height: var(--wl-tag-h);
-  white-space: nowrap;
-}
-
-li.wl-landed {
-  animation: wl-ring var(--dur-slow) var(--curve-out);
-}
-
-@keyframes wl-ring {
-  from {
-    box-shadow: 0 0 0 var(--space-2) var(--accent);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  li.wl-lifted {
-    transition: none;
-  }
-  li.wl-lifted.up {
-    --wl-scale: 1;
-    --wl-rest-tilt: 0deg;
-  }
-  li.wl-landed {
-    animation: none;
-  }
 }
 
 @media (width < 900px) {

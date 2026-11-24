@@ -97,7 +97,7 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
       <ng-content select="[listFoot]" />
     </div>
   `,
-  styleUrls: ['./issue-list.css', './backlog-list.css', './backlog-fold.css'],
+  styleUrls: ['./issue-list.css', './backlog-list.css', './backlog-drag.css', './backlog-fold.css'],
 })
 export class BacklogList {
   readonly id = input.required<ListId>();

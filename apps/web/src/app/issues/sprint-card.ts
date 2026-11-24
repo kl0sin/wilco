@@ -4,7 +4,6 @@ import { RouterLink } from '@angular/router';
 import type { IssueListItem, Sprint } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
-import { LinkDirective } from '../ui/atoms/link';
 import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { SizeTally } from '../ui/atoms/size-tally';
 import { SprintMeter, daysLeft, formatDay } from '../ui/atoms/sprint-meter';
@@ -22,7 +21,6 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
     CdkMenuItem,
     ButtonDirective,
     Icon,
-    LinkDirective,
     RouterLink,
     MenuItem,
     MenuPanel,
@@ -84,18 +82,17 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
           }
         </div>
         @if (active()) {
-          <div class="meter">
-            <app-sprint-meter [start]="sprint.startDate" [end]="sprint.endDate" [today]="today()" />
-            @if (lastDay()) {
-              <span class="days" i18n>Last day</span>
-            } @else {
-              <span class="days" i18n>{left(), plural,
-                =0 {No working days left}
-                =1 {1 working day left}
-                other {{{ left() }} working days left}
-              }</span>
-            }
-          </div>
+          <!-- The days left under the name, then the meter across the card (d-beacon-signal backlog). -->
+          @if (lastDay()) {
+            <span class="days" i18n>Last day</span>
+          } @else {
+            <span class="days" i18n>{left(), plural,
+              =0 {No working days left}
+              =1 {1 working day left}
+              other {{{ left() }} working days left}
+            }</span>
+          }
+          <app-sprint-meter [start]="sprint.startDate" [end]="sprint.endDate" [today]="today()" />
         } @else {
           <p class="dates">{{ dates() }}</p>
         }
@@ -107,7 +104,8 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
         <!-- Folded (plan P2B decision 33): its rows are on the board. -->
         <div listEmpty class="foot">
           <a
-            appLink
+            appButton="ghost"
+            size="sm"
             class="open-board"
             [routerLink]="['/projects', projectKey(), 'board']"
             [queryParams]="{ scope: 'sprint' }"
@@ -134,15 +132,16 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
     </ng-template>
   `,
   styles: `
+    /* A card of the d-beacon-signal backlog: the head and the foot sit 14 px in (with the list card's 4), with no rule between them and the rows. */
     :host {
       display: block;
+      --meter-dot: 6px;
     }
     .head {
       display: flex;
       flex-direction: column;
-      gap: var(--space-8);
-      padding: var(--space-16) var(--space-20) var(--space-14);
-      box-shadow: var(--divider-below);
+      gap: var(--space-2);
+      padding: var(--space-10) var(--space-10) var(--space-8);
     }
     .title {
       display: flex;
@@ -157,10 +156,10 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
     .name {
       display: inline;
       margin: 0;
-      margin-inline-end: var(--space-6);
-      font-size: var(--fs-name);
-      line-height: var(--lh-name);
-      font-weight: var(--fw-semibold);
+      margin-inline-end: var(--space-8);
+      font-size: var(--fs-emphasis);
+      line-height: var(--lh-emphasis);
+      font-weight: var(--fw-strong);
       color: var(--text);
       overflow-wrap: anywhere;
     }
@@ -169,17 +168,39 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
       outline: var(--focus-ring);
       outline-offset: var(--focus-offset);
     }
-    .state,
     .dates,
     .goal,
     .days,
     .begins {
       font-size: var(--fs-small);
       line-height: var(--lh-small);
+      color: var(--text3);
+    }
+    .goal {
+      margin-block-start: var(--space-6);
       color: var(--text2);
     }
+    /* "active" as a pill with the sprint's dot (the board's chip ring), after the name's last word. */
     .state {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-6);
+      block-size: var(--control-chip);
+      padding: 0 var(--space-8);
+      border-radius: var(--radius-pill);
+      box-shadow: var(--ring-chip);
+      vertical-align: top;
       white-space: nowrap;
+      font-size: var(--fs-caption);
+      font-weight: var(--fw-strong);
+      color: var(--text);
+    }
+    .state::before {
+      content: '';
+      inline-size: var(--meter-dot);
+      block-size: var(--meter-dot);
+      border-radius: var(--radius-round);
+      background: var(--accent);
     }
     /* Edit and More at the first line's end, whatever the name's length (backlog-c frame 18), quiet (the ghost button takes the colour around it). */
     .tools {
@@ -200,31 +221,34 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
       --button-gap: var(--space-4);
       margin-block: calc(-1 * var(--space-4));
     }
-    .meter {
+    /* The meter across the card, its bars shared out (sprint-meter's public tokens). */
+    app-sprint-meter {
       display: flex;
-      align-items: center;
-      gap: var(--space-10);
-      min-inline-size: 0;
+      margin-block-start: var(--space-10);
+      --meter-bar-grow: 1;
+      --meter-bar-height: var(--space-10);
+      --meter-today-height: var(--space-16);
     }
     .dates,
     .goal,
     .begins {
-      margin: 0;
+      margin-block-end: 0;
       overflow-wrap: anywhere;
     }
-    /* The tally, then when it begins on its own line (mockups report C1-I15). */
+    .dates,
+    .begins {
+      margin-block-start: 0;
+    }
+    /* The tally, then when it begins on its own line (mockups report C1-I15); the active sprint's Open board. No rule over it. */
     .foot {
       display: flex;
       flex-direction: column;
+      align-items: flex-start;
       gap: var(--space-8);
-      padding: var(--space-12) var(--space-20) var(--space-16);
-      box-shadow: var(--divider);
+      padding: var(--space-8) var(--space-10) var(--space-10);
     }
-    @media (width < 640px) {
-      .head,
-      .foot {
-        padding-inline: var(--space-16);
-      }
+    .open-board {
+      margin-inline-start: calc(-1 * var(--space-8));
     }
   `,
 })

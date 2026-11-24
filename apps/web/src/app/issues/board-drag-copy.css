@@ -127,7 +127,7 @@ li.wl-preview:not(.row):not(:has(app-board-card)) {
 }
 
 li.wl-landed.row {
-  --wl-ring-fade: 700ms;
+  --wl-ring-fade: var(--dur-ring);
   animation: wl-ring var(--wl-ring-fade) var(--curve-out);
 }
 

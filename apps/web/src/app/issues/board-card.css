@@ -161,7 +161,7 @@ app-board-handle:has([aria-expanded='true']) {
 }
 
 :host-context(.wl-landed) {
-  --wl-ring-fade: 700ms;
+  --wl-ring-fade: var(--dur-ring);
   animation: wl-landed var(--wl-ring-fade) var(--curve-out);
 }
 
