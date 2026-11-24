@@ -10,6 +10,7 @@ import { reordering } from '../ui/atoms/reorder-motion';
 import { declared } from '../ui/atoms/testing';
 import type { Moved } from './backlog-list';
 import { BacklogPage } from './backlog-page';
+import { BacklogStore } from './backlog.store';
 import type { ListId } from './placement';
 import type { DragDrop } from './pointer-drag';
 import { backlogItem, createInDialog, FLEET, fleetIssue, newIssueDialog, SPRINTS } from './testing';
@@ -516,6 +517,42 @@ describe('BacklogPage', () => {
       { keys: ['FLT-531'], sprint: null, before: 'FLT-529' },
       { keys: ['FLT-529'], sprint: null, after: 'FLT-530' },
       { keys: ['FLT-530'], sprint: 15, after: 'FLT-513' },
+    ]);
+  });
+
+  it('places a drop by the rows around its preview at release, though the lists were read again during its flight', async () => {
+    const { posts, fixture } = await render({
+      'POST /projects/FLT/order': PLACED,
+      [BACKLOG]: [
+        page([backlogItem('FLT-529'), backlogItem('FLT-530'), backlogItem('FLT-531')]),
+        // An earlier move's rollback read lands while the row flies: a row came in on top.
+        page([
+          backlogItem('FLT-528'),
+          backlogItem('FLT-529'),
+          backlogItem('FLT-530'),
+          backlogItem('FLT-531'),
+        ]),
+      ],
+    });
+    // FLT-531 let go between FLT-529 and FLT-530: index 1, its neighbours captured at release.
+    const release: DragDrop<IssueListItem, ListId> = {
+      card: backlogItem('FLT-531'),
+      to: 'backlog',
+      index: 1,
+      within: true,
+      previousIndex: 2,
+      outside: false,
+      above: 'FLT-529',
+      below: 'FLT-530',
+    };
+    await fixture.debugElement.injector.get(BacklogStore).refresh();
+    await fixture.whenStable();
+    (fixture.componentInstance as unknown as { dropped(drop: typeof release): void }).dropped(
+      release,
+    );
+    await fixture.whenStable();
+    expect(posts().map((call) => call.body)).toEqual([
+      { keys: ['FLT-531'], sprint: null, after: 'FLT-529' },
     ]);
   });
 

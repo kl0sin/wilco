@@ -237,7 +237,7 @@ export class BacklogPage {
     };
   }
 
-  /** A drop: at `index` of the target's open rows (done rows are no slot), at the bottom of the folded active sprint, which shows none; nothing for a release outside every list, a return, or a drop where the row was. */
+  /** A drop: after the open row above its preview at release, else before the one below it, else at `index` of the target's open rows (done rows are no slot), so lists read again during the flight do not shift it; at the bottom of the folded active sprint, which shows none; nothing for a release outside every list, a return, or a drop where the row was. */
   protected dropped({
     card,
     to,
@@ -245,6 +245,8 @@ export class BacklogPage {
     within,
     previousIndex,
     outside,
+    above,
+    below,
   }: DragDrop<IssueListItem, ListId>): void {
     if (outside || (within && index === previousIndex)) return;
     const lists = this.store.lists();
@@ -253,9 +255,14 @@ export class BacklogPage {
     const folded =
       this.store.sprints()?.sprints.find((each) => each.number === to)?.state === 'active';
     const open = movable(lists.get(to) ?? []).filter((item) => item.key !== card.key);
+    const shows = (key?: string): key is string => open.some((item) => item.key === key);
     const place: Place = folded
       ? { at: 'bottom' }
-      : placeForDrop(open, Math.min(index, open.length));
+      : shows(above)
+        ? { after: above }
+        : shows(below)
+          ? { before: below }
+          : placeForDrop(open, Math.min(index, open.length));
     void this.moved({ keys: [card.key], from, to, place, how: 'drag' });
   }
 

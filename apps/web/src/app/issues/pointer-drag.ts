@@ -12,6 +12,9 @@ export interface DragDrop<T extends Draggable, Z> {
   within: boolean;
   previousIndex: number;
   outside: boolean;
+  /** The keys of the items before and after the preview at release (none at an end), so a page whose lists change during the flight still places the drop where it showed. */
+  above?: string | undefined;
+  below?: string | undefined;
 }
 
 /** What a page tells the drag and hears from it. */
@@ -615,6 +618,10 @@ export class PointerDrag<T extends Draggable, Z> {
     if (status === undefined) return this.back();
     this.phase = 'settling';
     this.stop(s);
+    // The slot's neighbours as the preview shows them now: the page hears the drop only after the flight, when its lists may have changed.
+    const items = this.itemsIn(zone, s.item);
+    const above = items[s.index - 1]?.dataset['key'];
+    const below = items[s.index]?.dataset['key'];
     const to = preview.getBoundingClientRect();
     const finish = () => {
       if (this.drag !== s) return;
@@ -626,6 +633,8 @@ export class PointerDrag<T extends Draggable, Z> {
         within: zone === s.from,
         previousIndex: s.originIndex,
         outside: false,
+        above,
+        below,
       });
       this.hooks.render();
       s.clone.remove();
