@@ -497,26 +497,7 @@ describe('IssueListPage', () => {
       document.activeElement,
     ]).toEqual([null, 'This project is archived.', true, el.querySelector('h1')]);
   });
-  it.each(['Admin', 'Viewer'] as const)("links to the project's members (%s)", async (role) => {
-    const { el } = await render({
-      'GET /projects/FLT': { status: 200, body: { ...FLEET, role } },
-      'GET /projects/FLT/issues': page([]),
-    });
-    const link = [...el.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Members');
-    expect(link?.getAttribute('href')).toBe('/projects/FLT/members');
-  });
-  it.each(['Admin', 'Member', 'Viewer'] as const)(
-    'links to the project’s settings for everyone who reads the project (%s)',
-    async (role) => {
-      const { el } = await render({
-        'GET /projects/FLT': { status: 200, body: { ...FLEET, role } },
-        'GET /projects/FLT/issues': page([]),
-      });
-      const link = [...el.querySelectorAll('a')].find((a) => a.textContent?.trim() === 'Settings');
-      expect(link?.getAttribute('href')).toBe('/projects/FLT/settings');
-      expect(link?.querySelector('app-icon')).not.toBeNull();
-    },
-  );
+  // Members and Settings moved from this header to the sidebar's project views, for every role (project-nav.spec.ts).
   it('says when the next page could not be loaded', async () => {
     const { fixture, more } = await render({
       'GET /projects/FLT/issues': page([loop], 'b2s'),
@@ -622,14 +603,11 @@ describe('IssueListPage', () => {
     }
     expect(faded).toEqual([false, false, true, false]);
   });
-  it("puts the actions at the heading's top, and under it when the heading would get too narrow beside them", async () => {
+  it('puts the actions under the heading when the heading would get too narrow beside them', async () => {
     const { el } = await render({ 'GET /projects/FLT/issues': page([loop]) });
     const header = el.querySelector('app-page-header') as Element;
-    // The page header reads both (page-header.spec.ts): its default keeps the actions at the heading's foot and beside it.
-    expect([
-      declared(header, '--page-header-align'),
-      declared(header, '--page-header-heading-min') !== '',
-    ]).toEqual(['flex-start', true]);
+    // The page header reads it (page-header.spec.ts): by default the actions stay beside the heading.
+    expect(declared(header, '--page-header-heading-min') !== '').toBe(true);
   });
   it('keeps the live region of "Added FLT-11." rendered while it is empty, at every width', async () => {
     const { el } = await render({ 'GET /projects/FLT/issues': page([loop]) });

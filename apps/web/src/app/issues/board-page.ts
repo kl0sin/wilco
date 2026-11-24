@@ -71,6 +71,7 @@ import { BoardColumn, laneMotion, type BoardDrop } from './board-column';
 import { moveMessage, undoneToo } from './board-messages';
 import { copyLine } from './board-words';
 import { BoardDonePanel } from './board-done-panel';
+import { BoardDoneRail, readDoneFolded, storeDoneFolded } from './board-done-rail';
 import { BoardSkeleton } from './board-skeleton';
 import { QuietMeter } from './quiet-meter';
 import { BoardStore, type MoveOutcome } from './board.store';
@@ -152,6 +153,7 @@ const NO_MORE_CHANGED = $localize`No more changed cards.`;
     SelectOptionTemplate,
     BoardColumn,
     BoardDonePanel,
+    BoardDoneRail,
     BoardSkeleton,
     QuietMeter,
     FilterBar,
@@ -211,6 +213,12 @@ export class BoardPage {
   protected readonly retry = new Retry();
   /** Below 600 px: one column at a time. */
   protected readonly single = signal(false);
+  /** The Done column folded to a rail, remembered per browser (design 2026-11-23). */
+  protected readonly doneFolded = signal(readDoneFolded());
+  protected foldDone(folded: boolean): void {
+    this.doneFolded.set(folded);
+    storeDoneFolded(folded);
+  }
   /** The skeleton came into sight: the board fades in after it (plan decision 27). */
   protected readonly waited = signal(false);
   /** Where the board starts on the page: its height is the window's below it (plan decision 30). */

@@ -4,6 +4,7 @@ import { cardMoves, cardsIn, lanesOf, windowDays, type CardMove } from '../issue
 import { BoardCardView } from '../issues/board-card';
 import { BoardColumn } from '../issues/board-column';
 import { BoardDonePanel } from '../issues/board-done-panel';
+import { BoardDoneRail } from '../issues/board-done-rail';
 import { BoardSince } from '../issues/board-since';
 import { BOARD, FLEET, PEOPLE, boardCard, status } from '../issues/testing';
 import { ChangedMark } from '../ui/atoms/changed-mark';
@@ -31,6 +32,7 @@ const [ONE, CHANGED, STUCK] = [
     BoardCardView,
     BoardColumn,
     BoardDonePanel,
+    BoardDoneRail,
     BoardSince,
     ChangedMark,
     CodeBlock,
@@ -40,6 +42,14 @@ const [ONE, CHANGED, STUCK] = [
   ],
   providers: [{ provide: NOW, useValue: () => BOARD_NOW }],
   template: `
+    <h3 i18n>The Done column folded to a rail (design 2026-11-23)</h3>
+    <app-board-done-rail [folded]="true" (fold)="doneRail.set($event)" />
+    @if (doneRail()) {
+      <p class="wl-quiet" i18n>Folded: its button opens it.</p>
+    } @else {
+      <p class="wl-quiet" i18n>Opened here: nothing changes in the styleguide.</p>
+    }
+
     <h3 i18n>Key cap, the changed mark as a legend and in its quiet tone, the toggle pill</h3>
     <ul class="row">
       <li><app-key-cap [key]="'J'" /></li>
@@ -199,6 +209,8 @@ const [ONE, CHANGED, STUCK] = [
   `,
 })
 export class BoardParts {
+  /** The last fold of the sample Done rail. */
+  protected readonly doneRail = signal(true);
   protected readonly since = BOARD.lastVisit ?? '';
   protected readonly today = BOARD.today;
   protected readonly days = windowDays(BOARD);

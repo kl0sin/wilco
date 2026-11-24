@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { IssueKey } from './issue-key';
 import { PriorityGlyph } from './priority-glyph';
 import { SizeChip } from './size-chip';
-import { StatusGlyph } from './status-glyph';
+import { StatusGlyph, dialLook } from './status-glyph';
 import { TypeIcon } from './type-icon';
 
 async function render<T>(
@@ -53,6 +53,30 @@ describe('parts', () => {
       expect(el.innerHTML).not.toContain('url(');
     },
   );
+  it.each([
+    ['st-todo', 'dashed', 0],
+    ['st-reopened', 'dot', 1],
+    ['st-progress', 'wedge', 0],
+    ['st-review', 'wedge', 1],
+    ['st-readyqa', 'wedge', 2],
+    ['st-inqa', 'wedge', 3],
+    ['st-done', 'disc', 0],
+    ['st-closed', 'disc', 1],
+    ['st-blue', 'dashed', 0],
+  ] as const)('draws %s as the dial of its category and step: %s, %i', (token, shape, step) => {
+    const look = dialLook(token);
+    expect([look.shape, look.step]).toEqual([shape, step]);
+  });
+  it('fills an in-progress dial further at each step: a quarter, a half, three quarters, seven eighths', () => {
+    expect(
+      ['st-progress', 'st-review', 'st-readyqa', 'st-inqa'].map((token) => dialLook(token).wedge),
+    ).toEqual([
+      'M7 7V3.4A3.6 3.6 0 0 1 10.60 7.00Z',
+      'M7 7V3.4A3.6 3.6 0 0 1 7.00 10.60Z',
+      'M7 7V3.4A3.6 3.6 0 1 1 3.40 7.00Z',
+      'M7 7V3.4A3.6 3.6 0 1 1 4.45 4.45Z',
+    ]);
+  });
   it.each([
     ['task', 'Task', 'task'],
     ['bug', 'Bug', 'bug'],

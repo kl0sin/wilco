@@ -130,11 +130,11 @@
   }
 
   /* Page transition (withViewTransitions in app.config.ts): the old page fades out quickly, the new one rises a little. The top bar has its own name and stays still. Under reduced motion the router skips the transition, so nothing is snapshotted. A reorder (withReorderMotion, type reorder) is no page transition: these rules skip it. A browser that does not know :active-view-transition-type() drops both rules (an unknown selector drops its rule), so its page transitions keep the browser's own cross-fade; withReorderMotion starts no slide there. */
-  html:not(:active-view-transition-type(reorder))::view-transition-old(root) {
+  html:not(:active-view-transition-type(reorder, theme))::view-transition-old(root) {
     animation: wl-fade-out var(--dur-fast) var(--curve-in) both;
   }
 
-  html:not(:active-view-transition-type(reorder))::view-transition-new(root) {
+  html:not(:active-view-transition-type(reorder, theme))::view-transition-new(root) {
     animation: wl-enter-page var(--dur-slow) var(--curve-out) both;
   }
 
@@ -149,11 +149,26 @@
     animation-timing-function: var(--curve-move);
   }
 
-  /* The top bar keeps the browser's own cross-fade for what changes in it (the switcher appears), on the motion tokens. */
-  ::view-transition-group(top-bar),
-  ::view-transition-old(top-bar),
-  ::view-transition-new(top-bar) {
+  /* The sidebar keeps the browser's own cross-fade for what changes in it (the project's views appear), on the motion tokens, while the page under it changes. */
+  ::view-transition-group(sidebar),
+  ::view-transition-old(sidebar),
+  ::view-transition-new(sidebar) {
     animation-duration: var(--dur-base);
     animation-timing-function: var(--curve-move);
+  }
+
+  /* The theme's circle of light (ThemeService, type theme): the new theme is drawn over the old one whole, and the circle that clips it grows from the control. The sidebar takes no picture of its own, so the circle covers it too. Under reduced motion ThemeService starts no transition. */
+  html:active-view-transition-type(theme) {
+    --sidebar-transition: none;
+  }
+
+  html:active-view-transition-type(theme)::view-transition-old(root),
+  html:active-view-transition-type(theme)::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+  }
+
+  html:active-view-transition-type(theme)::view-transition-new(root) {
+    z-index: var(--z-content);
   }
 }

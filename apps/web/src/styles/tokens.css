@@ -1,36 +1,36 @@
 /* Colour: light, then dark by choice, then dark by the system. The test parser reads the light block up to its first closing brace, so it stays first and has no nested braces. */
 :root {
   color-scheme: light;
-  --canvas: #f4f6fa;
-  --canvas-clear: #f4f6fa00;
+  --canvas: #f6f7fa;
+  --canvas-clear: #f6f7fa00;
   --card: #ffffff;
-  --panel: #ffffff;
+  --panel: var(--card); /* the merged direction draws panels as cards */
   --field: #ffffff;
-  --text: #0d1426;
-  --text2: #39425a;
-  --text3: #525c74;
+  --text: #0e1428;
+  --text2: #3a4359;
+  --text3: #545e76;
   --hairline2: #0d142629;
-  --card-shadow: 0 0 0 1px #0d14260f, 0 1px 2px #0d142608, 0 3px 10px #0d142605;
+  --card-shadow: 0 0 0 1px #0e14280f, 0 1px 2px #0e14280a;
   --hover-shadow: 0 0 0 1.5px #0d1426, 0 2px 4px #0d142608, 0 10px 24px #0d14260d;
   --panel-shadow: 0 0 0 1px #0d14260f, 0 1px 2px #0d142608;
-  --control-ring: #838ba0;
+  --control-ring: #848ca0;
   --accent: #ff4f00;
   --accent-mark: #e04400;
-  --on-accent: #0d1426;
+  --on-accent: #0e1428;
   --ink: #0d1426;
   --ink-ring: #0d1426;
   --on-ink: #f4f6fa;
   --meter-past: #0d1426b3;
-  --meter-future: #6e7891;
+  --meter-future: #848ca0;
   --toast-text2: #b7bfd2;
   --toast-shadow: 0 12px 32px #0d142640;
-  --st-todo: #7c849a;
+  --st-todo: #6f788f;
   --st-reopened: #e0324f;
   --st-progress: #a87800;
   --st-review: #2f6fe8;
   --st-readyqa: #c81e95;
-  --st-inqa: #0a958f;
-  --st-done: #1c9a55;
+  --st-inqa: #0a8f89;
+  --st-done: #1c8f50;
   --st-closed: #7c849a;
   --type-task: #2f6fe8;
   --type-bug: #d92d50;
@@ -71,21 +71,28 @@
   /* Milestone 5 (controls and connect mockups): the dialog's backdrop, selected text a person must copy by hand, and the shadow of a floating list. */
   --veil: #0d142661;
   --selection: #2f6fe833;
-  --menu-shadow: 0 0 0 1px #0d14260f, 0 8px 24px #0d14261a;
+  --menu-shadow: 0 0 0 1px #0e14281c, 0 16px 40px -8px #0e142838, 0 3px 8px -2px #0e142814;
+  /* Shell (d-beacon-signal): the rail behind the sidebar, a status lane and quiet fills, hover and press veils, the soft orange, the sheet's and a lifted pop's shadows. --canvas is the sheet. */
+  --rail: #e9edf4;
+  --lane: #eceff4;
+  --hover: #0e14280a;
+  --press: #0e142812;
+  --signal-soft: #ffede3;
+  --sheet-shadow: 0 0 0 1px #0e142810, 0 1px 3px #0e14280a;
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --canvas: #0a0f1e;
-  --canvas-clear: #0a0f1e00;
-  --card: #141b30;
-  --panel: #121a2e;
+  --canvas: #0d1324;
+  --canvas-clear: #0d132400;
+  --card: #18213a;
+  --panel: var(--card); /* the merged direction draws panels as cards */
   --field: #121a2e;
   --text: #eaeef8;
   --text2: #bac2d6;
-  --text3: #a7b0c6;
+  --text3: #a1aac1;
   --hairline2: #ffffff29;
-  --card-shadow: 0 0 0 1px #ffffff1f, 0 2px 6px #00000040;
+  --card-shadow: 0 0 0 1px #ffffff14, 0 1px 2px #00000040;
   --hover-shadow: 0 0 0 1.5px #eaeef8, 0 8px 24px #00000066;
   --panel-shadow: 0 0 0 1px #ffffff0f;
   --control-ring: #6e7892;
@@ -143,22 +150,29 @@
   /* Milestone 5 (controls and connect mockups): the dialog's backdrop, selected text a person must copy by hand, and the shadow of a floating list. */
   --veil: #000000a3;
   --selection: #5b93ff47;
-  --menu-shadow: 0 0 0 1px #ffffff1f, 0 8px 24px #00000066;
+  --menu-shadow: 0 0 0 1px #ffffff1f, 0 18px 44px -8px #000000b3;
+  /* Shell (d-beacon-signal): the rail behind the sidebar, a status lane and quiet fills, hover and press veils, the soft orange, the sheet's and a lifted pop's shadows. --canvas is the sheet. */
+  --rail: #070b17;
+  --lane: #111930;
+  --hover: #ffffff0d;
+  --press: #ffffff16;
+  --signal-soft: #3a1e12;
+  --sheet-shadow: 0 0 0 1px #ffffff12;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --canvas: #0a0f1e;
-    --canvas-clear: #0a0f1e00;
-    --card: #141b30;
-    --panel: #121a2e;
+    --canvas: #0d1324;
+    --canvas-clear: #0d132400;
+    --card: #18213a;
+    --panel: var(--card); /* the merged direction draws panels as cards */
     --field: #121a2e;
     --text: #eaeef8;
     --text2: #bac2d6;
-    --text3: #a7b0c6;
+    --text3: #a1aac1;
     --hairline2: #ffffff29;
-    --card-shadow: 0 0 0 1px #ffffff1f, 0 2px 6px #00000040;
+    --card-shadow: 0 0 0 1px #ffffff14, 0 1px 2px #00000040;
     --hover-shadow: 0 0 0 1.5px #eaeef8, 0 8px 24px #00000066;
     --panel-shadow: 0 0 0 1px #ffffff0f;
     --control-ring: #6e7892;
@@ -216,7 +230,14 @@
     /* Milestone 5 (controls and connect mockups): the dialog's backdrop, selected text a person must copy by hand, and the shadow of a floating list. */
     --veil: #000000a3;
     --selection: #5b93ff47;
-    --menu-shadow: 0 0 0 1px #ffffff1f, 0 8px 24px #00000066;
+    --menu-shadow: 0 0 0 1px #ffffff1f, 0 18px 44px -8px #000000b3;
+    /* Shell (d-beacon-signal): the rail behind the sidebar, a status lane and quiet fills, hover and press veils, the soft orange, the sheet's and a lifted pop's shadows. --canvas is the sheet. */
+    --rail: #070b17;
+    --lane: #111930;
+    --hover: #ffffff0d;
+    --press: #ffffff16;
+    --signal-soft: #3a1e12;
+    --sheet-shadow: 0 0 0 1px #ffffff12;
   }
 }
 
@@ -254,6 +275,13 @@
   --radius-xl: 16px; /* Gen 2 cards */
   --radius-pill: 999px; /* buttons, chips, toast, search field */
   --radius-round: 50%; /* round faces, radio */
+  /* The radii of the shell (d-beacon-signal README): they follow the hierarchy, key cap to modal. */
+  --radius-key: 5px; /* key caps */
+  --radius-nav: 9px; /* sidebar rows, the switcher's rows */
+  --radius-tile: 11px; /* cards of the new look */
+  --radius-lane: 14px; /* board lanes, side panels */
+  --radius-sheet: 16px; /* the sheet, the command menu */
+  --radius-modal: 18px;
   --radius-card: var(--radius-xl);
   --radius-panel: var(--radius-lg);
   --radius-control: var(--radius-field);
@@ -286,6 +314,10 @@
   --lh-display-brand: 28px;
   --fs-display-compact: 34px; /* Gen 1 board and backlog h1, until they are re-mocked */
   --lh-display-compact: 34px;
+  --fs-display-workspace: 38px; /* the page title of a workspace page (Issues, Backlog, Board, Projects, People, Members) */
+  --lh-display-workspace: 40px;
+  --fs-display-reading: 44px; /* the page title of a reading page (Issue, Settings, fields, Connect, New project, Status) */
+  --lh-display-reading: 46px;
   --fs-display-issue: 36px; /* the issue title (issue-c mockups, one step under the page h1) */
   --lh-display-issue: 38px;
   --fw-regular: 400;
@@ -336,19 +368,30 @@
 
   --z-backdrop: 0; /* sign-in rings and orbits */
   --z-content: 1; /* page content over a backdrop */
-  --z-bar: 2; /* top bar */
+  --z-bar: 2; /* the slim top line under 900 px */
   --z-sticky: 10; /* sticky column heads */
   /* CDK's .cdk-overlay-container sits at 1000 and needs no token. */
   --z-toast: 1100; /* over menus: a failure is never hidden behind an open menu */
   --toast-lift: 0px; /* set on the root by a save bar in sight: the distance from the window's bottom to its top, so the toast sits above it */
 
+  /* The shell and the two page widths (design 2026-11-23, the owner's corrections). */
+  --sidebar-width: 248px;
+  --sidebar-collapsed: 64px; /* icons only */
+  --sidebar-over: 316px; /* the slide-over under 900 px */
+  --sheet-inset: 8px; /* the sheet's distance from the window's edges */
+  --sheet-pad: 28px; /* the sheet's sides on both widths */
+  --reading-max: 1240px; /* a reading page's content, centred in the sheet */
+  --side-panel: 380px; /* the fixed side panel of a reading page (Details, a preview) */
+  --measure-reading: 72ch; /* prose on a reading page */
+  --lane-min: 296px; /* a board status lane never narrower */
+  --done-open: 320px; /* the board's Done column, open */
+  --done-rail: 52px; /* the board's Done column, collapsed to a rail */
   --page-wide: 1152px; /* project list, people, tokens; border-box, includes gutters */
   --page-form: 1040px; /* new project, settings, request form */
-  --aside-width: 300px;
-  --rail-width: 340px; /* issue page details rail */
-  --rail-width-compact: 320px; /* the rail on a window narrower than 1280 (issue-c frame 05) */
+  --aside-width: var(--side-panel); /* a reading page's side panel (design 2026-11-23: 380) */
+  --rail-width: var(--side-panel); /* issue page details rail */
   --board-column: 314px; /* a board column and its cards' fixed width (plan P2B decision 30, board-c frame 01) */
-  --board-done-panel: 280px; /* the board's done panel (board-c frame 01) */
+  --board-done-panel: var(--done-open); /* the board's done panel, open (design 2026-11-23: 320) */
   --board-gap: var(--space-16); /* between board columns, and between the strip and the panel */
   --auth-width: 440px; /* sign-in card */
   --measure: 440px; /* empty-state lead */
@@ -371,6 +414,8 @@
   --dur-shimmer: 1400ms;
   --dur-spin: 800ms;
   --dur-pulse: 12s; /* sign-in rings, from the mockup */
+  --dur-reveal: 560ms; /* the theme's circle of light; JavaScript skips it under reduced motion */
+  --dur-beacon: 7s; /* one ring from the logo per cycle; still under reduced motion (shell) */
   --dur-flow: 1600ms; /* the connect empty state's dotted line, three times, then still */
   --curve-out: cubic-bezier(0.2, 0, 0, 1); /* enter: fast start, soft landing */
   --curve-in: cubic-bezier(0.4, 0, 1, 1); /* exit */

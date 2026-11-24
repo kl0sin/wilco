@@ -1,4 +1,4 @@
-<app-page width="full">
+<app-page width="reading">
   <!-- While Try again runs, the failed state stays (its button busy and focused) instead of the loading state. -->
   @switch (retry.busy() ? 'failed' : store.state()) {
     @case ('loading') {

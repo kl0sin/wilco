@@ -1,59 +1,89 @@
-import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { Component, computed, effect, inject, untracked } from '@angular/core';
-import { Router } from '@angular/router';
+import {
+  CdkConnectedOverlay,
+  CdkOverlayOrigin,
+  type ConnectedPosition,
+} from '@angular/cdk/overlay';
+import {
+  Component,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { ProjectsStore } from '../projects/projects.store';
+import { Icon } from '../ui/atoms/icon';
+import { ProjectTile } from '../ui/atoms/project-tile';
 import { currentUrl, projectKeyOf } from './current-url';
 import { projectShown } from './project-nav';
-import { ButtonDirective } from '../ui/atoms/button';
-import { Icon } from '../ui/atoms/icon';
-import { MENU_POSITIONS_START, MenuItem, MenuPanel } from '../ui/atoms/menu';
 
+const RECENT_KEY = 'wilco.recent-projects';
+/** The recent projects the switcher keeps, and the most matches it lists: it stays short however many projects there are. */
+export const RECENT_MAX = 5;
+export const MATCHES_MAX = 8;
+
+/** The keys of the projects this browser visited last, newest first; nothing stored, something unreadable or blocked storage is none. */
+export function readRecent(): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    return Array.isArray(stored)
+      ? stored.filter((key): key is string => typeof key === 'string').slice(0, RECENT_MAX)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Puts a visited project first among the recent ones. */
+export function rememberRecent(key: string): void {
+  const next = [key, ...readRecent().filter((known) => known !== key)].slice(0, RECENT_MAX);
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    // Blocked storage: the switcher falls back to the first projects of the list.
+  }
+}
+
+interface Choice {
+  readonly key: string;
+  readonly name: string;
+}
+
+/** What the switcher lists: with no query the recent projects (those the person still sees and that are not archived, newest first), topped up from the list when fewer are known; with a query every project whose name or key holds it, at most `MATCHES_MAX`. */
+export function switcherRows<T extends Choice>(
+  projects: readonly T[],
+  recent: readonly string[],
+  query: string,
+): T[] {
+  const words = query.trim().toLowerCase();
+  if (words)
+    return projects
+      .filter(
+        (project) =>
+          project.name.toLowerCase().includes(words) || project.key.toLowerCase().includes(words),
+      )
+      .slice(0, MATCHES_MAX);
+  const known = recent
+    .map((key) => projects.find((project) => project.key === key))
+    .filter((project): project is T => project !== undefined);
+  return [...known, ...projects.filter((project) => !known.includes(project))].slice(0, RECENT_MAX);
+}
+
+/** Under the trigger, its width or wider; above it when there is no room below. */
+const POSITIONS: ConnectedPosition[] = [
+  { originX: 'start', originY: 'bottom', overlayX: 'start', overlayY: 'top', offsetY: 4 },
+  { originX: 'start', originY: 'top', overlayX: 'start', overlayY: 'bottom', offsetY: -4 },
+];
+
+/** The project switcher at the top of the sidebar (design 2026-11-23, overlays mockup): a button with the project's tile, name and key that opens a popover with "Find a project" (a combobox: arrows move, Enter opens, Escape closes and gives focus back, typing on the button opens it with that letter), the recent projects of this browser with the current one checked, the matches of a search, and "All projects". Archived projects are left out (decision 17): the project list's Archived disclosure and their addresses still reach them. */
 @Component({
   selector: 'app-project-switcher',
-  imports: [CdkMenuTrigger, CdkMenu, CdkMenuItem, ButtonDirective, Icon, MenuPanel, MenuItem],
+  imports: [CdkConnectedOverlay, CdkOverlayOrigin, RouterLink, Icon, ProjectTile],
   templateUrl: './project-switcher.html',
-  styles: `
-    /* One line in the 64 px bar whatever the name's length: the trigger shrinks with the bar and the name ends in an ellipsis (the full name stays its accessible name); the key and chevron always show. The host is no wider than the trigger may be, so the project nav after it stays beside it. */
-    :host {
-      --switcher-max: 320px;
-      min-inline-size: 0;
-      max-inline-size: var(--switcher-max);
-    }
-    .trigger {
-      max-inline-size: min(100%, var(--switcher-max));
-    }
-    .name {
-      min-inline-size: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-      font-weight: var(--fw-semibold);
-    }
-    .key {
-      flex-shrink: 0;
-    }
-    .key {
-      color: var(--text3);
-    }
-    app-icon {
-      color: var(--text2);
-    }
-    /* Many projects: the panel keeps under the trigger and scrolls inside itself instead of covering it (design system 10, deferred with the menu directives). */
-    .panel {
-      --switcher-panel-max: min(420px, 60dvh);
-      max-block-size: var(--switcher-panel-max);
-      overflow-y: auto;
-    }
-    /* The current project, in sight as well as by aria-current: its words in --text and a check at the end, as the select's chosen option. */
-    .panel [aria-current='true'] {
-      color: var(--text);
-      font-weight: var(--fw-semibold);
-    }
-    .current {
-      margin-inline-start: auto;
-      color: var(--text);
-    }
-  `,
+  styleUrl: './project-switcher.css',
 })
 export class ProjectSwitcher {
   private readonly router = inject(Router);
@@ -61,32 +91,104 @@ export class ProjectSwitcher {
   private readonly url = currentUrl();
   protected readonly key = computed(() => projectKeyOf(this.url()));
   private readonly all = computed(() => this.store.projects() ?? []);
-  /** Archived projects are left out of the menu (decision 17): the project list's Archived disclosure and their addresses still reach them. */
-  protected readonly projects = computed(() =>
+  private readonly projects = computed(() =>
     this.all().filter((project) => project.archivedAt === null),
   );
-  /** The project shown, archived or not: one opened by its address is still named in the trigger. */
+  /** The project shown, archived or not: one opened by its address is still named on the button. */
   protected readonly current = computed(
     () => this.all().find((project) => project.key === this.key()) ?? null,
   );
-  protected readonly positions = MENU_POSITIONS_START;
-  /** A project the person cannot see has no switcher (backlog-c frame 07): there is no project to name. */
-  protected readonly shown = computed(() =>
+  /** A project the person cannot see is no project to name (backlog-c frame 07): the button then reads as outside a project. */
+  protected readonly inProject = computed(() =>
     projectShown(this.key(), this.store.projects(), this.store.failed()),
   );
+  protected readonly positions = POSITIONS;
+  protected readonly open = signal(false);
+  protected readonly query = signal('');
+  private readonly recent = signal(readRecent());
+  protected readonly rows = computed(() =>
+    switcherRows(this.projects(), this.recent(), this.query()),
+  );
+  protected readonly active = signal(0);
+  protected readonly listId = `wl-switcher-${++switchers}`;
+  private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
+  private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
 
   constructor() {
     effect(() => {
       if (this.key() !== null) void untracked(() => this.store.ensure());
     });
+    effect(() => {
+      const key = this.key();
+      if (key === null || !this.inProject()) return;
+      untracked(() => {
+        rememberRecent(key);
+        this.recent.set(readRecent());
+      });
+    });
+    // The matches change: the first one is the keyboard's.
+    effect(() => {
+      this.rows();
+      this.active.set(0);
+    });
   }
 
-  /** A list that could not be loaded is asked for again when the menu opens. */
-  protected retry(): void {
-    if (this.store.failed()) void this.store.load();
+  protected optionId(index: number): string {
+    return `${this.listId}-${index}`;
   }
 
-  protected go(url: string): void {
-    void this.router.navigateByUrl(url);
+  /** Opens the popover, with the letter typed on the button already in the field; a list that could not be loaded is asked for again. */
+  protected show(query = ''): void {
+    void (this.store.failed() ? this.store.load() : this.store.ensure());
+    this.query.set(query);
+    this.recent.set(readRecent());
+    this.open.set(true);
+  }
+
+  protected focusField(): void {
+    const field = this.field()?.nativeElement;
+    field?.focus();
+    field?.setSelectionRange(field.value.length, field.value.length);
+  }
+
+  protected close(refocus: boolean): void {
+    if (!this.open()) return;
+    this.open.set(false);
+    if (refocus) this.trigger().nativeElement.focus();
+  }
+
+  /** A printable key on the closed button opens the search with it. */
+  protected typeOnTrigger(event: KeyboardEvent): void {
+    if (
+      event.key.length !== 1 ||
+      event.key === ' ' ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    this.show(event.key);
+  }
+
+  protected keydown(event: KeyboardEvent): void {
+    const count = this.rows().length;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (count === 0) return;
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      this.active.set((this.active() + step + count) % count);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const row = this.rows()[this.active()];
+      if (row) this.go(row.key);
+    }
+  }
+
+  protected go(key: string): void {
+    this.open.set(false);
+    void this.router.navigateByUrl(`/projects/${key}`);
   }
 }
+
+let switchers = 0;

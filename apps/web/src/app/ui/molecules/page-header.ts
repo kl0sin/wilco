@@ -1,6 +1,6 @@
 import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } from '@angular/core';
 
-/** The top of a page: an optional crumb, the page's only h1 (the target RouteFocus focuses after a navigation), an optional lead and the page's actions, which go under the heading below `narrow`, or wherever the heading would get narrower than `--page-header-heading-min` beside them. The heading is the `heading` input, or the page's own `h1` projected with the `heading` attribute (an editable title); exactly one of the two. The lead is the `lead` input or an element projected with the `lead` attribute (a live sentence). No motion of its own: it arrives with the page transition, and a second movement would stack on it (4.2). */
+/** The one page header of every page (design 2026-11-23, d-beacon-signal "Page header"): an optional crumb, then one line with the page's only h1 (the target RouteFocus focuses after a navigation, its size set by the page's width: 38/40 on a workspace page, 44/46 on a reading page), the context after a hairline (the lead: a sentence, the sprint with its meter), and the page's switch and primary action at the end; an optional second line for filters. The heading is the `heading` input, or the page's own `h1` projected with the `heading` attribute (an editable title); exactly one of the two. The lead is the `lead` input or an element projected with the `lead` attribute (a live sentence). Below 640 px, or where the line runs out, the context and the actions wrap under the title. No motion of its own: it arrives with the page transition (4.2). */
 @Component({
   selector: 'app-page-header',
   template: `
@@ -11,7 +11,7 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
           <h1 class="wl-page-title">{{ heading }}</h1>
         }
         <ng-content select="[heading]" />
-        <div class="wl-lead">
+        <div class="wl-lead context">
           @if (lead(); as lead) {
             <p>{{ lead }}</p>
           }
@@ -20,12 +20,14 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
       </div>
       <div class="actions"><ng-content select="[actions]" /></div>
     </div>
+    <div class="filters"><ng-content select="[filters]" /></div>
   `,
   styles: `
-    /* --page-header-space is public: a header inside a card that spaces its own children sets it to 0. --page-header-align is public too: the actions sit level with the heading's foot by default, and a page whose lead may grow under the heading puts them at its top (flex-start: the issue list, filters frame 10). --page-header-heading-min is public as well: the narrowest the heading may get beside the actions before they go under it (wide actions: the issue list's quick-add); by default 0, so the actions always stay beside it. */
+    /* --page-header-space is public: a header inside a card that spaces its own children sets it to 0. --page-header-heading-min is public too: the narrowest the title and its context may get beside the actions before they go under it (wide actions: the issue list's quick-add); by default 0. */
     :host {
+      --context-rule: 1px;
       display: block;
-      margin-block-end: var(--page-header-space, var(--space-28));
+      margin-block-end: var(--page-header-space, var(--space-24));
     }
     .crumb {
       margin-block-end: var(--space-16);
@@ -33,29 +35,58 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
     .row {
       display: flex;
       flex-wrap: wrap;
-      align-items: var(--page-header-align, flex-end);
-      justify-content: space-between;
-      gap: var(--space-24);
+      align-items: center;
+      gap: var(--space-12) var(--space-20);
+      min-block-size: var(--control-xl);
     }
-    /* The heading takes the room the actions leave; it pushes them under it only below its minimum. */
     .text {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-8) var(--space-20);
       flex-grow: 1;
       flex-basis: var(--page-header-heading-min, 0);
       min-inline-size: 0;
     }
+    /* The context: quiet, after a hairline, on the title's line. */
+    .context {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-12);
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      margin: 0;
+      padding-inline-start: var(--space-20);
+      box-shadow: inset var(--context-rule) 0 0 var(--hairline2);
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      color: var(--text3);
+    }
     p {
       margin: 0;
     }
-    /* The actions keep their own width and the heading takes the rest; only below narrow, where they always go under the heading and take its whole width, may they shrink (the quick-add's field). */
     .actions {
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       flex-shrink: 0;
       gap: var(--space-8);
+      margin-inline-start: auto;
+    }
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-8);
+      margin-block-start: var(--space-12);
+      padding-block-end: var(--space-12);
+      box-shadow: var(--divider-below);
     }
     .crumb:empty,
     .wl-lead:empty,
-    .actions:empty {
+    .actions:empty,
+    .filters:empty {
       display: none;
     }
     @media (width < 640px) {
@@ -65,9 +96,15 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
       .text {
         flex-basis: 100%;
       }
+      .context {
+        flex-basis: 100%;
+        padding-inline-start: 0;
+        box-shadow: none;
+      }
       .actions {
         flex-grow: 1;
         flex-shrink: 1;
+        margin-inline-start: 0;
       }
     }
   `,

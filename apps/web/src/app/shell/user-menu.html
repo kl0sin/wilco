@@ -6,56 +6,53 @@
   <button
     type="button"
     class="trigger"
-    appButton="ghost"
-    [attr.aria-label]="label()"
     [cdkMenuTriggerFor]="menu"
     [cdkMenuPosition]="positions"
     (cdkMenuClosed)="signOutFailed.set(false)"
   >
-    <app-face [person]="person" [size]="30" />
+    <app-face [person]="person" [size]="28" />
+    <span class="words"
+      ><span class="tw:sr-only" i18n>Signed in as&ngsp;</span
+      ><span class="name">{{ person.name }}&ngsp;</span
+      ><span class="email">{{ person.email }}</span></span
+    >
+    <app-icon class="updown" name="updown" [size]="16" />
   </button>
   <ng-template #menu>
-    <div cdkMenu appMenuPanel>
+    <!-- The person and the theme's heading sit on the panel, outside the menu role: a menu holds only items, groups and separators. -->
+    <div appMenuPanel class="panel">
       <div class="who">
-        <span class="name">{{ person.name }}</span>
-        <span class="email">{{ person.email }}</span>
-      </div>
-      <div cdkMenuGroup aria-label="Theme" i18n-aria-label>
-        @for (option of options; track option.value) {
-          <div
-            appMenuItem
-            cdkMenuItemRadio
-            [cdkMenuItemChecked]="choice() === option.value"
-            (cdkMenuItemTriggered)="pick(option.value)"
-          >
-            {{ option.label }}
-          </div>
-        }
-      </div>
-      <div class="separator" role="separator"></div>
-      <button
-        type="button"
-        class="place"
-        appMenuItem
-        cdkMenuItem
-        (cdkMenuItemTriggered)="go('/connect')"
-      >
-        <app-icon name="terminal" [size]="12" /><span i18n>Connect your assistant</span>
-      </button>
-      @if (definesFields()) {
-        <button
-          type="button"
-          class="place"
-          appMenuItem
-          cdkMenuItem
-          (cdkMenuItemTriggered)="go('/settings/fields')"
+        <app-face [person]="person" [size]="28" />
+        <span class="words"
+          ><span class="name">{{ person.name }}</span
+          ><span class="email">{{ person.email }}</span></span
         >
-          <app-icon name="fields" [size]="12" /><span i18n>Custom fields</span>
-        </button>
-      }
-      <button type="button" appMenuItem cdkMenuItem (cdkMenuItemTriggered)="signOut()" i18n>
-        Sign out
-      </button>
+      </div>
+      <div class="theme">
+        <span class="theme-head"
+          ><span class="theme-name" [id]="themeId" i18n>Theme</span
+          ><span class="note" i18n>Auto follows your system</span></span
+        >
+        <div cdkMenu class="items">
+          <div class="segments" cdkMenuGroup [attr.aria-labelledby]="themeId">
+            @for (option of options; track option.value) {
+              <div
+                #segment
+                class="segment"
+                cdkMenuItemRadio
+                [cdkMenuItemChecked]="choice() === option.value"
+                (cdkMenuItemTriggered)="pick(option.value, segment)"
+              >
+                <app-icon [name]="icons[option.value]" [size]="14" />{{ option.label }}
+              </div>
+            }
+          </div>
+          <div class="separator" role="separator"></div>
+          <button type="button" appMenuItem cdkMenuItem (cdkMenuItemTriggered)="signOut()">
+            <app-icon name="sign-out" [size]="16" /><span i18n>Sign out</span>
+          </button>
+        </div>
+      </div>
     </div>
   </ng-template>
 }

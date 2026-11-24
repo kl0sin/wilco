@@ -7,11 +7,6 @@
   display: block;
 }
 
-/* The quick-add on the heading's middle line (frame 01). */
-app-page-header {
-  --page-header-align: center;
-}
-
 .archived {
   margin-block-end: var(--space-24);
 }

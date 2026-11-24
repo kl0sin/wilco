@@ -1,0 +1,102 @@
+@if (person()) {
+  <!-- Under 900 px: one slim line with the menu button; the same sidebar slides over the page (overlays mockup, "At 390 px wide"). -->
+  <div class="top-line" [attr.inert]="open() ? '' : null">
+    <button
+      #opener
+      type="button"
+      class="wl-icon-button"
+      [attr.aria-controls]="'wl-sidebar'"
+      [attr.aria-expanded]="open()"
+      aria-label="Menu"
+      i18n-aria-label
+      (click)="show()"
+    >
+      <app-icon name="menu" [size]="16" />
+    </button>
+    <a class="brand" routerLink="/"
+      ><app-mark /><span class="word" i18n="Product name">wilco</span></a
+    >
+  </div>
+  <aside
+    #aside
+    id="wl-sidebar"
+    class="side"
+    aria-label="Sidebar"
+    i18n-aria-label
+    [class.wl-collapsed]="collapsed()"
+    [class.open]="open()"
+    [attr.role]="open() ? 'dialog' : null"
+    [attr.aria-modal]="open() ? 'true' : null"
+  >
+    <div class="brand-row">
+      <a class="brand" routerLink="/" [attr.aria-label]="collapsed() ? homeLabel : null"
+        ><span class="wl-beacon"><app-mark /></span
+        ><span class="word" i18n="Product name">wilco</span></a
+      >
+      <button
+        type="button"
+        class="wl-icon-button theme"
+        [attr.aria-label]="themeLabel()"
+        (click)="toggleTheme($event)"
+      >
+        <app-icon [name]="theme.resolved() === 'dark' ? 'sun' : 'moon'" [size]="16" />
+      </button>
+      @if (open()) {
+        <button
+          type="button"
+          class="wl-icon-button"
+          aria-label="Close the menu"
+          i18n-aria-label
+          (click)="hide(true)"
+        >
+          <app-icon name="close" [size]="12" />
+        </button>
+      }
+    </div>
+    @defer (on immediate) {
+      <app-project-switcher />
+      <app-project-nav />
+    }
+    <p class="wl-nav-group" i18n>Your organisation</p>
+    <nav class="wl-nav" aria-label="Organisation" i18n-aria-label>
+      @for (link of organisation(); track link.path) {
+        <a
+          class="wl-nav-link"
+          [routerLink]="link.path"
+          [attr.aria-current]="link.current"
+          [attr.data-tip]="link.label"
+          ><app-icon [name]="link.icon" [size]="16" /><span class="wl-nav-label">{{
+            link.label
+          }}</span></a
+        >
+      }
+    </nav>
+    <span class="grow"></span>
+    <button
+      type="button"
+      class="wl-icon-button collapse"
+      [attr.aria-label]="collapsed() ? expandLabel : collapseLabel"
+      [attr.aria-pressed]="collapsed()"
+      (click)="toggleCollapsed()"
+    >
+      <app-icon name="collapse" [size]="16" />
+    </button>
+    @defer (on immediate) {
+      <app-user-menu />
+    } @error {
+      <!-- The menu's chunk could not be loaded (for example after a redeploy): signing out still works. -->
+      <button type="button" class="sign-out" appButton="ink" size="md" (click)="signOut()" i18n>
+        Sign out
+      </button>
+    }
+  </aside>
+  @if (open()) {
+    <div class="scrim" aria-hidden="true" (click)="hide(true)"></div>
+  }
+} @else {
+  <header class="brand-line">
+    <a class="brand" routerLink="/"
+      ><app-mark /><span class="word" i18n="Product name">wilco</span></a
+    >
+  </header>
+}

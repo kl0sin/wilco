@@ -3,7 +3,7 @@
 @let project = store.project();
 @switch (state) {
   @case ('missing') {
-    <app-page width="full">
+    <app-page>
       <app-page-state
         look="framed"
         kind="missing"
@@ -17,7 +17,7 @@
     </app-page>
   }
   @case ('failed') {
-    <app-page width="full">
+    <app-page>
       <app-page-state
         look="framed"
         kind="failed"
@@ -77,7 +77,7 @@
           }
         </ng-template>
         <app-page-header>
-          <h1 heading class="wl-page-title wl-page-title--compact">
+          <h1 heading class="wl-page-title">
             @if (sprint(); as sprint) {
               {{ sprint.name }}
             } @else {
@@ -352,27 +352,29 @@
               }
             </div>
           </div>
-          <app-board-done-panel
-            [statuses]="lanes().done"
-            [cards]="board.done"
-            [more]="board.doneMore"
-            [scope]="board.scope"
-            [projectKey]="key()"
-            [filtered]="shownFiltered()"
-            [canMove]="canMove()"
-            [movesOf]="movesOf()"
-            [hintId]="canMove() ? hintId : null"
-            [dragOff]="!canMove() || split()"
-            [accepts]="accepts()"
-            [dragged]="dragged()"
-            [pendingKey]="waiting()?.card?.key ?? null"
-            [held]="held()"
-            [sheet]="sheet()"
-            (picked)="picked($event)"
-            (lifted)="lifted($event)"
-            (landed)="landed()"
-            (dropped)="dropped($event)"
-          />
+          <app-board-done-rail [folded]="doneFolded()" (fold)="foldDone($event)">
+            <app-board-done-panel
+              [statuses]="lanes().done"
+              [cards]="board.done"
+              [more]="board.doneMore"
+              [scope]="board.scope"
+              [projectKey]="key()"
+              [filtered]="shownFiltered()"
+              [canMove]="canMove()"
+              [movesOf]="movesOf()"
+              [hintId]="canMove() ? hintId : null"
+              [dragOff]="!canMove() || split()"
+              [accepts]="accepts()"
+              [dragged]="dragged()"
+              [pendingKey]="waiting()?.card?.key ?? null"
+              [held]="held()"
+              [sheet]="sheet()"
+              (picked)="picked($event)"
+              (lifted)="lifted($event)"
+              (landed)="landed()"
+              (dropped)="dropped($event)"
+            />
+          </app-board-done-rail>
         </div>
       }
     }

@@ -1,36 +1,104 @@
-@if (shown() ? key() : null; as key) {
-  <button
-    type="button"
-    class="trigger"
-    appButton="ghost"
-    size="md"
-    [cdkMenuTriggerFor]="menu"
-    [cdkMenuPosition]="positions"
-    (cdkMenuOpened)="retry()"
-  >
-    <span class="name">{{ current()?.name }}&ngsp;</span>
-    <span class="mono key">{{ key }}</span>
-    <app-icon name="chevron-down" [size]="10" />
-  </button>
-  <ng-template #menu>
-    <div cdkMenu appMenuPanel class="panel">
-      @for (project of projects(); track project.id) {
-        <button
-          type="button"
-          appMenuItem
-          cdkMenuItem
-          [attr.aria-current]="project.key === key ? 'true' : null"
-          (cdkMenuItemTriggered)="go('/projects/' + project.key)"
-        >
-          {{ project.name }} <span class="mono">{{ project.key }}</span>
-          @if (project.key === key) {
-            <app-icon class="current" name="check" [size]="12" />
-          }
-        </button>
+@let project = inProject() ? current() : null;
+<button
+  #trigger
+  type="button"
+  class="trigger"
+  cdkOverlayOrigin
+  #origin="cdkOverlayOrigin"
+  [attr.aria-haspopup]="'dialog'"
+  [attr.aria-expanded]="open()"
+  [attr.data-tip]="project?.name ?? null"
+  (click)="open() ? close(false) : show()"
+  (keydown)="typeOnTrigger($event)"
+>
+  @if (project) {
+    <app-project-tile [project]="project" [size]="28" />
+    <span class="words"
+      ><span class="name">{{ project.name }}&ngsp;</span
+      ><span class="key">{{ project.key }}</span></span
+    >
+  } @else if (inProject() && key(); as key) {
+    <span class="tile-wait"></span>
+    <span class="words"
+      ><span class="key">{{ key }}</span></span
+    >
+  } @else {
+    <span class="tile-wait"><app-icon name="projects" [size]="16" /></span>
+    <span class="words"><span class="name" i18n>Choose a project</span></span>
+  }
+  <app-icon class="updown" name="updown" [size]="16" />
+</button>
+<ng-template
+  cdkConnectedOverlay
+  [cdkConnectedOverlayOrigin]="origin"
+  [cdkConnectedOverlayOpen]="open()"
+  [cdkConnectedOverlayPositions]="positions"
+  (attach)="focusField()"
+  (detach)="close(false)"
+  (overlayOutsideClick)="close(false)"
+  (overlayKeydown)="$event.key === 'Escape' && close(true)"
+>
+  <div class="wl-menu-panel pop" role="dialog" aria-label="Switch project" i18n-aria-label>
+    <label class="find">
+      <app-icon name="search" [size]="14" />
+      <input
+        #field
+        type="text"
+        role="combobox"
+        [attr.aria-autocomplete]="'list'"
+        aria-expanded="true"
+        [attr.aria-controls]="listId"
+        [attr.aria-activedescendant]="rows().length ? optionId(active()) : null"
+        placeholder="Find a project"
+        i18n-placeholder
+        aria-label="Find a project"
+        i18n-aria-label
+        autocomplete="off"
+        spellcheck="false"
+        [value]="query()"
+        (input)="query.set($any($event.target).value)"
+        (keydown)="keydown($event)"
+      />
+    </label>
+    <p class="group" [id]="listId + '-head'">
+      @if (query().trim()) {
+        @if (rows().length) {
+          <ng-container i18n>Matches</ng-container>
+        } @else {
+          <ng-container i18n>No project matches</ng-container>
+        }
+      } @else {
+        <ng-container i18n>Recent</ng-container>
       }
-      <button type="button" appMenuItem cdkMenuItem (cdkMenuItemTriggered)="go('/')" i18n>
-        All projects
-      </button>
-    </div>
-  </ng-template>
-}
+    </p>
+    <ul role="listbox" [id]="listId" [attr.aria-labelledby]="listId + '-head'">
+      @for (row of rows(); track row.id; let i = $index) {
+        <li
+          role="option"
+          [id]="optionId(i)"
+          [attr.aria-selected]="i === active()"
+          [class.active]="i === active()"
+          tabindex="-1"
+          (mousedown)="$event.preventDefault()"
+          (mousemove)="active.set(i)"
+          (click)="go(row.key)"
+          (keydown.enter)="go(row.key)"
+        >
+          <app-project-tile [project]="row" [size]="28" />
+          <span class="words"
+            ><span class="name">{{ row.name }}&ngsp;</span
+            ><span class="key">{{ row.key }}</span></span
+          >
+          @if (row.key === key()) {
+            <app-icon class="check" name="check" [size]="14" />&ngsp;<span class="tw:sr-only" i18n
+              >(current)</span
+            >
+          }
+        </li>
+      }
+    </ul>
+    <a class="all" routerLink="/" (click)="close(false)"
+      ><app-icon name="projects" [size]="16" /><span i18n>All projects</span></a
+    >
+  </div>
+</ng-template>

@@ -1,0 +1,191 @@
+/* The looks the sidebar shares with its deferred parts (the project's views, the switcher, the account row), which cannot import one another's styles: the beacon, a quiet icon button and the nav rows, open and folded to icons (d-beacon-signal base.css, motion table). */
+@layer components {
+  /* The beacon: one ring from the logo every cycle; under reduced motion one still, faint ring. */
+  .wl-beacon {
+    --beacon-scale: 2.3;
+    --beacon-delay: 1.2s;
+    position: relative;
+    display: flex;
+    align-self: flex-start;
+    inline-size: fit-content;
+  }
+
+  .wl-beacon::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-round);
+    box-shadow: 0 0 0 var(--focus-offset) var(--accent);
+    opacity: 0;
+    animation: wl-beacon var(--dur-beacon) cubic-bezier(0.2, 0.6, 0.3, 1) var(--beacon-delay)
+      infinite;
+    pointer-events: none;
+  }
+
+  @keyframes wl-beacon {
+    0% {
+      transform: scale(1);
+      opacity: 0.55;
+    }
+    30%,
+    100% {
+      transform: scale(var(--beacon-scale));
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wl-beacon::after {
+      animation: none;
+      opacity: 0.25;
+      transform: scale(1.5);
+    }
+  }
+
+  .wl-icon-button {
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    inline-size: var(--control-md);
+    block-size: var(--control-md);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: none;
+    color: var(--text3);
+    cursor: pointer;
+    transition: var(--transition-colors);
+  }
+
+  .wl-icon-button:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  .wl-nav {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  .wl-nav-group {
+    margin: 0;
+    padding: var(--space-18) var(--space-10) var(--space-6);
+    font-size: var(--fs-caption);
+    line-height: var(--lh-caption);
+    font-weight: var(--fw-medium);
+    color: var(--text3);
+  }
+
+  /* A row: hover lightens it and nudges its icon; the current one is a card with the orange tick at the sidebar's edge. */
+  .wl-nav-link {
+    --nav-tick: 3px;
+    --nav-row: 34px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--space-10);
+    min-block-size: var(--nav-row);
+    padding: 0 var(--space-10);
+    border-radius: var(--radius-nav);
+    color: var(--text2);
+    font-weight: var(--fw-medium);
+    text-decoration: none;
+    transition: var(--transition-colors);
+  }
+
+  .wl-nav-link app-icon {
+    color: var(--text3);
+    transition:
+      color var(--dur-fast) var(--curve-out),
+      transform var(--dur-base) cubic-bezier(0.3, 1.4, 0.6, 1);
+  }
+
+  .wl-nav-link:hover {
+    background: var(--hover);
+    color: var(--text);
+  }
+
+  .wl-nav-link:hover app-icon {
+    color: var(--text);
+    transform: translateX(calc(var(--lift) * -1));
+  }
+
+  .wl-nav-link:active {
+    background: var(--press);
+  }
+
+  .wl-nav-link[aria-current] {
+    background: var(--card);
+    color: var(--text);
+    font-weight: var(--fw-strong);
+    box-shadow: var(--card-shadow);
+  }
+
+  .wl-nav-link[aria-current] app-icon {
+    color: var(--text);
+  }
+
+  .wl-nav-link[aria-current]::before {
+    content: '';
+    position: absolute;
+    inset-inline-start: calc(var(--space-12) * -1);
+    inset-block: var(--space-8);
+    inline-size: var(--nav-tick);
+    border-radius: 0 var(--nav-tick) var(--nav-tick) 0;
+    background: var(--accent);
+  }
+
+  .wl-nav-label {
+    min-inline-size: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  /* Folded to icons (900 px and wider): the words stay the rows' names and show as a tooltip on hover and focus. */
+  @media not (width < 900px) {
+    .wl-collapsed .wl-nav-group {
+      --nav-rule: 1px;
+      block-size: var(--nav-rule);
+      margin: var(--space-12) var(--space-8);
+      padding: 0;
+      overflow: hidden;
+      background: var(--hairline2);
+      color: transparent;
+    }
+
+    .wl-collapsed .wl-nav-link {
+      justify-content: center;
+      inline-size: var(--nav-row);
+      padding: 0;
+    }
+
+    .wl-collapsed .wl-nav-label {
+      --nav-hidden: 1px;
+      position: absolute;
+      inline-size: var(--nav-hidden);
+      block-size: var(--nav-hidden);
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .wl-collapsed .wl-nav-link:is(:hover, :focus-visible)::after {
+      content: attr(data-tip);
+      position: absolute;
+      inset-inline-start: calc(100% + var(--space-12));
+      z-index: var(--z-toast);
+      padding: var(--space-4) var(--space-8);
+      border-radius: var(--radius-md);
+      background: var(--ink);
+      color: var(--on-ink);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      white-space: nowrap;
+      pointer-events: none;
+    }
+
+    .wl-collapsed .wl-nav-link[aria-current]::before {
+      inset-inline-start: calc(var(--space-16) * -1);
+    }
+  }
+}

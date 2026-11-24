@@ -60,17 +60,21 @@ describe('ProjectNav', () => {
     ['/projects/FLT/backlog', 'Backlog'],
     ['/projects/FLT/board', 'Board'],
     ['/projects/FLT/board?scope=open&assignee=me', 'Board'],
-    ['/projects/FLT/members', null],
-    ['/projects/FLT/settings/types', null],
+    ['/projects/FLT/members', 'Members'],
+    ['/projects/FLT/settings', 'Settings'],
+    ['/projects/FLT/settings/types', 'Settings'],
   ])(
-    'shows Issues, Board and Backlog for the open project and marks the current one: %s',
+    'shows Issues, Backlog, Board, Members and Settings for the open project and marks the current one: %s',
     async (url, current) => {
       const { el, links } = await at(url);
       expect(el.querySelector('nav')?.getAttribute('aria-label')).toBe('Project');
+      const mark = (name: string) => (current === name ? 'page' : null);
       expect(links()).toEqual([
-        ['Issues', '/projects/FLT', current === 'Issues' ? 'page' : null],
-        ['Board', '/projects/FLT/board', current === 'Board' ? 'page' : null],
-        ['Backlog', '/projects/FLT/backlog', current === 'Backlog' ? 'page' : null],
+        ['Issues', '/projects/FLT', mark('Issues')],
+        ['Backlog', '/projects/FLT/backlog', mark('Backlog')],
+        ['Board', '/projects/FLT/board', mark('Board')],
+        ['Members', '/projects/FLT/members', mark('Members')],
+        ['Settings', '/projects/FLT/settings', mark('Settings')],
       ]);
     },
   );
@@ -79,8 +83,10 @@ describe('ProjectNav', () => {
     const { links } = await at('/issues/LOGISTICS1-1234');
     expect(links().map(([, href]) => href)).toEqual([
       '/projects/LOGISTICS1',
-      '/projects/LOGISTICS1/board',
       '/projects/LOGISTICS1/backlog',
+      '/projects/LOGISTICS1/board',
+      '/projects/LOGISTICS1/members',
+      '/projects/LOGISTICS1/settings',
     ]);
   });
 
@@ -105,11 +111,11 @@ describe('ProjectNav', () => {
         body: [project('FLT'), { ...project('OPS'), key: 'OPS', name: 'Operations' }],
       },
     ]);
-    expect(el.querySelectorAll('nav a').length).toBe(3);
+    expect(el.querySelectorAll('nav a').length).toBe(5);
   });
 
   it('keeps the nav when the list could not be loaded', async () => {
     const { el } = await at('/projects/FLT', { status: 500, body: '' });
-    expect(el.querySelectorAll('nav a').length).toBe(3);
+    expect(el.querySelectorAll('nav a').length).toBe(5);
   });
 });

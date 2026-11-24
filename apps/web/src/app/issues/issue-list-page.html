@@ -43,12 +43,6 @@
       }
       @if (project) {
         <div actions class="tools">
-          <a appButton="line" size="md" [routerLink]="['/projects', key(), 'members']"
-            ><app-icon name="people" /><ng-container i18n>Members</ng-container></a
-          >
-          <a appButton="line" size="md" [routerLink]="['/projects', key(), 'settings']"
-            ><app-icon name="sliders" /><ng-container i18n>Settings</ng-container></a
-          >
           @if (mayAdd()) {
             <app-quick-add [busy]="busy()" (add)="add($event)"
               ><ng-container quickAddSaid>{{ added() }}</ng-container></app-quick-add

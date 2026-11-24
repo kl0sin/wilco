@@ -1,0 +1,131 @@
+/* The sidebar (d-beacon-signal side.html, base.css); the looks it shares with the deferred parts are in shell.css. */
+:host {
+  --side-row: 36px;
+  --instant: 0s;
+  display: contents;
+}
+.side {
+  position: sticky;
+  inset-block-start: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  inline-size: var(--sidebar-width);
+  block-size: 100dvh;
+  padding: var(--space-12);
+  overflow-y: auto;
+  background: var(--rail);
+  view-transition-name: var(--sidebar-transition, sidebar);
+}
+.side.wl-collapsed {
+  inline-size: var(--sidebar-collapsed);
+  align-items: center;
+  overflow: visible;
+}
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-block-size: var(--side-row);
+  padding-inline: var(--space-8) var(--space-4);
+}
+.wl-collapsed .brand-row {
+  flex-direction: column;
+  padding: 0;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  margin-inline-end: auto;
+  border-radius: var(--radius-md);
+  font-family: var(--font-display);
+  font-size: var(--fs-display-brand);
+  line-height: 1;
+  font-weight: var(--fw-display);
+  color: var(--text);
+  text-decoration: none;
+}
+.wl-collapsed .brand {
+  margin: 0;
+}
+.word {
+  margin-block-start: calc(var(--space-2) * -1);
+}
+.wl-collapsed .word {
+  display: none;
+}
+.grow {
+  flex: 1;
+}
+.collapse {
+  align-self: flex-start;
+}
+.wl-collapsed .collapse {
+  align-self: center;
+}
+.top-line,
+.scrim {
+  display: none;
+}
+.brand-line {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--bar-height);
+  padding-inline: var(--gutter);
+}
+/* Under 900 px: the slim top line, and the sidebar as a slide-over (out of sight and out of the tab order until opened). */
+@media (width < 900px) {
+  .top-line {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--z-bar);
+    display: flex;
+    align-items: center;
+    gap: var(--space-8);
+    min-block-size: var(--control-xxl);
+    padding-inline: var(--space-8);
+    background: var(--rail);
+  }
+  .side,
+  .side.wl-collapsed {
+    position: fixed;
+    inset-inline-start: 0;
+    z-index: calc(var(--z-sticky) + 1);
+    inline-size: min(var(--sidebar-over), 100%);
+    align-items: stretch;
+    overflow-y: auto;
+    box-shadow: var(--menu-shadow);
+    visibility: hidden;
+    transform: translateX(-100%);
+    transition:
+      transform var(--dur-base) var(--curve-out),
+      visibility var(--instant) linear var(--dur-base);
+  }
+  .side.open {
+    visibility: visible;
+    transform: none;
+    transition: transform var(--dur-base) var(--curve-out);
+  }
+  .wl-collapsed .brand-row {
+    flex-direction: row;
+    padding-inline: var(--space-8) var(--space-4);
+  }
+  .wl-collapsed .word {
+    display: inline;
+  }
+  .collapse {
+    display: none;
+  }
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-sticky);
+    background: var(--veil);
+  }
+  .brand-line {
+    padding-inline: var(--gutter-narrow);
+  }
+}

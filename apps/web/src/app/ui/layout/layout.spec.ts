@@ -21,21 +21,21 @@ import { Stage } from './stage';
   `,
 })
 class Host {
-  readonly width = signal<PageWidth>('wide');
+  readonly width = signal<PageWidth>('workspace');
 }
 
 describe('layout primitives', () => {
-  it('Page takes the width it is given, wide unless told otherwise, and is not a landmark', async () => {
+  it('Page takes the width it is given, workspace unless told otherwise, and is not a landmark', async () => {
     const fixture = TestBed.createComponent(Host);
     await fixture.whenStable();
     const page = (fixture.nativeElement as HTMLElement).querySelector('app-page');
     const widths: (string | null | undefined)[] = [page?.getAttribute('data-width')];
-    for (const width of ['form', 'full'] as const) {
+    for (const width of ['reading'] as const) {
       fixture.componentInstance.width.set(width);
       await fixture.whenStable();
       widths.push(page?.getAttribute('data-width'));
     }
-    expect([widths, page?.getAttribute('role')]).toEqual([['wide', 'form', 'full'], null]);
+    expect([widths, page?.getAttribute('role')]).toEqual([['workspace', 'reading'], null]);
   });
 
   it('Split keeps the main column before the aside, in the DOM and so in reading order', async () => {

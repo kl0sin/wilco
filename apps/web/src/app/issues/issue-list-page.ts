@@ -89,7 +89,6 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     }
     app-page-header {
       --page-header-space: var(--space-24);
-      --page-header-align: flex-start;
       /* Narrower than this beside Members and the quick-add, the heading breaks inside its words: the actions go under it instead (640 to about 850). */
       --page-header-heading-min: 320px;
     }

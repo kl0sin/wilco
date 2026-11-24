@@ -1,131 +1,38 @@
-@switch (drawn()) {
-  @case ('st-reopened') {
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      aria-hidden="true"
-      style="flex-shrink: 0"
-      [attr.data-glyph]="drawn()"
-    >
-      <circle cx="7" cy="7" r="5.25" stroke-width="1.6" style="stroke: var(--st-reopened)"></circle>
-      <circle cx="7" cy="7" r="2" style="fill: var(--st-reopened)"></circle>
-    </svg>
-  }
-  @case ('st-progress') {
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      aria-hidden="true"
-      style="flex-shrink: 0"
-      [attr.data-glyph]="drawn()"
-    >
-      <circle cx="7" cy="7" r="5.25" stroke-width="1.6" style="stroke: var(--st-progress)"></circle>
-      <path d="M7 3.5a3.5 3.5 0 0 1 0 7z" style="fill: var(--st-progress)"></path>
-    </svg>
-  }
-  @case ('st-review') {
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      aria-hidden="true"
-      style="flex-shrink: 0"
-      [attr.data-glyph]="drawn()"
-    >
-      <circle cx="7" cy="7" r="5.25" stroke-width="1.6" style="stroke: var(--st-review)"></circle>
-      <path d="M7 3.5a3.5 3.5 0 1 1-3.5 3.5H7z" style="fill: var(--st-review)"></path>
-    </svg>
-  }
-  @case ('st-readyqa') {
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      aria-hidden="true"
-      style="flex-shrink: 0"
-      [attr.data-glyph]="drawn()"
-    >
-      <circle cx="7" cy="7" r="5.25" stroke-width="1.6" style="stroke: var(--st-readyqa)"></circle>
-      <path d="M7 3.5a3.5 3.5 0 1 1-2.47 1.03L7 7z" style="fill: var(--st-readyqa)"></path>
-    </svg>
-  }
-  @case ('st-inqa') {
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      aria-hidden="true"
-      style="flex-shrink: 0"
-      [attr.data-glyph]="drawn()"
-    >
-      <circle cx="7" cy="7" r="5.25" stroke-width="1.6" style="stroke: var(--st-inqa)"></circle>
-      <circle cx="7" cy="7" r="3.5" style="fill: var(--st-inqa)"></circle>
-    </svg>
-  }
-  @case ('st-done') {
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      aria-hidden="true"
-      style="flex-shrink: 0"
-      [attr.data-glyph]="drawn()"
-    >
-      <circle cx="7" cy="7" r="6" style="fill: var(--st-done)"></circle>
+@let look = this.look();
+<svg
+  width="14"
+  height="14"
+  viewBox="0 0 14 14"
+  fill="none"
+  aria-hidden="true"
+  [attr.data-glyph]="drawn()"
+  [attr.data-step]="look.step"
+>
+  @switch (look.shape) {
+    @case ('disc') {
+      <circle cx="7" cy="7" r="6.15" [style.fill]="colour()"></circle>
       <path
-        d="M4.4 7.1 6.2 8.9 9.6 5.3"
+        [attr.d]="drawn() === 'st-closed' ? 'M5 5l4 4M9 5 5 9' : 'M4.4 7.1 6.2 8.9 9.6 5.3'"
         stroke-width="1.6"
         stroke-linecap="round"
         stroke-linejoin="round"
-        style="stroke: var(--card)"
+        class="mark"
       ></path>
-    </svg>
-  }
-  @case ('st-closed') {
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      aria-hidden="true"
-      style="flex-shrink: 0"
-      [attr.data-glyph]="drawn()"
-    >
-      <circle cx="7" cy="7" r="6" style="fill: var(--st-closed)"></circle>
-      <path
-        d="M5 5l4 4M9 5 5 9"
-        stroke-width="1.6"
-        stroke-linecap="round"
-        style="stroke: var(--card)"
-      ></path>
-    </svg>
-  }
-  @default {
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 14 14"
-      fill="none"
-      aria-hidden="true"
-      style="flex-shrink: 0"
-      [attr.data-glyph]="drawn()"
-    >
+    }
+    @default {
       <circle
         cx="7"
         cy="7"
-        r="5.25"
-        stroke-width="1.6"
-        stroke-dasharray="2.4 1.8"
-        style="stroke: var(--st-todo)"
+        r="5.4"
+        stroke-width="1.5"
+        [attr.stroke-dasharray]="look.shape === 'dashed' ? '2.3 1.9' : null"
+        [style.stroke]="colour()"
       ></circle>
-    </svg>
+      @if (look.wedge; as wedge) {
+        <path [attr.d]="wedge" [style.fill]="colour()"></path>
+      } @else if (look.shape === 'dot') {
+        <circle cx="7" cy="7" r="2" [style.fill]="colour()"></circle>
+      }
+    }
   }
-}
+</svg>

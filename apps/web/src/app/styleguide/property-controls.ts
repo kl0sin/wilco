@@ -166,7 +166,7 @@ interface SizeOption extends SelectOption<Size | null> {
       box-sizing: border-box;
       display: grid;
       gap: var(--space-2);
-      inline-size: var(--rail-width);
+      inline-size: min(100%, var(--rail-width));
       max-inline-size: 100%;
       margin: 0;
       padding: var(--space-16);

@@ -24,6 +24,35 @@ describe('Styleguide', () => {
     localStorage.clear();
   });
 
+  it('shows the shell: the sidebar rows with the current one and the beacon; the board parts the folded Done rail', async () => {
+    const { el, fixture } = await render();
+    const section = el.querySelector('section[aria-labelledby="styleguide-shell"]') as HTMLElement;
+    expect([
+      section.querySelector('h2')?.textContent?.trim(),
+      [...section.querySelectorAll('.wl-nav-link')].map((link) => [
+        link.textContent?.trim(),
+        link.getAttribute('aria-current'),
+      ]),
+      section.querySelector('.wl-beacon app-mark') !== null,
+    ]).toEqual([
+      'Shell',
+      [
+        ['Board', 'page'],
+        ['Members', null],
+      ],
+      true,
+    ]);
+    const board = el.querySelector('section[aria-labelledby="styleguide-board"]') as HTMLElement;
+    const rail = board.querySelector<HTMLButtonElement>('app-board-done-rail button');
+    expect([rail?.getAttribute('aria-label'), rail?.getAttribute('aria-expanded')]).toEqual([
+      'Show the Done column',
+      'false',
+    ]);
+    rail?.click();
+    await fixture.whenStable();
+    expect(board.textContent).toContain('Opened here: nothing changes in the styleguide.');
+  });
+
   it('shows the issue parts as they are: status controls, four rails, the move panel on demand, the banner and the issue rows', async () => {
     const { el, fixture } = await render();
     const section = el.querySelector(

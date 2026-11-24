@@ -3,7 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer, type Reply } from '../api/testing';
 import { projectKeyOf } from './current-url';
-import { ProjectSwitcher } from './project-switcher';
+import { ProjectSwitcher, readRecent, rememberRecent, switcherRows } from './project-switcher';
 
 it.each([
   ['/projects/FLT', 'FLT'],
@@ -18,7 +18,6 @@ it.each([
 });
 
 describe('ProjectSwitcher', () => {
-  const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
   const LIST: Reply = {
     status: 200,
     body: [
@@ -60,41 +59,145 @@ describe('ProjectSwitcher', () => {
     await harness.navigateByUrl(url);
     await harness.fixture.whenStable();
     const el = harness.fixture.nativeElement as HTMLElement;
+    const settle = () => harness.fixture.whenStable();
     return {
       harness,
       el,
-      trigger: el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]'),
+      settle,
+      trigger: el.querySelector<HTMLButtonElement>('button[aria-haspopup="dialog"]'),
     };
   }
+  /** The words a person hears: the tile's key is drawn, aria-hidden. */
+  const words = (node: Element | null | undefined) => {
+    const copy = node?.cloneNode(true) as Element | undefined;
+    copy?.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+    return copy?.textContent?.replace(/\s+/g, ' ').trim();
+  };
+  const field = () => document.querySelector<HTMLInputElement>('[role="combobox"]');
+  const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].map(words);
+  const type = async (text: string, settle: () => Promise<void>) => {
+    const input = field();
+    if (!input) throw new Error('no field');
+    input.value = text;
+    input.dispatchEvent(new Event('input'));
+    await settle();
+  };
+  const press = async (key: string, settle: () => Promise<void>) => {
+    field()?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    await settle();
+  };
+  beforeEach(() => localStorage.clear());
   afterEach(() => vi.restoreAllMocks());
-  it('renders nothing away from a project', async () => {
-    expect((await at('/')).trigger).toBeNull();
+
+  it('asks to choose a project away from one', async () => {
+    expect(words((await at('/')).trigger)).toBe('Choose a project');
   });
-  it('names the current project and lists them all', async () => {
-    const { harness, trigger } = await at('/issues/FLT-449');
-    expect(trigger?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Fleet FLT');
+  it('names the current project, and opens on Recent with it checked, the field focused', async () => {
+    const { trigger, settle } = await at('/issues/FLT-449');
+    expect([words(trigger), trigger?.getAttribute('aria-expanded')]).toEqual([
+      'Fleet FLT',
+      'false',
+    ]);
     trigger?.click();
-    await harness.fixture.whenStable();
-    const items = [...(menu()?.querySelectorAll('[role="menuitem"]') ?? [])];
-    expect(
-      items.map((item) => [
-        item.textContent?.replace(/\s+/g, ' ').trim(),
-        item.getAttribute('aria-current'),
-      ]),
-    ).toEqual([
-      ['Fleet FLT', 'true'],
-      ['Operations OPS', null],
-      ['All projects', null],
+    await settle();
+    expect(trigger?.getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('[role="dialog"]')?.getAttribute('aria-label')).toBe(
+      'Switch project',
+    );
+    expect(document.activeElement).toBe(field());
+    expect(words(document.querySelector('[role="dialog"] .group'))).toBe('Recent');
+    expect(options()).toEqual(['Fleet FLT (current)', 'Operations OPS']);
+    expect(words(document.querySelector('[role="dialog"] a'))).toBe('All projects');
+  });
+  it('lists the recent projects of this browser first, newest first, and keeps at most five', async () => {
+    rememberRecent('OPS');
+    expect(readRecent()).toEqual(['OPS']);
+    for (const key of ['A1', 'A2', 'A3', 'A4', 'A5', 'A6']) rememberRecent(key);
+    expect(readRecent()).toEqual(['A6', 'A5', 'A4', 'A3', 'A2']);
+    const rows = [
+      { key: 'FLT', name: 'Fleet' },
+      { key: 'OPS', name: 'Operations' },
+      { key: 'A2', name: 'Two' },
+    ];
+    expect(switcherRows(rows, ['A2', 'OPS'], '').map((row) => row.key)).toEqual([
+      'A2',
+      'OPS',
+      'FLT',
     ]);
-    // The current project is marked in sight too, not only by aria-current.
-    expect(items.map((item) => item.querySelector('app-icon') !== null)).toEqual([
-      true,
-      false,
-      false,
+  });
+  it('falls back to the first projects when storage is empty, unreadable or blocked', () => {
+    localStorage.setItem('wilco.recent-projects', '{not json');
+    expect(readRecent()).toEqual([]);
+    const original = Storage.prototype.getItem;
+    Storage.prototype.getItem = () => {
+      throw new Error('blocked');
+    };
+    try {
+      expect(readRecent()).toEqual([]);
+      expect(() => rememberRecent('FLT')).not.toThrow();
+    } finally {
+      Storage.prototype.getItem = original;
+    }
+  });
+  it('finds a project by name or key and stays short among hundreds', () => {
+    const many = Array.from({ length: 300 }, (_, i) => ({ key: `P${i}`, name: `Project ${i}` }));
+    expect(switcherRows(many, [], '').length).toBe(5);
+    expect(switcherRows(many, [], 'project').length).toBe(8);
+    expect(switcherRows(many, [], 'p29').map((row) => row.key)).toEqual([
+      'P29',
+      'P290',
+      'P291',
+      'P292',
+      'P293',
+      'P294',
+      'P295',
+      'P296',
     ]);
+    expect(switcherRows([{ key: 'OPS', name: 'Operations' }], [], 'nothing')).toEqual([]);
+  });
+  it('remembers the project in view as the most recent', async () => {
+    await at('/projects/OPS/board');
+    expect(readRecent()).toEqual(['OPS']);
+  });
+  it('filters as the person types, moves with the arrows and opens the chosen one with Enter', async () => {
+    const { trigger, settle } = await at('/projects/FLT');
+    trigger?.click();
+    await settle();
+    await type('op', settle);
+    expect(words(document.querySelector('[role="dialog"] .group'))).toBe('Matches');
+    expect(options()).toEqual(['Operations OPS']);
+    await type('', settle);
+    await press('ArrowDown', settle);
+    const active = field()?.getAttribute('aria-activedescendant');
+    expect(words(document.getElementById(active ?? ''))).toBe('Operations OPS');
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
-    (items[1] as HTMLElement).click();
+    await press('Enter', settle);
     expect(navigate).toHaveBeenCalledWith('/projects/OPS');
+    expect(trigger?.getAttribute('aria-expanded')).toBe('false');
+  });
+  it('says when nothing matches', async () => {
+    const { trigger, settle } = await at('/projects/FLT');
+    trigger?.click();
+    await settle();
+    await type('zzz', settle);
+    expect([words(document.querySelector('[role="dialog"] .group')), options()]).toEqual([
+      'No project matches',
+      [],
+    ]);
+  });
+  it('opens with the letter typed on the button, and Escape closes it and gives focus back', async () => {
+    const { trigger, settle } = await at('/projects/FLT');
+    trigger?.focus();
+    trigger?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'o', bubbles: true, cancelable: true }),
+    );
+    await settle();
+    expect(field()?.value).toBe('o');
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true, cancelable: true }),
+    );
+    await settle();
+    expect([field(), document.activeElement]).toEqual([null, trigger]);
   });
   it('leaves archived projects out, and still names one opened by its address', async () => {
     const body = (LIST as { body: object[] }).body;
@@ -105,28 +208,20 @@ describe('ProjectSwitcher', () => {
       name: 'Harbour',
       archivedAt: '2026-11-13T10:00:00.000Z',
     };
-    const { harness, trigger } = await at('/projects/HRB', {
+    const { trigger, settle } = await at('/projects/HRB', {
       status: 200,
       body: [...body, harbour],
     });
-    expect(trigger?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Harbour HRB');
+    expect(words(trigger)).toBe('Harbour HRB');
     trigger?.click();
-    await harness.fixture.whenStable();
-    expect(
-      [...(menu()?.querySelectorAll('[role="menuitem"]') ?? [])].map((item) =>
-        item.textContent?.replace(/\s+/g, ' ').trim(),
-      ),
-    ).toEqual(['Fleet FLT', 'Operations OPS', 'All projects']);
+    await settle();
+    expect(options()).toEqual(['Fleet FLT', 'Operations OPS']);
   });
   it('asks again when it is opened after the list could not be loaded', async () => {
-    const { harness, trigger } = await at('/projects/FLT', ['offline', LIST]);
-    expect(trigger?.textContent?.replace(/\s+/g, ' ').trim()).toBe('FLT');
+    const { trigger, settle } = await at('/projects/FLT', ['offline', LIST]);
+    expect(words(trigger)).toBe('FLT');
     trigger?.click();
-    await harness.fixture.whenStable();
-    expect(
-      [...(menu()?.querySelectorAll('[role="menuitem"]') ?? [])].map((item) =>
-        item.textContent?.replace(/\s+/g, ' ').trim(),
-      ),
-    ).toEqual(['Fleet FLT', 'Operations OPS', 'All projects']);
+    await settle();
+    expect(options()).toEqual(['Fleet FLT (current)', 'Operations OPS']);
   });
 });

@@ -1,4 +1,4 @@
-<app-page width="full">
+<app-page>
   <!-- While Try again runs, the failed state stays (its button busy and focused) instead of the loading state. -->
   @let state = retry.busy() ? 'failed' : store.state();
   @let project = state === 'ready' ? store.project() : null;

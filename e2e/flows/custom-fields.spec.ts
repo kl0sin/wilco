@@ -85,9 +85,11 @@ test('a field from its definition to the issue page: required for Bug, refused w
     });
     expect(project.ok()).toBe(true);
 
-    // The organisation's fields, from the user menu.
-    await page.getByRole('button', { name: 'Signed in as Anna K.' }).click();
-    await page.getByRole('menuitem', { name: 'Custom fields' }).click();
+    // The organisation's fields, from the sidebar's organisation pages.
+    await page
+      .getByRole('navigation', { name: 'Organisation' })
+      .getByRole('link', { name: 'Custom fields' })
+      .click();
     await expect(page.getByRole('heading', { level: 1, name: 'Custom fields' })).toBeVisible();
     await createField(page, CUSTOMER, 'Select', ['Northwind', 'Contoso']);
     await createField(page, DUE, 'Date', []);
@@ -101,8 +103,10 @@ test('a field from its definition to the issue page: required for Bug, refused w
       .getByRole('group', { name: `Show ${CUSTOMER} for` })
       .getByRole('radio', { name: 'Chosen types' })
       .click();
-    // Nothing is sent until a type is chosen.
-    await expect(page.getByText('Choose at least one type.')).toBeVisible();
+    // Nothing is sent until a type is chosen. The line under the field, not the screen reader's copy of it in the announcer, which the sentence also reaches.
+    await expect(
+      page.getByRole('list', { name: 'Fields' }).getByText('Choose at least one type.'),
+    ).toBeVisible();
     const forBug = written(page, `/api/v1/projects/${KEY}/fields/`);
     // Never optimistic: the box is put back at once and checked by the answer.
     await page.getByRole('checkbox', { name: `Show ${CUSTOMER} for Bug` }).click();

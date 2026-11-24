@@ -1,16 +1,51 @@
-import { ApplicationRef, Component, ElementRef, inject } from '@angular/core';
+import { ApplicationRef, Component, ElementRef, computed, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { Toasts } from './toasts/toasts';
-import { TopBar } from './shell/top-bar';
+import { Sidebar } from './shell/sidebar';
+import { SessionStore } from './session/session.store';
 import { focusHeading } from './ui/atoms/retry';
 
 @Component({
-  imports: [RouterOutlet, TopBar, Toasts],
+  imports: [RouterOutlet, Sidebar, Toasts],
   selector: 'app-root',
   templateUrl: './app.html',
+  host: { '[class.signed-in]': 'signedIn()' },
+  styles: `
+    /* The shell (design 2026-11-23): signed in, the sidebar on the rail and the page as one inset sheet; the document scrolls, so sticky parts, the save bar and the toasts keep working. Under 900 px the slim top line sits above the sheet. The sheet is the container the reading pages measure. */
+    :host {
+      display: block;
+      min-block-size: 100dvh;
+    }
+    :host(.signed-in) {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+      align-items: start;
+      background: var(--rail);
+    }
+    :host(.signed-in) main {
+      box-sizing: border-box;
+      min-block-size: calc(100dvh - 2 * var(--sheet-inset));
+      margin: var(--sheet-inset) var(--sheet-inset) var(--sheet-inset) 0;
+      border-radius: var(--radius-sheet);
+      background: var(--canvas);
+      box-shadow: var(--sheet-shadow);
+      container: sheet / inline-size;
+    }
+    @media (width < 900px) {
+      :host(.signed-in) {
+        grid-template-columns: minmax(0, 1fr);
+      }
+      :host(.signed-in) main {
+        min-block-size: calc(100dvh - var(--control-xxl) - var(--sheet-inset));
+        margin: 0 var(--sheet-inset) var(--sheet-inset);
+      }
+    }
+  `,
 })
 export class App {
+  private readonly person = inject(SessionStore).person;
+  protected readonly signedIn = computed(() => this.person() !== null);
   constructor() {
     const host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
     const app = inject(ApplicationRef);

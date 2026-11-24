@@ -28,8 +28,10 @@ test('a person creates a read-only token, an assistant lists seven tools with it
   // The flows share one database during a run and the cap is 20 active tokens: every run names its own token and revokes it, in the finally too.
   const name = `Flow ${Date.now().toString(36)}`;
   try {
-    await page.getByRole('button', { name: /^Signed in as/ }).click();
-    await page.getByRole('menuitem', { name: 'Connect your assistant' }).click();
+    await page
+      .getByRole('navigation', { name: 'Organisation' })
+      .getByRole('link', { name: 'Connect your assistant' })
+      .click();
     await expect(page).toHaveURL(/\/connect$/);
     await expect(
       page.getByRole('heading', { level: 1, name: 'Connect your assistant' }),

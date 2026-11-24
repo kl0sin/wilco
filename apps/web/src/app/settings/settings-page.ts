@@ -45,7 +45,6 @@ import { SettingsStore } from './settings.store';
   templateUrl: './settings-page.html',
   styles: `
     :host {
-      --settings-nav-width: 200px;
     }
     app-page-header {
       --page-header-space: var(--space-28);
@@ -90,11 +89,11 @@ import { SettingsStore } from './settings.store';
       block-size: var(--space-14);
       margin-block: var(--space-6) var(--space-4);
     }
+    /* The section tabs under the header, the section and its aside under them (d-beacon-signal settings.html). */
     .grid {
-      display: grid;
-      grid-template-columns: var(--settings-nav-width) minmax(0, 1fr);
-      column-gap: var(--space-32);
-      align-items: start;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-24);
     }
     aside {
       padding-block-start: var(--space-6);
@@ -113,9 +112,9 @@ import { SettingsStore } from './settings.store';
     /* Loading (frame 15): the nav and three fields as skeletons, in sight after the wait. */
     .nav-wait {
       display: flex;
-      flex-direction: column;
+      flex-wrap: wrap;
       gap: var(--space-20);
-      padding: var(--space-6) var(--space-14);
+      padding: var(--space-14) var(--space-2);
     }
     .bar {
       inline-size: var(--wait-width);
@@ -149,12 +148,7 @@ import { SettingsStore } from './settings.store';
         line-height: var(--lh-display-section);
       }
       .grid {
-        grid-template-columns: minmax(0, 1fr);
-        row-gap: var(--space-20);
-      }
-      .nav-wait {
-        flex-direction: row;
-        flex-wrap: wrap;
+        gap: var(--space-20);
       }
       .form-wait {
         padding: var(--space-20) var(--space-16);

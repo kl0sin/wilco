@@ -30,10 +30,42 @@ export type IconName =
   | 'to-top'
   | 'to-bottom'
   | 'sprint'
-  | 'backlog';
+  | 'backlog'
+  | 'issues'
+  | 'board'
+  | 'members'
+  | 'settings'
+  | 'projects'
+  | 'person'
+  | 'beacon'
+  | 'updown'
+  | 'sun'
+  | 'moon'
+  | 'auto'
+  | 'sign-out'
+  | 'menu'
+  | 'collapse'
+  | 'tray';
 
-/** The icons drawn on a 10 px grid; the rest are on 14 px. */
+/** The icons drawn on a 10 px grid, and the shell's on 16 px (d-beacon-signal defs); the rest are on 14 px. */
 const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevron-up', 'close'];
+const SHELL_GRID: readonly IconName[] = [
+  'issues',
+  'board',
+  'members',
+  'settings',
+  'projects',
+  'person',
+  'beacon',
+  'updown',
+  'sun',
+  'moon',
+  'auto',
+  'sign-out',
+  'menu',
+  'collapse',
+  'tray',
+];
 
 /** The small line icons of the mockups, drawn in the colour around them. Always hidden from screen readers: the control around an icon carries the name. */
 @Component({
@@ -43,7 +75,7 @@ const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevr
     <svg
       [attr.width]="size()"
       [attr.height]="size()"
-      [attr.viewBox]="small() ? '0 0 10 10' : '0 0 14 14'"
+      [attr.viewBox]="viewBox()"
       fill="none"
       stroke="currentColor"
       stroke-width="1.5"
@@ -159,6 +191,75 @@ const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevr
           <rect x="2" y="2.5" width="10" height="9" rx="2"></rect>
           <path d="M2 8h3l1 1.5h2L9 8h3"></path>
         }
+        <!-- The shell's icons (sidebar, switcher, account menu), on the 16 px grid. -->
+        @case ('issues') {
+          <path d="M3.2 4h.01M3.2 8h.01M3.2 12h.01" stroke-width="2"></path>
+          <path d="M6.5 4h7M6.5 8h7M6.5 12h5"></path>
+        }
+        @case ('tray') {
+          <rect x="2.5" y="2.5" width="11" height="4.5" rx="1.5"></rect>
+          <path d="M2.5 10h11M2.5 13.5h7.5"></path>
+        }
+        @case ('board') {
+          <rect x="2" y="2.5" width="12" height="11" rx="2.2"></rect>
+          <path d="M6 2.5v11M10 2.5v7"></path>
+        }
+        @case ('members') {
+          <circle cx="6" cy="5.6" r="2.3"></circle>
+          <path d="M1.9 13.5c.6-2.4 2.2-3.6 4.1-3.6s3.5 1.2 4.1 3.6"></path>
+          <path d="M10.6 3.6a2.1 2.1 0 0 1 0 4M11.8 9.9c1.2.4 2 1.6 2.3 3.6"></path>
+        }
+        @case ('settings') {
+          <circle cx="8" cy="8" r="2.1"></circle>
+          <path
+            d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2"
+          ></path>
+          <circle cx="8" cy="8" r="4.6"></circle>
+        }
+        @case ('projects') {
+          <rect x="2" y="2" width="5" height="5" rx="1.5"></rect>
+          <rect x="9" y="2" width="5" height="5" rx="1.5"></rect>
+          <rect x="2" y="9" width="5" height="5" rx="1.5"></rect>
+          <rect x="9" y="9" width="5" height="5" rx="1.5"></rect>
+        }
+        @case ('person') {
+          <circle cx="8" cy="5.8" r="2.6"></circle>
+          <path d="M3 14c.8-2.8 2.7-4.2 5-4.2s4.2 1.4 5 4.2"></path>
+        }
+        @case ('beacon') {
+          <path d="M8 8h.01" stroke-width="2.8"></path>
+          <path
+            d="M5.6 5.6a3.4 3.4 0 0 0 0 4.8M10.4 5.6a3.4 3.4 0 0 1 0 4.8M3.6 3.6a6.2 6.2 0 0 0 0 8.8M12.4 3.6a6.2 6.2 0 0 1 0 8.8"
+          ></path>
+        }
+        @case ('updown') {
+          <path d="M5 6l3-3 3 3M5 10l3 3 3-3"></path>
+        }
+        @case ('sun') {
+          <circle cx="8" cy="8" r="2.8"></circle>
+          <path
+            d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"
+          ></path>
+        }
+        @case ('moon') {
+          <path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z"></path>
+        }
+        @case ('auto') {
+          <rect x="2" y="3" width="12" height="8.5" rx="1.8"></rect>
+          <path d="M5.5 14h5M8 11.5V14"></path>
+        }
+        @case ('sign-out') {
+          <path
+            d="M9.5 3H4.2C3.5 3 3 3.5 3 4.2v7.6c0 .7.5 1.2 1.2 1.2h5.3M7 8h7M11.5 5.5 14 8l-2.5 2.5"
+          ></path>
+        }
+        @case ('menu') {
+          <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"></path>
+        }
+        @case ('collapse') {
+          <rect x="2" y="2.5" width="12" height="11" rx="2.2"></rect>
+          <path d="M6 2.5v11M10.5 6.5 9 8l1.5 1.5"></path>
+        }
         @case ('search') {
           <circle cx="6.2" cy="6.2" r="3.9"></circle>
           <path d="m9.1 9.1 2.9 2.9"></path>
@@ -180,5 +281,9 @@ export class Icon {
   readonly name = input.required<IconName>();
   /** 36: the drawing of an empty state (settings-fields frame 05). */
   readonly size = input<10 | 12 | 14 | 16 | 36>(14);
-  protected readonly small = computed(() => SMALL_GRID.includes(this.name()));
+  protected readonly viewBox = computed(() => {
+    const name = this.name();
+    if (SMALL_GRID.includes(name)) return '0 0 10 10';
+    return SHELL_GRID.includes(name) ? '0 0 16 16' : '0 0 14 14';
+  });
 }

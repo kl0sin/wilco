@@ -1,0 +1,154 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import type { Me } from '@wilco/contracts';
+import { SessionStore } from '../session/session.store';
+import { ANNA } from '../session/testing';
+import { ThemeService } from '../theme/theme.service';
+import { Sidebar, organisationLinks, readCollapsed } from './sidebar';
+
+@Component({ template: '' })
+class Blank {}
+
+@Component({ imports: [Sidebar], template: '<app-sidebar /><main><p i18n>Page</p></main>' })
+class Shell {}
+
+async function render(person: Me['user'] | null, url = '/', definesFields = false) {
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([{ path: '**', component: Blank }]),
+      {
+        provide: SessionStore,
+        useValue: {
+          person: signal(person),
+          signOut: () => Promise.resolve(true),
+          can: (action: string) => definesFields && action === 'defineFields',
+        },
+      },
+    ],
+  });
+  await TestBed.inject(Router).navigateByUrl(url);
+  const fixture = TestBed.createComponent(Shell);
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  return { fixture, el, settle: () => fixture.whenStable() };
+}
+
+const words = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+
+describe('Sidebar', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    document.documentElement.removeAttribute('data-theme');
+  });
+
+  it('shows only the wordmark, the way home, when nobody is signed in', async () => {
+    const { el } = await render(null);
+    const home = el.querySelector('header a');
+    expect([words(home), home?.getAttribute('href')]).toEqual(['wilco', '/']);
+    expect(el.querySelector('nav, aside')).toBeNull();
+  });
+
+  it('lists the organisation’s pages, Custom fields only for those who define them, and marks the current one', async () => {
+    const { el } = await render(ANNA.user, '/people');
+    const nav = el.querySelector('nav[aria-label="Organisation"]');
+    expect(
+      [...(nav?.querySelectorAll('a') ?? [])].map((link) => [
+        words(link),
+        link.getAttribute('href'),
+        link.getAttribute('aria-current'),
+      ]),
+    ).toEqual([
+      ['Projects', '/', null],
+      ['People', '/people', 'page'],
+      ['Connect your assistant', '/connect', null],
+    ]);
+    expect(
+      organisationLinks('/projects/new', true).map((link) => [link.path, link.current]),
+    ).toEqual([
+      ['/', 'true'],
+      ['/people', null],
+      ['/settings/fields', null],
+      ['/connect', null],
+    ]);
+  });
+
+  it('folds to icons on demand and remembers it in this browser; blocked storage keeps it open', async () => {
+    const { el, settle } = await render(ANNA.user);
+    const aside = el.querySelector('aside');
+    const fold = el.querySelector<HTMLButtonElement>('button[aria-pressed]');
+    expect([aside?.classList.contains('wl-collapsed'), fold?.getAttribute('aria-label')]).toEqual([
+      false,
+      'Fold the sidebar to icons',
+    ]);
+    fold?.click();
+    await settle();
+    expect([aside?.classList.contains('wl-collapsed'), fold?.getAttribute('aria-label')]).toEqual([
+      true,
+      'Unfold the sidebar',
+    ]);
+    expect(readCollapsed()).toBe(true);
+    // The organisation's links keep their names when only their icons show.
+    expect(words(el.querySelector('nav[aria-label="Organisation"] a'))).toBe('Projects');
+    const original = Storage.prototype.getItem;
+    Storage.prototype.getItem = () => {
+      throw new Error('blocked');
+    };
+    try {
+      expect(readCollapsed()).toBe(false);
+    } finally {
+      Storage.prototype.getItem = original;
+    }
+  });
+
+  it('slides over the page from the menu button: the page is inert, Escape closes it and focus goes back', async () => {
+    const { el, settle } = await render(ANNA.user);
+    const opener = el.querySelector<HTMLButtonElement>('button[aria-controls="wl-sidebar"]');
+    const aside = el.querySelector<HTMLElement>('#wl-sidebar');
+    expect([opener?.getAttribute('aria-expanded'), opener?.getAttribute('aria-label')]).toEqual([
+      'false',
+      'Menu',
+    ]);
+    opener?.click();
+    await settle();
+    expect([
+      opener?.getAttribute('aria-expanded'),
+      aside?.getAttribute('role'),
+      aside?.getAttribute('aria-modal'),
+      el.querySelector('main')?.hasAttribute('inert'),
+    ]).toEqual(['true', 'dialog', 'true', true]);
+    // The menu button shows under 900 px only, so the test window cannot focus it: what counts is that it is asked to, once it is no longer inert.
+    const focus = vi.spyOn(opener as HTMLButtonElement, 'focus');
+    aside?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect([focus.mock.calls.length, opener?.closest('[inert]')]).toEqual([1, null]);
+    await settle();
+    expect([
+      opener?.getAttribute('aria-expanded'),
+      el.querySelector('main')?.hasAttribute('inert'),
+    ]).toEqual(['false', false]);
+  });
+
+  it('closes the slide-over when a page opens', async () => {
+    const { el, settle } = await render(ANNA.user);
+    el.querySelector<HTMLButtonElement>('button[aria-controls="wl-sidebar"]')?.click();
+    await settle();
+    await TestBed.inject(Router).navigateByUrl('/people');
+    await settle();
+    expect(el.querySelector('main')?.hasAttribute('inert')).toBe(false);
+  });
+
+  it('switches the theme from the brand row and says which way it goes', async () => {
+    const { el, settle } = await render(ANNA.user);
+    TestBed.inject(ThemeService).set('light');
+    await settle();
+    const button = el.querySelector<HTMLButtonElement>('.brand-row button');
+    expect(button?.getAttribute('aria-label')).toBe('Switch to the dark theme');
+    button?.click();
+    await settle();
+    expect([
+      TestBed.inject(ThemeService).choice(),
+      document.documentElement.getAttribute('data-theme'),
+      button?.getAttribute('aria-label'),
+    ]).toEqual(['dark', 'dark', 'Switch to the light theme']);
+  });
+});

@@ -177,6 +177,16 @@ class SampleToasts {
       padding: var(--space-16) var(--space-24);
       overflow-wrap: anywhere;
     }
+    .shell-sample {
+      --shell-sample: 248px;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-8);
+      inline-size: var(--shell-sample);
+      padding: var(--space-12);
+      border-radius: var(--radius-lane);
+      background: var(--rail);
+    }
     .split-box {
       margin: 0;
       padding: var(--space-16);

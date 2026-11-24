@@ -56,14 +56,10 @@ const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
   providers: [IssueStore, IssueEditor],
   templateUrl: './issue-page.html',
   styles: `
-    /* issue-c frames 01, 05 and 08: the header and the body in the main column, Details beside them (32 apart), the header 28 above the body. In the page's order Details comes right after the header, so Tab goes from the status into the rail and the single column of a narrow window shows Details before the description and the history. The rail is 340 at 1280 and 320 on a smaller window (frame 05): 28 % of the page between the two, without a third breakpoint. */
+    /* issue-c frames 01, 05 and 08 on the reading grid (design 2026-11-23): the header and the body in the main column, Details beside them at a fixed 380 (32 apart), the header 28 above the body. In the page's order Details comes right after the header, so Tab goes from the status into the rail and the single column of a narrow sheet shows Details before the description and the history. */
     .layout {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) clamp(
-          var(--rail-width-compact),
-          28%,
-          var(--rail-width)
-        );
+      grid-template-columns: minmax(0, 1fr) var(--side-panel);
       grid-template-rows: auto 1fr;
       grid-template-areas:
         'head rail'
@@ -103,8 +99,8 @@ const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
     app-activity-section {
       margin-block-start: var(--space-8);
     }
-    /* Between 640 and 900 the open rail keeps its own width under the header instead of stretching to the column, so each value stays next to its chevron (app-designed, not drawn); under 640 the closed Details takes the column (frame 09). */
-    @media (width < 900px) {
+    /* A sheet too narrow for the content beside a 380 panel (under 900 px, and at 1024 with the sidebar open): Details goes under the header and keeps its own width instead of stretching to the column, so each value stays next to its chevron (app-designed, not drawn); under 640 the closed Details takes the column (frame 09). */
+    @container sheet (width < 960px) {
       .layout {
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: none;

@@ -44,15 +44,79 @@ test('the declaration parser keeps a declaration that follows a comment', () => 
 const same = (a, b) =>
   a.replace(/\s+/g, ' ').trim().toLowerCase() === b.replace(/\s+/g, ' ').trim().toLowerCase();
 
+/** The merged direction (docs/design/directions/d-beacon-signal, design 2026-11-23) wins over the Beacon mockups for the tokens it defines: its name on the left, the app's on the right. Dark --meter-future keeps the app's value: the direction's #56618A is 2.64:1 on a dark card, under the 3:1 a meter's only cue needs. */
+const SIGNAL = readFileSync('docs/design/directions/d-beacon-signal/_src/base.css', 'utf8');
+const SIGNAL_NAMES = {
+  '--rail': '--rail',
+  '--sheet': '--canvas',
+  '--lane': '--lane',
+  '--card': '--card',
+  '--text': '--text',
+  '--text2': '--text2',
+  '--text3': '--text3',
+  '--control': '--control-ring',
+  '--hover': '--hover',
+  '--press': '--press',
+  '--accent': '--accent',
+  '--on-accent': '--on-accent',
+  '--signal-soft': '--signal-soft',
+  '--sh-sheet': '--sheet-shadow',
+  '--sh-card': '--card-shadow',
+  '--sh-pop': '--menu-shadow',
+  '--meter-future': '--meter-future',
+  ...Object.fromEntries(
+    ['todo', 'progress', 'review', 'readyqa', 'inqa', 'done'].map((s) => [
+      `--st-${s}`,
+      `--st-${s}`,
+    ]),
+  ),
+};
+const KEPT_DARK = ['--meter-future'];
+
+/** The direction's tokens of one theme, under the app's names. */
+function signalTokens(prelude) {
+  const start = SIGNAL.indexOf(prelude);
+  const body = SIGNAL.slice(SIGNAL.indexOf('{', start) + 1, SIGNAL.indexOf('}', start));
+  return Object.fromEntries(
+    body
+      .split(';')
+      .map((part) => part.trim())
+      .filter((part) => part.startsWith('--'))
+      .map((part) => [part.slice(0, part.indexOf(':')), part.slice(part.indexOf(':') + 1)])
+      .filter(([name]) => name in SIGNAL_NAMES)
+      .map(([name, value]) => [SIGNAL_NAMES[name], value]),
+  );
+}
+
+for (const [prelude, selector] of [
+  [':root{', ':root {'],
+  ['[data-theme=dark]{', ":root[data-theme='dark']"],
+  ['[data-theme=dark]{', ":root:not([data-theme='light'])"],
+]) {
+  test(`${selector} matches the merged direction`, () => {
+    const actual = declarations(selector);
+    const expected = signalTokens(prelude);
+    assert.equal(Object.keys(expected).length, Object.keys(SIGNAL_NAMES).length);
+    for (const [name, value] of Object.entries(expected)) {
+      if (prelude !== ':root{' && KEPT_DARK.includes(name)) continue;
+      assert.ok(name in actual, `${name} is missing`);
+      assert.ok(same(actual[name], value), `${name} should be ${value}, is ${actual[name]}`);
+    }
+  });
+}
+
+// --canvas-clear is the sheet with no alpha (a fade's end), so it follows --canvas.
+const OVERRIDDEN = new Set([...Object.values(SIGNAL_NAMES), '--canvas-clear', '--panel']); // and --panel is a card (README: "cards and panels")
+
 for (const [file, selector] of [
   ['board-light.html', ':root {'],
   ['board-dark.html', ":root[data-theme='dark']"],
   ['board-dark.html', ":root:not([data-theme='light'])"],
 ]) {
-  test(`${selector} matches ${file}`, () => {
+  test(`${selector} matches ${file} where the merged direction says nothing`, () => {
     const actual = declarations(selector);
     for (const [name, value] of Object.entries(mockupTokens(file))) {
-      if (name.startsWith('--face-')) continue;
+      if (name.startsWith('--face-') || OVERRIDDEN.has(name)) continue;
       assert.ok(name in actual, `${name} is missing`);
       assert.ok(same(actual[name], value), `${name} should be ${value}, is ${actual[name]}`);
     }
@@ -136,6 +200,12 @@ const SCALE = [
     'xl',
     'pill',
     'round',
+    'key',
+    'nav',
+    'tile',
+    'lane',
+    'sheet',
+    'modal',
     'card',
     'panel',
     'control',
@@ -155,6 +225,8 @@ const SCALE = [
     'display-brand',
     'display-compact',
     'display-issue',
+    'display-workspace',
+    'display-reading',
   ].flatMap((role) => [`--fs-${role}`, `--lh-${role}`]),
   '--lh-long',
   ...['regular', 'medium', 'ui', 'semibold', 'strong', 'bold', 'display'].map((w) => `--fw-${w}`),
@@ -174,11 +246,16 @@ const SCALE = [
   '--focus-offset-inset',
   ...['backdrop', 'content', 'bar', 'sticky', 'toast'].map((layer) => `--z-${layer}`),
   '--toast-lift',
+  ...['sidebar-width', 'sidebar-collapsed', 'sidebar-over', 'sheet-inset', 'sheet-pad'].map(
+    (name) => `--${name}`,
+  ),
+  ...['reading-max', 'side-panel', 'measure-reading', 'lane-min', 'done-open', 'done-rail'].map(
+    (name) => `--${name}`,
+  ),
   '--page-wide',
   '--page-form',
   '--aside-width',
   '--rail-width',
-  '--rail-width-compact',
   '--auth-width',
   '--measure',
   '--measure-prose',
@@ -191,6 +268,8 @@ const SCALE = [
   ...['press', 'fast', 'base', 'slow', 'stagger', 'shimmer', 'spin', 'pulse', 'flow'].map(
     (name) => `--dur-${name}`,
   ),
+  '--dur-reveal',
+  '--dur-beacon',
   '--stagger-max',
   '--delay-busy',
   '--curve-out',
@@ -398,6 +477,9 @@ const PAIRS = [
   ['--meter-future', '--card', 3], // the outline of a sprint meter's day still to come, its only cue
   ['--control-ring', '--canvas', 3], // the dashed slot where a dragged backlog row will land (backlog-c frame 09)
   ['--control-ring', '--card', 3], // the dashed drop area of an empty sprint (sprint frame 02), and today's outlined slot of a card's history strip (board-c frame 01)
+  ['--text3', '--rail', 4.5], // the sidebar's quiet words (the email, "Your organisation")
+  ['--text3', '--lane', 4.5], // a lane's quiet words
+  ['--text2', '--rail', 4.5], // the sidebar's nav rows
   ['--accent', '--card', 3], // today's bar of the sprint meter, and the board's changed mark on a card (plan P2B Task 11)
 ];
 
@@ -502,9 +584,7 @@ function appFiles() {
 /** Files that break rules 4, 7 and 9 today, with the number of violations each holds. A file may not gain one, and when it loses one the map is lowered in the same change. It is empty once the issue pages are migrated (section 2.5). The glyph templates under ui/ were moved there with their inline styles, which leave with the icon data-map rewrite; no other file under ui/ is ever in it (tested below). */
 const LEGACY = {
   'raw values': {},
-  'inline styles': {
-    'apps/web/src/app/ui/atoms/status-glyph.html': 23,
-  },
+  'inline styles': {},
   'forbidden patterns': {},
 };
 
@@ -613,12 +693,15 @@ test('a reorder never fades the page: the page transition rules skip the reorder
     '',
   );
   const selectors = [...motion.matchAll(/([^{}]*)\{/g)].map((match) => match[1].trim());
-  const page = selectors.filter((selector) => /::view-transition-(old|new)\(root\)/.test(selector));
+  const page = selectors
+    .flatMap((selector) => selector.split(/,\s*(?=html)/))
+    .filter((selector) => /::view-transition-(old|new)\(root\)/.test(selector));
   assert.notDeepEqual(page, [], 'the page transition rules are missing');
+  // The theme's circle (shell redesign) is the one other transition of the root: its own rules, under its own type.
   for (const selector of page)
     assert.match(
       selector,
-      /^html:not\(:active-view-transition-type\(reorder\)\)::view-transition-(old|new)\(root\)$/,
+      /^html:not\(:active-view-transition-type\(reorder, theme\)\)::view-transition-(old|new)\(root\)$|^html:active-view-transition-type\(theme\)::view-transition-(old|new)\(root\)$/,
     );
   assert.ok(
     selectors.includes('html:active-view-transition-type(reorder)'),

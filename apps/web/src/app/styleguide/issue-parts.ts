@@ -159,7 +159,7 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
       gap: var(--space-24);
     }
     .rails app-details-rail {
-      inline-size: var(--rail-width);
+      inline-size: min(100%, var(--rail-width));
       max-inline-size: 100%;
     }
   `,

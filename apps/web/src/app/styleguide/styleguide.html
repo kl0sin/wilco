@@ -303,6 +303,27 @@
   </div>
 </section>
 
+<section aria-labelledby="styleguide-shell">
+  <h2 id="styleguide-shell" i18n>Shell</h2>
+
+  <h3 i18n>
+    Sidebar rows: hover lightens a row and nudges its icon, the current one is a card with the
+    orange tick; folded to icons, the words show as a tooltip and stay the name
+  </h3>
+  <div class="shell-sample">
+    <span class="wl-beacon"><app-mark /></span>
+    <nav class="wl-nav" aria-label="Sample views" i18n-aria-label>
+      <a class="wl-nav-link" routerLink="/styleguide" [attr.aria-current]="'page'"
+        ><app-icon name="board" [size]="16" /><span class="wl-nav-label" i18n>Board</span></a
+      >
+      <a class="wl-nav-link" routerLink="/styleguide" [fragment]="'styleguide-shell'"
+        ><app-icon name="members" [size]="16" /><span class="wl-nav-label" i18n>Members</span></a
+      >
+    </nav>
+    <p class="wl-nav-group" i18n>Your organisation</p>
+  </div>
+</section>
+
 <section aria-labelledby="styleguide-project-atoms">
   <h2 id="styleguide-project-atoms" i18n>Project list atoms</h2>
 
