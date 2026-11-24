@@ -51,7 +51,7 @@ describe('Sidebar', () => {
 
   it('lists the organisation’s pages, Custom fields only for those who define them, and marks the current one', async () => {
     const { el } = await render(ANNA.user, '/people');
-    const nav = el.querySelector('nav[aria-label="Organisation"]');
+    const nav = el.querySelector('nav[aria-label="Workspace"]');
     expect(
       [...(nav?.querySelectorAll('a') ?? [])].map((link) => [
         words(link),
@@ -89,7 +89,7 @@ describe('Sidebar', () => {
     ]);
     expect(readCollapsed()).toBe(true);
     // The organisation's links keep their names when only their icons show.
-    expect(words(el.querySelector('nav[aria-label="Organisation"] a'))).toBe('Projects');
+    expect(words(el.querySelector('nav[aria-label="Workspace"] a'))).toBe('Projects');
     const original = Storage.prototype.getItem;
     Storage.prototype.getItem = () => {
       throw new Error('blocked');

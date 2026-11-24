@@ -88,7 +88,7 @@ test('a field from its definition to the issue page: required for Bug, refused w
 
     // The organisation's fields, from the sidebar's organisation pages.
     await page
-      .getByRole('navigation', { name: 'Organisation' })
+      .getByRole('navigation', { name: 'Workspace' })
       .getByRole('link', { name: 'Custom fields' })
       .click();
     await expect(page.getByRole('heading', { level: 1, name: 'Custom fields' })).toBeVisible();

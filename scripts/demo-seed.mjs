@@ -1,0 +1,1299 @@
+#!/usr/bin/env node
+// Fills a running development wilco with two invented demo projects through its public API only: "Dispatch" (DSP, scrum, with an ended, an active and a planned sprint) and "Depot floor" (DPF, kanban, with its own statuses and a narrowed workflow). It signs in as six invented people through the development sign-in, so every issue has a real history written by several people. It refuses an instance without the development sign-in (never on in production) and skips a project whose key already exists, so a second run creates nothing. Run it with `pnpm demo:seed`; `WILCO_URL` names the instance (default http://127.0.0.1:3000).
+
+export const PEOPLE = {
+  anna: { email: 'anna@example.com', name: 'Anna K.' },
+  piotr: { email: 'piotr@example.com', name: 'Piotr' },
+  jan: { email: 'jan@example.com', name: 'Jan S.' },
+  tom: { email: 'tom@example.com', name: 'Tom R.' },
+  maja: { email: 'maja@example.com', name: 'Maja W.' },
+  olek: { email: 'olek@example.com', name: 'Olek B.' },
+};
+
+export const CUSTOMERS = [
+  'Rivermouth Freight',
+  'Northgate Parcels',
+  'Blue Heron Logistics',
+  'Kestrel Couriers',
+  'Oakline Haulage',
+];
+const OPTION_COLOURS = ['st-progress', 'st-review', 'st-readyqa', 'st-inqa', 'st-done'];
+
+// A step of an issue's life: [status, who moves it, { note, resolution }].
+// `plan` places the issue: `past` (Sprint 1, ended early), `active` (Sprint 2), `next` (Sprint 3), `backlog`.
+export const DISPATCH = {
+  key: 'DSP',
+  name: 'Dispatch',
+  template: 'software',
+  description: 'A web console where dispatchers plan routes and follow drivers.',
+  members: { piotr: 'Admin', jan: 'Member', tom: 'Member', maja: 'Member', olek: 'Member' },
+  sprints: {
+    past: 'Dispatchers can plan a day’s routes without a spreadsheet',
+    active: 'Drivers see route changes within a minute',
+    next: 'Billing runs from the console, no exports by hand',
+  },
+  issues: [
+    {
+      plan: 'past',
+      title: 'Drag stops between two routes in the planner',
+      type: 'Task',
+      by: 'piotr',
+      assignee: 'jan',
+      priority: 'high',
+      size: 'L',
+      labels: ['routing'],
+      customer: 'Rivermouth Freight',
+      description: `Dispatchers rebalance routes by hand every morning. Today they delete a stop on one route and add it again on the other, which loses the time window and the notes.
+
+**What we want**
+
+- Drag a stop from one route column to another
+- The stop keeps its time window, notes and contact
+- Both routes recalculate their distance and ETAs after the drop
+
+> “Half my morning is moving stops around.” — dispatcher at the Rivermouth depot`,
+      steps: [
+        ['In progress', 'jan'],
+        ['Code review', 'jan'],
+        ['Ready for QA', 'piotr', { note: 'Reviewed, two small naming fixes went in.' }],
+        ['In QA', 'maja'],
+        ['Done', 'maja', { note: 'Checked on staging with forty stops over three routes.' }],
+      ],
+    },
+    {
+      plan: 'past',
+      title: 'Map tiles stay blank after switching depots',
+      type: 'Bug',
+      by: 'maja',
+      assignee: 'tom',
+      priority: 'medium',
+      size: 'S',
+      labels: ['map'],
+      description: `**Steps to reproduce**
+
+1. Open the console on the Northgate depot
+2. Switch to another depot in the header
+3. Pan the map
+
+**Expected:** the map shows the new depot's area.
+**Actual:** grey tiles until the page is reloaded.
+
+The tile cache key seems to keep the old depot: \`tiles/{depot}/{z}/{x}/{y}\` is built once on load.`,
+      edits: [['maja', { priority: 'highest' }]],
+      steps: [
+        ['In progress', 'tom'],
+        ['Code review', 'tom'],
+        ['Done', 'piotr', { note: 'Small fix, verified in review.' }],
+      ],
+    },
+    {
+      plan: 'past',
+      title: 'Export the day’s manifest as CSV',
+      type: 'Task',
+      by: 'anna',
+      assignee: 'olek',
+      priority: 'medium',
+      size: 'M',
+      labels: ['billing', 'api'],
+      customer: 'Northgate Parcels',
+      description: `Northgate's accounts team needs one file per day with every delivered stop.
+
+Columns: route, driver, stop, customer reference, delivered at, signature yes/no.`,
+      steps: [
+        ['In progress', 'olek'],
+        ['Code review', 'olek'],
+        ['Ready for QA', 'jan'],
+        ['In QA', 'maja'],
+        ['Done', 'maja'],
+      ],
+    },
+    {
+      plan: 'past',
+      title: 'Show each driver’s shift window on the timeline',
+      type: 'Task',
+      by: 'jan',
+      assignee: 'maja',
+      priority: 'medium',
+      size: 'M',
+      labels: ['drivers'],
+      steps: [
+        ['In progress', 'maja'],
+        ['Code review', 'maja'],
+        ['Done', 'anna', { note: 'Looks good on the wide timeline too.' }],
+      ],
+    },
+    {
+      plan: 'past',
+      title: 'Recalculate ETAs when a stop is skipped',
+      type: 'Task',
+      by: 'piotr',
+      assignee: 'jan',
+      priority: 'high',
+      size: 'XL',
+      labels: ['routing', 'performance'],
+      description: `When a driver skips a stop, every later ETA on the route is wrong until the dispatcher refreshes.
+
+- Recalculate from the driver's current position
+- Only the remaining stops, not the whole route
+- Under one second for a route of 60 stops
+
+Carried over from Sprint 1: the recalculation works, the timing does not yet.`,
+      steps: [['In progress', 'jan']],
+    },
+    {
+      plan: 'active',
+      title: 'Push notification arrives twice when a route is reassigned',
+      type: 'Bug',
+      by: 'tom',
+      assignee: 'tom',
+      priority: 'high',
+      size: 'S',
+      labels: ['mobile', 'notifications'],
+      description: `**Steps to reproduce**
+
+1. Reassign a route from one driver to another in the console
+2. Watch the new driver's phone
+
+**Actual:** two identical notifications, a few seconds apart.
+
+Both come from the reassign handler: one for the route, one for its first stop.`,
+      steps: [
+        ['In progress', 'tom'],
+        ['Code review', 'tom'],
+      ],
+    },
+    {
+      plan: 'active',
+      title: 'Live driver positions refresh every 15 seconds',
+      type: 'Task',
+      by: 'piotr',
+      assignee: 'jan',
+      priority: 'high',
+      size: 'L',
+      labels: ['map', 'drivers', 'performance'],
+      customer: 'Blue Heron Logistics',
+      due: 5,
+      description: `Positions refresh once a minute today. Blue Heron's dispatchers want to see a van turn into the yard, not a minute later.
+
+- Poll every 15 seconds while the map is visible
+- Pause when the tab is hidden
+- Keep the server load flat: one request for all drivers, not one each`,
+      edits: [['anna', { priority: 'highest' }]],
+      steps: [['In progress', 'jan']],
+    },
+    {
+      plan: 'active',
+      title: 'Reassign a route from the driver’s card',
+      type: 'Task',
+      by: 'anna',
+      assignee: 'maja',
+      priority: 'high',
+      size: 'M',
+      labels: ['drivers', 'routing'],
+      due: 3,
+      steps: [
+        ['In progress', 'maja'],
+        ['Code review', 'maja'],
+        ['Ready for QA', 'piotr'],
+      ],
+    },
+    {
+      plan: 'active',
+      title: 'Stop list jumps to the top after marking a delivery',
+      type: 'Bug',
+      by: 'maja',
+      assignee: 'olek',
+      priority: 'medium',
+      size: 'S',
+      labels: ['mobile'],
+      description: `On a long route the driver marks stop 23 as delivered and the list scrolls back to stop 1.
+
+Happens on both phone sizes we test with. The list is re-rendered from scratch after every update.`,
+      steps: [
+        ['In progress', 'olek'],
+        ['Code review', 'olek'],
+        ['Ready for QA', 'jan'],
+        ['In QA', 'maja'],
+      ],
+    },
+    {
+      plan: 'active',
+      title: 'Webhook for route changes',
+      type: 'Task',
+      by: 'jan',
+      assignee: 'piotr',
+      priority: 'medium',
+      size: 'M',
+      labels: ['api'],
+      customer: 'Kestrel Couriers',
+      description: `Kestrel wants their own system to hear about route changes instead of polling.
+
+\`POST {their url}\` with the route id, the change and the time, signed with a shared secret.`,
+      steps: [
+        ['In progress', 'piotr'],
+        ['Code review', 'piotr'],
+      ],
+    },
+    {
+      plan: 'active',
+      title: 'Highlight late stops in amber on the timeline',
+      type: 'Task',
+      by: 'maja',
+      assignee: 'maja',
+      priority: 'low',
+      size: 'S',
+      labels: ['routing'],
+      steps: [
+        ['In progress', 'maja'],
+        ['Code review', 'maja'],
+        ['Done', 'jan'],
+      ],
+    },
+    {
+      plan: 'active',
+      title: 'Signature photo uploads fail on slow connections',
+      type: 'Bug',
+      by: 'tom',
+      assignee: 'tom',
+      priority: 'high',
+      size: 'M',
+      labels: ['mobile'],
+      customer: 'Oakline Haulage',
+      due: 2,
+      description: `Drivers at Oakline's rural drops cannot finish a delivery: the signature photo upload times out and the stop stays open.
+
+- Retry in the background
+- Let the driver close the stop while the photo is queued`,
+      steps: [
+        ['In progress', 'tom'],
+        ['Code review', 'tom'],
+        ['Done', 'piotr'],
+        ['Reopened', 'maja', { note: 'Still fails on a weak signal at the depot gate.' }],
+      ],
+    },
+    {
+      plan: 'active',
+      title: 'Offline queue for proof of delivery in the driver app',
+      type: 'Task',
+      by: 'piotr',
+      assignee: 'olek',
+      priority: 'high',
+      size: 'L',
+      labels: ['mobile', 'drivers'],
+      steps: [['In progress', 'olek']],
+    },
+    {
+      plan: 'active',
+      title: 'Filter the map by vehicle type',
+      type: 'Task',
+      by: 'jan',
+      assignee: null,
+      priority: 'low',
+      size: 'S',
+      labels: ['map'],
+    },
+    {
+      plan: 'active',
+      title: 'Audit trail for manual ETA overrides',
+      type: 'Task',
+      by: 'piotr',
+      assignee: 'anna',
+      priority: 'medium',
+      size: null,
+      labels: ['api'],
+    },
+    {
+      plan: 'active',
+      title: 'Morning summary of late deliveries for depot managers',
+      type: 'Task',
+      by: 'maja',
+      assignee: 'anna',
+      priority: 'medium',
+      size: 'S',
+      labels: ['notifications'],
+      description: `One message at 07:00 per depot: yesterday's late stops, the drivers, and how late.
+
+Depot managers ask for this every Monday in the ops call.`,
+    },
+    {
+      plan: 'active',
+      title: 'Route distance counts the return leg twice',
+      type: 'Bug',
+      by: 'olek',
+      assignee: 'jan',
+      priority: 'medium',
+      size: 'XS',
+      labels: ['routing'],
+      steps: [
+        ['Closed', 'piotr', { resolution: 'Duplicate', note: 'Same cause as DSP-5, fixed there.' }],
+      ],
+    },
+    {
+      plan: 'next',
+      title: 'Invoice lines per delivered stop',
+      type: 'Task',
+      by: 'anna',
+      assignee: 'olek',
+      priority: 'high',
+      size: 'L',
+      labels: ['billing'],
+      customer: 'Northgate Parcels',
+      due: 18,
+      description: `Each delivered stop becomes one invoice line with the customer's reference, so accounts can match them without the CSV.
+
+- Failed deliveries are not billed
+- Waiting time over 15 minutes is a separate line`,
+    },
+    {
+      plan: 'next',
+      title: 'Customer-specific price lists',
+      type: 'Task',
+      by: 'piotr',
+      assignee: 'piotr',
+      priority: 'medium',
+      size: 'M',
+      labels: ['billing'],
+      customer: 'Rivermouth Freight',
+    },
+    {
+      plan: 'next',
+      title: 'Fuel surcharge rounds down on monthly invoices',
+      type: 'Bug',
+      by: 'maja',
+      assignee: 'olek',
+      priority: 'high',
+      size: 'S',
+      labels: ['billing'],
+      customer: 'Kestrel Couriers',
+      description: `A surcharge that should be 55.51 shows as 55.50 on the monthly invoice, and the difference adds up over a year.
+
+**Steps to reproduce**
+
+1. Run the monthly invoice for Kestrel
+2. Compare the surcharge line with the spreadsheet
+
+Probably floating point: amounts should be whole cents.`,
+    },
+    {
+      plan: 'next',
+      title: 'Credit notes for failed deliveries',
+      type: 'Task',
+      by: 'anna',
+      assignee: null,
+      priority: 'medium',
+      size: 'M',
+      labels: ['billing'],
+      edits: [['olek', { assignee: 'olek' }]],
+    },
+    {
+      plan: 'next',
+      title: 'Send the invoice run summary to the dispatcher',
+      type: 'Task',
+      by: 'jan',
+      assignee: 'jan',
+      priority: 'low',
+      size: 'S',
+      labels: ['billing', 'notifications'],
+    },
+    {
+      plan: 'next',
+      title: 'Lock routes once they are billed',
+      type: 'Task',
+      by: 'piotr',
+      assignee: null,
+      priority: 'medium',
+      size: 'S',
+      labels: ['routing', 'billing'],
+    },
+    {
+      plan: 'next',
+      title: 'API: list invoices by customer',
+      type: 'Task',
+      by: 'jan',
+      assignee: 'piotr',
+      priority: 'low',
+      size: 'M',
+      labels: ['api', 'billing'],
+      customer: 'Blue Heron Logistics',
+    },
+    {
+      plan: 'backlog',
+      title: 'Multi-depot planning',
+      type: 'Epic',
+      by: 'anna',
+      assignee: 'anna',
+      priority: 'medium',
+      size: 'XL',
+      labels: ['routing'],
+      description: `Oakline runs two depots that share vans. Dispatchers should plan both in one view and move a van between them for a day.
+
+Part of this:
+
+- One planner view across depots
+- Vans that belong to a depot but can be lent
+- Billing per depot`,
+    },
+    {
+      plan: 'backlog',
+      title: 'Plan routes across two depots in one view',
+      type: 'Task',
+      by: 'piotr',
+      assignee: null,
+      priority: 'high',
+      size: 'L',
+      labels: ['routing', 'map'],
+      customer: 'Oakline Haulage',
+      description: `The first step of multi-depot planning: both depots' routes side by side, with a depot colour on each route.
+
+- Read only at first: no moving stops between depots yet
+- The map shows both depot areas`,
+      edits: [
+        ['piotr', { assignee: 'jan' }],
+        ['jan', { assignee: 'maja' }],
+      ],
+    },
+    {
+      plan: 'backlog',
+      title: 'Timeline scrolls back to 06:00 after every save',
+      type: 'Bug',
+      by: 'maja',
+      assignee: 'tom',
+      priority: 'medium',
+      size: 'S',
+      labels: ['performance'],
+      description: `Editing an afternoon stop and saving puts the timeline back at the start of the day. Annoying with routes that end at 22:00.`,
+    },
+    {
+      plan: 'backlog',
+      title: 'Keyboard shortcuts for the route planner',
+      type: 'Task',
+      by: 'jan',
+      assignee: 'jan',
+      priority: 'low',
+      size: 'M',
+      labels: ['routing'],
+      description: `Ideas: \`N\` new stop, \`R\` recalculate, arrows to move between stops.`,
+    },
+    {
+      plan: 'backlog',
+      title: 'Driver app version 2',
+      type: 'Epic',
+      by: 'tom',
+      assignee: 'tom',
+      priority: 'medium',
+      size: 'XL',
+      labels: ['mobile'],
+      description: `Everything drivers asked for at the spring meetings: offline mode, bigger buttons, breaks, a dark theme.`,
+    },
+    {
+      plan: 'backlog',
+      title: 'Break reminders after four and a half hours of driving',
+      type: 'Task',
+      by: 'maja',
+      assignee: null,
+      priority: 'high',
+      size: 'M',
+      labels: ['drivers', 'mobile'],
+      customer: 'Kestrel Couriers',
+    },
+    {
+      plan: 'backlog',
+      title: 'Dark map style for night shifts',
+      type: 'Task',
+      by: 'tom',
+      assignee: null,
+      priority: 'low',
+      size: 'S',
+      labels: ['map'],
+    },
+    {
+      plan: 'backlog',
+      title: 'Search ignores accented street names',
+      type: 'Bug',
+      by: 'olek',
+      assignee: null,
+      priority: 'medium',
+      size: 'S',
+      labels: ['map', 'api'],
+      description: `Searching "Mullerstrasse" does not find "Müllerstraße".`,
+    },
+    {
+      plan: 'backlog',
+      title: 'Bulk import stops from a spreadsheet',
+      type: 'Task',
+      by: 'anna',
+      assignee: null,
+      priority: 'medium',
+      size: null,
+      labels: ['routing'],
+      customer: 'Blue Heron Logistics',
+    },
+    {
+      plan: 'backlog',
+      title: 'Share a live tracking link with the receiver',
+      type: 'Task',
+      by: 'piotr',
+      assignee: null,
+      priority: 'low',
+      size: null,
+      labels: ['api'],
+    },
+    {
+      plan: 'backlog',
+      title: 'Weather warnings on the map?',
+      type: 'Task',
+      by: 'jan',
+      assignee: null,
+      priority: 'lowest',
+      size: null,
+      labels: ['map'],
+    },
+    {
+      plan: 'backlog',
+      title: 'Vehicle capacity in pallets, not only kg',
+      type: 'Task',
+      by: 'olek',
+      assignee: null,
+      priority: 'lowest',
+      size: null,
+      labels: [],
+      description: 'Raised at the Thursday dispatch meeting.',
+    },
+    {
+      plan: 'backlog',
+      title: 'Fax confirmations for collections',
+      type: 'Task',
+      by: 'tom',
+      assignee: null,
+      priority: 'low',
+      size: 'S',
+      labels: [],
+      steps: [['Closed', 'anna', { resolution: "Won't do", note: 'No customer still uses fax.' }]],
+    },
+  ],
+};
+
+// Depot floor's own flow (kanban): the simple template's three statuses renamed and extended. Statuses not named here are reachable from any status.
+export const DEPOT_STATUSES = [
+  { name: 'To do', category: 'todo', color: 'st-todo' },
+  { name: 'Doing', category: 'in_progress', color: 'st-progress' },
+  { name: 'Waiting for parts', category: 'in_progress', color: 'st-readyqa' },
+  { name: 'Review', category: 'in_progress', color: 'st-review' },
+  { name: 'Done', category: 'done', color: 'st-done', resolutions: ['Fixed', 'Replaced'] },
+  { name: 'Closed', category: 'done', color: 'st-closed', resolutions: ['Duplicate', "Won't do"] },
+];
+export const DEPOT_WORKFLOW = {
+  'Waiting for parts': ['Doing'],
+  Review: ['Doing'],
+  Done: ['Review'],
+};
+
+const doing = (who) => [['Doing', who]];
+const waiting = (who, note) => [...doing(who), ['Waiting for parts', who, { note }]];
+const review = (who) => [...doing(who), ['Review', who]];
+const done = (who, reviewer, resolution, note) => [
+  ...review(who),
+  ['Done', reviewer, { resolution, note }],
+];
+
+export const DEPOT = {
+  key: 'DPF',
+  name: 'Depot floor',
+  template: 'simple',
+  description: 'Requests and fixes for the depot’s scanners, printers and handhelds.',
+  members: { maja: 'Admin', olek: 'Member', tom: 'Member', jan: 'Member' },
+  issues: [
+    {
+      title: 'Dock 4 scanner reads every barcode twice',
+      type: 'Fault',
+      by: 'maja',
+      assignee: null,
+      priority: 'high',
+      size: 'S',
+      labels: ['scanner'],
+      description: `**Steps to reproduce**
+
+1. Scan any parcel at dock 4
+2. Look at the goods-in list
+
+**Actual:** the parcel is booked in twice. Started after Monday's update.`,
+    },
+    {
+      title: 'Label printer for the returns bench',
+      type: 'Request',
+      by: 'olek',
+      assignee: 'anna',
+      priority: 'medium',
+      size: 'M',
+      labels: ['printer', 'labels'],
+    },
+    {
+      title: 'Handheld chargers in bay C trip the breaker',
+      type: 'Fault',
+      by: 'tom',
+      assignee: 'tom',
+      priority: 'highest',
+      size: 'S',
+      labels: ['safety', 'handheld'],
+      description: `Twice this week the breaker for bay C went off when the night shift plugged in all twelve chargers.
+
+> Please do not use the bay C charging rack until this is fixed. Use the office rack instead.
+
+Electrician booked for Thursday.`,
+      top: true,
+    },
+    {
+      title: 'Wireless dead spot behind racking row 12',
+      type: 'Request',
+      by: 'jan',
+      assignee: 'jan',
+      priority: 'high',
+      size: 'M',
+      labels: ['network'],
+      description: `Handhelds lose the connection between rows 12 and 14, so pickers walk back to the aisle to sync.
+
+- Survey the signal on both shifts
+- Propose where a second access point would go`,
+    },
+    {
+      title: 'Spare battery packs for the night shift handhelds',
+      type: 'Request',
+      by: 'olek',
+      assignee: null,
+      priority: 'medium',
+      size: 'XS',
+      labels: ['handheld'],
+    },
+    {
+      title: 'Shipping labels print with the address cut off',
+      type: 'Fault',
+      by: 'maja',
+      assignee: 'tom',
+      priority: 'high',
+      size: 'S',
+      labels: ['printer', 'labels'],
+      description: `Only on the long labels: the last line of the address is missing. The label size in the driver says 100 x 150 mm, the rolls are 100 x 200 mm.`,
+    },
+    {
+      title: 'Wall mount for the goods-in scanner',
+      type: 'Request',
+      by: 'tom',
+      assignee: null,
+      priority: 'low',
+      size: 'XS',
+      labels: ['scanner'],
+    },
+    {
+      title: 'Cracked screen protector on handheld H-17',
+      type: 'Request',
+      by: 'olek',
+      assignee: null,
+      priority: 'low',
+      size: 'XS',
+      labels: ['handheld'],
+    },
+    {
+      title: 'Second access point for the loading yard',
+      type: 'Request',
+      by: 'jan',
+      assignee: null,
+      priority: 'medium',
+      size: 'L',
+      labels: ['network'],
+    },
+    {
+      title: 'Laminated quick guide for the new label layout',
+      type: 'Request',
+      by: 'maja',
+      assignee: 'anna',
+      priority: 'lowest',
+      size: 'XS',
+      labels: ['labels'],
+    },
+    {
+      title: 'Label printer 2 jams on the first label of every roll',
+      type: 'Fault',
+      by: 'maja',
+      assignee: 'tom',
+      priority: 'high',
+      size: 'M',
+      labels: ['printer'],
+      steps: doing('tom'),
+    },
+    {
+      title: 'Set up six handhelds for the seasonal staff',
+      type: 'Request',
+      by: 'anna',
+      assignee: 'olek',
+      priority: 'medium',
+      size: 'L',
+      labels: ['handheld'],
+      description: `Seasonal staff start on the first of next month.
+
+- Six devices from the spare shelf
+- Picking profile, no admin menu
+- Labelled S-01 to S-06`,
+      steps: doing('olek'),
+    },
+    {
+      title: 'Gate 2 scanner drops off the network every hour',
+      type: 'Fault',
+      by: 'tom',
+      assignee: 'jan',
+      priority: 'high',
+      size: 'M',
+      labels: ['scanner', 'network'],
+      steps: doing('jan'),
+    },
+    {
+      title: 'Move the returns printer to the new bench',
+      type: 'Request',
+      by: 'olek',
+      assignee: 'tom',
+      priority: 'low',
+      size: 'S',
+      labels: ['printer'],
+      steps: doing('tom'),
+    },
+    {
+      title: 'Trigger button stuck on handheld H-09',
+      type: 'Fault',
+      by: 'jan',
+      assignee: 'olek',
+      priority: 'medium',
+      size: 'S',
+      labels: ['handheld'],
+      steps: waiting('olek', 'Replacement trigger assembly ordered, about a week.'),
+    },
+    {
+      title: 'Worn thermal head on label printer 1',
+      type: 'Fault',
+      by: 'maja',
+      assignee: 'tom',
+      priority: 'high',
+      size: 'M',
+      labels: ['printer', 'labels'],
+      steps: waiting('tom', 'New print head on order.'),
+    },
+    {
+      title: 'Rugged cases for the yard handhelds',
+      type: 'Request',
+      by: 'tom',
+      assignee: 'maja',
+      priority: 'low',
+      size: 'S',
+      labels: ['handheld', 'safety'],
+      steps: waiting('maja', 'The supplier is out of stock until next month.'),
+    },
+    {
+      title: 'Scanner profiles for the new pallet labels',
+      type: 'Request',
+      by: 'maja',
+      assignee: 'jan',
+      priority: 'medium',
+      size: 'M',
+      labels: ['scanner', 'labels'],
+      steps: review('jan'),
+    },
+    {
+      title: 'Handhelds lose the time after a full discharge',
+      type: 'Fault',
+      by: 'olek',
+      assignee: 'olek',
+      priority: 'medium',
+      size: 'S',
+      labels: ['handheld'],
+      steps: review('olek'),
+    },
+    {
+      title: 'Document the network switch in the depot office',
+      type: 'Request',
+      by: 'anna',
+      assignee: 'jan',
+      priority: 'low',
+      size: 'S',
+      labels: ['network'],
+      steps: review('jan'),
+    },
+    {
+      title: 'Printer 3 prints blank labels after a paper change',
+      type: 'Fault',
+      by: 'tom',
+      assignee: 'tom',
+      priority: 'high',
+      size: 'S',
+      labels: ['printer'],
+      steps: done(
+        'tom',
+        'maja',
+        'Fixed',
+        'Sensor recalibrated, printed a full roll without a blank.',
+      ),
+    },
+    {
+      title: 'Frayed cable on the goods-in scanner',
+      type: 'Request',
+      by: 'jan',
+      assignee: 'olek',
+      priority: 'medium',
+      size: 'XS',
+      labels: ['scanner'],
+      steps: done('olek', 'jan', 'Replaced'),
+    },
+    {
+      title: 'Handheld H-04 will not boot',
+      type: 'Fault',
+      by: 'olek',
+      assignee: 'olek',
+      priority: 'medium',
+      size: 'S',
+      labels: ['handheld'],
+      steps: done('olek', 'maja', 'Replaced', 'Swapped for a spare, H-04 goes back for repair.'),
+    },
+    {
+      title: 'Emergency stop sign by the conveyor scanner',
+      type: 'Request',
+      by: 'maja',
+      assignee: 'tom',
+      priority: 'high',
+      size: 'XS',
+      labels: ['safety'],
+      steps: done('tom', 'anna', 'Fixed'),
+    },
+    {
+      title: 'Gate 2 scanner offline again',
+      type: 'Fault',
+      by: 'olek',
+      assignee: null,
+      priority: 'medium',
+      size: null,
+      labels: ['scanner', 'network'],
+      steps: [['Closed', 'jan', { resolution: 'Duplicate', note: 'Same fault as DPF-13.' }]],
+    },
+    {
+      title: 'Colour label printer for marketing samples',
+      type: 'Request',
+      by: 'tom',
+      assignee: null,
+      priority: 'lowest',
+      size: null,
+      labels: ['printer'],
+      steps: [
+        [
+          'Closed',
+          'maja',
+          { resolution: "Won't do", note: 'Not a depot need, marketing orders its own.' },
+        ],
+      ],
+    },
+  ],
+};
+
+/** Whether `steps` (from To do) only take moves a workflow allows: `workflow` maps a status to the statuses it may be reached from; a status it does not name is reachable from any. */
+export function followsWorkflow(steps, workflow, from = 'To do') {
+  for (const [to] of steps) {
+    if (workflow[to] && !workflow[to].includes(from)) return false;
+    from = to;
+  }
+  return true;
+}
+
+// ----- talking to wilco -----
+
+const BASE = (process.env.WILCO_URL ?? 'http://127.0.0.1:3000').replace(/\/+$/, '');
+let origin = new URL(BASE).origin;
+
+class ApiError extends Error {
+  constructor(method, path, status, body) {
+    super(`${method} ${path} answered ${status}: ${JSON.stringify(body)}`);
+    this.status = status;
+    this.code = body?.code;
+  }
+}
+
+/** One request as a person (their cookie), or as nobody. Answers the parsed body, or null for an empty one. */
+async function api(person, method, path, body) {
+  const response = await fetch(BASE + path, {
+    method,
+    headers: {
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...(method === 'GET' ? {} : { origin }),
+      ...(person?.cookie ? { cookie: person.cookie } : {}),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  const parsed = text ? JSON.parse(text) : null;
+  if (!response.ok) throw new ApiError(method, path, response.status, parsed);
+  if (person) {
+    const cookies = response.headers.getSetCookie().map((line) => line.split(';')[0]);
+    if (cookies.length) person.cookie = cookies.join('; ');
+  }
+  return parsed;
+}
+
+async function signIn(person) {
+  const response = await fetch(`${BASE}/api/auth/dev/sign-in`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin },
+    body: JSON.stringify({ email: person.email, name: person.name }),
+  });
+  if (!response.ok)
+    throw new Error(
+      `The development sign-in refused ${person.email}: ${response.status} ${await response.text()}`,
+    );
+  person.cookie = response.headers
+    .getSetCookie()
+    .map((line) => line.split(';')[0])
+    .join('; ');
+  const me = await api(person, 'GET', '/api/v1/me');
+  person.id = me.user.id;
+  person.role = me.organisationRole;
+}
+
+/** The origin the API takes writes from is exactly its WILCO_BASE_URL's: the address asked, or its localhost / 127.0.0.1 twin. An empty project body is refused for its origin before it is read, so the probe writes nothing. */
+async function findOrigin(person) {
+  const url = new URL(BASE);
+  const twin = new URL(BASE);
+  twin.hostname = url.hostname === 'localhost' ? '127.0.0.1' : 'localhost';
+  for (const candidate of [process.env.WILCO_ORIGIN, url.origin, twin.origin].filter(Boolean)) {
+    origin = candidate;
+    try {
+      await api(person, 'POST', '/api/v1/projects', {});
+    } catch (error) {
+      if (error.code !== 'origin_not_allowed') return;
+    }
+  }
+  throw new Error(`No origin was accepted. Set WILCO_ORIGIN to the instance's WILCO_BASE_URL.`);
+}
+
+const day = (today, days) => {
+  const date = new Date(`${today}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+// ----- building a project -----
+
+async function existing(anna, key) {
+  try {
+    return await api(anna, 'GET', `/api/v1/projects/${key}`);
+  } catch (error) {
+    if (error.code === 'project_not_found' || error.status === 404) return null;
+    throw error;
+  }
+}
+
+async function createProject(people, spec) {
+  const anna = people.anna;
+  await api(anna, 'POST', '/api/v1/projects', {
+    key: spec.key,
+    name: spec.name,
+    template: spec.template,
+    description: spec.description,
+    visibility: 'organisation',
+  });
+  for (const [who, role] of Object.entries(spec.members))
+    await api(anna, 'PUT', `/api/v1/projects/${spec.key}/members/${people[who].id}`, { role });
+}
+
+/** Creates the issues in order, each by its reporter, with its custom values and its edits; answers the live issues by index. */
+async function createIssues(people, project, spec, fields, today) {
+  const typeId = (name) => project.types.find((type) => type.name === name).id;
+  const issues = [];
+  for (const item of spec.issues) {
+    const by = people[item.by];
+    let issue = await api(by, 'POST', `/api/v1/projects/${spec.key}/issues`, {
+      title: item.title,
+      description: item.description ?? '',
+      typeId: typeId(item.type),
+      assigneeId: item.assignee ? people[item.assignee].id : null,
+      priority: item.priority,
+      labels: item.labels,
+      size: item.size,
+    });
+    const customValues = {};
+    const customer = fields.customer?.options.find(
+      (option) => option.label === item.customer && !option.retired,
+    );
+    if (customer) customValues[fields.customer.id] = customer.id;
+    if (item.due !== undefined && fields.due) customValues[fields.due.id] = day(today, item.due);
+    if (Object.keys(customValues).length)
+      issue = await api(by, 'PATCH', `/api/v1/issues/${issue.key}`, {
+        version: issue.version,
+        customValues,
+      });
+    issues.push(issue);
+  }
+  return issues;
+}
+
+async function edit(people, issues, index, [who, change]) {
+  const issue = issues[index];
+  const body = { version: issue.version, ...change };
+  if ('assignee' in change) {
+    delete body.assignee;
+    body.assigneeId = change.assignee ? people[change.assignee].id : null;
+  }
+  issues[index] = await api(people[who], 'PATCH', `/api/v1/issues/${issue.key}`, body);
+}
+
+async function walk(people, issues, index, steps, statusId) {
+  for (const [status, who, extra = {}] of steps ?? []) {
+    const issue = issues[index];
+    issues[index] = await api(people[who], 'POST', `/api/v1/issues/${issue.key}/transition`, {
+      version: issue.version,
+      toStatusId: statusId(status),
+      ...extra,
+    });
+  }
+}
+
+async function place(person, key, keys, sprint) {
+  if (keys.length)
+    await api(person, 'POST', `/api/v1/projects/${key}/order`, { keys, sprint, at: 'bottom' });
+}
+
+/** Stamps Anna's visit to the board, so the changes made after it are marked for her. */
+async function annaVisits(anna, key) {
+  const board = await api(anna, 'GET', `/api/v1/projects/${key}/board`);
+  await api(anna, 'POST', `/api/v1/projects/${key}/board/visit`, { readAt: board.readAt });
+}
+
+async function seedDispatch(people, fields) {
+  const spec = DISPATCH;
+  const { anna, piotr, tom, jan } = people;
+  await createProject(people, spec);
+  let project = await api(anna, 'GET', `/api/v1/projects/${spec.key}`);
+  for (const field of [fields.customer, fields.due].filter(Boolean)) {
+    const settings = await api(anna, 'PUT', `/api/v1/projects/${spec.key}/fields/${field.id}`, {
+      version: project.configVersion,
+      enabled: true,
+      required: false,
+      typeIds: null,
+    });
+    project = settings.project;
+  }
+  const statusId = (name) => project.statuses.find((status) => status.name === name).id;
+  const { today } = await api(anna, 'GET', `/api/v1/projects/${spec.key}/sprints`);
+  const issues = await createIssues(people, project, spec, fields, today);
+  const indexes = (plan) => spec.issues.flatMap((item, i) => (item.plan === plan ? [i] : []));
+  const keysOf = (plan) => indexes(plan).map((i) => issues[i].key);
+  const work = async (plan) => {
+    for (const i of indexes(plan)) {
+      for (const change of spec.issues[i].edits ?? []) await edit(people, issues, i, change);
+      await walk(people, issues, i, spec.issues[i].steps, statusId);
+    }
+  };
+
+  // Sprint 1 runs from today; its work is done, one issue is not, and it ends early: the unfinished issue moves on to Sprint 2, which then starts today.
+  await api(piotr, 'POST', `/api/v1/projects/${spec.key}/sprints`, {
+    startDate: today,
+    weeks: 2,
+    goal: spec.sprints.past,
+  });
+  await place(piotr, spec.key, keysOf('past'), 1);
+  await work('past');
+  await api(piotr, 'POST', `/api/v1/projects/${spec.key}/sprints`, { goal: spec.sprints.active });
+  await place(piotr, spec.key, keysOf('active'), 2);
+  await api(piotr, 'POST', `/api/v1/projects/${spec.key}/sprints/1/end`);
+  await api(anna, 'POST', `/api/v1/projects/${spec.key}/sprints`, { goal: spec.sprints.next });
+  await place(anna, spec.key, keysOf('next'), 3);
+  await work('active');
+  await work('next');
+  await work('backlog');
+
+  // Changes after Anna's last look at the board: three cards of the running sprint.
+  await annaVisits(anna, spec.key);
+  const find = (title) => spec.issues.findIndex((item) => item.title === title);
+  await edit(people, issues, find('Webhook for route changes'), ['piotr', { priority: 'high' }]);
+  await edit(people, issues, find('Filter the map by vehicle type'), ['tom', { assignee: 'tom' }]);
+  await walk(
+    people,
+    issues,
+    find('Filter the map by vehicle type'),
+    [['In progress', 'tom']],
+    statusId,
+  );
+  await edit(people, issues, find('Push notification arrives twice when a route is reassigned'), [
+    'jan',
+    { title: 'Push notification arrives twice when a route is reassigned to another driver' },
+  ]);
+  // Read back as they are now, since a sprint move does not answer the issue.
+  for (const [i, issue] of issues.entries())
+    issues[i] = await api(anna, 'GET', `/api/v1/issues/${issue.key}`);
+  const count = (test) => issues.filter(test).length;
+  return `${issues.length} issues: Sprint 1 ended early with ${keysOf('past').length} (one carried over), Sprint 2 active with ${count((issue) => issue.sprint?.number === 2)}, Sprint 3 planned with ${count((issue) => issue.sprint?.number === 3)}, ${count((issue) => !issue.sprint && !issue.resolvedAt)} in the backlog; fields Customer and Due on; 3 cards changed after Anna's last board visit`;
+}
+
+async function seedDepot(people, fields) {
+  const spec = DEPOT;
+  const { anna, maja } = people;
+  await createProject(people, spec);
+  const base = `/api/v1/projects/${spec.key}`;
+  let project = await api(maja, 'GET', base);
+  const settle = (settings) => (project = settings.project);
+  const version = () => project.configVersion;
+
+  // Types: Task becomes Request, and faults get a type of their own.
+  const task = project.types.find((type) => type.name === 'Task');
+  settle(
+    await api(maja, 'PATCH', `${base}/types/${task.id}`, { version: version(), name: 'Request' }),
+  );
+  settle(
+    await api(maja, 'POST', `${base}/types`, {
+      version: version(),
+      name: 'Fault',
+      icon: 'bug',
+      level: 'standard',
+    }),
+  );
+  if (fields.due)
+    settle(
+      await api(maja, 'PUT', `${base}/fields/${fields.due.id}`, {
+        version: version(),
+        enabled: true,
+        required: false,
+        typeIds: null,
+      }),
+    );
+
+  // Statuses: In progress becomes Doing; the rest are added, then put in the flow's order.
+  const renamed = { 'To do': 'To do', 'In progress': 'Doing', Done: 'Done' };
+  for (const status of project.statuses) {
+    const target = DEPOT_STATUSES.find((wanted) => wanted.name === renamed[status.name]);
+    if (target.name === status.name && !target.resolutions) continue;
+    settle(
+      await api(maja, 'PATCH', `${base}/statuses/${status.id}`, {
+        version: version(),
+        name: target.name,
+        color: target.color,
+        ...(target.resolutions ? { resolutions: target.resolutions } : {}),
+      }),
+    );
+  }
+  for (const wanted of DEPOT_STATUSES)
+    if (!project.statuses.some((status) => status.name === wanted.name))
+      settle(await api(maja, 'POST', `${base}/statuses`, { version: version(), ...wanted }));
+  const statusId = (name) => project.statuses.find((status) => status.name === name).id;
+  settle(
+    await api(maja, 'PUT', `${base}/statuses/order`, {
+      version: version(),
+      ids: DEPOT_STATUSES.map((status) => statusId(status.name)),
+    }),
+  );
+  settle(
+    await api(maja, 'PUT', `${base}/workflow`, {
+      version: version(),
+      targets: DEPOT_STATUSES.map(({ name }) => ({
+        toStatusId: statusId(name),
+        from: DEPOT_WORKFLOW[name] ? DEPOT_WORKFLOW[name].map(statusId) : 'any',
+      })),
+    }),
+  );
+
+  const { today } = await api(anna, 'GET', `${base}/sprints`);
+  const issues = await createIssues(people, project, spec, fields, today);
+  for (const [i, item] of spec.issues.entries()) {
+    for (const change of item.edits ?? []) await edit(people, issues, i, change);
+    await walk(people, issues, i, item.steps, statusId);
+  }
+  // The safety issue goes to the top of the queue.
+  const top = spec.issues.findIndex((item) => item.top);
+  await api(maja, 'POST', `${base}/order`, { keys: [issues[top].key], sprint: null, at: 'top' });
+
+  await annaVisits(anna, spec.key);
+  await edit(people, issues, 0, ['maja', { priority: 'highest', assignee: 'olek' }]);
+  await walk(people, issues, 4, [['Doing', 'olek']], statusId);
+  const count = (status) => issues.filter((issue) => issue.status.name === status).length;
+  return `${issues.length} issues (${DEPOT_STATUSES.map(({ name }) => `${name} ${count(name)}`).join(', ')}); types Request and Fault; Review and Waiting for parts only from Doing, Done only from Review; 2 cards changed after Anna's last board visit`;
+}
+
+/** The organisation fields the demo uses: found by name when they exist (used as they are), created otherwise. A field of the same name and another type is left alone and not used. */
+async function demoFields(anna, withCustomer) {
+  const all = await api(anna, 'GET', '/api/v1/fields');
+  const take = async (name, type, options) => {
+    const found = all.find((field) => field.name === name && field.retiredAt === null);
+    if (found) {
+      if (found.type === type) return { field: found, created: false };
+      console.log(`  A field "${name}" already exists as ${found.type}: the demo does not use it.`);
+      return { field: null, created: false };
+    }
+    const field = await api(anna, 'POST', '/api/v1/fields', { name, type, options });
+    return { field, created: true };
+  };
+  const customer = withCustomer
+    ? await take(
+        'Customer',
+        'select',
+        CUSTOMERS.map((label, i) => ({ label, color: OPTION_COLOURS[i] })),
+      )
+    : { field: null, created: false };
+  const due = await take('Due', 'date');
+  for (const [name, { field, created }] of [
+    ['Customer', customer],
+    ['Due', due],
+  ])
+    if (field)
+      console.log(`  Field "${name}": ${created ? 'created' : 'already there, used as it is'}.`);
+  return { customer: customer.field, due: due.field };
+}
+
+async function main() {
+  console.log(`wilco demo seed against ${BASE}`);
+  let methods;
+  try {
+    methods = await api(null, 'GET', '/api/v1/auth/methods');
+  } catch (error) {
+    throw new Error(`No wilco answered at ${BASE} (${error.message}). Set WILCO_URL.`);
+  }
+  if (!methods?.dev)
+    throw new Error(
+      'This instance does not offer the development sign-in (DEV_SIGN_IN=true, never in production): the demo seed only fills development instances.',
+    );
+
+  const people = Object.fromEntries(
+    Object.entries(PEOPLE).map(([key, person]) => [key, { ...person }]),
+  );
+  await signIn(people.anna);
+  if (people.anna.role !== 'Owner')
+    throw new Error(
+      `${people.anna.email} must be the organisation's Owner, and is ${people.anna.role}.`,
+    );
+  await findOrigin(people.anna);
+  for (const person of Object.values(people)) if (person !== people.anna) await signIn(person);
+  console.log(
+    `  Signed in: ${Object.values(people)
+      .map((person) => `${person.name} <${person.email}>`)
+      .join(', ')}.`,
+  );
+
+  const todo = [];
+  for (const [spec, seed] of [
+    [DISPATCH, seedDispatch],
+    [DEPOT, seedDepot],
+  ]) {
+    const found = await existing(people.anna, spec.key);
+    if (found) console.log(`  ${spec.key} (${found.name}) already exists: skipped.`);
+    else todo.push([spec, seed]);
+  }
+  if (!todo.length) {
+    console.log('Nothing to do.');
+    return;
+  }
+  const fields = await demoFields(
+    people.anna,
+    todo.some(([spec]) => spec === DISPATCH),
+  );
+  for (const [spec, seed] of todo) {
+    const made = await seed(people, fields);
+    console.log(`  Created ${spec.key} (${spec.name}): ${made}.`);
+  }
+  console.log(`Done. Sign in at ${origin} as ${PEOPLE.anna.email}.`);
+}
+
+if (import.meta.main)
+  main().catch((error) => {
+    console.error(`demo seed stopped: ${error.message}`);
+    process.exitCode = 1;
+  });

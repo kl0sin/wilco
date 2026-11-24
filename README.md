@@ -204,6 +204,14 @@ DATABASE_URL=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco pnpm
 pnpm run ci
 ```
 
+### Demo data
+
+`pnpm demo:seed` fills a running development instance with two invented projects to show the product with: "Dispatch" (DSP), a scrum project with an ended, an active and a planned sprint and a backlog, and "Depot floor" (DPF), a kanban project with its own statuses and a narrowed workflow. It works through the public API only: it signs in through the development sign-in as six invented people (`anna@example.com`, who must be the Owner, and `piotr`, `jan`, `tom`, `maja` and `olek` at `example.com`), so every issue has a real history made by several people. It refuses an instance without the development sign-in, and it is idempotent: a project whose key already exists is skipped, so running it again creates nothing. It also adds the organisation fields "Customer" and "Due" when they do not exist yet. `WILCO_URL` names the instance (default `http://127.0.0.1:3000`); writes are sent with the origin of `WILCO_BASE_URL`, which the script finds itself for `localhost` and `127.0.0.1`, or takes from `WILCO_ORIGIN`.
+
+```sh
+pnpm demo:seed
+```
+
 ### MCP smoke test
 
 `pnpm --filter @wilco/api run smoke:mcp` checks a running wilco's `/mcp` with the SDK client in both protocol eras: the revision each negotiates, the tool list, the projects and, with `WILCO_SMOKE_PROJECT` set, creating an issue and moving it. It reads `WILCO_MCP_URL` and `WILCO_TOKEN` from the environment only and prints neither. Before a release it is run together with the manual checklist for Claude Code and Codex in [docs/release/mcp-smoke.md](docs/release/mcp-smoke.md).

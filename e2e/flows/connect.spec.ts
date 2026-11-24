@@ -29,7 +29,7 @@ test('a person creates a read-only token, an assistant lists seven tools with it
   const name = `Flow ${Date.now().toString(36)}`;
   try {
     await page
-      .getByRole('navigation', { name: 'Organisation' })
+      .getByRole('navigation', { name: 'Workspace' })
       .getByRole('link', { name: 'Connect your assistant' })
       .click();
     await expect(page).toHaveURL(/\/connect$/);
