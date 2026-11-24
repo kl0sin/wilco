@@ -131,7 +131,7 @@ li.wl-preview > :not(.wl-lands) {
   position: absolute;
   inset-block-start: calc(50% - var(--wl-tag-h) / 2);
   inset-inline-end: calc(
-    var(--issue-list-edge) + var(--issue-list-face) + var(--issue-list-size) + 2 * var(--space-12)
+    var(--issue-list-edge) + var(--issue-list-face) + var(--issue-list-size) + 3 * var(--space-12)
   );
   z-index: var(--z-content);
   block-size: var(--wl-tag-h);
@@ -148,7 +148,7 @@ li.wl-preview > :not(.wl-lands) {
 /* A narrow card (a sprint pane): the size column is gone, so the tag sits just before the face. */
 @container issue-list (width < 420px) {
   .wl-lands {
-    inset-inline-end: calc(var(--issue-list-edge) + var(--issue-list-face) + var(--space-12));
+    inset-inline-end: calc(var(--issue-list-edge) + var(--issue-list-face) + 2 * var(--space-12));
   }
 }
 

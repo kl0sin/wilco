@@ -248,7 +248,7 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
       padding: var(--space-8) var(--space-10) var(--space-10);
     }
     .open-board {
-      margin-inline-start: calc(-1 * var(--space-8));
+      margin-inline-start: calc(-1 * var(--button-pad));
     }
   `,
 })
