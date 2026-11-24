@@ -21,6 +21,7 @@ test('the styleguide passes axe in light and dark', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 2, name: 'Issue parts' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Planning' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Board' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Command menu' })).toBeVisible();
   // The skeleton shows once the wait has lasted: scan it in sight.
   await page.waitForTimeout(500);
   await checkAccessibility(page, 'the styleguide');

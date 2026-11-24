@@ -34,6 +34,7 @@ import { PropertyControls } from './property-controls';
 import { IssueParts } from './issue-parts';
 import { PlanningParts } from './planning-parts';
 import { BoardParts } from './board-parts';
+import { CommandParts } from './command-parts';
 import { ValueLabels } from './value-labels';
 import { SharedControls } from './shared-controls';
 import { SAMPLE_PAGES } from './styleguide-page';
@@ -87,6 +88,7 @@ class SampleToasts {
     IssueParts,
     PlanningParts,
     BoardParts,
+    CommandParts,
     ValueLabels,
   ],
   providers: [

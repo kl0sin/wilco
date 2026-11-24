@@ -98,8 +98,11 @@ const focused = (page: Page) =>
         return at < 0 ? null : String(at);
       })(),
       visible: node.matches(':focus-visible'),
-      // The description editor's text shows focus with its caret in the signal colour alone (the owner's ruling): no ring by design.
-      caret: node.isContentEditable && getComputedStyle(node).caretColor !== 'rgba(0, 0, 0, 0)',
+      // The description editor's text and the command menu's field show focus with their caret in the signal colour alone (the owner's ruling, command menu design invariant 6): no ring by design.
+      caret:
+        (node.isContentEditable && getComputedStyle(node).caretColor !== 'rgba(0, 0, 0, 0)') ||
+        (node.matches('.wl-command-menu [role="combobox"]') &&
+          getComputedStyle(node).caretColor === resolve('var(--accent)')),
       ring,
       expected,
     };

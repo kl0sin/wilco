@@ -1,0 +1,151 @@
+@let view = this.view();
+<div class="input-row">
+  @if (view.crumbs.length) {
+    <button
+      type="button"
+      class="wl-icon-button back"
+      aria-label="Back"
+      i18n-aria-label
+      [attr.aria-keyshortcuts]="'Escape'"
+      (click)="back.emit()"
+    >
+      <app-icon name="chevron-left" [size]="14" />
+    </button>
+    <span class="crumbs">
+      @for (crumb of view.crumbs; track $index; let last = $last) {
+        <span>{{ crumb }}</span>
+        @if (!last) {
+          <app-icon name="chevron-right" [size]="12" />
+        }
+      }
+    </span>
+  } @else {
+    <app-icon name="search" [size]="14" />
+  }
+  <input
+    #field
+    type="text"
+    role="combobox"
+    aria-expanded="true"
+    [attr.aria-autocomplete]="'list'"
+    [attr.aria-controls]="uid + '-list'"
+    [attr.aria-activedescendant]="view.selected === null ? null : optionId(view.selected)"
+    [attr.aria-describedby]="uid + '-message ' + uid + '-scope'"
+    [attr.aria-label]="view.fieldLabel"
+    [attr.placeholder]="view.placeholder"
+    autocomplete="off"
+    spellcheck="false"
+    [value]="view.query"
+    (input)="typed.emit($any($event.target).value)"
+    (keydown)="keys.emit($event)"
+  />
+  <app-key-cap class="esc" [key]="'Esc'" />
+  <button
+    type="button"
+    class="wl-icon-button close"
+    aria-label="Close"
+    i18n-aria-label
+    (click)="dismiss.emit()"
+  >
+    <app-icon name="close" [size]="14" />
+  </button>
+</div>
+<div class="message" [id]="uid + '-message'">
+  @if (view.message; as message) {
+    <span class="message-text">{{ message.text }}</span>
+    @if (message.detail) {
+      <span>{{ message.detail }}</span>
+    }
+  }
+</div>
+<div
+  #list
+  class="list"
+  role="listbox"
+  [id]="uid + '-list'"
+  aria-label="Results"
+  i18n-aria-label
+  [attr.aria-busy]="view.busy ? 'true' : null"
+  [hidden]="!view.groups.length"
+  [style.--list-min.px]="view.listMin"
+>
+  @for (key of views(); track key) {
+    <div class="view" role="presentation" [attr.data-slide]="view.slide">
+      <div class="highlight" aria-hidden="true" [hidden]="view.selected === null"></div>
+      @for (group of view.groups; track group.id) {
+        <div
+          role="group"
+          [attr.aria-labelledby]="group.label || group.labelKey ? groupId(group.id) : null"
+        >
+          @if (group.label || group.labelKey) {
+            <div class="group-label" role="presentation" [id]="groupId(group.id)">
+              @if (group.labelKey) {
+                <app-issue-key [key]="group.labelKey" />&ngsp;&ngsp;
+              }
+              {{ group.label }}
+            </div>
+          }
+          @for (row of group.rows; track row.id) {
+            <app-command-row
+              [id]="optionId(row.id)"
+              [row]="row"
+              [selected]="row.id === view.selected"
+              (click)="pick(row)"
+              (pointermove)="moved($event, row)"
+            />
+          }
+        </div>
+      }
+    </div>
+  }
+</div>
+<div class="foot">
+  <span class="hints" aria-hidden="true">
+    <span class="hint"
+      ><app-key-cap [key]="'↑'" /><app-key-cap [key]="'↓'" /><span
+        class="word"
+        i18n="key hint in the command menu's footer"
+        >move</span
+      ></span
+    >
+    @if (view.enterVerb; as verb) {
+      <span class="hint"
+        ><app-key-cap [key]="'↵'" /><span class="word">
+          @switch (verb) {
+            @case ('open') {
+              <ng-container i18n="key hint in the command menu's footer">open</ng-container>
+            }
+            @case ('next step') {
+              <ng-container i18n="key hint in the command menu's footer">next step</ng-container>
+            }
+            @case ('choose') {
+              <ng-container i18n="key hint in the command menu's footer">choose</ng-container>
+            }
+            @case ('run') {
+              <ng-container i18n="key hint in the command menu's footer">run</ng-container>
+            }
+            @case ('close') {
+              <ng-container i18n="key hint in the command menu's footer">close</ng-container>
+            }
+          }
+        </span></span
+      >
+    }
+    <span class="hint"
+      ><app-key-cap [key]="'Esc'" /><span class="word">
+        @switch (view.escapeVerb) {
+          @case ('back') {
+            <ng-container i18n="key hint in the command menu's footer">back</ng-container>
+          }
+          @case ('clear') {
+            <ng-container i18n="key hint in the command menu's footer">clear</ng-container>
+          }
+          @case ('close') {
+            <ng-container i18n="key hint in the command menu's footer">close</ng-container>
+          }
+        }
+      </span></span
+    >
+  </span>
+  <span class="scope" [id]="uid + '-scope'">{{ view.scope }}</span>
+</div>

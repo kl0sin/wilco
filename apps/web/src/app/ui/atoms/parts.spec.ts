@@ -40,6 +40,17 @@ describe('parts', () => {
       'md',
     );
   });
+
+  it('underlines the matched letters of a key across its prefix and number, and nothing without marks', async () => {
+    const marked = await render(IssueKey, { key: 'DSP-2026', marks: [[2, 6]] });
+    expect(marked.textContent).toBe('DSP-2026');
+    expect([...marked.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual([
+      'P-',
+      '20',
+    ]);
+    expect(marked.querySelector('b')?.textContent).toBe('2026');
+    expect((await render(IssueKey, { key: 'DSP-2026' })).querySelector('mark')).toBeNull();
+  });
   it.each([...STATUS_TOKENS, 'st-blue', 'red; background: url(x)'])(
     'draws the status glyph for %s from tokens, hidden from screen readers',
     async (color) => {

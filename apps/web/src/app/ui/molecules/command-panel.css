@@ -1,0 +1,184 @@
+/* The command menu's card (design 2026-11-24, "The panel"; overlays.html .cmdk). Public: --command-list-cap, the list's cap under 900 px, which the container sets from the visual viewport. */
+:host {
+  --bar-width: 3px;
+  display: flex;
+  flex-direction: column;
+  inline-size: 100%;
+  max-inline-size: var(--command-width);
+  overflow: hidden;
+  border-radius: var(--radius-sheet);
+  background: var(--card);
+  box-shadow: var(--menu-shadow);
+  transform-origin: top;
+}
+:host,
+.view {
+  transition:
+    opacity var(--dur-base) var(--curve-out),
+    transform var(--dur-base) var(--curve-out);
+}
+.input-row,
+.foot,
+.hints,
+.hint {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-8);
+  color: var(--text3);
+}
+.input-row {
+  block-size: var(--command-input);
+  padding: 0 var(--space-12) 0 var(--space-20);
+  box-shadow: var(--divider-below);
+}
+.back {
+  inline-size: var(--control-sm);
+  block-size: var(--control-sm);
+}
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.crumbs span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+}
+/* Focus is the caret alone, in the accent colour: no outline, ring, underline or fill. */
+input {
+  flex: 1;
+  align-self: stretch;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  font-size: var(--fs-lead);
+  color: var(--text);
+  caret-color: var(--accent);
+}
+input::placeholder {
+  color: var(--text3);
+}
+.close {
+  display: none;
+}
+.message {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-14) var(--space-18) var(--space-6);
+  font-size: var(--fs-small);
+  color: var(--text3);
+}
+.message:empty {
+  display: none;
+}
+.message-text {
+  font-size: var(--fs-body);
+  font-weight: var(--fw-semibold);
+  color: var(--text);
+}
+.list {
+  position: relative;
+  min-block-size: var(--list-min);
+  max-block-size: var(--command-list-max);
+  padding: var(--space-4) var(--space-8) var(--space-8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.view {
+  position: relative;
+}
+/* The one highlight: the project switcher's active row (a --hover fill, the hairline ring) with the accent bar; it moves by transform only. */
+.highlight {
+  position: absolute;
+  inset-inline: 0;
+  block-size: var(--command-row);
+  border-radius: var(--radius-nav);
+  background: var(--hover);
+  box-shadow: var(--ring-hairline);
+  transition: transform var(--dur-fast) var(--curve-out);
+}
+.highlight::after {
+  content: '';
+  position: absolute;
+  inset: calc((var(--command-row) - var(--space-16)) / 2) var(--space-8) auto auto;
+  inline-size: var(--bar-width);
+  block-size: var(--space-16);
+  border-radius: var(--radius-xs);
+  background: var(--accent);
+}
+.group-label {
+  padding: var(--space-10) var(--space-10) var(--space-4);
+  overflow: hidden;
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-medium);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text3);
+}
+.foot,
+.hints {
+  gap: var(--space-16);
+}
+.foot {
+  block-size: var(--control-xl);
+  padding: 0 var(--space-16);
+  background: var(--canvas);
+  box-shadow: var(--divider);
+  font-size: var(--fs-caption);
+  white-space: nowrap;
+}
+.hint {
+  gap: var(--space-4);
+}
+.scope {
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@starting-style {
+  :host {
+    opacity: 0;
+    transform: translateY(calc(var(--shift-sm) * -1)) scale(var(--press-scale));
+  }
+  [data-slide] {
+    opacity: 0;
+    transform: translateX(var(--shift-md));
+  }
+  [data-slide='back'] {
+    transform: translateX(calc(var(--shift-md) * -1));
+  }
+}
+@media (width < 900px) {
+  .list {
+    max-block-size: var(--command-list-cap, var(--command-list-max));
+  }
+}
+@media (width < 640px) {
+  .crumbs {
+    max-inline-size: 55%;
+  }
+}
+/* Narrow or touch: a real Close in place of the Esc cap, and the footer keeps only its scope note. */
+@media (width < 640px), (pointer: coarse) {
+  .close {
+    display: grid;
+  }
+  .esc,
+  .hints {
+    display: none;
+  }
+}
+@media (forced-colors: active) {
+  .highlight::after {
+    background: Highlight;
+  }
+}
