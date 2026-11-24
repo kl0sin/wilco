@@ -3,7 +3,13 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkInitialBundle, EDITOR_MARKER, MARKER, ZOD_MARKER } from './initial-bundle.mjs';
+import {
+  checkInitialBundle,
+  COMMAND_MARKER,
+  EDITOR_MARKER,
+  MARKER,
+  ZOD_MARKER,
+} from './initial-bundle.mjs';
 
 // A fake browser output folder: { 'main-X.js': '...', 'chunk-Y.js': '...' }.
 function build(files) {
@@ -17,7 +23,7 @@ test('the marker is still in the MCP schemas, so the check follows them', () => 
 });
 
 // Every marker in a lazy chunk: what a sound build looks like.
-const LAZY = `x${MARKER}y${ZOD_MARKER}z${EDITOR_MARKER}`;
+const LAZY = `x${MARKER}y${ZOD_MARKER}z${EDITOR_MARKER}w${COMMAND_MARKER}`;
 
 test('passes when the marker is only in a lazy chunk', () => {
   const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY });
@@ -25,13 +31,19 @@ test('passes when the marker is only in a lazy chunk', () => {
 });
 
 test('fails when the marker is in main', () => {
-  const dir = build({ 'main-A.js': `x${MARKER}y`, 'chunk-B.js': ZOD_MARKER + EDITOR_MARKER });
+  const dir = build({
+    'main-A.js': `x${MARKER}y`,
+    'chunk-B.js': ZOD_MARKER + EDITOR_MARKER + COMMAND_MARKER,
+  });
   assert.match(checkInitialBundle(dir), /contracts index is in the initial bundle/);
   assert.match(checkInitialBundle(dir), /add a subpath export/);
 });
 
 test('fails when the marker is in no chunk, so it cannot pass vacuously', () => {
-  const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': ZOD_MARKER + EDITOR_MARKER });
+  const dir = build({
+    'main-A.js': 'shell',
+    'chunk-B.js': ZOD_MARKER + EDITOR_MARKER + COMMAND_MARKER,
+  });
   assert.match(checkInitialBundle(dir), /is in no chunk/);
 });
 
@@ -41,7 +53,10 @@ test('fails when zod is in main, so a schema parsed eagerly cannot bring it back
 });
 
 test('fails when zod is in no chunk, so its marker cannot pass vacuously', () => {
-  const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': `x${MARKER}y${EDITOR_MARKER}` });
+  const dir = build({
+    'main-A.js': 'shell',
+    'chunk-B.js': `x${MARKER}y${EDITOR_MARKER}${COMMAND_MARKER}`,
+  });
   assert.match(checkInitialBundle(dir), /\$ZodType is in no chunk/);
 });
 
@@ -60,6 +75,22 @@ test('fails when the description editor is in main, so an eager import of Tiptap
 });
 
 test('fails when the description editor is in no chunk, so its marker cannot pass vacuously', () => {
-  const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': `x${MARKER}y${ZOD_MARKER}` });
+  const dir = build({
+    'main-A.js': 'shell',
+    'chunk-B.js': `x${MARKER}y${ZOD_MARKER}${COMMAND_MARKER}`,
+  });
   assert.match(checkInitialBundle(dir), /ProseMirror-hideselection is in no chunk/);
+});
+
+test('fails when the command menu is in main, so an eager import of the menu cannot bring it back', () => {
+  const dir = build({ 'main-A.js': `shell${COMMAND_MARKER}`, 'chunk-B.js': LAZY });
+  assert.match(checkInitialBundle(dir), /command menu is in the initial bundle/);
+});
+
+test('fails when the command menu is in no chunk, so its marker cannot pass vacuously', () => {
+  const dir = build({
+    'main-A.js': 'shell',
+    'chunk-B.js': `x${MARKER}y${ZOD_MARKER}${EDITOR_MARKER}`,
+  });
+  assert.match(checkInitialBundle(dir), /wl-command-menu is in no chunk/);
 });

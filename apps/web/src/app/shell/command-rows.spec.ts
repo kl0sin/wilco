@@ -1,0 +1,187 @@
+import { rank } from './command-rank';
+import { rootRows, type RootRow, type RootSources } from './command-rows';
+import { DEPOT, DISPATCH, projectItem } from './testing';
+
+function sources(url: string, more: Partial<RootSources> = {}): RootSources {
+  return {
+    url,
+    projectKey: /^\/(?:projects|issues)\/(DSP|DPF)/.exec(url)?.[1] ?? null,
+    projects: [DISPATCH, DEPOT],
+    projectsFailed: false,
+    recentProjects: [],
+    page: null,
+    can: { defineFields: false, createProject: true },
+    theme: { resolved: 'light', choice: 'light' },
+    ...more,
+  };
+}
+
+/** The empty list as the menu shows it: each group with its rows' labels, "Current" after the page you are on. */
+function empty(rows: RootRow[]) {
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  return rank('', rows).map((group) => [
+    group.group,
+    group.rows.map(({ row }) => {
+      const view = byId.get(row.id)?.view;
+      return `${view?.label}${view?.sub ? ` ${view.sub}` : ''}${view?.current ? ' (Current)' : ''}`;
+    }),
+  ]);
+}
+const find = (rows: RootRow[], label: string) => rows.find((row) => row.view.label === label);
+
+const DSP_PAGES = ['Issues', 'Backlog', 'Board', 'Members', 'Settings'];
+const marked = (current: string) =>
+  DSP_PAGES.map((page) => (page === current ? `${page} (Current)` : page));
+
+describe('rootRows', () => {
+  it.each([
+    ['/projects/DSP/board', 'Board'],
+    ['/projects/DSP/backlog', 'Backlog'],
+    ['/projects/DSP', 'Issues'],
+    ['/projects/DSP/members', 'Members'],
+    ['/projects/DSP/settings', 'Settings'],
+    ['/projects/DSP/settings/workflow', 'Settings'],
+    ['/issues/DSP-14', ''],
+  ])(
+    'lists the empty list of %s as the design’s table, the page shown marked Current',
+    (url, current) => {
+      expect(empty(rootRows(sources(url)))).toEqual([
+        ['project', marked(current)],
+        ['projects', ['Depot floor']],
+        ['general', ['Switch to the dark theme', 'Connect your assistant']],
+      ]);
+    },
+  );
+
+  it.each(['/', '/people', '/settings/fields', '/connect', '/status'])(
+    'lists the empty list of %s without a project: projects, the workspace with the page shown marked, the theme',
+    (url) => {
+      const rows = rootRows(sources(url, { can: { defineFields: true, createProject: true } }));
+      const page = (path: string, label: string) => (url === path ? `${label} (Current)` : label);
+      expect(empty(rows)).toEqual([
+        ['projects', ['Dispatch', 'Depot floor']],
+        [
+          'workspace',
+          [
+            page('/', 'Projects'),
+            page('/people', 'People'),
+            page('/settings/fields', 'Custom fields'),
+            page('/connect', 'Connect your assistant'),
+          ],
+        ],
+        ['general', ['Switch to the dark theme']],
+      ]);
+    },
+  );
+
+  it('keeps the current project’s pages while the project list is not known or could not be read, named by its key', () => {
+    for (const more of [{ projects: null }, { projects: null, projectsFailed: true }]) {
+      const rows = rootRows(sources('/projects/DSP/board', more));
+      expect(empty(rows)).toEqual([
+        ['project', marked('Board')],
+        ['general', ['Switch to the dark theme', 'Connect your assistant']],
+      ]);
+    }
+  });
+
+  it('runs a page by its address, and the page shown by closing the menu', () => {
+    const rows = rootRows(sources('/projects/DSP/board'));
+    expect(find(rows, 'Backlog')?.run).toEqual({ kind: 'navigate', url: '/projects/DSP/backlog' });
+    expect(find(rows, 'Issues')?.run).toEqual({ kind: 'navigate', url: '/projects/DSP' });
+    expect(find(rows, 'Board')?.run).toEqual({ kind: 'close' });
+    // On an issue page Issues is not the page shown: Enter opens the list.
+    expect(find(rootRows(sources('/issues/DSP-14')), 'Issues')?.run).toEqual({
+      kind: 'navigate',
+      url: '/projects/DSP',
+    });
+  });
+
+  it('lists other projects as the switcher does, recent first and archived ones left out, the first 4 in the empty list and the rest by typing', () => {
+    const more = ['ROUTE', 'YARD', 'FLEET', 'DOCK'].map((key, n) =>
+      projectItem({
+        id: `019aa0c0-0000-7000-8000-00000000030${n}`,
+        key,
+        name: `${key[0]}${key.slice(1).toLowerCase()}`,
+      }),
+    );
+    const archived = projectItem({
+      id: '019aa0c0-0000-7000-8000-000000000399',
+      key: 'OLD',
+      name: 'Old depot',
+      archivedAt: '2026-11-01T10:00:00.000Z',
+    });
+    const rows = rootRows(
+      sources('/projects/DSP/board', {
+        projects: [DISPATCH, DEPOT, ...more, archived],
+        recentProjects: ['DOCK', 'DSP', 'YARD'],
+      }),
+    );
+    expect(empty(rows)[1]).toEqual(['projects', ['Dock', 'Yard', 'Depot floor', 'Route']]);
+    expect(rank('fle', rows).flatMap((group) => group.rows.map(({ row }) => row.id))).toContain(
+      find(rows, 'Fleet')?.id,
+    );
+    expect(find(rows, 'Old depot')).toBeUndefined();
+    // Depot floor from the board keeps the board.
+    expect(find(rows, 'Depot floor')?.run).toEqual({
+      kind: 'navigate',
+      url: '/projects/DPF/board',
+    });
+    expect(find(rows, 'Depot floor')?.view).toMatchObject({
+      kind: 'project',
+      meta: 'DPF',
+      start: { kind: 'project', project: { id: DEPOT.id, key: 'DPF' } },
+    });
+  });
+
+  it('offers the current project’s own row by typing only, with the switcher’s check', () => {
+    const own = find(rootRows(sources('/projects/DSP/board')), 'Dispatch');
+    expect([own?.typedOnly, own?.ownProjectRow, own?.view.checked]).toEqual([true, true, true]);
+  });
+
+  it('offers other projects’ pages by typing, named with their project', () => {
+    const rows = rootRows(sources('/projects/DSP/board'));
+    const board = rows.find((row) => row.text === 'Board in Depot floor');
+    expect([board?.typedOnly, board?.view.label, board?.view.sub, board?.run]).toEqual([
+      true,
+      'Board',
+      'in Depot floor',
+      { kind: 'navigate', url: '/projects/DPF/board' },
+    ]);
+  });
+
+  it('makes the workspace pages, Custom fields and New project typed-only while a project is current, and follows the rules for the last two', () => {
+    const typed = (more: Partial<RootSources>) =>
+      rootRows(sources('/projects/DSP/board', more))
+        .filter((row) => row.typedOnly && row.group === 'workspace')
+        .map((row) => row.view.label);
+    expect(typed({})).toEqual(['Projects', 'People', 'New project']);
+    expect(typed({ can: { defineFields: true, createProject: false } })).toEqual([
+      'Projects',
+      'People',
+      'Custom fields',
+    ]);
+    // Without a project New project stays typed-only, and is there only for those who may create one.
+    const away = rootRows(
+      sources('/people', { can: { defineFields: false, createProject: false } }),
+    );
+    expect(find(away, 'New project')).toBeUndefined();
+    expect(find(rootRows(sources('/people')), 'New project')?.typedOnly).toBe(true);
+  });
+
+  it('offers the other theme, and Use the Auto theme by typing unless Auto is already chosen', () => {
+    const dark = rootRows(sources('/', { theme: { resolved: 'dark', choice: 'system' } }));
+    expect(find(dark, 'Switch to the light theme')?.run).toEqual({ kind: 'theme', to: 'light' });
+    expect(find(dark, 'Use the Auto theme')).toBeUndefined();
+    const light = rootRows(sources('/', { theme: { resolved: 'light', choice: 'light' } }));
+    expect(find(light, 'Switch to the dark theme')?.run).toEqual({ kind: 'theme', to: 'dark' });
+    const auto = find(light, 'Use the Auto theme');
+    expect([auto?.typedOnly, auto?.view.sub, auto?.run]).toEqual([
+      true,
+      'Auto follows your system',
+      { kind: 'theme', to: 'system' },
+    ]);
+    expect(
+      rank('system theme', light).flatMap((group) => group.rows.map(({ row }) => row.id)),
+    ).toEqual([auto?.id]);
+  });
+});

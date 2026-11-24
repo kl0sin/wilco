@@ -1,0 +1,150 @@
+import { expect, test, type Page } from '@playwright/test';
+import { checkAccessibility } from '../accessibility.js';
+
+// The flows share one database during a run and nothing deletes a project: the flow makes two projects of its own through the API (Dispatch and Depot floor, keys new on every run), and archives them at the end.
+const stamp = Date.now().toString(36).toUpperCase().slice(-7);
+const DSP = `D${stamp}`;
+const DPF = `P${stamp}`;
+
+async function signIn(page: Page): Promise<void> {
+  await page.goto('/sign-in');
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await page.getByLabel('Email', { exact: true }).fill('anna@example.com');
+  await page.getByLabel('Name', { exact: true }).fill('Anna K.');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+}
+
+const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
+const menu = (page: Page) => page.getByRole('dialog', { name: 'Search or jump to' });
+const field = (page: Page) => menu(page).getByRole('combobox');
+const selected = (page: Page) => menu(page).locator('[role="option"][aria-selected="true"]');
+
+async function openBoard(page: Page, key: string): Promise<void> {
+  await page.goto(`/projects/${key}/board`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
+}
+
+test('the command menu: opened by Mod+K, the sidebar field and the narrow button, jumps to pages and projects, Escape and focus, at 1440 and 390, in light and dark', async ({
+  page,
+  browser,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await signIn(page);
+  for (const [key, name] of [
+    [DSP, 'Dispatch'],
+    [DPF, 'Depot floor'],
+  ] as const) {
+    const created = await page.request.post('/api/v1/projects', {
+      data: { key, name, template: 'software', visibility: 'organisation' },
+      headers: origin(page),
+    });
+    expect(created.ok()).toBe(true);
+  }
+
+  // 1. Mod+K opens it from the page, focus in the field; the empty list is the board's, its page marked Current.
+  await openBoard(page, DSP);
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(menu(page)).toBeVisible();
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveAttribute('placeholder', 'Search Dispatch, or jump anywhere');
+  await expect(selected(page)).toContainText('Issues');
+  await expect(menu(page).getByRole('option', { name: /^Board/ })).toContainText('Current');
+  await checkAccessibility(page, 'the command menu open on the board at 1440');
+  // Mod+K again closes it.
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(menu(page)).toBeHidden();
+
+  // 2. From the sidebar field: Escape clears the text, then closes, and focus is back on the field.
+  const jump = page.locator('aside').getByRole('button', { name: 'Search or jump to' });
+  await jump.click();
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('bac');
+  await expect(selected(page)).toContainText('Backlog');
+  await page.keyboard.press('Escape');
+  await expect(field(page)).toHaveValue('');
+  await expect(menu(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toBeHidden();
+  await expect(jump).toBeFocused();
+
+  // 3. "bac ↵" opens the Backlog, and focus is on its heading, as after a sidebar link.
+  await jump.click();
+  await page.keyboard.type('bac');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/backlog$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeFocused();
+
+  // 4. On the board, the other project's key opens its board: the same view.
+  await openBoard(page, DSP);
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type(DPF.toLowerCase());
+  await expect(selected(page)).toContainText('Depot floor');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/projects/${DPF}/board$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeFocused();
+
+  // 5. The theme row switches the theme and closes.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('dark');
+  await expect(selected(page)).toContainText('Switch to the dark theme');
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toBeHidden();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.keyboard.type('auto theme');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('html')).not.toHaveAttribute('data-theme', /./);
+
+  // 6. Folded to icons: a close with no opener to go back to puts focus on the folded field.
+  await page.getByRole('button', { name: 'Fold the sidebar to icons' }).click();
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(menu(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toBeHidden();
+  await expect(
+    page.locator('aside').getByRole('button', { name: 'Search or jump to' }),
+  ).toBeFocused();
+  await page.getByRole('button', { name: 'Unfold the sidebar' }).click();
+
+  // 7. At 390 × 844 with touch: the narrow button and the field in the slide-over open it, Close shows and closes, and focus goes to the narrow button.
+  const narrow = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    storageState: await page.context().storageState(),
+  });
+  const phone = await narrow.newPage();
+  await openBoard(phone, DSP);
+  const top = phone.getByRole('button', { name: 'Search or jump to' }).first();
+  await top.click();
+  await expect(menu(phone)).toBeVisible();
+  await expect(field(phone)).toHaveAttribute('placeholder', 'Search or jump to');
+  const close = menu(phone).getByRole('button', { name: 'Close' });
+  await expect(close).toBeVisible();
+  await checkAccessibility(phone, 'the command menu open on the board at 390');
+  expect(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await close.click();
+  await expect(menu(phone)).toBeHidden();
+  await expect(top).toBeFocused();
+  await phone.getByRole('button', { name: 'Menu' }).click();
+  await phone.locator('aside').getByRole('button', { name: 'Search or jump to' }).click();
+  await expect(menu(phone)).toBeVisible();
+  await close.click();
+  await expect(menu(phone)).toBeHidden();
+  await expect(top).toBeFocused();
+  await narrow.close();
+
+  // Tidy up: archive both projects, so they leave the project list's active rows.
+  for (const key of [DSP, DPF]) {
+    const project = (await (await page.request.get(`/api/v1/projects/${key}`)).json()) as {
+      configVersion: number;
+    };
+    const archived = await page.request.post(`/api/v1/projects/${key}/archive`, {
+      data: { version: project.configVersion },
+      headers: origin(page),
+    });
+    expect(archived.ok()).toBe(true);
+  }
+});

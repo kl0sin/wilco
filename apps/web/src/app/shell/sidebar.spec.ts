@@ -5,6 +5,8 @@ import type { Me } from '@wilco/contracts';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { ThemeService } from '../theme/theme.service';
+import { ON_MAC } from '../ui/atoms/shortcut';
+import { menuChunk } from './command-launcher';
 import { Sidebar, organisationLinks, readCollapsed } from './sidebar';
 
 @Component({ template: '' })
@@ -182,5 +184,81 @@ describe('Sidebar', () => {
       document.documentElement.getAttribute('data-theme'),
       button?.getAttribute('aria-label'),
     ]).toEqual(['dark', 'dark', 'Switch to the light theme']);
+  });
+  describe('the command menu’s openers', () => {
+    const original = menuChunk.load;
+    let load: ReturnType<typeof vi.fn>;
+    beforeEach(() => {
+      // The chunk does not load (a toast says so): what counts here is whether the launcher was asked.
+      load = vi.fn(() => Promise.reject(new Error('not loaded in this spec')));
+      menuChunk.load = load as unknown as typeof original;
+    });
+    afterEach(() => {
+      menuChunk.load = original;
+    });
+    const chord = () =>
+      new KeyboardEvent('keydown', {
+        key: 'k',
+        bubbles: true,
+        cancelable: true,
+        ...(ON_MAC ? { metaKey: true } : { ctrlKey: true }),
+      });
+
+    it('shows the field and the narrow button only to a signed-in person, each marked as an opener', async () => {
+      expect((await render(null)).el.querySelectorAll('[data-command-opener]').length).toBe(0);
+      TestBed.resetTestingModule();
+      const { el } = await render(ANNA.user);
+      const field = el.querySelector<HTMLButtonElement>('aside [data-command-opener]');
+      const narrow = el.querySelector<HTMLButtonElement>('.top-line [data-command-opener]');
+      const cap = field?.querySelector('app-key-cap');
+      expect([
+        words(field?.querySelector('.wl-nav-label')),
+        field?.getAttribute('aria-label'),
+        field?.getAttribute('aria-keyshortcuts'),
+        words(cap),
+        cap?.getAttribute('aria-hidden'),
+        field?.getAttribute('data-tip'),
+        narrow?.getAttribute('aria-label'),
+        narrow?.getAttribute('aria-keyshortcuts'),
+      ]).toEqual([
+        // Named by its words: the cap is hidden from screen readers.
+        'Search or jump to',
+        null,
+        ON_MAC ? 'Meta+K' : 'Control+K',
+        ON_MAC ? '⌘K' : 'Ctrl K',
+        'true',
+        'Search or jump to',
+        'Search or jump to',
+        ON_MAC ? 'Meta+K' : 'Control+K',
+      ]);
+    });
+
+    it('opens the menu on Mod+K only while someone is signed in, and takes the key from the browser', async () => {
+      await render(null);
+      const before = chord();
+      document.dispatchEvent(before);
+      expect([load.mock.calls.length, before.defaultPrevented]).toEqual([0, false]);
+      TestBed.resetTestingModule();
+      await render(ANNA.user);
+      const event = chord();
+      document.dispatchEvent(event);
+      expect([load.mock.calls.length, event.defaultPrevented]).toEqual([1, true]);
+    });
+
+    it('closes the slide-over from its field without sending focus back to the menu button, then opens the menu', async () => {
+      const { el, settle } = await render(ANNA.user);
+      const opener = el.querySelector<HTMLButtonElement>('button[aria-controls="wl-sidebar"]');
+      opener?.click();
+      await settle();
+      const focus = vi.spyOn(opener as HTMLButtonElement, 'focus');
+      el.querySelector<HTMLButtonElement>('aside [data-command-opener]')?.click();
+      await settle();
+      expect([
+        opener?.getAttribute('aria-expanded'),
+        el.querySelector('main')?.hasAttribute('inert'),
+        focus.mock.calls.length,
+        load.mock.calls.length,
+      ]).toEqual(['false', false, 0, 1]);
+    });
   });
 });

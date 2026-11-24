@@ -1,4 +1,5 @@
 import {
+  ApplicationRef,
   Component,
   DOCUMENT,
   DestroyRef,
@@ -14,7 +15,16 @@ import { SessionStore } from '../session/session.store';
 import { ThemeService } from '../theme/theme.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon, type IconName } from '../ui/atoms/icon';
+import { KeyCap } from '../ui/atoms/key-cap';
 import { Mark } from '../ui/atoms/mark';
+import { ON_MAC, shortcutAria, shortcutCaps } from '../ui/atoms/shortcut';
+import {
+  closeCommandMenu,
+  commandMenu,
+  menuKey,
+  openCommandMenu,
+  preloadCommandMenu,
+} from './command-launcher';
 import { currentUrl } from './current-url';
 import { ProjectNav } from './project-nav';
 import { ProjectSwitcher } from './project-switcher';
@@ -60,17 +70,19 @@ export function organisationLinks(
   }));
 }
 
-/** The app shell's sidebar on every signed-in page (design 2026-11-23, d-beacon-signal): the brand row with the beacon and the theme control, the project switcher and the project's views (deferred: they read the person's project list, which eager code may not load), the organisation's pages, the fold to icons and the account row. Under 900 px it is a slide-over opened from a slim top line: the page behind it is inert, Escape closes it and focus goes back to the menu button. Signed out, only the wordmark. */
+/** The app shell's sidebar on every signed-in page (design 2026-11-23, d-beacon-signal): the brand row with the beacon and the theme control, the "Search or jump to" field that opens the command menu (as do Mod+K and, under 900 px, the top line's search button; design 2026-11-24), the project switcher and the project's views (deferred: they read the person's project list, which eager code may not load), the organisation's pages, the fold to icons and the account row. Under 900 px it is a slide-over opened from a slim top line: the page behind it is inert, Escape closes it and focus goes back to the menu button. Signed out, only the wordmark. */
 @Component({
   selector: 'app-sidebar',
-  imports: [RouterLink, ProjectSwitcher, ProjectNav, UserMenu, ButtonDirective, Icon, Mark],
-  host: { '(keydown.escape)': 'hide(true)' },
+  imports: [RouterLink, ProjectSwitcher, ProjectNav, UserMenu, ButtonDirective, Icon, KeyCap, Mark],
+  host: { '(keydown.escape)': 'hide(true)', '(document:keydown)': 'commandKey($event)' },
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.css',
 })
 export class Sidebar {
   private readonly session = inject(SessionStore);
   private readonly document = inject(DOCUMENT);
+  /** The app's root injector: the menu needs only root services, and the `Injector` class itself would cost the initial bundle some 2 kB. */
+  private readonly injector = inject(ApplicationRef).injector;
   protected readonly theme = inject(ThemeService);
   protected readonly person = this.session.person;
   private readonly url = currentUrl();
@@ -86,6 +98,10 @@ export class Sidebar {
   protected readonly homeLabel = $localize`wilco, all projects`;
   protected readonly collapseLabel = $localize`Fold the sidebar to icons`;
   protected readonly expandLabel = $localize`Unfold the sidebar`;
+  protected readonly searchLabel = $localize`Search or jump to`;
+  /** One cap, as the other Mod shortcuts draw it: ⌘K, or Ctrl K. */
+  protected readonly searchCap = shortcutCaps('Mod K').join(ON_MAC ? '' : ' ');
+  protected readonly searchKeys = shortcutAria('Mod K');
   protected readonly themeLabel = computed(() =>
     this.theme.resolved() === 'dark'
       ? $localize`Switch to the light theme`
@@ -129,6 +145,27 @@ export class Sidebar {
     const opener = this.opener()?.nativeElement;
     opener?.closest('[inert]')?.removeAttribute('inert');
     opener?.focus();
+  }
+
+  /** Mod+K, while someone is signed in: opens the menu (from the slide-over too, which closes first) or closes it. */
+  protected commandKey(event: KeyboardEvent): void {
+    if (!this.person()) return;
+    const meaning = menuKey(event, commandMenu(), this.document);
+    if (meaning === null) return;
+    event.preventDefault();
+    if (meaning === 'close') closeCommandMenu();
+    else this.search(this.document.activeElement as HTMLElement | null);
+  }
+
+  /** Opens the command menu, which gives focus back to `returnTo` on a plain close. The slide-over closes first, without sending focus anywhere, and what had focus in it is going out of sight: the menu then gives focus to the first opener in sight (the top line's search button). */
+  protected search(returnTo: HTMLElement | null): void {
+    const fromSlideOver = this.open();
+    this.hide(false);
+    void openCommandMenu(this.injector, fromSlideOver ? null : returnTo);
+  }
+
+  protected preload(): void {
+    preloadCommandMenu();
   }
 
   protected toggleCollapsed(): void {

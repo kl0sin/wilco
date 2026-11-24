@@ -135,6 +135,38 @@
     background: var(--accent);
   }
 
+  /* "Search or jump to" (overlays.html .jump): a quiet field-like button at a nav row's height that opens the command menu; hover turns its ring to the control ring, keyboard focus shows the app's ring. */
+  .wl-jump {
+    --nav-row: 34px;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-8);
+    min-block-size: var(--nav-row);
+    margin-block-end: var(--space-8);
+    padding: 0 var(--space-6) 0 var(--space-10);
+    border: 0;
+    border-radius: var(--radius-nav);
+    background: var(--field);
+    box-shadow: var(--ring-hairline);
+    color: var(--text3);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+    transition:
+      box-shadow var(--dur-fast) var(--curve-out),
+      color var(--dur-fast) var(--curve-out);
+  }
+
+  .wl-jump:hover {
+    box-shadow: var(--ring-control);
+    color: var(--text2);
+  }
+
+  .wl-jump .wl-nav-label {
+    flex: 1;
+  }
+
   .wl-nav-label {
     min-inline-size: 0;
     overflow: hidden;
@@ -154,7 +186,9 @@
       color: transparent;
     }
 
-    .wl-collapsed .wl-nav-link {
+    .wl-collapsed .wl-nav-link,
+    .wl-collapsed .wl-jump {
+      position: relative;
       justify-content: center;
       inline-size: var(--nav-row);
       padding: 0;
@@ -169,7 +203,21 @@
       clip-path: inset(50%);
     }
 
-    .wl-collapsed .wl-nav-link:is(:hover, :focus-visible)::after {
+    .wl-collapsed .wl-jump {
+      background: none;
+      box-shadow: none;
+    }
+
+    .wl-collapsed .wl-jump:hover {
+      background: var(--hover);
+      color: var(--text);
+    }
+
+    .wl-collapsed .wl-jump app-key-cap {
+      display: none;
+    }
+
+    .wl-collapsed :is(.wl-nav-link, .wl-jump):is(:hover, :focus-visible)::after {
       content: attr(data-tip);
       position: absolute;
       inset-inline-start: calc(100% + var(--space-12));

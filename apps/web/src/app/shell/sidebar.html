@@ -16,6 +16,18 @@
     <a class="brand" routerLink="/"
       ><app-mark /><span class="word" i18n="Product name">wilco</span></a
     >
+    <button
+      type="button"
+      class="wl-icon-button"
+      data-command-opener
+      [attr.aria-label]="searchLabel"
+      [attr.aria-keyshortcuts]="searchKeys"
+      (click)="search($any($event.currentTarget))"
+      (pointerenter)="preload()"
+      (focus)="preload()"
+    >
+      <app-icon name="search" [size]="16" />
+    </button>
   </div>
   <aside
     #aside
@@ -53,6 +65,20 @@
         </button>
       }
     </div>
+    <!-- Folded to icons, the same button shows its icon alone, named by its words, with the nav rows' tooltip. -->
+    <button
+      type="button"
+      class="wl-jump"
+      data-command-opener
+      [attr.aria-keyshortcuts]="searchKeys"
+      [attr.data-tip]="searchLabel"
+      (click)="search($any($event.currentTarget))"
+      (pointerenter)="preload()"
+      (focus)="preload()"
+    >
+      <app-icon name="search" [size]="14" /><span class="wl-nav-label">{{ searchLabel }}</span
+      ><app-key-cap [key]="searchCap" />
+    </button>
     @defer (on immediate) {
       <app-project-switcher />
       <app-project-nav />

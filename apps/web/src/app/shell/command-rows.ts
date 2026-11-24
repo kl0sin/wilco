@@ -1,0 +1,263 @@
+import type { ProjectListItem } from '@wilco/contracts';
+import type { CommandVerb, PageCommands, VerbId } from '../commands/command-registry';
+import type { ThemeChoice } from '../theme/theme.service';
+import type { IconName } from '../ui/atoms/icon';
+import type { CommandRowView } from '../ui/molecules/command-panel';
+import type { GroupId, RankRow } from './command-rank';
+import { projectViews } from './project-views';
+import { switchTarget, switcherRows } from './recent-projects';
+import { organisationLinks } from './sidebar';
+
+/** What a root row does on Enter. A row marked Current only closes. */
+export type RowRun =
+  | { kind: 'navigate'; url: string }
+  | { kind: 'close' }
+  | { kind: 'theme'; to: ThemeChoice }
+  | { kind: 'verb'; verb: CommandVerb };
+/** A row of the root level: how it ranks, how it is drawn, and what it does. */
+export type RootRow = RankRow & { view: CommandRowView; run: RowRun };
+
+export interface RootSources {
+  /** The current address. */
+  url: string;
+  /** `projectKeyOf(url)` when `projectShown(key, projects, failed)`, else null. */
+  projectKey: string | null;
+  /** `ProjectsStore.projects()`: null until the first answer. */
+  projects: readonly ProjectListItem[] | null;
+  projectsFailed: boolean;
+  /** `readRecent(person)`. */
+  recentProjects: readonly string[];
+  /** The registry's. */
+  page: PageCommands | null;
+  can: { defineFields: boolean; createProject: boolean };
+  theme: { resolved: 'light' | 'dark'; choice: ThemeChoice };
+}
+
+/** The verbs in the one fixed order of the design ("What an empty query shows"), whatever order the page gives them in; the first five belong to the issue on screen, the rest to the current project. */
+export const VERB_ORDER: readonly VerbId[] = [
+  'move',
+  'assign',
+  'sprint',
+  'copy',
+  'edit',
+  'new-issue',
+  'plan-sprint',
+  'end-sprint',
+];
+const SUBJECT_VERBS: readonly VerbId[] = ['move', 'assign', 'sprint', 'copy', 'edit'];
+/** Other projects in the empty list; the rest are found by typing. */
+const OTHER_PROJECTS = 4;
+
+/** Every client row the root level offers, with its group and empty-list order, following "What an empty query shows". */
+export function rootRows(sources: RootSources): RootRow[] {
+  const rows: RootRow[] = [];
+  const path = sources.url.split(/[?#]/)[0] ?? '';
+  const key = sources.projectKey;
+  const add = (
+    id: string,
+    group: GroupId,
+    kind: RankRow['kind'],
+    view: Omit<CommandRowView, 'id'>,
+    run: RowRun,
+    more: Partial<RankRow> = {},
+  ) =>
+    rows.push({
+      id,
+      group,
+      kind,
+      order: rows.length,
+      text: view.sub ? `${view.label} ${view.sub}` : view.label,
+      ofCurrentProject: false,
+      ...more,
+      view: { id, ...view },
+      run: view.current ? { kind: 'close' } : run,
+    });
+  const visible = (sources.projects ?? []).filter((project) => project.archivedAt === null);
+  const projectRow = (project: ProjectListItem, own: boolean, typedOnly: boolean) =>
+    add(
+      `project-${project.key}`,
+      'projects',
+      'project',
+      {
+        kind: 'project',
+        start: { kind: 'project', project: { id: project.id, key: project.key } },
+        label: project.name,
+        meta: project.key,
+        ...(own ? { checked: true } : {}),
+      },
+      { kind: 'navigate', url: switchTarget(sources.url, project.key) },
+      {
+        altText: project.key,
+        ...(typedOnly ? { typedOnly } : {}),
+        ...(own ? { ownProjectRow: true } : {}),
+      },
+    );
+  const pageRow = (
+    project: { key: string; name: string } | null,
+    view: { id: string; label: string; icon: IconName; link: string; current: boolean },
+    group: GroupId,
+    more: Partial<RankRow>,
+  ) =>
+    add(
+      project ? `page-${project.key}-${view.id}` : `page-${view.id}`,
+      group,
+      'page',
+      {
+        kind: 'page',
+        start: { kind: 'icon', name: view.icon },
+        label: view.label,
+        ...(project ? { sub: $localize`in ${project.name}:project:` } : {}),
+        ...(view.current ? { current: true } : {}),
+      },
+      { kind: 'navigate', url: view.link },
+      more,
+    );
+  const projectPages = (projectKey: string, current: boolean) =>
+    projectViews(projectKey).map((view) => {
+      const link = view.link.join('/');
+      const shown =
+        view.paths === 'subset' ? path === link || path.startsWith(`${link}/`) : path === link;
+      return { id: view.id, label: view.label, icon: view.icon, link, current: current && shown };
+    });
+
+  if (key !== null) {
+    const verbs = [...(sources.page?.verbs ?? [])]
+      // A verb with a step is offered once the menu has steps.
+      .filter((verb) => !verb.step && VERB_ORDER.includes(verb.id))
+      .sort((a, b) => VERB_ORDER.indexOf(a.id) - VERB_ORDER.indexOf(b.id));
+    for (const verb of verbs)
+      add(
+        `verb-${verb.id}`,
+        SUBJECT_VERBS.includes(verb.id) ? 'subject' : 'project',
+        'action',
+        {
+          kind: 'action',
+          start: { kind: 'icon', name: verb.icon as IconName },
+          label: verb.label,
+          ...(verb.value ? { value: valueView(verb.value) } : {}),
+          ...(verb.keys ? { keyCap: verb.keys, hidden: onThisPage(verb.keys) } : {}),
+        },
+        { kind: 'verb', verb },
+        {
+          ofCurrentProject: true,
+          synonyms: verb.synonyms,
+          ...(verb.id === 'new-issue' ? { newIssue: true } : {}),
+          ...(verb.typedOnly ? { typedOnly: true, phrases: verb.typedOnly.phrases } : {}),
+        },
+      );
+    for (const view of projectPages(key, true))
+      pageRow(null, view, 'project', { ofCurrentProject: true });
+  }
+
+  const others = visible.filter((project) => project.key !== key);
+  const first = switcherRows(visible, sources.recentProjects, '')
+    .filter((project) => project.key !== key)
+    .slice(0, OTHER_PROJECTS);
+  for (const project of first) projectRow(project, false, false);
+  for (const project of others) if (!first.includes(project)) projectRow(project, false, true);
+  const own =
+    key === null ? undefined : (sources.projects ?? []).find((project) => project.key === key);
+  if (own) projectRow(own, true, true);
+
+  const workspace = organisationLinks(path, sources.can.defineFields);
+  for (const link of workspace) {
+    const connect = link.path === '/connect';
+    // With a project, the workspace pages are found by typing, and Connect your assistant sits in General.
+    if (key !== null && connect) continue;
+    pageRow(
+      null,
+      {
+        ...link,
+        id: link.path.slice(1).replaceAll('/', '-') || 'projects',
+        link: link.path,
+        current: link.current === 'page',
+      },
+      'workspace',
+      key === null ? {} : { typedOnly: true },
+    );
+  }
+  if (sources.can.createProject)
+    pageRow(
+      null,
+      {
+        id: 'new-project',
+        label: $localize`New project`,
+        icon: 'plus',
+        link: '/projects/new',
+        current: path === '/projects/new',
+      },
+      'workspace',
+      { typedOnly: true },
+    );
+
+  for (const project of others)
+    for (const view of projectPages(project.key, false))
+      pageRow(project, view, 'pages', { typedOnly: true });
+
+  const dark = sources.theme.resolved === 'dark';
+  add(
+    'theme',
+    'general',
+    'general',
+    {
+      kind: 'action',
+      start: { kind: 'icon', name: dark ? 'sun' : 'moon' },
+      label: dark ? $localize`Switch to the light theme` : $localize`Switch to the dark theme`,
+    },
+    { kind: 'theme', to: dark ? 'light' : 'dark' },
+    { synonyms: localList($localize`theme, dark, light, appearance`) },
+  );
+  if (key !== null) {
+    const connect = workspace.find((link) => link.path === '/connect');
+    if (connect)
+      pageRow(
+        null,
+        { ...connect, id: 'connect', link: connect.path, current: false },
+        'general',
+        {},
+      );
+  }
+  if (sources.theme.choice !== 'system') {
+    const label = $localize`Use the Auto theme`;
+    add(
+      'theme-auto',
+      'general',
+      'general',
+      {
+        kind: 'action',
+        start: { kind: 'icon', name: 'auto' },
+        label,
+        sub: $localize`Auto follows your system`,
+      },
+      { kind: 'theme', to: 'system' },
+      { typedOnly: true, phrases: [label, ...localList($localize`auto theme, system theme`)] },
+    );
+  }
+  return rows;
+}
+
+/** A localised list, one comma-separated message, so translators can add words. */
+function localList(words: string): string[] {
+  return words
+    .split(',')
+    .map((word) => word.trim())
+    .filter(Boolean);
+}
+
+function onThisPage(key: 'C' | 'E'): string {
+  return key === 'C' ? $localize`(C on this page)` : $localize`(E on this page)`;
+}
+
+function valueView(value: NonNullable<CommandVerb['value']>): NonNullable<CommandRowView['value']> {
+  switch (value.kind) {
+    case 'status':
+      return { glyph: { kind: 'status', name: value.name, color: value.color }, text: value.name };
+    case 'person':
+      return {
+        glyph: { kind: 'person', person: value.person, size: 16 },
+        text: value.person?.name ?? $localize`Unassigned`,
+      };
+    case 'text':
+      return { text: value.text };
+  }
+}
