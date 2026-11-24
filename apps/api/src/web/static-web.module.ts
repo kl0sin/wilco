@@ -3,14 +3,19 @@ import { relative, sep } from 'node:path';
 import { type DynamicModule, Module } from '@nestjs/common';
 import { ServeStaticModule } from '@nestjs/serve-static';
 
-// Angular's build emits content-hashed files (main-BJ7SZHEL.js) at the root of its output and under media/, so those never change and are cached for a year; index.html names the current ones and is always revalidated. Anything else, such as a file copied from public/, gets no cache rule.
+// Angular's build emits content-hashed files, which never change and are cached for a year; index.html names the current ones and is always revalidated. Anything else, such as a file copied from public/ (editor.css, theme-boot.js), gets no cache rule. Two shapes: the entry files and media/ carry eight upper-case letters or digits (main-BJ7SZHEL.js, media/font-5B7MZNUA.woff2), and the lazy chunks at the root carry eight base64url characters (chunk-u8I8U6q0.js, chunk-C-JTNzxy.js). A chunk hash must hold an upper-case letter or a digit, so a plain word of eight letters (chunk-settings.js) is not taken for one; the rare real hash of lower-case letters only is then merely revalidated. Nothing in public/ may be named chunk- followed by eight such characters.
 const HASHED = /^(media\/)?[^/]+-[A-Z0-9]{8}\.[a-z0-9]+$/;
+const HASHED_CHUNK = /^chunk-(?=[\w-]*[A-Z0-9])[\w-]{8}\.js$/;
+
+export function isContentHashed(file: string): boolean {
+  return HASHED.test(file) || HASHED_CHUNK.test(file);
+}
 
 function cacheHeaders(webDist: string) {
   return (response: ServerResponse, path: string): void => {
     const file = relative(webDist, path).split(sep).join('/');
     if (file === 'index.html') response.setHeader('Cache-Control', 'no-cache');
-    else if (HASHED.test(file)) {
+    else if (isContentHashed(file)) {
       response.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     }
   };

@@ -123,7 +123,7 @@ describe('serving the web app', () => {
     },
   );
 
-  it.each(['/main-ABCD1234.js', '/media/font-ABCD1234.woff2'])(
+  it.each(['/main-ABCD1234.js', '/media/font-ABCD1234.woff2', '/chunk-u8I8U6q0.js'])(
     'lets the browser keep the hashed file %s for a year',
     async (path) => {
       const response = await request(app.getHttpServer()).get(path).expect(200);
@@ -131,12 +131,13 @@ describe('serving the web app', () => {
     },
   );
 
-  it('does not cache a file outside the hashed build output for a year', async () => {
-    const response = await request(app.getHttpServer())
-      .get('/assets/logo-ABCD1234.txt')
-      .expect(200);
-    expect(response.headers['cache-control']).not.toContain('immutable');
-  });
+  it.each(['/assets/logo-ABCD1234.txt', '/chunk-settings.js'])(
+    'does not cache %s, a file without a build hash, for a year',
+    async (path) => {
+      const response = await request(app.getHttpServer()).get(path).expect(200);
+      expect(response.headers['cache-control']).not.toContain('immutable');
+    },
+  );
 
   it('does not mistake a path that only starts like a reserved one', async () => {
     const response = await request(app.getHttpServer()).get('/apiary').expect(200);
