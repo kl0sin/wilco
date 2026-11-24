@@ -210,6 +210,17 @@ test('the board parts pass axe with a card’s Move to open, toggle the changed 
   await expect(menu.getByRole('menuitem', { name: 'Move up' })).toHaveCount(0);
   await menu.getByRole('menuitem', { name: 'Reopened', exact: true }).click();
   await expect(parts.getByText('Last pick: FLT-516: Reopened')).toBeVisible();
+  // No card is wider than its lane, however long its last-change line is.
+  const widths = await parts.locator('.lanes app-board-column').evaluateAll((columns) =>
+    columns.flatMap((column) =>
+      [...column.querySelectorAll('app-board-card')].map((card) => ({
+        card: Math.round(card.getBoundingClientRect().right),
+        lane: Math.round(column.getBoundingClientRect().right),
+      })),
+    ),
+  );
+  expect(widths.length).toBeGreaterThan(0);
+  for (const { card, lane } of widths) expect(card).toBeLessThanOrEqual(lane);
   // The toggle pill turns off and on, and says so in aria-pressed.
   const toggle = parts.locator('app-filter-pill button[aria-pressed]').nth(1);
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');

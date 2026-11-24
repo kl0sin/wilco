@@ -252,7 +252,21 @@ export class BoardParts {
     }),
     { ...ONE, key: 'FLT-531', id: '019aa0c0-0000-7000-8000-000000000531', assignee: PEOPLE.anna },
   ];
-  protected readonly todoCards = cardsIn(BOARD.cards, this.todo.id);
+  // The last card's last-change line is longer than a lane: it must be cut inside the card, never widen it.
+  protected readonly todoCards = [
+    ...cardsIn(BOARD.cards, this.todo.id),
+    boardCard('FLT-532', {
+      title: 'Trigger button stuck on handheld H-09',
+      lastChange: {
+        kind: 'transitioned',
+        field: 'status',
+        newDisplay: 'Waiting for parts from the supplier in Rotterdam',
+        actor: PEOPLE.jan,
+        at: '2026-11-23T06:45:00.000Z',
+      },
+      ticks: ['2026-11-23'],
+    }),
+  ];
   protected readonly movesOf = (card: BoardCard): CardMove[] =>
     cardMoves(FLEET, 'sprint', card, cardsIn(BOARD.cards, card.status.id), true);
 

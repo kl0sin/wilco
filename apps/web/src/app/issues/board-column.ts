@@ -146,8 +146,10 @@ let columns = 0;
       min-block-size: var(--none-min);
       padding: 0;
     }
+    /* One track that never grows past the lane: an auto track would take the width of a card's longest unbroken line. */
     .drop {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       flex: 1 0 auto;
     }
     .none,
