@@ -98,6 +98,14 @@ test('the description editor on the issue page keeps every line it was not asked
     WRITTEN.replace('| Tablet A |         no |', '| Tablet A (old) |         no |'),
   );
 
+  // E, then typing with no pause: every key lands in the description, none is left to the page while the field opens; Cancel stores nothing.
+  await page.getByRole('heading', { level: 1 }).click();
+  await page.keyboard.press('e');
+  await page.keyboard.type('Typed at once');
+  await expect(editor(page)).toContainText('Typed at once');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(toolbar(page)).toHaveCount(0);
+
   // Format with the toolbar and with the shortcuts, add a link from the popover, and a task list.
   await page.getByRole('button', { name: 'Edit description' }).click();
   await expect(toolbar(page)).toBeVisible();
