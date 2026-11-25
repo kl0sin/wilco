@@ -73,6 +73,14 @@ let dialogs = 0;
       gap: var(--space-12);
       margin-block-start: var(--space-28);
     }
+    /* Windows contrast themes drop box-shadow: the card keeps an edge as an outline. */
+    @media (forced-colors: active) {
+      .card {
+        --forced-edge: 1px;
+        outline: var(--forced-edge) solid;
+        outline-offset: calc(-1 * var(--forced-edge));
+      }
+    }
     @media (width < 640px) {
       .actions {
         flex-direction: column-reverse;

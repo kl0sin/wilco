@@ -1232,3 +1232,35 @@ test('the Activity samples: the filter and a comment’s actions from the keyboa
   await expect(empty.getByRole('button', { name: 'Comments', pressed: true })).toBeVisible();
   await expect(empty.locator('.wl-card')).toHaveCount(0);
 });
+
+// Windows contrast themes drop box-shadow, which is the only edge of the app's overlays: each keeps a 1 px outline there, and none without forced colours.
+test('forced colours: the command menu card, a menu panel and the dialog card keep an edge', async ({
+  page,
+}) => {
+  const edge = (locator: ReturnType<Page['locator']>) =>
+    locator.evaluate((node) => {
+      const style = getComputedStyle(node);
+      return `${style.outlineStyle} ${style.outlineWidth}`;
+    });
+  for (const forced of ['active', 'none'] as const) {
+    const expected = forced === 'active' ? 'solid 1px' : /^none /;
+    await page.emulateMedia({ forcedColors: forced });
+    await page.goto('/styleguide');
+    await expect(page.getByRole('heading', { level: 2, name: 'Command menu' })).toBeVisible();
+    const card = page.locator('section[aria-labelledby="styleguide-command"] app-command-panel');
+    expect(await edge(card.nth(2))).toMatch(expected);
+    const pill = page
+      .locator('app-issue-parts')
+      .getByRole('button', { name: 'To do', exact: true })
+      .first();
+    await pill.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('menu')).toBeVisible();
+    expect(await edge(popup(page).locator('.wl-menu-panel').first())).toMatch(expected);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Ask to revoke' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(await edge(page.locator('app-dialog-card .card'))).toMatch(expected);
+    await page.keyboard.press('Escape');
+  }
+});

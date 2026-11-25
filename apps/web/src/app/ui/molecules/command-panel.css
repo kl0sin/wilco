@@ -218,7 +218,13 @@ input::placeholder {
     display: none;
   }
 }
+/* Windows contrast themes drop box-shadow: the card keeps an edge as an outline, as the dialog and the menu panel do. */
 @media (forced-colors: active) {
+  :host {
+    --forced-edge: 1px;
+    outline: var(--forced-edge) solid;
+    outline-offset: calc(-1 * var(--forced-edge));
+  }
   .highlight::after {
     background: Highlight;
   }
