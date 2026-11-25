@@ -414,3 +414,130 @@ test('the backlog: added, reordered with the keyboard, the mouse and Move to, pl
   });
   expect(archived.ok()).toBe(true);
 });
+
+test('scrolls the page while a row is dragged near the window’s edge, faster nearer it, never far from it, slowly under reduced motion, stopped by Escape, and drops where the preview showed', async ({
+  page,
+}) => {
+  const key = `S${Date.now().toString(36).toUpperCase().slice(-7)}`;
+  await signIn(page);
+  const created = await page.request.post('/api/v1/projects', {
+    data: { key, name: 'Depot floor', template: 'software', visibility: 'organisation' },
+    headers: origin(page),
+  });
+  expect(created.ok()).toBe(true);
+  try {
+    for (let n = 1; n <= 16; n++) {
+      const issue = await page.request.post(`/api/v1/projects/${key}/issues`, {
+        data: { title: `Gate scanner reading ${n}` },
+        headers: origin(page),
+      });
+      expect(issue.ok()).toBe(true);
+    }
+    // A window shorter than the list: the page is the scroller.
+    await page.setViewportSize({ width: 1280, height: 520 });
+    await page.goto(`/projects/${key}/backlog`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeVisible();
+    const rows = page.getByRole('list', { name: 'Backlog' }).locator('li[data-key]');
+    await expect(rows).toHaveCount(16);
+    const height = 520;
+    const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+    const end = await page.evaluate(() => document.documentElement.scrollHeight - innerHeight);
+    expect(end).toBeGreaterThan(200);
+    let order: { keys: string[]; after?: string; before?: string } | null = null;
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith(`/api/v1/projects/${key}/order`))
+        order = request.postDataJSON();
+    });
+    const lift = async (rowKey: string) => {
+      await page.locator(`li[data-key="${rowKey}"]`).scrollIntoViewIfNeeded();
+      const box = await page.locator(`li[data-key="${rowKey}"]`).boundingBox();
+      expect(box).toBeTruthy();
+      const at = { x: box!.x + box!.width / 2, y: box!.y + box!.height / 2 };
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x, at.y + 8, { steps: 2 });
+      await expect(page.locator('li.wl-ghost')).toHaveCount(1);
+      return at.x;
+    };
+
+    // Far from every edge (the window's middle), a held row scrolls nothing.
+    const x = await lift(`${key}-1`);
+    await page.mouse.move(x, height / 2, { steps: 10 });
+    await page.waitForTimeout(800);
+    expect(await scrollY()).toBe(0);
+    // Near the window's bottom it scrolls down, faster nearer the edge.
+    await page.mouse.move(x, height - 50, { steps: 6 });
+    await expect.poll(scrollY).toBeGreaterThan(0);
+    const slowFrom = await scrollY();
+    await page.waitForTimeout(500);
+    const slow = (await scrollY()) - slowFrom;
+    await page.mouse.move(x, height - 4, { steps: 3 });
+    const fastFrom = await scrollY();
+    await page.waitForTimeout(500);
+    const fast = (await scrollY()) - fastFrom;
+    expect(fast).toBeGreaterThan(slow);
+    // Out of the band it stops, and the drop lands where the preview stands.
+    await page.mouse.move(x, height / 2, { steps: 6 });
+    await page.waitForTimeout(400);
+    const still = await scrollY();
+    await page.waitForTimeout(400);
+    expect(await scrollY()).toBe(still);
+    const shown = await page.locator('app-backlog-list li.wl-preview').evaluate((preview) => {
+      const near = (step: 'previousElementSibling' | 'nextElementSibling') => {
+        let each = preview[step] as HTMLElement | null;
+        while (each && (each.hidden || !each.matches('li[data-key]')))
+          each = each[step] as HTMLElement | null;
+        return each?.dataset['key'];
+      };
+      return { above: near('previousElementSibling'), below: near('nextElementSibling') };
+    });
+    expect(shown.above ?? shown.below).toBeTruthy();
+    const sent = page.waitForResponse(
+      (response) =>
+        response.request().method() === 'POST' &&
+        response.url().endsWith(`/api/v1/projects/${key}/order`),
+    );
+    await page.mouse.up();
+    expect((await sent).ok()).toBe(true);
+    expect(order).toMatchObject(
+      shown.above
+        ? { keys: [`${key}-1`], after: shown.above }
+        : { keys: [`${key}-1`], before: shown.below },
+    );
+
+    // Up at the window's top it scrolls back up; Escape stops it, puts the row back and writes nothing.
+    order = null;
+    const back = await lift(`${key}-8`);
+    await page.mouse.move(back, 6, { steps: 10 });
+    const from = await scrollY();
+    await expect.poll(scrollY).toBeLessThan(from);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.wl-lifted')).toHaveCount(0);
+    const stopped = await scrollY();
+    await page.waitForTimeout(500);
+    expect(await scrollY()).toBe(stopped);
+    await page.mouse.up();
+    expect(order).toBeNull();
+
+    // Under reduced motion it goes no faster than a readable pace (240 px a second), even at the very edge.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const calm = await lift(`${key}-2`);
+    await page.mouse.move(calm, height - 2, { steps: 10 });
+    await expect.poll(scrollY).toBeGreaterThan(0);
+    const calmFrom = await scrollY();
+    await page.waitForTimeout(1000);
+    expect((await scrollY()) - calmFrom).toBeLessThanOrEqual(260);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.wl-lifted')).toHaveCount(0);
+    await page.mouse.up();
+    await page.emulateMedia({ reducedMotion: null });
+  } finally {
+    const project = await page.request.get(`/api/v1/projects/${key}`);
+    if (project.ok())
+      await page.request.post(`/api/v1/projects/${key}/archive`, {
+        data: { version: ((await project.json()) as { configVersion: number }).configVersion },
+        headers: origin(page),
+      });
+  }
+});

@@ -1138,3 +1138,100 @@ test('labels on cards and backlog rows: the chip row, "+N" and its popover by cl
     await archive(page, KEY);
   }
 });
+
+test('scrolls the strip down and sideways while a card is dragged near its edges, never far from them, stopped by Escape, and drops where the preview showed', async ({
+  page,
+}) => {
+  const KEY = keyFor('W');
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  await seed(
+    page,
+    KEY,
+    Array.from({ length: 18 }, (_, n) => `Gate scanner reading ${n + 1}`),
+  );
+  try {
+    // Narrow and short: the strip overflows both ways inside a page that does not scroll.
+    await page.setViewportSize({ width: 960, height: 640 });
+    await openBoard(page, KEY, '?scope=open');
+    const strip = page.getByRole('region', { name: 'Board columns' });
+    await expect(column(page, 'To do').locator('li[data-key]')).toHaveCount(18);
+    const room = await strip.evaluate((element) => ({
+      down: element.scrollHeight - element.clientHeight,
+      sideways: element.scrollWidth - element.clientWidth,
+    }));
+    expect(room.down).toBeGreaterThan(200);
+    expect(room.sideways).toBeGreaterThan(100);
+    const box = (await strip.boundingBox())!;
+    const scrolled = () =>
+      strip.evaluate((element) => ({ top: element.scrollTop, left: element.scrollLeft }));
+    const lift = async (key: string) => {
+      const from = (await card(page, key).boundingBox())!;
+      const at = { x: from.x + from.width / 2, y: from.y + 40 };
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x, at.y - 4, { steps: 2 });
+      await page.mouse.move(at.x, at.y - 12, { steps: 3 });
+      await expect(page.locator('.wl-lifted')).toBeVisible();
+      return at.x;
+    };
+    let sentBody: Record<string, unknown> | null = null;
+    page.on('request', (request) => {
+      if (
+        request.method() === 'POST' &&
+        request.url().endsWith(`/api/v1/projects/${KEY}/board/move`)
+      )
+        sentBody = request.postDataJSON();
+    });
+
+    // Held in the strip's middle: nothing scrolls.
+    const x = await lift(`${KEY}-1`);
+    await page.mouse.move(x, box.y + box.height / 2, { steps: 10 });
+    await page.waitForTimeout(800);
+    expect(await scrolled()).toEqual({ top: 0, left: 0 });
+    // Near its bottom: the strip scrolls down (the page never does).
+    await page.mouse.move(x, box.y + box.height - 10, { steps: 6 });
+    await expect.poll(async () => (await scrolled()).top).toBeGreaterThan(100);
+    // Back in the middle it stops, and the drop lands where the preview stands.
+    await page.mouse.move(x, box.y + box.height / 2, { steps: 6 });
+    await page.waitForTimeout(400);
+    const still = await scrolled();
+    await page.waitForTimeout(400);
+    expect(await scrolled()).toEqual(still);
+    const shown = await column(page, 'To do')
+      .locator('li.wl-preview')
+      .evaluate((preview) => {
+        const near = (step: 'previousElementSibling' | 'nextElementSibling') => {
+          let each = preview[step] as HTMLElement | null;
+          while (each && (each.hidden || !each.matches('li[data-key]')))
+            each = each[step] as HTMLElement | null;
+          return each?.dataset['key'];
+        };
+        return { above: near('previousElementSibling'), below: near('nextElementSibling') };
+      });
+    const answer = moved(page, KEY);
+    await page.mouse.up();
+    expect((await answer).ok()).toBe(true);
+    expect(sentBody).toMatchObject(
+      shown.above
+        ? { key: `${KEY}-1`, after: shown.above }
+        : { key: `${KEY}-1`, before: shown.below },
+    );
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+
+    // Near its right edge: the strip scrolls sideways; Escape stops it, flies the card home and writes nothing.
+    sentBody = null;
+    await strip.evaluate((element) => element.scrollTo(0, 0));
+    await lift(`${KEY}-2`);
+    await page.mouse.move(box.x + box.width - 10, box.y + box.height / 2, { steps: 15 });
+    await expect.poll(async () => (await scrolled()).left).toBeGreaterThan(50);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.wl-lifted')).toHaveCount(0);
+    const stopped = await scrolled();
+    await page.waitForTimeout(500);
+    expect(await scrolled()).toEqual(stopped);
+    await page.mouse.up();
+    expect(sentBody).toBeNull();
+  } finally {
+    await archive(page, KEY);
+  }
+});

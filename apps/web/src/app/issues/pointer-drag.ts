@@ -52,8 +52,10 @@ export const DRAG_MOTION = {
   settle: 280, // the drop's flight into the slot
   back: 220, // the flight back to the ghost
   ring: 700, // the landed ring fading
-  edge: 64, // px band at the strip's edges where it scrolls
-  rest: 240, // ms the pointer rests in that band before the strip scrolls
+  edge: 64, // px band at a scroller's edges (the strip, the done panel, the page) where it scrolls
+  rest: 240, // ms the pointer rests in that band before it scrolls
+  scroll: 840, // px a second at the very edge, less the farther from it
+  scrollReduced: 240, // the same under reduced motion: a slow, readable pace
   ease: 'cubic-bezier(.2,0,0,1)',
   spring: 'cubic-bezier(.34,1.32,.64,1)',
 } as const;
@@ -75,6 +77,52 @@ export function slotAt(
 /** The lifted card's travel tilt: it leans with the pointer's speed, at most twice the resting tilt either way. */
 export function travelTilt(previous: number, dx: number, rest: number = DRAG_MOTION.tilt): number {
   return Math.max(-2 * rest, Math.min(2 * rest, previous * 0.6 + dx * 0.15 * rest));
+}
+
+/** How fast a scroller moves (px a second) with the pointer `depth` px into its edge band: nothing outside the band, faster the nearer the edge, never past `scroll` (`scrollReduced` under reduced motion). */
+export function edgeSpeed(depth: number, reduced: boolean): number {
+  if (depth <= 0) return 0;
+  const most = reduced ? DRAG_MOTION.scrollReduced : DRAG_MOTION.scroll;
+  return Math.round((most * Math.min(depth, DRAG_MOTION.edge)) / DRAG_MOTION.edge);
+}
+
+/** A scroller as the drag sees it: its visible box in the window and how far it is scrolled of how far it can go. */
+export interface ScrollBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  scrollLeft: number;
+  scrollTop: number;
+  maxLeft: number;
+  maxTop: number;
+}
+
+/** Which of `boxes` (innermost first, the page last) scrolls on each axis with the pointer at (x, y), and how fast (px a second, negative towards the start): the innermost one whose edge band holds the pointer and that can still go that way; none when the pointer is far from every edge or every such scroller is at its end. */
+export function edgeScroll(
+  boxes: readonly ScrollBox[],
+  x: number,
+  y: number,
+  reduced: boolean,
+): { x: { box: number; speed: number } | null; y: { box: number; speed: number } | null } {
+  const band = DRAG_MOTION.edge;
+  const inside = (b: ScrollBox) => x >= b.left && x <= b.right && y >= b.top && y <= b.bottom;
+  const axis = (horizontal: boolean) => {
+    for (const [i, b] of boxes.entries()) {
+      if (!inside(b)) continue;
+      const [at, start, end, scrolled, max] = horizontal
+        ? [x, b.left, b.right, b.scrollLeft, b.maxLeft]
+        : [y, b.top, b.bottom, b.scrollTop, b.maxTop];
+      // The nearer edge only: a box narrower than two bands never pulls both ways.
+      const speed =
+        at >= (start + end) / 2
+          ? edgeSpeed(at - (end - band), reduced)
+          : -edgeSpeed(start + band - at, reduced);
+      if ((speed > 0 && scrolled < max) || (speed < 0 && scrolled > 0)) return { box: i, speed };
+    }
+    return null;
+  };
+  return { x: axis(true), y: axis(false) };
 }
 
 /** Whether a press travelled far enough to be a drag rather than a click. */
@@ -111,6 +159,9 @@ interface Drag<T> {
   px: number;
   idle: ReturnType<typeof setTimeout> | undefined;
   edgeSince: number;
+  /** The last frame's time and the part of a pixel each axis has yet to scroll. */
+  last: number;
+  carry: { x: number; y: number };
   raf: number;
   /** What gets focus when the drag ends: the card's handle when it had focus, else its link (lifting makes the card inert, which drops focus). */
   focus: 'handle' | 'link';
@@ -164,6 +215,15 @@ export class PointerDrag<T extends Draggable, Z> {
     on(window, 'pointerup', (e) => this.up(e));
     on(window, 'pointercancel', () => this.abandon());
     on(window, 'blur', () => this.abandon());
+    // A scroll during the flight (the edge's own, a wheel, a trackpad) moves the lanes under a still pointer: the slot follows.
+    on(
+      window,
+      'scroll',
+      () => {
+        if (this.phase === 'lifted' && this.drag) this.target(this.drag.x, this.drag.y);
+      },
+      { capture: true, passive: true },
+    );
     on(window, 'keydown', (e) => this.key(e), { capture: true });
     on(document, 'click', (e) => this.click(e), { capture: true });
     on(document, 'contextmenu', (e) => {
@@ -348,6 +408,8 @@ export class PointerDrag<T extends Draggable, Z> {
       px: x,
       idle: undefined,
       edgeSince: 0,
+      last: 0,
+      carry: { x: 0, y: 0 },
       raf: 0,
     };
     this.phase = 'lifted';
@@ -355,7 +417,7 @@ export class PointerDrag<T extends Draggable, Z> {
     if (this.hooks.reduced()) clone.classList.add('up');
     else requestAnimationFrame(() => clone.classList.add('up'));
     this.hooks.lifted(card);
-    this.drag.raf = requestAnimationFrame(() => this.autoscroll());
+    this.drag.raf = requestAnimationFrame((t) => this.autoscroll(t));
   }
 
   private follow(x: number, y: number): void {
@@ -524,36 +586,86 @@ export class PointerDrag<T extends Draggable, Z> {
     }
   }
 
-  /** Near the strip's edges, after the pointer rests there, the strip scrolls (both ways: it is the board's one scroller); the slot follows. */
-  private autoscroll(): void {
+  /** The scrollers around the point under the pointer, innermost first and the page last: those inside the page's root (the board's strip, the done panel), found through anything that stands over them (a toast), and the document; never one beside the root (the sidebar). Each with its box clipped to the window, so a list taller than the window scrolls at the window's edge. */
+  private scrollers(x: number, y: number): { el: HTMLElement; box: ScrollBox }[] {
+    const page = document.scrollingElement as HTMLElement | null;
+    const found: { el: HTMLElement; box: ScrollBox }[] = [];
+    const add = (
+      el: HTMLElement,
+      r: { left: number; top: number; right: number; bottom: number },
+      sideways: boolean,
+      down: boolean,
+    ) =>
+      found.push({
+        el,
+        box: {
+          left: Math.max(r.left, 0),
+          top: Math.max(r.top, 0),
+          right: Math.min(r.right, innerWidth),
+          bottom: Math.min(r.bottom, innerHeight),
+          scrollLeft: el.scrollLeft,
+          scrollTop: el.scrollTop,
+          maxLeft: sideways ? el.scrollWidth - el.clientWidth : 0,
+          maxTop: down ? el.scrollHeight - el.clientHeight : 0,
+        },
+      });
+    const scrolls = (overflow: string) => overflow === 'auto' || overflow === 'scroll';
+    // The page's own element under the pointer, through whatever stands over it (a toast over the strip's foot).
+    const under = document.elementsFromPoint?.(x, y).find((each) => this.root.contains(each));
+    for (let el = under ?? null; el && el !== page; el = el.parentElement) {
+      if (!(el instanceof HTMLElement) || !this.root.contains(el)) continue;
+      const style = getComputedStyle(el);
+      if (scrolls(style.overflowX) || scrolls(style.overflowY))
+        add(el, el.getBoundingClientRect(), scrolls(style.overflowX), scrolls(style.overflowY));
+    }
+    if (page)
+      add(
+        page,
+        { left: 0, top: 0, right: page.clientWidth, bottom: page.clientHeight },
+        true,
+        true,
+      );
+    return found;
+  }
+
+  /** Near a scroller's edge (`edgeScroll`), after the pointer rests there, that scroller scrolls, faster nearer the edge, by the time each frame took; the slot follows. A step below a pixel is carried to the next frame, so the slowest speed still moves. */
+  private autoscroll(now: number): void {
     const s = this.drag;
     if (!s || this.phase !== 'lifted') return;
-    const strip = this.root.querySelector<HTMLElement>('.strip');
-    if (strip) {
-      const r = strip.getBoundingClientRect();
-      const band = DRAG_MOTION.edge;
-      const speed = (depth: number) => Math.min(14, depth / 4);
-      let vx = 0;
-      let vy = 0;
-      if (s.y > r.top && s.y < r.bottom) {
-        if (s.x > r.right - band && s.x < r.right) vx = speed(s.x - (r.right - band));
-        else if (s.x < r.left + band && s.x > r.left) vx = -speed(r.left + band - s.x);
+    const found = this.scrollers(s.x, s.y);
+    const go = edgeScroll(
+      found.map((each) => each.box),
+      s.x,
+      s.y,
+      this.hooks.reduced(),
+    );
+    const dt = Math.min(50, s.last ? now - s.last : 0);
+    s.last = now;
+    if (!go.x && !go.y) s.edgeSince = 0;
+    else if (!s.edgeSince) s.edgeSince = now;
+    if ((go.x || go.y) && now - s.edgeSince > DRAG_MOTION.rest) {
+      let moved = false;
+      for (const [axis, prop] of [
+        ['x', 'scrollLeft'],
+        ['y', 'scrollTop'],
+      ] as const) {
+        const way = go[axis];
+        const el = way && found[way.box]?.el;
+        if (!way || !el) {
+          s.carry[axis] = 0;
+          continue;
+        }
+        const step = (way.speed * dt) / 1000 + s.carry[axis];
+        const whole = Math.trunc(step);
+        s.carry[axis] = step - whole;
+        if (!whole) continue;
+        const was = el[prop];
+        el[prop] = was + whole;
+        moved ||= el[prop] !== was;
       }
-      if (s.x > r.left && s.x < r.right) {
-        if (s.y > r.bottom - band && s.y < r.bottom) vy = speed(s.y - (r.bottom - band));
-        else if (s.y < r.top + band && s.y > r.top) vy = -speed(r.top + band - s.y);
-      }
-      if (!vx && !vy) s.edgeSince = 0;
-      else if (!s.edgeSince) s.edgeSince = performance.now();
-      if ((vx || vy) && performance.now() - s.edgeSince > DRAG_MOTION.rest) {
-        const left = strip.scrollLeft;
-        const top = strip.scrollTop;
-        strip.scrollLeft += vx;
-        strip.scrollTop += vy;
-        if (strip.scrollLeft !== left || strip.scrollTop !== top) this.target(s.x, s.y);
-      }
-    }
-    s.raf = requestAnimationFrame(() => this.autoscroll());
+      if (moved) this.target(s.x, s.y);
+    } else s.carry = { x: 0, y: 0 };
+    s.raf = requestAnimationFrame((t) => this.autoscroll(t));
   }
 
   private fly(

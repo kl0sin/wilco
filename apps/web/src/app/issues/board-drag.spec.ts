@@ -1,5 +1,6 @@
 import type { BoardCard, Status } from '@wilco/contracts';
 import { BoardDrag, isDrag, slotAt, travelTilt, type BoardDrop } from './board-drag';
+import { edgeScroll, edgeSpeed } from './pointer-drag';
 import { BOARD, status } from './testing';
 
 /** A pointer event as the browser sends it; jsdom has no PointerEvent, so a MouseEvent carries the pointer's type. */
@@ -142,6 +143,92 @@ describe('the board drag', () => {
     it('takes five pixels of travel for a drag, less is a click', () => {
       expect(isDrag(3, 3)).toBe(false);
       expect(isDrag(3, 4)).toBe(true);
+    });
+
+    it('scrolls faster the closer the pointer is to an edge, not at all outside the band, and slowly under reduced motion', () => {
+      expect(edgeSpeed(0, false)).toBe(0);
+      expect(edgeSpeed(-10, false)).toBe(0);
+      expect(edgeSpeed(16, false)).toBe(210);
+      expect(edgeSpeed(32, false)).toBe(420);
+      expect(edgeSpeed(64, false)).toBe(840);
+      expect(edgeSpeed(200, false)).toBe(840);
+      expect(edgeSpeed(16, true)).toBe(60);
+      expect(edgeSpeed(64, true)).toBe(240);
+      expect(edgeSpeed(200, true)).toBe(240);
+    });
+
+    it('scrolls the innermost container whose edge the pointer is near and that can still go that way, and nothing far from every edge', () => {
+      // The board's strip (inner) inside the page (the window, 1000 × 700), both scrolled part of the way.
+      const strip = {
+        left: 100,
+        top: 200,
+        right: 900,
+        bottom: 700,
+        scrollLeft: 300,
+        scrollTop: 100,
+        maxLeft: 600,
+        maxTop: 200,
+      };
+      const page = {
+        left: 0,
+        top: 0,
+        right: 1000,
+        bottom: 700,
+        scrollLeft: 0,
+        scrollTop: 50,
+        maxLeft: 0,
+        maxTop: 100,
+      };
+      // Far from every edge: nothing.
+      expect(edgeScroll([strip, page], 500, 450, false)).toEqual({ x: null, y: null });
+      // 16 px from the strip's bottom (which is the window's): the strip, down.
+      expect(edgeScroll([strip, page], 500, 684, false)).toEqual({
+        x: null,
+        y: { box: 0, speed: 630 },
+      });
+      // The strip at its end: the page takes over.
+      expect(edgeScroll([{ ...strip, scrollTop: 200 }, page], 500, 684, false)).toEqual({
+        x: null,
+        y: { box: 1, speed: 630 },
+      });
+      // Both at their ends: nothing, so a held pointer never pushes past the end.
+      expect(
+        edgeScroll(
+          [
+            { ...strip, scrollTop: 200 },
+            { ...page, scrollTop: 100 },
+          ],
+          500,
+          684,
+          false,
+        ),
+      ).toEqual({ x: null, y: null });
+      // Near the strip's top (the window's middle): the strip, up; the page's own top is far.
+      expect(edgeScroll([strip, page], 500, 216, false)).toEqual({
+        x: null,
+        y: { box: 0, speed: -630 },
+      });
+      // At the strip's top and already at its start: nothing (the page's top is far).
+      expect(edgeScroll([{ ...strip, scrollTop: 0 }, page], 500, 216, false)).toEqual({
+        x: null,
+        y: null,
+      });
+      // Near the strip's right edge: sideways, slowly under reduced motion; the page cannot go sideways.
+      expect(edgeScroll([strip, page], 884, 450, true)).toEqual({
+        x: { box: 0, speed: 180 },
+        y: null,
+      });
+      expect(edgeScroll([{ ...strip, scrollLeft: 600 }, page], 884, 450, false)).toEqual({
+        x: null,
+        y: null,
+      });
+      // Outside the strip (over the filter bar above it), far from the page's edges: nothing.
+      expect(edgeScroll([strip, page], 500, 150, false)).toEqual({ x: null, y: null });
+      // A container that cannot scroll at all is passed over.
+      expect(edgeScroll([{ ...strip, maxTop: 0, scrollTop: 0 }, page], 500, 684, false)).toEqual({
+        x: null,
+        y: { box: 1, speed: 630 },
+      });
     });
   });
 
