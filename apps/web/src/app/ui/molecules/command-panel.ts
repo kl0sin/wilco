@@ -77,6 +77,10 @@ export class CommandPanel {
   protected readonly uid = `wl-command-${panels++}`;
   /** A step is a new view element, so it slides in. Tracked by its key, not by identity: a whole new view is the point. */
   protected readonly views = computed(() => [{ key: this.view().crumbs.join('›') }]);
+  /** A row the arrows can reach: without one (a miss, the wait, only locked options) the footer drops "move". */
+  protected readonly movable = computed(() =>
+    this.view().groups.some((group) => group.rows.some((row) => !row.locked)),
+  );
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
   private readonly list = viewChild.required<ElementRef<HTMLElement>>('list');
 

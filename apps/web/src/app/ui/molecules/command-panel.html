@@ -104,13 +104,15 @@
 </div>
 <div class="foot" [class.bare]="!view.scope">
   <span class="hints" aria-hidden="true">
-    <span class="hint"
-      ><app-key-cap [key]="'↑'" /><app-key-cap [key]="'↓'" /><span
-        class="word"
-        i18n="key hint in the command menu's footer"
-        >move</span
-      ></span
-    >
+    @if (movable()) {
+      <span class="hint"
+        ><app-key-cap [key]="'↑'" /><app-key-cap [key]="'↓'" /><span
+          class="word"
+          i18n="key hint in the command menu's footer"
+          >move</span
+        ></span
+      >
+    }
     @if (view.enterVerb; as verb) {
       <span class="hint"
         ><app-key-cap [key]="'↵'" /><span class="word">

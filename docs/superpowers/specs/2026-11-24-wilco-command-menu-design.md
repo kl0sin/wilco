@@ -148,7 +148,7 @@ The anatomy of each row kind, from start to end:
 
 Matched letters are underlined: 1 px `--text`, offset 3 px. They are not bold and not coloured, and a bare number marks only its digits. Locked options are `--text3` at `--fw-regular`. A long title ends in an ellipsis on one line.
 
-The footer. At the start are the hints "↑ ↓ move", "↵ <verb>" and "Esc <back | clear | close>" (`aria-hidden`). The Enter verb follows the highlighted row: "open" for an issue, page or project, "next step" for a row with a chevron, "choose" in a step, "run" for an action, "close" for the current page. At the end is the scope note in `--text3`:
+The footer. At the start are the hints "↑ ↓ move", "↵ <verb>" and "Esc <back | clear | close>" (`aria-hidden`). The Enter verb follows the highlighted row: "open" for an issue, page or project, "next step" for a row with a chevron, "choose" in a step, "run" for an action, "close" for the current page. A hint that cannot act is not shown: "↵" with nothing highlighted, "↑ ↓ move" when no row can be reached (a miss, the wait with nothing to show, a step whose options are all locked). At the end is the scope note in `--text3`:
 - "Titles in Dispatch, keys anywhere" at the root with a current project;
 - "Keys in any project" without one;
 - in a step, what is now: "Now Code review" (Move), "Done asks how it ended" (the resolution step), "Now Piotr" or "Now unassigned" (Assign), "Now in Route stability" or "Now in the backlog" (Add to a sprint), "Route stability ends on Fri 27 Nov" (End the sprint), "Signed in as Anna K." (Sign out).

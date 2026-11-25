@@ -304,6 +304,19 @@ describe('CommandPanel', () => {
     );
     const step = await render({ ...STEP, enterVerb: null });
     expect(words(step.el.querySelector('.hints'))).toEqual(['↑', '↓', 'move', 'Esc', 'back']);
+    // No row the arrows could reach (a miss, the wait, only locked options): no "move".
+    const miss = await render({ ...ROOT, groups: [], selected: null, enterVerb: null });
+    expect(words(miss.el.querySelector('.hints'))).toEqual(['Esc', 'close']);
+    const locked = await render({
+      ...STEP,
+      groups: STEP.groups.map((group) => ({
+        ...group,
+        rows: group.rows.map((row) => ({ ...row, locked: true })),
+      })),
+      selected: null,
+      enterVerb: null,
+    });
+    expect(words(locked.el.querySelector('.hints'))).toEqual(['Esc', 'back']);
   });
 
   it('marks the footer bare when it has no scope note, so narrow screens can drop it', async () => {
