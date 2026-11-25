@@ -1856,6 +1856,15 @@ describe('IssuePage, a description draft', () => {
     await page.fixture.whenStable();
     return { ...page, press, area: () => page.el.querySelector('textarea') };
   };
+  it('has the caret in the description’s text in E’s own task, so keys typed right after it are not lost', async () => {
+    // The editor's chunk not yet arrived: the plain text area takes the keys (the editor takes over later with them, see its spec).
+    const { el } = await render({ 'GET /projects/FLT/people': ok([]) }, { plain: true });
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'e', bubbles: true, cancelable: true }),
+    );
+    const area = el.querySelector('app-description-card textarea');
+    expect([area === null, document.activeElement === area]).toEqual([false, true]);
+  });
   it('opens what the person was writing again when they come back to the issue', async () => {
     await write('A long draft');
     TestBed.resetTestingModule();

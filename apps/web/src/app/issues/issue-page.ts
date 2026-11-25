@@ -510,9 +510,11 @@ export class IssuePage {
     this.soon(() => this.rail()?.focusLabels());
   }
 
+  /** Edit, E and the command menu: the description's field is drawn and focused in the key's own task (as the composer is), so keys typed right after E land in it, not on the page. While the editor's chunk is on its way the plain text area takes them, and the editor carries them over when it takes its place. */
   protected editDescription(): void {
     this.editor.editDescription(this.store.issue()?.description ?? '');
     this.soon(() => this.card()?.focusField());
+    this.app.tick();
   }
 
   protected async saveDescription(): Promise<void> {

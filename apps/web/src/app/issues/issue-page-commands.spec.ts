@@ -205,6 +205,10 @@ describe('IssuePage, its commands for the command menu', () => {
     const { fixture, verb } = await render();
     expect(verb('edit')).toBeDefined();
     verb('edit')?.open?.({ title: null, returnTo: null });
+    // The caret is in the text in the verb's own task, as after E: nothing awaited.
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('app-description-card textarea'),
+    );
     await fixture.whenStable();
     expect(fixture.debugElement.injector.get(IssueEditor).editingDescription()).toBe(true);
     expect(verb('edit')).toBeUndefined();
