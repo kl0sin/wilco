@@ -1,0 +1,853 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-v="a">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Comment composer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders:wght@600..900&family=Instrument+Sans:wdth,wght@75..100,400..700&family=Martian+Mono:wdth,wght@75..112.5,400..700&display=swap">
+<style>
+/* ===== The app's tokens (apps/web/src/styles/tokens.css), the values the composer touches ===== */
+:root{
+  color-scheme:light;
+  --canvas:#f6f7fa; --card:#ffffff; --field:#ffffff;
+  --text:#0e1428; --text2:#3a4359; --text3:#545e76;
+  --hairline:#0e142814; --hairline2:#0d142629;
+  --card-shadow:0 0 0 1px #0e14280f, 0 1px 2px #0e14280a;
+  --control-ring:#848ca0;
+  --accent:#ff4f00; --on-accent:#0e1428;
+  --ink:#0d1426; --on-ink:#f4f6fa; --select-dot:var(--ink);
+  --st-todo:#6f788f; --st-progress:#a87800; --type-bug:#d92d50; --pr-high:#be1c3e;
+  --face-1:#d6339a; --face-1-ink:#ffe6f6; --face-1-shade:#5a0b3e;
+  --face-2:#d96500; --face-2-ink:#fff0e0; --face-2-shade:#5e2a00;
+  --face-3:#1e7fd6; --face-3-ink:#e6f2ff;
+  --face-4:#00998a; --face-4-ink:#ddfbf6; --face-4-shade:#00433b;
+  --face-edge:#0d142600;
+  --rail:#e9edf4; --lane:#eceff4; --hover:#0e14280a; --press:#0e142812;
+  --sheet-shadow:0 0 0 1px #0e142810, 0 1px 3px #0e14280a;
+  /* Proposed for tokens.css with A: the composer's quiet fill, at rest and under the pointer (light: --lane, then --lane with --press over it). Prototype-only: C's layer shade. */
+  --composer-fill:var(--lane);
+  --composer-fill-hover:color-mix(in srgb, var(--lane), #0e1428 7%);
+  --layer-shade:#0d142633;
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --canvas:#0d1324; --card:#18213a; --field:#121a2e;
+  --text:#eaeef8; --text2:#bac2d6; --text3:#a1aac1;
+  --hairline:#ffffff14; --hairline2:#ffffff29;
+  --card-shadow:0 0 0 1px #ffffff14, 0 1px 2px #00000040;
+  --control-ring:#6e7892;
+  --accent:#ff6420; --on-accent:#0a0f1e;
+  --ink:#33416a; --on-ink:#f1f4fb; --select-dot:var(--text);
+  --st-todo:#8e97ad; --st-progress:#edc044; --type-bug:#ff6b86; --pr-high:#ff8299;
+  --face-1:#f25ab4; --face-1-ink:#3d0a2b; --face-1-shade:#7a1a52;
+  --face-2:#ff8a2a; --face-2-ink:#3d1a00; --face-2-shade:#7a3500;
+  --face-3:#4a9dff; --face-3-ink:#0a2148;
+  --face-4:#22c4b0; --face-4-ink:#03302b; --face-4-shade:#065a50;
+  --face-edge:#ffffff4d;
+  --rail:#070b17; --lane:#111930; --hover:#ffffff0d; --press:#ffffff16;
+  --sheet-shadow:0 0 0 1px #ffffff12;
+  --composer-fill:var(--canvas);
+  --composer-fill-hover:var(--rail);
+  --layer-shade:#000000a0;
+}
+:root{
+  --font-sans:'Instrument Sans',system-ui,sans-serif;
+  --font-mono:'Martian Mono',ui-monospace,monospace;
+  --font-display:'Big Shoulders',system-ui,sans-serif;
+  --radius-sm:6px; --radius-md:8px; --radius-field:10px; --radius-card:16px; --radius-pill:999px; --radius-nav:9px; --radius-sheet:16px;
+  --fs-mono-xs:11px; --lh-mono-xs:16px; --fs-caption:12px; --lh-caption:16px; --fs-small:13px; --lh-small:18px;
+  --fs-mono-md:13px; --lh-mono-md:20px; --stretch-mono:87.5%;
+  --fs-body:14px; --lh-body:20px; --lh-long:22px; --fs-name:16px; --lh-name:22px;
+  --control-sm:28px; --control-md:32px; --control-lg:36px;
+  --ring-hairline:inset 0 0 0 1px var(--hairline2);
+  --ring-control:inset 0 0 0 1px var(--control-ring);
+  --ring-edge:0 0 0 1px var(--face-edge);
+  --divider-below:inset 0 -1px 0 var(--hairline2);
+  --focus-ring:2px solid var(--text);
+  --entries-inset:20px;
+  /* Motion tokens (design-system 4.1) */
+  --dur-press:80ms; --dur-fast:120ms; --dur-base:180ms; --dur-slow:280ms; --dur-stagger:30ms; --delay-busy:300ms; --dur-spin:800ms;
+  --curve-out:cubic-bezier(0.2,0,0,1); --curve-in:cubic-bezier(0.4,0,1,1); --curve-move:cubic-bezier(0.4,0,0.2,1);
+  --shift-sm:4px; --press-scale:.98;
+}
+/* One switch (design-system 4.3), and the same switch on demand from the bar. */
+@media (prefers-reduced-motion: reduce){:root{--dur-press:.01ms;--dur-fast:.01ms;--dur-base:.01ms;--dur-slow:.01ms;--dur-stagger:0ms;--shift-sm:0px;--press-scale:1}}
+:root.reduce{--dur-press:.01ms;--dur-fast:.01ms;--dur-base:.01ms;--dur-slow:.01ms;--dur-stagger:0ms;--shift-sm:0px;--press-scale:1}
+/* A .01 ms transition or animation still paints its first value for one frame: the composer's moving parts get none at all (as entries.css does for wl-new). */
+@media (prefers-reduced-motion: reduce){.fill,.write,.enter,.toolbar>*,.face,.entries,.entries li,.layer,.tool,.btn{animation:none!important;transition:none!important}}
+:root.reduce :is(.fill,.write,.enter,.toolbar>*,.face,.entries,.entries li,.layer,.tool,.btn){animation:none!important;transition:none!important}
+
+@keyframes wl-enter{from{opacity:0;transform:translateY(var(--shift-sm))}}
+@keyframes wl-fade-in{from{opacity:0}}
+@keyframes wl-spin{to{transform:rotate(360deg)}}
+
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--rail);color:var(--text);font:400 var(--fs-body)/var(--lh-body) var(--font-sans);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+:focus-visible{outline:var(--focus-ring);outline-offset:2px}
+svg{display:block;flex:none}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* ===== The prototype's own bar (not part of the design) ===== */
+.proto{padding:12px 20px 10px;display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;font-size:13px;line-height:18px;color:var(--text2)}
+.proto h1{margin:0;font:800 22px/26px var(--font-display);color:var(--text);letter-spacing:-.005em}
+.grp{display:flex;align-items:center;gap:8px}
+.grp>span{font-size:12px;color:var(--text3)}
+.seg{display:inline-flex;gap:2px;padding:2px;border-radius:var(--radius-pill);box-shadow:var(--ring-hairline);font-weight:550}
+.seg{flex-wrap:wrap}
+.seg button{white-space:nowrap;height:28px;padding:0 12px;border-radius:var(--radius-pill);color:var(--text2)}
+.seg button:hover{background:var(--hover)}
+.seg button[aria-pressed=true]{background:var(--select-dot);color:var(--card);font-weight:600}
+.proto .about{flex-basis:100%;margin:0;color:var(--text2);max-width:1100px}
+.proto .about b{color:var(--text)}
+
+/* ===== The shell ===== */
+.app{display:grid;grid-template-columns:248px minmax(0,1fr);min-height:calc(100vh - 90px)}
+.side{padding:16px 12px;display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;align-items:center;gap:10px;padding:4px 8px;font:800 26px/28px var(--font-display);letter-spacing:-.005em}
+.proj{display:flex;align-items:center;gap:10px;padding:6px 8px}
+.proj .tile{width:32px;height:32px;border-radius:9px;background:var(--face-3);color:var(--face-3-ink);display:grid;place-items:center;font:800 13px/1 var(--font-display)}
+.proj b{display:block;font-weight:600}
+.proj small{display:block;font:11px/14px var(--font-mono);color:var(--text3)}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav a{display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:var(--radius-nav);color:var(--text2);text-decoration:none;font-weight:500}
+.nav a[aria-current]{background:var(--card);color:var(--text);box-shadow:var(--card-shadow);font-weight:600}
+.sheet{margin:8px 8px 8px 0;background:var(--canvas);border-radius:var(--radius-sheet);box-shadow:var(--sheet-shadow);min-width:0}
+.crumbs{display:flex;align-items:center;gap:8px;height:52px;padding:0 28px;box-shadow:inset 0 -1px 0 var(--hairline);color:var(--text2);font-weight:500}
+.crumbs .key{font:600 12px/16px var(--font-mono);color:var(--text)}
+.slim{display:none}
+.page{max-width:1240px;margin:0 auto;padding:28px 28px 64px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:32px;align-items:start}
+.main{min-width:0;display:flex;flex-direction:column;gap:28px}
+.ident{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text3)}
+.ident .key{font:600 13px/16px var(--font-mono);color:var(--text)}
+h1.title{margin:10px 0 14px;font:800 44px/46px var(--font-display);letter-spacing:-.005em}
+.pill{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:var(--radius-pill);background:var(--card);box-shadow:var(--card-shadow);font-weight:600}
+.card{border-radius:var(--radius-card);background:var(--card);box-shadow:var(--card-shadow)}
+.desc{padding:18px 24px 22px}
+.desc .head{display:flex;justify-content:space-between;align-items:center;min-height:28px;margin-bottom:8px}
+.desc h2{margin:0;font-size:14px;font-weight:600}
+.ghost-sm{font-size:13px;font-weight:600;color:var(--text2);padding:4px 6px;border-radius:var(--radius-pill)}
+.prose{color:var(--text);line-height:var(--lh-long);max-width:760px}
+.prose p{margin:0 0 10px}
+.prose ol,.prose ul{margin:0 0 10px;padding-left:22px}
+.prose :last-child{margin-bottom:0}
+.prose code,.area code{font:12.5px/1 var(--font-mono);background:var(--lane);border-radius:var(--radius-sm);padding:2px 5px}
+.details{padding:18px 20px}
+.details h2{margin:0 0 10px;font-size:16px;line-height:22px;font-weight:600}
+.details dl{margin:0;display:grid;grid-template-columns:110px 1fr;row-gap:14px;align-items:center}
+.details dt{color:var(--text3);font-size:13px}
+.details dd{margin:0;display:flex;align-items:center;gap:8px;font-weight:550}
+.details hr{grid-column:1/-1;border:0;height:1px;background:var(--hairline);margin:2px 0}
+
+/* ===== Activity (activity-section.ts, entries.css) ===== */
+.act-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.act-head h2{margin:0;font-size:var(--fs-name);line-height:var(--lh-name);font-weight:600}
+.lead{margin:8px 0 16px;font-size:13px;line-height:18px;color:var(--text2)}
+.box{overflow:clip;position:relative}
+.entries{margin:0;padding:0;list-style:none;position:relative;z-index:1;background:var(--card)}
+.entries>li{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;column-gap:12px;padding:14px var(--entries-inset)}
+.entries>li+li::before{content:'';position:absolute;top:0;inset-inline:var(--entries-inset);height:1px;background:var(--hairline2)}
+.entries time{align-self:start;padding-top:2px;font:400 var(--fs-mono-xs)/var(--lh-mono-xs) var(--font-mono);font-stretch:87.5%;font-variant-numeric:tabular-nums;color:var(--text3);white-space:nowrap}
+.entries .body{min-width:0;color:var(--text2);overflow-wrap:anywhere}
+.entries .first{margin:0}
+.entries .who{font-weight:600;color:var(--text)}
+.entries .val{color:var(--text);font-weight:500;display:inline-flex;align-items:center;gap:4px;vertical-align:top}
+.entries .val svg{width:14px;height:14px;margin-top:3px}
+.entries .via{margin-left:4px;font-size:12px;color:var(--text3)}
+.entries .said{margin-top:6px}
+.entries li.new{animation:wl-fade-in var(--dur-base) var(--curve-out) both}
+.face{display:flex;align-self:start;width:max-content;margin-top:-2px;border-radius:50%;box-shadow:var(--ring-edge)}
+.face svg{width:24px;height:24px}
+
+/* ===== The composer: shared parts (comment-composer.ts, description-field.ts, editor-foot.ts) ===== */
+.slot{position:relative}
+.composer{position:relative;display:grid;grid-template-columns:24px minmax(0,1fr) auto;column-gap:12px;padding:14px var(--entries-inset)}
+.composer:focus{outline:none}
+.composer.divided::after{content:'';position:absolute;bottom:0;inset-inline:var(--entries-inset);height:1px;background:var(--hairline2);z-index:1}
+.composer>.face{position:relative;z-index:1}
+.cbody{grid-column:2/-1;min-width:0;position:relative;z-index:1}
+.layer{display:none}
+.write{display:block;width:100%;text-align:start;cursor:text;color:var(--text3)}
+.fill{display:none}
+.editor{display:none}
+.composer[data-open=true] .write{display:none}
+.composer[data-open=true] .editor{display:block}
+
+/* The editor: toolbar on top over its hairline, no frame, the caret alone. */
+.toolbar{display:flex;align-items:center;gap:2px;height:42px;margin-inline:-8px;padding:0 6px;box-shadow:var(--divider-below);overflow-x:auto;scrollbar-width:none;background:var(--card)}
+.toolbar::-webkit-scrollbar{display:none}
+.tool{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:var(--radius-md);color:var(--text3);transition:color var(--dur-fast) var(--curve-out),background-color var(--dur-fast) var(--curve-out),opacity var(--dur-fast) var(--curve-out)}
+.tool:hover:not([aria-disabled=true]){background:var(--hover);color:var(--text)}
+.tool[aria-pressed=true]{background:var(--press);color:var(--text);box-shadow:var(--ring-hairline)}
+.tool[aria-disabled=true]{opacity:.4;cursor:default}
+.tool:focus-visible{outline-offset:-2px}
+.sep{flex:none;width:1px;height:18px;margin:0 4px;background:var(--hairline2)}
+.toolbar .end{margin-left:auto}
+.area{min-height:82px;padding:8px 0;outline:none;caret-color:var(--accent);line-height:var(--lh-long);color:var(--text);white-space:pre-wrap;overflow-wrap:break-word}
+.area:focus-visible{outline:none}
+.area.empty::before{content:attr(data-placeholder);float:left;height:0;pointer-events:none;color:var(--text3)}
+.area p,.area div{margin:0}
+.area ul,.area ol{margin:0;padding-left:22px}
+.area[contenteditable=false]{color:var(--text2)}
+.foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 12px;margin-top:12px}
+.foot .status{display:none;align-items:center;gap:6px;margin-right:auto;font-size:13px;line-height:18px;color:var(--text2)}
+.composer.restored .foot .status{display:inline-flex}
+.foot .status svg{width:12px;height:12px}
+.btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:32px;padding:0 14px;border-radius:var(--radius-pill);font-weight:550;transition:color var(--dur-fast) var(--curve-out),background-color var(--dur-fast) var(--curve-out),transform var(--dur-press) var(--curve-out)}
+.btn:active:not([aria-disabled=true]){transform:scale(var(--press-scale))}
+.btn.ghost:hover{background:var(--hover)}
+.btn.accent{background:var(--accent);color:var(--on-accent)}
+.btn.accent[aria-disabled=true]:not([aria-busy=true]){opacity:.45;cursor:default}
+.btn.accent[aria-busy=true]{cursor:progress}
+@media (hover: none){.btn kbd{display:none}}
+.btn.busy{-webkit-text-fill-color:transparent}
+.btn.busy kbd{opacity:0}
+.btn.busy::after{content:'';position:absolute;inset:0;margin:auto;width:14px;height:14px;border-radius:50%;border:2px solid var(--on-accent);border-right-color:transparent;animation:wl-spin var(--dur-spin) linear infinite}
+@media (prefers-reduced-motion: reduce){.btn.busy::after{animation:none}}
+kbd{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;border-radius:var(--radius-sm);box-shadow:var(--ring-control);background:var(--card);font:600 var(--fs-mono-xs)/1 var(--font-mono);color:var(--text2)}
+.enter{animation:wl-enter var(--dur-base) var(--curve-out) both}
+/* The stand-in (description-field.ts) until the editor's chunk has arrived: the toolbar's room, a hairline with no tools, and a plain text area. Proposed: it sets text in the editor's own body font, and the real tools fade in on the room. As built: 13 px mono, and the tools pop in. */
+.toolbar.wait>*{visibility:hidden}
+.toolbar.arrive>*{animation:wl-fade-in var(--dur-base) var(--curve-out) both}
+[data-v=b] .toolbar.wait>*{visibility:visible}
+[data-v=built] .area.plain{font:400 var(--fs-mono-md)/var(--lh-mono-md) var(--font-mono);font-stretch:var(--stretch-mono)}
+/* While the rows are led, the card's bottom edge travels on the last row (the clip would cut the card's own ring). */
+.box.flying .entries{box-shadow:0 1px 0 var(--hairline);border-radius:0 0 var(--radius-card) var(--radius-card)}
+.readonly{display:none;grid-template-columns:24px minmax(0,1fr);column-gap:12px;padding:14px var(--entries-inset);position:relative}
+.readonly::after{content:'';position:absolute;bottom:0;inset-inline:var(--entries-inset);height:1px;background:var(--hairline2)}
+.readonly .lock{display:flex;align-self:center;justify-content:center;color:var(--text3)}
+.readonly p{align-self:center;margin:0;font-size:13px;line-height:18px;color:var(--text3)}
+html[data-role=viewer] .slot,html[data-role=archived] .slot{display:none}
+html[data-role=viewer] .readonly,html[data-role=archived] .readonly{display:grid}
+
+/* ===== As built: an unframed "Write a comment"; opening swaps it for the form at once ===== */
+[data-v=built] .write{padding:2px 6px;margin:-2px -6px;border-radius:var(--radius-sm);width:calc(100% + 12px);transition:color var(--dur-fast) var(--curve-out)}
+[data-v=built] .write:hover{color:var(--text2)}
+[data-v=built] .write .pen{display:none}
+
+/* ===== A. A quiet field that grows into the editor ===== */
+/* The field starts 8 px into the gutter, so its words sit on the rows' text column and opening moves them only down. */
+[data-v=a] .fill{display:block;position:absolute;pointer-events:none;top:0;left:-8px;right:0;height:36px;border-radius:var(--radius-field);background:var(--composer-fill);transition:opacity var(--dur-fast) var(--curve-out),background-color var(--dur-fast) var(--curve-out)}
+[data-v=a] .composer[data-open=true] .fill{opacity:0}
+[data-v=a] .cbody:has(> .write:hover) .fill{background:var(--composer-fill-hover)}
+[data-v=a] .composer>.face{align-self:center;margin-top:0}
+[data-v=a] .composer[data-open=true]>.face{align-self:start;margin-top:-2px}
+[data-v=a] .write{position:relative;height:36px;width:calc(100% + 8px);margin-inline-start:-8px;padding:0 12px 0 8px;border-radius:var(--radius-field);color:var(--text3);display:flex;align-items:center;gap:8px;transition:color var(--dur-fast) var(--curve-out)}
+[data-v=a] .write:hover{color:var(--text2)}
+/* The ring on the field's own edge: at the usual 2 px offset it would touch the face 4 px away. */
+[data-v=a] .write:focus-visible{outline-offset:0}
+/* Closing: the field and its words come back in place (no slide, so the focus ring never shows empty). */
+[data-v=a] .write.back{animation:wl-fade-in var(--dur-fast) var(--curve-out) both}
+[data-v=a] .write .pen{display:none}
+[data-v=a] .composer[data-open=true] .face{transition:none}
+:is([data-v=a],[data-v=c]) .toolbar.enter{animation-delay:calc(var(--dur-stagger) * 2)}
+:is([data-v=a],[data-v=c]) .foot.enter{animation-delay:calc(var(--dur-stagger) * 3)}
+
+/* ===== B. Always a small editor; the tools come forward with focus or text ===== */
+[data-v=b] .write{display:none}
+[data-v=b] .editor{display:block}
+[data-v=b] .area{min-height:60px}
+[data-v=b] .toolbar .tool{opacity:.5}
+[data-v=b] .toolbar .sep{opacity:.5}
+[data-v=b] .composer.forward .toolbar .tool,[data-v=b] .composer.forward .toolbar .sep{opacity:1}
+[data-v=b] .composer:not(.forward):hover .toolbar .tool{opacity:.75}
+[data-v=b] .composer .toolbar .tool[aria-disabled=true]{opacity:.4}
+[data-v=b] .foot{display:none}
+[data-v=b] .composer.forward .foot{display:flex}
+[data-v=b] .composer:not(.forward) .area{cursor:text}
+
+/* ===== C. One line that reads as an action; the editor opens as a layer over the newest rows ===== */
+[data-v=c] .slot{height:var(--c-closed,48px)}
+[data-v=c] .composer{position:absolute;inset:0 0 auto 0;z-index:3}
+[data-v=c] .layer{display:block;position:absolute;inset:0;background:var(--card);transform-origin:top;z-index:0}
+[data-v=c] .composer[data-open=true] .layer{box-shadow:0 1px 0 var(--hairline2),0 18px 24px -18px var(--layer-shade)}
+[data-v=c] .composer[data-open=true]::after{display:none}
+[data-v=c] .write{display:inline-flex;align-items:center;gap:8px;width:auto;height:32px;margin:-6px 0 -6px -10px;padding:0 14px 0 10px;border-radius:var(--radius-pill);color:var(--text2);font-weight:550;cursor:pointer;transition:background-color var(--dur-fast) var(--curve-out),color var(--dur-fast) var(--curve-out)}
+[data-v=c] .write:hover{background:var(--hover);color:var(--text)}
+[data-v=c] .write .pen{color:var(--text3)}
+[data-v=c] .write:hover .pen{color:var(--text2)}
+
+/* ===== The numbers ===== */
+.panel{position:fixed;right:16px;bottom:16px;z-index:50;width:560px;max-width:calc(100vw - 32px);background:var(--card);border-radius:12px;box-shadow:0 0 0 1px var(--hairline2),0 16px 40px -8px #0e142838;padding:12px 14px;font-size:12px;line-height:16px;color:var(--text2)}
+.panel[hidden]{display:none}
+.panel h2{margin:0 0 6px;font-size:13px;color:var(--text);display:flex;justify-content:space-between;align-items:center;gap:8px}
+.panel table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.panel th,.panel td{text-align:left;padding:3px 6px 3px 0;vertical-align:top;border-top:1px solid var(--hairline)}
+.panel th{font-weight:600;color:var(--text3)}
+.panel td:first-child{font-weight:600;color:var(--text);white-space:nowrap}
+.panel .chunk{margin:6px 0 0;color:var(--text3)}
+.panel .row{display:flex;gap:6px}
+.panel .mini{height:24px;padding:0 10px;border-radius:999px;box-shadow:var(--ring-hairline);font-weight:550;font-size:12px}
+.panel .mini[aria-pressed=true]{background:var(--select-dot);color:var(--card)}
+.panel .chunkrow{margin-top:8px}
+
+/* ===== 900 and 640 ===== */
+@media (width < 900px){
+  .app{grid-template-columns:1fr}
+  .side{display:none}
+  .sheet{margin:0;border-radius:0;box-shadow:none}
+  .slim{display:flex;align-items:center;gap:10px;height:44px;padding:0 16px;box-shadow:inset 0 -1px 0 var(--hairline);font:800 20px/1 var(--font-display)}
+  .crumbs{display:none}
+  .page{grid-template-columns:1fr;padding:16px 16px 48px}
+}
+@media (width < 640px){
+  :root{--entries-inset:16px}
+  .proto{padding:10px 16px}
+  h1.title{font-size:34px;line-height:36px}
+  .desc{padding:16px 16px 18px}
+  .entries>li,.composer{grid-template-columns:24px minmax(0,1fr)}
+  .entries time{grid-column:2;padding-top:6px}
+  .toolbar{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 28px),transparent)}
+  .panel{right:8px;left:8px;bottom:8px;width:auto;max-width:none}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="var(--accent)"/><circle cx="12" cy="12" r="2.3" fill="var(--on-accent)"/><path d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="var(--on-accent)" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="f-anna" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="var(--face-1)"/><clipPath id="ca"><circle cx="12" cy="12" r="12"/></clipPath><path clip-path="url(#ca)" d="M0 12.6V0H24V12.6C18.6 12.6 13.4 10 10.8 6.4 9 9.6 5 12.4 0 12.6Z" fill="var(--face-1-shade)"/><circle cx="8.3" cy="14.6" r="1.9" fill="var(--face-1-ink)"/><circle cx="15.7" cy="14.6" r="1.9" fill="var(--face-1-ink)"/><path d="M9.2 18.2q2.8 2.2 5.6 0" fill="none" stroke-width="2" stroke-linecap="round" stroke="var(--face-1-ink)"/></symbol>
+  <symbol id="f-piotr" viewBox="0 0 24 24"><clipPath id="cp"><rect width="24" height="24" rx="7.2"/></clipPath><g clip-path="url(#cp)"><rect width="24" height="24" fill="var(--face-2)"/><path d="M8 0H24V16C19 13 12.5 8 8 0Z" fill="var(--face-2-shade)"/></g><rect x="4.6" y="12.6" width="5.6" height="2.4" rx="1.2" fill="var(--face-2-ink)"/><rect x="13.4" y="12.6" width="5.6" height="2.4" rx="1.2" fill="var(--face-2-ink)"/><rect x="10" y="17.6" width="4" height="2.4" rx="1.2" fill="var(--face-2-ink)"/></symbol>
+  <symbol id="f-jan" viewBox="0 0 24 24"><rect width="24" height="24" rx="9" fill="var(--face-3)"/><g fill="none" stroke-width="2.2" stroke="var(--face-3-ink)"><circle cx="7.6" cy="11" r="3.9"/><circle cx="16.4" cy="11" r="3.9"/><path d="M11.5 11h1"/><path d="M9.8 18.2h4.4" stroke-linecap="round"/></g><circle cx="7.6" cy="11.2" r="1.3" fill="var(--face-3-ink)"/><circle cx="16.4" cy="11.2" r="1.3" fill="var(--face-3-ink)"/></symbol>
+  <symbol id="f-maja" viewBox="0 0 24 24"><clipPath id="cm"><circle cx="12" cy="12" r="12"/></clipPath><g clip-path="url(#cm)"><rect width="24" height="24" fill="var(--face-4)"/><path d="M0 0H24V9C16 9 8 6 0 10Z" fill="var(--face-4-shade)"/></g><path d="M6.4 14.2h3.6M14 14.2h3.6" stroke="var(--face-4-ink)" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="18.6" r="1.5" fill="var(--face-4-ink)"/></symbol>
+  <symbol id="s-todo" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.4" fill="none" stroke-width="1.5" stroke-dasharray="2.3 1.9" stroke="var(--st-todo)"/></symbol>
+  <symbol id="s-progress" viewBox="0 0 14 14"><circle cx="7" cy="7" r="5.4" fill="none" stroke-width="1.5" stroke="var(--st-progress)"/><path d="M7 7V3.4A3.6 3.6 0 0 1 10.6 7Z" fill="var(--st-progress)"/></symbol>
+  <symbol id="y-bug" viewBox="0 0 14 14"><g fill="none" stroke="var(--type-bug)" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="5.25"/><path d="M3.3 10.7 10.7 3.3"/></g></symbol>
+  <symbol id="p-highest" viewBox="0 0 14 14"><path d="M3.5 7.2 7 3.8l3.5 3.4M3.5 10.8 7 7.4l3.5 3.4" fill="none" stroke="var(--pr-high)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+</svg>
+
+<div class="proto" role="region" aria-label="Prototype controls">
+  <h1>Comment composer</h1>
+  <div class="grp"><span id="l-v">Variant</span><div class="seg" role="group" aria-labelledby="l-v" data-k="v">
+    <button data-val="built">As built</button><button data-val="a">A. Quiet field</button><button data-val="b">B. Always there</button><button data-val="c">C. Opens over</button></div></div>
+  <div class="grp"><span id="l-r">Signed in as</span><div class="seg" role="group" aria-labelledby="l-r" data-k="role">
+    <button data-val="member">Anna K., Member</button><button data-val="viewer">Viewer</button><button data-val="archived">Archived project</button></div></div>
+  <div class="grp"><span id="l-d">On load</span><div class="seg" role="group" aria-labelledby="l-d" data-k="draft">
+    <button data-val="0">No draft</button><button data-val="1">Restored draft</button></div></div>
+  <div class="grp"><span id="l-m">Motion</span><div class="seg" role="group" aria-labelledby="l-m" data-k="reduce">
+    <button data-val="0">Full</button><button data-val="1">Reduced</button></div></div>
+  <div class="grp"><span id="l-t">Theme</span><div class="seg" role="group" aria-labelledby="l-t" data-k="theme">
+    <button data-val="light">Light</button><button data-val="dark">Dark</button></div></div>
+  <div class="grp"><div class="seg" role="group" aria-label="Numbers" data-k="panel"><button data-val="1">Numbers</button></div></div>
+  <p class="about" id="about"></p>
+</div>
+
+<div class="app">
+  <nav class="side" aria-label="Main">
+    <div class="brand"><svg width="26" height="26"><use href="#logo"/></svg>wilco</div>
+    <div class="proj"><span class="tile">DSP</span><span><b>Dispatch</b><small>DSP</small></span></div>
+    <div class="nav"><a href="#" aria-current="page">Issues</a><a href="#">Backlog</a><a href="#">Board</a><a href="#">Members</a><a href="#">Settings</a></div>
+  </nav>
+  <main class="sheet">
+    <div class="slim"><svg width="22" height="22"><use href="#logo"/></svg>wilco</div>
+    <div class="crumbs">Dispatch <span aria-hidden="true">›</span> Issues <span aria-hidden="true">›</span> <span class="key">DSP-214</span></div>
+    <div class="page">
+      <div class="main">
+        <header>
+          <div class="ident"><svg width="14" height="14"><use href="#y-bug"/></svg><span class="key">DSP-214</span> Bug in Dispatch</div>
+          <h1 class="title">Driver app drops the route after a phone call</h1>
+          <span class="pill"><svg width="14" height="14"><use href="#s-progress"/></svg>In progress</span>
+        </header>
+
+        <section class="card desc" aria-labelledby="h-desc">
+          <div class="head"><h2 id="h-desc">Description</h2><button class="ghost-sm">Edit</button></div>
+          <div class="prose">
+            <p>When a driver takes a phone call during navigation, the app comes back to the stop list and the active route is gone. The driver has to open the stop again and press <b>Start route</b>.</p>
+            <ol><li>Start the route for any stop with more than one leg.</li><li>Take a call and hang up after a few seconds.</li><li>Return to the driver app: the stop list shows instead of the map.</li></ol>
+          </div>
+        </section>
+
+        <section aria-labelledby="h-act">
+          <div class="act-head">
+            <h2 id="h-act">Activity</h2>
+            <div class="seg" role="group" aria-label="Show"><button aria-pressed="true">Everything</button><button aria-pressed="false">Comments</button><button aria-pressed="false">Changes</button></div>
+          </div>
+          <p class="lead">Every change is kept with who made it, when and how.</p>
+          <div class="card box" id="box">
+            <div class="slot" id="slot">
+              <div class="composer divided" id="composer" data-open="false" tabindex="-1">
+                <div class="layer" id="layer"></div>
+                <span class="face"><svg><use href="#f-anna"/></svg></span>
+                <div class="cbody">
+                  <div class="fill" aria-hidden="true"></div>
+                  <button type="button" class="write" id="write"><svg class="ic pen" viewBox="0 0 16 16"><path d="M10.6 2.9l2.5 2.5-7.6 7.6-3.1.6.6-3.1zM9.3 4.2l2.5 2.5"/></svg><span class="ph">Write a comment</span></button>
+                  <div class="editor" id="editor">
+                    <div class="field" id="field">
+                      <div class="toolbar" id="toolbar" role="toolbar" aria-label="Formatting" aria-controls="area"></div>
+                      <div class="area empty" id="area" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Comment" data-placeholder="Write a comment"></div>
+                    </div>
+                    <div class="foot" id="foot">
+                      <span class="status"><svg class="ic" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.8V8l2.2 1.4"/></svg>Restored what you were writing.</span>
+                      <button type="button" class="btn ghost" id="cancel">Cancel</button>
+                      <button type="button" class="btn accent" id="send" aria-disabled="true" aria-keyshortcuts="Control+Enter Meta+Enter">Comment <kbd id="cap">⌘↵</kbd></button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="readonly" id="readonly"><span class="lock"><svg class="ic" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="2"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></svg></span><p id="ro-line"></p></div>
+            <ol class="entries" id="list" aria-label="Comments and changes">
+              <li><span class="face"><svg><use href="#f-maja"/></svg></span><div class="body"><p class="first"><b class="who">Maja W.</b> commented</p><div class="said prose">Seen on the depot tablets too, but only when the call came in over Bluetooth.</div></div><time>Wed 25 Nov, 09:12</time></li>
+              <li><span class="face"><svg><use href="#f-piotr"/></svg></span><div class="body"><p class="first"><b class="who">Piotr</b> moved this from <span class="val"><svg><use href="#s-todo"/></svg>To do</span> to <span class="val"><svg><use href="#s-progress"/></svg>In progress</span></p></div><time>Wed 25 Nov, 08:40</time></li>
+              <li><span class="face"><svg><use href="#f-jan"/></svg></span><div class="body"><p class="first"><b class="who">Jan S.</b> commented</p><div class="said prose"><p>It happens every time with these steps:</p><ul><li>a route with two legs or more</li><li>a call longer than five seconds</li></ul></div></div><time>Tue 24 Nov, 17:30</time></li>
+              <li><span class="face"><svg><use href="#f-anna"/></svg></span><div class="body"><p class="first"><b class="who">Anna K.</b> changed the priority from <span class="val">Medium</span> to <span class="val"><svg><use href="#p-highest"/></svg>Highest</span></p></div><time>Tue 24 Nov, 16:02</time></li>
+              <li><span class="face"><svg><use href="#f-piotr"/></svg></span><div class="body"><p class="first"><b class="who">Piotr</b> commented</p><div class="said prose">Traced it to <code>RouteScreen.onPause</code>: the route id is cleared before the screen is rebuilt.</div></div><time>Tue 24 Nov, 15:48</time></li>
+              <li><span class="face"><svg><use href="#f-jan"/></svg></span><div class="body"><p class="first"><b class="who">Jan S.</b> assigned this to <span class="val"><svg style="width:16px;height:16px;margin-top:2px"><use href="#f-piotr"/></svg>Piotr</span></p></div><time>Mon 23 Nov, 10:02</time></li>
+              <li><span class="face"><svg><use href="#f-jan"/></svg></span><div class="body"><p class="first"><b class="who">Jan S.</b> created this issue</p></div><time>Mon 23 Nov, 08:12</time></li>
+            </ol>
+          </div>
+        </section>
+      </div>
+      <aside class="card details" aria-labelledby="h-det">
+        <h2 id="h-det">Details</h2>
+        <dl>
+          <dt>Status</dt><dd><svg width="14" height="14"><use href="#s-progress"/></svg>In progress</dd>
+          <dt>Assignee</dt><dd><svg width="20" height="20"><use href="#f-piotr"/></svg>Piotr</dd>
+          <dt>Reporter</dt><dd><svg width="20" height="20"><use href="#f-jan"/></svg>Jan S.</dd>
+          <hr>
+          <dt>Type</dt><dd><svg width="14" height="14"><use href="#y-bug"/></svg>Bug</dd>
+          <dt>Priority</dt><dd><svg width="14" height="14"><use href="#p-highest"/></svg>Highest</dd>
+          <dt>Sprint</dt><dd>Route stability</dd>
+        </dl>
+      </aside>
+    </div>
+  </main>
+</div>
+
+<div class="panel" id="panel" role="region" aria-label="Numbers">
+  <h2><span>Numbers, measured in this page</span><span class="row"><button class="mini" id="measure-all">Measure all</button><button class="mini" id="hide">Hide</button></span></h2>
+  <table><thead><tr><th>Variant</th><th>Height closed → open</th><th>Opening: first row below</th><th>Closing</th><th>Sending</th><th>Old and new control in one frame</th></tr></thead><tbody id="numbers"></tbody></table>
+  <div class="row chunkrow"><button class="mini" id="slow" aria-pressed="false">Editor chunk arrives 600 ms after opening</button></div>
+  <p class="chunk" id="chunk"></p>
+</div>
+<div class="sr" aria-live="polite" id="live"></div>
+
+<script>
+const R = document.documentElement;
+const $ = (id) => document.getElementById(id);
+const fill = document.querySelector('.fill');
+const composer = $('composer'), write = $('write'), area = $('area'), toolbar = $('toolbar'), foot = $('foot'), list = $('list'), box = $('box'), layer = $('layer'), sendBtn = $('send'), slot = $('slot');
+const MAC = /Mac|iPhone|iPad/.test(navigator.platform);
+$('cap').textContent = MAC ? '⌘↵' : 'Ctrl ↵';
+
+const ABOUT = {
+  built: '<b>As built.</b> The face and an unframed “Write a comment” in the quietest text colour. Clicking swaps the words for the editor in one frame and the list jumps down.',
+  a: '<b>A. Quiet field.</b> A soft field beside the face, its words on the rows’ text column, reads as a place to write. Opening keeps one surface: the fill fades, the text slides down to where the caret will be, the toolbar’s room and the foot fade in, the tools fade in on the room when the editor arrives (try the 600 ms switch under Numbers), and the rows below glide down instead of jumping. Closing fades the field back in place while the rows rise.',
+  b: '<b>B. Always there.</b> The writing area is on the page from the start, two lines tall under a quiet toolbar. Nothing opens: focus or text brings the tools forward and the foot fades in, and the rows below move only by the foot’s height.',
+  c: '<b>C. Opens over.</b> One line that reads as an action: a pen and the words, a pill on hover. Opening draws the editor as a layer over the newest rows, so the list never moves; closing folds it back into the line.',
+};
+const TOOLS = [
+  ['bold','Bold','Mod B','<path d="M4.5 2.5h4.2a2.7 2.7 0 0 1 0 5.4H4.5zM4.5 7.9h4.9a2.8 2.8 0 0 1 0 5.6H4.5z"/>','bold'],
+  ['italic','Italic','Mod I','<path d="M10.5 2.5h-4M9.5 13.5h-4M9 2.5l-2 11"/>','italic'],
+  ['strike','Strikethrough','Mod Shift S','<path d="M2.5 8h11M10.8 4.5c-.4-1.2-1.5-2-3-2-1.6 0-2.9.9-2.9 2.3 0 .8.4 1.4 1.2 1.8M5 11.4c.4 1.3 1.6 2.1 3.1 2.1 1.8 0 3.1-1 3.1-2.4 0-.5-.1-.9-.4-1.2"/>','strikeThrough'],
+  ['code','Code','Mod E','<path d="M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"/>',null],
+  ['link','Link','Mod K','<path d="M6.9 9.1a2.7 2.7 0 0 0 3.8 0l2-2a2.7 2.7 0 0 0-3.8-3.8l-.6.6M9.1 6.9a2.7 2.7 0 0 0-3.8 0l-2 2a2.7 2.7 0 0 0 3.8 3.8l.6-.6"/>',null],
+  '|',
+  ['h2','Heading','Mod Alt 2','<path d="M2.5 3.5v9M7.5 3.5v9M2.5 8h5M10.2 6.4c.3-.8 1-1.3 1.8-1.3 1 0 1.7.7 1.7 1.6 0 1.7-3.5 3.1-3.5 5.6h3.7"/>','h3'],
+  ['h3','Subheading','Mod Alt 3','<path d="M2.5 3.5v9M7.5 3.5v9M2.5 8h5M10.3 5.1h3.2l-1.8 2.4c1.1 0 1.9.7 1.9 1.8s-.9 2-2 2c-.7 0-1.3-.3-1.6-.8"/>','h4'],
+  '|',
+  ['bullets','Bulleted list','Mod Shift 8','<path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><circle cx="3" cy="4" r=".9" fill="currentColor"/><circle cx="3" cy="8" r=".9" fill="currentColor"/><circle cx="3" cy="12" r=".9" fill="currentColor"/>','insertUnorderedList'],
+  ['numbers','Numbered list','Mod Shift 7','<path d="M6.5 4h7M6.5 8h7M6.5 12h7M2.4 2.8l1-.6v3.4M2.2 9.2c0-.6.5-1 1-1s1 .4 1 .9c0 .8-2 1.3-2 2.3h2.1"/>','insertOrderedList'],
+  ['tasks','Task list','Mod Shift 9','<rect x="2" y="2.8" width="4" height="4" rx="1"/><path d="M8.5 4.8h5M8.5 11.2h5M2.3 11l1.2 1.2 2.3-2.4"/>',null],
+  '|',
+  ['quote','Quote','Mod Shift B','<path d="M3 3.5v9M6 4.5h7.5M6 8h7.5M6 11.5h5"/>','blockquote'],
+  ['codeblock','Code block','Mod Alt C','<rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6.3 6.3 4.6 8l1.7 1.7M9.7 6.3 11.4 8 9.7 9.7"/>','pre'],
+  ['undo','Undo','Mod Z','<path d="M5.5 4 3 6.5 5.5 9M3 6.5h6.5a3.2 3.2 0 0 1 0 6.5H7"/>','undo','end'],
+  ['redo','Redo','Mod Shift Z','<path d="M10.5 4 13 6.5 10.5 9M13 6.5H6.5a3.2 3.2 0 0 0 0 6.5H9"/>','redo'],
+];
+for (const t of TOOLS) {
+  if (t === '|') { toolbar.insertAdjacentHTML('beforeend', '<span class="sep" aria-hidden="true"></span>'); continue; }
+  const [id, label, keys, d, cmd, end] = t;
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'tool' + (end ? ' end' : ''); b.dataset.cmd = cmd || ''; b.dataset.id = id;
+  b.setAttribute('aria-label', label); b.title = label + ' (' + keys.replace('Mod', MAC ? '⌘' : 'Ctrl') + ')';
+  b.tabIndex = -1;
+  if (['bold','italic','strike','bullets','numbers'].includes(id)) b.setAttribute('aria-pressed', 'false');
+  b.innerHTML = '<svg class="ic" viewBox="0 0 16 16">' + d + '</svg>';
+  toolbar.append(b);
+}
+// The tools are out of the Tab order: Alt+F10 in the text reaches them, the arrows move between them, Escape goes back (comments design "Keyboard").
+
+/* ---------- state ---------- */
+const q = new URLSearchParams(location.search);
+const S = { v: q.get('v') || 'a', role: q.get('role') || 'member', draft: q.get('draft') || '0', reduce: q.get('reduce') || '0', theme: q.get('theme') || 'light', panel: q.get('panel') ?? '1', slow: q.get('slow') || '0', open: false, sending: false, chunk: 'none', standin: true };
+const results = {};
+
+function reduced() { return R.classList.contains('reduce') || matchMedia('(prefers-reduced-motion: reduce)').matches; }
+function ms(name) { const v = getComputedStyle(R).getPropertyValue(name).trim(); return parseFloat(v) * (v.endsWith('ms') ? 1 : 1000); }
+function say(text) { const l = $('live'); l.textContent = ''; setTimeout(() => (l.textContent = text), 30); }
+function blank() { return !area.textContent.trim() && !area.querySelector('li,img'); }
+function refresh() {
+  area.classList.toggle('empty', blank());
+  sendBtn.setAttribute('aria-disabled', String(blank() || S.sending));
+  sendBtn.setAttribute('aria-busy', String(S.sending)); // busy is not disabled: the accent stays at full strength under the spinner
+  for (const b of toolbar.querySelectorAll('.tool')) b.setAttribute('aria-disabled', String(S.standin));
+  for (const b of toolbar.querySelectorAll('[aria-pressed]')) {
+    const cmd = b.dataset.cmd; let on = false;
+    try { on = document.activeElement === area && document.queryCommandState(cmd); } catch {}
+    b.setAttribute('aria-pressed', String(on));
+  }
+}
+/* ---------- the editor's chunk and the stand-in (description-field.ts) ----------
+   S.chunk is the browser's copy of the chunk (none, loading, loaded). S.standin is this opening's field: every opening makes a new
+   DescriptionField whose `loaded` starts false, so the stand-in (the toolbar's empty room and a plain text area) is drawn first,
+   warm or cold, and the editor takes its place after the next render (warm) or when the chunk arrives (cold). */
+let mountTimer = 0, openedAt = 0;
+function chunkLine() {
+  $('slow').setAttribute('aria-pressed', String(S.slow === '1'));
+  $('chunk').textContent = 'Editor chunk (about 528 kB): ' + (S.slow === '1' ? 'switched to arrive 600 ms after every opening, as on a phone (no hover) or a cold cache. ' : '') + ({ none: 'not loaded. Reading the issue has not asked for it.', loading: 'loading (600 ms), started by pointing at or focusing the composer.', loaded: 'in the browser; an opening swaps the stand-in for the editor after one frame.' })[S.chunk] + (S.standin && (S.open || S.v === 'b') ? ' The stand-in is showing.' : '');
+}
+function setChunk(c) { S.chunk = c; chunkLine(); }
+function load() {
+  if (S.chunk !== 'none') return;
+  setChunk('loading');
+  setTimeout(() => { setChunk('loaded'); if (S.slow !== '1' && S.standin && (S.open || S.v === 'b')) mount(); }, 600);
+}
+function preload() { if (S.role === 'member' && S.slow !== '1') load(); }
+function standIn() {
+  S.standin = true;
+  clearTimeout(mountTimer);
+  toolbar.classList.add('wait'); toolbar.classList.remove('arrive');
+  area.classList.toggle('plain', S.v === 'built');
+  if (!S.sending) area.contentEditable = 'plaintext-only'; // a text area: Markdown as typed, no formatting keys
+}
+function scheduleMount() {
+  clearTimeout(mountTimer);
+  if (S.slow === '1') mountTimer = setTimeout(mount, 600);
+  else if (S.chunk === 'loaded') requestAnimationFrame(() => requestAnimationFrame(mount));
+  else load();
+}
+const md = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/`([^`]+)`/g, '<code>$1</code>');
+function mount() {
+  clearTimeout(mountTimer);
+  if (!S.standin) return;
+  S.standin = false;
+  if (S.chunk !== 'loaded') setChunk('loaded');
+  const typing = document.activeElement === area;
+  toolbar.classList.remove('wait');
+  area.classList.remove('plain');
+  if (/\*\*|`/.test(area.textContent)) { area.innerHTML = md(area.textContent); if (typing) focusEnd(); } // the editor shows the Markdown it is given as formatting
+  if (!S.sending) area.contentEditable = 'true';
+  if (S.v !== 'built' && S.v !== 'b' && !reduced()) { // proposed: the real tools fade in on the room that was already there
+    toolbar.classList.add('arrive');
+    toolbar.addEventListener('animationend', () => toolbar.classList.remove('arrive'), { once: true });
+  }
+  refresh(); chunkLine();
+}
+
+/* ---------- motion helpers: FLIP for the list, transform and opacity only ---------- */
+function firstRow() { return list.firstElementChild; }
+function topOf(el) { return el.getBoundingClientRect().top; }
+// Inline styles go when the flight ends (transitionend), with a late fallback if none ran.
+function settle(el, props, src = el, after) {
+  let t; const done = (e) => { if (e && e.target !== src) return; src.removeEventListener('transitionend', done); clearTimeout(t); for (const p of props) el.style[p] = ''; after?.(); };
+  src.addEventListener('transitionend', done); t = setTimeout(done, 4000);
+}
+// The rows below are moved back to where they were, then led to their new place: --dur-base on --curve-move ("something that moves and stays").
+function leadList(before, after) {
+  const d = before - after;
+  if (reduced() || S.v === 'built' || Math.abs(d) < 0.5) return;
+  list.style.transition = 'none';
+  list.style.transform = `translateY(${d}px)`;
+  box.style.transition = 'none';
+  box.classList.add('flying'); // the card's bottom edge rides on the last row; the clip leaves it 1 px
+  if (d < 0) box.style.clipPath = `inset(-4px -4px ${-d - 1}px -4px round var(--radius-card))`; // the card grew: its new bottom is uncovered with the rows, not at once
+  else { // the card shrank: it keeps its old height for the flight and its edge rises with the rows
+    box.style.minHeight = box.getBoundingClientRect().height + d + 'px';
+    box.style.clipPath = 'inset(-4px -4px -1px -4px round var(--radius-card))';
+  }
+  list.getBoundingClientRect();
+  list.style.transition = 'transform var(--dur-base) var(--curve-move)';
+  list.style.transform = '';
+  box.style.transition = 'clip-path var(--dur-base) var(--curve-move)';
+  box.style.clipPath = `inset(-4px -4px ${d > 0 ? d - 1 : -1}px -4px round var(--radius-card))`;
+  settle(list, ['transition', 'transform']);
+  settle(box, ['transition', 'clipPath', 'minHeight'], list, () => box.classList.remove('flying'));
+}
+// An element that changed place is shown where it was, then slides to where it is.
+// `ref` is what is measured when it differs from what moves: the words land where the text starts, the field (which outlives the stand-in's swap) moves.
+function slideFrom(el, from, ref = el) {
+  if (reduced() || !from) return;
+  const to = ref.getBoundingClientRect();
+  const dx = from.left - to.left, dy = from.top - to.top;
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+  el.style.transition = 'none';
+  el.style.transform = `translate(${dx}px,${dy}px)`;
+  el.getBoundingClientRect();
+  el.style.transition = 'transform var(--dur-base) var(--curve-move)';
+  el.style.transform = '';
+  settle(el, ['transition', 'transform']);
+}
+function enter(...els) { if (reduced()) return; for (const el of els) { el.classList.remove('enter'); void el.offsetWidth; el.classList.add('enter'); el.addEventListener('animationend', (e) => e.target === el && el.classList.remove('enter')); } }
+// A, closing: the field and its words fade back in place over --dur-fast.
+function fadeBack() {
+  if (S.v !== 'a' || reduced()) return;
+  write.classList.remove('back'); void write.offsetWidth; write.classList.add('back');
+  write.addEventListener('animationend', () => write.classList.remove('back'), { once: true });
+}
+// C: the layer's surface grows from the row's height to the editor's (scaleY, origin top), or folds back.
+function growLayer(fromH) {
+  const h = composer.getBoundingClientRect().height;
+  if (reduced() || !fromH || Math.abs(h - fromH) < 0.5) return;
+  layer.style.transition = 'none';
+  layer.style.transform = `scaleY(${fromH / h})`;
+  layer.getBoundingClientRect();
+  layer.style.transition = 'transform var(--dur-base) var(--curve-out)';
+  layer.style.transform = '';
+  settle(layer, ['transition', 'transform']);
+}
+
+/* ---------- measuring: every frame, the first row's place and whether two controls show ---------- */
+function shown(el) { return el.isConnected && el.getClientRects().length > 0 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }); }
+function composerHeight() { return Math.round(composer.getBoundingClientRect().height); }
+function measure(kind, mutate) {
+  const row = firstRow();
+  const y0 = row ? topOf(row) + scrollY : 0;
+  const h0 = composerHeight();
+  const t0 = performance.now();
+  mutate();
+  const h1 = composerHeight();
+  const frames = [];
+  const tick = () => {
+    const t = performance.now() - t0;
+    frames.push({ t, y: row ? topOf(row) + scrollY : 0, both: S.v !== 'b' && (shown(write) || shown(fill)) && (shown(area) || shown(toolbar)) });
+    if (t < 650) requestAnimationFrame(tick); else finish();
+  };
+  requestAnimationFrame(tick);
+  function finish() {
+    const yF = frames[frames.length - 1].y;
+    let k = frames.findIndex((f, i) => frames.slice(i).every((g) => Math.abs(g.y - yF) < 0.5));
+    let max = 0, prev = y0;
+    for (const f of frames) { max = Math.max(max, Math.abs(f.y - prev)); prev = f.y; }
+    const r = (results[S.v + (reduced() ? '·reduced' : '')] ||= { v: S.v, reduced: reduced() });
+    if (kind === 'open') { r.hClosed = h0; r.hOpen = h1; }
+    if (kind === 'close' && !r.hClosed) { r.hClosed = h1; r.hOpen = h0; }
+    r[kind] = { moved: Math.round(yF - y0), ms: Math.round(frames[k].t), frames: k + 1, max: Math.round(max), both: frames.filter((f) => f.both).length };
+    window.__last = { kind, ...r[kind], h0, h1 };
+    render();
+  }
+}
+function fmtMove(m) {
+  if (!m) return '–';
+  if (Math.abs(m.moved) < 1) return '0 px, still';
+  const s = (m.moved > 0 ? '+' : '') + m.moved + ' px';
+  return m.frames <= 1 ? `${s} in one frame` : `${s} over ${m.ms} ms, ${m.frames} frames, at most ${m.max} px a frame`;
+}
+function render() {
+  const names = { built: 'As built', a: 'A', b: 'B', c: 'C' };
+  $('numbers').innerHTML = Object.values(results).map((r) => `<tr><td>${names[r.v]}${r.reduced ? ' (reduced)' : ''}</td><td>${r.hClosed ?? '–'} → ${r.hOpen ?? '–'} px</td><td>${fmtMove(r.open)}</td><td>${fmtMove(r.close)}</td><td>${fmtMove(r.send)}</td><td>${r.v === 'b' ? 'one control throughout' : (r.open?.both ?? 0) + ' frames'}</td></tr>`).join('') || '<tr><td colspan="6">Open and close the composer, or press Measure all.</td></tr>';
+}
+
+/* ---------- open, close, send ---------- */
+function canWrite() { return S.role === 'member'; }
+function open(opts = {}) {
+  if (S.open || !canWrite()) return;
+  const go = () => {
+    const rowBefore = firstRow() ? topOf(firstRow()) : 0;
+    const ph = write.querySelector('.ph').getBoundingClientRect();
+    const hBefore = composer.getBoundingClientRect().height;
+    const face = composer.querySelector(':scope > .face'), faceAt = face.getBoundingClientRect();
+    S.open = true; openedAt = performance.now();
+    if (S.v !== 'b') standIn(); // a new field on every opening
+    if (S.v === 'b') composer.classList.add('forward'); else composer.dataset.open = 'true';
+    if (S.v === 'a' || S.v === 'c') { slideFrom($('field'), ph, area); slideFrom(face, faceAt); enter(toolbar, foot); }
+    if (S.v === 'b') enter(foot);
+    if (S.v === 'c') growLayer(hBefore);
+    leadList(rowBefore, firstRow() ? topOf(firstRow()) : 0);
+    if (S.v !== 'b' || document.activeElement !== area) focusEnd();
+    if (S.standin) scheduleMount();
+    refresh(); chunkLine();
+  };
+  opts.quiet ? go() : measure('open', go);
+}
+function close(focus = true) {
+  if (!S.open) return;
+  const go = () => {
+    const rowBefore = firstRow() ? topOf(firstRow()) : 0;
+    const from = area.getBoundingClientRect();
+    const hBefore = composer.getBoundingClientRect().height;
+    const face = composer.querySelector(':scope > .face'), faceAt = face.getBoundingClientRect();
+    S.open = false;
+    if (S.v !== 'b') clearTimeout(mountTimer); // the field is gone
+    composer.classList.remove('restored');
+    if (S.v === 'b') composer.classList.remove('forward'); else composer.dataset.open = 'false';
+    if (S.v === 'c') slideFrom(write, from);
+    if (S.v === 'a' || S.v === 'c') slideFrom(face, faceAt);
+    fadeBack();
+    if (S.v === 'c') growLayer(hBefore);
+    leadList(rowBefore, firstRow() ? topOf(firstRow()) : 0);
+    if (focus) (S.v === 'b' ? composer : write).focus({ preventScroll: true });
+  };
+  measure('close', go);
+}
+function cancel() { area.innerHTML = ''; refresh(); close(); }
+function focusEnd() {
+  area.focus({ preventScroll: true });
+  const r = document.createRange(); r.selectNodeContents(area); r.collapse(false);
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+}
+function send() {
+  if (blank() || S.sending) return;
+  S.sending = true; refresh();
+  area.contentEditable = 'false';
+  const busy = setTimeout(() => { sendBtn.classList.add('busy'); say('Sending the comment…'); }, ms('--delay-busy') > 1 ? 300 : 300);
+  setTimeout(() => {
+    clearTimeout(busy);
+    const html = area.innerHTML;
+    measure('send', () => {
+      const rowBefore = firstRow() ? topOf(firstRow()) : 0;
+      const from = area.getBoundingClientRect();
+      const hBefore = composer.getBoundingClientRect().height;
+      const face = composer.querySelector(':scope > .face'), faceAt = face.getBoundingClientRect();
+      const now = new Date();
+      const li = document.createElement('li');
+      li.className = 'new';
+      li.innerHTML = `<span class="face"><svg><use href="#f-anna"/></svg></span><div class="body"><p class="first"><b class="who">Anna K.</b> commented</p><div class="said prose">${html}</div></div><time>Wed 25 Nov, ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}</time>`;
+      const oldFirst = firstRow();
+      list.prepend(li);
+      S.open = false; S.sending = false;
+      sendBtn.classList.remove('busy');
+      area.contentEditable = S.standin ? 'plaintext-only' : 'true'; area.innerHTML = '';
+      composer.classList.remove('restored');
+      if (S.v === 'b') composer.classList.remove('forward'); else { composer.dataset.open = 'false'; clearTimeout(mountTimer); }
+      if (S.v === 'c') slideFrom(write, from);
+      if (S.v === 'a' || S.v === 'c') slideFrom(face, faceAt);
+      fadeBack();
+      if (S.v === 'c') growLayer(hBefore);
+      // The rows that were there are led from where they stood; the new one fades in where it lands.
+      leadList(rowBefore, oldFirst ? topOf(oldFirst) : 0);
+      (S.v === 'b' ? composer : write).focus({ preventScroll: true });
+      refresh();
+      say('Comment added.');
+    });
+  }, 900);
+}
+
+/* ---------- events ---------- */
+composer.addEventListener('pointerenter', preload);
+composer.addEventListener('focusin', preload);
+let openPt = null;
+write.addEventListener('click', (e) => { openPt = e.detail ? { x: e.clientX, y: e.clientY } : null; open(); });
+// Focus alone never opens (Tab through the page must not unfold it); a printed key on the closed control opens and is typed.
+write.addEventListener('keydown', (e) => {
+  if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey && e.key !== ' ') {
+    e.preventDefault(); open(); document.execCommand('insertText', false, e.key); refresh();
+  }
+});
+area.addEventListener('focus', () => { if (S.v === 'b' && !S.open) open(); });
+area.addEventListener('blur', () => {
+  setTimeout(() => {
+    if (S.v === 'b' && S.open && blank() && !composer.contains(document.activeElement) && !S.sending) close(false);
+  }, 0);
+});
+composer.addEventListener('pointerdown', (e) => { if (S.v === 'b' && !S.open && e.target.closest('.toolbar')) { e.preventDefault(); area.focus(); } });
+area.addEventListener('input', refresh);
+document.addEventListener('selectionchange', refresh);
+area.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); }
+  else if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+  else if (e.key === 'F10' && e.altKey) { e.preventDefault(); if (!S.standin) toolbar.querySelector('.tool').focus(); }
+});
+toolbar.addEventListener('mousedown', (e) => e.preventDefault());
+// A press on the open composer's own surface (its padding, the room around the tools) keeps the caret where it is.
+composer.addEventListener('mousedown', (e) => { if (S.open && !e.target.closest('.area, .foot')) e.preventDefault(); });
+toolbar.addEventListener('click', (e) => {
+  const b = e.target.closest('.tool');
+  if (!b || b.getAttribute('aria-disabled') === 'true' || S.sending) return;
+  // The second click of a double click on the closed control (soon after, in the same place) is not a tool.
+  if (S.v !== 'built' && openPt && performance.now() - openedAt < 500 && Math.hypot(e.clientX - openPt.x, e.clientY - openPt.y) < 8) return;
+  const cmd = b.dataset.cmd;
+  if (!S.open) open();
+  area.focus();
+  if (!cmd) return;
+  if (['h3', 'h4', 'blockquote', 'pre'].includes(cmd)) document.execCommand('formatBlock', false, cmd);
+  else document.execCommand(cmd);
+  refresh();
+});
+toolbar.addEventListener('keydown', (e) => {
+  const tools = [...toolbar.querySelectorAll('.tool')];
+  const i = tools.indexOf(document.activeElement);
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+    e.preventDefault();
+    const n = tools[(i + (e.key === 'ArrowRight' ? 1 : tools.length - 1)) % tools.length];
+    tools.forEach((t) => (t.tabIndex = -1)); n.tabIndex = 0; n.focus();
+  } else if (e.key === 'Escape') { e.preventDefault(); area.focus(); }
+});
+$('cancel').addEventListener('click', cancel);
+sendBtn.addEventListener('click', send);
+
+/* ---------- the prototype's bar ---------- */
+function apply() {
+  R.dataset.v = S.v; R.dataset.theme = S.theme; R.dataset.role = S.role;
+  R.classList.toggle('reduce', S.reduce === '1');
+  $('panel').hidden = S.panel !== '1';
+  for (const g of document.querySelectorAll('.proto .seg')) for (const b of g.querySelectorAll('button')) b.setAttribute('aria-pressed', String(S[g.dataset.k] === b.dataset.val));
+  $('about').innerHTML = ABOUT[S.v];
+  $('ro-line').textContent = S.role === 'archived' ? 'Dispatch is archived. Its comments can be read, not changed.' : 'You can read Dispatch. Members can comment.';
+  const u = new URLSearchParams({ v: S.v, role: S.role, draft: S.draft, reduce: S.reduce, theme: S.theme, panel: S.panel, slow: S.slow });
+  history.replaceState(null, '', '?' + u);
+}
+// A fresh composer for the variant: closed, or opened at once with the restored draft (as on a reload).
+function reset() {
+  S.open = false; S.sending = false;
+  composer.dataset.open = 'false'; composer.classList.remove('forward', 'restored');
+  sendBtn.classList.remove('busy'); area.innerHTML = '';
+  for (const el of [list, box, layer, area, write, $('field'), write.querySelector('.ph')]) el.removeAttribute('style');
+  box.classList.remove('flying');
+  slot.style.removeProperty('--c-closed');
+  if (S.v === 'c') slot.style.setProperty('--c-closed', composerHeight() + 'px'); // the row's own height, so the list starts where it ends
+  setChunk('none');
+  standIn();
+  if (S.draft === '1' && canWrite()) {
+    // A reload is always cold: the draft comes back as its Markdown in the stand-in, and the editor shows it formatted when the chunk arrives.
+    area.textContent = 'Checked on the Pixel 8 as well: the route survives a call shorter than **three seconds**, so it is the rebuild after `onPause`.';
+    composer.classList.add('restored');
+    open({ quiet: true });
+  }
+  refresh(); chunkLine();
+}
+for (const g of document.querySelectorAll('.proto .seg')) g.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const k = g.dataset.k;
+  S[k] = k === 'panel' ? (S.panel === '1' ? '0' : '1') : b.dataset.val;
+  apply();
+  if (k === 'v' || k === 'role' || k === 'draft') reset();
+});
+$('hide').addEventListener('click', () => { S.panel = '0'; apply(); });
+$('slow').addEventListener('click', () => { S.slow = S.slow === '1' ? '0' : '1'; apply(); chunkLine(); });
+
+// Measure all: each variant opened by the pointer, closed by Escape, then a comment sent, frame by frame.
+const wait = (t) => new Promise((r) => setTimeout(r, t));
+async function measureAll() {
+  const keep = { v: S.v, draft: S.draft, role: S.role };
+  S.draft = '0'; S.role = 'member';
+  for (const v of ['built', 'a', 'b', 'c']) {
+    S.v = v; apply(); reset(); await wait(120);
+    if (v === 'b') area.focus(); else write.click();
+    await wait(760);
+    area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await wait(760);
+    if (v === 'b') area.focus(); else write.click();
+    await wait(760);
+    area.focus(); document.execCommand('insertText', false, 'Measured send.'); refresh();
+    send(); await wait(900 + 760);
+  }
+  Object.assign(S, keep); apply(); reset();
+  return results;
+}
+$('measure-all').addEventListener('click', measureAll);
+window.__measureAll = measureAll;
+window.__S = S;
+
+apply(); reset(); render();
+if (q.get('open') === '1') open({ quiet: true });
+if (q.get('state') === 'sending' && canWrite()) {
+  open({ quiet: true });
+  area.innerHTML = 'Fix is on the test vans: the route comes back after a two-minute call.';
+  mount(); refresh(); S.sending = true; area.contentEditable = 'false'; sendBtn.classList.add('busy'); refresh();
+}
+</script>
+</body>
+</html>
