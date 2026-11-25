@@ -2327,6 +2327,12 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
   });
 
   describe('the composer', () => {
+    it('has the caret in it in the click’s own task, so a key typed right after Enter is not left to the page’s E', async () => {
+      const p = await page({});
+      p.button('Write a comment', p.composer())!.click();
+      expect(document.activeElement).toBe(p.area(p.composer()));
+    });
+
     it('opens with the caret in it, sends with the draft’s id, puts the comment first, and gives focus back to “Write a comment”', async () => {
       const added = note('019aa0c0-0000-7000-8000-000000000920', { body: NEW_ID_BODY, version: 1 });
       const p = await page({ [ADD]: { status: 201, body: added } });

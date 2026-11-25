@@ -87,6 +87,9 @@ test('forced colours: the chosen segmented tab is told apart from the others', a
   const other = tabs.and(page.locator('[aria-selected="false"]')).first();
   expect(await style(chosen, 'background-color')).toBe(await resolved(page, 'Highlight'));
   expect(await style(chosen, 'background-color')).not.toBe(await style(other, 'background-color'));
+  // The label reads in the pair: without opting out, the browser draws a Canvas backplate behind HighlightText and the label vanishes.
+  expect(await style(chosen, 'color')).toBe(await resolved(page, 'HighlightText'));
+  expect(await style(chosen, 'forced-color-adjust')).toBe('none');
 });
 
 // The issue's Activity samples (comments plan Task 2.8): the first stream in the issue parts, Everything, with comment rows, deleted lines and change rows.

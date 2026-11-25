@@ -375,6 +375,14 @@ test('people write, edit and delete comments on the page, and nothing typed is l
     await sendFromComposer(page, 'Sent with the pointer.');
     await expect(rows(page).first()).toContainText('Sent with the pointer.');
 
+    // Enter, then typing with no pause: every key lands in the composer, and an e is never the page's E (the description stays closed).
+    await expect(writeButton(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('every key here');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(rows(page).first()).toContainText('every key here');
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+
     // Edit it in place, with the edited mark.
     const mine = rows(page).first();
     await mine.getByRole('button', { name: /^Actions for Anna K\.'s comment/ }).click();

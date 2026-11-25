@@ -178,7 +178,11 @@ export class DescriptionEditor {
       return;
     }
     if (this.source()) this.sourceField()?.nativeElement.focus();
-    else editor.commands.focus('end');
+    else {
+      editor.commands.focus('end');
+      // The command focuses on the next frame: a key typed before it (as the plain text area gives way to the editor) would fall to the page, where E opens the description. Focused now, no key lands in between.
+      editor.view.focus();
+    }
   }
 
   /** Sends the Markdown now if it changed: before a save or a create reads it (`stored`: read back in context, see `saveDescription`). */

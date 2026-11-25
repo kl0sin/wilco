@@ -79,6 +79,7 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
           [readOnly]="readOnly() || locked()"
           (input)="typePlain($any($event.target).value)"
           (keydown)="key($event)"
+          (blur)="swapSoon()"
         ></textarea>
       }
       <!-- The anchor the editor is put after: an empty element, as an ng-container or ng-template would add an instruction to the initial bundle. -->
@@ -165,6 +166,8 @@ export class DescriptionField {
   private readonly slot = viewChild.required('slot', { read: ViewContainerRef });
   private readonly plain = viewChild<ElementRef<HTMLTextAreaElement>>('plain');
   private editor: ComponentRef<LoadedDescriptionEditor> | null = null;
+  /** Shows the loaded editor in the text area's place, unless the swap has to wait (see `mount`). */
+  private swap: (() => void) | null = null;
   /** The value as it came from outside, and the value last made by typing in the plain text area. */
   private baseline = '';
   private typed = '';
@@ -231,23 +234,31 @@ export class DescriptionField {
     editor.instance.changed.subscribe((markdown) => this.value.set(markdown));
     editor.instance.commit.subscribe(() => this.commit.emit());
     editor.instance.escaped.subscribe(() => this.escaped.emit());
-    afterNextRender(
-      () => {
-        const typing = !!this.plain() && document.activeElement === this.plain()?.nativeElement;
-        host.style.removeProperty('display');
-        this.editor = editor;
-        this.loaded.set(true);
-        this.changes.detectChanges();
-        if (typing) editor.instance.focus();
-      },
-      { injector: this.injector },
-    );
+    this.swap = () => {
+      const plain = this.plain()?.nativeElement;
+      const typing = !!plain && document.activeElement === plain;
+      // Markdown keeps no white space at the end of a block: a text typed here ending in a space or a line break would load without it, and the next word would run into the last. The swap waits for the next character typed, or for the person to leave the field (a text that came from outside swaps at once).
+      if (typing && this.value() === this.typed && /\s$/.test(plain.value)) return;
+      this.swap = null;
+      host.style.removeProperty('display');
+      this.editor = editor;
+      this.loaded.set(true);
+      this.changes.detectChanges();
+      if (typing) editor.instance.focus();
+    };
+    this.swapSoon();
+  }
+
+  /** Once what was typed has reached the hidden editor. */
+  protected swapSoon(): void {
+    if (this.swap) afterNextRender(() => this.swap?.(), { injector: this.injector });
   }
 
   /** Typed into the plain text area, which hands back LF: the description's endings come back through the one exit. */
   protected typePlain(text: string): void {
     this.typed = restoreEndings(this.baseline, text);
     this.value.set(this.typed);
+    this.swapSoon();
   }
 
   protected key(event: KeyboardEvent): void {

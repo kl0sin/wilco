@@ -27,13 +27,14 @@
     font-weight: var(--fw-semibold);
   }
 
-  /* Forced colours drop the fill: the chosen tab, the current link and the pressed toggle keep their meaning in the theme's own pair (comments plan decision 24). */
+  /* Forced colours drop the fill: the chosen tab, the current link and the pressed toggle keep their meaning in the theme's own pair (comments plan decision 24). The segment opts out of the forced adjustment, or the browser draws its Canvas backplate behind the HighlightText label and the label vanishes. */
   @media (forced-colors: active) {
     .wl-segmented .wl-btn[aria-pressed='true'],
     .wl-segmented .wl-btn[aria-selected='true'],
     .wl-segmented .wl-btn[aria-current='page'] {
       --button-fg: HighlightText;
       background-color: Highlight;
+      forced-color-adjust: none;
     }
   }
 }

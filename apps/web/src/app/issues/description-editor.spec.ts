@@ -96,13 +96,34 @@ describe('the description editor', () => {
     plain.focus();
     arrive();
     const editor = await ready();
-    // Tiptap focuses on the next frame.
-    await vi.waitFor(() => expect(document.activeElement).toBe(editor.view.dom));
+    // In the swap's own task, not on Tiptap's next frame: a key typed in between would fall to the page.
+    expect(document.activeElement).toBe(editor.view.dom);
     expect([
       el.querySelector('textarea'),
       el.querySelector('.ProseMirror strong')?.textContent,
       host.value(),
     ]).toEqual([null, 'early', 'Typed **early**']);
+  });
+
+  it('keeps a space typed last in the plain text area when the editor takes over, so the next word does not run into it', async () => {
+    let arrive = () => undefined as void;
+    const later = new Promise<void>((resolve) => (arrive = resolve));
+    const { el, host, ready, fixture } = await render('', () => later.then(realEditor));
+    const plain = el.querySelector('textarea') as HTMLTextAreaElement;
+    plain.value = 'we need the ';
+    plain.dispatchEvent(new Event('input'));
+    plain.focus();
+    arrive();
+    const editor = await ready();
+    // The text area stays while the text ends in the space, and gives way at the next key.
+    expect(document.activeElement).toBe(plain);
+    plain.value = 'we need the d';
+    plain.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect([el.querySelector('textarea'), document.activeElement]).toEqual([null, editor.view.dom]);
+    typeText(editor, 'epot');
+    host.field().flush();
+    expect(host.value()).toBe('we need the depot');
   });
 
   it('keeps the plain text area and says so quietly when the chunk cannot load', async () => {

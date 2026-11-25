@@ -1,5 +1,6 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import {
+  ApplicationRef,
   Component,
   DestroyRef,
   ElementRef,
@@ -187,6 +188,7 @@ export class IssuePage {
   protected readonly editor = inject(IssueEditor);
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
+  private readonly app = inject(ApplicationRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly session = inject(SessionStore);
   /** From the caller's role in the project (decision 6), never the session's rules: a Viewer changes nothing, a Member of a private project may. */
@@ -698,12 +700,13 @@ export class IssuePage {
     this.soon(() => this.activity()?.entry(owner.id)?.focusForm());
   }
 
-  /** "Write a comment": the composer opens with the caret in it. */
+  /** "Write a comment": the composer opens with the caret in it, drawn and focused in the click's own task, so a key typed right after Enter lands in it, not on the page (where E would open the description). */
   protected openComposer(): void {
     this.composerStatus.set(null);
     this.composerStop.set(null);
     this.editor.openComposer();
     this.soon(() => this.activity()?.composerRow()?.focusForm());
+    this.app.tick();
   }
 
   /** Sends the composer's text. Sent: the comment first in the list (under Changes, Everything is read first and remembered, plan decision 12), fading in, focus on "Write a comment", "Comment added." said. Refused: the text stays on screen and in its draft, and the refusal is said (plan Task 3.8's table); for the role or a gone issue the form turns read-only with Close only. */
