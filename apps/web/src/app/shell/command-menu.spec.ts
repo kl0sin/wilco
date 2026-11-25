@@ -1125,6 +1125,22 @@ describe('CommandMenu', () => {
       expect([dialog() !== null, crumbs()]).toEqual([true, []]);
     });
 
+    it('gives the field the new level’s text at once, before any render, so a key typed right after Enter or Escape never joins the old text', async () => {
+      const { type, searched } = await at('/issues/DSP-14', {
+        page: { subject: ISSUE, verbs: [move(), assign()] },
+      });
+      await type('assign');
+      await searched();
+      const key = (name: string) =>
+        field()?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true }),
+        );
+      key('Enter');
+      expect(field()?.value).toBe('');
+      key('Escape');
+      expect(field()?.value).toBe('assign');
+    });
+
     it('commits nothing on a held Enter after the one that opened the step; a second press moves, closes with focus on the opener, and says so', async () => {
       const commit = saved();
       const { press, opener } = await at('/issues/DSP-14', {

@@ -33,6 +33,7 @@
     [attr.aria-describedby]="uid + '-message ' + uid + '-scope'"
     [attr.aria-label]="view.fieldLabel"
     [attr.placeholder]="view.placeholder"
+    [style.--placeholder-chars]="view.placeholder.length"
     autocomplete="off"
     spellcheck="false"
     [value]="view.query"

@@ -98,6 +98,12 @@ test.describe('390 px', () => {
     const row = await resolution.locator('.input-row').boundingBox();
     const crumbs = await resolution.locator('.crumbs').boundingBox();
     expect(crumbs!.width).toBeLessThanOrEqual(row!.width * 0.55 + 1);
+    // Only the step shown is named, so "Pick a resolution" keeps its room in the focused field.
+    expect(
+      await resolution
+        .locator('.crumbs')
+        .evaluate((node) => (node as HTMLElement).innerText.trim()),
+    ).toBe('Done');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
     );

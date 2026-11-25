@@ -280,6 +280,10 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(field(page)).toBeFocused();
   await page.keyboard.type('b');
   const panel = menu(page).locator('app-command-panel');
+  // One letter runs no search, so the list takes the height of the “b” rows at once; it draws in the next frame, so the height is read after it, not from the empty list still on screen.
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+  );
   const before = (await panel.boundingBox())!.height;
   const searching = page.waitForRequest('**/api/v1/issues?*');
   await page.keyboard.type('o');

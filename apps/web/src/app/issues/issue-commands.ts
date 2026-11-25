@@ -83,9 +83,14 @@ export function issueCommands(
       value: { kind: 'person', person: issue.assignee },
       step: () => assignStep(sources, issue, handlers),
     });
-  // As the rail's Sprint row: a choice for an open issue, once the sprints are read.
+  // As the rail's Sprint row: a choice for an open issue, once the sprints are read; not when its step would offer nothing (an issue in the backlog of a project with no open sprint).
   const sprints = sources.sprints;
-  if (sources.canUpdate && sprints && issue.resolvedAt === null)
+  if (
+    sources.canUpdate &&
+    sprints &&
+    issue.resolvedAt === null &&
+    (issue.sprint !== null || sprints.sprints.length > 0)
+  )
     verbs.push({
       id: 'sprint',
       label: $localize`Add ${key}:key: to a sprint…`,
@@ -266,10 +271,12 @@ function sprintStep(
           : list.today === sprint.endDate
             ? { meta: $localize`Last day` }
             : { daysLeft: daysLeft(list.today, sprint.endDate) };
+        // "Sprint 3" as the sub of a sprint named "Sprint 3" says it twice, so the sub is for a sprint with a name of its own.
+        const number = $localize`Sprint ${sprint.number}:number:`;
         return {
           id: `sprint-${sprint.number}`,
           label: sprintPlace(sprint.name, active),
-          sub: $localize`Sprint ${sprint.number}:number:`,
+          ...(sprint.name !== number ? { sub: number } : {}),
           glyph: { kind: 'icon', name: 'sprint' },
           ...days,
           commit: () => handlers.plan(sprint.number),

@@ -33,8 +33,9 @@
   padding: 0 var(--space-12) 0 var(--space-20);
   box-shadow: var(--divider-below);
 }
-/* At the root the search glyph sits in the rows' icon column (the list's and a row's start padding, a 20 px box), and the field's text starts where the rows' labels do. */
-.input-row:has(> .glyph) {
+/* At the root the search glyph sits in the rows' icon column (the list's and a row's start padding, a 20 px box), and the field's text starts where the rows' labels do. In a step Back takes the glyph's place, centred on the same column, and the breadcrumb starts where the labels do, so nothing shifts sideways between levels. */
+.input-row:has(> .glyph),
+.input-row:has(> .back) {
   gap: var(--space-10);
   padding-inline-start: calc(var(--space-8) + var(--space-10));
 }
@@ -45,8 +46,10 @@
   inline-size: var(--space-20);
 }
 .back {
+  flex: none;
   inline-size: var(--control-sm);
   block-size: var(--control-sm);
+  margin-inline: calc((var(--space-20) - var(--control-sm)) / 2);
 }
 .crumbs {
   display: flex;
@@ -74,6 +77,10 @@ input {
   font-size: var(--fs-lead);
   color: var(--text);
   caret-color: var(--accent);
+}
+/* A step's breadcrumb gives way to the field's placeholder (it truncates), so a long key never cuts "Pick a sprint" through a letter; the room is the placeholder's, so it does not change while typing. */
+.input-row:has(> .back) input {
+  min-inline-size: calc(var(--placeholder-chars) * 0.8ch);
 }
 input::placeholder {
   color: var(--text3);
@@ -194,6 +201,10 @@ input::placeholder {
 @media (width < 640px) {
   .crumbs {
     max-inline-size: 55%;
+  }
+  /* A third level ("Move DSP-14 to › Done") left the field too little room for "Pick a resolution", which a focused field cuts through a letter: only the step shown is named, Back says there is more, and the field's label keeps the whole path. */
+  .crumbs > :not(:last-child) {
+    display: none;
   }
 }
 /* Narrow or touch: a real Close in place of the Esc cap, and the footer keeps only its scope note, or goes when it has none (the note stays in the DOM, so the field's description keeps its target). */

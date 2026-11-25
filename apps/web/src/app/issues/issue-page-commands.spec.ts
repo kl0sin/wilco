@@ -436,16 +436,38 @@ describe('IssuePage, its commands for the command menu', () => {
         null,
         'Pick a sprint.',
       ]);
-      // Saturday 21 Nov: Sprint 14 runs to Thursday 26 Nov (4 working days); Sprint 15 begins on Friday 27 Nov.
+      // Saturday 21 Nov: Sprint 14 runs to Thursday 26 Nov (4 working days); Sprint 15 begins on Friday 27 Nov. A sprint named by its number has no sub: "Sprint 15 | Sprint 15" said it twice.
       expect(shape(sprint)).toEqual([
         {
           label: 'Sprints in Fleet',
-          options: [
-            'Sprint 14 · active | Sprint 14 | 4 days',
-            'Sprint 15 | Sprint 15 | Begins on Fri 27 Nov',
-          ],
+          options: ['Sprint 14 · active | 4 days', 'Sprint 15 | Begins on Fri 27 Nov'],
         },
       ]);
+    });
+
+    it('names a sprint with a name of its own by its number in the sub', async () => {
+      const named = {
+        ...SPRINTS,
+        sprints: SPRINTS.sprints.map((each) =>
+          each.number === 15 ? { ...each, name: 'Route stability' } : each,
+        ),
+      };
+      const { step } = await render(fleetIssue({ sprint: null }), {
+        routes: { 'GET /projects/FLT/sprints': ok(named) },
+      });
+      expect(shape(step('sprint'))[0]?.options[1]).toBe(
+        'Route stability | Sprint 15 | Begins on Fri 27 Nov',
+      );
+    });
+
+    it('is not offered for an issue in the backlog when no sprint is open, as its step would be empty, and is for one in a sprint', async () => {
+      const none = { 'GET /projects/FLT/sprints': ok({ ...SPRINTS, sprints: [] }) };
+      const backlog = await render(fleetIssue({ sprint: null }), { routes: none });
+      expect(backlog.commands()?.verbs.map((verb) => verb.id)).not.toContain('sprint');
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const planned = await render(REVIEW, { routes: none });
+      expect(shape(planned.step('sprint'))[0]?.options).toEqual(['Backlog']);
     });
 
     it('offers Backlog first for an issue in a sprint, leaves its own out, and says Last day on a sprint’s last day', async () => {
@@ -454,18 +476,13 @@ describe('IssuePage, its commands for the command menu', () => {
       });
       const sprint = step('sprint');
       expect(sprint.scope).toBe('Now in Sprint 14');
-      expect(shape(sprint)[0]?.options).toEqual([
-        'Backlog',
-        'Sprint 15 | Sprint 15 | Begins on Fri 27 Nov',
-      ]);
+      expect(shape(sprint)[0]?.options).toEqual(['Backlog', 'Sprint 15 | Begins on Fri 27 Nov']);
       TestBed.resetTestingModule();
       vi.restoreAllMocks();
       const last = await render(fleetIssue({ sprint: null }), {
         routes: { 'GET /projects/FLT/sprints': ok({ ...SPRINTS, today: '2026-11-26' }) },
       });
-      expect(shape(last.step('sprint'))[0]?.options[0]).toBe(
-        'Sprint 14 · active | Sprint 14 | Last day',
-      );
+      expect(shape(last.step('sprint'))[0]?.options[0]).toBe('Sprint 14 · active | Last day');
     });
 
     it('plans through the rail’s handler and says where the issue went', async () => {

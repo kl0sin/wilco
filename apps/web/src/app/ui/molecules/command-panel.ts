@@ -116,8 +116,11 @@ export class CommandPanel {
     this.shown = { selected: view.selected, at: highlight };
   }
 
-  focusField(): void {
-    this.field().nativeElement.focus();
+  /** `text`: the level shown changed, so the field takes its text at once, not at the next render: a key typed right after Enter or Escape starts the new level's text instead of joining the old. (The `[value]` binding alone misses it when the old text was typed after the last render, as its last bound value already equals the new one.) */
+  focusField(text?: string): void {
+    const field = this.field().nativeElement;
+    if (text !== undefined) field.value = text;
+    field.focus();
   }
 
   /** The list's rendered content height, for the container's height rule ("List height"). */

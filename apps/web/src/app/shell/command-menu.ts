@@ -764,7 +764,7 @@ export class CommandMenu {
     this.holdTimer = setTimeout(() => this.hold.set(0), this.slideTime());
     apply();
     this.slide.set(slide);
-    this.panelParts().focusField();
+    this.panelParts().focusField(this.top()?.query ?? this.query());
     this.sayCount(SAY_TYPED_MS, true);
   }
 
