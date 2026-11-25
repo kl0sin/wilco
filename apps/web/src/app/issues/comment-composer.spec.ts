@@ -1,0 +1,200 @@
+import { Component, signal, viewChild } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import type { PersonRef } from '@wilco/contracts';
+import { CommentComposer } from './comment-composer';
+import { DESCRIPTION_EDITOR } from './description-field';
+
+const ANNA: PersonRef = {
+  id: '019aa0c0-0000-7000-8000-000000000001',
+  name: 'Anna K.',
+  image: null,
+};
+
+@Component({
+  imports: [CommentComposer],
+  template: `<app-comment-composer
+    [person]="person"
+    [may]="may()"
+    [projectName]="'Dispatch'"
+    [open]="open()"
+    [draft]="draft()"
+    [sending]="sending()"
+    [readOnly]="readOnly()"
+    [rows]="rows()"
+    (opened)="events.push('opened')"
+    (typed)="events.push('typed:' + $event)"
+    (send)="events.push('send')"
+    (cancelled)="events.push('cancelled')"
+  />`,
+})
+class Host {
+  readonly person = ANNA;
+  readonly may = signal<'write' | 'viewer' | 'archived'>('write');
+  readonly open = signal(false);
+  readonly draft = signal('');
+  readonly sending = signal(false);
+  readonly readOnly = signal(false);
+  readonly rows = signal(true);
+  readonly composer = viewChild.required(CommentComposer);
+  readonly events: string[] = [];
+}
+
+/** The editor's loader is a spy that never answers: the plain text area stays, and every call is counted. */
+async function render() {
+  const load = vi.fn(() => new Promise<never>(() => undefined));
+  TestBed.configureTestingModule({ providers: [{ provide: DESCRIPTION_EDITOR, useValue: load }] });
+  const fixture = TestBed.createComponent(Host);
+  await fixture.whenStable();
+  const host = fixture.componentInstance;
+  const el = fixture.nativeElement as HTMLElement;
+  const composer = el.querySelector('app-comment-composer') as HTMLElement;
+  const write = () => el.querySelector<HTMLButtonElement>('button.write');
+  const button = (name: string) =>
+    [...el.querySelectorAll('button')].find((node) => node.textContent?.trim().startsWith(name));
+  const settle = async () => {
+    fixture.detectChanges();
+    await fixture.whenStable();
+  };
+  const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
+  return { fixture, host, el, composer, write, button, settle, text, load };
+}
+
+describe('CommentComposer', () => {
+  it('collapsed, is a "Write a comment" button beside the face, and mounts no editor', async () => {
+    const { el, write, load, host } = await render();
+    expect([
+      write()?.textContent?.trim(),
+      write()?.getAttribute('type'),
+      !!el.querySelector('app-face'),
+      el.querySelector('app-description-field'),
+      load.mock.calls.length,
+      host.events,
+    ]).toEqual(['Write a comment', 'button', true, null, 0, []]);
+  });
+
+  it.each(['pointerenter', 'focus'])('starts the editor chunk on %s, once', async (event) => {
+    const { write, load, el } = await render();
+    write()?.dispatchEvent(new Event(event));
+    write()?.dispatchEvent(new Event(event));
+    expect([load.mock.calls.length, el.querySelector('app-description-field')]).toEqual([1, null]);
+  });
+
+  it('swallows a chunk that fails to load', async () => {
+    const { write, load } = await render();
+    load.mockImplementationOnce(() => Promise.reject(new Error('offline')));
+    write()?.dispatchEvent(new Event('focus'));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(load.mock.calls.length).toBe(1);
+  });
+
+  it('asks to open on a press (Enter and Space are a button press)', async () => {
+    const { write, host } = await render();
+    write()?.click();
+    expect(host.events).toEqual(['opened']);
+  });
+
+  it('opened, holds the comment form with its words, and passes typing and Send out', async () => {
+    const { host, el, settle, button } = await render();
+    host.open.set(true);
+    host.draft.set('Moved it up');
+    await settle();
+    const area = el.querySelector('textarea') as HTMLTextAreaElement;
+    expect([
+      el.querySelector('button.write'),
+      el
+        .querySelector('app-comment-form app-description-field')
+        ?.classList.contains('look-comment'),
+      area.getAttribute('aria-label'),
+      area.getAttribute('placeholder'),
+      area.value,
+    ]).toEqual([null, true, 'Comment', 'Write a comment', 'Moved it up']);
+    area.value = 'Moved it up: it blocks the rollout.';
+    area.dispatchEvent(new Event('input'));
+    button('Comment')?.click();
+    button('Cancel')?.click();
+    expect(host.events).toEqual(['typed:Moved it up: it blocks the rollout.', 'send', 'cancelled']);
+  });
+
+  it('shows Comment busy while sending', async () => {
+    const { host, settle, button } = await render();
+    host.open.set(true);
+    host.draft.set('On its way');
+    host.sending.set(true);
+    await settle();
+    button('Comment')?.click();
+    expect([button('Comment')?.getAttribute('aria-busy'), host.events]).toEqual(['true', []]);
+  });
+
+  it.each([
+    ['viewer', 'You can read Dispatch. Members can comment.'],
+    ['archived', 'Dispatch is archived. Its comments can be read, not changed.'],
+  ] as const)(
+    'for %s, shows the read-only line with the lock and nothing to press',
+    async (may, line) => {
+      const { host, el, settle, text, load } = await render();
+      host.may.set(may);
+      await settle();
+      expect([
+        text(el.querySelector('.read-only')),
+        !!el.querySelector('.lock app-icon'),
+        el.querySelector('button'),
+        el.querySelector('app-face'),
+        load.mock.calls.length,
+      ]).toEqual([line, true, null, null, 0]);
+    },
+  );
+
+  it.each(['viewer', 'archived'] as const)(
+    'keeps an open form with its text, read-only with Close only, when the role turns %s; the line shows after Close',
+    async (may) => {
+      const { host, el, settle, button } = await render();
+      host.open.set(true);
+      host.draft.set('Typed before the role went');
+      await settle();
+      host.may.set(may);
+      host.readOnly.set(true);
+      await settle();
+      const area = el.querySelector('textarea') as HTMLTextAreaElement;
+      expect([
+        area.value,
+        area.readOnly,
+        button('Cancel'),
+        button('Comment'),
+        !!button('Close'),
+        el.querySelector('.read-only'),
+      ]).toEqual(['Typed before the role went', true, undefined, undefined, true, null]);
+      button('Close')?.click();
+      expect(host.events).toEqual(['cancelled']);
+      host.open.set(false);
+      await settle();
+      expect([el.querySelector('textarea'), !!el.querySelector('.read-only')]).toEqual([
+        null,
+        true,
+      ]);
+    },
+  );
+
+  it('draws the divider below it only while the list has a row', async () => {
+    const { host, composer, settle } = await render();
+    expect(composer.classList.contains('divided')).toBe(true);
+    host.rows.set(false);
+    await settle();
+    expect(composer.classList.contains('divided')).toBe(false);
+  });
+
+  it('gives focus back to the collapsed button', async () => {
+    const { host, write } = await render();
+    host.composer().focusButton();
+    expect(document.activeElement).toBe(write());
+  });
+
+  it('puts the caret in the opened form', async () => {
+    const { host, settle, el } = await render();
+    host.open.set(true);
+    host.draft.set('Half');
+    await settle();
+    host.composer().focusForm();
+    const area = el.querySelector('textarea') as HTMLTextAreaElement;
+    expect([document.activeElement, area.selectionStart]).toEqual([area, 4]);
+  });
+});

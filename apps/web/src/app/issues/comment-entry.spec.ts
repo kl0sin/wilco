@@ -1,9 +1,10 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
-import { Component, signal } from '@angular/core';
+import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Comment } from '@wilco/contracts';
 import { CommentEntry } from './comment-entry';
+import { DESCRIPTION_EDITOR } from './description-field';
 import hostile from './description-hostile.json';
 import { MarkdownView } from './markdown-view';
 
@@ -45,8 +46,22 @@ const ATTACKS = [
       appCommentEntry
       [comment]="comment()"
       [link]="link"
+      [mayEdit]="mayEdit()"
+      [mayDelete]="mayDelete()"
+      [editLocked]="editLocked()"
+      [deleting]="deleting()"
+      [editing]="editing()"
+      [editBusy]="editBusy()"
+      [editStatus]="editStatus()"
+      [editReadOnly]="editReadOnly()"
+      [editRestored]="editRestored()"
+      [(editText)]="editText"
       (copied)="copied.push($event)"
       (follow)="followed.push($event)"
+      (edit)="events.push('edit:' + $event)"
+      (remove)="events.push('remove:' + $event)"
+      (editSave)="events.push('save')"
+      (editCancel)="events.push('cancel')"
     ></li>
   </ol>`,
 })
@@ -55,6 +70,18 @@ class Host {
   readonly link = LINK;
   readonly copied: boolean[] = [];
   readonly followed: string[] = [];
+  readonly mayEdit = signal(false);
+  readonly mayDelete = signal(false);
+  readonly editLocked = signal(false);
+  readonly deleting = signal(false);
+  readonly editing = signal(false);
+  readonly editBusy = signal(false);
+  readonly editStatus = signal<string | null>(null);
+  readonly editReadOnly = signal(false);
+  readonly editRestored = signal(false);
+  readonly editText = signal('');
+  readonly entry = viewChild.required(CommentEntry);
+  readonly events: string[] = [];
 }
 
 async function render(shown: Comment, copies = true) {
@@ -64,6 +91,8 @@ async function render(shown: Comment, copies = true) {
     providers: [
       { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
       { provide: Clipboard, useValue: { copy } },
+      // The editor's loader never answers: an edit is the plain text area, and no chunk is needed.
+      { provide: DESCRIPTION_EDITOR, useValue: () => new Promise(() => undefined) },
     ],
   });
   const fixture = TestBed.createComponent(Host);
@@ -292,5 +321,209 @@ describe('CommentEntry', () => {
         ),
       ]).toEqual([null, [], []]);
     }
+  });
+  describe('Edit and Delete in the row', () => {
+    /** The open menu, in order: items by their words, a separator as "|", an unavailable item marked "(unavailable)". */
+    async function menu(fixture: Awaited<ReturnType<typeof render>>['fixture'], row: HTMLElement) {
+      row.querySelector<HTMLButtonElement>('button.more')?.click();
+      await fixture.whenStable();
+      return [...document.querySelectorAll('[role="menuitem"], [role="separator"]')].map((node) =>
+        node.getAttribute('role') === 'separator'
+          ? '|'
+          : `${node.textContent?.trim()}${node.getAttribute('aria-disabled') === 'true' ? ' (unavailable)' : ''}`,
+      );
+    }
+    const settle = async (fixture: Awaited<ReturnType<typeof render>>['fixture']) => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    const PIOTRS = comment({ author: PIOTR });
+
+    it.each([
+      ['the author, a Member', true, true, ['Edit', 'Copy link', '|', 'Delete…']],
+      ['another Member', false, false, ['Copy link']],
+      ['an Admin on another’s comment', false, true, ['Copy link', '|', 'Delete…']],
+      ['a Viewer', false, false, ['Copy link']],
+    ] as const)('offers %s the items of their role', async (_, mayEdit, mayDelete, items) => {
+      const { fixture, row, host } = await render(comment());
+      host.mayEdit.set(mayEdit);
+      host.mayDelete.set(mayDelete);
+      await settle(fixture);
+      expect(await menu(fixture, row)).toEqual(items);
+    });
+
+    it('paints Delete… as a danger item, and asks for the edit and the delete by the comment id', async () => {
+      const { fixture, row, host } = await render(comment());
+      host.mayEdit.set(true);
+      host.mayDelete.set(true);
+      await settle(fixture);
+      await menu(fixture, row);
+      const item = (words: string) =>
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(
+          (node) => node.textContent?.trim() === words,
+        );
+      expect(item('Delete…')?.classList.contains('wl-menu-item--danger')).toBe(true);
+      item('Delete…')?.click();
+      await fixture.whenStable();
+      await menu(fixture, row);
+      item('Edit')?.click();
+      expect(host.events).toEqual([`remove:${ID}`, `edit:${ID}`]);
+    });
+
+    it('makes Edit unavailable while another comment is being edited', async () => {
+      const { fixture, row, host } = await render(comment());
+      host.mayEdit.set(true);
+      host.editLocked.set(true);
+      await settle(fixture);
+      expect(await menu(fixture, row)).toEqual(['Edit (unavailable)', 'Copy link']);
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')][0]?.click();
+      expect(host.events).toEqual([]);
+    });
+
+    it('holds "⋯" while its delete runs', async () => {
+      const { fixture, row, host } = await render(comment());
+      host.mayDelete.set(true);
+      host.deleting.set(true);
+      await settle(fixture);
+      const more = row.querySelector<HTMLButtonElement>('button.more');
+      more?.click();
+      await fixture.whenStable();
+      expect([
+        document.querySelectorAll('[role="menuitem"]').length,
+        more?.getAttribute('aria-disabled'),
+      ]).toEqual([0, 'true']);
+    });
+
+    it('edits in place: the form for the body, the face, first line and time kept, "⋯" hidden, the caret at the end', async () => {
+      const { fixture, row, host, text } = await render(
+        comment({ editedAt: '2026-11-24T10:20:00.000Z' }),
+      );
+      host.mayEdit.set(true);
+      host.editing.set(true);
+      host.editText.set('The arrival window is **two hours** off.');
+      await settle(fixture);
+      const area = row.querySelector('textarea') as HTMLTextAreaElement;
+      host.entry().focusForm();
+      expect([
+        row.querySelector('app-markdown'),
+        row.querySelector('button.more'),
+        text(row.querySelector('.first')),
+        !!row.querySelector(':scope > .face app-face'),
+        !!row.querySelector('.meta .edited'),
+        !!row.querySelector('.meta a.when'),
+        row.querySelector(':scope > app-comment-form')?.classList.contains('text'),
+        area.getAttribute('aria-label'),
+        area.value,
+        document.activeElement === area,
+        area.selectionStart,
+      ]).toEqual([
+        null,
+        null,
+        'Anna K. commented web',
+        true,
+        true,
+        true,
+        true,
+        'Edit comment',
+        'The arrival window is **two hours** off.',
+        true,
+        area.value.length,
+      ]);
+    });
+
+    it('passes typing, Save and Cancel out, with Save busy while saving and the status line', async () => {
+      const { fixture, row, host } = await render(comment());
+      host.mayEdit.set(true);
+      host.editing.set(true);
+      host.editText.set('Found it.');
+      host.editStatus.set('Not saved: this comment changed meanwhile.');
+      await settle(fixture);
+      const area = row.querySelector('textarea') as HTMLTextAreaElement;
+      area.value = 'Found it, twice.';
+      area.dispatchEvent(new Event('input'));
+      const button = (words: string) =>
+        [...row.querySelectorAll('button')].find((node) =>
+          node.textContent?.trim().startsWith(words),
+        );
+      button('Save')?.click();
+      button('Cancel')?.click();
+      expect([
+        host.editText(),
+        host.events,
+        row.querySelector('.status')?.textContent?.trim(),
+      ]).toEqual([
+        'Found it, twice.',
+        ['save', 'cancel'],
+        'Not saved: this comment changed meanwhile.',
+      ]);
+      host.editBusy.set(true);
+      await settle(fixture);
+      button('Save')?.click();
+      expect([button('Save')?.getAttribute('aria-busy'), host.events.length]).toEqual(['true', 2]);
+    });
+
+    it('keeps an open edit with its text, read-only with Close only, when the right to edit is lost', async () => {
+      const { fixture, row, host } = await render(comment());
+      host.mayEdit.set(true);
+      host.editing.set(true);
+      host.editText.set('Typed before the role went');
+      await settle(fixture);
+      host.mayEdit.set(false);
+      host.editReadOnly.set(true);
+      await settle(fixture);
+      const area = row.querySelector('textarea') as HTMLTextAreaElement;
+      const names = [...row.querySelectorAll('button')].map((node) => node.textContent?.trim());
+      expect([area.value, area.readOnly, names]).toEqual([
+        'Typed before the role went',
+        true,
+        ['Close'],
+      ]);
+    });
+
+    it.each([
+      [
+        'deleted',
+        comment({
+          body: '',
+          deleted: { at: '2026-11-24T11:02:00.000Z', by: PIOTR, via: 'web', clientName: null },
+        }),
+      ],
+      ['gone', comment({ body: '' })],
+    ])(
+      'on a %s comment, keeps the read-only form with the typed text and no app-markdown; the deleted line only after Close',
+      async (kind, shown) => {
+        const { fixture, row, host, text } = await render(comment());
+        host.mayEdit.set(true);
+        host.editing.set(true);
+        host.editText.set('My change, typed while it went');
+        await settle(fixture);
+        host.comment.set(shown);
+        host.mayEdit.set(false);
+        host.editReadOnly.set(true);
+        await settle(fixture);
+        const area = row.querySelector('textarea') as HTMLTextAreaElement;
+        expect([
+          area.value,
+          area.readOnly,
+          row.querySelector('app-markdown'),
+          row.classList.contains('deleted'),
+          row.querySelector('button.more'),
+        ]).toEqual(['My change, typed while it went', true, null, false, null]);
+        host.editing.set(false);
+        await settle(fixture);
+        expect(row.querySelector('textarea')).toBeNull();
+        if (kind === 'deleted')
+          expect([text(row.querySelector('.first')), row.querySelector('app-markdown')]).toEqual([
+            "Piotr deleted Anna K.'s comment web",
+            null,
+          ]);
+      },
+    );
+
+    it('gives focus to "⋯"', async () => {
+      const { row, host } = await render(PIOTRS);
+      host.entry().focusMore();
+      expect(document.activeElement).toBe(row.querySelector('button.more'));
+    });
   });
 });

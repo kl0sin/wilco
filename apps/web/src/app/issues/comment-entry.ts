@@ -1,16 +1,21 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
 import { DatePipe } from '@angular/common';
-import { Component, inject, input, output } from '@angular/core';
+import { Component, ElementRef, inject, input, model, output, viewChild } from '@angular/core';
 import type { Comment } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
-import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
+import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
+import { CommentForm } from './comment-form';
 import { MarkdownView } from './markdown-view';
 import { VIA } from './via';
 
-/** One comment in the issue's stream (comments design "The two kinds of row, side by side" and "The deleted line"; plan Task 2.5): the `li` itself of the one `ol.wl-entries`, so the shared grid holds. The author's face; "Anna K. commented" and the channel, as a change row words them; one third cell holding "⋯", the edited mark and the time as a link to the comment; the body through the description's read view (`app-markdown`, the one Markdown path) under the first line, across the body and time columns. A deleted comment is a quiet line with no body and no "⋯", at the comment's own time; its body is never rendered, whatever the answer held. "⋯" shows on hover, focus within and touch, and holds Copy link only until people write on the page (plan decision 9). */
+const EDIT_LABEL = $localize`Edit comment`;
+const SAVE = $localize`Save`;
+const SAVING = $localize`Saving the comment…`;
+
+/** One comment in the issue's stream (comments design "The two kinds of row, side by side" and "The deleted line"; plan Task 2.5): the `li` itself of the one `ol.wl-entries`, so the shared grid holds. The author's face; "Anna K. commented" and the channel, as a change row words them; one third cell holding "⋯", the edited mark and the time as a link to the comment; the body through the description's read view (`app-markdown`, the one Markdown path) under the first line, across the body and time columns. A deleted comment is a quiet line with no body and no "⋯", at the comment's own time; its body is never rendered, whatever the answer held. "⋯" shows on hover, focus within and touch, and holds Edit (the writer), Copy link and Delete… (the writer or an Admin) in the prototype's order. While it is being edited the body is replaced in place by `CommentForm`, "⋯" is hidden, and the face, first line and time stay; the form stays until it is closed, even when the comment was deleted meanwhile or the right to edit is lost, and never mounts the body's Markdown. */
 @Component({
   // An attribute component on the `li`, so the row stays a direct child of `ol.wl-entries` and the shared grid holds (comments plan Task 2.5).
   // eslint-disable-next-line @angular-eslint/component-selector
@@ -23,19 +28,21 @@ import { VIA } from './via';
     ButtonDirective,
     Face,
     Icon,
+    MenuHeld,
     MenuItem,
     MenuPanel,
     MarkdownView,
+    CommentForm,
   ],
   host: {
     '[attr.id]': "'comment-' + comment().id",
     tabindex: '-1',
-    '[class.deleted]': '!!comment().deleted',
+    '[class.deleted]': '!!comment().deleted && !editing()',
   },
   template: `
     @let shown = comment();
     @let at = shown.occurredAt | date: 'EEE d MMM, HH:mm';
-    @if (shown.deleted; as gone) {
+    @if (editing() ? null : shown.deleted; as gone) {
       @let own = gone.by.id === shown.author.id;
       @let deletedAt = gone.at | date: 'EEE d MMM, HH:mm';
       <span class="face quiet"><app-face [person]="gone.by" [size]="24" decorative /></span>
@@ -76,17 +83,22 @@ import { VIA } from './via';
         </p>
       </div>
       <span class="meta">
-        <button
-          type="button"
-          class="more"
-          appButton="ghost"
-          size="sm"
-          [cdkMenuTriggerFor]="menu"
-          [cdkMenuPosition]="positions"
-          [attr.aria-label]="actions(shown.author.name, at ?? '')"
-        >
-          <app-icon name="more" />
-        </button>
+        @if (!editing()) {
+          <button
+            #more
+            type="button"
+            class="more"
+            appButton="ghost"
+            size="sm"
+            [cdkMenuTriggerFor]="menu"
+            [cdkMenuPosition]="positions"
+            [appMenuHeld]="deleting()"
+            [unavailable]="deleting()"
+            [attr.aria-label]="actions(shown.author.name, at ?? '')"
+          >
+            <app-icon name="more" />
+          </button>
+        }
         @if (shown.editedAt; as edited) {
           @let editedWords = editedLabel((edited | date: 'EEE d MMM, HH:mm') ?? '');
           <span class="edited" [title]="editedWords"
@@ -103,14 +115,57 @@ import { VIA } from './via';
           ><time [attr.datetime]="shown.occurredAt">{{ at }}</time></a
         >
       </span>
-      <app-markdown class="text" [source]="shown.body" />
+      @if (editing()) {
+        <!-- In place of the body, whatever the comment has become meanwhile (plan decision 27): never its Markdown, only what was typed. -->
+        <app-comment-form
+          #form
+          class="text"
+          [label]="editLabel"
+          [action]="saveText"
+          [busyLabel]="savingText"
+          [(value)]="editText"
+          [busy]="editBusy()"
+          [restored]="editRestored()"
+          [status]="editStatus()"
+          [readOnly]="editReadOnly()"
+          (act)="editSave.emit()"
+          (cancelled)="editCancel.emit()"
+        />
+      } @else {
+        <app-markdown class="text" [source]="shown.body" />
+      }
     }
 
     <ng-template #menu>
       <div cdkMenu appMenuPanel>
+        @if (mayEdit()) {
+          <button
+            type="button"
+            cdkMenuItem
+            appMenuItem
+            [cdkMenuItemDisabled]="editLocked()"
+            (cdkMenuItemTriggered)="edit.emit(comment().id)"
+            i18n
+          >
+            Edit
+          </button>
+        }
         <button type="button" cdkMenuItem appMenuItem (cdkMenuItemTriggered)="copy()" i18n>
           Copy link
         </button>
+        @if (mayDelete()) {
+          <div class="separator" role="separator"></div>
+          <button
+            type="button"
+            cdkMenuItem
+            appMenuItem
+            tone="danger"
+            (cdkMenuItemTriggered)="remove.emit(comment().id)"
+            i18n
+          >
+            Delete…
+          </button>
+        }
       </div>
     </ng-template>
   `,
@@ -196,6 +251,13 @@ import { VIA } from './via';
     .quiet {
       opacity: 0.5;
     }
+    /* The user menu's rule between the items and Delete…. */
+    .separator {
+      --separator-width: 1px;
+      block-size: var(--separator-width);
+      margin: var(--space-4) var(--space-2);
+      background: var(--hairline2);
+    }
     @media (pointer: coarse) {
       .more {
         opacity: 1;
@@ -227,9 +289,45 @@ export class CommentEntry {
   readonly copied = output<boolean>();
   /** A plain left click on the time link, its default prevented (plan decision 25): the page sets the address and lands, so a second click lands again. */
   readonly follow = output<string>();
+  /** The menu's items, by the page's rules (plan decision 27): Edit for the writer who may work, Delete… for the writer or a project Admin who may work. */
+  readonly mayEdit = input(false);
+  readonly mayDelete = input(false);
+  /** Another comment is being edited: Edit is shown, unavailable (one edit at a time). */
+  readonly editLocked = input(false);
+  /** This comment's delete is on its way: "⋯" is held. */
+  readonly deleting = input(false);
+  /** The form stands in place of the body while true, whatever `mayEdit` and the comment have become (plan decision 27): read-only with Close when `editReadOnly`. */
+  readonly editing = input(false);
+  readonly editBusy = input(false);
+  readonly editStatus = input<string | null>(null);
+  readonly editReadOnly = input(false);
+  readonly editRestored = input(false);
+  /** What is typed in the edit. */
+  readonly editText = model('');
+  /** Edit or Delete… chosen, with the comment's id. */
+  readonly edit = output<string>();
+  readonly remove = output<string>();
+  readonly editSave = output();
+  /** Cancel, Escape, or Close when read-only. */
+  readonly editCancel = output();
+  protected readonly editLabel = EDIT_LABEL;
+  protected readonly saveText = SAVE;
+  protected readonly savingText = SAVING;
+  private readonly more = viewChild<ElementRef<HTMLButtonElement>>('more');
+  private readonly form = viewChild<CommentForm>('form');
   private readonly clipboard = inject(Clipboard);
   protected readonly via = VIA;
   protected readonly positions = MENU_POSITIONS;
+
+  /** After an edit is saved or cancelled, and after a failed delete. */
+  focusMore(): void {
+    this.more()?.nativeElement.focus();
+  }
+
+  /** The caret at the end of the edit's text. */
+  focusForm(): void {
+    this.form()?.focusEnd();
+  }
 
   protected actions(name: string, time: string): string {
     return $localize`Actions for ${name}:name:'s comment, ${time}:time:`;
