@@ -30,6 +30,7 @@ const WRITTEN = /\S/;
       [label]="label()"
       [placeholder]="placeholder"
       [readOnly]="readOnly()"
+      [locked]="busy()"
       [(value)]="value"
       (commit)="commit()"
       (escaped)="cancelled.emit()"

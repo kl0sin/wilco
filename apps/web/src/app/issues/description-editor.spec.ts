@@ -12,6 +12,7 @@ Range.prototype.getBoundingClientRect = () => new DOMRect();
   template: `<app-description-field
     [(value)]="value"
     [readOnly]="readOnly()"
+    [locked]="locked()"
     (commit)="commits = commits + 1"
     (escaped)="escapes = escapes + 1"
   />`,
@@ -19,6 +20,7 @@ Range.prototype.getBoundingClientRect = () => new DOMRect();
 class Host {
   readonly value = signal('');
   readonly readOnly = signal(false);
+  readonly locked = signal(false);
   readonly field = viewChild.required(DescriptionField);
   commits = 0;
   escapes = 0;
@@ -467,5 +469,35 @@ describe('the description editor', () => {
     await fixture.whenStable();
     editor.commands.insertContent('!');
     expect([dom.getAttribute('aria-readonly'), editor.state.doc.eq(before)]).toEqual([null, false]);
+  });
+
+  it('takes nothing typed while locked (a send on its way), its toolbar and look unchanged, and takes typing again once unlocked', async () => {
+    const { el, host, ready, fixture } = await render('First part.');
+    const editor = await ready();
+    const tools = () =>
+      [...el.querySelectorAll<HTMLButtonElement>('[role="toolbar"] button')].map((b) => b.disabled);
+    const open = tools();
+    host.locked.set(true);
+    await fixture.whenStable();
+    const dom = el.querySelector<HTMLElement>('.ProseMirror')!;
+    const before = editor.state.doc;
+    editor.commands.insertContent(' Typed while sending.');
+    const typing = new InputEvent('beforeinput', {
+      inputType: 'insertText',
+      data: 'x',
+      bubbles: true,
+      cancelable: true,
+    });
+    dom.dispatchEvent(typing);
+    expect([
+      editor.state.doc.eq(before),
+      typing.defaultPrevented,
+      dom.getAttribute('aria-readonly'),
+      open.length > 0 && tools().join() === open.join(),
+    ]).toEqual([true, true, null, true]);
+    host.locked.set(false);
+    await fixture.whenStable();
+    editor.commands.insertContent('!');
+    expect(editor.state.doc.eq(before)).toBe(false);
   });
 });

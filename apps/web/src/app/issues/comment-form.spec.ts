@@ -195,4 +195,12 @@ describe('CommentForm', () => {
       [true, area().value.length, area().value.length],
     );
   });
+
+  it('takes no typing while busy, so nothing typed after the send is lost, and keeps its foot (Cancel stays, no Close)', async () => {
+    const { area, button, host, settle } = await render('First part.', { busy: true });
+    expect([area().readOnly, !!button('Cancel'), !!button('Close')]).toEqual([true, true, false]);
+    host.busy.set(false);
+    await settle();
+    expect(area().readOnly).toBe(false);
+  });
 });

@@ -86,7 +86,7 @@ const BELOW: ConnectedPosition[] = [
         spellcheck="false"
         maxlength="50000"
         [attr.aria-label]="sourceLabel"
-        [readOnly]="readOnly()"
+        [readOnly]="readOnly() || locked()"
         [value]="text()"
         (input)="typeSource($any($event.target).value)"
         (keydown)="sourceKey($event)"
@@ -117,6 +117,8 @@ export class DescriptionEditor {
   readonly label = input($localize`Description`);
   readonly placeholder = input($localize`Add steps, a screenshot or a log line`);
   readonly readOnly = input(false);
+  /** A send or save of this text is on its way: nothing typed is taken, so nothing typed meanwhile can be lost when it lands; the toolbar and the look stay as they are. */
+  readonly locked = input(false);
   readonly changed = output<string>();
   /** Ctrl/⌘+Enter. */
   readonly commit = output();
@@ -224,6 +226,7 @@ export class DescriptionEditor {
       }),
     });
     const readOnly = () => untracked(this.readOnly);
+    const refused = () => readOnly() || untracked(this.locked);
     // ponytail: composition text (IME) cannot be cancelled before it lands; the guard refuses the change it makes, and the next transaction draws the text again.
     const guard = Extension.create({
       name: 'readOnlyGuard',
@@ -231,14 +234,14 @@ export class DescriptionEditor {
         new Plugin({
           filterTransaction: (tr) =>
             !tr.docChanged ||
-            !readOnly() ||
+            !refused() ||
             !!tr.getMeta(LOADING) ||
             !!tr.getMeta('appendedTransaction'),
           props: {
             handleDOMEvents: {
               beforeinput: (_view, event) => {
-                if (readOnly()) event.preventDefault();
-                return readOnly();
+                if (refused()) event.preventDefault();
+                return refused();
               },
               // Read-only, Tab and Shift+Tab move focus on (in a list they would indent): true leaves the key to the browser.
               keydown: (_view, event) => readOnly() && event.key === 'Tab',

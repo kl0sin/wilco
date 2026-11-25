@@ -75,7 +75,7 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
           spellcheck="true"
           [attr.aria-label]="label()"
           [placeholder]="placeholder()"
-          [readOnly]="readOnly()"
+          [readOnly]="readOnly() || locked()"
           (input)="typePlain($any($event.target).value)"
           (keydown)="key($event)"
         ></textarea>
@@ -153,6 +153,8 @@ export class DescriptionField {
   readonly label = input($localize`Description`);
   readonly placeholder = input($localize`Add steps, a screenshot or a log line`);
   readonly readOnly = input(false);
+  /** A send or save of the text is on its way: nothing typed is taken (the editor's toolbar and look stay). */
+  readonly locked = input(false);
   /** Ctrl/⌘+Enter in the text. */
   readonly commit = output();
   /** Escape in the text (the link popover takes its own Escape first). */
@@ -218,6 +220,7 @@ export class DescriptionField {
         editor.setInput('label', this.label());
         editor.setInput('placeholder', this.placeholder());
         editor.setInput('readOnly', this.readOnly());
+        editor.setInput('locked', this.locked());
       },
       { injector: this.injector },
     );
