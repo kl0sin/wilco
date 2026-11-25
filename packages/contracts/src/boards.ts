@@ -60,10 +60,11 @@ export const boardSchema = z.object({
 export type Board = z.infer<typeof boardSchema>;
 
 const issueKey = z.string().check(z.regex(ISSUE_KEY));
-// A drop or a keyboard move (decisions 10 to 12): `fromStatusId` is the status the card showed. A place names one neighbour in the target column; none keeps the rank. A reorder (same status) carries no resolution and no note.
+// A drop or a keyboard move (decisions 10 to 12): `fromStatusId` is the status the card showed. A place names one neighbour in the target column; none keeps the rank. A reorder (same status) carries no resolution and no note. `version`, sent only by a drop's Undo, is the one the drop's answer gave: any change since (somebody's move away and back too) refuses the move back as `status_changed`.
 export const boardMoveSchema = z
   .strictObject({
     key: issueKey,
+    version: z.optional(transitionIssueSchema.shape.version),
     fromStatusId: transitionIssueSchema.shape.toStatusId,
     toStatusId: transitionIssueSchema.shape.toStatusId,
     before: z.optional(issueKey),
@@ -101,11 +102,9 @@ export type BoardMove = z.infer<typeof boardMoveSchema>;
 export const boardVisitSchema = z.strictObject({ readAt: dbDateTime });
 export type BoardVisit = z.infer<typeof boardVisitSchema>;
 
-// What a move answers: the card's new status, resolution and last change (the web keeps its own `changed` and adds today to `ticks`).
-export const boardMovedSchema = z.pick(boardCardSchema, {
-  key: true,
-  status: true,
-  resolution: true,
-  lastChange: true,
-});
+// What a move answers: the card's new status, resolution and last change (the web keeps its own `changed` and adds today to `ticks`), and the issue's version, which a drop's Undo sends back.
+export const boardMovedSchema = z.extend(
+  z.pick(boardCardSchema, { key: true, status: true, resolution: true, lastChange: true }),
+  { version: transitionIssueSchema.shape.version },
+);
 export type BoardMoved = z.infer<typeof boardMovedSchema>;

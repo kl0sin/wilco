@@ -881,8 +881,10 @@ export class BoardPage {
     const outcome = await this.run(how, [laneMotion(from), laneMotion(to)], card.key, from, () =>
       this.store.move(card.key, to, place, extra),
     );
-    if (back && outcome.ok && this.undoable === back)
+    if (back && outcome.ok && this.undoable === back) {
       back.change = this.stored(card.key)?.lastChange ?? null;
+      if (outcome.version !== undefined) back.version = outcome.version;
+    }
     this.settle(outcome, card, from, to, how);
   }
 
@@ -917,7 +919,7 @@ export class BoardPage {
     return { ...back, after: cards[at - 1]?.key ?? null };
   }
 
-  /** Undo in a drop's toast: the second move back, sent after the first (the store's queue), from the status the first put the card in, so a card somebody moved since is refused by the server and nothing changes. A card the board already shows elsewhere sends nothing. Said in a toast either way, with focus on the card (the button it had is gone with the toast's offer); the cards slide as after a keyboard move. */
+  /** Undo in a drop's toast: the second move back, sent after the first (the store's queue), from the status the first put the card in and with the version its answer gave, so a card somebody changed since (even moved away and back, which this board may not have read) is refused by the server and nothing changes. A card the board already shows elsewhere sends nothing. Said in a toast either way, with focus on the card (the button it had is gone with the toast's offer); the cards slide as after a keyboard move. */
   private async undo(back: UndoMove): Promise<void> {
     if (this.undoable !== back) return;
     this.undoable = null;
@@ -933,7 +935,14 @@ export class BoardPage {
       [laneMotion(back.from), laneMotion(back.to)],
       back.key,
       back.from,
-      () => this.store.move(back.key, back.to, {}, back.extra, back.after),
+      () =>
+        this.store.move(
+          back.key,
+          back.to,
+          {},
+          back.version === undefined ? back.extra : { ...back.extra, version: back.version },
+          back.after,
+        ),
     );
     this.settle(
       outcome,

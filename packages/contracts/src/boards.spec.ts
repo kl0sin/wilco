@@ -30,6 +30,16 @@ describe('boardMoveSchema', () => {
       }).success,
     ).toBe(true);
   });
+  it("takes the version a drop's Undo sends back", () => {
+    expect(
+      z.safeParse(boardMoveSchema, {
+        key: 'FLT-1',
+        fromStatusId: REVIEW,
+        toStatusId: TODO,
+        version: 3,
+      }).success,
+    ).toBe(true);
+  });
   it.each([
     [
       'two places',
@@ -56,7 +66,7 @@ describe('boardMoveSchema', () => {
     ['a malformed key', { key: 'flt-1', fromStatusId: TODO, toStatusId: REVIEW }],
     ['a status that is not an id', { key: 'FLT-1', fromStatusId: 'To do', toStatusId: REVIEW }],
     ['no from status', { key: 'FLT-1', toStatusId: REVIEW }],
-    ['a version', { key: 'FLT-1', fromStatusId: TODO, toStatusId: REVIEW, version: 3 }],
+    ['a version of 0', { key: 'FLT-1', fromStatusId: TODO, toStatusId: REVIEW, version: 0 }],
     [
       'a 2001-character note',
       { key: 'FLT-1', fromStatusId: TODO, toStatusId: REVIEW, note: 'n'.repeat(2001) },

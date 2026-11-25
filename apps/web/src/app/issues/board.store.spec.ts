@@ -39,6 +39,7 @@ const moved = (key: string, name: string, extra: Partial<BoardMoved> = {}): Repl
       actor: PEOPLE.anna,
       at: '2026-11-23T09:30:00.000Z',
     },
+    version: 2,
     ...extra,
   } satisfies BoardMoved);
 
@@ -454,7 +455,7 @@ describe('BoardStore', () => {
       keys(store.board()?.cards.filter((card) => card.status.name === 'Code review'));
     expect(column()).toEqual(['FLT-502', 'FLT-527']);
     held.open();
-    expect(await moving).toEqual({ ok: true });
+    expect(await moving).toEqual({ ok: true, version: 2 });
     expect(sent('POST', '/projects/FLT/board/move').map((call) => call.body)).toEqual([
       {
         key: 'FLT-527',
@@ -556,7 +557,7 @@ describe('BoardStore', () => {
     // A return to the tab: the board is read while the move is on its way, and answers after it.
     const reloading = store.reload();
     post.open();
-    expect(await moving).toEqual({ ok: true });
+    expect(await moving).toEqual({ ok: true, version: 2 });
     read.open();
     expect(await reloading).toBe(true);
     expect(column()).toBe('Code review');

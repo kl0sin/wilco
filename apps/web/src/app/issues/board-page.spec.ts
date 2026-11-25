@@ -49,6 +49,7 @@ const moved = (key: string, name: string, extra: Partial<BoardMoved> = {}): Repl
       actor: PEOPLE.anna,
       at: '2026-11-23T09:30:00.000Z',
     },
+    version: 2,
     ...extra,
   } satisfies BoardMoved);
 /** Fleet with To do refused from Reopened (board-c-moves frames 01 and 10). */
@@ -1229,7 +1230,7 @@ describe('BoardPage', () => {
 
       it('offers Undo after a drop that kept the rank, and puts the card back with a second move from where it went', async () => {
         const { drop, moves, columnOf, handle, fixture } = await board({
-          [MOVE]: [moved('FLT-450', 'Ready for QA'), moved('FLT-450', 'Reopened')],
+          [MOVE]: [moved('FLT-450', 'Ready for QA', { version: 7 }), moved('FLT-450', 'Reopened')],
         });
         await drop('FLT-450', 'Ready for QA', 0);
         expect(toast()).toMatchObject({
@@ -1244,10 +1245,12 @@ describe('BoardPage', () => {
             fromStatusId: status('Reopened').id,
             toStatusId: status('Ready for QA').id,
           },
+          // With the version the drop's answer gave: a change since, even one this board has not read, refuses it.
           {
             key: 'FLT-450',
             fromStatusId: status('Ready for QA').id,
             toStatusId: status('Reopened').id,
+            version: 7,
           },
         ]);
         expect(columnOf('FLT-450')).toBe('Reopened');
@@ -1277,6 +1280,7 @@ describe('BoardPage', () => {
           key: 'FLT-503',
           fromStatusId: status('Closed').id,
           toStatusId: status('Done').id,
+          version: 2,
         });
       });
 

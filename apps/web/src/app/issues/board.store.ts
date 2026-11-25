@@ -30,14 +30,16 @@ export interface BoardLoad {
 export type MoveReason =
   'changed' | 'not_allowed' | 'anchor' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
 /** `undone`: the other cards whose moves waited behind a refused one and were taken off the screen with it, so the page can say so. */
-export type MoveOutcome = { ok: true } | { ok: false; reason: MoveReason; undone?: string[] };
+/** `version`: the issue's, as a board move's answer gave it (what a drop's Undo sends back). */
+export type MoveOutcome =
+  { ok: true; version?: number } | { ok: false; reason: MoveReason; undone?: string[] };
 
 /** A move shown before its answer: to a status and a place, or back to the backlog (`to` null). `epoch` is the refusal count when it was made. */
 interface Move {
   key: string;
   to: Status | null;
   place: Place;
-  extra: { resolution?: string; note?: string };
+  extra: { resolution?: string; note?: string; version?: number };
   epoch: number;
   /** Where the card shows among the open cards when it comes back from the panel (an Undo): after this card, null first. Shown only: nothing of it is sent. */
   after?: string | null;
@@ -248,7 +250,7 @@ export class BoardStore {
     key: string,
     to: Status,
     place: Place,
-    extra: { resolution?: string; note?: string } = {},
+    extra: { resolution?: string; note?: string; version?: number } = {},
     after?: string | null,
   ): Promise<MoveOutcome> {
     const board = this.boardValue();
@@ -276,7 +278,8 @@ export class BoardStore {
           body,
           boardMovedSchema,
         ),
-      (answer) => answer,
+      ({ key, status, resolution, lastChange }) => ({ key, status, resolution, lastChange }),
+      (answer) => answer.version,
     );
   }
 
@@ -308,6 +311,7 @@ export class BoardStore {
     move: Move,
     post: () => Promise<ApiResult<T>>,
     patch: (answer: T) => Partial<BoardCard>,
+    version: (answer: T) => number | undefined = () => undefined,
   ): Promise<MoveOutcome> {
     const { run } = this;
     this.pending.push(move);
@@ -322,7 +326,8 @@ export class BoardStore {
         const answer = patch(result.data);
         this.saved.push({ move, answer, seq: ++this.saves });
         this.paint(this.base && this.answered(this.applied(this.base, move), move.key, answer));
-        return { ok: true };
+        const now = version(result.data);
+        return now === undefined ? { ok: true } : { ok: true, version: now };
       }
       // The moves of other cards that waited behind this one go with it: the outcome names them, so the page can say so.
       let undone: string[] = [];

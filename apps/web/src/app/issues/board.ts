@@ -50,6 +50,8 @@ export interface UndoMove {
   after?: string | null;
   /** The card's last change as the drop's answer gave it (unset until the answer): Undo stands only while the board still shows it, since a move away and back by somebody else leaves the status as the drop left it. */
   change?: LastChange | null;
+  /** The issue's version as the drop's answer gave it: the move back sends it, so the server refuses it after any change since, even one this board has not read. */
+  version?: number;
 }
 
 /** Whether `card` is still as the drop that `back` undoes left it: in the status it went to and, once the drop is answered, with that drop as its last change. Anything since (somebody's move, even away and back) would be overwritten by the move back. */

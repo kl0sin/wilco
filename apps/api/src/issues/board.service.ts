@@ -215,7 +215,7 @@ export class BoardService {
         await settleIn(trx, this.audit, project.id);
         const current = await trx
           .selectFrom('issue')
-          .select(['id', 'project_id', 'number', 'status_id', 'resolution', 'rank'])
+          .select(['id', 'project_id', 'number', 'status_id', 'resolution', 'rank', 'version'])
           .where('project_id', '=', project.id)
           .where('number', '=', card.number)
           .where('deleted_at', 'is', null)
@@ -243,6 +243,9 @@ export class BoardService {
         if (locked.archived_at !== null) throw settingsError.archived();
 
         if (current.status_id === input.fromStatusId) {
+          // An Undo's version: a change since the drop (even a move away and back) would be overwritten.
+          if (input.version !== undefined && input.version !== current.version)
+            throw refuse.statusChanged();
           if (changesStatus) await applyTransition(trx, caller, current, input);
         } else if (
           current.status_id !== input.toStatusId ||
@@ -295,6 +298,7 @@ export class BoardService {
           status: issue.status,
           resolution: issue.resolution,
           lastChange: signals.get(issue.id)?.lastChange ?? null,
+          version: issue.version,
         };
       }),
     );

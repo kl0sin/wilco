@@ -235,9 +235,9 @@ test('the board parts pass axe with a card’s Move to open, toggle the changed 
   await expect(refused.getByRole('heading', { level: 2 })).toContainText(
     'The workflow does not go here from Reopened.',
   );
-  // A column stands on the --lane surface (d-beacon-signal); the refusing one takes --refused-surface.
+  // A column stands on the --lane surface (d-beacon-signal); the refusing one takes --refused-surface. A lit one (the folded Done sample's neighbour) is tinted in its status colour, so it is not the plain surface.
   const [plain, lane] = await parts
-    .locator('app-board-column:not(.refused)')
+    .locator('app-board-column:not(.refused):not(.wl-lit)')
     .first()
     .evaluate((column) => {
       const probe = document.createElement('span');

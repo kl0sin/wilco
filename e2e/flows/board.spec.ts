@@ -574,7 +574,7 @@ test('drags a card within a column and across, through the move panel into Close
   }
 });
 
-test('Undo after a drop: offered only where a second move puts everything back, pressed from the keyboard, heard, two honest history entries; refused after somebody else moved the card, and taken back by the next move', async ({
+test('Undo after a drop: offered only where a second move puts everything back, pressed from the keyboard, heard, two honest history entries; refused after somebody else moved the card, even away and back, and taken back by the next move', async ({
   page,
 }) => {
   const KEY = keyFor('U');
@@ -618,10 +618,12 @@ test('Undo after a drop: offered only where a second move puts everything back, 
     await page.keyboard.press('Enter');
     const back = await move;
     expect(back.ok()).toBe(true);
+    // With the version the drop's answer gave, so a change since is refused (step 6).
     expect(back.request().postDataJSON()).toEqual({
       key: `${KEY}-2`,
       fromStatusId: toReopened.id,
       toStatusId: toDo.id,
+      version: expect.any(Number),
     });
     await expect(toast).toContainText(`Moved ${KEY}-2 back to To do.`);
     await expect(toast.getByRole('button', { name: 'Undo' })).toHaveCount(0);
@@ -690,6 +692,50 @@ test('Undo after a drop: offered only where a second move puts everything back, 
     expect((await move).ok()).toBe(true);
     await expect(announced(page)).toHaveText(`Moved ${KEY}-3 to Reopened.`);
     await expect(toast.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+
+    // 6. Somebody moves the card away and back, which this board has not read: its status is as the drop left it, yet Undo is refused (the drop's version), said, and their moves stay the last. A wider window shows In progress beside To do, so the drag stays in the strip.
+    await page.setViewportSize({ width: 1600, height: 1100 });
+    move = moved(page, KEY);
+    await drag(
+      page,
+      `${KEY}-2`,
+      async () => {
+        const target = (await todo.boundingBox())!;
+        return { x: target.x + target.width / 2, y: target.y + 80 };
+      },
+      () => expect(todo.locator('.wl-preview')).toHaveCount(1),
+    );
+    expect((await move).ok()).toBe(true);
+    for (const [from, to] of [
+      [toDo, toReopened],
+      [toReopened, toDo],
+    ] as const)
+      await ok(
+        page.request.post(`/api/v1/projects/${KEY}/board/move`, {
+          data: { key: `${KEY}-2`, fromStatusId: from.id, toStatusId: to.id },
+          headers: origin(page),
+        }),
+      );
+    move = moved(page, KEY);
+    await toast.getByRole('button', { name: 'Undo' }).click();
+    expect((await move).status()).toBe(409);
+    await expect(
+      page.getByRole('alert').filter({
+        hasText: `${KEY}-2 was not put back. Somebody moved ${KEY}-2 meanwhile. The board was loaded again.`,
+      }),
+    ).toBeVisible();
+    await expect.poll(() => keysIn(todo)).toEqual([`${KEY}-2`]);
+    const last = (await (await ok(page.request.get(`/api/v1/issues/${KEY}-2/history`))).json()) as {
+      items: { changes: { kind: string; newDisplay: string | null }[] }[];
+    };
+    expect(
+      last.items[0]!.changes.find((change) => change.kind === 'transitioned')?.newDisplay,
+    ).toBe('To do');
+    expect(
+      last.items
+        .flatMap((entry) => entry.changes)
+        .filter((change) => change.kind === 'transitioned'),
+    ).toHaveLength(7);
   } finally {
     await archive(page, KEY);
   }

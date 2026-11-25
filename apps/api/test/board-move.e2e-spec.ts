@@ -584,3 +584,36 @@ describe('a board move that rebalances', () => {
     });
   });
 });
+
+describe("a drop's Undo, guarded by the version the drop gave", () => {
+  let f: Fleet;
+  beforeAll(async () => {
+    f = await startFleet();
+    await createIssue(f, { title: 'Depot gate scanner' });
+  });
+  afterAll(() => f.app.close());
+
+  it('puts the card back while nothing changed since, and refuses it after a move away and back by somebody else', async () => {
+    const id = (name: string) => f.status(name).id;
+    const there = { key: 'FLT-1', fromStatusId: id('To do'), toStatusId: id('Reopened') };
+    const back = { key: 'FLT-1', fromStatusId: id('Reopened'), toStatusId: id('To do') };
+    const drop = boardMovedSchema.parse((await moveCard(f, there).expect(200)).body);
+    expect(drop.version).toBe(2);
+    const undone = boardMovedSchema.parse(
+      (await moveCard(f, { ...back, version: drop.version }).expect(200)).body,
+    );
+    expect(undone).toMatchObject({ status: { id: id('To do') }, version: 3 });
+
+    const again = boardMovedSchema.parse((await moveCard(f, there).expect(200)).body);
+    await moveCard(f, { ...back, toStatusId: id('In progress') }, f.piotr).expect(200);
+    await moveCard(
+      f,
+      { key: 'FLT-1', fromStatusId: id('In progress'), toStatusId: id('Reopened') },
+      f.piotr,
+    ).expect(200);
+    const seen = (await eventRows()).length;
+    const { body } = await moveCard(f, { ...back, version: again.version }).expect(409);
+    expect(body).toMatchObject({ code: 'status_changed' });
+    expect((await eventRows()).length).toBe(seen);
+  });
+});
