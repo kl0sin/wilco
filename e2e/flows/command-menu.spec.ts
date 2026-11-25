@@ -363,6 +363,225 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
     page.locator('aside').getByRole('button', { name: 'Search or jump to' }),
   ).toBeVisible();
 
+  // 11. The issue page's verbs: Move with its status step and its resolution step, Assign, Add to a sprint. Every “↵ ↵” checks the step the first Enter opened before the second one. The software template allows every move, so nothing is locked here (the unit specs cover locked statuses).
+  type Shown = {
+    version: number;
+    status: { name: string };
+    resolution: string | null;
+    assignee: { name: string } | null;
+    sprint: { name: string } | null;
+  };
+  const issueNow = async (key: string) =>
+    (await (await page.request.get(`/api/v1/issues/${key}`)).json()) as Shown;
+  const addIssue = async (words: string) => {
+    const made = await page.request.post(`/api/v1/projects/${DSP}/issues`, {
+      data: { title: words },
+      headers: origin(page),
+    });
+    expect(made.ok()).toBe(true);
+    return ((await made.json()) as { key: string }).key;
+  };
+  const showIssue = async (key: string, words: string) => {
+    await page.goto(`/issues/${key}`);
+    await expect(page.getByRole('heading', { level: 1, name: words })).toBeVisible();
+  };
+  const openMenu = async () => {
+    await page.keyboard.press('ControlOrMeta+k');
+    await expect(field(page)).toBeFocused();
+  };
+  const said = page.locator('#wl-announcer');
+  // Jan S. signs in once, so there is somebody else to assign.
+  const janContext = await browser.newContext();
+  const janPage = await janContext.newPage();
+  await janPage.goto('/sign-in');
+  await janPage.getByLabel('Email', { exact: true }).fill(`jan.${stamp.toLowerCase()}@example.com`);
+  await janPage.getByLabel('Name', { exact: true }).fill('Jan S.');
+  await janPage.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(janPage.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+  await janContext.close();
+
+  const route = 'Route sheet prints the stops twice';
+  const routeKey = await addIssue(route);
+  await showIssue(routeKey, route);
+  // ⌘K ↵ opens Move with the forward status selected (the nearest after To do), and ↵ moves the issue there: the pill and the history show it.
+  await openMenu();
+  await expect(selected(page)).toContainText(`Move ${routeKey} to`);
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText(`Move ${routeKey} to`);
+  await expect(field(page)).toHaveAttribute('aria-label', `Move ${routeKey} to: Pick a status`);
+  await expect(selected(page)).toContainText('Reopened');
+  await expect(menu(page).getByText('Now To do')).toBeVisible();
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await checkAccessibility(page, `the command menu's Move step in ${scheme}`);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toBeHidden();
+  await expect(said).toHaveText(`Moved ${routeKey} to Reopened.`);
+  await expect(page.locator('#status-button')).toContainText('Reopened');
+  await expect(page.locator('ol[aria-label="Activity"]')).toContainText('Reopened');
+  expect((await issueNow(routeKey)).status.name).toBe('Reopened');
+
+  // A status that asks for a resolution: its own step, nothing selected, Enter says so, then the chosen resolution moves it.
+  await openMenu();
+  await page.keyboard.type('move');
+  await expect(selected(page)).toContainText(`Move ${routeKey} to`);
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText(`Move ${routeKey} to`);
+  await page.keyboard.type('closed');
+  await expect(selected(page)).toContainText('Closed');
+  await expect(selected(page)).toContainText('Asks for a resolution');
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toContainText('Closed');
+  await expect(field(page)).toHaveAttribute(
+    'aria-label',
+    `Move ${routeKey} to › Closed: Pick a resolution`,
+  );
+  await expect(selected(page)).toHaveCount(0);
+  // The step says itself first; the sentence for an Enter with nothing selected follows it.
+  await expect(said).toContainText(`Move ${routeKey} to › Closed: Pick a resolution.`);
+  await page.keyboard.press('Enter');
+  await expect(said).toHaveText('Choose a resolution.');
+  await expect(menu(page)).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await expect(selected(page)).toContainText("Won't do");
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toBeHidden();
+  await expect(page.locator('#status-button')).toContainText('Closed');
+  expect(await issueNow(routeKey)).toMatchObject({
+    status: { name: 'Closed' },
+    resolution: "Won't do",
+  });
+
+  // On a done issue ⌘K ↵ ↵ changes nothing: the Move step opens with nothing selected, and Enter says "Pick a status.".
+  const closedVersion = (await issueNow(routeKey)).version;
+  await openMenu();
+  await expect(selected(page)).toContainText(`Move ${routeKey} to`);
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText(`Move ${routeKey} to`);
+  await expect(selected(page)).toHaveCount(0);
+  await expect(said).toContainText(`Move ${routeKey} to: Pick a status.`);
+  await page.keyboard.press('Enter');
+  await expect(said).toHaveText('Pick a status.');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toBeHidden();
+  expect((await issueNow(routeKey)).version).toBe(closedVersion);
+
+  // ⌘K ↓ ↵ ↵ assigns you: Assign reached by the arrow keeps you selected.
+  await openMenu();
+  await page.keyboard.press('ArrowDown');
+  await expect(selected(page)).toContainText(`Assign ${routeKey} to`);
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText(`Assign ${routeKey} to`);
+  await expect(selected(page)).toContainText('Anna K. (you)');
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toBeHidden();
+  await expect(said).toHaveText(`Assigned ${routeKey} to you.`);
+  expect((await issueNow(routeKey)).assignee?.name).toBe('Anna K.');
+  // The same keys again change nothing and say no success sentence: you are the assignee, so nothing is selected.
+  const assignedVersion = (await issueNow(routeKey)).version;
+  await openMenu();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText(`Assign ${routeKey} to`);
+  await expect(selected(page)).toHaveCount(0);
+  await expect(said).toContainText(`Assign ${routeKey} to: Find a person.`);
+  await page.keyboard.press('Enter');
+  await expect(said).toHaveText('Pick a person.');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toBeHidden();
+  expect((await issueNow(routeKey)).version).toBe(assignedVersion);
+  // Typing a name assigns someone else.
+  await openMenu();
+  await page.keyboard.type('assign');
+  await expect(selected(page)).toContainText(`Assign ${routeKey} to`);
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText(`Assign ${routeKey} to`);
+  await page.keyboard.type('jan');
+  await expect(selected(page)).toContainText('Jan S.');
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toBeHidden();
+  await expect(said).toHaveText(`Assigned ${routeKey} to Jan S.`);
+  expect((await issueNow(routeKey)).assignee?.name).toBe('Jan S.');
+
+  // Add to a sprint running today (made through the API), and back to the backlog: nothing is preselected in either step.
+  const sprintMade = await page.request.post(`/api/v1/projects/${DSP}/sprints`, {
+    data: {
+      name: 'Route stability',
+      startDate: (
+        (await (await page.request.get(`/api/v1/projects/${DSP}/sprints`)).json()) as {
+          today: string;
+        }
+      ).today,
+    },
+    headers: origin(page),
+  });
+  expect(sprintMade.ok()).toBe(true);
+  const handover = 'Depot handover checklist misses the van keys';
+  const handoverKey = await addIssue(handover);
+  await showIssue(handoverKey, handover);
+  await openMenu();
+  await page.keyboard.type('sprint');
+  await expect(selected(page)).toContainText(`Add ${handoverKey} to a sprint`);
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText(`Add ${handoverKey} to a sprint`);
+  await expect(selected(page)).toHaveCount(0);
+  await expect(menu(page).getByRole('option', { name: /Route stability/ })).toContainText(
+    'Route stability · active',
+  );
+  await page.keyboard.type('route');
+  await expect(selected(page)).toContainText('Route stability');
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toBeHidden();
+  await expect(said).toHaveText(`Added ${handoverKey} to Route stability.`);
+  expect((await issueNow(handoverKey)).sprint?.name).toBe('Route stability');
+  await openMenu();
+  await page.keyboard.type('sprint');
+  await expect(selected(page)).toContainText(`Add ${handoverKey} to a sprint`);
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText(`Add ${handoverKey} to a sprint`);
+  await expect(selected(page)).toHaveCount(0);
+  await page.keyboard.press('ArrowDown');
+  await expect(selected(page)).toContainText('Backlog');
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toBeHidden();
+  await expect(said).toHaveText(`Moved ${handoverKey} to the backlog.`);
+  expect((await issueNow(handoverKey)).sprint).toBeNull();
+
+  // A typo and ↵ stay on the issue: the miss row would leave the page, so it is not selected. The plan's "x" is a word nothing matches here, since a single letter can be inside another flow's project key in the shared database.
+  await openMenu();
+  await page.keyboard.type('zzqw');
+  await expect(menu(page).getByText('Nothing matches “zzqw”')).toBeVisible();
+  await expect(selected(page)).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/issues/${handoverKey}$`));
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toBeHidden();
+
+  // A 409 on a move: the issue changed through the API after the page read it, and the page's conflict banner says so.
+  const stale = await issueNow(handoverKey);
+  const changed = await page.request.patch(`/api/v1/issues/${handoverKey}`, {
+    data: { version: stale.version, title: `${handover} again` },
+    headers: origin(page),
+  });
+  expect(changed.ok()).toBe(true);
+  await openMenu();
+  await expect(selected(page)).toContainText(`Move ${handoverKey} to`);
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText(`Move ${handoverKey} to`);
+  await expect(selected(page)).toContainText('Reopened');
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toBeHidden();
+  await expect(
+    page.getByText('This issue changed while you were editing. Your change was not saved.'),
+  ).toBeVisible();
+  expect((await issueNow(handoverKey)).status.name).toBe('To do');
+
   // 7. At 390 × 844 with touch: the narrow button and the field in the slide-over open it, Close shows and closes, and focus goes to the narrow button.
   const narrow = await browser.newContext({
     viewport: { width: 390, height: 844 },

@@ -1,0 +1,291 @@
+import type {
+  Issue,
+  PersonRef,
+  ProjectDetail,
+  SprintList,
+  Status,
+  UpdateIssue,
+} from '@wilco/contracts';
+import type {
+  CommandOption,
+  CommandStep,
+  CommandVerb,
+  PageCommands,
+} from '../commands/command-registry';
+import { daysLeft, formatDay } from '../ui/atoms/sprint-meter';
+import { orderTargets } from './move-order';
+import { sprintPlace } from './property-options';
+
+/** What the issue page shows, as its commands read it. */
+export interface IssueCommandSources {
+  /** The key in the address. */
+  key: string;
+  state: 'loading' | 'ready' | 'missing' | 'failed';
+  issue: Issue | null;
+  project: ProjectDetail | null;
+  people: readonly PersonRef[];
+  /** Null until read, and for a person who may not plan: then there is no Add to a sprint. */
+  sprints: SprintList | null;
+  /** The person signed in. */
+  me: string | null;
+  /** `mayWork(project)`. */
+  canUpdate: boolean;
+  /** The description editor is open: no Edit the description. */
+  editing: boolean;
+  /** The page's own move panel is open: no Move, since a move from the menu would close it and lose its note. */
+  moving: boolean;
+}
+
+/** The page's own handlers. Each commit answers whether it saved; refusals are said by the page. */
+export interface IssueCommandHandlers {
+  move(target: Status, extra: { resolution?: string }): Promise<boolean>;
+  pick(change: Omit<UpdateIssue, 'version'>): Promise<boolean>;
+  plan(sprint: number | null): Promise<boolean>;
+  copy(): void;
+  edit(): void;
+}
+
+const words = (list: string) =>
+  list
+    .split(',')
+    .map((word) => word.trim())
+    .filter(Boolean);
+
+/** The issue page's verbs for the command menu (design 2026-11-24, the actions table): Move, Assign and Add to a sprint as steps that end in the page's own handlers, Copy the line and Edit the description as `open`. While the issue loads, the subject alone with `loading`; a person who may not change the issue gets no verb. */
+export function issueCommands(
+  sources: IssueCommandSources,
+  handlers: IssueCommandHandlers,
+): PageCommands {
+  const { issue, project } = sources;
+  if (sources.state !== 'ready' || !issue)
+    return {
+      subject: { key: sources.key, title: null },
+      ...(sources.state === 'loading' ? { loading: true as const } : {}),
+      verbs: [],
+    };
+  const key = issue.key;
+  const verbs: CommandVerb[] = [];
+  if (sources.canUpdate && project && issue.transitions.length > 0 && !sources.moving)
+    verbs.push({
+      id: 'move',
+      label: $localize`Move ${key}:key: to…`,
+      synonyms: words($localize`status, transition, workflow, done, close, resolve`),
+      icon: 'arrow-right',
+      value: { kind: 'status', name: issue.status.name, color: issue.status.color },
+      step: () => moveStep(project, issue, handlers),
+    });
+  if (sources.canUpdate)
+    verbs.push({
+      id: 'assign',
+      label: $localize`Assign ${key}:key: to…`,
+      synonyms: words($localize`assignee, owner, person, take, me, unassigned`),
+      icon: 'person',
+      value: { kind: 'person', person: issue.assignee },
+      step: () => assignStep(sources, issue, handlers),
+    });
+  // As the rail's Sprint row: a choice for an open issue, once the sprints are read.
+  const sprints = sources.sprints;
+  if (sources.canUpdate && sprints && issue.resolvedAt === null)
+    verbs.push({
+      id: 'sprint',
+      label: $localize`Add ${key}:key: to a sprint…`,
+      synonyms: words($localize`sprint, plan, backlog`),
+      icon: 'sprint',
+      value: { kind: 'text', text: issue.sprint?.name ?? $localize`Backlog` },
+      step: () => sprintStep(sources, issue, sprints, handlers),
+    });
+  // As the header's copy button: for an open issue.
+  if (sources.canUpdate && issue.status.category !== 'done')
+    verbs.push({
+      id: 'copy',
+      label: $localize`Copy the line for your assistant`,
+      synonyms: words($localize`clipboard, link, share, assistant`),
+      icon: 'copy',
+      open: () => handlers.copy(),
+    });
+  if (sources.canUpdate && !sources.editing)
+    verbs.push({
+      id: 'edit',
+      label: $localize`Edit the description`,
+      synonyms: words($localize`write, text, description`),
+      icon: 'pen',
+      keys: 'E',
+      open: () => handlers.edit(),
+    });
+  return { subject: { key, title: issue.title }, verbs };
+}
+
+/** Move: the allowed targets in `orderTargets`' order, named by their status with the transition's name as the sub when it differs; the rest locked, so the person sees why they are missing. A target with resolutions asks for one in a step of its own, with nothing preselected (as the move panel asks). */
+function moveStep(
+  project: ProjectDetail,
+  issue: Issue,
+  handlers: IssueCommandHandlers,
+): CommandStep {
+  const key = issue.key;
+  const from = issue.status.name;
+  const targets = orderTargets(project, issue);
+  const glyph = (status: Status) =>
+    ({ kind: 'status', name: status.name, color: status.color }) as const;
+  const allowed = targets.allowed.map(({ status, transition, direction }): CommandOption => {
+    const sub = transition.name !== status.name ? { sub: transition.name } : {};
+    const base = { id: status.id, label: status.name, ...sub, glyph: glyph(status) };
+    if (status.resolutions.length > 0)
+      return {
+        ...base,
+        meta: $localize`Asks for a resolution`,
+        next: () => resolutionStep(key, status, handlers),
+      };
+    return {
+      ...base,
+      ...(direction === 'back' ? { meta: $localize`Back a step` } : {}),
+      commit: () => handlers.move(status, {}),
+      said: $localize`Moved ${key}:key: to ${status.name}:status:.`,
+    };
+  });
+  const locked = targets.locked.map((status): CommandOption => ({
+    id: status.id,
+    label: status.name,
+    glyph: glyph(status),
+    locked: $localize`not allowed from ${from}:status:`,
+  }));
+  return {
+    crumb: $localize`Move ${key}:key: to`,
+    placeholder: $localize`Pick a status`,
+    scope: $localize`Now ${from}:status:`,
+    groups: [
+      { label: $localize`From ${from}:status:, the workflow allows`, options: allowed },
+      ...(locked.length ? [{ label: $localize`Not from ${from}:status:`, options: locked }] : []),
+    ],
+    preselect: targets.preselect,
+    nothingSelected: $localize`Pick a status.`,
+  };
+}
+
+/** The resolution of a move to a status that asks for one: its resolutions in their configured order, nothing preselected. Its crumb is the status alone; the menu joins the crumbs. */
+function resolutionStep(key: string, status: Status, handlers: IssueCommandHandlers): CommandStep {
+  return {
+    crumb: status.name,
+    placeholder: $localize`Pick a resolution`,
+    scope: $localize`${status.name}:status: asks how it ended`,
+    groups: [
+      {
+        label: $localize`Resolutions of ${status.name}:status:`,
+        options: status.resolutions.map((resolution, at) => ({
+          id: `${status.id}-${at}`,
+          label: resolution,
+          commit: () => handlers.move(status, { resolution }),
+          said: $localize`Moved ${key}:key: to ${status.name}:status:, ${resolution}:resolution:.`,
+        })),
+      },
+    ],
+    preselect: null,
+    nothingSelected: $localize`Choose a resolution.`,
+  };
+}
+
+/** Assign, with the rail's words: Unassigned first when someone is assigned, then you, then the others as the server lists them; the assignee left out and named in the scope. You are preselected when you are not the assignee (the menu clears it when Assign was row 1 of an empty query). */
+function assignStep(
+  sources: IssueCommandSources,
+  issue: Issue,
+  handlers: IssueCommandHandlers,
+): CommandStep {
+  const key = issue.key;
+  const assignee = issue.assignee;
+  const me = sources.people.find((person) => person.id === sources.me);
+  const others = sources.people.filter(
+    (person) => person.id !== sources.me && person.id !== assignee?.id,
+  );
+  const person = (each: PersonRef, label: string, said: string): CommandOption => ({
+    id: each.id,
+    label,
+    glyph: { kind: 'person', person: each },
+    commit: () => handlers.pick({ assigneeId: each.id }),
+    said,
+  });
+  const options: CommandOption[] = [
+    ...(assignee
+      ? [
+          {
+            id: 'unassigned',
+            label: $localize`Unassigned`,
+            glyph: { kind: 'person', person: null },
+            commit: () => handlers.pick({ assigneeId: null }),
+            said: $localize`${key}:key: is unassigned.`,
+          } satisfies CommandOption,
+        ]
+      : []),
+    ...(me && me.id !== assignee?.id
+      ? [person(me, $localize`${me.name}:name: (you)`, $localize`Assigned ${key}:key: to you.`)]
+      : []),
+    ...others.map((each) =>
+      person(
+        each,
+        each.name,
+        $localize`Assigned ${key}:key: to ${each.name.replace(/\.$/, '')}:name:.`,
+      ),
+    ),
+  ];
+  const project = sources.project?.name ?? '';
+  return {
+    crumb: $localize`Assign ${key}:key: to`,
+    placeholder: $localize`Find a person`,
+    scope: assignee ? $localize`Now ${assignee.name}:name:` : $localize`Now unassigned`,
+    groups: [{ label: $localize`People who can read ${project}:project:`, options }],
+    preselect: me && me.id !== assignee?.id ? me.id : null,
+    nothingSelected: $localize`Pick a person.`,
+  };
+}
+
+/** Add to a sprint, in the rail's order: Backlog first when the issue is in a sprint, then the open sprints but its own, the running one with "· active"; each with its number and its days as the sprint card says them. Nothing preselected: by position it would put the issue in whichever sprint came first. */
+function sprintStep(
+  sources: IssueCommandSources,
+  issue: Issue,
+  list: SprintList,
+  handlers: IssueCommandHandlers,
+): CommandStep {
+  const key = issue.key;
+  const own = issue.sprint?.number ?? null;
+  const options: CommandOption[] = [
+    ...(own !== null
+      ? [
+          {
+            id: 'backlog',
+            label: $localize`Backlog`,
+            glyph: { kind: 'icon', name: 'backlog' },
+            commit: () => handlers.plan(null),
+            said: $localize`Moved ${key}:key: to the backlog.`,
+          } satisfies CommandOption,
+        ]
+      : []),
+    ...list.sprints
+      .filter((sprint) => sprint.number !== own)
+      .map((sprint): CommandOption => {
+        const active = sprint.state === 'active';
+        const days: Pick<CommandOption, 'meta' | 'daysLeft'> = !active
+          ? { meta: $localize`Begins on ${formatDay(sprint.startDate)}:day:` }
+          : list.today === sprint.endDate
+            ? { meta: $localize`Last day` }
+            : { daysLeft: daysLeft(list.today, sprint.endDate) };
+        return {
+          id: `sprint-${sprint.number}`,
+          label: sprintPlace(sprint.name, active),
+          sub: $localize`Sprint ${sprint.number}:number:`,
+          glyph: { kind: 'icon', name: 'sprint' },
+          ...days,
+          commit: () => handlers.plan(sprint.number),
+          said: $localize`Added ${key}:key: to ${sprint.name}:sprint:.`,
+        };
+      }),
+  ];
+  const project = sources.project?.name ?? '';
+  return {
+    crumb: $localize`Add ${key}:key: to a sprint`,
+    placeholder: $localize`Pick a sprint`,
+    scope: issue.sprint
+      ? $localize`Now in ${issue.sprint.name}:sprint:`
+      : $localize`Now in the backlog`,
+    groups: [{ label: $localize`Sprints in ${project}:project:`, options }],
+    preselect: null,
+    nothingSelected: $localize`Pick a sprint.`,
+  };
+}

@@ -1,0 +1,52 @@
+import type { Issue, ProjectDetail, Status, Transition } from '@wilco/contracts';
+import { lanesOf } from './board';
+
+export interface MoveTarget {
+  status: Status;
+  transition: Transition;
+  direction: 'forward' | 'done' | 'back';
+}
+export interface MoveTargets {
+  /** Forward (nearest first), then done, then back (nearest first). */
+  allowed: readonly MoveTarget[];
+  /** The project's other statuses, in its order, the current one left out. */
+  locked: readonly Status[];
+  /** A status id: the first forward target, else the first done one for an open issue, else none. */
+  preselect: string | null;
+}
+
+/** The command menu's Move step (design 2026-11-24, the actions table): the issue's allowed targets ordered by their place in the project's lanes (`lanesOf`, open then done), one per target status, the transition from the current status winning over one from any status. From a done status every open target is backward, so a done issue preselects nothing and a backward move is never preselected. */
+export function orderTargets(
+  project: ProjectDetail,
+  issue: Pick<Issue, 'status' | 'transitions'>,
+): MoveTargets {
+  const { open, done } = lanesOf(project);
+  const lanes = [...open, ...done];
+  const here = lanes.findIndex((status) => status.id === issue.status.id);
+  const isDone = issue.status.category === 'done';
+  const chosen = new Map<string, Transition>();
+  for (const transition of issue.transitions) {
+    if (transition.toStatusId === issue.status.id) continue;
+    const known = chosen.get(transition.toStatusId);
+    if (!known || (known.fromStatusId === null && transition.fromStatusId === issue.status.id))
+      chosen.set(transition.toStatusId, transition);
+  }
+  const targets = lanes.flatMap((status, at): (MoveTarget & { at: number })[] => {
+    const transition = chosen.get(status.id);
+    if (!transition) return [];
+    const direction =
+      status.category === 'done' ? 'done' : !isDone && at > here ? 'forward' : 'back';
+    return [{ status, transition, direction, at }];
+  });
+  const of = (direction: MoveTarget['direction']) =>
+    targets.filter((target) => target.direction === direction);
+  const allowed = [...of('forward'), ...of('done'), ...of('back').reverse()].map(
+    ({ status, transition, direction }) => ({ status, transition, direction }),
+  );
+  const first = of('forward')[0] ?? (isDone ? undefined : of('done')[0]);
+  return {
+    allowed,
+    locked: lanes.filter((status) => status.id !== issue.status.id && !chosen.has(status.id)),
+    preselect: first?.status.id ?? null,
+  };
+}

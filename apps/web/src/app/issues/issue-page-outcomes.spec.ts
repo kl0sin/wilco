@@ -6,7 +6,7 @@ import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
 import { IssuePage } from './issue-page';
-import { FLEET, fleetIssue } from './testing';
+import { FLEET, SPRINTS, fleetIssue, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const NOT_SAVED = 'Your change was not saved. Try again.';
@@ -88,5 +88,106 @@ describe('IssuePage, what a save says', () => {
     await pick('Priority', 'Low'); // saved, but the toast is not a save's
     expect(toast()).toBe(MORE_FAILED);
     expect(server.calls.filter((call) => call.method === 'PATCH')).toHaveLength(3);
+  });
+});
+
+const conflict = (code: string, statusCode = 409): Reply => ({
+  status: statusCode,
+  body: { statusCode, code, message: 'Refused.' },
+});
+
+/** The issue page with Anna, an Admin of Fleet, on FLT-449 (To do, assigned to nobody, in no sprint); `routes` add to the issue's own. */
+async function page(routes: Record<string, Reply | readonly Reply[]> = {}) {
+  const server = fakeServer({
+    'GET /issues/FLT-449': ok(fleetIssue()),
+    'GET /projects/FLT': ok(FLEET),
+    'GET /issues/FLT-449/history': ok({ items: [], nextCursor: null }),
+    'GET /projects/FLT/people': ok([{ id: ANNA.user.id, name: ANNA.user.name, image: null }]),
+    'GET /projects/FLT/sprints': ok(SPRINTS),
+    ...routes,
+  });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+    ],
+  });
+  await TestBed.inject(SessionStore).load();
+  const fixture = TestBed.createComponent(IssuePage);
+  fixture.componentRef.setInput('key', 'FLT-449');
+  await fixture.whenStable();
+  // The handlers are the template's; the command menu reaches them through the page's commands.
+  const handlers = fixture.componentInstance as unknown as {
+    move(target: unknown, extra: object): Promise<boolean>;
+    pick(change: object): Promise<boolean>;
+    plan(sprint: number | null): Promise<boolean>;
+  };
+  const sent = (method: string) => server.calls.filter((call) => call.method === method);
+  return { fixture, handlers, sent };
+}
+
+describe('IssuePage, its handlers answer whether they saved', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('answers true for a move that saved', async () => {
+    const { handlers } = await page({
+      'POST /issues/FLT-449/transition': ok(fleetIssue({ status: status('In progress') })),
+    });
+    expect(await handlers.move(status('In progress'), {})).toBe(true);
+  });
+
+  it('answers false for a move refused for a conflict, a workflow that no longer allows it, or the role', async () => {
+    const { handlers } = await page({
+      'POST /issues/FLT-449/transition': [
+        conflict('version_conflict'),
+        conflict('transition_not_allowed', 422),
+        conflict('forbidden', 403),
+      ],
+    });
+    expect(await handlers.move(status('In progress'), {})).toBe(false);
+    expect(await handlers.move(status('In progress'), {})).toBe(false);
+    expect(await handlers.move(status('In progress'), {})).toBe(false);
+  });
+
+  it('answers false for the same move asked again while the first is on its way, and sends it once', async () => {
+    const { handlers, sent } = await page({
+      'POST /issues/FLT-449/transition': ok(fleetIssue({ status: status('In progress') })),
+    });
+    const first = handlers.move(status('In progress'), {});
+    const again = handlers.move(status('In progress'), {});
+    expect(await again).toBe(false);
+    expect(await first).toBe(true);
+    expect(sent('POST').filter((call) => call.path.endsWith('/transition'))).toHaveLength(1);
+  });
+
+  it('answers true for a new assignee, and false with nothing sent for the one the issue has', async () => {
+    const anna = { id: ANNA.user.id, name: ANNA.user.name, image: null };
+    const { handlers, sent } = await page({
+      'PATCH /issues/FLT-449': [
+        ok(fleetIssue({ assignee: anna, version: 4 })),
+        conflict('forbidden', 403),
+      ],
+    });
+    expect(await handlers.pick({ assigneeId: anna.id })).toBe(true);
+    expect(await handlers.pick({ assigneeId: anna.id })).toBe(false);
+    expect(sent('PATCH')).toHaveLength(1);
+    expect(await handlers.pick({ assigneeId: null })).toBe(false);
+    expect(sent('PATCH')).toHaveLength(2);
+  });
+
+  it('answers true for another sprint, false with nothing sent for the one the issue is in, and false when refused', async () => {
+    const { handlers, sent } = await page({
+      'POST /projects/FLT/order': [
+        ok({ issues: [{ key: 'FLT-449', sprint: { number: 14, name: 'Sprint 14' } }] }),
+        conflict('sprint_not_open'),
+      ],
+    });
+    const order = () => sent('POST').filter((call) => call.path === '/projects/FLT/order');
+    expect(await handlers.plan(14)).toBe(true);
+    expect(await handlers.plan(14)).toBe(false);
+    expect(order()).toHaveLength(1);
+    expect(await handlers.plan(15)).toBe(false);
+    expect(order()).toHaveLength(2);
   });
 });

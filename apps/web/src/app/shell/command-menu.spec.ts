@@ -1418,4 +1418,91 @@ describe('CommandMenu', () => {
       });
     });
   });
+
+  describe('the issue page', () => {
+    const groupLabels = () =>
+      [...document.querySelectorAll('[role="dialog"] .group-label')].map((label) =>
+        label.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+    const SUBJECT = { key: 'DSP-14', title: 'Arrival window shows in the wrong time zone' };
+    const moveStep = () => ({
+      crumb: 'Move DSP-14 to',
+      placeholder: 'Pick a status',
+      scope: 'Now Code review',
+      groups: [
+        {
+          label: 'From Code review, the workflow allows',
+          options: [
+            { id: 'qa', label: 'Ready for QA', commit: () => Promise.resolve(true) },
+            {
+              id: 'progress',
+              label: 'In progress',
+              meta: 'Back a step',
+              commit: () => Promise.resolve(true),
+            },
+          ],
+        },
+      ],
+      preselect: 'qa',
+      nothingSelected: 'Pick a status.',
+    });
+
+    it('shows one inert “Loading DSP-14…” row while the issue loads, then the issue’s verbs with Move selected', async () => {
+      const { page, press, router, settle } = await at('/issues/DSP-14', {
+        page: { subject: { key: 'DSP-14', title: null }, loading: true, verbs: [] },
+      });
+      expect(options().slice(0, 2)).toEqual(['> Loading DSP-14…', 'New issue']);
+      expect(groupLabels()[0]).toBe('DSP-14');
+      expect(document.querySelector('[role="dialog"] .foot')?.textContent).not.toMatch(/↵/);
+      await press('Enter');
+      expect([router.url, dialog() !== null]).toEqual(['/issues/DSP-14', true]);
+      page.set({
+        subject: SUBJECT,
+        verbs: [
+          verb('move', 'Move DSP-14 to…', { step: moveStep }),
+          verb('assign', 'Assign DSP-14 to…', { step: moveStep }),
+        ],
+      });
+      await settle();
+      expect(selected()).toBe('Move DSP-14 to…');
+      expect(groupLabels()[0]).toBe('DSP-14 Arrival window shows in the wrong time zone');
+    });
+
+    it('keeps the Loading row out of typed results', async () => {
+      const { type } = await at('/issues/DSP-14', {
+        page: { subject: { key: 'DSP-14', title: null }, loading: true, verbs: [] },
+      });
+      await type('dsp');
+      expect(options().some((row) => row.includes('Loading'))).toBe(false);
+    });
+
+    it('makes ⌘K ↵ ↵ move the issue forward when Move is row 1', async () => {
+      const commit = vi.fn(() => Promise.resolve(true));
+      const step = () => {
+        const base = moveStep();
+        return {
+          ...base,
+          groups: [{ ...base.groups[0]!, options: [{ id: 'qa', label: 'Ready for QA', commit }] }],
+        };
+      };
+      const { press } = await at('/issues/DSP-14', {
+        page: { subject: SUBJECT, verbs: [verb('move', 'Move DSP-14 to…', { step })] },
+      });
+      await press('Enter');
+      expect(selected()).toBe('Ready for QA');
+      await press('Enter');
+      expect([commit.mock.calls.length, dialog()]).toEqual([1, null]);
+    });
+
+    it('gives a Viewer no issue group: row 1 is Issues, and ⌘K ↵ opens it', async () => {
+      const { press, router } = await at('/issues/DSP-14', {
+        page: { subject: SUBJECT, verbs: [] },
+        projects: [{ ...DISPATCH, role: 'Viewer' }, DEPOT],
+      });
+      expect(groupLabels()[0]).toBe('Dispatch');
+      expect(selected()).toBe('Issues');
+      await press('Enter');
+      expect(router.url).toBe('/projects/DSP');
+    });
+  });
 });

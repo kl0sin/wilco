@@ -866,6 +866,8 @@ export class CommandMenu {
       case 'sign-out':
         this.enter(this.signOutStep(), { cleared: false, own: true });
         return;
+      case 'inert':
+        return;
       case 'new-issue':
         // The Issues page of the project takes the request once it has loaded, and opens its dialog; a cancelled or failed jump drops it.
         this.registry.newIssueRequest.set({ projectKey: run.projectKey, title: run.title ?? null });
@@ -1078,6 +1080,7 @@ function inLabel(marks: Marks, length: number): Marks {
 }
 
 function enterVerb(row: RootRow): CommandPanelView['enterVerb'] {
+  if (row.run.kind === 'inert') return null;
   if (row.run.kind === 'close') return 'close';
   if (row.view.chevron) return 'next step';
   return row.kind === 'action' || row.kind === 'general' ? 'run' : 'open';
@@ -1150,7 +1153,13 @@ function optionView(option: CommandOption, marks: Marks, busy: boolean): Command
     label: option.label,
     marks: inLabel(marks, option.label.length),
     ...(option.sub ? { sub: option.sub } : {}),
-    ...(busy ? { busy: true, meta: option.busy ?? '' } : option.meta ? { meta: option.meta } : {}),
+    ...(busy
+      ? { busy: true, meta: option.busy ?? '' }
+      : option.meta
+        ? { meta: option.meta }
+        : option.daysLeft !== undefined
+          ? { daysLeft: option.daysLeft }
+          : {}),
     ...(option.next ? { chevron: true } : {}),
     ...(option.locked ? { locked: true, hidden: option.locked } : {}),
   };

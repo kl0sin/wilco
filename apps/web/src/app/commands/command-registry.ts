@@ -54,6 +54,8 @@ export interface CommandOption {
   sub?: string;
   glyph?: CommandValue | { kind: 'icon'; name: string };
   meta?: string;
+  /** A running sprint's working days left, drawn in place of `meta` with the sprint card's own plural ("5 working days left"). */
+  daysLeft?: number;
   /** Why, for the hidden text. */
   locked?: string;
   /** The resolution step. */

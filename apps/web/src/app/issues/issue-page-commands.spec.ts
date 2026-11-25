@@ -1,0 +1,508 @@
+import { Clipboard } from '@angular/cdk/clipboard';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { Issue, ProjectDetail } from '@wilco/contracts';
+import { fakeServer, type Reply } from '../api/testing';
+import {
+  CommandRegistry,
+  type CommandOption,
+  type CommandStep,
+  type PageCommands,
+} from '../commands/command-registry';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { ANNA } from '../session/testing';
+import { ToastService } from '../toasts/toast.service';
+import { IssuePage } from './issue-page';
+import { IssueEditor } from './issue-editor';
+import { FLEET, PEOPLE, SPRINTS, fleetIssue, status } from './testing';
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
+/** FLT-449 in Code review, assigned to Piotr, in the running Sprint 14: Fleet lets it go anywhere (its transitions are from any status). */
+const REVIEW = fleetIssue({
+  status: status('Code review'),
+  assignee: PEOPLE.piotr,
+  sprint: { number: 14, name: 'Sprint 14' },
+});
+
+/** The issue page on FLT-449 for Anna (an Admin of Fleet unless `project` says otherwise), with the people and the sprints read. */
+async function render(
+  issue: Issue = REVIEW,
+  {
+    project = FLEET,
+    routes = {},
+    copied,
+    settle = true,
+    hold,
+  }: {
+    project?: ProjectDetail;
+    routes?: Record<string, Reply | readonly Reply[]>;
+    copied?: boolean;
+    settle?: boolean;
+    /** Holds the issue's first answer until it settles. */
+    hold?: Promise<void>;
+  } = {},
+) {
+  const server = fakeServer({
+    'GET /issues/FLT-449': ok(issue),
+    'GET /projects/FLT': ok(project),
+    'GET /issues/FLT-449/history': ok({ items: [], nextCursor: null }),
+    'GET /projects/FLT/people': ok([PEOPLE.anna, PEOPLE.piotr, PEOPLE.jan]),
+    'GET /projects/FLT/sprints': ok(SPRINTS),
+    ...routes,
+  });
+  let held = hold;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    if (held && String(input).endsWith('/issues/FLT-449')) {
+      const wait = held;
+      held = undefined;
+      await wait;
+    }
+    return server.fetch(input, init);
+  });
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ...(copied === undefined ? [] : [{ provide: Clipboard, useValue: { copy: () => copied } }]),
+    ],
+  });
+  await TestBed.inject(SessionStore).load();
+  const fixture = TestBed.createComponent(IssuePage);
+  fixture.componentRef.setInput('key', 'FLT-449');
+  if (settle) await fixture.whenStable();
+  else fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  const commands = (): PageCommands | null => TestBed.inject(CommandRegistry).page()?.() ?? null;
+  const verb = (id: string) => commands()?.verbs.find((each) => each.id === id);
+  const step = (id: string): CommandStep => {
+    const found = verb(id)?.step?.();
+    if (!found) throw new Error(`No step for ${id}`);
+    return found;
+  };
+  return { fixture, el, server, commands, verb, step };
+}
+
+/** A step's groups as labels and the option rows under them: label, sub, meta or days, a lock's reason. */
+const shape = (step: CommandStep) =>
+  step.groups.map((group) => ({
+    label: group.label,
+    options: group.options.map((option) =>
+      [
+        option.label,
+        option.sub,
+        option.meta ?? (option.daysLeft === undefined ? undefined : `${option.daysLeft} days`),
+        option.locked,
+        option.next ? '›' : undefined,
+      ]
+        .filter((part) => part !== undefined)
+        .join(' | '),
+    ),
+  }));
+const option = (step: CommandStep, label: string): CommandOption => {
+  const found = step.groups.flatMap((group) => group.options).find((each) => each.label === label);
+  if (!found) throw new Error(`No option ${label}`);
+  return found;
+};
+
+describe('IssuePage, its commands for the command menu', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('offers the issue as the subject, loading, and no verb while the issue is on its way', async () => {
+    let release = () => undefined as void;
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    const { commands, fixture } = await render(REVIEW, { settle: false, hold });
+    expect(commands()).toEqual({
+      subject: { key: 'FLT-449', title: null },
+      loading: true,
+      verbs: [],
+    });
+    release();
+    await fixture.whenStable();
+    expect(commands()?.loading).toBeUndefined();
+    expect(commands()?.verbs.length).toBe(5);
+  });
+
+  it('offers neither loading nor a verb for an issue that is not there', async () => {
+    const { commands } = await render(REVIEW, {
+      routes: {
+        'GET /issues/FLT-449': {
+          status: 404,
+          body: { statusCode: 404, code: 'not_found', message: 'No.' },
+        },
+      },
+    });
+    expect(commands()).toEqual({ subject: { key: 'FLT-449', title: null }, verbs: [] });
+  });
+
+  it('offers Move, Assign, Add to a sprint, Copy and Edit with their values, in that order', async () => {
+    const { commands } = await render();
+    expect(commands()?.subject).toEqual({
+      key: 'FLT-449',
+      title: 'Sign-in loop with single sign-on',
+    });
+    expect(
+      commands()?.verbs.map((verb) => [verb.id, verb.label, verb.value, verb.keys ?? null]),
+    ).toEqual([
+      [
+        'move',
+        'Move FLT-449 to…',
+        { kind: 'status', name: 'Code review', color: 'st-review' },
+        null,
+      ],
+      ['assign', 'Assign FLT-449 to…', { kind: 'person', person: PEOPLE.piotr }, null],
+      ['sprint', 'Add FLT-449 to a sprint…', { kind: 'text', text: 'Sprint 14' }, null],
+      ['copy', 'Copy the line for your assistant', undefined, null],
+      ['edit', 'Edit the description', undefined, 'E'],
+    ]);
+    // Data changes only through a step: Copy and Edit only open.
+    const verbs = commands()?.verbs ?? [];
+    expect(verbs.map((verb) => [verb.id, !!verb.step, !!verb.open])).toEqual([
+      ['move', true, false],
+      ['assign', true, false],
+      ['sprint', true, false],
+      ['copy', false, true],
+      ['edit', false, true],
+    ]);
+    expect(verbs.find((verb) => verb.id === 'move')?.synonyms).toContain('done');
+  });
+
+  it('offers no verb to a Viewer, nor in an archived project', async () => {
+    const viewer = await render(REVIEW, { project: { ...FLEET, role: 'Viewer' } });
+    expect(viewer.commands()?.verbs).toEqual([]);
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const archived = await render(REVIEW, {
+      project: { ...FLEET, archivedAt: '2026-11-20T09:00:00.000Z' },
+    });
+    expect(archived.commands()?.verbs).toEqual([]);
+  });
+
+  it('offers no Move for an issue with no move left, nor while the page’s own move panel is open', async () => {
+    const stuck = await render({ ...REVIEW, transitions: [] });
+    expect(stuck.verb('move')).toBeUndefined();
+    expect(stuck.verb('assign')).toBeDefined();
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const { fixture, verb } = await render();
+    fixture.debugElement.injector.get(IssueEditor).startMove(status('Done'));
+    await fixture.whenStable();
+    expect(verb('move')).toBeUndefined();
+  });
+
+  it('offers no Copy for a done issue, and no Add to a sprint for a resolved one', async () => {
+    const { verb, commands } = await render(
+      fleetIssue({
+        status: status('Done'),
+        resolvedAt: '2026-11-20T09:00:00.000Z',
+      }),
+    );
+    expect(commands()?.verbs.map((each) => each.id)).toEqual(['move', 'assign', 'edit']);
+    expect(verb('copy')).toBeUndefined();
+  });
+
+  it('offers no Edit while the description is being written', async () => {
+    const { fixture, verb } = await render();
+    expect(verb('edit')).toBeDefined();
+    verb('edit')?.open?.({ title: null, returnTo: null });
+    await fixture.whenStable();
+    expect(fixture.debugElement.injector.get(IssueEditor).editingDescription()).toBe(true);
+    expect(verb('edit')).toBeUndefined();
+  });
+
+  it('copies the line and says so with the board’s toast, or says where to copy it from', async () => {
+    const copied = await render(REVIEW, { copied: true });
+    copied.verb('copy')?.open?.({ title: null, returnTo: null });
+    expect([
+      TestBed.inject(ToastService).message(),
+      TestBed.inject(ToastService).current()?.tone,
+    ]).toEqual(['Line for FLT-449 copied. Paste it to your assistant.', 'done']);
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const failed = await render(REVIEW, { copied: false });
+    failed.verb('copy')?.open?.({ title: null, returnTo: null });
+    expect([
+      TestBed.inject(ToastService).message(),
+      TestBed.inject(ToastService).current()?.tone,
+    ]).toEqual(["The line could not be copied. Copy it from the issue's header.", 'failure']);
+  });
+
+  describe('Move', () => {
+    it('lists the allowed statuses forward first, then done, then back, the rest locked, and preselects the forward one', async () => {
+      const issue: Issue = {
+        ...REVIEW,
+        transitions: [
+          {
+            id: '019aa0c0-0000-7000-8000-000000000901',
+            name: 'Send to QA',
+            fromStatusId: status('Code review').id,
+            toStatusId: status('Ready for QA').id,
+          },
+          {
+            id: '019aa0c0-0000-7000-8000-000000000902',
+            name: 'Closed',
+            fromStatusId: null,
+            toStatusId: status('Closed').id,
+          },
+          {
+            id: '019aa0c0-0000-7000-8000-000000000903',
+            name: 'In progress',
+            fromStatusId: null,
+            toStatusId: status('In progress').id,
+          },
+        ],
+      };
+      const { step } = await render(issue);
+      const move = step('move');
+      expect([move.crumb, move.placeholder, move.scope, move.nothingSelected]).toEqual([
+        'Move FLT-449 to',
+        'Pick a status',
+        'Now Code review',
+        'Pick a status.',
+      ]);
+      expect(shape(move)).toEqual([
+        {
+          label: 'From Code review, the workflow allows',
+          options: [
+            'Ready for QA | Send to QA',
+            'Closed | Asks for a resolution | ›',
+            'In progress | Back a step',
+          ],
+        },
+        {
+          label: 'Not from Code review',
+          options: [
+            'To do | not allowed from Code review',
+            'Reopened | not allowed from Code review',
+            'In QA | not allowed from Code review',
+            'Done | not allowed from Code review',
+          ],
+        },
+      ]);
+      expect(move.preselect).toBe(status('Ready for QA').id);
+      // A locked status can never be committed.
+      expect(option(move, 'To do').commit).toBeUndefined();
+    });
+
+    it('preselects nothing on a done issue, so ⌘K ↵ ↵ changes nothing there', async () => {
+      const { step } = await render(fleetIssue({ status: status('Done') }));
+      expect(step('move').preselect).toBeNull();
+    });
+
+    it('moves through the page’s handler, says the sentence only for a save, and puts focus on the heading when the status pill went', async () => {
+      const { step, server, fixture, el } = await render(REVIEW, {
+        routes: {
+          'POST /issues/FLT-449/transition': ok({
+            ...REVIEW,
+            version: 4,
+            status: status('Ready for QA'),
+            transitions: [],
+          }),
+        },
+      });
+      const pill = el.querySelector<HTMLElement>('#status-button');
+      pill?.focus();
+      const move = option(step('move'), 'Ready for QA');
+      expect(move.said).toBe('Moved FLT-449 to Ready for QA.');
+      expect(await move.commit?.()).toBe(true);
+      await fixture.whenStable();
+      expect(server.calls.find((call) => call.path.endsWith('/transition'))?.body).toEqual({
+        version: 3,
+        toStatusId: status('Ready for QA').id,
+      });
+      expect([el.querySelector('#status-button'), document.activeElement]).toEqual([
+        null,
+        el.querySelector('h1'),
+      ]);
+    });
+
+    it('answers false and lets the page say a conflict in its banner', async () => {
+      const { step, fixture, el } = await render(REVIEW, {
+        routes: {
+          'POST /issues/FLT-449/transition': {
+            status: 409,
+            body: { statusCode: 409, code: 'version_conflict', message: 'Conflict.' },
+          },
+        },
+      });
+      expect(await option(step('move'), 'Ready for QA').commit?.()).toBe(false);
+      await fixture.whenStable();
+      expect(el.querySelector('app-conflict-banner')).not.toBeNull();
+    });
+
+    it('asks for a resolution in a step of its own with nothing preselected, and sends the one chosen', async () => {
+      const { step, server } = await render(REVIEW, {
+        routes: {
+          'POST /issues/FLT-449/transition': ok({
+            ...REVIEW,
+            version: 4,
+            status: status('Closed'),
+            resolution: "Won't do",
+          }),
+        },
+      });
+      const resolution = option(step('move'), 'Closed').next?.();
+      if (!resolution) throw new Error('No resolution step');
+      expect([
+        resolution.crumb,
+        resolution.placeholder,
+        resolution.scope,
+        resolution.preselect,
+        resolution.nothingSelected,
+      ]).toEqual([
+        'Closed',
+        'Pick a resolution',
+        'Closed asks how it ended',
+        null,
+        'Choose a resolution.',
+      ]);
+      expect(shape(resolution)).toEqual([
+        { label: 'Resolutions of Closed', options: ['Duplicate', "Won't do", 'No repro'] },
+      ]);
+      const wont = option(resolution, "Won't do");
+      expect(wont.said).toBe("Moved FLT-449 to Closed, Won't do.");
+      expect(await wont.commit?.()).toBe(true);
+      expect(server.calls.find((call) => call.path.endsWith('/transition'))?.body).toEqual({
+        version: 3,
+        toStatusId: status('Closed').id,
+        resolution: "Won't do",
+      });
+    });
+  });
+
+  describe('Assign', () => {
+    it('offers Unassigned, you, then the others, leaves the assignee out, and preselects you', async () => {
+      const { step } = await render();
+      const assign = step('assign');
+      expect([assign.crumb, assign.placeholder, assign.scope, assign.nothingSelected]).toEqual([
+        'Assign FLT-449 to',
+        'Find a person',
+        'Now Piotr',
+        'Pick a person.',
+      ]);
+      expect(shape(assign)).toEqual([
+        { label: 'People who can read Fleet', options: ['Unassigned', 'Anna K. (you)', 'Jan S.'] },
+      ]);
+      expect(assign.preselect).toBe(PEOPLE.anna.id);
+      expect(assign.groups[0]?.options.map((each) => [each.said, each.glyph])).toEqual([
+        ['FLT-449 is unassigned.', { kind: 'person', person: null }],
+        ['Assigned FLT-449 to you.', { kind: 'person', person: PEOPLE.anna }],
+        ['Assigned FLT-449 to Jan S.', { kind: 'person', person: PEOPLE.jan }],
+      ]);
+    });
+
+    it('preselects nobody and offers no Unassigned when you are the assignee and nobody else is', async () => {
+      const { step } = await render(fleetIssue({ assignee: PEOPLE.anna }));
+      const assign = step('assign');
+      expect([assign.scope, assign.preselect]).toEqual(['Now Anna K.', null]);
+      expect(shape(assign)[0]?.options).toEqual(['Unassigned', 'Piotr', 'Jan S.']);
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const nobody = await render(fleetIssue());
+      expect(nobody.step('assign').scope).toBe('Now unassigned');
+      expect(shape(nobody.step('assign'))[0]?.options).toEqual([
+        'Anna K. (you)',
+        'Piotr',
+        'Jan S.',
+      ]);
+    });
+
+    it('assigns through the rail’s handler with the version', async () => {
+      const { step, server } = await render(REVIEW, {
+        routes: { 'PATCH /issues/FLT-449': ok({ ...REVIEW, version: 4, assignee: PEOPLE.anna }) },
+      });
+      expect(await option(step('assign'), 'Anna K. (you)').commit?.()).toBe(true);
+      expect(server.calls.find((call) => call.method === 'PATCH')?.body).toEqual({
+        version: 3,
+        assigneeId: PEOPLE.anna.id,
+      });
+    });
+  });
+
+  describe('Add to a sprint', () => {
+    it('offers the backlog first and the open sprints but its own, each with its days, and preselects nothing', async () => {
+      const { step } = await render(fleetIssue({ sprint: null }));
+      const sprint = step('sprint');
+      expect([
+        sprint.crumb,
+        sprint.placeholder,
+        sprint.scope,
+        sprint.preselect,
+        sprint.nothingSelected,
+      ]).toEqual([
+        'Add FLT-449 to a sprint',
+        'Pick a sprint',
+        'Now in the backlog',
+        null,
+        'Pick a sprint.',
+      ]);
+      // Saturday 21 Nov: Sprint 14 runs to Thursday 26 Nov (4 working days); Sprint 15 begins on Friday 27 Nov.
+      expect(shape(sprint)).toEqual([
+        {
+          label: 'Sprints in Fleet',
+          options: [
+            'Sprint 14 · active | Sprint 14 | 4 days',
+            'Sprint 15 | Sprint 15 | Begins on Fri 27 Nov',
+          ],
+        },
+      ]);
+    });
+
+    it('offers Backlog first for an issue in a sprint, leaves its own out, and says Last day on a sprint’s last day', async () => {
+      const { step } = await render(REVIEW, {
+        routes: { 'GET /projects/FLT/sprints': ok({ ...SPRINTS, today: '2026-11-26' }) },
+      });
+      const sprint = step('sprint');
+      expect(sprint.scope).toBe('Now in Sprint 14');
+      expect(shape(sprint)[0]?.options).toEqual([
+        'Backlog',
+        'Sprint 15 | Sprint 15 | Begins on Fri 27 Nov',
+      ]);
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const last = await render(fleetIssue({ sprint: null }), {
+        routes: { 'GET /projects/FLT/sprints': ok({ ...SPRINTS, today: '2026-11-26' }) },
+      });
+      expect(shape(last.step('sprint'))[0]?.options[0]).toBe(
+        'Sprint 14 · active | Sprint 14 | Last day',
+      );
+    });
+
+    it('plans through the rail’s handler and says where the issue went', async () => {
+      const { step, server } = await render(REVIEW, {
+        routes: { 'POST /projects/FLT/order': ok({ issues: [{ key: 'FLT-449', sprint: null }] }) },
+      });
+      const backlog = option(step('sprint'), 'Backlog');
+      expect(backlog.said).toBe('Moved FLT-449 to the backlog.');
+      expect(await backlog.commit?.()).toBe(true);
+      expect(server.calls.find((call) => call.path === '/projects/FLT/order')?.body).toEqual({
+        keys: ['FLT-449'],
+        sprint: null,
+      });
+    });
+  });
+
+  it('follows the issue shown when the page moves from FLT-449 to FLT-450', async () => {
+    const other = fleetIssue({
+      id: '019aa0c0-0000-7000-8000-000000000501',
+      key: 'FLT-450',
+      title: 'Token expiry on a cold start',
+      status: status('Done'),
+      resolvedAt: '2026-11-20T09:00:00.000Z',
+    });
+    const { fixture, commands } = await render(REVIEW, {
+      routes: {
+        'GET /issues/FLT-450': ok(other),
+        'GET /issues/FLT-450/history': ok({ items: [], nextCursor: null }),
+      },
+    });
+    fixture.componentRef.setInput('key', 'FLT-450');
+    await fixture.whenStable();
+    expect(commands()?.subject).toEqual({ key: 'FLT-450', title: 'Token expiry on a cold start' });
+    expect(commands()?.verbs.map((verb) => verb.label)).toEqual([
+      'Move FLT-450 to…',
+      'Assign FLT-450 to…',
+      'Edit the description',
+    ]);
+  });
+});

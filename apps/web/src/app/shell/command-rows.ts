@@ -25,7 +25,9 @@ export type RowRun =
   /** The menu's own New issue: the Issues page of the project opens the dialog. */
   | { kind: 'new-issue'; projectKey: string; title?: string }
   /** Sign out's confirm step, which the menu builds itself. */
-  | { kind: 'sign-out' };
+  | { kind: 'sign-out' }
+  /** "Loading DSP-14…": Enter does nothing on it. */
+  | { kind: 'inert' };
 /** A row of the root level: how it ranks, how it is drawn, and what it does. */
 export type RootRow = RankRow & { view: CommandRowView; run: RowRun };
 
@@ -151,6 +153,21 @@ export function rootRows(sources: RootSources): RootRow[] {
     });
 
   if (key !== null) {
+    // The issue page before its issue arrived: one row, selected as row 1 and inert, so ⌘K ↵ while it loads never leaves the page; Move takes its place once the issue is there. It has no text, so typing never finds it.
+    const subject = sources.page?.subject;
+    if (sources.page?.loading && subject)
+      add(
+        'loading',
+        'subject',
+        'action',
+        {
+          kind: 'loading',
+          start: { kind: 'icon', name: 'search' },
+          label: $localize`Loading ${subject.key}:key:…`,
+        },
+        { kind: 'inert' },
+        { ofCurrentProject: true, text: '' },
+      );
     const verbs = [...(sources.page?.verbs ?? [])]
       .filter((verb) => VERB_ORDER.includes(verb.id))
       .sort((a, b) => VERB_ORDER.indexOf(a.id) - VERB_ORDER.indexOf(b.id));

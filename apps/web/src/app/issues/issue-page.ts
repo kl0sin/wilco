@@ -1,5 +1,7 @@
+import { Clipboard } from '@angular/cdk/clipboard';
 import {
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -36,7 +38,10 @@ import { IssueStore } from './issue.store';
 import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
+import { CommandRegistry } from '../commands/command-registry';
 import { rememberIssue } from '../commands/recent-issues';
+import { copyLine } from './board-words';
+import { issueCommands } from './issue-commands';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
 
 const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
@@ -160,8 +165,34 @@ export class IssuePage {
   private readonly card = viewChild(DescriptionCard);
   private readonly activity = viewChild(ActivitySection);
   private readonly rail = viewChild(DetailsRail);
+  private readonly clipboard = inject(Clipboard);
+  /** What the command menu offers on this page (design 2026-11-24): the issue's verbs, built from what the page shows, each ending in the page's own handler. A commit that saved puts focus on the heading when the change took the focused control away (the status pill with no move left). */
+  private readonly commands = computed(() =>
+    issueCommands(
+      {
+        key: this.key(),
+        state: this.store.state(),
+        issue: this.store.issue(),
+        project: this.store.project(),
+        people: this.store.people(),
+        sprints: this.store.sprints(),
+        me: this.session.person()?.id ?? null,
+        canUpdate: this.canUpdate(),
+        editing: this.editor.editingDescription(),
+        moving: this.editor.moving() !== null,
+      },
+      {
+        move: (target, extra) => this.refocused(this.move(target, extra)),
+        pick: (change) => this.refocused(this.pick(change)),
+        plan: (sprint) => this.refocused(this.plan(sprint)),
+        copy: () => this.copy(),
+        edit: () => this.editDescription(),
+      },
+    ),
+  );
 
   constructor() {
+    inject(CommandRegistry).provide(this.commands, inject(DestroyRef));
     effect(() => {
       const key = this.key();
       untracked(() => {
@@ -186,6 +217,21 @@ export class IssuePage {
     effect(() => {
       if (this.conflict()?.withDraft && !this.editor.draftOpen()) this.clearConflict();
     });
+  }
+
+  private async refocused(saving: Promise<boolean>): Promise<boolean> {
+    const saved = await saving;
+    if (saved) refocusAfterRender(this.injector, this.host);
+    return saved;
+  }
+
+  /** The command menu's Copy the line: the board's toast when it was copied; when it was not, where to copy it from. */
+  private copy(): void {
+    const key = this.store.issue()?.key ?? this.key();
+    if (this.clipboard.copy(copyLine(key)))
+      this.toasts.show($localize`Line for ${key}:key: copied. Paste it to your assistant.`, 'done');
+    else
+      this.toasts.show($localize`The line could not be copied. Copy it from the issue's header.`);
   }
 
   /** Takes the banner away (Dismiss, the refused draft closed, a save that worked); when focus was on Dismiss and fell to the body with it, it goes to the heading. */
@@ -227,14 +273,16 @@ export class IssuePage {
     if (back) this.soon(() => this.header()?.focusTitle());
   }
 
+  /** Answers whether the move was saved: a move to the same status already on its way (`null`) is not. */
   protected async move(
     target: Status,
     extra: { resolution?: string; note?: string },
-  ): Promise<void> {
+  ): Promise<boolean> {
     const result = await this.editor.move(target, extra);
-    if (result === null) return;
+    if (result === null) return false;
     if (result.closed) this.soon(() => this.focusStatus());
     this.settle(result.outcome);
+    return result.outcome.ok;
   }
 
   protected closeMove(): void {
@@ -242,7 +290,8 @@ export class IssuePage {
     this.soon(() => this.focusStatus());
   }
 
-  protected async pick(change: Omit<UpdateIssue, 'version'>): Promise<void> {
+  /** Answers whether the change was saved: the value the issue already has sends nothing and is not. */
+  protected async pick(change: Omit<UpdateIssue, 'version'>): Promise<boolean> {
     if (change.customValues) {
       // A new value of a field takes its old sentence away; the names are kept for a field the answer may take away.
       const ids = Object.keys(change.customValues);
@@ -252,12 +301,18 @@ export class IssuePage {
       for (const field of this.store.project()?.fields ?? [])
         if (ids.includes(field.id)) this.goneNames.set(field.id, field.name);
     }
-    this.settle(await this.editor.pick(change));
+    return this.answer(await this.editor.pick(change));
   }
 
-  /** The Sprint row's choice (plan decision 35): what a refusal says is the page's other saves' words. */
-  protected async plan(sprint: number | null): Promise<void> {
-    this.settle(await this.editor.plan(sprint));
+  /** The Sprint row's choice (plan decision 35): what a refusal says is the page's other saves' words. Answers whether it was saved: the sprint the issue is in sends nothing and is not. */
+  protected async plan(sprint: number | null): Promise<boolean> {
+    return this.answer(await this.editor.plan(sprint));
+  }
+
+  /** Settles a rail change and answers whether it saved; `closed` (nothing to save) is not a save. */
+  private answer(result: EditResult): boolean {
+    this.settle(result);
+    return result.ok && !('closed' in result);
   }
 
   /** Edit labels opens the field with the labels as they are, focused (wave C decision 10). */
