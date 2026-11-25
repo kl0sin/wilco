@@ -23,7 +23,9 @@ export type RowRun =
   /** `title`: New issue “…” on a miss passes the typed words. */
   | { kind: 'verb'; verb: CommandVerb; title?: string }
   /** The menu's own New issue: the Issues page of the project opens the dialog. */
-  | { kind: 'new-issue'; projectKey: string; title?: string };
+  | { kind: 'new-issue'; projectKey: string; title?: string }
+  /** Sign out's confirm step, which the menu builds itself. */
+  | { kind: 'sign-out' };
 /** A row of the root level: how it ranks, how it is drawn, and what it does. */
 export type RootRow = RankRow & { view: CommandRowView; run: RowRun };
 
@@ -150,8 +152,7 @@ export function rootRows(sources: RootSources): RootRow[] {
 
   if (key !== null) {
     const verbs = [...(sources.page?.verbs ?? [])]
-      // A verb with a step is offered once the menu has steps.
-      .filter((verb) => !verb.step && VERB_ORDER.includes(verb.id))
+      .filter((verb) => VERB_ORDER.includes(verb.id))
       .sort((a, b) => VERB_ORDER.indexOf(a.id) - VERB_ORDER.indexOf(b.id));
     for (const verb of verbs)
       add(
@@ -164,6 +165,7 @@ export function rootRows(sources: RootSources): RootRow[] {
           label: verb.label,
           ...(verb.value ? { value: valueView(verb.value) } : {}),
           ...(verb.keys ? { keyCap: verb.keys, hidden: onThisPage(verb.keys) } : {}),
+          ...(verb.step ? { chevron: true } : {}),
         },
         { kind: 'verb', verb },
         {
@@ -313,6 +315,16 @@ export function rootRows(sources: RootSources): RootRow[] {
       { typedOnly: true, phrases: [label, ...localList($localize`auto theme, system theme`)] },
     );
   }
+  // Sign out drops unsaved drafts, so it is typed only and asks first, in a step of its own.
+  const signOut = $localize`Sign out`;
+  add(
+    'sign-out',
+    'general',
+    'general',
+    { kind: 'action', start: { kind: 'icon', name: 'sign-out' }, label: signOut, chevron: true },
+    { kind: 'sign-out' },
+    { typedOnly: true, phrases: [signOut, ...localList($localize`sign out, log out, logout`)] },
+  );
   return rows;
 }
 

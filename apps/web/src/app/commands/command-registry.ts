@@ -66,6 +66,8 @@ export interface CommandOption {
   said?: string;
   /** Keep the menu open, busy, until the answer (End sprint, Sign out). */
   waits?: true;
+  /** What the row says while it waits, after --delay-busy ("Ending the sprint…"). */
+  busy?: string;
 }
 
 /** New issue's label and synonyms, the same for a page's verb and the menu's own (design 2026-11-24, "The actions of the first version"); the synonyms are one localised list, so translators can add words. */

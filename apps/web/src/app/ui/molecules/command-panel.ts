@@ -75,8 +75,8 @@ export class CommandPanel {
   readonly dismiss = output<void>();
 
   protected readonly uid = `wl-command-${panels++}`;
-  /** A step is a new view element, so it slides in. */
-  protected readonly views = computed(() => [this.view().crumbs.join('›')]);
+  /** A step is a new view element, so it slides in. Tracked by its key, not by identity: a whole new view is the point. */
+  protected readonly views = computed(() => [{ key: this.view().crumbs.join('›') }]);
   private readonly field = viewChild.required<ElementRef<HTMLInputElement>>('field');
   private readonly list = viewChild.required<ElementRef<HTMLElement>>('list');
 

@@ -315,6 +315,54 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await page.keyboard.press('Escape');
   await expect(menu(page)).toBeHidden();
 
+  // 10. Second steps, with Sign out. A General row is not selected while the title search runs, so the first Enter waits for Sign out to be selected; then the confirm opens with Stay signed in selected, and Enter on it goes back, signed in, on the same page.
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('log out');
+  await expect(selected(page)).toHaveText(/^\s*Sign out/);
+  await page.keyboard.press('Enter');
+  const crumbs = menu(page).locator('.crumbs');
+  await expect(crumbs).toHaveText('Sign out of wilco?');
+  await expect(field(page)).toHaveAttribute('aria-label', 'Sign out of wilco?: Confirm');
+  await expect(field(page)).toHaveValue('');
+  await expect(selected(page)).toContainText('Stay signed in');
+  await expect(
+    menu(page).getByText('Unsaved description drafts on this browser are dropped.'),
+  ).toBeVisible();
+  await expect(menu(page).getByText('Signed in as Anna K.')).toBeVisible();
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await checkAccessibility(page, `the command menu's Sign out confirm in ${scheme}`);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  // Tab goes over Back, the field and Close only (Close is hidden at 1440): from the field it wraps to Back.
+  const back = menu(page).getByRole('button', { name: 'Back' });
+  await page.keyboard.press('Tab');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveCount(0);
+  await expect(field(page)).toHaveValue('log out');
+  await expect(menu(page)).toBeVisible();
+  // Into the step again and out by Back, then by Escape: each goes back one step, focus in the field.
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText('Sign out of wilco?');
+  await back.click();
+  await expect(crumbs).toHaveCount(0);
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText('Sign out of wilco?');
+  await page.keyboard.press('Escape');
+  await expect(crumbs).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toBeHidden();
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/board$`));
+  await expect(
+    page.locator('aside').getByRole('button', { name: 'Search or jump to' }),
+  ).toBeVisible();
+
   // 7. At 390 × 844 with touch: the narrow button and the field in the slide-over open it, Close shows and closes, and focus goes to the narrow button.
   const narrow = await browser.newContext({
     viewport: { width: 390, height: 844 },

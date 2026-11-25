@@ -71,7 +71,7 @@
   [hidden]="!view.groups.length && !view.listMin"
   [style.--list-min.px]="view.listMin"
 >
-  @for (key of views(); track key) {
+  @for (each of views(); track each.key) {
     <div class="view" role="presentation" [attr.data-slide]="view.slide">
       <div class="highlight" aria-hidden="true" [hidden]="view.selected === null"></div>
       @for (group of view.groups; track group.id) {

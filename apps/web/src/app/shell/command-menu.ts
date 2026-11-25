@@ -19,22 +19,27 @@ import { issueSchema, issueSearchSchema } from '@wilco/contracts';
 import { filter, firstValueFrom } from 'rxjs';
 import { ApiClient } from '../api/api-client';
 import { trackPending } from '../api/pending';
-import type { CommandVerb } from '../commands/command-registry';
+import type { CommandOption, CommandStep, CommandVerb } from '../commands/command-registry';
 import { CommandRegistry } from '../commands/command-registry';
 import { readRecentIssues } from '../commands/recent-issues';
 import { ProjectsStore } from '../projects/projects.store';
 import { SessionStore } from '../session/session.store';
 import { ThemeService } from '../theme/theme.service';
+import { ToastService } from '../toasts/toast.service';
 import { announcePolitely, announcerId } from '../ui/atoms/announce';
+import type { IconName } from '../ui/atoms/icon';
 import {
   CommandPanel,
+  type CommandGlyph,
   type CommandGroupView,
   type CommandPanelView,
+  type CommandRowView,
 } from '../ui/molecules/command-panel';
 import {
   normaliseQuery,
   parseKey,
   rank,
+  scoreText,
   selectableWhilePending,
   steady,
   type GroupId,
@@ -82,6 +87,24 @@ const SEARCH_LIMIT = 20;
 /** The words of New issue “…” shown on its row; the title takes up to 100 (the query's cap). */
 const TITLE_SHOWN = 40;
 
+/** A second step on the stack (design 2026-11-24, "The actions of the first version"): the step as it opened (its options never change under it), its own text and highlight, which Back gives back. */
+interface Level {
+  step: CommandStep;
+  query: string;
+  /** The option row the step selects with no text, or for text that still matches it: the way back of a confirm, else the step's own choice unless it was cleared (row 1 of an empty query). */
+  preselect: string | null;
+  selected: string | null;
+  /** The menu's own step (Sign out): a refused commit closes by the plain-close rule. */
+  own: boolean;
+}
+
+/** A step's options shown for its text: filtered by label and sub with the label tiers, ordered by score then by their place in the step; empty groups left out. */
+interface ShownGroup {
+  id: string;
+  label: string;
+  options: { option: CommandOption; marks: Marks }[];
+}
+
 /** The last answer of the title search, for the query it was asked with: its rows stay while they still match a longer query. A failed one keeps the rows it had. */
 interface Answer {
   query: string;
@@ -110,6 +133,7 @@ interface Answer {
       (keys)="key($event)"
       (choose)="choose($event)"
       (point)="point($event)"
+      (back)="back()"
       (dismiss)="close()"
     />
     <span #countWords hidden i18n>{count(), plural,
@@ -117,6 +141,14 @@ interface Answer {
       =1 {1 result}
       other {{{ count() }} results}
     }</span>
+    <span #stepWords hidden i18n
+      >{count(), plural, =0 {No results} =1 {1 result} other {{{ count() }} results}
+      }{locked(), plural,
+        =0 {}
+        =1 {, 1 {{ lockedWhy() }}}
+        other {, {{ locked() }} {{ lockedWhy() }}}
+      }</span
+    >
   `,
   styles: `
     /* The pane covers the window and the card is placed here: from 900 px under the page's header line and centred on the sheet (right of the sidebar), under 900 px just below the slim top line and centred on the window, under 640 px the sheet's width. */
@@ -153,12 +185,15 @@ export class CommandMenu {
   private readonly projects = inject(ProjectsStore);
   private readonly session = inject(SessionStore);
   private readonly theme = inject(ThemeService);
+  private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   protected readonly announcer = announcerId(this.injector);
   private readonly panel = viewChild.required(CommandPanel, { read: ElementRef });
+  private readonly panelParts = viewChild.required(CommandPanel);
   private readonly countText = viewChild.required<ElementRef<HTMLElement>>('countWords');
+  private readonly stepText = viewChild.required<ElementRef<HTMLElement>>('stepWords');
   private readonly url = currentUrl();
   private readonly closed = firstValueFrom(this.ref.closed).then(() => undefined);
   private done = false;
@@ -178,9 +213,49 @@ export class CommandMenu {
   private readonly lookup = signal<Lookup | null>(null);
   /** The height of the list and the message above it, kept as the list's minimum while a search is pending, so the card never shrinks before the answer (a miss's message goes while the next search runs); 0 once the query settles. */
   private readonly listMin = signal(0);
-  /** Counts searches: an answer for an older query, or after the menu closed, is dropped. */
+  /** Counts searches: an answer for an older query, or after the menu closed or entered a step, is dropped. */
   private searches = 0;
   private searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The steps open over the root, the last one shown; empty at the root. */
+  private readonly levels = signal<readonly Level[]>([]);
+  private readonly top = computed(() => this.levels().at(-1) ?? null);
+  /** The option whose commit is on its way while the menu waits for it (End the sprint, Sign out): every key, the veil, Back and Close are ignored meanwhile. */
+  private readonly committing = signal<string | null>(null);
+  /** Which side the view shown last came in from. */
+  private readonly slide = signal<CommandPanelView['slide']>(null);
+  /** The taller of the two lists' heights, kept while a step slides in or out (`--dur-base`). */
+  private readonly hold = signal(0);
+  private holdTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The top step's options for its text, in their groups. */
+  private readonly stepGroups = computed<ShownGroup[]>(() => {
+    const level = this.top();
+    return level ? shownOptions(level.step, normaliseQuery(level.query)) : [];
+  });
+  /** The top step's options by row id, locked ones included. */
+  private readonly stepOptions = computed(
+    () =>
+      new Map(
+        (this.top()?.step.groups ?? []).flatMap((group) =>
+          group.options.map((option) => [optionRowId(option.id), option] as const),
+        ),
+      ),
+  );
+  /** The option rows the highlight may land on, in list order. */
+  private readonly stepIds = computed(() =>
+    this.stepGroups().flatMap((group) =>
+      group.options
+        .filter(({ option }) => !option.locked)
+        .map(({ option }) => optionRowId(option.id)),
+    ),
+  );
+  private readonly lockedShown = computed(() =>
+    this.stepGroups().flatMap((group) =>
+      group.options.filter(({ option }) => option.locked).map(({ option }) => option),
+    ),
+  );
+  protected readonly locked = computed(() => this.lockedShown().length);
+  protected readonly lockedWhy = computed(() => this.lockedShown()[0]?.locked ?? '');
   private readonly projectKey = computed(() => {
     const key = projectKeyOf(this.url());
     return projectShown(key, this.projects.projects(), this.projects.failed()) ? key : null;
@@ -262,7 +337,9 @@ export class CommandMenu {
       group.rows.filter(({ row }) => !row.locked).map(({ row }) => row.id),
     ),
   );
-  protected readonly count = computed(() => this.selectable().length);
+  protected readonly count = computed(() =>
+    this.top() ? this.stepIds().length : this.selectable().length,
+  );
   /** Row 1, when it may be selected: while a search is pending only a row that cannot leave the project ("No fast Enter away from the project"), and New issue “…” only where it opens the dialog in place. */
   private readonly first = computed(() => {
     const id = this.selectable()[0];
@@ -294,7 +371,61 @@ export class CommandMenu {
     },
   });
 
-  protected readonly view = computed<CommandPanelView>(() => {
+  protected readonly view = computed<CommandPanelView>(() =>
+    this.top() ? this.stepView() : this.rootView(),
+  );
+
+  /** The field's label in a step: the breadcrumb, then the step's placeholder ("Move DSP-14 to › Done: Pick a resolution"). */
+  private readonly stepLabel = computed(() => {
+    const level = this.top();
+    const crumbs = this.levels().map((each) => each.step.crumb);
+    return level
+      ? `${crumbs.join(' › ')}: ${level.step.placeholder}`
+      : $localize`Search or jump to`;
+  });
+
+  /** The step's message: none of its options matches the text, or else its note. */
+  private readonly stepMessage = computed(() => {
+    const level = this.top();
+    if (!level) return null;
+    const typed = level.query.trim().replace(/\s+/g, ' ');
+    if (typed && this.stepGroups().length === 0)
+      return {
+        text: $localize`No option matches “${typed}:query:”. Clear the text to see every choice.`,
+      };
+    return level.step.note ? { text: level.step.note } : null;
+  });
+
+  private stepView(): CommandPanelView {
+    const level = this.top() as Level;
+    const selected =
+      level.selected !== null && this.stepIds().includes(level.selected) ? level.selected : null;
+    const option = selected === null ? undefined : this.stepOptions().get(selected);
+    const committing = this.committing();
+    return {
+      crumbs: this.levels().map((each) => each.step.crumb),
+      fieldLabel: this.stepLabel(),
+      placeholder: level.step.placeholder,
+      query: level.query,
+      groups: this.stepGroups().map((group) => ({
+        id: group.id,
+        label: group.label,
+        rows: group.options.map(({ option, marks }) =>
+          optionView(option, marks, committing === option.id),
+        ),
+      })),
+      selected,
+      message: this.stepMessage(),
+      scope: level.step.scope,
+      enterVerb: option ? (option.next ? 'next step' : 'choose') : null,
+      escapeVerb: 'back',
+      listMin: this.hold(),
+      slide: this.slide(),
+      busy: committing !== null,
+    };
+  }
+
+  private rootView(): CommandPanelView {
     const selected = this.selected();
     const row = selected === null ? undefined : this.byId().get(selected);
     const name = this.projectName();
@@ -316,11 +447,11 @@ export class CommandMenu {
         : $localize`Issues in every project`,
       enterVerb: row ? enterVerb(row) : null,
       escapeVerb: this.query() ? 'clear' : 'close',
-      listMin: this.listMin(),
-      slide: null,
+      listMin: Math.max(this.listMin(), this.hold()),
+      slide: this.slide(),
       busy: this.pending(),
     };
-  });
+  }
 
   /** The message under the field, as shown and as said: the missing key, a miss, a failed search, or the wait with nothing to show. */
   private readonly message = computed<{ shown: CommandPanelView['message']; said: string } | null>(
@@ -368,15 +499,38 @@ export class CommandMenu {
       viewport?.removeEventListener('resize', fit);
       clearTimeout(this.sayTimer);
       clearTimeout(this.searchTimer);
+      clearTimeout(this.holdTimer);
     });
   }
 
-  /** A plain close: focus goes back to the opener, or when it is gone or hidden, to the first opener in sight. */
+  /** A plain close: focus goes back to the opener, or when it is gone or hidden, to the first opener in sight. Not while a commit waits for its answer. */
   close(): void {
-    this.finish(true);
+    if (!this.waiting()) this.finish(true);
+  }
+
+  /** A commit waits for its answer (End the sprint, Sign out): the launcher ignores Mod+K meanwhile. */
+  waiting(): boolean {
+    return this.committing() !== null;
   }
 
   protected type(value: string): void {
+    if (this.waiting()) return;
+    const level = this.top();
+    if (level) {
+      // New text keeps the step's own choice while it still matches, else selects the first option.
+      const ids = shownOptions(level.step, normaliseQuery(value)).flatMap((group) =>
+        group.options
+          .filter(({ option }) => !option.locked)
+          .map(({ option }) => optionRowId(option.id)),
+      );
+      const keep = level.preselect !== null && ids.includes(level.preselect);
+      this.updateTop({
+        query: value,
+        selected: keep || !value.trim() ? level.preselect : (ids[0] ?? null),
+      });
+      this.sayCount(SAY_TYPED_MS);
+      return;
+    }
     const before = this.normal();
     const height = this.listHeight();
     this.query.set(value);
@@ -469,37 +623,74 @@ export class CommandMenu {
   /** Every key in the field (the panel's `keys`). Home, End and the page keys stay the field's, Tab the focus trap's; Mod+K is the launcher's. */
   protected key(event: KeyboardEvent): void {
     if (event.isComposing) return;
+    // While a commit waits for its answer nothing is typed or chosen; Tab stays the focus trap's.
+    if (this.waiting()) {
+      if (event.key !== 'Tab') event.preventDefault();
+      return;
+    }
+    const level = this.top();
     switch (event.key) {
       case 'ArrowDown':
       case 'ArrowUp':
         event.preventDefault();
-        this.step(event.key === 'ArrowDown' ? 1 : -1);
+        this.move(event.key === 'ArrowDown' ? 1 : -1);
         return;
       case 'Enter':
         event.preventDefault();
-        // A held or bounced Enter never acts, nor a modified one: Mod+Enter is the create of the dialog New issue opens, so the menu taking it would let the next Mod+Enter create.
+        // A held or bounced Enter never acts, so the one that opened a step never commits in it; nor a modified one: Mod+Enter is the create of the dialog New issue opens, so the menu taking it would let the next Mod+Enter create.
         if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-        if (this.selected() === null && this.pending())
+        if (level) {
+          const option =
+            level.selected === null ? undefined : this.stepOptions().get(level.selected);
+          if (option && this.stepIds().includes(level.selected ?? '')) void this.pick(option);
+          else announcePolitely(this.injector, level.step.nothingSelected, () => !this.done);
+        } else if (this.selected() === null && this.pending())
           announcePolitely(this.injector, $localize`Still searching`, () => !this.done);
         else this.run(this.selected());
         return;
       case 'Escape':
         event.preventDefault();
-        if (this.query()) {
-          // Cleared in the field at once, not at the next render: a key typed right after Escape starts the new text instead of joining the old.
-          (event.target as HTMLInputElement).value = '';
-          this.type('');
-        } else this.close();
+        // At the root the text is cleared in the field at once, not at the next render: a key typed right after Escape starts the new text instead of joining the old.
+        if (!level && this.query()) (event.target as HTMLInputElement).value = '';
+        this.escape();
+        return;
+      case 'Backspace':
+        // In an empty field of a step, Backspace goes back one step; never on a repeat, and never at the root.
+        if (level && level.query === '' && !event.repeat) {
+          event.preventDefault();
+          this.back();
+        }
         return;
     }
   }
 
+  /** The Escape order: back one step, else clear the text, else a plain close. */
+  private escape(): void {
+    if (this.waiting()) return;
+    if (this.top()) this.back();
+    else if (this.query()) this.type('');
+    else this.close();
+  }
+
   protected choose(id: string): void {
+    if (this.waiting()) return;
+    if (this.top()) {
+      const option = this.stepOptions().get(id);
+      if (!option) return;
+      this.updateTop({ selected: id });
+      void this.pick(option);
+      return;
+    }
     this.selected.set(id);
     this.run(id);
   }
 
   protected point(id: string): void {
+    if (this.waiting()) return;
+    if (this.top()) {
+      this.updateTop({ selected: id });
+      return;
+    }
     this.selected.set(id);
     this.moved.set(true);
   }
@@ -514,20 +705,140 @@ export class CommandMenu {
     this.pressed = false;
   }
 
-  /** Escape with focus on Close: the dialog does not close itself (`disableClose`), so it is a plain close here. An Escape that ends a composition in the field is the input method's. */
+  /** Escape with focus off the field (on Back or Close): the dialog does not close itself (`disableClose`), so the Escape order runs here. An Escape that ends a composition in the field is the input method's. */
   protected escapeOutsideField(event: Event): void {
     if (event.defaultPrevented || (event as KeyboardEvent).isComposing) return;
     event.preventDefault();
-    this.close();
+    this.escape();
   }
 
-  private step(by: 1 | -1): void {
-    const ids = this.selectable();
+  /** The arrows: they wrap and skip locked rows. */
+  private move(by: 1 | -1): void {
+    const level = this.top();
+    const ids = level ? this.stepIds() : this.selectable();
     if (ids.length === 0) return;
-    const at = ids.indexOf(this.selected() ?? '');
+    const at = ids.indexOf((level ? level.selected : this.selected()) ?? '');
     const next = at < 0 ? (by > 0 ? 0 : ids.length - 1) : (at + by + ids.length) % ids.length;
+    if (level) {
+      this.updateTop({ selected: ids[next] ?? null });
+      return;
+    }
     this.selected.set(ids[next] ?? null);
     this.moved.set(true);
+  }
+
+  /** Back one step (Escape, Back, Backspace in an empty field, or a confirm's way back), with that level's text and highlight as they were. */
+  protected back(): void {
+    if (this.waiting() || this.levels().length === 0) return;
+    this.change(() => this.levels.update((levels) => levels.slice(0, -1)), 'back');
+  }
+
+  /** Opens `step` over the level shown. A search still on its way is dropped: it never changes the step, and Back shows the root without it until a new search runs. `cleared`: the verb was row 1 of an empty query and is not Move, so a committing preselection is dropped; a confirm's way back is always preselected. */
+  private enter(step: CommandStep, how: { cleared: boolean; own?: boolean }): void {
+    clearTimeout(this.searchTimer);
+    this.searches++;
+    this.settle();
+    const options = step.groups
+      .flatMap((group) => group.options)
+      .filter((option) => !option.locked);
+    const asked = options.find((option) => option.id === step.preselect);
+    const chosen = options.find((option) => option.back) ?? (how.cleared ? undefined : asked);
+    const preselect = chosen ? optionRowId(chosen.id) : null;
+    const level: Level = { step, query: '', preselect, selected: preselect, own: how.own ?? false };
+    this.change(() => this.levels.update((levels) => [...levels, level]), 'forward');
+  }
+
+  /** Changes the level shown: the list keeps the taller of the two heights while the views slide, focus goes to the field (Back may have had it), and the new level is said once it has rendered. */
+  private change(apply: () => void, slide: 'forward' | 'back'): void {
+    this.hold.set(Math.max(this.hold(), this.listHeight()));
+    clearTimeout(this.holdTimer);
+    this.holdTimer = setTimeout(() => this.hold.set(0), this.slideTime());
+    apply();
+    this.slide.set(slide);
+    this.panelParts().focusField();
+    this.sayCount(SAY_TYPED_MS, true);
+  }
+
+  /** `--dur-base` in ms, the time a step takes to slide in; 0 when it cannot be read. */
+  private slideTime(): number {
+    const view = this.document.defaultView;
+    const value = view
+      ? view.getComputedStyle(this.document.documentElement).getPropertyValue('--dur-base').trim()
+      : '';
+    const time = parseFloat(value);
+    if (Number.isNaN(time)) return 0;
+    return value.endsWith('ms') ? time : time * 1000;
+  }
+
+  private updateTop(change: Partial<Pick<Level, 'query' | 'selected'>>): void {
+    this.levels.update((levels) => {
+      const top = levels.at(-1);
+      return top ? [...levels.slice(0, -1), { ...top, ...change }] : levels;
+    });
+  }
+
+  /** An option of the step shown. Its way back goes back one step, a next step opens over it, and a commit is the only way the menu changes data: at once with a plain close, or, for an option that waits, with the menu open and busy until the answer, then closing without giving focus back (the page or the sign-in page takes it), except for the menu's own Sign out refused, which is a plain close. The success sentence is said only when the commit answers that it saved. */
+  private async pick(option: CommandOption): Promise<void> {
+    if (option.locked || this.waiting()) return;
+    if (option.back) {
+      this.back();
+      return;
+    }
+    if (option.next) {
+      this.enter(option.next(), { cleared: false });
+      return;
+    }
+    const commit = option.commit;
+    if (!commit) return;
+    const own = this.top()?.own ?? false;
+    let saved: boolean;
+    if (option.waits) {
+      this.committing.set(option.id);
+      saved = await commit().catch(() => false);
+      this.committing.set(null);
+      this.finish(!saved && own);
+    } else {
+      this.finish(true);
+      saved = await commit().catch(() => false);
+    }
+    if (saved && option.said) announcePolitely(this.injector, option.said);
+  }
+
+  /** Sign out's confirm (design 2026-11-24, the actions table): Stay signed in first and selected, Sign out waits for the server; a refusal says the user menu's sentence in a toast. */
+  private signOutStep(): CommandStep {
+    return {
+      crumb: $localize`Sign out of wilco?`,
+      placeholder: $localize`Confirm`,
+      scope: $localize`Signed in as ${this.session.person()?.name ?? ''}:name:`,
+      note: $localize`Unsaved description drafts on this browser are dropped.`,
+      groups: [
+        {
+          label: '',
+          options: [
+            {
+              id: 'stay',
+              label: $localize`Stay signed in`,
+              glyph: { kind: 'icon', name: 'chevron-left' },
+              back: true,
+            },
+            {
+              id: 'sign-out',
+              label: $localize`Sign out`,
+              glyph: { kind: 'icon', name: 'sign-out' },
+              waits: true,
+              busy: $localize`Signing out…`,
+              commit: async () => {
+                const signedOut = await this.session.signOut();
+                if (!signedOut) this.toasts.show($localize`Could not sign out. Try again.`);
+                return signedOut;
+              },
+            },
+          ],
+        },
+      ],
+      preselect: 'stay',
+      nothingSelected: $localize`Choose Stay signed in or Sign out.`,
+    };
   }
 
   private run(id: string | null): void {
@@ -546,7 +857,14 @@ export class CommandMenu {
         void this.jump(run.url);
         return;
       case 'verb':
-        this.verb(run.verb, run.title ?? null);
+        if (run.verb.step) {
+          // Row 1 of an empty query opens with nothing to commit selected, unless it is Move: ⌘K ↵ ↵ is learnt as Move.
+          const first = this.normal() === '' && this.selectable()[0] === row.id;
+          this.enter(run.verb.step(), { cleared: first && run.verb.id !== 'move' });
+        } else this.verb(run.verb, run.title ?? null);
+        return;
+      case 'sign-out':
+        this.enter(this.signOutStep(), { cleared: false, own: true });
         return;
       case 'new-issue':
         // The Issues page of the project takes the request once it has loaded, and opens its dialog; a cancelled or failed jump drops it.
@@ -595,12 +913,26 @@ export class CommandMenu {
     target?.focus();
   }
 
-  /** Says the result count, or the message in its place, once the list has settled; a newer call replaces one still due, and a search still on its way says it when it lands. */
-  private sayCount(after: number): void {
+  /** Says the result count, or the message in its place, once the list has settled; a newer call replaces one still due, and a search still on its way says it when it lands. `level`: a step was entered or left, so the field's label comes first, then a step's note, then its counts with the locked options apart ("Move DSP-14 to: Pick a status. 3 results, 4 not allowed from Code review."). */
+  private sayCount(after: number, level = false): void {
     clearTimeout(this.sayTimer);
     this.sayTimer = setTimeout(() => {
       if (this.done || this.pending()) return;
-      const text = this.message()?.said || this.countText().nativeElement.textContent?.trim();
+      const step = this.top();
+      const words = (element: ElementRef<HTMLElement>) =>
+        element.nativeElement.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+      let text: string;
+      if (step && level)
+        text = [`${this.stepLabel()}.`, step.step.note, `${words(this.stepText())}.`]
+          .filter(Boolean)
+          .join(' ');
+      else if (step)
+        text =
+          (this.stepGroups().length ? '' : this.stepMessage()?.text) || words(this.countText());
+      else {
+        const said = this.message()?.said || words(this.countText());
+        text = level ? `${this.stepLabel()}. ${said}` : said;
+      }
       if (text) announcePolitely(this.injector, text, () => !this.done);
     }, after);
   }
@@ -781,8 +1113,59 @@ export function open(injector: Injector, returnTo: HTMLElement | null): CommandM
     panelClass: 'wl-command-pane',
   });
   return {
-    close: () => ref.componentInstance?.close() ?? ref.close(),
+    // The menu's own close, which a waiting commit refuses; the dialog's only before the menu exists.
+    close: () => (ref.componentInstance ? ref.componentInstance.close() : ref.close()),
     closed: firstValueFrom(ref.closed).then(() => undefined),
-    waiting: () => false,
+    waiting: () => ref.componentInstance?.waiting() ?? false,
   };
+}
+
+/** A step option's row id: unique in the panel, with no whitespace, apart from the root's ids. */
+const optionRowId = (id: string) => `option-${id.replace(/\s+/g, '-')}`;
+
+function shownOptions(step: CommandStep, query: string): ShownGroup[] {
+  return step.groups
+    .map((group, at) => ({
+      id: `step-${at}`,
+      label: group.label,
+      options: group.options
+        .map((option, order) => {
+          const text = option.sub ? `${option.label} ${option.sub}` : option.label;
+          const found = query ? scoreText(query, text) : { score: 0, marks: [] };
+          return found && { option, order, score: found.score, marks: found.marks };
+        })
+        .filter((each) => each !== null)
+        .sort((a, b) => b.score - a.score || a.order - b.order)
+        .map(({ option, marks }) => ({ option, marks })),
+    }))
+    .filter((group) => group.options.length > 0);
+}
+
+/** One option as its row draws it: the target's glyph, the name and its quiet sub, the meta or, while it waits, its busy words; a chevron for a next step; a lock and the hidden reason for a locked one. */
+function optionView(option: CommandOption, marks: Marks, busy: boolean): CommandRowView {
+  return {
+    id: optionRowId(option.id),
+    kind: 'option',
+    start: optionGlyph(option.glyph),
+    label: option.label,
+    marks: inLabel(marks, option.label.length),
+    ...(option.sub ? { sub: option.sub } : {}),
+    ...(busy ? { busy: true, meta: option.busy ?? '' } : option.meta ? { meta: option.meta } : {}),
+    ...(option.next ? { chevron: true } : {}),
+    ...(option.locked ? { locked: true, hidden: option.locked } : {}),
+  };
+}
+
+/** A status glyph, a face at 20 px, or an icon; an option with none (a resolution) draws the check, as the styleguide's resolution step does. */
+function optionGlyph(glyph: CommandOption['glyph']): CommandGlyph {
+  switch (glyph?.kind) {
+    case 'icon':
+      return { kind: 'icon', name: glyph.name as IconName };
+    case 'status':
+      return glyph;
+    case 'person':
+      return { kind: 'person', person: glyph.person, size: 20 };
+    default:
+      return { kind: 'icon', name: 'check' };
+  }
 }

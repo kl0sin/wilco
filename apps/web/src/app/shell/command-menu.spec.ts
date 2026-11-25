@@ -10,6 +10,7 @@ import { ANNA } from '../session/testing';
 import { rememberIssue } from '../commands/recent-issues';
 import { fleetIssue, listItem } from '../issues/testing';
 import { ThemeService } from '../theme/theme.service';
+import { ToastService } from '../toasts/toast.service';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { open, placeholderName, type CommandMenuHandle } from './command-menu';
 import { DEPOT, DISPATCH } from './testing';
@@ -87,6 +88,7 @@ async function at(
     page?: PageCommands;
     projects?: readonly unknown[];
     issues?: Issues;
+    signOut?: () => Promise<boolean>;
   } = {},
 ) {
   const server = fakeServer({
@@ -112,7 +114,13 @@ async function at(
         { path: 'stay', component: Blank, canDeactivate: [() => false] },
         { path: '**', component: Blank },
       ]),
-      { provide: SessionClient, useValue: { me: () => Promise.resolve(options.me ?? ANNA) } },
+      {
+        provide: SessionClient,
+        useValue: {
+          me: () => Promise.resolve(options.me ?? ANNA),
+          signOut: options.signOut ?? (() => Promise.resolve(false)),
+        },
+      },
     ],
   });
   await TestBed.inject(SessionStore).load();
@@ -414,9 +422,10 @@ describe('CommandMenu', () => {
     expect(options()).toEqual(['> Custom fields']);
   });
 
-  it('draws the page’s verbs in the fixed order whatever order they come in, leaving out those with a step', async () => {
-    await at('/projects/DSP/backlog', {
+  it('draws the page’s verbs in the fixed order whatever order they come in', async () => {
+    await at('/issues/DSP-14', {
       page: {
+        subject: { key: 'DSP-14', title: 'Arrival window shows in the wrong time zone' },
         verbs: [
           verb('plan-sprint', 'Plan a sprint'),
           verb('move', 'Move DSP-14 to…', {
@@ -433,8 +442,9 @@ describe('CommandMenu', () => {
         ],
       },
     });
-    expect(options().slice(0, 3)).toEqual([
-      '> New issue (C on this page)',
+    expect(options().slice(0, 4)).toEqual([
+      '> Move DSP-14 to…',
+      'New issue (C on this page)',
       'Plan a sprint',
       'Issues',
     ]);
@@ -876,6 +886,536 @@ describe('CommandMenu', () => {
       expect(labels).toContain('Recent');
       expect(options()).toContain(`DPF-7 ${DOCK} Depot floor`);
       expect(options()).toContain('DSP-14 Arrival window shows in the wrong time zone');
+    });
+  });
+
+  describe('steps', () => {
+    const ISSUE = { key: 'DSP-14', title: 'Arrival window shows in the wrong time zone' };
+    const crumbs = () =>
+      [...document.querySelectorAll('[role="dialog"] .crumbs > span')].map((crumb) =>
+        crumb.textContent?.trim(),
+      );
+    const message = () => words(document.querySelector('[role="dialog"] .message'));
+    const scope = () => document.querySelector('[role="dialog"] .scope')?.textContent?.trim();
+    const said = () => document.getElementById('wl-announcer')?.textContent ?? '';
+    const later = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    const saved = () => vi.fn(() => Promise.resolve(true));
+
+    /** The issue page's Move: Ready for QA forward (preselected), Done asking for a resolution, the rest locked. */
+    function move(commit = saved(), locked = ['To do']) {
+      return verb('move', 'Move DSP-14 to…', {
+        value: { kind: 'status', name: 'Code review', color: 'st-review' },
+        step: () => ({
+          crumb: 'Move DSP-14 to',
+          placeholder: 'Pick a status',
+          scope: 'Now Code review',
+          groups: [
+            {
+              label: 'From Code review, the workflow allows',
+              options: [
+                {
+                  id: 'ready',
+                  label: 'Ready for QA',
+                  sub: 'Send to QA',
+                  glyph: { kind: 'status', name: 'Ready for QA', color: 'st-readyqa' },
+                  commit,
+                  said: 'Moved DSP-14 to Ready for QA.',
+                },
+                {
+                  id: 'done',
+                  label: 'Done',
+                  meta: 'Asks for a resolution',
+                  glyph: { kind: 'status', name: 'Done', color: 'st-done' },
+                  next: () => ({
+                    crumb: 'Done',
+                    placeholder: 'Pick a resolution',
+                    scope: 'Done asks how it ended',
+                    groups: [
+                      {
+                        label: 'Resolutions of Done',
+                        options: [
+                          { id: 'fixed', label: 'Fixed', commit },
+                          { id: 'wontfix', label: 'Won’t fix', commit },
+                        ],
+                      },
+                    ],
+                    preselect: null,
+                    nothingSelected: 'Choose a resolution.',
+                  }),
+                },
+              ],
+            },
+            {
+              label: 'Not from Code review',
+              options: locked.map((label) => ({
+                id: label.toLowerCase().replace(/\W+/g, '-'),
+                label,
+                locked: 'not allowed from Code review',
+              })),
+            },
+          ],
+          preselect: 'ready',
+          nothingSelected: 'Pick a status.',
+        }),
+      });
+    }
+    /** The issue page's Assign: you preselected. */
+    function assign(commit = saved()) {
+      return verb('assign', 'Assign DSP-14 to…', {
+        step: () => ({
+          crumb: 'Assign DSP-14 to',
+          placeholder: 'Find a person',
+          scope: 'Now Piotr',
+          groups: [
+            {
+              label: 'People who can read Dispatch',
+              options: [
+                {
+                  id: 'nobody',
+                  label: 'Unassigned',
+                  glyph: { kind: 'person', person: null },
+                  commit,
+                },
+                { id: 'anna', label: 'Anna K.', sub: '(you)', commit, said: 'Assigned to you.' },
+                { id: 'jan', label: 'Jan S.', commit },
+              ],
+            },
+          ],
+          preselect: 'anna',
+          nothingSelected: 'Pick a person.',
+        }),
+      });
+    }
+    /** The backlog's End the sprint, a confirm; `preselect` is what the page asks for, which the menu overrules for the way back. */
+    function endSprint(commit: () => Promise<boolean>, preselect: string | null = 'keep') {
+      return verb('end-sprint', 'End Route stability now…', {
+        typedOnly: { phrases: ['End Route stability now', 'end sprint'] },
+        step: () => ({
+          crumb: 'End Route stability now?',
+          placeholder: 'Confirm',
+          scope: 'Route stability ends on Fri 27 Nov',
+          note: 'Unfinished issues go back to the backlog.',
+          groups: [
+            {
+              label: '',
+              options: [
+                { id: 'keep', label: 'Keep it running', back: true },
+                {
+                  id: 'end',
+                  label: 'End Route stability now',
+                  commit,
+                  waits: true,
+                  busy: 'Ending the sprint…',
+                },
+              ],
+            },
+          ],
+          preselect,
+          nothingSelected: 'Pick one.',
+        }),
+      });
+    }
+
+    it('opens a step from its row: the breadcrumb and Back, the step’s label, placeholder, scope and options, the forward status selected', async () => {
+      const { press } = await at('/issues/DSP-14', {
+        page: { subject: ISSUE, verbs: [move(), assign()] },
+      });
+      expect(selected()).toBe('Move DSP-14 to… Code review');
+      await press('Enter');
+      const back = document.querySelector('[role="dialog"] button.back');
+      expect([
+        crumbs(),
+        back?.getAttribute('aria-label'),
+        back?.getAttribute('aria-keyshortcuts'),
+        field()?.getAttribute('aria-label'),
+        field()?.placeholder,
+        field()?.value,
+        scope(),
+      ]).toEqual([
+        ['Move DSP-14 to'],
+        'Back',
+        'Escape',
+        'Move DSP-14 to: Pick a status',
+        'Pick a status',
+        '',
+        'Now Code review',
+      ]);
+      expect(options()).toEqual([
+        '> Ready for QA Send to QA',
+        'Done Asks for a resolution',
+        'To do not allowed from Code review',
+      ]);
+      expect(
+        document.querySelector('[role="dialog"] [role="option"][aria-disabled="true"]')
+          ?.textContent,
+      ).toContain('To do');
+      expect(
+        words(document.querySelector('[role="dialog"] .foot'), true).replace(/ Now.*$/, ''),
+      ).toBe('↑ ↓ move ↵ choose Esc back');
+    });
+
+    it('goes a step deeper for an option with a next step, and back to it with its highlight', async () => {
+      const { press } = await at('/issues/DSP-14', { page: { subject: ISSUE, verbs: [move()] } });
+      await press('Enter');
+      await press('ArrowDown');
+      // The arrows skip a locked option, and wrap.
+      await press('ArrowDown');
+      expect(selected()).toBe('Ready for QA Send to QA');
+      await press('ArrowDown');
+      await press('Enter');
+      expect([crumbs(), field()?.getAttribute('aria-label'), selected()]).toEqual([
+        ['Move DSP-14 to', 'Done'],
+        'Move DSP-14 to › Done: Pick a resolution',
+        null,
+      ]);
+      await press('Escape');
+      expect([crumbs(), selected()]).toEqual([['Move DSP-14 to'], 'Done Asks for a resolution']);
+    });
+
+    it('goes back one step on Escape, Back and Backspace in an empty field, with the earlier text and highlight; Backspace does nothing at the root', async () => {
+      const { press, type, searched, settle } = await at('/issues/DSP-14', {
+        page: { subject: ISSUE, verbs: [move(), assign()] },
+      });
+      await type('assign');
+      await searched();
+      expect(selected()).toBe('Assign DSP-14 to…');
+      await press('Enter');
+      await type('ja');
+      expect(options()).toEqual(['> Jan S.']);
+      // With text, Backspace is the field's own.
+      await press('Backspace');
+      expect(crumbs()).toEqual(['Assign DSP-14 to']);
+      await press('Escape');
+      expect([crumbs(), field()?.value, selected()]).toEqual([[], 'assign', 'Assign DSP-14 to…']);
+      await press('Enter');
+      expect(field()?.value).toBe('');
+      await press('Backspace', { repeat: true });
+      expect(crumbs()).toEqual(['Assign DSP-14 to']);
+      await press('Backspace');
+      expect([crumbs(), field()?.value, selected()]).toEqual([[], 'assign', 'Assign DSP-14 to…']);
+      await press('Enter');
+      const back = document.querySelector<HTMLButtonElement>('[role="dialog"] button.back');
+      back?.focus();
+      back?.click();
+      await settle();
+      expect([crumbs(), document.activeElement === field()]).toEqual([[], true]);
+      await press('Enter');
+      // Escape with focus off the field (on Back) goes back too, and focus returns to the field.
+      document.querySelector<HTMLButtonElement>('[role="dialog"] button.back')?.focus();
+      document
+        .querySelector('[role="dialog"] button.back')
+        ?.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+        );
+      await settle();
+      expect([crumbs(), dialog() !== null, document.activeElement === field()]).toEqual([
+        [],
+        true,
+        true,
+      ]);
+      await type('');
+      await press('Backspace');
+      expect([dialog() !== null, crumbs()]).toEqual([true, []]);
+    });
+
+    it('commits nothing on a held Enter after the one that opened the step; a second press moves, closes with focus on the opener, and says so', async () => {
+      const commit = saved();
+      const { press, opener } = await at('/issues/DSP-14', {
+        page: { subject: ISSUE, verbs: [move(commit)] },
+      });
+      await press('Enter');
+      await press('Enter', { repeat: true });
+      expect([commit.mock.calls.length, crumbs()]).toEqual([0, ['Move DSP-14 to']]);
+      await press('Enter');
+      expect([commit.mock.calls.length, dialog(), document.activeElement]).toEqual([
+        1,
+        null,
+        opener,
+      ]);
+      await later(ANNOUNCE_DELAY_MS + 50);
+      expect(said()).toBe('Moved DSP-14 to Ready for QA.');
+    });
+
+    it('says no success sentence when the commit answers false', async () => {
+      const commit = vi.fn(() => Promise.resolve(false));
+      const { press } = await at('/issues/DSP-14', {
+        page: { subject: ISSUE, verbs: [move(commit)] },
+      });
+      await press('Enter');
+      await press('Enter');
+      await later(ANNOUNCE_DELAY_MS + 50);
+      expect([commit.mock.calls.length, dialog(), said()]).toEqual([1, null, '']);
+    });
+
+    it('opens Assign with nothing selected when it is row 1 of an empty query, and Enter says so; reached by the arrows or by typing, it keeps you selected', async () => {
+      const commit = saved();
+      const first = await at('/issues/DSP-14', {
+        page: { subject: ISSUE, verbs: [assign(commit)] },
+      });
+      expect(selected()).toBe('Assign DSP-14 to…');
+      await first.press('Enter');
+      expect([crumbs(), selected()]).toEqual([['Assign DSP-14 to'], null]);
+      await first.press('Enter');
+      await later(ANNOUNCE_DELAY_MS + 50);
+      expect([commit.mock.calls.length, said(), dialog() !== null]).toEqual([
+        0,
+        'Pick a person.',
+        true,
+      ]);
+      first.handle().close();
+      await first.reopen();
+      await first.type('assign');
+      await first.searched();
+      await first.press('Enter');
+      expect(selected()).toBe('Anna K. (you)');
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      // Row 2 under Move: ⌘K ↓ ↵ ↵ assigns you.
+      const second = await at('/issues/DSP-14', {
+        page: { subject: ISSUE, verbs: [move(), assign(commit)] },
+      });
+      await second.press('ArrowDown');
+      await second.press('Enter');
+      expect(selected()).toBe('Anna K. (you)');
+      await second.press('Enter');
+      expect(commit.mock.calls.length).toBe(1);
+    });
+
+    it('always preselects a confirm’s way back, whatever the step asks, and Enter on it goes back one step', async () => {
+      const commit = saved();
+      const { press, type, searched } = await at('/projects/DSP/backlog', {
+        page: { verbs: [endSprint(commit, 'end')] },
+      });
+      await type('end sprint');
+      await searched();
+      expect(selected()).toBe('End Route stability now…');
+      await press('Enter');
+      expect([crumbs(), selected(), message()]).toEqual([
+        ['End Route stability now?'],
+        'Keep it running',
+        'Unfinished issues go back to the backlog.',
+      ]);
+      // Typing keeps the way back selected while it still matches.
+      await type('n');
+      expect(selected()).toBe('Keep it running');
+      await type('');
+      await press('Enter');
+      expect([crumbs(), field()?.value, commit.mock.calls.length, dialog() !== null]).toEqual([
+        [],
+        'end sprint',
+        0,
+        true,
+      ]);
+    });
+
+    it('waits on an option that waits, busy, ignoring Escape, the arrows, Enter, Back, Close, the veil and a close from Mod+K until the answer, then closes without giving focus back', async () => {
+      let answer: (ok: boolean) => void = () => undefined;
+      const commit = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+      const { press, type, searched, handle, opener, settle } = await at('/projects/DSP/backlog', {
+        page: { verbs: [endSprint(commit)] },
+      });
+      await type('end sprint');
+      await searched();
+      await press('Enter');
+      await press('ArrowDown');
+      expect(selected()).toBe('End Route stability now');
+      await press('Enter');
+      expect([commit.mock.calls.length, handle().waiting()]).toEqual([1, true]);
+      const row = document.querySelector('[role="dialog"] [role="option"][aria-selected="true"]');
+      expect([row?.getAttribute('aria-busy'), words(row)]).toEqual([
+        'true',
+        'End Route stability now Ending the sprint…',
+      ]);
+      for (const key of ['Escape', 'ArrowUp', 'Enter', 'Backspace']) await press(key);
+      document.querySelector<HTMLButtonElement>('[role="dialog"] button.back')?.click();
+      document.querySelector<HTMLButtonElement>('[role="dialog"] button.close')?.click();
+      document.querySelector<HTMLElement>('[role="dialog"] [role="option"]')?.click();
+      const host = document.querySelector<HTMLElement>('app-command-menu');
+      host?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      host?.click();
+      handle().close();
+      await settle();
+      expect([dialog() !== null, crumbs(), selected(), commit.mock.calls.length]).toEqual([
+        true,
+        ['End Route stability now?'],
+        'End Route stability now Ending the sprint…',
+        1,
+      ]);
+      answer(false);
+      await later(0);
+      await settle();
+      expect([dialog(), document.activeElement === opener, handle().waiting()]).toEqual([
+        null,
+        false,
+        false,
+      ]);
+    });
+
+    it('keeps a step as it opened when a late search answer lands, and Back shows the root without it', async () => {
+      let release: (reply: Reply) => void = () => undefined;
+      const reply = new Promise<Reply>((resolve) => (release = resolve));
+      const { searched } = await at('/issues/DSP-14', {
+        page: { subject: ISSUE, verbs: [assign()] },
+        issues: () => reply,
+      });
+      const input = field();
+      if (!input) throw new Error('the menu is not open');
+      input.value = 'as';
+      input.dispatchEvent(new Event('input'));
+      await later(200);
+      // The search is on its way; Assign, a verb of the issue on screen, may be selected meanwhile.
+      expect(selected()).toBe('Assign DSP-14 to…');
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+      await later(20);
+      const step = options();
+      expect([crumbs(), step]).toEqual([
+        ['Assign DSP-14 to'],
+        ['Unassigned', '> Anna K. (you)', 'Jan S.'],
+      ]);
+      release(found(hit('DSP-31', 'Assign the dock doors to the night shift')));
+      await searched();
+      expect(options()).toEqual(step);
+      input.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await searched();
+      expect([crumbs(), field()?.value, selected()]).toEqual([[], 'as', 'Assign DSP-14 to…']);
+      expect(options().some((option) => option.includes('DSP-31'))).toBe(false);
+    });
+
+    it('filters a step’s options by label and sub, and says when none matches', async () => {
+      const { press, type } = await at('/issues/DSP-14', {
+        page: { subject: ISSUE, verbs: [move()] },
+      });
+      await press('Enter');
+      await type('send');
+      expect(options()).toEqual(['> Ready for QA Send to QA']);
+      await type('zz');
+      expect([options(), message()]).toEqual([
+        [],
+        'No option matches “zz”. Clear the text to see every choice.',
+      ]);
+      await press('Enter');
+      await later(ANNOUNCE_DELAY_MS + 50);
+      expect([said(), crumbs()]).toEqual(['Pick a status.', ['Move DSP-14 to']]);
+    });
+
+    it('says the step’s label, note and counts on entering, with the locked options counted apart, and the root’s on leaving', async () => {
+      const one = await at('/issues/DSP-14', { page: { subject: ISSUE, verbs: [move()] } });
+      await one.press('Enter');
+      await later(300 + ANNOUNCE_DELAY_MS + 50);
+      expect(said()).toBe(
+        'Move DSP-14 to: Pick a status. 2 results, 1 not allowed from Code review.',
+      );
+      await one.press('Escape');
+      await later(300 + ANNOUNCE_DELAY_MS + 50);
+      expect(said()).toMatch(/^Search or jump to\. \d+ results$/);
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const two = await at('/issues/DSP-14', {
+        page: { subject: ISSUE, verbs: [move(saved(), ['To do', 'In QA'])] },
+      });
+      await two.press('Enter');
+      await later(300 + ANNOUNCE_DELAY_MS + 50);
+      expect(said()).toBe(
+        'Move DSP-14 to: Pick a status. 2 results, 2 not allowed from Code review.',
+      );
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const end = await at('/projects/DSP/backlog', { page: { verbs: [endSprint(saved())] } });
+      await end.type('end sprint');
+      await end.searched();
+      await end.press('Enter');
+      await later(300 + ANNOUNCE_DELAY_MS + 50);
+      expect(said()).toBe(
+        'End Route stability now?: Confirm. Unfinished issues go back to the backlog. 2 results.',
+      );
+    });
+
+    it('keeps Tab to Back, the field and Close in a step', async () => {
+      const { press } = await at('/issues/DSP-14', { page: { subject: ISSUE, verbs: [move()] } });
+      await press('Enter');
+      const stops = [
+        ...(dialog()?.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]') ?? []),
+      ].map((stop) => stop.getAttribute('aria-label'));
+      expect(stops).toEqual(['Back', 'Move DSP-14 to: Pick a status', 'Close']);
+    });
+
+    describe('Sign out', () => {
+      it('is typed only, opens a confirm with Stay signed in selected, and Enter on it keeps you signed in', async () => {
+        const signOut = vi.fn(() => Promise.resolve(true));
+        const { press, type, searched } = await at('/projects/DSP/board', { signOut });
+        expect(options()).not.toContain('Sign out');
+        await type('log out');
+        await searched();
+        expect(selected()).toBe('Sign out');
+        await press('Enter');
+        expect([crumbs(), selected(), message(), scope(), field()?.placeholder]).toEqual([
+          ['Sign out of wilco?'],
+          'Stay signed in',
+          'Unsaved description drafts on this browser are dropped.',
+          'Signed in as Anna K.',
+          'Confirm',
+        ]);
+        expect(options()).toEqual(['> Stay signed in', 'Sign out']);
+        await press('Enter');
+        expect([crumbs(), field()?.value, dialog() !== null, signOut.mock.calls.length]).toEqual([
+          [],
+          'log out',
+          true,
+          0,
+        ]);
+      });
+
+      it('signs out on its second option: the menu waits, then closes without giving focus back, on the sign-in page', async () => {
+        let answer: (ok: boolean) => void = () => undefined;
+        const signOut = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+        const { press, type, searched, router, opener, handle, settle } = await at(
+          '/projects/DSP/board',
+          { signOut },
+        );
+        await type('logout');
+        await searched();
+        await press('Enter');
+        await press('ArrowDown');
+        await press('Enter');
+        expect([signOut.mock.calls.length, handle().waiting(), dialog() !== null]).toEqual([
+          1,
+          true,
+          true,
+        ]);
+        answer(true);
+        await later(0);
+        await settle();
+        expect([router.url, dialog(), document.activeElement === opener]).toEqual([
+          '/sign-in',
+          null,
+          false,
+        ]);
+      });
+
+      it('says the user menu’s sentence in a toast when signing out fails, and gives focus back', async () => {
+        const signOut = vi.fn(() => Promise.resolve(false));
+        const { press, type, searched, router, opener, settle } = await at('/projects/DSP/board', {
+          signOut,
+        });
+        await type('sign out');
+        await searched();
+        await press('Enter');
+        await press('ArrowDown');
+        await press('Enter');
+        await later(0);
+        await settle();
+        expect([
+          signOut.mock.calls.length,
+          router.url,
+          dialog(),
+          document.activeElement,
+          TestBed.inject(ToastService).message(),
+        ]).toEqual([1, '/projects/DSP/board', null, opener, 'Could not sign out. Try again.']);
+      });
     });
   });
 });
