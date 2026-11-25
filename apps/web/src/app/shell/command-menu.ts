@@ -477,8 +477,8 @@ export class CommandMenu {
         return;
       case 'Enter':
         event.preventDefault();
-        // A held or bounced Enter never acts.
-        if (event.repeat) return;
+        // A held or bounced Enter never acts, nor a modified one: Mod+Enter is the create of the dialog New issue opens, so the menu taking it would let the next Mod+Enter create.
+        if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
         if (this.selected() === null && this.pending())
           announcePolitely(this.injector, $localize`Still searching`, () => !this.done);
         else this.run(this.selected());

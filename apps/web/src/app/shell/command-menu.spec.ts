@@ -330,6 +330,14 @@ describe('CommandMenu', () => {
     expect([router.url, dialog() !== null]).toEqual(['/projects/DSP/board', true]);
   });
 
+  it('does nothing on a modified Enter: Mod+Enter is the dialog’s create, never the menu’s', async () => {
+    const { press, type, router } = await at('/projects/DSP/board');
+    await type('bac');
+    for (const init of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }])
+      await press('Enter', init);
+    expect([router.url, dialog() !== null]).toEqual(['/projects/DSP/board', true]);
+  });
+
   it('only closes on a row marked Current, focus back on the opener, without asking the router', async () => {
     const { press, type, router, opener } = await at('/projects/DSP/board');
     const navigate = vi.spyOn(router, 'navigateByUrl');

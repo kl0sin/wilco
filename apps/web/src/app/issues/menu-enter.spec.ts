@@ -61,6 +61,15 @@ describe('holdMenuEnter', () => {
     ]);
   });
 
+  it('swallows a repeated Mod+Enter, the menu’s Enter still held', () => {
+    const { sent, press } = setup();
+    const events = [
+      press({ key: 'Enter', metaKey: true, repeat: true }),
+      press({ key: 'Enter', ctrlKey: true, repeat: true }),
+    ];
+    expect([sent, events.map((event) => event.defaultPrevented)]).toEqual([[], [true, true]]);
+  });
+
   it('arms on any other key, then lets Enter through as before', () => {
     const { sent, press } = setup();
     press({ key: 'Enter' });
