@@ -8,7 +8,14 @@ const PAGES = ['/styleguide', ...SAMPLES.map((sample) => `/styleguide/pages/${sa
 const SCHEMES = ['light', 'dark'] as const;
 const WIDTHS = [1280, 390] as const;
 
-type Stop = { index: number; name: string; top: number; left: number; bottom: number };
+type Stop = {
+  index: number;
+  name: string;
+  top: number;
+  left: number;
+  right: number;
+  bottom: number;
+};
 
 /** Marks every Tab stop of the page in DOM order (one radio per group: the checked one, or the first) and describes each. */
 const tabStops = (page: Page): Promise<Stop[]> =>
@@ -57,6 +64,7 @@ const tabStops = (page: Page): Promise<Stop[]> =>
           .slice(0, 60),
         top: Math.round(box.top + window.scrollY),
         left: Math.round(box.left),
+        right: Math.round(box.right),
         bottom: Math.round(box.bottom + window.scrollY),
       };
     });
@@ -142,12 +150,14 @@ async function walk(page: Page, path: string, label: string) {
     expect(now?.ring?.color, `${label}: ${stop.name} ring colour`).toBe(now?.expected);
   }
   expect(reached, `${label}: Tab order`).toEqual(stops.map((stop) => String(stop.index)));
-  // Visual order: a stop never starts above the one before it, unless the two share a line.
+  // Visual order: a stop never starts above the one before it, unless the two share a line or it opens a column to the right (two panes side by side, as on the backlog).
   const backwards = stops
     .slice(1)
     .filter((stop, i) => {
       const before = stops[i];
-      return !!before && stop.top < before.top && stop.bottom <= before.top;
+      return (
+        !!before && stop.top < before.top && stop.bottom <= before.top && stop.left < before.right
+      );
     })
     .map((stop) => stop.name);
   expect(backwards, `${label}: stops above the one before`).toEqual([]);
