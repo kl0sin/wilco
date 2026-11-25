@@ -1,5 +1,8 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { CdkConnectedOverlay } from '@angular/cdk/overlay';
+import { By } from '@angular/platform-browser';
+import { declared } from '../ui/atoms/testing';
 import { LABEL_FILTER, LabelChips, fitLabels, labelSentence } from './label-chips';
 
 const more = () => 28;
@@ -147,6 +150,21 @@ describe('LabelChips', () => {
     await fixture.whenStable();
     expect(picks).toEqual([['onboarding', 'DSP-224']]);
     expect(document.querySelector('.wl-label-pop')).toBeNull();
+  });
+
+  it('keeps the popover inside the window: a long list scrolls inside it, and the panel is pushed in where neither side has room', async () => {
+    const { host, fixture } = await render(true);
+    host.querySelector<HTMLButtonElement>('button.more')!.click();
+    await fixture.whenStable();
+    const list = document.querySelector('.wl-label-pop .all') as HTMLElement;
+    const overlay = fixture.debugElement
+      .queryAllNodes(By.directive(CdkConnectedOverlay))[0]!
+      .injector.get(CdkConnectedOverlay);
+    expect([declared(list, 'max-block-size'), declared(list, 'overflow-y'), overlay.push]).toEqual([
+      'var(--label-pop-list-max)',
+      'auto',
+      true,
+    ]);
   });
 
   it('closes the popover on Escape', async () => {

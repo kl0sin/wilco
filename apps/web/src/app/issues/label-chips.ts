@@ -110,6 +110,8 @@ export const labelSentence = (labels: readonly string[]): string =>
         [cdkConnectedOverlayOrigin]="origin"
         [cdkConnectedOverlayOpen]="open()"
         [cdkConnectedOverlayPositions]="positions"
+        [cdkConnectedOverlayPush]="true"
+        [cdkConnectedOverlayViewportMargin]="8"
         (overlayOutsideClick)="close($event)"
         (overlayKeydown)="key($event)"
         (detach)="open.set(false)"
@@ -219,10 +221,11 @@ export const labelSentence = (labels: readonly string[]): string =>
         inset: var(--label-reach);
       }
     }
-    /* The popover: the menu panel, every label whole and wrapped. */
+    /* The popover: the menu panel, every label whole and wrapped; a long list scrolls inside it (the filter menu's rule), and where neither side of "+N" has room the panel is pushed into the window. */
     .wl-label-pop {
       --menu-min-width: 0;
       --label-pop-max: 300px;
+      --label-pop-list-max: min(240px, 30dvh);
       gap: var(--space-8);
       max-inline-size: var(--label-pop-max);
     }
@@ -239,6 +242,9 @@ export const labelSentence = (labels: readonly string[]): string =>
       display: flex;
       flex-wrap: wrap;
       gap: var(--space-6);
+      max-block-size: var(--label-pop-list-max);
+      overflow-y: auto;
+      overscroll-behavior: contain;
     }
     .all .label {
       max-inline-size: 100%;
