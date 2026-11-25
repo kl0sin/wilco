@@ -94,7 +94,7 @@ test('organisation settings: an Owner renames it and moves its days to another z
     await expect(piotr.getByText('Only an Owner can change the name and time zone.')).toBeVisible();
     await expect(piotr.getByRole('navigation', { name: 'Organisation settings' })).toHaveCount(0);
     await expect(piotr.getByRole('definition').first()).toHaveText(`Depot crew ${run}`);
-    await expect(piotr.getByText(new RegExp(`^${city}, `))).toBeVisible();
+    await expect(piotr.getByRole('definition').nth(1)).toContainText(`${city}, `);
     await expect(piotr.getByRole('textbox')).toHaveCount(0);
     await checkAccessibility(piotr, 'the organisation’s settings for a Member');
 
