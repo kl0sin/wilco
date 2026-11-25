@@ -1,7 +1,7 @@
 import { sql } from 'kysely';
 import { TEST_APP_URL, freshDatabase, rows } from './support/db.js';
 
-// Every right the application role holds after the last migration, by table and by column, read from the catalog's own ACLs (information_schema repeats a table grant on every column). A table-level REVOKE in a later migration also drops the column grants an earlier one gave, so this is the one place that shows the sum of 0001 to 0010: milestone 4's importing_since, milestone 7's narrowed configuration tables, phase 2A's sprint columns and phase 2B's board_visit stamp. A change here is a change to what the API may write.
+// Every right the application role holds after the last migration, by table and by column, read from the catalog's own ACLs (information_schema repeats a table grant on every column). A table-level REVOKE in a later migration also drops the column grants an earlier one gave, so this is the one place that shows the sum of 0001 to 0012: milestone 4's importing_since, milestone 7's narrowed configuration tables, phase 2A's sprint columns, phase 2B's board_visit stamp, and 0012's comments (a comment is written and cleared through named columns, never hard-deleted, and history gains its comment_id). A change here is a change to what the API may write.
 describe('the rights of the application role', () => {
   beforeAll(() => freshDatabase());
 
@@ -80,12 +80,18 @@ describe('the rights of the application role', () => {
         UPDATE: ['enabled', 'required', 'type_ids'],
       },
       issue: ['INSERT', 'SELECT', 'UPDATE'],
+      issue_comment: {
+        table: ['SELECT'],
+        INSERT: ['author_id', 'body', 'id', 'issue_id', 'project_id'],
+        UPDATE: ['body', 'deleted_at', 'deleted_by', 'edited_at', 'version'],
+      },
       issue_event: {
         table: ['SELECT'],
         INSERT: [
           'actor_id',
           'actor_kind',
           'client_name',
+          'comment_id',
           'credential_id',
           'credential_kind',
           'external_id',

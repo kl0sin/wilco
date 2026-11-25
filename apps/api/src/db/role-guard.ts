@@ -43,6 +43,7 @@ export async function assertApplicationRole<T>(db: Kysely<T>): Promise<void> {
     'api_token',
     'custom_field',
     'custom_field_project',
+    'issue_comment',
   ]) {
     const deletable = await sql<{ can_delete: boolean }>`
       select coalesce(has_table_privilege(current_user, to_regclass(${'public.' + table}), 'DELETE, TRUNCATE'), false) as can_delete

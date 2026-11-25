@@ -40,6 +40,24 @@ export {
   type LastChange,
   type Stuck,
 } from './boards.js';
+export {
+  COMMENT_MAX,
+  activityItemSchema,
+  activityPageSchema,
+  activityQuery,
+  activityShowSchema,
+  commentBodySchema,
+  commentSchema,
+  createCommentSchema,
+  updateCommentSchema,
+  type ActivityItem,
+  type ActivityPage,
+  type ActivityQuery,
+  type ActivityShow,
+  type Comment,
+  type CreateComment,
+  type UpdateComment,
+} from './comments.js';
 export { apiErrorSchema, type ApiError } from './errors.js';
 export { readinessSchema, type Readiness } from './health.js';
 export {

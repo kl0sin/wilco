@@ -108,6 +108,7 @@ describe('assertApplicationRole and the audit log', () => {
     'api_token',
     'custom_field',
     'custom_field_project',
+    'issue_comment',
   ])('refuses a role that may delete %s rows, which history points to', async (table) => {
     await freshDatabase();
     await rows(sql`grant delete on ${sql.table(table)} to wilco_app`);

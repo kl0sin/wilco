@@ -962,6 +962,8 @@ export class IssueService {
       .selectFrom('issue_event')
       .select(['request_id', time.as('time'), sql<string>`max(id)::text`.as('last_id')])
       .where('issue_id', '=', issueId)
+      // Changes only: comments are the stream's (GET /issues/:key/activity), and this answer's contract has no comment kind.
+      .where('kind', 'not in', ['commented', 'comment_edited', 'comment_deleted'])
       .groupBy(['request_id', 'occurred_at'])
       .$if(after !== undefined, (query) =>
         query.having(
@@ -994,6 +996,7 @@ export class IssueService {
         'meta',
       ])
       .where('issue_id', '=', issueId)
+      .where('comment_id', 'is', null)
       .where(
         'request_id',
         'in',

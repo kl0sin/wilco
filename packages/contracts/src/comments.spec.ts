@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import {
+  COMMENT_MAX,
+  activityItemSchema,
+  activityQuery,
+  commentBodySchema,
+  createCommentSchema,
+  updateCommentSchema,
+} from './index.js';
+
+const ANNA = { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null };
+const PIOTR = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
+const COMMENT_ID = '019aa0c0-0000-7000-8000-0000000000c1';
+
+const comment = {
+  id: COMMENT_ID,
+  issueKey: 'DSP-14',
+  author: ANNA,
+  occurredAt: '2026-11-24T10:12:00.000000Z',
+  via: 'mcp',
+  clientName: 'Shift helper',
+  body: 'The depot floor scanner drops every *third* read.',
+  version: 2,
+  editedAt: '2026-11-24T10:20:00.000000Z',
+  deleted: null,
+} as const;
+const change = {
+  requestId: '019aa0c0-0000-7000-8000-0000000000e1',
+  occurredAt: '2026-11-24T09:00:00.000000Z',
+  actor: PIOTR,
+  via: 'web',
+  clientName: null,
+  changes: [
+    {
+      kind: 'field_changed',
+      field: 'priority',
+      oldId: 'medium',
+      newId: 'high',
+      oldDisplay: 'Medium',
+      newDisplay: 'High',
+    },
+  ],
+} as const;
+
+describe('commentBodySchema', () => {
+  const codes = (body: string) => {
+    const result = commentBodySchema.safeParse(body);
+    return result.success ? [] : result.error.issues.map((issue) => issue.code);
+  };
+
+  it('refuses an empty and a blank body', () => {
+    expect(codes('')).toEqual(['custom']);
+    expect(codes('  \n\t')).toEqual(['custom']);
+  });
+
+  it('refuses a NUL and a lone surrogate', () => {
+    expect(codes('a\u0000b')).toEqual(['invalid_format']);
+    expect(codes('a\uD800')).toEqual(['invalid_format']);
+  });
+
+  it('keeps exactly 50,000 characters and refuses 50,001', () => {
+    expect(COMMENT_MAX).toBe(50_000);
+    expect(codes('x'.repeat(50_000))).toEqual([]);
+    expect(codes('x'.repeat(50_001))).toEqual(['too_big']);
+  });
+
+  it('keeps the body as sent, blank lines and line endings included', () => {
+    const body = '\n\n  Seen on DPF.\r\n\r\n';
+    expect(commentBodySchema.parse(body)).toBe(body);
+  });
+});
+
+describe('createCommentSchema and updateCommentSchema', () => {
+  it('lowers an upper-case id', () => {
+    expect(createCommentSchema.parse({ id: COMMENT_ID.toUpperCase(), body: 'x' })).toEqual({
+      id: COMMENT_ID,
+      body: 'x',
+    });
+  });
+
+  it('refuses a UUIDv4 id and an unknown key', () => {
+    expect(
+      createCommentSchema.safeParse({ id: '6f1c2b1e-9c1a-4d3e-8f00-1b2c3d4e5f60', body: 'x' })
+        .success,
+    ).toBe(false);
+    expect(createCommentSchema.safeParse({ body: 'x', author: ANNA.id }).success).toBe(false);
+  });
+
+  it('takes no id at all', () => {
+    expect(createCommentSchema.parse({ body: 'x' })).toEqual({ body: 'x' });
+  });
+
+  it('needs a positive version on an edit', () => {
+    expect(updateCommentSchema.safeParse({ body: 'x', version: 1 }).success).toBe(true);
+    expect(updateCommentSchema.safeParse({ body: 'x', version: 0 }).success).toBe(false);
+    expect(updateCommentSchema.safeParse({ body: 'x' }).success).toBe(false);
+  });
+});
+
+describe('activityItemSchema', () => {
+  it('round-trips a change and a comment', () => {
+    const items = [
+      { type: 'change', ...change },
+      { type: 'comment', ...comment },
+      {
+        type: 'comment',
+        ...comment,
+        body: '',
+        deleted: { at: '2026-11-24T11:02:00.000000Z', by: PIOTR, via: 'web', clientName: null },
+      },
+    ];
+    for (const item of items) expect(activityItemSchema.parse(item)).toEqual(item);
+  });
+
+  it('refuses a comment without its type', () => {
+    expect(activityItemSchema.safeParse(comment).success).toBe(false);
+  });
+});
+
+describe('activityQuery', () => {
+  it('takes a show, a cursor or a through', () => {
+    expect(activityQuery.parse({ show: 'comments', cursor: 'abc' })).toEqual({
+      show: 'comments',
+      cursor: 'abc',
+    });
+    expect(activityQuery.parse({ through: COMMENT_ID })).toEqual({ through: COMMENT_ID });
+    expect(activityQuery.parse({})).toEqual({});
+  });
+
+  it('refuses a cursor with a through', () => {
+    const result = activityQuery.safeParse({ cursor: 'abc', through: COMMENT_ID });
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0]?.path).toEqual(['through']);
+  });
+
+  it('refuses an unknown show', () => {
+    expect(activityQuery.safeParse({ show: 'everything' }).success).toBe(true);
+    expect(activityQuery.safeParse({ show: 'notes' }).success).toBe(false);
+  });
+});

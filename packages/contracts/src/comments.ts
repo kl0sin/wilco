@@ -1,0 +1,62 @@
+import * as z from 'zod/mini';
+import { personRefSchema } from './access.js';
+import { historyEntrySchema, versionSchema, viaSchema } from './issues.js';
+import { storable } from './projects.js';
+
+export const COMMENT_MAX = 50_000;
+// The Markdown as sent: never trimmed or normalised. Blank is the contract's rule alone; the table only refuses ''.
+export const commentBodySchema = z.string().check(
+  z.maxLength(COMMENT_MAX),
+  storable(),
+  z.refine((body) => /\S/.test(body), { message: 'blank' }),
+);
+export const createCommentSchema = z.strictObject({
+  id: z.optional(z.uuidv7().check(z.toLowerCase())), // a retry with the same id and body answers the first comment
+  body: commentBodySchema,
+});
+export type CreateComment = z.infer<typeof createCommentSchema>;
+export const updateCommentSchema = z.strictObject({
+  body: commentBodySchema,
+  version: versionSchema,
+});
+export type UpdateComment = z.infer<typeof updateCommentSchema>;
+
+const channel = { via: viaSchema, clientName: z.nullable(z.string()) };
+export const commentSchema = z.object({
+  id: z.uuid(),
+  issueKey: z.string(),
+  author: personRefSchema, // author_id
+  occurredAt: z.iso.datetime(), // the commented event's time
+  ...channel, // the commented event's channel and client
+  body: z.string(), // '' when deleted
+  version: z.int(),
+  editedAt: z.nullable(z.iso.datetime()),
+  deleted: z.nullable(z.object({ at: z.iso.datetime(), by: personRefSchema, ...channel })), // the comment_deleted event
+});
+export type Comment = z.infer<typeof commentSchema>;
+
+export const activityShowSchema = z.enum(['everything', 'comments', 'changes']);
+export type ActivityShow = z.infer<typeof activityShowSchema>;
+export const activityItemSchema = z.discriminatedUnion('type', [
+  z.extend(historyEntrySchema, { type: z.literal('change') }),
+  z.extend(commentSchema, { type: z.literal('comment') }),
+]);
+export type ActivityItem = z.infer<typeof activityItemSchema>;
+export const activityPageSchema = z.object({
+  items: z.array(activityItemSchema),
+  nextCursor: z.nullable(z.string()),
+});
+export type ActivityPage = z.infer<typeof activityPageSchema>;
+export const activityQuery = z
+  .strictObject({
+    show: z.optional(activityShowSchema), // default everything
+    cursor: z.optional(z.string()),
+    through: z.optional(z.string().check(z.maxLength(100))), // parsed as a UUID by the service: a malformed one is comment_not_found
+  })
+  .check(
+    z.refine((query) => query.cursor === undefined || query.through === undefined, {
+      message: 'Give cursor or through, not both.',
+      path: ['through'],
+    }),
+  );
+export type ActivityQuery = z.infer<typeof activityQuery>;

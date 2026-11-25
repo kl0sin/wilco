@@ -131,10 +131,23 @@ export interface Issue {
   version: Generated<number>;
 }
 
+export interface IssueComment {
+  author_id: string;
+  body: string;
+  deleted_at: Timestamp | null;
+  deleted_by: string | null;
+  edited_at: Timestamp | null;
+  id: Generated<string>;
+  issue_id: string;
+  project_id: string;
+  version: Generated<number>;
+}
+
 export interface IssueEvent {
   actor_id: string | null;
   actor_kind: string;
   client_name: string | null;
+  comment_id: string | null;
   credential_id: string | null;
   credential_kind: string | null;
   external_id: string | null;
@@ -275,6 +288,7 @@ export interface DB {
   custom_field: CustomField;
   custom_field_project: CustomFieldProject;
   issue: Issue;
+  issue_comment: IssueComment;
   issue_event: IssueEvent;
   issue_type: IssueType;
   organisation: Organisation;

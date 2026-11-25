@@ -143,6 +143,8 @@ export class ProjectService {
   ): Promise<ProjectListItem[]> {
     // An anti-join through `issue_deleted`, which holds the deleted issues only, so it never reads the issue table.
     const notDeleted = sql`not exists (select 1 from issue d where d.id = e.issue_id and d.deleted_at is not null)`;
+    // Comments are not activity here: only the issue page's stream shows them (comments design, open question 11).
+    const notComment = sql`e.kind not in ('commented', 'comment_edited', 'comment_deleted')`;
     const { rows } = await sql<{
       id: string;
       key: string;
@@ -165,17 +167,17 @@ export class ProjectService {
         (select array_agg(coalesce(c.n, 0) order by g) from generate_series(1 - ${ACTIVITY_DAYS}::int, 0) g
           left join (
             select (e.occurred_at at time zone 'UTC')::date as day, count(*)::int as n from issue_event e
-            where e.project_id = p.id and ${notDeleted}
+            where e.project_id = p.id and ${notDeleted} and ${notComment}
               and e.occurred_at >= (today.day + 1 - ${ACTIVITY_DAYS}::int)::timestamp at time zone 'UTC'
             group by 1
           ) c on c.day = today.day + g) as activity,
         (select e.occurred_at from issue_event e
-          where e.project_id = p.id and ${notDeleted}
+          where e.project_id = p.id and ${notDeleted} and ${notComment}
           order by e.occurred_at desc limit 1) as "lastChangeAt",
         (select json_agg(json_build_object('id', u.id, 'name', u.name, 'image', u.image) order by r.last desc, r.actor_id)
           from (
             select e.actor_id, max(e.occurred_at) as last from issue_event e
-            where e.project_id = p.id and ${notDeleted}
+            where e.project_id = p.id and ${notDeleted} and ${notComment}
               and e.occurred_at >= now() - interval '30 days' and e.actor_id is not null
             group by e.actor_id order by last desc, e.actor_id limit 3
           ) r join "user" u on u.id = r.actor_id) as "recentActors"
