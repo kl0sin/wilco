@@ -11,7 +11,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { MENU_POSITIONS_START } from '../ui/atoms/menu';
+import { MENU_POSITIONS, MENU_POSITIONS_START } from '../ui/atoms/menu';
 import { Chip } from '../ui/atoms/chip';
 import { folded } from './filters';
 
@@ -260,7 +260,8 @@ export class LabelChips {
   protected readonly open = signal(false);
   /** The popover was opened by a finger: its hint says Tap. */
   protected readonly touch = signal(false);
-  protected readonly positions = MENU_POSITIONS_START;
+  /** Under "+N" from its start, or from its end where the window has no room on that side (a narrow screen). */
+  protected readonly positions = [...MENU_POSITIONS_START, ...MENU_POSITIONS];
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {

@@ -907,9 +907,18 @@ test('labels on cards and backlog rows: the chip row, "+N" and its popover by cl
     // 1. One line under the title: as many chips as fit, then "+N" counting the rest; no row on a card without labels; the link says every label.
     const chips = card(page, `${KEY}-1`).locator('app-label-chips');
     await expect(chips).toHaveAttribute('aria-hidden', 'true');
-    const shown = await chips.locator(':scope > .label:not([hidden])').count();
-    expect(shown).toBeGreaterThan(0);
-    await expect(chips.locator(':scope > .more')).toHaveText(`+${many.length - shown}`);
+    // Read together: a refit once the fonts have loaded can land between two reads.
+    const fit = () =>
+      chips.evaluate((row) => ({
+        shown: row.querySelectorAll(':scope > .label:not([hidden])').length,
+        more: row.querySelector(':scope > button.more')?.textContent?.trim(),
+      }));
+    await expect
+      .poll(async () => {
+        const { shown, more } = await fit();
+        return shown > 0 && more === `+${many.length - shown}`;
+      })
+      .toBe(true);
     await expect(card(page, `${KEY}-3`).locator('.chips')).toHaveCount(0);
     const title = card(page, `${KEY}-1`).getByRole('link');
     await expect(title).toHaveAccessibleDescription(new RegExp(`Labels: ${many.join(', ')}\\.`));

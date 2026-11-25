@@ -1117,7 +1117,7 @@ test('the labelled board cards: one line of chips inside each card, "+N" equal t
       const row = card.querySelector('app-label-chips') as HTMLElement;
       const labels = [...row.querySelectorAll<HTMLElement>(':scope > .label')];
       const shown = labels.filter((label) => !label.hidden);
-      const more = row.querySelector<HTMLElement>(':scope > .more');
+      const more = row.querySelector<HTMLElement>(':scope > button.more');
       const edge = card.getBoundingClientRect().right;
       return {
         key: card.closest('li')?.dataset['key'],
