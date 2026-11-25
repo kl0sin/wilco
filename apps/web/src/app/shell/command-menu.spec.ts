@@ -12,6 +12,7 @@ import { fleetIssue, listItem } from '../issues/testing';
 import { ThemeService } from '../theme/theme.service';
 import { ToastService } from '../toasts/toast.service';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
+import { BUSY_DELAY_MS } from '../ui/atoms/button';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { open, placeholderName, type CommandMenuHandle } from './command-menu';
 import { DEPOT, DISPATCH } from './testing';
@@ -1165,7 +1166,7 @@ describe('CommandMenu', () => {
       await later(ANNOUNCE_DELAY_MS + 50);
       expect([commit.mock.calls.length, said(), dialog() !== null]).toEqual([
         0,
-        'Pick a person.',
+        'Assign DSP-14 to: Find a person. 3 results. Pick a person.',
         true,
       ]);
       first.handle().close();
@@ -1212,6 +1213,46 @@ describe('CommandMenu', () => {
         0,
         true,
       ]);
+    });
+
+    it('never selects a confirm’s committing option from the text: Enter then says to pick one and commits nothing', async () => {
+      const commit = saved();
+      const { press, type, searched } = await at('/projects/DSP/backlog', {
+        page: { verbs: [endSprint(commit)] },
+      });
+      await type('end sprint');
+      await searched();
+      await press('Enter');
+      await type('end');
+      expect(options()).toEqual(['End Route stability now']);
+      await press('Enter');
+      await later(300 + ANNOUNCE_DELAY_MS + 50);
+      expect([commit.mock.calls.length, said(), dialog() !== null]).toEqual([0, 'Pick one.', true]);
+    });
+
+    it('says why a fast Enter did nothing after the step’s own sentence, not under it', async () => {
+      const { press } = await at('/issues/DSP-14', {
+        page: { subject: ISSUE, verbs: [assign()] },
+      });
+      await press('Enter');
+      await later(50);
+      await press('Enter');
+      await later(600);
+      expect(said()).toBe('Assign DSP-14 to: Find a person. 3 results. Pick a person.');
+    });
+
+    it('says the busy words of an option that waits once the wait has lasted', async () => {
+      const commit = vi.fn(() => new Promise<boolean>(() => undefined));
+      const { press, type, searched } = await at('/projects/DSP/backlog', {
+        page: { verbs: [endSprint(commit)] },
+      });
+      await type('end sprint');
+      await searched();
+      await press('Enter');
+      await press('ArrowDown');
+      await press('Enter');
+      await later(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS + 50);
+      expect(said()).toBe('Ending the sprint…');
     });
 
     it('waits on an option that waits, busy, ignoring Escape, the arrows, Enter, Back, Close, the veil and a close from Mod+K until the answer, then closes without giving focus back', async () => {

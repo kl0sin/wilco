@@ -27,6 +27,7 @@ import { SessionStore } from '../session/session.store';
 import { ThemeService } from '../theme/theme.service';
 import { ToastService } from '../toasts/toast.service';
 import { announcePolitely, announcerId } from '../ui/atoms/announce';
+import { BUSY_DELAY_MS } from '../ui/atoms/button';
 import type { IconName } from '../ui/atoms/icon';
 import {
   CommandPanel,
@@ -200,6 +201,8 @@ export class CommandMenu {
   /** The press under way started on the veil. */
   private pressed = false;
   private sayTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The sentence `sayTimer` will say is a step's entry (its label, note and counts). */
+  private levelDue = false;
 
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
@@ -517,16 +520,17 @@ export class CommandMenu {
     if (this.waiting()) return;
     const level = this.top();
     if (level) {
-      // New text keeps the step's own choice while it still matches, else selects the first option.
+      // New text keeps the step's own choice while it still matches, else selects the first option; in a confirm (a step with a way back) it selects nothing, so no Enter commits what the text happens to match.
       const ids = shownOptions(level.step, normaliseQuery(value)).flatMap((group) =>
         group.options
           .filter(({ option }) => !option.locked)
           .map(({ option }) => optionRowId(option.id)),
       );
       const keep = level.preselect !== null && ids.includes(level.preselect);
+      const confirm = level.step.groups.some((group) => group.options.some((each) => each.back));
       this.updateTop({
         query: value,
-        selected: keep || !value.trim() ? level.preselect : (ids[0] ?? null),
+        selected: keep || !value.trim() ? level.preselect : confirm ? null : (ids[0] ?? null),
       });
       this.sayCount(SAY_TYPED_MS);
       return;
@@ -643,7 +647,12 @@ export class CommandMenu {
           const option =
             level.selected === null ? undefined : this.stepOptions().get(level.selected);
           if (option && this.stepIds().includes(level.selected ?? '')) void this.pick(option);
-          else announcePolitely(this.injector, level.step.nothingSelected, () => !this.done);
+          // The step's own sentence still due would land over this one: both are said, in order.
+          else if (this.levelDue) this.sayCount(0, true, level.step.nothingSelected);
+          else {
+            clearTimeout(this.sayTimer);
+            announcePolitely(this.injector, level.step.nothingSelected, () => !this.done);
+          }
         } else if (this.selected() === null && this.pending())
           announcePolitely(this.injector, $localize`Still searching`, () => !this.done);
         else this.run(this.selected());
@@ -794,7 +803,18 @@ export class CommandMenu {
     let saved: boolean;
     if (option.waits) {
       this.committing.set(option.id);
+      // As a busy button does: the row's busy words are said once the wait has lasted.
+      const busy = setTimeout(
+        () =>
+          announcePolitely(
+            this.injector,
+            option.busy ?? '',
+            () => !this.done && this.committing() === option.id,
+          ),
+        BUSY_DELAY_MS,
+      );
       saved = await commit().catch(() => false);
+      clearTimeout(busy);
       this.committing.set(null);
       this.finish(!saved && own);
     } else {
@@ -916,16 +936,18 @@ export class CommandMenu {
   }
 
   /** Says the result count, or the message in its place, once the list has settled; a newer call replaces one still due, and a search still on its way says it when it lands. `level`: a step was entered or left, so the field's label comes first, then a step's note, then its counts with the locked options apart ("Move DSP-14 to: Pick a status. 3 results, 4 not allowed from Code review."). */
-  private sayCount(after: number, level = false): void {
+  private sayCount(after: number, level = false, then = ''): void {
     clearTimeout(this.sayTimer);
+    this.levelDue = level;
     this.sayTimer = setTimeout(() => {
+      this.levelDue = false;
       if (this.done || this.pending()) return;
       const step = this.top();
       const words = (element: ElementRef<HTMLElement>) =>
         element.nativeElement.textContent?.replace(/\s+/g, ' ').trim() ?? '';
       let text: string;
       if (step && level)
-        text = [`${this.stepLabel()}.`, step.step.note, `${words(this.stepText())}.`]
+        text = [`${this.stepLabel()}.`, step.step.note, `${words(this.stepText())}.`, then]
           .filter(Boolean)
           .join(' ');
       else if (step)
