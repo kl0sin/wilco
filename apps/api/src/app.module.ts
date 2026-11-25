@@ -25,6 +25,7 @@ import { IssueService } from './issues/issue.service.js';
 import { IssuesController } from './issues/issues.controller.js';
 import { PlanningController } from './issues/planning.controller.js';
 import { PlanningService } from './issues/planning.service.js';
+import { UndoService } from './issues/undo.service.js';
 import { ProjectMembersService } from './projects/project-members.service.js';
 import { ProjectSettingsService } from './projects/project-settings.service.js';
 import { ProjectWorkflowService } from './projects/project-workflow.service.js';
@@ -60,6 +61,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     IssueService,
     CommentService,
     PlanningService,
+    UndoService,
     BoardService,
     TokenService,
     CustomFieldService,

@@ -4,7 +4,7 @@ import {
   type ChangeSprint,
   type CreateSprint,
   OPEN_SPRINTS_CAP,
-  type PlacedIssues,
+  type OrderPlaced,
   type PlaceIssues,
   SPRINT_NUMBER,
   type SprintList,
@@ -27,7 +27,7 @@ import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
 import { actorColumns, json } from './history-rows.js';
 import { parseIssueKey } from './issue-key.js';
-import { neighbours, placeBlock, type Project, rankRow, type Target } from './rank.js';
+import { neighbours, placeBlock, placeOf, type Project, rankRow, type Target } from './rank.js';
 import {
   addDays,
   carryOver,
@@ -96,7 +96,7 @@ export class PlanningService {
   }
 
   // Moves issues as one block next to one anchor and, with `sprint`, into a sprint or the backlog, writing a rank row and a sprint row per issue that changed; never `version` or `updated_at` (decisions 3 to 8, 19).
-  async place(access: Access, projectKey: string, input: PlaceIssues): Promise<PlacedIssues> {
+  async place(access: Access, projectKey: string, input: PlaceIssues): Promise<OrderPlaced> {
     const project = await readableProject(this.db, access, projectKey);
     // The right first, before any key is read or the lock taken (decision 20); asked again per issue under the lock for a role lost while this waited.
     const may = subject('Issue', {
@@ -195,6 +195,11 @@ export class PlanningService {
         if (moving.some((row) => row.done && movesSprint(row)))
           throw validationFailed({ keys: 'done' });
 
+        // Where a block of one sat, read before it moves, so an Undo can put it back (undo design).
+        const was =
+          moving.length === 1 && moving[0] && between
+            ? await placeOf(trx, project.id, moving[0].rank)
+            : undefined;
         // The one block placement (part B, decision 13): null when the block already sits there (decision 7).
         const ranks = between ? await placeBlock(trx, project.id, moving, between) : null;
         if (moving.some(movesSprint))
@@ -227,12 +232,15 @@ export class PlanningService {
                   row,
                   ranks[i] ?? row.rank,
                   i === 0 ? between.words : `after ${project.key}-${moving[i - 1]?.number}`,
+                  was && { between: was },
                 ),
               ]
             : []),
         ]);
         if (history.length > 0) await trx.insertInto('issue_event').values(history).execute();
         return {
+          // The move an Undo names: one key only (a block is not undoable), and only when it wrote.
+          move: moving.length === 1 && history.length > 0 ? access.caller.requestId : null,
           issues: moving.map((row) => ({
             key: `${project.key}-${row.number}`,
             sprint: movesSprint(row)

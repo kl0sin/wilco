@@ -106,3 +106,6 @@ export const placedIssuesSchema = z.object({
   issues: z.array(z.object({ key: issueKey, sprint: z.nullable(sprintRefSchema) })),
 });
 export type PlacedIssues = z.infer<typeof placedIssuesSchema>;
+// What `POST /projects/:key/order` answers: the issues, and the move an Undo names (one key only; null for a block or when nothing was written). The MCP tool keeps placedIssuesSchema.
+export const orderPlacedSchema = z.extend(placedIssuesSchema, { move: z.nullable(z.uuid()) });
+export type OrderPlaced = z.infer<typeof orderPlacedSchema>;

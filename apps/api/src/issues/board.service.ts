@@ -31,7 +31,7 @@ import {
   issueNotFound,
 } from './issue.service.js';
 import { parseIssueKey } from './issue-key.js';
-import { neighbours, placeBlock, rankRow } from './rank.js';
+import { neighbours, placeBlock, placeOf, rankRow } from './rank.js';
 import {
   addDays,
   lockProject,
@@ -242,16 +242,23 @@ export class BoardService {
         // After the ability, so a Viewer's refusal is still recorded (M7 decision 17). An import refuses nothing here: moves of existing issues stay allowed while one runs (M4 decision 7).
         if (locked.archived_at !== null) throw settingsError.archived();
 
+        // The move an Undo names (undo design): this request when it writes a row; a repeat that writes nothing names the earlier move.
+        let move: string | null = null;
+        let earlier: string | null = null;
         if (current.status_id === input.fromStatusId) {
-          // An Undo's version: a change since the drop (even a move away and back) would be overwritten.
+          // An older client's Undo sends the drop's version: a change since the drop (even a move away and back) would be overwritten.
           if (input.version !== undefined && input.version !== current.version)
             throw refuse.statusChanged();
-          if (changesStatus) await applyTransition(trx, caller, current, input);
-        } else if (
-          current.status_id !== input.toStatusId ||
-          !(await sameMoveAgain(trx, caller.userId, current, input))
-        ) {
-          throw refuse.statusChanged();
+          if (changesStatus) {
+            await applyTransition(trx, caller, current, input);
+            move = caller.requestId;
+          }
+        } else {
+          earlier =
+            current.status_id === input.toStatusId
+              ? await sameMoveAgain(trx, caller.userId, current, input)
+              : null;
+          if (earlier === null) throw refuse.statusChanged();
         }
 
         if (anchorField !== undefined && anchorKey) {
@@ -274,14 +281,20 @@ export class BoardService {
             { field: anchorField, number: anchorKey.number },
             undefined,
           );
+          // Where the card sat, read before it moves (undo design).
+          const was = await placeOf(trx, project.id, current.rank);
           // The backlog's block placement for a block of one (decision 13): nothing when the card already sits there.
           const [rank] =
             (between ? await placeBlock(trx, project.id, [current], between) : null) ?? [];
-          if (between && rank !== undefined)
+          if (between && rank !== undefined) {
             await trx
               .insertInto('issue_event')
-              .values(rankRow(caller, project.id, current, rank, between.words))
+              .values(rankRow(caller, project.id, current, rank, between.words, { between: was }))
               .execute();
+            // A repeat that wrote a new place: neither move can be put back alone.
+            move = earlier === null ? caller.requestId : null;
+            earlier = null;
+          }
         }
 
         // Read back in the transaction, through the read path (the caller still reads the project: stillMay above), so a delete or a privacy change after the commit cannot turn a written move into a 404.
@@ -299,32 +312,33 @@ export class BoardService {
           resolution: issue.resolution,
           lastChange: signals.get(issue.id)?.lastChange ?? null,
           version: issue.version,
+          move: move ?? earlier,
         };
       }),
     );
   }
 }
 
-// The same move sent twice (decision 10): the newest transition is the caller's own from `fromStatusId` to `toStatusId`, and the resolution is the one sent. Through issue_event_issue.
+// The same move sent twice (decision 10): the newest transition is the caller's own from `fromStatusId` to `toStatusId`, and the resolution is the one sent. Answers that move's request, null when it is no repeat. Through issue_event_issue.
 async function sameMoveAgain(
   trx: Kysely<DB>,
   userId: string,
   current: { id: string; resolution: string | null },
   input: BoardMove,
-): Promise<boolean> {
-  if ((input.resolution ?? null) !== current.resolution) return false;
+): Promise<string | null> {
+  if ((input.resolution ?? null) !== current.resolution) return null;
   const last = await trx
     .selectFrom('issue_event')
-    .select(['actor_id', 'old_value', 'new_value'])
+    .select(['actor_id', 'old_value', 'new_value', 'request_id'])
     .where('issue_id', '=', current.id)
     .where('kind', '=', 'transitioned')
     .orderBy('occurred_at', 'desc')
     .orderBy('id', 'desc')
     .limit(1)
     .executeTakeFirst();
-  return (
-    last?.actor_id === userId &&
+  return last?.actor_id === userId &&
     last.old_value === input.fromStatusId &&
     last.new_value === input.toStatusId
-  );
+    ? last.request_id
+    : null;
 }

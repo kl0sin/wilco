@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
-import { boardMoveSchema, boardSchema, boardVisitSchema, lastChangeSchema } from './boards.js';
-import { boardQuery, getBoardInput, startIssueInput, startPromptArgs } from './mcp.js';
+import {
+  boardMovedSchema,
+  boardMoveSchema,
+  boardSchema,
+  boardVisitSchema,
+  lastChangeSchema,
+  undoMoveSchema,
+  undoneSchema,
+} from './boards.js';
+import {
+  boardQuery,
+  getBoardInput,
+  moveIssuesToSprintOutput,
+  startIssueInput,
+  startPromptArgs,
+} from './mcp.js';
+import { orderPlacedSchema } from './sprints.js';
 
 const TODO = '019aa0c0-0000-7000-8000-000000000001';
 const REVIEW = '019aa0c0-0000-7000-8000-000000000002';
@@ -199,5 +214,58 @@ describe('the board in the MCP and query contracts', () => {
     expect(z.parse(startIssueInput, { key: 'flt-501' })).toEqual({ key: 'FLT-501' });
     expect(z.parse(startPromptArgs, { key: 'FLT-501' })).toEqual({ key: 'FLT-501' });
     expect(z.safeParse(startIssueInput, { key: 'FLT-501', assignee: 'me' }).success).toBe(false);
+  });
+});
+
+describe('Undo of a move', () => {
+  const MOVE = '019aa0c0-0000-7000-8000-0000000000aa';
+  it('takes only the key and the move it puts back', () => {
+    expect(z.parse(undoMoveSchema, { key: 'FLT-1', move: MOVE })).toEqual({
+      key: 'FLT-1',
+      move: MOVE,
+    });
+    for (const extra of [
+      { rank: 'a0' },
+      { toStatusId: TODO },
+      { resolution: 'Done' },
+      { sprint: 3 },
+      { version: 2 },
+    ])
+      expect(z.safeParse(undoMoveSchema, { key: 'FLT-1', move: MOVE, ...extra }).success).toBe(
+        false,
+      );
+    expect(z.safeParse(undoMoveSchema, { key: 'FLT-1', move: 'last' }).success).toBe(false);
+    expect(z.safeParse(undoMoveSchema, { key: 'flt 1', move: MOVE }).success).toBe(false);
+  });
+  it('names the move in a board move answer, or none', () => {
+    const moved = {
+      key: 'FLT-1',
+      status: {
+        id: REVIEW,
+        name: 'Code review',
+        category: 'in_progress',
+        color: 'blue',
+        resolutions: [],
+      },
+      resolution: null,
+      lastChange: null,
+      version: 2,
+    };
+    expect(z.safeParse(boardMovedSchema, { ...moved, move: MOVE }).success).toBe(true);
+    expect(z.safeParse(boardMovedSchema, { ...moved, move: null }).success).toBe(true);
+    expect(z.safeParse(boardMovedSchema, moved).success).toBe(false);
+    expect(
+      z.safeParse(undoneSchema, { ...moved, sprint: { number: 14, name: 'Sprint 14' } }).success,
+    ).toBe(true);
+    expect(z.safeParse(undoneSchema, { ...moved, sprint: null }).success).toBe(true);
+  });
+  it('names the move in an order answer, which the MCP output leaves out', () => {
+    const placed = { issues: [{ key: 'FLT-1', sprint: null }] };
+    expect(z.parse(orderPlacedSchema, { ...placed, move: MOVE })).toEqual({
+      ...placed,
+      move: MOVE,
+    });
+    expect(z.safeParse(orderPlacedSchema, { ...placed, move: null }).success).toBe(true);
+    expect(z.parse(moveIssuesToSprintOutput, { ...placed, move: MOVE })).toEqual(placed);
   });
 });

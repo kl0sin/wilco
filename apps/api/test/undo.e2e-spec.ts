@@ -1,0 +1,880 @@
+import {
+  boardMovedSchema,
+  type Issue,
+  orderPlacedSchema,
+  type UndoMove,
+  undoneSchema,
+} from '@wilco/contracts';
+import { type Kysely, type RawBuilder, sql } from 'kysely';
+import type { DB } from '../src/db/db.types.js';
+import { cardSignals } from '../src/issues/board-cards.js';
+import { rebalance } from '../src/issues/rank.js';
+import {
+  auditRows,
+  connect,
+  eventRows,
+  one,
+  rows,
+  TEST_APP_URL,
+  TEST_MIGRATION_URL,
+  untilWaiting,
+} from './support/db.js';
+import {
+  createIssue,
+  day,
+  type Fleet,
+  moveCard,
+  pastSprint,
+  planSprint,
+  startFleet,
+} from './support/fleet.js';
+import { client, type Person } from './support/http.js';
+import { callTool, mcpClient, tokenFor } from './support/mcp.js';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+// Holds a row lock in a transaction of the test's own until `release` is called, then runs `then` in it before the commit (board-races' helper).
+function hold(statement: RawBuilder<unknown>, ...then: RawBuilder<unknown>[]) {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let locked!: () => void;
+  const ready = new Promise<void>((resolve) => (locked = resolve));
+  const db = connect(TEST_MIGRATION_URL);
+  const done = db
+    .transaction()
+    .execute(async (trx) => {
+      await statement.execute(trx);
+      locked();
+      await gate;
+      for (const step of then) await step.execute(trx);
+    })
+    .finally(() => db.destroy());
+  return { ready, release, done };
+}
+
+const projectRow = (key = 'FLT') => sql`select 1 from project where key = ${key} for no key update`;
+
+// One fleet per block, with the helpers every block uses.
+function undoFleet() {
+  const t = {} as {
+    f: Fleet;
+    id(name: string): string;
+    numberOf(key: string): number;
+    issue(title: string): Promise<Issue>;
+    state(key: string): Promise<{
+      id: string;
+      status_id: string;
+      resolution: string | null;
+      resolved_at: string | null;
+      sprint_id: string | null;
+      version: number;
+      updated_at: string;
+    }>;
+    order(): Promise<number[]>;
+    drop(body: object, who?: Person): Promise<string | null>;
+    place(body: object, who?: Person): Promise<string | null>;
+    undo(body: UndoMove, who?: Person): ReturnType<ReturnType<typeof client>['post']>;
+    written(): Promise<number>;
+  };
+  beforeAll(async () => {
+    t.f = await startFleet();
+  });
+  afterAll(() => t.f.app.close());
+  t.id = (name) => t.f.status(name).id;
+  t.numberOf = (key) => Number(key.split('-')[1]);
+  t.issue = (title) => createIssue(t.f, { title });
+  t.state = (key) =>
+    one(
+      sql<{
+        id: string;
+        status_id: string;
+        resolution: string | null;
+        resolved_at: string | null;
+        sprint_id: string | null;
+        version: number;
+        updated_at: string;
+      }>`select id, status_id, resolution, resolved_at::text as resolved_at, sprint_id, version, updated_at::text as updated_at from issue where project_id = ${t.f.fleet.id}::uuid and number = ${t.numberOf(key)}`,
+    );
+  // The project's one order, every row (deleted ones too): the board's columns and the backlog's lists are filters of it.
+  t.order = async () =>
+    (
+      await rows(
+        sql<{
+          number: number;
+        }>`select number from issue where project_id = ${t.f.fleet.id}::uuid order by rank`,
+      )
+    ).map((row) => row.number);
+  t.drop = async (body, who = t.f.anna) =>
+    boardMovedSchema.parse((await moveCard(t.f, body, who).expect(200)).body).move;
+  t.place = async (body, who = t.f.anna) =>
+    orderPlacedSchema.parse(
+      (await client(t.f.app, who).post('/projects/FLT/order', body).expect(200)).body,
+    ).move;
+  t.undo = (body, who = t.f.anna) => client(t.f.app, who).post('/projects/FLT/undo', body);
+  t.written = async () => (await eventRows()).length;
+  return t;
+}
+
+describe('Undo puts every move back exactly', () => {
+  const t = undoFleet();
+  let anchor: Issue;
+
+  beforeAll(async () => {
+    anchor = await t.issue('Anchor in Code review');
+    await t.drop({
+      key: anchor.key,
+      fromStatusId: t.id('To do'),
+      toStatusId: t.id('Code review'),
+    });
+  });
+
+  // The issue's status, resolution, closing time and list, and the whole order, before the move equal those after its Undo.
+  async function putsBack(key: string, move: () => Promise<string | null>) {
+    const { version: _v, updated_at: _u, ...before } = await t.state(key);
+    const order = await t.order();
+    const ref = await move();
+    expect(ref).toMatch(UUID);
+    const changed = await t.state(key);
+    expect([changed.status_id, changed.sprint_id, await t.order()]).not.toEqual([
+      before.status_id,
+      before.sprint_id,
+      order,
+    ]);
+    const { body } = await t.undo({ key, move: ref ?? '' }).expect(200);
+    const { version: _v2, updated_at: _u2, ...after } = await t.state(key);
+    expect(after).toEqual(before);
+    expect(await t.order()).toEqual(order);
+    return { ref, body: undoneSchema.parse(body) };
+  }
+
+  it('a drop next to a card in another column, with the rows it writes', async () => {
+    const [a, b] = [await t.issue('Sync stalls'), await t.issue('Crew switcher')];
+    await t.issue('Read-only tokens');
+    const before = await t.state(a.key);
+    const { ref, body } = await putsBack(a.key, () =>
+      t.drop({
+        key: a.key,
+        fromStatusId: t.id('To do'),
+        toStatusId: t.id('Code review'),
+        before: anchor.key,
+      }),
+    );
+    expect(body).toMatchObject({
+      key: a.key,
+      status: { name: 'To do' },
+      resolution: null,
+      sprint: null,
+      version: before.version + 2,
+      lastChange: { kind: 'transitioned', newDisplay: 'To do', actor: { id: t.f.anna.userId } },
+    });
+    const events = await eventRows(a.id);
+    const move = events.filter((row) => row.request_id === ref);
+    const undone = events.filter((row) => (row.meta as { undoes?: string }).undoes === ref);
+    expect(move.map((row) => [row.kind, row.field_key])).toEqual([
+      ['transitioned', 'status'],
+      ['field_changed', 'rank'],
+    ]);
+    // The move recorded the rows it sat between in the whole order: the anchor (now in Code review) and the next card.
+    expect(move[1]?.meta).toEqual({ between: { low: anchor.id, high: b.id } });
+    expect(undone.map((row) => [row.kind, row.field_key, row.new_display])).toEqual([
+      ['field_changed', 'rank', 'back where it was'],
+      ['transitioned', 'status', 'To do'],
+    ]);
+    expect(new Set(undone.map((row) => row.request_id)).size).toBe(1);
+    expect(undone[0]?.request_id).not.toBe(ref);
+    // History is only added to: the move's rows are still there, unchanged.
+    expect(events.slice(0, events.length - 2)).toEqual(
+      (await eventRows(a.id)).slice(0, events.length - 2),
+    );
+  });
+
+  it('a reorder within a column, which changes no version and no updated_at', async () => {
+    const [a, b] = [await t.issue('Photo upload'), await t.issue('Offline tiles')];
+    const before = await t.state(b.key);
+    await putsBack(b.key, () =>
+      t.drop({
+        key: b.key,
+        fromStatusId: t.id('To do'),
+        toStatusId: t.id('To do'),
+        before: a.key,
+      }),
+    );
+    const after = await t.state(b.key);
+    expect([after.version, after.updated_at]).toEqual([before.version, before.updated_at]);
+  });
+
+  it('a drop into a column without a place', async () => {
+    const a = await t.issue('Dark map style');
+    await putsBack(a.key, () =>
+      t.drop({ key: a.key, fromStatusId: t.id('To do'), toStatusId: t.id('Ready for QA') }),
+    );
+  });
+
+  it('a drop through the move panel with a resolution, into done', async () => {
+    const a = await t.issue('Duplicate of the tiles');
+    await putsBack(a.key, () =>
+      t.drop({
+        key: a.key,
+        fromStatusId: t.id('To do'),
+        toStatusId: t.id('Closed'),
+        resolution: 'Duplicate',
+        note: 'Same as the tiles',
+      }),
+    );
+  });
+
+  it('a drop onto the folded Done, and between two done statuses', async () => {
+    const a = await t.issue('Done by a drop');
+    await putsBack(a.key, () =>
+      t.drop({ key: a.key, fromStatusId: t.id('To do'), toStatusId: t.id('Done') }),
+    );
+    await t.drop({ key: a.key, fromStatusId: t.id('To do'), toStatusId: t.id('Done') });
+    await putsBack(a.key, () =>
+      t.drop({
+        key: a.key,
+        fromStatusId: t.id('Done'),
+        toStatusId: t.id('Closed'),
+        resolution: "Won't do",
+      }),
+    );
+  });
+
+  it('a drop out of done, with its closing time to the microsecond', async () => {
+    const a = await t.issue('Reopened after review');
+    await t.drop({
+      key: a.key,
+      fromStatusId: t.id('To do'),
+      toStatusId: t.id('Closed'),
+      resolution: 'No repro',
+    });
+    await rows(
+      sql`update issue set resolved_at = '2026-11-20 10:11:12.345678+00' where id = ${a.id}::uuid`,
+    );
+    const resolvedAt = (await t.state(a.key)).resolved_at;
+    await putsBack(a.key, () =>
+      t.drop({
+        key: a.key,
+        fromStatusId: t.id('Closed'),
+        toStatusId: t.id('Code review'),
+        before: anchor.key,
+      }),
+    );
+    expect((await t.state(a.key)).resolved_at).toBe(resolvedAt);
+    const left = (await eventRows(a.id)).find(
+      (row) => row.kind === 'transitioned' && row.new_display === 'Code review',
+    );
+    expect(left?.meta).toEqual({ resolvedAt });
+  });
+
+  it('a backlog reorder, into a sprint, out of one, between sprints, out of an ended sprint', async () => {
+    await planSprint(t.f, { startDate: await day(0) });
+    await planSprint(t.f);
+    const [a, b] = [await t.issue('Plan the berth'), await t.issue('Tide table')];
+    await putsBack(b.key, () => t.place({ keys: [b.key], before: a.key }));
+    await putsBack(a.key, () => t.place({ keys: [a.key], sprint: 1, at: 'top' }));
+    await t.place({ keys: [a.key], sprint: 1, at: 'top' });
+    await putsBack(a.key, () => t.place({ keys: [a.key], sprint: null, at: 'bottom' }));
+    await putsBack(a.key, () => t.place({ keys: [a.key], sprint: 2, after: b.key }));
+    const ended = await pastSprint(t.f, {
+      number: 90,
+      start: await day(-40),
+      end: await day(-30),
+      ended: true,
+    });
+    await rows(sql`update issue set sprint_id = ${ended.id}::uuid where id = ${b.id}::uuid`);
+    await putsBack(b.key, () => t.place({ keys: [b.key], sprint: 2, at: 'bottom' }));
+    expect((await t.state(b.key)).sprint_id).toBe(ended.id);
+  });
+
+  it('a move whose key rewrites the whole order, and one rewritten after the move', async () => {
+    const [x, y, q] = [
+      await t.issue('Long key low'),
+      await t.issue('Long key high'),
+      await t.issue('Moved into the narrow gap'),
+    ];
+    const { rank } = await one(
+      sql<{
+        rank: string;
+      }>`select max(rank) as rank from issue where project_id = ${t.f.fleet.id}::uuid and id <> all(${[x.id, y.id, q.id]}::uuid[])`,
+    );
+    await rows(sql`update issue set rank = ${`${rank}${'V'.repeat(63)}`} where id = ${x.id}::uuid`);
+    await rows(
+      sql`update issue set rank = ${`${rank}${'V'.repeat(62)}W`} where id = ${y.id}::uuid`,
+    );
+    await rows(sql`update issue set rank = ${`${rank}X`} where id = ${q.id}::uuid`);
+    await putsBack(q.key, () => t.place({ keys: [q.key], before: y.key }));
+    const long = await one(
+      sql<{
+        n: number;
+      }>`select max(length(rank))::int as n from issue where project_id = ${t.f.fleet.id}::uuid`,
+    );
+    expect(long.n).toBeLessThan(64);
+    const order = await t.order();
+    const ref = await t.place({ keys: [q.key], before: x.key });
+    const db = connect(TEST_MIGRATION_URL) as Kysely<DB>;
+    try {
+      await rebalance(db, t.f.fleet.id);
+    } finally {
+      await db.destroy();
+    }
+    await t.undo({ key: q.key, move: ref ?? '' }).expect(200);
+    expect(await t.order()).toEqual(order);
+  });
+
+  it('a transition from the issue page and one through MCP', async () => {
+    const a = await t.issue('Moved on its page');
+    const before = await t.state(a.key);
+    const moved = await client(t.f.app, t.f.anna)
+      .post(`/issues/${a.key}/transition`, { version: before.version, toStatusId: t.id('In QA') })
+      .expect(200);
+    await t.undo({ key: a.key, move: moved.headers['x-request-id'] as string }).expect(200);
+    expect((await t.state(a.key)).status_id).toBe(before.status_id);
+
+    const mcp = await mcpClient(
+      t.f.app,
+      (await tokenFor(t.f.app, t.f.anna, { scope: 'issues:write' })).secret,
+      'modern',
+    );
+    try {
+      const { version } = await t.state(a.key);
+      const answer = await callTool(mcp, 'transition_issue', {
+        key: a.key,
+        version,
+        to: 'In progress',
+      });
+      expect(answer.isError).toBe(false);
+    } finally {
+      await mcp.close();
+    }
+    const last = (await eventRows(a.id)).at(-1);
+    expect(last?.via).toBe('mcp');
+    await t.undo({ key: a.key, move: last?.request_id ?? '' }).expect(200);
+    expect((await t.state(a.key)).status_id).toBe(before.status_id);
+  });
+
+  it('answers the same undo again without writing, also after a later move', async () => {
+    const a = await t.issue('Undone twice');
+    const ref = await t.drop({
+      key: a.key,
+      fromStatusId: t.id('To do'),
+      toStatusId: t.id('In QA'),
+    });
+    const first = (await t.undo({ key: a.key, move: ref ?? '' }).expect(200)).body;
+    const seen = await t.written();
+    expect((await t.undo({ key: a.key, move: ref ?? '' }).expect(200)).body).toEqual(first);
+    expect(await t.written()).toBe(seen);
+    await t.drop(
+      { key: a.key, fromStatusId: t.id('To do'), toStatusId: t.id('In progress') },
+      t.f.piotr,
+    );
+    const after = await t.written();
+    const again = undoneSchema.parse(
+      (await t.undo({ key: a.key, move: ref ?? '' }).expect(200)).body,
+    );
+    expect(again.status.name).toBe('In progress');
+    expect(await t.written()).toBe(after);
+  });
+
+  it('an undo of an undo is a move like any other', async () => {
+    const [a] = [await t.issue('Back and forth'), await t.issue('Its neighbour')];
+    const order = await t.order();
+    const ref = await t.drop({
+      key: a.key,
+      fromStatusId: t.id('To do'),
+      toStatusId: t.id('Code review'),
+      before: anchor.key,
+    });
+    const moved = await t.order();
+    await t.undo({ key: a.key, move: ref ?? '' }).expect(200);
+    expect(await t.order()).toEqual(order);
+    const back = (await eventRows(a.id)).at(-1)?.request_id ?? '';
+    await t.undo({ key: a.key, move: back }).expect(200);
+    expect(await t.order()).toEqual(moved);
+    expect((await t.state(a.key)).status_id).toBe(t.id('Code review'));
+  });
+
+  it('names the earlier move when a repeat wrote nothing, and none when it wrote a new place', async () => {
+    const [a, b] = [await t.issue('Dropped twice'), await t.issue('Second card of review')];
+    await t.drop({ key: b.key, fromStatusId: t.id('To do'), toStatusId: t.id('Code review') });
+    const body = { key: a.key, fromStatusId: t.id('To do'), toStatusId: t.id('Code review') };
+    const ref = await t.drop({ ...body, after: anchor.key });
+    expect(await t.drop({ ...body, after: anchor.key })).toBe(ref);
+    expect(await t.drop({ ...body, after: b.key })).toBeNull();
+    expect(
+      await t.drop({
+        key: a.key,
+        fromStatusId: t.id('Code review'),
+        toStatusId: t.id('Code review'),
+        after: b.key,
+      }),
+    ).toBeNull();
+  });
+
+  it('answers no move for a block, and refuses its reference', async () => {
+    const [a, b] = [await t.issue('Block one'), await t.issue('Block two')];
+    expect(await t.place({ keys: [a.key, b.key], sprint: 1, at: 'top' })).toBeNull();
+    const ref = (await eventRows(a.id)).at(-1)?.request_id ?? '';
+    const seen = await t.written();
+    expect((await t.undo({ key: a.key, move: ref }).expect(404)).body).toMatchObject({
+      code: 'move_not_found',
+    });
+    // A block sent to a list without a place writes sprint rows only, and is no undoable move either.
+    expect(await t.place({ keys: [a.key, b.key], sprint: 2 })).toBeNull();
+    const sprintOnly = (await eventRows(b.id)).at(-1);
+    expect(sprintOnly?.field_key).toBe('sprint');
+    expect(
+      (await t.undo({ key: b.key, move: sprintOnly?.request_id ?? '' }).expect(404)).body,
+    ).toMatchObject({ code: 'move_not_found' });
+    expect(await t.written()).toBe(seen + 2);
+  });
+
+  it('counts the days in the status from the undo, so the stuck flag goes', async () => {
+    const a = await t.issue('Stuck in progress');
+    await rows(
+      sql`update issue set status_id = ${t.id('In progress')}::uuid, created_at = now() - interval '30 days' where id = ${a.id}::uuid`,
+    );
+    const db = connect(TEST_APP_URL) as Kysely<DB>;
+    const stuck = async () =>
+      (
+        await cardSignals(db, {
+          ids: [a.id],
+          viewer: t.f.anna.userId,
+          since: null,
+          from: '9999-12-31',
+          usual: new Map([[t.id('In progress'), { median: 1, stays: 10 }]]),
+        })
+      ).get(a.id)?.stuck ?? null;
+    try {
+      expect(await stuck()).toEqual({ days: 30, usualDays: 1 });
+      const ref = await t.drop({
+        key: a.key,
+        fromStatusId: t.id('In progress'),
+        toStatusId: t.id('Code review'),
+      });
+      await t.undo({ key: a.key, move: ref ?? '' }).expect(200);
+      expect(await stuck()).toBeNull();
+    } finally {
+      await db.destroy();
+    }
+  });
+});
+
+describe('Undo refuses what it cannot put back, and writes nothing', () => {
+  const t = undoFleet();
+  let x: Issue;
+  let q: Issue;
+  let y: Issue;
+  let z: Issue;
+  let anchor: Issue;
+
+  // X, Q, Y, Z in To do; Anna drops Q into In progress before the anchor there, and Q sat between X and Y.
+  async function scene(): Promise<string> {
+    x = await t.issue('Left neighbour');
+    q = await t.issue('Moved card');
+    y = await t.issue('Right neighbour');
+    z = await t.issue('Another card');
+    return (
+      (await t.drop({
+        key: q.key,
+        fromStatusId: t.id('To do'),
+        toStatusId: t.id('In progress'),
+        before: anchor.key,
+      })) ?? ''
+    );
+  }
+  async function refused(move: string, status: number, code: string, key = q.key) {
+    const seen = await t.written();
+    const order = await t.order();
+    const named = key.startsWith('FLT-') && key !== 'FLT-999' ? key : q.key;
+    const state = await t.state(named);
+    const { body } = await t.undo({ key, move }).expect(status);
+    expect(body).toMatchObject({ statusCode: status, code });
+    expect(await t.written()).toBe(seen);
+    expect(await t.order()).toEqual(order);
+    expect(await t.state(named)).toEqual(state);
+    return body as { message: string };
+  }
+
+  beforeAll(async () => {
+    await planSprint(t.f, { startDate: await day(0) });
+    await planSprint(t.f);
+    anchor = await t.issue('Anchor in progress');
+    await t.drop({
+      key: anchor.key,
+      fromStatusId: t.id('To do'),
+      toStatusId: t.id('In progress'),
+    });
+  });
+
+  it('after the card was moved by someone else', async () => {
+    const ref = await scene();
+    await t.drop(
+      { key: q.key, fromStatusId: t.id('In progress'), toStatusId: t.id('In QA') },
+      t.f.piotr,
+    );
+    expect(await refused(ref, 409, 'moved_meanwhile')).toMatchObject({
+      message: 'The issue was moved meanwhile.',
+    });
+  });
+
+  it('after someone reordered the card alone', async () => {
+    const x2 = await t.issue('A card above');
+    const ref = await t.place({ keys: [x2.key], at: 'top', sprint: null });
+    await t.place({ keys: [x2.key], at: 'bottom', sprint: null }, t.f.piotr);
+    await refused(ref ?? '', 409, 'moved_meanwhile', x2.key);
+  });
+
+  it('after a neighbour moved, a card was dropped into the gap, or both neighbours moved as a block', async () => {
+    let ref = await scene();
+    await t.place({ keys: [x.key], at: 'top', sprint: null }, t.f.piotr);
+    expect(await refused(ref, 409, 'place_changed')).toMatchObject({
+      message: 'The order around its old place changed meanwhile.',
+    });
+    ref = await scene();
+    await t.place({ keys: [z.key], after: x.key }, t.f.piotr);
+    await refused(ref, 409, 'place_changed');
+    ref = await scene();
+    await t.place({ keys: [x.key, y.key], at: 'top', sprint: null }, t.f.piotr);
+    await refused(ref, 409, 'place_changed');
+    // An unrelated card created at the end, and a comment, refuse nothing.
+    ref = await scene();
+    await t.issue('Created after the move');
+    await client(t.f.app, t.f.piotr)
+      .post(`/issues/${q.key}/comments`, { body: 'Picked this up' })
+      .expect(201);
+    await t.undo({ key: q.key, move: ref }).expect(200);
+  });
+
+  it('after an edit, a sprint settle, and an imported change that does not refuse', async () => {
+    let ref = await scene();
+    await client(t.f.app, t.f.piotr)
+      .patch(`/issues/${q.key}`, { version: (await t.state(q.key)).version, title: 'Renamed' })
+      .expect(200);
+    expect(await refused(ref, 409, 'changed_meanwhile')).toMatchObject({
+      message: 'The issue was edited meanwhile.',
+    });
+
+    const a = await t.issue('Carried over');
+    ref = (await t.place({ keys: [a.key], sprint: 1, at: 'top' })) ?? '';
+    await rows(
+      sql`update sprint set start_date = ${await day(-3)}::date, end_date = ${await day(-1)}::date where project_id = ${t.f.fleet.id}::uuid and number = 1`,
+    );
+    await client(t.f.app, t.f.anna).get('/projects/FLT/sprints').expect(200);
+    await refused(ref, 409, 'moved_meanwhile', a.key);
+
+    ref = await scene();
+    await rows(
+      sql`insert into issue_event (issue_id, project_id, actor_kind, actor_id, via, request_id, kind, field_key, old_value, new_value, old_display, new_display, meta, source, external_id, occurred_at)
+        values (${q.id}::uuid, ${t.f.fleet.id}::uuid, 'user', ${t.f.anna.userId}::uuid, 'import', gen_random_uuid(), 'field_changed', 'priority', '"low"', '"high"', 'low', 'high', '{}', 'jira', 'JRA-1-late', now() - interval '1 year')`,
+    );
+    await t.undo({ key: q.key, move: ref }).expect(200);
+  });
+
+  it('a reference that is not the caller’s own move of this issue', async () => {
+    let ref = await scene();
+    await refused(ref, 404, 'move_not_found', x.key);
+    await refused(ref, 404, 'issue_not_found', 'FLT-999');
+    const piotrs = await t.drop(
+      { key: z.key, fromStatusId: t.id('To do'), toStatusId: t.id('In QA') },
+      t.f.piotr,
+    );
+    await refused(piotrs ?? '', 404, 'move_not_found', z.key);
+    const edit = await client(t.f.app, t.f.anna)
+      .patch(`/issues/${z.key}`, { version: (await t.state(z.key)).version, title: 'Edited' })
+      .expect(200);
+    await refused(edit.headers['x-request-id'] as string, 404, 'move_not_found', z.key);
+    await refused('019aa0c0-0000-7000-8000-0000000000ff', 404, 'move_not_found');
+    // An imported Jira transition of Anna's, under a request history shows.
+    const imported = '019aa0c0-0000-7000-8000-0000000000ee';
+    await rows(
+      sql`insert into issue_event (issue_id, project_id, actor_kind, actor_id, via, request_id, kind, field_key, old_value, new_value, old_display, new_display, meta, source, external_id)
+        values (${q.id}::uuid, ${t.f.fleet.id}::uuid, 'user', ${t.f.anna.userId}::uuid, 'import', ${imported}::uuid, 'transitioned', 'status', ${JSON.stringify(t.id('In progress'))}::jsonb, ${JSON.stringify(t.id('To do'))}::jsonb, 'In progress', 'To do', '{}', 'jira', 'JRA-1-1')`,
+    );
+    await refused(imported, 404, 'move_not_found');
+    // A key of another project is no card of this one.
+    ref = await scene();
+    await refused(ref, 404, 'issue_not_found', 'HRB-1');
+  });
+
+  it('the way back the workflow no longer allows, a retired status, a resolution no longer offered', async () => {
+    let ref = await scene();
+    const todo = t.id('To do');
+    await rows(sql`delete from workflow_transition where to_status_id = ${todo}::uuid`);
+    try {
+      await refused(ref, 422, 'transition_not_allowed');
+    } finally {
+      await rows(
+        sql`insert into workflow_transition (project_id, from_status_id, to_status_id, name) values (${t.f.fleet.id}::uuid, null, ${todo}::uuid, 'To do')`,
+      );
+    }
+    await t.undo({ key: q.key, move: ref }).expect(200);
+
+    const reopened = t.id('Reopened');
+    const a = await t.issue('From a retired status');
+    await t.drop({ key: a.key, fromStatusId: todo, toStatusId: reopened });
+    ref =
+      (await t.drop({ key: a.key, fromStatusId: reopened, toStatusId: t.id('In progress') })) ?? '';
+    await rows(sql`update status set retired_at = now() where id = ${reopened}::uuid`);
+    try {
+      await refused(ref, 422, 'transition_not_allowed', a.key);
+    } finally {
+      await rows(sql`update status set retired_at = null where id = ${reopened}::uuid`);
+    }
+
+    const closed = t.id('Closed');
+    const b = await t.issue('Closed as a duplicate');
+    await t.drop({ key: b.key, fromStatusId: todo, toStatusId: closed, resolution: 'Duplicate' });
+    ref = (await t.drop({ key: b.key, fromStatusId: closed, toStatusId: todo })) ?? '';
+    await rows(
+      sql`update status set resolutions = array['Won''t do', 'No repro'] where id = ${closed}::uuid`,
+    );
+    try {
+      await refused(ref, 422, 'resolution_invalid', b.key);
+    } finally {
+      await rows(
+        sql`update status set resolutions = array['Duplicate', 'Won''t do', 'No repro'] where id = ${closed}::uuid`,
+      );
+    }
+  });
+
+  it('a sprint that has ended since, for a sprint move and for a done issue left in it', async () => {
+    await planSprint(t.f);
+    await planSprint(t.f);
+    const sprints = await rows(
+      sql<{
+        id: string;
+        number: number;
+      }>`select id, number from sprint where project_id = ${t.f.fleet.id}::uuid and ended_at is null order by start_date`,
+    );
+    const [open, next] = sprints;
+    const a = await t.issue('Planned twice');
+    await t.place({ keys: [a.key], sprint: open?.number, at: 'top' });
+    let ref = (await t.place({ keys: [a.key], sprint: next?.number, at: 'top' })) ?? '';
+    const b = await t.issue('Closed in the sprint');
+    await t.place({ keys: [b.key], sprint: open?.number, at: 'top' });
+    const done = await t.drop({
+      key: b.key,
+      fromStatusId: t.id('To do'),
+      toStatusId: t.id('Done'),
+    });
+    await rows(sql`update sprint set ended_at = now() where id = ${open?.id}::uuid`);
+    expect(await refused(ref, 409, 'sprint_ended', a.key)).toMatchObject({
+      message: `Sprint ${open?.number} has ended.`,
+    });
+    ref = done ?? '';
+    await refused(ref, 409, 'sprint_ended', b.key);
+  });
+
+  it('a role lowered to Viewer, a project made private, an archived project', async () => {
+    const as = client(t.f.app, t.f.anna);
+    await as
+      .post('/projects', {
+        key: 'HRB',
+        name: 'Harbour',
+        template: 'software',
+        visibility: 'private',
+      })
+      .expect(201);
+    await as.post('/projects/HRB/issues', { title: 'Berth plan' }).expect(201);
+    await as.put(`/projects/HRB/members/${t.f.piotr.userId}`, { role: 'Member' }).expect(200);
+    const harbour = (await one(sql<{ id: string }>`select id from project where key = 'HRB'`)).id;
+    const status = async (name: string) =>
+      (
+        await one(
+          sql<{
+            id: string;
+          }>`select id from status where project_id = ${harbour}::uuid and name = ${name}`,
+        )
+      ).id;
+    const moved = boardMovedSchema.parse(
+      (
+        await client(t.f.app, t.f.piotr)
+          .post('/projects/HRB/board/move', {
+            key: 'HRB-1',
+            fromStatusId: await status('To do'),
+            toStatusId: await status('In progress'),
+          })
+          .expect(200)
+      ).body,
+    );
+    await rows(
+      sql`update role_binding set role = 'Viewer' where principal_id = ${t.f.piotr.userId}::uuid and scope_id = ${harbour}::uuid`,
+    );
+    const denied = (await auditRows('issue_transitioned')).length;
+    const seen = await t.written();
+    expect(
+      (
+        await client(t.f.app, t.f.piotr)
+          .post('/projects/HRB/undo', { key: 'HRB-1', move: moved.move })
+          .expect(403)
+      ).body,
+    ).toEqual({ statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' });
+    expect(await t.written()).toBe(seen);
+    expect((await auditRows('issue_transitioned')).slice(denied)).toMatchObject([
+      { outcome: 'denied', actor_id: t.f.piotr.userId, details: { key: 'HRB-1' } },
+    ]);
+    await rows(
+      sql`delete from role_binding where principal_id = ${t.f.piotr.userId}::uuid and scope_id = ${harbour}::uuid`,
+    );
+    expect(
+      (
+        await client(t.f.app, t.f.piotr)
+          .post('/projects/HRB/undo', { key: 'HRB-1', move: moved.move })
+          .expect(404)
+      ).body,
+    ).toEqual({ statusCode: 404, code: 'project_not_found', message: 'Project not found' });
+
+    const ref = await scene();
+    await rows(sql`update project set archived_at = now() where key = 'FLT'`);
+    try {
+      await refused(ref, 409, 'project_archived');
+    } finally {
+      await rows(sql`update project set archived_at = null where key = 'FLT'`);
+    }
+    await t.undo({ key: q.key, move: ref }).expect(200);
+  });
+});
+
+describe('Undo under concurrent writes', () => {
+  const t = undoFleet();
+
+  async function underLock(
+    move: () => Promise<string | null>,
+    key: string,
+    ...change: RawBuilder<unknown>[]
+  ) {
+    const ref = (await move()) ?? '';
+    const seen = await t.written();
+    const lock = hold(projectRow(), ...change);
+    await lock.ready;
+    const answer = t.undo({ key, move: ref }).then((r) => r);
+    await untilWaiting(1);
+    lock.release();
+    await lock.done;
+    return { answer: await answer, seen };
+  }
+
+  it('two undos at once on adjacent cards: one finds its gap gone, the other puts its card back', async () => {
+    const [x, a, b, y] = [
+      await t.issue('X'),
+      await t.issue('A'),
+      await t.issue('B'),
+      await t.issue('Y'),
+    ];
+    const order = await t.order();
+    const refA = (await t.place({ keys: [a.key], at: 'top', sprint: null })) ?? '';
+    const refB = (await t.place({ keys: [b.key], at: 'top', sprint: null }, t.f.piotr)) ?? '';
+    const lock = hold(projectRow());
+    await lock.ready;
+    const first = t.undo({ key: a.key, move: refA }).then((r) => r);
+    const second = t.undo({ key: b.key, move: refB }, t.f.piotr).then((r) => r);
+    await untilWaiting(2);
+    lock.release();
+    await lock.done;
+    const [ra, rb] = [await first, await second];
+    expect([ra.status, ra.body.code]).toEqual([409, 'place_changed']);
+    expect(rb.status).toBe(200);
+    const now = await t.order();
+    // B is back between X and Y; A stays where Anna dropped it, at the top.
+    expect(now.filter((n) => n !== t.numberOf(a.key))).toEqual(
+      order.filter((n) => n !== t.numberOf(a.key)),
+    );
+    expect(now[0]).toBe(t.numberOf(a.key));
+    expect([t.numberOf(x.key), t.numberOf(y.key)]).toEqual([
+      now[now.indexOf(t.numberOf(b.key)) - 1],
+      now[now.indexOf(t.numberOf(b.key)) + 1],
+    ]);
+  });
+
+  it('waits for a move, an edit, a sprint change, an archive and a role change, and sees each', async () => {
+    const id = (name: string) => t.id(name);
+    const a = await t.issue('Raced card');
+    const drop = (key: string) => () =>
+      t.drop({ key, fromStatusId: id('To do'), toStatusId: id('In progress') });
+    const moved = (issue: string, kind: string, field: string) =>
+      sql`insert into issue_event (issue_id, project_id, actor_kind, actor_id, via, request_id, kind, field_key, old_value, new_value)
+        values (${issue}::uuid, ${t.f.fleet.id}::uuid, 'user', ${t.f.piotr.userId}::uuid, 'web', gen_random_uuid(), ${kind}, ${field}, '"a"', '"b"')`;
+
+    let race = await underLock(drop(a.key), a.key, moved(a.id, 'transitioned', 'status'));
+    expect([race.answer.status, race.answer.body.code]).toEqual([409, 'moved_meanwhile']);
+    expect(await t.written()).toBe(race.seen + 1);
+
+    const b = await t.issue('Raced edit');
+    race = await underLock(drop(b.key), b.key, moved(b.id, 'field_changed', 'title'));
+    expect([race.answer.status, race.answer.body.code]).toEqual([409, 'changed_meanwhile']);
+
+    await planSprint(t.f, { startDate: await day(0) });
+    await planSprint(t.f);
+    const c = await t.issue('Raced sprint');
+    await t.place({ keys: [c.key], sprint: 1, at: 'top' });
+    race = await underLock(
+      () => t.place({ keys: [c.key], sprint: 2, at: 'top' }),
+      c.key,
+      sql`update sprint set ended_at = now() where project_id = ${t.f.fleet.id}::uuid and number = 1`,
+    );
+    expect([race.answer.status, race.answer.body.code]).toEqual([409, 'sprint_ended']);
+
+    const d = await t.issue('Raced archive');
+    race = await underLock(
+      drop(d.key),
+      d.key,
+      sql`update project set archived_at = now() where key = 'FLT'`,
+    );
+    try {
+      expect([race.answer.status, race.answer.body.code]).toEqual([409, 'project_archived']);
+      expect(await t.written()).toBe(race.seen);
+    } finally {
+      await rows(sql`update project set archived_at = null where key = 'FLT'`);
+    }
+
+    // A role lowered while the undo waits, in a private project where Piotr is a Member (board-races' case).
+    const as = client(t.f.app, t.f.anna);
+    await as
+      .post('/projects', {
+        key: 'HRB',
+        name: 'Harbour',
+        template: 'software',
+        visibility: 'private',
+      })
+      .expect(201);
+    await as.post('/projects/HRB/issues', { title: 'Berth plan' }).expect(201);
+    await as.put(`/projects/HRB/members/${t.f.piotr.userId}`, { role: 'Member' }).expect(200);
+    const harbour = (await one(sql<{ id: string }>`select id from project where key = 'HRB'`)).id;
+    const status = async (name: string) =>
+      (
+        await one(
+          sql<{
+            id: string;
+          }>`select id from status where project_id = ${harbour}::uuid and name = ${name}`,
+        )
+      ).id;
+    const { move } = boardMovedSchema.parse(
+      (
+        await client(t.f.app, t.f.piotr)
+          .post('/projects/HRB/board/move', {
+            key: 'HRB-1',
+            fromStatusId: await status('To do'),
+            toStatusId: await status('In progress'),
+          })
+          .expect(200)
+      ).body,
+    );
+    const seen = await t.written();
+    const lock = hold(projectRow('HRB'));
+    await lock.ready;
+    const answer = client(t.f.app, t.f.piotr)
+      .post('/projects/HRB/undo', { key: 'HRB-1', move })
+      .then((r) => r);
+    await untilWaiting(1);
+    await rows(
+      sql`update role_binding set role = 'Viewer' where principal_id = ${t.f.piotr.userId}::uuid and scope_id = ${harbour}::uuid`,
+    );
+    lock.release();
+    await lock.done;
+    expect([(await answer).status, (await answer).body]).toEqual([
+      403,
+      { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
+    ]);
+    expect(await t.written()).toBe(seen);
+  });
+});

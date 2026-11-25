@@ -127,13 +127,26 @@ export async function placeBlock(
   return moving.map((row) => fresh.find((issue) => issue.id === row.id)?.rank ?? row.rank);
 }
 
-// The rank history row of one issue of a block, under the caller's request (decision 19).
+// The ids of the rows directly before and after `rank` in the whole order (every row of the project, deleted ones included), null at an end: where an issue sat, recorded on its rank row before it moves so an Undo can put it back between the same two (undo design).
+export type Place = { low: string | null; high: string | null };
+export async function placeOf(trx: Kysely<DB>, projectId: string, rank: string): Promise<Place> {
+  const { rows } = await sql<{ low: string | null; high: string | null }>`
+    select
+      (select id from issue where project_id = ${projectId} and rank < ${rank} order by rank desc limit 1) as low,
+      (select id from issue where project_id = ${projectId} and rank > ${rank} order by rank limit 1) as high`.execute(
+    trx,
+  );
+  return { low: rows[0]?.low ?? null, high: rows[0]?.high ?? null };
+}
+
+// The rank history row of one issue of a block, under the caller's request (decision 19); `meta` holds a block of one's old place, and an Undo's reference.
 export function rankRow(
   caller: Caller,
   projectId: string,
   issue: { id: string; rank: string },
   rank: string,
   words: string,
+  meta?: { between: Place; undoes?: string },
 ): Insertable<IssueEvent> {
   return {
     ...actorColumns(caller),
@@ -145,5 +158,6 @@ export function rankRow(
     new_value: json(rank),
     old_display: null,
     new_display: words,
+    ...(meta ? { meta: JSON.stringify(meta) } : {}),
   };
 }

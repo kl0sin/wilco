@@ -47,12 +47,16 @@ export const reachableFrom =
       ),
     ]);
 
-// The workflow and resolution rules and the writes of one move (M3 decisions 11 and 30), on the caller's transaction after its lock, its rights and (for REST and MCP) its version check. IssueService.transition, IssueService.start and BoardService.move call it (part B, decision 13); it answers nothing: the caller reads the issue back.
+// What only an Undo passes, never from a client body (undo design): the move it puts back, and the closing time that move recorded, as the database's text.
+export type Restoring = { undoes: string; resolvedAt?: string | undefined };
+
+// The workflow and resolution rules and the writes of one move (M3 decisions 11 and 30), on the caller's transaction after its lock, its rights and (for REST and MCP) its version check. IssueService.transition, IssueService.start, BoardService.move and UndoService.undo call it (part B, decision 13); it answers nothing: the caller reads the issue back. A move out of done records the closing time it clears in the row's meta.resolvedAt, so an Undo can put it back.
 export async function applyTransition(
   trx: Kysely<DB>,
   caller: Caller,
   current: Moving,
   input: MoveTo,
+  restoring?: Restoring,
 ): Promise<void> {
   if (input.toStatusId === current.status_id) throw moveRefusals.sameStatus();
   const from = await trx
@@ -74,19 +78,31 @@ export async function applyTransition(
     throw moveRefusals.resolutionInvalid();
   const resolution = input.resolution ?? null;
   const done = target.category === 'done';
+  const enteredAt =
+    restoring?.resolvedAt === undefined
+      ? sql<Date>`now()`
+      : sql<Date>`${restoring.resolvedAt}::timestamptz`;
 
-  await trx
+  // `old` is the row before the update (PostgreSQL 18); its closing time as text keeps the microseconds a JavaScript date would cut.
+  const { was } = await trx
     .updateTable('issue')
     .set((eb) => ({
       status_id: target.id,
       resolution,
-      // Set on entering the done category, cleared on leaving it, untouched between two done statuses.
-      ...(done && from.category === 'done' ? {} : { resolved_at: done ? sql<Date>`now()` : null }),
+      // Set on entering the done category (an Undo's recorded time instead of now), cleared on leaving it, untouched between two done statuses.
+      ...(done && from.category === 'done' ? {} : { resolved_at: done ? enteredAt : null }),
       version: eb('version', '+', 1),
       updated_at: sql`now()`,
     }))
     .where('id', '=', current.id)
-    .execute();
+    .returning(sql<string | null>`old.resolved_at::text`.as('was'))
+    .executeTakeFirstOrThrow();
+  const leftDone = from.category === 'done' && !done;
+  const meta = {
+    ...(input.note === undefined ? {} : { note: input.note }),
+    ...(leftDone && was !== null ? { resolvedAt: was } : {}),
+    ...(restoring ? { undoes: restoring.undoes } : {}),
+  };
   const by = {
     ...actorColumns(caller),
     issue_id: current.id,
@@ -103,7 +119,7 @@ export async function applyTransition(
         new_value: json(target.id),
         old_display: from.name,
         new_display: target.name,
-        meta: JSON.stringify(input.note === undefined ? {} : { note: input.note }),
+        meta: JSON.stringify(meta),
       },
       ...(resolution === current.resolution
         ? []
@@ -116,6 +132,7 @@ export async function applyTransition(
               new_value: json(resolution),
               old_display: current.resolution,
               new_display: resolution,
+              ...(restoring ? { meta: JSON.stringify({ undoes: restoring.undoes }) } : {}),
             },
           ]),
     ])

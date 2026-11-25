@@ -1,6 +1,11 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
-import { ISSUE_KEY, issueListItemSchema, transitionIssueSchema } from './issues.js';
+import {
+  ISSUE_KEY,
+  issueListItemSchema,
+  sprintRefSchema,
+  transitionIssueSchema,
+} from './issues.js';
 import { dbDateTime, isoDateSchema } from './sprints.js';
 
 // Cards a page, and done issues in the side panel (decision 7).
@@ -102,9 +107,23 @@ export type BoardMove = z.infer<typeof boardMoveSchema>;
 export const boardVisitSchema = z.strictObject({ readAt: dbDateTime });
 export type BoardVisit = z.infer<typeof boardVisitSchema>;
 
-// What a move answers: the card's new status, resolution and last change (the web keeps its own `changed` and adds today to `ticks`), and the issue's version, which a drop's Undo sends back.
+// The request that wrote a move, which its Undo names (undo design): null when nothing was written, or when a repeat wrote only a new place.
+export const moveRefSchema = z.nullable(z.uuid());
+
+// What a move answers: the card's new status, resolution and last change (the web keeps its own `changed` and adds today to `ticks`), the issue's version, and the move an Undo names.
 export const boardMovedSchema = z.extend(
   z.pick(boardCardSchema, { key: true, status: true, resolution: true, lastChange: true }),
-  { version: transitionIssueSchema.shape.version },
+  { version: transitionIssueSchema.shape.version, move: moveRefSchema },
 );
 export type BoardMoved = z.infer<typeof boardMovedSchema>;
+
+// `POST /projects/:key/undo`: the issue and the move to put back, nothing else, so a client never sends a rank, a status or a resolution of its own (undo design).
+export const undoMoveSchema = z.strictObject({ key: issueKey, move: z.uuid() });
+export type UndoMove = z.infer<typeof undoMoveSchema>;
+
+// What an Undo answers: the card as it is put back, with its list.
+export const undoneSchema = z.extend(
+  z.pick(boardCardSchema, { key: true, status: true, resolution: true, lastChange: true }),
+  { sprint: z.nullable(sprintRefSchema), version: transitionIssueSchema.shape.version },
+);
+export type Undone = z.infer<typeof undoneSchema>;

@@ -38,7 +38,12 @@ export {
   type BoardSprint,
   type BoardVisit,
   type LastChange,
+  moveRefSchema,
   type Stuck,
+  type Undone,
+  type UndoMove,
+  undoMoveSchema,
+  undoneSchema,
 } from './boards.js';
 export {
   COMMENT_MAX,
@@ -287,6 +292,8 @@ export {
   type Place,
   type PlaceIssues,
   type PlacedIssues,
+  orderPlacedSchema,
+  type OrderPlaced,
   type SizeTally,
   type Sprint,
   type SprintList,

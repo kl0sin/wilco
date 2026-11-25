@@ -40,6 +40,7 @@ const moved = (key: string, name: string, extra: Partial<BoardMoved> = {}): Repl
       at: '2026-11-23T09:30:00.000Z',
     },
     version: 2,
+    move: null,
     ...extra,
   } satisfies BoardMoved);
 
