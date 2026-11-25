@@ -802,6 +802,16 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
       () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
     );
   const inSight = async () => {
+    // The card drops in shifted up and scaled down: measure it once its own motion has ended.
+    await menu(small)
+      .locator('app-command-panel')
+      .evaluate((panel) =>
+        Promise.all(
+          panel
+            .getAnimations({ subtree: true })
+            .map((each) => each.finished.catch(() => undefined)),
+        ),
+      );
     await drawn();
     const box = (await menu(small).locator('app-command-panel').boundingBox())!;
     const shut = (await menu(small).getByRole('button', { name: 'Close' }).boundingBox())!;
@@ -819,7 +829,18 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await inSight();
   await short.close();
 
-  // 15. Reduced motion: the card does not drop in, the highlight jumps and a step does not slide. Each check is one sample right after the change, while a motion would still run (a poll would wait for it to end).
+  // 15. Reduced motion: the card does not drop in, the highlight jumps and a step does not slide. The panel's, the view's and the highlight's transition durations are checked, which do not depend on when they are read; `moving` adds a sample taken right after a key, with no poll in between.
+  const slow = () =>
+    menu(page)
+      .locator('app-command-panel')
+      .evaluate((panel) =>
+        [panel, ...panel.querySelectorAll('.view, .highlight')].flatMap((each) =>
+          getComputedStyle(each)
+            .transitionDuration.split(',')
+            .map((one) => parseFloat(one) * (one.trim().endsWith('ms') ? 1 : 1000))
+            .filter((ms) => ms > 0.011),
+        ),
+      );
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto(`/issues/${DSP}-1`);
   await expect(arrivalHeading).toBeVisible();
@@ -835,19 +856,22 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(menu(page)).toBeVisible();
   expect(await moving(page)).toEqual([]);
   await expect(field(page)).toBeFocused();
+  expect(await slow()).toEqual([]);
   await page.keyboard.press('ArrowDown');
-  await expect(selected(page)).toContainText(`Assign ${DSP}-1 to`);
   expect(await moving(page)).toEqual([]);
+  await expect(selected(page)).toContainText(`Assign ${DSP}-1 to`);
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
+  expect(await moving(page)).toEqual([]);
   await expect(crumbs).toHaveText(`Move ${DSP}-1 to`);
-  expect(await moving(page)).toEqual([]);
+  expect(await slow()).toEqual([]);
   await page.keyboard.press('Escape');
+  expect(await moving(page)).toEqual([]);
   await expect(crumbs).toHaveCount(0);
-  expect(await moving(page)).toEqual([]);
+  expect(await slow()).toEqual([]);
   await page.keyboard.press('Escape');
-  await expect(menu(page)).toBeHidden();
   expect(await moving(page)).toEqual([]);
+  await expect(menu(page)).toBeHidden();
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   expect((await issueNow(`${DSP}-1`)).version).toBe(arrivalVersion);
 

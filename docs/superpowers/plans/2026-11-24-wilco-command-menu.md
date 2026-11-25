@@ -562,7 +562,7 @@ Changed after the reviews and the first browser runs:
 - A veil click closes the menu only when the press began on the veil (the design's "a click or tap on the veil"), not on `pointerdown` as task 3.3 says; an Escape that ends an IME composition does nothing.
 - The launcher checks again for an open overlay once the chunk has loaded, so a C typed right after the first Mod+K opens New issue and the menu does not open over it.
 - The listbox has `tabindex="-1"`: Chrome made the scrolling list a Tab stop of its own.
-- "Other projects" is labelled "Projects" when it holds the current project; a row's value words are clipped to 1 px on narrow and touch screens instead of `display: none`, so screen readers keep them; the footer band is gone at the root on narrow and touch screens.
+- "Other projects" is labelled "Projects" when it holds the current project; a row's value words are clipped to 1 px on narrow and touch screens instead of `display: none`, so screen readers keep them; on narrow and touch screens the footer drops its key hints and keeps only the scope note, and it goes entirely only when a view has no scope note.
 - The highlight is placed again when the fonts have loaded (it sat 1 px low under the mono group label).
 - The input row's glyph and text line up with the rows' icon and label columns; a long value shrinks before the title does; the issue group label's gap is one space plus `--space-6`; the folded field's key cap is hidden by a rule in `sidebar.css` (the `@layer components` rule lost to the cap's host style).
 - The no-match state says "Nothing matches “…”" in the message element.
@@ -586,7 +586,7 @@ Changed after the reviews and the first browser runs:
 Built: the step machinery with Back, the breadcrumb and Sign out by a confirm; the issue page's Move (with the resolution step), Assign, Add to a sprint, Copy the line and Edit the description; the backlog's Plan a sprint (or Plan next sprint) and End the sprint.
 
 Changed after the reviews and the first browser runs:
-- In a confirm (End the sprint, Sign out) typed text never selects the committing option: the way back stays selected while it matches, otherwise nothing is, and Enter says the step's sentence. Other steps keep the first match ("ja" selects Jan S.).
+- In a confirm (End the sprint, Sign out) typed text never selects the committing option: the way back stays selected while it matches, otherwise nothing is, and Enter says the step's sentence. Other steps keep their own preselected choice while it still matches the text, and otherwise select the first match ("ja" selects Jan S.).
 - An Enter with nothing selected right after entering a step is said together with the step's entry sentence, not overwritten by it; a waiting option says its busy words ("Ending the sprint…") after the busy delay.
 - The field takes a new level's text at once on Enter and on Escape, so "move", Enter, "closed" filters for "closed", not "moveclosed".
 - Back is centred on the rows' icon column and the breadcrumb starts on the label column, so nothing shifts sideways between levels.
@@ -595,7 +595,7 @@ Changed after the reviews and the first browser runs:
 
 ### Delivery D: part 9
 
-- `e2e/flows/command-menu.spec.ts` gained the rest of task 9.1: a typed list and the Move step at 390 × 844 with touch (Close visible, no sideways scroll, axe, Tab over the field, Close and Back, Enter on Close closes and moves nothing), the whole journey from the keyboard only at 1440, once the page's New issue and the project list are there (arrows wrap, Tab at the root changes nothing, a typed key opens its issue, Tab reaches Back in a step and Enter on it goes back, Escape gives focus back to the heading), 390 × 500 (Close in sight and at least 100 px of veil under the card, empty and typed), and reduced motion (one sample right after the open, an arrow, entering and leaving a step and the close). The other states the task names were already scanned by axe (open at 1440 and 390, the Sign out, Move and End confirms, the miss, the missing key). Written and typechecked; not run in this delivery.
+- `e2e/flows/command-menu.spec.ts` gained the rest of task 9.1: a typed list and the Move step at 390 × 844 with touch (Close visible, no sideways scroll, axe, Tab over the field, Close and Back, Enter on Close closes and moves nothing), the whole journey from the keyboard only at 1440, once the page's New issue and the project list are there (arrows wrap, Tab at the root changes nothing, a typed key opens its issue, Tab reaches Back in a step and Enter on it goes back, Escape gives focus back to the heading), 390 × 500 (Close in sight and at least 100 px of veil under the card, empty and typed), and reduced motion (one sample right after the open, an arrow, entering and leaving a step and the close). The other states the task names were already scanned by axe (open at 1440 and 390, the Sign out and End the sprint confirms, the Move step, the New issue dialog opened from the menu, the miss, the missing key). Written and typechecked; not run in this delivery.
 - `docs/design/design-system.md` (5.2, 5.4.1, 8) and `README.md` describe the menu as built. The i18n grep of the menu's files found no user-facing string outside `$localize` and `i18n`.
 
 ### Budgets (task 9.3, measured 2026-11-25 on this branch, a production build)
@@ -616,7 +616,7 @@ The design's "Open for the owner" and the questions the three integrations left,
 6. What "Current" marks. Built: the page you are on; on an issue page Issues is not marked, so Enter on it opens the list.
 7. Sign out and the theme from a typed word. Built: Sign out through a confirm with Stay signed in preselected; the theme rows act on Enter; neither is selected while a title search is pending.
 8. Card height. Built: the list hugs its rows (about 364 px on a board with one other project and no recent issues, never padded to 420 px), never shrinks while a search is pending, and keeps its earlier height with only "Searching every project…" in it until the answer.
-9. A bare number. Built: read as a key of the current project and preselected, titles searched too; a fast "2026 ↵" can open a missing issue page.
+9. A bare number. Built: read as a key of the current project and preselected, with titles searched too from two digits; a fast "2026 ↵" can open a missing issue page.
 10. The card's centre from 900 px. Built: the window's centre offset by half the sidebar, as the design's formula and the recommended prototype have it, which is 4 px right of the sheet's true centre; moving it is one line.
 11. The initial bundle's baseline. Built: 391.10 kB, over the plan's "under 2 kB" growth (Budgets above); the owner decides whether this is the new baseline.
 12. Another project's issue at 390 px. Built: its tile and name take up to half the row, so a matched word can sit in the title's ellipsis; dropping the name there, as the value words drop, is one rule.
