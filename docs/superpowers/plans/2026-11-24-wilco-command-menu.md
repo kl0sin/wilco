@@ -549,3 +549,85 @@ What the design lists under "Later", and its non-goals:
 - Recent issues with their live status or assignee.
 - Mod+Enter in the sprint dialog.
 - Every question under the design's "Open for the owner" (⌘K inside the editor, C's ringless highlight, the resolution default, the Move step's names, what "Current" marks, Sign out on Enter, a fixed card height, a bare number's reading): the first version builds the conservative choice the design names, and a change is a later part.
+
+## As built (2026-11-25)
+
+Where the menu as built departs from this plan or settled what it left open, taken from the part reports, the review fixes and the three integration reports (`.superpowers/sdd/command-menu/`). The plan above is not rewritten; where it and this section differ, this section says what is in the code.
+
+### Delivery A: parts 1 to 3 (c8ea006, e0a3211, 710f377, e75e855, 080643c)
+
+Built: the groundwork (`mayWork` in `session/`, the switcher's helpers in `shell/recent-projects.ts`, `shell/project-views.ts`, the `commands/` service, the five `--command-*` tokens, the 16 px project tile); the panel as a molecule with its rows in the atom `ui/atoms/command-row.ts` from the start (task 2.2's split: the panel's styles alone measured 3.73 kB), and the styleguide's "Command menu" section; the launcher, the sidebar field, its folded form and the narrow button, the container with the ranking and the root rows, and the bundle marker.
+
+Changed after the reviews and the first browser runs:
+- A veil click closes the menu only when the press began on the veil (the design's "a click or tap on the veil"), not on `pointerdown` as task 3.3 says; an Escape that ends an IME composition does nothing.
+- The launcher checks again for an open overlay once the chunk has loaded, so a C typed right after the first Mod+K opens New issue and the menu does not open over it.
+- The listbox has `tabindex="-1"`: Chrome made the scrolling list a Tab stop of its own.
+- "Other projects" is labelled "Projects" when it holds the current project; a row's value words are clipped to 1 px on narrow and touch screens instead of `display: none`, so screen readers keep them; the footer band is gone at the root on narrow and touch screens.
+- The highlight is placed again when the fonts have loaded (it sat 1 px low under the mono group label).
+- The input row's glyph and text line up with the rows' icon and label columns; a long value shrinks before the title does; the issue group label's gap is one space plus `--space-6`; the folded field's key cap is hidden by a rule in `sidebar.css` (the `@layer components` rule lost to the cap's host style).
+- The no-match state says "Nothing matches “…”" in the message element.
+- The panel uses `effect` and `afterNextRender` instead of `afterRenderEffect`, which had pulled 1.9 kB of `@angular/core` into main.
+- The field's styles are `.wl-jump` in `shell/shell.css` (task 3.5's fallback), next to `.wl-nav-link`, from the start; `sidebar.css` holds only the folded cap's rule. No global rule for the pane was needed: the container's own styles place the card.
+
+### Delivery B: parts 4 and 5 (efff85e, b9ec4c2, 41895ba, 04d624d, 0022ce6)
+
+Built: New issue from every project page (the page's own dialog on Issues, Backlog and Board; the menu's own New issue through Issues elsewhere, carried by `newIssueRequest`), the dialog's hold on the menu's Enter (`issues/menu-enter.ts`), issues by key, by title and from Recent, New issue “…” on a miss. Part 5 searches titles in every readable project with one request (`GET /issues?text=`), as the bullet under Part 5 records; "Keys in any project" is gone and "Not in this plan" item 1 no longer holds.
+
+Changed after the reviews and the first browser runs:
+- While a search is pending only an issue row of the current project or a recent one may be selected, never another project's server row; recent rows of another project show its tile and name.
+- Escape empties the field at once, not at the next render, so a key typed right after it starts new text.
+- The miss's message shows with its New issue “…” row; the missing key is a title and a quiet line ("No DSP-999" over "It does not exist, or you cannot see it."), said whole.
+- The card keeps its height through a miss while typing on (the kept minimum covers the message too), and "Searching every project…" lies over the held list instead of adding to it.
+- New issue opened from a miss keeps the guard on typed words: Escape asks "Discard this issue?".
+- Mod+Enter in the menu does nothing; the dialog's hold also stops a repeated Mod+Enter held since the menu, while a fresh Mod+Enter in the dialog still creates at once.
+
+### Delivery C: parts 6 to 8 (46e568d, edb54e3, 12d5675, 7ad3024, ba21607)
+
+Built: the step machinery with Back, the breadcrumb and Sign out by a confirm; the issue page's Move (with the resolution step), Assign, Add to a sprint, Copy the line and Edit the description; the backlog's Plan a sprint (or Plan next sprint) and End the sprint.
+
+Changed after the reviews and the first browser runs:
+- In a confirm (End the sprint, Sign out) typed text never selects the committing option: the way back stays selected while it matches, otherwise nothing is, and Enter says the step's sentence. Other steps keep the first match ("ja" selects Jan S.).
+- An Enter with nothing selected right after entering a step is said together with the step's entry sentence, not overwritten by it; a waiting option says its busy words ("Ending the sprint…") after the busy delay.
+- The field takes a new level's text at once on Enter and on Escape, so "move", Enter, "closed" filters for "closed", not "moveclosed".
+- Back is centred on the rows' icon column and the breadcrumb starts on the label column, so nothing shifts sideways between levels.
+- In a step the field keeps the room of its placeholder, and under 640 px only the last crumb is shown, so a long key never clips "Pick a sprint" through a letter.
+- A sprint's sub "Sprint n" shows only when the sprint has a name of its own; Add to a sprint is offered only when its step has a choice.
+
+### Delivery D: part 9
+
+- `e2e/flows/command-menu.spec.ts` gained the rest of task 9.1: a typed list and the Move step at 390 × 844 with touch (Close visible, no sideways scroll, axe, Tab over the field, Close and Back, Enter on Close closes and moves nothing), the whole journey from the keyboard only at 1440 (arrows wrap, Tab at the root changes nothing, a typed key opens its issue, Tab reaches Back in a step and Enter on it goes back, Escape gives focus back to the heading), 390 × 500 (Close in sight and at least 100 px of veil under the card, empty and typed), and reduced motion (one sample right after the open, an arrow, entering and leaving a step and the close). The other states the task names were already scanned by axe (open at 1440 and 390, the Sign out, Move and End confirms, the miss, the missing key). Written and typechecked; not run in this delivery.
+- `docs/design/design-system.md` (5.2, 5.4.1, 8) and `README.md` describe the menu as built. The i18n grep of the menu's files found no user-facing string outside `$localize` and `i18n`.
+
+### Budgets (task 9.3, measured 2026-11-25 on this branch, a production build)
+
+- Initial total 391.10 kB (main 345.32 kB, styles 45.28 kB), 4.9 kB under the 396 kB warning. Before part 3 it was 383.79 kB. Of the 7.31 kB, about 4.7 kB is the menu (388.47 kB after delivery B, nothing added to main by delivery C) and about 2.6 kB came with main's own commits since (the organisation settings, the labels popover). The plan's "under 2 kB in total" is not met and cannot be while the field, its key cap and the key listener are eager: core APIs used only by a lazy chunk stay in main (about 1.9 kB), and the key cap atom, the launcher, `shortcut.ts`, the sidebar's two buttons and `.wl-jump` came to about 4.6 kB at the end of delivery A.
+- The `command-menu` chunk: 52.91 kB (15.58 kB transferred).
+- Component styles, as the build's own budget check counts them: the panel 3.75 kB, its rows (`command-row.ts`) 1.94 kB, the container 402 bytes, `sidebar.css` 2.26 kB; all under the 4 kB error.
+
+### Open for the owner
+
+The design's "Open for the owner" and the questions the three integrations left, each with the call that is built. A change to any of them is a later part.
+
+1. Move, Assign and Add to a sprint of another issue from the board or the backlog. Built: not offered; the verbs act only on the issue on screen.
+2. Mod+K inside the description editor. Built: it inserts a link there, and the menu never opens over the New issue dialog or any other overlay.
+3. The highlight. Built: the project switcher's look (a `--hover` fill with a hairline ring) plus the accent bar, not C's ringless fill.
+4. The resolution step's default. Built: nothing preselected, as the move panel's "Choose a resolution."; the resolution rows draw a plain check, not the target status's glyph.
+5. The Move step's names. Built: each target named by its status, the transition's name as a quiet sub when it differs.
+6. What "Current" marks. Built: the page you are on; on an issue page Issues is not marked, so Enter on it opens the list.
+7. Sign out and the theme from a typed word. Built: Sign out through a confirm with Stay signed in preselected; the theme rows act on Enter; neither is selected while a title search is pending.
+8. Card height. Built: the list hugs its rows (about 364 px on a board with one other project and no recent issues, never padded to 420 px), never shrinks while a search is pending, and keeps its earlier height with only "Searching every project…" in it until the answer.
+9. A bare number. Built: read as a key of the current project and preselected, titles searched too; a fast "2026 ↵" can open a missing issue page.
+10. The card's centre from 900 px. Built: the window's centre offset by half the sidebar, as the design's formula and the recommended prototype have it, which is 4 px right of the sheet's true centre; moving it is one line.
+11. The initial bundle's baseline. Built: 391.10 kB, over the plan's "under 2 kB" growth (Budgets above); the owner decides whether this is the new baseline.
+12. Another project's issue at 390 px. Built: its tile and name take up to half the row, so a matched word can sit in the title's ellipsis; dropping the name there, as the value words drop, is one rule.
+13. Late rows. Built: they land below the rows already shown, so the current project's issues come first only among rows that land together (the design's rule that rows never move under a fast Enter).
+14. A missing key. Built: no New issue row for it (the recommended prototype drew one).
+15. The search's reach. Built: on an archived project's pages its own titles are not found (the search leaves archived projects out), and the scope note there still says the project's issues come first; the cross-project search answers at most 20 rows, and "All matches in Dispatch" leads to the rest.
+16. Escape in New issue opened from a miss. Built: the typed words count as typed, so it asks "Discard this issue?".
+17. Text in a confirm. Built: typing never selects the committing option; only an arrow or a click does.
+18. A deeper step under 640 px. Built: the breadcrumb names only the last step ("‹ Closed  Pick a resolution"); the field's label keeps the whole path for screen readers. The field keeps its placeholder's room in a step (0.8ch per character, which a translation with wide letters could still clip at 390).
+19. Back's place. Built: centred on the rows' icon column, as the recommended prototype draws it.
+20. A sprint's sub and an empty sprint step. Built: "Sprint n" is dropped when it equals the name, and Add to a sprint is hidden when its step would offer nothing.
+21. A confirm's note. Built: in the message element's semibold style, as the styleguide's End sample; the prototype drew it as a quiet caption.
+22. Add to a sprint's icon. Built: the app's sprint icon, not the prototype's calendar.
+23. After a failed End from the menu. Built: the menu closes and the Sprints heading shows its focus ring, by the page's existing rule for focus placed from the keyboard.

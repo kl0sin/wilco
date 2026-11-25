@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { moving } from '../motion.js';
 
 // The flows share one database during a run and nothing deletes a project: the flow makes two projects of its own through the API (Dispatch and Depot floor, keys new on every run), and archives them at the end.
 const stamp = Date.now().toString(36).toUpperCase().slice(-7);
@@ -700,7 +701,149 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await close.click();
   await expect(menu(phone)).toBeHidden();
   await expect(top).toBeFocused();
+  // A typed list at 390: Close stays, nothing scrolls sideways.
+  const noSideways = () => phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+  await top.click();
+  await expect(field(phone)).toBeFocused();
+  await phone.keyboard.type('bac');
+  await expect(selected(phone)).toContainText('Backlog');
+  await expect(close).toBeVisible();
+  expect(await noSideways()).toBe(true);
+  await checkAccessibility(phone, 'the command menu with a typed list at 390');
+  await close.click();
+  await expect(menu(phone)).toBeHidden();
+  // A step at 390: the Move step of an issue, with Back, the breadcrumb and Close; Tab goes over the field, Close and Back only, and Close by the keyboard closes it without moving anything.
+  const arrival = 'Arrival window shows in the wrong time zone';
+  const arrivalVersion = (await issueNow(`${DSP}-1`)).version;
+  await phone.goto(`/issues/${DSP}-1`);
+  await expect(phone.getByRole('heading', { level: 1, name: arrival })).toBeVisible();
+  await top.click();
+  await expect(field(phone)).toBeFocused();
+  await expect(selected(phone)).toContainText(`Move ${DSP}-1 to`);
+  await phone.keyboard.press('Enter');
+  const phoneCrumbs = menu(phone).locator('.crumbs');
+  await expect(phoneCrumbs).toHaveText(`Move ${DSP}-1 to`);
+  const phoneBack = menu(phone).getByRole('button', { name: 'Back' });
+  await expect(phoneBack).toBeVisible();
+  await expect(close).toBeVisible();
+  expect(await noSideways()).toBe(true);
+  await checkAccessibility(phone, "the command menu's Move step at 390");
+  await phone.keyboard.press('Tab');
+  await expect(close).toBeFocused();
+  await phone.keyboard.press('Tab');
+  await expect(phoneBack).toBeFocused();
+  await phone.keyboard.press('Tab');
+  await expect(field(phone)).toBeFocused();
+  await phone.keyboard.press('Shift+Tab');
+  await expect(phoneBack).toBeFocused();
+  await phone.keyboard.press('Shift+Tab');
+  await expect(close).toBeFocused();
+  await phone.keyboard.press('Enter');
+  await expect(menu(phone)).toBeHidden();
+  await expect(top).toBeFocused();
+  expect((await issueNow(`${DSP}-1`)).version).toBe(arrivalVersion);
   await narrow.close();
+
+  // 13. The whole journey from the keyboard only, at 1440: no click from here to the end of it. Arrows wrap, Tab never changes the results, a key typed fast opens its issue, Tab reaches Back in a step (Close is hidden with a fine pointer), Enter on Back goes back one step, and Escape closes with focus back where it was.
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openBoard(page, DSP);
+  await openMenu();
+  const options = menu(page).getByRole('option');
+  const rows = await options.count();
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowUp');
+  await expect(options.last()).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.press('ArrowDown');
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+  // At the root Tab has nowhere else to go: the field keeps focus and the list stays as it was.
+  await page.keyboard.press('Tab');
+  await expect(field(page)).toBeFocused();
+  await expect(options).toHaveCount(rows);
+  await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+  await page.keyboard.type(`${DSP}-1`.toLowerCase());
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/issues/${DSP}-1$`));
+  const arrivalHeading = page.getByRole('heading', { level: 1, name: arrival });
+  await expect(arrivalHeading).toBeFocused();
+  await openMenu();
+  await expect(selected(page)).toContainText(`Move ${DSP}-1 to`);
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText(`Move ${DSP}-1 to`);
+  await page.keyboard.press('Tab');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveCount(0);
+  await expect(field(page)).toBeFocused();
+  await expect(selected(page)).toContainText(`Move ${DSP}-1 to`);
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toBeHidden();
+  await expect(arrivalHeading).toBeFocused();
+  expect((await issueNow(`${DSP}-1`)).version).toBe(arrivalVersion);
+
+  // 14. At 390 × 500, the viewport an on-screen keyboard leaves: the list's cap follows it, so Close and some veil under the card stay in sight, empty and with a typed list. The menu reads the viewport when it opens, so the size is set first.
+  const short = await browser.newContext({
+    viewport: { width: 390, height: 500 },
+    hasTouch: true,
+    storageState: await page.context().storageState(),
+  });
+  const small = await short.newPage();
+  await openBoard(small, DSP);
+  const smallTop = small.getByRole('button', { name: 'Search or jump to' }).first();
+  await smallTop.click();
+  await expect(field(small)).toBeFocused();
+  const drawn = () =>
+    small.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+  const inSight = async () => {
+    await drawn();
+    const box = (await menu(small).locator('app-command-panel').boundingBox())!;
+    const shut = (await menu(small).getByRole('button', { name: 'Close' }).boundingBox())!;
+    expect(shut.y).toBeGreaterThanOrEqual(0);
+    expect(shut.y + shut.height).toBeLessThanOrEqual(500);
+    // The menu keeps 120 px of veil under the card; a few px of rounding are allowed.
+    expect(box.y + box.height).toBeLessThanOrEqual(500 - 100);
+    expect(await small.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  };
+  await inSight();
+  await small.keyboard.type('b');
+  await expect(selected(small)).toBeVisible();
+  await inSight();
+  await short.close();
+
+  // 15. Reduced motion: the card does not drop in, the highlight jumps and a step does not slide. Each check is one sample right after the change, while a motion would still run (a poll would wait for it to end).
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(`/issues/${DSP}-1`);
+  await expect(arrivalHeading).toBeVisible();
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined)),
+    ),
+  );
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(menu(page)).toBeVisible();
+  expect(await moving(page)).toEqual([]);
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(selected(page)).toContainText(`Assign ${DSP}-1 to`);
+  expect(await moving(page)).toEqual([]);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText(`Move ${DSP}-1 to`);
+  expect(await moving(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(crumbs).toHaveCount(0);
+  expect(await moving(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toBeHidden();
+  expect(await moving(page)).toEqual([]);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  expect((await issueNow(`${DSP}-1`)).version).toBe(arrivalVersion);
 
   // Tidy up: archive both projects, so they leave the project list's active rows.
   for (const key of [DSP, DPF]) {
