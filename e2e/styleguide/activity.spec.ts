@@ -158,16 +158,27 @@ test('the pressed filter looks exactly like a chosen segmented tab', async ({ pa
     expect(await style(pressed, property)).toBe(await style(tab, property));
 });
 
-test('the landed ring runs once and goes, and is absent under reduced motion', async ({ page }) => {
+test('the landed ring runs once and goes, and stands still under reduced motion', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto('/styleguide');
   const row = stream(page).locator('ol.wl-entries > li[id^="comment-"]').first();
-  await row.evaluate((node) => node.classList.add('wl-landed'));
+  // Focused as the issue page focuses a landed row: the base styles hide the outline of such a row, so the ring is the only mark.
+  await row.evaluate((node) => {
+    node.tabIndex = -1;
+    node.focus();
+    node.classList.add('wl-landed');
+  });
   expect(await style(row, 'animation-name')).toBe('wl-entry-landed');
   expect(await style(row, 'animation-iteration-count')).toBe('1');
   expect(await style(row, 'animation-duration')).toBe('0.7s');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   expect(await style(row, 'animation-name')).toBe('none');
+  const accent = await resolved(page, 'var(--accent)');
+  expect(await style(row, 'box-shadow')).toBe(`${accent} 0px 0px 0px 2px inset`);
+  await row.evaluate((node) => node.classList.remove('wl-landed'));
+  expect(await style(row, 'box-shadow')).toBe('none');
 });
 
 test('forced colours: the pressed filter is told apart, and a landed row shows an outline', async ({
@@ -183,6 +194,10 @@ test('forced colours: the pressed filter is told apart, and a landed row shows a
   expect(await style(pressed, 'background-color')).not.toBe(await style(other, 'background-color'));
   const row = stream(page).locator('ol.wl-entries > li[id^="comment-"]').first();
   await row.evaluate((node) => node.classList.add('wl-landed'));
+  expect(await style(row, 'outline-style')).toBe('solid');
+  expect(await style(row, 'outline-color')).toBe(await resolved(page, 'Highlight'));
+  // Under reduced motion too, where the still ring is a box shadow the theme drops.
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
   expect(await style(row, 'outline-style')).toBe('solid');
   expect(await style(row, 'outline-color')).toBe(await resolved(page, 'Highlight'));
 });

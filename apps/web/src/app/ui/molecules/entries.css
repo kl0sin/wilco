@@ -66,15 +66,20 @@
     animation: wl-fade-in var(--dur-base) var(--curve-out) both;
   }
 
+  /* Under reduced motion the landed ring does not fade: it stands still for as long as the class is on, so a keyboard or link user still sees where they landed. */
   @media (prefers-reduced-motion: reduce) {
     .wl-entries > li.wl-landed,
     .wl-entries > li.wl-new {
       animation: none;
     }
+
+    .wl-entries > li.wl-landed {
+      box-shadow: inset 0 0 0 var(--space-2) var(--accent);
+    }
   }
 
-  /* A box shadow is dropped under forced colours: a still outline of the same width, for as long as the class is on (comments plan decision 24). */
-  @media (forced-colors: active) and (prefers-reduced-motion: no-preference) {
+  /* A box shadow is dropped under forced colours: a still outline of the same width, for as long as the class is on (comments plan decision 24), with or without reduced motion. */
+  @media (forced-colors: active) {
     .wl-entries > li.wl-landed {
       outline: var(--space-2) solid Highlight;
       outline-offset: calc(-1 * var(--space-2));
