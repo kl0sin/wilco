@@ -1,6 +1,7 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
 import { boardScopeSchema, boardSprintSchema } from './boards.js';
+import { commentBodySchema, commentSchema } from './comments.js';
 import {
   descriptionSchema,
   historyEntrySchema,
@@ -240,3 +241,35 @@ export const getBoardOutput = z.object({
 export const startIssueInput = z.strictObject({ key: issueKeyInput });
 export const startIssueOutput = writeIssueOutput;
 export const startPromptArgs = z.strictObject({ key: issueKeyInput });
+
+// The comment tools (comments design, "MCP and personal tokens"). A comment id is any short string, not a UUID: a malformed id answers comment_not_found, as over REST (plan decision 8).
+const commentIdInput = z.string().check(z.maxLength(100));
+export const listCommentsInput = z.strictObject({
+  key: issueKeyInput,
+  cursor: z.optional(cursorInput),
+});
+export const getCommentInput = z.strictObject({
+  id: commentIdInput,
+  bodyCursor: z.optional(cursorInput),
+});
+export const addCommentInput = z.strictObject({
+  key: issueKeyInput,
+  body: commentBodySchema,
+  id: z.optional(z.uuidv7().check(z.toLowerCase())),
+});
+export const editCommentInput = z.strictObject({
+  id: commentIdInput,
+  body: commentBodySchema,
+  version: versionSchema,
+});
+export const deleteCommentInput = z.strictObject({ id: commentIdInput });
+export const listCommentsOutput = z.object({
+  comments: z.array(z.extend(commentSchema, { bodyCut: z.boolean() })),
+  nextCursor: z.nullable(z.string()),
+});
+export const getCommentOutput = z.object({
+  comment: commentSchema,
+  bodyNextCursor: z.nullable(z.string()),
+});
+export const writeCommentOutput = z.object({ comment: commentSchema });
+export const deleteCommentOutput = z.object({ id: z.string(), deleted: z.literal(true) });

@@ -1,6 +1,7 @@
 import {
   type Board,
   type BoardCard,
+  type Comment,
   type getBoardOutput,
   type CustomValue,
   type getProjectSchemaOutput,
@@ -56,14 +57,19 @@ function offsetOf(text: string, cursor: string): number {
   return offset;
 }
 
-// At most SLICE characters of `text` from the cursor's offset (decision 14 of this plan), and the cursor of the rest or null. A cursor that is not one this function made, or points past the text, throws apiError(400, 'invalid_cursor', 'The cursor is not valid.').
-export function sliceText(text: string, cursor?: string): { text: string; next: string | null } {
+// At most `size` characters of `text` from the cursor's offset (decision 14 of this plan; the size is SLICE unless told, comments plan decision 6), and the cursor of the rest or null. A cut is looked for within the last LOOK_BACK characters, or the last half of a smaller slice. A cursor that is not one this function made, or points past the text, throws apiError(400, 'invalid_cursor', 'The cursor is not valid.').
+export function sliceText(
+  text: string,
+  cursor?: string,
+  size = SLICE,
+): { text: string; next: string | null } {
   const offset = cursor === undefined ? 0 : offsetOf(text, cursor);
-  if (text.length - offset <= SLICE) return { text: text.slice(offset), next: null };
-  const slice = text.slice(offset, offset + SLICE);
+  if (text.length - offset <= size) return { text: text.slice(offset), next: null };
+  const slice = text.slice(offset, offset + size);
+  const from = size - Math.min(LOOK_BACK, Math.floor(size / 2));
   const blank = slice.lastIndexOf('\n\n');
   const line = slice.lastIndexOf('\n');
-  let cut = blank >= SLICE - LOOK_BACK ? blank + 2 : line >= SLICE - LOOK_BACK ? line + 1 : SLICE;
+  let cut = blank >= from ? blank + 2 : line >= from ? line + 1 : size;
   if (isHighSurrogate(slice.charCodeAt(cut - 1))) cut -= 1;
   return {
     text: slice.slice(0, cut),
@@ -253,6 +259,9 @@ const VIA: Record<Via, string> = {
   import: 'imported',
 };
 
+// A stored time as history's text shows it: `2026-11-20 14:02 UTC`.
+export const when = (at: string) => `${at.slice(0, 10)} ${at.slice(11, 16)} UTC`;
+
 // One change in the activity list's words; a description change is named, never quoted.
 function changeWords(change: HistoryChange): string {
   const from = change.oldDisplay === null ? null : oneLine(change.oldDisplay);
@@ -295,26 +304,62 @@ export function historyLines({ items, nextCursor }: HistoryPage): string {
   if (items.length === 0) return 'No changes.';
   return [
     ...items.flatMap(({ occurredAt, actor, via, clientName, changes }) => {
-      const when = `${occurredAt.slice(0, 10)} ${occurredAt.slice(11, 16)} UTC`;
       const who = `${actor === null ? 'System' : oneLine(actor.name)}, ${VIA[via]}${clientName === null ? '' : ` (${oneLine(clientName)})`}`;
       return changes.map(
         (change) =>
-          `${when}  ${who}: ${changeWords(change)}${change.note === undefined ? '' : `, note ${quoted(change.note)}`}`,
+          `${when(occurredAt)}  ${who}: ${changeWords(change)}${change.note === undefined ? '' : `, note ${quoted(change.note)}`}`,
       );
     }),
     ...more(nextCursor),
   ].join('\n');
 }
 
-// The issue brief (decision 23 of part B): the issue as get_issue shows it, with the first slice of its description, then its five newest history entries. Criteria, links and comments join it when they exist.
-export function briefText(issue: Issue, history: HistoryPage): string {
+// The issue brief (decision 23 of part B): the issue as get_issue shows it, with the first slice of its description, then its five newest history entries, then its three newest live comments, each cut at 1,000 characters (comments design, "MCP and personal tokens"). Criteria and links join it when they exist.
+export function briefText(
+  issue: Issue,
+  history: HistoryPage,
+  comments: readonly Comment[],
+): string {
   return [
     issueText(issue, sliceText(issue.description)),
     '',
     'Recent changes:',
     historyLines({ items: history.items.slice(0, 5), nextCursor: null }),
+    '',
+    'Recent comments:',
+    commentLines({ items: comments.slice(0, 3), nextCursor: null }, BRIEF_CUT),
   ].join('\n');
 }
+
+const BRIEF_CUT = 1_000;
+
+// The first line of a comment's block: `2026-11-24 10:12 UTC  Anna K., over MCP (Shift helper), comment <id>, version 2, edited`.
+export function commentHead(comment: Comment): string {
+  const { occurredAt, author, via, clientName, id, version, editedAt } = comment;
+  return `${when(occurredAt)}  ${oneLine(author.name)}, ${VIA[via]}${clientName === null ? '' : ` (${oneLine(clientName)})`}, comment ${id}, version ${version}${editedAt === null ? '' : ', edited'}`;
+}
+
+// One block per comment, newest first: its head and a colon, then its Markdown as written, cut at `cut` characters on a paragraph or line end with a line saying where the rest is; blocks apart by a blank line, then how to read on.
+export function commentLines(
+  { items, nextCursor }: { items: readonly Comment[]; nextCursor: string | null },
+  cut: number,
+): string {
+  if (items.length === 0) return 'No comments.';
+  return [
+    items
+      .map((comment) => {
+        const body = sliceText(comment.body, undefined, cut);
+        return [
+          `${commentHead(comment)}:`,
+          body.next === null ? body.text : `${body.text.trimEnd()}\n\n${CUT_LINE}`,
+        ].join('\n');
+      })
+      .join('\n\n'),
+    ...more(nextCursor),
+  ].join('\n\n');
+}
+
+const CUT_LINE = '(cut: get_comment for the rest)';
 
 // What move_issues_to_sprint did: the place when one was sent (`words`), then one line per issue with where it is now, `FLT-1: Sprint 1` or `FLT-1: backlog`.
 export function placedLines({ issues }: PlacedIssues, words: string): string {

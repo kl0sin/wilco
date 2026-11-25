@@ -3,8 +3,11 @@ import {
   COMMENT_MAX,
   activityItemSchema,
   activityQuery,
+  addCommentInput,
   commentBodySchema,
   createCommentSchema,
+  getCommentInput,
+  listCommentsOutput,
   updateCommentSchema,
 } from './index.js';
 
@@ -136,5 +139,33 @@ describe('activityQuery', () => {
   it('refuses an unknown show', () => {
     expect(activityQuery.safeParse({ show: 'everything' }).success).toBe(true);
     expect(activityQuery.safeParse({ show: 'notes' }).success).toBe(false);
+  });
+});
+
+describe('the comment tools', () => {
+  it('take a comment id as any short string, so a malformed one is not a validation error', () => {
+    expect(getCommentInput.safeParse({ id: 'not-a-comment' }).success).toBe(true);
+    expect(getCommentInput.safeParse({ id: 'x'.repeat(101) }).success).toBe(false);
+  });
+  it('lower an upper-case id, refuse a UUIDv4, and apply the body rules', () => {
+    expect(
+      addCommentInput.parse({ key: 'dsp-14', body: 'Seen.', id: COMMENT_ID.toUpperCase() }),
+    ).toEqual({ key: 'DSP-14', body: 'Seen.', id: COMMENT_ID });
+    expect(
+      addCommentInput.safeParse({
+        key: 'DSP-14',
+        body: 'Seen.',
+        id: '019aa0c0-0000-4000-8000-0000000000c1',
+      }).success,
+    ).toBe(false);
+    expect(addCommentInput.safeParse({ key: 'DSP-14', body: ' \n' }).success).toBe(false);
+  });
+  it('answer a listed comment with bodyCut and drop keys the contract does not name', () => {
+    expect(
+      listCommentsOutput.parse({
+        comments: [{ ...comment, type: 'comment', bodyCut: false }],
+        nextCursor: null,
+      }),
+    ).toEqual({ comments: [{ ...comment, bodyCut: false }], nextCursor: null });
   });
 });

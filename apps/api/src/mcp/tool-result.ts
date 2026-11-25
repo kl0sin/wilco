@@ -10,17 +10,21 @@ type ErrorBody = {
   version?: number;
 };
 
-// What the model is told to do after each coded error (decision 15 of this plan). Errors a tool raises itself carry the whole sentence in their message and have no entry.
-const NEXT: Record<string, (body: ErrorBody) => string> = {
+// What the model is told to do after each coded error (decision 15 of this plan). Errors a tool raises itself carry the whole sentence in their message and have no entry. `read` is the tool that gives the current version: get_issue, or get_comment for the comment tools (comments plan, decision 7).
+const NEXT: Record<string, (body: ErrorBody, read: string) => string> = {
   project_not_found: () => 'Call list_projects to see the keys you can use.',
   issue_not_found: () => 'Check the key, or call search_issues.',
-  version_conflict: (body) => `Call get_issue, then apply your change to version ${body.version}.`,
+  version_conflict: (body, read) =>
+    `Call ${read}, then apply your change to version ${body.version}.`,
   invalid_cursor: () => 'Start again without a cursor.',
   validation_failed: (body) => `Check these fields: ${Object.keys(body.fields ?? {}).join(', ')}.`,
   id_conflict: () => 'Leave out id, or use a new one.',
   transition_not_allowed: () => 'Call get_issue to see the moves allowed now.',
   forbidden: () => 'Your token or your role does not allow this.',
   project_importing: () => 'Try again once the import has finished.',
+  project_archived: () => 'Nothing in it can be changed; read tools still work.',
+  comment_not_found: () => 'Check the id, or call list_comments.',
+  comment_deleted: () => 'The comment was deleted; nothing can change it.',
 };
 
 // The services name fields by their own keys; the model is told the argument names it sent.
@@ -52,12 +56,12 @@ function codedBody(error: unknown): ErrorBody | null {
 }
 
 // A coded error as an isError result that says what to do next; anything else answered as an internal error whose message never reaches the client. Logged with its stack, as the REST error filter does: every uncoded error and every status of 500 or more.
-export function toolError(error: unknown, logger: Logger): CallToolResult {
+export function toolError(error: unknown, logger: Logger, read = 'get_issue'): CallToolResult {
   let body = codedBody(error);
   if (!body || (error instanceof HttpException && error.getStatus() >= 500))
     logger.error(error instanceof Error ? (error.stack ?? error.message) : String(error));
   if (!body) body = { code: 'internal_error', message: INTERNAL };
-  const next = NEXT[body.code]?.(body) ?? '';
+  const next = NEXT[body.code]?.(body, read) ?? '';
   return {
     isError: true,
     content: [{ type: 'text', text: `${body.message} ${next}`.trim() }],
@@ -69,11 +73,12 @@ export function toolError(error: unknown, logger: Logger): CallToolResult {
 export async function runTool(
   work: () => Promise<ToolOutcome>,
   logger: Logger,
+  read = 'get_issue',
 ): Promise<CallToolResult> {
   try {
     const { text, structured } = await work();
     return { content: [{ type: 'text', text }], structuredContent: structured };
   } catch (error) {
-    return toolError(error, logger);
+    return toolError(error, logger, read);
   }
 }

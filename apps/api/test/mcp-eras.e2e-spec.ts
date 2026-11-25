@@ -9,14 +9,19 @@ import { callTool, ERAS, mcpClient, mcpPost, tokenFor } from './support/mcp.js';
 const READ_TOOLS = [
   'find_users',
   'get_board',
+  'get_comment',
   'get_issue',
   'get_issue_history',
   'get_project_schema',
+  'list_comments',
   'list_projects',
   'search_issues',
 ];
 const WRITE_TOOLS = [
+  'add_comment',
   'create_issue',
+  'delete_comment',
+  'edit_comment',
   'move_issues_to_sprint',
   'start_issue',
   'transition_issue',
@@ -32,7 +37,7 @@ describe('MCP end to end', () => {
   afterAll(() => f.app.close());
 
   it.each(ERAS)(
-    'lists seven tools to a read token and twelve to a write token (%s)',
+    'lists nine tools to a read token and seventeen to a write token (%s)',
     async (era) => {
       for (const [scope, expected] of [
         ['issues:read', READ_TOOLS],
@@ -48,8 +53,9 @@ describe('MCP end to end', () => {
               tool.name,
               {
                 readOnlyHint: !write,
-                destructiveHint: false,
-                idempotentHint: tool.name !== 'create_issue',
+                // delete_comment removes a text for good, so a client asks its person first.
+                destructiveHint: tool.name === 'delete_comment',
+                idempotentHint: tool.name !== 'create_issue' && tool.name !== 'add_comment',
                 openWorldHint: false,
               },
             ]);

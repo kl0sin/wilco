@@ -11,8 +11,9 @@ import { signInAs } from './support/auth.js';
 import { one, rows } from './support/db.js';
 import { type Fleet, ownerAccess, startFleet, uuidv7 } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
+import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
-// Nobody who cannot read an issue learns that a comment exists, and no body survives anywhere but the comment's row (comments plan, task 1.7, "Leaks"; the MCP and brief cases come with task 1.8).
+// Nobody who cannot read an issue learns that a comment exists, and no body survives anywhere but the comment's row (comments plan, task 1.7, "Leaks", and its MCP and brief cases from task 1.8).
 describe('comment leaks', () => {
   let f: Fleet;
   let jan: Person;
@@ -164,6 +165,56 @@ describe('comment leaks', () => {
       expect(await refusal(work())).toEqual([404, COMMENT_NOT_FOUND]);
   });
 
+  it("answers an outsider's token and a token limited to another project alike over MCP, for a hidden, made-up, malformed id and a deleted issue's", async () => {
+    const dsp = (await one(sql<{ id: string }>`select id from project where key = 'DSP'`)).id;
+    const tokens = [
+      await tokenFor(f.app, f.piotr, { scope: 'issues:write' }),
+      await tokenFor(f.app, f.anna, { scope: 'issues:write', projectIds: [dsp] }),
+    ];
+    const NOT_FOUND = {
+      isError: true,
+      text: 'Comment not found Check the id, or call list_comments.',
+      structured: { error: { code: 'comment_not_found', message: 'Comment not found' } },
+    };
+    const ids = [hidden, ofDeleted, await uuidv7(), 'not-a-comment', hidden.replace(/-/g, '')];
+    for (const token of tokens) {
+      const mcp = await mcpClient(f.app, token.secret, 'modern');
+      try {
+        for (const id of ids) {
+          expect(await callTool(mcp, 'get_comment', { id }), id).toEqual(NOT_FOUND);
+          expect(await callTool(mcp, 'get_comment', { id, bodyCursor: '1.MTAwMDA' }), id).toEqual(
+            NOT_FOUND,
+          );
+          expect(
+            await callTool(mcp, 'edit_comment', { id, body: 'Mine now', version: 1 }),
+            id,
+          ).toEqual(NOT_FOUND);
+          expect(await callTool(mcp, 'delete_comment', { id }), id).toEqual(NOT_FOUND);
+        }
+        const missing = await callTool(mcp, 'list_comments', { key: 'DPF-9' });
+        expect(missing).toMatchObject({
+          isError: true,
+          structured: { error: { code: 'issue_not_found' } },
+        });
+        expect(await callTool(mcp, 'list_comments', { key: 'DPF-1' })).toEqual(missing);
+        expect(await callTool(mcp, 'add_comment', { key: 'DPF-1', body: 'x' })).toEqual(
+          await callTool(mcp, 'add_comment', { key: 'DPF-9', body: 'x' }),
+        );
+      } finally {
+        await mcp.close();
+      }
+    }
+    expect(
+      (await one(sql<{ body: string }>`select body from issue_comment where id = ${hidden}::uuid`))
+        .body,
+    ).toBe('Inside Depot floor');
+    expect(
+      await rows(
+        sql`select 1 from audit_log where actor_id in (${f.piotr.userId}::uuid, ${f.anna.userId}::uuid) and action like 'comment%'`,
+      ),
+    ).toEqual([]);
+  });
+
   it('refuses with each layer of get alone, with the one 404 body (decision 26)', async () => {
     const owner = await ownerAccess(f.anna.userId);
     const org = (await one(sql<{ id: string }>`select id from organisation`)).id;
@@ -305,6 +356,90 @@ describe('comment leaks', () => {
           )
         ).n,
       ).toBe(2);
+    });
+
+    it('keeps the marker out of MCP answers through every command and refusal, and out of the list, the comment and the brief after a delete', async () => {
+      const mcp = await mcpClient(
+        f.app,
+        (await tokenFor(f.app, f.piotr, { scope: 'issues:write' })).secret,
+        'modern',
+      );
+      const viewer = await mcpClient(
+        f.app,
+        (await tokenFor(f.app, jan, { scope: 'issues:write' })).secret,
+        'legacy',
+      );
+      const tool = async (on: typeof mcp, name: string, args: Record<string, unknown>) => {
+        const result = await callTool(on, name, args);
+        answers.push(JSON.stringify(result));
+        return result;
+      };
+      try {
+        const id = await uuidv7();
+        // The commands: their own answers carry the body, as they must, and are not kept.
+        const added = await callTool(mcp, 'add_comment', {
+          key: 'DSP-1',
+          id,
+          body: `Tool ${MARKER} one`,
+        });
+        expect(added.isError).toBe(false);
+        await callTool(mcp, 'edit_comment', { id, body: `Tool ${MARKER} two`, version: 1 });
+        // The refusals.
+        const codes = [
+          await tool(viewer, 'add_comment', { key: 'DPF-1', body: `Viewer ${MARKER}` }),
+          await tool(viewer, 'edit_comment', { id: hidden, body: `Viewer ${MARKER}`, version: 1 }),
+          await tool(mcp, 'add_comment', { key: 'DPF-1', body: `Outsider ${MARKER}` }),
+          await tool(mcp, 'edit_comment', { id: hidden, body: `Outsider ${MARKER}`, version: 1 }),
+          await tool(mcp, 'add_comment', { key: 'DSP-1', body: `${MARKER}${'x'.repeat(50_000)}` }),
+          await tool(mcp, 'edit_comment', { id, body: `Stale ${MARKER}`, version: 1 }),
+          await tool(mcp, 'add_comment', { key: 'DSP-1', id, body: `Other ${MARKER}` }),
+        ].map((result) => [
+          result.isError,
+          (result.structured as { error?: { code: string } } | undefined)?.error?.code,
+        ]);
+        await as(f.anna)
+          .post('/projects/DSP/archive', { version: await configVersion('DSP') })
+          .expect(200);
+        try {
+          codes.push(
+            [await tool(mcp, 'add_comment', { key: 'DSP-1', body: `Archived ${MARKER}` })].map(
+              (result) => [
+                result.isError,
+                (result.structured as { error?: { code: string } } | undefined)?.error?.code,
+              ],
+            )[0]!,
+          );
+        } finally {
+          await as(f.anna)
+            .post('/projects/DSP/unarchive', { version: await configVersion('DSP') })
+            .expect(200);
+        }
+        expect(codes.map(([isError, code]) => `${isError} ${code}`)).toEqual([
+          'true forbidden',
+          'true forbidden',
+          'true issue_not_found',
+          'true comment_not_found',
+          'true undefined', // the SDK refuses a body over 50,000 characters before the tool runs, naming the field only
+          'true version_conflict',
+          'true id_conflict',
+          'true project_archived',
+        ]);
+        // The delete, then every read of it.
+        await tool(mcp, 'delete_comment', { id });
+        await tool(mcp, 'list_comments', { key: 'DSP-1' });
+        await tool(mcp, 'get_comment', { id });
+        const { contents } = await mcp.readResource({ uri: 'wilco://issues/DSP-1/brief' });
+        answers.push(JSON.stringify(contents));
+        expect(answers.filter((text) => text.includes(MARKER))).toEqual([]);
+        expect(await holding()).toEqual({ events: 0, audit: 0 });
+        expect(
+          (await one(sql<{ body: string }>`select body from issue_comment where id = ${id}::uuid`))
+            .body,
+        ).toBe('');
+      } finally {
+        await mcp.close();
+        await viewer.close();
+      }
     });
 
     it('answers the generic 500 when the database refuses a body, logs no body and writes nothing', async () => {

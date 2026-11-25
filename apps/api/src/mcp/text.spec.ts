@@ -1,6 +1,7 @@
 import type {
   Board,
   BoardCard,
+  Comment,
   getProjectSchemaOutput,
   HistoryChange,
   Issue,
@@ -12,6 +13,7 @@ import {
   boardOutput,
   briefText,
   cleanClientName,
+  commentLines,
   historyLines,
   issueLines,
   issueText,
@@ -24,6 +26,21 @@ import {
 } from './text.js';
 
 type SchemaOutput = z.infer<typeof getProjectSchemaOutput>;
+
+// A comment of DSP-14 by Anna K. over MCP, at 10:1<n>.
+const comment = (n: number, body: string, more: Partial<Comment> = {}): Comment => ({
+  id: `00000000-0000-7000-8000-00000000000${n}`,
+  issueKey: 'DSP-14',
+  author: { id: '00000000-0000-4000-8000-000000000001', name: 'Anna K.', image: null },
+  occurredAt: `2026-11-24T10:1${n}:00.000Z`,
+  via: 'mcp',
+  clientName: 'Shift helper',
+  body,
+  version: 1,
+  editedAt: null,
+  deleted: null,
+  ...more,
+});
 
 describe('cleanClientName', () => {
   it.each([
@@ -93,6 +110,77 @@ describe('sliceText', () => {
   it('refuses a cursor that points between the two halves of a surrogate pair', () => {
     expect(() => sliceText('😀b', Buffer.from('1').toString('base64url'))).toThrow(
       expect.objectContaining({ response: expect.objectContaining({ code: 'invalid_cursor' }) }),
+    );
+  });
+  it('takes a size, and looks back at most half of it for a cut', () => {
+    const text = 'a'.repeat(1_200) + '\n\n' + 'b'.repeat(1_500);
+    const one = sliceText(text, undefined, 2_000);
+    expect(one.text).toBe('a'.repeat(1_200) + '\n\n');
+    expect(sliceText(text, one.next!, 2_000)).toEqual({ text: 'b'.repeat(1_500), next: null });
+    // A blank line in the first half of the slice is no cut: the slice is whole.
+    expect(
+      sliceText('a'.repeat(900) + '\n\n' + 'b'.repeat(1_500), undefined, 2_000).text,
+    ).toHaveLength(2_000);
+    expect(sliceText('short', undefined, 2_000)).toEqual({ text: 'short', next: null });
+  });
+});
+
+describe('commentLines', () => {
+  it('writes one block per comment: its time, author, channel, id and version, then the Markdown as written', () => {
+    expect(
+      commentLines(
+        {
+          items: [
+            comment(2, 'Seen on **tablets**.\n\n- twice', {
+              version: 2,
+              editedAt: '2026-11-24T10:20:00.000Z',
+            }),
+            comment(1, 'First.', { via: 'web', clientName: null }),
+          ],
+          nextCursor: 'abc',
+        },
+        2_000,
+      ).split('\n'),
+    ).toEqual([
+      '2026-11-24 10:12 UTC  Anna K., over MCP (Shift helper), comment 00000000-0000-7000-8000-000000000002, version 2, edited:',
+      'Seen on **tablets**.',
+      '',
+      '- twice',
+      '',
+      '2026-11-24 10:11 UTC  Anna K., web, comment 00000000-0000-7000-8000-000000000001, version 1:',
+      'First.',
+      '',
+      'More: call again with cursor abc',
+    ]);
+  });
+  it('cuts a long body on a paragraph end and says where the rest is', () => {
+    const body = 'a'.repeat(1_500) + '\n\n' + 'b'.repeat(1_000);
+    expect(
+      commentLines({ items: [comment(1, body)], nextCursor: null }, 2_000).split('\n'),
+    ).toEqual([
+      '2026-11-24 10:11 UTC  Anna K., over MCP (Shift helper), comment 00000000-0000-7000-8000-000000000001, version 1:',
+      'a'.repeat(1_500),
+      '',
+      '(cut: get_comment for the rest)',
+    ]);
+  });
+  it('says when there are none, and keeps names on one line', () => {
+    expect(commentLines({ items: [], nextCursor: null }, 2_000)).toBe('No comments.');
+    expect(
+      commentLines(
+        {
+          items: [
+            comment(1, 'x', {
+              author: { id: '00000000-0000-4000-8000-000000000001', name: 'Jan\nS.', image: null },
+              clientName: 'a\nb',
+            }),
+          ],
+          nextCursor: null,
+        },
+        2_000,
+      ).split('\n')[0],
+    ).toBe(
+      '2026-11-24 10:11 UTC  Jan S., over MCP (a b), comment 00000000-0000-7000-8000-000000000001, version 1:',
     );
   });
 });
@@ -443,13 +531,40 @@ describe('text a person wrote, on one line', () => {
       ],
     });
     const items = [6, 5, 4, 3, 2, 1, 0].map(entry);
-    expect(briefText(issue, { items, nextCursor: 'abc' }).split('\n')).toEqual([
+    expect(briefText(issue, { items, nextCursor: 'abc' }, []).split('\n')).toEqual([
       ...issueText(issue, { text: issue.description, next: null }).split('\n'),
       '',
       'Recent changes:',
       ...[6, 5, 4, 3, 2].map(
         (hour) => `2026-11-20 1${hour}:00 UTC  Piotr, web: changed the labels`,
       ),
+      '',
+      'Recent comments:',
+      'No comments.',
+    ]);
+  });
+  it('briefs the comments after the changes, each cut at 1,000 characters', () => {
+    const long = 'a'.repeat(800) + '\n\n' + 'b'.repeat(500);
+    const lines = briefText(issue, { items: [], nextCursor: null }, [
+      comment(3, 'Third.'),
+      comment(2, long),
+      comment(1, 'First.'),
+    ]).split('\n');
+    expect(lines.slice(lines.indexOf('Recent changes:'))).toEqual([
+      'Recent changes:',
+      'No changes.',
+      '',
+      'Recent comments:',
+      '2026-11-24 10:13 UTC  Anna K., over MCP (Shift helper), comment 00000000-0000-7000-8000-000000000003, version 1:',
+      'Third.',
+      '',
+      '2026-11-24 10:12 UTC  Anna K., over MCP (Shift helper), comment 00000000-0000-7000-8000-000000000002, version 1:',
+      'a'.repeat(800),
+      '',
+      '(cut: get_comment for the rest)',
+      '',
+      '2026-11-24 10:11 UTC  Anna K., over MCP (Shift helper), comment 00000000-0000-7000-8000-000000000001, version 1:',
+      'First.',
     ]);
   });
 });

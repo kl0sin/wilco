@@ -2,7 +2,7 @@ import type { ServerContext } from '@modelcontextprotocol/server';
 import type { Logger } from '@nestjs/common';
 import type { Access } from '../access/access.js';
 import { Limiter } from '../http/limiter.js';
-import { callAccess, type ToolContext } from './tools.js';
+import { bodyCursorOf, callAccess, type ToolContext } from './tools.js';
 
 const access = {
   caller: {
@@ -55,5 +55,29 @@ describe('callAccess', () => {
       tokenId: 't-1',
       requestId: 'r-1',
     });
+  });
+});
+
+describe('bodyCursorOf', () => {
+  it('answers the slice cursor of a cursor made for this version', () => {
+    expect(bodyCursorOf('3.MTAwMDA', 3)).toBe('MTAwMDA');
+  });
+  it.each([
+    ['2.MTAwMDA', 3], // made for another version
+    ['MTAwMDA', 3], // no version
+    ['03.MTAwMDA', 3], // not the version as written
+    ['3.', 3],
+    ['.MTAwMDA', 3],
+    ['3.MTAw.MDA', 3],
+    ['x.MTAwMDA', 3],
+  ])('refuses %j for version %i with invalid_cursor', (cursor, version) => {
+    expect(() => bodyCursorOf(cursor, version)).toThrow(
+      expect.objectContaining({
+        response: expect.objectContaining({
+          code: 'invalid_cursor',
+          message: 'The cursor is not valid.',
+        }),
+      }),
+    );
   });
 });

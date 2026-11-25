@@ -231,7 +231,10 @@ describe('the start action', () => {
     try {
       const [events, audits] = [(await eventRows()).length, (await auditRows()).length];
       const result = await callTool(mcp, 'start_issue', { key: 'ARC-1' });
-      expect([result.isError, result.text]).toEqual([true, 'This project is archived.']);
+      expect([result.isError, result.text]).toEqual([
+        true,
+        'This project is archived. Nothing in it can be changed; read tools still work.',
+      ]);
       expect(result.structured).toMatchObject({ error: { code: 'project_archived' } });
       const shown = await callTool(mcp, 'get_board', { project: 'ARC', scope: 'open' });
       expect(shown.isError).toBe(false);

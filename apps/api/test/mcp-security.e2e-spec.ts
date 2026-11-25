@@ -131,6 +131,9 @@ describe('MCP security', () => {
         'transition_issue',
         'move_issues_to_sprint',
         'start_issue',
+        'add_comment',
+        'edit_comment',
+        'delete_comment',
       ])
         await expect(
           mcp.callTool({
@@ -143,6 +146,8 @@ describe('MCP security', () => {
               to: 'Done',
               keys: ['FLT-1'],
               sprint: 'backlog',
+              id: 'not-a-comment',
+              body: 'x',
             },
           }),
         ).rejects.toThrow(new RegExp(`Tool ${name} not found`));

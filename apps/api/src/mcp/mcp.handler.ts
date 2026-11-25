@@ -16,6 +16,7 @@ import { genericBody, NO_ROLE, RATE_LIMITED, sendError } from '../http/error-bod
 import { FAILURES_PER_ADDRESS, Limiter, PER_TOKEN } from '../http/limiter.js';
 import { originOf } from '../http/request-context.js';
 import { BoardService } from '../issues/board.service.js';
+import { CommentService } from '../issues/comment.service.js';
 import { IssueService } from '../issues/issue.service.js';
 import { PlanningService } from '../issues/planning.service.js';
 import { MembershipService } from '../people/membership.service.js';
@@ -70,6 +71,7 @@ export class McpHandler implements OnApplicationShutdown {
     private readonly tokens: TokenService,
     private readonly projects: ProjectService,
     private readonly issues: IssueService,
+    private readonly comments: CommentService,
     private readonly planning: PlanningService,
     private readonly board: BoardService,
     private readonly people: MembershipService,
@@ -191,6 +193,7 @@ export class McpHandler implements OnApplicationShutdown {
       userAgent,
       projects: this.projects,
       issues: this.issues,
+      comments: this.comments,
       planning: this.planning,
       board: this.board,
       people: this.people,

@@ -64,6 +64,44 @@ describe('tool results', () => {
       structuredContent: { error: structured },
     });
   });
+  it.each([
+    [
+      apiError(404, 'comment_not_found', 'Comment not found'),
+      'Comment not found Check the id, or call list_comments.',
+    ],
+    [
+      apiError(409, 'comment_deleted', 'This comment was deleted.'),
+      'This comment was deleted. The comment was deleted; nothing can change it.',
+    ],
+    [
+      apiError(409, 'project_archived', 'This project is archived.'),
+      'This project is archived. Nothing in it can be changed; read tools still work.',
+    ],
+  ])('gives the comment hints (%#)', async (error, text) => {
+    expect((await runTool(() => Promise.reject(error), logger, 'get_comment')).content).toEqual([
+      { type: 'text', text },
+    ]);
+  });
+  it('names the read that gives the current version in a conflict, get_issue unless told', async () => {
+    const conflict = () =>
+      Promise.reject(
+        apiError(409, 'version_conflict', 'This comment has changed since you loaded it.', {
+          version: 3,
+        }),
+      );
+    expect((await runTool(conflict, logger, 'get_comment')).content).toEqual([
+      {
+        type: 'text',
+        text: 'This comment has changed since you loaded it. Call get_comment, then apply your change to version 3.',
+      },
+    ]);
+    expect((await runTool(conflict, logger)).content).toEqual([
+      {
+        type: 'text',
+        text: 'This comment has changed since you loaded it. Call get_issue, then apply your change to version 3.',
+      },
+    ]);
+  });
   it('logs any other error and never sends its message', async () => {
     const result = await runTool(
       () => Promise.reject(new Error('relation "issue" leaked wilco_secret')),
