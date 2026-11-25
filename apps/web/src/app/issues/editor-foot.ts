@@ -58,6 +58,10 @@ const RESTORED = $localize`Restored what you were writing.`;
     button {
       gap: var(--space-8);
     }
+    /* Busy: the key cap goes with the label once the wait has lasted, so the spinner stands alone (its text fill alone would leave an empty cap). */
+    [aria-busy='true'] app-key-cap {
+      animation: wl-fade-out var(--dur-fast) var(--delay-busy) both;
+    }
     .restored,
     .status {
       display: inline-flex;

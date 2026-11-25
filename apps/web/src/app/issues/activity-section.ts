@@ -56,6 +56,30 @@ const FOOT: Readonly<Record<ActivityShow, { more: string; busy: string }>> = {
   },
 };
 
+/** Lets go of the height the card held for a flight that left it `shrunk` px shorter. When the page is scrolled so far that the shorter page would pull the scroll back (at its end), the page first glides there, so nothing jumps; then the height goes. */
+function release(card: HTMLElement, shrunk: number): void {
+  let scroller: Element | null = card.parentElement;
+  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY))
+    scroller = scroller.parentElement;
+  const page = scroller ?? document.scrollingElement;
+  const end = page ? page.scrollHeight - shrunk - page.clientHeight : 0;
+  if (!page || shrunk < 0.5 || page.scrollTop <= end + 0.5) {
+    card.style.minHeight = '';
+    return;
+  }
+  let done = false;
+  const go = () => {
+    if (done) return;
+    done = true;
+    card.style.minHeight = '';
+  };
+  (page === document.scrollingElement ? document : page).addEventListener('scrollend', go, {
+    once: true,
+  });
+  setTimeout(go, 1000);
+  page.scrollTo({ top: end, behavior: 'smooth' });
+}
+
 /** The issue's Activity (issue-c frames 01 and 08; comments design "The page", variant A newest first): a heading row with the h2 and the filter (Everything, Comments, Changes: toggles in a group named "Show", in the segmented look, wrapping under the heading below 640), a lead that says the history is kept, and the page card (`.wl-card`, clipping its corners without being a scroll container) holding the one stream of comments and changes with "Show earlier …" in its foot, worded by the filter, while there are more (no number: no totals). While another filter's first page is on its way the list stays and the card says it is busy; focus stays on the pressed button. While a page is on its way the foot (`app-entries-foot`, shared with a project's settings changes) keeps its place, shows it is busy and, when the wait lasts, says so politely. Sends nothing itself. With a composer (comments plan Task 3.8) the card is always drawn and its first row is the composer, or the read-only line for a person who may not comment; the rows offer Edit and Delete… by the rules the page passes, and the one open edit stands in its row. Without one (delivery 2's samples) the card is left out under a filter with nothing in it. */
 @Component({
   selector: 'app-activity-section',
@@ -244,26 +268,29 @@ export class ActivitySection {
     const top = (el: Element) => el.getBoundingClientRect().top - card.getBoundingClientRect().top;
     const before = row ? top(row) : null;
     const place: ComposerPlace | undefined = writer?.place();
+    // The card holds its height until the rows have landed: a page that shrank under its own scroll would be pulled back at once (the browser clamps it), moving everything in one frame.
+    const held = card.getBoundingClientRect().height;
+    card.style.minHeight = `${held}px`;
     afterNextRender(
       {
         write: () => {
           if (place) this.writer()?.settle(place);
-          // From where a flight still running left them: its styles go first.
-          for (const el of [rows, card]) el.style.cssText = '';
+          // From where a flight still running left them: its styles go first, the height held above stays.
+          rows.style.cssText = '';
+          card.style.clipPath = card.style.transition = '';
           card.classList.remove('flying');
-          if (before === null || !row?.isConnected) return;
-          const d = before - top(row);
-          if (Math.abs(d) < 0.5) return;
+          const d = before !== null && row?.isConnected ? before - top(row) : 0;
+          if (d < 0.5) {
+            if (d > -0.5) return release(card, 0);
+            // Grown: nothing to hold.
+            card.style.minHeight = '';
+          }
           const clip = (bottom: number) =>
             `inset(-4px -4px ${bottom}px -4px round var(--radius-card))`;
           rows.style.transform = `translateY(${d}px)`;
           card.classList.add('flying');
           // Grown: its new bottom is uncovered with the rows. Shrunk: it keeps its height for the flight and its bottom is covered as they rise.
-          if (d < 0) card.style.clipPath = clip(-d - 1);
-          else {
-            card.style.minHeight = `${card.getBoundingClientRect().height + d}px`;
-            card.style.clipPath = clip(-1);
-          }
+          card.style.clipPath = clip(d < 0 ? -d - 1 : -1);
           rows.getBoundingClientRect();
           rows.style.transition = 'transform var(--dur-base) var(--curve-move)';
           rows.style.transform = '';
@@ -272,8 +299,10 @@ export class ActivitySection {
           const landed = (event: Event) => {
             if (event.target !== rows) return;
             rows.removeEventListener('transitionend', landed);
-            for (const el of [rows, card]) el.style.cssText = '';
+            rows.style.cssText = '';
+            card.style.clipPath = card.style.transition = '';
             card.classList.remove('flying');
+            release(card, Math.max(d, 0));
           };
           rows.addEventListener('transitionend', landed);
         },

@@ -788,6 +788,8 @@ test('every variant shows its spinner once the wait has lasted, the ghost too', 
         ring: ring.borderTopColor,
         shown: ring.opacity,
         label: getComputedStyle(button).webkitTextFillColor,
+        // A key cap goes with the label, so no empty cap stands beside the spinner.
+        cap: getComputedStyle(button.querySelector('app-key-cap') ?? button).opacity,
       };
     }),
   );
@@ -801,6 +803,7 @@ test('every variant shows its spinner once the wait has lasted, the ghost too', 
   ]);
   for (const button of busy) {
     expect(button, button.name).toMatchObject({ shown: '1', label: 'rgba(0, 0, 0, 0)' });
+    if (button.name?.startsWith('Comment')) expect(button.cap, button.name).toBe('0');
     expect(button.ring, button.name).not.toBe('rgba(0, 0, 0, 0)');
   }
 });
