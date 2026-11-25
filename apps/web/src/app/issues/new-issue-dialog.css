@@ -24,6 +24,14 @@
     opacity var(--dialog-fall) var(--curve-out),
     translate var(--dialog-fall) var(--curve-out);
 }
+/* Windows contrast themes drop box-shadow: the dialog keeps an edge as an outline, as the confirm dialog's card does. */
+@media (forced-colors: active) {
+  .dialog {
+    --forced-edge: 1px;
+    outline: var(--forced-edge) solid;
+    outline-offset: calc(-1 * var(--forced-edge));
+  }
+}
 .wl-dialog-in {
   animation: wl-dialog-rise var(--dialog-rise) cubic-bezier(0.34, 1.32, 0.64, 1) both;
 }
