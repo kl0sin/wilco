@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import type { ActivityItem, ActivityShow } from '@wilco/contracts';
+import type { ActivityItem, ActivityShow, Comment, Me } from '@wilco/contracts';
 import { provideRouter } from '@angular/router';
 import { ApiClient } from '../api/api-client';
 import { fakeServer, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { IssueStore } from './issue.store';
 import { CUSTOMER, DUE, ESTIMATE, FLEET, SPRINTS, fleetIssue, status } from './testing';
@@ -28,6 +29,7 @@ async function setup(
   routes: Record<string, Reply | readonly Reply[]>,
   hold?: Promise<void>,
   show?: ActivityShow,
+  me: Me | null = null,
 ) {
   const server = fakeServer({
     'GET /issues/FLT-449': [ok(fleetIssue()), ok(fresh)],
@@ -49,7 +51,7 @@ async function setup(
       provideRouter([]),
       IssueStore,
       // The API client reads the session again after a 401 or a 403: the stub answers that nobody is signed in.
-      { provide: SessionClient, useValue: { me: () => Promise.resolve(null) } },
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(me) } },
       {
         provide: ToastService,
         useFactory: () => {
@@ -58,6 +60,7 @@ async function setup(
       },
     ],
   });
+  if (me) await TestBed.inject(SessionStore).load();
   const store = TestBed.inject(IssueStore);
   // The page sets the remembered filter before it loads (plan task 2.2).
   if (show) store.show.set(show);
@@ -827,6 +830,305 @@ describe('IssueStore', () => {
         [`${BASE}?show=changes`, `${BASE}?show=changes`],
         [change(0), change(1)],
       ]);
+    });
+
+    describe('the comment calls', () => {
+      const MARK = 'SECRET-MARKER';
+      /** A comment `n` minutes before 10:00 by Anna, its body holding the marker. */
+      const mine = (n: number, extra: Partial<Comment> = {}): Comment => ({
+        id: comment(n).id,
+        issueKey: 'FLT-449',
+        author: PEOPLE[0]!,
+        occurredAt: at(n),
+        via: 'web',
+        clientName: null,
+        body: `${MARK} ${n}`,
+        version: 1,
+        editedAt: null,
+        deleted: null,
+        ...extra,
+      });
+      const item = (each: Comment): ActivityItem => ({ ...each, type: 'comment' });
+      const deletedForm = (each: Comment): Comment => ({
+        ...each,
+        body: '',
+        deleted: { at: at(-5), by: PEOPLE[0]!, via: 'web', clientName: null },
+      });
+      const C = mine(2);
+      const ADD = 'POST /issues/FLT-449/comments';
+      const ONE = `/comments/${C.id}`;
+      const holds = (store: IssueStore) => JSON.stringify(store.activity()).includes(MARK);
+      const listed = (store: IssueStore) =>
+        store
+          .activity()
+          .map((each) =>
+            each.type === 'comment'
+              ? `${each.id === C.id ? 'C' : each.id} ${each.deleted ? 'deleted' : 'gone' in each ? 'gone' : each.body}`
+              : 'change',
+          );
+      /** The stream holds a change and C under the filter `show`. */
+      const withC = (
+        routes: Record<string, Reply | readonly Reply[]>,
+        show: ActivityShow = 'everything',
+      ) => {
+        const items =
+          show === 'changes' ? [change(1)] : show === 'comments' ? [item(C)] : [change(1), item(C)];
+        const path = show === 'everything' ? BASE : `${BASE}?show=${show}`;
+        return setup({ [`GET ${path}`]: page(items), ...routes }, undefined, show, ANNA);
+      };
+
+      it.each([
+        [refused(409, 'id_conflict'), 'id_conflict'],
+        [refused(404, 'issue_not_found'), 'gone'],
+        [FORBIDDEN, 'forbidden'],
+        [refused(409, 'project_archived'), 'archived'],
+        [
+          { status: 413, body: { statusCode: 413, code: 'payload_too_large', message: 'x' } },
+          'too_large',
+        ],
+        [{ status: 413, body: '' }, 'too_large'],
+        [refused(422, 'validation_failed'), 'not_saved'],
+        [{ status: 500, body: '' }, 'not_saved'],
+        ['offline', 'not_saved'],
+      ] as const)(
+        'answers an add refused with %o as %s, leaving the list',
+        async (reply, reason) => {
+          const { store } = await withC({ [ADD]: reply });
+          const before = store.activity();
+          expect([await store.addComment('Mine', 'x'), store.activity()]).toEqual([
+            { ok: false, reason },
+            before,
+          ]);
+        },
+      );
+
+      it.each([
+        [refused(409, 'version_conflict', { version: 3 }), 'conflict'],
+        [refused(409, 'comment_deleted'), 'deleted'],
+        [refused(404, 'comment_not_found'), 'gone'],
+        [refused(404, 'issue_not_found'), 'gone'],
+        [FORBIDDEN, 'forbidden'],
+        [refused(409, 'project_archived'), 'archived'],
+        [{ status: 413, body: '' }, 'too_large'],
+        [{ status: 500, body: '' }, 'not_saved'],
+        ['offline', 'not_saved'],
+      ] as const)('answers an edit refused with %o as %s', async (reply, reason) => {
+        const { store } = await withC({ [`PATCH ${ONE}`]: reply });
+        expect(await store.editComment(C.id, 'Mine', 1)).toEqual({ ok: false, reason });
+      });
+
+      it.each([
+        [refused(404, 'comment_not_found'), 'gone'],
+        [refused(404, 'issue_not_found'), 'gone'],
+        [FORBIDDEN, 'forbidden'],
+        [refused(409, 'project_archived'), 'archived'],
+        [{ status: 500, body: '' }, 'not_saved'],
+        ['offline', 'not_saved'],
+      ] as const)('answers a delete refused with %o as %s', async (reply, reason) => {
+        const { store } = await withC({ [`DELETE ${ONE}`]: reply });
+        expect(await store.deleteComment(C.id)).toEqual({ ok: false, reason });
+      });
+
+      it.each(['everything', 'comments', 'changes'] as const)(
+        'adds under %s: first where the filter shows comments, sent with its id',
+        async (show) => {
+          const added = mine(0, { id: '019aa0c0-0000-7000-8000-000000000777', body: 'Fresh' });
+          const { store, writes } = await withC({ [ADD]: { status: 201, body: added } }, show);
+          const before = store.activity();
+          expect(await store.addComment('Fresh', added.id)).toEqual({ ok: true, comment: added });
+          expect([
+            store.activity(),
+            writes().map((call) => [call.method, call.path, call.body]),
+          ]).toEqual([
+            show === 'changes' ? before : [item(added), ...before],
+            [['POST', '/issues/FLT-449/comments', { id: added.id, body: 'Fresh' }]],
+          ]);
+        },
+      );
+
+      it('takes a repeat answered 200 as success and replaces the comment the list already holds', async () => {
+        const stored = { ...C, body: 'As stored' };
+        const { store } = await withC({ [ADD]: ok(stored) });
+        expect(await store.addComment('As stored', C.id)).toEqual({ ok: true, comment: stored });
+        expect(store.activity()).toEqual([change(1), item(stored)]);
+      });
+
+      it.each(['everything', 'comments'] as const)(
+        'replaces an edited comment by its id under %s',
+        async (show) => {
+          const edited = { ...C, body: 'Edited', version: 2, editedAt: at(-1) };
+          const { store, writes } = await withC({ [`PATCH ${ONE}`]: ok(edited) }, show);
+          expect(await store.editComment(C.id, 'Edited', 1)).toEqual({
+            ok: true,
+            comment: edited,
+          });
+          expect([store.activity().at(-1), writes()[0]?.body]).toEqual([
+            item(edited),
+            { body: 'Edited', version: 1 },
+          ]);
+        },
+      );
+
+      it.each([
+        ['everything', ['change', 'C deleted']],
+        ['comments', []],
+      ] as const)(
+        'shows a deleted comment as its line under %s, or takes it away, with no body left',
+        async (show, after) => {
+          const { store } = await withC({ [`DELETE ${ONE}`]: { status: 204 } }, show);
+          expect(await store.deleteComment(C.id)).toEqual({ ok: true, comment: null });
+          expect([listed(store), holds(store)]).toEqual([after, false]);
+          const gone = store.activity().find((each) => each.type === 'comment');
+          if (gone?.type === 'comment')
+            expect(gone.deleted).toEqual({
+              at: expect.any(String),
+              by: { id: ANNA.user.id, name: 'Anna K.', image: null },
+              via: 'web',
+              clientName: null,
+            });
+        },
+      );
+
+      it.each([
+        ['the read works', ok(deletedForm(C)), ['change', 'C deleted']],
+        ['the read fails', 'offline', ['change']],
+      ] as const)(
+        'puts the deleted form in place after an edit answered comment_deleted, when %s',
+        async (_, read, after) => {
+          const { store } = await withC({
+            [`PATCH ${ONE}`]: refused(409, 'comment_deleted'),
+            [`GET ${ONE}`]: read,
+          });
+          expect(await store.editComment(C.id, 'Mine', 1)).toEqual({
+            ok: false,
+            reason: 'deleted',
+          });
+          expect([listed(store), holds(store)]).toEqual([after, false]);
+        },
+      );
+
+      it('takes a comment away after an edit or a delete answered gone, with no body left', async () => {
+        const edit = await withC({ [`PATCH ${ONE}`]: refused(404, 'comment_not_found') });
+        await edit.store.editComment(C.id, 'Mine', 1);
+        expect([listed(edit.store), holds(edit.store)]).toEqual([['change'], false]);
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+        const remove = await withC({ [`DELETE ${ONE}`]: refused(404, 'comment_not_found') });
+        await remove.store.deleteComment(C.id);
+        expect([listed(remove.store), holds(remove.store)]).toEqual([['change'], false]);
+      });
+
+      it.each([
+        [
+          'comment_deleted under Comments',
+          'comments',
+          refused(409, 'comment_deleted'),
+          ok(deletedForm(C)),
+          ['C deleted'],
+          [],
+        ],
+        [
+          'comment_deleted with a failed read',
+          'everything',
+          refused(409, 'comment_deleted'),
+          'offline',
+          ['change', 'C gone'],
+          ['change'],
+        ],
+        [
+          'gone',
+          'everything',
+          refused(404, 'comment_not_found'),
+          'offline',
+          ['change', 'C gone'],
+          ['change'],
+        ],
+        [
+          'comment_deleted under Everything',
+          'everything',
+          refused(409, 'comment_deleted'),
+          ok(deletedForm(C)),
+          ['change', 'C deleted'],
+          ['change', 'C deleted'],
+        ],
+      ] as const)(
+        'keeps the row of an open edit after %s until it closes, its body blanked at once',
+        async (_, show, answer, read, open, closed) => {
+          const { store } = await withC({ [`PATCH ${ONE}`]: answer, [`GET ${ONE}`]: read }, show);
+          store.holdComment(C.id);
+          await store.editComment(C.id, 'Mine', 1);
+          expect([listed(store), holds(store)]).toEqual([open, false]);
+          store.holdComment(null);
+          expect(listed(store)).toEqual(closed);
+        },
+      );
+
+      it('reads one comment: puts the newer one in place, and answers gone or null', async () => {
+        const newer = { ...C, body: 'Newer', version: 3 };
+        const { store } = await withC({
+          [`GET ${ONE}`]: [ok(newer), { status: 500, body: '' }, refused(404, 'comment_not_found')],
+        });
+        expect([await store.readComment(C.id), store.activity().at(-1)]).toEqual([
+          newer,
+          item(newer),
+        ]);
+        expect(await store.readComment(C.id)).toBeNull();
+        expect([await store.readComment(C.id), listed(store)]).toEqual(['gone', ['change']]);
+      });
+
+      it('never keeps the body of a deleted comment a read answers', async () => {
+        const { store } = await withC({ [`GET ${ONE}`]: ok({ ...deletedForm(C), body: MARK }) });
+        const read = await store.readComment(C.id);
+        expect([read !== null && read !== 'gone' && read.body, holds(store)]).toEqual(['', false]);
+      });
+
+      it.each([
+        ['add', (store: IssueStore) => store.addComment('Mine', 'x')],
+        ['edit', (store: IssueStore) => store.editComment(C.id, 'Mine', 1)],
+        ['delete', (store: IssueStore) => store.deleteComment(C.id)],
+      ] as const)('reads the project again after a 403 or an archive on %s', async (_, call) => {
+        for (const reply of [FORBIDDEN, refused(409, 'project_archived')]) {
+          const archived = { ...FLEET, archivedAt: '2026-11-24T10:00:00.000Z' };
+          const { store, server } = await withC({
+            [ADD]: reply,
+            [`PATCH ${ONE}`]: reply,
+            [`DELETE ${ONE}`]: reply,
+            'GET /projects/FLT': [ok(FLEET), ok(archived)],
+          });
+          await call(store);
+          expect([
+            server.calls.filter((each) => each.path === '/projects/FLT').length,
+            store.project()?.archivedAt,
+          ]).toEqual([2, archived.archivedAt]);
+          TestBed.resetTestingModule();
+          vi.restoreAllMocks();
+        }
+      });
+
+      it('drops an answer that arrives after another issue was opened', async () => {
+        let release: () => void = () => undefined;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        const { store } = await setup(
+          { [ADD]: ok(C), [`PATCH ${ONE}`]: ok(C), [`DELETE ${ONE}`]: { status: 204 } },
+          gate,
+          undefined,
+          ANNA,
+        );
+        const calls = [
+          store.addComment('Mine', C.id),
+          store.editComment(C.id, 'Mine', 1),
+          store.deleteComment(C.id),
+        ];
+        const reload = store.load('FLT-449');
+        release();
+        await reload;
+        expect(await Promise.all(calls)).toEqual([
+          { ok: false, reason: 'dropped' },
+          { ok: false, reason: 'dropped' },
+          { ok: false, reason: 'dropped' },
+        ]);
+        expect(store.activity()).toEqual([]);
+      });
     });
   });
 });

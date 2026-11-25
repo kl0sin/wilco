@@ -1,8 +1,9 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type { Status, UpdateIssue } from '@wilco/contracts';
+import type { Comment, Status, UpdateIssue } from '@wilco/contracts';
+import { newId } from '../api/new-id';
 import { dropDraft, keepDraft, readDraft } from '../session/drafts';
 import { SessionStore } from '../session/session.store';
-import { IssueStore, type SaveOutcome } from './issue.store';
+import { IssueStore, type CommentOutcome, type SaveOutcome } from './issue.store';
 
 /** What a save answers: the store's outcome, or `closed` when there was nothing to save and the editor just closed. */
 export type EditResult = SaveOutcome | { ok: true; closed: true };
@@ -37,6 +38,33 @@ export function parseDraft(kept: string, description: string, version: number): 
     // Plain text: below.
   }
   return { markdown: kept, baseline: description, version };
+}
+
+/** The composer's kept draft, under the issue name `<key>#comment`: the Markdown and the id the comment is sent with, so a send whose answer was lost and a send after a reload make one comment. */
+interface ComposerDraft {
+  markdown: string;
+  id: string;
+}
+/** The open edit's kept draft, under `<key>#comment-edit` (one edit at a time): the comment, the Markdown and the version it was written against. */
+export interface EditDraft {
+  id: string;
+  markdown: string;
+  version: number;
+}
+const COMMENT_DROPPED: CommentOutcome = { ok: false, reason: 'dropped' };
+const UNCHANGED: CommentOutcome = { ok: true, comment: null };
+
+/** A kept JSON draft with these fields of these types, or null. */
+function parseKept<T>(kept: string | null, fields: Readonly<Record<keyof T, string>>): T | null {
+  if (kept === null) return null;
+  try {
+    const draft = JSON.parse(kept) as Record<string, unknown> | null;
+    if (draft && Object.entries(fields).every(([field, type]) => typeof draft[field] === type))
+      return draft as T;
+  } catch {
+    // Not one of ours.
+  }
+  return null;
 }
 
 /** PostgreSQL text cannot hold U+0000, and the API refuses it. */
@@ -80,6 +108,24 @@ export class IssueEditor {
       this.editingDescription() ||
       this.moving() !== null,
   );
+  /** The composer (comments plan Task 3.3): open, its text, whether it came back from storage, and its send on its way (one at a time). */
+  readonly composerOpen = signal(false);
+  readonly composerDraft = signal('');
+  readonly composerRestored = signal(false);
+  readonly sending = signal(false);
+  /** The id the composer's comment is sent with: made when it first opens, kept with the draft. */
+  private composerId = '';
+  /** Raised by every open and close of the composer and of an edit: an answer to a form that closed meanwhile writes nothing to the one opened since. */
+  private composerTurn = 0;
+  private editTurn = 0;
+  /** The comment being edited in place and the version its draft is written against; one at a time. */
+  readonly editing = signal<{ id: string; version: number } | null>(null);
+  readonly editDraft = signal('');
+  readonly editRestored = signal(false);
+  /** The edit's save is on its way: one at a time. */
+  readonly savingComment = signal(false);
+  /** A conflict whose read of the comment failed: the next Save reads first, so it never repeats a known conflict. */
+  readonly editNeedsRead = signal(false);
   private key = '';
   /** Counts the issues shown: a save that answers after the page moved on changes nothing here. */
   private visit = 0;
@@ -95,8 +141,20 @@ export class IssueEditor {
     this.savingLabels = false;
     this.savingDescription.set(false);
     this.savingMove = null;
+    this.composerOpen.set(false);
+    this.composerDraft.set('');
+    this.composerRestored.set(false);
+    this.sending.set(false);
+    this.editing.set(null);
+    this.editDraft.set('');
+    this.editRestored.set(false);
+    this.savingComment.set(false);
+    this.editNeedsRead.set(false);
     const visit = this.visit;
-    return this.store.load(key).then(() => this.reopenDraft(key, visit, mayUpdate));
+    return this.store.load(key).then(() => {
+      this.reopenDraft(key, visit, mayUpdate);
+      this.reopenComposer(visit);
+    });
   }
 
   /** Closes the title, labels and move editors: after a refusal that took the right to change the issue away. The description stays open, read-only without Save, so what was typed can still be read and copied (`hideDescription` closes it); its kept draft stays for when the right comes back. */
@@ -322,6 +380,208 @@ export class IssueEditor {
     this.descriptionDraft.set(draft.markdown);
     this.editingDescription.set(true);
     this.restoredDescription.set(true);
+  }
+
+  /** Opens the composer: with the draft this person left on this issue (said restored), else empty with a new comment id. */
+  openComposer(): void {
+    if (this.composerOpen()) return;
+    const kept = this.keptComposer();
+    this.composerTurn++;
+    this.composerId = kept?.id ?? newId();
+    this.composerDraft.set(kept?.markdown ?? '');
+    this.composerRestored.set(kept !== null);
+    this.composerOpen.set(true);
+  }
+
+  /** What is typed is kept with its id, so it survives a reload and an ended session. */
+  typeComment(text: string): void {
+    // The editor writes what it holds once more as it closes: that must not keep the draft again.
+    if (!this.composerOpen()) return;
+    this.composerDraft.set(text);
+    this.keepComposer();
+  }
+
+  /** Cancel and Escape: the text and its draft go. */
+  closeComposer(): void {
+    const person = this.session.person()?.id;
+    if (person) dropDraft(person, this.composerKey());
+    this.composerTurn++;
+    this.composerOpen.set(false);
+    this.composerDraft.set('');
+    this.composerRestored.set(false);
+  }
+
+  /** Sends the composer's text with the draft's id; only a sent comment closes it. `id_conflict` (the id already holds another text) keeps the text and gives the draft a new id, kept at once, so the next send adds it as a new comment. */
+  async sendComment(): Promise<CommentOutcome> {
+    if (this.sending() || !this.composerOpen()) return COMMENT_DROPPED;
+    const visit = this.visit;
+    const turn = this.composerTurn;
+    this.sending.set(true);
+    try {
+      const outcome = await this.settleComment(
+        this.store.addComment(clean(this.composerDraft()), this.composerId),
+        visit,
+      );
+      // Cancelled meanwhile: its draft is already gone, and a composer opened since is not this one.
+      if (turn !== this.composerTurn) return outcome;
+      if (outcome.ok) this.closeComposer();
+      else if (outcome.reason === 'id_conflict') {
+        this.composerId = newId();
+        this.keepComposer();
+      }
+      return outcome;
+    } finally {
+      if (visit === this.visit) this.sending.set(false);
+    }
+  }
+
+  /** Opens the in-place edit of a comment, with a draft kept across a reload when there is one (sent with the version it was written against). The store holds the comment's row until the edit closes. */
+  openEdit(comment: Comment, kept?: EditDraft): void {
+    if (this.editing()) return;
+    this.editTurn++;
+    this.editing.set({ id: comment.id, version: kept?.version ?? comment.version });
+    this.editDraft.set(kept?.markdown ?? comment.body);
+    this.editRestored.set(kept !== undefined);
+    this.editNeedsRead.set(false);
+    this.store.holdComment(comment.id);
+  }
+
+  typeEdit(text: string): void {
+    if (!this.editing()) return;
+    this.editDraft.set(text);
+    this.keepEdit();
+  }
+
+  /** Saves the edit against its version; only a saved edit (or an unchanged text) closes it. After a conflict the comment is read again, so the draft stands against what is there and the next Save is the person's choice. */
+  async saveEdit(): Promise<CommentOutcome> {
+    const editing = this.editing();
+    if (!editing || this.savingComment()) return COMMENT_DROPPED;
+    const body = clean(this.editDraft());
+    const stored = this.store
+      .activity()
+      .find((item) => item.type === 'comment' && item.id === editing.id);
+    if (
+      stored?.type === 'comment' &&
+      !stored.deleted &&
+      !('gone' in stored) &&
+      stored.body === body
+    ) {
+      this.closeEdit();
+      return UNCHANGED;
+    }
+    const visit = this.visit;
+    const turn = this.editTurn;
+    this.savingComment.set(true);
+    try {
+      if (this.editNeedsRead()) {
+        const read = await this.readBack(editing.id, visit, turn);
+        if (read !== null) return read;
+      }
+      const version = this.editing()?.version ?? editing.version;
+      const outcome = await this.settleComment(
+        this.store.editComment(editing.id, body, version),
+        visit,
+      );
+      // Closed meanwhile: its draft is already gone, and an edit opened since is not this one.
+      if (turn !== this.editTurn) return outcome;
+      if (outcome.ok) this.closeEdit();
+      else if (outcome.reason === 'conflict') {
+        const read = await this.readBack(editing.id, visit, turn);
+        if (read !== null && read.ok === false && read.reason !== 'not_saved') return read;
+      }
+      return outcome;
+    } finally {
+      if (visit === this.visit) this.savingComment.set(false);
+    }
+  }
+
+  /** Reads the edited comment and stands the draft against its version: null when that worked; otherwise what the Save answers (`not_saved` when the read failed, which the next Save reads again first). */
+  private async readBack(id: string, visit: number, turn: number): Promise<CommentOutcome | null> {
+    const read = await this.store.readComment(id);
+    if (visit !== this.visit || turn !== this.editTurn) return COMMENT_DROPPED;
+    this.editNeedsRead.set(read === null);
+    if (read === null) return { ok: false, reason: 'not_saved' };
+    if (read === 'gone') return { ok: false, reason: 'gone' };
+    if (read.deleted) return { ok: false, reason: 'deleted' };
+    this.editing.set({ id, version: read.version });
+    this.keepEdit();
+    return null;
+  }
+
+  /** Save, Cancel, Escape and Close: the edit and its draft go, and the store lets the row go (a deleted or gone comment's row leaves then). */
+  closeEdit(): void {
+    const person = this.session.person()?.id;
+    if (person) dropDraft(person, this.editKey());
+    this.editTurn++;
+    this.editing.set(null);
+    this.editDraft.set('');
+    this.editRestored.set(false);
+    this.editNeedsRead.set(false);
+    this.store.holdComment(null);
+  }
+
+  /** The kept edit draft of this issue, for the page to reopen after a reload. */
+  keptEdit(): EditDraft | null {
+    const person = this.session.person()?.id;
+    return person
+      ? parseKept<EditDraft>(readDraft(person, this.editKey()), {
+          id: 'string',
+          markdown: 'string',
+          version: 'number',
+        })
+      : null;
+  }
+
+  private composerKey(): string {
+    return `${this.key}#comment`;
+  }
+
+  private editKey(): string {
+    return `${this.key}#comment-edit`;
+  }
+
+  private keepComposer(): void {
+    const person = this.session.person()?.id;
+    const draft: ComposerDraft = { markdown: this.composerDraft(), id: this.composerId };
+    if (person) keepDraft(person, this.composerKey(), JSON.stringify(draft));
+  }
+
+  private keepEdit(): void {
+    const person = this.session.person()?.id;
+    const editing = this.editing();
+    if (!person || !editing) return;
+    const draft: EditDraft = {
+      id: editing.id,
+      markdown: this.editDraft(),
+      version: editing.version,
+    };
+    keepDraft(person, this.editKey(), JSON.stringify(draft));
+  }
+
+  /** A kept composer draft opens the composer again with the page, whatever the role: the page shows it read-only with Close only when the person may not comment (plan decision 27). */
+  private reopenComposer(visit: number): void {
+    const person = this.session.person()?.id;
+    if (!person || visit !== this.visit || this.store.state() !== 'ready') return;
+    // A blank draft has nothing to give back, and an open composer loads the editor.
+    if (/\S/.test(this.keptComposer()?.markdown ?? '')) this.openComposer();
+  }
+
+  private keptComposer(): ComposerDraft | null {
+    const person = this.session.person()?.id;
+    return person
+      ? parseKept<ComposerDraft>(readDraft(person, this.composerKey()), {
+          markdown: 'string',
+          id: 'string',
+        })
+      : null;
+  }
+
+  private async settleComment(
+    saving: Promise<CommentOutcome>,
+    visit: number,
+  ): Promise<CommentOutcome> {
+    const outcome = await saving;
+    return visit === this.visit ? outcome : COMMENT_DROPPED;
   }
 
   /** The store's outcome, or `dropped` when the page has moved on to another visit meanwhile. */

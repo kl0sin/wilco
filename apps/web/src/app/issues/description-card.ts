@@ -2,7 +2,6 @@ import {
   Component,
   ElementRef,
   Injector,
-  computed,
   effect,
   inject,
   input,
@@ -15,18 +14,20 @@ import { announcePolitely } from '../ui/atoms/announce';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { KeyCap } from '../ui/atoms/key-cap';
-import { ON_MAC, shortcutAria, shortcutCaps } from '../ui/atoms/shortcut';
 import { DescriptionField } from './description-field';
+import { EditorFoot } from './editor-foot';
 import { MarkdownView } from './markdown-view';
 import { opensOnKey } from './new-issue';
 
 const RESTORED = $localize`Restored what you were writing.`;
 const OVER_LIMIT = $localize`Not saved: a description has at most 50,000 characters.`;
+const SAVE = $localize`Save`;
+const SAVING = $localize`Saving the description…`;
 
 /** The description (issue-c frames 01, 16, 17 and 18): a page card (`.wl-card`) headed "Description" with its Markdown, "No description." when empty, and for a person who may edit it a quiet Edit (or E) that opens the description editor (`DescriptionField`, design 2026-11-24) with Cancel and Save (or Ctrl/⌘+Enter; Escape cancels), and a count in the last tenth before the 50,000-character limit, past which Save is unavailable. A draft that came back from storage says so beside the actions, once aloud. An editor left open for a person who may no longer edit (a 403 for the role) stays read-only with Close only, so what was typed can be copied. Sends nothing itself. */
 @Component({
   selector: 'app-description-card',
-  imports: [ButtonDirective, DescriptionField, Icon, KeyCap, MarkdownView],
+  imports: [ButtonDirective, DescriptionField, EditorFoot, Icon, KeyCap, MarkdownView],
   host: { '(document:keydown)': 'shortcut($event)' },
   template: `
     <section class="wl-card">
@@ -60,36 +61,16 @@ const OVER_LIMIT = $localize`Not saved: a description has at most 50,000 charact
           (commit)="commit()"
           (escaped)="closeEditor.emit()"
         />
-        <div class="actions">
-          @if (restored()) {
-            <span class="restored"><app-icon name="clock" [size]="12" />{{ restoredText }}</span>
-          }
-          @if (draft().length >= nearLimit) {
-            <span class="count" [class.over]="draft().length > limit">{{ count() }}</span>
-          }
-          @if (canEdit()) {
-            <button type="button" appButton="ghost" size="md" (click)="closeEditor.emit()" i18n>
-              Cancel
-            </button>
-            <button
-              type="button"
-              appButton="accent"
-              size="md"
-              [busy]="saving()"
-              [unavailable]="draft().length > limit"
-              busyLabel="Saving the description…"
-              i18n-busyLabel
-              [attr.aria-keyshortcuts]="saveKeys"
-              (click)="commit()"
-            >
-              <ng-container i18n>Save</ng-container><app-key-cap [key]="saveCap" />
-            </button>
-          } @else {
-            <button type="button" appButton="line" size="md" (click)="closeEditor.emit()" i18n>
-              Close
-            </button>
-          }
-        </div>
+        <app-editor-foot
+          [length]="draft().length"
+          [restored]="restored()"
+          [action]="saveText"
+          [busyLabel]="savingText"
+          [busy]="saving()"
+          [readOnly]="!canEdit()"
+          (act)="commit()"
+          (cancelled)="closeEditor.emit()"
+        />
       } @else if (description()) {
         <app-markdown [source]="description()" />
       } @else {
@@ -136,37 +117,6 @@ const OVER_LIMIT = $localize`Not saved: a description has at most 50,000 charact
     .edit-key {
       margin-inline-start: calc(-1 * var(--space-6));
     }
-    /* The foot of the editor (prototype.html): the restored line and the count on the left, Cancel and Save on the right. */
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: flex-end;
-      gap: var(--space-8) var(--space-12);
-      margin-block-start: var(--space-12);
-    }
-    .actions button {
-      gap: var(--space-8);
-    }
-    .restored {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-6);
-      margin-inline-end: auto;
-      font-size: var(--fs-small);
-      line-height: var(--lh-small);
-      color: var(--text2);
-    }
-    .count {
-      font-family: var(--font-mono);
-      font-stretch: var(--stretch-mono);
-      font-size: var(--fs-mono-xs);
-      line-height: var(--lh-mono-xs);
-      color: var(--text3);
-    }
-    .count.over {
-      color: var(--danger-text);
-    }
     .none {
       margin: 0;
       color: var(--text3);
@@ -193,19 +143,13 @@ export class DescriptionCard {
   readonly typed = output<string>();
   readonly save = output();
   readonly closeEditor = output();
-  protected readonly restoredText = RESTORED;
+  protected readonly saveText = SAVE;
+  protected readonly savingText = SAVING;
   private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
   private readonly field = viewChild<DescriptionField>('field');
   private readonly dialogs = inject(Dialog);
   private readonly injector = inject(Injector);
-  protected readonly limit = 50_000;
-  /** The count shows in the last tenth before the limit. */
-  protected readonly nearLimit = 45_000;
-  protected readonly count = computed(
-    () => `${this.draft().length.toLocaleString('en')} / ${this.limit.toLocaleString('en')}`,
-  );
-  protected readonly saveKeys = shortcutAria('Mod Enter');
-  protected readonly saveCap = shortcutCaps('Mod Enter').join(ON_MAC ? '' : ' ');
+  private readonly limit = 50_000;
 
   constructor() {
     const injector = this.injector;

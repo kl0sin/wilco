@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import type { Comment } from '@wilco/contracts';
 import { provideRouter } from '@angular/router';
 import { fakeServer, type Reply } from '../api/testing';
-import { keepDraft, readDraft } from '../session/drafts';
+import { keepDraft, keepOnlyDraftsOf, readDraft } from '../session/drafts';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
@@ -356,5 +357,418 @@ describe('IssueEditor', () => {
     expect(open()).toBe(true);
     editor.closeMove();
     expect(open()).toBe(false);
+  });
+
+  describe('the comment drafts', () => {
+    const COMMENT: Comment = {
+      id: '019aa0c0-0000-7000-8000-000000000901',
+      issueKey: 'FLT-449',
+      author: { id: ANNA.user.id, name: 'Anna K.', image: null },
+      occurredAt: '2026-11-24T10:12:00.000Z',
+      via: 'web',
+      clientName: null,
+      body: 'Checked the depot.',
+      version: 3,
+      editedAt: null,
+      deleted: null,
+    };
+    const ONE = `/comments/${COMMENT.id}`;
+    const stream = ok({ items: [{ ...COMMENT, type: 'comment' }], nextCursor: null });
+    const ADDED = { ...COMMENT, id: '019aa0c0-0000-7000-8000-000000000902', body: 'Mine' };
+    const composer = () => JSON.parse(readDraft(ANNA.user.id, 'FLT-449#comment') ?? 'null');
+    const edit = () => JSON.parse(readDraft(ANNA.user.id, 'FLT-449#comment-edit') ?? 'null');
+    const comments = (setupWrites: () => { method: string; body: unknown }[]) =>
+      setupWrites().map((call) => [call.method, call.body]);
+    const withComment = (routes: Record<string, Reply | readonly Reply[]> = {}) =>
+      setup({ 'GET /issues/FLT-449/activity': stream, ...routes });
+    const conflict = {
+      status: 409,
+      body: { statusCode: 409, code: 'version_conflict', message: 'x' },
+    };
+    const refusal = (status: number, code: string): Reply => ({
+      status,
+      body: { statusCode: status, code, message: 'Refused.' },
+    });
+
+    it('keeps the composer and the edit under their own keys, apart from the description', async () => {
+      const { editor } = await withComment();
+      editor.openComposer();
+      editor.typeComment('Half a comment');
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Checked the depot twice.');
+      expect([
+        composer(),
+        edit(),
+        readDraft(ANNA.user.id, 'FLT-449'),
+        editor.composerRestored(),
+        editor.editRestored(),
+      ]).toEqual([
+        { markdown: 'Half a comment', id: expect.stringMatching(/^[0-9a-f-]{8}-[0-9a-f]{4}-7/) },
+        { id: COMMENT.id, markdown: 'Checked the depot twice.', version: 3 },
+        null,
+        false,
+        false,
+      ]);
+    });
+
+    it('keeps nothing the closing editor writes once more, and Cancel or Escape drop the drafts', async () => {
+      const { editor } = await withComment();
+      editor.openComposer();
+      editor.typeComment('Half');
+      editor.closeComposer();
+      editor.typeComment('Half a thought');
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Changed');
+      editor.closeEdit();
+      editor.typeEdit('Changed again');
+      expect([
+        composer(),
+        edit(),
+        editor.composerOpen(),
+        editor.composerDraft(),
+        editor.editing(),
+      ]).toEqual([null, null, false, '', null]);
+    });
+
+    it('reopens a kept composer draft with its id, so a send after a lost answer repeats it', async () => {
+      const id = '019aa0c0-0000-7000-8000-000000000999';
+      keepDraft(ANNA.user.id, 'FLT-449#comment', JSON.stringify({ markdown: 'Kept', id }));
+      const { editor, writes } = await withComment({
+        'POST /issues/FLT-449/comments': ['offline', ok({ ...ADDED, id, body: 'Kept' })],
+      });
+      expect([editor.composerOpen(), editor.composerDraft(), editor.composerRestored()]).toEqual([
+        true,
+        'Kept',
+        true,
+      ]);
+      expect(await editor.sendComment()).toEqual({ ok: false, reason: 'not_saved' });
+      expect([editor.composerDraft(), composer()]).toEqual(['Kept', { markdown: 'Kept', id }]);
+      expect((await editor.sendComment()).ok).toBe(true);
+      expect([
+        comments(writes),
+        editor.composerOpen(),
+        editor.composerDraft(),
+        editor.composerRestored(),
+        composer(),
+      ]).toEqual([
+        [
+          ['POST', { id, body: 'Kept' }],
+          ['POST', { id, body: 'Kept' }],
+        ],
+        false,
+        '',
+        false,
+        null,
+      ]);
+    });
+
+    it('reopens a kept composer draft also for a person who may not update, for the page to show read-only', async () => {
+      keepDraft(ANNA.user.id, 'FLT-449#comment', JSON.stringify({ markdown: 'Kept', id: 'x' }));
+      const { editor } = await setup({}, { mayUpdate: () => false });
+      expect([editor.composerOpen(), editor.composerDraft()]).toEqual([true, 'Kept']);
+    });
+
+    it('sends once for two presses, and removes NUL before it sends', async () => {
+      const { editor, writes } = await withComment({
+        'POST /issues/FLT-449/comments': ok(ADDED),
+      });
+      editor.openComposer();
+      editor.typeComment('Mi\u0000ne');
+      const [first, second] = await Promise.all([editor.sendComment(), editor.sendComment()]);
+      expect([
+        first.ok,
+        second,
+        writes().map((call) => (call.body as { body: string }).body),
+      ]).toEqual([true, { ok: false, reason: 'dropped' }, ['Mine']]);
+    });
+
+    it('keeps the text after id_conflict and gives the draft a new id at once', async () => {
+      const { editor, writes } = await withComment({
+        'POST /issues/FLT-449/comments': [refusal(409, 'id_conflict'), ok(ADDED)],
+      });
+      editor.openComposer();
+      editor.typeComment('Mine');
+      const before = composer().id;
+      expect(await editor.sendComment()).toEqual({ ok: false, reason: 'id_conflict' });
+      const after = composer();
+      expect([after.markdown, after.id === before, editor.composerDraft()]).toEqual([
+        'Mine',
+        false,
+        'Mine',
+      ]);
+      await editor.sendComment();
+      expect(writes().map((call) => (call.body as { id: string }).id)).toEqual([before, after.id]);
+    });
+
+    it.each([
+      [refusal(403, 'forbidden'), 'forbidden'],
+      [refusal(409, 'project_archived'), 'archived'],
+      [refusal(404, 'issue_not_found'), 'gone'],
+      [{ status: 413, body: '' }, 'too_large'],
+      ['offline', 'not_saved'],
+    ] as const)('keeps the composer text and its draft after %o (%s)', async (reply, reason) => {
+      const { editor } = await withComment({ 'POST /issues/FLT-449/comments': reply });
+      editor.openComposer();
+      editor.typeComment('Mine');
+      expect(await editor.sendComment()).toEqual({ ok: false, reason });
+      expect([editor.composerOpen(), editor.composerDraft(), composer()?.markdown]).toEqual([
+        true,
+        'Mine',
+        'Mine',
+      ]);
+    });
+
+    it.each([
+      [refusal(403, 'forbidden'), 'forbidden'],
+      [refusal(409, 'project_archived'), 'archived'],
+      [refusal(404, 'comment_not_found'), 'gone'],
+      [refusal(409, 'comment_deleted'), 'deleted'],
+      [{ status: 413, body: '' }, 'too_large'],
+      ['offline', 'not_saved'],
+    ] as const)('keeps the edit text and its draft after %o (%s)', async (reply, reason) => {
+      const { editor } = await withComment({ [`PATCH ${ONE}`]: reply });
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Mine');
+      expect(await editor.saveEdit()).toEqual({ ok: false, reason });
+      expect([editor.editing()?.id, editor.editDraft(), edit()?.markdown]).toEqual([
+        COMMENT.id,
+        'Mine',
+        'Mine',
+      ]);
+    });
+
+    it('saves an edit with its version, removes NUL, closes and drops the draft', async () => {
+      const saved = { ...COMMENT, body: 'Mine', version: 4 };
+      const { editor, writes, store } = await withComment({ [`PATCH ${ONE}`]: ok(saved) });
+      editor.openEdit(COMMENT);
+      expect(editor.editDraft()).toBe('Checked the depot.');
+      editor.typeEdit('Mi\u0000ne');
+      expect(await editor.saveEdit()).toEqual({ ok: true, comment: saved });
+      expect([comments(writes), editor.editing(), edit(), store.activity()]).toEqual([
+        [['PATCH', { body: 'Mine', version: 3 }]],
+        null,
+        null,
+        [{ ...saved, type: 'comment' }],
+      ]);
+    });
+
+    it('closes an edit whose body is unchanged without sending', async () => {
+      const { editor, writes } = await withComment();
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Checked the depot.');
+      expect([await editor.saveEdit(), writes(), editor.editing()]).toEqual([
+        { ok: true, comment: null },
+        [],
+        null,
+      ]);
+    });
+
+    it('keeps the text after a conflict and stands the draft against the version read back', async () => {
+      const newer = { ...COMMENT, body: 'Changed in another tab.', version: 5 };
+      const { editor, writes } = await withComment({
+        [`PATCH ${ONE}`]: [conflict, ok({ ...newer, body: 'Mine', version: 6 })],
+        [`GET ${ONE}`]: ok(newer),
+      });
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Mine');
+      expect(await editor.saveEdit()).toEqual({ ok: false, reason: 'conflict' });
+      expect([editor.editDraft(), editor.editing(), edit()]).toEqual([
+        'Mine',
+        { id: COMMENT.id, version: 5 },
+        { id: COMMENT.id, markdown: 'Mine', version: 5 },
+      ]);
+      await editor.saveEdit();
+      expect(writes().map((call) => (call.body as { version: number }).version)).toEqual([3, 5]);
+    });
+
+    it('reads first on the next Save after a conflict whose read failed, and sends nothing if that fails too', async () => {
+      const newer = { ...COMMENT, version: 5 };
+      const { editor, writes, server } = await withComment({
+        [`PATCH ${ONE}`]: [conflict, ok({ ...newer, body: 'Mine', version: 6 })],
+        [`GET ${ONE}`]: ['offline', 'offline', ok(newer)],
+      });
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Mine');
+      expect(await editor.saveEdit()).toEqual({ ok: false, reason: 'conflict' });
+      expect(editor.editNeedsRead()).toBe(true);
+      expect(await editor.saveEdit()).toEqual({ ok: false, reason: 'not_saved' });
+      expect([writes().length, editor.editDraft(), editor.editNeedsRead()]).toEqual([
+        1,
+        'Mine',
+        true,
+      ]);
+      expect((await editor.saveEdit()).ok).toBe(true);
+      expect([
+        writes().map((call) => (call.body as { version: number }).version),
+        server.calls.filter((call) => call.path === ONE && call.method === 'GET').length,
+        editor.editNeedsRead(),
+      ]).toEqual([[3, 5], 3, false]);
+    });
+
+    it('answers deleted or gone when the read after a conflict finds the comment deleted or not there', async () => {
+      const deleted = {
+        ...COMMENT,
+        body: '',
+        deleted: { at: COMMENT.occurredAt, by: COMMENT.author, via: 'web', clientName: null },
+      };
+      const { editor } = await withComment({
+        [`PATCH ${ONE}`]: conflict,
+        [`GET ${ONE}`]: [ok(deleted), refusal(404, 'comment_not_found')],
+      });
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Mine');
+      expect(await editor.saveEdit()).toEqual({ ok: false, reason: 'deleted' });
+      expect(await editor.saveEdit()).toEqual({ ok: false, reason: 'gone' });
+      expect([editor.editDraft(), edit()?.markdown]).toEqual(['Mine', 'Mine']);
+    });
+
+    it('sends a draft kept against version 2 with 2 while the comment is at 3, and gives the kept draft back', async () => {
+      const kept = { id: COMMENT.id, markdown: 'Written at 2', version: 2 };
+      keepDraft(ANNA.user.id, 'FLT-449#comment-edit', JSON.stringify(kept));
+      const { editor, writes } = await withComment({ [`PATCH ${ONE}`]: conflict });
+      expect(editor.keptEdit()).toEqual(kept);
+      editor.openEdit(COMMENT, kept);
+      expect([editor.editDraft(), editor.editRestored()]).toEqual(['Written at 2', true]);
+      await editor.saveEdit();
+      expect(writes().map((call) => call.body)).toEqual([{ body: 'Written at 2', version: 2 }]);
+    });
+
+    it('holds the edited row in the store until the edit closes', async () => {
+      const { editor, store } = await withComment({
+        [`PATCH ${ONE}`]: refusal(404, 'comment_not_found'),
+      });
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Mine');
+      await editor.saveEdit();
+      expect(store.activity().length).toBe(1);
+      editor.closeEdit();
+      expect(store.activity()).toEqual([]);
+    });
+
+    it('starts each visit with no composer and no edit, and answers dropped for a send of a visit that ended', async () => {
+      const { editor } = await withComment({ 'POST /issues/FLT-449/comments': ok(ADDED) });
+      editor.openComposer();
+      editor.typeComment('Mine');
+      editor.openEdit(COMMENT);
+      const sending = editor.sendComment();
+      sessionStorage.clear();
+      await editor.open('FLT-449', always);
+      expect(await sending).toEqual({ ok: false, reason: 'dropped' });
+      expect([
+        editor.composerOpen(),
+        editor.composerDraft(),
+        editor.sending(),
+        editor.editing(),
+        editor.editDraft(),
+      ]).toEqual([false, '', false, null, '']);
+    });
+
+    /** Holds the next request whose method is `method` (and path `path`, if given) until the spec releases it. */
+    const holdNext = (server: { fetch: typeof fetch }, method: string, path?: string) => {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      let holding = true;
+      vi.mocked(fetch).mockImplementation(async (input, init) => {
+        const url =
+          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+        if (
+          holding &&
+          (init?.method ?? 'GET') === method &&
+          (path === undefined || url.endsWith(path))
+        ) {
+          holding = false;
+          const answer = server.fetch(input, init);
+          await gate;
+          return answer;
+        }
+        return server.fetch(input, init);
+      });
+      return release;
+    };
+
+    it('leaves a composer opened again alone when the answer of a send made before its Cancel arrives', async () => {
+      const { editor, server } = await withComment({ 'POST /issues/FLT-449/comments': ok(ADDED) });
+      const release = holdNext(server, 'POST');
+      editor.openComposer();
+      editor.typeComment('First');
+      const sending = editor.sendComment();
+      editor.closeComposer();
+      editor.openComposer();
+      editor.typeComment('Second');
+      release();
+      expect((await sending).ok).toBe(true);
+      expect([editor.composerOpen(), editor.composerDraft(), composer()?.markdown]).toEqual([
+        true,
+        'Second',
+        'Second',
+      ]);
+    });
+
+    it('leaves a composer opened again alone when an id_conflict made before its Cancel arrives', async () => {
+      const { editor, server } = await withComment({
+        'POST /issues/FLT-449/comments': refusal(409, 'id_conflict'),
+      });
+      const release = holdNext(server, 'POST');
+      editor.openComposer();
+      editor.typeComment('First');
+      const sending = editor.sendComment();
+      editor.closeComposer();
+      release();
+      await sending;
+      expect([editor.composerOpen(), composer()]).toEqual([false, null]);
+    });
+
+    it('leaves an edit opened again alone when the answer of a save made before its Cancel arrives', async () => {
+      const { editor, server } = await withComment({
+        [`PATCH ${ONE}`]: ok({ ...COMMENT, body: 'First', version: 4 }),
+      });
+      const release = holdNext(server, 'PATCH');
+      editor.openEdit(COMMENT);
+      editor.typeEdit('First');
+      const saving = editor.saveEdit();
+      editor.closeEdit();
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Second');
+      release();
+      expect((await saving).ok).toBe(true);
+      expect([editor.editing()?.id, editor.editDraft(), edit()?.markdown]).toEqual([
+        COMMENT.id,
+        'Second',
+        'Second',
+      ]);
+    });
+
+    it('writes nothing back and sends nothing when the edit closed while its comment was read again', async () => {
+      const newer = { ...COMMENT, version: 5 };
+      const { editor, server, writes } = await withComment({
+        [`PATCH ${ONE}`]: conflict,
+        [`GET ${ONE}`]: ['offline', ok(newer)],
+      });
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Mine');
+      await editor.saveEdit(); // the conflict's read fails: the next Save reads first
+      const release = holdNext(server, 'GET', ONE);
+      const saving = editor.saveEdit();
+      editor.closeEdit();
+      release();
+      expect(await saving).toEqual({ ok: false, reason: 'dropped' });
+      expect([writes().length, editor.editing(), edit()]).toEqual([1, null, null]);
+    });
+
+    it('does not reopen a composer whose kept draft is blank', async () => {
+      keepDraft(ANNA.user.id, 'FLT-449#comment', JSON.stringify({ markdown: ' \n', id: 'x' }));
+      const { editor } = await withComment();
+      expect(editor.composerOpen()).toBe(false);
+    });
+
+    it('drops both kept drafts when another person signs in', async () => {
+      const { editor } = await withComment();
+      editor.openComposer();
+      editor.typeComment('Mine');
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Mine');
+      keepOnlyDraftsOf(PIOTR.user.id);
+      expect([composer(), edit()]).toEqual([null, null]);
+    });
   });
 });

@@ -1,6 +1,7 @@
 import { Injectable, PendingTasks, inject, signal } from '@angular/core';
 import {
   activityPageSchema,
+  commentSchema,
   issueSchema,
   placedIssuesSchema,
   projectDetailSchema,
@@ -9,6 +10,7 @@ import {
   type ActivityItem,
   type ActivityPage,
   type ActivityShow,
+  type Comment,
   type Issue,
   type PersonRef,
   type ProjectDetail,
@@ -19,6 +21,7 @@ import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { orderRefusal } from './placement';
 import { mayWork } from '../session/project-role';
+import { SessionStore } from '../session/session.store';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
 
@@ -38,6 +41,45 @@ const RELOAD_ON: Readonly<Record<string, SaveReason>> = {
   transition_not_allowed: 'gone',
 };
 
+/** Why a comment call was refused (comments plan Task 3.4). `deleted`: an edit met a comment deleted meanwhile. `id_conflict`: the add's id already holds another text. `gone`: the comment or its issue is no longer there for this person. `too_large`: the body was over the server's size limit (413, plan decision 23). `dropped`: answered for an issue no longer shown. */
+export type CommentReason =
+  | 'conflict'
+  | 'deleted'
+  | 'id_conflict'
+  | 'gone'
+  | 'forbidden'
+  | 'archived'
+  | 'too_large'
+  | 'not_saved'
+  | 'dropped';
+/** `comment`: the comment as the server answered it (null for a delete). */
+export type CommentOutcome =
+  { ok: true; comment: Comment | null } | { ok: false; reason: CommentReason };
+/** An entry of the stream as the store keeps it: `gone` marks a comment that is no longer there (its body already blanked) whose row an open edit still holds. */
+export type StreamItem = ActivityItem & { gone?: true };
+type CommentItem = Extract<StreamItem, { type: 'comment' }>;
+
+const COMMENT_DROPPED: CommentOutcome = { ok: false, reason: 'dropped' };
+const COMMENT_REASONS: Readonly<Record<string, CommentReason>> = {
+  version_conflict: 'conflict',
+  comment_deleted: 'deleted',
+  id_conflict: 'id_conflict',
+  comment_not_found: 'gone',
+  issue_not_found: 'gone',
+  forbidden: 'forbidden',
+  project_archived: 'archived',
+};
+/** A deleted comment holds no text, whatever an answer sent (comments design "Rendering and safety"). */
+const blanked = <T extends Comment>(comment: T): T =>
+  comment.deleted && comment.body !== '' ? { ...comment, body: '' } : comment;
+/** One comment as the store keeps it. */
+const oneComment: Parser<Comment> = {
+  safeParse(value) {
+    const parsed = commentSchema.safeParse(value);
+    return parsed.success ? { success: true, data: blanked(parsed.data) } : { success: false };
+  },
+};
+
 /** Where an answer of the stream stands against the list: an entry is a comment by its id, a change by its request and time. */
 const entryKey = (item: ActivityItem) =>
   item.type === 'comment' ? `comment ${item.id}` : `change ${item.requestId} ${item.occurredAt}`;
@@ -47,9 +89,7 @@ const streamPage: Parser<ActivityPage> = {
   safeParse(value) {
     const parsed = activityPageSchema.safeParse(value);
     if (!parsed.success) return { success: false };
-    const items = parsed.data.items.map((item) =>
-      item.type === 'comment' && item.deleted && item.body !== '' ? { ...item, body: '' } : item,
-    );
+    const items = parsed.data.items.map((item) => (item.type === 'comment' ? blanked(item) : item));
     return { success: true, data: { ...parsed.data, items } };
   },
 };
@@ -59,10 +99,11 @@ const streamPage: Parser<ActivityPage> = {
 export class IssueStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
+  private readonly session = inject(SessionStore);
   readonly issue = signal<Issue | null>(null);
   readonly project = signal<ProjectDetail | null>(null);
   /** The stream, newest first, under the filter `listShow` (comments and changes; plan Task 2.2). */
-  readonly activity = signal<ActivityItem[]>([]);
+  readonly activity = signal<StreamItem[]>([]);
   readonly activityCursor = signal<string | null>(null);
   /** The filter the person chose; the page sets the remembered one before it loads. While a filter's first page is on its way this is already the new one and the list is still the old one. */
   readonly show = signal<ActivityShow>('everything');
@@ -88,6 +129,8 @@ export class IssueStore {
   private queue: Promise<unknown> = Promise.resolve();
   private generation = 0;
   private waiting = 0;
+  /** The comment an edit is open on: its row stays in the list, deleted or gone, until the edit closes (`holdComment(null)`). */
+  private held: string | null = null;
 
   load(key: string): Promise<void> {
     const run = ++this.run;
@@ -104,6 +147,7 @@ export class IssueStore {
     this.activityLoads++;
     this.people.set([]);
     this.sprints.set(null);
+    this.held = null;
     this.state.set('loading');
     return trackPending(this.tasks, async () => {
       const path = `/issues/${encodeURIComponent(key)}`;
@@ -380,6 +424,146 @@ export class IssueStore {
     });
     this.queue = step;
     return trackPending(this.tasks, () => step);
+  }
+
+  /** Adds a comment with the draft's id, so a second send of a lost answer makes no second comment (the server answers that repeat 200 with the stored one). Patches the list from the answer, never re-reads it: the comment replaces an entry with its id, else goes first where the list's filter shows comments (under Changes the page reads Everything, plan decision 12). Never rejects. */
+  addComment(body: string, id: string): Promise<CommentOutcome> {
+    const path = `/issues/${encodeURIComponent(this.key)}/comments`;
+    return this.comment(
+      () => this.api.post(path, { id, body }, oneComment),
+      (comment) => {
+        const item: CommentItem = { ...comment, type: 'comment' };
+        if (this.activity().some((each) => each.type === 'comment' && each.id === comment.id))
+          this.putComment(comment);
+        else if (this.listShow !== 'changes') this.activity.update((items) => [item, ...items]);
+      },
+    );
+  }
+
+  /** Saves an edit against the version it was written on. `deleted`: the comment's deleted form is read and put in place (if that read fails, the entry keeps no body and is marked gone); `gone`: the entry is marked gone. Never rejects. */
+  editComment(id: string, body: string, version: number): Promise<CommentOutcome> {
+    return this.comment(
+      () => this.api.patch(`/comments/${encodeURIComponent(id)}`, { body, version }, oneComment),
+      (comment) => this.putComment(comment),
+      id,
+    );
+  }
+
+  /** One comment as it is now, put in place of its entry: the comment, `'gone'` (not there for this person, its entry marked gone), or null when the read failed. */
+  readComment(id: string): Promise<Comment | 'gone' | null> {
+    const { run } = this;
+    return trackPending(this.tasks, async () => {
+      const result = await this.api.get(`/comments/${encodeURIComponent(id)}`, oneComment);
+      if (this.run !== run) return null;
+      if (result.ok) {
+        this.putComment(result.data);
+        return result.data;
+      }
+      if (COMMENT_REASONS[result.error.code] !== 'gone') return null;
+      this.markGone(id);
+      return 'gone';
+    });
+  }
+
+  /** Deletes a comment: its entry becomes the deleted line (by this person, now, until the next read) or, under Comments, leaves the list (plan decision 13), so its text leaves the page at once. Never rejects. */
+  deleteComment(id: string): Promise<CommentOutcome> {
+    return this.comment(
+      () => this.api.delete(`/comments/${encodeURIComponent(id)}`),
+      () => {
+        const by = this.session.person();
+        const deleted = by && {
+          at: new Date().toISOString(),
+          by: { id: by.id, name: by.name, image: by.image },
+          via: 'web' as const,
+          clientName: null,
+        };
+        // Who deleted it is not known without a person: a line naming the wrong one is worse than none.
+        if (!deleted) return this.markGone(id);
+        const shown = this.activity().find(
+          (each): each is CommentItem => each.type === 'comment' && each.id === id,
+        );
+        if (shown) this.putComment({ ...shown, body: '', deleted });
+      },
+      id,
+    );
+  }
+
+  /** The comment an edit is open on (null when it closed): while held, its entry never leaves the list; on release, a gone entry, or a deleted one under Comments, leaves. */
+  holdComment(id: string | null): void {
+    const released = this.held;
+    this.held = id;
+    if (released !== null && released !== id) this.settleComment(released);
+  }
+
+  /** Runs one comment call outside the issue's save queue: answers dropped for an issue no longer shown, words a refusal, and after a 403 or an archive reads the project again, so `mayWork` follows. */
+  private comment<T>(
+    send: () => Promise<ApiResult<T>>,
+    patch: (data: T) => void,
+    id?: string,
+  ): Promise<CommentOutcome> {
+    const { run } = this;
+    return trackPending(this.tasks, async (): Promise<CommentOutcome> => {
+      const result = await send();
+      if (this.run !== run) return COMMENT_DROPPED;
+      if (result.ok) {
+        patch(result.data);
+        const comment = result.data as Comment | null;
+        return { ok: true, comment: comment ?? null };
+      }
+      const reason: CommentReason =
+        result.status === 413 ? 'too_large' : (COMMENT_REASONS[result.error.code] ?? 'not_saved');
+      if (reason === 'forbidden' || reason === 'archived') await this.reloadProject(run);
+      else if (id !== undefined && reason === 'deleted') {
+        this.blankComment(id);
+        const read = await this.readComment(id);
+        if (read === null && this.run === run) this.markGone(id);
+      } else if (id !== undefined && reason === 'gone') this.markGone(id);
+      return this.run === run ? { ok: false, reason } : COMMENT_DROPPED;
+    });
+  }
+
+  /** Puts a comment in place of the entry with its id, if the list holds one. */
+  private putComment(comment: Comment): void {
+    const kept = blanked(comment);
+    this.activity.update((items) =>
+      items.map((each) =>
+        each.type === 'comment' && each.id === kept.id ? { ...kept, type: 'comment' } : each,
+      ),
+    );
+    this.settleComment(kept.id);
+  }
+
+  private blankComment(id: string): void {
+    this.activity.update((items) =>
+      items.map((each) =>
+        each.type === 'comment' && each.id === id ? { ...each, body: '' } : each,
+      ),
+    );
+  }
+
+  /** The comment is no longer there: its entry keeps no body and is marked gone, then leaves unless an edit holds it. */
+  private markGone(id: string): void {
+    this.activity.update((items) =>
+      items.map((each) =>
+        each.type === 'comment' && each.id === id ? { ...each, body: '', gone: true } : each,
+      ),
+    );
+    this.settleComment(id);
+  }
+
+  /** A gone entry, or a deleted one under Comments (whose rows hold no deleted lines), leaves the list unless an open edit holds it. */
+  private settleComment(id: string): void {
+    if (this.held === id) return;
+    this.activity.update((items) =>
+      items.filter(
+        (each) =>
+          !(
+            each.type === 'comment' &&
+            each.id === id &&
+            ('gone' in each || (each.deleted !== null && this.listShow === 'comments'))
+          ),
+      ),
+    );
   }
 
   /** Reads the issue and its history again without leaving the page, so open editors keep what was typed. True when it did. */

@@ -56,11 +56,14 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
 );
 
 /**
- * Where a description is written (the issue page's card, look `card`; the New issue dialog, look `dialog`): the description editor, loaded the first time one is shown so that reading an issue costs nothing more. Until its chunk arrives the place is the plain Markdown text area, at the editor's own height with the toolbar's room kept, so nothing blocks typing and nothing moves when the editor takes over with what was typed and the focus; if the chunk cannot load, the text area stays and a quiet line says so. The value is the Markdown, two-way.
+ * Where a description or a comment is written (the issue page's card, look `card`; the New issue dialog, look `dialog`; a comment in the issue's Activity, look `comment`, the card look three lines high): the description editor, loaded the first time one is shown so that reading an issue costs nothing more. Until its chunk arrives the place is the plain Markdown text area, at the editor's own height with the toolbar's room kept, so nothing blocks typing and nothing moves when the editor takes over with what was typed and the focus; if the chunk cannot load, the text area stays and a quiet line says so. The value is the Markdown, two-way.
  */
 @Component({
   selector: 'app-description-field',
-  host: { '[class.look-dialog]': "look() === 'dialog'" },
+  host: {
+    '[class.look-dialog]': "look() === 'dialog'",
+    '[class.look-comment]': "look() === 'comment'",
+  },
   template: `
     <div class="frame">
       @if (!loaded()) {
@@ -97,6 +100,10 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
     }
     :host(.look-dialog) {
       --editor-min: 132px; /* six lines */
+    }
+    /* A comment, in the issue's Activity: the card look with three lines (66 px). */
+    :host(.look-comment) {
+      --editor-min: calc(3 * var(--lh-long));
     }
     .room {
       block-size: var(--editor-bar);
@@ -142,7 +149,7 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
 })
 export class DescriptionField {
   readonly value = model('');
-  readonly look = input<'card' | 'dialog'>('card');
+  readonly look = input<'card' | 'dialog' | 'comment'>('card');
   readonly label = input($localize`Description`);
   readonly placeholder = input($localize`Add steps, a screenshot or a log line`);
   readonly readOnly = input(false);
