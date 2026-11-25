@@ -423,7 +423,7 @@ const MISSING: CommandPanelView = {
   escapeVerb: 'clear',
   enterVerb: null,
   scope: 'Issues in every project, Dispatch first',
-  message: { text: 'No DPF-99. It does not exist, or you cannot see it.' },
+  message: { text: 'No DPF-99', detail: 'It does not exist, or you cannot see it.' },
   groups: [],
   selected: null,
 };

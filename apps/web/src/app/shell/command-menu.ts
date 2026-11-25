@@ -176,7 +176,7 @@ export class CommandMenu {
   private readonly pending = signal(false);
   private readonly answer = signal<Answer | null>(null);
   private readonly lookup = signal<Lookup | null>(null);
-  /** The list's height kept as its minimum while a search is pending, so it never shrinks before the answer; 0 once the query settles. */
+  /** The height of the list and the message above it, kept as the list's minimum while a search is pending, so the card never shrinks before the answer (a miss's message goes while the next search runs); 0 once the query settles. */
   private readonly listMin = signal(0);
   /** Counts searches: an answer for an older query, or after the menu closed, is dropped. */
   private searches = 0;
@@ -325,11 +325,14 @@ export class CommandMenu {
   /** The message under the field, as shown and as said: the missing key, a miss, a failed search, or the wait with nothing to show. */
   private readonly message = computed<{ shown: CommandPanelView['message']; said: string } | null>(
     () => {
-      const shown = this.shown().length > 0;
+      // New issue “…” follows the miss's message, so it does not count as a row shown here.
+      const shown = this.ranked().length > 0;
       const lookup = this.lookup();
       if (this.missing() && lookup) {
-        const text = $localize`No ${lookup.key}:key:. It does not exist, or you cannot see it.`;
-        return { shown: { text }, said: text };
+        // Drawn as the miss is: the key in the message's own words, the reason as its quiet line.
+        const text = $localize`No ${lookup.key}:key:`;
+        const detail = $localize`It does not exist, or you cannot see it.`;
+        return { shown: { text, detail }, said: `${text}. ${detail}` };
       }
       if (shown) return null;
       if (this.pending())
@@ -454,12 +457,13 @@ export class CommandMenu {
     this.listMin.set(0);
   }
 
-  /** The list's height on screen, its cap included (not its content's, which may pass the cap); 0 while it is hidden. */
+  /** The list's height on screen, its cap included (not its content's, which may pass the cap), with the message above it ("Nothing matches…", a missing key); 0 while both are hidden. The waiting message lies over the list, so it adds nothing. */
   private listHeight(): number {
-    return (
-      (this.panel().nativeElement as HTMLElement).querySelector<HTMLElement>('[role="listbox"]')
-        ?.offsetHeight ?? 0
-    );
+    const panel = this.panel().nativeElement as HTMLElement;
+    const list = panel.querySelector<HTMLElement>('[role="listbox"]')?.offsetHeight ?? 0;
+    const message =
+      panel.querySelector<HTMLElement>('.message:not(.later):not(:empty)')?.offsetHeight ?? 0;
+    return list + message;
   }
 
   /** Every key in the field (the panel's `keys`). Home, End and the page keys stay the field's, Tab the focus trap's; Mod+K is the launcher's. */
@@ -481,8 +485,11 @@ export class CommandMenu {
         return;
       case 'Escape':
         event.preventDefault();
-        if (this.query()) this.type('');
-        else this.close();
+        if (this.query()) {
+          // Cleared in the field at once, not at the next render: a key typed right after Escape starts the new text instead of joining the old.
+          (event.target as HTMLInputElement).value = '';
+          this.type('');
+        } else this.close();
         return;
     }
   }

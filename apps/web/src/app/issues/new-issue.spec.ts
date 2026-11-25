@@ -627,7 +627,10 @@ describe('NewIssueButton and its dialog', () => {
     Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
     Range.prototype.getBoundingClientRect = () => new DOMRect();
     const editorIn = async (dialog: HTMLElement) => {
-      await vi.waitFor(() => expect(dialog.querySelector('.ProseMirror')).not.toBeNull());
+      // The editor's chunk is a real import: under a full parallel run it can take longer than the default second.
+      await vi.waitFor(() => expect(dialog.querySelector('.ProseMirror')).not.toBeNull(), {
+        timeout: 5000,
+      });
       return (dialog.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
     };
 

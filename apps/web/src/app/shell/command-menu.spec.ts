@@ -250,10 +250,15 @@ describe('CommandMenu', () => {
   });
 
   it('clears the text on Escape, then closes and gives focus back to the opener', async () => {
-    const { press, type, opener } = await at('/projects/DSP/board');
+    const { press, type, opener, settle } = await at('/projects/DSP/board');
     await type('bac');
     expect(options()).toEqual(['> Backlog', 'Backlog in Depot floor']);
-    await press('Escape');
+    // The field is empty at once, before any render: a key typed right after Escape starts new text.
+    field()?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(field()?.value).toBe('');
+    await settle();
     expect([dialog() !== null, field()?.value, selected()]).toEqual([true, '', 'Issues']);
     await press('Escape');
     expect([dialog(), document.activeElement]).toEqual([null, opener]);
@@ -528,6 +533,13 @@ describe('CommandMenu', () => {
     await searched();
     await new Promise((resolve) => setTimeout(resolve, 300 + ANNOUNCE_DELAY_MS + 50));
     expect(document.getElementById('wl-announcer')?.textContent).toBe('Nothing matches zzqx.');
+    // A missing key says its whole sentence.
+    await type('dpf-99');
+    await searched();
+    await new Promise((resolve) => setTimeout(resolve, 300 + ANNOUNCE_DELAY_MS + 50));
+    expect(document.getElementById('wl-announcer')?.textContent).toBe(
+      'No DPF-99. It does not exist, or you cannot see it.',
+    );
   });
 
   it('says that nothing matches a query with no row, and nothing while rows match', async () => {
@@ -616,7 +628,10 @@ describe('CommandMenu', () => {
       await type('dpf-99');
       await searched();
       expect(words(document.querySelector('[role="dialog"] .message'))).toBe(
-        'No DPF-99. It does not exist, or you cannot see it.',
+        'No DPF-99 It does not exist, or you cannot see it.',
+      );
+      expect(document.querySelector('[role="dialog"] .message-text')?.textContent).toBe(
+        'No DPF-99',
       );
       expect(options()).toEqual([]);
       await press('Enter');
@@ -686,6 +701,22 @@ describe('CommandMenu', () => {
       search.release(found());
       await searched();
       expect([list()?.style.getPropertyValue('--list-min'), list()?.hidden]).toEqual(['0px', true]);
+    });
+
+    it('keeps the message of a miss in that height too, so the card does not shrink while the next search runs', async () => {
+      const search = held();
+      const { type, searched } = await at('/projects/DSP/board', {
+        issues: (path) => (path.includes('text=zzqx&') ? found() : search.reply),
+      });
+      const list = () => document.querySelector<HTMLElement>('[role="dialog"] [role="listbox"]');
+      await type('zzqx');
+      await searched();
+      expect(words(document.querySelector('[role="dialog"] .message'))).toMatch(/^Nothing matches/);
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(100);
+      await type('zzqxa');
+      expect(list()?.style.getPropertyValue('--list-min')).toBe('200px');
+      search.release(found());
+      await searched();
     });
 
     it('drops an answer for an older query', async () => {
@@ -765,6 +796,9 @@ describe('CommandMenu', () => {
       expect(options()).toEqual([]);
       await searched();
       expect(options()).toEqual(['> New issue “Zzqx the depot”']);
+      expect(words(document.querySelector('[role="dialog"] .message'))).toMatch(
+        /^Nothing matches “Zzqx the depot”/,
+      );
       await press('Enter');
       await new Promise((resolve) => setTimeout(resolve));
       expect(opened.mock.calls).toEqual([[{ title: 'Zzqx the depot', returnTo: opener }]]);
@@ -789,6 +823,9 @@ describe('CommandMenu', () => {
       await type('zzqx');
       await searched();
       expect(options()).toEqual(['New issue “zzqx” Opens Issues in Dispatch']);
+      expect(words(document.querySelector('[role="dialog"] .message'))).toMatch(
+        /^Nothing matches “zzqx”/,
+      );
       await press('Enter');
       expect(dialog()).not.toBeNull();
       await press('ArrowDown');

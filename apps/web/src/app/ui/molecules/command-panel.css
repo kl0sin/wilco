@@ -1,8 +1,8 @@
 /* The command menu's card (design 2026-11-24, "The panel"; overlays.html .cmdk). Public: --command-list-cap, the list's cap under 900 px, which the container sets from the visual viewport. */
 :host {
   --bar-width: 3px;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   inline-size: 100%;
   max-inline-size: var(--command-width);
   overflow: hidden;
@@ -28,6 +28,7 @@
   color: var(--text3);
 }
 .input-row {
+  grid-row: 1;
   block-size: var(--command-input);
   padding: 0 var(--space-12) 0 var(--space-20);
   box-shadow: var(--divider-below);
@@ -81,6 +82,7 @@ input::placeholder {
   display: none;
 }
 .message {
+  grid-row: 2;
   display: flex;
   flex-direction: column;
   padding: var(--space-14) var(--space-18) var(--space-6);
@@ -90,8 +92,10 @@ input::placeholder {
 .message:empty {
   display: none;
 }
-/* "Searching…": it waits --delay-busy before it shows, so a quick answer never flashes it. */
+/* "Searching…": it waits --delay-busy before it shows, so a quick answer never flashes it. It shows only with no row, over the top of the list's kept height, so it never makes the card taller while the search runs. */
 .message.later {
+  grid-area: 3 / 1;
+  align-self: start;
   animation: wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both;
 }
 /* A message with no list under it (nothing matches) keeps the same space below as above. */
@@ -104,6 +108,7 @@ input::placeholder {
   color: var(--text);
 }
 .list {
+  grid-area: 3 / 1;
   position: relative;
   min-block-size: var(--list-min);
   max-block-size: var(--command-list-max);
@@ -152,6 +157,7 @@ input::placeholder {
   gap: var(--space-16);
 }
 .foot {
+  grid-row: 4;
   block-size: var(--control-xl);
   padding: 0 var(--space-16);
   background: var(--canvas);

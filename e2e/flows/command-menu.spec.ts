@@ -207,8 +207,9 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   // A missing key says so, with nothing selected, and Enter does nothing.
   await page.keyboard.press('Escape');
   await page.keyboard.type(`${DPF}-99`.toLowerCase());
-  const missingKey = menu(page).getByText(`No ${DPF}-99. It does not exist, or you cannot see it.`);
-  await expect(missingKey).toBeVisible();
+  const missingKey = menu(page).locator('.message');
+  await expect(missingKey.locator('.message-text')).toHaveText(`No ${DPF}-99`);
+  await expect(missingKey).toContainText('It does not exist, or you cannot see it.');
   await expect(selected(page)).toHaveCount(0);
   await page.keyboard.press('Enter');
   await expect(menu(page)).toBeVisible();
@@ -287,10 +288,29 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(selected(page)).toContainText('Board');
   const held = (await selected(page).textContent()) ?? '';
   release();
-  await page.unroute('**/api/v1/issues?*');
-  // The late row joins the list; the selection stays where it was (Board, a page of this project).
+  // The late row joins the list; the selection stays where it was (Board, a page of this project). The route goes once the held request has gone through.
   await expect(menu(page).getByRole('option', { name: new RegExp(legend) })).toBeVisible();
   await expect(selected(page)).toHaveText(held);
+  await page.unroute('**/api/v1/issues?*');
+  // With no row left to show while the search runs, “Searching every project…” sits over the list's kept height: the card does not grow either.
+  let releaseMore: () => void = () => undefined;
+  const gateMore = new Promise<void>((resolve) => (releaseMore = resolve));
+  await page.route('**/api/v1/issues?*', async (route) => {
+    await gateMore;
+    await route.continue();
+  });
+  const settled = (await panel.boundingBox())!.height;
+  await page.keyboard.type('qx');
+  await expect(menu(page).getByText('Searching every project…')).toBeVisible();
+  expect((await panel.boundingBox())!.height).toBeCloseTo(settled, 0);
+  // The message lies over the list, in the card's one column: the list keeps the card's whole width.
+  expect((await menu(page).getByRole('listbox').boundingBox())!.width).toBeCloseTo(
+    (await panel.boundingBox())!.width,
+    0,
+  );
+  releaseMore();
+  await expect(menu(page).getByText('Nothing matches “boqx”')).toBeVisible();
+  await page.unroute('**/api/v1/issues?*');
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(menu(page)).toBeHidden();

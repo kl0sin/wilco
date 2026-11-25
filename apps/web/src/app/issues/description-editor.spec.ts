@@ -33,7 +33,10 @@ async function render(markdown: string, load: () => Promise<unknown> = realEdito
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const ready = async () => {
-    await vi.waitFor(() => expect(el.querySelector('.ProseMirror')).not.toBeNull());
+    // The editor's chunk is a real import: under a full parallel run it can take longer than the default second.
+    await vi.waitFor(() => expect(el.querySelector('.ProseMirror')).not.toBeNull(), {
+      timeout: 5000,
+    });
     await fixture.whenStable();
     return (el.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
   };
