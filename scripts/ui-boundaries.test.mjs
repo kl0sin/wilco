@@ -36,6 +36,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/board-done-panel.ts',
   'issues/board-done-rail.ts',
   'issues/board-since.ts',
+  'issues/label-chips.ts',
   'issues/testing.ts',
 ];
 

@@ -56,10 +56,20 @@
   text-wrap: pretty;
 }
 
+/* One line: the stuck chip whole, the labels on what is left of it (they fit themselves to it). */
 .chips {
   display: flex;
-  flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-6);
+  min-inline-size: 0;
+}
+
+.chips > app-chip {
+  flex: none;
+}
+
+app-label-chips {
+  flex: 1 1 0;
 }
 
 /* The quiet foot under a hairline: who did what last, then the history strip and the Move to button. */

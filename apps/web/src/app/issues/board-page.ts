@@ -90,9 +90,12 @@ import { ApiClient } from '../api/api-client';
 import { QuietMeter } from './quiet-meter';
 import { BoardStore, type MoveOutcome } from './board.store';
 import { FilterBar, type FilterChange } from './filter-bar';
+import { LABEL_FILTER, type LabelFilter } from './label-chips';
 import {
+  canonicalFilters,
   filterParams,
   filtersKey,
+  folded,
   hasFilters,
   nameIn,
   NO_FILTERS,
@@ -176,7 +179,16 @@ const NO_MORE_CHANGED = $localize`No more changed cards.`;
     FilterPill,
     ChangedMark,
   ],
-  providers: [BoardStore],
+  providers: [
+    BoardStore,
+    {
+      provide: LABEL_FILTER,
+      useFactory: (): LabelFilter => {
+        const page = inject(BoardPage);
+        return { active: page.labelsShown, pick: (label, key) => page.pickLabel(label, key) };
+      },
+    },
+  ],
   host: {
     '[class.single]': 'single()',
     '[class.bounded]': 'bounded()',
@@ -494,6 +506,22 @@ export class BoardPage {
     );
   }
 
+  /** The labels the cards on screen are filtered by: their chips wear the ring. */
+  readonly labelsShown = computed(() => this.shownFilters().label);
+  /** The card a label press came from: once the board answers, focus goes to its title, or to the Label pill when it has left the board. */
+  private labelFrom: string | null = null;
+
+  /** A label chip pressed on the card `key` (board-labels prototype, variant A): the label joins the address's label filter, or leaves it when it is there already (whatever its case), one history entry per press. */
+  pickLabel(label: string, key: string): void {
+    const filters = this.filters();
+    const on = filters.label.some((each) => folded(each) === folded(label));
+    const next = on
+      ? filters.label.filter((each) => folded(each) !== folded(label))
+      : [...filters.label, label];
+    this.labelFrom = key;
+    this.change({ filters: canonicalFilters({ ...filters, label: next }), push: true });
+  }
+
   protected want(what: 'people' | 'labels'): void {
     void (what === 'people' ? this.store.loadPeople() : this.store.loadLabels());
   }
@@ -543,7 +571,18 @@ export class BoardPage {
     const done = await this.store.reload(query);
     if (done === null) return;
     this.updateFailed.set(!done);
-    if (done) refocusAfterRender(this.injector, this.host);
+    const from = this.labelFrom;
+    this.labelFrom = null;
+    if (done && from !== null)
+      afterNextRender(
+        () =>
+          (
+            this.host.querySelector<HTMLElement>(`li[data-key="${from}"] a.title`) ??
+            this.host.querySelector<HTMLElement>('app-filter-pill.label-pill button.open')
+          )?.focus(),
+        { injector: this.injector },
+      );
+    else if (done) refocusAfterRender(this.injector, this.host);
   }
 
   /** "Changed since my last visit" on or off: the address only (the cards are filtered here), one history entry per press. */

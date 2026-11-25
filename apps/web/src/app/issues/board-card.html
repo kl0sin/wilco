@@ -25,30 +25,37 @@
   [attr.aria-keyshortcuts]="canMove() ? shortcuts : null"
   >{{ card.title }}</a
 >
-@if (card.stuck; as stuck) {
-  <div class="chips" [id]="ids.chips">
-    <app-chip tone="warn"
-      ><span aria-hidden="true" i18n
-        >{stuck.days, plural, =1 {1 day here} other {{{ stuck.days }} days here}},
-        {stuck.usualDays, plural,
-          =0 {usually under a day}
-          =1 {usually 1 day}
-          other {usually {{ stuck.usualDays }} days}
-        }</span
-      ><span class="tw:sr-only" i18n
-        >Stuck:
-        {stuck.days, plural,
-          =1 {1 day in {{ card.status.name }}}
-          other {{{ stuck.days }} days in {{ card.status.name }}}
+@if (card.stuck || card.labels.length) {
+  <div class="chips">
+    @if (card.stuck; as stuck) {
+      <app-chip tone="warn" [id]="ids.chips"
+        ><span aria-hidden="true" i18n
+          >{stuck.days, plural, =1 {1 day here} other {{{ stuck.days }} days here}},
+          {stuck.usualDays, plural,
+            =0 {usually under a day}
+            =1 {usually 1 day}
+            other {usually {{ stuck.usualDays }} days}
+          }</span
+        ><span class="tw:sr-only" i18n
+          >Stuck:
+          {stuck.days, plural,
+            =1 {1 day in {{ card.status.name }}}
+            other {{{ stuck.days }} days in {{ card.status.name }}}
 
-        },
-        {stuck.usualDays, plural,
-          =0 {usually under a day}
-          =1 {usually 1 day}
-          other {usually {{ stuck.usualDays }} days}
-        }</span
-      ></app-chip
-    >
+          },
+          {stuck.usualDays, plural,
+            =0 {usually under a day}
+            =1 {usually 1 day}
+            other {usually {{ stuck.usualDays }} days}
+          }</span
+        ></app-chip
+      >
+    }
+    @if (card.labels.length) {
+      <!-- Pointer shortcuts after the stuck chip, on the rest of the line; the link says every label. -->
+      <app-label-chips [labels]="card.labels" [issueKey]="card.key" />
+      <span class="tw:sr-only" [id]="ids.labels">{{ labelWords() }}</span>
+    }
   </div>
 }
 <div class="foot">

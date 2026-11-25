@@ -56,7 +56,7 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
               [attr.data-key]="item.key"
               [style.view-transition-name]="sliding() ? 'row-' + item.id : null"
             >
-              <app-issue-row [item]="item" [showStatus]="false" compact />
+              <app-issue-row [item]="item" [showStatus]="false" compact withLabels />
             </li>
           } @else {
             <!-- A row with nowhere to go (the only row, no sprint) has no handle, no shortcut and no drag: a menu button would open nothing. -->
@@ -73,6 +73,7 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
                 [item]="item"
                 [showStatus]="false"
                 compact
+                withLabels
                 [shortcuts]="canMove ? shortcuts : null"
               >
                 @if (canMove) {

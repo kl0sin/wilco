@@ -180,12 +180,37 @@ describe('BoardCardView', () => {
     );
   });
 
-  it('shows at most two chips', async () => {
-    const { host } = await render(BOARD.cards[5]!);
-    expect(host.querySelectorAll('app-chip').length).toBeLessThanOrEqual(2);
+  it('shows the stuck chip first in its chip row, then the labels, and no row without either', async () => {
+    const { host } = await render({ ...BOARD.cards[5]!, labels: ['driver app', 'offline'] });
+    const row = host.querySelector('.chips') as HTMLElement;
+    expect(row.firstElementChild?.getAttribute('data-tone')).toBe('warn');
+    expect(row.querySelectorAll('app-chip[data-tone="warn"]').length).toBe(1);
+    expect([...row.querySelectorAll('app-label-chips .label')].map((chip) => words(chip))).toEqual([
+      'driver app',
+      'offline',
+    ]);
+    TestBed.resetTestingModule();
+    const labelled = await render(boardCard('FLT-1', { labels: ['sync'] }));
+    expect(labelled.host.querySelector('.chips app-label-chips')).not.toBeNull();
     TestBed.resetTestingModule();
     const none = await render(boardCard('FLT-1'));
     expect(none.host.querySelector('.chips')).toBeNull();
+  });
+
+  it('describes the link with every label, while the chips stay hidden from screen readers and out of the tab order', async () => {
+    const { described, host } = await render(
+      boardCard('FLT-1', { labels: ['proof of delivery', 'offline', 'driver app'] }),
+      true,
+    );
+    expect(described()).toContain('Labels: proof of delivery, offline, driver app.');
+    expect(host.querySelector('app-label-chips')?.getAttribute('aria-hidden')).toBe('true');
+    const stops = [...host.querySelectorAll<HTMLElement>('a, button, [tabindex]')].filter(
+      (node) => node.tabIndex >= 0,
+    );
+    expect(stops.map((node) => node.tagName)).toEqual(['A', 'BUTTON']);
+    TestBed.resetTestingModule();
+    const bare = await render(boardCard('FLT-1'));
+    expect(bare.described()).not.toContain('Labels:');
   });
 
   it('shows the changed mark only on a changed card', async () => {

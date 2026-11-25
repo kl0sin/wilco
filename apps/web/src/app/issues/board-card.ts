@@ -15,10 +15,11 @@ import { ListRow } from '../ui/molecules/list-row';
 import type { CardMove } from './board';
 import { BoardHandle, CARD_SHORTCUTS } from './board-handle';
 import { actorName, lastChangeWords } from './board-words';
+import { LabelChips, labelSentence } from './label-chips';
 
 let cards = 0;
 
-/** One card of the board, laid out as the d-beacon-signal card (plan decisions 8, 19 to 21): the first line (type, key, then the priority glyph above Medium only, the size, the assignee's face and the changed mark), the title (two lines at most; the link to the issue, its name the whole title, stretched over the card and described by the rest), at most two chips (stuck is the only one with data), and under a hairline the quiet last change (face 22, or the wilco mark for the system), the history strip and, for a person who may move it, the Move to button (shown on hover and focus, always on a touch screen). The whole card is picked up by the board's drag; the button is Move to for the keyboard and touch. Presentational: it sends nothing and emits the move picked. */
+/** One card of the board, laid out as the d-beacon-signal card (plan decisions 8, 19 to 21): the first line (type, key, then the priority glyph above Medium only, the size, the assignee's face and the changed mark), the title (two lines at most; the link to the issue, its name the whole title, stretched over the card and described by the rest), the chip row (the stuck chip, then the labels on the rest of the line as pointer shortcuts that filter the board, the link describing every label), and under a hairline the quiet last change (face 22, or the wilco mark for the system), the history strip and, for a person who may move it, the Move to button (shown on hover and focus, always on a touch screen). The whole card is picked up by the board's drag; the button is Move to for the keyboard and touch. Presentational: it sends nothing and emits the move picked. */
 @Component({
   selector: 'app-board-card',
   host: { '[class.marked]': 'card().changed' },
@@ -36,6 +37,7 @@ let cards = 0;
     TypeIcon,
     RelativeTimePipe,
     BoardHandle,
+    LabelChips,
   ],
   templateUrl: './board-card.html',
   styleUrl: './board-card.css',
@@ -62,6 +64,7 @@ export class BoardCardView {
       last: `${base}-last`,
       meta: `${base}-meta`,
       chips: `${base}-chips`,
+      labels: `${base}-labels`,
       mark: `${base}-mark`,
     };
   })();
@@ -75,18 +78,21 @@ export class BoardCardView {
       }
     );
   });
-  /** The ids that describe the link: the key row, the last change, the chips and the mark, those the card shows. */
+  /** The ids that describe the link: the key row, the last change, the stuck chip, the labels and the mark, those the card shows. */
   protected readonly details = computed(() => {
     const card = this.card();
     return [
       this.ids.meta,
       card.lastChange ? this.ids.last : null,
       card.stuck ? this.ids.chips : null,
+      card.labels.length ? this.ids.labels : null,
       card.changed ? this.ids.mark : null,
     ]
       .filter(Boolean)
       .join(' ');
   });
+  /** "Labels: a, b, c.": every label, which the chips (pointer shortcuts) do not say. */
+  protected readonly labelWords = computed(() => labelSentence(this.card().labels));
   /** 1 on each day of the window with a change, 0 otherwise. */
   protected readonly ticks = computed(() => {
     const ticks = new Set(this.card().ticks);

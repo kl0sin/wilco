@@ -237,6 +237,28 @@ describe('the board drag', () => {
     expect(made.seen.lifted).toEqual([]);
   });
 
+  it('picks a card up from a label chip once the press travels, and lets a press under the threshold filter by it', () => {
+    made = board();
+    const chip = document.createElement('button');
+    chip.dataset['lifts'] = '';
+    made.item('FLT-501').append(chip);
+    const filtered = vi.fn();
+    chip.addEventListener('click', filtered);
+    chip.dispatchEvent(pointer('pointerdown', 100, 150));
+    window.dispatchEvent(pointer('pointermove', 102, 151));
+    window.dispatchEvent(pointer('pointerup', 102, 151));
+    chip.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(filtered).toHaveBeenCalledTimes(1);
+    expect(made.seen.lifted).toEqual([]);
+    chip.dispatchEvent(pointer('pointerdown', 100, 150));
+    window.dispatchEvent(pointer('pointermove', 140, 190));
+    expect(made.seen.lifted).toEqual(['FLT-501']);
+    made.under.el = made.lanes.progress.querySelector('ol');
+    window.dispatchEvent(pointer('pointerup', 400, 200));
+    chip.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    expect(filtered).toHaveBeenCalledTimes(1);
+  });
+
   it('starts nothing for a person who may not move cards, on a card waiting for the move panel, or on a field', () => {
     made = board();
     made.hooks.enabled.mockReturnValue(false);

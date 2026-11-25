@@ -244,6 +244,6 @@ describe('IssueRow', () => {
       '1 / status',
       '1 / face',
     ]);
-    expect(narrow('.title')).toBe('2 / type-start / 3 / face-end');
+    expect(narrow('.title-cell')).toBe('2 / type-start / 3 / face-end');
   });
 });

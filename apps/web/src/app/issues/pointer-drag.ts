@@ -88,8 +88,8 @@ const LANDS = $localize`Lands here`;
 const wasHere = (key: string) => $localize`${key}:key: was here. Escape puts it back.`;
 /** The items that lift and count as slots: a `data-still` item (a done row, a row with nowhere to go) does neither. */
 const ITEM = 'li[data-key]:not([data-still])';
-/** What a pick-up never starts on: the controls of a card (its Move to button may start one), and fields. */
-const NOT_ON = 'button:not(.handle), input, select, textarea, label, [role="menu"]';
+/** What a pick-up never starts on: the controls of a card (its Move to button and its label chips, `data-lifts`, may start one), and fields. */
+const NOT_ON = 'button:not(.handle, [data-lifts]), input, select, textarea, label, [role="menu"]';
 
 type Phase = 'idle' | 'pressed' | 'holding' | 'lifted' | 'settling';
 

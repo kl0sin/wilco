@@ -6,6 +6,7 @@ import { BoardColumn } from '../issues/board-column';
 import { BoardDonePanel } from '../issues/board-done-panel';
 import { BoardDoneRail } from '../issues/board-done-rail';
 import { BoardSince } from '../issues/board-since';
+import { LABEL_FILTER, type LabelFilter } from '../issues/label-chips';
 import { BOARD, FLEET, PEOPLE, boardCard, status } from '../issues/testing';
 import { ChangedMark } from '../ui/atoms/changed-mark';
 import { CodeBlock } from '../ui/atoms/code-block';
@@ -40,7 +41,26 @@ const [ONE, CHANGED, STUCK] = [
     FilterPill,
     KeyCap,
   ],
-  providers: [{ provide: NOW, useValue: () => BOARD_NOW }],
+  providers: [
+    { provide: NOW, useValue: () => BOARD_NOW },
+    {
+      provide: LABEL_FILTER,
+      useFactory: (): LabelFilter => {
+        const active = signal<readonly string[]>(['customer reported']);
+        const folded = (label: string) => label.toLowerCase();
+        return {
+          active,
+          // As the board does, without the address: the label joins the filter or leaves it.
+          pick: (label) =>
+            active.update((now) =>
+              now.some((each) => folded(each) === folded(label))
+                ? now.filter((each) => folded(each) !== folded(label))
+                : [...now, label],
+            ),
+        };
+      },
+    },
+  ],
   template: `
     <h3 i18n>The Done column folded to a rail (design 2026-11-23)</h3>
     <app-board-done-rail [folded]="true" (fold)="doneRail.set($event)" />
@@ -89,6 +109,20 @@ const [ONE, CHANGED, STUCK] = [
             [moves]="movesOf(card)"
             (picked)="pick(card, $event)"
           />
+        </li>
+      }
+    </ul>
+
+    <h3 i18n>
+      Cards with labels (board-labels prototype, variant A): a few, "+N" (click it), the stuck chip
+      first, 20 labels with a 47-character one, and the filtered label "customer reported" in the
+      ink ring, in its place or taken from behind "+N" into the last visible place; a click on a
+      label filters by it here too
+    </h3>
+    <ul class="cards">
+      @for (card of labelled; track card.key) {
+        <li [attr.data-key]="card.key">
+          <app-board-card [card]="card" [days]="days" [today]="today" />
         </li>
       }
     </ul>
@@ -251,6 +285,70 @@ export class BoardParts {
       ticks: ['2026-11-20'],
     }),
     { ...ONE, key: 'FLT-531', id: '019aa0c0-0000-7000-8000-000000000531', assignee: PEOPLE.anna },
+  ];
+  /** Dispatch's labelled cards (board-labels prototype): every look the chip row takes. */
+  protected readonly labelled: readonly BoardCard[] = [
+    boardCard('DSP-231', {
+      title: 'Proof of delivery photo is lost when the van drops signal mid-upload',
+      priority: 'high',
+      size: 'M',
+      assignee: PEOPLE.jan,
+      labels: ['proof of delivery', 'offline', 'driver app', 'regression', 'customer reported'],
+    }),
+    boardCard('DSP-219', {
+      title: 'Fuel card report totals are off by one day',
+      status: status('In progress'),
+      priority: 'highest',
+      size: 'M',
+      assignee: PEOPLE.anna,
+      stuck: { days: 4, usualDays: 2 },
+      labels: ['reports', 'billing'],
+    }),
+    boardCard('DSP-211', {
+      title: 'Show the depot’s opening hours on the stop sheet',
+      size: 'M',
+      labels: ['driver app'],
+    }),
+    boardCard('DSP-213', {
+      title: 'Stop sheet redesign for the depot tablets',
+      size: 'XL',
+      assignee: PEOPLE.tom,
+      labels: [
+        'driver app',
+        'tablet',
+        'depot handover',
+        'proof of delivery',
+        'offline',
+        'sync',
+        'notifications',
+        'route planning',
+        'accessibility',
+        'performance',
+        'onboarding',
+        'billing',
+        'reports',
+        'regression',
+        'customer reported',
+        'security review before release',
+        'signature',
+        'barcode scan',
+        'dark mode',
+        'ProofOfDeliveryPhotoUploadRetryQueueBackpressure',
+      ],
+    }),
+    boardCard('DSP-229', {
+      title: 'Retry queue stalls after 200 photos',
+      priority: 'high',
+      size: 'S',
+      assignee: PEOPLE.jan,
+      labels: ['ProofOfDeliveryPhotoUploadRetryQueueBackpressure'],
+    }),
+    boardCard('DSP-205', {
+      title: 'Customers see a delivery window instead of a single time',
+      size: 'L',
+      assignee: PEOPLE.anna,
+      labels: ['customer reported', 'notifications', 'route planning', 'sync'],
+    }),
   ];
   // The last card's last-change line is longer than a lane: it must be cut inside the card, never widen it.
   protected readonly todoCards = [

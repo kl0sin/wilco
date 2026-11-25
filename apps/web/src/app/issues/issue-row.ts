@@ -9,6 +9,7 @@ import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { StatusLabel } from '../ui/atoms/status-label';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { ListRow } from '../ui/molecules/list-row';
+import { LabelChips, labelSentence } from './label-chips';
 import { isDone } from './placement';
 
 let rows = 0;
@@ -27,6 +28,7 @@ let rows = 0;
     PriorityGlyph,
     SizeChip,
     PersonLabel,
+    LabelChips,
   ],
   template: `
     @let item = this.item();
@@ -48,12 +50,16 @@ let rows = 0;
       [details]="ids.details"
       [routerLink]="['/issues', item.key]"
       [attr.aria-keyshortcuts]="keyShortcuts()"
-      ><app-issue-key class="key" size="sm" [key]="item.key" />&ngsp;<span
-        class="title"
-        [class.quiet]="doneLead()"
-        >{{ item.title }}</span
-      ></a
-    >
+      ><app-issue-key class="key" size="sm" [key]="item.key" />&ngsp;<span class="title-cell"
+        ><span class="title" [class.quiet]="doneLead()">{{ item.title }}</span>
+        @if (labelled()) {
+          <!-- Words after the title, out of the link's name (hidden from screen readers), said in its description. -->
+          <app-label-chips class="labels" [labels]="item.labels" [issueKey]="item.key" />
+        }</span
+    ></a>
+    @if (labelled()) {
+      <span class="tw:sr-only" [id]="ids.labels">{{ labelWords() }}</span>
+    }
     <!-- A part the list puts in the lead cell (the backlog's handle, plan decision 28): after the link, so the tab order is link then handle and it paints over the link's stretched hit area. -->
     <ng-content select="[issueRowLead]" />&ngsp;
     @if (showStatus()) {
@@ -98,12 +104,25 @@ let rows = 0;
       align-items: center;
       min-inline-size: 0;
     }
+    /* The title, then its labels in a box as wide as they need up to the cap (board-labels prototype: 300 px, 24vw; and never more than 40 % of the cell, so a narrow list keeps its titles readable): the title is cut first. */
+    .title-cell {
+      --row-labels: min(clamp(0px, 24vw, 300px), 40%);
+      display: flex;
+      align-items: center;
+      gap: var(--space-10);
+      min-inline-size: 0;
+    }
     .title {
+      flex: 0 1 auto;
       min-inline-size: 0;
       overflow: hidden;
       white-space: nowrap;
       text-overflow: ellipsis;
       font-weight: var(--fw-medium);
+    }
+    .labels {
+      flex: none;
+      max-inline-size: var(--row-labels);
     }
     .title.quiet {
       color: var(--text3);
@@ -151,8 +170,15 @@ let rows = 0;
       .key {
         grid-area: 1 / key;
       }
-      .title {
+      .title-cell {
         grid-area: 2 / type-start / 3 / face-end;
+        display: block;
+      }
+      /* A cut label beside a cut title helps neither: the link still says them. */
+      .labels {
+        display: none;
+      }
+      .title {
         display: -webkit-box;
         -webkit-box-orient: vertical;
         -webkit-line-clamp: 2;
@@ -176,7 +202,8 @@ let rows = 0;
     /* A narrow card (a sprint pane at 1024): the title keeps its room, priority and size are in the issue (backlog-c frame 21). Compact rows only, as the list's columns. */
     @container issue-list (width < 420px) {
       :host(.compact) .priority,
-      :host(.compact) .size {
+      :host(.compact) .size,
+      :host(.compact) .labels {
         display: none;
       }
     }
@@ -190,6 +217,10 @@ export class IssueRow {
   readonly compact = input(false, { transform: booleanAttribute });
   /** The keys that move the row (the backlog's Alt+ArrowUp and Alt+ArrowDown, plan decision 30), on its link; a done row has none (decision 38). */
   readonly shortcuts = input<string | null>(null);
+  /** The issue's labels after its title (the backlog's rows, board-labels prototype): words, dropped below 640 px and in a narrow card, always in the link's description. */
+  readonly withLabels = input(false, { transform: booleanAttribute });
+  protected readonly labelled = computed(() => this.withLabels() && this.item().labels.length > 0);
+  protected readonly labelWords = computed(() => labelSentence(this.item().labels));
   protected readonly keyShortcuts = computed(() => (isDone(this.item()) ? null : this.shortcuts()));
   /** A done row of the compact lists, which show no status: its glyph goes in the lead cell and its title is quiet. */
   protected readonly doneLead = computed(
@@ -208,12 +239,14 @@ export class IssueRow {
       priority: `${base}-priority`,
       size: `${base}-size`,
       face: `${base}-face`,
+      labels: `${base}-labels`,
     };
     const details = [
       this.showStatus() || this.doneLead() ? ids.status : null,
       ids.priority,
       this.item().size ? ids.size : null,
       ids.face,
+      this.labelled() ? ids.labels : null,
     ];
     return { ...ids, details: details.filter((id) => id !== null).join(' ') };
   });

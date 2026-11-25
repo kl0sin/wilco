@@ -610,6 +610,84 @@ describe('BoardPage', () => {
     expect(meters[0]?.previousElementSibling?.classList.contains('sprint')).toBe(true);
   });
 
+  describe('labels on cards', () => {
+    const [first, second] = BOARD.cards as [BoardCard, BoardCard];
+    const LABELLED: Board = {
+      ...BOARD,
+      cards: [
+        { ...first, labels: ['Offline', 'tablet'] },
+        { ...second, labels: ['offline'] },
+        ...BOARD.cards.slice(2),
+      ],
+    };
+    const chip = (el: HTMLElement, key: string, name: string) =>
+      [
+        ...el.querySelectorAll<HTMLButtonElement>(
+          `li[data-key="${key}"] app-label-chips button.label`,
+        ),
+      ].find((each) => words(each) === name);
+    const title = (el: HTMLElement, key: string) =>
+      el.querySelector(`li[data-key="${key}"] a.title`);
+
+    it('filters the board by a pressed label through the URL, rings it, and puts focus on the card’s title', async () => {
+      const { el, router, boardGets, fixture } = await render({
+        [BOARD_GET]: ok(LABELLED),
+        [`${BOARD_GET}?label=Offline&${SINCE}`]: ok({
+          ...LABELLED,
+          cards: LABELLED.cards.slice(0, 2),
+        }),
+      });
+      chip(el, first.key, 'Offline')?.click();
+      await fixture.whenStable();
+      await fixture.whenStable();
+      expect(router.url).toBe('/?label=Offline');
+      expect(boardGets().at(-1)).toBe(`/projects/FLT/board?label=Offline&${SINCE}`);
+      expect(words(el.querySelector('app-result-summary'))).toBe(
+        'Showing issues labelled Offline.',
+      );
+      expect(el.querySelectorAll('app-board-card').length).toBe(2);
+      expect(chip(el, second.key, 'offline')?.classList).toContain('on');
+      expect(chip(el, first.key, 'tablet')?.classList).not.toContain('on');
+      expect(document.activeElement).toBe(title(el, first.key));
+    });
+
+    it('takes a filtered label out of the URL when it is pressed again', async () => {
+      const { el, router, fixture } = await render(
+        {
+          [`${BOARD_GET}?label=offline`]: ok({ ...LABELLED, cards: LABELLED.cards.slice(0, 2) }),
+          [`${BOARD_GET}?${SINCE}`]: ok(LABELLED),
+        },
+        { url: '/?label=offline' },
+      );
+      chip(el, second.key, 'offline')?.click();
+      await fixture.whenStable();
+      await fixture.whenStable();
+      expect(router.url).toBe('/');
+      expect(document.activeElement).toBe(title(el, second.key));
+    });
+
+    it('puts focus on the Label pill when the pressed card leaves the board', async () => {
+      const { el, router, fixture } = await render(
+        {
+          [`${BOARD_GET}?label=tablet`]: ok({ ...LABELLED, cards: [LABELLED.cards[0]!] }),
+          [`${BOARD_GET}?label=Offline&label=tablet&${SINCE}`]: ok({
+            ...LABELLED,
+            cards: [LABELLED.cards[1]!],
+          }),
+        },
+        { url: '/?label=tablet' },
+      );
+      chip(el, first.key, 'Offline')?.click();
+      await fixture.whenStable();
+      await fixture.whenStable();
+      expect(router.url).toBe('/?label=Offline&label=tablet');
+      expect(title(el, first.key)).toBeNull();
+      expect(document.activeElement).toBe(
+        el.querySelector('app-filter-pill.label-pill button.open'),
+      );
+    });
+  });
+
   describe('moving cards', () => {
     afterEach(() => {
       document.querySelector('.cdk-overlay-container')?.replaceChildren();

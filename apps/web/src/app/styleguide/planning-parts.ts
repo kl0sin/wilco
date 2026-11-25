@@ -111,6 +111,23 @@ const END_HOLD_MS = 10_000;
       </div>
     </div>
 
+    <h3 i18n>
+      Backlog rows with labels (board-labels prototype): after the title in their own box, "+N" for
+      what does not fit, a 47-character label cut, words only; under 640 px they are dropped
+    </h3>
+    <div class="list">
+      <app-backlog-list
+        [id]="'backlog'"
+        labelledBy="styleguide-backlog-labels"
+        [items]="labelledRows"
+        [sprints]="sprints"
+      >
+        <p listHead id="styleguide-backlog-labels" class="tw:sr-only" i18n>
+          The backlog with labels
+        </p>
+      </app-backlog-list>
+    </div>
+
     <h3 i18n>Backlog rows, read-only</h3>
     <div class="list">
       <app-backlog-list
@@ -310,6 +327,28 @@ export class PlanningParts {
       assignee: person(3, 'Jan S.'),
     }),
     backlogItem('FLT-527', { title: 'Dark map style', priority: 'lowest', size: 'L' }),
+  ];
+  /** Rows with labels: three, one long title with a cut label, one short, none (board-labels prototype, backlog row). */
+  protected readonly labelledRows: readonly IssueListItem[] = [
+    backlogItem('DSP-244', {
+      title: 'Driver can mark a stop as refused at the door',
+      priority: 'high',
+      size: 'M',
+      assignee: person(1, 'Anna K.'),
+      labels: ['driver app', 'proof of delivery', 'customer reported'],
+    }),
+    backlogItem('DSP-246', {
+      title: 'Billing PDF shows the wrong VAT line',
+      size: 'S',
+      labels: ['billing'],
+    }),
+    backlogItem('DSP-250', {
+      title: LONG_TITLE,
+      size: 'L',
+      assignee: person(2, 'Piotr'),
+      labels: ['offline', 'sync', 'ProofOfDeliveryPhotoUploadRetryQueueBackpressure'],
+    }),
+    backlogItem('DSP-249', { title: 'Clean up unused feature flags', size: 'XS' }),
   ];
   protected readonly activeRows: readonly IssueListItem[] = [
     backlogItem('FLT-512', { title: 'Sync stalls when the device clock changes', size: 'M' }),

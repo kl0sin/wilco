@@ -112,6 +112,7 @@ const notFound = (value: string) => $localize`${value}:value: (not found)`;
     />
     <app-filter-pill
       #labelPill
+      class="label-pill"
       label="Label"
       i18n-label
       clearLabel="Clear the label filter"

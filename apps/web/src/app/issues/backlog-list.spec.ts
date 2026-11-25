@@ -95,6 +95,31 @@ describe('BacklogList', () => {
     expect(declared(ul, 'grid-template-columns')).toContain('[lead-start]');
   });
 
+  it('shows a row’s labels after its title as words inside its link, out of its name, said in its description, and none on a row without labels', async () => {
+    const { el, host, fixture, rows } = await render();
+    host.backlog.set([
+      backlogItem('FLT-529', { labels: ['driver app', 'proof of delivery', 'customer reported'] }),
+      backlogItem('FLT-530'),
+    ]);
+    await fixture.whenStable();
+    const [labelled, bare] = rows(0) as [HTMLElement, HTMLElement];
+    const link = labelled.querySelector('a') as HTMLAnchorElement;
+    const chips = link.querySelector('.title-cell app-label-chips') as HTMLElement;
+    expect(chips.getAttribute('aria-hidden')).toBe('true');
+    expect(
+      [...chips.querySelectorAll('app-chip.label')].map((chip) => chip.textContent?.trim()),
+    ).toEqual(['driver app', 'proof of delivery', 'customer reported']);
+    // Words only: the backlog has no label filter, so a press on them opens the issue like the rest of the row.
+    expect(chips.querySelector('button')).toBeNull();
+    const described = (link.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent?.trim());
+    expect(described).toContain('Labels: driver app, proof of delivery, customer reported.');
+    expect(bare.querySelector('app-label-chips')).toBeNull();
+    expect(bare.querySelector('a')?.getAttribute('aria-describedby')).not.toContain('labels');
+    expect(el.querySelector('app-issue-row .title')?.textContent?.trim()).toBe('Issue FLT-529');
+  });
+
   it('gives each open row a handle after its link, with the shortcut on both, and a done row neither', async () => {
     const { rows } = await render();
     const [first] = rows(0);

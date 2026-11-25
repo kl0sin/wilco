@@ -99,7 +99,7 @@ describe('Styleguide', () => {
     );
   });
 
-  it('shows the planning parts: meters, tallies, backlog rows for a planner and a Viewer, three sprint cards, and the dialog and the busy confirm on demand', async () => {
+  it('shows the planning parts: meters, tallies, backlog rows for a planner, with labels and for a Viewer, three sprint cards, and the dialog and the busy confirm on demand', async () => {
     const { el, fixture } = await render();
     const section = el.querySelector(
       'section[aria-labelledby="styleguide-planning"]',
@@ -122,7 +122,7 @@ describe('Styleguide', () => {
       'Planning',
       7 + 1,
       4 + 2,
-      [5, 0, 0],
+      [5, 0, 0, 0],
       3,
       true,
       null,
@@ -607,7 +607,7 @@ describe('Styleguide', () => {
     ]).toEqual([3, 2, true]);
   });
 
-  it('shows the board parts: the key cap, the toggle pill off and on, the since-line, the cards in their states (one read-only), a column, an empty one and one refusing a card, the done panel, and the copy parts', async () => {
+  it('shows the board parts: the key cap, the toggle pill off and on, the since-line, the cards in their states (one read-only) and with labels, a column, an empty one and one refusing a card, the done panel, and the copy parts', async () => {
     const { el } = await render();
     const section = el.querySelector('section[aria-labelledby="styleguide-board"]') as HTMLElement;
     const text = section.textContent?.replace(/\s+/g, ' ') ?? '';
@@ -619,6 +619,7 @@ describe('Styleguide', () => {
       ),
       text.includes('Marked cards changed since then.'),
       section.querySelectorAll('ul.cards app-board-card').length,
+      section.querySelectorAll('ul.cards app-board-card app-label-chips').length,
       section.querySelectorAll('ul.cards app-board-handle').length,
       section.querySelectorAll('app-board-column').length,
       section.querySelectorAll('app-board-column.refused').length,
@@ -628,7 +629,23 @@ describe('Styleguide', () => {
       text.includes('usually under a day'),
       text.includes('wilco moved this to Sprint 15'),
       section.querySelectorAll('app-code-block').length,
-    ]).toEqual(['Board', 'J', ['false', 'true'], true, 6, 5, 3, 1, true, 3, true, true, true, 1]);
+    ]).toEqual([
+      'Board',
+      'J',
+      ['false', 'true'],
+      true,
+      6 + 6,
+      6,
+      5,
+      3,
+      1,
+      true,
+      3,
+      true,
+      true,
+      true,
+      1,
+    ]);
   });
 
   it('shows the project list atoms with their edge data', async () => {
