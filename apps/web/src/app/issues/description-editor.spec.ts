@@ -1,6 +1,7 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Editor } from '@tiptap/core';
+import { DescriptionEditor } from './description-editor';
 import { DESCRIPTION_EDITOR, DescriptionField } from './description-field';
 
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
@@ -23,21 +24,24 @@ class Host {
   escapes = 0;
 }
 
-const realEditor = () => import('./description-editor').then((loaded) => loaded.DescriptionEditor);
+/** The chunk loaded with the spec: imported inside a test, it took longer than a test waits on a busy machine. */
+const realEditor = () => Promise.resolve(DescriptionEditor);
 
 async function render(markdown: string, load: () => Promise<unknown> = realEditor) {
-  TestBed.configureTestingModule({ providers: [{ provide: DESCRIPTION_EDITOR, useValue: load }] });
+  let loading: Promise<unknown> = Promise.resolve();
+  TestBed.configureTestingModule({
+    providers: [{ provide: DESCRIPTION_EDITOR, useValue: () => (loading = load()) }],
+  });
   const fixture = TestBed.createComponent(Host);
   fixture.componentInstance.value.set(markdown);
   document.body.append(fixture.nativeElement as HTMLElement);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
+  /** The editor once its chunk has arrived and the field has drawn it: waits for the load, not for a time. */
   const ready = async () => {
-    // The editor's chunk is a real import: under a full parallel run it can take longer than the default second.
-    await vi.waitFor(() => expect(el.querySelector('.ProseMirror')).not.toBeNull(), {
-      timeout: 5000,
-    });
+    await loading;
     await fixture.whenStable();
+    expect(el.querySelector('.ProseMirror')).not.toBeNull();
     return (el.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
   };
   const tool = (name: string) =>

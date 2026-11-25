@@ -3,6 +3,7 @@ import { By } from '@angular/platform-browser';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Editor } from '@tiptap/core';
+import { DescriptionEditor } from './description-editor';
 import { DESCRIPTION_EDITOR } from './description-field';
 import { provideRouter } from '@angular/router';
 import type { ApiResult } from '../api/api-client';
@@ -86,10 +87,12 @@ class Host {
 }
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
-/** The editor's chunk without its stylesheet, which jsdom never loads. */
+/** The editor's last load, which `editorIn` waits for. */
+let editorLoad: Promise<unknown> = Promise.resolve();
+/** The editor's chunk without its stylesheet, which jsdom never loads; loaded with the spec, as imported inside a test it took longer than a test waits on a busy machine. */
 const REAL_DESCRIPTION = {
   provide: DESCRIPTION_EDITOR,
-  useValue: () => import('./description-editor').then((loaded) => loaded.DescriptionEditor),
+  useValue: () => (editorLoad = Promise.resolve(DescriptionEditor)),
 };
 
 async function render(
@@ -626,18 +629,18 @@ describe('NewIssueButton and its dialog', () => {
   describe('with the description editor', () => {
     Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
     Range.prototype.getBoundingClientRect = () => new DOMRect();
-    const editorIn = async (dialog: HTMLElement) => {
-      // The editor's chunk is a real import: under a full parallel run it can take longer than the default second.
-      await vi.waitFor(() => expect(dialog.querySelector('.ProseMirror')).not.toBeNull(), {
-        timeout: 5000,
-      });
+    /** The dialog's editor once its chunk has arrived and the field has drawn it: waits for the load, not for a time. */
+    const editorIn = async (dialog: HTMLElement, fixture: { whenStable(): Promise<unknown> }) => {
+      await editorLoad;
+      await fixture.whenStable();
+      expect(dialog.querySelector('.ProseMirror')).not.toBeNull();
       return (dialog.querySelector('.ProseMirror') as HTMLElement & { editor: Editor }).editor;
     };
 
     it('shows the same toolbar on top, creates once with Ctrl+Enter in the text, with the Markdown written', async () => {
       const { host, open, type, fixture } = await render({}, { editor: true });
       const dialog = await open();
-      const editor = await editorIn(dialog);
+      const editor = await editorIn(dialog, fixture);
       await fixture.whenStable();
       expect([
         dialog.querySelector('app-description-field textarea'),
@@ -665,7 +668,7 @@ describe('NewIssueButton and its dialog', () => {
     it('closes the link popover on Escape first, then asks before leaving what was typed', async () => {
       const { open, type, fixture } = await render({}, { editor: true });
       const dialog = await open();
-      const editor = await editorIn(dialog);
+      const editor = await editorIn(dialog, fixture);
       type(dialog, 'textarea.title', 'Half');
       editor.commands.insertContent('Words');
       dialog
