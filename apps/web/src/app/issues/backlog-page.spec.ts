@@ -13,7 +13,16 @@ import { BacklogPage } from './backlog-page';
 import { BacklogStore } from './backlog.store';
 import type { ListId } from './placement';
 import type { DragDrop } from './pointer-drag';
-import { backlogItem, createInDialog, FLEET, fleetIssue, newIssueDialog, SPRINTS } from './testing';
+import {
+  backlogItem,
+  createInDialog,
+  FLEET,
+  fleetIssue,
+  NEW_ISSUE_VERB,
+  newIssueDialog,
+  offeredNewIssue,
+  SPRINTS,
+} from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const page = (items: IssueListItem[], nextCursor: string | null = null) =>
@@ -262,6 +271,22 @@ describe('BacklogPage', () => {
     expect(archived.text(archived.el.querySelector('app-banner'))).toContain(
       'Fleet is archived. It is read-only.',
     );
+  });
+
+  it('offers the command menu New issue with C while its button shows, opening the dialog with the typed title; none for a Viewer or in an archived project', async () => {
+    const member = await render();
+    expect(offeredNewIssue()).toMatchObject(NEW_ISSUE_VERB);
+    offeredNewIssue()?.open?.({ title: 'Gate log', returnTo: null });
+    await vi.waitFor(() => expect(member.title()?.value).toBe('Gate log'));
+    for (const project of [
+      { ...FLEET, role: 'Viewer' as const },
+      { ...FLEET, archivedAt: '2026-11-20T09:00:00.000Z' },
+    ]) {
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      await render({ 'GET /projects/FLT': ok(project) });
+      expect(offeredNewIssue()).toBeUndefined();
+    }
   });
 
   it('creates an issue through the dialog, names it in a toast with a link, and keeps an in-flight create from repeating', async () => {

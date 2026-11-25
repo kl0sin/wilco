@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { IssueListItem } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
+import { CommandRegistry } from '../commands/command-registry';
 import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -13,6 +14,8 @@ import {
   fleetIssue,
   listItem,
   newIssueDialog,
+  NEW_ISSUE_VERB,
+  offeredNewIssue,
   status,
   type,
 } from './testing';
@@ -412,6 +415,69 @@ describe('IssueListPage', () => {
       el.querySelector('app-empty-state p')?.textContent?.trim(),
     ]).toEqual([null, 'Nothing here yet', 'Ask a project Admin or Member to add the first issue.']);
   });
+  it('offers the command menu New issue with C while its button shows, opening the dialog with the typed title; none for a Viewer or in an archived project', async () => {
+    const member = await render({ 'GET /projects/FLT/issues': page([loop]) });
+    expect(offeredNewIssue()).toMatchObject(NEW_ISSUE_VERB);
+    offeredNewIssue()?.open?.({ title: 'Gate log', returnTo: null });
+    await vi.waitFor(() => expect(member.title()?.value).toBe('Gate log'));
+    for (const project of [
+      { ...FLEET, role: 'Viewer' as const },
+      { ...FLEET, archivedAt: ARCHIVED },
+    ]) {
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      await render({
+        'GET /projects/FLT': { status: 200, body: project },
+        'GET /projects/FLT/issues': page([loop]),
+      });
+      expect(offeredNewIssue()).toBeUndefined();
+    }
+  });
+  it("takes the command menu's New issue request for its project once loaded, and opens the dialog with its title", async () => {
+    const project = gate();
+    const { fixture, title, posts } = await render(
+      { 'GET /projects/FLT/issues': page([loop]) },
+      { held: { 'GET /projects/FLT': project.promise }, settle: false },
+    );
+    const registry = TestBed.inject(CommandRegistry);
+    registry.newIssueRequest.set({ projectKey: 'FLT', title: 'Gate log' });
+    await new Promise((done) => setTimeout(done, 20));
+    expect(registry.newIssueRequest()).not.toBeNull();
+    project.open();
+    await vi.waitFor(() => expect(title()?.value).toBe('Gate log'));
+    expect(registry.newIssueRequest()).toBeNull();
+    // The menu's Enter is held in the dialog it opened.
+    title()!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+    );
+    await fixture.whenStable();
+    expect(posts()).toEqual([]);
+  });
+
+  it("leaves another project's request alone, and drops its own with no dialog for a Viewer", async () => {
+    const { fixture } = await render({ 'GET /projects/FLT/issues': page([loop]) });
+    const other = { projectKey: 'TWO', title: null };
+    TestBed.inject(CommandRegistry).newIssueRequest.set(other);
+    await fixture.whenStable();
+    expect(TestBed.inject(CommandRegistry).newIssueRequest()).toBe(other);
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const project = gate();
+    const viewer = await render(
+      {
+        'GET /projects/FLT': { status: 200, body: { ...FLEET, role: 'Viewer' } },
+        'GET /projects/FLT/issues': page([loop]),
+      },
+      { held: { 'GET /projects/FLT': project.promise }, settle: false },
+    );
+    const registry = TestBed.inject(CommandRegistry);
+    registry.newIssueRequest.set({ projectKey: 'FLT', title: 'Gate log' });
+    project.open();
+    await viewer.fixture.whenStable();
+    await new Promise((done) => setTimeout(done, 50));
+    expect([registry.newIssueRequest(), viewer.title()]).toEqual([null, null]);
+  });
+
   it('says a private project is private, and who sees it', async () => {
     const { el } = await render({ 'GET /projects/FLT/issues': page([]) });
     const lead = () =>

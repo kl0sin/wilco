@@ -11,7 +11,15 @@ import { reordering } from '../ui/atoms/reorder-motion';
 import { NOW } from '../ui/format/now';
 import { BoardPage } from './board-page';
 import type { BoardDrop } from './board-drag';
-import { BOARD, boardCard, FLEET, PEOPLE, status } from './testing';
+import {
+  BOARD,
+  boardCard,
+  FLEET,
+  NEW_ISSUE_VERB,
+  offeredNewIssue,
+  PEOPLE,
+  status,
+} from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const BOARD_GET = 'GET /projects/FLT/board';
@@ -365,6 +373,27 @@ describe('BoardPage', () => {
         );
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
+    }
+  });
+
+  it('offers the command menu New issue with C while its button shows, opening the dialog with the typed title; none for a Viewer or in an archived project', async () => {
+    const { fixture } = await render();
+    expect(offeredNewIssue()).toMatchObject(NEW_ISSUE_VERB);
+    offeredNewIssue()?.open?.({ title: 'Gate log', returnTo: null });
+    await vi.waitFor(() =>
+      expect(
+        document.querySelector<HTMLTextAreaElement>('app-new-issue-dialog textarea.title')?.value,
+      ).toBe('Gate log'),
+    );
+    fixture.destroy();
+    for (const project of [
+      { ...FLEET, role: 'Viewer' as const },
+      { ...FLEET, archivedAt: '2026-11-22T10:00:00.000Z' },
+    ]) {
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      await render({ 'GET /projects/FLT': ok(project satisfies ProjectDetail) });
+      expect(offeredNewIssue()).toBeUndefined();
     }
   });
 

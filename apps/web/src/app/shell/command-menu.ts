@@ -311,6 +311,11 @@ export class CommandMenu {
       case 'verb':
         this.verb(run.verb);
         return;
+      case 'new-issue':
+        // The Issues page of the project takes the request once it has loaded, and opens its dialog; a cancelled or failed jump drops it.
+        this.registry.newIssueRequest.set({ projectKey: run.projectKey, title: null });
+        void this.jump(`/projects/${run.projectKey}`);
+        return;
     }
   }
 

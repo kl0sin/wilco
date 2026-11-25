@@ -79,7 +79,13 @@ import { copyLine } from './board-words';
 import { BoardDonePanel } from './board-done-panel';
 import { BoardDoneRail, readDoneChoice, startsFolded, storeDoneFolded } from './board-done-rail';
 import { BoardSkeleton } from './board-skeleton';
-import { NewIssueButton, type NewIssueCreated, type NewIssueSubmit } from './new-issue';
+import { CommandRegistry } from '../commands/command-registry';
+import {
+  NewIssueButton,
+  newIssueVerb,
+  type NewIssueCreated,
+  type NewIssueSubmit,
+} from './new-issue';
 import { ApiClient } from '../api/api-client';
 import { QuietMeter } from './quiet-meter';
 import { BoardStore, type MoveOutcome } from './board.store';
@@ -391,7 +397,15 @@ export class BoardPage {
   });
   protected readonly panel = PANEL;
 
+  /** The header's New issue, shown while the person may add issues; the command menu opens it. */
+  private readonly newIssue = viewChild(NewIssueButton);
+
   constructor() {
+    // The command menu offers New issue exactly while the page shows its button.
+    inject(CommandRegistry).provide(
+      computed(() => ({ verbs: this.canMove() ? [newIssueVerb(this.newIssue)] : [] })),
+      inject(DestroyRef),
+    );
     const destroy = inject(DestroyRef);
     destroy.onDestroy(() => {
       this.gone = true;

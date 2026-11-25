@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import type { CreateIssue, ProjectDetail } from '@wilco/contracts';
 import type { ApiResult } from '../api/api-client';
+import { newIssueWords, type CommandVerb } from '../commands/command-registry';
 import { menuLoading } from '../commands/menu-loading';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -41,6 +42,10 @@ export interface NewIssueData {
   created: (outcome: NewIssueCreated) => void;
   /** A lost right or an archived project: the dialog closed, the page shows its read-only state and says why. */
   refused: (message: string) => void;
+  /** The title to start with (the command menu's typed words), the caret at its end. */
+  title?: string;
+  /** Opened from the command menu: the dialog ignores a plain Enter until it has seen another key or a pointer press (`holdMenuEnter`). */
+  fromMenu?: true;
 }
 
 /** Labels as typed: split on commas, trimmed, blanks and repeats dropped (as the issue's Details save them), whatever their number and length. */
@@ -80,6 +85,17 @@ export function opensOnKey(event: KeyboardEvent, openDialogs: number, letter = '
       'input, textarea, select, [contenteditable], [aria-haspopup], [role="menu"], [role="listbox"], [role="dialog"], .cdk-overlay-container',
     )
   );
+}
+
+/** The command menu's New issue on a page that shows the button (Issues, Backlog, Board), where C works too: it opens this page's dialog with the menu's typed title, its focus to go back to, and the menu's Enter held. */
+export function newIssueVerb(button: () => NewIssueButton | undefined): CommandVerb {
+  return {
+    id: 'new-issue',
+    ...newIssueWords(),
+    icon: 'plus',
+    keys: 'C',
+    open: ({ title, returnTo }) => void button()?.open({ title, returnTo, fromMenu: true }),
+  };
 }
 
 const LOAD_FAILED = $localize`The New issue form could not be loaded. Reload the page and try again.`;
@@ -147,7 +163,10 @@ export class NewIssueButton {
     return this.dialog.openDialogs.length > 0 || menuLoading();
   }
 
-  async open(): Promise<void> {
+  /** Opens the dialog. The command menu passes the typed title, the element focus goes back to (when it is still in the document; else this button) and `fromMenu`, so the dialog ignores the menu's Enter. */
+  async open(
+    how: { title?: string | null; returnTo?: HTMLElement | null; fromMenu?: true } = {},
+  ): Promise<void> {
     if (this.opening() || this.blocked()) return;
     this.opening.set(true);
     try {
@@ -160,12 +179,15 @@ export class NewIssueButton {
       }
       if (this.blocked()) return;
       this.opened = this.project().key;
-      this.ref = openNewIssue(this.dialog, this.button().nativeElement, {
+      const returnTo = how.returnTo?.isConnected ? how.returnTo : this.button().nativeElement;
+      this.ref = openNewIssue(this.dialog, returnTo, {
         project: this.project(),
         sprint: this.sprint(),
         submit: this.submit(),
         created: (outcome) => this.created.emit(outcome),
         refused: this.refused(),
+        ...(how.title ? { title: how.title } : {}),
+        ...(how.fromMenu ? { fromMenu: how.fromMenu } : {}),
       });
     } finally {
       this.opening.set(false);

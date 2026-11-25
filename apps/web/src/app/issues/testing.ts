@@ -10,6 +10,8 @@ import type {
   SprintList,
   Status,
 } from '@wilco/contracts';
+import { TestBed } from '@angular/core/testing';
+import { CommandRegistry } from '../commands/command-registry';
 import { ANNA } from '../session/testing';
 import { DESCRIPTION_EDITOR } from './description-field';
 
@@ -398,6 +400,19 @@ async function until(ready: () => boolean, what: string): Promise<void> {
 }
 
 const openDialog = () => document.querySelector<HTMLElement>('app-new-issue-dialog');
+
+/** The New issue the page on screen offers the command menu, or undefined. */
+export const offeredNewIssue = () =>
+  TestBed.inject(CommandRegistry)
+    .page()?.()
+    .verbs.find((verb) => verb.id === 'new-issue');
+
+/** What the menu's New issue row carries on a page with the button: its words and the C cap. */
+export const NEW_ISSUE_VERB = {
+  label: 'New issue',
+  keys: 'C',
+  synonyms: ['create', 'add', 'bug', 'task', 'story'],
+};
 
 /** The New issue dialog a page's button opened (its chunk loaded and its first answers in); opens it when none is open. */
 export async function newIssueDialog(fixture: {

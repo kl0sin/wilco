@@ -490,6 +490,93 @@ describe('NewIssueButton and its dialog', () => {
     await dialogClosed();
   });
 
+  describe('opened from the command menu', () => {
+    /** Opens the dialog as the menu does: the typed title, focus to go back to, `fromMenu`. */
+    async function fromMenu(title: string | null = 'Dark map style', { gone = false } = {}) {
+      const rendered = await render();
+      const opener = document.createElement('button');
+      if (!gone) document.body.appendChild(opener);
+      const part = rendered.fixture.debugElement.query(By.directive(NewIssueButton))
+        .componentInstance as NewIssueButton;
+      await part.open({ title, returnTo: opener, fromMenu: true });
+      const dialog = await rendered.open();
+      const field = dialog.querySelector('textarea.title') as HTMLTextAreaElement;
+      const press = (init: KeyboardEventInit, target: Element = field) =>
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+        );
+      return { ...rendered, opener, dialog, field, press };
+    }
+    afterEach(() => document.body.querySelectorAll(':scope > button').forEach((b) => b.remove()));
+
+    it('starts with the typed title, the caret at its end', async () => {
+      const { field } = await fromMenu();
+      expect([field.value, field.selectionStart, field.selectionEnd]).toEqual([
+        'Dark map style',
+        14,
+        14,
+      ]);
+    });
+
+    it('creates nothing on Enter, a second Enter or a held one: an Enter never arms it', async () => {
+      const { host, dialog, press, fixture } = await fromMenu();
+      press({ key: 'Enter' });
+      press({ key: 'Enter' });
+      press({ key: 'Enter', repeat: true });
+      (dialog.querySelector('form') as HTMLFormElement).dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+      await fixture.whenStable();
+      expect([host.sent, document.querySelector('app-new-issue-dialog')]).toEqual([[], dialog]);
+    });
+
+    it('creates at once on Mod+Enter, and focus goes back where the menu was opened', async () => {
+      const { host, opener, press } = await fromMenu();
+      press({ key: 'Enter', ctrlKey: true });
+      await dialogClosed();
+      expect([host.sent.map((body) => body.title), document.activeElement]).toEqual([
+        ['Dark map style'],
+        opener,
+      ]);
+    });
+
+    it('creates on Enter once another key was typed', async () => {
+      const { host, field, press } = await fromMenu(null);
+      press({ key: 'Enter' });
+      press({ key: 'D' });
+      field.value = 'Depot gate';
+      field.dispatchEvent(new Event('input'));
+      press({ key: 'Enter' });
+      await dialogClosed();
+      expect(host.sent.map((body) => body.title)).toEqual(['Depot gate']);
+    });
+
+    it('creates on Enter after a pointer press inside it', async () => {
+      const { host, dialog, press } = await fromMenu();
+      press({ key: 'Enter' });
+      dialog.querySelector('.main')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      press({ key: 'Enter' });
+      await dialogClosed();
+      expect(host.sent.map((body) => body.title)).toEqual(['Dark map style']);
+    });
+
+    it('gives focus back to its own button when the element the menu named is gone', async () => {
+      const { button, press } = await fromMenu('Dark map style', { gone: true });
+      press({ key: 'Enter', ctrlKey: true });
+      await dialogClosed();
+      expect(document.activeElement).toBe(button());
+    });
+  });
+
+  it('opened by its button, Enter in Title creates at once, as before the command menu', async () => {
+    const { host, open, fixture } = await render();
+    const dialog = await open();
+    createInDialog(dialog, 'Gate log');
+    await fixture.whenStable();
+    await dialogClosed();
+    expect(host.sent.map((body) => body.title)).toEqual(['Gate log']);
+  });
+
   it('opens on C outside fields, and Ctrl+Enter anywhere creates', async () => {
     const { host, fixture } = await render();
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));

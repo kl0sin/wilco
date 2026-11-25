@@ -25,7 +25,7 @@ async function openBoard(page: Page, key: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Board' })).toBeVisible();
 }
 
-test('the command menu: opened by Mod+K, the sidebar field and the narrow button, jumps to pages and projects, Escape and focus, at 1440 and 390, in light and dark', async ({
+test('the command menu: opened by Mod+K, the sidebar field and the narrow button, jumps to pages and projects, New issue from every project page, Escape and focus, at 1440 and 390, in light and dark', async ({
   page,
   browser,
 }) => {
@@ -42,13 +42,14 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
     expect(created.ok()).toBe(true);
   }
 
-  // 1. Mod+K opens it from the page, focus in the field; the empty list is the board's, its page marked Current.
+  // 1. Mod+K opens it from the page, focus in the field; the empty list is the board's, row 1 the page's New issue (its button shown first, so the row is there when the menu opens), its page marked Current.
   await openBoard(page, DSP);
+  await expect(page.getByRole('button', { name: 'New issue', exact: true })).toBeVisible();
   await page.keyboard.press('ControlOrMeta+k');
   await expect(menu(page)).toBeVisible();
   await expect(field(page)).toBeFocused();
   await expect(field(page)).toHaveAttribute('placeholder', 'Search Dispatch, or jump anywhere');
-  await expect(selected(page)).toContainText('Issues');
+  await expect(selected(page)).toContainText('New issue');
   await expect(menu(page).getByRole('option', { name: /^Board/ })).toContainText('Current');
   await checkAccessibility(page, 'the command menu open on the board at 1440');
   // Mod+K again closes it.
@@ -120,6 +121,58 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
     page.locator('aside').getByRole('button', { name: 'Search or jump to' }),
   ).toBeFocused();
   await page.getByRole('button', { name: 'Unfold the sidebar' }).click();
+
+  // 8. New issue from the menu. On the board, ⌘K ↵ opens the page's own dialog (row 1); its first Enter is the menu's and creates nothing, and a typed title with Enter creates the issue.
+  const titles = async (key: string) =>
+    (
+      (await (await page.request.get(`/api/v1/projects/${key}/issues`)).json()) as {
+        items: { title: string }[];
+      }
+    ).items.map((issue) => issue.title);
+  const newIssue = page.getByRole('dialog', { name: 'New issue' });
+  const title = newIssue.getByRole('textbox', { name: 'Title' });
+  // The title is empty, so an Enter that got through would only say the title is missing: that sentence must not show either.
+  const noTitle = newIssue.getByText('Give the issue a title.');
+  await openBoard(page, DSP);
+  await expect(page.getByRole('button', { name: 'New issue', exact: true })).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
+  await expect(selected(page)).toContainText('New issue');
+  await page.keyboard.press('Enter');
+  await expect(title).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(newIssue).toBeVisible();
+  await expect(noTitle).toHaveCount(0);
+  await checkAccessibility(page, 'the New issue dialog opened from the command menu');
+  expect(await titles(DSP)).toEqual([]);
+  await page.keyboard.type('Arrival window shows in the wrong time zone');
+  const created = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith(`/api/v1/projects/${DSP}/issues`),
+  );
+  await page.keyboard.press('Enter');
+  expect((await created).ok()).toBe(true);
+  await expect(newIssue).toHaveCount(0);
+  expect(await titles(DSP)).toEqual(['Arrival window shows in the wrong time zone']);
+
+  // On Members, ⌘K ↵ is the menu's own New issue: it goes to Issues, which opens the dialog, and there too the menu's Enter creates nothing.
+  await page.goto(`/projects/${DSP}/members`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Members' })).toBeVisible();
+  // The menu's own New issue needs the project list: the switcher names the project once it has answered.
+  await expect(page.locator('aside .trigger .name', { hasText: 'Dispatch' })).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
+  await expect(selected(page)).toContainText('New issue');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+  await expect(title).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(newIssue).toBeVisible();
+  await expect(noTitle).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(newIssue).toHaveCount(0);
+  expect(await titles(DSP)).toEqual(['Arrival window shows in the wrong time zone']);
 
   // 7. At 390 × 844 with touch: the narrow button and the field in the slide-over open it, Close shows and closes, and focus goes to the narrow button.
   const narrow = await browser.newContext({

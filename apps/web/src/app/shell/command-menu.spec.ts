@@ -377,6 +377,40 @@ describe('CommandMenu', () => {
     expect(document.activeElement === opener).toBe(false);
   });
 
+  it('offers its own New issue as row 1 on Members, which asks the Issues page for the dialog and goes there without giving focus back', async () => {
+    const { press, router, opener } = await at('/projects/DSP/members');
+    expect(options().slice(0, 2)).toEqual(['> New issue', 'Issues']);
+    await press('Enter');
+    expect([
+      router.url,
+      dialog(),
+      document.activeElement === opener,
+      TestBed.inject(CommandRegistry).newIssueRequest(),
+    ]).toEqual(['/projects/DSP', null, false, { projectKey: 'DSP', title: null }]);
+  });
+
+  it('offers no New issue of its own to a Viewer, nor while the project list could not be read', async () => {
+    const viewer = await at('/issues/DSP-14', { projects: [{ ...DISPATCH, role: 'Viewer' }] });
+    expect(selected()).toBe('Issues');
+    expect(options()).not.toContain('New issue');
+    viewer.handle().close();
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+    const failed = fakeServer({ 'GET /projects': { status: 500, body: {} } });
+    vi.spyOn(globalThis, 'fetch').mockImplementation(failed.fetch);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', component: Blank }]),
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    await TestBed.inject(Router).navigateByUrl('/projects/DSP/settings');
+    open(TestBed.inject(Injector), null);
+    await vi.waitFor(() => expect(selected()).toBe('Issues'));
+    expect(options()).not.toContain('New issue');
+  });
+
   it('keeps the selection on its row when the page’s commands change, and follows the rule when it goes', async () => {
     const { page, press, settle } = await at('/projects/DSP/backlog', {
       page: { verbs: [verb('new-issue', 'New issue')] },

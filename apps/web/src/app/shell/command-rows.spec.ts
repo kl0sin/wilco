@@ -35,18 +35,18 @@ const marked = (current: string) =>
 
 describe('rootRows', () => {
   it.each([
-    ['/projects/DSP/board', 'Board'],
-    ['/projects/DSP/backlog', 'Backlog'],
-    ['/projects/DSP', 'Issues'],
-    ['/projects/DSP/members', 'Members'],
-    ['/projects/DSP/settings', 'Settings'],
-    ['/projects/DSP/settings/workflow', 'Settings'],
-    ['/issues/DSP-14', ''],
+    ['/projects/DSP/board', 'Board', false],
+    ['/projects/DSP/backlog', 'Backlog', false],
+    ['/projects/DSP', 'Issues', false],
+    ['/projects/DSP/members', 'Members', true],
+    ['/projects/DSP/settings', 'Settings', true],
+    ['/projects/DSP/settings/workflow', 'Settings', true],
+    ['/issues/DSP-14', '', true],
   ])(
-    'lists the empty list of %s as the design’s table, the page shown marked Current',
-    (url, current) => {
+    'lists the empty list of %s as the design’s table, the page shown marked Current, New issue first where it is the menu’s own',
+    (url, current, ownNewIssue) => {
       expect(empty(rootRows(sources(url)))).toEqual([
-        ['project', marked(current)],
+        ['project', [...(ownNewIssue ? ['New issue'] : []), ...marked(current)]],
         ['projects', ['Depot floor']],
         ['general', ['Switch to the dark theme', 'Connect your assistant']],
       ]);
@@ -82,6 +82,76 @@ describe('rootRows', () => {
         ['general', ['Switch to the dark theme', 'Connect your assistant']],
       ]);
     }
+  });
+
+  describe('the menu’s own New issue', () => {
+    const own = (rows: RootRow[]) => rows.find((row) => row.id === 'verb-new-issue');
+
+    it.each([
+      '/issues/DSP-14',
+      '/projects/DSP/members',
+      '/projects/DSP/settings',
+      '/projects/DSP/settings/types',
+    ])(
+      'is row 1 on %s for a Member: no key cap, found by its synonyms, and it asks the Issues page of the project for the dialog',
+      (url) => {
+        const rows = rootRows(sources(url));
+        const row = own(rows);
+        expect([
+          rank('', rows)[0]?.rows[0]?.row.id,
+          row?.view.label,
+          row?.view.keyCap,
+          row?.view.hidden,
+          row?.run,
+          rank('bug', rows)[0]?.rows[0]?.row.id,
+        ]).toEqual([
+          'verb-new-issue',
+          'New issue',
+          undefined,
+          undefined,
+          { kind: 'new-issue', projectKey: 'DSP' },
+          'verb-new-issue',
+        ]);
+      },
+    );
+
+    it.each(['/projects/DSP', '/projects/DSP/backlog', '/projects/DSP/board'])(
+      'is never offered on %s, where the page registers its own New issue, also while it loads',
+      (url) => {
+        expect(own(rootRows(sources(url)))).toBeUndefined();
+      },
+    );
+
+    it('follows mayWork on the project’s list item: none for a Viewer, in an archived project, or while the list is not known or could not be read', () => {
+      const offered = (more: Partial<RootSources>) =>
+        own(rootRows(sources('/issues/DSP-14', more))) !== undefined;
+      expect([
+        offered({}),
+        offered({ projects: [{ ...DISPATCH, role: 'Viewer' }, DEPOT] }),
+        offered({ projects: [{ ...DISPATCH, role: 'Admin' }, DEPOT] }),
+        offered({ projects: [{ ...DISPATCH, archivedAt: '2026-11-20T09:00:00.000Z' }, DEPOT] }),
+        offered({ projects: null }),
+        offered({ projectsFailed: true }),
+      ]).toEqual([true, false, true, false, false, false]);
+    });
+
+    it('gives way to a New issue the page registers', () => {
+      const page = {
+        verbs: [
+          {
+            id: 'new-issue' as const,
+            label: 'New issue',
+            synonyms: [],
+            icon: 'plus',
+            keys: 'C' as const,
+          },
+        ],
+      };
+      const rows = rootRows(sources('/projects/DSP/members', { page }));
+      expect(rows.filter((row) => row.id === 'verb-new-issue').map((row) => row.run.kind)).toEqual([
+        'verb',
+      ]);
+    });
   });
 
   it('runs a page by its address, and the page shown by closing the menu', () => {

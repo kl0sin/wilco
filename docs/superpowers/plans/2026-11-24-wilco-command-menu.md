@@ -367,6 +367,8 @@ Goal: New issue (C) on Issues, Backlog and Board through the page's own button, 
 
 Goal: the design's "Ranking while typing" for issues and "Server rows: when, and how they join", the Recent group, and New issue “…” on a miss.
 
+**Changed since this plan was written (2026-11-25): titles in every readable project.** The API now has `GET /api/v1/issues?text=`: the title contains the text or the key starts with it, across every project the person can read, newest change first; `limit` 7 by default and 20 at most, no cursor; each row is an issue list row plus `project: { key, name }` (`issueSearchQuery` and `issueSearchSchema` in `@wilco/contracts`). Part 5 therefore searches titles in all readable projects with that one request, not only in the current project. The current project's matches come first, then the others, each with its project shown on the row as the design draws issue rows from other projects. The scope note and the no-match wording say so. Every safety rule of the design stays: late rows never move the selection, and there is no fast Enter away from the project while a search is pending. Where tasks 5.1 to 5.5 name the per-project list search, the part 5 builder reads them with this change and reports each difference.
+
 **Task 5.1: keys and issue scores, pure.** Spec first, in `shell/command-rank.spec.ts`.
 
 ```ts

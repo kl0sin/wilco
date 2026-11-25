@@ -1,5 +1,11 @@
 import type { ProjectListItem } from '@wilco/contracts';
-import type { CommandVerb, PageCommands, VerbId } from '../commands/command-registry';
+import {
+  newIssueWords,
+  type CommandVerb,
+  type PageCommands,
+  type VerbId,
+} from '../commands/command-registry';
+import { mayWork } from '../session/project-role';
 import type { ThemeChoice } from '../theme/theme.service';
 import type { IconName } from '../ui/atoms/icon';
 import type { CommandRowView } from '../ui/molecules/command-panel';
@@ -13,7 +19,9 @@ export type RowRun =
   | { kind: 'navigate'; url: string }
   | { kind: 'close' }
   | { kind: 'theme'; to: ThemeChoice }
-  | { kind: 'verb'; verb: CommandVerb };
+  | { kind: 'verb'; verb: CommandVerb }
+  /** The menu's own New issue: the Issues page of the project opens the dialog. */
+  | { kind: 'new-issue'; projectKey: string };
 /** A row of the root level: how it ranks, how it is drawn, and what it does. */
 export type RootRow = RankRow & { view: CommandRowView; run: RowRun };
 
@@ -145,6 +153,26 @@ export function rootRows(sources: RootSources): RootRow[] {
           ...(verb.typedOnly ? { typedOnly: true, phrases: verb.typedOnly.phrases } : {}),
         },
       );
+    // The menu's own New issue (decision 12): on the issue page, Members and Settings, which have no New issue button, it asks the project's Issues page for the dialog. On Issues, Backlog and Board the row is the page's own, so a page still loading never sends you away from the button it is about to show.
+    const item = sources.projectsFailed
+      ? undefined
+      : sources.projects?.find((project) => project.key === key);
+    const elsewhere =
+      path.startsWith('/issues/') ||
+      path === `/projects/${key}/members` ||
+      path === `/projects/${key}/settings` ||
+      path.startsWith(`/projects/${key}/settings/`);
+    if (elsewhere && mayWork(item) && !verbs.some((verb) => verb.id === 'new-issue')) {
+      const words = newIssueWords();
+      add(
+        'verb-new-issue',
+        'project',
+        'action',
+        { kind: 'action', start: { kind: 'icon', name: 'plus' }, label: words.label },
+        { kind: 'new-issue', projectKey: key },
+        { ofCurrentProject: true, synonyms: words.synonyms, newIssue: true },
+      );
+    }
     for (const view of projectPages(key, true))
       pageRow(null, view, 'project', { ofCurrentProject: true });
   }

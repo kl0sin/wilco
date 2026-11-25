@@ -13,6 +13,7 @@ import {
   input,
   signal,
   untracked,
+  viewChild,
   viewChildren,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -31,7 +32,13 @@ import { Banner } from '../ui/molecules/banner';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
-import { NewIssueButton, type NewIssueCreated, type NewIssueSubmit } from './new-issue';
+import { CommandRegistry } from '../commands/command-registry';
+import {
+  NewIssueButton,
+  newIssueVerb,
+  type NewIssueCreated,
+  type NewIssueSubmit,
+} from './new-issue';
 import { BacklogList, motionName, type Moved } from './backlog-list';
 import { PLAN_MESSAGES, moveSentence } from './backlog-messages';
 import { BacklogStore, type PlanOutcome, type SprintOutcome } from './backlog.store';
@@ -129,7 +136,15 @@ export class BacklogPage {
     return $localize`${last.name}:name: ended on ${day}:day:.`;
   });
 
+  /** The header's New issue, shown while the person may add issues; the command menu opens it. */
+  private readonly newIssue = viewChild(NewIssueButton);
+
   constructor() {
+    // The command menu offers New issue exactly while the page shows its button.
+    inject(CommandRegistry).provide(
+      computed(() => ({ verbs: this.mayPlan() ? [newIssueVerb(this.newIssue)] : [] })),
+      inject(DestroyRef),
+    );
     let drag: PointerDrag<IssueListItem, ListId> | null = null;
     inject(DestroyRef).onDestroy(() => {
       this.left = true;

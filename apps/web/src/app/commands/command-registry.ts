@@ -1,4 +1,6 @@
-import { DestroyRef, Injectable, type Signal, signal, untracked } from '@angular/core';
+import { DestroyRef, Injectable, type Signal, inject, signal, untracked } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationCancel, NavigationError, NavigationStart, Router } from '@angular/router';
 import type { PersonRef } from '@wilco/contracts';
 
 /** What the page on screen offers the command menu. Labels are localised by the page. Icons are named by string, since a service may not import ui/. */
@@ -66,12 +68,46 @@ export interface CommandOption {
   waits?: true;
 }
 
+/** New issue's label and synonyms, the same for a page's verb and the menu's own (design 2026-11-24, "The actions of the first version"); the synonyms are one localised list, so translators can add words. */
+export function newIssueWords(): { label: string; synonyms: string[] } {
+  return {
+    label: $localize`New issue`,
+    synonyms: $localize`create, add, bug, task, story`
+      .split(',')
+      .map((word) => word.trim())
+      .filter(Boolean),
+  };
+}
+
 /** The commands of the page on screen, which the command menu reads. Pages fill it with no import of the shell: each calls `provide` in its constructor with a `computed` over its stores, so the commands follow what the page shows. */
 @Injectable({ providedIn: 'root' })
 export class CommandRegistry {
   private readonly current = signal<Signal<PageCommands> | null>(null);
   /** The commands of the page on screen, or null. */
   readonly page = this.current.asReadonly();
+
+  /** New issue asked for from a page without the button (the issue page, Members, Settings): the Issues page of that project takes it once, and opens its dialog with the title. It survives the end of the navigation that carries it, since that page loads its project afterwards; it is cleared when that navigation is cancelled or fails, or when a later navigation starts. */
+  readonly newIssueRequest = signal<{ projectKey: string; title: string | null } | null>(null);
+
+  constructor() {
+    /** The request a navigation carries, and that navigation's id. */
+    let carried: { request: object; navigation: number } | null = null;
+    inject(Router)
+      .events.pipe(takeUntilDestroyed())
+      .subscribe((event) => {
+        const request = untracked(this.newIssueRequest);
+        if (event instanceof NavigationStart) {
+          if (request === null) return;
+          if (carried?.request !== request) carried = { request, navigation: event.id };
+          else this.newIssueRequest.set(null);
+        } else if (
+          (event instanceof NavigationCancel || event instanceof NavigationError) &&
+          carried?.navigation === event.id &&
+          carried.request === request
+        )
+          this.newIssueRequest.set(null);
+      });
+  }
 
   /** Sets `page` to `commands`. On destroy it sets `page` to null only if `page()` is still that same signal, so a page destroyed after the next one provided never wipes the newer one. */
   provide(commands: Signal<PageCommands>, destroyRef: DestroyRef): void {

@@ -41,6 +41,7 @@ import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { FormField } from '../ui/molecules/form-field';
 import { Select, SelectOptionTemplate } from '../ui/molecules/select';
 import { DescriptionField } from './description-field';
+import { holdMenuEnter } from './menu-enter';
 import { parseLabels, splitLabels, type NewIssueData } from './new-issue';
 import {
   assigneeOptions,
@@ -57,6 +58,8 @@ const NOT_CREATED = $localize`The issue was not created. Try again.`;
 const DESCRIPTION_LONG = $localize`A description has at most 50,000 characters. Shorten it to create the issue.`;
 const FORBIDDEN = $localize`Only people with access can add issues here.`;
 const ARCHIVED = $localize`This project is archived.`;
+
+const oneLine = (text: string) => text.replace(/[\r\n]+/g, ' ');
 
 /** Opens the dialog over the page; focus starts in Title and returns to `returnTo` (the New issue button) when it closes. Escape and the backdrop go through the dialog's own guard. */
 export function openNewIssue(
@@ -133,7 +136,8 @@ export class NewIssueDialog {
   private readonly labelsInput = viewChild<ElementRef<HTMLInputElement>>('labelsInput');
   private readonly injector = inject(Injector);
   protected readonly project = this.data.project;
-  protected readonly title = signal('');
+  /** A title typed in the command menu starts it; setting a field's value leaves the caret at its end. */
+  protected readonly title = signal(oneLine(this.data.title ?? ''));
   protected readonly description = signal('');
   protected readonly createKeys = shortcutAria('Mod Enter');
   protected readonly createCap = shortcutCaps('Mod Enter').join(ON_MAC ? '' : ' ');
@@ -194,13 +198,16 @@ export class NewIssueDialog {
 
   constructor() {
     void this.read();
+    const destroyRef = inject(DestroyRef);
+    if (this.data.fromMenu)
+      holdMenuEnter(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, destroyRef);
     this.ref.backdropClick.subscribe(() => void this.cancel());
     const keys = this.ref.keydownEvents.subscribe((event) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
       void this.cancel();
     });
-    inject(DestroyRef).onDestroy(() => keys.unsubscribe());
+    destroyRef.onDestroy(() => keys.unsubscribe());
   }
 
   /** The project's people for Assignee, and its open sprints for Sprint (shown only when there are some). */
@@ -235,7 +242,7 @@ export class NewIssueDialog {
 
   /** A title is one line: a pasted line break becomes a space. */
   protected typeTitle(value: string): void {
-    this.title.set(value.replace(/[\r\n]+/g, ' '));
+    this.title.set(oneLine(value));
     this.titleError.set(null);
   }
 

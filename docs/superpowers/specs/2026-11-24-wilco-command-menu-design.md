@@ -491,6 +491,7 @@ The styleguide spec scans it with axe in both themes, walks it by keyboard and c
 - On touch, the footer keeps the scope note and drops the key hints. The scope is honest information, and the hints are keyboard-only.
 - Options carry no `aria-keyshortcuts`, since the letters type into the field there; the cap is `aria-hidden` with hidden text "(C on this page)".
 - No axe rule is switched off. The scroll container follows the project switcher's pattern.
+- Title search across every readable project (2026-11-25, after this design was written): the API gained `GET /api/v1/issues?text=` (the title contains the text, or the key starts with it, across every project the person can read, newest change first, 7 rows by default and 20 at most, no cursor; each row carries its project's key and name; `issueSearchQuery` and `issueSearchSchema` in the contracts). The title search therefore runs as that one request and finds titles in every readable project, not only the current one. The current project's matches come first, then the others, each with its project shown on the row, as the issue row of another project is drawn above. The scope note and the no-match wording say so. Every safety rule stays: late rows never move the selection, and no fast Enter leaves the project while a search is pending. The plan's part 5 records the change.
 
 ## Open for the owner
 

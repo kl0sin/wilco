@@ -1,5 +1,6 @@
 import {
   Component,
+  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -45,7 +46,13 @@ import { Banner } from '../ui/molecules/banner';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
-import { NewIssueButton, type NewIssueCreated, type NewIssueSubmit } from './new-issue';
+import { CommandRegistry } from '../commands/command-registry';
+import {
+  NewIssueButton,
+  newIssueVerb,
+  type NewIssueCreated,
+  type NewIssueSubmit,
+} from './new-issue';
 
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 const UPDATE_FAILED = $localize`The issues could not be updated. Try again.`;
@@ -175,7 +182,27 @@ export class IssueListPage {
     return this.store.add(body, (item) => matches(item, this.filters(), me));
   };
 
+  /** The header's New issue, shown while the person may add issues; the command menu opens it. */
+  private readonly newIssue = viewChild(NewIssueButton);
+
   constructor() {
+    const commands = inject(CommandRegistry);
+    // The command menu offers New issue exactly while the page shows its button.
+    commands.provide(
+      computed(() => ({ verbs: this.mayAdd() ? [newIssueVerb(this.newIssue)] : [] })),
+      inject(DestroyRef),
+    );
+    // New issue asked for in the menu on a page without the button (the issue page, Members, Settings): taken once this project has loaded. A person who may no longer add issues sees the read-only page, and the request is dropped unsaid.
+    effect(() => {
+      const request = commands.newIssueRequest();
+      const project = this.store.project();
+      if (!request || project?.key !== request.projectKey) return;
+      if (!this.mayAdd()) return commands.newIssueRequest.set(null);
+      const button = this.newIssue();
+      if (!button) return;
+      commands.newIssueRequest.set(null);
+      untracked(() => void button.open({ title: request.title, returnTo: null, fromMenu: true }));
+    });
     let shownKey: string | null = null;
     effect(() => {
       const key = this.key();
