@@ -138,11 +138,11 @@ export function scoreIssue(
   return { score: (TITLE_SCORE[title.score] ?? 0) + terms, marks: title.marks, keyMarks: [] };
 }
 
-/** Whether row 1 may be selected while a title search is on its way ("No fast Enter away from the project"): the lookup row, an issue row, a row of the issue on screen or of the current project, or a project whose whole key is the query. */
+/** Whether row 1 may be selected while a title search is on its way ("No fast Enter away from the project"): the lookup row, a recent issue or an issue of the current project (never another project's search row, which a match of this project may still land above), a row of the issue on screen or of the current project, or a project whose whole key is the query. */
 export function selectableWhilePending(row: RankRow, query: string): boolean {
   return (
     row.lookup === true ||
-    row.kind === 'issue' ||
+    (row.issue !== undefined && (row.issue.inCurrentProject || row.issue.recent)) ||
     row.ofCurrentProject ||
     (row.kind === 'project' && row.altText?.toLowerCase() === normaliseQuery(query))
   );

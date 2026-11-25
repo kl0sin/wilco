@@ -255,9 +255,19 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
   await expect(title).toBeFocused();
   await expect(title).toHaveValue('zzqy');
+  // The words came from the menu, but they are typed words all the same: Escape asks before they are lost.
   await page.keyboard.press('Escape');
+  const discard = page.getByRole('dialog', { name: 'Discard this issue?' });
+  await expect(discard).toBeVisible();
+  await discard.getByRole('button', { name: 'Discard' }).click();
   await expect(newIssue).toHaveCount(0);
-  // While a title search is on its way, the card never gets shorter than it was before the keystroke.
+  // While a title search is on its way, the card never gets shorter than it was before the keystroke. “bo” matches no recent, so Board (a page of this project) is row 1 and stays selected when the late row lands.
+  const legend = 'Board legend overlaps the lanes';
+  const legendMade = await page.request.post(`/api/v1/projects/${DSP}/issues`, {
+    data: { title: legend },
+    headers: origin(page),
+  });
+  expect(legendMade.ok()).toBe(true);
   let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => (release = resolve));
   await page.route('**/api/v1/issues?*', async (route) => {
@@ -267,20 +277,20 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await openBoard(page, DSP);
   await page.keyboard.press('ControlOrMeta+k');
   await expect(field(page)).toBeFocused();
-  await page.keyboard.type('a');
+  await page.keyboard.type('b');
   const panel = menu(page).locator('app-command-panel');
   const before = (await panel.boundingBox())!.height;
   const searching = page.waitForRequest('**/api/v1/issues?*');
-  await page.keyboard.type('r');
+  await page.keyboard.type('o');
   await searching;
   expect((await panel.boundingBox())!.height).toBeGreaterThanOrEqual(before);
+  await expect(selected(page)).toContainText('Board');
+  const held = (await selected(page).textContent()) ?? '';
   release();
   await page.unroute('**/api/v1/issues?*');
   // The late row joins the list; the selection stays where it was (Board, a page of this project).
-  await expect(
-    menu(page).getByRole('option', { name: /Arrival window shows in the wrong time zone/ }),
-  ).toBeVisible();
-  await expect(selected(page)).toContainText('Board');
+  await expect(menu(page).getByRole('option', { name: new RegExp(legend) })).toBeVisible();
+  await expect(selected(page)).toHaveText(held);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await expect(menu(page)).toBeHidden();

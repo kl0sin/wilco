@@ -377,7 +377,12 @@ describe('selectableWhilePending', () => {
     expect(picked('dpf-11', [issue('DPF-11', 'Looking up this key…', {}, { lookup: true })])).toBe(
       'issue-DPF-11',
     );
-    expect(picked('dock', [issue('DPF-7', 'Dock doors stay locked')])).toBe('issue-DPF-7');
+    // Another project's server row (kept from the last answer) waits: this project's match may still land above it. A recent of any project and this project's server row may be picked.
+    expect(picked('dock', [issue('DPF-7', 'Dock doors stay locked')])).toBeNull();
+    expect(picked('dock', [issue('DPF-7', 'Dock doors stay locked', { recent: true })])).toBe(
+      'issue-DPF-7',
+    );
+    expect(picked('dock', [issue('DSP-9', 'Dock schedule slips')])).toBe('issue-DSP-9');
   });
 });
 

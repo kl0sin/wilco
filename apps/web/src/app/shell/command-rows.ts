@@ -45,7 +45,7 @@ export interface RootSources {
   recentIssues: readonly RecentIssue[];
 }
 
-/** An issue as a row draws it: a recent (no assignee, no project), a search hit (with both), or the lookup's answer. */
+/** An issue as a row draws it: a recent (no assignee; its project's name from the project list), a search hit (with both), or the lookup's answer. */
 export interface IssueHit {
   key: string;
   title: string;
@@ -201,16 +201,18 @@ export function rootRows(sources: RootSources): RootRow[] {
   const onScreen = sources.page?.subject?.key ?? /^\/issues\/([^/?#]+)/.exec(path)?.[1] ?? null;
   sources.recentIssues
     .filter((recent) => recent.key !== onScreen)
-    .forEach((recent, at) =>
+    .forEach((recent, at) => {
+      // A recent keeps no project name: the project list gives it, so another project's tile and name show as in a search.
+      const item = sources.projects?.find((project) => project.key === projectOfKey(recent.key));
       rows.push(
-        issueRow(recent, key, {
+        issueRow(item ? { ...recent, project: { key: item.key, name: item.name } } : recent, key, {
           group: 'recent',
           order: rows.length,
           recent: true,
           ...(at < RECENT_SHOWN ? {} : { typedOnly: true }),
         }),
-      ),
-    );
+      );
+    });
 
   const others = visible.filter((project) => project.key !== key);
   const first = switcherRows(visible, sources.recentProjects, '')
@@ -299,7 +301,7 @@ export function rootRows(sources: RootSources): RootRow[] {
   return rows;
 }
 
-/** One issue's row: the status glyph, the key and the title; the assignee's face at the end for an issue of the current project, that project's tile and name for another's, nothing for a recent. Enter opens the issue. */
+/** One issue's row: the status glyph, the key and the title; the assignee's face at the end for an issue of the current project, that project's tile and name for another's (a recent included), no face for a recent. Enter opens the issue. */
 export function issueRow(
   hit: IssueHit,
   projectKey: string | null,

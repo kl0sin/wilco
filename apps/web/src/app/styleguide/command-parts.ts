@@ -46,6 +46,7 @@ const RECENT: CommandGroupView = {
       start: { kind: 'status', name: 'In progress', color: 'st-progress' },
       issueKey: 'DPF-7',
       label: 'Dock door sensors report the wrong bay',
+      otherProject: DEPOT,
     },
     {
       id: 'DSP-22',

@@ -644,7 +644,7 @@ describe('CommandMenu', () => {
       });
       await type('dock');
       // The recent issue is a row at once, and may be selected while the search runs.
-      expect(options()).toEqual([`> DPF-7 ${DOCK}`]);
+      expect(options()).toEqual([`> DPF-7 ${DOCK} Depot floor`]);
       search.release(found(hit('DSP-31', 'Dock schedule for the early shift'), hit('DPF-7', DOCK)));
       await searched();
       expect(options()).toEqual([
@@ -829,7 +829,7 @@ describe('CommandMenu', () => {
         label.textContent?.trim(),
       );
       expect(labels).toContain('Recent');
-      expect(options()).toContain(`DPF-7 ${DOCK}`);
+      expect(options()).toContain(`DPF-7 ${DOCK} Depot floor`);
       expect(options()).toContain('DSP-14 Arrival window shows in the wrong time zone');
     });
   });

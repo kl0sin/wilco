@@ -293,7 +293,7 @@ describe('recent issues', () => {
     expect(groups[0]?.rows[0]?.row.id).toBe('issue-DSP-14');
   });
 
-  it('draws a recent with its status glyph, key and title and no face, opens it, and finds the fifth by typing', () => {
+  it('draws a recent with its status glyph, key and title, no face, another project’s tile and name, opens it, and finds the fifth by typing', () => {
     const rows = rootRows(sources('/projects/DSP/board', { recentIssues: RECENTS }));
     const dpf = rows.find((row) => row.id === 'issue-DPF-7');
     expect(dpf?.view).toEqual({
@@ -302,7 +302,9 @@ describe('recent issues', () => {
       start: { kind: 'status', name: 'To do', color: 'st-todo' },
       issueKey: 'DPF-7',
       label: 'Dock doors stay locked after the night shift',
+      otherProject: { id: 'DPF', key: 'DPF', name: DEPOT.name },
     });
+    expect(rows.find((row) => row.id === 'issue-DSP-31')?.view.otherProject).toBeUndefined();
     expect(dpf?.run).toEqual({ kind: 'navigate', url: '/issues/DPF-7' });
     expect(rows.find((row) => row.id === 'issue-DSP-9')?.issue?.open).toBe(false);
     const typed = rank('depot', rows).flatMap((group) => group.rows.map(({ row }) => row.id));
