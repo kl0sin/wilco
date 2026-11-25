@@ -2465,6 +2465,24 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
       },
     );
 
+    it('takes the failure’s toast away when the comment is sent on a retry', async () => {
+      const added = note('019aa0c0-0000-7000-8000-000000000922', { body: NEW_ID_BODY });
+      const p = await page({
+        [ADD]: [
+          { status: 500, body: '' },
+          { status: 201, body: added },
+        ],
+      });
+      await p.send();
+      const failed = toasts().message();
+      await p.commit(p.area(p.composer())!);
+      expect([failed, toasts().message(), p.row(added.id) !== null]).toEqual([
+        'Your comment was not sent. Try again.',
+        null,
+        true,
+      ]);
+    });
+
     it('says the id_conflict line aloud, and sends the text again with a new id', async () => {
       const p = await page({
         [ADD]: [
@@ -2666,6 +2684,16 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
       p.button('Cancel', p.row(MINE_ID)!)!.click();
       await p.fixture.whenStable();
       expect([afterSave, p.el.querySelector('app-conflict-banner')]).toEqual([true, null]);
+    });
+
+    it('takes the failure’s toast away when the edit is saved on a retry', async () => {
+      const saved = { ...mine, body: 'Mine', version: 3, editedAt: '2026-11-25T09:00:00.000Z' };
+      const p = await page({ [`PATCH ${ONE}`]: [{ status: 500, body: '' }, ok(saved)] });
+      await p.edit(MINE_ID, 'Mine');
+      await p.save();
+      const failed = toasts().message();
+      await p.save();
+      expect([failed, toasts().message()]).toEqual(['Your change was not saved. Try again.', null]);
     });
 
     it('reads first on the Save after a conflict whose read failed, and sends nothing when that read fails too', async () => {
@@ -2965,6 +2993,17 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
       await p.remove(MINE_ID);
       await vi.waitFor(() => expect(document.activeElement).toBe(p.row(NEXT.id)));
       expect(p.row(MINE_ID)).toBeNull();
+    });
+
+    it('takes the failure’s toast away when the comment is deleted on a retry', async () => {
+      const p = await page({ [`DELETE ${ONE}`]: [{ status: 500, body: '' }, { status: 204 }] });
+      await p.remove(MINE_ID);
+      const failed = toasts().message();
+      await p.remove(MINE_ID);
+      expect([failed, toasts().message()]).toEqual([
+        'The comment was not deleted. Try again.',
+        null,
+      ]);
     });
 
     it('gives focus to the composer button when the last row under Comments goes', async () => {

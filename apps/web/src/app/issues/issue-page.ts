@@ -716,6 +716,8 @@ export class IssuePage {
     const outcome = await this.editor.sendComment();
     if (outcome.ok) {
       this.composerStatus.set(null);
+      // A send that worked after one that failed takes that failure's toast away, as a save that worked does (`settle`).
+      if (this.toasts.message() === NOT_SENT) this.toasts.dismiss();
       if (this.store.show() === 'changes') await this.showChange('everything');
       const id = outcome.comment?.id;
       this.soon(() => {
@@ -777,6 +779,7 @@ export class IssuePage {
     const outcome = await this.editor.saveEdit();
     if (outcome.ok) {
       this.editStatus.set(null);
+      if (isSaveMessage(this.toasts.message())) this.toasts.dismiss();
       this.soon(() => this.activity()?.entry(id)?.focusMore());
       if (outcome.comment) announcePolitely(this.injector, SAVED);
       return;
@@ -865,8 +868,10 @@ export class IssuePage {
       );
       return;
     }
-    if (outcome.ok) announcePolitely(this.injector, DELETED);
-    else if (outcome.reason === 'gone') this.toasts.show(DELETE_GONE);
+    if (outcome.ok) {
+      if (this.toasts.message() === NOT_DELETED) this.toasts.dismiss();
+      announcePolitely(this.injector, DELETED);
+    } else if (outcome.reason === 'gone') this.toasts.show(DELETE_GONE);
     else if (outcome.reason === 'forbidden' || outcome.reason === 'archived')
       this.toasts.show(SAVE_MESSAGES[outcome.reason]);
     else if (outcome.reason !== 'dropped') this.toasts.show(NOT_DELETED);
