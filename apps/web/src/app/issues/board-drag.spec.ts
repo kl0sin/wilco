@@ -364,6 +364,98 @@ describe('the board drag', () => {
     expect(document.activeElement).toBe(handle.firstElementChild);
   });
 
+  it("drops on a lane that shows none of its cards (the folded Done column's rail) as on any lane, and gives focus to that lane's own control, the card being off screen", () => {
+    made = board();
+    const { item, root, under, seen, progress } = made;
+    const rail = document.createElement('div');
+    rail.setAttribute('data-lane', '');
+    rail.innerHTML = `<ul data-zone="${progress.id}" data-sorting="off"></ul><button type="button" data-lane-focus>Show the Done column</button>`;
+    root.append(rail);
+    const zone = rail.querySelector('ul') as HTMLElement;
+    zone.getBoundingClientRect = () => box(14, 900, 40, 52);
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    under.el = rail.querySelector('button');
+    window.dispatchEvent(pointer('pointermove', 920, 300));
+    expect(rail.classList.contains('wl-lit')).toBe(true);
+    // The page writes the move: the card leaves its column and the rail shows nothing of it.
+    made.hooks.dropped = (d: BoardDrop) => {
+      item(d.card.key).remove();
+      return seen.dropped.push(d);
+    };
+    window.dispatchEvent(pointer('pointerup', 920, 300));
+    expect(seen.dropped).toEqual([
+      expect.objectContaining({ to: progress, index: 0, within: false, outside: false }),
+    ]);
+    expect(seen.dropped[0]?.above).toBeUndefined();
+    expect(seen.dropped[0]?.below).toBeUndefined();
+    expect(document.activeElement).toBe(rail.querySelector('button'));
+    expect(rail.classList.contains('wl-lit')).toBe(false);
+  });
+
+  it('flies the card into a slot less than half its width (the folded rail) at its own size, shrinking and fading, and into a wide slot as before', () => {
+    made = board();
+    const { item, root, under, lanes, seen, progress } = made;
+    made.hooks.reduced = () => false;
+    const rail = document.createElement('div');
+    rail.setAttribute('data-lane', '');
+    rail.innerHTML = `<ul data-zone="${progress.id}" data-sorting="off"></ul><button type="button" data-lane-focus>Show the Done column</button>`;
+    root.append(rail);
+    const flights: Keyframe[][] = [];
+    const release = (to: Element, slot: DOMRect) => {
+      const clone = document.querySelector('.wl-lifted') as HTMLElement;
+      const flight = {} as Animation;
+      clone.animate = ((frames: Keyframe[]) => {
+        flights.push(frames);
+        return flight;
+      }) as unknown as typeof clone.animate;
+      (to.querySelector('.wl-preview') as HTMLElement).getBoundingClientRect = () => slot;
+      window.dispatchEvent(pointer('pointerup', 920, 300));
+      flight.onfinish?.call(flight, {} as AnimationPlaybackEvent);
+    };
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    under.el = rail.querySelector('button');
+    window.dispatchEvent(pointer('pointermove', 920, 300));
+    release(rail, box(14, 900, 40, 52));
+    expect(flights[0]?.[1]).toEqual({
+      left: `${900 + (52 - 300) / 2}px`,
+      top: `${14 + (40 - 80) / 2}px`,
+      width: '300px',
+      height: '80px',
+      transform: 'scale(0.173)',
+      opacity: 0,
+    });
+    item('FLT-501').dispatchEvent(pointer('pointerdown', 100, 150));
+    under.el = lanes.progress.querySelector('ol');
+    window.dispatchEvent(pointer('pointermove', 400, 60));
+    release(lanes.progress, box(40, 320));
+    expect(flights[1]?.[1]).toEqual({
+      left: '320px',
+      top: '40px',
+      width: '300px',
+      height: '80px',
+      transform: 'none',
+    });
+    expect(seen.dropped).toHaveLength(2);
+  });
+
+  it('refuses a drop on a lane that shows none of its cards as on any lane: nothing lit, the card put back', () => {
+    made = board();
+    const { item, root, under, seen, refuse, progress } = made;
+    const rail = document.createElement('div');
+    rail.setAttribute('data-lane', '');
+    rail.innerHTML = `<ul data-zone="${progress.id}" data-sorting="off"></ul><button type="button" data-lane-focus>Show the Done column</button>`;
+    root.append(rail);
+    refuse.add(progress.id);
+    item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+    under.el = rail.querySelector('button');
+    window.dispatchEvent(pointer('pointermove', 920, 300));
+    expect(rail.classList.contains('wl-lit')).toBe(false);
+    expect(rail.classList.contains('wl-over')).toBe(true);
+    expect(rail.querySelector('.wl-preview')).toBeNull();
+    window.dispatchEvent(pointer('pointerup', 920, 300));
+    expect(seen.dropped).toEqual([expect.objectContaining({ outside: true })]);
+  });
+
   it('opens nothing on the release after Escape put the card back, however late it comes', () => {
     vi.useFakeTimers();
     made = board();

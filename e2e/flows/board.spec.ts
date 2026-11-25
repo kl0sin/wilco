@@ -737,6 +737,139 @@ test('since your last visit: another person changes two cards; the line, the mar
   }
 });
 
+test("drops on the folded Done column: lit as a lane, written as the same drop on the open Done column, still folded with focus on its rail; the move panel for a status with resolutions; the workflow's refusal said beside it, nothing written", async ({
+  page,
+}) => {
+  const KEY = keyFor('F');
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    await seed(page, KEY, [
+      'Proof of delivery photo is lost when the van drops signal',
+      'Rename the export button',
+      'Nightly sync of the depot floor plan',
+      'Driver sign-in with a PIN',
+    ]);
+    await openBoard(page, KEY);
+    const todo = column(page, 'To do');
+    const done = await statusOf(page, KEY, 'Done');
+    const box = async (locator: Locator) => {
+      const found = await locator.boundingBox();
+      expect(found).toBeTruthy();
+      return found!;
+    };
+    const middle = async (locator: Locator) => {
+      const found = await box(locator);
+      return { x: found.x + found.width / 2, y: found.y + found.height / 2 };
+    };
+
+    // 0. The same drop on the open Done column first: what the rail must write too.
+    let move = moved(page, KEY);
+    await drag(
+      page,
+      `${KEY}-4`,
+      () => middle(section(page, 'Done')),
+      () => expect(section(page, 'Done').locator('.wl-preview')).toHaveCount(1),
+    );
+    const open = (await move).request().postDataJSON() as Record<string, unknown>;
+    expect(open).toEqual({
+      key: `${KEY}-4`,
+      fromStatusId: expect.any(String),
+      toStatusId: done.id,
+    });
+
+    await page.getByRole('button', { name: 'Fold the Done column' }).click();
+    const rail = page.getByRole('button', { name: 'Show the Done column' });
+    const lane = page.locator('app-board-done-rail');
+    await expect(rail).toBeFocused();
+
+    // 1. A card over the rail lights it as a lane, in Done's colour; the release writes what the open column wrote, and the column stays folded with focus on its rail.
+    move = moved(page, KEY);
+    await drag(
+      page,
+      `${KEY}-1`,
+      () => middle(rail),
+      () => expect(lane).toHaveClass(/wl-lit/),
+    );
+    const folded = (await move).request().postDataJSON() as Record<string, unknown>;
+    expect(folded).toEqual({ ...open, key: `${KEY}-1` });
+    await expect(rail).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('app-board-done-panel')).toHaveCount(0);
+    await expect(rail).toBeFocused();
+    await expect(
+      page.getByRole('status').filter({ hasText: `Moved ${KEY}-1 to Done.` }),
+    ).toBeVisible();
+    await expect.poll(() => keysIn(todo)).toEqual([2, 3].map((n) => `${KEY}-${n}`));
+
+    // 2. Closed first among the done statuses: the rail stands for it, so a drop asks for a resolution in the move panel beside it; Move writes it, and the column stays folded.
+    const settings = await project(page, KEY);
+    const ids = settings.statuses.map((status) => status.id);
+    const closed = settings.statuses.find((status) => status.name === 'Closed')!;
+    const order = [...ids.filter((id) => id !== closed.id)];
+    order.splice(order.indexOf(done.id), 0, closed.id);
+    await ok(
+      page.request.put(`/api/v1/projects/${KEY}/statuses/order`, {
+        data: { version: settings.configVersion, ids: order },
+        headers: origin(page),
+      }),
+    );
+    await openBoard(page, KEY);
+    await expect(rail).toHaveAttribute('aria-expanded', 'false');
+    const sent = writes(page);
+    await drag(
+      page,
+      `${KEY}-2`,
+      () => middle(rail),
+      () => expect(lane).toHaveClass(/wl-lit/),
+    );
+    const panel = page.getByRole('dialog', { name: new RegExp(`^Move ${KEY}-2 to\\s*Closed$`) });
+    await expect(panel).toBeVisible();
+    expect(sent).toEqual([]);
+    await panel.getByRole('radio', { name: 'Duplicate' }).check();
+    move = moved(page, KEY);
+    await panel.getByRole('button', { name: 'Move', exact: true }).click();
+    expect((await move).request().postDataJSON()).toMatchObject({
+      key: `${KEY}-2`,
+      toStatusId: closed.id,
+      resolution: 'Duplicate',
+    });
+    await expect(rail).toHaveAttribute('aria-expanded', 'false');
+    await expect(rail).toBeFocused();
+
+    // 3. The workflow keeps To do out of Closed: the rail dims from pick-up, says why beside it while the card is over it, and a release there writes nothing.
+    const now = await project(page, KEY);
+    const progress = now.statuses.find((status) => status.name === 'In progress')!;
+    await ok(
+      page.request.put(`/api/v1/projects/${KEY}/workflow`, {
+        data: {
+          version: now.configVersion,
+          targets: now.statuses.map((status) => ({
+            toStatusId: status.id,
+            from: status.id === closed.id ? [progress.id] : 'any',
+          })),
+        },
+        headers: origin(page),
+      }),
+    );
+    await openBoard(page, KEY);
+    sent.length = 0;
+    await drag(
+      page,
+      `${KEY}-3`,
+      () => middle(rail),
+      async () => {
+        await expect(lane).toHaveClass(/refused/);
+        await expect(lane.getByText('The workflow does not go here from To do.')).toBeVisible();
+      },
+    );
+    await expect.poll(() => keysIn(todo)).toEqual([`${KEY}-3`]);
+    await expect(rail).toHaveAttribute('aria-expanded', 'false');
+    expect(sent).toEqual([]);
+  } finally {
+    await archive(page, KEY);
+  }
+});
+
 test('copies the line for an assistant and changes nothing, opens the board from the backlog’s folded sprint, moves without motion under reduced motion, and shows one column at a time at 390 px', async ({
   page,
   context,

@@ -26,7 +26,7 @@ const [ONE, CHANGED, STUCK] = [
   BOARD.cards.find((card) => card.key === 'FLT-504')!,
 ];
 
-/** The board's feature-local parts and the atoms it brought (plan P2B Tasks 11 to 16; board-c, board-c-states frame 16, board-c-moves), as they are, on Fleet's board of Monday 23 Nov 2026 (`BOARD`): the key cap, the changed mark as a decorative legend and in its quiet tone, the filter pill's toggle mode off and on, the since-line; the card in every state (idle, changed, stuck, the system's change, a 160-character title with a 10-character key and no assignee, every priority, usually under a day, read-only), a column, an empty column, a column refusing the dragged card on the refused surface, the done panel with its rows and their Move to; the quiet named copy button and the code block selected after a failed copy, as the issue page uses them. Moves change nothing here: the last pick is written under the parts. Invented data only. */
+/** The board's feature-local parts and the atoms it brought (plan P2B Tasks 11 to 16; board-c, board-c-states frame 16, board-c-moves), as they are, on Fleet's board of Monday 23 Nov 2026 (`BOARD`): the key cap, the changed mark as a decorative legend and in its quiet tone, the filter pill's toggle mode off and on, the since-line; the card in every state (idle, changed, stuck, the system's change, a 160-character title with a 10-character key and no assignee, every priority, usually under a day, read-only), a column, an empty column, a column refusing the dragged card on the refused surface, the done panel with its rows and their Move to, the folded Done column lit under a dragged card and refusing one; the quiet named copy button and the code block selected after a failed copy, as the issue page uses them. Moves change nothing here: the last pick is written under the parts. Invented data only. */
 @Component({
   selector: 'app-board-parts',
   imports: [
@@ -69,6 +69,32 @@ const [ONE, CHANGED, STUCK] = [
     } @else {
       <p class="wl-quiet" i18n>Opened here: nothing changes in the styleguide.</p>
     }
+
+    <h3 i18n>
+      A card dragged over the folded Done column: lit as a lane is, in Done's colour, beside a lit
+      column; and refusing the card, with the lanes' sentence beside it while the pointer is over it
+    </h3>
+    <div class="lanes">
+      <app-board-column
+        class="wl-lit"
+        [status]="readyForQa"
+        [cards]="[]"
+        [days]="days"
+        [today]="today"
+      />
+      <app-board-done-rail class="wl-lit" [folded]="true" [statuses]="lanes.done" />
+      <app-board-column [status]="todo" [cards]="[]" [days]="days" [today]="today" />
+      <!-- At the row's end, so the sentence it shows to its left has room at 390 px too. -->
+      <div class="end">
+        <app-board-done-rail
+          class="wl-over"
+          [folded]="true"
+          [statuses]="lanes.done"
+          [dragged]="dragged"
+          [accepts]="refuse"
+        />
+      </div>
+    </div>
 
     <h3 i18n>Key cap, the changed mark as a legend and in its quiet tone, the toggle pill</h3>
     <ul class="row">
@@ -222,6 +248,11 @@ const [ONE, CHANGED, STUCK] = [
       flex-wrap: wrap;
       align-items: flex-start;
       gap: var(--board-gap);
+    }
+    .end {
+      display: flex;
+      flex: 1 1 var(--done-rail);
+      justify-content: flex-end;
     }
     .block {
       margin-block-start: var(--space-12);

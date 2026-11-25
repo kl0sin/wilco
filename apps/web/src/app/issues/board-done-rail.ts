@@ -3,10 +3,12 @@ import {
   ElementRef,
   Injector,
   afterNextRender,
+  computed,
   inject,
   input,
   output,
 } from '@angular/core';
+import type { BoardCard, Status } from '@wilco/contracts';
 import { Icon } from '../ui/atoms/icon';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 
@@ -35,15 +37,34 @@ export function storeDoneFolded(folded: boolean): void {
   }
 }
 
-/** The board's Done column, open (the done panel it wraps, 320 wide, with a button that folds it) or folded to a 52 px rail that opens it again (design 2026-11-23, d-beacon-signal board). The page keeps the state and remembers it per browser. */
+/** The board's Done column, open (the done panel it wraps, 320 wide, with a button that folds it) or folded to a 52 px rail that opens it again (design 2026-11-23, d-beacon-signal board). The page keeps the state and remembers it per browser. Folded, the rail is a lane of the board's drag for the first done status (`statuses`): it lights in that status's colour while a card is over it and takes the drop, which the page writes as a drop on that section of the open column; a card the workflow keeps out dims it from pick-up, and the pointer over it shows the lanes' sentence beside it. Its zone stays empty and unseen (the drop's preview is laid out there, at the rail's head, where the card shrinks and fades on release), and it stays folded. */
 @Component({
   selector: 'app-board-done-rail',
   imports: [Icon, StatusGlyph],
+  host: {
+    '[attr.data-lane]': "folded() ? '' : null",
+    '[class.refused]': 'folded() && refused()',
+    '[style.--st]': "target() ? 'var(--' + target()?.color + ', var(--st-done))' : null",
+  },
   template: `
     @if (folded()) {
+      @if (refused()) {
+        <span class="refusal"
+          ><app-icon name="warning" [size]="14" /><ng-container i18n
+            >The workflow does not go here from {{ dragged()?.status?.name }}.</ng-container
+          ></span
+        >
+      }
+      <ul
+        class="zone"
+        aria-hidden="true"
+        [attr.data-zone]="target()?.id ?? ''"
+        [attr.data-sorting]="'off'"
+      ></ul>
       <button
         type="button"
         class="rail"
+        data-lane-focus
         aria-expanded="false"
         aria-label="Show the Done column"
         i18n-aria-label
@@ -67,9 +88,68 @@ export function storeDoneFolded(folded: boolean): void {
   `,
   styles: `
     :host {
+      --wl-ring: 1.5px;
+      --wl-glow: 4px;
       position: relative;
       display: flex;
       align-self: stretch;
+    }
+    /* Lit and refused as a lane (board-drag.css), on the rail's own surface. */
+    :host(.wl-lit) .rail {
+      background: color-mix(in srgb, var(--st) 10%, var(--lane));
+      box-shadow:
+        inset 0 0 0 var(--wl-ring) color-mix(in srgb, var(--st) 75%, transparent),
+        0 0 0 var(--wl-glow) color-mix(in srgb, var(--st) 14%, transparent);
+    }
+    :host(.refused) .rail {
+      background: var(--refused-surface);
+      box-shadow: inset 0 0 0 var(--wl-ring) var(--hairline2);
+    }
+    /* Where the drop's preview is laid out, unseen: the rail's head, where the card shrinks and fades on release. */
+    .zone {
+      position: absolute;
+      inset: var(--space-14) var(--board-gutter) auto 0;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      opacity: 0;
+      overflow: hidden;
+      pointer-events: none;
+    }
+    /* The lanes' sentence, beside the rail rather than in it (52 px holds no line), only while the pointer is over it: from pick-up it would cover the last column's cards. */
+    .refusal {
+      position: absolute;
+      inset-block-start: var(--space-6);
+      inset-inline-end: calc(100% + var(--space-6));
+      z-index: var(--z-sticky);
+      display: none;
+      align-items: center;
+      gap: var(--space-8);
+      inline-size: max-content;
+      /* A lane's width, and never wider than a narrow window leaves beside the rail (the styleguide's sample at 390 px). */
+      max-inline-size: min(var(--board-column), calc(100vw - var(--space-72) * 2));
+      text-wrap: balance;
+      padding: var(--space-8) var(--space-10);
+      border-radius: var(--radius-tile);
+      background: var(--card);
+      box-shadow:
+        0 0 0 var(--space-2) var(--text2),
+        var(--menu-shadow);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      font-weight: var(--fw-medium);
+      color: var(--text);
+      /* Over the last column: the pointer on it is on that column, never trapped in the rail. */
+      pointer-events: none;
+    }
+    :host(.wl-over) .refusal {
+      display: flex;
+      animation: wl-fade var(--dur-base) var(--curve-out);
+    }
+    @keyframes wl-fade {
+      from {
+        opacity: 0;
+      }
     }
     .fold {
       position: absolute;
@@ -92,7 +172,9 @@ export function storeDoneFolded(folded: boolean): void {
       font: inherit;
       font-weight: var(--fw-strong);
       cursor: pointer;
-      transition: var(--transition-colors);
+      transition:
+        background-color var(--dur-base) var(--curve-out),
+        box-shadow var(--dur-base) var(--curve-out);
     }
     .rail:hover {
       box-shadow: var(--card-shadow);
@@ -105,6 +187,17 @@ export function storeDoneFolded(folded: boolean): void {
 })
 export class BoardDoneRail {
   readonly folded = input(false);
+  /** The done statuses in the project's order: a drop on the rail goes to the first, as the rail's glyph and word say. */
+  readonly statuses = input<readonly Status[]>([]);
+  /** The card being dragged anywhere on the board, and the workflow's targets (the page's). */
+  readonly dragged = input<BoardCard | null>(null);
+  readonly accepts = input<(card: BoardCard, to: Status) => boolean>(() => true);
+  protected readonly target = computed(() => this.statuses()[0] ?? null);
+  protected readonly refused = computed(() => {
+    const card = this.dragged();
+    const to = this.target();
+    return !!card && !!to && card.status.id !== to.id && !this.accepts()(card, to);
+  });
   readonly fold = output<boolean>();
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);

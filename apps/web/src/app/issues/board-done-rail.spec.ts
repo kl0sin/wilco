@@ -1,15 +1,29 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import type { BoardCard, Status } from '@wilco/contracts';
 import { BoardDoneRail, readDoneChoice, startsFolded, storeDoneFolded } from './board-done-rail';
+import { boardCard, status } from './testing';
 
 @Component({
   imports: [BoardDoneRail],
-  template: `<app-board-done-rail [folded]="folded()" (fold)="folded.set($event)"
+  template: `<app-board-done-rail
+    [folded]="folded()"
+    [statuses]="statuses"
+    [dragged]="dragged()"
+    [accepts]="accepts"
+    (fold)="folded.set($event)"
     ><p i18n>Done issues</p></app-board-done-rail
   >`,
 })
 class Host {
   readonly folded = signal(false);
+  readonly statuses: Status[] = [
+    { ...status('Done'), category: 'done', color: 'st-done' },
+    { ...status('Closed'), category: 'done', color: 'st-closed' },
+  ];
+  readonly dragged = signal<BoardCard | null>(null);
+  readonly refuse = new Set<string>();
+  readonly accepts = (_card: BoardCard, to: Status) => !this.refuse.has(to.id);
 }
 
 describe('BoardDoneRail', () => {
@@ -35,6 +49,50 @@ describe('BoardDoneRail', () => {
     expect(el.querySelector('p')).not.toBeNull();
     expect(document.activeElement).toBe(el.querySelector('.fold'));
     el.remove();
+  });
+
+  it("is a lane of the board's drag only while folded: its zone stands for the first done status and its rail takes the focus a drop gives", async () => {
+    const fixture = TestBed.createComponent(Host);
+    const host = fixture.componentInstance;
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const rail = el.querySelector('app-board-done-rail') as HTMLElement;
+    // Open, the sections inside are the lanes: the host must not catch the space below them.
+    expect(rail.hasAttribute('data-lane')).toBe(false);
+    expect(rail.querySelector('[data-zone]')).toBeNull();
+    host.folded.set(true);
+    await fixture.whenStable();
+    expect(rail.hasAttribute('data-lane')).toBe(true);
+    const zone = rail.querySelector('[data-zone]') as HTMLElement;
+    expect(zone.dataset['zone']).toBe(host.statuses[0]?.id);
+    expect(zone.dataset['sorting']).toBe('off');
+    expect(zone.getAttribute('aria-hidden')).toBe('true');
+    expect(rail.style.getPropertyValue('--st')).toBe('var(--st-done, var(--st-done))');
+    expect(rail.querySelector('[data-lane-focus]')).toBe(rail.querySelector('button.rail'));
+  });
+
+  it("dims from pick-up for a card the workflow keeps out of Done and has the lanes' sentence for it, never for a card it takes", async () => {
+    const fixture = TestBed.createComponent(Host);
+    const host = fixture.componentInstance;
+    host.folded.set(true);
+    const card = boardCard('DSP-236', { status: status('In progress') });
+    host.dragged.set(card);
+    await fixture.whenStable();
+    const rail = (fixture.nativeElement as HTMLElement).querySelector(
+      'app-board-done-rail',
+    ) as HTMLElement;
+    expect(rail.classList.contains('refused')).toBe(false);
+    expect(rail.querySelector('.refusal')).toBeNull();
+    host.refuse.add(host.statuses[0]?.id as string);
+    host.dragged.set({ ...card });
+    await fixture.whenStable();
+    expect(rail.classList.contains('refused')).toBe(true);
+    expect(rail.querySelector('.refusal')?.textContent?.trim()).toBe(
+      'The workflow does not go here from In progress.',
+    );
+    host.dragged.set(null);
+    await fixture.whenStable();
+    expect(rail.classList.contains('refused')).toBe(false);
   });
 
   it('starts folded on a narrow board unless the person chose, and remembers both choices', () => {

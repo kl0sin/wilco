@@ -568,7 +568,12 @@ export class PointerDrag<T extends Draggable, Z> {
       return;
     }
     const style = getComputedStyle(s.clone);
+    const width = parseFloat(style.width);
+    const height = parseFloat(style.height);
+    // A slot less than half the card's width (the board's folded Done rail): the card keeps its own size, so its text never re-wraps, and shrinks into the slot's middle as it fades.
+    const into = to.width < width / 2;
     s.clone.classList.add('flying');
+    if (into) s.clone.style.transformOrigin = '50% 50%';
     const animation = s.clone.animate(
       [
         {
@@ -578,15 +583,24 @@ export class PointerDrag<T extends Draggable, Z> {
           height: style.height,
           transform: style.transform,
         },
-        {
-          left: `${to.left}px`,
-          top: `${to.top}px`,
-          width: `${to.width}px`,
-          height: `${to.height}px`,
-          transform: 'none',
-        },
+        into
+          ? {
+              left: `${to.left + (to.width - width) / 2}px`,
+              top: `${to.top + (to.height - height) / 2}px`,
+              width: style.width,
+              height: style.height,
+              transform: `scale(${(to.width / width).toFixed(3)})`,
+              opacity: 0,
+            }
+          : {
+              left: `${to.left}px`,
+              top: `${to.top}px`,
+              width: `${to.width}px`,
+              height: `${to.height}px`,
+              transform: 'none',
+            },
       ],
-      { duration, easing, fill: 'forwards' },
+      { duration, easing: into ? DRAG_MOTION.ease : easing, fill: 'forwards' },
     );
     animation.onfinish = done;
     animation.oncancel = done;
@@ -642,7 +656,7 @@ export class PointerDrag<T extends Draggable, Z> {
       this.phase = 'idle';
       this.hooks.landed();
       this.landedRing(s.card.key);
-      this.refocus(s.card.key, s.focus);
+      this.refocus(s.card.key, s.focus, zone);
     };
     this.fly(s, to, DRAG_MOTION.settle, DRAG_MOTION.spring, finish);
   }
@@ -681,14 +695,16 @@ export class PointerDrag<T extends Draggable, Z> {
     this.refocus(s.card.key, s.focus);
   }
 
-  /** Focus back on the card (in its new place after a drop), on the control that had it, unless a dialog took it meanwhile (the move panel for a resolution). */
-  private refocus(key: string, on: 'handle' | 'link'): void {
+  /** Focus back on the card (in its new place after a drop), on the control that had it, unless a dialog took it meanwhile (the move panel for a resolution). A lane that does not show the card it took (the board's folded Done column) takes the focus on its `data-lane-focus` control. */
+  private refocus(key: string, on: 'handle' | 'link', lane?: HTMLElement): void {
     if (document.querySelector('.cdk-overlay-container [role="dialog"]')) return;
     const item = this.root.querySelector<HTMLElement>(`li[data-key="${key}"]`);
     const target =
       (on === 'handle'
         ? item?.querySelector<HTMLElement>(`${this.hooks.handle ?? 'app-board-handle'} button`)
-        : null) ?? item?.querySelector<HTMLElement>('a');
+        : null) ??
+      item?.querySelector<HTMLElement>('a') ??
+      (item ? null : lane?.closest('[data-lane]')?.querySelector<HTMLElement>('[data-lane-focus]'));
     target?.focus({ preventScroll: true });
   }
 

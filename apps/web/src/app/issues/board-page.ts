@@ -923,7 +923,11 @@ export class BoardPage {
         });
         const handle =
           on === 'handle' ? item?.querySelector<HTMLElement>('app-board-handle button') : null;
-        const target = handle ?? item?.querySelector<HTMLElement>('a') ?? this.laneHeading(lane);
+        // A move into the folded Done column focuses its rail; J (`link`) keeps the focus where it was, inside the lanes it walks.
+        const target =
+          handle ??
+          item?.querySelector<HTMLElement>('a') ??
+          this.laneHeading(lane, on === 'handle');
         // The scroll above is the one that moves the strip: a smooth one is not cut short.
         target?.focus({ preventScroll: glide });
       },
@@ -945,7 +949,9 @@ export class BoardPage {
           release();
           return;
         }
-        const anchor = this.laneHeading(to)?.closest<HTMLElement>('app-board-column, section');
+        const anchor = this.laneHeading(to, true)?.closest<HTMLElement>(
+          'app-board-column, section, app-board-done-rail',
+        );
         const ref = this.dialog.open(this.movePanel(), {
           positionStrategy: sheet
             ? createGlobalPositionStrategy(this.injector).bottom('0').left('0')
@@ -984,9 +990,14 @@ export class BoardPage {
     );
   }
 
-  /** The heading of a column or a done section. */
-  private laneHeading(status: Status): HTMLElement | null {
-    return this.host.querySelector<HTMLElement>(`h2[data-status="${status.id}"]`);
+  /** The heading of a column or a done section; with `rail`, for a done status while the Done column is folded, its rail, which stands for every done section (a move's focus goes there, the move panel opens beside it). */
+  private laneHeading(status: Status, rail = false): HTMLElement | null {
+    return (
+      this.host.querySelector<HTMLElement>(`h2[data-status="${status.id}"]`) ??
+      (rail && status.category === 'done'
+        ? this.host.querySelector<HTMLElement>('app-board-done-rail .rail')
+        : null)
+    );
   }
 
   /** What Alt+Arrow says when no lane in that direction takes the card: the lane beside it by name (moves frame 10), or that the board ends there. */

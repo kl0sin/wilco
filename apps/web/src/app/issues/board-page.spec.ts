@@ -1110,6 +1110,50 @@ describe('BoardPage', () => {
       await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-504')));
     });
 
+    describe('with the Done column folded to its rail', () => {
+      beforeEach(() => localStorage.setItem('wilco.board-done', 'folded'));
+      afterEach(() => localStorage.clear());
+
+      it('writes a drop on the rail as a drop on the open Done column, and stays folded', async () => {
+        const { drop, moves, item, el } = await board({ [MOVE]: moved('FLT-449', 'Done') });
+        expect(el.querySelector('app-board-done-panel')).toBeNull();
+        await drop('FLT-449', 'Done', 0);
+        expect(moves()).toEqual([
+          {
+            key: 'FLT-449',
+            fromStatusId: status('Reopened').id,
+            toStatusId: status('Done').id,
+          },
+        ]);
+        expect(item('FLT-449')).toBeNull();
+        expect(el.querySelector('.rail')?.getAttribute('aria-expanded')).toBe('false');
+        expect(el.querySelector('app-board-done-panel')).toBeNull();
+      });
+
+      it('asks for the resolution in the move panel first, and after Move gives the focus to the rail, the card being off screen', async () => {
+        const { drop, panel, panelButton, moves, fixture, el } = await board({
+          [MOVE]: moved('FLT-504', 'Closed', { resolution: 'Duplicate' }),
+        });
+        await drop('FLT-504', 'Closed', 0);
+        expect(panel()).not.toBeNull();
+        expect(moves()).toEqual([]);
+        (panel()?.querySelector('input[value="Duplicate"]') as HTMLInputElement).click();
+        await fixture.whenStable();
+        panelButton('Move')?.click();
+        await fixture.whenStable();
+        expect(moves()).toEqual([
+          expect.objectContaining({
+            key: 'FLT-504',
+            toStatusId: status('Closed').id,
+            resolution: 'Duplicate',
+          }),
+        ]);
+        const rail = el.querySelector<HTMLElement>('.rail');
+        expect(rail?.getAttribute('aria-expanded')).toBe('false');
+        await vi.waitFor(() => expect(document.activeElement).toBe(rail));
+      });
+    });
+
     it('says which other moves a refusal took back with it', async () => {
       const { press, columnOf } = await board({
         [MOVE]: [refused(500, 'internal'), moved('FLT-527', 'Reopened')],

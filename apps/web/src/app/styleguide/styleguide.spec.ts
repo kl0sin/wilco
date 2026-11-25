@@ -627,7 +627,7 @@ describe('Styleguide', () => {
     ]).toEqual([3, 2, true]);
   });
 
-  it('shows the board parts: the key cap, the toggle pill off and on, the since-line, the cards in their states (one read-only) and with labels, a column, an empty one and one refusing a card, the done panel, and the copy parts', async () => {
+  it('shows the board parts: the key cap, the toggle pill off and on, the since-line, the cards in their states (one read-only) and with labels, a column, an empty one and one refusing a card, the folded Done column lit and refusing, the done panel, and the copy parts', async () => {
     const { el } = await render();
     const section = el.querySelector('section[aria-labelledby="styleguide-board"]') as HTMLElement;
     const text = section.textContent?.replace(/\s+/g, ' ') ?? '';
@@ -643,6 +643,9 @@ describe('Styleguide', () => {
       section.querySelectorAll('ul.cards app-board-handle').length,
       section.querySelectorAll('app-board-column').length,
       section.querySelectorAll('app-board-column.refused').length,
+      [...section.querySelectorAll('app-board-done-rail[data-lane]')].map((rail) =>
+        ['wl-lit', 'refused'].filter((name) => rail.classList.contains(name)).join(' '),
+      ),
       text.includes('The workflow does not go here from Reopened.'),
       section.querySelectorAll('app-board-done-panel li[data-key]').length,
       text.includes('4 days here, usually 1 day'),
@@ -657,8 +660,9 @@ describe('Styleguide', () => {
       6 + 6,
       6,
       5,
-      3,
+      5,
       1,
+      ['', 'wl-lit', 'refused'],
       true,
       3,
       true,

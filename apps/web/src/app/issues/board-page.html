@@ -335,6 +335,9 @@
           <app-board-done-rail
             [folded]="doneFolded()"
             [style.--lane-i]="columns().length"
+            [statuses]="lanes().done"
+            [dragged]="dragged()"
+            [accepts]="accepts()"
             (fold)="foldDone($event)"
           >
             <app-board-done-panel
