@@ -1,9 +1,13 @@
 import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  type ActivityItem,
+  type ActivityPage,
+  type ActivityShow,
   type CreateIssue,
   type CustomValue,
   type HistoryChange,
+  type HistoryEntry,
   type HistoryPage,
   type Issue,
   type IssueList,
@@ -55,7 +59,8 @@ import { bigintId, decodeCursor, encodeCursor } from '../http/cursor.js';
 import { httpsImage } from '../people/https-image.js';
 import { settingsError } from '../projects/config-command.js';
 import { shownFields, toProjectField } from '../projects/project-detail.js';
-import { actorColumns, json } from './history-rows.js';
+import { commentNotFound, readComments } from './comment-rows.js';
+import { actorColumns, json, peopleById } from './history-rows.js';
 import { parseIssueKey } from './issue-key.js';
 import {
   inBacklog,
@@ -70,12 +75,14 @@ import { applyTransition, moveRefusals, reachableFrom } from './transition-step.
 
 // Also the board's: one body for an issue that is missing, hidden or of another project.
 export const issueNotFound = () => apiError(404, 'issue_not_found', 'Issue not found');
+// Also the comments': one body for an id already used, by an issue or a comment.
+export const idConflict = () => apiError(409, 'id_conflict', 'This id is already used.');
 
 const refuse = {
   forbidden,
   // One definition of the body, the settings commands' (decision 30).
   archived: settingsError.archived,
-  idConflict: () => apiError(409, 'id_conflict', 'This id is already used.'),
+  idConflict,
   issueNotFound,
   projectImporting: () =>
     apiError(
@@ -977,7 +984,82 @@ export class IssueService {
     const page = groups.slice(0, HISTORY_PAGE);
     const last = page.at(-1);
     if (!last) return { items: [], nextCursor: null };
+    return {
+      items: await this.changeEntries(page, issueId),
+      nextCursor: groups.length > HISTORY_PAGE ? encodeCursor([last.time, last.last_id]) : null,
+    };
+  }
 
+  // A page of the issue's stream (comments design, "One stream"): changes and comments, newest first, `pageSize` entries under `show`; with `through`, every entry down to and including that comment, at most THROUGH_MAX. Each comment is one entry, at its `commented` event; its edits and its delete fold into it.
+  async activity(
+    access: Access,
+    issueKey: string,
+    options: ActivityOptions,
+  ): Promise<ActivityPage> {
+    const { show = 'everything', cursor, through, pageSize } = options;
+    // Decoded first, as history: a cursor that is not ours is 400 whatever the issue.
+    const after = cursor === undefined ? undefined : decodeHistoryCursor(cursor);
+    const issue = await this.get(access, issueKey);
+
+    let from: [string, string] | undefined;
+    if (through !== undefined) {
+      if (!UUID.test(through)) throw commentNotFound();
+      // Read as text to the microsecond, so `>=` takes no older entry of the same millisecond.
+      const own = await sql<{ time: string; id: string }>`
+        select ${utcMicroseconds('e.occurred_at')} as time, e.id::text as id from issue_event e
+        where e.issue_id = ${issue.id}::uuid and e.comment_id = ${through.toLowerCase()}::uuid and e.kind = 'commented'`
+        .execute(this.db)
+        .then((result) => result.rows[0]);
+      if (!own) throw commentNotFound();
+      from = [own.time, own.id];
+    }
+    const limit = from ? THROUGH_MAX + 1 : pageSize + 1;
+    const { rows: groups } = await activityPageQuery(
+      issue.id,
+      show,
+      { after, from },
+      limit,
+    ).execute(this.db);
+    const page = groups.slice(0, limit - 1);
+    const last = page.at(-1);
+
+    const changes = await this.changeEntries(
+      page.filter((group) => group.comment_id === null),
+      issue.id,
+    );
+    const comments = await readComments(
+      this.db,
+      page.flatMap((group) => (group.comment_id === null ? [] : [group.comment_id])),
+      issue.key,
+    );
+    let change = 0;
+    const items = page.map((group): ActivityItem => {
+      if (group.comment_id === null) {
+        const entry = changes[change++];
+        if (!entry) throw new Error('A change entry of the stream has no rows.');
+        return { type: 'change', ...entry };
+      }
+      const comment = comments.get(group.comment_id);
+      if (!comment) throw new Error(`Comment ${group.comment_id} of the stream cannot be read.`);
+      return { type: 'comment', ...comment };
+    });
+    // `through` always answers a cursor after the last entry sent, so the list goes on from there (an empty page when nothing is older).
+    return {
+      items,
+      nextCursor:
+        last && (from !== undefined || groups.length > page.length)
+          ? encodeCursor([last.time, last.last_id])
+          : null,
+    };
+  }
+
+  // The change entries of a page, in its order: each group's rows of one request at one time, comment events left out (they are entries of their own in the stream).
+  private async changeEntries(
+    page: readonly { request_id: string; time: string }[],
+    issueId: string,
+  ): Promise<HistoryEntry[]> {
+    if (page.length === 0) return [];
+    const time = utcMicroseconds('occurred_at');
     const found = await this.db
       .selectFrom('issue_event')
       .select([
@@ -1035,10 +1117,10 @@ export class IssueService {
         for (const value of [row.old_value, row.new_value])
           if (typeof value === 'string') people.add(value);
     }
-    const persons = await this.peopleById(people);
+    const persons = await peopleById(this.db, people);
     const nameOf = (id: string | null) => (id === null ? null : (persons.get(id)?.name ?? null));
 
-    const items = page.map((group) => {
+    return page.map((group): HistoryEntry => {
       const own = found.filter(
         (row) => row.request_id === group.request_id && row.time === group.time,
       );
@@ -1071,30 +1153,12 @@ export class IssueService {
         }),
       };
     });
-    return {
-      items,
-      nextCursor: groups.length > HISTORY_PAGE ? encodeCursor([last.time, last.last_id]) : null,
-    };
   }
 
   // The names of people by id, for the person fields an issue holds: a stored person is named whether or not they are disabled or still read the project, as `load` names the assignee (decision 21). An empty list matches nothing.
   async peopleNames(ids: readonly string[]): Promise<Map<string, string>> {
-    const people = await this.peopleById(ids);
+    const people = await peopleById(this.db, ids);
     return new Map([...people].map(([id, person]) => [id, person.name]));
-  }
-
-  // People by id, disabled ones included, as one bound array (M6 decision 15: arrays, never in ()); history and peopleNames read them here.
-  private async peopleById(
-    ids: Iterable<string>,
-  ): Promise<Map<string, { id: string; name: string; image: string | null }>> {
-    const list = [...new Set(ids)];
-    if (list.length === 0) return new Map();
-    const rows = await this.db
-      .selectFrom('user')
-      .select(['id', 'name', 'image'])
-      .where(sql<SqlBool>`id = any(${list}::uuid[])`)
-      .execute();
-    return new Map(rows.map((row) => [row.id, row]));
   }
 
   // Every issue answer is built here, with the database or a transaction, for the one issue the condition picks.
@@ -1244,6 +1308,54 @@ export class IssueService {
 }
 
 const HISTORY_PAGE = 50;
+// The most entries `through` answers: a comment further back than this is not among them.
+const THROUGH_MAX = 500;
+
+export type ActivityOptions = {
+  show?: ActivityShow | undefined;
+  cursor?: string | undefined;
+  through?: string | undefined;
+  pageSize: number;
+};
+
+// The stream's ordering query (comments design, "One stream, read by one ordering query"): one entry per request, time and comment, edits and deletes folded away; `after` a cursor's position, `from` the `through` comment's own. Exported so the cost spec explains the query the service runs.
+export function activityPageQuery(
+  issueId: string,
+  show: ActivityShow,
+  {
+    after,
+    from,
+  }: {
+    after?: readonly [string, string] | undefined;
+    from?: readonly [string, string] | undefined;
+  },
+  limit: number,
+) {
+  const shown =
+    show === 'comments'
+      ? sql`and e.kind = 'commented' and c.deleted_at is null`
+      : show === 'changes'
+        ? sql`and (e.kind <> 'commented' or c.deleted_at is not null)`
+        : sql``;
+  const bound = after
+    ? sql`having (e.occurred_at, max(e.id)) < (${after[0]}::timestamptz, ${after[1]}::bigint)`
+    : from
+      ? sql`having (e.occurred_at, max(e.id)) >= (${from[0]}::timestamptz, ${from[1]}::bigint)`
+      : sql``;
+  return sql<{ request_id: string; comment_id: string | null; time: string; last_id: string }>`
+    select e.request_id, e.comment_id,
+      to_char(e.occurred_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as time,
+      max(e.id)::text as last_id
+    from issue_event e
+    left join issue_comment c on c.id = e.comment_id
+    where e.issue_id = ${issueId}::uuid
+      and e.kind not in ('comment_edited', 'comment_deleted')
+      ${shown}
+    group by e.request_id, e.occurred_at, e.comment_id
+    ${bound}
+    order by e.occurred_at desc, max(e.id) desc
+    limit ${limit}`;
+}
 // The history fields whose value is an id: the answer carries it as `oldId` and `newId`.
 const ID_FIELDS = new Set(['status', 'type', 'assignee']); // a custom field's rows are keyed by its id (UUID)
 

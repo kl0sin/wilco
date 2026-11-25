@@ -165,6 +165,7 @@ The `audit_log` table records sign-ins, rejected sign-ins, sign-outs, role chang
 - Escape does not cancel a drag on the board or the backlog: let go outside every column to put the card back.
 - `get_board` shows no "changed since" marks (a token has no visit), shows no done panel on a later page (the panel comes with the first), and says nothing while a project is being imported. A board visit is recorded in an archived project too.
 - A request to `/api/auth` may carry at most 16 kB of body. A larger one is answered with the JSON 413 before Better Auth reads it; wilco's own routes under `/api/v1` keep their limit of 100 kB.
+- A comment, like a description, is sent in one request under the 100 kB body limit of `/api/v1` and `/mcp`, so a comment near 50,000 characters of non-Latin text can be refused as too large.
 
 ## Develop
 

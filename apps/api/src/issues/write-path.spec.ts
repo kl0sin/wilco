@@ -8,7 +8,7 @@ const writesTo = (tables: string) =>
     String.raw`(?:insertInto|updateTable|deleteFrom|mergeInto|replaceInto)\(\s*(?:sql\.table\(\s*)?['"\`](?:public\.)?"?(?:${tables})"?(?:\s+as\s+\w+)?['"\`]|\b(?:insert\s+into|update|delete\s+from|truncate(?:\s+table)?|merge\s+into)\s+(?:only\s+)?(?:public\.)?"?(?:${tables})"?(?![\w.])`,
     'i',
   );
-const WRITES = writesTo('issue|issue_event');
+const WRITES = writesTo('issue|issue_event|issue_comment');
 // Comments are prose, not code: they are removed before matching.
 const withoutComments = (text: string) =>
   text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
@@ -35,12 +35,18 @@ describe('the one write path', () => {
       'delete from "issue"',
       'truncate issue_event',
       'truncate table issue_event',
+      "trx.insertInto('issue_comment')",
+      'trx.updateTable("issue_comment")',
+      'update issue_comment set body = 1',
+      'delete from issue_comment',
     ];
     const others = [
       "insertInto('issue_type')",
       'update issue_type set',
       "selectFrom('issue')",
       "selectFrom('issue as i')",
+      "selectFrom('issue_comment')",
+      'insert into issue_comments (id)',
       'revoke delete on project, issue, issue_type',
       'for no key update of issue',
       '// we update issue rows here',

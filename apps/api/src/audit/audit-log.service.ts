@@ -36,6 +36,10 @@ export type AuditDetails = {
   issue_created: { key: string };
   issue_updated: { key: string };
   issue_transitioned: { key: string };
+  // Refusals of comment commands, the issue as target (comments design, "Permissions"); ids and keys only, never a body.
+  comment_added: { key: string };
+  comment_edited: { key: string; commentId: string };
+  comment_deleted: { key: string; commentId: string };
   // A project's explicit bindings (decision 40). `role` is null on a refused removal of someone without a binding.
   project_member_added: { projectId: string; role: ProjectRole };
   project_member_role_changed: { projectId: string; from: ProjectRole; to: ProjectRole };
@@ -125,6 +129,9 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   issue_created: ['key'],
   issue_updated: ['key'],
   issue_transitioned: ['key'],
+  comment_added: ['key'],
+  comment_edited: ['key', 'commentId'],
+  comment_deleted: ['key', 'commentId'],
   project_member_added: ['projectId', 'role'],
   project_member_role_changed: ['projectId', 'from', 'to'],
   project_member_removed: ['projectId', 'role', 'tokensRevoked'],

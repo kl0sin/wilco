@@ -19,6 +19,8 @@ import { MembershipService } from './people/membership.service.js';
 import { UsersController } from './people/users.controller.js';
 import { BoardController } from './issues/board.controller.js';
 import { BoardService } from './issues/board.service.js';
+import { CommentService } from './issues/comment.service.js';
+import { CommentsController } from './issues/comments.controller.js';
 import { IssueService } from './issues/issue.service.js';
 import { IssuesController } from './issues/issues.controller.js';
 import { PlanningController } from './issues/planning.controller.js';
@@ -40,6 +42,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     UsersController,
     ProjectsController,
     IssuesController,
+    CommentsController,
     PlanningController,
     BoardController,
     TokensController,
@@ -55,6 +58,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ProjectSettingsService,
     ProjectWorkflowService,
     IssueService,
+    CommentService,
     PlanningService,
     BoardService,
     TokenService,
