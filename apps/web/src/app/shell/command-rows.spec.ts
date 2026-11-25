@@ -1,5 +1,13 @@
 import { rank } from './command-rank';
-import { rootRows, type RootRow, type RootSources } from './command-rows';
+import type { RecentIssue } from '../commands/recent-issues';
+import {
+  issueRow,
+  lookupRow,
+  rootRows,
+  withIssues,
+  type RootRow,
+  type RootSources,
+} from './command-rows';
 import { DEPOT, DISPATCH, projectItem } from './testing';
 
 function sources(url: string, more: Partial<RootSources> = {}): RootSources {
@@ -12,6 +20,7 @@ function sources(url: string, more: Partial<RootSources> = {}): RootSources {
     page: null,
     can: { defineFields: false, createProject: true },
     theme: { resolved: 'light', choice: 'light' },
+    recentIssues: [],
     ...more,
   };
 }
@@ -253,5 +262,108 @@ describe('rootRows', () => {
     expect(
       rank('system theme', light).flatMap((group) => group.rows.map(({ row }) => row.id)),
     ).toEqual([auto?.id]);
+  });
+});
+
+const recent = (key: string, title: string, category: 'todo' | 'done' = 'todo'): RecentIssue => ({
+  key,
+  title,
+  status: { name: category === 'done' ? 'Done' : 'To do', color: 'st-todo', category },
+});
+const RECENTS = [
+  recent('DSP-14', 'Arrival window shows in the wrong time zone'),
+  recent('DPF-7', 'Dock doors stay locked after the night shift'),
+  recent('DSP-9', 'Print the loading board for the early shift', 'done'),
+  recent('DSP-31', 'Board columns lose their order after a reload'),
+  recent('DPF-4', 'Board view for the depot’s night crew'),
+];
+
+describe('recent issues', () => {
+  it('lists up to 4, newest first, after the current project and before other projects, leaving out the issue on screen', () => {
+    const board = empty(rootRows(sources('/projects/DSP/board', { recentIssues: RECENTS })));
+    expect(board[1]).toEqual(['recent', RECENTS.slice(0, 4).map((each) => each.title)]);
+    expect(board.map(([group]) => group)).toEqual(['project', 'recent', 'projects', 'general']);
+    const issue = empty(rootRows(sources('/issues/DSP-14', { recentIssues: RECENTS })));
+    expect(issue[1]).toEqual(['recent', RECENTS.slice(1).map((each) => each.title)]);
+  });
+
+  it('comes first without a project, so row 1 is the most recent issue', () => {
+    const groups = rank('', rootRows(sources('/people', { recentIssues: RECENTS })));
+    expect(groups[0]?.group).toBe('recent');
+    expect(groups[0]?.rows[0]?.row.id).toBe('issue-DSP-14');
+  });
+
+  it('draws a recent with its status glyph, key and title and no face, opens it, and finds the fifth by typing', () => {
+    const rows = rootRows(sources('/projects/DSP/board', { recentIssues: RECENTS }));
+    const dpf = rows.find((row) => row.id === 'issue-DPF-7');
+    expect(dpf?.view).toEqual({
+      id: 'issue-DPF-7',
+      kind: 'issue',
+      start: { kind: 'status', name: 'To do', color: 'st-todo' },
+      issueKey: 'DPF-7',
+      label: 'Dock doors stay locked after the night shift',
+    });
+    expect(dpf?.run).toEqual({ kind: 'navigate', url: '/issues/DPF-7' });
+    expect(rows.find((row) => row.id === 'issue-DSP-9')?.issue?.open).toBe(false);
+    const typed = rank('depot', rows).flatMap((group) => group.rows.map(({ row }) => row.id));
+    expect(typed).toContain('issue-DPF-4');
+  });
+});
+
+describe('issue rows', () => {
+  const hit = {
+    key: 'DPF-11',
+    title: 'Dock doors stay locked',
+    status: { name: 'To do', color: 'st-todo', category: 'todo' as const },
+    assignee: null,
+    project: { key: 'DPF', name: 'Depot floor' },
+  };
+
+  it('ends an issue of another project with its project, and one of the current project with the assignee’s face', () => {
+    expect(issueRow(hit, 'DSP', { group: 'issues', order: 0 }).view.otherProject).toEqual({
+      id: 'DPF',
+      key: 'DPF',
+      name: 'Depot floor',
+    });
+    const own = issueRow(hit, 'DPF', { group: 'issues', order: 0 }).view;
+    expect([own.otherProject, own.value]).toEqual([
+      undefined,
+      { glyph: { kind: 'person', person: null, size: 16 }, text: '' },
+    ]);
+  });
+
+  it('draws the lookup row with the issue’s row id: looking up, open after a failure, none once missing', () => {
+    const pending = lookupRow({ key: 'DPF-11', state: 'pending' }, 'DSP', 0);
+    expect([pending?.id, pending?.lookup, pending?.view.issueKey, pending?.view.label]).toEqual([
+      'issue-DPF-11',
+      true,
+      'DPF-11',
+      'Looking up this key…',
+    ]);
+    expect(lookupRow({ key: 'DPF-11', state: 'failed' }, 'DSP', 0)?.view.label).toBe('Open DPF-11');
+    expect(lookupRow({ key: 'DPF-11', state: 'missing' }, 'DSP', 0)).toBeNull();
+    const found = lookupRow({ key: 'DPF-11', state: 'found', hit }, 'DSP', 0);
+    expect([found?.id, found?.view.label, found?.run]).toEqual([
+      'issue-DPF-11',
+      'Dock doors stay locked',
+      { kind: 'navigate', url: '/issues/DPF-11' },
+    ]);
+  });
+
+  it('keeps one row per key: a found issue takes its recent’s place and stays recent', () => {
+    const rows = rootRows(sources('/projects/DSP/board', { recentIssues: RECENTS }));
+    const before = rows.findIndex((row) => row.id === 'issue-DPF-7');
+    const found = issueRow({ ...hit, key: 'DPF-7', title: 'Dock doors' }, 'DSP', {
+      group: 'issues',
+      order: 99,
+    });
+    const merged = withIssues(rows, [found]);
+    expect(merged).toHaveLength(rows.length);
+    expect(merged[before]).toMatchObject({
+      group: 'recent',
+      order: rows[before]?.order,
+      issue: { recent: true },
+      view: { label: 'Dock doors' },
+    });
   });
 });

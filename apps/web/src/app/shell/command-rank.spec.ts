@@ -1,4 +1,14 @@
-import { normaliseQuery, rank, scoreText, type RankRow } from './command-rank';
+import {
+  normaliseQuery,
+  parseKey,
+  rank,
+  scoreIssue,
+  scoreText,
+  selectableWhilePending,
+  steady,
+  type IssueRankInput,
+  type RankRow,
+} from './command-rank';
 
 let order = 0;
 const row = (
@@ -216,6 +226,207 @@ describe('rank', () => {
     expect(ids(rank('s', board()))[0]).toEqual([
       'project',
       ['dsp-settings', 'new-issue', 'dsp-issues', 'dsp-members'],
+    ]);
+  });
+});
+
+const issue = (
+  key: string,
+  title: string,
+  more: Partial<IssueRankInput> = {},
+  row: Partial<RankRow> = {},
+): RankRow => ({
+  id: `issue-${key}`,
+  kind: 'issue',
+  group: 'issues',
+  order: order++,
+  text: title,
+  ofCurrentProject: false,
+  issue: {
+    key,
+    title,
+    open: true,
+    recent: false,
+    inCurrentProject: key.startsWith('DSP-'),
+    ...more,
+  },
+  ...row,
+});
+
+describe('parseKey', () => {
+  it('reads a whole key in any case, upper-cased, and a key prefix with no key', () => {
+    expect(parseKey('dpf-11', 'DSP')).toEqual({ key: 'DPF-11' });
+    expect(parseKey('DSP-140', null)).toEqual({ key: 'DSP-140' });
+    expect(parseKey('dpf-', 'DSP')).toEqual({ key: null });
+    for (const query of ['board', 'd-1', 'dpf-011', 'dpf-0', 'dpf-11 x', 'dep'])
+      expect(parseKey(query, 'DSP')).toBeNull();
+  });
+
+  it('reads a bare number of 1 to 6 digits as a key of the current project, and not without one', () => {
+    expect(parseKey('2026', 'DSP')).toEqual({ key: 'DSP-2026' });
+    expect(parseKey('7', 'DSP')).toEqual({ key: 'DSP-7' });
+    expect(parseKey('2026', null)).toBeNull();
+    expect(parseKey('1234567', 'DSP')).toBeNull();
+    expect(parseKey('07', 'DSP')).toBeNull();
+  });
+});
+
+describe('scoreIssue', () => {
+  const dpf11 = {
+    key: 'DPF-11',
+    title: 'Dock doors stay locked',
+    open: true,
+    recent: false,
+    inCurrentProject: false,
+  };
+
+  it('scores an exact key 10,000 plus its terms, marking the whole key, or only the digits of a bare number', () => {
+    expect(scoreIssue('dpf-11', dpf11, 'DPF-11')).toEqual({
+      score: 10_000 + 18,
+      marks: [],
+      keyMarks: [[0, 6]],
+    });
+    const dsp = { ...dpf11, key: 'DSP-2026', inCurrentProject: true };
+    expect(scoreIssue('2026', dsp, 'DSP-2026')).toEqual({
+      score: 10_000 + 18 + 8,
+      marks: [],
+      keyMarks: [[4, 8]],
+    });
+  });
+
+  it('scores a key prefix from 2 characters as 520 − 4 × the key’s length', () => {
+    const dpf110 = { ...dpf11, key: 'DPF-110' };
+    expect(scoreIssue('dpf-11', dpf110, 'DPF-11')).toEqual({
+      score: 520 - 28 + 18,
+      marks: [],
+      keyMarks: [[0, 6]],
+    });
+    expect(scoreIssue('d', dpf11, null)).toBeNull();
+  });
+
+  it('scores a title 260, 200 or 110 from 2 characters, with +18 open, +45 recent and +8 in the current project', () => {
+    expect(scoreIssue('dock', dpf11, null)?.score).toBe(260 + 18);
+    expect(scoreIssue('doors', dpf11, null)).toEqual({
+      score: 200 + 18,
+      marks: [[5, 10]],
+      keyMarks: [],
+    });
+    expect(
+      scoreIssue('oors', { ...dpf11, open: false, recent: true, inCurrentProject: true }, null)
+        ?.score,
+    ).toBe(110 + 45 + 8);
+    expect(scoreIssue('d', dpf11, null)).toBeNull();
+    expect(scoreIssue('zzqx', dpf11, null)).toBeNull();
+  });
+});
+
+describe('rank with issues', () => {
+  it('puts an exact key first in any case, then the current project’s issues, then the others, at most 7', () => {
+    order = 0;
+    const rows = [
+      issue('DPF-110', 'Dock doors for the night crew'),
+      issue('DPF-11', 'Looking up this key…', {}, { lookup: true }),
+      ...Array.from({ length: 7 }, (_, n) => issue(`DSP-${n + 20}`, `Dock schedule ${n}`)),
+    ];
+    const groups = rank('dpf-11', rows, 'DPF-11');
+    expect(ids(groups)).toEqual([['issues', ['issue-DPF-11', 'issue-DPF-110']]]);
+    const dock = steady(null, rank('dock', rows, null));
+    expect(dock[0]?.rows.map((ranked) => ranked.row.id)).toEqual([
+      ...Array.from({ length: 7 }, (_, n) => `issue-DSP-${n + 20}`),
+    ]);
+  });
+
+  it('shows recent issues in their own group in the empty list, and with the issues while typing', () => {
+    order = 0;
+    const rows = [
+      ...board().filter((each) => each.group !== 'general'),
+      // Recent comes after the current project's rows and before other projects (`rootRows` adds it there).
+      issue('DPF-7', 'Dock doors stay locked', { recent: true }, { group: 'recent', order: 7.5 }),
+    ];
+    expect(ids(rank('', rows)).map(([group]) => group)).toEqual([
+      'subject',
+      'project',
+      'recent',
+      'projects',
+    ]);
+    expect(ids(rank('dock', rows))).toEqual([['issues', ['issue-DPF-7']]]);
+  });
+});
+
+describe('selectableWhilePending', () => {
+  const picked = (query: string, rows: readonly RankRow[] = board()) => {
+    const first = rank(query, rows)
+      .flatMap((group) => group.rows)
+      .find((ranked) => !ranked.row.locked)?.row;
+    return first && selectableWhilePending(first, query) ? first.id : null;
+  };
+
+  it('selects only the current project’s rows, issues and a project named by its whole key while a search is on its way', () => {
+    expect(picked('bac')).toBe('dsp-backlog');
+    expect(picked('dpf')).toBe('dpf');
+    for (const query of ['dep', 'dark', 'pe']) expect(picked(query)).toBeNull();
+    // On the board "log" finds Backlog first, a page of the current project; away from a project it finds Sign out, which waits.
+    expect(picked('log')).toBe('dsp-backlog');
+    expect(
+      picked(
+        'log',
+        board().filter((each) => !each.ofCurrentProject),
+      ),
+    ).toBeNull();
+    order = 0;
+    expect(picked('dpf-11', [issue('DPF-11', 'Looking up this key…', {}, { lookup: true })])).toBe(
+      'issue-DPF-11',
+    );
+    expect(picked('dock', [issue('DPF-7', 'Dock doors stay locked')])).toBe('issue-DPF-7');
+  });
+});
+
+describe('steady', () => {
+  it('keeps the rows shown in place when late rows land: the group stays, its rows stay, late ones join below and before General', () => {
+    order = 0;
+    const shown = board();
+    const recentRow = issue(
+      'DPF-7',
+      'Board doors stay locked',
+      { recent: true },
+      { group: 'recent' },
+    );
+    const before = steady(null, rank('board', [...shown, recentRow]));
+    expect(ids(before)).toEqual([
+      ['project', ['dsp-board']],
+      ['pages', ['dpf-board']],
+      ['issues', ['issue-DPF-7']],
+    ]);
+    // A late row of the current project would rank above the recent one: it joins below it.
+    const late = issue('DSP-31', 'Board columns lose their order');
+    const now = steady(before, rank('board', [...shown, recentRow, late]));
+    expect(ids(now)).toEqual([
+      ['project', ['dsp-board']],
+      ['pages', ['dpf-board']],
+      ['issues', ['issue-DPF-7', 'issue-DSP-31']],
+    ]);
+    const theme = row('dark', 'general', 'general', 'Board theme');
+    const added = steady(
+      steady(null, rank('board', [...shown, theme])),
+      rank('board', [...shown, theme, late]),
+    );
+    expect(ids(added).map(([group]) => group)).toEqual(['project', 'pages', 'issues', 'general']);
+  });
+
+  it('keeps at most 7 issue rows, those shown first', () => {
+    order = 0;
+    const first = Array.from({ length: 3 }, (_, n) => issue(`DPF-${n + 1}`, `Dock ${n}`));
+    const late = Array.from({ length: 7 }, (_, n) => issue(`DSP-${n + 1}`, `Dock ${n}`));
+    const before = steady(null, rank('dock', first));
+    const now = steady(before, rank('dock', [...first, ...late]));
+    expect(now[0]?.rows.map(({ row }) => row.id)).toEqual([
+      'issue-DPF-1',
+      'issue-DPF-2',
+      'issue-DPF-3',
+      'issue-DSP-1',
+      'issue-DSP-2',
+      'issue-DSP-3',
+      'issue-DSP-4',
     ]);
   });
 });

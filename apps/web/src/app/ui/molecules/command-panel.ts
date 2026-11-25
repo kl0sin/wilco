@@ -34,7 +34,8 @@ export interface CommandPanelView {
   query: string;
   groups: readonly CommandGroupView[];
   selected: string | null;
-  message: { text: string; detail?: string } | null;
+  /** `later`: it fades in after --delay-busy, so a short wait never flashes it ("Searching…"). */
+  message: { text: string; detail?: string; later?: boolean } | null;
   scope: string;
   enterVerb: 'open' | 'next step' | 'choose' | 'run' | 'close' | null;
   escapeVerb: 'back' | 'clear' | 'close';

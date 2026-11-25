@@ -201,7 +201,7 @@ const TYPED: CommandPanelView = {
     },
     {
       id: 'issues',
-      label: 'Issues in Dispatch',
+      label: 'Issues',
       rows: [
         {
           id: 'DSP-31',
@@ -239,7 +239,7 @@ const TYPED: CommandPanelView = {
     },
   ],
   selected: 'board',
-  scope: 'Titles in Dispatch, keys anywhere',
+  scope: 'Issues in every project, Dispatch first',
 };
 
 const MOVE: CommandPanelView = {
@@ -393,11 +393,10 @@ const MISS = (selected: boolean): CommandPanelView => ({
   query: 'zzqx',
   escapeVerb: 'clear',
   enterVerb: selected ? 'run' : null,
-  scope: 'Titles in Dispatch, keys anywhere',
+  scope: 'Issues in every project, Dispatch first',
   message: {
     text: 'Nothing matches “zzqx”',
-    detail:
-      'Issue titles are searched in Dispatch. A full key, like DPF-7, opens an issue from any project.',
+    detail: 'Issue titles and keys are searched in every project you can see.',
   },
   groups: [
     {
@@ -422,7 +421,7 @@ const MISSING: CommandPanelView = {
   query: 'DPF-99',
   escapeVerb: 'clear',
   enterVerb: null,
-  scope: 'Titles in Dispatch, keys anywhere',
+  scope: 'Issues in every project, Dispatch first',
   message: { text: 'No DPF-99. It does not exist, or you cannot see it.' },
   groups: [],
   selected: null,
@@ -433,7 +432,7 @@ const LOOKUP: CommandPanelView = {
   query: 'dpf-11',
   escapeVerb: 'clear',
   enterVerb: 'open',
-  scope: 'Titles in Dispatch, keys anywhere',
+  scope: 'Issues in every project, Dispatch first',
   groups: [
     {
       id: 'issues',

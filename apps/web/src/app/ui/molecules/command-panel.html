@@ -50,7 +50,7 @@
     <app-icon name="close" [size]="14" />
   </button>
 </div>
-<div class="message" [id]="uid + '-message'">
+<div class="message" [class.later]="view.message?.later" [id]="uid + '-message'">
   @if (view.message; as message) {
     <span class="message-text">{{ message.text }}</span>
     @if (message.detail) {
@@ -68,7 +68,7 @@
   aria-label="Results"
   i18n-aria-label
   [attr.aria-busy]="view.busy ? 'true' : null"
-  [hidden]="!view.groups.length"
+  [hidden]="!view.groups.length && !view.listMin"
   [style.--list-min.px]="view.listMin"
 >
   @for (key of views(); track key) {

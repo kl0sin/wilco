@@ -1,10 +1,11 @@
-import type { ProjectListItem } from '@wilco/contracts';
+import type { PersonRef, ProjectListItem, Status } from '@wilco/contracts';
 import {
   newIssueWords,
   type CommandVerb,
   type PageCommands,
   type VerbId,
 } from '../commands/command-registry';
+import type { RecentIssue } from '../commands/recent-issues';
 import { mayWork } from '../session/project-role';
 import type { ThemeChoice } from '../theme/theme.service';
 import type { IconName } from '../ui/atoms/icon';
@@ -19,9 +20,10 @@ export type RowRun =
   | { kind: 'navigate'; url: string }
   | { kind: 'close' }
   | { kind: 'theme'; to: ThemeChoice }
-  | { kind: 'verb'; verb: CommandVerb }
+  /** `title`: New issue “…” on a miss passes the typed words. */
+  | { kind: 'verb'; verb: CommandVerb; title?: string }
   /** The menu's own New issue: the Issues page of the project opens the dialog. */
-  | { kind: 'new-issue'; projectKey: string };
+  | { kind: 'new-issue'; projectKey: string; title?: string };
 /** A row of the root level: how it ranks, how it is drawn, and what it does. */
 export type RootRow = RankRow & { view: CommandRowView; run: RowRun };
 
@@ -39,7 +41,23 @@ export interface RootSources {
   page: PageCommands | null;
   can: { defineFields: boolean; createProject: boolean };
   theme: { resolved: 'light' | 'dark'; choice: ThemeChoice };
+  /** `readRecentIssues(person)`: newest first. */
+  recentIssues: readonly RecentIssue[];
 }
+
+/** An issue as a row draws it: a recent (no assignee, no project), a search hit (with both), or the lookup's answer. */
+export interface IssueHit {
+  key: string;
+  title: string;
+  status: Pick<Status, 'name' | 'color' | 'category'>;
+  /** Undefined for a recent issue, which keeps no assignee: no face then. */
+  assignee?: PersonRef | null;
+  project?: { key: string; name: string };
+}
+/** The exact key's lookup: on its way, answered, gone (a 404: no row), or failed (the network: "Open DPF-11"). */
+export type Lookup =
+  | { key: string; state: 'pending' | 'missing' | 'failed' }
+  | { key: string; state: 'found'; hit: IssueHit };
 
 /** The verbs in the one fixed order of the design ("What an empty query shows"), whatever order the page gives them in; the first five belong to the issue on screen, the rest to the current project. */
 export const VERB_ORDER: readonly VerbId[] = [
@@ -55,6 +73,8 @@ export const VERB_ORDER: readonly VerbId[] = [
 const SUBJECT_VERBS: readonly VerbId[] = ['move', 'assign', 'sprint', 'copy', 'edit'];
 /** Other projects in the empty list; the rest are found by typing. */
 const OTHER_PROJECTS = 4;
+/** Recent issues in the empty list; the fifth is found by typing. */
+const RECENT_SHOWN = 4;
 
 /** Every client row the root level offers, with its group and empty-list order, following "What an empty query shows". */
 export function rootRows(sources: RootSources): RootRow[] {
@@ -177,6 +197,21 @@ export function rootRows(sources: RootSources): RootRow[] {
       pageRow(null, view, 'project', { ofCurrentProject: true });
   }
 
+  // Recent issues: after the current project's rows, or first without a project; never the issue on screen.
+  const onScreen = sources.page?.subject?.key ?? /^\/issues\/([^/?#]+)/.exec(path)?.[1] ?? null;
+  sources.recentIssues
+    .filter((recent) => recent.key !== onScreen)
+    .forEach((recent, at) =>
+      rows.push(
+        issueRow(recent, key, {
+          group: 'recent',
+          order: rows.length,
+          recent: true,
+          ...(at < RECENT_SHOWN ? {} : { typedOnly: true }),
+        }),
+      ),
+    );
+
   const others = visible.filter((project) => project.key !== key);
   const first = switcherRows(visible, sources.recentProjects, '')
     .filter((project) => project.key !== key)
@@ -263,6 +298,114 @@ export function rootRows(sources: RootSources): RootRow[] {
   }
   return rows;
 }
+
+/** One issue's row: the status glyph, the key and the title; the assignee's face at the end for an issue of the current project, that project's tile and name for another's, nothing for a recent. Enter opens the issue. */
+export function issueRow(
+  hit: IssueHit,
+  projectKey: string | null,
+  more: Pick<RankRow, 'group' | 'order'> & { recent?: boolean; typedOnly?: boolean },
+): RootRow {
+  const id = issueRowId(hit.key);
+  const project = projectOfKey(hit.key);
+  // The tile is drawn from the key alone, so the key stands in for the project's id.
+  const other =
+    hit.project && project !== projectKey
+      ? { id: project, key: project, name: hit.project.name }
+      : null;
+  return {
+    id,
+    kind: 'issue',
+    group: more.group,
+    order: more.order,
+    text: hit.title,
+    ofCurrentProject: false,
+    ...(more.typedOnly ? { typedOnly: true } : {}),
+    issue: {
+      key: hit.key,
+      title: hit.title,
+      open: hit.status.category !== 'done',
+      recent: more.recent ?? false,
+      inCurrentProject: project === projectKey,
+    },
+    view: {
+      id,
+      kind: 'issue',
+      start: { kind: 'status', name: hit.status.name, color: hit.status.color },
+      issueKey: hit.key,
+      label: hit.title,
+      ...(other
+        ? { otherProject: other }
+        : hit.assignee !== undefined
+          ? { value: { glyph: { kind: 'person', person: hit.assignee, size: 16 }, text: '' } }
+          : {}),
+    },
+    run: { kind: 'navigate', url: `/issues/${hit.key}` },
+  };
+}
+
+/** The exact key's row while its lookup is on its way ("DPF-11 Looking up this key…") or after it failed ("Open DPF-11"), with the issue's row id, so the answer turns it into the issue's row in place. None once the key is known missing. */
+export function lookupRow(
+  lookup: Lookup,
+  projectKey: string | null,
+  order: number,
+): RootRow | null {
+  if (lookup.state === 'missing') return null;
+  if (lookup.state === 'found')
+    return {
+      ...issueRow(lookup.hit, projectKey, { group: 'issues', order, typedOnly: true }),
+      lookup: true,
+    };
+  const id = issueRowId(lookup.key);
+  const pending = lookup.state === 'pending';
+  return {
+    id,
+    kind: 'issue',
+    group: 'issues',
+    order,
+    text: '',
+    ofCurrentProject: false,
+    typedOnly: true,
+    lookup: true,
+    issue: {
+      key: lookup.key,
+      title: '',
+      open: true,
+      recent: false,
+      inCurrentProject: projectOfKey(lookup.key) === projectKey,
+    },
+    view: {
+      id,
+      kind: pending ? 'lookup' : 'issue',
+      start: { kind: 'icon', name: 'search' },
+      ...(pending
+        ? { issueKey: lookup.key, label: $localize`Looking up this key…` }
+        : { label: $localize`Open ${lookup.key}:key:` }),
+    },
+    run: { kind: 'navigate', url: `/issues/${lookup.key}` },
+  };
+}
+
+/** Adds issue rows to `rows`, one row per key: a row whose key is already there takes that row's place (its order and group) and keeps its recent mark, so a recent found by the search or the lookup is still one row. */
+export function withIssues(rows: readonly RootRow[], issues: readonly RootRow[]): RootRow[] {
+  const merged = [...rows];
+  for (const each of issues) {
+    const at = merged.findIndex((row) => row.id === each.id);
+    const known = merged[at];
+    if (!known) merged.push(each);
+    else
+      merged[at] = {
+        ...each,
+        group: known.group,
+        order: known.order,
+        ...(known.typedOnly ? { typedOnly: true } : {}),
+        ...(each.issue && known.issue?.recent ? { issue: { ...each.issue, recent: true } } : {}),
+      };
+  }
+  return merged;
+}
+
+export const issueRowId = (key: string) => `issue-${key}`;
+const projectOfKey = (key: string) => key.slice(0, key.lastIndexOf('-'));
 
 /** A localised list, one comma-separated message, so translators can add words. */
 function localList(words: string): string[] {

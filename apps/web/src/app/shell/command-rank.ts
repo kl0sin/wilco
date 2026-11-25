@@ -29,6 +29,17 @@ export interface RankRow {
   current?: boolean;
   /** Never selected. */
   locked?: boolean;
+  /** An issue row (a recent, the server's, or the lookup's): scored by `scoreIssue` alone. */
+  issue?: IssueRankInput;
+  /** The row of an exact key typed, before or after its lookup answered. */
+  lookup?: true;
+}
+export interface IssueRankInput {
+  key: string;
+  title: string;
+  open: boolean;
+  recent: boolean;
+  inCurrentProject: boolean;
 }
 /** `keyMarks`: the letters matched in `altText` (a project's key), when that was the better match. */
 export interface Ranked {
@@ -45,9 +56,14 @@ const KIND_BONUS: Record<RankRow['kind'], number> = {
   issue: 0,
   general: 0,
 };
-/** The most rows of a group shown while typing; groups not named are never capped (actions). */
-const CAP: Partial<Record<GroupId, number>> = { pages: 5, projects: 5, issues: 7 };
+/** The most rows of a group shown while typing; groups not named are never capped (actions). The Issues group's 7 are kept by `steady`, which knows the rows already shown. */
+const CAP: Partial<Record<GroupId, number>> = { pages: 5, projects: 5 };
+export const ISSUES_SHOWN = 7;
 const PHRASE_SCORE = 150;
+const EXACT_KEY = 10_000;
+/** The title tiers of an issue, from the label tiers: starts, word start, inside (every word at a word start counts as inside). */
+const TITLE_SCORE: Record<number, number> = { 300: 260, 230: 200, 180: 110, 120: 110 };
+const ISSUE_MIN = 2;
 const PHRASE_MIN = 3;
 const SYNONYM_MIN = 2;
 
@@ -93,7 +109,50 @@ export function scoreText(
   return null;
 }
 
-function scoreRow(query: string, row: RankRow): Ranked | null {
+/** What a query says about keys: a whole key (`[A-Z][A-Z0-9]{1,9}-[1-9][0-9]*`, any case) upper-cased in `key`; a key prefix ("dpf-") with `key` null; a bare number of 1 to 6 digits read as a key of the current project. Null otherwise, and for a bare number with no current project. Any case. */
+export function parseKey(query: string, projectKey: string | null): { key: string | null } | null {
+  const key = /^([a-z][a-z0-9]{1,9})-([1-9][0-9]*)?$/i.exec(query);
+  if (key) return { key: key[2] ? query.toUpperCase() : null };
+  if (projectKey !== null && /^[1-9][0-9]{0,5}$/.test(query))
+    return { key: `${projectKey}-${query}` };
+  return null;
+}
+
+/** Exact key (or a bare number read as one) 10,000; key prefix 520 − 4 × the key's length, from 2 characters; title 260 / 200 / 110 from 2 characters; then +18 open, +45 recent, +8 current project. A bare number marks only its digits. Null when nothing matches. `query` is normalised, `exact` is `parseKey`'s key. */
+export function scoreIssue(
+  query: string,
+  issue: IssueRankInput,
+  exact: string | null,
+): { score: number; marks: Marks; keyMarks: Marks } | null {
+  const terms = (issue.open ? 18 : 0) + (issue.recent ? 45 : 0) + (issue.inCurrentProject ? 8 : 0);
+  const key = issue.key.toLowerCase();
+  if (issue.key === exact) {
+    const from = key.startsWith(query) ? 0 : key.length - query.length;
+    return { score: EXACT_KEY + terms, marks: [], keyMarks: [[from, key.length]] };
+  }
+  if (query.length < ISSUE_MIN) return null;
+  if (key.startsWith(query))
+    return { score: 520 - 4 * key.length + terms, marks: [], keyMarks: [[0, query.length]] };
+  const title = scoreText(query, issue.title);
+  if (!title || title.score === 90) return null;
+  return { score: (TITLE_SCORE[title.score] ?? 0) + terms, marks: title.marks, keyMarks: [] };
+}
+
+/** Whether row 1 may be selected while a title search is on its way ("No fast Enter away from the project"): the lookup row, an issue row, a row of the issue on screen or of the current project, or a project whose whole key is the query. */
+export function selectableWhilePending(row: RankRow, query: string): boolean {
+  return (
+    row.lookup === true ||
+    row.kind === 'issue' ||
+    row.ofCurrentProject ||
+    (row.kind === 'project' && row.altText?.toLowerCase() === normaliseQuery(query))
+  );
+}
+
+function scoreRow(query: string, row: RankRow, exact: string | null): Ranked | null {
+  if (row.issue) {
+    const found = scoreIssue(query, row.issue, exact);
+    return found && { row, ...found };
+  }
   if (row.phrases) {
     const found =
       query.length >= PHRASE_MIN &&
@@ -115,6 +174,15 @@ function scoreRow(query: string, row: RankRow): Ranked | null {
     : { row, score, marks: best.marks };
 }
 
+/** While typing, the workspace pages join the Pages group and recent issues the Issues group. */
+const typingGroup = (row: RankRow): GroupId =>
+  row.group === 'workspace' ? 'pages' : row.group === 'recent' ? 'issues' : row.group;
+
+/** The Issues group's order: an exact key first, then the current project's issues, then the others, each by score (the scored list is already in score order, and the sort is stable). */
+const currentFirst = (a: Ranked, b: Ranked) =>
+  Number(b.score >= EXACT_KEY) - Number(a.score >= EXACT_KEY) ||
+  Number(b.row.issue?.inCurrentProject ?? false) - Number(a.row.issue?.inCurrentProject ?? false);
+
 /** Rows grouped by their group, in the order each group first appears in `ranked`. */
 function grouped(ranked: Ranked[], groupOf: (row: RankRow) => GroupId) {
   const groups = new Map<GroupId, Ranked[]>();
@@ -125,10 +193,11 @@ function grouped(ranked: Ranked[], groupOf: (row: RankRow) => GroupId) {
   return [...groups].map(([group, rows]) => ({ group, rows }));
 }
 
-/** Rows that match, scored with the kind, current-project, New issue and own-project terms, in groups ordered by their best row with General last; the empty query gives the empty list in its fixed order with typed-only rows left out. Row 1 of an empty query is the first row of this result that is not locked. While typing, the workspace pages join the Pages group. */
+/** Rows that match, scored with the kind, current-project, New issue and own-project terms, in groups ordered by their best row with General last; the empty query gives the empty list in its fixed order with typed-only rows left out. Row 1 of an empty query is the first row of this result that is not locked. While typing, the workspace pages join the Pages group and recent issues the Issues group, whose order puts `exact` (`parseKey`'s key) first, then the current project's issues. */
 export function rank(
   query: string,
   rows: readonly RankRow[],
+  exact: string | null = null,
 ): { group: GroupId; rows: Ranked[] }[] {
   const byOrder = (a: Ranked, b: Ranked) => a.row.order - b.row.order;
   const normal = normaliseQuery(query);
@@ -141,14 +210,43 @@ export function rank(
       (row) => row.group,
     );
   const scored = rows
-    .map((row) => scoreRow(normal, row))
+    .map((row) => scoreRow(normal, row, exact))
     .filter((ranked): ranked is Ranked => ranked !== null)
     .sort((a, b) => b.score - a.score || byOrder(a, b));
-  const groups = grouped(scored, (row) => (row.group === 'workspace' ? 'pages' : row.group)).map(
-    ({ group, rows }) => ({ group, rows: rows.slice(0, CAP[group] ?? rows.length) }),
-  );
+  const groups = grouped(scored, typingGroup).map(({ group, rows }) => ({
+    group,
+    rows: (group === 'issues' ? [...rows].sort(currentFirst) : rows).slice(
+      0,
+      CAP[group] ?? rows.length,
+    ),
+  }));
   return [
     ...groups.filter((group) => group.group !== 'general'),
     ...groups.filter((group) => group.group === 'general'),
   ];
+}
+
+export type RankedGroups = ReturnType<typeof rank>;
+
+/** The list as shown for one query ("Rows never move under a fast Enter"): `before` is the list shown for the same query, or null for a new one. Groups already shown keep their order, a late group goes after them and before General, and the Issues rows already shown keep their places, late ones joining below, at most 7 in all. */
+export function steady(before: RankedGroups | null, now: RankedGroups): RankedGroups {
+  const fresh = new Map(now.map((group) => [group.group, group]));
+  const kept = (before ?? []).map((group) => group.group).filter((id) => fresh.has(id));
+  const order = [...kept, ...now.map((group) => group.group).filter((id) => !kept.includes(id))];
+  const shown =
+    before?.find((group) => group.group === 'issues')?.rows.map(({ row }) => row.id) ?? [];
+  const place = ({ row }: Ranked) => {
+    const at = shown.indexOf(row.id);
+    return at < 0 ? shown.length : at;
+  };
+  return [...order.filter((id) => id !== 'general'), ...order.filter((id) => id === 'general')].map(
+    (id) => {
+      const group = fresh.get(id) ?? { group: id, rows: [] };
+      if (id !== 'issues') return group;
+      return {
+        group: id,
+        rows: [...group.rows].sort((a, b) => place(a) - place(b)).slice(0, ISSUES_SHOWN),
+      };
+    },
+  );
 }

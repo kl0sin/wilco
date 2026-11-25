@@ -252,6 +252,25 @@ describe('CommandPanel', () => {
     );
   });
 
+  it('lets a waiting message fade in later, and keeps an empty list at its minimum height, busy, while a search runs', async () => {
+    const { el, listbox } = await render({
+      ...ROOT,
+      groups: [],
+      selected: null,
+      message: { text: 'Searching every project…', later: true },
+      listMin: 240,
+      busy: true,
+    });
+    expect([
+      el.querySelector('.message')?.classList.contains('later'),
+      listbox.hidden,
+      listbox.style.getPropertyValue('--list-min'),
+      listbox.getAttribute('aria-busy'),
+    ]).toEqual([true, false, '240px', 'true']);
+    const settled = await render({ ...ROOT, groups: [], selected: null, message: null });
+    expect(settled.listbox.hidden).toBe(true);
+  });
+
   it('shows Back only in a step, and the crumbs as flat text joined by chevrons', async () => {
     const root = await render();
     expect(root.el.querySelector('button[aria-label="Back"]')).toBeNull();

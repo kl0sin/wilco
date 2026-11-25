@@ -99,6 +99,8 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await page.keyboard.press('ControlOrMeta+k');
   await expect(field(page)).toBeFocused();
   await page.keyboard.type('auto theme');
+  // A General row is not selected while the title search runs: wait for it.
+  await expect(selected(page)).toContainText('Use the Auto theme');
   await page.keyboard.press('Enter');
   await expect(page.locator('html')).not.toHaveAttribute('data-theme', /./);
 
@@ -173,6 +175,115 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await page.keyboard.press('Escape');
   await expect(newIssue).toHaveCount(0);
   expect(await titles(DSP)).toEqual(['Arrival window shows in the wrong time zone']);
+
+  // 9. Issues: by key in any project, by title in every project (the current one's first), from Recent, and New issue “…” on a miss.
+  const dock = 'Dock doors stay locked after the night shift';
+  const made = await page.request.post(`/api/v1/projects/${DPF}/issues`, {
+    data: { title: dock },
+    headers: origin(page),
+  });
+  expect(made.ok()).toBe(true);
+  // A whole key from another project, typed fast with Enter before any answer, opens it.
+  await openBoard(page, DSP);
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type(`${DPF}-1`.toLowerCase());
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/issues/${DPF}-1$`));
+  await expect(page.getByRole('heading', { level: 1, name: dock })).toBeVisible();
+  // The issue just opened is in Recent.
+  await openBoard(page, DSP);
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
+  await expect(menu(page).getByRole('group', { name: 'Recent' })).toContainText(`${DPF}-1`);
+  // A title word finds the current project's issue, selected, and the other project's issue names its project.
+  await page.keyboard.type('arrival');
+  await expect(selected(page)).toContainText('Arrival window shows in the wrong time zone');
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('dock doors');
+  await expect(menu(page).getByRole('option', { name: new RegExp(dock) })).toContainText(
+    'Depot floor',
+  );
+  // A missing key says so, with nothing selected, and Enter does nothing.
+  await page.keyboard.press('Escape');
+  await page.keyboard.type(`${DPF}-99`.toLowerCase());
+  const missingKey = menu(page).getByText(`No ${DPF}-99. It does not exist, or you cannot see it.`);
+  await expect(missingKey).toBeVisible();
+  await expect(selected(page)).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/board$`));
+  await checkAccessibility(page, 'the command menu saying a key is missing');
+  // A miss on the board: New issue “zzqx” is selected; Enter opens the dialog with the words as its title, the dialog's first Enter creates nothing, Mod+Enter creates it.
+  await page.keyboard.press('Escape');
+  await page.keyboard.type('zzqx');
+  await expect(menu(page).getByText('Nothing matches “zzqx”')).toBeVisible();
+  await expect(selected(page)).toContainText('New issue “zzqx”');
+  await checkAccessibility(page, 'the command menu with no match');
+  await page.keyboard.press('Enter');
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue('zzqx');
+  await page.keyboard.press('Enter');
+  await expect(newIssue).toBeVisible();
+  expect(await titles(DSP)).not.toContain('zzqx');
+  const createdZzqx = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith(`/api/v1/projects/${DSP}/issues`),
+  );
+  await page.keyboard.press('ControlOrMeta+Enter');
+  expect((await createdZzqx).ok()).toBe(true);
+  await expect(newIssue).toHaveCount(0);
+  expect(await titles(DSP)).toContain('zzqx');
+  // From the issue page the miss row is shown but not selected: a typo never leaves the page. Picking it goes through Issues and opens the dialog with the words.
+  await page.goto(`/issues/${DSP}-1`);
+  await expect(
+    page.getByRole('heading', { level: 1, name: 'Arrival window shows in the wrong time zone' }),
+  ).toBeVisible();
+  await expect(page.locator('aside .trigger .name', { hasText: 'Dispatch' })).toBeVisible();
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('zzqy');
+  await expect(menu(page).getByRole('option', { name: /New issue “zzqy”/ })).toContainText(
+    'Opens Issues in Dispatch',
+  );
+  await expect(selected(page)).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/issues/${DSP}-1$`));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
+  await expect(title).toBeFocused();
+  await expect(title).toHaveValue('zzqy');
+  await page.keyboard.press('Escape');
+  await expect(newIssue).toHaveCount(0);
+  // While a title search is on its way, the card never gets shorter than it was before the keystroke.
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/issues?*', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  await openBoard(page, DSP);
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('a');
+  const panel = menu(page).locator('app-command-panel');
+  const before = (await panel.boundingBox())!.height;
+  const searching = page.waitForRequest('**/api/v1/issues?*');
+  await page.keyboard.type('r');
+  await searching;
+  expect((await panel.boundingBox())!.height).toBeGreaterThanOrEqual(before);
+  release();
+  await page.unroute('**/api/v1/issues?*');
+  // The late row joins the list; the selection stays where it was (Board, a page of this project).
+  await expect(
+    menu(page).getByRole('option', { name: /Arrival window shows in the wrong time zone/ }),
+  ).toBeVisible();
+  await expect(selected(page)).toContainText('Board');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toBeHidden();
 
   // 7. At 390 × 844 with touch: the narrow button and the field in the slide-over open it, Close shows and closes, and focus goes to the narrow button.
   const narrow = await browser.newContext({

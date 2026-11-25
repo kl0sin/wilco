@@ -90,6 +90,10 @@ input::placeholder {
 .message:empty {
   display: none;
 }
+/* "Searching…": it waits --delay-busy before it shows, so a quick answer never flashes it. */
+.message.later {
+  animation: wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both;
+}
 /* A message with no list under it (nothing matches) keeps the same space below as above. */
 .message:has(+ .list[hidden]) {
   padding-block-end: var(--space-14);

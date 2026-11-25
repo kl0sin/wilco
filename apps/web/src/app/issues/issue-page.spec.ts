@@ -1,3 +1,4 @@
+import { readRecentIssues } from '../commands/recent-issues';
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -589,6 +590,47 @@ describe('IssuePage editing', () => {
       el.querySelector('app-move-panel'),
       el.querySelector('dd')?.textContent?.trim(),
     ]).toEqual([null, 'Closed']);
+  });
+  it('puts the issue it shows first in the recent issues, and its status after a move', async () => {
+    localStorage.clear();
+    const closed = status('Closed');
+    const allowed = FLEET.transitions.filter((transition) => transition.name === 'Closed');
+    const { el, fixture } = await render({
+      'GET /issues/FLT-449': ok({ ...issue, transitions: allowed }),
+      'POST /issues/FLT-449/transition': ok({
+        ...issue,
+        version: 4,
+        status: closed,
+        resolution: 'Duplicate',
+        transitions: [],
+      }),
+      'GET /projects/FLT/people': ok([]),
+    });
+    const first = () => readRecentIssues(ANNA.user.id)[0];
+    expect(first()).toEqual({
+      key: 'FLT-449',
+      title: 'Sign-in loop with single sign-on',
+      status: {
+        name: issue.status.name,
+        color: issue.status.color,
+        category: issue.status.category,
+      },
+    });
+    el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
+    await fixture.whenStable();
+    menuItems()[0]?.click();
+    await fixture.whenStable();
+    el.querySelector<HTMLInputElement>('app-move-panel input[value="Duplicate"]')?.click();
+    [...el.querySelectorAll('app-move-panel button')]
+      .find((button) => button.textContent?.trim() === 'Move')
+      ?.dispatchEvent(new MouseEvent('click'));
+    await fixture.whenStable();
+    expect(first()?.status).toEqual({
+      name: closed.name,
+      color: closed.color,
+      category: closed.category,
+    });
+    expect(readRecentIssues(ANNA.user.id)).toHaveLength(1);
   });
   it('sets the assignee and the priority from the rail, and edits the labels', async () => {
     const people = [{ id: ANNA.user.id, name: 'Anna K.', image: null }];

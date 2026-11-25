@@ -35,6 +35,8 @@ import { IssueSkeleton } from './issue-skeleton';
 import { IssueStore } from './issue.store';
 import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
+import { SessionStore } from '../session/session.store';
+import { rememberIssue } from '../commands/recent-issues';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
 
 const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
@@ -140,6 +142,7 @@ export class IssuePage {
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly session = inject(SessionStore);
   /** From the caller's role in the project (decision 6), never the session's rules: a Viewer changes nothing, a Member of a private project may. */
   protected readonly canUpdate = computed(() => mayWork(this.store.project()));
   protected readonly canMove = this.canUpdate;
@@ -169,6 +172,15 @@ export class IssuePage {
         this.waited.set(false);
         void this.open(key);
       });
+    });
+    // The command menu's Recent: the issue shown goes first, and again with what each change made of it (its title, its status).
+    effect(() => {
+      const issue = this.store.issue();
+      if (this.store.state() !== 'ready' || !issue) return;
+      const { key, title, status } = issue;
+      const { name, color, category } = status;
+      const person = this.session.person()?.id;
+      untracked(() => rememberIssue(person, { key, title, status: { name, color, category } }));
     });
     // Shown while the refused draft is open (frame 20): saved or cancelled, it takes the banner with it.
     effect(() => {

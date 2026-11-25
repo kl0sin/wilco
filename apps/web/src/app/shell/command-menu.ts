@@ -5,6 +5,7 @@ import {
   DestroyRef,
   ElementRef,
   Injector,
+  PendingTasks,
   afterNextRender,
   computed,
   inject,
@@ -14,9 +15,13 @@ import {
   viewChild,
 } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
+import { issueSchema, issueSearchSchema } from '@wilco/contracts';
 import { filter, firstValueFrom } from 'rxjs';
+import { ApiClient } from '../api/api-client';
+import { trackPending } from '../api/pending';
 import type { CommandVerb } from '../commands/command-registry';
 import { CommandRegistry } from '../commands/command-registry';
+import { readRecentIssues } from '../commands/recent-issues';
 import { ProjectsStore } from '../projects/projects.store';
 import { SessionStore } from '../session/session.store';
 import { ThemeService } from '../theme/theme.service';
@@ -26,8 +31,26 @@ import {
   type CommandGroupView,
   type CommandPanelView,
 } from '../ui/molecules/command-panel';
-import { rank, type GroupId, type Marks } from './command-rank';
-import { rootRows, type RootRow } from './command-rows';
+import {
+  normaliseQuery,
+  parseKey,
+  rank,
+  selectableWhilePending,
+  steady,
+  type GroupId,
+  type Marks,
+  type RankedGroups,
+} from './command-rank';
+import {
+  issueRow,
+  issueRowId,
+  lookupRow,
+  rootRows,
+  withIssues,
+  type IssueHit,
+  type Lookup,
+  type RootRow,
+} from './command-rows';
 import { currentUrl, projectKeyOf } from './current-url';
 import { projectShown } from './project-nav';
 import { readRecent } from './recent-projects';
@@ -52,6 +75,21 @@ const SAY_OPENED_MS = 500;
 const SAY_TYPED_MS = 300;
 /** The veil always left below the card under 900 px, the on-screen keyboard open or not ("List cap under 900 px"). */
 const VEIL_BELOW_PX = 120;
+/** The title search runs this long after the last keystroke ("Server rows: when, and how they join"). */
+const SEARCH_DEBOUNCE_MS = 150;
+/** The most the search answers (`issueSearchQuery`): all of it, since the current project's matches are put first here, out of an answer ordered by the newest change in any project. */
+const SEARCH_LIMIT = 20;
+/** The words of New issue “…” shown on its row; the title takes up to 100 (the query's cap). */
+const TITLE_SHOWN = 40;
+
+/** The last answer of the title search, for the query it was asked with: its rows stay while they still match a longer query. A failed one keeps the rows it had. */
+interface Answer {
+  query: string;
+  hits: readonly IssueHit[];
+  /** It came back with as many rows as asked: there may be more. */
+  full: boolean;
+  failed: boolean;
+}
 
 /** The command menu's container (design 2026-11-24, "Architecture in the Angular app"): it opens the panel in a CDK dialog over the veil, places the card, ranks the root level's rows (the current project's verbs and pages, other projects and their pages, the workspace pages and the theme rows), owns every key, the selection and the way focus goes back, and says the result count. Lazy: only the launcher loads it. */
 @Component({
@@ -128,9 +166,21 @@ export class CommandMenu {
   private pressed = false;
   private sayTimer: ReturnType<typeof setTimeout> | undefined;
 
+  private readonly api = inject(ApiClient);
+  private readonly tasks = inject(PendingTasks);
   protected readonly query = signal('');
+  private readonly normal = computed(() => normaliseQuery(this.query()));
   /** The person moved the highlight with the arrows or a real pointer move: a vanished selection then selects nothing. */
   private readonly moved = signal(false);
+  /** A search the query calls for is on its way, from the keystroke through the debounce to the answer. */
+  private readonly pending = signal(false);
+  private readonly answer = signal<Answer | null>(null);
+  private readonly lookup = signal<Lookup | null>(null);
+  /** The list's height kept as its minimum while a search is pending, so it never shrinks before the answer; 0 once the query settles. */
+  private readonly listMin = signal(0);
+  /** Counts searches: an answer for an older query, or after the menu closed, is dropped. */
+  private searches = 0;
+  private searchTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly projectKey = computed(() => {
     const key = projectKeyOf(this.url());
     return projectShown(key, this.projects.projects(), this.projects.failed()) ? key : null;
@@ -139,7 +189,9 @@ export class CommandMenu {
     const key = this.projectKey();
     return this.projects.projects()?.find((project) => project.key === key)?.name ?? key;
   });
-  private readonly rows = computed(() =>
+  /** The exact key the query names (a whole key, or a bare number in the current project), upper-cased; null for anything else. */
+  private readonly exact = computed(() => parseKey(this.normal(), this.projectKey())?.key ?? null);
+  private readonly clientRows = computed(() =>
     rootRows({
       url: this.url(),
       projectKey: this.projectKey(),
@@ -152,28 +204,93 @@ export class CommandMenu {
         createProject: this.session.can('create', 'Project'),
       },
       theme: { resolved: this.theme.resolved(), choice: this.theme.choice() },
+      recentIssues: readRecentIssues(this.session.person()?.id),
     }),
   );
-  private readonly byId = computed(() => new Map(this.rows().map((row) => [row.id, row])));
-  private readonly ranked = computed(() => rank(this.query(), this.rows()));
+  /** The client rows with the issues the lookup and the title search found, one row per key. */
+  private readonly rows = computed(() => {
+    const key = this.projectKey();
+    const lookup = this.lookup();
+    const found = lookup?.key === this.exact() ? lookupRow(lookup, key, 0) : null;
+    const hits = (this.answer()?.hits ?? []).map((hit, at) =>
+      issueRow(hit, key, { group: 'issues', order: at + 1, typedOnly: true }),
+    );
+    return withIssues(this.clientRows(), [...(found ? [found] : []), ...hits]);
+  });
+  /** The list for the query, ranked; for the same query, the rows shown keep their places when late rows land. */
+  private readonly ranked = linkedSignal<{ query: string; now: RankedGroups }, RankedGroups>({
+    source: () => ({
+      query: this.normal(),
+      now: rank(this.query(), this.rows(), this.exact()),
+    }),
+    // The empty list keeps its one fixed order: rows that change under it (the project list answering) are ranked again.
+    computation: (now, before) =>
+      steady(
+        before && now.query && before.source.query === now.query ? before.value : null,
+        now.now,
+      ),
+  });
+  /** No row matched once the query was searched ("No match"): the message, and New issue “…” when it may be offered. */
+  private readonly missed = computed(
+    () => this.normal() !== '' && !this.pending() && this.ranked().length === 0,
+  );
+  /** The rows the menu adds after the ranking: "All matches in Dispatch" at the end of the Issues group, and New issue “…” on a miss. */
+  private readonly extra = computed(() => ({ more: this.moreRow(), create: this.createRow() }));
+  private readonly byId = computed(
+    () =>
+      new Map(
+        [...this.rows(), ...Object.values(this.extra()).filter((row) => row !== null)].map(
+          (row) => [row.id, row],
+        ),
+      ),
+  );
+  /** The groups shown, with the extra rows in place. */
+  private readonly shown = computed<RankedGroups>(() => {
+    const { more, create } = this.extra();
+    const groups = this.ranked().map((group) =>
+      group.group === 'issues' && more
+        ? { ...group, rows: [...group.rows, { row: more, score: 0, marks: [] }] }
+        : group,
+    );
+    return create
+      ? [...groups, { group: 'project', rows: [{ row: create, score: 0, marks: [] }] }]
+      : groups;
+  });
   /** The rows the highlight may land on, in list order: locked rows are never selected, and are not results. */
   private readonly selectable = computed(() =>
-    this.ranked().flatMap((group) =>
+    this.shown().flatMap((group) =>
       group.rows.filter(({ row }) => !row.locked).map(({ row }) => row.id),
     ),
   );
   protected readonly count = computed(() => this.selectable().length);
-  /** The selected row's id. A new query selects row 1; a re-rank (the page's commands changed) keeps the row, and when it is gone selects row 1, or nothing once the person moved the highlight. */
+  /** Row 1, when it may be selected: while a search is pending only a row that cannot leave the project ("No fast Enter away from the project"), and New issue “…” only where it opens the dialog in place. */
+  private readonly first = computed(() => {
+    const id = this.selectable()[0];
+    const row = id === undefined ? undefined : this.byId().get(id);
+    if (!row) return null;
+    if (this.pending() && !selectableWhilePending(row, this.query())) return null;
+    if (row.id === 'create' && row.run.kind === 'new-issue') return null;
+    return row.id;
+  });
+  /** The exact key's lookup answered that it does not exist: nothing is selected until the person picks a row. */
+  private readonly missing = computed(
+    () => this.lookup()?.state === 'missing' && this.lookup()?.key === this.exact(),
+  );
+  /** The selected row's id. A new query selects row 1 (when it may be selected); a re-rank (late rows, the page's commands changed) keeps the row, and when it is gone, or nothing was selected, selects row 1, or nothing once the person moved the highlight or the key is missing. */
   private readonly selected = linkedSignal<
-    { query: string; ids: readonly string[] },
+    { query: string; ids: readonly string[]; first: string | null; missing: boolean },
     string | null
   >({
-    source: () => ({ query: this.query(), ids: this.selectable() }),
+    source: () => ({
+      query: this.normal(),
+      ids: this.selectable(),
+      first: this.first(),
+      missing: this.missing(),
+    }),
     computation: (now, before) => {
-      const first = now.ids[0] ?? null;
-      if (!before || before.source.query !== now.query) return first;
+      if (!before || before.source.query !== now.query) return now.first;
       if (before.value !== null && now.ids.includes(before.value)) return before.value;
-      return untracked(this.moved) ? null : first;
+      return untracked(this.moved) || now.missing ? null : now.first;
     },
   });
 
@@ -190,22 +307,48 @@ export class CommandMenu {
       fieldLabel: $localize`Search or jump to`,
       placeholder,
       query: this.query(),
-      groups: this.ranked().map((group) => this.groupView(group.group, group.rows)),
+      groups: this.shown().map((group) => this.groupView(group.group, group.rows)),
       selected,
-      // No match: the design's sentence; its scope line ("Issue titles are searched in Dispatch…") arrives with the title search in part 5, as the scope note does.
-      message:
-        this.query().trim() && this.ranked().length === 0
-          ? { text: $localize`Nothing matches “${this.query().trim()}:query:”` }
-          : null,
-      // Decision 9: no scope note at the root until the search that makes it true.
-      scope: '',
+      message: this.message()?.shown ?? null,
+      // Titles and keys are searched in every project the person reads, the current project's first.
+      scope: name
+        ? $localize`Issues in every project, ${name}:project: first`
+        : $localize`Issues in every project`,
       enterVerb: row ? enterVerb(row) : null,
       escapeVerb: this.query() ? 'clear' : 'close',
-      listMin: 0,
+      listMin: this.listMin(),
       slide: null,
-      busy: false,
+      busy: this.pending(),
     };
   });
+
+  /** The message under the field, as shown and as said: the missing key, a miss, a failed search, or the wait with nothing to show. */
+  private readonly message = computed<{ shown: CommandPanelView['message']; said: string } | null>(
+    () => {
+      const shown = this.shown().length > 0;
+      const lookup = this.lookup();
+      if (this.missing() && lookup) {
+        const text = $localize`No ${lookup.key}:key:. It does not exist, or you cannot see it.`;
+        return { shown: { text }, said: text };
+      }
+      if (shown) return null;
+      if (this.pending())
+        return { shown: { text: $localize`Searching every project…`, later: true }, said: '' };
+      if (!this.missed()) return null;
+      if (this.answer()?.query === this.normal() && this.answer()?.failed) {
+        const text = $localize`Titles could not be searched. Keys still open issues.`;
+        return { shown: { text }, said: text };
+      }
+      const typed = this.query().trim().replace(/\s+/g, ' ');
+      return {
+        shown: {
+          text: $localize`Nothing matches “${typed}:query:”`,
+          detail: $localize`Issue titles and keys are searched in every project you can see.`,
+        },
+        said: $localize`Nothing matches ${typed}:query:.`,
+      };
+    },
+  );
 
   constructor() {
     void this.projects.ensure();
@@ -221,6 +364,7 @@ export class CommandMenu {
       subscription.unsubscribe();
       viewport?.removeEventListener('resize', fit);
       clearTimeout(this.sayTimer);
+      clearTimeout(this.searchTimer);
     });
   }
 
@@ -230,9 +374,92 @@ export class CommandMenu {
   }
 
   protected type(value: string): void {
+    const before = this.normal();
+    const height = this.listHeight();
     this.query.set(value);
     this.moved.set(false);
+    if (this.normal() !== before) this.search(height);
     this.sayCount(SAY_TYPED_MS);
+  }
+
+  /** Starts the search the query calls for: the title search from 2 characters, and the lookup of an exact key, both 150 ms after the last keystroke. Pending starts now, so no fast Enter leaves the project during the debounce; the list keeps the height it had (`height`) until the query settles. */
+  private search(height: number): void {
+    clearTimeout(this.searchTimer);
+    const run = ++this.searches;
+    const text = this.normal();
+    const key = this.exact();
+    const titles = text.length >= 2;
+    if (!titles && key === null) {
+      this.settle();
+      return;
+    }
+    this.listMin.set(Math.max(this.pending() ? this.listMin() : 0, height));
+    this.pending.set(true);
+    // The key is a row at once, before its answer: a fast Enter opens it.
+    if (key !== null && this.lookup()?.key !== key) this.lookup.set({ key, state: 'pending' });
+    this.searchTimer = setTimeout(() => {
+      const current = () => run === this.searches && !this.done;
+      const asked: Promise<unknown>[] = [];
+      if (titles)
+        asked.push(
+          trackPending(this.tasks, () =>
+            this.api.get(
+              `/issues?text=${encodeURIComponent(text)}&limit=${SEARCH_LIMIT}`,
+              issueSearchSchema,
+            ),
+          ).then((result) => {
+            if (!current()) return;
+            const hits: readonly IssueHit[] = result.ok
+              ? result.data.items
+              : (this.answer()?.hits ?? []);
+            this.answer.set({
+              query: text,
+              hits,
+              full: result.ok && hits.length >= SEARCH_LIMIT,
+              failed: !result.ok,
+            });
+          }),
+        );
+      if (key !== null)
+        asked.push(
+          trackPending(this.tasks, () => this.api.get(`/issues/${key}`, issueSchema)).then(
+            (result) => {
+              if (!current()) return;
+              if (!result.ok) {
+                this.lookup.set({ key, state: result.status === 404 ? 'missing' : 'failed' });
+                return;
+              }
+              const project = result.data.projectKey;
+              const name =
+                this.projects.projects()?.find((each) => each.key === project)?.name ?? project;
+              this.lookup.set({
+                key,
+                state: 'found',
+                hit: { ...result.data, project: { key: project, name } },
+              });
+            },
+          ),
+        );
+      void Promise.all(asked).then(() => {
+        if (!current()) return;
+        this.settle();
+        this.sayCount(SAY_TYPED_MS);
+      });
+    }, SEARCH_DEBOUNCE_MS);
+  }
+
+  /** The query has settled: nothing is pending, and the list takes its own height. */
+  private settle(): void {
+    this.pending.set(false);
+    this.listMin.set(0);
+  }
+
+  /** The list's height on screen, its cap included (not its content's, which may pass the cap); 0 while it is hidden. */
+  private listHeight(): number {
+    return (
+      (this.panel().nativeElement as HTMLElement).querySelector<HTMLElement>('[role="listbox"]')
+        ?.offsetHeight ?? 0
+    );
   }
 
   /** Every key in the field (the panel's `keys`). Home, End and the page keys stay the field's, Tab the focus trap's; Mod+K is the launcher's. */
@@ -247,7 +474,10 @@ export class CommandMenu {
       case 'Enter':
         event.preventDefault();
         // A held or bounced Enter never acts.
-        if (!event.repeat) this.run(this.selected());
+        if (event.repeat) return;
+        if (this.selected() === null && this.pending())
+          announcePolitely(this.injector, $localize`Still searching`, () => !this.done);
+        else this.run(this.selected());
         return;
       case 'Escape':
         event.preventDefault();
@@ -309,11 +539,11 @@ export class CommandMenu {
         void this.jump(run.url);
         return;
       case 'verb':
-        this.verb(run.verb);
+        this.verb(run.verb, run.title ?? null);
         return;
       case 'new-issue':
         // The Issues page of the project takes the request once it has loaded, and opens its dialog; a cancelled or failed jump drops it.
-        this.registry.newIssueRequest.set({ projectKey: run.projectKey, title: null });
+        this.registry.newIssueRequest.set({ projectKey: run.projectKey, title: run.title ?? null });
         void this.jump(`/projects/${run.projectKey}`);
         return;
     }
@@ -333,10 +563,10 @@ export class CommandMenu {
   }
 
   /** A verb the page offers: the clipboard is a plain close; a dialog or the editor takes focus itself (decision 8). Its `open` runs once the menu has closed. */
-  private verb(verb: CommandVerb): void {
+  private verb(verb: CommandVerb, title: string | null): void {
     this.finish(verb.id === 'copy');
     const returnTo = this.data.returnTo;
-    void this.closed.then(() => verb.open?.({ title: null, returnTo }));
+    void this.closed.then(() => verb.open?.({ title, returnTo }));
   }
 
   private finish(restore: boolean): void {
@@ -358,13 +588,78 @@ export class CommandMenu {
     target?.focus();
   }
 
-  /** Says the result count once the list has settled; a newer call replaces one still due. */
+  /** Says the result count, or the message in its place, once the list has settled; a newer call replaces one still due, and a search still on its way says it when it lands. */
   private sayCount(after: number): void {
     clearTimeout(this.sayTimer);
     this.sayTimer = setTimeout(() => {
-      const text = this.countText().nativeElement.textContent?.trim() ?? '';
-      if (!this.done && text) announcePolitely(this.injector, text, () => !this.done);
+      if (this.done || this.pending()) return;
+      const text = this.message()?.said || this.countText().nativeElement.textContent?.trim();
+      if (text) announcePolitely(this.injector, text, () => !this.done);
     }, after);
+  }
+
+  /** "All matches in Dispatch", at the end of the Issues group once the search answered: when the answer was full (there may be more), or a match of the current project is not in the group (the 7 were full, with rows shown before it landed among them). It opens the project's Issues list searched for the same words. */
+  private moreRow(): RootRow | null {
+    const key = this.projectKey();
+    const answer = this.answer();
+    if (
+      key === null ||
+      this.pending() ||
+      !answer ||
+      answer.failed ||
+      answer.query !== this.normal()
+    )
+      return null;
+    const shown = new Set(
+      this.ranked()
+        .find((group) => group.group === 'issues')
+        ?.rows.map(({ row }) => row.id),
+    );
+    const hidden = answer.hits.some(
+      (hit) => hit.key.startsWith(`${key}-`) && !shown.has(issueRowId(hit.key)),
+    );
+    if (!answer.full && !hidden) return null;
+    const label = $localize`All matches in ${this.projectName()}:project:`;
+    const text = this.query().trim().replace(/\s+/g, ' ');
+    return {
+      id: 'more',
+      kind: 'page',
+      group: 'issues',
+      order: 0,
+      text: label,
+      ofCurrentProject: true,
+      view: { id: 'more', kind: 'more', start: { kind: 'icon', name: 'issues' }, label },
+      run: { kind: 'navigate', url: `/projects/${key}?text=${encodeURIComponent(text)}` },
+    };
+  }
+
+  /** New issue “…” on a miss ("No match"): only for free text (not a key, a bare number or a lookup) with a current project you may create in; it runs the page's New issue where the page has its button (selected), else the menu's own, which opens Issues (not selected). The title is the typed text as typed, up to 100 characters. */
+  private createRow(): RootRow | null {
+    const key = this.projectKey();
+    if (!this.missed() || key === null || parseKey(this.normal(), key) !== null) return null;
+    if (this.answer()?.query === this.normal() && this.answer()?.failed) return null;
+    const own = this.clientRows().find((row) => row.id === 'verb-new-issue');
+    if (!own || (own.run.kind !== 'verb' && own.run.kind !== 'new-issue')) return null;
+    const title = this.query().trim().replace(/\s+/g, ' ').slice(0, 100);
+    const words = title.length > TITLE_SHOWN ? `${title.slice(0, TITLE_SHOWN).trimEnd()}…` : title;
+    const label = $localize`New issue “${words}:title:”`;
+    const inPlace = own.run.kind === 'verb';
+    return {
+      id: 'create',
+      kind: 'action',
+      group: 'project',
+      order: 0,
+      text: label,
+      ofCurrentProject: true,
+      view: {
+        id: 'create',
+        kind: 'create',
+        start: { kind: 'icon', name: 'plus' },
+        label,
+        ...(inPlace ? {} : { meta: $localize`Opens Issues in ${this.projectName()}:project:` }),
+      },
+      run: { ...own.run, title },
+    };
   }
 
   /** Under 900 px the list's cap follows the visual viewport, so the input, the footer and some veil stay in sight with the on-screen keyboard open (`dvh` does not shrink for it). */
@@ -409,6 +704,14 @@ export class CommandMenu {
 
   private groupLabel(group: GroupId, ranked: ReturnType<typeof rank>[number]['rows']): string {
     switch (group) {
+      case 'issues':
+        // "Issues in Dispatch" while every row is the current project's, "Issues" once others are there.
+        return this.projectKey() !== null &&
+          ranked.every(({ row }) => !row.issue || row.issue.inCurrentProject)
+          ? $localize`Issues in ${this.projectName()}:project:`
+          : $localize`Issues`;
+      case 'recent':
+        return $localize`Recent`;
       case 'project':
         return this.projectName() ?? '';
       case 'projects':

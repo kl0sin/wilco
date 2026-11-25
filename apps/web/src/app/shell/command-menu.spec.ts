@@ -2,11 +2,13 @@ import { Component, DestroyRef, Injector, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import type { Me } from '@wilco/contracts';
-import { fakeServer } from '../api/testing';
+import { fakeServer, type Reply } from '../api/testing';
 import { CommandRegistry, type CommandVerb, type PageCommands } from '../commands/command-registry';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
+import { rememberIssue } from '../commands/recent-issues';
+import { fleetIssue, listItem } from '../issues/testing';
 import { ThemeService } from '../theme/theme.service';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { open, placeholderName, type CommandMenuHandle } from './command-menu';
@@ -37,6 +39,10 @@ function words(node: Element | null | undefined, all = false): string {
   const walk = (at: Node) => {
     if (at instanceof Element && !all && at.getAttribute('aria-hidden') === 'true') return;
     // A label or a key is one piece, its matched letters in elements of their own included.
+    if (at instanceof Element && at.matches('app-issue-key')) {
+      parts.push(at.textContent?.replace(/\s+/g, '') ?? '');
+      return;
+    }
     if (at instanceof Element && at.matches('.label, .meta')) {
       parts.push(at.textContent?.replace(/\s+/g, ' ').trim() ?? '');
       return;
@@ -61,14 +67,45 @@ function verb(id: CommandVerb['id'], label: string, more: Partial<CommandVerb> =
   return { id, label, synonyms: [], icon: 'plus', ...more };
 }
 
+/** An issue as the search answers it, of Dispatch unless its key says otherwise. */
+function hit(key: string, title: string) {
+  const project = key.startsWith('DPF-')
+    ? { key: 'DPF', name: 'Depot floor' }
+    : { key: 'DSP', name: 'Dispatch' };
+  return { ...listItem(fleetIssue({ key, projectKey: project.key, title })), project };
+}
+const found = (...items: ReturnType<typeof hit>[]): Reply => ({ status: 200, body: { items } });
+/** The search and the lookup answer through `issues(path)`; by default the search finds nothing and a key does not exist. */
+type Issues = (path: string) => Reply | Promise<Reply>;
+const NOTHING: Issues = (path) =>
+  path.startsWith('/issues?') ? found() : { status: 404, body: { code: 'not_found' } };
+
 async function at(
   url: string,
-  options: { me?: Me; page?: PageCommands; projects?: readonly unknown[] } = {},
+  options: {
+    me?: Me;
+    page?: PageCommands;
+    projects?: readonly unknown[];
+    issues?: Issues;
+  } = {},
 ) {
   const server = fakeServer({
     'GET /projects': { status: 200, body: options.projects ?? [DISPATCH, DEPOT] },
   });
-  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  /** The issue paths asked, in order. */
+  const asked: string[] = [];
+  const issues = options.issues ?? NOTHING;
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const path = String(input).replace('/api/v1', '');
+    if (!path.startsWith('/issues')) return server.fetch(input, init);
+    asked.push(path);
+    const reply = await issues(path);
+    if (reply === 'offline') throw new TypeError('Failed to fetch');
+    return new Response(JSON.stringify(reply.body ?? null), {
+      status: reply.status,
+      headers: { 'content-type': 'application/json' },
+    });
+  });
   TestBed.configureTestingModule({
     providers: [
       provideRouter([
@@ -108,7 +145,24 @@ async function at(
     handle = open(TestBed.inject(Injector), opener);
     await settle();
   };
-  return { router, page, opener, settle, press, type, reopen, handle: () => handle };
+  /** Past the search's debounce, and its answers in. */
+  const searched = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 160));
+    await settle();
+    await settle();
+  };
+  return {
+    router,
+    page,
+    opener,
+    settle,
+    press,
+    type,
+    searched,
+    asked,
+    reopen,
+    handle: () => handle,
+  };
 }
 
 describe('CommandMenu', () => {
@@ -177,8 +231,9 @@ describe('CommandMenu', () => {
   });
 
   it('moves with the arrows, wrapping, and says which way Enter and Escape go', async () => {
-    const { press, type } = await at('/projects/DSP/board');
-    const foot = () => words(document.querySelector('[role="dialog"] .foot'), true);
+    const { press, type, searched } = await at('/projects/DSP/board');
+    const foot = () =>
+      words(document.querySelector('[role="dialog"] .foot'), true).replace(/ Issues in.*$/, '');
     expect(foot()).toBe('↑ ↓ move ↵ open Esc close');
     await press('ArrowUp');
     expect(selected()).toBe('Connect your assistant');
@@ -188,6 +243,9 @@ describe('CommandMenu', () => {
     expect(selected()).toBe('Board Current');
     expect(foot()).toBe('↑ ↓ move ↵ close Esc close');
     await type('dark');
+    // A General row waits for the search.
+    expect(foot()).toBe('↑ ↓ move Esc clear');
+    await searched();
     expect(foot()).toBe('↑ ↓ move ↵ run Esc clear');
   });
 
@@ -281,8 +339,9 @@ describe('CommandMenu', () => {
   });
 
   it('gives focus back to the opener when the jump is cancelled', async () => {
-    const { press, type, router, opener } = await at('/stay');
+    const { press, type, searched, router, opener } = await at('/stay');
     await type('people');
+    await searched();
     await press('Enter');
     await new Promise((resolve) => setTimeout(resolve));
     expect([router.url, dialog(), document.activeElement]).toEqual(['/stay', null, opener]);
@@ -316,9 +375,10 @@ describe('CommandMenu', () => {
   });
 
   it('switches the theme from its row, after closing', async () => {
-    const { press, type, opener } = await at('/projects/DSP/board');
+    const { press, type, searched, opener } = await at('/projects/DSP/board');
     TestBed.inject(ThemeService).set('light');
     await type('dark');
+    await searched();
     await press('Enter');
     expect([dialog(), document.activeElement, TestBed.inject(ThemeService).resolved()]).toEqual([
       null,
@@ -328,14 +388,16 @@ describe('CommandMenu', () => {
   });
 
   it('offers New project and Custom fields only by their rules', async () => {
-    const { type } = await at('/projects/DSP/board');
+    const { type, searched } = await at('/projects/DSP/board');
     await type('new pro');
+    await searched();
     expect(options()).toEqual(['> New project']);
     await type('custom');
     expect(options()).toEqual([]);
     TestBed.resetTestingModule();
     const again = await at('/projects/DSP/board', { me: FIELDS });
     await again.type('custom');
+    await again.searched();
     expect(options()).toEqual(['> Custom fields']);
   });
 
@@ -452,24 +514,323 @@ describe('CommandMenu', () => {
   });
 
   it('counts the results for the live region, and says the count once the list has settled', async () => {
-    const { type } = await at('/projects/DSP/board');
+    const { type, searched } = await at('/projects/DSP/board');
     const count = () => document.querySelector('app-command-menu > [hidden]')?.textContent?.trim();
     expect(count()).toBe('8 results');
     await type('conn');
     expect(count()).toBe('1 result');
+    await searched();
+    await new Promise((resolve) => setTimeout(resolve, 300 + ANNOUNCE_DELAY_MS + 50));
+    expect(document.getElementById('wl-announcer')?.textContent).toBe('1 result');
+    // A miss says its sentence in place of the count, once the search answered.
     await type('zzqx');
     expect(count()).toBe('No results');
+    await searched();
     await new Promise((resolve) => setTimeout(resolve, 300 + ANNOUNCE_DELAY_MS + 50));
-    expect(document.getElementById('wl-announcer')?.textContent).toBe('No results');
+    expect(document.getElementById('wl-announcer')?.textContent).toBe('Nothing matches zzqx.');
   });
 
   it('says that nothing matches a query with no row, and nothing while rows match', async () => {
-    const { type } = await at('/projects/DSP/board');
-    const message = () => document.querySelector('.message')?.textContent?.trim();
+    const { type, searched } = await at('/projects/DSP/board');
+    const message = () => words(document.querySelector('[role="dialog"] .message')) || '';
     expect(message()).toBe('');
     await type('  zzqx ');
-    expect(message()).toBe('Nothing matches “zzqx”');
+    // Not before the search answered, which might find a title: the wait is said instead, fading in after --delay-busy.
+    expect(message()).toBe('Searching every project…');
+    expect(document.querySelector('[role="dialog"] .message')?.classList).toContain('later');
+    await searched();
+    expect(message()).toBe(
+      'Nothing matches “zzqx” Issue titles and keys are searched in every project you can see.',
+    );
     await type('bac');
     expect(message()).toBe('');
+    // One character cannot be searched: the miss shows at once.
+    await type('q');
+    expect(message()).toMatch(/^Nothing matches “q”/);
+  });
+
+  describe('issues', () => {
+    /** A reply the spec lets through when it chooses. */
+    function held() {
+      let release: (reply: Reply) => void = () => undefined;
+      const reply = new Promise<Reply>((resolve) => (release = resolve));
+      return { reply, release };
+    }
+    const DOCK = 'Dock doors stay locked after the night shift';
+    /** Waits past the debounce without waiting for requests a spec holds (`whenStable` would). */
+    const waited = () => new Promise((resolve) => setTimeout(resolve, 200));
+    /** Types without waiting for requests a spec holds. */
+    const typeNow = async (text: string) => {
+      const input = field();
+      if (!input) throw new Error('the menu is not open');
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    };
+
+    it('sends one lookup and one search after the last keystroke of a key typed fast, upper-cased, across every project', async () => {
+      const { type, searched, asked } = await at('/projects/DSP/board');
+      for (const typed of ['d', 'dp', 'dpf', 'dpf-', 'dpf-1', 'dpf-11']) await type(typed);
+      expect(asked).toEqual([]);
+      await searched();
+      expect([...asked].sort()).toEqual(['/issues/DPF-11', '/issues?text=dpf-11&limit=20']);
+    });
+
+    it('opens a whole key on a fast Enter, before any answer', async () => {
+      const { press, type, router, asked } = await at('/projects/DSP/board');
+      await type('dpf-11');
+      expect(selected()).toBe('DPF-11 Looking up this key…');
+      await press('Enter');
+      expect([router.url, dialog(), asked]).toEqual(['/issues/DPF-11', null, []]);
+    });
+
+    it('turns the lookup row into the issue’s row in place, keeping it selected, with its project at the end', async () => {
+      const lookup = held();
+      const issue = fleetIssue({ key: 'DPF-11', projectKey: 'DPF', title: DOCK });
+      const { type, searched } = await at('/projects/DSP/board', {
+        issues: (path) =>
+          path === '/issues/DPF-11' ? lookup.reply : found(hit('DPF-110', 'Dock ramp lights')),
+      });
+      await type('dpf-11');
+      await waited();
+      expect(options()).toEqual([
+        '> DPF-11 Looking up this key…',
+        'DPF-110 Dock ramp lights Depot floor',
+      ]);
+      lookup.release({ status: 200, body: issue });
+      await searched();
+      expect(options()).toEqual([
+        `> DPF-11 ${DOCK} Depot floor`,
+        'DPF-110 Dock ramp lights Depot floor',
+      ]);
+      const labels = [...document.querySelectorAll('[role="dialog"] .group-label')].map((label) =>
+        label.textContent?.trim(),
+      );
+      expect(labels).toEqual(['Issues']);
+    });
+
+    it('says a missing key, with nothing selected and Enter doing nothing, and offers no New issue for it', async () => {
+      const { type, searched, press, router } = await at('/projects/DSP/board', {
+        page: { verbs: [verb('new-issue', 'New issue', { open: vi.fn() })] },
+      });
+      await type('dpf-99');
+      await searched();
+      expect(words(document.querySelector('[role="dialog"] .message'))).toBe(
+        'No DPF-99. It does not exist, or you cannot see it.',
+      );
+      expect(options()).toEqual([]);
+      await press('Enter');
+      expect([router.url, dialog() !== null]).toEqual(['/projects/DSP/board', true]);
+    });
+
+    it('keeps the row of a key whose lookup failed on the network, to open it', async () => {
+      const { type, searched } = await at('/projects/DSP/board', {
+        issues: (path) => (path.startsWith('/issues?') ? found() : 'offline'),
+      });
+      await type('dpf-11');
+      await searched();
+      expect(options()).toEqual(['> Open DPF-11']);
+    });
+
+    it('keeps the rows shown and the selection in place when late rows land, and selects nothing away from the project meanwhile', async () => {
+      rememberIssue(ANNA.user.id, {
+        key: 'DPF-7',
+        title: DOCK,
+        status: { name: 'To do', color: 'st-todo', category: 'todo' },
+      });
+      const search = held();
+      const { type, searched, press } = await at('/projects/DSP/board', {
+        issues: () => search.reply,
+      });
+      await type('dock');
+      // The recent issue is a row at once, and may be selected while the search runs.
+      expect(options()).toEqual([`> DPF-7 ${DOCK}`]);
+      search.release(found(hit('DSP-31', 'Dock schedule for the early shift'), hit('DPF-7', DOCK)));
+      await searched();
+      expect(options()).toEqual([
+        `> DPF-7 ${DOCK} Depot floor`,
+        'DSP-31 Dock schedule for the early shift',
+      ]);
+      // Typing on: "dep" matches only another project while its search runs.
+      await type('dep');
+      expect(selected()).toBeNull();
+      await press('Enter');
+      expect(dialog()).not.toBeNull();
+    });
+
+    it('says “Still searching” on an Enter with nothing selected while the search runs', async () => {
+      const search = held();
+      await at('/projects/DSP/board', { issues: () => search.reply });
+      await typeNow('dark');
+      field()?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS + 50));
+      expect([dialog() !== null, document.getElementById('wl-announcer')?.textContent]).toEqual([
+        true,
+        'Still searching',
+      ]);
+    });
+
+    it('keeps the list at its height while the search runs, and lets it take its own once the answer lands', async () => {
+      const search = held();
+      const { type, searched } = await at('/projects/DSP/board', { issues: () => search.reply });
+      const list = () => document.querySelector<HTMLElement>('[role="dialog"] [role="listbox"]');
+      vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(280);
+      await type('zzqx');
+      expect([list()?.style.getPropertyValue('--list-min'), list()?.hidden]).toEqual([
+        '280px',
+        false,
+      ]);
+      expect(list()?.getAttribute('aria-busy')).toBe('true');
+      search.release(found());
+      await searched();
+      expect([list()?.style.getPropertyValue('--list-min'), list()?.hidden]).toEqual(['0px', true]);
+    });
+
+    it('drops an answer for an older query', async () => {
+      const first = held();
+      const { searched } = await at('/projects/DSP/board', {
+        issues: (path) => (path.includes('text=do&') ? first.reply : found()),
+      });
+      await typeNow('do');
+      await waited();
+      // "dock" answers with nothing, then the late answer for "do" lands with a row that would match "dock".
+      await typeNow('dock');
+      await waited();
+      first.release(found(hit('DSP-31', 'Dock schedule for the early shift')));
+      await searched();
+      expect(options()).toEqual([]);
+    });
+
+    it('says a failed search when nothing is shown, and offers nothing to create', async () => {
+      const { type, searched } = await at('/projects/DSP/board', {
+        page: { verbs: [verb('new-issue', 'New issue', { open: vi.fn() })] },
+        issues: () => ({ status: 500, body: {} }),
+      });
+      await type('zzqx');
+      await searched();
+      expect([words(document.querySelector('[role="dialog"] .message')), options()]).toEqual([
+        'Titles could not be searched. Keys still open issues.',
+        [],
+      ]);
+    });
+
+    it('names the group after the current project while all its issues are the project’s, and ends it with All matches when the answer is full', async () => {
+      const many = Array.from({ length: 20 }, (_, n) => hit(`DSP-${n + 1}`, `Dock ${n + 1}`));
+      const { type, searched, settle, press, router, opener } = await at('/projects/DSP', {
+        issues: () => found(...many),
+      });
+      await type('dock');
+      await searched();
+      const labels = [...document.querySelectorAll('[role="dialog"] .group-label')].map((label) =>
+        label.textContent?.trim(),
+      );
+      expect(labels[0]).toBe('Issues in Dispatch');
+      expect(options().filter((option) => /^(> )?DSP-/.test(option)).length).toBe(7);
+      expect(options().at(-1)).toBe('All matches in Dispatch');
+      await press('ArrowUp');
+      await press('Enter');
+      // From Issues of the same project only the query changes: a plain close.
+      await settle();
+      expect([router.url, dialog(), document.activeElement]).toEqual([
+        '/projects/DSP?text=dock',
+        null,
+        opener,
+      ]);
+    });
+
+    it('offers All matches when a match of the current project is left out of the 7, the answer not full', async () => {
+      for (const n of [1, 2, 3])
+        rememberIssue(ANNA.user.id, {
+          key: `DPF-${n}`,
+          title: `Dock ${n}`,
+          status: { name: 'To do', color: 'st-todo', category: 'todo' },
+        });
+      const dsp = Array.from({ length: 5 }, (_, n) => hit(`DSP-${n + 1}`, `Dock ${n + 10}`));
+      const { type, searched } = await at('/projects/DSP/board', { issues: () => found(...dsp) });
+      await type('dock');
+      await searched();
+      // The three recent issues were shown first and keep their places: four of Dispatch's five fit.
+      expect(options().filter((option) => /^(> )?DSP-/.test(option))).toHaveLength(4);
+      expect(options().at(-1)).toBe('All matches in Dispatch');
+    });
+
+    it('offers New issue “…” on a miss, selected where the page opens its dialog in place, with the words as typed', async () => {
+      const opened = vi.fn();
+      const { type, searched, press, opener } = await at('/projects/DSP/board', {
+        page: { verbs: [verb('new-issue', 'New issue', { open: opened })] },
+      });
+      await type('Zzqx  the depot');
+      expect(options()).toEqual([]);
+      await searched();
+      expect(options()).toEqual(['> New issue “Zzqx the depot”']);
+      await press('Enter');
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(opened.mock.calls).toEqual([[{ title: 'Zzqx the depot', returnTo: opener }]]);
+    });
+
+    it('shows at most 40 of the words and sends up to 100', async () => {
+      const opened = vi.fn();
+      const { type, searched, press } = await at('/projects/DSP/board', {
+        page: { verbs: [verb('new-issue', 'New issue', { open: opened })] },
+      });
+      const long = `Zzqx ${'dock '.repeat(30)}`.trim();
+      await type(long);
+      await searched();
+      expect(options()).toEqual([`> New issue “${long.slice(0, 40).trimEnd()}…”`]);
+      await press('Enter');
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(opened.mock.calls[0]?.[0].title).toBe(long.slice(0, 100));
+    });
+
+    it('offers it unselected on Members, opening Issues with the title, and never to a Viewer or without a project', async () => {
+      const { type, searched, press, router } = await at('/projects/DSP/members');
+      await type('zzqx');
+      await searched();
+      expect(options()).toEqual(['New issue “zzqx” Opens Issues in Dispatch']);
+      await press('Enter');
+      expect(dialog()).not.toBeNull();
+      await press('ArrowDown');
+      await press('Enter');
+      expect([router.url, TestBed.inject(CommandRegistry).newIssueRequest()]).toEqual([
+        '/projects/DSP',
+        { projectKey: 'DSP', title: 'zzqx' },
+      ]);
+      for (const where of [
+        { url: '/projects/DSP/members', projects: [{ ...DISPATCH, role: 'Viewer' }, DEPOT] },
+        {
+          url: '/projects/DSP/members',
+          projects: [{ ...DISPATCH, archivedAt: '2026-11-01T00:00:00.000Z' }, DEPOT],
+        },
+        { url: '/people', projects: [DISPATCH, DEPOT] },
+      ]) {
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+        const again = await at(where.url, { projects: where.projects });
+        await again.type('zzqx');
+        await again.searched();
+        expect(options()).toEqual([]);
+      }
+    });
+
+    it('lists recent issues in the empty list, without the issue on screen', async () => {
+      for (const [key, title] of [
+        ['DSP-14', 'Arrival window shows in the wrong time zone'],
+        ['DPF-7', DOCK],
+      ] as const)
+        rememberIssue(ANNA.user.id, {
+          key,
+          title,
+          status: { name: 'To do', color: 'st-todo', category: 'todo' },
+        });
+      await at('/issues/DSP-7');
+      const labels = [...document.querySelectorAll('[role="dialog"] .group-label')].map((label) =>
+        label.textContent?.trim(),
+      );
+      expect(labels).toContain('Recent');
+      expect(options()).toContain(`DPF-7 ${DOCK}`);
+      expect(options()).toContain('DSP-14 Arrival window shows in the wrong time zone');
+    });
   });
 });
