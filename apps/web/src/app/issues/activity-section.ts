@@ -1,10 +1,23 @@
-import { Component, ElementRef, computed, inject, input, output, viewChild } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import type { ActivityItem, ActivityShow, PersonRef, ProjectField, Status } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
+import { reducedMotion } from '../ui/atoms/reorder-motion';
 import { EntriesFoot } from '../ui/molecules/entries-foot';
 import { foldOrderMoves } from './activity-fold';
 import { ActivityList, type CommentWriting } from './activity-list';
-import { CommentComposer } from './comment-composer';
+import { CommentComposer, type ComposerPlace } from './comment-composer';
 import type { CommentEntry } from './comment-entry';
 
 export type { CommentWriting } from './activity-list';
@@ -81,31 +94,34 @@ const FOOT: Readonly<Record<ActivityShow, { more: string; busy: string }>> = {
             [status]="writer.status"
             [readOnly]="writer.readOnly"
             [rows]="items().length > 0"
-            (opened)="compose.emit()"
+            (opened)="ask()"
             (typed)="composeTyped.emit($event)"
             (send)="composeSend.emit()"
             (cancelled)="composeCancel.emit()"
           />
         }
-        <app-activity-list
-          [items]="items()"
-          [statuses]="statuses()"
-          [fields]="fields()"
-          [link]="link()"
-          [writing]="writing()"
-          (copied)="copied.emit($event)"
-          (follow)="follow.emit($event)"
-          (edit)="edit.emit($event)"
-          (remove)="remove.emit($event)"
-          (editTyped)="editTyped.emit($event)"
-          (editSave)="editSave.emit()"
-          (editCancel)="editCancel.emit()"
-        />
-        @if (hasMore()) {
-          <app-entries-foot [busy]="loading()" [busyLabel]="foot().busy" (more)="more.emit()">{{
-            foot().more
-          }}</app-entries-foot>
-        }
+        <!-- The rows and the foot, led as one when the composer opens or closes. -->
+        <div class="rows">
+          <app-activity-list
+            [items]="items()"
+            [statuses]="statuses()"
+            [fields]="fields()"
+            [link]="link()"
+            [writing]="writing()"
+            (copied)="copied.emit($event)"
+            (follow)="follow.emit($event)"
+            (edit)="edit.emit($event)"
+            (remove)="remove.emit($event)"
+            (editTyped)="editTyped.emit($event)"
+            (editSave)="editSave.emit()"
+            (editCancel)="editCancel.emit()"
+          />
+          @if (hasMore()) {
+            <app-entries-foot [busy]="loading()" [busyLabel]="foot().busy" (more)="more.emit()">{{
+              foot().more
+            }}</app-entries-foot>
+          }
+        </div>
       </div>
     }
   `,
@@ -136,6 +152,18 @@ const FOOT: Readonly<Record<ActivityShow, { more: string; busy: string }>> = {
     /* The rounded corners still clip, but the card is no scroll container, so a sticky toolbar inside sticks to the page (comments design "The card's inset and surface"). */
     .box {
       overflow: clip;
+    }
+    /* The rows carry the card's surface, over the composer's foot as it is uncovered; while they are led the card's bottom edge travels on them (the card's clip cuts its own). */
+    .rows {
+      --rows-edge: 1px; /* the card's edge, as its shadow draws it */
+      position: relative;
+      z-index: var(--z-content);
+      background: var(--card);
+    }
+    .flying .rows {
+      border-end-start-radius: var(--radius-card);
+      border-end-end-radius: var(--radius-card);
+      box-shadow: 0 var(--rows-edge) 0 var(--hairline);
     }
     @media (width < 640px) {
       .head {
@@ -181,6 +209,78 @@ export class ActivitySection {
   protected readonly choices = CHOICES;
   protected readonly foot = computed(() => FOOT[this.show()]);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
+  /** The person opened the composer here (a draft restored on load opens it without motion). */
+  private asked = false;
+
+  constructor() {
+    // Runs while the Activity card is checked, before the composer and the list under it are drawn again: what stands where is still the old picture.
+    let was: boolean | undefined;
+    effect(() => {
+      const open = this.composer()?.open;
+      untracked(() => {
+        const moved =
+          was !== undefined && open !== undefined && open !== was && (!open || this.asked);
+        was = open;
+        this.asked = false;
+        if (moved && !reducedMotion()) this.lead();
+      });
+    });
+  }
+
+  /** "Write a comment" was pressed. */
+  protected ask(): void {
+    this.asked = true;
+    this.compose.emit();
+  }
+
+  /** The rows below are shown where they stood and led to their new place (a FLIP on transform, `--dur-base` on `--curve-move`), and the card's new bottom is uncovered with them, or its old bottom covered, so its edge never runs ahead; the composer's face and words do the same (`CommentComposer.settle`). A sent comment is new at the top: the rows that were there are led from where they stood. */
+  private lead(): void {
+    const card = this.host.querySelector<HTMLElement>('.box');
+    const rows = this.host.querySelector<HTMLElement>('.rows');
+    const writer = this.writer();
+    if (!card || !rows) return;
+    const row = rows.querySelector('ol.wl-entries > li');
+    const top = (el: Element) => el.getBoundingClientRect().top - card.getBoundingClientRect().top;
+    const before = row ? top(row) : null;
+    const place: ComposerPlace | undefined = writer?.place();
+    afterNextRender(
+      {
+        write: () => {
+          if (place) this.writer()?.settle(place);
+          // From where a flight still running left them: its styles go first.
+          for (const el of [rows, card]) el.style.cssText = '';
+          card.classList.remove('flying');
+          if (before === null || !row?.isConnected) return;
+          const d = before - top(row);
+          if (Math.abs(d) < 0.5) return;
+          const clip = (bottom: number) =>
+            `inset(-4px -4px ${bottom}px -4px round var(--radius-card))`;
+          rows.style.transform = `translateY(${d}px)`;
+          card.classList.add('flying');
+          // Grown: its new bottom is uncovered with the rows. Shrunk: it keeps its height for the flight and its bottom is covered as they rise.
+          if (d < 0) card.style.clipPath = clip(-d - 1);
+          else {
+            card.style.minHeight = `${card.getBoundingClientRect().height + d}px`;
+            card.style.clipPath = clip(-1);
+          }
+          rows.getBoundingClientRect();
+          rows.style.transition = 'transform var(--dur-base) var(--curve-move)';
+          rows.style.transform = '';
+          card.style.transition = 'clip-path var(--dur-base) var(--curve-move)';
+          card.style.clipPath = clip(d > 0 ? d - 1 : -1);
+          const landed = (event: Event) => {
+            if (event.target !== rows) return;
+            rows.removeEventListener('transitionend', landed);
+            for (const el of [rows, card]) el.style.cssText = '';
+            card.classList.remove('flying');
+          };
+          rows.addEventListener('transitionend', landed);
+        },
+      },
+      { injector: this.injector },
+    );
+  }
 
   protected choose(show: ActivityShow): void {
     if (show !== this.show()) this.showChange.emit(show);

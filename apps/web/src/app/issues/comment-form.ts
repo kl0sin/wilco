@@ -54,6 +54,10 @@ const WRITTEN = /\S/;
       display: block;
       min-inline-size: 0;
     }
+    /* The composer's opening lets the foot in last (comment-composer.ts sets it); an edit in place has none. */
+    app-editor-foot {
+      animation: var(--editor-foot-enter, none);
+    }
   `,
 })
 export class CommentForm {

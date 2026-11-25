@@ -80,6 +80,9 @@
   --press: #0e142812;
   --signal-soft: #ffede3;
   --sheet-shadow: 0 0 0 1px #0e142810, 0 1px 3px #0e14280a;
+  /* The comment composer's closed field (comments design, variant A): a quiet fill on the card, and one step further under the pointer (--lane with --press over it, flattened). */
+  --composer-fill: var(--lane);
+  --composer-fill-hover: #dce0e6;
 }
 
 :root[data-theme='dark'] {
@@ -160,6 +163,9 @@
   --press: #ffffff16;
   --signal-soft: #3a1e12;
   --sheet-shadow: 0 0 0 1px #ffffff12;
+  /* The comment composer's closed field: the same step from the card as in light. */
+  --composer-fill: var(--canvas);
+  --composer-fill-hover: var(--rail);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -241,6 +247,9 @@
     --press: #ffffff16;
     --signal-soft: #3a1e12;
     --sheet-shadow: 0 0 0 1px #ffffff12;
+    /* The comment composer's closed field: the same step from the card as in light. */
+    --composer-fill: var(--canvas);
+    --composer-fill-hover: var(--rail);
   }
 }
 

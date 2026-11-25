@@ -336,7 +336,7 @@ describe('ActivitySection, writing (comments plan Task 3.8)', () => {
     expect([
       [...(box?.children ?? [])].map((child) => child.tagName.toLowerCase()),
       el.querySelector('app-comment-composer')?.classList.contains('divided'),
-    ]).toEqual([['app-comment-composer', 'app-activity-list'], true]);
+    ]).toEqual([['app-comment-composer', 'div'], true]);
   });
 
   it('always draws the card when there is a composer: under Comments with none, the composer alone', async () => {
@@ -346,7 +346,7 @@ describe('ActivitySection, writing (comments plan Task 3.8)', () => {
       el.querySelector('app-comment-composer')?.classList.contains('divided'),
       el.querySelectorAll('ol.wl-entries > li').length,
       el.querySelector('app-entries-foot'),
-    ]).toEqual([['app-comment-composer', 'app-activity-list'], false, 0, null]);
+    ]).toEqual([['app-comment-composer', 'div'], false, 0, null]);
   });
 
   it('shows the read-only line in the composer’s place for a Viewer and an archived project', async () => {
@@ -358,6 +358,88 @@ describe('ActivitySection, writing (comments plan Task 3.8)', () => {
       'You can read Dispatch. Members can comment.',
       'Dispatch is archived. Its comments can be read, not changed.',
     ]);
+  });
+
+  describe('leads the rows when the composer opens and closes (comments design, composer variant A)', () => {
+    /** jsdom lays nothing out: the first row stands 64 px under the card's top with the field closed, 196 px with the form open, and each further row 50 px lower. */
+    function layout(): string[] {
+      const seen: string[] = [];
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        const box = this.closest('.box');
+        const open = !!box?.querySelector('app-comment-form');
+        const at = box ? [...box.querySelectorAll('ol.wl-entries > li')].indexOf(this) : -1;
+        if (at === 0) seen.push(open ? 'open' : 'closed');
+        return new DOMRect(0, at < 0 ? 0 : (open ? 196 : 64) + 50 * at, 600, at < 0 ? 0 : 50);
+      });
+      return seen;
+    }
+    /** Every style the element wore, in order (a style set and cleared in one task leaves no trace in the DOM). */
+    function worn(node: Element): () => string[] {
+      const styles: string[] = [];
+      const keep = (records: MutationRecord[]) =>
+        styles.push(...records.map((record) => record.oldValue ?? ''));
+      const watch = new MutationObserver(keep);
+      watch.observe(node, { attributeFilter: ['style'], attributeOldValue: true });
+      return () => {
+        keep(watch.takeRecords());
+        return [...styles, node.getAttribute('style') ?? ''];
+      };
+    }
+    const card = (el: HTMLElement) => el.querySelector<HTMLElement>('.box')!;
+    const rows = (el: HTMLElement) => el.querySelector<HTMLElement>('.rows')!;
+    afterEach(() => {
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    });
+
+    it('opening: measures the rows before the form is drawn, moves them back 132 px and lets them slide down', async () => {
+      const { el, fixture } = await write([mine, created]);
+      const seen = layout();
+      const styles = worn(rows(el));
+      el.querySelector<HTMLButtonElement>('app-comment-composer button.write')?.click();
+      fixture.componentRef.setInput('composer', composer({ open: true }));
+      await fixture.whenStable();
+      const all = styles();
+      expect([
+        seen[0],
+        all.some((style) => style.includes('translateY(-132px)')),
+        all.at(-1)?.includes('transition: transform'),
+        card(el).classList.contains('flying'),
+      ]).toEqual(['closed', true, true, true]);
+    });
+
+    it('closing: leads the rows up 132 px while the card keeps its height for the flight', async () => {
+      const { el, fixture } = await write([mine, created], composer({ open: true }));
+      layout();
+      const styles = worn(rows(el));
+      fixture.componentRef.setInput('composer', composer());
+      await fixture.whenStable();
+      expect([
+        styles().some((style) => style.includes('translateY(132px)')),
+        card(el).style.minHeight !== '',
+        card(el).classList.contains('flying'),
+      ]).toEqual([true, true, true]);
+    });
+
+    it('stays still for a draft restored on load, and under reduced motion', async () => {
+      layout();
+      const restored = await write([mine, created]);
+      restored.fixture.componentRef.setInput('composer', composer({ open: true, restored: true }));
+      await restored.fixture.whenStable();
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('reduce') }));
+      const reduced = await write([mine, created]);
+      reduced.el.querySelector<HTMLButtonElement>('app-comment-composer button.write')?.click();
+      reduced.fixture.componentRef.setInput('composer', composer({ open: true }));
+      await reduced.fixture.whenStable();
+      expect([
+        card(restored.el).classList.contains('flying'),
+        rows(restored.el).getAttribute('style'),
+        card(reduced.el).classList.contains('flying'),
+        rows(reduced.el).getAttribute('style'),
+      ]).toEqual([false, null, false, null]);
+    });
   });
 
   it('passes the composer’s asks up', async () => {

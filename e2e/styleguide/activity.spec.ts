@@ -225,10 +225,31 @@ for (const width of [1280, 390] as const)
       expect(await textStart(composer.getByRole('button', { name: 'Write a comment' }))).toBe(
         rowText,
       );
-      // No fill and no ring at rest.
+      // Variant A, a quiet field: a 36 px fill in --composer-fill with no ring, 8 px into the gutter so its words sit on the column above, its right edge the time's; the face centred on it.
       const write = composer.getByRole('button', { name: 'Write a comment' });
-      expect(await style(write, 'background-color')).toBe('rgba(0, 0, 0, 0)');
+      const fill = composer.locator('.fill');
+      expect(await style(fill, 'background-color')).toBe(
+        await resolved(page, 'var(--composer-fill)'),
+      );
       expect(await style(write, 'box-shadow')).toBe('none');
+      expect(await style(fill, 'box-shadow')).toBe('none');
+      const box = (await fill.boundingBox())!;
+      const time = (await row.locator(':scope > .meta, :scope > time').first().boundingBox())!;
+      expect(Math.round(box.height)).toBe(36);
+      expect(Math.round(box.x)).toBe((await textStart(row.locator(':scope > .body'))) - 8);
+      if (width === 1280)
+        expect(Math.round(box.x + box.width)).toBe(Math.round(time.x + time.width));
+      const face = (await composer.locator('.face').boundingBox())!;
+      expect(Math.round(face.y + face.height / 2)).toBe(Math.round(box.y + box.height / 2));
+      // Only the field answers the pointer.
+      await composer.locator('.face').hover();
+      expect(await style(fill, 'background-color')).toBe(
+        await resolved(page, 'var(--composer-fill)'),
+      );
+      await write.hover();
+      await expect
+        .poll(() => style(fill, 'background-color'))
+        .toBe(await resolved(page, 'var(--composer-fill-hover)'));
       await write.click();
       const form = composer.locator('app-comment-form');
       await expect(form).toBeVisible();
@@ -242,3 +263,65 @@ for (const width of [1280, 390] as const)
         await section.locator('.box').evaluate((box) => box.scrollWidth <= box.clientWidth),
       ).toBe(true);
     });
+
+// Opening keeps one surface (comments design, composer variant A): sampled frame by frame, never the button and the text together, the text in the editor's body font from the first frame, and the rows below led down over several frames; under reduced motion all of it in one frame, nothing drawn half-way.
+const OPENING = () =>
+  new Promise<{ button: boolean; text: string | null; row: number; fill: number }[]>((done) => {
+    const section = document.querySelector('app-issue-parts app-activity-section.writing')!;
+    const card = section.querySelector('.box')!;
+    const row = card.querySelector('ol.wl-entries > li')!;
+    const t0 = performance.now();
+    const frames: { button: boolean; text: string | null; row: number; fill: number }[] = [];
+    const tick = () => {
+      const text = section.querySelector<HTMLElement>(
+        'app-comment-composer textarea, app-comment-composer .ProseMirror',
+      );
+      frames.push({
+        button: !!section.querySelector('app-comment-composer button.write'),
+        text: text && `${getComputedStyle(text).fontFamily} ${getComputedStyle(text).fontSize}`,
+        row: row.getBoundingClientRect().top - card.getBoundingClientRect().top,
+        fill: Number(
+          getComputedStyle(section.querySelector('app-comment-composer .fill')!).opacity,
+        ),
+      });
+      if (performance.now() - t0 < 600) requestAnimationFrame(tick);
+      else done(frames);
+    };
+    requestAnimationFrame(tick);
+  });
+
+for (const reducedMotion of ['no-preference', 'reduce'] as const)
+  test(`the composer opens as one surface, the rows led, ${reducedMotion} motion`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.emulateMedia({ reducedMotion });
+    await page.goto('/styleguide');
+    const section = writing(page);
+    const write = section.getByRole('button', { name: 'Write a comment' });
+    await write.scrollIntoViewIfNeeded();
+    // Pointing at the field brings the editor's chunk; read sizes only once the list has drawn.
+    await write.hover();
+    await expect(section.locator('ol.wl-entries > li').first()).toBeVisible();
+    await page.waitForTimeout(1000);
+    const sampling = page.evaluate(OPENING);
+    await write.click();
+    const frames = await sampling;
+    const open = frames.findIndex((frame) => !frame.button);
+    expect(open).toBeGreaterThan(-1);
+    expect(frames.filter((frame) => frame.button && frame.text)).toEqual([]);
+    expect(new Set(frames.map((frame) => frame.text).filter(Boolean)).size).toBe(1);
+    expect(frames[open]?.text).toMatch(/Instrument Sans/);
+    const first = frames[0]!.row;
+    const last = frames.at(-1)!.row;
+    const steps = frames.slice(1).map((frame, i) => Math.abs(frame.row - frames[i]!.row));
+    if (reducedMotion === 'reduce') {
+      // One jump, and the fill gone in that same frame.
+      expect(steps.filter((step) => step > 0.5)).toHaveLength(1);
+      expect(frames[open]?.fill).toBe(0);
+    } else {
+      expect(last - first).toBeGreaterThan(100);
+      expect(steps.filter((step) => step > 0.5).length).toBeGreaterThan(5);
+      expect(Math.max(...steps)).toBeLessThan(40);
+    }
+  });

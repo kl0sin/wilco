@@ -188,6 +188,75 @@ describe('CommentComposer', () => {
     expect(document.activeElement).toBe(write());
   });
 
+  it('closed, is a field: a quiet fill behind the button, hidden from assistive tech, and one face that stays through opening', async () => {
+    const { host, el, settle, composer } = await render();
+    const face = el.querySelector('.face');
+    const fill = el.querySelector('.field > .fill');
+    expect([fill?.getAttribute('aria-hidden'), composer.classList.contains('open')]).toEqual([
+      'true',
+      false,
+    ]);
+    host.open.set(true);
+    await settle();
+    expect([
+      el.querySelector('.face') === face,
+      el.querySelector('.field > .fill') === fill,
+      composer.classList.contains('open'),
+      el.querySelectorAll('button.write, app-comment-form').length,
+    ]).toEqual([true, true, true, 1]);
+  });
+
+  it('opens on a printed key and keeps it from the page’s shortcuts (E, C), so it is typed into the composer; Space, Enter and chords stay the button’s', async () => {
+    const { write, host } = await render();
+    const page = vi.fn();
+    document.addEventListener('keydown', page);
+    const press = (init: KeyboardEventInit) =>
+      write()?.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }),
+      );
+    try {
+      press({ key: 'e' });
+      expect([host.events, page.mock.calls.length]).toEqual([['opened'], 0]);
+      host.events.length = 0;
+      press({ key: ' ' });
+      press({ key: 'Enter' });
+      press({ key: 'k', ctrlKey: true });
+      press({ key: 'b', metaKey: true });
+      expect([host.events, page.mock.calls.length]).toEqual([[], 4]);
+    } finally {
+      document.removeEventListener('keydown', page);
+    }
+  });
+
+  it('takes no tool click that is the second click of a double click on the closed field', async () => {
+    const { host, write, el, settle } = await render();
+    write()?.dispatchEvent(
+      new MouseEvent('click', { bubbles: true, detail: 1, clientX: 100, clientY: 20 }),
+    );
+    host.open.set(true);
+    await settle();
+    // The toolbar stands in for the one the editor's chunk brings.
+    const toolbar = document.createElement('app-description-toolbar');
+    const tool = toolbar.appendChild(document.createElement('button'));
+    el.querySelector('app-description-field')?.append(toolbar);
+    const pressed = vi.fn();
+    tool.addEventListener('click', pressed);
+    const click = (x: number) =>
+      tool.dispatchEvent(
+        new MouseEvent('click', {
+          bubbles: true,
+          cancelable: true,
+          detail: 2,
+          clientX: x,
+          clientY: 21,
+        }),
+      );
+    click(103);
+    expect(pressed).not.toHaveBeenCalled();
+    click(140);
+    expect(pressed).toHaveBeenCalledTimes(1);
+  });
+
   it('puts the caret in the opened form', async () => {
     const { host, settle, el } = await render();
     host.open.set(true);

@@ -29,18 +29,22 @@ export interface LoadedDescriptionEditor {
   flush(): void;
 }
 
-/** Links `editor.css` (the editor's text styles, built on their own and not injected: angular.json) once; answers when it has loaded or failed, so the editor does not show unstyled for a moment, or after two seconds at most, so a stalled sheet never holds the editor back. */
-function linkStyles(): Promise<void> {
-  if (document.querySelector('link[data-wl-editor]')) return Promise.resolve();
-  return new Promise((done) => {
-    const link = document.createElement('link');
-    link.rel = 'stylesheet';
-    link.href = 'editor.css';
-    link.dataset['wlEditor'] = '';
-    link.onload = link.onerror = () => done();
-    setTimeout(done, 2000);
-    document.head.append(link);
-  });
+let linked: Promise<void> | null = null;
+
+/** Links `editor.css` (the editor's text styles, built on their own and not injected: angular.json) once; answers when it has loaded or failed, so the editor does not show unstyled for a moment, or after two seconds at most, so a stalled sheet never holds the editor back. Every ask gets the same answer: a second ask while the sheet is on its way (the composer started the load on hover, the field asks again) waits for it too. */
+export function linkStyles(): Promise<void> {
+  linked ??= document.querySelector('link[data-wl-editor]')
+    ? Promise.resolve()
+    : new Promise((done) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'editor.css';
+        link.dataset['wlEditor'] = '';
+        link.onload = link.onerror = () => done();
+        setTimeout(done, 2000);
+        document.head.append(link);
+      });
+  return linked;
 }
 
 /** Loads the editor's chunk and its styles. A spec gives one that never answers (the plain text area stays) or one that fails. */
@@ -68,7 +72,7 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
   template: `
     <div class="frame">
       @if (!loaded()) {
-        <div class="room" aria-hidden="true"></div>
+        <div #room class="room" aria-hidden="true"></div>
         <textarea
           #plain
           class="plain"
@@ -107,10 +111,12 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
     :host(.look-comment) {
       --editor-min: calc(3 * var(--lh-long));
     }
+    /* The composer's opening lets the room in (comment-composer.ts sets the animation; elsewhere none). The loaded toolbar takes it over where it stands (editor.css, swap). */
     .room {
       block-size: var(--editor-bar);
       margin-inline: var(--editor-bar-margin);
       box-shadow: var(--divider-below);
+      animation: var(--editor-room-enter, none);
     }
     .plain {
       box-sizing: border-box;
@@ -131,6 +137,12 @@ export const DESCRIPTION_EDITOR = new InjectionToken<() => Promise<Type<LoadedDe
     }
     .plain::placeholder {
       color: var(--text3);
+    }
+    /* A comment's stand-in sets its text as the editor will (prose.css) and has no handle the editor lacks: the editor takes over with no change of font. */
+    :host(.look-comment) .plain {
+      font: var(--fw-regular) var(--fs-body) / var(--lh-long) var(--font-sans);
+      font-stretch: normal;
+      resize: none; /* the editor has no handle either */
     }
     /* Under 900 the page's slim top line is sticky too: the toolbar stops under it. */
     @media (width < 900px) {
@@ -165,6 +177,7 @@ export class DescriptionField {
   protected readonly failed = signal(false);
   private readonly slot = viewChild.required('slot', { read: ViewContainerRef });
   private readonly plain = viewChild<ElementRef<HTMLTextAreaElement>>('plain');
+  private readonly room = viewChild<ElementRef<HTMLElement>>('room');
   private editor: ComponentRef<LoadedDescriptionEditor> | null = null;
   /** Shows the loaded editor in the text area's place, unless the swap has to wait (see `mount`). */
   private swap: (() => void) | null = null;
@@ -239,11 +252,17 @@ export class DescriptionField {
       const typing = !!plain && document.activeElement === plain;
       // Markdown keeps no white space at the end of a block: a text typed here ending in a space or a line break would load without it, and the next word would run into the last. The swap waits for the next character typed, or for the person to leave the field (a text that came from outside swaps at once).
       if (typing && this.value() === this.typed && /\s$/.test(plain.value)) return;
+      // The room may still be entering (the composer's opening): the toolbar goes on from the same moment, so its hairline neither pops in nor blinks.
+      const entered = this.room()?.nativeElement.getAnimations?.()[0]?.currentTime ?? null;
       this.swap = null;
       host.style.removeProperty('display');
       this.editor = editor;
       this.loaded.set(true);
       this.changes.detectChanges();
+      const bar = host.querySelector('app-description-toolbar');
+      for (const running of bar?.getAnimations?.() ?? [])
+        if (entered === null) running.finish();
+        else running.currentTime = entered;
       if (typing) editor.instance.focus();
     };
     this.swapSoon();

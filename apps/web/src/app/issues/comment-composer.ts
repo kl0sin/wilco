@@ -8,43 +8,89 @@ import { DESCRIPTION_EDITOR } from './description-field';
 const LABEL = $localize`Comment`;
 const SEND = $localize`Comment`;
 const SENDING = $localize`Sending the comment…`;
+/** A tool click this soon after, and this near, the click that opened the form is that click's second (comments design, variant A). */
+const DOUBLE_CLICK_MS = 500;
+const DOUBLE_CLICK_PX = 8;
 
-/** The first row of the issue's Activity card (comments design "The composer" and "The read-only line"; plan Task 3.6), on the rows' grid and inset so its face and text line up with every row under it, with the rows' hairline below it while the list has a row. Collapsed: the person's face and "Write a comment", an unframed button over the body and time columns, quiet until pointed at or focused; pointing at it or focusing it starts the editor's chunk, and only opening it mounts the editor, so reading an issue never loads it. Opened: `CommentForm` with Comment and its key cap. For a person who may not comment, while it is closed: the lock and one quiet line saying why. An open form stays whatever the role turns to (plan decision 27): the page passes `readOnly`, and only Close lets the line show. Sends nothing itself. */
+interface Point {
+  x: number;
+  y: number;
+}
+
+/** Where the face and the closed field's words stood, from the composer's corner. */
+export interface ComposerPlace {
+  face: Point | null;
+  words: Point | null;
+}
+
+/** Shows `el` where `ref` (itself by default, its first line `inset` lower) stood, `from`, then lets it slide to where it is, on the motion tokens: transform only. */
+function slide(
+  el: HTMLElement | null,
+  from: Point | null,
+  corner: DOMRect,
+  ref: HTMLElement | null = el,
+  inset = 0,
+): void {
+  if (!el || !ref || !from) return;
+  const box = ref.getBoundingClientRect();
+  const dx = from.x - (box.left - corner.left);
+  const dy = from.y - (box.top + inset - corner.top);
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+  el.style.transition = 'none';
+  el.style.transform = `translate(${dx}px, ${dy}px)`;
+  el.getBoundingClientRect();
+  el.style.transition = 'transform var(--dur-base) var(--curve-move)';
+  el.style.transform = '';
+  const done = (event: Event) => {
+    if (event.target !== el) return;
+    el.removeEventListener('transitionend', done);
+    el.style.removeProperty('transition');
+  };
+  el.addEventListener('transitionend', done);
+}
+/** The first row of the issue's Activity card (comments design "The composer" and "The read-only line"; plan Task 3.6), on the rows' grid and inset so its face and text line up with every row under it, with the rows' hairline below it while the list has a row. Collapsed (variant A, "Quiet field"): the person's face and "Write a comment", a button drawn as a quiet field over the body and time columns; a click, Enter, Space or a printed key opens it; pointing at it or focusing it starts the editor's chunk, and only opening it mounts the editor, so reading an issue never loads it. Opened: `CommentForm` with Comment and its key cap, drawn from the same surface: the Activity card calls `place` before and `settle` after, and leads the rows below. For a person who may not comment, while it is closed: the lock and one quiet line saying why. An open form stays whatever the role turns to (plan decision 27): the page passes `readOnly`, and only Close lets the line show. Sends nothing itself. */
 @Component({
   selector: 'app-comment-composer',
   imports: [CommentForm, Face, Icon],
-  host: { '[class.divided]': 'rows()' },
+  host: {
+    '[class.divided]': 'rows()',
+    '[class.open]': 'open()',
+    '(mousedown)': 'keepCaret($event)',
+  },
   template: `
-    @if (open()) {
+    @if (open() || may() === 'write') {
       <span class="face"><app-face [person]="person()" [size]="24" decorative /></span>
-      <app-comment-form
-        #form
-        class="span"
-        [label]="label"
-        [action]="sendText"
-        [busyLabel]="sendingText"
-        [value]="draft()"
-        [busy]="sending()"
-        [restored]="restored()"
-        [status]="status()"
-        [readOnly]="readOnly()"
-        (valueChange)="typed.emit($event)"
-        (act)="send.emit()"
-        (cancelled)="cancelled.emit()"
-      />
-    } @else if (may() === 'write') {
-      <span class="face"><app-face [person]="person()" [size]="24" decorative /></span>
-      <button
-        #write
-        type="button"
-        class="write span"
-        (pointerenter)="preload()"
-        (focus)="preload()"
-        (click)="opened.emit()"
-        i18n
-      >
-        Write a comment
-      </button>
+      <div class="field span">
+        <span class="fill" aria-hidden="true"></span>
+        @if (open()) {
+          <app-comment-form
+            #form
+            [label]="label"
+            [action]="sendText"
+            [busyLabel]="sendingText"
+            [value]="draft()"
+            [busy]="sending()"
+            [restored]="restored()"
+            [status]="status()"
+            [readOnly]="readOnly()"
+            (valueChange)="typed.emit($event)"
+            (act)="send.emit()"
+            (cancelled)="cancelled.emit()"
+          />
+        } @else {
+          <button
+            #write
+            type="button"
+            class="write"
+            (pointerenter)="preload()"
+            (focus)="preload()"
+            (click)="press($event)"
+            (keydown)="key($event)"
+          >
+            <span #words i18n>Write a comment</span>
+          </button>
+        }
+      </div>
     } @else {
       <span class="lock"><app-icon name="lock" [size]="16" /></span>
       <p class="read-only span">{{ line() }}</p>
@@ -74,22 +120,52 @@ const SENDING = $localize`Sending the comment…`;
       grid-column: 2 / -1;
       min-inline-size: 0;
     }
-    /* The face as a comment row draws it. */
+    /* The face as a comment row draws it while writing; centred on the closed field (variant A: it rises 8 px to the toolbar's line as the form opens). */
     .face {
       display: flex;
-      align-self: start;
+      align-self: center;
       inline-size: max-content;
-      margin-block-start: calc(-1 * var(--space-2));
       border-radius: var(--radius-round);
       box-shadow: var(--ring-edge);
     }
-    /* No fill and no ring at rest: the words alone, 24 px tall to the pointer in the 20 px line; its padding hangs past the text's edge, so the words line up with the rows and the focus ring does not touch them. */
+    :host(.open) .face {
+      align-self: start;
+      margin-block-start: calc(-1 * var(--space-2));
+    }
+    .field {
+      position: relative;
+    }
+    /* Closed, a quiet field (comments design "The composer", variant A): a soft fill with no ring, 8 px into the gutter so its words sit on the rows' text column, its right edge the time's. A second field look, on purpose: a ring would be a box inside the card's box. Opening fades it where it is. */
+    .fill {
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline: calc(-1 * var(--space-8)) 0;
+      block-size: var(--control-lg);
+      border-radius: var(--radius-field);
+      background: var(--composer-fill);
+      pointer-events: none;
+      transition:
+        opacity var(--dur-fast) var(--curve-out),
+        background-color var(--dur-fast) var(--curve-out);
+    }
+    :host(.open) .fill {
+      opacity: 0;
+    }
+    /* Only the field answers the pointer, not the face or the row's padding. */
+    .field:has(> .write:hover) .fill {
+      background: var(--composer-fill-hover);
+    }
     .write {
-      display: block;
-      padding: var(--space-2) var(--space-6);
-      margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-6));
+      position: relative;
+      display: flex;
+      align-items: center;
+      box-sizing: border-box;
+      inline-size: calc(100% + var(--space-8));
+      block-size: var(--control-lg);
+      margin-inline-start: calc(-1 * var(--space-8));
+      padding: 0 var(--space-12) 0 var(--space-8);
       border: 0;
-      border-radius: var(--radius-sm);
+      border-radius: var(--radius-field);
       background: none;
       font: inherit;
       color: var(--text3);
@@ -99,6 +175,35 @@ const SENDING = $localize`Sending the comment…`;
     }
     .write:hover {
       color: var(--text2);
+    }
+    /* The ring on the field's own edge: at the usual offset it would touch the face. */
+    .write:focus-visible {
+      outline-offset: 0;
+    }
+    /* Closing: the words come back in place with the fill, no slide, so the ring is never drawn round a field whose words are still travelling. */
+    .write.back {
+      animation: wl-fade-in var(--dur-fast) var(--curve-out) both;
+    }
+    /* Opening keeps one surface: the toolbar's room enters after the fill has begun to fade, the tools fade in on it when the editor arrives, the foot last (description-field.ts, editor.css and comment-form.ts read these). */
+    :host {
+      --editor-room-enter: wl-enter var(--dur-base) var(--curve-out) calc(2 * var(--dur-stagger))
+        both;
+      --editor-tools-enter: wl-fade-in var(--dur-base) var(--curve-out) both;
+      --editor-foot-enter: wl-enter var(--dur-base) var(--curve-out) calc(3 * var(--dur-stagger))
+        both;
+    }
+    /* Reduced motion: instant, and no first frame drawn half-way (a 0.01 ms animation still paints its start). */
+    @media (prefers-reduced-motion: reduce) {
+      :host {
+        --editor-room-enter: none;
+        --editor-tools-enter: none;
+        --editor-foot-enter: none;
+      }
+      .fill,
+      .write {
+        transition: none;
+        animation: none;
+      }
     }
     /* The lock and the line centred on each other in the row's 20 px line. */
     .lock {
@@ -147,9 +252,33 @@ export class CommentComposer {
   protected readonly sendText = SEND;
   protected readonly sendingText = SENDING;
   private readonly load = inject(DESCRIPTION_EDITOR);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly write = viewChild<ElementRef<HTMLButtonElement>>('write');
+  private readonly words = viewChild<ElementRef<HTMLElement>>('words');
   private readonly form = viewChild<CommentForm>('form');
   private preloaded = false;
+  /** Where and when the click that opened the form was. */
+  private openedBy: { x: number; y: number; at: number } | null = null;
+
+  constructor() {
+    // The second click of a double click on the closed field lands on the toolbar that has just opened under it: not a tool. Captured, so the tool's own handler never sees it.
+    this.host.addEventListener(
+      'click',
+      (event: MouseEvent) => {
+        const by = this.openedBy;
+        if (
+          by &&
+          (event.target as Element).closest?.('app-description-toolbar') &&
+          performance.now() - by.at < DOUBLE_CLICK_MS &&
+          Math.hypot(event.clientX - by.x, event.clientY - by.y) < DOUBLE_CLICK_PX
+        ) {
+          event.stopPropagation();
+          event.preventDefault();
+        }
+      },
+      { capture: true },
+    );
+  }
 
   /** The collapsed button: after a send or a cancel. */
   focusButton(): void {
@@ -166,6 +295,67 @@ export class CommentComposer {
     return this.may() === 'archived'
       ? $localize`${project}:project: is archived. Its comments can be read, not changed.`
       : $localize`You can read ${project}:project:. Members can comment.`;
+  }
+
+  /** Where the face and the words stand, from the row's own corner (the page may scroll as focus moves): taken by the Activity card before the composer opens or closes. */
+  place(): ComposerPlace {
+    const corner = this.host.getBoundingClientRect();
+    const at = (el: Element | null | undefined) => {
+      const box = el?.getBoundingClientRect();
+      return box ? { x: box.left - corner.left, y: box.top - corner.top } : null;
+    };
+    return { face: at(this.host.querySelector('.face')), words: at(this.words()?.nativeElement) };
+  }
+
+  /** Once the composer has been drawn open or closed: the face slides from where it stood; opening, the field slides so the words go straight down to where the caret is; closing, the field's words fade back in place. Not called under reduced motion. */
+  settle(from: ComposerPlace): void {
+    const corner = this.host.getBoundingClientRect();
+    slide(this.host.querySelector<HTMLElement>('.face'), from.face, corner);
+    const field = this.host.querySelector<HTMLElement>('app-description-field');
+    const text = field?.querySelector<HTMLElement>('textarea, [contenteditable]');
+    if (field && text && from.words) {
+      // The first line's box, where the words of the closed field stood.
+      const style = getComputedStyle(text);
+      const lead =
+        (parseFloat(style.lineHeight) - parseFloat(getComputedStyle(this.host).lineHeight)) / 2 ||
+        0;
+      slide(field, from.words, corner, text, parseFloat(style.paddingTop) + lead || 0);
+    }
+    const write = this.write()?.nativeElement;
+    if (write) {
+      write.classList.add('back');
+      write.addEventListener('animationend', () => write.classList.remove('back'), { once: true });
+    }
+  }
+
+  /** A press on the click's own task: where it was, for the toolbar that opens under it. */
+  protected press(event: MouseEvent): void {
+    this.openedBy = event.detail
+      ? { x: event.clientX, y: event.clientY, at: performance.now() }
+      : null;
+    this.opened.emit();
+  }
+
+  /** A printed key on the closed field opens it, and the page moves the caret there in this key's own task, so the key is typed into the composer; the page's letter shortcuts (E, C) never see it. Space and Enter stay the button's press. */
+  protected key(event: KeyboardEvent): void {
+    if (
+      event.key.length !== 1 ||
+      event.key === ' ' ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.isComposing
+    )
+      return;
+    event.stopPropagation();
+    this.openedBy = null;
+    this.opened.emit();
+  }
+
+  /** A press on the open composer's own surface (its padding, the face) keeps the caret where it is. */
+  protected keepCaret(event: MouseEvent): void {
+    const target = event.target as Element;
+    if (this.open() && (target === this.host || target.closest('.face'))) event.preventDefault();
   }
 
   /** Starts the editor's chunk while the person reaches for the button, as the command menu's field does; a failure is the field's to show once it is opened. */

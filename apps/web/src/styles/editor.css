@@ -8,6 +8,15 @@
     padding: var(--editor-pad);
   }
 
+  /* The comment composer's opening (comment-composer.ts sets these; elsewhere none): the toolbar goes on with the entry its stand-in's room began (description-field.ts, swap), and its tools fade in on it as the editor arrives. */
+  .wl-editor-body > app-description-toolbar {
+    animation: var(--editor-room-enter, none);
+  }
+
+  .wl-editor-body > app-description-toolbar > * {
+    animation: var(--editor-tools-enter, none);
+  }
+
   .wl-editor-body .ProseMirror {
     --editor-box: 16px; /* the checkbox atom's box */
     --editor-box-pad: 4px; /* to a 24 px target */

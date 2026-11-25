@@ -383,6 +383,26 @@ test('people write, edit and delete comments on the page, and nothing typed is l
     await expect(rows(page).first()).toContainText('every key here');
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
 
+    // A printed key on the closed field (composer variant A) opens it and is typed there: never the page's E or C.
+    await expect(writeButton(page)).toBeFocused();
+    await page.keyboard.type('each key typed on the field, even e and c');
+    await expect(editorOf(composer(page))).toContainText(
+      'each key typed on the field, even e and c',
+    );
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(rows(page).first()).toContainText('each key typed on the field, even e and c');
+    await expect(page.getByRole('button', { name: 'Save', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // A double click on the closed field opens it once; its second click, landing on the toolbar that opened under it, turns no tool on.
+    await writeButton(page).dblclick();
+    await expect(editorOf(composer(page))).toBeFocused();
+    await expect(
+      composer(page).locator('app-description-toolbar [aria-pressed="true"]'),
+    ).toHaveCount(0);
+    await composer(page).getByRole('button', { name: 'Cancel' }).click();
+    await expect(writeButton(page)).toBeFocused();
+
     // Edit it in place, with the edited mark.
     const mine = rows(page).first();
     await mine.getByRole('button', { name: /^Actions for Anna K\.'s comment/ }).click();
