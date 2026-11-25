@@ -39,6 +39,8 @@ interface Move {
   place: Place;
   extra: { resolution?: string; note?: string };
   epoch: number;
+  /** Where the card shows among the open cards when it comes back from the panel (an Undo): after this card, null first. Shown only: nothing of it is sent. */
+  after?: string | null;
 }
 
 /** A read that came: the project, the board of the pages read, the query it answers and how many pages it holds. */
@@ -241,12 +243,13 @@ export class BoardStore {
     });
   }
 
-  /** Moves a card to `to` at `place` (one neighbour, or none: it lands where its rank sorts): at once on screen, then sent after the moves before it, from the status the card shows then. Nothing is sent for a card already there. */
+  /** Moves a card to `to` at `place` (one neighbour, or none: it lands where its rank sorts): at once on screen, then sent after the moves before it, from the status the card shows then. Nothing is sent for a card already there. `after`: where a card coming back from the panel shows until the next load (`moveOnBoard`). */
   move(
     key: string,
     to: Status,
     place: Place,
     extra: { resolution?: string; note?: string } = {},
+    after?: string | null,
   ): Promise<MoveOutcome> {
     const board = this.boardValue();
     const card = board && [...board.cards, ...board.done].find((each) => each.key === key);
@@ -266,7 +269,7 @@ export class BoardStore {
       ...extra,
     };
     return this.enqueue(
-      { key, to, place, extra, epoch: this.epoch },
+      { key, to, place, extra, epoch: this.epoch, ...(after !== undefined ? { after } : {}) },
       () =>
         this.api.post(
           `/projects/${encodeURIComponent(this.key)}/board/move`,
@@ -414,7 +417,7 @@ export class BoardStore {
 
   /** The board after a move (`moveOnBoard`, the page's pending card uses it too). */
   private applied(board: Board, move: Move): Board {
-    return moveOnBoard(board, move.key, move.to, move.place, move.extra.resolution);
+    return moveOnBoard(board, move.key, move.to, move.place, move.extra.resolution, move.after);
   }
 
   /** The card as the server answered the move: its status, resolution and last change; its `changed` and `ticks` stay the board's. */

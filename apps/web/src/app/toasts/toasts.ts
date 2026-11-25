@@ -19,6 +19,11 @@ import { ToastService } from './toast.service';
         @if (toast.link; as link) {
           <a class="open" [routerLink]="link" i18n>Open</a>
         }
+        @if (toast.action; as action) {
+          <button type="button" appButton="ghost" size="md" class="act" (click)="action.run()">
+            {{ action.label }}
+          </button>
+        }
         <button type="button" appButton="ghost" size="md" (click)="toasts.dismiss()" i18n>
           Dismiss
         </button>
@@ -54,7 +59,8 @@ import { ToastService } from './toast.service';
       margin: 0;
       color: var(--on-ink);
     }
-    .open {
+    .open,
+    .act {
       color: var(--on-ink);
       font-weight: var(--fw-strong);
     }

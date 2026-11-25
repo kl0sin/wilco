@@ -1220,6 +1220,195 @@ describe('BoardPage', () => {
       expect(moves()).toHaveLength(2);
     });
 
+    describe('Undo after a drop', () => {
+      const toast = () => TestBed.inject(ToastService).current();
+      const undo = async (fixture: { whenStable(): Promise<unknown> }) => {
+        toast()?.action?.run();
+        await fixture.whenStable();
+      };
+
+      it('offers Undo after a drop that kept the rank, and puts the card back with a second move from where it went', async () => {
+        const { drop, moves, columnOf, handle, fixture } = await board({
+          [MOVE]: [moved('FLT-450', 'Ready for QA'), moved('FLT-450', 'Reopened')],
+        });
+        await drop('FLT-450', 'Ready for QA', 0);
+        expect(toast()).toMatchObject({
+          text: 'Moved FLT-450 to Ready for QA.',
+          tone: 'done',
+          action: { label: 'Undo' },
+        });
+        await undo(fixture);
+        expect(moves()).toEqual([
+          {
+            key: 'FLT-450',
+            fromStatusId: status('Reopened').id,
+            toStatusId: status('Ready for QA').id,
+          },
+          {
+            key: 'FLT-450',
+            fromStatusId: status('Ready for QA').id,
+            toStatusId: status('Reopened').id,
+          },
+        ]);
+        expect(columnOf('FLT-450')).toBe('Reopened');
+        expect(toast()).toMatchObject({ text: 'Moved FLT-450 back to Reopened.', tone: 'done' });
+        expect(toast()?.action).toBeUndefined();
+        // The button had focus and went with the offer: focus goes to the card in its old place.
+        await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-450')));
+        // Once only.
+        await undo(fixture);
+        expect(moves()).toHaveLength(2);
+      });
+
+      it('puts a drop through the move panel back without its resolution', async () => {
+        const { drop, moves, panel, panelButton, fixture } = await board({
+          [MOVE]: [
+            moved('FLT-503', 'Closed', { resolution: 'Duplicate' }),
+            moved('FLT-503', 'Done'),
+          ],
+        });
+        await drop('FLT-503', 'Closed', 0);
+        (panel()?.querySelector('input[value="Duplicate"]') as HTMLInputElement).click();
+        await fixture.whenStable();
+        panelButton('Move')?.click();
+        await fixture.whenStable();
+        await undo(fixture);
+        expect(moves()[1]).toEqual({
+          key: 'FLT-503',
+          fromStatusId: status('Closed').id,
+          toStatusId: status('Done').id,
+        });
+      });
+
+      it('shows a card put back out of the panel where it was among the open cards', async () => {
+        const { drop, item, fixture } = await board({
+          [MOVE]: [moved('FLT-449', 'Done'), moved('FLT-449', 'Reopened')],
+        });
+        const reopenedKeys = () =>
+          [...(item('FLT-450')?.parentElement?.querySelectorAll('li[data-key]') ?? [])].map(
+            (li) => (li as HTMLElement).dataset['key'],
+          );
+        const before = reopenedKeys();
+        expect(before).toEqual(['FLT-449', 'FLT-450']);
+        await drop('FLT-449', 'Done', 0);
+        await undo(fixture);
+        expect(reopenedKeys()).toEqual(before);
+      });
+
+      it('offers no Undo after a drop next to a card, or a reorder: the rank it had cannot be sent again', async () => {
+        const { drop } = await board({ [MOVE]: moved('FLT-449', 'Code review') });
+        await drop('FLT-449', 'Code review', 1);
+        expect(toast()).toMatchObject({ text: 'Moved FLT-449 to Code review.' });
+        expect(toast()?.action).toBeUndefined();
+      });
+
+      it('takes Undo back on the next move, and offers no Undo for a keyboard move', async () => {
+        const { drop, press, moves, fixture } = await board({
+          [MOVE]: [moved('FLT-450', 'Ready for QA'), moved('FLT-449', 'In progress')],
+        });
+        await drop('FLT-450', 'Ready for QA', 0);
+        const offered = toast()?.action;
+        await press('FLT-449', 'ArrowRight');
+        expect(toast()).toMatchObject({ text: 'Moved FLT-450 to Ready for QA.' });
+        expect(toast()?.action).toBeUndefined();
+        offered?.run();
+        await fixture.whenStable();
+        expect(moves()).toHaveLength(2);
+      });
+
+      it('takes Undo back when the move panel opens, which the toast stands above', async () => {
+        const { drop, press, moves, panel, fixture } = await board({
+          [MOVE]: moved('FLT-450', 'Ready for QA'),
+        });
+        await drop('FLT-450', 'Ready for QA', 0);
+        const offered = toast()?.action;
+        await press('FLT-503', 'ArrowRight');
+        expect(panel()).not.toBeNull();
+        expect(toast()?.action).toBeUndefined();
+        offered?.run();
+        await fixture.whenStable();
+        expect(moves()).toHaveLength(1);
+      });
+
+      it('says an Undo the server refuses, changes nothing and reads the board again', async () => {
+        const elsewhere = {
+          ...BOARD,
+          cards: BOARD.cards.map((card) =>
+            card.key === 'FLT-450' ? { ...card, status: status('In QA') } : card,
+          ),
+        } satisfies Board;
+        const { drop, columnOf, boardGets, handle, fixture } = await board({
+          [MOVE]: [moved('FLT-450', 'Ready for QA'), refused(409, 'status_changed')],
+          [`${BOARD_GET}?${SINCE}`]: ok(elsewhere),
+        });
+        await drop('FLT-450', 'Ready for QA', 0);
+        await undo(fixture);
+        expect(toast()).toMatchObject({
+          text: 'FLT-450 was not put back. Somebody moved FLT-450 meanwhile. The board was loaded again.',
+          tone: 'failure',
+        });
+        expect(boardGets()).toHaveLength(2);
+        expect(columnOf('FLT-450')).toBe('In QA');
+        await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-450')));
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+        const forbidden = await board({
+          [MOVE]: [moved('FLT-450', 'Ready for QA'), refused(403, 'forbidden')],
+        });
+        await forbidden.drop('FLT-450', 'Ready for QA', 0);
+        await undo(forbidden.fixture);
+        expect(toast()?.text).toBe(
+          'FLT-450 was not put back. You can no longer move cards in this project.',
+        );
+        expect(toast()?.action).toBeUndefined();
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+        // Not saved: nothing changed, and Try again is the same Undo offered again.
+        const lost = await board({
+          [MOVE]: [
+            moved('FLT-450', 'Ready for QA'),
+            refused(500, 'internal'),
+            moved('FLT-450', 'Reopened'),
+          ],
+        });
+        await lost.drop('FLT-450', 'Ready for QA', 0);
+        await undo(lost.fixture);
+        expect(toast()).toMatchObject({
+          text: 'FLT-450 was not put back. Your move was not saved. Try again.',
+          action: { label: 'Undo' },
+        });
+        expect(lost.columnOf('FLT-450')).toBe('Ready for QA');
+        await undo(lost.fixture);
+        expect(lost.moves()).toHaveLength(3);
+        expect(lost.columnOf('FLT-450')).toBe('Reopened');
+      });
+
+      it('sends nothing when the board already shows the card elsewhere', async () => {
+        const elsewhere = {
+          ...BOARD,
+          cards: BOARD.cards.map((card) =>
+            card.key === 'FLT-450' ? { ...card, status: status('In QA') } : card,
+          ),
+        } satisfies Board;
+        const { drop, moves, columnOf, fixture } = await board({
+          [MOVE]: moved('FLT-450', 'Ready for QA'),
+          [`${BOARD_GET}?${SINCE}`]: ok(elsewhere),
+        });
+        await drop('FLT-450', 'Ready for QA', 0);
+        // The tab came back: the board is read again and shows somebody's move.
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await fixture.whenStable();
+        expect(columnOf('FLT-450')).toBe('In QA');
+        await undo(fixture);
+        expect(moves()).toHaveLength(1);
+        expect(toast()).toMatchObject({
+          text: 'FLT-450 was not put back: it moved meanwhile.',
+          tone: 'failure',
+        });
+      });
+    });
+
     it('rolls back, reloads and says why when a move is refused', async () => {
       const cases: [Reply, string, number][] = [
         [

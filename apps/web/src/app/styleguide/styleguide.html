@@ -543,7 +543,7 @@
     </p>
   }
 
-  <h3 i18n>Toast, a failure and a confirmation</h3>
+  <h3 i18n>Toast, a failure, a confirmation and a move with Undo</h3>
   <ul>
     <li>
       <button type="button" appButton size="md" (click)="toast('failure')" i18n>
@@ -553,6 +553,11 @@
     <li>
       <button type="button" appButton size="md" (click)="toast('done')" i18n>
         Show a confirmation
+      </button>
+    </li>
+    <li>
+      <button type="button" appButton size="md" (click)="toastUndo()" i18n>
+        Show a move with Undo
       </button>
     </li>
   </ul>

@@ -581,6 +581,12 @@ describe('Styleguide', () => {
     button(el, 'Show a confirmation').click();
     await fixture.whenStable();
     expect(toast()).toEqual([['status', 'FLT-449 moved to Done.']]);
+    button(el, 'Show a move with Undo').click();
+    await fixture.whenStable();
+    expect(toast()).toEqual([['status', 'Moved DSP-214 to Review.']]);
+    button(el.querySelector('app-toasts') as HTMLElement, 'Undo').click();
+    await fixture.whenStable();
+    expect(toast()).toEqual([['status', 'Moved DSP-214 back to In progress.']]);
     // The toast's own Dismiss: the issue parts' conflict banner has one too.
     button(el.querySelector('app-toasts') as HTMLElement, 'Dismiss').click();
     await fixture.whenStable();

@@ -11,6 +11,7 @@ import {
   nextChanged,
   stepAcross,
   targetsOf,
+  undoOf,
   visualOrder,
   windowDays,
 } from './board';
@@ -141,6 +142,21 @@ describe('moveOnBoard', () => {
     expect(reopened.cards.find((card) => card.key === 'FLT-3')?.resolution).toBeNull();
   });
 
+  it('shows a card back from the panel after the card it followed when that is known (an Undo), else at the end', () => {
+    const closed = moveOnBoard(board, 'FLT-1', status('Done'), {});
+    expect(keys(moveOnBoard(closed, 'FLT-1', status('To do'), {}, undefined, null).cards)).toEqual([
+      'FLT-1',
+      'FLT-2',
+    ]);
+    expect(
+      keys(moveOnBoard(board, 'FLT-3', status('To do'), {}, undefined, 'FLT-1').cards),
+    ).toEqual(['FLT-1', 'FLT-3', 'FLT-2']);
+    // A card it followed that is no longer shown: the end, until the next load sorts it.
+    expect(
+      keys(moveOnBoard(board, 'FLT-3', status('To do'), {}, undefined, 'FLT-9').cards),
+    ).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+  });
+
   it('places a card next to its anchor in its column, and takes it off the board for the backlog', () => {
     expect(
       keys(moveOnBoard(board, 'FLT-1', status('Code review'), { before: 'FLT-2' }).cards),
@@ -255,5 +271,48 @@ describe('windowDays', () => {
     expect([open[0], open.at(-1)]).toEqual(['2026-11-07', '2026-11-20']);
     // The Kanban view keeps its 14 days while a sprint runs (the answer carries the sprint on both scopes).
     expect(windowDays({ scope: 'open', today: '2026-11-23', sprint })).toHaveLength(14);
+  });
+});
+
+describe('undoOf', () => {
+  const reopened = boardCard('FLT-450', { status: status('Reopened') });
+  it('puts a status move that kept the rank back with a second move, from where it went', () => {
+    expect(undoOf(FLEET, reopened, status('Ready for QA'), {})).toEqual({
+      key: 'FLT-450',
+      from: status('Ready for QA'),
+      to: status('Reopened'),
+      extra: {},
+    });
+    // Into Closed with a resolution: back out of it the resolution goes, as it was.
+    expect(undoOf(FLEET, reopened, status('Closed'), {})?.to).toEqual(status('Reopened'));
+  });
+  it('sends the resolution a card had back into a status that asks for one', () => {
+    const closed = boardCard('FLT-504', { status: status('Closed'), resolution: 'Duplicate' });
+    expect(undoOf(FLEET, closed, status('Done'), {})).toEqual({
+      key: 'FLT-504',
+      from: status('Done'),
+      to: status('Closed'),
+      extra: { resolution: 'Duplicate' },
+    });
+    // A resolution the status no longer offers, or none where one is asked for: no second move writes it again.
+    expect(undoOf(FLEET, { ...closed, resolution: 'Fixed' }, status('Done'), {})).toBeNull();
+    expect(undoOf(FLEET, { ...closed, resolution: null }, status('Done'), {})).toBeNull();
+    // A resolution in a status that offers none would be cleared by the move back.
+    expect(undoOf(FLEET, { ...reopened, resolution: 'Duplicate' }, status('Done'), {})).toBeNull();
+  });
+  it('offers nothing for a move that wrote a new rank: a place next to a card cannot be put back', () => {
+    expect(undoOf(FLEET, reopened, status('Code review'), { after: 'FLT-502' })).toBeNull();
+    expect(undoOf(FLEET, reopened, status('Code review'), { before: 'FLT-502' })).toBeNull();
+    expect(undoOf(FLEET, reopened, status('Reopened'), { after: 'FLT-449' })).toBeNull();
+  });
+  it('offers nothing the workflow would refuse, or out of a done status (its day of closing would change)', () => {
+    const oneWay: ProjectDetail = {
+      ...FLEET,
+      transitions: FLEET.transitions.filter((t) => t.toStatusId !== status('Reopened').id),
+    };
+    expect(undoOf(oneWay, reopened, status('Ready for QA'), {})).toBeNull();
+    const done = boardCard('FLT-504', { status: status('Done') });
+    expect(undoOf(FLEET, done, status('Reopened'), {})).toBeNull();
+    expect(undoOf(FLEET, done, status('Closed'), {})?.to).toEqual(status('Done'));
   });
 });

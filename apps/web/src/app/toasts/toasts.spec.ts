@@ -113,4 +113,27 @@ describe('Toasts', () => {
     await router.navigateByUrl('/projects/TWO?page=2');
     expect(await shown()).toEqual([]);
   });
+  it('offers an action as a button before Dismiss, which runs it and goes with the toast', async () => {
+    const { el, toasts } = await setup();
+    const stable = () => TestBed.inject(ApplicationRef).whenStable();
+    const buttons = () =>
+      [...el.querySelectorAll<HTMLButtonElement>('[role="status"] button')].map((b) =>
+        b.textContent?.trim(),
+      );
+    const run = vi.fn();
+    toasts.show('Moved DSP-12 to Review.', 'done', undefined, { label: 'Undo', run });
+    await stable();
+    expect(buttons()).toEqual(['Undo', 'Dismiss']);
+    el.querySelector<HTMLButtonElement>('[role="status"] button')?.click();
+    expect(run).toHaveBeenCalledTimes(1);
+    // A later move takes the offer back and keeps what the toast says.
+    toasts.show('Moved DSP-12 to Review.', 'done', undefined, { label: 'Undo', run });
+    toasts.withdraw();
+    await stable();
+    expect([buttons(), toasts.message()]).toEqual([['Dismiss'], 'Moved DSP-12 to Review.']);
+    toasts.show('Moved DSP-14 to Done.', 'done', undefined, { label: 'Undo', run });
+    toasts.show('Moved DSP-15 to Done.', 'done');
+    await stable();
+    expect(buttons()).toEqual(['Dismiss']);
+  });
 });

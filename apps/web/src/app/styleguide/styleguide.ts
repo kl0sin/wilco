@@ -2,7 +2,7 @@ import { Component, Injectable, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Priority, Size } from '@wilco/contracts';
 import { ThemeService, themeOptions } from '../theme/theme.service';
-import { ToastService, type ToastTone } from '../toasts/toast.service';
+import { ToastService, type ToastAction, type ToastTone } from '../toasts/toast.service';
 import { Toasts } from '../toasts/toasts';
 import { ButtonDirective, type ButtonSize, type ButtonVariant } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
@@ -45,7 +45,7 @@ const STYLEGUIDE_NOW = new Date(2026, 10, 20, 15, 0);
 /** Stands in for ToastService, which shows nothing without a session: the styleguide has none. */
 @Injectable()
 class SampleToasts {
-  readonly current = signal<{ text: string; tone: ToastTone } | null>(null);
+  readonly current = signal<{ text: string; tone: ToastTone; action?: ToastAction } | null>(null);
   dismiss(): void {
     this.current.set(null);
   }
@@ -260,6 +260,21 @@ export class Styleguide {
     { value: 'lg', name: $localize`Large, 36 px, the default` },
     { value: 'xl', name: $localize`Extra large, 40 px` },
   ];
+  /** A drop's confirmation with Undo, which says the move back as the board does. */
+  protected toastUndo(): void {
+    this.toasts.current.set({
+      tone: 'done',
+      text: $localize`Moved DSP-214 to Review.`,
+      action: {
+        label: $localize`Undo`,
+        run: () =>
+          this.toasts.current.set({
+            tone: 'done',
+            text: $localize`Moved DSP-214 back to In progress.`,
+          }),
+      },
+    });
+  }
   protected toast(tone: ToastTone): void {
     this.toasts.current.set({
       tone,

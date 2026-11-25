@@ -39,6 +39,45 @@ export function targetsOf(project: ProjectDetail, statusId: string): Set<string>
   );
 }
 
+/** The second move that puts a move back: from `from`, where the card must still be (the server refuses it otherwise), to `to`, the status it had. */
+export interface UndoMove {
+  key: string;
+  from: Status;
+  to: Status;
+  extra: { resolution?: string };
+  /** The open card it followed before it went into the panel (null: first), where it shows again until the next load; left out when it was not in the panel's way. */
+  after?: string | null;
+}
+
+/** The honest Undo of `card`'s move to `to` at `place` (shell redesign: a second move back, only where it restores everything), or null. Only a status change that kept the rank: a place next to a card writes a new rank in the project's one order, which no move can give back. The workflow must allow the way back, the resolution the card had must be one the move back writes again, and a card leaving a done status is not put back (its day of closing would be today's). */
+export function undoOf(
+  project: ProjectDetail,
+  card: BoardCard,
+  to: Status,
+  place: Place,
+): UndoMove | null {
+  const back = project.statuses.find((status) => status.id === card.status.id);
+  if (
+    !back ||
+    back.id === to.id ||
+    place.before !== undefined ||
+    place.after !== undefined ||
+    !targetsOf(project, to.id).has(back.id) ||
+    (back.category === 'done' && to.category !== 'done')
+  )
+    return null;
+  const undo = (extra: UndoMove['extra']): UndoMove => ({
+    key: card.key,
+    from: to,
+    to: back,
+    extra,
+  });
+  if (!back.resolutions.length) return card.resolution === null ? undo({}) : null;
+  return card.resolution !== null && back.resolutions.includes(card.resolution)
+    ? undo({ resolution: card.resolution })
+    : null;
+}
+
 /** Alt+ArrowLeft or Alt+ArrowRight: the nearest status in that direction the card may enter, the panel's sections after the last column (plan decision 16). */
 export function stepAcross(
   project: ProjectDetail,
@@ -101,13 +140,27 @@ export function applyMove(
   return [...rest.slice(0, index), moved, ...rest.slice(index)];
 }
 
-/** The board after a move: the card leaves its list (the open cards or the panel) for the target's, next to its anchor, or leaves the board for the backlog (`to` null). A card from the other list goes to the end of the target until the next load sorts it by rank. The resolution is the one sent, kept between two done statuses, and gone outside the panel. The store paints its moves on their way with it, and the page the card it shows pending under the move panel. */
+/** `list` with `card` after the card keyed `after` (null: first), or at its end when that is not known or not there. */
+function arrive(list: readonly BoardCard[], card: BoardCard, after?: string | null): BoardCard[] {
+  const at =
+    after === undefined
+      ? -1
+      : after === null
+        ? 0
+        : list.findIndex((each) => each.key === after) + 1;
+  // Not known, or no longer there (a card it followed that left: `findIndex` gave 0).
+  if (at < 0 || (at === 0 && after !== null)) return [...list, card];
+  return [...list.slice(0, at), card, ...list.slice(at)];
+}
+
+/** The board after a move: the card leaves its list (the open cards or the panel) for the target's, next to its anchor, or leaves the board for the backlog (`to` null). A card from the other list goes to the end of the target until the next load sorts it by rank, or with `after` (an Undo, which knows) right after the card it followed there (null: first). The resolution is the one sent, kept between two done statuses, and gone outside the panel. The store paints its moves on their way with it, and the page the card it shows pending under the move panel. */
 export function moveOnBoard(
   board: Board,
   key: string,
   to: Status | null,
   place: Place,
   resolution?: string,
+  after?: string | null,
 ): Board {
   const card = [...board.cards, ...board.done].find((each) => each.key === key);
   if (!card) return board;
@@ -116,7 +169,7 @@ export function moveOnBoard(
   const from = board.cards.includes(card) ? 'cards' : 'done';
   const target = toDone ? 'done' : 'cards';
   const shown = { ...card, resolution: resolution ?? (toDone ? card.resolution : null) };
-  const list = (from === target ? board[target] : [...board[target], card]).map((each) =>
+  const list = (from === target ? board[target] : arrive(board[target], card, after)).map((each) =>
     each === card ? shown : each,
   );
   const placed = applyMove(list, key, to, place, board.today);
