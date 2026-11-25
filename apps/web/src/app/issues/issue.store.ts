@@ -1,12 +1,14 @@
 import { Injectable, PendingTasks, inject, signal } from '@angular/core';
 import {
-  historyPageSchema,
+  activityPageSchema,
   issueSchema,
   placedIssuesSchema,
   projectDetailSchema,
   projectPeopleSchema,
   sprintListSchema,
-  type HistoryEntry,
+  type ActivityItem,
+  type ActivityPage,
+  type ActivityShow,
   type Issue,
   type PersonRef,
   type ProjectDetail,
@@ -36,15 +38,26 @@ const RELOAD_ON: Readonly<Record<string, SaveReason>> = {
   transition_not_allowed: 'gone',
 };
 
-/** One issue with its project and its history; provided by the page. Requests run as pending tasks, so `whenStable()` waits for them. */
+/** Where an answer of the stream stands against the list: an entry is a comment by its id, a change by its request and time. */
+const entryKey = (item: ActivityItem) =>
+  item.type === 'comment' ? `comment ${item.id}` : `change ${item.requestId} ${item.occurredAt}`;
+
+/** One issue with its project and its stream of comments and changes; provided by the page. Requests run as pending tasks, so `whenStable()` waits for them. */
 @Injectable()
 export class IssueStore {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);
   readonly issue = signal<Issue | null>(null);
   readonly project = signal<ProjectDetail | null>(null);
-  readonly history = signal<HistoryEntry[]>([]);
-  readonly historyCursor = signal<string | null>(null);
+  /** The stream, newest first, under the filter `listShow` (comments and changes; plan Task 2.2). */
+  readonly activity = signal<ActivityItem[]>([]);
+  readonly activityCursor = signal<string | null>(null);
+  /** The filter the person chose; the page sets the remembered one before it loads. While a filter's first page is on its way this is already the new one and the list is still the old one. */
+  readonly show = signal<ActivityShow>('everything');
+  /** The filter the loaded list and its cursor belong to. */
+  private listShow: ActivityShow = 'everything';
+  /** Only the first page is loaded (no Show earlier, no link read through): a reload then takes the new first page and its cursor whole. */
+  private firstPageOnly = true;
   /** Who an issue can be assigned to: the project's people, as the server answers them (people who can read it, none disabled). */
   readonly people = signal<PersonRef[]>([]);
   /** The project's open sprints, for the Details rail's Sprint row (plan Task 15): read after the page is shown, and only for a person who may plan; null until then, and for everyone else. */
@@ -53,10 +66,10 @@ export class IssueStore {
   private key = '';
   /** Counts loads: an answer that arrives after the next load began is for an issue no longer shown. */
   private run = 0;
-  /** A page of earlier changes is on its way: one at a time, and the page says so. */
+  /** A page of earlier entries is on its way: one at a time, and the page says so. */
   readonly loadingMore = signal(false);
-  /** Counts first-page reloads: a page of earlier changes asked before one belongs to a list no longer shown. */
-  private historyLoads = 0;
+  /** Counts the reads that put a first page in place of the list (a reload, a filter change, a link read through): an answer asked before a later one began belongs to a list no longer shown. */
+  private activityLoads = 0;
   /** The last issue the server sent: what a failure puts back, and whose version the next change sends. */
   private confirmed: Issue | null = null;
   /** Changes are sent one after another; a failure or a load raises the generation, which drops the ones still waiting. */
@@ -74,8 +87,9 @@ export class IssueStore {
     this.confirmed = null;
     this.issue.set(null);
     this.project.set(null);
-    this.history.set([]);
-    this.historyCursor.set(null);
+    this.activity.set([]);
+    this.activityCursor.set(null);
+    this.activityLoads++;
     this.people.set([]);
     this.sprints.set(null);
     this.state.set('loading');
@@ -90,22 +104,22 @@ export class IssueStore {
         return;
       }
       const projectPath = `/projects/${encodeURIComponent(issue.data.projectKey)}`;
-      const [project, history, people] = await Promise.all([
+      const show = this.show();
+      const [project, activity, people] = await Promise.all([
         this.api.get(projectPath, projectDetailSchema),
-        this.api.get(`${path}/history`, historyPageSchema),
+        this.api.get(this.activityPath(show), activityPageSchema),
         this.api.get(`${projectPath}/people`, projectPeopleSchema),
       ]);
       // Another load began meanwhile: its answer wins.
       if (this.run !== run) return;
-      if (!project.ok || !history.ok) {
+      if (!project.ok || !activity.ok) {
         this.state.set('failed');
         return;
       }
       this.confirmed = issue.data;
       this.issue.set(issue.data);
       this.project.set(project.data);
-      this.history.set(history.data.items);
-      this.historyCursor.set(history.data.nextCursor);
+      this.placeActivity(show, activity.data, true);
       // Without the people the page still works: the assignee menu offers "Unassigned" only.
       this.people.set(people.ok ? people.data : []);
       this.state.set('ready');
@@ -135,26 +149,88 @@ export class IssueStore {
     if (this.run === run && project.ok) this.project.set(project.data);
   }
 
-  /** Asks once while a page is on its way, so a second press does not repeat entries. True when the page was added, false when it could not be loaded, null when nothing was asked or the answer is for an issue no longer shown. */
-  moreHistory(): Promise<boolean | null> {
-    const cursor = this.historyCursor();
+  /** The stream's address (plan decision 21): `show` only when it is not Everything, then `cursor` or `through`, always in that order. */
+  private activityPath(show: ActivityShow, at?: { cursor: string } | { through: string }): string {
+    const query = [
+      ...(show === 'everything' ? [] : [`show=${show}`]),
+      ...(at && 'cursor' in at ? [`cursor=${encodeURIComponent(at.cursor)}`] : []),
+      ...(at && 'through' in at ? [`through=${encodeURIComponent(at.through)}`] : []),
+    ];
+    return `/issues/${encodeURIComponent(this.key)}/activity${query.length ? `?${query.join('&')}` : ''}`;
+  }
+
+  /** Puts a first page (or a page read through a link) in place of the list, with its cursor. */
+  private placeActivity(show: ActivityShow, page: ActivityPage, firstPageOnly: boolean): void {
+    this.listShow = show;
+    this.firstPageOnly = firstPageOnly;
+    this.activity.set(page.items);
+    this.activityCursor.set(page.nextCursor);
+  }
+
+  /** The next page under the current filter; null when dropped (a reload or a filter change crossed it, or nothing was asked), false when it failed. Asks once while a page is on its way, so a second press does not repeat entries. */
+  moreActivity(): Promise<boolean | null> {
+    const cursor = this.activityCursor();
     if (cursor === null || this.loadingMore()) return Promise.resolve(null);
-    const { key, run, historyLoads } = this;
+    const { run, activityLoads, listShow } = this;
     this.loadingMore.set(true);
     return trackPending(this.tasks, async () => {
       try {
         const page = await this.api.get(
-          `/issues/${encodeURIComponent(key)}/history?cursor=${encodeURIComponent(cursor)}`,
-          historyPageSchema,
+          this.activityPath(listShow, { cursor }),
+          activityPageSchema,
         );
-        if (this.run !== run || this.historyLoads !== historyLoads) return null;
+        if (this.run !== run || this.activityLoads !== activityLoads) return null;
         if (!page.ok) return false;
-        this.history.update((items) => [...items, ...page.data.items]);
-        this.historyCursor.set(page.data.nextCursor);
+        this.firstPageOnly = false;
+        this.activity.update((items) => [...items, ...page.data.items]);
+        this.activityCursor.set(page.data.nextCursor);
         return true;
       } finally {
         if (this.run === run) this.loadingMore.set(false);
       }
+    });
+  }
+
+  /** The first page under `show`, the list kept in place until it arrives; false when it failed (the filter goes back), null when a later filter change or link took its place. The filter shows the new choice at once. */
+  showActivity(show: ActivityShow): Promise<boolean | null> {
+    const before = this.show();
+    this.show.set(show);
+    const { run } = this;
+    const loads = ++this.activityLoads;
+    return trackPending(this.tasks, async () => {
+      const page = await this.api.get(this.activityPath(show), activityPageSchema);
+      if (this.run !== run) return null;
+      if (this.activityLoads !== loads) {
+        // A reload under this filter already put its first page in place: the choice took.
+        return this.show() === show && this.listShow === show ? true : null;
+      }
+      if (!page.ok) {
+        this.show.set(before);
+        return false;
+      }
+      this.activityLoads++;
+      this.placeActivity(show, page.data, true);
+      return true;
+    });
+  }
+
+  /** Reads `/activity?through=<id>` (Everything, decision 21) and puts it in place of the list, its cursor with it. `'missing'`: no such comment on this issue (404 `comment_not_found`). `'further'`: the answer (the newest 500) does not hold it. `'failed'`: any other answer; the list, its cursor and the filter stay. On `'loaded'` and `'further'` the filter shows Everything for this visit, not remembered (decision 11). `'dropped'`: a later read took its place, nothing changed. */
+  activityThrough(id: string): Promise<'loaded' | 'missing' | 'further' | 'failed' | 'dropped'> {
+    const { run } = this;
+    const loads = ++this.activityLoads;
+    return trackPending(this.tasks, async () => {
+      const page = await this.api.get(
+        this.activityPath('everything', { through: id }),
+        activityPageSchema,
+      );
+      if (this.run !== run || this.activityLoads !== loads) return 'dropped';
+      if (!page.ok) return page.error.code === 'comment_not_found' ? 'missing' : 'failed';
+      this.activityLoads++;
+      this.show.set('everything');
+      this.placeActivity('everything', page.data, false);
+      return page.data.items.some((item) => item.type === 'comment' && item.id === id)
+        ? 'loaded'
+        : 'further';
     });
   }
 
@@ -200,7 +276,7 @@ export class IssueStore {
           const placed = result.data.issues[0]?.sprint ?? null;
           this.confirmed = { ...this.confirmed, sprint: placed };
           this.issue.update((issue) => issue && { ...issue, sprint: placed });
-          await this.reloadHistory(run);
+          await this.reloadActivity(run);
           return SAVED;
         }
         this.generation++;
@@ -261,7 +337,7 @@ export class IssueStore {
           const answer = result.data;
           if (this.waiting === 1) this.issue.set(answer);
           else this.issue.update((issue) => issue && { ...issue, version: answer.version });
-          await this.reloadHistory(run);
+          await this.reloadActivity(run);
           return SAVED;
         }
         this.generation++;
@@ -307,7 +383,7 @@ export class IssueStore {
     if (this.run !== run || !issue.ok) return false;
     this.confirmed = issue.data;
     this.issue.set(issue.data);
-    await this.reloadHistory(run);
+    await this.reloadActivity(run);
     return this.run === run;
   }
 
@@ -319,15 +395,24 @@ export class IssueStore {
     if (this.run === run && project.ok) this.project.set(project.data);
   }
 
-  private async reloadHistory(run: number): Promise<void> {
-    const history = await this.api.get(
-      `/issues/${encodeURIComponent(this.key)}/history`,
-      historyPageSchema,
-    );
-    if (this.run !== run || !history.ok) return;
-    this.historyLoads++;
-    this.history.set(history.data.items);
-    this.historyCursor.set(history.data.nextCursor);
+  /** Reads the first page under the current filter again (plan Task 2.2, "States"). When the loaded list reaches the new page's oldest entry, the new page replaces the entries from the top down to it and the earlier entries and their cursor stay; when it does not, or only the first page was loaded, the new page and its cursor replace the list. Dropped when a filter change or a link read began meanwhile. */
+  private async reloadActivity(run: number): Promise<void> {
+    const show = this.show();
+    const loads = this.activityLoads;
+    const page = await this.api.get(this.activityPath(show), activityPageSchema);
+    if (this.run !== run || this.activityLoads !== loads || !page.ok) return;
+    this.activityLoads++;
+    const oldest = page.data.items.at(-1);
+    const loaded = this.activity();
+    const reach =
+      oldest && show === this.listShow && !this.firstPageOnly
+        ? loaded.findIndex((item) => entryKey(item) === entryKey(oldest))
+        : -1;
+    if (reach < 0) {
+      this.placeActivity(show, page.data, true);
+      return;
+    }
+    this.activity.set([...page.data.items, ...loaded.slice(reach + 1)]);
   }
 }
 

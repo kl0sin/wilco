@@ -20,8 +20,8 @@ describe('IssuePage, what a save says', () => {
     const server = fakeServer({
       'GET /issues/FLT-449': ok(fleetIssue()),
       'GET /projects/FLT': ok(FLEET),
-      'GET /issues/FLT-449/history': ok({ items: [], nextCursor: 'c1' }),
-      'GET /issues/FLT-449/history?cursor=c1': { status: 500, body: '' },
+      'GET /issues/FLT-449/activity': ok({ items: [], nextCursor: 'c1' }),
+      'GET /issues/FLT-449/activity?cursor=c1': { status: 500, body: '' },
       'GET /projects/FLT/people': ok([anna]),
       'PATCH /issues/FLT-449': [
         { status: 422, body: { statusCode: 422, code: 'invalid', message: 'Refused.' } },

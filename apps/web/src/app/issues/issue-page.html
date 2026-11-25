@@ -135,10 +135,10 @@
               (closeEditor)="closeDescription()"
             />
             <app-activity-section
-              [entries]="store.history()"
+              [entries]="changes()"
               [statuses]="store.project()?.statuses ?? []"
               [fields]="store.project()?.fields ?? []"
-              [hasMore]="!!store.historyCursor()"
+              [hasMore]="!!store.activityCursor()"
               [loading]="store.loadingMore()"
               (more)="more()"
             />

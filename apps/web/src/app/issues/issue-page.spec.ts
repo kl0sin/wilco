@@ -3,7 +3,7 @@ import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { HistoryEntry, Me } from '@wilco/contracts';
+import type { ActivityItem, Me } from '@wilco/contracts';
 import { fakeServer, type Call, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
@@ -24,7 +24,10 @@ const issue = fleetIssue({
   size: 'M',
   labels: ['auth', 'tablet'],
 });
-const created: HistoryEntry = {
+/** A change of the stream (plan Task 2.2: `/activity` answers items). */
+type ChangeItem = Extract<ActivityItem, { type: 'change' }>;
+const created: ChangeItem = {
+  type: 'change',
   requestId: '019aa0c0-0000-7000-8000-000000000600',
   occurredAt: '2026-11-10T09:00:00.000Z',
   actor: { id: ANNA.user.id, name: 'Anna K.', image: null },
@@ -34,7 +37,7 @@ const created: HistoryEntry = {
     { kind: 'created', field: null, oldId: null, newId: null, oldDisplay: null, newDisplay: null },
   ],
 };
-const titled: HistoryEntry = {
+const titled: ChangeItem = {
   ...created,
   requestId: '019aa0c0-0000-7000-8000-000000000601',
   occurredAt: '2026-11-12T09:00:00.000Z',
@@ -56,7 +59,7 @@ const token = fleetIssue({
 });
 const tokenRoutes = {
   'GET /issues/FLT-450': ok(token),
-  'GET /issues/FLT-450/history': ok({ items: [created], nextCursor: null }),
+  'GET /issues/FLT-450/activity': ok({ items: [created], nextCursor: null }),
 };
 const failure: Reply = { status: 500, body: '' };
 /** What a sighted person reads in a node: the text outside visually hidden parts (a select's trigger also holds its name for screen readers). */
@@ -131,8 +134,8 @@ async function render(
   const server = fakeServer({
     'GET /issues/FLT-449': ok(issue),
     'GET /projects/FLT': ok(FLEET),
-    'GET /issues/FLT-449/history': ok({ items: [titled], nextCursor: 'c1' }),
-    'GET /issues/FLT-449/history?cursor=c1': ok({ items: [created], nextCursor: null }),
+    'GET /issues/FLT-449/activity': ok({ items: [titled], nextCursor: 'c1' }),
+    'GET /issues/FLT-449/activity?cursor=c1': ok({ items: [created], nextCursor: null }),
     ...routes,
   });
   // Holds only the first request for each held key, so a later one for the same address answers at once.
@@ -249,7 +252,7 @@ describe('IssuePage', () => {
   });
   it('keeps the failure toast while a retry of earlier changes is on its way', async () => {
     const { fixture, earlier } = await render({
-      'GET /issues/FLT-449/history?cursor=c1': [
+      'GET /issues/FLT-449/activity?cursor=c1': [
         failure,
         ok({ items: [created], nextCursor: null }),
       ],
@@ -283,7 +286,7 @@ describe('IssuePage', () => {
     ]).toEqual(['No description.', null, true, 'None', 'Backlog', 'None']);
   });
   it('says the issue could not be loaded when its project or history fails, under a heading', async () => {
-    for (const broken of ['GET /projects/FLT', 'GET /issues/FLT-449/history']) {
+    for (const broken of ['GET /projects/FLT', 'GET /issues/FLT-449/activity']) {
       TestBed.resetTestingModule();
       const { el, text } = await render({ [broken]: failure });
       expect([text(el.querySelector('h1')), text(el.querySelector('[role="alert"]'))]).toEqual([
@@ -342,7 +345,7 @@ describe('IssuePage', () => {
   it('shows the issue it moved to, not a late answer for the one it left', async () => {
     const late = gate();
     const { fixture, el, text, lines, open } = await render(tokenRoutes, {
-      held: { 'GET /issues/FLT-449/history': late.promise },
+      held: { 'GET /issues/FLT-449/activity': late.promise },
       settle: false,
     });
     await open('FLT-450', 'Token expiry on a cold start');
@@ -361,7 +364,7 @@ describe('IssuePage', () => {
     const store = fixture.debugElement.injector.get(IssueStore);
     fixture.componentRef.setInput('key', 'FLT-450');
     fixture.detectChanges();
-    expect([store.issue(), store.project(), store.history(), store.historyCursor()]).toEqual([
+    expect([store.issue(), store.project(), store.activity(), store.activityCursor()]).toEqual([
       null,
       null,
       [],
@@ -409,10 +412,10 @@ describe('IssuePage', () => {
     const { fixture, lines, earlier, open } = await render(
       {
         'GET /issues/FLT-450': ok(token),
-        'GET /issues/FLT-450/history': ok({ items: [titled], nextCursor: 'c2' }),
-        'GET /issues/FLT-450/history?cursor=c2': ok({ items: [created], nextCursor: null }),
+        'GET /issues/FLT-450/activity': ok({ items: [titled], nextCursor: 'c2' }),
+        'GET /issues/FLT-450/activity?cursor=c2': ok({ items: [created], nextCursor: null }),
       },
-      { held: { 'GET /issues/FLT-449/history?cursor=c1': late.promise } },
+      { held: { 'GET /issues/FLT-449/activity?cursor=c1': late.promise } },
     );
     earlier()?.click();
     await open('FLT-450', 'Token expiry on a cold start');
@@ -469,7 +472,7 @@ describe('IssuePage', () => {
   });
   it('says when earlier changes could not be loaded, and takes it back once a retry worked', async () => {
     const { fixture, lines, earlier } = await render({
-      'GET /issues/FLT-449/history?cursor=c1': [
+      'GET /issues/FLT-449/activity?cursor=c1': [
         failure,
         ok({ items: [created], nextCursor: null }),
       ],
@@ -489,7 +492,7 @@ describe('IssuePage', () => {
     expect(server.calls.map((call) => call.path).slice(-4)).toEqual([
       '/issues/A%2FB-1',
       '/projects/FLT',
-      '/issues/A%2FB-1/history',
+      '/issues/A%2FB-1/activity',
       '/projects/FLT/people',
     ]);
   });
@@ -1037,7 +1040,7 @@ describe('IssuePage editing', () => {
     ]).toEqual(['Mine', 'This issue changed while you were editing. Your change was not saved.']);
   });
   it('plans the issue from the Sprint row, keeps its place in the order, and says the move in the activity', async () => {
-    const moved: HistoryEntry = {
+    const moved: ChangeItem = {
       ...titled,
       requestId: '019aa0c0-0000-7000-8000-000000000620',
       changes: [
@@ -1057,7 +1060,7 @@ describe('IssuePage editing', () => {
       'POST /projects/FLT/order': ok({
         issues: [{ key: 'FLT-449', sprint: { number: 15, name: 'Sprint 15' } }],
       }),
-      'GET /issues/FLT-449/history': [
+      'GET /issues/FLT-449/activity': [
         ok({ items: [titled], nextCursor: 'c1' }),
         ok({ items: [moved, titled], nextCursor: 'c1' }),
       ],
@@ -1298,7 +1301,7 @@ describe('IssuePage editing', () => {
         'PATCH /issues/FLT-449': ok({ ...issue, version: 4, title: 'Sign-in loop on tablets' }),
         'GET /projects/FLT/people': ok([]),
       },
-      { held: { 'GET /issues/FLT-449/history?cursor=c1': late.promise } },
+      { held: { 'GET /issues/FLT-449/activity?cursor=c1': late.promise } },
     );
     earlier()?.click();
     (el.querySelector('h1 button') as HTMLButtonElement).click();
@@ -1621,7 +1624,7 @@ describe('IssuePage, custom fields', () => {
     ]).toEqual(['Choose a value for Customer; it is required.', 'Northwind', true, null]);
   });
   it('words a custom date change in the activity as the rail shows the date', async () => {
-    const dated: HistoryEntry = {
+    const dated: ChangeItem = {
       ...titled,
       changes: [
         {
@@ -1639,7 +1642,7 @@ describe('IssuePage, custom fields', () => {
       'GET /issues/FLT-449': ok(valued),
       'GET /projects/FLT': ok(withCustomer),
       'GET /projects/FLT/people': ok([]),
-      'GET /issues/FLT-449/history': ok({ items: [dated], nextCursor: null }),
+      'GET /issues/FLT-449/activity': ok({ items: [dated], nextCursor: null }),
     });
     expect(
       el.querySelector('app-activity-list .line')?.textContent?.replace(/\s+/g, ' ').trim(),

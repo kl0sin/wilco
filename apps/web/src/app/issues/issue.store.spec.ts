@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import type { ActivityItem, ActivityShow } from '@wilco/contracts';
 import { provideRouter } from '@angular/router';
 import { ApiClient } from '../api/api-client';
 import { fakeServer, type Reply } from '../api/testing';
@@ -23,11 +24,15 @@ const FORBIDDEN = refused(403, 'forbidden');
 const fresh = fleetIssue({ version: 5, title: 'Sign-in loop, as Piotr left it' });
 
 /** No toast service and no signed-in session: the store needs neither. `hold` keeps every write unanswered until it is released. */
-async function setup(routes: Record<string, Reply | readonly Reply[]>, hold?: Promise<void>) {
+async function setup(
+  routes: Record<string, Reply | readonly Reply[]>,
+  hold?: Promise<void>,
+  show?: ActivityShow,
+) {
   const server = fakeServer({
     'GET /issues/FLT-449': [ok(fleetIssue()), ok(fresh)],
     'GET /projects/FLT': ok(FLEET),
-    'GET /issues/FLT-449/history': ok({ items: [], nextCursor: null }),
+    'GET /issues/FLT-449/activity': ok({ items: [], nextCursor: null }),
     'GET /projects/FLT/people': ok(PEOPLE),
     ...routes,
   });
@@ -54,6 +59,8 @@ async function setup(routes: Record<string, Reply | readonly Reply[]>, hold?: Pr
     ],
   });
   const store = TestBed.inject(IssueStore);
+  // The page sets the remembered filter before it loads (plan task 2.2).
+  if (show) store.show.set(show);
   await store.load('FLT-449');
   const writes = () => server.calls.filter((call) => call.method !== 'GET');
   return { store, server, writes, held: () => held };
@@ -256,7 +263,7 @@ describe('IssueStore', () => {
     const { store, server } = await setup({ 'PATCH /issues/FLT-449': CONFLICT });
     expect(await store.update({ title: 'Mine' })).toEqual({ ok: false, reason: 'conflict' });
     expect(store.issue()).toEqual(fresh);
-    expect(server.calls.filter((call) => call.path === '/issues/FLT-449/history')).toHaveLength(2);
+    expect(server.calls.filter((call) => call.path === '/issues/FLT-449/activity')).toHaveLength(2);
   });
   it('answers gone when the move is no longer allowed, after reading the issue again', async () => {
     const { store } = await setup({
@@ -289,7 +296,7 @@ describe('IssueStore', () => {
     ]);
     expect(store.issue()).toEqual(fresh);
     expect(server.calls.filter((call) => call.method === 'PATCH')).toEqual([]); // the waiting change was dropped
-    expect(server.calls.filter((call) => call.path === '/issues/FLT-449/history')).toHaveLength(2);
+    expect(server.calls.filter((call) => call.path === '/issues/FLT-449/activity')).toHaveLength(2);
   });
   it('answers dropped for a change queued behind a failure, without sending it', async () => {
     const { store, writes } = await setup({ 'PATCH /issues/FLT-449': 'offline' });
@@ -331,6 +338,7 @@ describe('IssueStore', () => {
 
   describe('planning the issue', () => {
     const MOVED = {
+      type: 'change',
       requestId: '019aa0c0-0000-7000-8000-000000000610',
       occurredAt: '2026-11-21T10:00:00.000Z',
       actor: PEOPLE[0],
@@ -351,7 +359,7 @@ describe('IssueStore', () => {
       ok({ issues: [{ key: 'FLT-449', sprint }] });
     const planRoutes = (extra: Record<string, Reply | readonly Reply[]> = {}) => ({
       'GET /projects/FLT/sprints': ok(SPRINTS),
-      'GET /issues/FLT-449/history': [
+      'GET /issues/FLT-449/activity': [
         ok({ items: [], nextCursor: null }),
         ok({ items: [MOVED], nextCursor: null }),
       ],
@@ -397,7 +405,7 @@ describe('IssueStore', () => {
         store.issue()?.sprint,
         store.issue()?.version,
         writes(),
-        store.history(),
+        store.activity(),
       ]).toEqual([
         { number: 15, name: 'Sprint 15' },
         { ok: true },
@@ -438,7 +446,7 @@ describe('IssueStore', () => {
       const { store } = await setup(
         planRoutes({ 'POST /projects/FLT/order': { status: 500, body: '' } }),
       );
-      expect([await store.plan(15), store.issue()?.sprint, store.history()]).toEqual([
+      expect([await store.plan(15), store.issue()?.sprint, store.activity()]).toEqual([
         { ok: false, reason: 'not_saved' },
         null,
         [],
@@ -474,5 +482,334 @@ describe('IssueStore', () => {
         ]);
       },
     );
+  });
+
+  describe('the stream of comments and changes', () => {
+    const at = (n: number) => new Date(Date.UTC(2026, 10, 24, 10, 0) - n * 60_000).toISOString();
+    /** A change `n` minutes before 10:00 on 24 Nov, by Anna over the web. */
+    const change = (n: number): ActivityItem => ({
+      type: 'change',
+      requestId: `019aa0c0-0000-7000-8000-${String(800000 + n).padStart(12, '0')}`,
+      occurredAt: at(n),
+      actor: PEOPLE[0] ?? null,
+      via: 'web',
+      clientName: null,
+      changes: [
+        {
+          kind: 'field_changed',
+          field: 'priority',
+          oldId: null,
+          newId: null,
+          oldDisplay: 'low',
+          newDisplay: 'high',
+        },
+      ],
+    });
+    /** A comment `n` minutes before 10:00 on 24 Nov, by Piotr. */
+    const comment = (n: number): Extract<ActivityItem, { type: 'comment' }> => ({
+      type: 'comment',
+      id: `019aa0c0-0000-7000-8000-${String(900000 + n).padStart(12, '0')}`,
+      issueKey: 'FLT-449',
+      author: PEOPLE[1] ?? PEOPLE[0]!,
+      occurredAt: at(n),
+      via: 'web',
+      clientName: null,
+      body: `Checked depot ${n}.`,
+      version: 1,
+      editedAt: null,
+      deleted: null,
+    });
+    const page = (items: ActivityItem[], nextCursor: string | null = null) =>
+      ok({ items, nextCursor });
+    const BASE = '/issues/FLT-449/activity';
+    const paths = (server: { calls: { path: string }[] }) =>
+      server.calls.map((call) => call.path).filter((path) => path.startsWith(BASE));
+    /** A promise the spec settles by hand, to hold one answer while another arrives. */
+    const later = () => {
+      let release: () => void = () => undefined;
+      const promise = new Promise<void>((resolve) => (release = resolve));
+      return { promise, release };
+    };
+    /** Holds the GETs whose path is `path` until `gate` settles. */
+    const holdGet = (server: { fetch: typeof fetch }, path: string, gate: Promise<void>) => {
+      // Later GETs of this path wait for the gate; every other call goes to the spec's server as before.
+      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        if (String(input) === `/api/v1${path}`) await gate;
+        return server.fetch(input, init);
+      });
+    };
+    it.each([
+      ['everything', BASE],
+      ['comments', `${BASE}?show=comments`],
+      ['changes', `${BASE}?show=changes`],
+    ] as const)('reads the first page under %s at %s', async (show, path) => {
+      const items = show === 'changes' ? [change(1)] : [comment(1)];
+      const { store, server } = await setup(
+        { [`GET ${path}`]: page(items, 'c1') },
+        undefined,
+        show,
+      );
+      expect([paths(server), store.show(), store.activity(), store.activityCursor()]).toEqual([
+        [path],
+        show,
+        items,
+        'c1',
+      ]);
+    });
+
+    it.each([
+      ['everything', `${BASE}?cursor=c%2B1`],
+      ['comments', `${BASE}?show=comments&cursor=c%2B1`],
+      ['changes', `${BASE}?show=changes&cursor=c%2B1`],
+    ] as const)('appends Show earlier under %s from %s', async (show, path) => {
+      const first = `GET ${BASE}${show === 'everything' ? '' : `?show=${show}`}`;
+      const { store, server } = await setup(
+        { [first]: page([comment(1)], 'c+1'), [`GET ${path}`]: page([change(2)]) },
+        undefined,
+        show,
+      );
+      expect([await store.moreActivity(), store.activity(), store.activityCursor()]).toEqual([
+        true,
+        [comment(1), change(2)],
+        null,
+      ]);
+      expect(paths(server)).toContain(path);
+    });
+
+    it('answers false and keeps the list when Show earlier fails, and null when there is nothing more', async () => {
+      const { store } = await setup({
+        [`GET ${BASE}`]: page([comment(1)], 'c1'),
+        [`GET ${BASE}?cursor=c1`]: { status: 500, body: '' },
+      });
+      expect([await store.moreActivity(), store.activity(), store.activityCursor()]).toEqual([
+        false,
+        [comment(1)],
+        'c1',
+      ]);
+      store.activityCursor.set(null);
+      expect(await store.moreActivity()).toBeNull();
+    });
+
+    it('drops a Show earlier answer that crossed a reload', async () => {
+      const gate = later();
+      const routes = {
+        [`GET ${BASE}`]: [page([comment(1)], 'c1'), page([change(0), comment(1)], 'c1')],
+        [`GET ${BASE}?cursor=c1`]: page([change(2)]),
+        'PATCH /issues/FLT-449': ok(fresh),
+      };
+      const { store, server } = await setup(routes);
+      holdGet(server, `${BASE}?cursor=c1`, gate.promise);
+      const more = store.moreActivity();
+      await store.update({ title: 'Mine' });
+      gate.release();
+      expect(await more).toBeNull();
+      expect([store.activity(), store.activityCursor()]).toEqual([[change(0), comment(1)], 'c1']);
+    });
+
+    it('drops a Show earlier answer that crossed a filter change', async () => {
+      const gate = later();
+      const routes = {
+        [`GET ${BASE}`]: page([comment(1)], 'c1'),
+        [`GET ${BASE}?cursor=c1`]: page([change(2)]),
+        [`GET ${BASE}?show=changes`]: page([change(2)]),
+      };
+      const { store, server } = await setup(routes);
+      holdGet(server, `${BASE}?cursor=c1`, gate.promise);
+      const more = store.moreActivity();
+      expect(await store.showActivity('changes')).toBe(true);
+      gate.release();
+      expect(await more).toBeNull();
+      expect([store.show(), store.activity(), store.activityCursor()]).toEqual([
+        'changes',
+        [change(2)],
+        null,
+      ]);
+    });
+
+    it('keeps the loaded earlier page and its cursor when a reload overlaps them', async () => {
+      const { store } = await setup({
+        [`GET ${BASE}`]: [
+          page([comment(1), change(2)], 'c2'),
+          page([comment(0), comment(1)], 'c1'),
+        ],
+        [`GET ${BASE}?cursor=c2`]: page([change(3), change(4)], 'c4'),
+        'PATCH /issues/FLT-449': ok(fresh),
+      });
+      await store.moreActivity();
+      await store.update({ title: 'Mine' });
+      // The new first page reaches the 1 loaded: the entries from the top down to it are replaced, the rest and the cursor stay.
+      expect([store.activity(), store.activityCursor()]).toEqual([
+        [comment(0), comment(1), change(2), change(3), change(4)],
+        'c4',
+      ]);
+    });
+
+    it('replaces the list and its cursor when a reload does not overlap them', async () => {
+      const { store } = await setup({
+        [`GET ${BASE}`]: [page([comment(5), change(6)], 'c6'), page([comment(0), change(1)], 'c1')],
+        [`GET ${BASE}?cursor=c6`]: page([change(7)], 'c7'),
+        'PATCH /issues/FLT-449': ok(fresh),
+      });
+      await store.moreActivity();
+      await store.update({ title: 'Mine' });
+      expect([store.activity(), store.activityCursor()]).toEqual([[comment(0), change(1)], 'c1']);
+    });
+
+    it('takes the new first page and its cursor when only the first page was loaded, so Show earlier then repeats nothing', async () => {
+      const { store } = await setup({
+        [`GET ${BASE}`]: [
+          page([comment(1), change(2)], 'c2'),
+          page([comment(0), comment(1)], 'c1'),
+        ],
+        [`GET ${BASE}?cursor=c1`]: page([change(2), change(3)]),
+        'PATCH /issues/FLT-449': ok(fresh),
+      });
+      await store.update({ title: 'Mine' });
+      expect([store.activity(), store.activityCursor()]).toEqual([[comment(0), comment(1)], 'c1']);
+      await store.moreActivity();
+      expect(store.activity()).toEqual([comment(0), comment(1), change(2), change(3)]);
+    });
+
+    it('drops a reload that crossed a filter change, so the list never mixes two filters', async () => {
+      const gate = later();
+      const routes = {
+        [`GET ${BASE}`]: [page([change(1), comment(2)], 'c2'), page([change(0), change(1)], 'c1')],
+        [`GET ${BASE}?show=comments`]: page([comment(2)]),
+        'PATCH /issues/FLT-449': ok(fresh),
+      };
+      const { store, server } = await setup(routes);
+      holdGet(server, BASE, gate.promise);
+      const saving = store.update({ title: 'Mine' });
+      await vi.waitFor(() => expect(store.issue()?.title).toBe(fresh.title));
+      expect(await store.showActivity('comments')).toBe(true);
+      gate.release();
+      await saving;
+      expect([store.show(), store.activity(), store.activityCursor()]).toEqual([
+        'comments',
+        [comment(2)],
+        null,
+      ]);
+    });
+
+    it('lets the last of two quick filter changes win', async () => {
+      const gate = later();
+      const routes = {
+        [`GET ${BASE}`]: page([change(1), comment(2)]),
+        [`GET ${BASE}?show=comments`]: page([comment(2)]),
+        [`GET ${BASE}?show=changes`]: page([change(1)]),
+      };
+      const { store, server } = await setup(routes);
+      holdGet(server, `${BASE}?show=comments`, gate.promise);
+      const first = store.showActivity('comments');
+      expect(await store.showActivity('changes')).toBe(true);
+      gate.release();
+      expect(await first).toBeNull();
+      expect([store.show(), store.activity()]).toEqual(['changes', [change(1)]]);
+    });
+
+    it('shows the new filter at once, keeps the old list until the answer, and goes back when the read fails', async () => {
+      const gate = later();
+      const routes = {
+        [`GET ${BASE}`]: page([change(1), comment(2)], 'c2'),
+        [`GET ${BASE}?show=comments`]: { status: 500, body: '' },
+      };
+      const { store, server } = await setup(routes);
+      holdGet(server, `${BASE}?show=comments`, gate.promise);
+      const showing = store.showActivity('comments');
+      const meanwhile = [store.show(), store.activity(), store.activityCursor()];
+      gate.release();
+      expect([
+        meanwhile,
+        await showing,
+        store.show(),
+        store.activity(),
+        store.activityCursor(),
+      ]).toEqual([
+        ['comments', [change(1), comment(2)], 'c2'],
+        false,
+        'everything',
+        [change(1), comment(2)],
+        'c2',
+      ]);
+    });
+
+    it('reads a link to a comment through it, without show, and shows Everything', async () => {
+      const id = comment(3).id;
+      const { store, server } = await setup(
+        {
+          [`GET ${BASE}?show=comments`]: page([comment(1)], 'c1'),
+          [`GET ${BASE}?through=${id}`]: page([comment(1), change(2), comment(3)], 'c3'),
+          [`GET ${BASE}?cursor=c3`]: page([change(4)]),
+        },
+        undefined,
+        'comments',
+      );
+      expect([
+        await store.activityThrough(id),
+        store.show(),
+        store.activity(),
+        store.activityCursor(),
+      ]).toEqual(['loaded', 'everything', [comment(1), change(2), comment(3)], 'c3']);
+      // Show earlier goes on from there under Everything.
+      expect([await store.moreActivity(), store.activity().length]).toEqual([true, 4]);
+      expect(paths(server)).toEqual([
+        `${BASE}?show=comments`,
+        `${BASE}?through=${id}`,
+        `${BASE}?cursor=c3`,
+      ]);
+    });
+
+    it('answers further and shows the newest 500 when the comment is further back', async () => {
+      const items = Array.from({ length: 500 }, (_, n) => change(n));
+      const { store } = await setup({
+        [`GET ${BASE}?through=x`]: page(items, 'c500'),
+      });
+      expect([await store.activityThrough('x'), store.show(), store.activity().length]).toEqual([
+        'further',
+        'everything',
+        500,
+      ]);
+    });
+
+    it.each([
+      ['missing', refused(404, 'comment_not_found')],
+      ['failed', refused(404, 'issue_not_found')],
+      ['failed', { status: 500, body: '' }],
+      ['failed', 'offline'],
+    ] as const)(
+      'answers %s for %o and keeps the list, its cursor and the filter',
+      async (outcome, reply) => {
+        const { store } = await setup(
+          {
+            [`GET ${BASE}?show=comments`]: page([comment(1)], 'c1'),
+            [`GET ${BASE}?through=x`]: reply,
+          },
+          undefined,
+          'comments',
+        );
+        expect([
+          await store.activityThrough('x'),
+          store.show(),
+          store.activity(),
+          store.activityCursor(),
+        ]).toEqual([outcome, 'comments', [comment(1)], 'c1']);
+      },
+    );
+
+    it('reads the stream again under the filter after a description save', async () => {
+      const { store, server } = await setup(
+        {
+          [`GET ${BASE}?show=changes`]: [page([change(1)]), page([change(0), change(1)])],
+          'PATCH /issues/FLT-449': ok(fresh),
+        },
+        undefined,
+        'changes',
+      );
+      await store.update({ description: 'Seen on the night shift.' });
+      expect([paths(server), store.activity()]).toEqual([
+        [`${BASE}?show=changes`, `${BASE}?show=changes`],
+        [change(0), change(1)],
+      ]);
+    });
   });
 });

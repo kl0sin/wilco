@@ -1,7 +1,11 @@
-/* A list of history entries in a page card (docs/design/design-system.md 5.2): an `ol.wl-entries` of `li` rows, each the actor's face, the sentence and the time in its own column, divided by a hairline inset like the text; under 640 the time goes under the sentence. The issue's activity (issue-c frames 01 and 07) and a project's settings changes (settings-changes frames 01 and 08) draw it. `.wl-entries-foot` is the card's foot under a full-width hairline, holding "Show earlier changes". Public: `--entries-inset` (the rows' side padding and the hairline's inset). */
+/* A list of history entries in a page card (docs/design/design-system.md 5.2): an `ol.wl-entries` of `li` rows, each the actor's face, the sentence and the time in its own column, divided by a hairline inset like the text; under 640 the time goes under the sentence. The issue's activity (issue-c frames 01 and 07; comments and changes in one stream, comments design "The page") and a project's settings changes (settings-changes frames 01 and 08) draw it. A row's third cell is its `time`, or a `.meta` holding a comment's actions, its edited mark and its time as a link; any `time` in a row looks the same. `li.wl-landed` is the row a link to it landed on: the backlog's and board's ring, fading. `.wl-entries-foot` is the card's foot under a full-width hairline, holding "Show earlier changes". Public: `--entries-inset` (the rows' side padding and the hairline's inset), declared on the card that holds the list too, so a row above the list (the comment composer) shares it. */
 @layer components {
-  .wl-entries {
+  .wl-entries,
+  .wl-card:has(.wl-entries) {
     --entries-inset: var(--space-20);
+  }
+
+  .wl-entries {
     --entries-rule: 1px;
     margin: 0;
     padding: 0;
@@ -27,9 +31,13 @@
     background: var(--hairline2);
   }
 
-  .wl-entries > li > time {
+  .wl-entries > li > time,
+  .wl-entries > li > .meta {
     align-self: start;
     padding-block-start: var(--space-2);
+  }
+
+  .wl-entries time {
     font-family: var(--font-mono);
     font-stretch: var(--stretch-mono);
     font-size: var(--fs-mono-xs);
@@ -37,6 +45,34 @@
     font-variant-numeric: tabular-nums;
     color: var(--text3);
     white-space: nowrap;
+  }
+
+  /* Where a link landed: an inset ring that fades, as the backlog's and the board's (issues/backlog-drag.css). */
+  .wl-entries > li.wl-landed {
+    animation: wl-entry-landed var(--dur-ring) var(--curve-out);
+  }
+
+  @keyframes wl-entry-landed {
+    from {
+      box-shadow: inset 0 0 0 var(--space-2) var(--accent);
+    }
+    to {
+      box-shadow: inset 0 0 0 var(--space-2) transparent;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .wl-entries > li.wl-landed {
+      animation: none;
+    }
+  }
+
+  /* A box shadow is dropped under forced colours: a still outline of the same width, for as long as the class is on (comments plan decision 24). */
+  @media (forced-colors: active) and (prefers-reduced-motion: no-preference) {
+    .wl-entries > li.wl-landed {
+      outline: var(--space-2) solid Highlight;
+      outline-offset: calc(-1 * var(--space-2));
+    }
   }
 
   .wl-entries-foot {
@@ -49,7 +85,8 @@
   }
 
   @media (width < 640px) {
-    .wl-entries {
+    .wl-entries,
+    .wl-card:has(.wl-entries) {
       --entries-inset: var(--space-16);
     }
 
@@ -57,7 +94,8 @@
       grid-template-columns: var(--space-24) minmax(0, 1fr);
     }
 
-    .wl-entries > li > time {
+    .wl-entries > li > time,
+    .wl-entries > li > .meta {
       grid-column: 2;
       padding-block-start: var(--space-6);
     }

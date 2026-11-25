@@ -1,4 +1,4 @@
-/* The segmented look (controls mockup, docs/design/design-system.md 5.5 Segmented tabs): a group in the hairline ring with its options as small ghost buttons, 28 px exactly, the chosen one filled. `app-segmented` draws its tabs in it, and the board's scope (plan P2B decision 3: two links, navigation, not a tablist) draws its links in it, the current one with `aria-current="page"`. */
+/* The segmented look (controls mockup, docs/design/design-system.md 5.5 Segmented tabs): a group in the hairline ring with its options as small ghost buttons, 28 px exactly, the chosen one filled. `app-segmented` draws its tabs in it, the board's scope (plan P2B decision 3: two links, navigation, not a tablist) draws its links in it, the current one with `aria-current="page"`, and the issue's Activity filter (comments design "The filter": toggles in a named group, one list changing its content) draws its buttons in it, the chosen one with `aria-pressed="true"`. The three read alike. */
 @layer components {
   .wl-segmented {
     display: inline-flex;
@@ -18,11 +18,22 @@
     --button-pad-block: 0;
   }
 
-  /* A link of the group shows the page it is on as the chosen segment, as a selected tab (button.css), not as a nav pill's ink. */
-  .wl-segmented .wl-btn[aria-current='page'] {
+  /* A link of the group shows the page it is on, and a toggle of the group its pressed state, as the chosen segment, as a selected tab (button.css), not as a nav pill's or a pressed button's ink. */
+  .wl-segmented .wl-btn[aria-current='page'],
+  .wl-segmented .wl-btn[aria-pressed='true'] {
     --button-fg: var(--card);
     background-color: var(--select-dot);
     box-shadow: none;
     font-weight: var(--fw-semibold);
+  }
+
+  /* Forced colours drop the fill: the chosen tab, the current link and the pressed toggle keep their meaning in the theme's own pair (comments plan decision 24). */
+  @media (forced-colors: active) {
+    .wl-segmented .wl-btn[aria-pressed='true'],
+    .wl-segmented .wl-btn[aria-selected='true'],
+    .wl-segmented .wl-btn[aria-current='page'] {
+      --button-fg: HighlightText;
+      background-color: Highlight;
+    }
   }
 }

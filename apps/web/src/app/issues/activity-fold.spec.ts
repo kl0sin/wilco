@@ -1,4 +1,4 @@
-import type { HistoryChange, HistoryEntry } from '@wilco/contracts';
+import type { ActivityItem, Comment, HistoryChange } from '@wilco/contracts';
 import { foldOrderMoves } from './activity-fold';
 
 const ANNA = { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null };
@@ -16,8 +16,9 @@ const sprint: HistoryChange = { ...rank('Sprint 15'), field: 'sprint' };
 const at = (
   minutes: number,
   changes: HistoryChange[] = [rank(`after FLT-${500 + minutes}`)],
-  extra: Partial<HistoryEntry> = {},
-): HistoryEntry => ({
+  extra: Partial<Omit<ChangeItem, 'type'>> = {},
+): ChangeItem => ({
+  type: 'change',
   requestId: `019aa0c0-0000-7000-8000-0000000008${String(minutes).padStart(2, '0')}`,
   occurredAt: new Date(Date.UTC(2026, 10, 20, 9, 0) + minutes * 60_000).toISOString(),
   actor: ANNA,
@@ -26,8 +27,25 @@ const at = (
   changes,
   ...extra,
 });
-const minutes = (entries: HistoryEntry[]) =>
-  entries.map((entry) => new Date(entry.occurredAt).getUTCMinutes());
+type ChangeItem = Extract<ActivityItem, { type: 'change' }>;
+/** A comment by Anna `minutes` after 09:00, over the web as her moves are. */
+const said = (minutes: number): ActivityItem => {
+  const comment: Comment = {
+    id: `019aa0c0-0000-7000-8000-0000000009${String(minutes).padStart(2, '0')}`,
+    issueKey: 'FLT-449',
+    author: ANNA,
+    occurredAt: new Date(Date.UTC(2026, 10, 20, 9, 0) + minutes * 60_000).toISOString(),
+    via: 'web',
+    clientName: null,
+    body: 'Moved it up: it blocks the release.',
+    version: 1,
+    editedAt: null,
+    deleted: null,
+  };
+  return { type: 'comment', ...comment };
+};
+const minutes = (items: ActivityItem[]) =>
+  items.map((item) => new Date(item.occurredAt).getUTCMinutes());
 
 describe('foldOrderMoves', () => {
   it('keeps the newest of a run of order moves by one person, which holds the last place', () => {
@@ -73,5 +91,23 @@ describe('foldOrderMoves', () => {
   it('returns the list it was given when nothing folds, and an empty list as it is', () => {
     const list = [at(3, [sprint]), at(2)];
     expect([foldOrderMoves(list), foldOrderMoves([])]).toEqual([list, []]);
+  });
+
+  it('keeps two moves apart when a comment by the same person stands between them (Everything)', () => {
+    expect(minutes(foldOrderMoves([at(9), said(8), at(7)]))).toEqual([9, 8, 7]);
+  });
+
+  it('folds the same two moves when the comment is not in the list (Changes)', () => {
+    expect(minutes(foldOrderMoves([at(9), at(7)]))).toEqual([9]);
+  });
+
+  it('never folds a comment, not even into a run of comments or after a move', () => {
+    const list = [at(9), said(8), said(7), said(6)];
+    expect(foldOrderMoves(list)).toBe(list);
+  });
+
+  it('gives a list of comments only back as it was given (Comments)', () => {
+    const list = [said(9), said(5), said(1)];
+    expect(foldOrderMoves(list)).toBe(list);
   });
 });

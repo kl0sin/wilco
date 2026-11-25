@@ -150,6 +150,10 @@ export class IssuePage {
   private readonly session = inject(SessionStore);
   /** From the caller's role in the project (decision 6), never the session's rules: a Viewer changes nothing, a Member of a private project may. */
   protected readonly canUpdate = computed(() => mayWork(this.store.project()));
+  /** The stream's changes, the rows the section draws until it draws comments too (delivery 2, tasks 2.5 to 2.7). */
+  protected readonly changes = computed(() =>
+    this.store.activity().flatMap((item) => (item.type === 'change' ? [item] : [])),
+  );
   protected readonly canMove = this.canUpdate;
   protected readonly retry = new Retry();
   protected readonly conflictMessage = SAVE_MESSAGES.conflict;
@@ -407,8 +411,8 @@ export class IssuePage {
 
   /** The last page takes Show earlier changes away: focus then goes to the first entry that arrived, not to the body. */
   protected async more(): Promise<void> {
-    const first = this.store.history().length;
-    const loaded = await this.store.moreHistory();
+    const first = this.changes().length;
+    const loaded = await this.store.moreActivity();
     if (loaded === false) this.toasts.show(MORE_FAILED);
     else if (loaded) {
       if (this.toasts.message() === MORE_FAILED) this.toasts.dismiss();

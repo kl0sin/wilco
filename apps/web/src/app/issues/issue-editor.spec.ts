@@ -25,7 +25,7 @@ async function setup(
   const server = fakeServer({
     'GET /issues/FLT-449': ok(issue),
     'GET /projects/FLT': ok(FLEET),
-    'GET /issues/FLT-449/history': ok({ items: [], nextCursor: null }),
+    'GET /issues/FLT-449/activity': ok({ items: [], nextCursor: null }),
     'GET /projects/FLT/people': ok([]),
     ...routes,
   });
@@ -282,12 +282,12 @@ describe('IssueEditor', () => {
     });
     let release = () => undefined as void;
     const held = new Promise<void>((resolve) => (release = resolve));
-    const history = () => server.calls.filter((call) => call.path.endsWith('/history')).length;
+    const history = () => server.calls.filter((call) => call.path.endsWith('/activity')).length;
     const before = history();
     let holding = true;
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (holding && url.endsWith('/history')) {
+      if (holding && url.endsWith('/activity')) {
         holding = false;
         const answer = server.fetch(input, init); // counted now, answered on release
         await held;
