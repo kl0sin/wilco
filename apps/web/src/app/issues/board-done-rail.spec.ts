@@ -71,6 +71,26 @@ describe('BoardDoneRail', () => {
     expect(rail.querySelector('[data-lane-focus]')).toBe(rail.querySelector('button.rail'));
   });
 
+  it('names and draws the status a drop on the folded rail goes to, the first done one, and Done without any', async () => {
+    const fixture = TestBed.createComponent(Host);
+    const host = fixture.componentInstance;
+    host.statuses.reverse();
+    host.folded.set(true);
+    await fixture.whenStable();
+    const rail = (fixture.nativeElement as HTMLElement).querySelector('button.rail') as HTMLElement;
+    expect([
+      rail.querySelector('.word')?.textContent,
+      rail.querySelector('svg')?.getAttribute('data-glyph'),
+      rail.getAttribute('aria-label'),
+    ]).toEqual(['Closed', 'st-closed', 'Show the Done column']);
+    const bare = TestBed.createComponent(BoardDoneRail);
+    bare.componentRef.setInput('folded', true);
+    await bare.whenStable();
+    const word = (bare.nativeElement as HTMLElement).querySelector('.word');
+    const glyph = (bare.nativeElement as HTMLElement).querySelector('svg');
+    expect([word?.textContent, glyph?.getAttribute('data-glyph')]).toEqual(['Done', 'st-done']);
+  });
+
   it("dims from pick-up for a card the workflow keeps out of Done and has the lanes' sentence for it, never for a card it takes", async () => {
     const fixture = TestBed.createComponent(Host);
     const host = fixture.componentInstance;
