@@ -149,6 +149,12 @@ export class OrgGeneralSection implements HasDraft {
     this.saved.set(false);
   }
 
+  /** The person's own zone in one click: the button goes with the choice, so focus goes to the picker that now shows it. */
+  protected useMine(zone: string): void {
+    this.edit('timeZone', zone);
+    this.zoneField()?.focus();
+  }
+
   protected async save(): Promise<void> {
     const organisation = this.store.organisation();
     if (!organisation || this.store.busy()) return;

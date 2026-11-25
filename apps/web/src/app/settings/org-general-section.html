@@ -13,7 +13,7 @@
     />
   } @else if (!organisation) {
     <app-page-state kind="loading" message="Loading the settings…" i18n-message>
-      <div class="wl-card form">
+      <div class="wl-card form wait">
         @for (field of [1, 2]; track field) {
           <span class="wl-skeleton label-wait"></span>
           <span class="wl-skeleton field-wait"></span>
@@ -53,7 +53,7 @@
           }
         </app-form-field>
         @if (suggestion(); as mine) {
-          <button type="button" class="suggest" appLink (click)="edit('timeZone', mine.value)" i18n>
+          <button type="button" class="suggest" appLink (click)="useMine(mine.value)" i18n>
             Use your time zone, {{ mine.city }} ({{ mine.offset }})
           </button>
         }

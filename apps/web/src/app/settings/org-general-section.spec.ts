@@ -204,6 +204,8 @@ describe('OrgGeneralSection', () => {
     await settle();
     expect(text(zone())).toContain('Warsaw, Europe');
     expect(el.querySelector('.suggest')).toBeNull();
+    // The button is gone with the choice: focus is on the picker that shows it.
+    expect(document.activeElement).toBe(zone());
   });
 
   it('offers no zone of its own when the browser does not say one', async () => {
