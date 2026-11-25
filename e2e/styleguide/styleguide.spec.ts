@@ -1103,3 +1103,52 @@ test('the description editor in the styleguide: a kept block, the toolbar from t
   await expect(page.getByRole('dialog', { name: 'Link' })).toHaveCount(0);
   await expect(text).toBeFocused();
 });
+
+test('the labelled board cards: one line of chips inside each card, "+N" equal to what it hides, the filtered label ringed in place or taken from behind "+N", the popover by click, and axe with it open', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  const parts = page.locator('app-board-parts');
+  await expect(page.getByRole('heading', { level: 2, name: 'Board' })).toBeVisible();
+  const cards = parts.locator('li[data-key^="DSP-"] app-board-card');
+  await expect(cards).toHaveCount(6);
+  const fits = await cards.evaluateAll((all) =>
+    all.map((card) => {
+      const row = card.querySelector('app-label-chips') as HTMLElement;
+      const labels = [...row.querySelectorAll<HTMLElement>(':scope > .label')];
+      const shown = labels.filter((label) => !label.hidden);
+      const more = row.querySelector<HTMLElement>(':scope > .more');
+      const edge = card.getBoundingClientRect().right;
+      return {
+        key: card.closest('li')?.dataset['key'],
+        lines: new Set(shown.map((label) => Math.round(label.getBoundingClientRect().top))).size,
+        inside: shown.every((label) => label.getBoundingClientRect().right <= edge),
+        count: more && !more.hidden ? Number(more.textContent?.trim().slice(1)) : 0,
+        hidden: labels.length - shown.length,
+        ringed: shown
+          .filter((label) => label.classList.contains('on'))
+          .map((label) => label.textContent?.trim()),
+      };
+    }),
+  );
+  for (const fit of fits) {
+    expect(fit.lines, fit.key).toBe(1);
+    expect(fit.inside, fit.key).toBe(true);
+    expect(fit.count, fit.key).toBe(fit.hidden);
+  }
+  // "customer reported" is filtered: ringed in place on DSP-205 (first), taken from behind "+N" on DSP-231 and DSP-213.
+  expect(
+    fits.filter((fit) => fit.ringed.includes('customer reported')).map((fit) => fit.key),
+  ).toEqual(['DSP-231', 'DSP-213', 'DSP-205']);
+  await parts.locator('li[data-key="DSP-213"] app-label-chips > button.more').click();
+  const pop = page.locator('.wl-label-pop');
+  await expect(pop.getByText('Labels on DSP-213')).toBeVisible();
+  await expect(pop.locator('app-chip')).toHaveCount(20);
+  await checkAccessibility(page, 'the styleguide with the labels popover open');
+  await page.keyboard.press('Escape');
+  await expect(pop).toHaveCount(0);
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await checkAccessibility(page, `the labelled cards in ${scheme}`);
+  }
+});

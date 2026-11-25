@@ -863,3 +863,136 @@ test('copies the line for an assistant and changes nothing, opens the board from
     await archive(page, KEY);
   }
 });
+
+test('labels on cards and backlog rows: the chip row, "+N" and its popover by click, a label filtering the board with focus on the card, a press that travels picking the card up, the description, and the rows dropping them at 390 px', async ({
+  page,
+}) => {
+  const KEY = keyFor('L');
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  try {
+    await seed(
+      page,
+      KEY,
+      [
+        'Proof of delivery photo is lost when the van drops signal',
+        'Nightly sync',
+        'Rename the export button',
+      ],
+      { sprint: [1, 2, 3] },
+    );
+    const many = [
+      'proof of delivery',
+      'offline',
+      'driver app',
+      'regression',
+      'customer reported',
+      'security review before release',
+    ];
+    for (const [n, labels] of [
+      [1, many],
+      [2, ['sync']],
+    ] as const) {
+      const issue = (await (await ok(page.request.get(`/api/v1/issues/${KEY}-${n}`))).json()) as {
+        version: number;
+      };
+      await ok(
+        page.request.patch(`/api/v1/issues/${KEY}-${n}`, {
+          data: { version: issue.version, labels },
+          headers: origin(page),
+        }),
+      );
+    }
+    await openBoard(page, KEY, '?scope=sprint');
+
+    // 1. One line under the title: as many chips as fit, then "+N" counting the rest; no row on a card without labels; the link says every label.
+    const chips = card(page, `${KEY}-1`).locator('app-label-chips');
+    await expect(chips).toHaveAttribute('aria-hidden', 'true');
+    const shown = await chips.locator(':scope > .label:not([hidden])').count();
+    expect(shown).toBeGreaterThan(0);
+    await expect(chips.locator(':scope > .more')).toHaveText(`+${many.length - shown}`);
+    await expect(card(page, `${KEY}-3`).locator('.chips')).toHaveCount(0);
+    const title = card(page, `${KEY}-1`).getByRole('link');
+    await expect(title).toHaveAccessibleDescription(new RegExp(`Labels: ${many.join(', ')}\\.`));
+    const top = await chips.evaluate((row) => {
+      const boxes = [...row.children]
+        .filter((child) => !(child as HTMLElement).hidden && !child.classList.contains('probe'))
+        .map((child) => child.getBoundingClientRect());
+      const card = row.closest('app-board-card')!.getBoundingClientRect();
+      return {
+        lines: new Set(boxes.map((box) => Math.round(box.top))).size,
+        inside: boxes.every((box) => box.right <= card.right),
+      };
+    });
+    expect(top).toEqual({ lines: 1, inside: true });
+    // Pointer shortcuts: the card keeps its two tab stops.
+    await expect(
+      card(page, `${KEY}-1`).locator('app-label-chips button[tabindex="0"]'),
+    ).toHaveCount(0);
+
+    // 2. "+N" opens every label on a click, never on hover; Escape closes it.
+    const more = chips.locator(':scope > button.more');
+    await more.hover();
+    await expect(page.locator('.wl-label-pop')).toHaveCount(0);
+    await more.click();
+    const pop = page.locator('.wl-label-pop');
+    await expect(pop.getByText(`Labels on ${KEY}-1`)).toBeVisible();
+    await expect(pop.locator('app-chip')).toHaveText(many);
+    await expect(pop.getByText('Click a label to filter the board.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(pop).toHaveCount(0);
+
+    // 3. A click on a label filters the board through the URL; the chip wears the ring and focus goes to the card's title.
+    let read = boardRead(page, KEY);
+    await chips.locator(':scope > button.label').first().click();
+    expect((await read).ok()).toBe(true);
+    await expect(page).toHaveURL(/label=proof(%20|\+)of(%20|\+)delivery/);
+    await expect(page.getByText('Showing issues labelled proof of delivery.')).toBeVisible();
+    await expect(card(page, `${KEY}-2`)).toHaveCount(0);
+    await expect(chips.locator(':scope > button.label.on')).toHaveText('proof of delivery');
+    await expect(title).toBeFocused();
+    await checkAccessibility(page, 'the board filtered by a label');
+
+    // 4. The same chip again takes the filter off.
+    read = boardRead(page, KEY);
+    await chips.locator(':scope > button.label.on').click();
+    expect((await read).ok()).toBe(true);
+    await expect(card(page, `${KEY}-2`)).toBeVisible();
+
+    // 5. A press on a chip that travels past the threshold picks the card up, and filters nothing.
+    const sent = writes(page);
+    const chip = card(page, `${KEY}-2`).locator('app-label-chips button.label').first();
+    const box = (await chip.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2, box.y - 12, { steps: 4 });
+    await expect(page.locator('.wl-lifted')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(page.locator('.wl-lifted')).toHaveCount(0);
+    expect(page.url()).not.toContain('label=');
+    expect(sent).toEqual([]);
+
+    // 6. The backlog's rows show the labels after the title as words, and drop them at 390 px; the link still says them.
+    await ok(
+      page.request.post(`/api/v1/projects/${KEY}/order`, {
+        data: { keys: [`${KEY}-1`], sprint: null },
+        headers: origin(page),
+      }),
+    );
+    await page.goto(`/projects/${KEY}/backlog`);
+    const row = page.locator(`app-backlog-list li[data-key="${KEY}-1"]`);
+    await expect(row.locator('app-label-chips')).toBeVisible();
+    await expect(row.locator('app-label-chips button')).toHaveCount(0);
+    await expect(row.getByRole('link')).toHaveAccessibleName(
+      new RegExp(`^${KEY}-1 Proof of delivery photo`),
+    );
+    await expect(row.getByRole('link')).toHaveAccessibleDescription(
+      new RegExp(`Labels: ${many.join(', ')}\\.`),
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(row.locator('app-label-chips')).toBeHidden();
+    await noSidewaysScroll(page);
+  } finally {
+    await archive(page, KEY);
+  }
+});
