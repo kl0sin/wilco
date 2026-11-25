@@ -122,7 +122,9 @@ export class UndoService {
             parts.has(part) ||
             row.source !== null ||
             row.via === 'import' ||
-            'reason' in row.meta
+            // A retired status's or type's bulk move, and a sprint's end carrying its issues: no person's move of this issue.
+            'reason' in row.meta ||
+            'sprintEnded' in row.meta
           )
             throw refuse.moveNotFound();
           parts.set(part, row);

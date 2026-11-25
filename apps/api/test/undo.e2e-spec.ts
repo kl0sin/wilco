@@ -457,6 +457,53 @@ describe('Undo puts every move back exactly', () => {
       await db.destroy();
     }
   });
+
+  it('a start that only moved the status, through MCP', async () => {
+    const a = await createIssue(t.f, {
+      title: 'Started by its owner',
+      assigneeId: t.f.anna.userId,
+    });
+    const mcp = await mcpClient(
+      t.f.app,
+      (await tokenFor(t.f.app, t.f.anna, { scope: 'issues:write' })).secret,
+      'modern',
+    );
+    try {
+      expect((await callTool(mcp, 'start_issue', { key: a.key })).isError).toBe(false);
+    } finally {
+      await mcp.close();
+    }
+    const last = (await eventRows(a.id)).at(-1);
+    expect([last?.kind, last?.via]).toEqual(['transitioned', 'mcp']);
+    await t.undo({ key: a.key, move: last?.request_id ?? '' }).expect(200);
+    expect((await t.state(a.key)).status_id).toBe(t.id('To do'));
+  });
+
+  it('a sprint ended early by a person carries issues, which is no move to undo', async () => {
+    const carried = await rows(
+      sql<{
+        id: string;
+      }>`select i.id from issue i join sprint s on s.id = i.sprint_id where s.project_id = ${t.f.fleet.id}::uuid and s.number = 1 and i.resolved_at is null and i.deleted_at is null`,
+    );
+    expect(carried).toHaveLength(1);
+    await client(t.f.app, t.f.anna).post('/projects/FLT/sprints/1/end').expect(200);
+    const row = (await eventRows(carried[0]?.id)).at(-1);
+    expect([row?.field_key, row?.actor_id, row?.meta]).toEqual([
+      'sprint',
+      t.f.anna.userId,
+      { sprintEnded: 1 },
+    ]);
+    const issue = await one(
+      sql<{
+        number: number;
+      }>`select number from issue where id = ${carried[0]?.id}::uuid`,
+    );
+    const seen = await t.written();
+    expect(
+      (await t.undo({ key: `FLT-${issue.number}`, move: row?.request_id ?? '' }).expect(404)).body,
+    ).toMatchObject({ code: 'move_not_found' });
+    expect(await t.written()).toBe(seen);
+  });
 });
 
 describe('Undo refuses what it cannot put back, and writes nothing', () => {
@@ -635,6 +682,50 @@ describe('Undo refuses what it cannot put back, and writes nothing', () => {
         sql`update status set resolutions = array['Duplicate', 'Won''t do', 'No repro'] where id = ${closed}::uuid`,
       );
     }
+  });
+
+  it('a move older than this change, which recorded neither its old place nor its closing time', async () => {
+    const insert = (
+      issue: string,
+      request: string,
+      kind: string,
+      field: string,
+      from: unknown,
+      to: unknown,
+    ) =>
+      rows(
+        sql`insert into issue_event (issue_id, project_id, actor_kind, actor_id, via, request_id, kind, field_key, old_value, new_value)
+          values (${issue}::uuid, ${t.f.fleet.id}::uuid, 'user', ${t.f.anna.userId}::uuid, 'web', ${request}::uuid, ${kind}, ${field}, ${JSON.stringify(from)}::jsonb, ${JSON.stringify(to)}::jsonb)`,
+      );
+    const a = await t.issue('Reordered last week');
+    const reordered = '019aa0c0-0000-7000-8000-0000000000c1';
+    await insert(a.id, reordered, 'field_changed', 'rank', 'a0', 'a1');
+    await refused(reordered, 404, 'move_not_found', a.key);
+
+    const b = await t.issue('Reopened last week');
+    await t.drop({ key: b.key, fromStatusId: t.id('To do'), toStatusId: t.id('Done') });
+    const reopened = '019aa0c0-0000-7000-8000-0000000000c2';
+    await rows(
+      sql`update issue set status_id = ${t.id('To do')}::uuid, resolved_at = null where id = ${b.id}::uuid`,
+    );
+    await insert(b.id, reopened, 'transitioned', 'status', t.id('Done'), t.id('To do'));
+    await refused(reopened, 404, 'move_not_found', b.key);
+    expect((await t.state(b.key)).resolved_at).toBeNull();
+  });
+
+  it('an old status that now asks for a resolution', async () => {
+    const done = t.id('Done');
+    const a = await t.issue('Done without a resolution');
+    await t.drop({ key: a.key, fromStatusId: t.id('To do'), toStatusId: done });
+    const ref =
+      (await t.drop({ key: a.key, fromStatusId: done, toStatusId: t.id('In progress') })) ?? '';
+    await rows(sql`update status set resolutions = array['Fixed'] where id = ${done}::uuid`);
+    try {
+      await refused(ref, 422, 'resolution_required', a.key);
+    } finally {
+      await rows(sql`update status set resolutions = '{}' where id = ${done}::uuid`);
+    }
+    await t.undo({ key: a.key, move: ref }).expect(200);
   });
 
   it('a sprint that has ended since, for a sprint move and for a done issue left in it', async () => {
