@@ -283,6 +283,35 @@ class Pills {
   ];
 }
 
+/** A searchable select with its own ranking: an option is found by words its label does not show (a time zone by its offset), the best fit first. */
+@Component({
+  imports: [Select],
+  template: `<app-select
+    [options]="zones"
+    [(value)]="zone"
+    [searchable]="true"
+    [label]="text"
+    [rank]="byNote"
+  />`,
+})
+class Ranked {
+  readonly zone = signal('Asia/Tokyo');
+  protected readonly text = 'Time zone';
+  protected readonly zones: readonly (SelectOption<string> & { note: string })[] = [
+    { value: 'Antarctica/Vostok', label: 'Vostok', note: '+5' },
+    { value: 'Asia/Tokyo', label: 'Tokyo', note: '+9' },
+    { value: 'Asia/Kolkata', label: 'Kolkata', note: '+5:30' },
+  ];
+  protected readonly byNote = (option: { label: string; note: string }, query: string) =>
+    option.note === query
+      ? 0
+      : option.label.toLowerCase().startsWith(query)
+        ? 0
+        : option.label.toLowerCase().includes(query)
+          ? 1
+          : -1;
+}
+
 const listbox = () => document.querySelector<HTMLElement>('[role="listbox"]');
 const options = () => [...(listbox()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])];
 /** The text a screen reader takes from an element's content: aria-hidden subtrees left out, an image's aria-label in its place. */
@@ -585,6 +614,21 @@ describe('Select', () => {
     expect(
       document.querySelector('.cdk-overlay-container [role="status"]')?.textContent?.trim(),
     ).toBe('No match for “xyz”.');
+  });
+
+  it('filters and orders by its own rank when given one, with what was typed trimmed', async () => {
+    const { el, settle } = await render(Ranked);
+    el.querySelector<HTMLButtonElement>('app-select button')?.click();
+    await settle();
+    type(field(), ' +5:30 ');
+    await settle();
+    expect(options().map((option) => option.textContent?.trim())).toEqual(['Kolkata']);
+    type(field(), 'tok');
+    await settle();
+    expect(options().map((option) => option.textContent?.trim())).toEqual(['Tokyo', 'Vostok']);
+    type(field(), 'xyz');
+    await settle();
+    expect(options()).toEqual([]);
   });
 
   it('moves from the field into the listbox with Arrow Down and chooses with Enter', async () => {

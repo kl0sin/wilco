@@ -5,6 +5,14 @@ import type { SettingsOutcome } from './settings.store';
 /** Decision 31's sentence for a version conflict: the settings were read again, and what the person typed is kept. */
 export const CONFLICT = $localize`Somebody else changed these settings. Your change was not saved; check it and save again.`;
 
+/** What a name the server refused says under the field (a project's or the organisation's: one rule for both). */
+export const nameErrorText = (code: string): string =>
+  code === 'too_small'
+    ? $localize`Enter a name.`
+    : code === 'too_big'
+      ? $localize`At most 100 characters.`
+      : $localize`The name has a character that cannot be kept. Remove it.`;
+
 /** The rules of the server every section can meet (decisions 17, 30). */
 const RULES: Readonly<Record<string, string>> = {
   project_archived: $localize`This project is archived.`,

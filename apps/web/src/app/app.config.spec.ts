@@ -41,8 +41,8 @@ describe('appConfig', () => {
       ['issues/:key', 'resolver', 1, true],
       ['connect', 'Connect your assistant – wilco', 1, true],
       ['people', 'People – wilco', 1, true],
-      // The organisation's custom fields (M7 Task 22), linked from the user menu.
-      ['settings/fields', 'Custom fields – wilco', 1, true],
+      // The organisation's settings, General and Custom fields (M7 Task 22) its sections.
+      ['settings', 'Organisation settings – wilco', 1, true],
       // Lazy since M7 web part 2: its readiness schema would bring zod into the initial bundle.
       ['status', 'Status – wilco', 1, true],
       ['sign-in', 'Sign in – wilco', 1, true],
@@ -111,6 +111,20 @@ describe('appConfig', () => {
       ['workflow', true, 1],
       ['fields', true, 0],
       ['changes', true, 0],
+    ]);
+  });
+  it('loads the organisation’s settings lazily with General and Custom fields as sections, General asking before a draft is left, Custom fields titled as before', () => {
+    const route = routes.find((each) => each.path === 'settings');
+    expect(
+      (route?.children ?? []).map((child) => [
+        child.path,
+        child.loadComponent !== undefined,
+        child.canDeactivate?.length ?? 0,
+        child.title ?? null,
+      ]),
+    ).toEqual([
+      ['', true, 1, null],
+      ['fields', true, 0, 'Custom fields – wilco'],
     ]);
   });
   it('hands the key in the address to the settings', async () => {

@@ -51,7 +51,7 @@ describe('Sidebar', () => {
     expect(el.querySelector('nav, aside')).toBeNull();
   });
 
-  it('lists the organisation’s pages, Custom fields only for those who define them, and marks the current one', async () => {
+  it('lists the organisation’s pages, Organisation for everyone, and marks the current one and the one above a page under it', async () => {
     const { el } = await render(ANNA.user, '/people');
     const nav = el.querySelector('nav[aria-label="Workspace"]');
     expect(
@@ -63,15 +63,20 @@ describe('Sidebar', () => {
     ).toEqual([
       ['Projects', '/', null],
       ['People', '/people', 'page'],
+      ['Organisation', '/settings', null],
       ['Connect your assistant', '/connect', null],
     ]);
-    expect(
-      organisationLinks('/projects/new', true).map((link) => [link.path, link.current]),
-    ).toEqual([
+    const marks = (path: string) =>
+      organisationLinks(path).map((link) => [link.path, link.current]);
+    expect(marks('/projects/new')).toEqual([
       ['/', 'true'],
       ['/people', null],
-      ['/settings/fields', null],
+      ['/settings', null],
       ['/connect', null],
+    ]);
+    expect([marks('/settings')[2], marks('/settings/fields')[2]]).toEqual([
+      ['/settings', 'page'],
+      ['/settings', 'true'],
     ]);
   });
 

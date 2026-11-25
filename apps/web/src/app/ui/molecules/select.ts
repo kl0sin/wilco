@@ -265,6 +265,13 @@ export type SelectLook = 'field' | 'property' | 'pill';
       gap: var(--space-8);
       min-inline-size: 0;
     }
+    /* A drawn value or option takes its row, so a template can set words at its end (the time zone's offset and time). */
+    .trigger .value,
+    .option .label,
+    .value > .drawn,
+    .label > .drawn {
+      flex: 1;
+    }
     .placeholder,
     .trigger app-icon,
     .wl-spinner {
@@ -417,6 +424,8 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   readonly emptyLabel = input<string>();
   /** What the open list says when nothing matches what was typed, given the trimmed text ("Nobody matches “xyz”. Check the spelling."); "No match for “xyz”." when not given. */
   readonly noMatch = input<(query: string) => string>();
+  /** How well an option fits what was typed (trimmed): below 0 leaves it out, the others are listed by it, lowest first, in their own order among equals. Without it an option is in while its label holds what was typed, in any case. */
+  readonly rank = input<(option: O, query: string) => number>();
 
   protected readonly field = inject(FIELD_CONTEXT, { optional: true });
   private readonly injector = inject(Injector);
@@ -445,12 +454,19 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
       this.options().find((option) => option.value === this.value()) ??
       (this.fallback()?.value === this.value() ? this.fallback() : undefined),
   );
-  /** The options whose label holds what was typed, in any case; the others leave the listbox, so its keyboard sees only these. */
+  /** The options found by what was typed (by `rank`, or their label holding it in any case), best first; the others leave the listbox, so its keyboard sees only these. */
   protected readonly shown = computed(() => {
-    const query = this.query().trim().toLocaleLowerCase();
-    return query
-      ? this.options().filter((option) => option.label.toLocaleLowerCase().includes(query))
-      : this.options();
+    const query = this.query().trim();
+    if (!query) return this.options();
+    const rank =
+      this.rank() ??
+      ((option: O, typed: string) =>
+        option.label.toLocaleLowerCase().includes(typed.toLocaleLowerCase()) ? 0 : -1);
+    return this.options()
+      .map((option) => ({ option, fit: rank(option, query) }))
+      .filter(({ fit }) => fit >= 0)
+      .sort((a, b) => a.fit - b.fit)
+      .map(({ option }) => option);
   });
   /** The listbox's value: the chosen option while it is shown (CDK refuses a value none of its options has). */
   protected readonly selected = computed(() =>

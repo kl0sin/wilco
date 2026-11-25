@@ -90,7 +90,7 @@ describe('ProjectNav', () => {
     ]);
   });
 
-  it.each(['/', '/projects/new', '/people', '/settings/fields'])(
+  it.each(['/', '/projects/new', '/people', '/settings', '/settings/fields'])(
     'shows no project nav outside a project and on New project: %s',
     async (url) => {
       expect((await at(url)).el.querySelector('nav')).toBeNull();

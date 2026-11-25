@@ -37,6 +37,7 @@ export type IconName =
   | 'settings'
   | 'projects'
   | 'person'
+  | 'organisation'
   | 'beacon'
   | 'updown'
   | 'sun'
@@ -56,6 +57,7 @@ const SHELL_GRID: readonly IconName[] = [
   'settings',
   'projects',
   'person',
+  'organisation',
   'beacon',
   'updown',
   'sun',
@@ -225,6 +227,11 @@ const SHELL_GRID: readonly IconName[] = [
         @case ('person') {
           <circle cx="8" cy="5.8" r="2.6"></circle>
           <path d="M3 14c.8-2.8 2.7-4.2 5-4.2s4.2 1.4 5 4.2"></path>
+        }
+        @case ('organisation') {
+          <path
+            d="M2.5 13.5V4.2L7 2.5v11M7 5.5h5.2c.7 0 1.3.6 1.3 1.3v6.7M1.5 13.5h13M4.6 5.6v.1M4.6 8.2v.1M4.6 10.8v.1M9.6 8.2h1.4M9.6 10.8h1.4"
+          ></path>
         }
         @case ('beacon') {
           <path d="M8 8h.01" stroke-width="2.8"></path>

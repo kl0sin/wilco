@@ -358,6 +358,7 @@ export class Styleguide {
     'sliders',
     'archive',
     'fields',
+    'organisation',
   ];
   protected readonly counts = [1, 3, 100];
   /** Two to ten characters; FLEETOPS10 is the longest key the API takes. */

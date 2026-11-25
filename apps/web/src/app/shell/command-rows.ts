@@ -224,7 +224,7 @@ export function rootRows(sources: RootSources): RootRow[] {
     key === null ? undefined : (sources.projects ?? []).find((project) => project.key === key);
   if (own) projectRow(own, true, true);
 
-  const workspace = organisationLinks(path, sources.can.defineFields);
+  const workspace = organisationLinks(path);
   for (const link of workspace) {
     const connect = link.path === '/connect';
     // With a project, the workspace pages are found by typing, and Connect your assistant sits in General.
@@ -233,7 +233,8 @@ export function rootRows(sources: RootSources): RootRow[] {
       null,
       {
         ...link,
-        id: link.path.slice(1).replaceAll('/', '-') || 'projects',
+        // The organisation's settings are not the current project's Settings (`page-settings`).
+        id: link.path === '/settings' ? 'organisation' : link.path.slice(1) || 'projects',
         link: link.path,
         current: link.current === 'page',
       },
@@ -241,6 +242,20 @@ export function rootRows(sources: RootSources): RootRow[] {
       key === null ? {} : { typedOnly: true },
     );
   }
+  // Custom fields is a section of the organisation's settings; those who define fields still find it by typing.
+  if (sources.can.defineFields)
+    pageRow(
+      null,
+      {
+        id: 'settings-fields',
+        label: $localize`Custom fields`,
+        icon: 'fields',
+        link: '/settings/fields',
+        current: path === '/settings/fields',
+      },
+      'workspace',
+      { typedOnly: true },
+    );
   if (sources.can.createProject)
     pageRow(
       null,

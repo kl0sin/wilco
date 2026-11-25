@@ -1152,3 +1152,35 @@ test('the labelled board cards: one line of chips inside each card, "+N" equal t
     await checkAccessibility(page, `the labelled cards in ${scheme}`);
   }
 });
+
+test('the organisation’s time zone picker finds a zone by its city, an old spelling or an offset, and passes axe open', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  await expect(page.getByRole('heading', { level: 2, name: 'Settings controls' })).toBeVisible();
+  const zone = page.getByRole('button', { name: /^Time zone UTC/ });
+  await zone.click();
+  const search = popup(page).getByRole('searchbox', { name: 'Find a city, a region or an offset' });
+  await expect(search).toBeFocused();
+  // The browser's zone first, then the saved one, each saying why.
+  await expect(popup(page).getByRole('option').nth(0)).toContainText('Your time zone');
+  await expect(popup(page).getByRole('option').nth(1)).toContainText('Saved');
+  await checkAccessibility(page, 'the styleguide with the time zone picker open');
+  for (const [typed, first] of [
+    ['tok', 'Tokyo'],
+    ['calc', 'Kolkata'],
+    ['+5:30', 'Colombo'],
+  ] as const) {
+    await search.fill(typed);
+    await expect(popup(page).getByRole('option').first()).toContainText(first);
+  }
+  await search.fill('Atlantis');
+  await expect(popup(page).getByRole('status')).toHaveText(
+    'No time zone matches “Atlantis”. Try a city, such as Lisbon, or an offset, such as +5:30.',
+  );
+  await search.fill('tokyo');
+  await page.keyboard.press('Enter');
+  await expect(zone).toBeFocused();
+  await expect(zone).toContainText('Tokyo, Asia');
+  await expect(zone).toContainText('GMT+9');
+});

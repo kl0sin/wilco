@@ -6,7 +6,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
-import { OrgFieldsPage } from './org-fields-page';
+import { OrgFieldsSection } from './org-fields-section';
 import { ORG_FIELDS, customer, due, refused, region } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -31,7 +31,7 @@ async function render(routes: Record<string, Reply | readonly Reply[]>, me: Me =
   });
   await TestBed.inject(SessionStore).load();
   const toast = vi.spyOn(TestBed.inject(ToastService), 'show');
-  const fixture = TestBed.createComponent(OrgFieldsPage);
+  const fixture = TestBed.createComponent(OrgFieldsSection);
   const el = fixture.nativeElement as HTMLElement;
   const settle = async () => {
     await fixture.whenStable();
@@ -58,16 +58,16 @@ async function render(routes: Record<string, Reply | readonly Reply[]>, me: Me =
   return { fixture, el, server, toast, settle, button, list, more };
 }
 
-describe('OrgFieldsPage', () => {
+describe('OrgFieldsSection', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     document.getElementById('wl-announcer')?.remove();
   });
 
-  it('lists active fields with their type and options, under its header and lead', async () => {
+  it('lists active fields with their type and options, under its h2 and lead', async () => {
     const { el, list } = await render({ 'GET /fields': ok(ORG_FIELDS) });
-    expect(text(el.querySelector('h1'))).toBe('Custom fields');
-    expect(text(el.querySelector('app-page-header'))).toContain(
+    expect(text(el.querySelector('h2'))).toBe('Custom fields');
+    expect(text(el.querySelector('.lead'))).toContain(
       'Fields are defined once for the organisation. Each project chooses which to show. A retired field or option keeps its values and can be restored.',
     );
     expect(list()).toEqual([
@@ -104,8 +104,8 @@ describe('OrgFieldsPage', () => {
     expect(form?.compareDocumentPosition(el.querySelector('.fields')!)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     );
-    // The header's Create field hides while the form is open: one on the screen.
-    expect(el.querySelectorAll('app-page-header button').length).toBe(0);
+    // The section's Create field hides while the form is open: one on the screen.
+    expect(el.querySelectorAll('section > .head button').length).toBe(0);
     const name = el.querySelector<HTMLInputElement>('input[name="name"]');
     expect(document.activeElement).toBe(name);
     name!.value = 'Severity';
@@ -264,7 +264,7 @@ describe('OrgFieldsPage', () => {
       'Create a field once; each project then chooses whether to show it.',
     );
     // The empty state's button is the one Create field on the screen.
-    expect(el.querySelectorAll('app-page-header button').length).toBe(0);
+    expect(el.querySelectorAll('section > .head button').length).toBe(0);
     button('Create field')?.click();
     await settle();
     expect(el.querySelector('app-field-form')).not.toBeNull();

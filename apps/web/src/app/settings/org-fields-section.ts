@@ -26,11 +26,9 @@ import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu'
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { Retry } from '../ui/atoms/retry';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
-import { Page } from '../ui/layout/page';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { Disclosure } from '../ui/molecules/disclosure';
 import { EmptyState } from '../ui/molecules/empty-state';
-import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { FieldForm } from './field-form';
 import { FIELD_KINDS } from './field-kinds';
@@ -39,9 +37,9 @@ import { FieldsStore, type FieldOutcome } from './fields.store';
 /** The form shown: creating a field, editing one, or none. */
 type Form = 'create' | CustomField | null;
 
-/** `/settings/fields`, the organisation's custom fields (settings-org-fields frames 01 to 19; plan M7 Task 22, decisions 18, 19, 29): a container that loads the list and maps outcomes to words and focus. Owners and Admins (`defineFields`) create a field (the header's accent Create field opens the form above the list, focused, and hides while a form is open), edit one (its More: the form above the list, the row out of the list meanwhile), retire one after a confirm (it moves under the closed "Retired fields" disclosure) and restore it there. Everyone else reads the same list. Never optimistic: a row is busy (its spinner, its More held) while its command runs and the others stay usable. */
+/** `/settings/fields`, the organisation's custom fields, a section of the organisation's settings (org-settings prototype, variant B: today's page under its own h2, Create field the section's action; settings-org-fields frames 01 to 19; plan M7 Task 22, decisions 18, 19, 29): a container that loads the list and maps outcomes to words and focus. Owners and Admins (`defineFields`) create a field (the section's accent Create field opens the form above the list, focused, and hides while a form is open), edit one (its More: the form above the list, the row out of the list meanwhile), retire one after a confirm (it moves under the closed "Retired fields" disclosure) and restore it there. Everyone else reads the same list. Never optimistic: a row is busy (its spinner, its More held) while its command runs and the others stay usable. */
 @Component({
-  selector: 'app-org-fields-page',
+  selector: 'app-org-fields-section',
   imports: [
     CdkMenu,
     CdkMenuItem,
@@ -56,16 +54,14 @@ type Form = 'create' | CustomField | null;
     MenuHeld,
     MenuItem,
     MenuPanel,
-    Page,
-    PageHeader,
     PageState,
     StatusGlyph,
   ],
   providers: [FieldsStore],
-  templateUrl: './org-fields-page.html',
-  styleUrl: './org-fields-page.css',
+  templateUrl: './org-fields-section.html',
+  styleUrl: './org-fields-section.css',
 })
-export class OrgFieldsPage {
+export class OrgFieldsSection {
   protected readonly store = inject(FieldsStore);
   private readonly session = inject(SessionStore);
   private readonly toasts = inject(ToastService);
@@ -231,7 +227,7 @@ export class OrgFieldsPage {
     }
   }
 
-  /** After the render, focus goes to the field's More (or Restore), else to the page's h1, unless the person has put it somewhere. */
+  /** After the render, focus goes to the field's More (or Restore), else to the page's h1 (the organisation settings' h1 around the section), unless the person has put it somewhere. */
   private refocus(id: string | null): void {
     refocusAfterRender(this.injector, this.host, () =>
       id === null

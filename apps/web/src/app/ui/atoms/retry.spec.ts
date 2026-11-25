@@ -129,4 +129,13 @@ describe('focusHeading', () => {
     expect([document.activeElement, root.getAttribute('tabindex')]).toEqual([root, '-1']);
     root.remove();
   });
+
+  it('focuses the h1 of the page around a section that has none of its own', () => {
+    const page = document.createElement('app-page');
+    page.innerHTML = '<h1>Organisation settings</h1><section><h2>General</h2></section>';
+    document.body.append(page);
+    focusHeading(page.querySelector('section') as HTMLElement);
+    expect(document.activeElement).toBe(page.querySelector('h1'));
+    page.remove();
+  });
 });

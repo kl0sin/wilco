@@ -10,7 +10,7 @@ const keyTitle: ResolveFn<string> = (route) =>
 const settingsTitle: ResolveFn<string> = (route) =>
   $localize`${route.paramMap.get('key') ?? ''}:key: settings – wilco`;
 
-/** A section with a draft (settings General and Workflow) decides itself whether it may be left: it asks through its own dialog, so this file, which is in the initial bundle, imports nothing of the settings. No section is there while the page is loading, failed or missing: nothing to keep. */
+/** A section with a draft (settings General and Workflow, the organisation's General) decides itself whether it may be left: it asks through its own dialog, so this file, which is in the initial bundle, imports nothing of the settings. No section is there while the page is loading, failed or missing: nothing to keep. */
 const leaveDraft: CanDeactivateFn<{ canLeave(): boolean | Promise<boolean> } | null> = (section) =>
   section?.canLeave() ?? true;
 
@@ -117,10 +117,25 @@ export const routes: Routes = [
     title: $localize`People – wilco`,
   },
   {
-    path: 'settings/fields',
-    loadComponent: () => import('./settings/org-fields-page').then((m) => m.OrgFieldsPage),
+    // The organisation's settings (org-settings prototype, variant B): General and Custom fields as sections, each its own chunk, as a project's settings.
+    path: 'settings',
+    loadComponent: () => import('./settings/org-settings-page').then((m) => m.OrgSettingsPage),
+    children: [
+      {
+        path: '',
+        loadComponent: () =>
+          import('./settings/org-general-section').then((m) => m.OrgGeneralSection),
+        canDeactivate: [leaveDraft],
+      },
+      {
+        path: 'fields',
+        loadComponent: () =>
+          import('./settings/org-fields-section').then((m) => m.OrgFieldsSection),
+        title: $localize`Custom fields – wilco`,
+      },
+    ],
     canActivate: [signedIn],
-    title: $localize`Custom fields – wilco`,
+    title: $localize`Organisation settings – wilco`,
   },
   {
     path: 'status',

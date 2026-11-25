@@ -1,0 +1,102 @@
+<section aria-labelledby="org-general-heading">
+  <h2 id="org-general-heading" class="wl-heading-section" i18n>General</h2>
+  @let state = retry.busy() ? 'failed' : store.state();
+  @let organisation = store.organisation();
+  @if (state === 'failed') {
+    <app-page-state
+      look="framed"
+      kind="failed"
+      message="The organisation’s settings could not be loaded. Check your connection and try again."
+      i18n-message
+      [busy]="retry.busy()"
+      (retry)="tryAgain()"
+    />
+  } @else if (!organisation) {
+    <app-page-state kind="loading" message="Loading the settings…" i18n-message>
+      <div class="wl-card form">
+        @for (field of [1, 2]; track field) {
+          <span class="wl-skeleton label-wait"></span>
+          <span class="wl-skeleton field-wait"></span>
+        }
+      </div>
+    </app-page-state>
+  } @else if (editable()) {
+    <form class="wl-card form" novalidate (submit)="$event.preventDefault()">
+      <app-form-field #nameField label="Name" i18n-label [error]="nameError()">
+        <input
+          appInput
+          name="name"
+          maxlength="100"
+          autocomplete="off"
+          [value]="name()"
+          (input)="edit('name', $any($event.target).value)"
+        />
+      </app-form-field>
+      <div class="zone">
+        <app-form-field
+          #zoneField
+          label="Time zone"
+          i18n-label
+          [hint]="zoneHint()"
+          [error]="zoneError()"
+        >
+          <app-zone-select
+            [zones]="zones()"
+            [value]="zone()"
+            (valueChange)="edit('timeZone', $event)"
+          />
+          @if (chosen(); as chosen) {
+            <!-- Under 640 px the trigger has no room for the offset and the time: they go under it. -->
+            <p class="wl-hint narrow" aria-hidden="true" i18n>
+              {{ chosen.offset }} · {{ chosen.time }} there now
+            </p>
+          }
+        </app-form-field>
+        @if (suggestion(); as mine) {
+          <button type="button" class="suggest" appLink (click)="edit('timeZone', mine.value)" i18n>
+            Use your time zone, {{ mine.city }} ({{ mine.offset }})
+          </button>
+        }
+        @if (change(); as change) {
+          <div class="before" animate.enter="wl-enter">
+            <h3 class="wl-heading-small" i18n>Before you save</h3>
+            <p>
+              {{ change.ends }}
+              @if (change.today) {
+                {{ change.today }}
+              }
+            </p>
+            @if (change.ending) {
+              <p>{{ change.ending }}</p>
+            }
+            <p i18n>
+              Sprint dates stay as they are. Days in a status and the Resolved since filter count
+              days in the new zone.
+            </p>
+          </div>
+        }
+      </div>
+    </form>
+    <app-save-bar
+      [dirty]="dirty()"
+      [busy]="store.busy()"
+      [saved]="saved()"
+      (save)="save()"
+      (discard)="discard()"
+    />
+  } @else {
+    <dl class="wl-card read">
+      <dt i18n>Name</dt>
+      <dd>{{ organisation.name }}</dd>
+      <dt i18n>Time zone</dt>
+      <dd>
+        @if (savedZone(); as saved) {
+          {{ place(saved) }} ({{ saved.offset }})&ngsp;
+          <span class="wl-hint">{{ todayThere(saved) }}</span>
+        } @else {
+          {{ organisation.timeZone }}
+        }
+      </dd>
+    </dl>
+  }
+</section>

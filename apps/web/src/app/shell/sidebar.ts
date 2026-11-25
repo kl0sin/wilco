@@ -50,23 +50,22 @@ function storeCollapsed(collapsed: boolean): void {
   }
 }
 
-/** The organisation's pages in the sidebar, each with whether it is the page shown (`page`) or a page under it (`true`: the new project page under Projects). */
+/** The organisation's pages in the sidebar, each with whether it is the page shown (`page`) or a page under it (`true`: the new project page under Projects, a section of the organisation's settings under Organisation). */
 export function organisationLinks(
   path: string,
-  definesFields: boolean,
 ): { path: string; label: string; icon: IconName; current: 'page' | 'true' | null }[] {
   const links: { path: string; label: string; icon: IconName }[] = [
     { path: '/', label: $localize`Projects`, icon: 'projects' },
     { path: '/people', label: $localize`People`, icon: 'person' },
-    ...(definesFields
-      ? [{ path: '/settings/fields', label: $localize`Custom fields`, icon: 'fields' as const }]
-      : []),
+    { path: '/settings', label: $localize`Organisation`, icon: 'organisation' },
     { path: '/connect', label: $localize`Connect your assistant`, icon: 'beacon' },
   ];
+  const under = (link: string) =>
+    (link === '/' && path === '/projects/new') ||
+    (link === '/settings' && path.startsWith('/settings/'));
   return links.map((link) => ({
     ...link,
-    current:
-      link.path === path ? 'page' : link.path === '/' && path === '/projects/new' ? 'true' : null,
+    current: link.path === path ? 'page' : under(link.path) ? 'true' : null,
   }));
 }
 
@@ -87,9 +86,7 @@ export class Sidebar {
   protected readonly person = this.session.person;
   private readonly url = currentUrl();
   private readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
-  protected readonly organisation = computed(() =>
-    organisationLinks(this.path(), this.session.can('defineFields', 'Organisation')),
-  );
+  protected readonly organisation = computed(() => organisationLinks(this.path()));
   protected readonly collapsed = signal(readCollapsed());
   /** The slide-over is open (under 900 px only). */
   protected readonly open = signal(false);

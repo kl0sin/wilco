@@ -1,22 +1,17 @@
-<app-page width="reading">
+<section aria-labelledby="org-fields-heading">
   @let state = retry.busy() ? 'failed' : store.state();
-  <app-page-header
-    heading="Custom fields"
-    i18n-heading
-    lead="Fields are defined once for the organisation. Each project chooses which to show. A retired field or option keeps its values and can be restored."
-    i18n-lead
-  >
-    <nav crumb class="wl-crumbs" aria-label="Breadcrumb" i18n-aria-label>
-      <span i18n>Workspace</span>
-      <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
-      <span [attr.aria-current]="'page'" i18n>Custom fields</span>
-    </nav>
+  <div class="head">
+    <h2 id="org-fields-heading" class="wl-heading-section" i18n>Custom fields</h2>
     @if (mayDefine() && state === 'ready' && !form() && active().length > 0) {
-      <button actions type="button" appButton="accent" (click)="openCreate()">
+      <button type="button" appButton="accent" (click)="openCreate()">
         <app-icon name="plus" /><ng-container i18n>Create field</ng-container>
       </button>
     }
-  </app-page-header>
+  </div>
+  <p class="lead" i18n>
+    Fields are defined once for the organisation. Each project chooses which to show. A retired
+    field or option keeps its values and can be restored.
+  </p>
   @switch (state) {
     @case ('failed') {
       <app-page-state
@@ -53,7 +48,7 @@
         />
       }
       @if (listed().length > 0) {
-        <h2 class="tw:sr-only" id="fields-list" i18n>Fields</h2>
+        <h3 class="tw:sr-only" id="fields-list" i18n>Fields</h3>
         <ul class="wl-list fields" aria-labelledby="fields-list">
           @for (field of listed(); track field.id) {
             <li class="wl-row row" [attr.data-field]="field.id">
@@ -128,7 +123,7 @@
       }
     }
   }
-</app-page>
+</section>
 
 <!-- One field's cells: its name (with the spinner while a command for it runs), its type in words, and its active options as chips with their glyphs. -->
 <ng-template #cells let-field>

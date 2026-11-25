@@ -62,7 +62,7 @@ describe('rootRows', () => {
     },
   );
 
-  it.each(['/', '/people', '/settings/fields', '/connect', '/status'])(
+  it.each(['/', '/people', '/settings', '/settings/fields', '/connect', '/status'])(
     'lists the empty list of %s without a project: projects, the workspace with the page shown marked, the theme',
     (url) => {
       const rows = rootRows(sources(url, { can: { defineFields: true, createProject: true } }));
@@ -74,7 +74,7 @@ describe('rootRows', () => {
           [
             page('/', 'Projects'),
             page('/people', 'People'),
-            page('/settings/fields', 'Custom fields'),
+            page('/settings', 'Organisation'),
             page('/connect', 'Connect your assistant'),
           ],
         ],
@@ -228,17 +228,31 @@ describe('rootRows', () => {
     ]);
   });
 
-  it('makes the workspace pages, Custom fields and New project typed-only while a project is current, and follows the rules for the last two', () => {
+  it('makes the workspace pages, Custom fields and New project typed-only while a project is current, and follows the rules for the last two; Custom fields is typed-only everywhere', () => {
     const typed = (more: Partial<RootSources>) =>
       rootRows(sources('/projects/DSP/board', more))
         .filter((row) => row.typedOnly && row.group === 'workspace')
         .map((row) => row.view.label);
-    expect(typed({})).toEqual(['Projects', 'People', 'New project']);
+    expect(typed({})).toEqual(['Projects', 'People', 'Organisation', 'New project']);
     expect(typed({ can: { defineFields: true, createProject: false } })).toEqual([
       'Projects',
       'People',
+      'Organisation',
       'Custom fields',
     ]);
+    const fields = find(
+      rootRows(sources('/settings', { can: { defineFields: true, createProject: false } })),
+      'Custom fields',
+    );
+    expect([fields?.typedOnly, fields?.run]).toEqual([
+      true,
+      { kind: 'navigate', url: '/settings/fields' },
+    ]);
+    // The organisation's settings and the current project's Settings are two rows.
+    const both = rootRows(sources('/projects/DSP/board')).filter(
+      (row) => row.view.label === 'Organisation' || row.view.label === 'Settings',
+    );
+    expect(new Set(both.map((row) => row.id)).size).toBe(both.length);
     // Without a project New project stays typed-only, and is there only for those who may create one.
     const away = rootRows(
       sources('/people', { can: { defineFields: false, createProject: false } }),

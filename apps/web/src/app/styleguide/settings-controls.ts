@@ -15,6 +15,8 @@ import {
 import { SaveBar } from '../ui/molecules/save-bar';
 import { SwatchGroup, colourOptions } from '../ui/molecules/swatch-group';
 import { answerLater, reordered } from './pretend-server';
+import { browserZones, zoneOptions } from '../settings/time-zones';
+import { ZoneSelect } from '../settings/zone-select';
 
 interface Kind {
   id: string;
@@ -62,6 +64,7 @@ interface Done {
     StatusGlyph,
     SwatchGroup,
     SaveBar,
+    ZoneSelect,
   ],
   template: `
     <h3 i18n>Switch</h3>
@@ -183,6 +186,17 @@ interface Done {
       </app-reorder-list>
     </div>
 
+    <h3 i18n>Time zone picker (the organisation’s settings)</h3>
+    <app-form-field
+      class="zone"
+      label="Time zone"
+      i18n-label
+      hint="Wednesday 25 November, 07:00 UTC: Warsaw is the browser’s zone, UTC the saved one. Try “tok”, “calc” or “+5:30”."
+      i18n-hint
+    >
+      <app-zone-select [zones]="zones" [(value)]="zone" />
+    </app-form-field>
+
     <h3 i18n>Colour swatch group</h3>
     <div class="swatches">
       <app-swatch-group
@@ -239,6 +253,9 @@ interface Done {
     </div>
   `,
   styles: `
+    .zone {
+      max-inline-size: var(--auth-width);
+    }
     .switches {
       display: flex;
       flex-wrap: wrap;
@@ -299,6 +316,13 @@ interface Done {
   `,
 })
 export class SettingsControls {
+  /** Every zone this browser knows, at a fixed moment, so the picker reads the same on every visit. */
+  protected readonly zones = zoneOptions(
+    new Date('2026-11-25T07:00:00Z'),
+    browserZones('Europe/Warsaw'),
+    { browser: 'Europe/Warsaw', saved: 'UTC' },
+  );
+  protected readonly zone = signal('UTC');
   protected readonly shown = signal(false);
   protected readonly switching = signal(false);
   protected readonly types = signal<readonly Kind[]>(kinds(1));

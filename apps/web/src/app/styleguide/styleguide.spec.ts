@@ -296,10 +296,30 @@ describe('Styleguide', () => {
     ).toEqual(['Duplicate', 'Won’t do', 'No repro']);
   });
 
-  it('shows the icons milestone 7 added among the others', async () => {
+  it('shows the organisation’s time zone picker: the saved zone with its offset and time, named by its field', async () => {
+    const { el } = await render();
+    const section = el.querySelector(
+      'section[aria-labelledby="styleguide-settings-controls"]',
+    ) as HTMLElement;
+    const trigger = section.querySelector('app-zone-select button');
+    expect(trigger?.querySelector('.drawn')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'UTC GMT+0 7:00 AM',
+    );
+    // Named by the field's label and the value's words; what the template draws is hidden from the name.
+    const [label, value] = (trigger?.getAttribute('aria-labelledby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id));
+    expect([
+      label?.textContent?.trim(),
+      value?.querySelector('.drawn')?.getAttribute('aria-hidden'),
+      value?.querySelector('.tw\\:sr-only')?.textContent?.trim(),
+    ]).toEqual(['Time zone', 'true', 'UTC, GMT+0, 7:00 AM']);
+  });
+
+  it('shows the icons milestone 7 and the organisation’s settings added among the others', async () => {
     const { el } = await render();
     const drawn = [...el.querySelectorAll('[aria-labelledby="styleguide-project-atoms"] app-icon')];
-    expect(drawn.length).toBe(2 * 18);
+    expect(drawn.length).toBe(2 * 19);
   });
 
   it('has exactly one h1, and the host class the production build is checked for', async () => {

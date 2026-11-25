@@ -18,7 +18,7 @@ import { FormField } from '../ui/molecules/form-field';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
 import { SaveBar } from '../ui/molecules/save-bar';
 import { SettingsStore, type SettingsOutcome } from './settings.store';
-import { CONFLICT, refocusInSettings, refusalText, reloaded } from './refusals';
+import { CONFLICT, nameErrorText, refocusInSettings, refusalText, reloaded } from './refusals';
 import { askToLeave, warnBeforeUnload, type HasDraft } from './unsaved';
 
 type Field = 'name' | 'description' | 'visibility';
@@ -291,14 +291,7 @@ export class GeneralSection implements HasDraft {
   private showErrors(fields: Readonly<Record<string, string>>): void {
     const name = fields['name'];
     const description = fields['description'];
-    if (name)
-      this.nameError.set(
-        name === 'too_small'
-          ? $localize`Enter a name.`
-          : name === 'too_big'
-            ? $localize`At most 100 characters.`
-            : $localize`The name has a character that cannot be kept. Remove it.`,
-      );
+    if (name) this.nameError.set(nameErrorText(name));
     if (description)
       this.descriptionError.set(
         description === 'too_big'

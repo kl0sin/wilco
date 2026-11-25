@@ -1,7 +1,23 @@
-/* settings-org-fields frames 01, 09 and 16: the list card of the page's width, each row the name, the type in words (120), the options as chips and More (28) at the end, 64 high; under 640 a row stacks the name and More, then the type, then the chips. */
+/* settings-org-fields frames 01, 09 and 16: the list card of the section's width, each row the name, the type in words (120), the options as chips and More (28) at the end, 64 high; under 640 a row stacks the name and More, then the type, then the chips. */
 :host {
   --org-field-kind: 120px;
   display: block;
+}
+/* The section's h2 with Create field at its end, the lead under them, as the project settings' sections. */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  min-block-size: var(--control-lg);
+}
+h2 {
+  margin: 0;
+}
+.lead {
+  margin: var(--space-4) 0 var(--space-16);
+  color: var(--text2);
 }
 .form {
   margin-block-end: var(--space-24);

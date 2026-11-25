@@ -38,6 +38,8 @@ const STYLEGUIDE_SHOWS = [
   'issues/board-since.ts',
   'issues/label-chips.ts',
   'issues/testing.ts',
+  'settings/time-zones.ts',
+  'settings/zone-select.ts',
 ];
 
 /** The folder a file belongs to: `ui/atoms`, a service, a feature, `shell`, or '' for the files of the app root. */

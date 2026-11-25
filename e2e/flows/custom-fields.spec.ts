@@ -86,12 +86,16 @@ test('a field from its definition to the issue page: required for Bug, refused w
     });
     expect(project.ok()).toBe(true);
 
-    // The organisation's fields, from the sidebar's organisation pages.
+    // The organisation's fields, a section of the organisation's settings in the sidebar's Workspace group.
     await page
       .getByRole('navigation', { name: 'Workspace' })
+      .getByRole('link', { name: 'Organisation' })
+      .click();
+    await page
+      .getByRole('navigation', { name: 'Organisation settings' })
       .getByRole('link', { name: 'Custom fields' })
       .click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Custom fields' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Custom fields' })).toBeVisible();
     await createField(page, CUSTOMER, 'Select', ['Northwind', 'Contoso']);
     await createField(page, DUE, 'Date', []);
     await checkAccessibility(page, 'the organisation’s fields');
@@ -206,7 +210,7 @@ test('a field from its definition to the issue page: required for Bug, refused w
     );
     await checkAccessibility(page, 'the issue with its fields at 390 px');
     await page.goto('/settings/fields');
-    await expect(page.getByRole('heading', { level: 1, name: 'Custom fields' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Custom fields' })).toBeVisible();
     await expect(page.getByRole('button', { name: `More for ${CUSTOMER}` })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
