@@ -30,6 +30,8 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   page,
   browser,
 }) => {
+  // One long journey with many axe scans and three browser contexts: more than the flows' 60 s default.
+  test.setTimeout(120_000);
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page);
   for (const [key, name] of [
@@ -747,10 +749,14 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   // 13. The whole journey from the keyboard only, at 1440: no click from here to the end of it. Arrows wrap, Tab never changes the results, a key typed fast opens its issue, Tab reaches Back in a step (Close is hidden with a fine pointer), Enter on Back goes back one step, and Escape closes with focus back where it was.
   await page.emulateMedia({ colorScheme: 'light' });
   await openBoard(page, DSP);
+  // The page's New issue and the project list arrive after the heading; their rows join the empty list, so the menu opens once both are there.
+  await expect(page.getByRole('button', { name: 'New issue', exact: true })).toBeVisible();
+  await expect(page.locator('aside .trigger .name', { hasText: 'Dispatch' })).toBeVisible();
   await openMenu();
   const options = menu(page).getByRole('option');
-  const rows = await options.count();
+  await expect(selected(page)).toContainText('New issue');
   await expect(options.first()).toHaveAttribute('aria-selected', 'true');
+  const rows = await options.count();
   await page.keyboard.press('ArrowUp');
   await expect(options.last()).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('ArrowDown');
