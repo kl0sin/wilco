@@ -181,6 +181,11 @@ export function rootRows(sources: RootSources): RootRow[] {
           start: { kind: 'icon', name: verb.icon as IconName },
           label: verb.label,
           ...(verb.value ? { value: valueView(verb.value) } : {}),
+          ...(verb.daysLeft !== undefined
+            ? { daysLeft: verb.daysLeft }
+            : verb.meta
+              ? { meta: verb.meta }
+              : {}),
           ...(verb.keys ? { keyCap: verb.keys, hidden: onThisPage(verb.keys) } : {}),
           ...(verb.step ? { chevron: true } : {}),
         },

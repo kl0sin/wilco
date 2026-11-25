@@ -25,14 +25,14 @@ import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { reducedMotion, withReorderMotion } from '../ui/atoms/reorder-motion';
-import { addDays, daysBetween, formatDay } from '../ui/atoms/sprint-meter';
+import { addDays, daysBetween, daysLeft, formatDay } from '../ui/atoms/sprint-meter';
 import { Retry } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
 import { Banner } from '../ui/molecules/banner';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
-import { CommandRegistry } from '../commands/command-registry';
+import { CommandRegistry, type CommandVerb } from '../commands/command-registry';
 import {
   NewIssueButton,
   newIssueVerb,
@@ -57,6 +57,11 @@ const CONFLICT = $localize`This sprint changed while you were editing. Your chan
 const NOT_RUNNING = $localize`This sprint is no longer running. The sprints were loaded again.`;
 const TEN = $localize`Ten sprints are planned. Plan more when one ends.`;
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
+const words = (list: string) =>
+  list
+    .split(',')
+    .map((word) => word.trim())
+    .filter(Boolean);
 
 /** The backlog page (`/projects/:key/backlog`, plan Task 12, backlog-c frames 01 to 10): the container. It loads the project's backlog and open sprints through its own `BacklogStore`, shows them in two panes under the one heading, creates issues with the New issue dialog (a new issue goes to the bottom of the backlog: plan decision 9) and turns the store's outcomes into toasts and announcements (design system 7.2). Who may plan follows the role in the project and an archive, as on the issue pages (`mayWork`). */
 @Component({
@@ -140,9 +145,11 @@ export class BacklogPage {
   private readonly newIssue = viewChild(NewIssueButton);
 
   constructor() {
-    // The command menu offers New issue exactly while the page shows its button.
+    // The command menu offers what the page shows: New issue and the Plan button exactly while they show, and End the sprint while a sprint runs.
     inject(CommandRegistry).provide(
-      computed(() => ({ verbs: this.mayPlan() ? [newIssueVerb(this.newIssue)] : [] })),
+      computed(() => ({
+        verbs: this.mayPlan() ? [newIssueVerb(this.newIssue), ...this.sprintVerbs()] : [],
+      })),
       inject(DestroyRef),
     );
     let drag: PointerDrag<IssueListItem, ListId> | null = null;
@@ -299,8 +306,76 @@ export class BacklogPage {
     else this.host.querySelector<HTMLElement>('#wl-sprints-pane')?.focus();
   }
 
-  /** "Plan a sprint" or "Plan next sprint" (plan decision 13): the first names its first day (the next Monday proposed), a later one begins the day after the last open sprint ends and keeps its length when that is whole weeks. */
-  protected async planSprint(): Promise<void> {
+  /** The command menu's sprint verbs, for a person who may plan (design 2026-11-24, the actions table): Plan a sprint or Plan next sprint with the words of the button the sprint pane shows, exactly while it shows one, opening the page's dialog; End the sprint, found only by its phrases, as a confirm whose way back, Keep it running, comes first and is selected, and whose end waits for the page's `endNow`. */
+  private sprintVerbs(): CommandVerb[] {
+    const list = !this.retry.busy() && this.store.state() === 'ready' ? this.store.sprints() : null;
+    if (!list) return [];
+    const verbs: CommandVerb[] = [];
+    if (!this.full())
+      verbs.push({
+        id: 'plan-sprint',
+        label: list.sprints.length ? $localize`Plan next sprint` : $localize`Plan a sprint`,
+        synonyms: words($localize`plan a sprint, plan next sprint, new sprint, sprint`),
+        icon: 'sprint',
+        open: () => void this.planSprint({ fromMenu: true }),
+      });
+    const sprint = list.sprints.find((each) => each.state === 'active');
+    if (sprint) {
+      const name = sprint.name;
+      const label = $localize`End ${name}:name: now`;
+      verbs.push({
+        id: 'end-sprint',
+        label: $localize`End ${name}:name: now…`,
+        synonyms: [],
+        icon: 'sprint',
+        // The sprint card's words: "Last day" on its last day, else its working days left.
+        ...(list.today === sprint.endDate
+          ? { meta: $localize`Last day` }
+          : { daysLeft: daysLeft(list.today, sprint.endDate) }),
+        typedOnly: {
+          phrases: [
+            label,
+            ...words(
+              $localize`end the sprint, end sprint, finish sprint, complete sprint, close sprint`,
+            ),
+          ],
+        },
+        step: () => ({
+          crumb: $localize`End ${name}:name: now?`,
+          placeholder: $localize`Confirm`,
+          scope: $localize`${name}:name: ends on ${formatDay(sprint.endDate)}:day:`,
+          note: this.endBody(sprint),
+          groups: [
+            {
+              label: '',
+              options: [
+                {
+                  id: 'keep',
+                  label: $localize`Keep it running`,
+                  glyph: { kind: 'icon', name: 'chevron-left' },
+                  back: true,
+                },
+                {
+                  id: 'end',
+                  label,
+                  glyph: { kind: 'icon', name: 'sprint' },
+                  waits: true,
+                  busy: $localize`Ending the sprint…`,
+                  commit: () => this.endNow(sprint),
+                },
+              ],
+            },
+          ],
+          preselect: 'keep',
+          nothingSelected: $localize`Choose Keep it running or End ${name}:name: now.`,
+        }),
+      });
+    }
+    return verbs;
+  }
+
+  /** "Plan a sprint" or "Plan next sprint" (plan decision 13): the first names its first day (the next Monday proposed), a later one begins the day after the last open sprint ends and keeps its length when that is whole weeks. From the command menu the dialog ignores the menu's Enter (`fromMenu`). */
+  protected async planSprint(how: { fromMenu?: true } = {}): Promise<void> {
     const list = this.store.sprints();
     if (!list) return;
     const last = list.sprints.at(-1) ?? null;
@@ -319,6 +394,7 @@ export class BacklogPage {
         planned = outcome.ok;
         return outcome;
       },
+      how,
     );
     // The new card is what a sighted person sees: a screen reader hears it.
     const name = this.store.sprints()?.sprints.at(-1)?.name;
@@ -347,9 +423,11 @@ export class BacklogPage {
   private async openDialog(
     mode: SprintDialogMode,
     send: (body: Parameters<BacklogStore['planSprint']>[0]) => Promise<SprintOutcome>,
+    how: { fromMenu?: true } = {},
   ): Promise<void> {
     await openSprintDialog(this.dialog, {
       ...mode,
+      ...(how.fromMenu ? { fromMenu: how.fromMenu } : {}),
       submit: async (body) => this.answer(await send(body)),
     });
     // The button that opened it may be gone (ten sprints now, or the sprint ended): focus goes to the sprints' heading.
@@ -379,22 +457,40 @@ export class BacklogPage {
 
   /** "End sprint now" (plan decision 15), after the confirm (focus starts on Cancel): the running sprint ends today, its unfinished issues move to the next sprint, which begins today, or back to the backlog. The confirm stays open with "End sprint" busy until the answer (sprint frame 15), and while it is open a second end asks nothing (`ConfirmDialog` asks one question at a time). */
   protected async endSprint(sprint: Sprint): Promise<void> {
-    const next = this.store.sprints()?.sprints.find((each) => each.startDate > sprint.startDate);
     const name = sprint.name;
-    const body = next
-      ? $localize`Unfinished issues move to ${next.name}:next:, and ${next.name}:next: begins today.`
-      : $localize`Unfinished issues go back to the backlog.`;
     let outcome: SprintOutcome | null = null;
     const yes = await this.confirmDialog.confirm({
       heading: $localize`End ${name}:name: now?`,
-      body,
+      body: this.endBody(sprint),
       action: $localize`End sprint`,
       tone: 'default',
       busyLabel: $localize`Ending the sprint…`,
-      run: async () => (outcome = await this.store.endSprint(sprint.number)),
+      run: async () => (outcome = await this.sendEnd(sprint)),
     });
     const done = outcome as SprintOutcome | null;
     if (!yes || !done) return;
+    this.afterEnd(done);
+  }
+
+  /** Ends the sprint now, from the command menu's confirm (plan decision 1): the store call, then what the page's own confirm does after it; answers whether it ended. */
+  protected async endNow(sprint: Sprint): Promise<boolean> {
+    return this.afterEnd(await this.sendEnd(sprint));
+  }
+
+  /** Where the end sends the unfinished issues: the confirm's body, and the menu's note. */
+  private endBody(sprint: Sprint): string {
+    const next = this.store.sprints()?.sprints.find((each) => each.startDate > sprint.startDate);
+    return next
+      ? $localize`Unfinished issues move to ${next.name}:next:, and ${next.name}:next: begins today.`
+      : $localize`Unfinished issues go back to the backlog.`;
+  }
+
+  private sendEnd(sprint: Sprint): Promise<SprintOutcome> {
+    return this.store.endSprint(sprint.number);
+  }
+
+  /** After an end, ended or refused: a refusal's toast; then, its card gone with it, focus on the sprints' heading and what happened said. */
+  private afterEnd(done: SprintOutcome): boolean {
     if (!done.ok && done.reason !== 'dropped' && done.reason !== 'invalid') {
       this.toasts.show(
         done.reason === 'conflict'
@@ -404,11 +500,11 @@ export class BacklogPage {
           : PLAN_MESSAGES[done.reason],
       );
     }
-    // Its card left with it: focus goes to the sprints' heading, and what happened is said.
-    if (this.left) return;
+    if (this.left) return done.ok;
     refocusAfterRender(this.injector, this.host, () => this.host.querySelector('#wl-sprints-pane'));
     const said = this.ended();
     if (done.ok && said) announcePolitely(this.injector, said);
+    return done.ok;
   }
 
   /** A created issue is named in a toast with its link (it may sit on a page of the backlog not loaded: plan decision 34); placed in a sprint, the lists are read again quietly so it shows there. */

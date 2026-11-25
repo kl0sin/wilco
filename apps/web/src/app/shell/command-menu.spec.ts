@@ -12,6 +12,7 @@ import { fleetIssue, listItem } from '../issues/testing';
 import { ThemeService } from '../theme/theme.service';
 import { ToastService } from '../toasts/toast.service';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
+import { refocusAfterRender } from '../ui/atoms/refocus';
 import { open, placeholderName, type CommandMenuHandle } from './command-menu';
 import { DEPOT, DISPATCH } from './testing';
 
@@ -987,8 +988,13 @@ describe('CommandMenu', () => {
       });
     }
     /** The backlog's End the sprint, a confirm; `preselect` is what the page asks for, which the menu overrules for the way back. */
-    function endSprint(commit: () => Promise<boolean>, preselect: string | null = 'keep') {
+    function endSprint(
+      commit: () => Promise<boolean>,
+      preselect: string | null = 'keep',
+      more: Partial<CommandVerb> = {},
+    ) {
       return verb('end-sprint', 'End Route stability now…', {
+        ...more,
         typedOnly: { phrases: ['End Route stability now', 'end sprint'] },
         step: () => ({
           crumb: 'End Route stability now?',
@@ -1249,6 +1255,60 @@ describe('CommandMenu', () => {
         false,
         false,
       ]);
+    });
+
+    it('closes the waiting menu as soon as the end answers, before the render in which the page puts focus on its heading', async () => {
+      const heading = document.body.appendChild(document.createElement('h2'));
+      heading.tabIndex = -1;
+      // The backlog's endNow: the page asks for focus on its heading after the next render, then answers.
+      const commit = vi.fn(async () => {
+        refocusAfterRender(TestBed.inject(Injector), document.body, () => heading);
+        return true;
+      });
+      const { press, type, searched, settle } = await at('/projects/DSP/backlog', {
+        page: { verbs: [endSprint(commit)] },
+      });
+      await type('end sprint');
+      await searched();
+      await press('Enter');
+      await press('ArrowDown');
+      await press('Enter');
+      await later(0);
+      await settle();
+      expect([dialog(), commit.mock.calls.length, document.activeElement === heading]).toEqual([
+        null,
+        1,
+        true,
+      ]);
+      heading.remove();
+    });
+
+    it('never shows End the sprint in the empty list, nor for the sprint’s name or the word sprint alone', async () => {
+      const { type, searched } = await at('/projects/DSP/backlog', {
+        page: { verbs: [endSprint(saved())] },
+      });
+      const offered = () => options().some((words) => words.includes('End Route stability'));
+      expect(offered()).toBe(false);
+      for (const query of ['route', 'sprint']) {
+        await type(query);
+        await searched();
+        expect(offered()).toBe(false);
+      }
+      await type('end');
+      await searched();
+      expect(selected()).toBe('End Route stability now…');
+    });
+
+    it('draws a verb’s days at its row’s end: the working days left, or Last day', async () => {
+      const { type, searched, page } = await at('/projects/DSP/backlog', {
+        page: { verbs: [endSprint(saved(), 'keep', { daysLeft: 4 })] },
+      });
+      await type('end sprint');
+      await searched();
+      expect(selected()).toBe('End Route stability now… 4 working days left');
+      page.set({ verbs: [endSprint(saved(), 'keep', { meta: 'Last day' })] });
+      await searched();
+      expect(selected()).toBe('End Route stability now… Last day');
     });
 
     it('keeps a step as it opened when a late search answer lands, and Back shows the root without it', async () => {

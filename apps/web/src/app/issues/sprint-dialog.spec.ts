@@ -19,7 +19,10 @@ class Opener {
   readonly dialog = inject(Dialog);
 }
 
-async function open(data: SprintDialogMode, answers: SprintAnswer[] = [null]) {
+async function open(
+  data: SprintDialogMode & { fromMenu?: true },
+  answers: SprintAnswer[] = [null],
+) {
   const fixture = TestBed.createComponent(Opener);
   await fixture.whenStable();
   const opener = (fixture.nativeElement as HTMLElement).querySelector('button') as HTMLElement;
@@ -56,7 +59,14 @@ async function open(data: SprintDialogMode, answers: SprintAnswer[] = [null]) {
   const hold = () => {
     held = new Promise<void>((resolve) => (gate.open = resolve));
   };
-  return { fixture, pane, field, type, button, sent, submit, closed, opener, hold, gate };
+  /** A keydown in Name; jsdom submits no form on Enter, so the browser's implicit submission is played here when nothing prevented it. */
+  const press = (init: KeyboardEventInit) => {
+    const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+    field('Name')?.dispatchEvent(event);
+    if (event.key === 'Enter' && !event.defaultPrevented)
+      pane()?.querySelector('form')?.requestSubmit();
+  };
+  return { fixture, pane, field, type, button, sent, submit, closed, opener, hold, gate, press };
 }
 
 const words = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
@@ -341,5 +351,59 @@ describe('SprintDialog', () => {
       ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true }));
     await second.closed;
     expect(second.submit).not.toHaveBeenCalled();
+  });
+
+  describe('opened from the command menu', () => {
+    const PLAN = {
+      mode: 'plan',
+      chainedAfter: ACTIVE,
+      weeks: 2,
+      nextNumber: 16,
+      today: '2026-11-23',
+    } as const;
+
+    it('plans nothing on Enter in Name, a second Enter or a held one: an Enter never arms it', async () => {
+      const { fixture, press, submit, pane } = await open({ ...PLAN, fromMenu: true });
+      press({ key: 'Enter' });
+      press({ key: 'Enter' });
+      press({ key: 'Enter', repeat: true });
+      await fixture.whenStable();
+      expect([submit.mock.calls.length, pane() !== null]).toEqual([0, true]);
+    });
+
+    it('plans on Enter once another key was typed', async () => {
+      const { press, type, sent, closed } = await open({ ...PLAN, fromMenu: true });
+      press({ key: 'Enter' });
+      press({ key: 'D' });
+      type('Name', 'Depot handover');
+      press({ key: 'Enter' });
+      await closed;
+      expect(sent).toEqual([{ weeks: 2, name: 'Depot handover' }]);
+    });
+
+    it('plans on Enter after a pointer press inside it', async () => {
+      const { press, pane, sent, closed } = await open({ ...PLAN, fromMenu: true });
+      press({ key: 'Enter' });
+      pane()
+        ?.querySelector('form')
+        ?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      press({ key: 'Enter' });
+      await closed;
+      expect(sent).toEqual([{ weeks: 2 }]);
+    });
+
+    it('plans at once from its Plan sprint button', async () => {
+      const { button, sent, closed } = await open({ ...PLAN, fromMenu: true });
+      button('Plan sprint')?.click();
+      await closed;
+      expect(sent).toEqual([{ weeks: 2 }]);
+    });
+
+    it('opened by the page’s own button, Enter in Name plans at once, as before the command menu', async () => {
+      const { press, sent, closed } = await open(PLAN);
+      press({ key: 'Enter' });
+      await closed;
+      expect(sent).toEqual([{ weeks: 2 }]);
+    });
   });
 });

@@ -1,6 +1,14 @@
 import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import type { ChangeSprint, CreateSprint, Sprint } from '@wilco/contracts';
 import { firstValueFrom } from 'rxjs';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -11,6 +19,7 @@ import { DialogCard, openDialogCard, type DialogIds } from '../ui/molecules/conf
 import { FormField } from '../ui/molecules/form-field';
 import { Select, type SelectOption } from '../ui/molecules/select';
 import { PLAN_MESSAGES, SPRINT_FIELD_MESSAGES } from './backlog-messages';
+import { holdMenuEnter } from './menu-enter';
 
 /** The first day proposed for a first sprint (plan decision 13): the next Monday, or today on a Monday. */
 export function nextMonday(today: string): string {
@@ -27,6 +36,8 @@ export type SprintAnswer =
 
 interface Sends {
   submit: (body: CreateSprint | Omit<ChangeSprint, 'version'>) => Promise<SprintAnswer>;
+  /** Opened from the command menu: the dialog ignores a plain Enter until it has seen another key or a pointer press (`holdMenuEnter`). */
+  fromMenu?: true;
 }
 
 /** Plan a sprint (the first, which names its first day, or one chained after the last open sprint), or edit one (the first day only for the first planned sprint, `first`; `later` when later sprints move with its end). `today` is the organisation's day. */
@@ -285,6 +296,11 @@ class SprintDialogCard {
       27,
     ),
   );
+
+  constructor() {
+    if (this.data.fromMenu)
+      holdMenuEnter(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, inject(DestroyRef));
+  }
 
   /** A new first day. Editing, it moves the whole sprint as the server will (decision 14), so the last day shown moves by the same days. */
   protected moveStart(value: string): void {

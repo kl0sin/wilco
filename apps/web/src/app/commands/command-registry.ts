@@ -21,6 +21,10 @@ export interface CommandVerb {
   icon: string;
   /** Drawn at the row's end. */
   value?: CommandValue;
+  /** Quiet words at the row's end ("Last day"). */
+  meta?: string;
+  /** A running sprint's working days left, drawn in place of `meta` with the sprint card's own plural. */
+  daysLeft?: number;
   /** Only where that key works on this page. */
   keys?: 'C' | 'E';
   /** End the sprint: found only by these phrases, never in the empty list. */

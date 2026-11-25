@@ -582,6 +582,80 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   ).toBeVisible();
   expect((await issueNow(handoverKey)).status.name).toBe('To do');
 
+  // 12. The backlog's sprint verbs. Route stability (journey 11) runs, so the pane's button, and the menu's row, say Plan next sprint. The sprint dialog opened from the menu ignores the menu's Enter, and its Plan sprint button plans.
+  type Sprints = {
+    sprints: { name: string; state: 'active' | 'planned' }[];
+    lastEnded: { name: string } | null;
+  };
+  const sprintsNow = async () =>
+    (await (await page.request.get(`/api/v1/projects/${DSP}/sprints`)).json()) as Sprints;
+  await page.goto(`/projects/${DSP}/backlog`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Plan next sprint' })).toBeVisible();
+  await openMenu();
+  await page.keyboard.type('plan');
+  await expect(selected(page)).toContainText('Plan next sprint');
+  await page.keyboard.press('Enter');
+  const planDialog = page.getByRole('dialog', { name: 'Plan next sprint' });
+  await expect(planDialog.getByRole('textbox', { name: 'Name' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(planDialog).toBeVisible();
+  expect((await sprintsNow()).sprints.map((sprint) => sprint.name)).toEqual(['Route stability']);
+  await planDialog.getByRole('button', { name: 'Plan sprint' }).click();
+  await expect(planDialog).toHaveCount(0);
+  const planned = (await sprintsNow()).sprints;
+  expect(planned.map((sprint) => sprint.state)).toEqual(['active', 'planned']);
+  const nextName = planned[1]!.name;
+  await expect(page.getByRole('heading', { level: 3, name: nextName })).toBeVisible();
+  // The menu closed without giving focus back, and the page's rule puts it on the sprints' heading when its dialog closes.
+  await expect(page.getByRole('heading', { level: 2, name: 'Sprints' })).toBeFocused();
+
+  // End the sprint is found by its words only, and opens a confirm with Keep it running selected: ↵ ↵ keeps it running.
+  const endRow = `End Route stability now`;
+  await openMenu();
+  await page.keyboard.type('end sprint');
+  await expect(selected(page)).toContainText(`${endRow}…`);
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText('End Route stability now?');
+  await expect(field(page)).toHaveAttribute('aria-label', 'End Route stability now?: Confirm');
+  await expect(selected(page)).toContainText('Keep it running');
+  await expect(
+    menu(page).getByText(`Unfinished issues move to ${nextName}, and ${nextName} begins today.`),
+  ).toBeVisible();
+  for (const scheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await checkAccessibility(page, `the command menu's End the sprint confirm in ${scheme}`);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveCount(0);
+  await expect(field(page)).toHaveValue('end sprint');
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(menu(page)).toBeHidden();
+  expect((await sprintsNow()).sprints[0]).toMatchObject({
+    name: 'Route stability',
+    state: 'active',
+  });
+
+  // ↵ ↓ ↵ ends it: the page's sentence, and focus on the sprints' heading.
+  await openMenu();
+  await page.keyboard.type('end sprint');
+  await expect(selected(page)).toContainText(`${endRow}…`);
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText('End Route stability now?');
+  await page.keyboard.press('ArrowDown');
+  await expect(selected(page)).toContainText(endRow);
+  await expect(selected(page)).not.toContainText('Keep it running');
+  await page.keyboard.press('Enter');
+  await expect(menu(page)).toBeHidden();
+  await expect(page.getByRole('heading', { level: 2, name: 'Sprints' })).toBeFocused();
+  await expect(said).toContainText('Route stability ended on');
+  expect(await sprintsNow()).toMatchObject({
+    sprints: [{ name: nextName, state: 'active' }],
+    lastEnded: { name: 'Route stability' },
+  });
+
   // 7. At 390 × 844 with touch: the narrow button and the field in the slide-over open it, Close shows and closes, and focus goes to the narrow button.
   const narrow = await browser.newContext({
     viewport: { width: 390, height: 844 },

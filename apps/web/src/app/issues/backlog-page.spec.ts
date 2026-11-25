@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { IssueListItem, SprintList } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
+import { CommandRegistry } from '../commands/command-registry';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
@@ -921,6 +922,194 @@ describe('BacklogPage', () => {
           'This sprint is no longer running. The sprints were loaded again.',
         ),
       );
+    });
+
+    describe('in the command menu', () => {
+      const offered = (id: 'plan-sprint' | 'end-sprint') =>
+        TestBed.inject(CommandRegistry)
+          .page()?.()
+          .verbs.find((verb) => verb.id === id);
+      /** End the sprint's confirm as the page gives it: the step, its way back and its end. */
+      const confirm = () => {
+        const step = offered('end-sprint')?.step?.();
+        const [keep, end] = step?.groups[0]?.options ?? [];
+        return { step, keep, end };
+      };
+      const ENDED: SprintList = {
+        today: '2026-11-21',
+        sprints: [
+          {
+            ...(SPRINTS.sprints[1] as SprintList['sprints'][number]),
+            state: 'active',
+            startDate: '2026-11-21',
+          },
+        ],
+        lastEnded: { number: 14, name: 'Sprint 14', endDate: '2026-11-21' },
+      };
+
+      it('offers Plan a sprint or Plan next sprint, with the words of the button the page shows, and none at ten open sprints, for a Viewer or in an archived project', async () => {
+        await render();
+        expect(offered('plan-sprint')).toMatchObject({
+          label: 'Plan next sprint',
+          icon: 'sprint',
+          synonyms: ['plan a sprint', 'plan next sprint', 'new sprint', 'sprint'],
+        });
+        expect(offered('plan-sprint')?.step).toBeUndefined();
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+        await render(none);
+        expect(offered('plan-sprint')?.label).toBe('Plan a sprint');
+        const base = SPRINTS.sprints[1] as SprintList['sprints'][number];
+        const ten = Array.from({ length: 10 }, (_, i) => ({ ...base, number: 15 + i }));
+        const full: Record<string, Reply> = {
+          'GET /projects/FLT/sprints': ok({ ...SPRINTS, sprints: ten }),
+        };
+        for (const sprint of ten)
+          full[`GET /projects/FLT/issues?sprint=${sprint.number}&limit=100`] = page([]);
+        for (const routes of [
+          full,
+          { 'GET /projects/FLT': ok({ ...FLEET, role: 'Viewer' as const }) },
+          { 'GET /projects/FLT': ok({ ...FLEET, archivedAt: '2026-11-20T09:00:00.000Z' }) },
+        ]) {
+          vi.restoreAllMocks();
+          TestBed.resetTestingModule();
+          await render(routes);
+          expect(offered('plan-sprint')).toBeUndefined();
+        }
+      });
+
+      it('opens the sprint dialog from the menu, where the first Enter plans nothing and the Plan sprint button plans', async () => {
+        const { fixture, posts } = await render({
+          'POST /projects/FLT/sprints': { status: 201, body: SPRINTS },
+        });
+        offered('plan-sprint')?.open?.({ title: null, returnTo: null });
+        await vi.waitFor(() => expect(dialog()).not.toBeNull());
+        const name = dialog()?.querySelector<HTMLInputElement>('input[name="name"]');
+        const enter = new KeyboardEvent('keydown', {
+          key: 'Enter',
+          bubbles: true,
+          cancelable: true,
+        });
+        name?.dispatchEvent(enter);
+        // jsdom submits no form on Enter: the browser's implicit submission is played when nothing prevented it.
+        if (!enter.defaultPrevented) dialog()?.querySelector('form')?.requestSubmit();
+        await fixture.whenStable();
+        expect([enter.defaultPrevented, posts(), dialog() !== null]).toEqual([true, [], true]);
+        button(dialog() as HTMLElement, 'Plan sprint')?.click();
+        await vi.waitFor(() => expect(dialog()).toBeNull());
+        expect(posts().map((call) => call.path)).toEqual(['/projects/FLT/sprints']);
+      });
+
+      it('offers End the sprint typed only, with its days, as a confirm that keeps it running first and ends it only from its own option', async () => {
+        await render();
+        expect(offered('end-sprint')).toMatchObject({
+          label: 'End Sprint 14 now…',
+          icon: 'sprint',
+          daysLeft: 4,
+          typedOnly: {
+            phrases: [
+              'End Sprint 14 now',
+              'end the sprint',
+              'end sprint',
+              'finish sprint',
+              'complete sprint',
+              'close sprint',
+            ],
+          },
+        });
+        expect(offered('end-sprint')?.open).toBeUndefined();
+        const { step, keep, end } = confirm();
+        expect(step).toMatchObject({
+          crumb: 'End Sprint 14 now?',
+          placeholder: 'Confirm',
+          scope: 'Sprint 14 ends on Thu 26 Nov',
+          note: 'Unfinished issues move to Sprint 15, and Sprint 15 begins today.',
+          preselect: 'keep',
+          nothingSelected: 'Choose Keep it running or End Sprint 14 now.',
+        });
+        expect(step?.groups.flatMap((group) => group.options)).toHaveLength(2);
+        expect(keep).toMatchObject({ id: 'keep', label: 'Keep it running', back: true });
+        expect(keep?.commit).toBeUndefined();
+        expect(end).toMatchObject({
+          id: 'end',
+          label: 'End Sprint 14 now',
+          waits: true,
+          busy: 'Ending the sprint…',
+        });
+        // The page says its own sentence when the sprint ended; the menu adds none.
+        expect(end?.said).toBeUndefined();
+      });
+
+      it('says Last day on the sprint’s last day, and the backlog in the note when no sprint follows', async () => {
+        await render({
+          'GET /projects/FLT/sprints': ok({
+            ...SPRINTS,
+            today: '2026-11-26',
+            sprints: [SPRINTS.sprints[0]],
+          }),
+        });
+        expect(offered('end-sprint')).toMatchObject({ meta: 'Last day' });
+        expect(offered('end-sprint')?.daysLeft).toBeUndefined();
+        expect(confirm().step?.note).toBe('Unfinished issues go back to the backlog.');
+      });
+
+      it('offers no End the sprint without a running sprint, to a Viewer or in an archived project', async () => {
+        for (const routes of [
+          { 'GET /projects/FLT/sprints': ok({ ...SPRINTS, sprints: [SPRINTS.sprints[1]] }) },
+          { 'GET /projects/FLT': ok({ ...FLEET, role: 'Viewer' as const }) },
+          { 'GET /projects/FLT': ok({ ...FLEET, archivedAt: '2026-11-20T09:00:00.000Z' }) },
+        ]) {
+          vi.restoreAllMocks();
+          TestBed.resetTestingModule();
+          await render(routes);
+          expect(offered('end-sprint')).toBeUndefined();
+        }
+      });
+
+      it('ends the sprint from the confirm’s end: true, one end sent, focus on the sprints’ heading and the page’s sentence', async () => {
+        const { fixture, el, text } = await render({
+          'POST /projects/FLT/sprints/14/end': ok(ENDED),
+          'GET /projects/FLT/issues?sprint=15&limit=100': page([]),
+        });
+        const { end } = confirm();
+        const saved = await end?.commit?.();
+        await fixture.whenStable();
+        expect(saved).toBe(true);
+        expect(
+          vi.mocked(fetch).mock.calls.filter(([input]) => String(input).endsWith('/end')),
+        ).toHaveLength(1);
+        expect([...el.querySelectorAll('h3')].map(text)).toEqual(['Sprint 15']);
+        await vi.waitFor(() => expect(document.activeElement?.id).toBe('wl-sprints-pane'));
+        await vi.waitFor(() => expect(announced()).toBe('Sprint 14 ended on Sat 21 Nov.'));
+      });
+
+      it('answers false for each refused end, with the page’s own toast and focus on the sprints’ heading', async () => {
+        const refusals: [Reply, string][] = [
+          [
+            { status: 409, body: { statusCode: 409, code: 'sprint_not_active', message: 'x' } },
+            'This sprint is no longer running. The sprints were loaded again.',
+          ],
+          [
+            { status: 409, body: { statusCode: 409, code: 'version_conflict', message: 'x' } },
+            'The backlog changed meanwhile. It was loaded again.',
+          ],
+          [
+            { status: 403, body: { statusCode: 403, code: 'forbidden', message: 'x' } },
+            'You can no longer plan in this project.',
+          ],
+          ['offline', 'Your change was not saved. Try again.'],
+        ];
+        for (const [reply, sentence] of refusals) {
+          vi.restoreAllMocks();
+          TestBed.resetTestingModule();
+          const { fixture } = await render({ 'POST /projects/FLT/sprints/14/end': reply });
+          const saved = await confirm().end?.commit?.();
+          await fixture.whenStable();
+          expect([saved, TestBed.inject(ToastService).message()]).toEqual([false, sentence]);
+          await vi.waitFor(() => expect(document.activeElement?.id).toBe('wl-sprints-pane'));
+          (document.activeElement as HTMLElement | null)?.blur();
+        }
+      });
     });
 
     it('shows for seven days that a sprint ended', async () => {
