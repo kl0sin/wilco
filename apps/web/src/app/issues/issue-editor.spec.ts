@@ -430,6 +430,31 @@ describe('IssueEditor', () => {
       ]).toEqual([null, null, false, '', null]);
     });
 
+    it('closes the composer and the edit keeping their drafts, for a person who lost the right to save them (plan Task 3.8)', async () => {
+      const { editor, store } = await withComment();
+      editor.openComposer();
+      editor.typeComment('Half a comment');
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Checked the depot twice.');
+      const holdComment = vi.spyOn(store, 'holdComment');
+      editor.closeComposer(true);
+      editor.closeEdit(true);
+      editor.typeComment('Written as it closed');
+      expect([
+        composer()?.markdown,
+        edit(),
+        editor.composerOpen(),
+        editor.editing(),
+        holdComment.mock.calls,
+      ]).toEqual([
+        'Half a comment',
+        { id: COMMENT.id, markdown: 'Checked the depot twice.', version: 3 },
+        false,
+        null,
+        [[null]],
+      ]);
+    });
+
     it('reopens a kept composer draft with its id, so a send after a lost answer repeats it', async () => {
       const id = '019aa0c0-0000-7000-8000-000000000999';
       keepDraft(ANNA.user.id, 'FLT-449#comment', JSON.stringify({ markdown: 'Kept', id }));

@@ -131,6 +131,8 @@ export class IssueStore {
   private waiting = 0;
   /** The comment an edit is open on: its row stays in the list, deleted or gone, until the edit closes (`holdComment(null)`). */
   private held: string | null = null;
+  /** Counts the times a reload found that the comment being edited is no longer there (its row is kept, marked gone): the page says so. */
+  readonly lostHeld = signal(0);
 
   load(key: string): Promise<void> {
     const run = ++this.run;
@@ -215,12 +217,32 @@ export class IssueStore {
     return `/issues/${encodeURIComponent(this.key)}/activity${query.length ? `?${query.join('&')}` : ''}`;
   }
 
-  /** Puts a first page (or a page read through a link) in place of the list, with its cursor. */
-  private placeActivity(show: ActivityShow, page: ActivityPage, firstPageOnly: boolean): void {
+  /** Puts a first page (or a page read through a link) in place of the list, with its cursor. The row an open edit holds stays (plan decision 27), at its time among the new entries, `gone` when the stream no longer has it. */
+  private placeActivity(
+    show: ActivityShow,
+    page: ActivityPage,
+    firstPageOnly: boolean,
+    gone = false,
+  ): void {
     this.listShow = show;
     this.firstPageOnly = firstPageOnly;
-    this.activity.set(page.items);
+    this.activity.set(this.keepHeld(page.items, gone));
     this.activityCursor.set(page.nextCursor);
+  }
+
+  /** The entries with the held row put back when they lack it, so an open edit is never unmounted by a list taking this one's place. */
+  private keepHeld(items: StreamItem[], gone = false): StreamItem[] {
+    const held = this.heldItem();
+    if (!held || items.some((each) => each.type === 'comment' && each.id === held.id)) return items;
+    const row: StreamItem = gone ? { ...held, body: '', gone: true } : held;
+    const at = items.findIndex((each) => each.occurredAt < row.occurredAt);
+    return at < 0 ? [...items, row] : [...items.slice(0, at), row, ...items.slice(at)];
+  }
+
+  private heldItem(): CommentItem | undefined {
+    return this.activity().find(
+      (each): each is CommentItem => each.type === 'comment' && each.id === this.held,
+    );
   }
 
   /** The next page under the current filter; null when dropped (a reload or a filter change crossed it, or nothing was asked), false when it failed. Asks once while a page is on its way, so a second press does not repeat entries. */
@@ -235,7 +257,12 @@ export class IssueStore {
         if (this.run !== run || this.activityLoads !== activityLoads) return null;
         if (!page.ok) return false;
         this.firstPageOnly = false;
-        this.activity.update((items) => [...items, ...page.data.items]);
+        // A row an open edit kept in place arrives again with its page: listed once, where the page puts it.
+        const arrived = new Set(page.data.items.map(entryKey));
+        this.activity.update((items) => [
+          ...items.filter((item) => !arrived.has(entryKey(item))),
+          ...page.data.items,
+        ]);
         this.activityCursor.set(page.data.nextCursor);
         return true;
       } finally {
@@ -551,7 +578,7 @@ export class IssueStore {
     this.settleComment(id);
   }
 
-  /** A gone entry, or a deleted one under Comments (whose rows hold no deleted lines), leaves the list unless an open edit holds it. */
+  /** A gone entry, a deleted one under Comments (whose rows hold no deleted lines), or a live one under Changes (kept there only while it was edited), leaves the list unless an open edit holds it. */
   private settleComment(id: string): void {
     if (this.held === id) return;
     this.activity.update((items) =>
@@ -560,7 +587,10 @@ export class IssueStore {
           !(
             each.type === 'comment' &&
             each.id === id &&
-            ('gone' in each || (each.deleted !== null && this.listShow === 'comments'))
+            ('gone' in each ||
+              (each.deleted !== null && this.listShow === 'comments') ||
+              // A live comment kept under Changes for an edit (keepHeld): Changes holds none.
+              (each.deleted === null && this.listShow === 'changes'))
           ),
       ),
     );
@@ -598,11 +628,24 @@ export class IssueStore {
       oldest && show === this.listShow && !this.firstPageOnly
         ? loaded.findIndex((item) => entryKey(item) === entryKey(oldest))
         : -1;
-    if (reach < 0) {
+    if (reach >= 0) {
+      this.activity.set(this.keepHeld([...page.data.items, ...loaded.slice(reach + 1)]));
+      return;
+    }
+    const held = this.heldItem();
+    if (!held || page.data.items.some((item) => entryKey(item) === entryKey(held))) {
       this.placeActivity(show, page.data, true);
       return;
     }
-    this.activity.set([...page.data.items, ...loaded.slice(reach + 1)]);
+    // The new first page does not reach the comment being edited (plan Task 3.8): the stream is read down to it instead, so its row stays mounted with what was typed.
+    const through = await this.api.get(this.activityPath(show, { through: held.id }), streamPage);
+    if (this.run !== run || this.activityLoads !== loads + 1) return;
+    if (through.ok) this.placeActivity(show, through.data, false);
+    else if (COMMENT_REASONS[through.error.code] === 'gone') {
+      this.placeActivity(show, page.data, true, true);
+      this.lostHeld.update((lost) => lost + 1);
+    }
+    // Any other failure leaves the list as it was: the next read shows what arrived.
   }
 }
 

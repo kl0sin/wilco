@@ -401,10 +401,10 @@ export class IssueEditor {
     this.keepComposer();
   }
 
-  /** Cancel and Escape: the text and its draft go. */
-  closeComposer(): void {
+  /** Cancel and Escape: the text and its draft go. `keep`: Close for a person who may no longer comment keeps the draft for when the right comes back, as the description's does. */
+  closeComposer(keep = false): void {
     const person = this.session.person()?.id;
-    if (person) dropDraft(person, this.composerKey());
+    if (person && !keep) dropDraft(person, this.composerKey());
     this.composerTurn++;
     this.composerOpen.set(false);
     this.composerDraft.set('');
@@ -508,10 +508,10 @@ export class IssueEditor {
     return null;
   }
 
-  /** Save, Cancel, Escape and Close: the edit and its draft go, and the store lets the row go (a deleted or gone comment's row leaves then). */
-  closeEdit(): void {
+  /** Save, Cancel, Escape and Close: the edit and its draft go, and the store lets the row go (a deleted or gone comment's row leaves then). `keep`: Close after a lost role keeps the draft for when the right comes back. */
+  closeEdit(keep = false): void {
     const person = this.session.person()?.id;
-    if (person) dropDraft(person, this.editKey());
+    if (person && !keep) dropDraft(person, this.editKey());
     this.editTurn++;
     this.editing.set(null);
     this.editDraft.set('');

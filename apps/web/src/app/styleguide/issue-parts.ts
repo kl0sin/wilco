@@ -8,7 +8,11 @@ import type {
   PersonRef,
   Status,
 } from '@wilco/contracts';
-import { ActivitySection } from '../issues/activity-section';
+import {
+  ActivitySection,
+  type CommentWriting,
+  type ComposerState,
+} from '../issues/activity-section';
 import { answerLater } from './pretend-server';
 import { ButtonDirective } from '../ui/atoms/button';
 import { ConflictBanner } from '../issues/conflict-banner';
@@ -191,6 +195,107 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
     <h3 i18n>Activity under Comments on an issue without comments</h3>
     <app-activity-section class="activity" [items]="[]" [show]="'comments'" [statuses]="statuses" />
 
+    <h3 i18n>
+      Writing in the Activity: Anna, a Member, writes (Comment takes a moment); Edit and Delete… on
+      her own comments, Copy link on the others
+    </h3>
+    <app-activity-section
+      class="activity writing"
+      [items]="written()"
+      [statuses]="statuses"
+      [composer]="composing()"
+      [writing]="editingState()"
+      (compose)="composerOpen.set(true)"
+      (composeTyped)="composerText.set($event)"
+      (composeSend)="sendSample()"
+      (composeCancel)="closeSample()"
+      (edit)="editing.set($event)"
+      (editTyped)="editText.set($event)"
+      (editSave)="editing.set(null)"
+      (editCancel)="editing.set(null)"
+    />
+
+    <h3 i18n>The composer opened with a restored draft</h3>
+    <app-activity-section
+      class="activity"
+      [items]="streams.restored"
+      [statuses]="statuses"
+      [composer]="composer({ open: true, restored: true, draft: halfDraft })"
+      [writing]="writer({})"
+    />
+
+    <h3 i18n>The composer sending</h3>
+    <app-activity-section
+      class="activity"
+      [items]="streams.sending"
+      [statuses]="statuses"
+      [composer]="composer({ open: true, sending: true, draft: halfDraft })"
+      [writing]="writer({})"
+    />
+
+    <h3 i18n>The composer after id_conflict: its line in the foot, the text kept</h3>
+    <app-activity-section
+      class="activity"
+      [items]="streams.idConflict"
+      [statuses]="statuses"
+      [composer]="composer({ open: true, draft: halfDraft, status: idConflictLine })"
+      [writing]="writer({})"
+    />
+
+    <h3 i18n>
+      An in-place edit after a conflict: the page's banner above, the edit's line in its foot
+    </h3>
+    <button
+      type="button"
+      appButton
+      size="md"
+      [attr.aria-pressed]="commentConflicts() > 0"
+      (click)="commentConflicts.set(commentConflicts() + 1)"
+      i18n
+    >
+      Show the comment's conflict
+    </button>
+    @if (commentConflicts() > 0) {
+      <app-conflict-banner
+        class="comment-conflict"
+        [message]="commentConflict"
+        [count]="commentConflicts()"
+        (dismissed)="commentConflicts.set(0)"
+      />
+    }
+    <app-activity-section
+      class="activity"
+      [items]="streams.conflict"
+      [statuses]="statuses"
+      [composer]="composer({})"
+      [writing]="writer({ editing: conflictId, editText: halfDraft, editStatus: conflictLine })"
+    />
+
+    <h3 i18n>The read-only line for a Viewer, and in an archived project</h3>
+    <app-activity-section
+      class="activity"
+      [items]="streams.viewer"
+      [statuses]="statuses"
+      [composer]="composer({ may: 'viewer' })"
+      [writing]="writer({ mayWork: false })"
+    />
+    <app-activity-section
+      class="activity"
+      [items]="streams.archived"
+      [statuses]="statuses"
+      [composer]="composer({ may: 'archived' })"
+      [writing]="writer({ mayWork: false })"
+    />
+
+    <h3 i18n>An Admin's menu: Delete… on another's comment, never Edit</h3>
+    <app-activity-section
+      class="activity"
+      [items]="streams.admin"
+      [statuses]="statuses"
+      [composer]="composer({})"
+      [writing]="writer({ admin: true })"
+    />
+
     <h3 i18n>Issue rows: odd data, columns in line, Show more</h3>
     <app-issue-list [items]="items" [hasMore]="true" />
 
@@ -201,8 +306,12 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
     :host {
       display: block;
     }
-    .activity {
+    .activity,
+    .comment-conflict {
       max-inline-size: var(--measure-prose);
+    }
+    .comment-conflict {
+      margin-block-start: var(--space-12);
     }
     .editor {
       --sample-width: 760px; /* the New issue dialog's column */
@@ -247,6 +356,102 @@ export class IssueParts {
   protected readonly shownStream = computed(() => shownUnder(this.show(), this.loaded()));
   protected readonly commentsOnly = shownUnder('comments', activityStream(3));
   protected readonly changesOnly = shownUnder('changes', activityStream(4));
+
+  /** Writing samples (comments plan Task 3.9): Anna, a Member of Dispatch. Each stream keeps its own comment ids. */
+  protected readonly halfDraft = 'Checked the depot zone: **Europe/Warsaw**, not the browser’s.';
+  protected readonly idConflictLine = $localize`A comment from this draft was already sent. Comment again to add this text as a new comment.`;
+  protected readonly commentConflict = $localize`This comment changed while you were editing. Your change was not saved.`;
+  protected readonly conflictLine = $localize`Not saved: this comment changed meanwhile.`;
+  /** The banner is an alert: shown on demand, as the issue's. */
+  protected readonly commentConflicts = signal(0);
+  protected readonly streams = {
+    restored: activityStream(5).slice(0, 2),
+    sending: activityStream(6).slice(0, 2),
+    idConflict: activityStream(7).slice(0, 2),
+    conflict: activityStream(8).slice(0, 3),
+    viewer: activityStream(9).slice(0, 2),
+    archived: activityStream(9).slice(1, 2),
+    admin: activityStream(4).slice(1, 3),
+  };
+  protected readonly conflictId = commentId(this.streams.conflict[0]);
+  protected readonly composerOpen = signal(false);
+  protected readonly composerText = signal('');
+  protected readonly sending = signal(false);
+  protected readonly editing = signal<string | null>(null);
+  protected readonly editText = signal('');
+  private readonly sent = signal<ActivityItem[]>([]);
+  protected readonly written = computed(() => [...this.sent(), ...activityStream(2).slice(0, 6)]);
+  protected readonly composing = computed(() =>
+    this.composer({
+      open: this.composerOpen(),
+      draft: this.composerText(),
+      sending: this.sending(),
+    }),
+  );
+  protected readonly editingState = computed(() =>
+    this.writer({ editing: this.editing(), editText: this.editText() }),
+  );
+
+  protected composer(state: Partial<ComposerState>): ComposerState {
+    return {
+      person: ANNA,
+      may: 'write',
+      projectName: 'Dispatch',
+      open: false,
+      draft: '',
+      restored: false,
+      sending: false,
+      status: null,
+      readOnly: false,
+      ...state,
+    };
+  }
+
+  protected writer(rules: Partial<CommentWriting>): CommentWriting {
+    return {
+      me: ANNA.id,
+      mayWork: true,
+      admin: false,
+      editing: null,
+      editText: '',
+      editBusy: false,
+      editStatus: null,
+      editReadOnly: false,
+      editRestored: false,
+      deleting: null,
+      ...rules,
+    };
+  }
+
+  protected sendSample(): void {
+    const body = this.composerText();
+    answerLater(
+      this.sending,
+      () => {
+        const [first] = activityStream(3);
+        if (first?.type === 'comment')
+          this.sent.update((items) => [
+            {
+              ...first,
+              id: `019aa0c0-0000-7000-8000-0000000390${String(items.length).padStart(2, '0')}`,
+              author: ANNA,
+              via: 'web',
+              clientName: null,
+              body,
+              occurredAt: new Date().toISOString(),
+            },
+            ...items,
+          ]);
+        this.closeSample();
+      },
+      this.destroyRef,
+    );
+  }
+
+  protected closeSample(): void {
+    this.composerOpen.set(false);
+    this.composerText.set('');
+  }
 
   protected showEarlier(): void {
     answerLater(
@@ -324,6 +529,10 @@ export class IssueParts {
       status: status('Done'),
     }),
   ];
+}
+
+function commentId(item: ActivityItem | undefined): string {
+  return item?.type === 'comment' ? item.id : '';
 }
 
 /** What the stream answers under a filter: deleted lines belong to Everything and Changes. */

@@ -3,8 +3,11 @@ import { TestBed } from '@angular/core/testing';
 import type { ActivityItem, ActivityShow, Comment } from '@wilco/contracts';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { BUSY_DELAY_MS } from '../ui/atoms/button';
-import { ActivitySection } from './activity-section';
-import { FLEET } from './testing';
+import { By } from '@angular/platform-browser';
+import { ActivitySection, type ComposerState } from './activity-section';
+import type { CommentWriting } from './activity-list';
+import { CommentEntry } from './comment-entry';
+import { FLEET, PLAIN_DESCRIPTION } from './testing';
 
 type HistoryEntry = Extract<ActivityItem, { type: 'change' }>;
 const created: HistoryEntry = {
@@ -264,5 +267,179 @@ describe('ActivitySection', () => {
       section.row(2) === rows[2], // move 2 folded: the first row shown from there on, the comment
       section.row(4) === rows[3],
     ]).toEqual([5, true, true, true, true]);
+  });
+});
+
+describe('ActivitySection, writing (comments plan Task 3.8)', () => {
+  const ME = created.actor!;
+  const PIOTR = { id: '019aa0c0-0000-7000-8000-000000000102', name: 'Piotr', image: null };
+  const composer = (extra: Partial<ComposerState> = {}): ComposerState => ({
+    person: ME,
+    may: 'write',
+    projectName: 'Dispatch',
+    open: false,
+    draft: '',
+    restored: false,
+    sending: false,
+    status: null,
+    readOnly: false,
+    ...extra,
+  });
+  const writing = (extra: Partial<CommentWriting> = {}): CommentWriting => ({
+    me: ME.id,
+    mayWork: true,
+    admin: false,
+    editing: null,
+    editText: '',
+    editBusy: false,
+    editStatus: null,
+    editReadOnly: false,
+    editRestored: false,
+    deleting: null,
+    ...extra,
+  });
+  const mine = comment(1, '2026-11-20T09:05:00.000Z');
+  const theirs = comment(2, '2026-11-20T09:04:00.000Z', { author: PIOTR });
+
+  async function write(
+    entries: ActivityItem[],
+    state: ComposerState | null = composer(),
+    rules: CommentWriting = writing(),
+    show: ActivityShow = 'everything',
+  ) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+        PLAIN_DESCRIPTION,
+      ],
+    });
+    const fixture = TestBed.createComponent(ActivitySection);
+    fixture.componentRef.setInput('items', entries);
+    fixture.componentRef.setInput('show', show);
+    fixture.componentRef.setInput('statuses', FLEET.statuses);
+    fixture.componentRef.setInput('composer', state);
+    fixture.componentRef.setInput('writing', rules);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const entry = (id: string) =>
+      fixture.debugElement
+        .queryAll(By.directive(CommentEntry))
+        .map((each) => each.componentInstance as CommentEntry)
+        .find((each) => each.comment().id === id)!;
+    return { fixture, el, entry, section: fixture.componentInstance };
+  }
+
+  it('draws the composer as the card’s first row, above the list, with the hairline while the list has a row', async () => {
+    const { el } = await write([mine, created]);
+    const box = el.querySelector('.box');
+    expect([
+      [...(box?.children ?? [])].map((child) => child.tagName.toLowerCase()),
+      el.querySelector('app-comment-composer')?.classList.contains('divided'),
+    ]).toEqual([['app-comment-composer', 'app-activity-list'], true]);
+  });
+
+  it('always draws the card when there is a composer: under Comments with none, the composer alone', async () => {
+    const { el } = await write([], composer(), writing(), 'comments');
+    expect([
+      [...(el.querySelector('.box')?.children ?? [])].map((child) => child.tagName.toLowerCase()),
+      el.querySelector('app-comment-composer')?.classList.contains('divided'),
+      el.querySelectorAll('ol.wl-entries > li').length,
+      el.querySelector('app-entries-foot'),
+    ]).toEqual([['app-comment-composer', 'app-activity-list'], false, 0, null]);
+  });
+
+  it('shows the read-only line in the composer’s place for a Viewer and an archived project', async () => {
+    const viewer = await write([created], composer({ may: 'viewer' }));
+    const archived = await write([created], composer({ may: 'archived' }));
+    const line = (el: HTMLElement) =>
+      el.querySelector('app-comment-composer p')?.textContent?.trim();
+    expect([line(viewer.el), line(archived.el)]).toEqual([
+      'You can read Dispatch. Members can comment.',
+      'Dispatch is archived. Its comments can be read, not changed.',
+    ]);
+  });
+
+  it('passes the composer’s asks up', async () => {
+    const { el, fixture, section } = await write([created]);
+    const asked: string[] = [];
+    section.compose.subscribe(() => asked.push('open'));
+    el.querySelector<HTMLButtonElement>('app-comment-composer button')?.click();
+    fixture.componentRef.setInput('composer', composer({ open: true, draft: 'Seen at the depot' }));
+    await fixture.whenStable();
+    section.composeTyped.subscribe((text) => asked.push(`typed ${text}`));
+    section.composeSend.subscribe(() => asked.push('send'));
+    section.composeCancel.subscribe(() => asked.push('cancel'));
+    const area = el.querySelector<HTMLTextAreaElement>('app-comment-composer textarea')!;
+    area.value = 'Seen at the depot twice';
+    area.dispatchEvent(new Event('input'));
+    area.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+    );
+    area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+    expect(asked).toEqual(['open', 'typed Seen at the depot twice', 'send', 'cancel']);
+  });
+
+  it.each([
+    ['the writer who may work', writing(), mine, [true, true]],
+    ['another Member', writing(), theirs, [false, false]],
+    ['an Admin on another’s', writing({ admin: true }), theirs, [false, true]],
+    ['an Admin on their own', writing({ admin: true }), mine, [true, true]],
+    ['the writer who may no longer work', writing({ mayWork: false }), mine, [false, false]],
+  ] as const)(
+    'offers Edit and Delete by the rules (plan decision 27): %s',
+    async (_, rules, shown, may) => {
+      const { entry } = await write([shown], composer(), rules);
+      expect([
+        entry(shown.type === 'comment' ? shown.id : '').mayEdit(),
+        entry(shown.type === 'comment' ? shown.id : '').mayDelete(),
+      ]).toEqual(may);
+    },
+  );
+
+  it('puts the open edit in its row with what was typed, locks Edit on the others, and passes its asks up', async () => {
+    const id = mine.type === 'comment' ? mine.id : '';
+    const other = theirs.type === 'comment' ? theirs.id : '';
+    const { el, fixture, entry, section } = await write(
+      [mine, theirs],
+      composer(),
+      writing({ editing: id, editText: 'Changed at the depot', editStatus: 'Not saved.' }),
+    );
+    const asked: string[] = [];
+    section.editTyped.subscribe((text) => asked.push(`typed ${text}`));
+    section.editSave.subscribe(() => asked.push('save'));
+    section.editCancel.subscribe(() => asked.push('cancel'));
+    const area = el.querySelector<HTMLTextAreaElement>(`#comment-${id} textarea`)!;
+    const before = [
+      area.value,
+      entry(id).editing(),
+      entry(other).editing(),
+      entry(other).editLocked(),
+      entry(id).editStatus(),
+    ];
+    area.value = 'Changed at the depot again';
+    area.dispatchEvent(new Event('input'));
+    area.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+    );
+    area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+    expect([before, asked, section.entry(id) === entry(id)]).toEqual([
+      ['Changed at the depot', true, false, true, 'Not saved.'],
+      ['typed Changed at the depot again', 'save', 'cancel'],
+      true,
+    ]);
+  });
+
+  it('holds the row whose delete is on its way, and passes Edit and Delete up with the id', async () => {
+    const id = mine.type === 'comment' ? mine.id : '';
+    const { entry, section } = await write([mine], composer(), writing({ deleting: id }));
+    const asked: string[] = [];
+    section.edit.subscribe((each) => asked.push(`edit ${each}`));
+    section.remove.subscribe((each) => asked.push(`remove ${each}`));
+    entry(id).edit.emit(id);
+    entry(id).remove.emit(id);
+    expect([entry(id).deleting(), asked]).toEqual([true, [`edit ${id}`, `remove ${id}`]]);
   });
 });

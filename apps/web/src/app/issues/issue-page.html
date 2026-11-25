@@ -76,9 +76,9 @@
                 }
                 @if (conflict(); as shown) {
                   <app-conflict-banner
-                    [message]="conflictMessage"
+                    [message]="shown.message"
                     [count]="shown.count"
-                    (dismissed)="clearConflict()"
+                    (dismissed)="dismissConflict()"
                   />
                 }
                 <app-issue-header
@@ -145,8 +145,19 @@
               [link]="linkTo"
               (more)="more()"
               (showChange)="showChange($event)"
+              [composer]="composer()"
+              [writing]="writing()"
               (copied)="copied($event)"
               (follow)="follow($event)"
+              (compose)="openComposer()"
+              (composeTyped)="editor.typeComment($event)"
+              (composeSend)="sendComment()"
+              (composeCancel)="closeComposer()"
+              (edit)="editComment($event)"
+              (remove)="removeComment($event)"
+              (editTyped)="editor.typeEdit($event)"
+              (editSave)="saveComment()"
+              (editCancel)="closeEdit()"
             />
           </div>
         </div>

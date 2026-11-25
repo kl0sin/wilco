@@ -183,3 +183,59 @@ test('forced colours: the pressed filter is told apart, and a landed row shows a
   expect(await style(row, 'outline-style')).toBe('solid');
   expect(await style(row, 'outline-color')).toBe(await resolved(page, 'Highlight'));
 });
+
+// Writing in the Activity (comments plan Task 3.9): the composer is the card's first row, so its face column and its text start where a comment row's do, collapsed and opened (the inset is the card's).
+const writing = (page: Page) => page.locator('app-issue-parts app-activity-section.writing');
+/** Where the first line of text inside an element starts, from its first text node. */
+const textStart = (locator: Locator) =>
+  locator.evaluate((node) => {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, {
+      acceptNode: (text) =>
+        text.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+    });
+    const first = walker.nextNode();
+    if (!first) return Number.NaN;
+    const range = document.createRange();
+    range.selectNodeContents(first);
+    return Math.round(range.getBoundingClientRect().left);
+  });
+const left = async (locator: Locator) => Math.round((await locator.boundingBox())?.x ?? Number.NaN);
+const wide = async (locator: Locator) =>
+  Math.round((await locator.boundingBox())?.width ?? Number.NaN);
+
+for (const width of [1280, 390] as const)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`the composer row shares a comment row's face column and text start, collapsed and opened, ${colorScheme} at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/styleguide');
+      const section = writing(page);
+      const composer = section.locator('app-comment-composer');
+      const row = section.locator('ol.wl-entries > li[id^="comment-"]:not(.deleted)').first();
+      await composer.scrollIntoViewIfNeeded();
+      const rowFace = row.locator(':scope > .face');
+      const rowText = await textStart(row.locator(':scope > .body'));
+      expect(await left(composer.locator('.face'))).toBe(await left(rowFace));
+      expect(await wide(composer.locator('.face'))).toBe(await wide(rowFace));
+      expect(await textStart(composer.getByRole('button', { name: 'Write a comment' }))).toBe(
+        rowText,
+      );
+      // No fill and no ring at rest.
+      const write = composer.getByRole('button', { name: 'Write a comment' });
+      expect(await style(write, 'background-color')).toBe('rgba(0, 0, 0, 0)');
+      expect(await style(write, 'box-shadow')).toBe('none');
+      await write.click();
+      const form = composer.locator('app-comment-form');
+      await expect(form).toBeVisible();
+      expect(await left(composer.locator('.face'))).toBe(await left(rowFace));
+      expect(await left(form)).toBe(await left(row.locator(':scope > .body')));
+      // The editor has no frame: the description's look, the caret alone.
+      const field = form.locator('app-description-field .frame');
+      expect(await style(field, 'box-shadow')).toBe('none');
+      expect(await style(field, 'border-top-width')).toBe('0px');
+      expect(
+        await section.locator('.box').evaluate((box) => box.scrollWidth <= box.clientWidth),
+      ).toBe(true);
+    });

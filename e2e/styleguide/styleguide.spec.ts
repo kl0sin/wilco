@@ -796,6 +796,8 @@ test('every variant shows its spinner once the wait has lasted, the ghost too', 
     'Saving a line',
     'Saving a ghost',
     'Revoking',
+    // The composer sending (comments plan Task 3.9): Comment with its key cap, whose keys differ by platform.
+    expect.stringMatching(/^Comment/),
   ]);
   for (const button of busy) {
     expect(button, button.name).toMatchObject({ shown: '1', label: 'rgba(0, 0, 0, 0)' });

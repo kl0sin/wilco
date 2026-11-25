@@ -216,12 +216,31 @@
 <ol class="wl-entries" aria-label="Activity" i18n-aria-label>
   @for (entry of shown(); track key(entry)) {
     @if (entry.type === 'comment') {
+      <!-- Edit and Delete… by plan decision 27's rules; the one open edit in its own row. -->
+      @let rules = writing();
+      @let mine = !!rules && entry.author.id === rules.me;
+      @let open = !!rules && rules.editing === entry.id;
       <li
         appCommentEntry
         [comment]="entry"
         [link]="link()(entry.id)"
+        [mayEdit]="!!rules?.mayWork && mine"
+        [mayDelete]="!!rules?.mayWork && (mine || !!rules?.admin)"
+        [editLocked]="!!rules?.editing && !open"
+        [deleting]="rules?.deleting === entry.id"
+        [editing]="open"
+        [editText]="open ? (rules?.editText ?? '') : ''"
+        [editBusy]="open && !!rules?.editBusy"
+        [editStatus]="open ? (rules?.editStatus ?? null) : null"
+        [editReadOnly]="open && !!rules?.editReadOnly"
+        [editRestored]="open && !!rules?.editRestored"
         (copied)="copied.emit($event)"
         (follow)="follow.emit($event)"
+        (edit)="edit.emit($event)"
+        (remove)="remove.emit($event)"
+        (editTextChange)="editTyped.emit($event)"
+        (editSave)="editSave.emit()"
+        (editCancel)="editCancel.emit()"
       ></li>
     } @else {
       <!-- tabindex -1: focus can be put on the first row of a page that arrived (Show earlier went with it), or a row a link landed on. -->

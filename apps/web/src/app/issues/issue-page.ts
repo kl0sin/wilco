@@ -29,7 +29,8 @@ import { Page } from '../ui/layout/page';
 import { Banner } from '../ui/molecules/banner';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
-import { ActivitySection } from './activity-section';
+import { ActivitySection, type ComposerState } from './activity-section';
+import type { CommentWriting } from './activity-list';
 import { ConflictBanner } from './conflict-banner';
 import { refusalWords } from './custom-value';
 import { DescriptionCard } from './description-card';
@@ -37,7 +38,7 @@ import { DetailsRail } from './details-rail';
 import { IssueEditor, type EditResult } from './issue-editor';
 import { IssueHeader } from './issue-header';
 import { IssueSkeleton } from './issue-skeleton';
-import { IssueStore } from './issue.store';
+import { IssueStore, type CommentOutcome, type StreamItem } from './issue.store';
 import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
@@ -48,6 +49,8 @@ import { issueCommands } from './issue-commands';
 import { reducedMotion } from '../ui/atoms/reorder-motion';
 import { readShow, rememberShow } from './activity-show';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
+import { announcePolitely } from '../ui/atoms/announce';
+import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 
 /** A page of the stream that did not arrive, worded by the filter it was asked under (comments design "The foot"). */
 const MORE_FAILED: Readonly<Record<ActivityShow, string>> = {
@@ -56,6 +59,28 @@ const MORE_FAILED: Readonly<Record<ActivityShow, string>> = {
   changes: $localize`Earlier changes could not be loaded. Try again.`,
 };
 const ACTIVITY_FAILED = $localize`Activity could not be loaded. Try again.`;
+const FURTHER = $localize`That comment is further back. Show earlier to reach it.`;
+/** What writing a comment says (comments design "The composer", "Editing in place", "Deleting"; plan Task 3.8's table). Refusals are toasts; the foot's lines are said where the person is. */
+const COMMENT_CONFLICT = $localize`This comment changed while you were editing. Your change was not saved.`;
+const CONFLICT_LINE = $localize`Not saved: this comment changed meanwhile.`;
+const TOO_LARGE = $localize`Too large to send. Shorten the text and try again.`;
+const ID_CONFLICT = $localize`A comment from this draft was already sent. Comment again to add this text as a new comment.`;
+const NOT_SENT = $localize`Your comment was not sent. Try again.`;
+const ISSUE_GONE = $localize`This issue is no longer there, so your comment was not sent.`;
+const EDIT_GONE = $localize`A comment you were editing is no longer there. What you wrote was not saved.`;
+const EDIT_DELETED = $localize`This comment was deleted, so your change was not saved.`;
+const NOT_DELETED = $localize`The comment was not deleted. Try again.`;
+const DELETE_GONE = $localize`This comment is no longer there.`;
+const ADDED = $localize`Comment added.`;
+const SAVED = $localize`Comment saved.`;
+const DELETED = $localize`Comment deleted.`;
+const DELETE_HEADING = $localize`Delete this comment?`;
+const DELETE_OWN = $localize`Its text is removed for everyone and cannot be brought back. The activity keeps a line that you deleted it.`;
+const DELETE_ACTION = $localize`Delete comment`;
+const DELETING = $localize`Deleting the comment…`;
+type StreamComment = Extract<StreamItem, { type: 'comment' }>;
+/** Whose conflict the banner says: the issue's editors (title, labels, description, a move, the rail), or one comment's edit. */
+type ConflictOwner = { kind: 'description' } | { kind: 'comment'; id: string };
 /** A link to one comment: `#comment-<uuid>`. */
 const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
 /** The landed ring's time when the token cannot be read (`--dur-ring`). */
@@ -185,9 +210,68 @@ export class IssuePage {
     `${window.location.origin}${this.location.prepareExternalUrl(this.commentPath(id))}`;
   protected readonly canMove = this.canUpdate;
   protected readonly retry = new Retry();
-  protected readonly conflictMessage = SAVE_MESSAGES.conflict;
-  /** A version conflict is said in the banner above the header (wave C decision 13, the owner's choice), not in a toast. `withDraft`: an editor was open when it came, and the banner goes when that draft closes; `count`: the conflicts while it is shown. */
-  protected readonly conflict = signal<{ withDraft: boolean; count: number } | null>(null);
+  /** A version conflict is said in the banner above the header (wave C decision 13, the owner's choice), not in a toast; the last conflict of either kind is the one it says (comments design "Editing in place"). `withDraft`: an editor was open when it came, and the banner goes when that draft closes; `count`: the conflicts while it is shown; `owner`: the editor it belongs to, so a comment's banner goes with its edit and a description save that works leaves it. */
+  protected readonly conflict = signal<{
+    withDraft: boolean;
+    count: number;
+    message: string;
+    owner: ConflictOwner;
+  } | null>(null);
+  private readonly confirm = inject(ConfirmDialog);
+  /** The composer's foot line (`id_conflict`, too large). */
+  private readonly composerStatus = signal<string | null>(null);
+  /** Why the open composer was stopped, read-only with Close: the role (its draft kept on Close) or its issue gone. */
+  private readonly composerStop = signal<'role' | 'gone' | null>(null);
+  /** The open edit's foot line (a conflict, too large). */
+  private readonly editStatus = signal<string | null>(null);
+  /** The open edit was refused for the role: read-only with Close, its draft kept on Close, whether or not the project could be read again. */
+  private readonly editStop = signal(false);
+  /** The comment whose delete is on its way. */
+  private readonly deleting = signal<string | null>(null);
+  /** The kept edit draft has been opened again (or let be): only then does a link land, so the two never read the stream at once. */
+  private readonly settled = signal(false);
+  /** The composer row (comments plan Task 3.8): the person's face and "Write a comment", the open form, or why this person cannot comment. An open form stays whatever the role becomes, read-only with Close (plan decision 27). */
+  protected readonly composer = computed<ComposerState | null>(() => {
+    const person = this.session.person();
+    const project = this.store.project();
+    if (!person || !project) return null;
+    const may = mayWork(project) ? 'write' : project.archivedAt ? 'archived' : 'viewer';
+    return {
+      person: { id: person.id, name: person.name, image: person.image },
+      may,
+      projectName: project.name,
+      open: this.editor.composerOpen(),
+      draft: this.editor.composerDraft(),
+      restored: this.editor.composerRestored(),
+      sending: this.editor.sending(),
+      status: this.composerStatus(),
+      readOnly: may !== 'write' || this.composerStop() !== null,
+    };
+  });
+  /** Edit and Delete… by plan decision 27 (Edit for the writer who may work, Delete… for the writer or a project Admin who may work), and the one open edit: read-only with Close once the role is lost, the comment deleted or gone, or it is not this person's. */
+  protected readonly writing = computed<CommentWriting>(() => {
+    const me = this.session.person()?.id ?? null;
+    const editing = this.editor.editing()?.id ?? null;
+    const item = editing === null ? undefined : this.commentItem(editing);
+    return {
+      me,
+      mayWork: this.canUpdate(),
+      admin: this.store.project()?.role === 'Admin',
+      editing,
+      editText: this.editor.editDraft(),
+      editBusy: this.editor.savingComment(),
+      editStatus: this.editStatus(),
+      editReadOnly:
+        !this.canUpdate() ||
+        this.editStop() ||
+        !item ||
+        item.deleted !== null ||
+        'gone' in item ||
+        item.author.id !== me,
+      editRestored: this.editor.editRestored(),
+      deleting: this.deleting(),
+    };
+  });
   /** The sentences of refused custom values, by field id, under their rows. */
   protected readonly fieldErrors = signal<Readonly<Record<string, string>>>({});
   /** The names of the fields last sent, to say which one went when the answer takes it away. */
@@ -234,6 +318,11 @@ export class IssuePage {
         this.conflict.set(null);
         this.fieldErrors.set({});
         this.waited.set(false);
+        this.composerStatus.set(null);
+        this.composerStop.set(null);
+        this.editStatus.set(null);
+        this.editStop.set(false);
+        this.deleting.set(null);
         void this.open(key);
       });
     });
@@ -249,14 +338,26 @@ export class IssuePage {
     // A link to a comment lands once the issue is ready, and again on every later change of the fragment; a reload of the stream does not land again.
     effect(() => {
       const fragment = this.fragment();
-      if (this.store.state() !== 'ready') return;
+      if (this.store.state() !== 'ready' || !this.settled()) return;
       const id = fragment && COMMENT_FRAGMENT.exec(fragment)?.[1];
       if (id) untracked(() => void this.land(id));
     });
     inject(DestroyRef).onDestroy(() => clearTimeout(this.landedTimer));
-    // Shown while the refused draft is open (frame 20): saved or cancelled, it takes the banner with it.
+    // Shown while the refused draft is open (frame 20): saved or cancelled, it takes the banner with it. A comment's banner goes when its edit closes, whatever closed it; the page puts focus where it belongs then.
     effect(() => {
-      if (this.conflict()?.withDraft && !this.editor.draftOpen()) this.clearConflict();
+      const shown = this.conflict();
+      if (shown?.owner.kind === 'comment') {
+        if (this.editor.editing()?.id !== shown.owner.id) this.conflict.set(null);
+      } else if (shown?.withDraft && !this.editor.draftOpen()) this.clearConflict();
+    });
+    // A reload of the stream found that the comment being edited is no longer there: its row stays, read-only, and this is said.
+    let lost = 0;
+    effect(() => {
+      const now = this.store.lostHeld();
+      if (now > lost) {
+        lost = now;
+        untracked(() => this.toasts.show(EDIT_GONE));
+      }
     });
   }
 
@@ -287,10 +388,40 @@ export class IssuePage {
     if (waitSeen(event)) this.waited.set(true);
   }
 
-  private open(key: string): Promise<void> {
+  private async open(key: string): Promise<void> {
+    this.settled.set(false);
     // The filter this person chose last, before the stream is read with the issue.
     this.store.show.set(readShow(this.session.person()?.id));
-    return this.editor.open(key, () => this.canUpdate());
+    await this.editor.open(key, () => this.canUpdate());
+    if (key !== this.key()) return;
+    if (this.store.state() === 'ready') await this.reopenEdit();
+    if (key === this.key()) this.settled.set(true);
+  }
+
+  /** An edit this person left open on this issue opens again (comments design "Editing in place"): in place when its comment is loaded, else after reading the stream through it; read-only with Close when the comment was deleted or the person may no longer work (plan decision 27); dropped, and said, when it is not there at all. */
+  private async reopenEdit(): Promise<void> {
+    const kept = this.editor.keptEdit();
+    if (!kept) return;
+    if (!this.commentItem(kept.id)) {
+      const outcome = await this.store.activityThrough(kept.id);
+      if (outcome === 'missing') {
+        this.editor.closeEdit();
+        this.toasts.show(EDIT_GONE);
+        return;
+      }
+      if (outcome === 'further') this.toasts.show(FURTHER);
+      else if (outcome === 'failed') this.toasts.show(ACTIVITY_FAILED);
+    }
+    const item = this.commentItem(kept.id);
+    if (!item) return;
+    this.editor.openEdit(item, kept);
+    if (item.deleted) this.toasts.show(EDIT_DELETED);
+  }
+
+  private commentItem(id: string): StreamComment | undefined {
+    return this.store
+      .activity()
+      .find((each): each is StreamComment => each.type === 'comment' && each.id === id);
   }
 
   protected tryAgain(): void {
@@ -439,11 +570,17 @@ export class IssuePage {
       if (result.reason === 'conflict') {
         // Counted, so a second conflict renders the alert anew and it is said again.
         const count = (this.conflict()?.count ?? 0) + 1;
-        this.conflict.set({ withDraft: this.editor.draftOpen(), count });
+        this.conflict.set({
+          withDraft: this.editor.draftOpen(),
+          count,
+          message: SAVE_MESSAGES.conflict,
+          owner: { kind: 'description' },
+        });
       } else if (result.reason !== 'dropped') this.toasts.show(SAVE_MESSAGES[result.reason]);
     } else if (!('closed' in result) && !this.editor.draftOpen()) {
       this.fieldErrors.set({});
-      this.clearConflict();
+      // A comment's banner stays until its edit closes.
+      if (this.conflict()?.owner.kind !== 'comment') this.clearConflict();
       if (isSaveMessage(this.toasts.message())) this.toasts.dismiss();
     }
   }
@@ -500,8 +637,7 @@ export class IssuePage {
       this.ring(id);
     } else if (outcome === 'missing')
       this.toasts.show($localize`There is no such comment on this issue.`);
-    else if (outcome === 'further')
-      this.toasts.show($localize`That comment is further back. Show earlier to reach it.`);
+    else if (outcome === 'further') this.toasts.show(FURTHER);
     else if (outcome === 'failed') this.toasts.show(ACTIVITY_FAILED);
   }
 
@@ -548,6 +684,215 @@ export class IssuePage {
     else if (again) requestAnimationFrame(start);
     else start();
     return true;
+  }
+
+  /** Dismiss: a comment's banner gives focus back to that comment's editor; the issue's, as built. */
+  protected dismissConflict(): void {
+    const owner = this.conflict()?.owner;
+    if (owner?.kind !== 'comment') {
+      this.clearConflict();
+      return;
+    }
+    this.conflict.set(null);
+    this.soon(() => this.activity()?.entry(owner.id)?.focusForm());
+  }
+
+  /** "Write a comment": the composer opens with the caret in it. */
+  protected openComposer(): void {
+    this.composerStatus.set(null);
+    this.composerStop.set(null);
+    this.editor.openComposer();
+    this.soon(() => this.activity()?.composerRow()?.focusForm());
+  }
+
+  /** Sends the composer's text. Sent: the comment first in the list (under Changes, Everything is read first and remembered, plan decision 12), fading in, focus on "Write a comment", "Comment added." said. Refused: the text stays on screen and in its draft, and the refusal is said (plan Task 3.8's table); for the role or a gone issue the form turns read-only with Close only. */
+  protected async sendComment(): Promise<void> {
+    const outcome = await this.editor.sendComment();
+    if (outcome.ok) {
+      this.composerStatus.set(null);
+      if (this.store.show() === 'changes') await this.showChange('everything');
+      const id = outcome.comment?.id;
+      this.soon(() => {
+        if (id) this.fadeIn(id);
+        this.activity()?.composerRow()?.focusButton();
+      });
+      announcePolitely(this.injector, ADDED);
+      return;
+    }
+    switch (outcome.reason) {
+      case 'too_large':
+        this.composerStatus.set(TOO_LARGE);
+        break;
+      case 'id_conflict':
+        this.composerStatus.set(ID_CONFLICT);
+        announcePolitely(this.injector, ID_CONFLICT);
+        break;
+      case 'not_saved':
+        this.toasts.show(NOT_SENT);
+        break;
+      case 'forbidden':
+      case 'archived':
+        this.composerStop.set('role');
+        this.toasts.show(SAVE_MESSAGES[outcome.reason]);
+        break;
+      case 'gone':
+        this.composerStop.set('gone');
+        this.toasts.show(ISSUE_GONE);
+        break;
+    }
+    // Comment gave way to Close: focus goes there, not to the body.
+    refocusAfterRender(this.injector, this.host, () => this.footButton('app-comment-composer'));
+  }
+
+  /** Cancel, Escape and Close: the text and its draft go, except after a lost role, when Close keeps the draft for when the right comes back. Focus goes to "Write a comment", or the heading when there is none. */
+  protected closeComposer(): void {
+    this.editor.closeComposer(this.composerStop() === 'role' || !this.canUpdate());
+    this.composerStatus.set(null);
+    this.composerStop.set(null);
+    refocusAfterRender(this.injector, this.host, () =>
+      this.host.querySelector<HTMLElement>('app-comment-composer button.write'),
+    );
+  }
+
+  /** Edit: the comment's body gives way to its form, the caret at the end of the text. */
+  protected editComment(id: string): void {
+    const item = this.commentItem(id);
+    if (!item) return;
+    this.editStatus.set(null);
+    this.editStop.set(false);
+    this.editor.openEdit(item);
+    this.soon(() => this.activity()?.entry(id)?.focusForm());
+  }
+
+  /** Saves the open edit. Saved (or unchanged, said nothing): focus on the row's "⋯". Refused: the text stays, and the refusal is said; a conflict in the page's banner with the comment's sentence and in the edit's foot. */
+  protected async saveComment(): Promise<void> {
+    const id = this.editor.editing()?.id;
+    if (id === undefined) return;
+    const outcome = await this.editor.saveEdit();
+    if (outcome.ok) {
+      this.editStatus.set(null);
+      this.soon(() => this.activity()?.entry(id)?.focusMore());
+      if (outcome.comment) announcePolitely(this.injector, SAVED);
+      return;
+    }
+    switch (outcome.reason) {
+      case 'conflict': {
+        this.editStatus.set(CONFLICT_LINE);
+        const count = (this.conflict()?.count ?? 0) + 1;
+        this.conflict.set({
+          withDraft: true,
+          count,
+          message: COMMENT_CONFLICT,
+          owner: { kind: 'comment', id },
+        });
+        break;
+      }
+      case 'too_large':
+        this.editStatus.set(TOO_LARGE);
+        break;
+      case 'not_saved':
+        this.toasts.show(SAVE_MESSAGES.not_saved);
+        break;
+      case 'forbidden':
+      case 'archived':
+        this.editStop.set(true);
+        this.toasts.show(SAVE_MESSAGES[outcome.reason]);
+        break;
+      case 'gone':
+        this.toasts.show(EDIT_GONE);
+        break;
+      case 'deleted':
+        this.toasts.show(EDIT_DELETED);
+        break;
+    }
+    refocusAfterRender(this.injector, this.host, () =>
+      this.footButton(`ol.wl-entries > li[id="comment-${id}"]`),
+    );
+  }
+
+  /** Cancel, Escape and Close on the open edit: its draft goes, except after a lost role. Focus goes to the row's "⋯", or the row when it is a deleted line now, or the heading when the row left. */
+  protected closeEdit(): void {
+    const id = this.editor.editing()?.id;
+    if (id === undefined) return;
+    this.editor.closeEdit(this.editStop() || !this.canUpdate());
+    this.editStatus.set(null);
+    this.editStop.set(false);
+    refocusAfterRender(this.injector, this.host, () => {
+      const row = this.row(id);
+      return row?.querySelector<HTMLElement>('button.more') ?? row;
+    });
+  }
+
+  /** Delete…: asked in the app's confirm, the delete runs while the dialog waits. Deleted: the deleted line takes focus (under Comments the row leaves and focus goes to the next row, else the previous one, else "Write a comment", plan decision 13), and "Comment deleted." is said. Refused: the comment stays, the toast says why, focus on its "⋯". */
+  protected async removeComment(id: string): Promise<void> {
+    const item = this.commentItem(id);
+    if (!item || this.deleting() !== null) return;
+    const rows = [...this.host.querySelectorAll<HTMLElement>('ol.wl-entries > li')];
+    const at = rows.findIndex((row) => row.id === `comment-${id}`);
+    const around = [rows[at + 1], rows[at - 1]];
+    const name = item.author.name;
+    let outcome: CommentOutcome = { ok: false, reason: 'dropped' };
+    const done = await this.confirm.confirm({
+      heading: DELETE_HEADING,
+      body:
+        item.author.id === this.session.person()?.id
+          ? DELETE_OWN
+          : $localize`${name}:name:'s comment is removed for everyone and cannot be brought back. The activity keeps a line that you deleted it.`,
+      action: DELETE_ACTION,
+      tone: 'danger',
+      busyLabel: DELETING,
+      run: async () => {
+        this.deleting.set(id);
+        try {
+          outcome = await this.store.deleteComment(id);
+        } finally {
+          this.deleting.set(null);
+        }
+      },
+    });
+    if (!done) {
+      // The menu item that opened the question is gone: focus goes back to its "⋯".
+      refocusAfterRender(
+        this.injector,
+        this.host,
+        () => this.row(id)?.querySelector<HTMLElement>('button.more') ?? null,
+      );
+      return;
+    }
+    if (outcome.ok) announcePolitely(this.injector, DELETED);
+    else if (outcome.reason === 'gone') this.toasts.show(DELETE_GONE);
+    else if (outcome.reason === 'forbidden' || outcome.reason === 'archived')
+      this.toasts.show(SAVE_MESSAGES[outcome.reason]);
+    else if (outcome.reason !== 'dropped') this.toasts.show(NOT_DELETED);
+    this.soon(() => {
+      const row = this.row(id);
+      if (row && outcome.ok) row.focus();
+      else if (row) row.querySelector<HTMLElement>('button.more')?.focus();
+      else {
+        const next =
+          around.find((each) => each?.isConnected) ??
+          this.host.querySelector<HTMLElement>('app-comment-composer button.write');
+        if (next) next.focus();
+        else focusHeading(this.host);
+      }
+    });
+  }
+
+  private row(id: string): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`ol.wl-entries > li[id="comment-${id}"]`);
+  }
+
+  /** The first button of a form's foot (Close, once it is read-only). */
+  private footButton(within: string): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`${within} app-editor-foot button`);
+  }
+
+  /** A comment just sent fades in where it stands (none under reduced motion, entries.css). */
+  private fadeIn(id: string): void {
+    const row = this.row(id);
+    if (!row) return;
+    row.classList.add('wl-new');
+    row.addEventListener('animationend', () => row.classList.remove('wl-new'), { once: true });
   }
 
   /** The status pill after a move panel closed; the heading when the status is no longer a control (no move left from it). */

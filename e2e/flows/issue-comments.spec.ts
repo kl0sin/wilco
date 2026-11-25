@@ -3,7 +3,7 @@ import { checkAccessibility } from '../accessibility.js';
 import { createIssue, expectIssueList } from '../issues.js';
 import { moving } from '../motion.js';
 
-// Comments on an issue, read on the page (comments plan Task 2.9): comments arrive through the API and MCP, and the issue's Activity shows them among the changes, newest first, with the filter, the deleted line, the link to one comment and Copy link. Nobody writes on the page yet (plan decision 9). The flows share one database during a run: the project and the people are new on every run.
+// Comments on an issue (comments plan Tasks 2.9 and 3.10): comments arrive through the API and MCP, and the issue's Activity shows them among the changes, newest first, with the filter, the deleted line, the link to one comment and Copy link; then people write, edit and delete them on the page. The flows share one database during a run: the projects and the people are new on every run.
 const run = Date.now().toString(36);
 const KEY = `C${run.slice(-6).toUpperCase()}`;
 const ISSUE = `${KEY}-1`;
@@ -269,6 +269,376 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
         data: {},
         headers: origin(page),
       });
+    for (const context of others) await context.close();
+  }
+});
+
+// Writing on the page (comments plan Task 3.10): its own project, so the reading flow above is untouched.
+const WRITE_KEY = `W${run.slice(-6).toUpperCase()}`;
+const WRITE_ISSUE = `${WRITE_KEY}-1`;
+/** Piotr of this test: his own name, since the reading test above already signs in a Piotr of this run. */
+const WRITER = `Piotr W. ${run}`;
+const openWriting = async (page: Page) => {
+  await page.goto(`/issues/${WRITE_ISSUE}`);
+  await expect(page.getByRole('list', { name: 'Activity' })).toBeVisible();
+};
+const composer = (page: Page) => page.locator('app-comment-composer');
+const editorOf = (scope: ReturnType<Page['locator']>) => scope.locator('.ProseMirror');
+const writeButton = (page: Page) => composer(page).getByRole('button', { name: 'Write a comment' });
+const say = (page: Page) =>
+  page.evaluate(() => document.getElementById('wl-announcer')?.textContent ?? '');
+const keptDrafts = (page: Page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      Object.entries(sessionStorage)
+        .filter(([key]) => key.includes('#comment'))
+        .map(([key, value]) => [key.slice(key.lastIndexOf('#')), JSON.parse(value) as unknown]),
+    ),
+  );
+async function sendFromComposer(page: Page, words: string): Promise<void> {
+  await writeButton(page).click();
+  await expect(editorOf(composer(page))).toBeFocused();
+  await page.keyboard.type(words);
+  await page.keyboard.press('ControlOrMeta+Enter');
+}
+
+test('people write, edit and delete comments on the page, and nothing typed is lost', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(300_000);
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  const others: Awaited<ReturnType<Browser['newContext']>>[] = [];
+  try {
+    const piotrContext = await browser.newContext();
+    others.push(piotrContext);
+    const piotr = await piotrContext.newPage();
+    await signIn(piotr, `piotr.w.${run}@example.com`, WRITER);
+    const piotrId = (
+      (await (await piotr.request.get('/api/v1/me')).json()) as { user: { id: string } }
+    ).user.id;
+
+    await page.getByRole('link', { name: 'New project' }).click();
+    await page.getByLabel('Name', { exact: true }).fill('Depot floor');
+    await page.getByLabel('Key', { exact: true }).fill(WRITE_KEY);
+    await page.getByRole('radio', { name: 'Private' }).check();
+    await page.getByRole('button', { name: 'Create project' }).click();
+    await expectIssueList(page, 'Depot floor');
+    await createIssue(page, 'Arrival window shows in the wrong time zone');
+    await page.getByRole('link', { name: 'Members' }).click();
+    await addMember(page, WRITER, 'Member');
+
+    // Reading the issue loads no editor; pointing at "Write a comment" starts it.
+    const editorRequests: string[] = [];
+    page.on('request', (request) => {
+      if (/editor\.css|description-editor/.test(request.url())) editorRequests.push(request.url());
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await openWriting(page);
+    expect(editorRequests).toEqual([]);
+
+    // Keyboard only: Tab to "Write a comment", Enter, a link, a list and code, Ctrl/⌘+Enter.
+    for (let tab = 0; tab < 80; tab++) {
+      if (await writeButton(page).evaluate((node) => node === document.activeElement)) break;
+      await page.keyboard.press('Tab');
+    }
+    await expect(writeButton(page)).toBeFocused();
+    expect(editorRequests.length).toBeGreaterThan(0);
+    await page.keyboard.press('Enter');
+    await expect(editorOf(composer(page))).toBeFocused();
+    await page.keyboard.type('See https://example.com/zones ');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('- night shift');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('depot floor');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('`formatInZone` is the fix.');
+    await page.keyboard.press('Alt+F10');
+    await expect(composer(page).getByRole('button', { name: 'Bold' })).toBeFocused();
+    await editorOf(composer(page)).focus();
+    await checkAccessibility(page, 'the opened composer');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(rows(page).first()).toContainText('formatInZone is the fix.');
+    await expect(rows(page).first().locator('a[href="https://example.com/zones"]')).toBeVisible();
+    await expect(rows(page).first().locator('li')).toHaveCount(2);
+    await expect(writeButton(page)).toBeFocused();
+    await expect.poll(() => say(page)).toBe('Comment added.');
+
+    // With the pointer.
+    await sendFromComposer(page, 'Sent with the pointer.');
+    await expect(rows(page).first()).toContainText('Sent with the pointer.');
+
+    // Edit it in place, with the edited mark.
+    const mine = rows(page).first();
+    await mine.getByRole('button', { name: /^Actions for Anna K\.'s comment/ }).click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await expect(editorOf(mine)).toBeFocused();
+    await page.keyboard.type(' Also on the day shift.');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(mine).toContainText('Also on the day shift.');
+    await expect(mine.locator('.edited')).toBeVisible();
+    await expect(mine.getByRole('button', { name: /^Actions for / })).toBeFocused();
+
+    // A version conflict: the comment changed through the API meanwhile; the text stays, with the banner and the foot's line.
+    const mineId = (await mine.getAttribute('id'))!.replace('comment-', '');
+    await mine.getByRole('button', { name: /^Actions for / }).click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await page.keyboard.type(' Marker of mine.');
+    const current = (await (await page.request.get(`/api/v1/comments/${mineId}`)).json()) as {
+      version: number;
+    };
+    expect(
+      (
+        await page.request.patch(`/api/v1/comments/${mineId}`, {
+          data: { body: 'Changed in another tab.', version: current.version },
+          headers: origin(page),
+        })
+      ).status(),
+    ).toBe(200);
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(page.locator('app-conflict-banner [role="alert"]')).toHaveText(
+      'This comment changed while you were editing. Your change was not saved.',
+    );
+    await expect(mine.locator('app-editor-foot')).toContainText(
+      'Not saved: this comment changed meanwhile.',
+    );
+    await expect(editorOf(mine)).toContainText('Marker of mine.');
+    await checkAccessibility(page, 'an edit with its conflict');
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(editorOf(mine)).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(mine).toContainText('Changed in another tab.');
+
+    // Delete one's own through the dialog.
+    await mine.getByRole('button', { name: /^Actions for / }).click();
+    await page.getByRole('menuitem', { name: 'Delete…' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toContainText(
+      'Its text is removed for everyone and cannot be brought back.',
+    );
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+    await checkAccessibility(page, 'the delete dialog');
+    await dialog.getByRole('button', { name: 'Delete comment' }).click();
+    await expect(row(page, mineId)).toContainText('Anna K. deleted a comment');
+    await expect(row(page, mineId)).toBeFocused();
+    await expect(page.getByText('Changed in another tab.')).toHaveCount(0);
+
+    // An Admin (Anna) deleting Piotr's, with the Admin's wording.
+    const piotrs = (await (
+      await piotr.request.post(`/api/v1/issues/${WRITE_ISSUE}/comments`, {
+        data: { body: 'Piotr was here.' },
+        headers: { origin: new URL(page.url()).origin },
+      })
+    ).json()) as { id: string };
+    await page.reload();
+    await row(page, piotrs.id)
+      .getByRole('button', { name: /^Actions for / })
+      .click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Copy link', 'Delete…']);
+    await page.getByRole('menuitem', { name: 'Delete…' }).click();
+    await expect(page.getByRole('dialog')).toContainText(
+      `${WRITER}'s comment is removed for everyone`,
+    );
+    await page.getByRole('dialog').getByRole('button', { name: 'Delete comment' }).click();
+    await expect(row(page, piotrs.id)).toContainText(`Anna K. deleted ${WRITER}'s comment`);
+
+    // A send under Changes switches to Everything.
+    await filter(page, 'Changes').click();
+    await expect(filter(page, 'Changes')).toHaveAttribute('aria-pressed', 'true');
+    await sendFromComposer(page, 'Sent under Changes.');
+    await expect(filter(page, 'Everything')).toHaveAttribute('aria-pressed', 'true');
+    await expect(rows(page).first()).toContainText('Sent under Changes.');
+
+    // The composer's draft and an edit's draft across a reload.
+    await writeButton(page).click();
+    await page.keyboard.type('A draft across a reload.');
+    await page.waitForTimeout(300);
+    await page.reload();
+    await expect(editorOf(composer(page))).toContainText('A draft across a reload.');
+    await expect(composer(page)).toContainText('Restored what you were writing.');
+    await composer(page).getByRole('button', { name: 'Cancel' }).click();
+    const latest = rows(page).first();
+    await latest.getByRole('button', { name: /^Actions for / }).click();
+    await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await page.keyboard.type(' Edit across a reload.');
+    await page.waitForTimeout(300);
+    await page.reload();
+    await expect(editorOf(rows(page).first())).toContainText('Edit across a reload.');
+    await rows(page).first().getByRole('button', { name: 'Cancel' }).click();
+
+    // A send whose first answer is lost after the server wrote it: the text stays, a second press sends the same id and gets the 200 repeat; one comment.
+    let lost = false;
+    await page.route(`**/api/v1/issues/${WRITE_ISSUE}/comments`, async (route) => {
+      if (lost || route.request().method() !== 'POST') return route.continue();
+      lost = true;
+      await route.fetch();
+      await route.abort();
+    });
+    await sendFromComposer(page, 'Sent once, answer lost.');
+    await expect(page.getByText('Your comment was not sent. Try again.')).toBeVisible();
+    await expect(editorOf(composer(page))).toContainText('Sent once, answer lost.');
+    await editorOf(composer(page)).focus();
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(writeButton(page)).toBeFocused();
+    await expect(rows(page).filter({ hasText: 'Sent once, answer lost.' })).toHaveCount(1);
+    const listed = async (text: string) =>
+      (
+        (await (
+          await page.request.get(`/api/v1/issues/${WRITE_ISSUE}/activity?show=comments`)
+        ).json()) as {
+          items: { body: string }[];
+        }
+      ).items.filter((item) => item.body === text).length;
+    expect(await listed('Sent once, answer lost.')).toBe(1);
+    // The same with a reload in between: the restored draft's send, while the stream read on load already holds the comment.
+    lost = false;
+    await sendFromComposer(page, 'Lost, then a reload.');
+    await expect(editorOf(composer(page))).toContainText('Lost, then a reload.');
+    await page.reload();
+    await expect(rows(page).filter({ hasText: 'Lost, then a reload.' })).toHaveCount(1);
+    await editorOf(composer(page)).focus();
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(writeButton(page)).toBeFocused();
+    await expect(rows(page).filter({ hasText: 'Lost, then a reload.' })).toHaveCount(1);
+    expect(await listed('Lost, then a reload.')).toBe(1);
+    await page.unrouteAll();
+
+    // A send that fails (503) keeps the text.
+    await page.route(`**/api/v1/issues/${WRITE_ISSUE}/comments`, (route) =>
+      route.request().method() === 'POST'
+        ? route.fulfill({ status: 503, body: '' })
+        : route.continue(),
+    );
+    await sendFromComposer(page, 'Marker kept after a 503.');
+    await expect(page.getByText('Your comment was not sent. Try again.')).toBeVisible();
+    await expect(editorOf(composer(page))).toContainText('Marker kept after a 503.');
+    expect(await keptDrafts(page)).toMatchObject({
+      '#comment': { markdown: 'Marker kept after a 503.' },
+    });
+    await page.unrouteAll();
+    await composer(page).getByRole('button', { name: 'Cancel' }).click();
+
+    // The editor's toolbar sticks under the top line while a long comment is written.
+    await writeButton(page).click();
+    for (let line = 0; line < 40; line++) {
+      await page.keyboard.type(`Line ${line} of a long comment.`);
+      await page.keyboard.press('Enter');
+    }
+    const toolbar = composer(page).getByRole('toolbar');
+    const top = (await toolbar.boundingBox())?.y ?? -1;
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(top).toBeLessThan(120);
+    await composer(page).getByRole('button', { name: 'Cancel' }).click();
+
+    // Piotr edits his comment while Anna deletes it: the text stays, read-only with Close.
+    await openWriting(piotr);
+    const his = (await (
+      await piotr.request.post(`/api/v1/issues/${WRITE_ISSUE}/comments`, {
+        data: { body: 'Piotr again.' },
+        headers: origin(piotr),
+      })
+    ).json()) as { id: string };
+    await piotr.reload();
+    await row(piotr, his.id)
+      .getByRole('button', { name: /^Actions for / })
+      .click();
+    await piotr.getByRole('menuitem', { name: 'Edit' }).click();
+    await piotr.keyboard.type(' Typed while it went.');
+    expect(
+      (await page.request.delete(`/api/v1/comments/${his.id}`, { headers: origin(page) })).status(),
+    ).toBe(204);
+    await piotr.keyboard.press('ControlOrMeta+Enter');
+    await expect(
+      piotr.getByText('This comment was deleted, so your change was not saved.'),
+    ).toBeVisible();
+    await expect(editorOf(row(piotr, his.id))).toContainText('Typed while it went.');
+    await expect(row(piotr, his.id).locator('app-editor-foot').getByRole('button')).toHaveText([
+      'Close',
+    ]);
+    await row(piotr, his.id).getByRole('button', { name: 'Close' }).click();
+    await expect(row(piotr, his.id)).toContainText(`Anna K. deleted ${WRITER}'s comment`);
+
+    // A lost role mid-edit: Piotr made Viewer through the API; the edit stays read-only, Edit and Delete leave the menus.
+    const kept = (await (
+      await piotr.request.post(`/api/v1/issues/${WRITE_ISSUE}/comments`, {
+        data: { body: 'Before the role went.' },
+        headers: origin(piotr),
+      })
+    ).json()) as { id: string };
+    await piotr.reload();
+    await row(piotr, kept.id)
+      .getByRole('button', { name: /^Actions for / })
+      .click();
+    await piotr.getByRole('menuitem', { name: 'Edit' }).click();
+    await piotr.keyboard.type(' After it went.');
+    expect(
+      (
+        await page.request.put(`/api/v1/projects/${WRITE_KEY}/members/${piotrId}`, {
+          data: { role: 'Viewer' },
+          headers: origin(page),
+        })
+      ).ok(),
+    ).toBe(true);
+    await piotr.keyboard.press('ControlOrMeta+Enter');
+    await expect(piotr.getByText('You can no longer change issues in this project.')).toBeVisible();
+    await expect(editorOf(row(piotr, kept.id))).toContainText('After it went.');
+    await row(piotr, kept.id).getByRole('button', { name: 'Close' }).click();
+    await expect(composer(piotr)).toContainText(`You can read Depot floor. Members can comment.`);
+    await row(piotr, kept.id)
+      .getByRole('button', { name: /^Actions for / })
+      .click();
+    await expect(piotr.getByRole('menuitem')).toHaveText(['Copy link']);
+    await piotr.keyboard.press('Escape');
+    await checkAccessibility(piotr, 'the Viewer’s view');
+
+    // 390 × 844 with touch: the composer and an edit, no sideways scroll, axe.
+    const narrowContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+      storageState: await page.context().storageState(),
+    });
+    others.push(narrowContext);
+    const narrow = await narrowContext.newPage();
+    await openWriting(narrow);
+    await writeButton(narrow).tap();
+    await expect(editorOf(composer(narrow))).toBeVisible();
+    await narrow.keyboard.type('Written on a phone.');
+    expect(await narrow.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    await checkAccessibility(narrow, 'the opened composer at 390 px');
+    await composer(narrow)
+      .getByRole('button', { name: /^Comment/ })
+      .tap();
+    await expect(rows(narrow).first()).toContainText('Written on a phone.');
+
+    // Reduced motion: a send moves nothing.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await sendFromComposer(page, 'Reduced motion.');
+    await expect(rows(page).first()).toContainText('Reduced motion.');
+    expect(await moving(page)).toEqual([]);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // An archived project: the read-only line.
+    const project = (await (await page.request.get(`/api/v1/projects/${WRITE_KEY}`)).json()) as {
+      configVersion: number;
+    };
+    expect(
+      (
+        await page.request.post(`/api/v1/projects/${WRITE_KEY}/archive`, {
+          data: { version: project.configVersion },
+          headers: origin(page),
+        })
+      ).ok(),
+    ).toBe(true);
+    await openWriting(page);
+    await expect(composer(page)).toContainText(
+      'Depot floor is archived. Its comments can be read, not changed.',
+    );
+    await expect(writeButton(page)).toHaveCount(0);
+  } finally {
     for (const context of others) await context.close();
   }
 });

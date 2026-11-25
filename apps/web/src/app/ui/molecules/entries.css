@@ -61,8 +61,14 @@
     }
   }
 
+  /* A comment just sent: it fades in where it stands, opacity only (comments design "The composer"). */
+  .wl-entries > li.wl-new {
+    animation: wl-fade-in var(--dur-base) var(--curve-out) both;
+  }
+
   @media (prefers-reduced-motion: reduce) {
-    .wl-entries > li.wl-landed {
+    .wl-entries > li.wl-landed,
+    .wl-entries > li.wl-new {
       animation: none;
     }
   }

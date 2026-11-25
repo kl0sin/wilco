@@ -45,4 +45,26 @@ describe('ConflictBanner', () => {
     const [again, still] = parts();
     expect([again !== null && again !== alert, still === dismiss]).toEqual([true, true]);
   });
+  it('says the sentence it is given, so a comment’s conflict replaces the issue’s in a new alert (comments plan Task 3.8)', async () => {
+    const fixture = TestBed.createComponent(ConflictBanner);
+    fixture.componentRef.setInput(
+      'message',
+      'This issue changed while you were editing. Your change was not saved.',
+    );
+    fixture.componentRef.setInput('count', 1);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const first = el.querySelector('[role="alert"]');
+    fixture.componentRef.setInput(
+      'message',
+      'This comment changed while you were editing. Your change was not saved.',
+    );
+    fixture.componentRef.setInput('count', 2);
+    await fixture.whenStable();
+    const again = el.querySelector('[role="alert"]');
+    expect([again !== first, again?.textContent?.trim()]).toEqual([
+      true,
+      'This comment changed while you were editing. Your change was not saved.',
+    ]);
+  });
 });

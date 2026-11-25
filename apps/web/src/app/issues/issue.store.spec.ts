@@ -675,6 +675,88 @@ describe('IssueStore', () => {
       expect([store.activity(), store.activityCursor()]).toEqual([[comment(0), change(1)], 'c1']);
     });
 
+    describe('a reload while an edit is open (plan Task 3.8)', () => {
+      /** The list loaded with Show earlier: a first page, then a later page holding comment 7, which is being edited. */
+      async function editingLater(through: Reply) {
+        const routes = {
+          [`GET ${BASE}`]: [
+            page([comment(5), change(6)], 'c6'),
+            page([comment(0), change(1)], 'c1'),
+          ],
+          [`GET ${BASE}?cursor=c6`]: page([comment(7)], 'c7'),
+          [`GET ${BASE}?through=${comment(7).id}`]: through,
+          'PATCH /issues/FLT-449': ok(fresh),
+        };
+        const made = await setup(routes);
+        await made.store.moreActivity();
+        made.store.holdComment(comment(7).id);
+        await made.store.update({ title: 'Mine' });
+        return made;
+      }
+
+      it('reads through the edited comment when the new first page does not reach it, so its row stays', async () => {
+        const { store, server } = await editingLater(
+          page([comment(0), change(1), comment(5), change(6), comment(7)], 'c8'),
+        );
+        expect([
+          paths(server).at(-1),
+          store.activity(),
+          store.activityCursor(),
+          store.lostHeld(),
+        ]).toEqual([
+          `${BASE}?through=${comment(7).id}`,
+          [comment(0), change(1), comment(5), change(6), comment(7)],
+          'c8',
+          0,
+        ]);
+      });
+
+      it('keeps the edited row, marked gone, under the new first page when the read through it answers 404', async () => {
+        const { store } = await editingLater(refused(404, 'comment_not_found'));
+        expect([store.activity(), store.activityCursor(), store.lostHeld()]).toEqual([
+          [comment(0), change(1), { ...comment(7), body: '', gone: true }],
+          'c1',
+          1,
+        ]);
+      });
+
+      it('leaves the list as it was, and says nothing, when the read through it fails', async () => {
+        const { store } = await editingLater({ status: 500, body: '' });
+        expect([store.activity(), store.activityCursor(), store.lostHeld()]).toEqual([
+          [comment(5), change(6), comment(7)],
+          'c7',
+          0,
+        ]);
+      });
+
+      it('keeps the edited row when another filter takes the list, and lists it once when its page comes', async () => {
+        const { store } = await setup({
+          [`GET ${BASE}`]: page([change(1), comment(2)]),
+          [`GET ${BASE}?show=changes`]: page([change(1)], 'c1'),
+          [`GET ${BASE}?show=changes&cursor=c1`]: page([comment(2), change(3)]),
+        });
+        store.holdComment(comment(2).id);
+        await store.showActivity('changes');
+        const switched = store.activity();
+        await store.moreActivity();
+        expect([switched, store.activity()]).toEqual([
+          [change(1), comment(2)],
+          [change(1), comment(2), change(3)],
+        ]);
+      });
+
+      it('lets the kept row go under Changes once the edit closes, since Changes holds no comment', async () => {
+        const { store } = await setup({
+          [`GET ${BASE}`]: page([change(1), comment(2)]),
+          [`GET ${BASE}?show=changes`]: page([change(1)]),
+        });
+        store.holdComment(comment(2).id);
+        await store.showActivity('changes');
+        store.holdComment(null);
+        expect(store.activity()).toEqual([change(1)]);
+      });
+    });
+
     it('takes the new first page and its cursor when only the first page was loaded, so Show earlier then repeats nothing', async () => {
       const { store } = await setup({
         [`GET ${BASE}`]: [

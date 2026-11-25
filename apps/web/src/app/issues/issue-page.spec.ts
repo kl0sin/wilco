@@ -10,12 +10,12 @@ import { ToastService } from '../toasts/toast.service';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
-import { readDraft } from '../session/drafts';
+import { keepDraft, readDraft } from '../session/drafts';
 import { ANNA, PIOTR } from '../session/testing';
 import { readShow } from './activity-show';
 import { IssuePage } from './issue-page';
 import { IssueStore } from './issue.store';
-import { CUSTOMER, DUE, FLEET, SPRINTS, fleetIssue, status } from './testing';
+import { CUSTOMER, DUE, FLEET, PLAIN_DESCRIPTION, SPRINTS, fleetIssue, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const PIOTR_REF = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
@@ -126,11 +126,14 @@ async function render(
     settle = true,
     handleError,
     me = ANNA,
+    plain = false,
   }: {
     held?: Record<string, Promise<void>>;
     settle?: boolean;
     handleError?: (error: unknown) => void;
     me?: Me;
+    /** The editor's chunk never arrives: comment forms stay the plain text area. */
+    plain?: boolean;
   } = {},
 ) {
   const server = fakeServer({
@@ -156,6 +159,7 @@ async function render(
       { provide: SessionClient, useValue: { me: () => Promise.resolve(me) } },
       { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
       ...(handleError ? [{ provide: ErrorHandler, useValue: { handleError } }] : []),
+      ...(plain ? [PLAIN_DESCRIPTION] : []),
     ],
   });
   await TestBed.inject(SessionStore).load();
@@ -2111,12 +2115,840 @@ describe('IssuePage: the stream of comments and changes', () => {
     const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(works);
     row(COMMENT_ID)!.querySelector<HTMLButtonElement>('button.more')!.click();
     await fixture.whenStable();
-    document.querySelector<HTMLElement>('[role="menuitem"]')!.click();
+    // The writer's menu starts with Edit (plan Task 3.7).
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((item) => item.textContent?.trim() === 'Copy link')!
+      .click();
     await fixture.whenStable();
     expect([copy.mock.calls[0]?.[0], toasts().message(), toasts().current()?.tone]).toEqual([
       `${window.location.origin}/issues/FLT-449#comment-${COMMENT_ID}`,
       words,
       tone,
     ]);
+  });
+});
+
+describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
+  type CommentItem = Extract<ActivityItem, { type: 'comment' }>;
+  const MINE_ID = '019aa0c0-0000-7000-8000-000000000911';
+  const THEIRS_ID = '019aa0c0-0000-7000-8000-000000000912';
+  const NEW_ID_BODY = 'Seen on the Depot floor tablets too.';
+  const ANNA_REF = { id: ANNA.user.id, name: 'Anna K.', image: null };
+  const note = (id: string, extra: Partial<CommentItem> = {}): CommentItem => ({
+    type: 'comment',
+    id,
+    issueKey: 'FLT-449',
+    author: ANNA_REF,
+    occurredAt: '2026-11-13T09:00:00.000Z',
+    via: 'web',
+    clientName: null,
+    body: 'Checked the depot.',
+    version: 2,
+    editedAt: null,
+    deleted: null,
+    ...extra,
+  });
+  const mine = note(MINE_ID);
+  const theirs = note(THEIRS_ID, {
+    author: PIOTR_REF,
+    occurredAt: '2026-11-11T09:00:00.000Z',
+    body: 'SECRET-MARKER from Piotr.',
+  });
+  const stream = (items: ActivityItem[], nextCursor: string | null = null) =>
+    ok({ items, nextCursor });
+  const STREAM = stream([mine, titled, theirs, created]);
+  const refused = (status: number, code: string, extra: object = {}): Reply => ({
+    status,
+    body: { statusCode: status, code, message: 'Refused.', ...extra },
+  });
+  const MEMBER = { ...FLEET, role: 'Member' as const };
+  const VIEWER = { ...FLEET, role: 'Viewer' as const };
+  const ARCHIVED = { ...MEMBER, archivedAt: '2026-11-20T09:00:00.000Z' };
+  const ADD = 'POST /issues/FLT-449/comments';
+  const ONE = `/comments/${MINE_ID}`;
+  const toasts = () => TestBed.inject(ToastService);
+  const said = async () => {
+    await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS + 20));
+    return document.getElementById('wl-announcer')?.textContent ?? '';
+  };
+  const kept = (name: string) => {
+    const value = readDraft(ANNA.user.id, `FLT-449${name}`);
+    return value === null ? null : (JSON.parse(value) as { markdown: string; id: string });
+  };
+
+  async function page(
+    routes: Record<string, Reply | readonly Reply[]> = {},
+    options: { me?: Me; held?: Record<string, Promise<void>> } = {},
+  ) {
+    const made = await render(
+      {
+        'GET /projects/FLT': ok(MEMBER),
+        'GET /issues/FLT-449/activity': STREAM,
+        'GET /projects/FLT/people': ok([]),
+        ...routes,
+      },
+      { plain: true, ...options },
+    );
+    const { el, fixture, text } = made;
+    const buttons = (within: Element = el) => [
+      ...within.querySelectorAll<HTMLButtonElement>('button'),
+    ];
+    const button = (name: string, within: Element = el) =>
+      buttons(within).find((each) => text(each) === name);
+    const composer = () => el.querySelector('app-comment-composer')!;
+    const area = (within: Element = el) => within.querySelector<HTMLTextAreaElement>('textarea');
+    const row = (id: string) => document.getElementById(`comment-${id}`);
+    const type = async (into: HTMLTextAreaElement, words: string) => {
+      into.value = words;
+      into.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+    };
+    const commit = async (into: HTMLTextAreaElement) => {
+      into.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
+      );
+      await fixture.whenStable();
+    };
+    const write = async (words = NEW_ID_BODY) => {
+      button('Write a comment', composer())!.click();
+      await fixture.whenStable();
+      await type(area(composer())!, words);
+    };
+    const send = async (words = NEW_ID_BODY) => {
+      await write(words);
+      await commit(area(composer())!);
+    };
+    /** Opens a comment's "⋯" and picks an item. */
+    const choose = async (id: string, item: string) => {
+      row(id)!.querySelector<HTMLButtonElement>('button.more')!.click();
+      await vi.waitFor(() => expect(menu()).not.toBeNull());
+      menuItems()
+        .find((each) => each.textContent?.trim() === item)!
+        .click();
+      await fixture.whenStable();
+    };
+    const items = (id: string) => {
+      row(id)!.querySelector<HTMLButtonElement>('button.more')!.click();
+      fixture.detectChanges();
+      const names = menuItems().map((each) => each.textContent?.trim());
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      menu()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      return names;
+    };
+    const edit = async (id = MINE_ID, words?: string) => {
+      await choose(id, 'Edit');
+      await vi.waitFor(() => expect(area(row(id)!)).not.toBeNull());
+      if (words !== undefined) await type(area(row(id)!)!, words);
+    };
+    const save = async (id = MINE_ID) => commit(area(row(id)!)!);
+    const dialogButton = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+        (each) => text(each) === name,
+      );
+    const remove = async (id: string) => {
+      await choose(id, 'Delete…');
+      await vi.waitFor(() => expect(dialogButton('Delete comment')).toBeDefined());
+      const body = text(document.querySelector('[role="dialog"] p'));
+      dialogButton('Delete comment')!.click();
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+      await fixture.whenStable();
+      return body;
+    };
+    const foot = (within: Element) => text(within.querySelector('app-editor-foot'));
+    const readOnly = (within: Element) => [
+      area(within)?.readOnly,
+      buttons(within.querySelector('app-editor-foot') ?? within).map((each) => text(each)),
+    ];
+    return {
+      ...made,
+      button,
+      composer,
+      area,
+      row,
+      type,
+      commit,
+      write,
+      send,
+      choose,
+      items,
+      edit,
+      save,
+      remove,
+      foot,
+      readOnly,
+      dialogButton,
+    };
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  describe('the composer', () => {
+    it('opens with the caret in it, sends with the draft’s id, puts the comment first, and gives focus back to “Write a comment”', async () => {
+      const added = note('019aa0c0-0000-7000-8000-000000000920', { body: NEW_ID_BODY, version: 1 });
+      const p = await page({ [ADD]: { status: 201, body: added } });
+      await p.write();
+      const caret = document.activeElement === p.area(p.composer());
+      const id = kept('#comment')?.id;
+      await p.commit(p.area(p.composer())!);
+      const first = p.el.querySelector('ol.wl-entries > li');
+      expect([
+        caret,
+        writes(p.server),
+        first?.id,
+        first?.classList.contains('wl-new'),
+        p.area(p.composer()),
+        kept('#comment'),
+        document.activeElement === p.button('Write a comment'),
+        await said(),
+      ]).toEqual([
+        true,
+        [['POST', '/issues/FLT-449/comments', { id, body: NEW_ID_BODY }]],
+        `comment-${added.id}`,
+        true,
+        null,
+        null,
+        true,
+        'Comment added.',
+      ]);
+    });
+
+    it('reads Everything when a comment is sent under Changes, remembers it, and puts the comment first (plan decision 12)', async () => {
+      localStorage.setItem(`wilco.activity-show.${ANNA.user.id}`, 'changes');
+      const added = note('019aa0c0-0000-7000-8000-000000000920', { body: NEW_ID_BODY, version: 1 });
+      const p = await page({
+        'GET /issues/FLT-449/activity?show=changes': stream([titled, created]),
+        'GET /issues/FLT-449/activity': stream([added, mine, titled, theirs, created]),
+        [ADD]: { status: 201, body: added },
+      });
+      await p.send();
+      expect([
+        p.text(p.el.querySelector('[role="group"] [aria-pressed="true"]')),
+        readShow(ANNA.user.id),
+        p.el.querySelector('ol.wl-entries > li')?.id,
+        document.activeElement === p.button('Write a comment'),
+        await said(),
+      ]).toEqual(['Everything', 'everything', `comment-${added.id}`, true, 'Comment added.']);
+    });
+
+    it('lists a repeat answered 200 once', async () => {
+      const p = await page({ [ADD]: ok(mine) });
+      await p.send('Checked the depot.');
+      expect(
+        [...p.el.querySelectorAll('ol.wl-entries > li')].filter(
+          (li) => li.id === `comment-${MINE_ID}`,
+        ).length,
+      ).toBe(1);
+    });
+
+    it.each([
+      [
+        'a network failure',
+        'offline' as const,
+        'Your comment was not sent. Try again.',
+        null,
+        false,
+      ],
+      [
+        'a server error',
+        { status: 500, body: '' },
+        'Your comment was not sent. Try again.',
+        null,
+        false,
+      ],
+      [
+        'forbidden',
+        refused(403, 'forbidden'),
+        'You can no longer change issues in this project.',
+        null,
+        true,
+      ],
+      ['archived', refused(409, 'project_archived'), 'This project is archived.', null, true],
+      [
+        'gone',
+        refused(404, 'issue_not_found'),
+        'This issue is no longer there, so your comment was not sent.',
+        null,
+        true,
+      ],
+      [
+        'too large',
+        { status: 413, body: '' },
+        null,
+        'Too large to send. Shorten the text and try again.',
+        false,
+      ],
+      [
+        'id_conflict',
+        refused(409, 'id_conflict'),
+        null,
+        'A comment from this draft was already sent. Comment again to add this text as a new comment.',
+        false,
+      ],
+    ])(
+      'keeps the text on screen and in the draft after %s, and says why',
+      async (_, reply, toast, line, closeOnly) => {
+        const p = await page({ [ADD]: reply as Reply });
+        await p.send();
+        const form = p.composer();
+        expect([
+          p.area(form)?.value,
+          kept('#comment')?.markdown,
+          toasts().message(),
+          line === null || p.foot(form)?.includes(line),
+          p.readOnly(form)[1],
+        ]).toEqual([
+          NEW_ID_BODY,
+          NEW_ID_BODY,
+          toast,
+          true,
+          closeOnly ? ['Close'] : ['Cancel', 'Comment'],
+        ]);
+      },
+    );
+
+    it('says the id_conflict line aloud, and sends the text again with a new id', async () => {
+      const p = await page({
+        [ADD]: [
+          refused(409, 'id_conflict'),
+          {
+            status: 201,
+            body: note('019aa0c0-0000-7000-8000-000000000921', { body: NEW_ID_BODY }),
+          },
+        ],
+      });
+      await p.send();
+      const line = await said();
+      await p.commit(p.area(p.composer())!);
+      const [first, second] = writes(p.server).map((call) => (call[2] as { id: string }).id);
+      expect([line, first !== second, p.area(p.composer())]).toEqual([
+        'A comment from this draft was already sent. Comment again to add this text as a new comment.',
+        true,
+        null,
+      ]);
+    });
+
+    it('keeps the draft on Close after the role was lost, and shows the read-only line only after Close (plan decision 27)', async () => {
+      const p = await page({
+        'GET /projects/FLT': [ok(MEMBER), ok(VIEWER)],
+        [ADD]: refused(403, 'forbidden'),
+      });
+      await p.send();
+      const before = p.el.querySelector('app-comment-composer .read-only');
+      p.button('Close', p.composer())!.click();
+      await p.fixture.whenStable();
+      expect([
+        before,
+        p.text(p.el.querySelector('app-comment-composer .read-only')),
+        kept('#comment')?.markdown,
+      ]).toEqual([null, 'You can read Fleet. Members can comment.', NEW_ID_BODY]);
+    });
+
+    it('drops the text on Cancel and on Escape, and gives focus back to “Write a comment”', async () => {
+      const p = await page();
+      await p.write();
+      p.button('Cancel', p.composer())!.click();
+      await p.fixture.whenStable();
+      const afterCancel = [
+        kept('#comment'),
+        document.activeElement === p.button('Write a comment'),
+      ];
+      await p.write('Another thought');
+      p.area(p.composer())!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+      await p.fixture.whenStable();
+      expect([afterCancel, kept('#comment'), p.area(p.composer())]).toEqual([
+        [null, true],
+        null,
+        null,
+      ]);
+    });
+
+    it('opens a kept draft again after a reload, said restored once by the form', async () => {
+      keepDraft(
+        ANNA.user.id,
+        'FLT-449#comment',
+        JSON.stringify({ markdown: 'Half a thought', id: '019aa0c0-0000-7000-8000-000000000930' }),
+      );
+      const p = await page();
+      expect([p.area(p.composer())?.value, await said()]).toEqual([
+        'Half a thought',
+        'Restored what you were writing.',
+      ]);
+    });
+
+    it.each([
+      ['a Viewer', VIEWER, 'You can read Fleet. Members can comment.'],
+      [
+        'an archived project',
+        ARCHIVED,
+        'Fleet is archived. Its comments can be read, not changed.',
+      ],
+    ])('shows %s the read-only line and no Edit or Delete', async (_, project, line) => {
+      const p = await page({ 'GET /projects/FLT': ok(project) });
+      expect([
+        p.button('Write a comment'),
+        p.text(p.el.querySelector('app-comment-composer .read-only')),
+        p.items(MINE_ID),
+      ]).toEqual([undefined, line, ['Copy link']]);
+    });
+  });
+
+  describe('editing in place', () => {
+    it('offers Edit to the writer and Delete… to the writer and an Admin', async () => {
+      const member = await page();
+      const own = member.items(MINE_ID);
+      const other = member.items(THEIRS_ID);
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const admin = await page({ 'GET /projects/FLT': ok(FLEET) });
+      expect([own, other, admin.items(THEIRS_ID)]).toEqual([
+        ['Edit', 'Copy link', 'Delete…'],
+        ['Copy link'],
+        ['Copy link', 'Delete…'],
+      ]);
+    });
+
+    it('edits in place with the caret in it, saves with the version, says so and gives focus to “⋯”', async () => {
+      const saved = {
+        ...mine,
+        body: 'Checked the depot twice.',
+        version: 3,
+        editedAt: '2026-11-25T09:00:00.000Z',
+      };
+      const p = await page({ [`PATCH ${ONE}`]: ok(saved) });
+      await p.edit(MINE_ID);
+      const caret = document.activeElement === p.area(p.row(MINE_ID)!);
+      await p.type(p.area(p.row(MINE_ID)!)!, 'Checked the depot twice.');
+      await p.save();
+      expect([
+        caret,
+        writes(p.server),
+        p.text(p.row(MINE_ID)!.querySelector('app-markdown')),
+        kept('#comment-edit'),
+        document.activeElement === p.row(MINE_ID)!.querySelector('button.more'),
+        await said(),
+      ]).toEqual([
+        true,
+        [['PATCH', ONE, { body: 'Checked the depot twice.', version: 2 }]],
+        'Checked the depot twice.',
+        null,
+        true,
+        'Comment saved.',
+      ]);
+    });
+
+    it('closes an unchanged edit silently, and Cancel gives focus to “⋯”', async () => {
+      const p = await page();
+      await p.edit(MINE_ID);
+      await p.save();
+      const unchanged = [
+        writes(p.server),
+        document.activeElement === p.row(MINE_ID)!.querySelector('button.more'),
+      ];
+      await p.edit(MINE_ID, 'Thrown away');
+      p.button('Cancel', p.row(MINE_ID)!)!.click();
+      await p.fixture.whenStable();
+      expect([
+        unchanged,
+        kept('#comment-edit'),
+        document.activeElement === p.row(MINE_ID)!.querySelector('button.more'),
+      ]).toEqual([[[], true], null, true]);
+    });
+
+    it('says a conflict in the banner with the comment’s sentence and in the foot, keeps the text, reads the comment, and Dismiss gives focus to its editor', async () => {
+      const p = await page({
+        [`PATCH ${ONE}`]: refused(409, 'version_conflict', { version: 3 }),
+        [`GET ${ONE}`]: ok({ ...mine, body: 'Changed elsewhere.', version: 3 }),
+      });
+      await p.edit(MINE_ID, 'Mine');
+      await p.save();
+      const banner = p.text(p.el.querySelector('app-conflict-banner [role="alert"]'));
+      const state = [
+        p.area(p.row(MINE_ID)!)?.value,
+        p.foot(p.row(MINE_ID)!),
+        readDraft(ANNA.user.id, 'FLT-449#comment-edit'),
+      ];
+      p.button('Dismiss')!.click();
+      await p.fixture.whenStable();
+      await vi.waitFor(() => expect(document.activeElement).toBe(p.area(p.row(MINE_ID)!)));
+      expect([
+        banner,
+        state,
+        p.server.calls.some((call) => call.method === 'GET' && call.path === ONE),
+        p.el.querySelector('app-conflict-banner'),
+      ]).toEqual([
+        'This comment changed while you were editing. Your change was not saved.',
+        [
+          'Mine',
+          expect.stringContaining('Not saved: this comment changed meanwhile.'),
+          JSON.stringify({ id: MINE_ID, markdown: 'Mine', version: 3 }),
+        ],
+        true,
+        null,
+      ]);
+    });
+
+    it('takes the comment’s banner away when its edit closes, and keeps it when a description save works', async () => {
+      const p = await page({
+        [`PATCH ${ONE}`]: refused(409, 'version_conflict', { version: 3 }),
+        [`GET ${ONE}`]: ok({ ...mine, version: 3 }),
+        'PATCH /issues/FLT-449': ok({ ...issue, version: 4, title: 'Sign-in loop on tablets' }),
+      });
+      await p.edit(MINE_ID, 'Mine');
+      await p.save();
+      p.el.querySelector<HTMLButtonElement>('h1 button')!.click();
+      await p.fixture.whenStable();
+      const title = p.el.querySelector('textarea[aria-label="Title"]') as HTMLTextAreaElement;
+      title.value = 'Sign-in loop on tablets';
+      title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await p.fixture.whenStable();
+      const afterSave = p.el.querySelector('app-conflict-banner') !== null;
+      p.button('Cancel', p.row(MINE_ID)!)!.click();
+      await p.fixture.whenStable();
+      expect([afterSave, p.el.querySelector('app-conflict-banner')]).toEqual([true, null]);
+    });
+
+    it('reads first on the Save after a conflict whose read failed, and sends nothing when that read fails too', async () => {
+      const p = await page({
+        [`PATCH ${ONE}`]: refused(409, 'version_conflict', { version: 3 }),
+        [`GET ${ONE}`]: { status: 500, body: '' },
+      });
+      await p.edit(MINE_ID, 'Mine');
+      await p.save();
+      await p.save();
+      expect([writes(p.server).length, toasts().message(), p.area(p.row(MINE_ID)!)?.value]).toEqual(
+        [1, 'Your change was not saved. Try again.', 'Mine'],
+      );
+    });
+
+    it.each([
+      ['a network failure', 'offline' as const, 'Your change was not saved. Try again.', false],
+      [
+        'forbidden',
+        refused(403, 'forbidden'),
+        'You can no longer change issues in this project.',
+        true,
+      ],
+      ['archived', refused(409, 'project_archived'), 'This project is archived.', true],
+      [
+        'gone',
+        refused(404, 'comment_not_found'),
+        'A comment you were editing is no longer there. What you wrote was not saved.',
+        true,
+      ],
+      ['too large', { status: 413, body: '' }, null, false],
+    ])('keeps the text on screen and in the draft after %s', async (_, reply, toast, closeOnly) => {
+      const p = await page({ [`PATCH ${ONE}`]: reply as Reply });
+      await p.edit(MINE_ID, 'Mine');
+      await p.save();
+      expect([
+        p.area(p.row(MINE_ID)!)?.value,
+        kept('#comment-edit')?.markdown,
+        toasts().message(),
+        p.readOnly(p.row(MINE_ID)!)[1],
+        toast === null &&
+          p.foot(p.row(MINE_ID)!)?.includes('Too large to send. Shorten the text and try again.'),
+      ]).toEqual([
+        'Mine',
+        'Mine',
+        toast,
+        closeOnly ? ['Close'] : ['Cancel', 'Save'],
+        toast === null,
+      ]);
+    });
+
+    it('keeps the text read-only when the comment was deleted meanwhile, holds no old body, and Close shows the deleted line', async () => {
+      const deleted = {
+        ...theirs,
+        author: ANNA_REF,
+        id: MINE_ID,
+        body: '',
+        deleted: {
+          at: '2026-11-25T09:00:00.000Z',
+          by: { id: FLEET.id, name: 'Jan S.', image: null },
+          via: 'web' as const,
+          clientName: null,
+        },
+      };
+      const p = await page({
+        'GET /issues/FLT-449/activity': stream([
+          { ...mine, body: 'SECRET-MARKER mine' },
+          titled,
+          created,
+        ]),
+        [`PATCH ${ONE}`]: refused(409, 'comment_deleted'),
+        [`GET ${ONE}`]: ok(deleted),
+      });
+      await p.edit(MINE_ID, 'Mine');
+      await p.save();
+      const during = [
+        p.area(p.row(MINE_ID)!)?.value,
+        p.readOnly(p.row(MINE_ID)!),
+        toasts().message(),
+        JSON.stringify(p.fixture.debugElement.injector.get(IssueStore).activity()).includes(
+          'SECRET-MARKER',
+        ),
+        p.el.innerHTML.includes('SECRET-MARKER'),
+      ];
+      p.button('Close', p.row(MINE_ID)!)!.click();
+      await p.fixture.whenStable();
+      expect([
+        during,
+        p.text(p.row(MINE_ID)!.querySelector('.line')),
+        kept('#comment-edit'),
+      ]).toEqual([
+        [
+          'Mine',
+          [true, ['Close']],
+          'This comment was deleted, so your change was not saved.',
+          false,
+          false,
+        ],
+        "deleted Anna K.'s comment",
+        null,
+      ]);
+    });
+
+    it('keeps an edit read-only after a lost role, takes Edit and Delete away from every row, and Close keeps the draft', async () => {
+      const p = await page({
+        'GET /projects/FLT': [ok(MEMBER), ok(VIEWER)],
+        'GET /issues/FLT-449/activity': stream([
+          mine,
+          note('019aa0c0-0000-7000-8000-000000000913'),
+          created,
+        ]),
+        [`PATCH ${ONE}`]: refused(403, 'forbidden'),
+      });
+      await p.edit(MINE_ID, 'Mine');
+      await p.save();
+      const other = p.items('019aa0c0-0000-7000-8000-000000000913');
+      const during = p.readOnly(p.row(MINE_ID)!);
+      p.button('Close', p.row(MINE_ID)!)!.click();
+      await p.fixture.whenStable();
+      expect([
+        other,
+        during,
+        kept('#comment-edit')?.markdown,
+        p.row(MINE_ID)!.querySelector('textarea'),
+      ]).toEqual([['Copy link'], [true, ['Close']], 'Mine', null]);
+    });
+
+    it('keeps the open edit’s row and text when a reload of the stream no longer reaches it, and says when it is gone', async () => {
+      const LATER = note('019aa0c0-0000-7000-8000-000000000914', {
+        occurredAt: '2026-11-01T09:00:00.000Z',
+      });
+      const p = await page({
+        'GET /issues/FLT-449/activity': [
+          stream([mine, titled], 'c1'),
+          stream([note('019aa0c0-0000-7000-8000-000000000915'), created], 'c9'),
+        ],
+        'GET /issues/FLT-449/activity?cursor=c1': stream([LATER]),
+        [`GET /issues/FLT-449/activity?through=${LATER.id}`]: refused(404, 'comment_not_found'),
+        'PATCH /issues/FLT-449': ok({ ...issue, version: 4, title: 'Sign-in loop on tablets' }),
+      });
+      p.el.querySelector<HTMLButtonElement>('app-entries-foot button')!.click();
+      await p.fixture.whenStable();
+      await p.edit(LATER.id, 'Still mine');
+      const form = p.row(LATER.id)!.querySelector('app-comment-form');
+      p.el.querySelector<HTMLButtonElement>('h1 button')!.click();
+      await p.fixture.whenStable();
+      const title = p.el.querySelector('textarea[aria-label="Title"]') as HTMLTextAreaElement;
+      title.value = 'Sign-in loop on tablets';
+      title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      await p.fixture.whenStable();
+      expect([
+        p.row(LATER.id)!.querySelector('app-comment-form') === form,
+        p.area(p.row(LATER.id)!)?.value,
+        p.readOnly(p.row(LATER.id)!)[1],
+        toasts().message(),
+      ]).toEqual([
+        true,
+        'Still mine',
+        ['Close'],
+        'A comment you were editing is no longer there. What you wrote was not saved.',
+      ]);
+    });
+  });
+
+  describe('an edit’s draft after a reload', () => {
+    const keepEdit = (id: string, markdown: string, version = 2) =>
+      keepDraft(ANNA.user.id, 'FLT-449#comment-edit', JSON.stringify({ id, markdown, version }));
+
+    it('opens it again in place on the loaded page, said restored', async () => {
+      keepEdit(MINE_ID, 'Half an edit');
+      const p = await page();
+      expect([
+        p.area(p.row(MINE_ID)!)?.value,
+        p.readOnly(p.row(MINE_ID)!)[1],
+        await said(),
+      ]).toEqual(['Half an edit', ['Cancel', 'Save'], 'Restored what you were writing.']);
+    });
+
+    it('reads the stream through a comment that is not loaded, then opens it there', async () => {
+      const LATER = note('019aa0c0-0000-7000-8000-000000000916', {
+        occurredAt: '2026-11-01T09:00:00.000Z',
+      });
+      keepEdit(LATER.id, 'Half an edit');
+      const p = await page({
+        [`GET /issues/FLT-449/activity?through=${LATER.id}`]: stream([mine, titled, LATER], 'c9'),
+      });
+      expect(p.area(p.row(LATER.id)!)?.value).toBe('Half an edit');
+    });
+
+    it('opens it read-only with Close when the comment was deleted, and says so', async () => {
+      keepEdit(THEIRS_ID, 'Half an edit');
+      const p = await page({
+        'GET /issues/FLT-449/activity': stream([
+          {
+            ...theirs,
+            author: ANNA_REF,
+            body: '',
+            deleted: { at: '2026-11-25T09:00:00.000Z', by: ANNA_REF, via: 'web', clientName: null },
+          },
+        ]),
+      });
+      expect([
+        p.area(p.row(THEIRS_ID)!)?.value,
+        p.readOnly(p.row(THEIRS_ID)!)[1],
+        toasts().message(),
+      ]).toEqual([
+        'Half an edit',
+        ['Close'],
+        'This comment was deleted, so your change was not saved.',
+      ]);
+    });
+
+    it('drops it and says so when the comment is not there at all', async () => {
+      const MISSING = '019aa0c0-0000-7000-8000-000000000917';
+      keepEdit(MISSING, 'Half an edit');
+      await page({
+        [`GET /issues/FLT-449/activity?through=${MISSING}`]: refused(404, 'comment_not_found'),
+      });
+      expect([kept('#comment-edit'), toasts().message()]).toEqual([
+        null,
+        'A comment you were editing is no longer there. What you wrote was not saved.',
+      ]);
+    });
+
+    it('opens it read-only with Close for a person who may no longer work', async () => {
+      keepEdit(MINE_ID, 'Half an edit');
+      const p = await page({ 'GET /projects/FLT': ok(VIEWER) });
+      expect(p.readOnly(p.row(MINE_ID)!)).toEqual([true, ['Close']]);
+    });
+  });
+
+  describe('deleting', () => {
+    it('asks first, then shows the deleted line under Everything with focus on it, and says so', async () => {
+      const p = await page({ [`DELETE ${ONE}`]: { status: 204 } });
+      const body = await p.remove(MINE_ID);
+      expect([
+        body,
+        writes(p.server),
+        p.text(p.row(MINE_ID)!.querySelector('.line')),
+        p.row(MINE_ID)!.querySelector('app-markdown'),
+        await vi.waitFor(() => {
+          expect(document.activeElement).toBe(p.row(MINE_ID));
+          return true;
+        }),
+        await said(),
+      ]).toEqual([
+        'Its text is removed for everyone and cannot be brought back. The activity keeps a line that you deleted it.',
+        [['DELETE', ONE, undefined]],
+        'deleted a comment',
+        null,
+        true,
+        'Comment deleted.',
+      ]);
+    });
+
+    it('words the question for an Admin deleting another’s comment, and holds no body after', async () => {
+      const p = await page({
+        'GET /projects/FLT': ok(FLEET),
+        [`DELETE /comments/${THEIRS_ID}`]: { status: 204 },
+      });
+      const body = await p.remove(THEIRS_ID);
+      expect([
+        body,
+        JSON.stringify(p.fixture.debugElement.injector.get(IssueStore).activity()).includes(
+          'SECRET-MARKER',
+        ),
+        p.el.innerHTML.includes('SECRET-MARKER'),
+      ]).toEqual([
+        "Piotr's comment is removed for everyone and cannot be brought back. The activity keeps a line that you deleted it.",
+        false,
+        false,
+      ]);
+    });
+
+    it('gives focus back to “⋯” when the question is cancelled, and deletes nothing', async () => {
+      const p = await page();
+      await p.choose(MINE_ID, 'Delete…');
+      await vi.waitFor(() => expect(p.dialogButton('Cancel')).toBeDefined());
+      p.dialogButton('Cancel')!.click();
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+      await p.fixture.whenStable();
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(p.row(MINE_ID)!.querySelector('button.more')),
+      );
+      expect(writes(p.server)).toEqual([]);
+    });
+
+    it('takes the row away under Comments and gives focus to the next row (plan decision 13)', async () => {
+      localStorage.setItem(`wilco.activity-show.${ANNA.user.id}`, 'comments');
+      const NEXT = note('019aa0c0-0000-7000-8000-000000000918', {
+        occurredAt: '2026-11-12T09:00:00.000Z',
+      });
+      const p = await page({
+        'GET /issues/FLT-449/activity?show=comments': stream([mine, NEXT]),
+        [`DELETE ${ONE}`]: { status: 204 },
+      });
+      await p.remove(MINE_ID);
+      await vi.waitFor(() => expect(document.activeElement).toBe(p.row(NEXT.id)));
+      expect(p.row(MINE_ID)).toBeNull();
+    });
+
+    it('gives focus to the composer button when the last row under Comments goes', async () => {
+      localStorage.setItem(`wilco.activity-show.${ANNA.user.id}`, 'comments');
+      const p = await page({
+        'GET /issues/FLT-449/activity?show=comments': stream([mine]),
+        [`DELETE ${ONE}`]: { status: 204 },
+      });
+      await p.remove(MINE_ID);
+      await vi.waitFor(() => expect(document.activeElement).toBe(p.button('Write a comment')));
+    });
+
+    it.each([
+      ['a network failure', 'offline' as const, 'The comment was not deleted. Try again.', true],
+      [
+        'forbidden',
+        refused(403, 'forbidden'),
+        'You can no longer change issues in this project.',
+        true,
+      ],
+      ['archived', refused(409, 'project_archived'), 'This project is archived.', true],
+      ['gone', refused(404, 'comment_not_found'), 'This comment is no longer there.', false],
+    ])('says why after %s', async (_, reply, toast, stays) => {
+      const p = await page({ [`DELETE ${ONE}`]: reply as Reply });
+      await p.remove(MINE_ID);
+      const row = p.row(MINE_ID);
+      if (stays)
+        await vi.waitFor(() =>
+          expect(document.activeElement).toBe(row?.querySelector('button.more')),
+        );
+      expect([toasts().message(), row !== null, !!row?.querySelector('app-markdown')]).toEqual([
+        toast,
+        stays,
+        stays,
+      ]);
+    });
   });
 });

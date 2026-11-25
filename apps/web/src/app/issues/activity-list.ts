@@ -1,5 +1,5 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, LOCALE_ID, computed, inject, input, output } from '@angular/core';
+import { Component, LOCALE_ID, computed, inject, input, output, viewChildren } from '@angular/core';
 import type {
   ActivityItem,
   HistoryChange,
@@ -22,6 +22,20 @@ import { dateWords } from './custom-value';
 import { VIA } from './via';
 
 export { VIA } from './via';
+
+/** What the comment rows need to offer writing (comments plan Task 3.8, decision 27): who reads, whether they may work in the project and are its Admin, the one open edit with its state, and the comment whose delete is on its way. */
+export interface CommentWriting {
+  me: string | null;
+  mayWork: boolean;
+  admin: boolean;
+  editing: string | null;
+  editText: string;
+  editBusy: boolean;
+  editStatus: string | null;
+  editReadOnly: boolean;
+  editRestored: boolean;
+  deleting: string | null;
+}
 
 /** One side of a custom value change: a person, or the words history froze (a date as `d MMM y`, a text quoted). */
 interface CustomSide {
@@ -151,6 +165,16 @@ export class ActivityList {
   readonly copied = output<boolean>();
   /** A plain click on a comment's time link: the page sets the address and lands. */
   readonly follow = output<string>();
+  /** Writing on the rows; none: the rows only read (delivery 2's samples). */
+  readonly writing = input<CommentWriting | null>(null);
+  /** Edit or Delete… chosen on a comment, with its id. */
+  readonly edit = output<string>();
+  readonly remove = output<string>();
+  /** The open edit: what is typed, Save (or Ctrl/⌘+Enter), Cancel (or Escape, or Close). */
+  readonly editTyped = output<string>();
+  readonly editSave = output();
+  readonly editCancel = output();
+  private readonly entries = viewChildren(CommentEntry);
   readonly statuses = input.required<Status[]>();
   /** The project's custom fields, for the type of a value a change names (a date, a text); a field it no longer shows is worded as history froze it. */
   readonly fields = input<readonly ProjectField[]>([]);
@@ -167,6 +191,11 @@ export class ActivityList {
     ),
   );
   protected readonly place = orderPlace;
+
+  /** The row of a comment, for the page's focus. */
+  entry(id: string): CommentEntry | undefined {
+    return this.entries().find((each) => each.comment().id === id);
+  }
 
   /** A row's identity across reloads: a comment by its id, a change by its request and time (the store's `entryKey`). */
   protected key(item: ActivityItem): string {
