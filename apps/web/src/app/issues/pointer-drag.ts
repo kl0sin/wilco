@@ -139,7 +139,7 @@ const ITEM = 'li[data-key]:not([data-still])';
 /** What a pick-up never starts on: the controls of a card (its Move to button and its label chips, `data-lifts`, may start one), and fields. */
 const NOT_ON = 'button:not(.handle, [data-lifts]), input, select, textarea, label, [role="menu"]';
 
-type Phase = 'idle' | 'pressed' | 'holding' | 'lifted' | 'settling';
+type Phase = 'idle' | 'waiting' | 'pressed' | 'holding' | 'lifted' | 'settling';
 
 interface Drag<T> {
   item: HTMLElement;
@@ -178,7 +178,7 @@ function quiet(copy: HTMLElement): HTMLElement {
   return copy;
 }
 
-/** The drag of the board and the backlog (design 2026-11-23, d-beacon-signal `board.html` and `backlog-new-issue.html`), on lanes (`[data-lane]`) that hold a zone (`[data-zone]`) of items (`li[data-key]`): written by hand on pointer events, because CDK's drag cannot keep the origin's ghost while the card previews in another lane, has no Escape that flies the card home, and moves its one placeholder instead of drawing a live preview. A card is picked up anywhere on it (a mouse past `threshold`, a touch after `hold` without moving); it lifts as a copy on the body that follows the pointer and leans with its speed; its place stays as a dashed ghost; the lane under the pointer lights in its status colour, and its live preview stands at the slot under the pointer with "Lands here" while the other cards slide out of the way (FLIP); a lane the workflow refuses (dimmed by the page from pick-up) lights nothing and takes nothing. On release the copy flies into the slot and settles with a small spring, and only then is the drop told to the page, which writes it through the store. Escape, a release outside every lane or on a refused one, a pointer cancel and the window losing focus fly the copy back to its ghost and tell the page nothing moved. The DOM the drag adds (the copy, the preview) is taken away before the page renders again; the page holds its reloads while a drag runs. */
+/** The drag of the board and the backlog (design 2026-11-23, d-beacon-signal `board.html` and `backlog-new-issue.html`), on lanes (`[data-lane]`) that hold a zone (`[data-zone]`) of items (`li[data-key]`): written by hand on pointer events, because CDK's drag cannot keep the origin's ghost while the card previews in another lane, has no Escape that flies the card home, and moves its one placeholder instead of drawing a live preview. A card is picked up anywhere on it (a mouse past `threshold`, a touch after `hold` without moving); it lifts as a copy on the body that follows the pointer and leans with its speed; its place stays as a dashed ghost; the lane under the pointer lights in its status colour, and its live preview stands at the slot under the pointer with "Lands here" while the other cards slide out of the way (FLIP); a lane the workflow refuses (dimmed by the page from pick-up) lights nothing and takes nothing. On release the copy flies into the slot and settles with a small spring, and only then is the drop told to the page, which writes it through the store. Escape, a release outside every lane or on a refused one, a pointer cancel and the window losing focus fly the copy back to its ghost and tell the page nothing moved. A press during a reorder's slide, which reaches no card (its rows are pictures then), waits for the slide to end and, with the button still down, becomes the press of the card under the pointer then. The DOM the drag adds (the copy, the preview) is taken away before the page renders again; the page holds its reloads while a drag runs. */
 export class PointerDrag<T extends Draggable, Z> {
   private phase: Phase = 'idle';
   private press: {
@@ -191,6 +191,8 @@ export class PointerDrag<T extends Draggable, Z> {
   /** The slide each card is making out of the preview's way, so the next one replaces it without asking the browser for its animations (which costs a style pass per card). */
   private readonly rooms = new WeakMap<Element, Animation>();
   private swallow = false;
+  /** The pointer whose press waits for a slide to end (`waiting`). */
+  private waitingFor: number | undefined;
   /** Escape put the card back while the button is still down: the click its release makes opens nothing. */
   private swallowUp = false;
   private readonly off: (() => void)[] = [];
@@ -209,6 +211,10 @@ export class PointerDrag<T extends Draggable, Z> {
       this.off.push(() => target.removeEventListener(type, handler as EventListener, options));
     };
     on(root, 'pointerdown', (e) => this.down(e));
+    // Until a reorder's slide has drawn its first frame, a press goes to the document's element whatever is under it.
+    on(document, 'pointerdown', (e) => {
+      if (e.target === document.documentElement) this.down(e);
+    });
     // A link in an item would start the browser's own drag (and cancel the pointer): the item is the drag.
     on(root, 'dragstart', (e) => {
       if ((e.target as Element | null)?.closest?.(ITEM) && this.hooks.enabled()) e.preventDefault();
@@ -242,7 +248,7 @@ export class PointerDrag<T extends Draggable, Z> {
     );
   }
 
-  /** The state the board shows: `idle`, `pressed`, `holding` (a touch waiting), `lifted` or `settling`. */
+  /** The state the board shows: `idle`, `waiting` (a press held through a reorder's slide), `pressed`, `holding` (a touch waiting), `lifted` or `settling`. */
   get state(): Phase {
     return this.phase;
   }
@@ -262,13 +268,30 @@ export class PointerDrag<T extends Draggable, Z> {
   private down(e: PointerEvent): void {
     this.swallowUp = false;
     if (e.button !== 0 || this.phase !== 'idle' || !this.hooks.enabled()) return;
+    const sliding = document.activeViewTransition;
     const target = e.target as Element | null;
+    // A reorder's slide (withReorderMotion) shows its rows as pictures that take no press: it reaches their list (motion.css). Held until the slide has ended, it is the press of the card resting under it then.
+    if (sliding?.types?.has('reorder') && !target?.closest?.('li[data-key]')) {
+      const { clientX: x, clientY: y, pointerType } = e;
+      this.phase = 'waiting';
+      this.waitingFor = e.pointerId;
+      void sliding.finished.then(() => {
+        if (this.phase !== 'waiting') return;
+        this.phase = 'idle';
+        if (this.hooks.enabled()) this.begin(document.elementFromPoint(x, y), x, y, pointerType);
+      });
+      return;
+    }
+    this.begin(target, e.clientX, e.clientY, e.pointerType);
+  }
+
+  private begin(target: Element | null, x: number, y: number, pointerType: string): void {
     const item = target?.closest<HTMLElement>('li[data-key]');
     if (!item || !this.root.contains(item) || !item.closest('[data-zone]')) return;
     if (target?.closest(NOT_ON) || item.classList.contains('pending') || !item.matches(ITEM))
       return;
-    this.press = { item, x: e.clientX, y: e.clientY };
-    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+    this.press = { item, x, y };
+    if (pointerType === 'touch' || pointerType === 'pen') {
       this.phase = 'holding';
       this.press.timer = setTimeout(() => {
         if (this.phase !== 'holding' || !this.press) return;
@@ -298,7 +321,8 @@ export class PointerDrag<T extends Draggable, Z> {
       this.swallow = true;
       setTimeout(() => (this.swallow = false));
     }
-    if (this.phase === 'pressed' || this.phase === 'holding') {
+    if (this.phase === 'waiting' && e.pointerId !== this.waitingFor) return;
+    if (this.phase === 'pressed' || this.phase === 'holding' || this.phase === 'waiting') {
       this.reset();
       return;
     }
@@ -320,7 +344,7 @@ export class PointerDrag<T extends Draggable, Z> {
       return;
     }
     if (this.phase === 'lifted') this.back();
-    else if (this.phase === 'pressed') this.reset();
+    else if (this.phase === 'pressed' || this.phase === 'waiting') this.reset();
   }
 
   private key(e: KeyboardEvent): void {

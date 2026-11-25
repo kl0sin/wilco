@@ -232,6 +232,58 @@ describe('the board drag', () => {
     });
   });
 
+  describe('a press during a reorder’s slide, which reaches the list (its rows are pictures then)', () => {
+    let slid = () => undefined as void;
+    beforeEach(() => {
+      const finished = new Promise<void>((resolve) => (slid = resolve));
+      Object.defineProperty(document, 'activeViewTransition', {
+        configurable: true,
+        get: () => ({ finished, types: new Set(['reorder']) }),
+      });
+    });
+    afterEach(() => {
+      delete (document as { activeViewTransition?: unknown }).activeViewTransition;
+    });
+
+    it('is the press of the card under it once the slide ends, while the button is still down', async () => {
+      made = board();
+      const { lanes, item, seen, under } = made;
+      lanes.todo.querySelector('ol')?.dispatchEvent(pointer('pointerdown', 100, 150));
+      window.dispatchEvent(pointer('pointermove', 110, 160));
+      expect([seen.lifted, made.drag.state]).toEqual([[], 'waiting']);
+      under.el = item('FLT-501').querySelector('a');
+      slid();
+      await Promise.resolve();
+      expect(made.drag.state).toBe('pressed');
+      window.dispatchEvent(pointer('pointermove', 112, 162));
+      expect(seen.lifted).toEqual(['FLT-501']);
+    });
+
+    it('is nothing when the button came up during the slide', async () => {
+      made = board();
+      const { lanes, item, seen, under } = made;
+      lanes.todo.querySelector('ol')?.dispatchEvent(pointer('pointerdown', 100, 150));
+      window.dispatchEvent(pointer('pointerup', 100, 150));
+      under.el = item('FLT-501').querySelector('a');
+      slid();
+      await Promise.resolve();
+      window.dispatchEvent(pointer('pointermove', 120, 170));
+      expect([seen.lifted, made.drag.state]).toEqual([[], 'idle']);
+    });
+
+    it('waits the same when the slide has not drawn its first frame and the press went to the document', async () => {
+      made = board();
+      const { item, seen, under } = made;
+      document.documentElement.dispatchEvent(pointer('pointerdown', 100, 150));
+      expect(made.drag.state).toBe('waiting');
+      under.el = item('FLT-501').querySelector('a');
+      slid();
+      await Promise.resolve();
+      window.dispatchEvent(pointer('pointermove', 112, 162));
+      expect(seen.lifted).toEqual(['FLT-501']);
+    });
+  });
+
   it('picks a card up anywhere on it once the mouse travels, leaving a quiet ghost and a copy that is no card', () => {
     made = board();
     const { item, seen, root } = made;

@@ -162,7 +162,7 @@ async function drag(
   ready: () => Promise<void>,
   { at = 'title', release = true }: { at?: 'title' | 'body'; release?: boolean } = {},
 ): Promise<void> {
-  // A keyboard move slides its lanes in a view transition, and until it ends a press goes to the document, not the card (its rows are pictures then): pick up once it has ended.
+  // A keyboard move slides its lanes in a view transition, and a press during it waits for the slide to end (its rows are pictures then): read the card's box and pick up once it has ended.
   await page.waitForFunction(() => !document.documentElement.matches(':active-view-transition'));
   const item = card(page, key);
   await item.scrollIntoViewIfNeeded();

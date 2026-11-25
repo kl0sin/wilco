@@ -28,7 +28,7 @@ const typedTransitions = (): boolean =>
   typeof ViewTransition !== 'undefined' &&
   'types' in ViewTransition.prototype;
 
-/** Runs `change` inside a view transition of the type `reorder`, so the rows of `lists` slide to their new places (design system 4.2 "reorder"; plan decision 29): the type keeps motion.css's page fade off this transition and the page's root out of it, so the rest of the page stays live and still. At once under reduced motion, without the API, or where it takes no types. Resolves when the slide has finished. */
+/** Runs `change` inside a view transition of the type `reorder`, so the rows of `lists` slide to their new places (design system 4.2 "reorder"; plan decision 29): the type keeps motion.css's page fade off this transition and the page's root out of it, and lets presses through its overlay, so the rest of the page stays live and still (a press on a sliding row is held by PointerDrag until the slide ends). At once under reduced motion, without the API, or where it takes no types. Resolves when the slide has finished. */
 export function withReorderMotion(
   change: () => void,
   appRef: ApplicationRef,

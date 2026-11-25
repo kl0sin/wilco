@@ -144,9 +144,13 @@
     animation: wl-enter-page var(--dur-slow) var(--curve-out) both;
   }
 
-  /* A reorder slides the named rows of the lists it touches and nothing else: the root takes no picture, so the page stays live and still around them (design system 4.2 "reorder"). */
+  /* A reorder slides the named rows of the lists it touches and nothing else: the root takes no picture, so the page stays live and still around them (design system 4.2 "reorder"). The transition's overlay lets presses through to the page; the sliding rows are pictures and take none, so a press on one reaches its list, and the board and the backlog hold it until the slide ends (PointerDrag). */
   html:active-view-transition-type(reorder) {
     view-transition-name: none;
+  }
+
+  html:active-view-transition-type(reorder)::view-transition {
+    pointer-events: none;
   }
 
   /* The moved rows slide on the motion tokens, not the browser's default. */
