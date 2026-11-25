@@ -156,6 +156,9 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
     const more = editedRow.getByRole('button', { name: /^Actions for Anna K\.'s comment, / });
     await more.focus();
     await page.keyboard.press('Enter');
+    // Anna wrote it: Edit comes first, as the design orders the menu, then Copy link.
+    await expect(page.getByRole('menuitem', { name: 'Edit' })).toBeFocused();
+    await page.keyboard.press('ArrowDown');
     await expect(page.getByRole('menuitem', { name: 'Copy link' })).toBeFocused();
     await checkAccessibility(page, 'the stream with a comment’s menu open');
     await page.keyboard.press('Enter');
@@ -224,8 +227,9 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
     await open(page, '#comment-019aa0c0-0000-7000-8000-000000000999');
     await expect(page.getByText('There is no such comment on this issue.')).toBeVisible();
 
-    // Reduced motion: a link lands with focus and nothing moves.
+    // Reduced motion: a link lands with focus and nothing moves. What the toast above started finishes first: a transition begun before the switch keeps its old duration.
     await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(() => moving(page)).toEqual([]);
     await open(page, `#comment-${edited.id}`);
     await expect(editedRow).toBeFocused();
     expect(await moving(page)).toEqual([]);
@@ -254,6 +258,8 @@ test('comments from the API and MCP read in the issue’s one stream, with the f
     await filter(narrow, 'Everything').click();
     await expect(filter(narrow, 'Everything')).toHaveAttribute('aria-pressed', 'true');
     await expect(row(narrow, gone.id)).toBeVisible();
+    // The 58 comments fill the first page: the change rows are on the next.
+    await narrow.getByRole('button', { name: 'Show earlier comments and changes' }).click();
     await expect(rows(narrow).and(narrow.locator(':not([id])')).first()).toBeVisible();
     expect(await narrow.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
       390,
@@ -384,6 +390,7 @@ test('people write, edit and delete comments on the page, and nothing typed is l
     const mineId = (await mine.getAttribute('id'))!.replace('comment-', '');
     await mine.getByRole('button', { name: /^Actions for / }).click();
     await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await expect(editorOf(mine)).toBeFocused();
     await page.keyboard.type(' Marker of mine.');
     const current = (await (await page.request.get(`/api/v1/comments/${mineId}`)).json()) as {
       version: number;
@@ -452,6 +459,7 @@ test('people write, edit and delete comments on the page, and nothing typed is l
 
     // The composer's draft and an edit's draft across a reload.
     await writeButton(page).click();
+    await expect(editorOf(composer(page))).toBeFocused();
     await page.keyboard.type('A draft across a reload.');
     await page.waitForTimeout(300);
     await page.reload();
@@ -461,6 +469,7 @@ test('people write, edit and delete comments on the page, and nothing typed is l
     const latest = rows(page).first();
     await latest.getByRole('button', { name: /^Actions for / }).click();
     await page.getByRole('menuitem', { name: 'Edit' }).click();
+    await expect(editorOf(latest)).toBeFocused();
     await page.keyboard.type(' Edit across a reload.');
     await page.waitForTimeout(300);
     await page.reload();
@@ -521,6 +530,7 @@ test('people write, edit and delete comments on the page, and nothing typed is l
 
     // The editor's toolbar sticks under the top line while a long comment is written.
     await writeButton(page).click();
+    await expect(editorOf(composer(page))).toBeFocused();
     for (let line = 0; line < 40; line++) {
       await page.keyboard.type(`Line ${line} of a long comment.`);
       await page.keyboard.press('Enter');
@@ -544,6 +554,7 @@ test('people write, edit and delete comments on the page, and nothing typed is l
       .getByRole('button', { name: /^Actions for / })
       .click();
     await piotr.getByRole('menuitem', { name: 'Edit' }).click();
+    await expect(editorOf(row(piotr, his.id))).toBeFocused();
     await piotr.keyboard.type(' Typed while it went.');
     expect(
       (await page.request.delete(`/api/v1/comments/${his.id}`, { headers: origin(page) })).status(),
@@ -571,6 +582,7 @@ test('people write, edit and delete comments on the page, and nothing typed is l
       .getByRole('button', { name: /^Actions for / })
       .click();
     await piotr.getByRole('menuitem', { name: 'Edit' }).click();
+    await expect(editorOf(row(piotr, kept.id))).toBeFocused();
     await piotr.keyboard.type(' After it went.');
     expect(
       (

@@ -1,4 +1,5 @@
 import {
+  ChangeDetectorRef,
   Component,
   DestroyRef,
   ElementRef,
@@ -168,6 +169,7 @@ export class DescriptionField {
   private baseline = '';
   private typed = '';
   private readonly injector = inject(Injector);
+  private readonly changes = inject(ChangeDetectorRef);
 
   constructor() {
     const load = inject(DESCRIPTION_EDITOR);
@@ -212,8 +214,10 @@ export class DescriptionField {
 
   /** Inputs set from an effect and outputs subscribed (not `bindings`: those would add code to the initial bundle's core). */
   private mount(type: Type<LoadedDescriptionEditor>): void {
-    const typing = !!this.plain() && document.activeElement === this.plain()?.nativeElement;
     const editor = this.slot().createComponent(type);
+    // Hidden until it has drawn its text (its own afterNextRender, which runs before the one below): the text area keeps the place till then, and the two swap in one task, so nothing on the page moves.
+    const host = editor.location.nativeElement as HTMLElement;
+    host.style.display = 'none';
     effect(
       () => {
         editor.setInput('value', this.value());
@@ -227,9 +231,17 @@ export class DescriptionField {
     editor.instance.changed.subscribe((markdown) => this.value.set(markdown));
     editor.instance.commit.subscribe(() => this.commit.emit());
     editor.instance.escaped.subscribe(() => this.escaped.emit());
-    this.editor = editor;
-    this.loaded.set(true);
-    if (typing) editor.instance.focus();
+    afterNextRender(
+      () => {
+        const typing = !!this.plain() && document.activeElement === this.plain()?.nativeElement;
+        host.style.removeProperty('display');
+        this.editor = editor;
+        this.loaded.set(true);
+        this.changes.detectChanges();
+        if (typing) editor.instance.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Typed into the plain text area, which hands back LF: the description's endings come back through the one exit. */

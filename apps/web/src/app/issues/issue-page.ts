@@ -626,7 +626,8 @@ export class IssuePage {
   /** Lands on a comment: on its row when the list shows it, else after reading the stream through it (Everything for this visit, decision 11). Says why when it lands nowhere. */
   private async land(id: string): Promise<void> {
     await this.rendered();
-    if (this.ring(id)) return;
+    // While a filter's first page is on its way the rows shown are about to go: the read through the comment takes its place.
+    if (!this.switching() && this.ring(id)) return;
     this.reading.set(true);
     const outcome = await this.store.activityThrough(id);
     this.reading.set(false);
@@ -657,7 +658,9 @@ export class IssuePage {
     const again = row.classList.contains('wl-landed');
     this.landedRow?.classList.remove('wl-landed');
     this.landedRow = row;
-    const ms = Number.parseFloat(getComputedStyle(row).getPropertyValue('--dur-ring')) || RING_MS;
+    // The production build writes the token in seconds (.7s), the source in ms.
+    const token = getComputedStyle(row).getPropertyValue('--dur-ring').trim();
+    const ms = Number.parseFloat(token) * (token.endsWith('ms') ? 1 : 1000) || RING_MS;
     const start = () => {
       row.classList.add('wl-landed');
       this.landedTimer = setTimeout(() => row.classList.remove('wl-landed'), ms);

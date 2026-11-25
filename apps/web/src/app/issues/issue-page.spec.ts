@@ -2038,6 +2038,42 @@ describe('IssuePage: the stream of comments and changes', () => {
     });
   });
 
+  it('lands through the comment when a link comes while a filter’s page is on its way, not on a row about to go', async () => {
+    let release = () => undefined as void;
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    const { el, fixture } = await render(
+      {
+        'GET /issues/FLT-449/activity': stream([first, gone, created]),
+        'GET /issues/FLT-449/activity?show=comments': stream([first]),
+        [`GET /issues/FLT-449/activity?through=${GONE_ID}`]: stream([first, gone, created]),
+      },
+      { held: { 'GET /issues/FLT-449/activity?show=comments': hold } },
+    );
+    filter(el, 'Comments').click();
+    await TestBed.inject(Router).navigateByUrl(`/#comment-${GONE_ID}`);
+    await new Promise((done) => setTimeout(done, 50));
+    release();
+    await fixture.whenStable();
+    expect([document.activeElement, pressed(el)]).toEqual([row(GONE_ID), 'Everything']);
+  });
+
+  it('keeps the ring for --dur-ring written in seconds, as the production build writes it', async () => {
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((node, pseudo) => {
+      const style = real(node, pseudo);
+      const read = style.getPropertyValue.bind(style);
+      style.getPropertyValue = (name: string) => (name === '--dur-ring' ? '.3s' : read(name));
+      return style;
+    });
+    const { fixture } = await render({
+      'GET /issues/FLT-449/activity': stream([titled, first, created]),
+    });
+    await goTo(`comment-${COMMENT_ID}`, fixture);
+    await vi.waitFor(() => expect(document.activeElement).toBe(row(COMMENT_ID)));
+    await new Promise((done) => setTimeout(done, 100));
+    expect(row(COMMENT_ID)?.classList.contains('wl-landed')).toBe(true);
+  });
+
   it('reads a comment that is not loaded through it, then lands on it', async () => {
     const { server, fixture } = await render({
       [`GET /issues/FLT-449/activity?through=${LATER_ID}`]: stream([titled, later], 'c9'),

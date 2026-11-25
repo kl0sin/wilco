@@ -210,10 +210,10 @@ test.describe('keys', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
   });
 
-  /** Tabs until the element named `name` (by role) has focus, at most the whole page. */
+  /** Tabs until the element named `name` (by role) has focus, at most the whole page (about 390 stops before "Show a failure" since the comment samples; the cap leaves room). */
   async function tabTo(page: Page, role: 'button' | 'link' | 'radio' | 'textbox', name: string) {
     const target = page.getByRole(role, { name, exact: true }).first();
-    for (let i = 0; i < 400; i++) {
+    for (let i = 0; i < 1000; i++) {
       if (await target.evaluate((node) => node === document.activeElement)) return target;
       await page.keyboard.press('Tab');
     }
