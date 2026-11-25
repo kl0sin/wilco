@@ -672,6 +672,43 @@ describe('Select', () => {
     ]).toEqual(['option', 'Piotr']);
   });
 
+  it('goes with Arrow Down to the first option shown, the one Enter would choose, when what was typed also matches the chosen option further down', async () => {
+    const { fixture, el, settle, press } = await render(Ranked);
+    el.querySelector<HTMLButtonElement>('app-select button')?.click();
+    await settle();
+    type(field(), 'o');
+    await settle();
+    expect(options().map((option) => option.textContent?.trim())).toEqual([
+      'Vostok',
+      'Tokyo',
+      'Kolkata',
+    ]);
+    // While the search field has the focus, the row Enter would choose is marked, and only it.
+    expect(options().map((option) => option.classList.contains('next'))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    await press(field(), 'ArrowDown', 40);
+    expect(document.activeElement?.textContent?.trim()).toBe('Vostok');
+    expect(options().some((option) => option.classList.contains('next'))).toBe(false);
+    // The listbox's keyboard goes on from there.
+    await press(document.activeElement, 'ArrowDown', 40);
+    expect(document.activeElement?.textContent?.trim()).toBe('Tokyo');
+    await press(document.activeElement, 'ArrowUp', 38);
+    await press(document.activeElement, 'Enter', 13);
+    expect(fixture.componentInstance.zone()).toBe('Antarctica/Vostok');
+  });
+
+  it('marks no row while nothing is typed, and goes with Arrow Down to the chosen option then', async () => {
+    const { el, settle, press } = await render(Ranked);
+    el.querySelector<HTMLButtonElement>('app-select button')?.click();
+    await settle();
+    expect(options().some((option) => option.classList.contains('next'))).toBe(false);
+    await press(field(), 'ArrowDown', 40);
+    expect(document.activeElement?.textContent?.trim()).toBe('Tokyo');
+  });
+
   it('chooses the first option shown with Enter in the search field, and nothing while the field is empty', async () => {
     const { fixture, el, settle } = await render(Picker);
     const trigger = el.querySelector<HTMLButtonElement>('app-select button');

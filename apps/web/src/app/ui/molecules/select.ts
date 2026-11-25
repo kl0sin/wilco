@@ -21,6 +21,7 @@ import {
   output,
   signal,
   viewChild,
+  viewChildren,
 } from '@angular/core';
 import type { PersonRef } from '@wilco/contracts';
 import { Face } from '../atoms/face';
@@ -81,7 +82,7 @@ const PILL_POSITIONS: ConnectedPosition[] = [...POSITIONS, ...PROPERTY_POSITIONS
 /** `field`: the 40 px form control. `property`: the Details rail's value (issue-c-rail frames 01 to 06), the shared `.wl-prop` look: as tall as a rail row (`--prop-row`), transparent until hovered, its chevron always there in `--text3`. `pill`: a property in a row of pills (the New issue dialog, variant B), `property-pill.css`: as wide as its value, no chevron, filled while set and an outline while the chosen option is `unset`; the property look's panel. */
 export type SelectLook = 'field' | 'property' | 'pill';
 
-/** One choice from a list (controls and controls-m6 mockups; docs/design/design-system.md 5.5 Select menu): a 40 px trigger that shows the chosen label (or `placeholder` while no option has the value) and opens a listbox under it. Inside a field (FIELD_CONTEXT) the trigger takes the field's id and description and is named by the field's label and the value it shows ("Expires In 90 days"); outside one, `label` names it the same way ("Role of Piotr Member"), so the visible text is in the name. Enter, Space and the arrows open it on the chosen option; CDK's listbox gives arrows, Home, End and type-ahead; Enter or a click chooses, and Escape or a click outside closes without a change; focus goes back to the trigger. Tab and Shift+Tab close it too, with focus put back on the trigger before the browser moves it, so focus goes on to the next or previous stop of the form instead of the end of the page, where CDK's overlay keeps the list. `searchable` puts a search field before the listbox (a sibling, never inside it), focused on open: typing removes the options whose label does not match, Arrow Down moves into the list, the first Escape clears the field and the second closes. Disabled, it stays in the tab order, does not open and explains why through `aria-describedby`; busy, it keeps the old value, says so with `aria-busy` and does not open. */
+/** One choice from a list (controls and controls-m6 mockups; docs/design/design-system.md 5.5 Select menu): a 40 px trigger that shows the chosen label (or `placeholder` while no option has the value) and opens a listbox under it. Inside a field (FIELD_CONTEXT) the trigger takes the field's id and description and is named by the field's label and the value it shows ("Expires In 90 days"); outside one, `label` names it the same way ("Role of Piotr Member"), so the visible text is in the name. Enter, Space and the arrows open it on the chosen option; CDK's listbox gives arrows, Home, End and type-ahead; Enter or a click chooses, and Escape or a click outside closes without a change; focus goes back to the trigger. Tab and Shift+Tab close it too, with focus put back on the trigger before the browser moves it, so focus goes on to the next or previous stop of the form instead of the end of the page, where CDK's overlay keeps the list. `searchable` puts a search field before the listbox (a sibling, never inside it), focused on open: typing removes the options whose label does not match, Arrow Down moves into the list (on the first option shown, the one Enter there chooses, once something is typed), the first Escape clears the field and the second closes. Disabled, it stays in the tab order, does not open and explains why through `aria-describedby`; busy, it keeps the old value, says so with `aria-busy` and does not open. */
 @Component({
   selector: 'app-select',
   imports: [
@@ -171,6 +172,8 @@ export type SelectLook = 'field' | 'property' | 'pill';
             [label]="searchLabel() ?? label() ?? find"
             [(value)]="query"
             (keydown)="searchKey($event)"
+            (focusin)="searching.set(true)"
+            (focusout)="searching.set(false)"
           />
         }
         @if (shown().length) {
@@ -186,6 +189,7 @@ export type SelectLook = 'field' | 'property' | 'pill';
               <div
                 class="option wl-option"
                 [class.divided]="option.divided"
+                [class.next]="option === next()"
                 [cdkOption]="option.value"
                 [cdkOptionTypeaheadLabel]="option.label"
                 tabindex="-1"
@@ -342,6 +346,11 @@ export type SelectLook = 'field' | 'property' | 'pill';
       line-height: var(--lh-small);
       overflow-wrap: anywhere;
     }
+    /* The row Enter in the search field would choose, as the project switcher marks its active row; the chosen option keeps its ink. */
+    .option.next:not([aria-selected='true']) {
+      background: var(--hover);
+      box-shadow: var(--ring-hairline);
+    }
     .drawn {
       display: flex;
       align-items: center;
@@ -445,8 +454,11 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   protected readonly open = signal(false);
   protected readonly width = signal(0);
   protected readonly query = signal('');
+  /** The search field has the focus. */
+  protected readonly searching = signal(false);
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   private readonly list = viewChild(CdkListbox);
+  private readonly rows = viewChildren(CdkOption);
   private readonly search = viewChild(SearchField);
 
   protected readonly chosen = computed(
@@ -468,6 +480,10 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
       .sort((a, b) => a.fit - b.fit)
       .map(({ option }) => option);
   });
+  /** The option Enter in the search field would choose, marked while the field has the focus and something is typed (the project switcher's active row). */
+  protected readonly next = computed(() =>
+    this.searching() && this.query().trim() ? this.shown()[0] : undefined,
+  );
   /** The listbox's value: the chosen option while it is shown (CDK refuses a value none of its options has). */
   protected readonly selected = computed(() =>
     this.shown().some((option) => option.value === this.value()) ? [this.value()] : [],
@@ -535,12 +551,22 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
     if (event.key === 'Tab') this.close(true);
   }
 
-  /** In the search field: Arrow Down goes into the list; Enter chooses the first option shown once something is typed (nothing while the field is empty, where it would pick the first option by accident), and never submits a form around the select; Escape clears what was typed, and only an empty field lets it close the list. */
+  /** In the search field: Arrow Down goes into the list, on the first option shown once something is typed; Enter chooses the first option shown once something is typed (nothing while the field is empty, where it would pick the first option by accident), and never submits a form around the select; Escape clears what was typed, and only an empty field lets it close the list. */
   protected searchKey(event: KeyboardEvent): void {
     if (event.key === 'ArrowDown') {
       event.preventDefault();
-      // After the render: what was just typed may have taken the option the listbox would focus away.
-      afterNextRender(() => this.list()?.focus(), { injector: this.injector });
+      // After the render: what was just typed may have taken the option the listbox would focus away. Once something is typed it goes to the first option shown, the one Enter chooses (the listbox itself would go to the chosen option, wherever the ranking put it), made active too so the listbox's arrows go on from there.
+      afterNextRender(
+        () => {
+          const list = this.list();
+          const first = this.query().trim() ? this.rows()[0] : undefined;
+          if (list && first) {
+            list._setActiveOption(first);
+            first.focus();
+          } else list?.focus();
+        },
+        { injector: this.injector },
+      );
     } else if (event.key === 'Enter') {
       event.preventDefault();
       const [first] = this.query().trim() ? this.shown() : [];
