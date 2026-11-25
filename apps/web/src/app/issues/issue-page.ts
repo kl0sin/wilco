@@ -192,7 +192,6 @@ export class IssuePage {
   private readonly session = inject(SessionStore);
   /** From the caller's role in the project (decision 6), never the session's rules: a Viewer changes nothing, a Member of a private project may. */
   protected readonly canUpdate = computed(() => mayWork(this.store.project()));
-  private readonly session = inject(SessionStore);
   private readonly location = inject(Location);
   /** The address's fragment: a link to one comment lands on it (comments design "A link to one comment"). */
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
