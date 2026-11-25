@@ -224,7 +224,7 @@ export class CommentService {
     });
   }
 
-  // Edit and delete by comment id: the id parsed, the project found by its key and locked, the caller and the read checked on the locked row, the comment locked (FOR NO KEY UPDATE of the comment only: an issue save never waits for it), then the ability; `work` does the rest.
+  // Edit and delete by comment id: the id parsed, the project of a comment the caller can see found by its key and locked, the caller and the read checked on the locked row, the comment locked (FOR NO KEY UPDATE of the comment only: an issue save never waits for it), then the ability; `work` does the rest.
   private async command<T>(
     access: Access,
     id: string,
@@ -238,6 +238,8 @@ export class CommentService {
       .innerJoin('project', 'project.id', 'issue_comment.project_id')
       .select('project.key')
       .where('issue_comment.id', '=', commentId)
+      // A hidden comment ends here, as a made-up id does: no transaction, no lock, nothing to time.
+      .where('project.id', 'in', visibleProjectIds(this.db, access))
       .executeTakeFirst();
     if (!where) throw commentNotFound();
     return this.audit.refusals(() =>

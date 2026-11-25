@@ -1,10 +1,12 @@
 import { Logger } from '@nestjs/common';
 import type { HttpException } from '@nestjs/common';
 import { commentSchema } from '@wilco/contracts';
-import { sql } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import type request from 'supertest';
 import { type CallerBinding, defineAbilityFor } from '../src/access/ability.js';
 import type { Access } from '../src/access/access.js';
+import { KYSELY } from '../src/db/db.module.js';
+import type { DB } from '../src/db/db.types.js';
 import { CommentService } from '../src/issues/comment.service.js';
 import { IssueService } from '../src/issues/issue.service.js';
 import { signInAs } from './support/auth.js';
@@ -109,14 +111,20 @@ describe('comment leaks', () => {
     ).toEqual([]);
   });
 
-  it('answers a comment of a deleted issue with 404 to everyone, an Owner included, on GET, PATCH and DELETE', async () => {
+  it('answers a comment of a deleted issue with 404 to everyone, an Owner included, on GET, PATCH and DELETE, and an add to it as a missing issue', async () => {
     for (const who of [f.anna, f.piotr, jan]) {
       await as(who).get(`/comments/${ofDeleted}`).expect(404, COMMENT_NOT_FOUND);
       await as(who)
         .patch(`/comments/${ofDeleted}`, { body: 'Still?', version: 1 })
         .expect(404, COMMENT_NOT_FOUND);
       await as(who).delete(`/comments/${ofDeleted}`).expect(404, COMMENT_NOT_FOUND);
+      const missing = await as(who).post('/issues/DSP-9/comments', { body: 'Late note' });
+      expect(missing.status).toBe(404);
+      expect(seen(await as(who).post('/issues/DSP-2/comments', { body: 'Late note' }))).toEqual(
+        seen(missing),
+      );
     }
+    expect(await rows(sql`select 1 from issue_comment where body = 'Late note'`)).toEqual([]);
     expect(
       (
         await one(
@@ -124,6 +132,21 @@ describe('comment leaks', () => {
         )
       ).body,
     ).toBe('On an old sheet');
+  });
+
+  it('ends an edit or a delete of a hidden comment where a made-up id ends, before any transaction', async () => {
+    const transaction = vi.spyOn(f.app.get<Kysely<DB>>(KYSELY), 'transaction');
+    try {
+      for (const id of [hidden, await uuidv7()]) {
+        await as(f.piotr)
+          .patch(`/comments/${id}`, { body: 'Mine now', version: 1 })
+          .expect(404, COMMENT_NOT_FOUND);
+        await as(f.piotr).delete(`/comments/${id}`).expect(404, COMMENT_NOT_FOUND);
+      }
+      expect(transaction).not.toHaveBeenCalled();
+    } finally {
+      transaction.mockRestore();
+    }
   });
 
   it('answers a token limited to another project 404 from the service for all of them', async () => {
