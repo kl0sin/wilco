@@ -480,7 +480,11 @@ export class CommandMenu {
       return {
         shown: {
           text: $localize`Nothing matches “${typed}:query:”`,
-          detail: $localize`Issue titles and keys are searched in every project you can see.`,
+          // One character runs no search (see `search`): the line says what would.
+          detail:
+            this.normal().length >= 2
+              ? $localize`Issue titles and keys are searched in every project you can see.`
+              : $localize`Type 2 or more characters to search issue titles and keys.`,
         },
         said: $localize`Nothing matches ${typed}:query:.`,
       };

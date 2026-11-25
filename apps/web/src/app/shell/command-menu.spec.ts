@@ -576,9 +576,11 @@ describe('CommandMenu', () => {
     );
     await type('bac');
     expect(message()).toBe('');
-    // One character cannot be searched: the miss shows at once.
+    // One character cannot be searched: the miss shows at once, and says what would search.
     await type('q');
-    expect(message()).toMatch(/^Nothing matches “q”/);
+    expect(message()).toBe(
+      'Nothing matches “q” Type 2 or more characters to search issue titles and keys.',
+    );
   });
 
   describe('issues', () => {
