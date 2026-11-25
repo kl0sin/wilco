@@ -101,7 +101,7 @@ async function page(routes: Record<string, Reply | readonly Reply[]> = {}) {
   const server = fakeServer({
     'GET /issues/FLT-449': ok(fleetIssue()),
     'GET /projects/FLT': ok(FLEET),
-    'GET /issues/FLT-449/history': ok({ items: [], nextCursor: null }),
+    'GET /issues/FLT-449/activity': ok({ items: [], nextCursor: null }),
     'GET /projects/FLT/people': ok([{ id: ANNA.user.id, name: ANNA.user.name, image: null }]),
     'GET /projects/FLT/sprints': ok(SPRINTS),
     ...routes,

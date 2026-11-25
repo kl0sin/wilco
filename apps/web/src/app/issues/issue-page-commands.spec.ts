@@ -46,7 +46,7 @@ async function render(
   const server = fakeServer({
     'GET /issues/FLT-449': ok(issue),
     'GET /projects/FLT': ok(project),
-    'GET /issues/FLT-449/history': ok({ items: [], nextCursor: null }),
+    'GET /issues/FLT-449/activity': ok({ items: [], nextCursor: null }),
     'GET /projects/FLT/people': ok([PEOPLE.anna, PEOPLE.piotr, PEOPLE.jan]),
     'GET /projects/FLT/sprints': ok(SPRINTS),
     ...routes,
@@ -510,7 +510,7 @@ describe('IssuePage, its commands for the command menu', () => {
     const { fixture, commands } = await render(REVIEW, {
       routes: {
         'GET /issues/FLT-450': ok(other),
-        'GET /issues/FLT-450/history': ok({ items: [], nextCursor: null }),
+        'GET /issues/FLT-450/activity': ok({ items: [], nextCursor: null }),
       },
     });
     fixture.componentRef.setInput('key', 'FLT-450');
