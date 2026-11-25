@@ -1,0 +1,878 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Organisation settings: two variants</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&family=Martian+Mono:wght@500;700&family=Big+Shoulders+Display:wght@800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --rail: #E9EDF4; --sheet: #F6F7FA; --lane: #ECEFF4; --card: #FFFFFF; --soft: #F3F5F9;
+    --text: #0E1428; --text2: #3A4359; --text3: #545E76; --ring: #C9CEDA; --ring2: #848CA0;
+    --hair: rgba(13,20,38,.12); --signal: #FF4F00; --on-signal: #0E1428; --blue: #2F6FE8; --veil: rgba(14,20,40,.38);
+    --danger: #C42B3B; --ok: #1C8F50; --hover: rgba(13,20,38,.05); --press: rgba(13,20,38,.09);
+    --sh-card: 0 0 0 1px rgba(14,20,40,.06), 0 1px 2px rgba(14,20,40,.04);
+    --sh-pop: 0 0 0 1px rgba(13,20,38,.08), 0 16px 40px rgba(13,20,38,.16);
+    --face-anna: #FF8A5B; --face-anna-shade: #C8285E; --face-anna-ink: #2A0E1A;
+    --face-piotr: #4C8DFF; --face-piotr-shade: #2E5FD0; --face-piotr-ink: #08163A;
+    --face-maja: #2CC4BC; --face-maja-ink: #05302E;
+    --tile-dsp: #D22B8B; --tile-dpf: #0A8F89;
+    --ease: cubic-bezier(.2,0,0,1);
+  }
+  [data-theme="dark"] {
+    color-scheme: dark;
+    --rail: #070B17; --sheet: #0D1324; --lane: #111930; --card: #18213A; --soft: #202A47;
+    --text: #EAEEF8; --text2: #BAC2D6; --text3: #A1AAC1; --ring: #36415F; --ring2: #6E7892;
+    --hair: rgba(255,255,255,.12); --signal: #FF6420; --on-signal: #0A0F1E; --blue: #5B93FF; --veil: rgba(3,6,14,.6);
+    --danger: #FF7B86; --ok: #3CC27A; --hover: rgba(255,255,255,.05); --press: rgba(255,255,255,.09);
+    --sh-card: 0 0 0 1px rgba(255,255,255,.07);
+    --sh-pop: 0 0 0 1px rgba(255,255,255,.1), 0 16px 40px rgba(0,0,0,.5);
+  }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  mark { background: none; color: inherit; font-weight: 700; text-decoration: underline; text-decoration-color: var(--signal); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+  html, body { margin: 0; }
+  body { background: var(--rail); color: var(--text); font: 400 14px/20px "Instrument Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  svg.i { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  kbd { font: 700 10px/1 "Martian Mono", monospace; padding: 4px 5px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--ring2); color: var(--text2); }
+  code, .mono { font: 500 12px/18px "Martian Mono", monospace; }
+
+  /* Prototype strip: not product, drawn in ink so it never reads as the app. */
+  .proto { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; padding: 8px 16px; background: var(--text); color: var(--card); font-size: 13px; }
+  .proto b { font-weight: 650; }
+  .proto .seg { display: inline-flex; padding: 2px; border-radius: 999px; background: rgba(127,127,127,.22); }
+  .proto .seg button { border: 0; background: none; padding: 4px 11px; border-radius: 999px; font-weight: 550; color: inherit; opacity: .78; }
+  .proto .seg button[aria-pressed="true"] { background: var(--card); color: var(--text); opacity: 1; }
+  .proto .grp { display: inline-flex; align-items: center; gap: 8px; }
+  .proto .lbl { opacity: .7; }
+  .proto .rec { font: 700 10px/1 "Martian Mono", monospace; padding: 4px 6px; border-radius: 5px; background: var(--signal); color: var(--on-signal); }
+  .proto select { border: 0; border-radius: 999px; padding: 4px 8px; background: var(--card); color: var(--text); font-weight: 550; }
+  .savebar .outcome { color: var(--text2); }
+  .proto .about { margin-left: auto; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; padding: 4px 0; }
+  .proto :focus-visible { outline-color: var(--card); }
+
+  /* Shell */
+  .app { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: calc(100vh - 44px); }
+  .side { display: flex; flex-direction: column; gap: 4px; padding: 12px; position: sticky; top: 0; height: 100vh; max-height: calc(100vh - 44px); }
+  .brand { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 4px 0 8px; }
+  .brand svg { width: 24px; height: 24px; }
+  .brand .word { font: 800 24px/1 "Big Shoulders Display", sans-serif; margin-top: -2px; }
+  .brand .grow { flex: 1; }
+  .icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--text2); }
+  .icon-btn:hover { background: var(--hover); color: var(--text); }
+  .switcher { display: flex; align-items: center; gap: 10px; padding: 8px; margin-top: 8px; border-radius: 9px; }
+  .tile { width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center; color: #fff; font: 800 12px/1 "Big Shoulders Display", sans-serif; letter-spacing: .02em; flex: none; }
+  .tile.sm { width: 20px; height: 20px; border-radius: 5px; font-size: 9px; }
+  .switcher .n { font-weight: 650; line-height: 18px; } .switcher .k { font: 500 11px/14px "Martian Mono", monospace; color: var(--text3); }
+  .switcher svg.i { margin-left: auto; color: var(--text3); }
+  .search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 8px 0 10px; margin: 4px 0 8px; border-radius: 9px; background: var(--card); box-shadow: var(--sh-card); color: var(--text3); }
+  .search span { flex: 1; }
+  .nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav a { position: relative; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 9px; color: var(--text2); font-weight: 500; text-decoration: none; transition: background-color .12s var(--ease), color .12s; }
+  .nav a svg.i { color: var(--text3); }
+  .nav a:hover { background: var(--hover); color: var(--text); }
+  .nav a[aria-current] { background: var(--card); color: var(--text); font-weight: 650; box-shadow: var(--sh-card); }
+  .nav a[aria-current] svg.i { color: var(--text); }
+  .nav a[aria-current]::before { content: ""; position: absolute; left: -12px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--signal); }
+  .group { margin: 14px 10px 4px; font-size: 12.5px; font-weight: 550; color: var(--text3); }
+  .side .grow { flex: 1; }
+  .account { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 9px; }
+  .account svg.face { width: 28px; height: 28px; flex: none; }
+  .account .n { font-weight: 650; line-height: 18px; } .account .r { font-size: 12.5px; color: var(--text3); line-height: 16px; }
+
+  .sheet { margin: 8px 8px 8px 0; border-radius: 16px; background: var(--sheet); box-shadow: 0 0 0 1px var(--hair); min-width: 0; }
+  .topbar { display: none; }
+  .page { max-width: 1184px; padding: 18px 28px 48px; }
+  .crumbs { display: flex; align-items: center; gap: 8px; height: 28px; color: var(--text2); font-size: 14px; }
+  .crumbs svg.i { width: 12px; height: 12px; color: var(--text3); }
+  .crumbs [aria-current] { color: var(--text); font-weight: 550; }
+  h1 { font: 800 38px/40px "Big Shoulders Display", sans-serif; margin: 22px 0 6px; letter-spacing: .005em; }
+  .lead { margin: 0; color: var(--text2); max-width: 68ch; }
+
+  /* B's section links, as app-settings-nav draws them: links in a row on a hairline, no icons, the current one marked with aria-current. */
+  .snav ul { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 24px 0 0; padding: 0; list-style: none; box-shadow: inset 0 -1px var(--hair); }
+  .snav a { display: flex; align-items: center; min-height: 40px; padding: 0 2px; color: var(--text2); font-weight: 500; text-decoration: none; transition: color .12s; }
+  .snav a:hover:not([aria-current]) { color: var(--text); }
+  .snav a[aria-current] { color: var(--text); font-weight: 650; box-shadow: inset 0 -2px var(--text); }
+
+  .layout { display: grid; grid-template-columns: minmax(0, 744px); gap: 24px; margin-top: 28px; align-items: start; }
+  /* B: app-split, the main column and an aside of --aside-width (380) with a 32 gap. */
+  [data-variant="B"] .layout { grid-template-columns: minmax(0, 1fr) 380px; gap: 32px; margin-top: 24px; }
+  h2 { font-size: 16px; line-height: 22px; font-weight: 650; margin: 0 0 4px; }
+  .section > h2 { margin-bottom: 12px; }
+  .section > .shead + .sub, .section > h2 + .sub { margin-top: -8px; }
+  .section + .section { margin-top: 36px; }
+  [data-variant="B"] .section + .section { margin-top: 0; }
+  .section > .sub { margin: 0 0 16px; color: var(--text2); }
+
+  .card { background: var(--card); border-radius: 14px; box-shadow: var(--sh-card); }
+  .form { display: flex; flex-direction: column; gap: 24px; padding: 28px; }
+  .field { display: grid; gap: 6px; }
+  .label { font-weight: 600; }
+  .hint { margin: 0; font-size: 12.5px; line-height: 18px; color: var(--text3); }
+  .error { margin: 0; font-size: 13px; line-height: 18px; color: var(--danger); }
+  .input { display: block; width: 100%; height: 40px; padding: 0 14px; border: 0; border-radius: 9px; background: var(--card); box-shadow: inset 0 0 0 1px var(--ring2); caret-color: var(--signal); transition: box-shadow .12s var(--ease); }
+  [data-theme="dark"] .input { background: #121A2E; }
+  .input[aria-invalid="true"] { box-shadow: inset 0 0 0 1.5px var(--danger); }
+  .name { max-width: 420px; }
+
+  /* Time zone combobox: one field; typing filters, the list drops below. */
+  .tz { position: relative; }
+  .tz .input { padding-right: 150px; text-overflow: ellipsis; }
+  .tz .input::placeholder { color: var(--text3); opacity: 1; }
+  .tz .adorn { position: absolute; right: 12px; top: 0; height: 40px; display: flex; align-items: center; gap: 10px; pointer-events: none; color: var(--text3); font-size: 13px; }
+  .tz .adorn .off { font: 500 11.5px/1 "Martian Mono", monospace; color: var(--text2); }
+  .tz .adorn svg.i { color: var(--text3); transition: transform .16s var(--ease); }
+  .tz.open .adorn svg.i { transform: rotate(180deg); }
+  .tz.open .adorn .now, .tz.open .adorn .off { visibility: hidden; }
+  .pop { position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; background: var(--card); border-radius: 14px; box-shadow: var(--sh-pop); overflow: hidden; transform-origin: top center; animation: drop .17s var(--ease); }
+  @keyframes drop { from { opacity: 0; transform: translateY(-5px) scale(.98); } }
+  .pop[hidden] { display: none; }
+  .list { position: relative; max-height: 344px; overflow: auto; margin: 0; padding: 6px; list-style: none; overscroll-behavior: contain; scroll-padding: 34px 0 6px; }
+  .list .gh { position: sticky; top: -6px; z-index: 1; padding: 10px 10px 6px; margin: 0 -6px; font-size: 12px; font-weight: 600; color: var(--text3); background: var(--card); }
+  .opt { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; gap: 4px 10px; min-height: 44px; padding: 5px 10px; border-radius: 9px; cursor: pointer; }
+  .opt .ck { color: var(--text); visibility: hidden; }
+  .opt[aria-selected="true"] .ck { visibility: visible; }
+  .opt .c { font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .opt .r { display: block; font-size: 12.5px; line-height: 16px; color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .opt .o { font: 500 11.5px/1 "Martian Mono", monospace; color: var(--text2); }
+  .opt .t { width: 44px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text3); }
+  .opt:hover { background: var(--hover); }
+  .opt.active { background: var(--text); color: var(--card); }
+  .opt.active .r, .opt.active .o, .opt.active .t, .opt.active .ck { color: inherit; opacity: .8; }
+  .empty { padding: 18px 12px; color: var(--text2); }
+  .popfoot { display: flex; gap: 14px; flex-wrap: wrap; padding: 9px 14px; box-shadow: inset 0 1px var(--hair); font-size: 12px; color: var(--text3); }
+  .popfoot kbd { margin-right: 4px; }
+
+  .suggest { display: inline; justify-self: start; text-align: left; border: 0; background: none; padding: 2px 0; color: var(--text2); font-size: 13px; }
+  .suggest b { color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--ring2); text-underline-offset: 3px; }
+  .suggest:hover b { text-decoration-color: var(--text); }
+
+  /* What changes: plain text under the field, rows on hairlines, no frame. */
+  .impact { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .22s var(--ease), opacity .22s; opacity: 0; }
+  .impact.on { grid-template-rows: 1fr; opacity: 1; }
+  .impact > div { overflow: hidden; }
+  .impact .in { padding-top: 4px; }
+  .impact h3 { margin: 0 0 4px; font-size: 14px; font-weight: 650; }
+  .impact p { margin: 0 0 8px; color: var(--text2); max-width: 68ch; }
+  .runs { margin: 10px 0 10px; padding: 0; list-style: none; }
+  .run { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 2px 12px; align-items: start; padding: 10px 0; box-shadow: inset 0 1px var(--hair); }
+  .run:last-child { box-shadow: inset 0 1px var(--hair), inset 0 -1px var(--hair); }
+  .run .tile { margin-top: 0; }
+  .run .w b { font-weight: 600; } .run .w span { color: var(--text3); }
+  .run .s { text-align: right; font-variant-numeric: tabular-nums; color: var(--text2); white-space: nowrap; }
+  .run .s .was { display: block; font-size: 12.5px; color: var(--text3); }
+  .run .why { grid-column: 2 / -1; margin: 4px 0 0; color: var(--text2); }
+  .run.ends .s { color: var(--danger); font-weight: 600; }
+
+  /* Save bar, as app-save-bar draws it: sticky, ink Save, line Discard. */
+  .savebar { position: sticky; bottom: 16px; z-index: 10; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; margin-top: 16px; padding: 10px 10px 10px 18px; border-radius: 14px; background: var(--card); box-shadow: 0 0 0 1px var(--hair), 0 12px 32px rgba(13,20,38,.18); animation: rise .2s var(--ease); }
+  .savebar[hidden] { display: none; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  .savebar .lab { display: inline-flex; align-items: center; gap: 8px; font-weight: 550; }
+  .savebar .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--signal); }
+  .savebar .acts { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .btn { height: 36px; padding: 0 16px; border-radius: 999px; border: 0; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; background: none; box-shadow: inset 0 0 0 1px var(--ring2); transition: background-color .12s, transform .12s var(--ease); }
+  .btn:hover { background: var(--hover); }
+  .btn:active { transform: scale(.98); }
+  .btn.ink { background: var(--text); color: var(--card); box-shadow: none; min-width: 76px; justify-content: center; }
+  .btn[aria-disabled="true"] { opacity: .5; cursor: default; }
+  .btn .spin { width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .saved { display: inline-flex; align-items: center; gap: 6px; color: var(--ok); font-weight: 600; font-size: 13px; animation: rise .2s var(--ease); }
+  .saved svg.i { width: 12px; height: 12px; stroke-width: 2; }
+
+  /* Read-only: a definition list, as the project's General does for a Member. */
+  .read { display: grid; grid-template-columns: 176px minmax(0, 1fr); gap: 0; margin: 0; padding: 8px 28px; }
+  .read dt, .read dd { margin: 0; padding: 16px 0; box-shadow: inset 0 -1px var(--hair); }
+  .read dt { color: var(--text2); font-weight: 550; }
+  .read dd .hint { margin-top: 2px; }
+  .read > :nth-last-child(-n+2) { box-shadow: none; }
+
+  /* Sign-in facts: hairline table inside a card. */
+  .facts { margin: 0; padding: 4px 28px; }
+  .fact { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: 4px 16px; align-items: baseline; padding: 14px 0; box-shadow: inset 0 -1px var(--hair); }
+  .fact:last-child { box-shadow: none; }
+  .fact dt { font-weight: 550; color: var(--text2); }
+  .fact dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .fact .env { color: var(--text3); }
+  .state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+  .state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .state.off { color: var(--text3); } .state.off::before { background: none; box-shadow: inset 0 0 0 1.5px var(--ring2); }
+  .copy { border: 0; background: none; padding: 2px 4px; margin-left: 4px; color: var(--text3); border-radius: 6px; vertical-align: -3px; }
+  .copy:hover { color: var(--text); background: var(--hover); }
+
+  /* Custom fields section (B): today's /settings/fields content, its Create field now the section's own action. Rows as org-fields-page.css: name, type (120), chips, More; 16/24 inset. */
+  .shead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .shead h2 { margin: 0; }
+  .btn.accent { background: var(--signal); color: var(--on-signal); box-shadow: none; }
+  .btn svg.i { width: 14px; height: 14px; stroke-width: 2; }
+  .flist { margin: 0; padding: 0; list-style: none; }
+  .frow { display: grid; grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1.3fr) 28px; align-items: center; column-gap: 24px; min-height: 64px; padding: 16px 24px; box-shadow: inset 0 -1px var(--hair); }
+  .frow:last-child { box-shadow: none; }
+  .frow .fn { font-weight: 600; font-size: 15px; overflow-wrap: anywhere; }
+  .frow .fk { font-size: 13px; color: var(--text2); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; background: var(--soft); font-size: 12.5px; font-weight: 550; }
+  .chip i { width: 8px; height: 8px; border-radius: 50%; }
+  .more { position: relative; justify-self: end; }
+  .more > button { width: 28px; height: 28px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: var(--text2); }
+  .more > button:hover, .more > button[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+  .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 20; min-width: 160px; padding: 6px; border-radius: 12px; background: var(--card); box-shadow: var(--sh-pop); animation: drop .15s var(--ease); }
+  .menu button { display: block; width: 100%; text-align: left; height: 34px; padding: 0 10px; border: 0; border-radius: 8px; background: none; font-weight: 500; }
+  .menu button:hover, .menu button:focus-visible { background: var(--hover); outline: none; }
+  .menu button.danger { color: var(--danger); }
+  .frow .restore { justify-self: end; height: 32px; padding: 0 14px; }
+  .retired { margin-top: 24px; }
+  .retired summary { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; font-weight: 600; color: var(--text2); list-style: none; }
+  .retired summary::-webkit-details-marker { display: none; }
+  .retired summary svg.i { transition: transform .16s var(--ease); }
+  .retired[open] summary svg.i { transform: rotate(90deg); }
+  .retired .flist { margin-top: 12px; }
+  .retired .fn { color: var(--text2); }
+  .retired .frow { grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1.3fr) auto; }
+  .fnote { margin: 0 0 16px; padding: 10px 16px; border-radius: 12px; background: var(--text); color: var(--card); font-size: 13px; }
+
+  /* B's aside: a plain heading and paragraph, as the project settings aside. */
+  .day-aside { padding-top: 6px; }
+  .day-aside h2 { font-size: 14px; margin: 0 0 8px; }
+  .day-aside p { margin: 0; color: var(--text2); }
+
+  /* Prototype note on the page: what needs new API. Drawn in ink like the strip, so it never reads as product. */
+  .proto-note { margin-top: 40px; border-radius: 12px; background: var(--text); color: var(--card); font-size: 13px; }
+  .proto-note summary { padding: 10px 16px; cursor: pointer; font-weight: 650; }
+  .proto-note ul { margin: 0; padding: 0 16px 14px 34px; }
+  .proto-note li { margin-top: 4px; opacity: .9; }
+  .proto-note :focus-visible { outline-color: var(--card); }
+  .proto .pmore { display: none; border: 0; background: rgba(127,127,127,.22); border-radius: 999px; padding: 4px 11px; font-weight: 550; }
+  .proto .pctl { display: contents; }
+
+  /* Visibility by variant, role and tab */
+  [data-variant="A"] .b-only, [data-variant="B"] .a-only { display: none !important; }
+  [data-role="Owner"] .ro, :not([data-role="Owner"]) > body .rw, [data-role="Member"] .staff { display: none !important; }
+  [data-variant="B"] [data-panel]:not(.shown) { display: none !important; }
+  [data-variant="B"][data-role="Member"] .snav { display: none; }
+
+  /* Variants dialog */
+  dialog.about { width: min(720px, calc(100vw - 32px)); max-height: calc(100vh - 64px); padding: 0; border: 0; border-radius: 18px; background: var(--card); color: var(--text); box-shadow: var(--sh-pop); }
+  dialog.about::backdrop { background: var(--veil); }
+  dialog.about[open] { animation: modal .26s cubic-bezier(.34,1.32,.64,1); }
+  @keyframes modal { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+  .about .body { padding: 26px 28px 8px; }
+  .about h2 { font: 800 30px/32px "Big Shoulders Display", sans-serif; margin: 0 0 12px; }
+  .about h3 { font-size: 15px; margin: 22px 0 6px; }
+  .about p, .about li { color: var(--text2); max-width: 70ch; }
+  .about p { margin: 0 0 10px; }
+  .about ul { margin: 0 0 10px; padding-left: 18px; }
+  .about .foot { position: sticky; bottom: 0; display: flex; justify-content: flex-end; padding: 14px 20px; background: var(--card); box-shadow: inset 0 1px var(--hair); }
+
+  /* Theme reveal from the control */
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+
+  /* Narrow: the sidebar becomes a slide-over under 900 px. */
+  .scrim { display: none; }
+  .closedmeta { display: none; }
+  @media (max-width: 900px) {
+    .app { display: block; }
+    .side { max-height: none; position: fixed; z-index: 40; left: 0; top: 0; bottom: 0; width: 316px; max-width: 86vw; background: var(--rail); transform: translateX(-102%); transition: transform .24s var(--ease); box-shadow: 0 0 40px rgba(0,0,0,.2); visibility: hidden; }
+    .side.open { transform: none; visibility: visible; }
+    .scrim.open { display: block; position: fixed; inset: 0; z-index: 39; background: var(--veil); animation: fade .2s; }
+    @keyframes fade { from { opacity: 0; } }
+    .sheet { margin: 0; border-radius: 0; box-shadow: none; min-height: calc(100vh - 44px); }
+    .topbar { display: flex; align-items: center; gap: 8px; height: 52px; padding: 0 12px; box-shadow: inset 0 -1px var(--hair); }
+    .topbar .brand { padding-left: 0; }
+    .page { padding: 12px 16px 40px; }
+    [data-variant="B"] .layout { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 560px) {
+    h1 { font-size: 34px; line-height: 36px; margin-top: 12px; }
+    .form { padding: 20px 16px; gap: 22px; }
+    .tz .input { padding-right: 44px; }
+    .tz .adorn .now, .tz .adorn .off { display: none; }
+    .closedmeta { display: block; }
+    .proto { gap: 8px 12px; }
+    .proto .pmore { display: inline-block; margin-left: auto; }
+    .proto .pctl { display: none; }
+    .proto .pctl.open { display: contents; }
+    .frow, .retired .frow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n m" "k k" "c c"; row-gap: 6px; padding: 14px 16px; }
+    .frow .fn { grid-area: n; } .frow .fk { grid-area: k; } .frow .chips { grid-area: c; } .frow .more, .frow .restore { grid-area: m; }
+    .list { max-height: 50vh; }
+    .opt { grid-template-columns: 16px minmax(0, 1fr) auto; }
+    .opt .t { display: none; }
+    .popfoot .keys { display: none; }
+    .read { grid-template-columns: 1fr; padding: 4px 16px; }
+    .read dt { padding-bottom: 2px; box-shadow: none; }
+    .read dd { padding-top: 0; }
+    .facts { padding: 4px 16px; }
+    .fact { grid-template-columns: 1fr; }
+    .run { grid-template-columns: 20px minmax(0, 1fr); }
+    .run .s { grid-column: 2; text-align: left; }
+    .run .s .was { display: inline; margin-left: 6px; }
+    .proto .about { margin-left: 0; }
+    .savebar { padding-left: 14px; }
+    .snav ul { gap: 4px 16px; }
+    .snav a { min-height: 44px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="logo" viewBox="0 0 24 24"><rect width="24" height="24" rx="6" fill="var(--signal)"/><circle cx="12" cy="12" r="2.3" fill="var(--on-signal)"/><path d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="var(--on-signal)" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="f-anna" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="var(--face-anna)"/><clipPath id="ca"><circle cx="12" cy="12" r="12"/></clipPath><path clip-path="url(#ca)" d="M0 12.6V0H24V12.6C18.6 12.6 13.4 10 10.8 6.4 9 9.6 5 12.4 0 12.6Z" fill="var(--face-anna-shade)"/><circle cx="8.3" cy="14.6" r="1.9" fill="var(--face-anna-ink)"/><circle cx="15.7" cy="14.6" r="1.9" fill="var(--face-anna-ink)"/><path d="M9.2 18.2q2.8 2.2 5.6 0" fill="none" stroke-width="2" stroke-linecap="round" stroke="var(--face-anna-ink)"/></symbol>
+  <symbol id="f-piotr" viewBox="0 0 24 24"><clipPath id="cp"><rect width="24" height="24" rx="7.2"/></clipPath><g clip-path="url(#cp)"><rect width="24" height="24" fill="var(--face-piotr)"/><path d="M8 0H24V16C19 13 12.5 8 8 0Z" fill="var(--face-piotr-shade)"/></g><rect x="4.6" y="12.6" width="5.6" height="2.4" rx="1.2" fill="var(--face-piotr-ink)"/><rect x="13.4" y="12.6" width="5.6" height="2.4" rx="1.2" fill="var(--face-piotr-ink)"/><rect x="10" y="17.6" width="4" height="2.4" rx="1.2" fill="var(--face-piotr-ink)"/></symbol>
+  <symbol id="f-maja" viewBox="0 0 24 24"><path d="M12 0 24 12 12 24 0 12Z" fill="var(--face-maja)"/><circle cx="8.6" cy="12" r="1.7" fill="var(--face-maja-ink)"/><circle cx="15.4" cy="12" r="1.7" fill="var(--face-maja-ink)"/><path d="M10 15.6h4" stroke="var(--face-maja-ink)" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-issues" viewBox="0 0 16 16"><circle cx="3.2" cy="4" r=".6"/><circle cx="3.2" cy="8" r=".6"/><circle cx="3.2" cy="12" r=".6"/><path d="M6.5 4h7M6.5 8h7M6.5 12h5"/></symbol>
+  <symbol id="i-backlog" viewBox="0 0 16 16"><rect x="2.5" y="2.5" width="11" height="4.5" rx="1.5"/><path d="M2.5 10h11M2.5 13.5h7.5"/></symbol>
+  <symbol id="i-board" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="2.2"/><path d="M6 2.5v11M10 2.5v7"/></symbol>
+  <symbol id="i-members" viewBox="0 0 16 16"><circle cx="6" cy="5.6" r="2.3"/><path d="M1.9 13.5c.6-2.4 2.2-3.6 4.1-3.6s3.5 1.2 4.1 3.6"/><path d="M10.6 3.6a2.1 2.1 0 0 1 0 4M11.8 9.9c1.2.4 2 1.6 2.3 3.6"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.1"/><path d="M8 1.8v1.7M8 12.5v1.7M1.8 8h1.7M12.5 8h1.7M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M3.6 12.4l1.2-1.2M11.2 4.8l1.2-1.2"/><circle cx="8" cy="8" r="4.6"/></symbol>
+  <symbol id="i-projects" viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5" rx="1.5"/><rect x="9" y="2" width="5" height="5" rx="1.5"/><rect x="2" y="9" width="5" height="5" rx="1.5"/><rect x="9" y="9" width="5" height="5" rx="1.5"/></symbol>
+  <symbol id="i-people" viewBox="0 0 16 16"><circle cx="8" cy="5.8" r="2.6"/><path d="M3 14c.8-2.8 2.7-4.2 5-4.2s4.2 1.4 5 4.2"/></symbol>
+  <symbol id="i-fields" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="4" rx="1.4"/><rect x="2" y="9.5" width="8" height="4" rx="1.4"/><path d="M12.5 10.5v2"/></symbol>
+  <symbol id="i-beacon" viewBox="0 0 16 16"><circle cx="8" cy="8" r="1.4" fill="currentColor" stroke="none"/><path d="M5.6 5.6a3.4 3.4 0 0 0 0 4.8M10.4 5.6a3.4 3.4 0 0 1 0 4.8M3.6 3.6a6.2 6.2 0 0 0 0 8.8M12.4 3.6a6.2 6.2 0 0 1 0 8.8"/></symbol>
+  <symbol id="i-org" viewBox="0 0 16 16"><path d="M2.5 13.5V4.2L7 2.5v11M7 5.5h5.2c.7 0 1.3.6 1.3 1.3v6.7M1.5 13.5h13M4.6 5.6v.1M4.6 8.2v.1M4.6 10.8v.1M9.6 8.2h1.4M9.6 10.8h1.4"/></symbol>
+  <symbol id="i-updown" viewBox="0 0 16 16"><path d="M5 6l3-3 3 3M5 10l3 3 3-3"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></symbol>
+  <symbol id="i-right" viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5 14 14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.4 6.5 11.3 12.5 5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.6 5.6 0 1 0 6.8 6.8Z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.8"/><path d="M10.5 5.5V4.2c0-.7-.5-1.2-1.2-1.2H4.2C3.5 3 3 3.5 3 4.2v5.1c0 .7.5 1.2 1.2 1.2h1.3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r=".9" fill="currentColor"/><circle cx="8" cy="8" r=".9" fill="currentColor"/><circle cx="12.5" cy="8" r=".9" fill="currentColor"/></symbol>
+  <symbol id="i-menu"viewBox="0 0 16 16"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></symbol>
+</svg>
+
+<div class="proto" role="region" aria-label="Prototype controls">
+  <b>Organisation settings</b>
+  <button type="button" class="pmore" id="pmore" aria-expanded="false" aria-controls="pctl">Controls</button>
+  <div class="pctl" id="pctl">
+  <span class="grp"><span class="lbl" id="l-var">Variant</span>
+    <span class="seg" role="group" aria-labelledby="l-var">
+      <button type="button" data-set="variant" data-val="A" aria-pressed="false">A · One page</button>
+      <button type="button" data-set="variant" data-val="B" aria-pressed="true">B · Sections</button>
+    </span><span class="rec" id="rec">Recommended</span></span>
+  <span class="grp"><span class="lbl" id="l-role">View as</span>
+    <span class="seg" role="group" aria-labelledby="l-role">
+      <button type="button" data-set="role" data-val="Owner" aria-pressed="true">Owner</button>
+      <button type="button" data-set="role" data-val="Admin" aria-pressed="false">Admin</button>
+      <button type="button" data-set="role" data-val="Member" aria-pressed="false">Member</button>
+    </span></span>
+  <span class="grp"><label class="lbl" for="clock">Pretend it is</label>
+    <select id="clock">
+      <option value="2026-11-24T22:00:00Z">Tue 24 Nov, 22:00 UTC</option>
+      <option value="2026-11-25T07:00:00Z">Wed 25 Nov, 07:00 UTC</option>
+      <option value="live">The real time</option>
+    </select></span>
+  <button type="button" class="about" id="open-about">Why two variants, and which one</button>
+  </div>
+</div>
+
+<div class="app">
+  <aside class="side" id="side" aria-label="Sidebar">
+    <div class="brand"><svg aria-hidden="true"><use href="#logo"/></svg><span class="word">wilco</span><span class="grow"></span>
+      <button type="button" class="icon-btn theme-btn" aria-label="Switch to dark theme"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button></div>
+    <div class="switcher"><span class="tile" style="background:var(--tile-dsp)">DSP</span><span><span class="n">Dispatch</span><br><span class="k">DSP</span></span><svg class="i" aria-hidden="true"><use href="#i-updown"/></svg></div>
+    <div class="search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span>Search or jump to</span><kbd>⌘K</kbd></div>
+    <nav class="nav" aria-label="Dispatch">
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-issues"/></svg>Issues</a>
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-backlog"/></svg>Backlog</a>
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-board"/></svg>Board</a>
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-members"/></svg>Members</a>
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a>
+    </nav>
+    <p class="group" id="g-ws">Workspace</p>
+    <nav class="nav" aria-labelledby="g-ws">
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-projects"/></svg>Projects</a>
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-people"/></svg>People</a>
+      <a href="#" class="a-only staff"><svg class="i" aria-hidden="true"><use href="#i-fields"/></svg>Custom fields</a>
+      <a href="#" aria-current="page"><svg class="i" aria-hidden="true"><use href="#i-org"/></svg>Organisation</a>
+      <a href="#"><svg class="i" aria-hidden="true"><use href="#i-beacon"/></svg>Connect your assistant</a>
+    </nav>
+    <span class="grow"></span>
+    <div class="account"><svg class="face" aria-hidden="true"><use id="me-face" href="#f-anna"/></svg><span><span class="n" id="me-name">Anna K.</span><br><span class="r" id="me-role">Owner</span></span></div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
+
+  <main class="sheet">
+    <div class="topbar">
+      <button type="button" class="icon-btn" id="menu" aria-label="Open the sidebar" aria-controls="side" aria-expanded="false"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <div class="brand"><svg aria-hidden="true"><use href="#logo"/></svg><span class="word">wilco</span></div>
+      <span style="flex:1"></span>
+      <button type="button" class="icon-btn theme-btn" aria-label="Switch to dark theme"><svg class="i" aria-hidden="true"><use href="#i-moon"/></svg></button>
+    </div>
+    <div class="page">
+      <nav class="crumbs" aria-label="Breadcrumb"><span>Workspace</span><svg class="i" aria-hidden="true"><use href="#i-right"/></svg><span aria-current="page">Organisation</span></nav>
+      <h1><span class="a-only">Organisation</span><span class="b-only">Organisation settings</span></h1>
+      <p class="lead rw a-only">The name everyone sees and the clock every project's sprints run on.</p>
+      <p class="lead ro">Only an Owner can change the name and time zone.</p>
+
+      <nav class="snav b-only" aria-label="Organisation settings">
+        <ul>
+          <li><a href="#general" data-tab="general">General</a></li>
+          <li class="staff"><a href="#fields" data-tab="fields">Custom fields</a></li>
+          <li class="staff"><a href="#signin" data-tab="signin">Sign-in</a></li>
+        </ul>
+      </nav>
+
+      <div class="layout">
+        <div class="col">
+          <!-- General -->
+          <section class="section shown" data-panel="general" id="p-general" aria-labelledby="h-general">
+            <h2 id="h-general">General</h2>
+            <form class="card form rw" id="form" novalidate>
+              <div class="field">
+                <label class="label" for="name">Name</label>
+                <input class="input name" id="name" name="name" maxlength="100" autocomplete="off" aria-describedby="name-hint" spellcheck="false">
+                <p class="hint" id="name-hint">Shown on the sign-in page.</p>
+                <p class="error" id="name-err" hidden></p>
+              </div>
+              <div class="field">
+                <label class="label" for="tz" id="tz-label">Time zone</label>
+                <div class="tz" id="tzbox">
+                  <input class="input" id="tz" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="tz-list" aria-describedby="tz-hint" autocomplete="off" spellcheck="false">
+                  <span class="adorn" aria-hidden="true"><span class="off" id="tz-off"></span><span class="now" id="tz-now"></span><svg class="i"><use href="#i-down"/></svg></span>
+                  <div class="pop" id="tz-pop" hidden>
+                    <ul class="list" id="tz-list" role="listbox" aria-labelledby="tz-label"></ul>
+                    <div class="popfoot" aria-hidden="true"><span class="keys"><kbd>↑↓</kbd>move</span><span class="keys"><kbd>↵</kbd>choose</span><span class="keys"><kbd>Esc</kbd>keep the current one</span><span>Search a city, a region or an offset such as +5:30</span></div>
+                  </div>
+                </div>
+                <p class="hint closedmeta" id="tz-meta"></p>
+                <p class="hint" id="tz-hint"></p>
+                <button type="button" class="suggest" id="suggest" hidden></button>
+                <div class="impact" id="impact"><div><div class="in" id="impact-in"></div></div></div>
+              </div>
+            </form>
+            <div class="savebar rw" id="savebar" role="region" aria-label="Unsaved changes" hidden>
+              <span class="lab" id="sb-lab"><span class="dot"></span><span id="sb-text">Unsaved changes</span></span>
+              <span class="outcome" id="outcome" hidden></span>
+              <div class="acts">
+                <button type="button" class="btn ink" id="save">Save</button>
+                <button type="button" class="btn" id="discard">Discard</button>
+                <span class="saved" id="saved" hidden><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>Saved</span>
+              </div>
+            </div>
+            <dl class="card read ro">
+              <dt>Name</dt><dd id="ro-name"></dd>
+              <dt>Time zone</dt><dd><span id="ro-zone"></span><p class="hint" id="ro-zone-hint"></p></dd>
+            </dl>
+          </section>
+
+          <!-- Custom fields (B only) -->
+          <section class="section b-only staff" data-panel="fields" id="p-fields" aria-labelledby="h-fields">
+            <div class="shead"><h2 id="h-fields">Custom fields</h2>
+              <button type="button" class="btn accent" data-act="Create field"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Create field</button></div>
+            <p class="sub">Fields are defined once for the organisation. Each project chooses which to show. A retired field or option keeps its values and can be restored.</p>
+            <p class="fnote" id="fnote" role="status" hidden></p>
+            <ul class="card flist" id="flist" aria-label="Fields"></ul>
+            <details class="retired">
+              <summary><svg class="i" aria-hidden="true"><use href="#i-right"/></svg>Retired fields</summary>
+              <ul class="card flist" id="fretired" aria-label="Retired fields"></ul>
+            </details>
+          </section>
+
+          <!-- Sign-in: A shows it under General, B in its own section -->
+          <section class="section staff" data-panel="signin" id="p-signin" aria-labelledby="h-signin">
+            <h2 id="h-signin">Sign-in</h2>
+            <p class="sub">Set in the server's environment, not here. Change them there and restart wilco.</p>
+            <div class="card">
+              <dl class="facts">
+                <div class="fact"><dt>Google</dt><dd><span class="state">On</span> for accounts on <b>depot-crew.example</b></dd><dd class="env mono">ALLOWED_EMAIL_DOMAINS</dd></div>
+                <div class="fact"><dt>Sign-in without a password</dt><dd><span class="state off">Off</span> Only for trying wilco out</dd><dd class="env mono">DEV_SIGN_IN</dd></div>
+                <div class="fact"><dt>Address</dt><dd><span class="mono" id="addr">https://wilco.depot-crew.example</span><button type="button" class="copy" id="copy" aria-label="Copy the address"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg></button></dd><dd class="env mono">WILCO_BASE_URL</dd></div>
+                <div class="fact"><dt>First Owner</dt><dd>anna.k@depot-crew.example</dd><dd class="env mono">OWNER_EMAIL</dd></div>
+              </dl>
+            </div>
+          </section>
+        </div>
+
+        <aside class="b-only day-aside" aria-labelledby="h-aside">
+          <h2 id="h-aside">What settings change</h2>
+          <p>Changes apply to every project in the organisation at once.</p>
+        </aside>
+      </div>
+
+      <details class="proto-note">
+        <summary>Prototype note: what needs new API</summary>
+        <ul>
+          <li>A read of the organisation's name and time zone. There is no organisation endpoint, and <code>/me</code> returns no name.</li>
+          <li>A write of the name and time zone, Owner only. The server checks the zone is one PostgreSQL and Intl both know; an unknown zone silently counts in UTC today.</li>
+          <li>A read of the running sprints across all projects: last day, unfinished issues, the next sprint.</li>
+          <li>A read of the sign-in settings from the server's configuration, Owner and Admin, no secrets.</li>
+          <li>The name on the sign-in page: that page shows no name today, so it needs a public read of the name and a change to the page.</li>
+          <li>Front end only: the save bar naming what a save ends, and the outcome after it.</li>
+        </ul>
+      </details>
+    </div>
+  </main>
+</div>
+<p class="sr" id="live" aria-live="polite"></p>
+
+<dialog class="about" id="about" lang="en" aria-labelledby="about-h">
+  <div class="body">
+    <h2 id="about-h">Two variants and a recommendation</h2>
+    <p>Today the organisation holds exactly two things that can be changed: the name and the time zone (in <code>organisation.settings.timeZone</code>, which nothing writes yet, so everything is counted in UTC). Only an Owner may change them: in the code an Admin has read access and custom fields, but not the organisation settings. Both variants have the same name editor, the same zone picker, the same warning before saving and the same save bar as General in the project settings (one Save, not a save per field).</p>
+    <p><b>Honestly:</b> the variants differ only in how you move around the page. The form, the zone picker, the “Before you save” text and the save bar are identical in both.</p>
+    <h3>A · One page</h3>
+    <p>A new “Organisation” item in the sidebar under People. One 744 px column: General (name, zone), and under it Sign-in, read-only. Custom fields stays a separate item in the sidebar. The fewest changes to the app, but the right half at 1440 is empty and the page does not look like the project settings.</p>
+    <h3>B · Sections as in the project settings (recommended)</h3>
+    <p>Built like the project settings in the code: a header, a row of section links (<code>app-settings-nav</code>: links with <code>aria-current</code>, no icons), under it <code>app-split</code> 380 px with a gap of 32 and at the side a plain heading with a paragraph. Sections: General, Custom fields (the content of today's page <code>/settings/fields</code>, with Create field as the section's action) and Sign-in. A Member sees only General, so the row of links goes.</p>
+    <p><b>Why B:</b> consistency between views is a hard rule, the address <code>/settings/fields</code> already sits under <code>/settings</code>, and further organisation settings have somewhere to go. Costs: Custom fields is one click further away, and the sidebar does not get shorter than today: Owner and Admin still have four items in Workspace, and Member gains a fourth (a read-only page).</p>
+    <h3>What is not here, and why</h3>
+    <ul>
+      <li>A danger zone: there is one organisation per installation and nothing to delete or archive.</li>
+      <li>The organisation's key and address: they do not exist; the installation's address is <code>WILCO_BASE_URL</code>, shown read-only.</li>
+      <li>Editing the sign-in methods: they live in the server's environment variables; the page can only show them (that needs a new read endpoint).</li>
+    </ul>
+    <h3>How to check it</h3>
+    <p>Click the Time zone field and type a city (“tok”), a region (“europe”) or an offset (“+5:30”, “-3”). The arrows, Enter and Esc work. The prototype's clock is set by default to Tuesday 24 November, 22:00 UTC (the “Pretend it is” switch). Pick Tokyo: it is already Wednesday there, so Sprint 14 in Dispatch, whose last day is Tuesday, ends at once, and the save bar says so plainly. Switch View as to Admin or Member to see the read-only view.</p>
+  </div>
+  <div class="foot"><button type="button" class="btn ink" id="close-about">Close</button></div>
+</dialog>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const html = document.documentElement;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  // Demo clock: pinned so "Ends at once" can be shown at any hour; it ticks on from the pinned instant.
+  let pin = Date.parse('2026-11-24T22:00:00Z'), pinnedAt = Date.now();
+  const now = () => new Date(pin === null ? Date.now() : pin + (Date.now() - pinnedAt));
+
+  // ---------- Time zones ----------
+  const fmt = new Map();
+  const f = (tz, opts, loc = 'en-GB') => { const k = tz + JSON.stringify(opts) + loc; if (!fmt.has(k)) fmt.set(k, new Intl.DateTimeFormat(loc, { timeZone: tz, ...opts })); return fmt.get(k); };
+  const offsetMin = (tz, d = now()) => {
+    const v = f(tz, { timeZoneName: 'shortOffset' }, 'en-US').formatToParts(d).find((p) => p.type === 'timeZoneName').value;
+    const m = /GMT([+-])(\d+)(?::(\d+))?/.exec(v);
+    return m ? (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +(m[3] || 0)) : 0;
+  };
+  const offLabel = (min) => { const s = min < 0 ? '−' : '+'; const a = Math.abs(min); return 'GMT' + s + Math.floor(a / 60) + (a % 60 ? ':' + String(a % 60).padStart(2, '0') : ''); };
+  const hm = (tz, d = now()) => f(tz, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+  const ymd = (tz, d = now()) => f(tz, { year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA').format(d);
+  const longDay = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
+  const shortDay = (iso) => new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(iso + 'T00:00:00Z'));
+  const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
+  let ids = []; try { ids = Intl.supportedValuesOf('timeZone'); } catch { ids = ['Europe/Warsaw', 'Europe/London', 'America/New_York', 'Asia/Tokyo']; }
+  if (!ids.includes('UTC')) ids.unshift('UTC');
+  const ZONES = ids.map((id) => {
+    const parts = id.split('/');
+    // The browser keeps a few old names (Asia/Calcutta); show today's, keep both searchable.
+    const raw = parts[parts.length - 1].replace(/_/g, ' ');
+    const city = id === 'UTC' ? 'UTC' : ({ Calcutta: 'Kolkata', Saigon: 'Ho Chi Minh City', Katmandu: 'Kathmandu', Rangoon: 'Yangon', Kiev: 'Kyiv', 'Godthab': 'Nuuk', 'Ulan Bator': 'Ulaanbaatar' }[raw] || raw);
+    const region = id === 'UTC' ? 'Coordinated Universal Time' : parts.slice(0, -1).join(' · ').replace(/_/g, ' ');
+    let long = ''; try { long = f(id, { timeZoneName: 'longGeneric' }, 'en-US').formatToParts(now()).find((p) => p.type === 'timeZoneName').value; } catch {}
+    if (/^GMT/.test(long)) long = '';
+    const off = offsetMin(id);
+    return { id, raw, city, region, long, off, hay: (id + ' ' + raw + ' ' + city + ' ' + region + ' ' + long).toLowerCase() };
+  }).sort((a, b) => a.off - b.off || a.city.localeCompare(b.city));
+  const byId = new Map(ZONES.map((z) => [z.id, z]));
+  const mine = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return null; } })();
+  const zoneName = (id) => { const z = byId.get(id); return z ? (z.id === 'UTC' ? 'UTC' : z.city) : id; };
+
+  // ---------- State ----------
+  const S = { variant: 'B', role: 'Owner', tab: 'general', saved: { name: 'Depot crew', zone: null }, draft: { name: 'Depot crew', zone: null }, busy: false, justSaved: false, ended: [], outcome: '' };
+  const zoneOf = (o) => o.zone || 'UTC';
+  // Running sprints across projects (invented data). Sprint 14's last day is today in UTC, so a zone already on tomorrow ends it at once.
+  let SPRINTS = [];
+  const plan = () => {
+    const T0 = ymd('UTC');
+    SPRINTS = [
+      { key: 'DSP', proj: 'Dispatch', color: 'var(--tile-dsp)', name: 'Sprint 14', start: addDays(T0, -13), end: T0, open: 5, next: 'Sprint 15' },
+      { key: 'DPF', proj: 'Depot floor', color: 'var(--tile-dpf)', name: 'Sprint 6', start: addDays(T0, -6), end: addDays(T0, 7), open: 9, next: null },
+    ];
+    S.ended = []; S.outcome = '';
+  };
+  plan();
+  // The instant a sprint's last day ends in a zone: midnight after `end` there.
+  const endsAt = (tz, end) => { const mid = Date.parse(addDays(end, 1) + 'T00:00:00Z'); let t = mid - offsetMin(tz, new Date(mid)) * 60000; return t - (offsetMin(tz, new Date(t)) - offsetMin(tz, new Date(mid))) * 60000; };
+  const dur = (ms) => { const m = Math.round(ms / 60000); if (m < 60) return m + ' min'; if (m < 48 * 60) { const h = Math.floor(m / 60), r = m % 60; return h + ' h' + (r ? ' ' + r + ' min' : ''); } return Math.round(m / 1440) + ' days'; };
+
+  // ---------- Variant, role, theme ----------
+  const apply = () => {
+    if (S.role === 'Member') S.tab = 'general';
+    html.dataset.variant = S.variant; html.dataset.role = S.role; html.dataset.tab = S.tab;
+    document.querySelectorAll('[data-set]').forEach((b) => b.setAttribute('aria-pressed', String(S[b.dataset.set] === b.dataset.val)));
+    $('#rec').hidden = S.variant !== 'B';
+    const who = { Owner: ['f-anna', 'Anna K.'], Admin: ['f-piotr', 'Piotr'], Member: ['f-maja', 'Maja W.'] }[S.role];
+    $('#me-face').setAttribute('href', '#' + who[0]); $('#me-name').textContent = who[1]; $('#me-role').textContent = S.role;
+    // B: each section has its own address and shows alone. A: every section shows.
+    document.querySelectorAll('[data-panel]').forEach((p) => p.classList.toggle('shown', S.variant === 'A' || p.dataset.panel === S.tab));
+    document.querySelectorAll('.snav a').forEach((a) => { if (a.dataset.tab === S.tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
+    closeMenu(false);
+    render();
+  };
+  document.querySelectorAll('[data-set]').forEach((b) => b.addEventListener('click', () => { S[b.dataset.set] = b.dataset.val; apply(); }));
+
+  const setThemeLabels = () => document.querySelectorAll('.theme-btn').forEach((b) => {
+    const dark = html.dataset.theme === 'dark';
+    b.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme');
+    b.querySelector('use').setAttribute('href', dark ? '#i-sun' : '#i-moon');
+  });
+  document.querySelectorAll('.theme-btn').forEach((b) => b.addEventListener('click', () => {
+    const swap = () => { html.dataset.theme = html.dataset.theme === 'dark' ? 'light' : 'dark'; setThemeLabels(); };
+    if (!document.startViewTransition || reduce.matches) return swap();
+    const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    document.startViewTransition(swap).ready.then(() => html.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] }, { duration: 560, easing: 'cubic-bezier(.4,0,.2,1)', pseudoElement: '::view-transition-new(root)' }));
+  }));
+
+  // Section links (B): plain links to each section's address, as app-settings-nav. Tab moves between them.
+  const fromHash = () => { const t = location.hash.slice(1); if (['general', 'fields', 'signin'].includes(t)) { S.tab = t; apply(); } };
+  addEventListener('hashchange', fromHash);
+  document.querySelectorAll('.snav a').forEach((a) => a.addEventListener('click', () => { S.tab = a.dataset.tab; apply(); }));
+  $('#clock').addEventListener('change', (e) => { const v = e.target.value; pin = v === 'live' ? null : Date.parse(v); pinnedAt = Date.now(); plan(); fill && isOpen() && fill(); render(); });
+  $('#pmore').addEventListener('click', (e) => { const on = $('#pctl').classList.toggle('open'); e.currentTarget.setAttribute('aria-expanded', String(on)); });
+
+  // ---------- Custom fields (B): today's page content, read from invented data ----------
+  const FIELDS = [
+    { name: 'Customer', kind: 'Text' },
+    { name: 'Environment', kind: 'Options', opts: [['Production', 'var(--danger)'], ['Staging', 'var(--signal)'], ['Test', 'var(--blue)']] },
+    { name: 'Due date', kind: 'Date' },
+  ];
+  const RETIRED = [{ name: 'Shift', kind: 'Options', opts: [['Day', 'var(--ok)'], ['Night', 'var(--blue)']] }];
+  const chips = (f) => f.opts ? `<span class="chips">${f.opts.map(([l, c]) => `<span class="chip"><i style="background:${c}"></i>${l}</span>`).join('')}</span>` : '<span class="chips"></span>';
+  $('#flist').innerHTML = FIELDS.map((f, i) => `<li class="frow"><span class="fn">${f.name}</span><span class="fk">${f.kind}</span>${chips(f)}<span class="more"><button type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="fm${i}" aria-label="More for ${f.name}"><svg class="i" aria-hidden="true"><use href="#i-more"/></svg></button><span class="menu" role="menu" id="fm${i}" aria-label="${f.name}" hidden><button type="button" role="menuitem" tabindex="-1" data-act="Edit ${f.name}">Edit</button><button type="button" role="menuitem" tabindex="-1" class="danger" data-act="Retire ${f.name}">Retire…</button></span></span></li>`).join('');
+  $('#fretired').innerHTML = RETIRED.map((f) => `<li class="frow"><span class="fn">${f.name}</span><span class="fk">${f.kind}</span>${chips(f)}<button type="button" class="btn restore" data-act="Restore ${f.name}" aria-label="Restore ${f.name}">Restore</button></li>`).join('');
+  let menuBtn = null;
+  const closeMenu = (refocus = true) => { if (!menuBtn) return; const m = document.getElementById(menuBtn.getAttribute('aria-controls')); m.hidden = true; menuBtn.setAttribute('aria-expanded', 'false'); if (refocus) menuBtn.focus(); menuBtn = null; };
+  const openMenu = (b, last) => { closeMenu(false); menuBtn = b; const m = document.getElementById(b.getAttribute('aria-controls')); m.hidden = false; b.setAttribute('aria-expanded', 'true'); const items = m.querySelectorAll('[role=menuitem]'); items[last ? items.length - 1 : 0].focus(); };
+  $('#p-fields').addEventListener('click', (e) => {
+    const t = e.target.closest('button'); if (!t) return;
+    if (t.getAttribute('aria-haspopup') === 'menu') return t === menuBtn ? closeMenu() : openMenu(t);
+    const act = t.dataset.act; if (!act) return;
+    closeMenu();
+    const n = $('#fnote'); n.hidden = false;
+    // The field form, the retire dialog and Restore are today's, unchanged; the prototype only says so.
+    n.textContent = act.startsWith('Restore') ? `${act}: restores the field as today's page does. Not wired in this prototype.` : `${act}: today's ${act.startsWith('Retire') ? 'retire dialog' : 'field form'} opens here, unchanged. Not rebuilt in this prototype.`;
+  });
+  $('#p-fields').addEventListener('keydown', (e) => {
+    const b = e.target.closest('[aria-haspopup=menu]');
+    if (b && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); openMenu(b, e.key === 'ArrowUp'); return; }
+    if (!menuBtn || !e.target.closest('[role=menu]')) return;
+    const items = [...document.getElementById(menuBtn.getAttribute('aria-controls')).querySelectorAll('[role=menuitem]')];
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'Escape') { e.preventDefault(); closeMenu(); }
+    else if (e.key === 'Tab') closeMenu(false);
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length].focus(); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1].focus(); }
+  });
+  document.addEventListener('pointerdown', (e) => { if (menuBtn && !e.target.closest('.more')) closeMenu(false); });
+
+  // ---------- Name ----------
+  const name = $('#name');
+  name.value = S.draft.name;
+  name.addEventListener('input', () => { S.draft.name = name.value; S.justSaved = false; showNameError(false); render(); });
+  const showNameError = (on) => { const e = $('#name-err'); e.hidden = !on; e.textContent = on ? 'Give the organisation a name.' : ''; name.setAttribute('aria-invalid', String(on)); name.setAttribute('aria-describedby', on ? 'name-err name-hint' : 'name-hint'); };
+
+  // ---------- Time zone combobox ----------
+  const tz = $('#tz'), box = $('#tzbox'), pop = $('#tz-pop'), list = $('#tz-list');
+  let shown = [], active = -1;
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const hi = (text, q) => { if (!q) return esc(text); const i = text.toLowerCase().indexOf(q); return i < 0 ? esc(text) : esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length)); };
+  const label = (id) => { const z = byId.get(id); return !z ? id : z.id === 'UTC' ? 'UTC' : z.city + ', ' + z.region; };
+  const parseOffset = (q) => { const m = /^(?:gmt|utc)?\s*([+\-−])\s*(\d{1,2})(?::?(\d{2}))?$/.exec(q); return m ? (m[1] === '+' ? 1 : -1) * (+m[2] * 60 + +(m[3] || 0)) : null; };
+  const filter = (q) => {
+    if (!q) return null;
+    const off = parseOffset(q);
+    if (off !== null) return ZONES.filter((z) => z.off === off);
+    const words = q.split(/\s+/);
+    return ZONES.filter((z) => words.every((w) => z.hay.includes(w)))
+      .map((z) => { const c = z.city.toLowerCase(); return { z, r: c.startsWith(q) ? 0 : c.includes(q) ? 1 : z.region.toLowerCase().includes(q) ? 2 : 3 }; })
+      .sort((a, b) => a.r - b.r || a.z.off - b.z.off || a.z.city.localeCompare(b.z.city)).map((x) => x.z);
+  };
+  // Every part a search can match is shown and highlighted: city, region, long name, and the old name the browser still uses (Calcutta).
+  const row = (z, pid, q, note) => {
+    const was = q && z.raw !== z.city && z.raw.toLowerCase().includes(q) ? ' · formerly ' + hi(z.raw, q) : '';
+    return `<li class="opt" role="option" id="${pid}" data-id="${z.id}" aria-selected="${z.id === zoneOf(S.draft)}"><svg class="i ck" aria-hidden="true"><use href="#i-check"/></svg><span><span class="c">${hi(z.city, q)}${was}</span><span class="r">${note ? note + ' · ' : ''}${hi(z.region || z.long, q)}${z.long && z.region ? ' · ' + hi(z.long, q) : ''}</span></span><span class="o">${offLabel(z.off)}</span><span class="t" data-tz="${z.id}">${hm(z.id)}</span></li>`;
+  };
+  let typed = false; // the list filters only once something is typed after opening; until then the chosen zone stays in the field, selected.
+  const fill = () => {
+    const q = typed ? tz.value.trim().toLowerCase() : '';
+    const hits = filter(q);
+    let out = '';
+    shown = [];
+    if (!hits) {
+      const sug = [];
+      if (mine && byId.has(mine)) sug.push([byId.get(mine), 'Your time zone']);
+      if (zoneOf(S.saved) !== mine) sug.push([byId.get(zoneOf(S.saved)), S.saved.zone ? 'Saved now' : 'Used now, not chosen']);
+      out += `<li class="gh" role="presentation">Suggested</li>`;
+      sug.forEach(([z, n], i) => { out += row(z, 's' + i, '', n); shown.push('s' + i); });
+      out += `<li class="gh" role="presentation">All ${ZONES.length} time zones, west to east</li>`;
+      ZONES.forEach((z, i) => { out += row(z, 'z' + i, ''); shown.push('z' + i); });
+    } else if (hits.length) {
+      out += `<li class="gh" role="presentation">${hits.length} ${hits.length === 1 ? 'match' : 'matches'}</li>`;
+      hits.forEach((z, i) => { out += row(z, 'z' + i, parseOffset(q) === null ? q : ''); shown.push('z' + i); });
+    } else {
+      out = `<li class="empty" role="presentation">No time zone matches “${esc(tz.value.trim())}”. Try a city, such as Lisbon, or an offset, such as +5:30.</li>`;
+    }
+    list.innerHTML = out;
+    $('#live').textContent = hits ? (hits.length ? hits.length + (hits.length === 1 ? ' time zone' : ' time zones') : 'No time zones match') : '';
+    // Start on the chosen zone when browsing, on the first hit when searching.
+    const sel = !hits ? [...list.querySelectorAll('.opt')].findIndex((o, i) => i >= 1 && o.dataset.id === zoneOf(S.draft)) : 0;
+    setActive(shown.length ? Math.max(0, sel) : -1, !hits ? 'center' : 'nearest');
+  };
+  const setActive = (i, block = 'nearest') => {
+    list.querySelector('.opt.active')?.classList.remove('active');
+    active = i;
+    if (i < 0) { tz.removeAttribute('aria-activedescendant'); return; }
+    const el = document.getElementById(shown[i]);
+    el.classList.add('active'); tz.setAttribute('aria-activedescendant', el.id);
+    const top = el.offsetTop, bot = top + el.offsetHeight, pad = 34;
+    if (block === 'center') list.scrollTop = top - list.clientHeight / 2 + el.offsetHeight / 2;
+    else if (top - pad < list.scrollTop) list.scrollTop = top - pad;
+    else if (bot > list.scrollTop + list.clientHeight) list.scrollTop = bot - list.clientHeight + 6;
+  };
+  const isOpen = () => !pop.hidden;
+  const open = (byTyping) => { if (isOpen() || S.role !== 'Owner') return; typed = !!byTyping; pop.hidden = false; box.classList.add('open'); tz.setAttribute('aria-expanded', 'true'); if (!typed) setTimeout(() => tz.select()); fill(); };
+  const close = () => { if (!isOpen()) return; typed = false; pop.hidden = true; box.classList.remove('open'); tz.setAttribute('aria-expanded', 'false'); tz.removeAttribute('aria-activedescendant'); renderZoneField(); };
+  const choose = (id) => { S.draft.zone = id === 'UTC' && !S.saved.zone ? null : id; S.justSaved = false; S.outcome = ''; close(); render(); };
+  // Focus selects the value and keeps the list shut; a click, typing, Down/Up or Alt+Down opens it; a second click (the chevron sits on the field) shuts it.
+  tz.addEventListener('focus', () => tz.select());
+  tz.addEventListener('click', () => (isOpen() ? close() : open()));
+  // Typing after the chosen zone's name (the caret landed at its end) starts a new search rather than appending to the name.
+  tz.addEventListener('input', () => {
+    const z = label(zoneOf(S.draft));
+    if (!typed && tz.value.startsWith(z) && tz.value.length > z.length) tz.value = tz.value.slice(z.length);
+    if (!isOpen()) open(true);
+    typed = tz.value.trim() !== '' || typed; fill();
+  });
+  tz.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== tz) close(); }, 0));
+  tz.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { if (isOpen()) { e.preventDefault(); close(); tz.select(); } return; }
+    if (e.key === 'Tab') return close();
+    if (!isOpen()) { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } return; }
+    if (e.altKey && e.key === 'ArrowUp') { e.preventDefault(); close(); tz.select(); return; }
+    const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 8, PageUp: -8 }[e.key];
+    if (step && shown.length) { e.preventDefault(); setActive(Math.min(shown.length - 1, Math.max(0, active + step))); return; }
+    if (e.key === 'Enter') { e.preventDefault(); if (active >= 0) choose(document.getElementById(shown[active]).dataset.id); }
+  });
+  list.addEventListener('mousedown', (e) => e.preventDefault());
+  list.addEventListener('click', (e) => { const o = e.target.closest('.opt'); if (o) choose(o.dataset.id); });
+  list.addEventListener('mousemove', (e) => { const o = e.target.closest('.opt'); if (o && o.id !== shown[active]) setActive(shown.indexOf(o.id)); });
+  $('#suggest').addEventListener('click', () => { choose(mine); tz.focus({ preventScroll: true }); close(); });
+
+  const renderZoneField = () => {
+    const id = zoneOf(S.draft);
+    if (!isOpen()) { tz.value = label(id); tz.placeholder = ''; }
+    $('#tz-off').textContent = offLabel(offsetMin(id));
+    $('#tz-now').textContent = hm(id);
+    $('#tz-meta').textContent = offLabel(offsetMin(id)) + ' · ' + hm(id) + ' there now';
+  };
+
+  // ---------- What changes ----------
+  const hours = (min) => { const h = Math.floor(min / 60), m = min % 60; return [h && h + (h === 1 ? ' hour' : ' hours'), m && m + ' minutes'].filter(Boolean).join(' '); };
+  // The running sprints a save would end at once (none already ended, none already past their last day in the saved zone).
+  const running = () => { const at = now().getTime(), from = zoneOf(S.saved); return SPRINTS.filter((s) => !S.ended.includes(s.key) && endsAt(from, s.end) > at); };
+  const ending = () => { const at = now().getTime(), to = zoneOf(S.draft); return zoneOf(S.saved) === to ? [] : running().filter((s) => endsAt(to, s.end) <= at); };
+  const impact = () => {
+    const from = zoneOf(S.saved), to = zoneOf(S.draft);
+    const box = $('#impact');
+    if (from === to) { box.classList.remove('on'); return; }
+    const diff = offsetMin(to) - offsetMin(from);
+    const t1 = ymd(from), t2 = ymd(to), at = now().getTime();
+    const fromName = S.saved.zone ? zoneName(from) : 'UTC';
+    const when = diff === 0 ? `at the same moment as midnight in ${esc(fromName)}` : `${hours(Math.abs(diff))} ${diff > 0 ? 'before' : 'after'} midnight in ${esc(fromName)}`;
+    let h = `<h3>Before you save</h3><p>Days will end at midnight in ${esc(zoneName(to))}, ${when}.`;
+    if (t2 !== t1) h += ` It is ${t2 > t1 ? 'already' : 'still'} ${longDay(t2)} there, so “today” on every board and backlog becomes that day.`;
+    const runs = running();
+    h += `</p>`;
+    if (runs.length) h += `<ul class="runs" aria-label="Running sprints">`;
+    runs.forEach((s) => {
+      const a = endsAt(from, s.end) - at, b = endsAt(to, s.end) - at;
+      const gone = b <= 0;
+      h += `<li class="run${gone ? ' ends' : ''}"><span class="tile sm" style="background:${s.color}" aria-hidden="true">${s.key}</span><span class="w"><b>${s.proj}, ${s.name}</b> <span>· last day ${shortDay(s.end)}</span></span><span class="s">${gone ? 'Ends at once' : 'Ends in ' + dur(b)}<span class="was">${gone ? 'was in ' + dur(a) : diff === 0 ? 'no change' : dur(Math.abs(diff) * 60000) + (diff > 0 ? ' earlier' : ' later')}</span></span>`;
+      if (gone) h += `<p class="why">The next time anyone opens ${s.proj}, the sprint closes and its ${s.open} unfinished issues move to ${s.next || 'the backlog'}. Changing the zone back does not reopen it.</p>`;
+      h += `</li>`;
+    });
+    if (runs.length) h += `</ul>`;
+    h += `<p>Sprint dates stay as they are. Days in a status and the Resolved since filter count days in the new zone.</p>`;
+    $('#impact-in').innerHTML = h;
+    box.classList.add('on');
+  };
+
+  // ---------- Save ----------
+  const dirty = () => S.draft.name !== S.saved.name || zoneOf(S.draft) !== zoneOf(S.saved);
+  $('#save').addEventListener('click', () => {
+    if (S.busy || !dirty()) return;
+    if (!S.draft.name.trim()) { showNameError(true); name.focus(); return; }
+    S.busy = true; render();
+    setTimeout(() => {
+      const gone = ending();
+      S.busy = false; S.draft.name = S.draft.name.trim(); name.value = S.draft.name;
+      S.ended.push(...gone.map((s) => s.key));
+      S.outcome = gone.map((s) => `${s.proj}, ${s.name} closes the next time anyone opens ${s.proj}.`).join(' ');
+      S.saved = { ...S.draft }; S.justSaved = true; render();
+      $('#live').textContent = 'Changes saved. ' + S.outcome;
+      $('#save').focus();
+    }, reduce.matches ? 200 : 650);
+  });
+  $('#discard').addEventListener('click', () => { if (S.busy) return; S.outcome = ''; S.draft = { ...S.saved }; name.value = S.draft.name; showNameError(false); render(); name.focus(); });
+  addEventListener('keydown', (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && S.role === 'Owner') { e.preventDefault(); $('#save').click(); } });
+
+  // ---------- Render ----------
+  const render = () => {
+    const saved = zoneOf(S.saved), draft = zoneOf(S.draft);
+    renderZoneField();
+    const hint = $('#tz-hint');
+    hint.textContent = saved !== draft ? `Saved: ${S.saved.zone ? label(saved) : 'UTC'}.` : S.saved.zone ? `Today in the organisation is ${longDay(ymd(saved))}.` : 'Not chosen yet, so wilco counts days in UTC.';
+    const sug = $('#suggest');
+    sug.hidden = !(mine && byId.has(mine) && mine !== draft && S.role === 'Owner');
+    if (!sug.hidden) sug.innerHTML = `Use your time zone, <b>${esc(zoneName(mine))}</b> (${offLabel(offsetMin(mine))})`;
+    impact();
+    const d = dirty(), bar = $('#savebar');
+    bar.hidden = !(d || S.justSaved);
+    bar.setAttribute('aria-label', d ? 'Unsaved changes' : 'Changes saved');
+    $('#sb-lab').hidden = !d;
+    // A save that ends a sprint says so, in the label and on the button.
+    const gone = d ? ending() : [];
+    $('#sb-text').textContent = gone.length ? `Saving ends ${gone.map((s) => s.proj + ', ' + s.name).join(' and ')}` : 'Unsaved changes';
+    $('#discard').hidden = !d;
+    $('#saved').hidden = d || !S.justSaved;
+    $('#outcome').hidden = d || !S.justSaved || !S.outcome;
+    $('#outcome').textContent = S.outcome;
+    const sv = $('#save');
+    sv.setAttribute('aria-disabled', String(!d && !S.busy));
+    sv.innerHTML = S.busy ? '<span class="spin" aria-hidden="true"></span><span class="sr">Saving…</span>' : gone.length ? `Save and end ${gone.length === 1 ? 'sprint' : 'sprints'}` : 'Save';
+    $('#discard').setAttribute('aria-disabled', String(S.busy));
+    // Read-only view
+    $('#ro-name').textContent = S.saved.name;
+    $('#ro-zone').textContent = S.saved.zone ? `${label(saved)} (${offLabel(offsetMin(saved))})` : 'UTC';
+    $('#ro-zone-hint').textContent = (S.saved.zone ? '' : 'Not chosen yet. ') + `Today in the organisation is ${longDay(ymd(saved))}, ${hm(saved)} there now.`;
+  };
+  setInterval(() => { render(); list.querySelectorAll('.t').forEach((t) => (t.textContent = hm(t.dataset.tz))); }, 30000);
+
+  // ---------- Small things ----------
+  $('#copy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('#addr').textContent); $('#live').textContent = 'Address copied'; } catch { $('#live').textContent = 'Could not copy'; } });
+  const side = $('#side'), scrim = $('#scrim'), menu = $('#menu');
+  const sideOpen = (on) => { side.classList.toggle('open', on); scrim.classList.toggle('open', on); menu.setAttribute('aria-expanded', String(on)); if (on) side.querySelector('a, button').focus(); else menu.focus(); };
+  menu.addEventListener('click', () => sideOpen(true));
+  scrim.addEventListener('click', () => sideOpen(false));
+  side.addEventListener('keydown', (e) => { if (e.key === 'Escape' && side.classList.contains('open')) sideOpen(false); });
+  const about = $('#about');
+  $('#open-about').addEventListener('click', () => about.showModal());
+  $('#close-about').addEventListener('click', () => about.close());
+  about.addEventListener('click', (e) => { if (e.target === about) about.close(); });
+
+  const q = new URLSearchParams(location.search);
+  if (q.get('variant')) S.variant = q.get('variant');
+  if (q.get('role')) S.role = q.get('role');
+  if (q.get('theme')) html.dataset.theme = q.get('theme');
+  setThemeLabels();
+  apply();
+  fromHash();
+})();
+</script>
+</body>
+</html>
