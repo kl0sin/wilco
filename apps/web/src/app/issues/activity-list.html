@@ -214,46 +214,56 @@
 </ng-template>
 
 <ol class="wl-entries" aria-label="Activity" i18n-aria-label>
-  @for (entry of shown(); track entry.requestId) {
-    <!-- tabindex -1: focus can be put on the first row of a page that arrived (Show earlier changes went with it). -->
-    <li tabindex="-1">
-      <span class="face" [class.mark]="!entry.actor">
-        @if (entry.actor; as actor) {
-          <app-face [person]="actor" [size]="24" decorative />
-        } @else {
-          <app-mark tone="ink" [size]="24" />
-        }
-      </span>
-      <div class="body">
-        <!-- Who, the first change and the channel in one run of text; the channel starts with a no-break space and nothing stands between it and the sentence, so it never stands alone on a line. -->
-        <p class="first">
-          <b class="who">{{ entry.actor?.name ?? system }}</b>&ngsp;
-          @if (entry.changes[0]; as first) {
-            <span class="line"
-              ><ng-container *ngTemplateOutlet="line; context: { $implicit: first, entry }"
-            /></span>
-          }
-          @if (entry.clientName; as name) {
-            <!-- The client as a detail of the channel ("over MCP · Claude Code"), as the stored text: interpolated, never markup. -->
-            <span class="via" i18n
-              >&nbsp;{{ via[entry.via] }} · <span class="client">{{ name }}</span></span
-            >
+  @for (entry of shown(); track key(entry)) {
+    @if (entry.type === 'comment') {
+      <li
+        appCommentEntry
+        [comment]="entry"
+        [link]="link()(entry.id)"
+        (copied)="copied.emit($event)"
+        (follow)="follow.emit($event)"
+      ></li>
+    } @else {
+      <!-- tabindex -1: focus can be put on the first row of a page that arrived (Show earlier went with it), or a row a link landed on. -->
+      <li tabindex="-1">
+        <span class="face" [class.mark]="!entry.actor">
+          @if (entry.actor; as actor) {
+            <app-face [person]="actor" [size]="24" decorative />
           } @else {
-            <span class="via">&nbsp;{{ via[entry.via] }}</span>
+            <app-mark tone="ink" [size]="24" />
           }
-        </p>
-        @for (change of rest(entry.changes); track $index) {
-          <p class="line">
-            <ng-container *ngTemplateOutlet="line; context: { $implicit: change, entry }" />
+        </span>
+        <div class="body">
+          <!-- Who, the first change and the channel in one run of text; the channel starts with a no-break space and nothing stands between it and the sentence, so it never stands alone on a line. -->
+          <p class="first">
+            <b class="who">{{ entry.actor?.name ?? system }}</b>&ngsp;
+            @if (entry.changes[0]; as first) {
+              <span class="line"
+                ><ng-container *ngTemplateOutlet="line; context: { $implicit: first, entry }"
+              /></span>
+            }
+            @if (entry.clientName; as name) {
+              <!-- The client as a detail of the channel ("over MCP · Claude Code"), as the stored text: interpolated, never markup. -->
+              <span class="via" i18n
+                >&nbsp;{{ via[entry.via] }} · <span class="client">{{ name }}</span></span
+              >
+            } @else {
+              <span class="via">&nbsp;{{ via[entry.via] }}</span>
+            }
           </p>
-        }
-        @for (note of notes(entry.changes); track $index) {
-          <blockquote>{{ note }}</blockquote>
-        }
-      </div>
-      <time [attr.datetime]="entry.occurredAt">{{
-        entry.occurredAt | date: 'EEE d MMM, HH:mm'
-      }}</time>
-    </li>
+          @for (change of rest(entry.changes); track $index) {
+            <p class="line">
+              <ng-container *ngTemplateOutlet="line; context: { $implicit: change, entry }" />
+            </p>
+          }
+          @for (note of notes(entry.changes); track $index) {
+            <blockquote>{{ note }}</blockquote>
+          }
+        </div>
+        <time [attr.datetime]="entry.occurredAt">{{
+          entry.occurredAt | date: 'EEE d MMM, HH:mm'
+        }}</time>
+      </li>
+    }
   }
 </ol>

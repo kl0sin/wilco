@@ -346,6 +346,8 @@ test.describe('390 px', () => {
         await tabStops(page);
         const small = await page.evaluate(() =>
           ((window as unknown as { walkStops?: HTMLElement[] }).walkStops ?? [])
+            // A link inside a sentence of rendered Markdown (a comment's body) is the target size's inline exception: its size is the line's.
+            .filter((node) => !node.matches('.prose a'))
             .map((node) => {
               // What the pointer hits: a native radio's label takes its click, and a row link is stretched over its row (a board card's over the card, a done panel row's over the row).
               const target =

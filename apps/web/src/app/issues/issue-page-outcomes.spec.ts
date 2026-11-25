@@ -10,7 +10,7 @@ import { FLEET, SPRINTS, fleetIssue, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const NOT_SAVED = 'Your change was not saved. Try again.';
-const MORE_FAILED = 'Earlier changes could not be loaded. Try again.';
+const MORE_FAILED = 'Earlier comments and changes could not be loaded. Try again.';
 
 describe('IssuePage, what a save says', () => {
   afterEach(() => vi.restoreAllMocks());
@@ -81,7 +81,7 @@ describe('IssuePage, what a save says', () => {
     expect([toast(), assignee()]).toEqual([null, 'Assignee: Anna K.']);
 
     [...el.querySelectorAll('button')]
-      .find((button) => button.textContent?.trim() === 'Show earlier changes')
+      .find((button) => button.textContent?.trim() === 'Show earlier comments and changes')
       ?.click();
     await fixture.whenStable();
     expect(toast()).toBe(MORE_FAILED);

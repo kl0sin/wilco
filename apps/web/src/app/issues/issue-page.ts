@@ -7,14 +7,17 @@ import {
   afterNextRender,
   computed,
   effect,
+  DestroyRef,
   inject,
   input,
   signal,
   untracked,
   viewChild,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import type { Status, UpdateIssue } from '@wilco/contracts';
+import { Location } from '@angular/common';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import type { ActivityShow, Status, UpdateIssue } from '@wilco/contracts';
 import { LinkDirective } from '../ui/atoms/link';
 import { Icon } from '../ui/atoms/icon';
 import { ProjectTile } from '../ui/atoms/project-tile';
@@ -42,9 +45,23 @@ import { CommandRegistry } from '../commands/command-registry';
 import { rememberIssue } from '../commands/recent-issues';
 import { copyLine } from './board-words';
 import { issueCommands } from './issue-commands';
+import { reducedMotion } from '../ui/atoms/reorder-motion';
+import { readShow, rememberShow } from './activity-show';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
 
-const MORE_FAILED = $localize`Earlier changes could not be loaded. Try again.`;
+/** A page of the stream that did not arrive, worded by the filter it was asked under (comments design "The foot"). */
+const MORE_FAILED: Readonly<Record<ActivityShow, string>> = {
+  everything: $localize`Earlier comments and changes could not be loaded. Try again.`,
+  comments: $localize`Earlier comments could not be loaded. Try again.`,
+  changes: $localize`Earlier changes could not be loaded. Try again.`,
+};
+const ACTIVITY_FAILED = $localize`Activity could not be loaded. Try again.`;
+/** A link to one comment: `#comment-<uuid>`. */
+const COMMENT_FRAGMENT = /^comment-([0-9a-f-]{36})$/;
+/** The landed ring's time when the token cannot be read (`--dur-ring`). */
+const RING_MS = 700;
+/** How long a landing waits for its smooth scroll to arrive before the ring starts anyway. */
+const SCROLL_WAIT_MS = 1000;
 
 /** The issue page (container): the route's key, the store and the editor, the state switch, what a save's outcome says, and where focus goes after an editor closes. */
 @Component({
@@ -150,10 +167,22 @@ export class IssuePage {
   private readonly session = inject(SessionStore);
   /** From the caller's role in the project (decision 6), never the session's rules: a Viewer changes nothing, a Member of a private project may. */
   protected readonly canUpdate = computed(() => mayWork(this.store.project()));
-  /** The stream's changes, the rows the section draws until it draws comments too (delivery 2, tasks 2.5 to 2.7). */
-  protected readonly changes = computed(() =>
-    this.store.activity().flatMap((item) => (item.type === 'change' ? [item] : [])),
-  );
+  private readonly session = inject(SessionStore);
+  private readonly location = inject(Location);
+  /** The address's fragment: a link to one comment lands on it (comments design "A link to one comment"). */
+  private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });
+  /** Another filter's first page is on its way. */
+  protected readonly switching = signal(false);
+  /** A link's comment is being read through (`?through=`): the foot is busy. */
+  protected readonly reading = signal(false);
+  private switches = 0;
+  private landedRow: HTMLElement | null = null;
+  /** Stops waiting for a smooth scroll to arrive, when another landing comes first. */
+  private arrived: (() => void) | null = null;
+  private landedTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The absolute address of a comment of this issue, for its time link and Copy link. */
+  protected readonly linkTo = (id: string): string =>
+    `${window.location.origin}${this.location.prepareExternalUrl(this.commentPath(id))}`;
   protected readonly canMove = this.canUpdate;
   protected readonly retry = new Retry();
   protected readonly conflictMessage = SAVE_MESSAGES.conflict;
@@ -217,6 +246,14 @@ export class IssuePage {
       const person = this.session.person()?.id;
       untracked(() => rememberIssue(person, { key, title, status: { name, color, category } }));
     });
+    // A link to a comment lands once the issue is ready, and again on every later change of the fragment; a reload of the stream does not land again.
+    effect(() => {
+      const fragment = this.fragment();
+      if (this.store.state() !== 'ready') return;
+      const id = fragment && COMMENT_FRAGMENT.exec(fragment)?.[1];
+      if (id) untracked(() => void this.land(id));
+    });
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.landedTimer));
     // Shown while the refused draft is open (frame 20): saved or cancelled, it takes the banner with it.
     effect(() => {
       if (this.conflict()?.withDraft && !this.editor.draftOpen()) this.clearConflict();
@@ -251,6 +288,8 @@ export class IssuePage {
   }
 
   private open(key: string): Promise<void> {
+    // The filter this person chose last, before the stream is read with the issue.
+    this.store.show.set(readShow(this.session.person()?.id));
     return this.editor.open(key, () => this.canUpdate());
   }
 
@@ -409,15 +448,106 @@ export class IssuePage {
     }
   }
 
-  /** The last page takes Show earlier changes away: focus then goes to the first entry that arrived, not to the body. */
+  /** The last page takes Show earlier away: focus then goes to the first entry that arrived, not to the body. A failure is said in the filter's words; a later page takes that toast away. */
   protected async more(): Promise<void> {
-    const first = this.changes().length;
+    const first = this.store.activity().length;
+    const show = this.store.show();
     const loaded = await this.store.moreActivity();
-    if (loaded === false) this.toasts.show(MORE_FAILED);
+    if (loaded === false) this.toasts.show(MORE_FAILED[show]);
     else if (loaded) {
-      if (this.toasts.message() === MORE_FAILED) this.toasts.dismiss();
+      if (Object.values(MORE_FAILED).includes(this.toasts.message() ?? '')) this.toasts.dismiss();
       refocusAfterRender(this.injector, this.host, () => this.activity()?.row(first) ?? null);
     }
+  }
+
+  /** Another filter: its first page in place of the list, remembered for this person once it came; on failure the filter goes back and the toast says so. Focus stays on the pressed button. */
+  protected async showChange(show: ActivityShow): Promise<void> {
+    const turn = ++this.switches;
+    this.switching.set(true);
+    const shown = await this.store.showActivity(show);
+    // A later filter change keeps the list busy until its own page; a link read through ends it.
+    if (turn === this.switches) this.switching.set(false);
+    if (shown === null) return;
+    if (shown) rememberShow(this.session.person()?.id, show);
+    else this.toasts.show(ACTIVITY_FAILED);
+  }
+
+  protected copied(ok: boolean): void {
+    // A copy that worked is a confirmation (role status); one that did not, a failure.
+    if (ok) this.toasts.show($localize`Link copied.`, 'done');
+    else this.toasts.show($localize`The link could not be copied. The comment's time is the link.`);
+  }
+
+  /** A plain click on a comment's time (plan decision 25): the address names the comment, and the page lands on it, so a second click on the same link lands again. */
+  protected follow(id: string): void {
+    this.location.replaceState(this.commentPath(id));
+    void this.land(id);
+  }
+
+  private commentPath(id: string): string {
+    return `/issues/${encodeURIComponent(this.key())}#comment-${id}`;
+  }
+
+  /** Lands on a comment: on its row when the list shows it, else after reading the stream through it (Everything for this visit, decision 11). Says why when it lands nowhere. */
+  private async land(id: string): Promise<void> {
+    await this.rendered();
+    if (this.ring(id)) return;
+    this.reading.set(true);
+    const outcome = await this.store.activityThrough(id);
+    this.reading.set(false);
+    if (outcome === 'loaded') {
+      await this.rendered();
+      this.ring(id);
+    } else if (outcome === 'missing')
+      this.toasts.show($localize`There is no such comment on this issue.`);
+    else if (outcome === 'further')
+      this.toasts.show($localize`That comment is further back. Show earlier to reach it.`);
+    else if (outcome === 'failed') this.toasts.show(ACTIVITY_FAILED);
+  }
+
+  private rendered(): Promise<void> {
+    return new Promise((done) => afterNextRender(() => done(), { injector: this.injector }));
+  }
+
+  /** The comment's row in the middle of the view (instant under reduced motion), focused without a second scroll, and the landed ring on it for `--dur-ring`; a landing while the ring is on starts it again on the next frame. False when the list does not show the row. */
+  private ring(id: string): boolean {
+    const row = this.host.querySelector<HTMLElement>(`ol.wl-entries > li[id="comment-${id}"]`);
+    if (!row) return false;
+    // A row already in sight is not scrolled; one out of sight glides there (jumps under reduced motion), and the ring waits until it has arrived, so it is seen.
+    const box = row.getBoundingClientRect();
+    const travels = (box.top < 0 || box.bottom > window.innerHeight) && !reducedMotion();
+    row.scrollIntoView?.({ block: 'center', behavior: travels ? 'smooth' : 'instant' });
+    row.focus({ preventScroll: true });
+    clearTimeout(this.landedTimer);
+    this.arrived?.();
+    const again = row.classList.contains('wl-landed');
+    this.landedRow?.classList.remove('wl-landed');
+    this.landedRow = row;
+    const ms = Number.parseFloat(getComputedStyle(row).getPropertyValue('--dur-ring')) || RING_MS;
+    const start = () => {
+      row.classList.add('wl-landed');
+      this.landedTimer = setTimeout(() => row.classList.remove('wl-landed'), ms);
+    };
+    if (travels) {
+      const arrived = () => {
+        this.arrived = null;
+        clearTimeout(this.landedTimer);
+        document.removeEventListener('scrollend', arrived, { capture: true });
+        start();
+      };
+      this.arrived = () => {
+        this.arrived = null;
+        document.removeEventListener('scrollend', arrived, { capture: true });
+      };
+      // Captured on the document: the page may scroll inside the app's sheet, whose scrollend does not bubble.
+      document.addEventListener('scrollend', arrived, { capture: true, once: true });
+      // A browser without scrollend, or a scroll that ends nowhere, starts the ring after a second.
+      this.landedTimer = setTimeout(arrived, SCROLL_WAIT_MS);
+    }
+    // The ring runs again only when the class comes back after a frame without it.
+    else if (again) requestAnimationFrame(start);
+    else start();
+    return true;
   }
 
   /** The status pill after a move panel closed; the heading when the status is no longer a control (no move left from it). */

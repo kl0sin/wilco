@@ -1,6 +1,6 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
-import type { HistoryChange, HistoryEntry, ProjectField } from '@wilco/contracts';
+import type { ActivityItem, Comment, HistoryChange, ProjectField } from '@wilco/contracts';
 import { ANNA } from '../session/testing';
 import { ActivityList } from './activity-list';
 import {
@@ -17,7 +17,10 @@ import {
 } from './testing';
 
 const ANNA_REF = { id: ANNA.user.id, name: 'Anna K.', image: null };
+/** A change of the stream (comments plan Task 2.6: the list takes items). */
+type HistoryEntry = Extract<ActivityItem, { type: 'change' }>;
 const entry = (changes: HistoryChange[], extra: Partial<HistoryEntry> = {}): HistoryEntry => ({
+  type: 'change',
   requestId: '019aa0c0-0000-7000-8000-000000000600',
   occurredAt: '2026-11-19T10:48:00.000Z',
   actor: ANNA_REF,
@@ -35,13 +38,13 @@ const change = (
   newId: string | null = null,
 ): HistoryChange => ({ kind, field, oldId, newId, oldDisplay, newDisplay });
 
-async function render(entries: HistoryEntry[], fields: readonly ProjectField[] = []) {
+async function render(entries: ActivityItem[], fields: readonly ProjectField[] = []) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } }],
   });
   const fixture = TestBed.createComponent(ActivityList);
-  fixture.componentRef.setInput('entries', entries);
+  fixture.componentRef.setInput('items', entries);
   fixture.componentRef.setInput('statuses', FLEET.statuses);
   fixture.componentRef.setInput('fields', fields);
   await fixture.whenStable();
@@ -545,6 +548,89 @@ describe('ActivityList', () => {
         ['moved this in the order, to the top of the backlog', 'created this issue'],
         ['Anna K.', 'Piotr', 'Anna K.', 'Anna K.', 'Anna K.'],
       ]);
+    });
+  });
+
+  describe('comments among the changes', () => {
+    const comment = (
+      n: number,
+      occurredAt: string,
+      extra: Partial<Comment> = {},
+    ): ActivityItem => ({
+      type: 'comment',
+      id: `019aa0c0-0000-7000-8000-0000000009${String(n).padStart(2, '0')}`,
+      issueKey: 'DSP-14',
+      author: ANNA_REF,
+      occurredAt,
+      via: 'web',
+      clientName: null,
+      body: `Comment ${n}`,
+      version: 1,
+      editedAt: null,
+      deleted: null,
+      ...extra,
+    });
+
+    it('draws comment rows and change rows as rows of the one list, in the stream’s order', async () => {
+      const { el } = await render([
+        comment(1, '2026-11-19T11:00:00.000Z'),
+        entry([change('field_changed', 'title', 'A', 'B')]),
+        comment(2, '2026-11-19T10:00:00.000Z'),
+      ]);
+      const rows = [...el.querySelectorAll('ol.wl-entries > li')];
+      expect([
+        el.querySelectorAll('ol').length - el.querySelectorAll('.prose ol').length,
+        rows.map((row) => (row.hasAttribute('appCommentEntry') ? row.id : 'change')),
+        rows.map((row) => row.getAttribute('tabindex')),
+      ]).toEqual([
+        1,
+        [
+          'comment-019aa0c0-0000-7000-8000-000000000901',
+          'change',
+          'comment-019aa0c0-0000-7000-8000-000000000902',
+        ],
+        ['-1', '-1', '-1'],
+      ]);
+    });
+
+    it('gives each comment its link and passes Copy link’s answer and a time link’s click up', async () => {
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } }],
+      });
+      const fixture = TestBed.createComponent(ActivityList);
+      fixture.componentRef.setInput('items', [comment(1, '2026-11-19T11:00:00.000Z')]);
+      fixture.componentRef.setInput('statuses', FLEET.statuses);
+      fixture.componentRef.setInput(
+        'link',
+        (id: string) => `https://wilco.example/issues/DSP-14#comment-${id}`,
+      );
+      const followed: string[] = [];
+      fixture.componentInstance.follow.subscribe((id) => followed.push(id));
+      await fixture.whenStable();
+      const link = (fixture.nativeElement as HTMLElement).querySelector(
+        'a.when',
+      ) as HTMLAnchorElement;
+      link.click();
+      expect([link.getAttribute('href'), followed]).toEqual([
+        'https://wilco.example/issues/DSP-14#comment-019aa0c0-0000-7000-8000-000000000901',
+        ['019aa0c0-0000-7000-8000-000000000901'],
+      ]);
+    });
+
+    it('keeps two order moves apart when a comment stands between them, and folds them without it', async () => {
+      const move = (n: number, minute: number) =>
+        entry([change('field_changed', 'rank', null, `after FLT-5${n}`)], {
+          requestId: `019aa0c0-0000-7000-8000-0000000008${n}0`,
+          occurredAt: `2026-11-20T09:0${minute}:00.000Z`,
+        });
+      const between = comment(1, '2026-11-20T09:01:30.000Z');
+      const split = await render([move(2, 2), between, move(1, 1)]);
+      const folded = await render([move(2, 2), move(1, 1)]);
+      expect([
+        split.el.querySelectorAll('ol.wl-entries > li').length,
+        folded.el.querySelectorAll('ol.wl-entries > li').length,
+      ]).toEqual([3, 1]);
     });
   });
 });

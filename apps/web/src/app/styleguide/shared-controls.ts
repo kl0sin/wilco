@@ -133,6 +133,36 @@ import { Select, type SelectOption } from '../ui/molecules/select';
           The lines for {{ option.label }} go here.
         </p>
       }
+      <!-- The same look for links that show the page they are on (the board's scope) and for toggles that change one list (the issue's Activity filter): the current link and the pressed toggle read as the chosen tab. -->
+      <div class="row-of">
+        <nav class="wl-segmented" aria-label="Scope" i18n-aria-label>
+          <a
+            appButton="ghost"
+            size="sm"
+            href="/styleguide"
+            [attr.aria-current]="'page'"
+            (click)="$event.preventDefault()"
+            i18n
+            >Sprint</a
+          >
+          <a appButton="ghost" size="sm" href="/styleguide" (click)="$event.preventDefault()" i18n
+            >All issues</a
+          >
+        </nav>
+        <div class="wl-segmented" role="group" aria-label="Show entries" i18n-aria-label>
+          @for (choice of toggles; track choice) {
+            <button
+              type="button"
+              appButton="ghost"
+              size="sm"
+              [attr.aria-pressed]="toggle() === choice"
+              (click)="toggle.set(choice)"
+            >
+              {{ choice }}
+            </button>
+          }
+        </div>
+      </div>
       <app-segmented #shown label="Show" i18n-label [options]="showOptions" [(value)]="show" />
       @for (option of showOptions; track option.value) {
         <p
@@ -270,6 +300,11 @@ import { Select, type SelectOption } from '../ui/molecules/select';
       gap: var(--space-10);
       min-block-size: var(--space-24);
     }
+    .row-of {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-16);
+    }
     .stack {
       display: flex;
       flex-direction: column;
@@ -302,6 +337,9 @@ export class SharedControls {
     { value: 'codex', label: 'Codex' },
   ];
   protected readonly show = signal('everything');
+  /** The toggles of the pressed sample, as the issue's Activity filter words them. */
+  protected readonly toggles = [$localize`Everything`, $localize`Comments`, $localize`Changes`];
+  protected readonly toggle = signal(this.toggles[1]);
   protected readonly showOptions = [
     { value: 'everything', label: $localize`Everything` },
     { value: 'comments', label: $localize`Comments` },

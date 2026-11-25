@@ -1,8 +1,9 @@
+import { Clipboard } from '@angular/cdk/clipboard';
 import { readRecentIssues } from '../commands/recent-issues';
-import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
+import { DATE_PIPE_DEFAULT_OPTIONS, Location } from '@angular/common';
 import { ErrorHandler } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import type { ActivityItem, Me } from '@wilco/contracts';
 import { fakeServer, type Call, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
@@ -11,6 +12,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { readDraft } from '../session/drafts';
 import { ANNA, PIOTR } from '../session/testing';
+import { readShow } from './activity-show';
 import { IssuePage } from './issue-page';
 import { IssueStore } from './issue.store';
 import { CUSTOMER, DUE, FLEET, SPRINTS, fleetIssue, status } from './testing';
@@ -167,7 +169,9 @@ async function render(
     node ? tidy(spoken(node)) || undefined : undefined;
   const lines = () => [...el.querySelectorAll('ol[aria-label="Activity"] .line')].map(text);
   const earlier = () =>
-    [...el.querySelectorAll('button')].find((button) => text(button) === 'Show earlier changes');
+    [...el.querySelectorAll('button')].find(
+      (button) => text(button) === 'Show earlier comments and changes',
+    );
   /** Opens another issue and waits until it shows, while other answers may still be held. */
   const open = async (key: string, title: string) => {
     fixture.componentRef.setInput('key', key);
@@ -269,7 +273,7 @@ describe('IssuePage', () => {
     earlier()?.click();
     earlier()?.click();
     await new Promise((resolve) => setTimeout(resolve));
-    expect(toasts.message()).toBe('Earlier changes could not be loaded. Try again.');
+    expect(toasts.message()).toBe('Earlier comments and changes could not be loaded. Try again.');
     late.open();
     await fixture.whenStable();
     expect(toasts.message()).toBeNull();
@@ -480,7 +484,7 @@ describe('IssuePage', () => {
     const toasts = TestBed.inject(ToastService);
     earlier()?.click();
     await fixture.whenStable();
-    expect(toasts.message()).toBe('Earlier changes could not be loaded. Try again.');
+    expect(toasts.message()).toBe('Earlier comments and changes could not be loaded. Try again.');
     earlier()?.click();
     await fixture.whenStable();
     expect([toasts.message(), lines().length]).toEqual([null, 2]);
@@ -1145,7 +1149,13 @@ describe('IssuePage editing', () => {
       el.querySelector('input'),
       el.querySelector('textarea'),
       [...el.querySelectorAll('button')].map((button) => button.textContent?.trim()),
-    ]).toEqual([null, null, null, null, ['Show earlier changes']]);
+    ]).toEqual([
+      null,
+      null,
+      null,
+      null,
+      ['Everything', 'Comments', 'Changes', 'Show earlier comments and changes'],
+    ]);
   });
   it("shows them to a Member of a private project whose session rules are a Member's", async () => {
     // An organisation Member's session carries no right in a private project; the project's role does.
@@ -1887,6 +1897,226 @@ describe('IssuePage, a description draft', () => {
     expect([area(), writes(server)]).toEqual([
       null,
       [['PATCH', '/issues/FLT-449', { version: 3, description: 'Mine' }]],
+    ]);
+  });
+});
+
+describe('IssuePage: the stream of comments and changes', () => {
+  const COMMENT_ID = '019aa0c0-0000-7000-8000-000000000901';
+  const LATER_ID = '019aa0c0-0000-7000-8000-000000000902';
+  const GONE_ID = '019aa0c0-0000-7000-8000-000000000903';
+  type CommentItem = Extract<ActivityItem, { type: 'comment' }>;
+  const note = (id: string, occurredAt: string, extra: Partial<CommentItem> = {}): CommentItem => ({
+    type: 'comment',
+    id,
+    issueKey: 'FLT-449',
+    author: { id: ANNA.user.id, name: 'Anna K.', image: null },
+    occurredAt,
+    via: 'web',
+    clientName: null,
+    body: 'Seen on the depot tablets too.',
+    version: 1,
+    editedAt: null,
+    deleted: null,
+    ...extra,
+  });
+  const first = note(COMMENT_ID, '2026-11-13T09:00:00.000Z');
+  const later = note(LATER_ID, '2026-11-11T09:00:00.000Z');
+  const gone = note(GONE_ID, '2026-11-11T10:00:00.000Z', {
+    body: '',
+    deleted: { at: '2026-11-12T10:00:00.000Z', by: PIOTR_REF, via: 'web', clientName: null },
+  });
+  const notFound: Reply = {
+    status: 404,
+    body: { statusCode: 404, code: 'comment_not_found', message: 'Comment not found' },
+  };
+  const stream = (items: ActivityItem[], nextCursor: string | null = null) =>
+    ok({ items, nextCursor });
+  const toasts = () => TestBed.inject(ToastService);
+  const pressed = (el: HTMLElement) =>
+    tidy(el.querySelector('[role="group"] [aria-pressed="true"]')?.textContent ?? '');
+  const filter = (el: HTMLElement, name: string) =>
+    [...el.querySelectorAll<HTMLButtonElement>('[role="group"] button')].find(
+      (button) => tidy(button.textContent ?? '') === name,
+    )!;
+  const row = (id: string) => document.getElementById(`comment-${id}`);
+  const goTo = async (fragment: string, fixture: { whenStable: () => Promise<void> }) => {
+    await TestBed.inject(Router).navigateByUrl(`/#${fragment}`);
+    await fixture.whenStable();
+  };
+  const store = (person: string) => `wilco.activity-show.${person}`;
+
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    localStorage.clear();
+  });
+
+  it('draws comments among the changes in one list, newest first', async () => {
+    const { el } = await render({
+      'GET /issues/FLT-449/activity': stream([first, titled, gone, created]),
+    });
+    const rows = [...el.querySelectorAll('ol.wl-entries > li')];
+    expect([
+      el.querySelectorAll('ol.wl-entries').length,
+      rows.map((each) => each.id || 'change'),
+      el.querySelector(`#comment-${GONE_ID} app-markdown`),
+    ]).toEqual([1, [`comment-${COMMENT_ID}`, 'change', `comment-${GONE_ID}`, 'change'], null]);
+  });
+
+  it('reads the stream under the filter this person chose last, and only theirs', async () => {
+    localStorage.setItem(store(ANNA.user.id), 'comments');
+    localStorage.setItem(store(PIOTR.user.id), 'changes');
+    const { el, server } = await render({
+      'GET /issues/FLT-449/activity?show=comments': stream([first]),
+    });
+    expect([
+      server.calls.filter((call) => call.path.includes('/activity')).map((call) => call.path),
+      pressed(el),
+    ]).toEqual([['/issues/FLT-449/activity?show=comments'], 'Comments']);
+  });
+
+  it('remembers a filter once its page arrived, for this person only, and keeps focus on it', async () => {
+    const { el, fixture } = await render({
+      'GET /issues/FLT-449/activity?show=changes': stream([titled]),
+    });
+    const changes = filter(el, 'Changes');
+    changes.focus();
+    changes.click();
+    await fixture.whenStable();
+    expect([
+      readShow(ANNA.user.id),
+      readShow(PIOTR.user.id),
+      pressed(el),
+      document.activeElement === changes,
+    ]).toEqual(['changes', 'everything', 'Changes', true]);
+  });
+
+  it('puts the filter back and says so when its page could not be loaded', async () => {
+    const { el, fixture } = await render({
+      'GET /issues/FLT-449/activity?show=comments': failure,
+    });
+    filter(el, 'Comments').click();
+    await fixture.whenStable();
+    expect([pressed(el), readShow(ANNA.user.id), toasts().message()]).toEqual([
+      'Everything',
+      'everything',
+      'Activity could not be loaded. Try again.',
+    ]);
+  });
+
+  it.each([
+    ['everything', '?cursor=c1', 'Earlier comments and changes could not be loaded. Try again.'],
+    ['comments', '?show=comments&cursor=c1', 'Earlier comments could not be loaded. Try again.'],
+    ['changes', '?show=changes&cursor=c1', 'Earlier changes could not be loaded. Try again.'],
+  ])('words a failed page by the filter: %s', async (show, query, words) => {
+    localStorage.setItem(store(ANNA.user.id), show);
+    const first = show === 'everything' ? '' : `?show=${show}`;
+    const { el, fixture } = await render({
+      [`GET /issues/FLT-449/activity${first}`]: stream([titled], 'c1'),
+      [`GET /issues/FLT-449/activity${query}`]: failure,
+    });
+    el.querySelector<HTMLButtonElement>('app-entries-foot button')?.click();
+    await fixture.whenStable();
+    expect(toasts().message()).toBe(words);
+  });
+
+  it('lands on a loaded comment a link names: focus on its row, the ring on and then off', async () => {
+    const { fixture } = await render({
+      'GET /issues/FLT-449/activity': stream([titled, first, created]),
+    });
+    await goTo(`comment-${COMMENT_ID}`, fixture);
+    await vi.waitFor(() => expect(document.activeElement).toBe(row(COMMENT_ID)));
+    expect(row(COMMENT_ID)?.classList.contains('wl-landed')).toBe(true);
+    await vi.waitFor(() => expect(row(COMMENT_ID)?.classList.contains('wl-landed')).toBe(false), {
+      timeout: 2000,
+    });
+  });
+
+  it('reads a comment that is not loaded through it, then lands on it', async () => {
+    const { server, fixture } = await render({
+      [`GET /issues/FLT-449/activity?through=${LATER_ID}`]: stream([titled, later], 'c9'),
+    });
+    await goTo(`comment-${LATER_ID}`, fixture);
+    await vi.waitFor(() => expect(document.activeElement).toBe(row(LATER_ID)));
+    expect(server.calls.at(-1)?.path).toBe(`/issues/FLT-449/activity?through=${LATER_ID}`);
+  });
+
+  it('shows Everything for this visit to land on a comment the Comments filter hides, and remembers Comments still', async () => {
+    localStorage.setItem(store(ANNA.user.id), 'comments');
+    const { el, fixture } = await render({
+      'GET /issues/FLT-449/activity?show=comments': stream([first]),
+      [`GET /issues/FLT-449/activity?through=${GONE_ID}`]: stream([first, titled, gone]),
+    });
+    await goTo(`comment-${GONE_ID}`, fixture);
+    await vi.waitFor(() => expect(document.activeElement).toBe(row(GONE_ID)));
+    expect([pressed(el), readShow(ANNA.user.id)]).toEqual(['Everything', 'comments']);
+  });
+
+  it.each([
+    ['missing', notFound, 'There is no such comment on this issue.'],
+    [
+      'further back',
+      stream([titled], 'c9'),
+      'That comment is further back. Show earlier to reach it.',
+    ],
+    ['failed', failure, 'Activity could not be loaded. Try again.'],
+  ])('says why a link lands nowhere: %s', async (_, reply, words) => {
+    const { el, fixture } = await render({
+      [`GET /issues/FLT-449/activity?through=${LATER_ID}`]: reply,
+    });
+    const before = el.querySelectorAll('ol.wl-entries > li').length;
+    await goTo(`comment-${LATER_ID}`, fixture);
+    await vi.waitFor(() => expect(toasts().message()).toBe(words));
+    expect(row(LATER_ID)).toBeNull();
+    if (words.startsWith('Activity'))
+      expect(el.querySelectorAll('ol.wl-entries > li').length).toBe(before);
+  });
+
+  it('lands on a click of a comment’s time and sets the address, and lands again on a second click', async () => {
+    const { fixture } = await render({
+      'GET /issues/FLT-449/activity': stream([titled, first, created]),
+    });
+    const location = TestBed.inject(Location);
+    const replace = vi.spyOn(location, 'replaceState');
+    const link = row(COMMENT_ID)!.querySelector<HTMLAnchorElement>('a.when')!;
+    link.click();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(document.activeElement).toBe(row(COMMENT_ID)));
+    expect(replace).toHaveBeenCalledWith(`/issues/FLT-449#comment-${COMMENT_ID}`);
+    (document.activeElement as HTMLElement).blur();
+    link.click();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(document.activeElement).toBe(row(COMMENT_ID)));
+    await vi.waitFor(() => expect(row(COMMENT_ID)?.classList.contains('wl-landed')).toBe(true));
+  });
+
+  it('leaves a Ctrl or ⌘ click on a time link to the browser', async () => {
+    await render({ 'GET /issues/FLT-449/activity': stream([first]) });
+    const link = row(COMMENT_ID)!.querySelector<HTMLAnchorElement>('a.when')!;
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+    // jsdom would navigate a link it is left to: only whether the page took it is asked here.
+    link.addEventListener('click', (each) => each.preventDefault(), { once: true });
+    const spy = vi.spyOn(event, 'preventDefault');
+    link.dispatchEvent(event);
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [true, 'Link copied.', 'done'],
+    [false, "The link could not be copied. The comment's time is the link.", 'failure'],
+  ])('says whether Copy link worked: %s', async (works, words, tone) => {
+    const { fixture } = await render({ 'GET /issues/FLT-449/activity': stream([first]) });
+    const copy = vi.spyOn(TestBed.inject(Clipboard), 'copy').mockReturnValue(works);
+    row(COMMENT_ID)!.querySelector<HTMLButtonElement>('button.more')!.click();
+    await fixture.whenStable();
+    document.querySelector<HTMLElement>('[role="menuitem"]')!.click();
+    await fixture.whenStable();
+    expect([copy.mock.calls[0]?.[0], toasts().message(), toasts().current()?.tone]).toEqual([
+      `${window.location.origin}/issues/FLT-449#comment-${COMMENT_ID}`,
+      words,
+      tone,
     ]);
   });
 });

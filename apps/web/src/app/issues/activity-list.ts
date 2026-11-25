@@ -1,13 +1,13 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
-import { Component, LOCALE_ID, computed, inject, input } from '@angular/core';
+import { Component, LOCALE_ID, computed, inject, input, output } from '@angular/core';
 import type {
+  ActivityItem,
   HistoryChange,
   HistoryEntry,
   PersonRef,
   ProjectField,
   Size,
   Status,
-  Via,
 } from '@wilco/contracts';
 import { Face } from '../ui/atoms/face';
 import { IssueKey } from '../ui/atoms/issue-key';
@@ -17,17 +17,11 @@ import { PriorityLabel } from '../ui/atoms/priority-label';
 import { SizeChip } from '../ui/atoms/size-chip';
 import { StatusLabel } from '../ui/atoms/status-label';
 import { foldOrderMoves } from './activity-fold';
+import { CommentEntry } from './comment-entry';
 import { dateWords } from './custom-value';
+import { VIA } from './via';
 
-const VIA: Record<Via, string> = {
-  web: $localize`web`,
-  api: $localize`API`,
-  mcp: $localize`over MCP`,
-  email: $localize`by email`,
-  form: $localize`through the form`,
-  automation: $localize`automation`,
-  import: $localize`imported`,
-};
+export { VIA } from './via';
 
 /** One side of a custom value change: a person, or the words history froze (a date as `d MMM y`, a text quoted). */
 interface CustomSide {
@@ -81,6 +75,7 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     PriorityLabel,
     SizeChip,
     StatusLabel,
+    CommentEntry,
   ],
   templateUrl: './activity-list.html',
   styles: `
@@ -148,7 +143,14 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
   `,
 })
 export class ActivityList {
-  readonly entries = input.required<HistoryEntry[]>();
+  /** The stream, newest first: changes and comments (comments plan Task 2.6). */
+  readonly items = input.required<ActivityItem[]>();
+  /** The absolute address of a comment, for its time link and Copy link. */
+  readonly link = input<(id: string) => string>((id) => `#comment-${id}`);
+  /** Copy link's answer, for the page's toast. */
+  readonly copied = output<boolean>();
+  /** A plain click on a comment's time link: the page sets the address and lands. */
+  readonly follow = output<string>();
   readonly statuses = input.required<Status[]>();
   /** The project's custom fields, for the type of a value a change names (a date, a text); a field it no longer shows is worded as history froze it. */
   readonly fields = input<readonly ProjectField[]>([]);
@@ -158,13 +160,18 @@ export class ActivityList {
   protected readonly via = VIA;
   /** The entries as shown: order moves folded (plan decision 40), and the place of a board move that also changed the status left out, since "moved this from Reopened to Code review" says it (P2B plan decision 12). */
   protected readonly shown = computed(() =>
-    foldOrderMoves(this.entries()).map((entry) =>
-      entry.changes.some((change) => change.kind === 'transitioned')
+    foldOrderMoves(this.items()).map((entry) =>
+      entry.type === 'change' && entry.changes.some((change) => change.kind === 'transitioned')
         ? { ...entry, changes: entry.changes.filter((change) => change.field !== 'rank') }
         : entry,
     ),
   );
   protected readonly place = orderPlace;
+
+  /** A row's identity across reloads: a comment by its id, a change by its request and time (the store's `entryKey`). */
+  protected key(item: ActivityItem): string {
+    return item.type === 'comment' ? item.id : `${item.requestId} ${item.occurredAt}`;
+  }
 
   protected color(id: string | null): string {
     return this.statuses().find((status) => status.id === id)?.color ?? 'st-todo';

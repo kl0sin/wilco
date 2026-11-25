@@ -15,7 +15,7 @@ import {
   type SprintList,
   type UpdateIssue,
 } from '@wilco/contracts';
-import { ApiClient, type ApiResult } from '../api/api-client';
+import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { orderRefusal } from './placement';
 import { mayWork } from '../session/project-role';
@@ -41,6 +41,18 @@ const RELOAD_ON: Readonly<Record<string, SaveReason>> = {
 /** Where an answer of the stream stands against the list: an entry is a comment by its id, a change by its request and time. */
 const entryKey = (item: ActivityItem) =>
   item.type === 'comment' ? `comment ${item.id}` : `change ${item.requestId} ${item.occurredAt}`;
+
+/** A page of the stream as the store keeps it: a deleted comment holds no text, whatever the answer sent (comments design "Rendering and safety"), so no body of one is ever in the page's state. */
+const streamPage: Parser<ActivityPage> = {
+  safeParse(value) {
+    const parsed = activityPageSchema.safeParse(value);
+    if (!parsed.success) return { success: false };
+    const items = parsed.data.items.map((item) =>
+      item.type === 'comment' && item.deleted && item.body !== '' ? { ...item, body: '' } : item,
+    );
+    return { success: true, data: { ...parsed.data, items } };
+  },
+};
 
 /** One issue with its project and its stream of comments and changes; provided by the page. Requests run as pending tasks, so `whenStable()` waits for them. */
 @Injectable()
@@ -107,7 +119,7 @@ export class IssueStore {
       const show = this.show();
       const [project, activity, people] = await Promise.all([
         this.api.get(projectPath, projectDetailSchema),
-        this.api.get(this.activityPath(show), activityPageSchema),
+        this.api.get(this.activityPath(show), streamPage),
         this.api.get(`${projectPath}/people`, projectPeopleSchema),
       ]);
       // Another load began meanwhile: its answer wins.
@@ -175,10 +187,7 @@ export class IssueStore {
     this.loadingMore.set(true);
     return trackPending(this.tasks, async () => {
       try {
-        const page = await this.api.get(
-          this.activityPath(listShow, { cursor }),
-          activityPageSchema,
-        );
+        const page = await this.api.get(this.activityPath(listShow, { cursor }), streamPage);
         if (this.run !== run || this.activityLoads !== activityLoads) return null;
         if (!page.ok) return false;
         this.firstPageOnly = false;
@@ -198,7 +207,7 @@ export class IssueStore {
     const { run } = this;
     const loads = ++this.activityLoads;
     return trackPending(this.tasks, async () => {
-      const page = await this.api.get(this.activityPath(show), activityPageSchema);
+      const page = await this.api.get(this.activityPath(show), streamPage);
       if (this.run !== run) return null;
       if (this.activityLoads !== loads) {
         // A reload under this filter already put its first page in place: the choice took.
@@ -219,10 +228,7 @@ export class IssueStore {
     const { run } = this;
     const loads = ++this.activityLoads;
     return trackPending(this.tasks, async () => {
-      const page = await this.api.get(
-        this.activityPath('everything', { through: id }),
-        activityPageSchema,
-      );
+      const page = await this.api.get(this.activityPath('everything', { through: id }), streamPage);
       if (this.run !== run || this.activityLoads !== loads) return 'dropped';
       if (!page.ok) return page.error.code === 'comment_not_found' ? 'missing' : 'failed';
       this.activityLoads++;
@@ -399,7 +405,7 @@ export class IssueStore {
   private async reloadActivity(run: number): Promise<void> {
     const show = this.show();
     const loads = this.activityLoads;
-    const page = await this.api.get(this.activityPath(show), activityPageSchema);
+    const page = await this.api.get(this.activityPath(show), streamPage);
     if (this.run !== run || this.activityLoads !== loads || !page.ok) return;
     this.activityLoads++;
     const oldest = page.data.items.at(-1);

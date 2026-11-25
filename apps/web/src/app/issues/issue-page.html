@@ -135,12 +135,18 @@
               (closeEditor)="closeDescription()"
             />
             <app-activity-section
-              [entries]="changes()"
+              [items]="store.activity()"
+              [show]="store.show()"
               [statuses]="store.project()?.statuses ?? []"
               [fields]="store.project()?.fields ?? []"
               [hasMore]="!!store.activityCursor()"
-              [loading]="store.loadingMore()"
+              [loading]="store.loadingMore() || reading()"
+              [switching]="switching()"
+              [link]="linkTo"
               (more)="more()"
+              (showChange)="showChange($event)"
+              (copied)="copied($event)"
+              (follow)="follow($event)"
             />
           </div>
         </div>

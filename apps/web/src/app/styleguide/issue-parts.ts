@@ -1,5 +1,15 @@
-import { Component, signal } from '@angular/core';
-import type { IssueListItem, PersonRef, Status } from '@wilco/contracts';
+import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import type {
+  ActivityItem,
+  ActivityShow,
+  Comment,
+  HistoryChange,
+  IssueListItem,
+  PersonRef,
+  Status,
+} from '@wilco/contracts';
+import { ActivitySection } from '../issues/activity-section';
+import { answerLater } from './pretend-server';
 import { ButtonDirective } from '../ui/atoms/button';
 import { ConflictBanner } from '../issues/conflict-banner';
 import { DescriptionField } from '../issues/description-field';
@@ -38,6 +48,7 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
     ConflictBanner,
     DescriptionField,
     IssueList,
+    ActivitySection,
   ],
   template: `
     <h3 i18n>Status control: moves, read-only, no move left</h3>
@@ -144,6 +155,42 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
     <h3 i18n>Description editor, read-only (a lost role): no toolbar, the text kept to copy</h3>
     <app-description-field class="editor" [value]="readOnlyText" [readOnly]="true" />
 
+    <h3 i18n>
+      Activity on DSP-14: comments and changes in one stream, newest first, with the filter (Show
+      earlier takes a moment)
+    </h3>
+    <app-activity-section
+      class="activity"
+      [items]="shownStream()"
+      [show]="show()"
+      [statuses]="statuses"
+      [hasMore]="moreStream()"
+      [loading]="loadingStream()"
+      (showChange)="show.set($event)"
+      (more)="showEarlier()"
+    />
+
+    <h3 i18n>Activity under Comments, Show earlier busy</h3>
+    <app-activity-section
+      class="activity"
+      [items]="commentsOnly"
+      [show]="'comments'"
+      [statuses]="statuses"
+      [hasMore]="true"
+      [loading]="true"
+    />
+
+    <h3 i18n>Activity under Changes: the order moves fold without the comment between them</h3>
+    <app-activity-section
+      class="activity"
+      [items]="changesOnly"
+      [show]="'changes'"
+      [statuses]="statuses"
+    />
+
+    <h3 i18n>Activity under Comments on an issue without comments</h3>
+    <app-activity-section class="activity" [items]="[]" [show]="'comments'" [statuses]="statuses" />
+
     <h3 i18n>Issue rows: odd data, columns in line, Show more</h3>
     <app-issue-list [items]="items" [hasMore]="true" />
 
@@ -153,6 +200,9 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
   styles: `
     :host {
       display: block;
+    }
+    .activity {
+      max-inline-size: var(--measure-prose);
     }
     .editor {
       --sample-width: 760px; /* the New issue dialog's column */
@@ -186,6 +236,29 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
   `,
 })
 export class IssueParts {
+  private readonly destroyRef = inject(DestroyRef);
+  /** The first sample's stream: the filter chooses from it as the server would; Show earlier adds the older part. */
+  private readonly stream = activityStream(1);
+  private readonly olderStream = activityStream(2).slice(-3);
+  protected readonly show = signal<ActivityShow>('everything');
+  protected readonly loadingStream = signal(false);
+  protected readonly moreStream = signal(true);
+  private readonly loaded = signal<ActivityItem[]>(this.stream);
+  protected readonly shownStream = computed(() => shownUnder(this.show(), this.loaded()));
+  protected readonly commentsOnly = shownUnder('comments', activityStream(3));
+  protected readonly changesOnly = shownUnder('changes', activityStream(4));
+
+  protected showEarlier(): void {
+    answerLater(
+      this.loadingStream,
+      () => {
+        this.loaded.update((items) => [...items, ...this.olderStream]);
+        this.moreStream.set(false);
+      },
+      this.destroyRef,
+    );
+  }
+
   /** Invented: what an assistant might have written on a Fleet issue. */
   protected readonly description = signal(
     '## Steps\n\n1. Start a route with two legs.\n2. Answer a call and hang up.\n\n| Device | Route kept |\n| --- | --- |\n| Tablet A | no |\n| Tablet B | yes |\n\n- [x] reproduce on the test tablet\n- [ ] write the fix\n\n<details>\n<summary>Log</summary>\n\nstate lost after resume\n\n</details>\n\nSee [the crash report](https://example.com/crash/18244).\n',
@@ -252,3 +325,112 @@ export class IssueParts {
     }),
   ];
 }
+
+/** What the stream answers under a filter: deleted lines belong to Everything and Changes. */
+function shownUnder(show: ActivityShow, items: readonly ActivityItem[]): ActivityItem[] {
+  if (show === 'everything') return [...items];
+  return items.filter((item) =>
+    show === 'comments'
+      ? item.type === 'comment' && !item.deleted
+      : item.type === 'change' || !!item.deleted,
+  );
+}
+
+/** An invented stream on Dispatch's DSP-14, newest first; `sample` keeps each sample's comment ids its own, since a row's id is `comment-<id>`. */
+function activityStream(sample: number): ActivityItem[] {
+  const id = (n: number) => `019aa0c0-0000-7000-8000-0000000${sample}${String(n).padStart(4, '0')}`;
+  const at = (minutes: number) =>
+    new Date(Date.UTC(2026, 10, 24, 10, 12) - minutes * 60_000).toISOString();
+  const anna = { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null };
+  const piotr = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
+  const jan = { id: '019aa0c0-0000-7000-8000-000000000003', name: 'Jan S.', image: null };
+  const comment = (
+    n: number,
+    minutes: number,
+    author: PersonRef,
+    body: string,
+    extra: Partial<Comment> = {},
+  ): ActivityItem => ({
+    type: 'comment',
+    id: id(n),
+    issueKey: 'DSP-14',
+    author,
+    occurredAt: at(minutes),
+    via: 'web',
+    clientName: null,
+    body,
+    version: 1,
+    editedAt: null,
+    deleted: null,
+    ...extra,
+  });
+  const change = (
+    n: number,
+    minutes: number,
+    actor: PersonRef,
+    changes: HistoryChange[],
+  ): ActivityItem => ({
+    type: 'change',
+    requestId: id(500 + n),
+    occurredAt: at(minutes),
+    actor,
+    via: 'web',
+    clientName: null,
+    changes,
+  });
+  const field = (
+    name: string,
+    oldDisplay: string | null,
+    newDisplay: string | null,
+  ): HistoryChange => ({
+    kind: 'field_changed',
+    field: name,
+    oldId: null,
+    newId: null,
+    oldDisplay,
+    newDisplay,
+  });
+  const deleted = (by: PersonRef, minutes: number) => ({
+    at: at(minutes),
+    by,
+    via: 'web' as const,
+    clientName: null,
+  });
+  return [
+    comment(1, 0, anna, 'Checked on the **night shift**: the window is right after the fix.', {
+      via: 'mcp',
+      clientName: 'Shift helper',
+    }),
+    change(1, 5, piotr, [
+      {
+        kind: 'transitioned',
+        field: 'status',
+        oldId: null,
+        newId: null,
+        oldDisplay: 'To do',
+        newDisplay: 'In progress',
+      },
+    ]),
+    comment(2, 8, piotr, LONG_COMMENT, { version: 3, editedAt: at(2) }),
+    comment(3, 20, jan, '', { deleted: deleted(jan, 15) }),
+    change(2, 30, anna, [field('rank', null, 'after DSP-12')]),
+    comment(4, 32, jan, 'Moved it up: it blocks the Depot floor rollout.'),
+    change(3, 34, anna, [field('rank', null, 'after DSP-11')]),
+    comment(5, 40, jan, '', { deleted: deleted(piotr, 25) }),
+    change(4, 60, piotr, [field('priority', 'medium', 'high')]),
+    change(5, 600 * sample, anna, [
+      {
+        kind: 'created',
+        field: null,
+        oldId: null,
+        newId: null,
+        oldDisplay: null,
+        newDisplay: null,
+      },
+    ]),
+  ];
+}
+
+/** Invented: a long comment with a list, code and a link. */
+const LONG_COMMENT =
+  "Found it. The export reads the depot's zone, the screen reads the browser's.\n\n1. Open DSP-14 on the night shift\n2. Compare with the export\n\n```ts\nconst window = formatInZone(arrival, depot.zone ?? 'UTC'); // the depot's zone, never the browser's\n```\n\nSee [the zone notes](https://example.com/zones).";

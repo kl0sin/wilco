@@ -530,6 +530,23 @@ describe('IssueStore', () => {
       const promise = new Promise<void>((resolve) => (release = resolve));
       return { promise, release };
     };
+    it('never keeps the text of a deleted comment, even one a forged answer sent', async () => {
+      const forged = {
+        ...comment(1),
+        body: 'SECRET-MARKER',
+        deleted: { at: at(0), by: PEOPLE[0]!, via: 'web' as const, clientName: null },
+      };
+      const { store } = await setup({
+        [`GET ${BASE}`]: page([forged], 'c1'),
+        [`GET ${BASE}?cursor=c1`]: page([{ ...forged, id: comment(2).id }]),
+      });
+      await store.moreActivity();
+      expect([
+        store.activity().length,
+        JSON.stringify(store.activity()).includes('SECRET-MARKER'),
+      ]).toEqual([2, false]);
+    });
+
     /** Holds the GETs whose path is `path` until `gate` settles. */
     const holdGet = (server: { fetch: typeof fetch }, path: string, gate: Promise<void>) => {
       // Later GETs of this path wait for the gate; every other call goes to the spec's server as before.

@@ -1185,3 +1185,45 @@ test('the organisation’s time zone picker finds a zone by its city, an old spe
   await expect(zone).toContainText('Tokyo, Asia');
   await expect(zone).toContainText('GMT+9');
 });
+
+test('the Activity samples: the filter and a comment’s actions from the keyboard, Show earlier busy, axe with the menu open in light and dark', async ({
+  page,
+}) => {
+  await page.goto('/styleguide');
+  const stream = page.locator('app-issue-parts app-activity-section').first();
+  await expect(stream.getByRole('list', { name: 'Activity' })).toBeVisible();
+  // The filter: three stops in a named group, the pressed one said; focus stays on the one pressed.
+  const filter = stream.getByRole('group', { name: 'Show' });
+  await filter.getByRole('button', { name: 'Everything' }).focus();
+  await page.keyboard.press('Tab');
+  await expect(filter.getByRole('button', { name: 'Comments' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(filter.getByRole('button', { name: 'Comments', pressed: true })).toBeFocused();
+  await expect(stream.locator('ol.wl-entries > li.deleted')).toHaveCount(0);
+  await filter.getByRole('button', { name: 'Everything' }).click();
+  await expect(stream.locator('ol.wl-entries > li.deleted')).toHaveCount(2);
+  // "⋯" opens its menu with focus in it; Escape gives focus back.
+  const more = stream.getByRole('button', { name: /^Actions for Anna K\.'s comment, / });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Copy link' })).toBeFocused();
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await checkAccessibility(
+      page,
+      `the Activity samples with a comment's menu open, ${colorScheme}`,
+    );
+  }
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  // Show earlier: busy while it waits, said once the wait lasted, then the older rows arrive and the foot goes.
+  const foot = stream.getByRole('button', { name: 'Show earlier comments and changes' });
+  await foot.click();
+  await expect(foot).toHaveAttribute('aria-busy', 'true');
+  await expect(page.locator('#wl-announcer')).toHaveText('Loading earlier comments and changes…');
+  await expect(foot).toHaveCount(0);
+  // The empty Comments sample: the heading, the filter and the lead, no card.
+  const empty = page.locator('app-issue-parts app-activity-section').nth(3);
+  await expect(empty.getByRole('button', { name: 'Comments', pressed: true })).toBeVisible();
+  await expect(empty.locator('.wl-card')).toHaveCount(0);
+});
