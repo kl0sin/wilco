@@ -1,5 +1,11 @@
 /* The shared motion of section 4.2 of docs/design/design-system.md: transform and opacity only. Durations and offsets are tokens, so the reduced-motion block in tokens.css makes all of it instant. Looping animations have their own reduced-motion pose: the spinner in button.css, the skeleton below. */
 @layer components {
+  /* While a card or row is lifted the browser does not anchor any scroll: the drag scrolls at the edges itself, and an anchor would push back each time the preview moves above it. */
+  .wl-dragging,
+  .wl-dragging * {
+    overflow-anchor: none;
+  }
+
   @keyframes wl-enter {
     from {
       opacity: 0;

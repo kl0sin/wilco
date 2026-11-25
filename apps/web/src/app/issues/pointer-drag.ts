@@ -188,6 +188,8 @@ export class PointerDrag<T extends Draggable, Z> {
     timer?: ReturnType<typeof setTimeout>;
   } | null = null;
   private drag: Drag<T> | null = null;
+  /** The slide each card is making out of the preview's way, so the next one replaces it without asking the browser for its animations (which costs a style pass per card). */
+  private readonly rooms = new WeakMap<Element, Animation>();
   private swallow = false;
   /** Escape put the card back while the button is still down: the click its release makes opens nothing. */
   private swallowUp = false;
@@ -570,19 +572,20 @@ export class PointerDrag<T extends Draggable, Z> {
     const items = [...lanes].flatMap((zone) => this.itemsIn(zone));
     const before = new Map(items.map((each) => [each, each.getBoundingClientRect()]));
     mutate();
-    for (const [each, was] of before) {
-      if (!each.isConnected || each.hidden) continue;
-      for (const running of each.getAnimations?.() ?? [])
-        if (running.id === 'room') running.cancel();
-      const now = each.getBoundingClientRect();
+    // Every write first, then every read, then the animations: one layout for the lanes, not one per card (a long backlog froze for seconds at a time).
+    const shown = [...before].filter(([each]) => each.isConnected && !each.hidden);
+    for (const [each] of shown) this.rooms.get(each)?.cancel();
+    for (const [each, was, now] of shown.map(
+      ([each, was]) => [each, was, each.getBoundingClientRect()] as const,
+    )) {
       const dx = was.left - now.left;
       const dy = was.top - now.top;
       if ((Math.abs(dx) < 1 && Math.abs(dy) < 1) || !was.width || !now.width) continue;
-      each.animate?.([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
-        duration: DRAG_MOTION.room,
-        easing: DRAG_MOTION.ease,
-        id: 'room',
-      });
+      const room = each.animate?.(
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+        { duration: DRAG_MOTION.room, easing: DRAG_MOTION.ease },
+      );
+      if (room) this.rooms.set(each, room);
     }
   }
 

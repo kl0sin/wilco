@@ -3,6 +3,7 @@ import {
   type Board,
   type BoardCard,
   type BoardScope,
+  type LastChange,
   type Place,
   type ProjectDetail,
   type Status,
@@ -47,6 +48,21 @@ export interface UndoMove {
   extra: { resolution?: string };
   /** The open card it followed before it went into the panel (null: first), where it shows again until the next load; left out when it was not in the panel's way. */
   after?: string | null;
+  /** The card's last change as the drop's answer gave it (unset until the answer): Undo stands only while the board still shows it, since a move away and back by somebody else leaves the status as the drop left it. */
+  change?: LastChange | null;
+}
+
+/** Whether `card` is still as the drop that `back` undoes left it: in the status it went to and, once the drop is answered, with that drop as its last change. Anything since (somebody's move, even away and back) would be overwritten by the move back. */
+export function undoStands(card: BoardCard, back: UndoMove): boolean {
+  if (card.status.id !== back.from.id) return false;
+  if (back.change === undefined) return true;
+  const [now, then] = [card.lastChange, back.change];
+  return (
+    now?.at === then?.at &&
+    now?.actor?.id === then?.actor?.id &&
+    now?.kind === then?.kind &&
+    now?.field === then?.field
+  );
 }
 
 /** The honest Undo of `card`'s move to `to` at `place` (shell redesign: a second move back, only where it restores everything), or null. Only a status change that kept the rank: a place next to a card writes a new rank in the project's one order, which no move can give back. The workflow must allow the way back, the resolution the card had must be one the move back writes again, and a card leaving a done status is not put back (its day of closing would be today's). */

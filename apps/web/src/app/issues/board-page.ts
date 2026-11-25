@@ -68,6 +68,7 @@ import {
   stepAcross,
   targetsOf,
   undoOf,
+  undoStands,
   visualOrder,
   windowDays,
   type CardMove,
@@ -473,6 +474,24 @@ export class BoardPage {
     document.addEventListener('visibilitychange', visible);
     destroy.onDestroy(() => document.removeEventListener('visibilitychange', visible));
     this.followTop(destroy);
+    // A read that shows the card changed since the drop (somebody moved it, even away and back) takes the toast's Undo back and says so: the move back would overwrite their change. Focus on the button goes to the card.
+    effect(() => {
+      this.store.board();
+      untracked(() => {
+        // Until the drop is answered the board only shows it on its way (a refusal rolls it back and says so itself).
+        const back = this.undoable;
+        const card = back && this.stored(back.key);
+        if (!back || back.change === undefined || (card && undoStands(card, back))) return;
+        this.undoable = null;
+        if (this.toasts.current()?.action?.label !== UNDO) return;
+        const held = !!document.activeElement?.closest('app-toasts');
+        this.toasts.show(
+          $localize`${back.key}:key: changed meanwhile: it can no longer be put back.`,
+          'done',
+        );
+        if (held) this.focusCard(back.key, back.from);
+      });
+    });
     let shownKey: string | null = null;
     effect(() => {
       const key = this.key();
@@ -862,7 +881,15 @@ export class BoardPage {
     const outcome = await this.run(how, [laneMotion(from), laneMotion(to)], card.key, from, () =>
       this.store.move(card.key, to, place, extra),
     );
+    if (back && outcome.ok && this.undoable === back)
+      back.change = this.stored(card.key)?.lastChange ?? null;
     this.settle(outcome, card, from, to, how);
+  }
+
+  /** The card `key` as the store has it, open or done. */
+  private stored(key: string): BoardCard | undefined {
+    const board = this.store.board();
+    return board ? [...board.cards, ...board.done].find((each) => each.key === key) : undefined;
   }
 
   /** "Back to the backlog" (Scrum view): part A's order route; the card leaves the board, so focus goes to its column's heading. */
@@ -894,9 +921,8 @@ export class BoardPage {
   private async undo(back: UndoMove): Promise<void> {
     if (this.undoable !== back) return;
     this.undoable = null;
-    const board = this.store.board();
-    const card = board && [...board.cards, ...board.done].find((each) => each.key === back.key);
-    if (!card || card.status.id !== back.from.id) {
+    const card = this.stored(back.key);
+    if (!card || !undoStands(card, back)) {
       this.toasts.show($localize`${back.key}:key: was not put back: it moved meanwhile.`);
       this.focusCard(back.key, back.to);
       return;

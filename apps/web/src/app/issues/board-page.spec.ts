@@ -1395,17 +1395,106 @@ describe('BoardPage', () => {
           [`${BOARD_GET}?${SINCE}`]: ok(elsewhere),
         });
         await drop('FLT-450', 'Ready for QA', 0);
+        const offered = toast()?.action;
         // The tab came back: the board is read again and shows somebody's move.
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
         document.dispatchEvent(new Event('visibilitychange'));
         await fixture.whenStable();
         expect(columnOf('FLT-450')).toBe('In QA');
-        await undo(fixture);
-        expect(moves()).toHaveLength(1);
         expect(toast()).toMatchObject({
-          text: 'FLT-450 was not put back: it moved meanwhile.',
-          tone: 'failure',
+          text: 'FLT-450 changed meanwhile: it can no longer be put back.',
         });
+        expect(toast()?.action).toBeUndefined();
+        offered?.run();
+        await fixture.whenStable();
+        expect(moves()).toHaveLength(1);
+      });
+
+      it('takes Undo back when somebody moved the card away and back: its last change is no longer the drop', async () => {
+        const back = {
+          ...BOARD,
+          cards: BOARD.cards.map((card) =>
+            card.key === 'FLT-450'
+              ? {
+                  ...card,
+                  status: status('Ready for QA'),
+                  lastChange: {
+                    kind: 'transitioned',
+                    field: 'status',
+                    newDisplay: 'Ready for QA',
+                    actor: PEOPLE.piotr,
+                    at: '2026-11-23T09:40:00.000Z',
+                  },
+                }
+              : card,
+          ),
+        } satisfies Board;
+        const { drop, moves, columnOf, fixture } = await board({
+          [MOVE]: [moved('FLT-450', 'Ready for QA'), moved('FLT-450', 'Reopened')],
+          [`${BOARD_GET}?${SINCE}`]: ok(back),
+        });
+        await drop('FLT-450', 'Ready for QA', 0);
+        const offered = toast()?.action;
+        expect(offered?.label).toBe('Undo');
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await fixture.whenStable();
+        expect(columnOf('FLT-450')).toBe('Ready for QA');
+        expect(toast()).toMatchObject({
+          text: 'FLT-450 changed meanwhile: it can no longer be put back.',
+        });
+        expect(toast()?.action).toBeUndefined();
+        offered?.run();
+        await fixture.whenStable();
+        expect(moves()).toHaveLength(1);
+        expect(columnOf('FLT-450')).toBe('Ready for QA');
+      });
+
+      it('says only the refusal when the drop itself is refused or not saved, never that the card changed', async () => {
+        for (const reply of [refused(409, 'status_changed'), refused(500, 'internal')]) {
+          const { drop, fixture } = await board({ [MOVE]: reply });
+          const said = vi.spyOn(TestBed.inject(ToastService), 'show');
+          await drop('FLT-450', 'Ready for QA', 0);
+          await fixture.whenStable();
+          const texts = said.mock.calls.map(([text]) => text);
+          expect(texts.at(-1)).toMatch(/meanwhile|not saved/);
+          expect(texts.filter((text) => text.includes('can no longer be put back'))).toEqual([]);
+          TestBed.resetTestingModule();
+          vi.restoreAllMocks();
+        }
+      });
+
+      it('keeps Undo through a read that shows the card as the drop left it', async () => {
+        const same = {
+          ...BOARD,
+          cards: BOARD.cards.map((card) =>
+            card.key === 'FLT-450'
+              ? {
+                  ...card,
+                  status: status('Ready for QA'),
+                  lastChange: {
+                    kind: 'transitioned',
+                    field: 'status',
+                    newDisplay: 'Ready for QA',
+                    actor: PEOPLE.anna,
+                    at: '2026-11-23T09:30:00.000Z',
+                  },
+                }
+              : card,
+          ),
+        } satisfies Board;
+        const { drop, moves, columnOf, fixture } = await board({
+          [MOVE]: [moved('FLT-450', 'Ready for QA'), moved('FLT-450', 'Reopened')],
+          [`${BOARD_GET}?${SINCE}`]: ok(same),
+        });
+        await drop('FLT-450', 'Ready for QA', 0);
+        vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+        document.dispatchEvent(new Event('visibilitychange'));
+        await fixture.whenStable();
+        expect(toast()?.action?.label).toBe('Undo');
+        await undo(fixture);
+        expect(moves()).toHaveLength(2);
+        expect(columnOf('FLT-450')).toBe('Reopened');
       });
     });
 
