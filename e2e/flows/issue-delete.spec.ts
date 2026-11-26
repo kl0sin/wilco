@@ -52,8 +52,8 @@ test('Delete an issue from the command menu: typed only, the confirm with Cancel
   await expect(menu(page).getByRole('option', { name: /Move .* to…/ })).toBeVisible();
   await expect(menu(page).getByRole('option', { name: /Delete/ })).toHaveCount(0);
 
-  // "del ↵" opens the confirm; Cancel has focus, so a second Enter deletes nothing.
-  await page.keyboard.type('del');
+  // "delete issue ↵" opens the confirm; Cancel has focus, so a second Enter deletes nothing.
+  await page.keyboard.type('delete issue');
   await expect(selected(page)).toContainText(`Delete ${key}…`);
   await page.keyboard.press('Enter');
   const confirm = page.getByRole('dialog', { name: `Delete ${key}?` });
@@ -77,6 +77,7 @@ test('Delete an issue from the command menu: typed only, the confirm with Cancel
   await expect(confirm).toBeVisible();
   await confirm.getByRole('button', { name: 'Delete issue' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Issues' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Start with the first issue' })).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/projects/${DSP}$`));
   await expect(page.getByRole('status').filter({ hasText: `${key} deleted.` })).toBeVisible();
   await expect(page.getByText('Route screen forgets the route after a phone call')).toHaveCount(0);

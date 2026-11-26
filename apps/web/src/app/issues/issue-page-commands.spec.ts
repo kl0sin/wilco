@@ -664,7 +664,7 @@ describe('IssuePage, its commands for the command menu', () => {
       expect(readRecentIssues(ANNA.user.id).map((each) => each.key)).not.toContain('FLT-449');
     });
 
-    it('goes to the issue list when the issue is no longer there, and says so', async () => {
+    it('stays when the issue is no longer there, and says so', async () => {
       const { verb, fixture } = await render(REVIEW, {
         routes: {
           'DELETE /issues/FLT-449': {
@@ -675,9 +675,10 @@ describe('IssuePage, its commands for the command menu', () => {
       });
       await ask(verb);
       dialogButton('Delete issue')!.click();
-      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/projects/FLT'));
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
       await fixture.whenStable();
       expect(toast()).toEqual(['FLT-449 is no longer there.', 'failure']);
+      expect(TestBed.inject(Router).url).not.toBe('/projects/FLT');
     });
 
     it('stays when refused for the role, says so, and reads the project again so the verb goes', async () => {

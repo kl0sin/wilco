@@ -389,7 +389,7 @@ export class IssuePage {
       this.toasts.show($localize`The line could not be copied. Copy it from the issue's header.`);
   }
 
-  /** The command menu's Delete…: asked in the app's confirm with Cancel focused, the delete runs while the dialog waits. Deleted (or already gone): the issue list, then the toast, since a navigation clears toasts. Refused: the page stays, the toast says why, focus on the heading (the menu's row is gone). */
+  /** The command menu's Delete…: asked in the app's confirm with Cancel focused, the delete runs while the dialog waits. Deleted: the issue list, then the toast, since a navigation clears toasts. Refused or gone (404): the page stays, the toast says why, focus on the heading (the menu's row is gone). */
   private async removeIssue(): Promise<void> {
     const issue = this.store.issue();
     const project = this.store.project();
@@ -406,18 +406,16 @@ export class IssuePage {
         outcome = await this.store.deleteIssue();
       },
     });
-    if (done && (outcome.ok || outcome.reason === 'gone')) {
+    if (done && outcome.ok) {
       forgetIssue(this.session.person()?.id, key);
-      const deleted = outcome.ok;
       if (await this.router.navigate(['/projects', project.key]))
-        this.toasts.show(
-          deleted ? $localize`${key}:key: deleted.` : $localize`${key}:key: is no longer there.`,
-          deleted ? 'done' : 'failure',
-        );
+        this.toasts.show($localize`${key}:key: deleted.`, 'done');
       return;
     }
     if (done && outcome.ok === false) {
-      if (outcome.reason === 'forbidden' || outcome.reason === 'archived')
+      // A 404 stays on the page with a toast, as a comment sent to an issue that is gone does (where a gone issue should lead is open).
+      if (outcome.reason === 'gone') this.toasts.show($localize`${key}:key: is no longer there.`);
+      else if (outcome.reason === 'forbidden' || outcome.reason === 'archived')
         this.toasts.show(SAVE_MESSAGES[outcome.reason]);
       else if (outcome.reason !== 'dropped')
         this.toasts.show($localize`${key}:key: was not deleted. Try again.`);
