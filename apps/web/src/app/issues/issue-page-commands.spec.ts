@@ -550,7 +550,9 @@ describe('IssuePage, its commands for the command menu', () => {
 
   describe('Parent… (epics design, "The web: New issue and the command menu")', () => {
     it('offers No epic first and the epics but its own, each its tag, with the hint as their heading', async () => {
-      const { step } = await render({ ...REVIEW, parent: OFFLINE });
+      const { step, verb } = await render({ ...REVIEW, parent: OFFLINE });
+      // The verb's value is the epic's tag and name, as Move's is the status glyph and name.
+      expect(verb('parent')?.value).toEqual({ kind: 'epic', epic: OFFLINE });
       const parent = step('parent');
       expect([
         parent.crumb,

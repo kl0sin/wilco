@@ -48,6 +48,7 @@ export interface CommandVerb {
 export type CommandValue =
   | { kind: 'status'; name: string; color: string }
   | { kind: 'person'; person: PersonRef | null }
+  | { kind: 'epic'; epic: EpicRef }
   | { kind: 'text'; text: string };
 export interface CommandStep {
   /** "Move DSP-14 to" */
@@ -67,7 +68,7 @@ export interface CommandOption {
   id: string;
   label: string;
   sub?: string;
-  glyph?: CommandValue | { kind: 'icon'; name: string } | { kind: 'epic'; epic: EpicRef };
+  glyph?: CommandValue | { kind: 'icon'; name: string };
   meta?: string;
   /** A running sprint's working days left, drawn in place of `meta` with the sprint card's own plural ("5 working days left"). */
   daysLeft?: number;

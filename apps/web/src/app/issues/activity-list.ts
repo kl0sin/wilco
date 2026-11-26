@@ -173,6 +173,17 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     app-epic-tag {
       margin-block-end: var(--space-4);
     }
+    /* "from" or "to" with the epic after it, on one line ("to [Driver app works offline…]"): the tag gives way, its name cut, so the word never stands alone. */
+    .pair {
+      display: inline-flex;
+      align-items: baseline;
+      gap: var(--space-4);
+      max-inline-size: 100%;
+      white-space: nowrap;
+    }
+    .pair > * {
+      min-inline-size: 0;
+    }
     .via {
       margin-inline-start: var(--space-4);
       font-size: var(--fs-caption);

@@ -189,6 +189,13 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await page.goto(`/projects/${DSP}?epic=${keys.handover}`);
   await expect(listRow(keys.shift)).toBeVisible();
   await expect(listRow(keys.queue)).toHaveCount(0);
+  // The Showing line in the summary's type, as on the board.
+  const type = (selector: string) =>
+    page.locator(selector).evaluate((node) => {
+      const style = getComputedStyle(node);
+      return [style.fontSize, style.lineHeight, style.color];
+    });
+  expect(await type('.summary app-epic-shown')).toEqual(await type('.summary app-result-summary'));
   await noSideScroll(page, width);
   await checkAccessibility(page, `the issue list filtered by an epic at ${width}`);
 

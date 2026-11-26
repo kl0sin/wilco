@@ -120,7 +120,9 @@ export function issueCommands(
       label: $localize`Parent…`,
       synonyms: words($localize`epic, parent`),
       icon: 'issues',
-      value: { kind: 'text', text: issue.parent?.title ?? $localize`None` },
+      value: issue.parent
+        ? { kind: 'epic', epic: issue.parent }
+        : { kind: 'text', text: $localize`None` },
       step: () => parentStep(sources, issue, epics, handlers),
     });
   // As the header's copy button: for an open issue.

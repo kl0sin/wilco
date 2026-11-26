@@ -596,6 +596,8 @@ function valueView(value: NonNullable<CommandVerb['value']>): NonNullable<Comman
         glyph: { kind: 'person', person: value.person, size: 16 },
         text: value.person?.name ?? $localize`Unassigned`,
       };
+    case 'epic':
+      return { glyph: { kind: 'epic', epic: value.epic }, text: value.epic.title };
     case 'text':
       return { text: value.text };
   }

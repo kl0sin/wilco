@@ -268,20 +268,24 @@
                 "
             /></ng-container>
           } @else {
+            <!-- Each preposition with its epic, never apart: a long name is cut beside its word. -->
             <ng-container i18n
-              >moved this from
-              <ng-container
-                *ngTemplateOutlet="
-                  epicSide;
-                  context: { $implicit: change.oldEpic, key: change.oldDisplay }
-                " />
-              to
-              <ng-container
-                *ngTemplateOutlet="
-                  epicSide;
-                  context: { $implicit: change.newEpic, key: change.newDisplay }
-                "
-            /></ng-container>
+              >moved this
+              <span class="pair"
+                >from
+                <ng-container
+                  *ngTemplateOutlet="
+                    epicSide;
+                    context: { $implicit: change.oldEpic, key: change.oldDisplay }
+                  " /></span
+              >&ngsp;<span class="pair"
+                >to
+                <ng-container
+                  *ngTemplateOutlet="
+                    epicSide;
+                    context: { $implicit: change.newEpic, key: change.newDisplay }
+                  " /></span
+            ></ng-container>
           }
         }
         @case ('color') {

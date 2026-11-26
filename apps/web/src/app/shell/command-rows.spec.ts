@@ -161,6 +161,27 @@ describe('rootRows', () => {
         'verb',
       ]);
     });
+
+    it('draws Parent…’s epic as its tag before the name, as Move draws its status', () => {
+      const epic = { key: 'DSP-29', title: 'Driver app works offline', color: 'violet' as const };
+      const page = {
+        subject: { key: 'DSP-14', title: 'Offline queue' },
+        verbs: [
+          {
+            id: 'parent' as const,
+            label: 'Parent…',
+            synonyms: [],
+            icon: 'issues',
+            value: { kind: 'epic' as const, epic },
+          },
+        ],
+      };
+      const rows = rootRows(sources('/issues/DSP-14', { page }));
+      expect(rows.find((row) => row.id === 'verb-parent')?.view.value).toEqual({
+        glyph: { kind: 'epic', epic },
+        text: 'Driver app works offline',
+      });
+    });
   });
 
   it('runs a page by its address, and the page shown by closing the menu', () => {
