@@ -10,6 +10,78 @@
     @case ('restored') {
       <ng-container i18n>restored this issue</ng-container>
     }
+    @case ('link_added') {
+      @if (change.link; as link) {
+        @switch (link.as) {
+          @case ('blocked_by') {
+            <ng-container i18n
+              >linked this issue: blocked by
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+          @case ('blocks') {
+            <ng-container i18n
+              >linked this issue: blocks
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+          @case ('duplicates') {
+            <ng-container i18n
+              >linked this issue: duplicates
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+          @case ('duplicated_by') {
+            <ng-container i18n
+              >linked this issue: is duplicated by
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+          @case ('relates') {
+            <ng-container i18n
+              >linked this issue: relates to
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+        }
+      }
+    }
+    @case ('link_removed') {
+      @if (change.link; as link) {
+        @switch (link.as) {
+          @case ('blocked_by') {
+            <ng-container i18n
+              >removed a link: blocked by
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+          @case ('blocks') {
+            <ng-container i18n
+              >removed a link: blocks
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+          @case ('duplicates') {
+            <ng-container i18n
+              >removed a link: duplicates
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+          @case ('duplicated_by') {
+            <ng-container i18n
+              >removed a link: is duplicated by
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+          @case ('relates') {
+            <ng-container i18n
+              >removed a link: relates to
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+        }
+      }
+    }
     @case ('transitioned') {
       <ng-container i18n
         >moved this from
@@ -208,6 +280,13 @@
       }
     }
   }
+</ng-template>
+
+<!-- The other end of a link in a sentence: its current key, a link to its page, its title on hover (links plan decision 15). -->
+<ng-template #linkedKey let-issue>
+  <a appLink class="value" [routerLink]="['/issues', issue.key]" [title]="issue.title">{{
+    issue.key
+  }}</a>
 </ng-template>
 
 <!-- A custom value in a sentence: a person with their face, anything else as its words. -->

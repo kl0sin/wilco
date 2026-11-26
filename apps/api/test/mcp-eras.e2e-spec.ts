@@ -22,9 +22,11 @@ const WRITE_TOOLS = [
   'create_issue',
   'delete_comment',
   'edit_comment',
+  'link_issues',
   'move_issues_to_sprint',
   'start_issue',
   'transition_issue',
+  'unlink_issues',
   'update_issue',
 ];
 

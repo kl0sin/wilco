@@ -1,5 +1,6 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { ActivityItem, Comment, HistoryChange, ProjectField } from '@wilco/contracts';
 import { ANNA } from '../session/testing';
 import { ActivityList } from './activity-list';
@@ -41,7 +42,10 @@ const change = (
 async function render(entries: ActivityItem[], fields: readonly ProjectField[] = []) {
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
-    providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } }],
+    providers: [
+      { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+      provideRouter([]),
+    ],
   });
   const fixture = TestBed.createComponent(ActivityList);
   fixture.componentRef.setInput('items', entries);
@@ -633,6 +637,54 @@ describe('ActivityList', () => {
         split.el.querySelectorAll('ol.wl-entries > li').length,
         folded.el.querySelectorAll('ol.wl-entries > li').length,
       ]).toEqual([3, 1]);
+    });
+  });
+  describe('links', () => {
+    const DPF_41 = { key: 'DPF-41', title: 'Scanner drops reads at the loading bay' };
+    const linked = (
+      kind: 'link_added' | 'link_removed',
+      as: NonNullable<HistoryChange['link']>['as'],
+      issue = DPF_41,
+    ): HistoryChange => ({ ...change(kind, null), link: { as, issue } });
+    it.each([
+      [linked('link_added', 'blocked_by'), 'linked this issue: blocked by DPF-41'],
+      [linked('link_added', 'blocks'), 'linked this issue: blocks DPF-41'],
+      [linked('link_added', 'duplicates'), 'linked this issue: duplicates DPF-41'],
+      [linked('link_added', 'duplicated_by'), 'linked this issue: is duplicated by DPF-41'],
+      [linked('link_added', 'relates'), 'linked this issue: relates to DPF-41'],
+      [linked('link_removed', 'blocked_by'), 'removed a link: blocked by DPF-41'],
+      [linked('link_removed', 'blocks'), 'removed a link: blocks DPF-41'],
+      [linked('link_removed', 'duplicates'), 'removed a link: duplicates DPF-41'],
+      [linked('link_removed', 'duplicated_by'), 'removed a link: is duplicated by DPF-41'],
+      [linked('link_removed', 'relates'), 'removed a link: relates to DPF-41'],
+    ])('says %j as %j', async (one, line) => {
+      expect((await render([entry([one])])).text('.line')).toEqual([line]);
+    });
+
+    it('says one link from each end: blocked by on one issue, blocks on the other, over MCP with the client', async () => {
+      const shown = async (one: HistoryChange) => {
+        const { text } = await render([entry([one], { via: 'mcp', clientName: 'Shift helper' })]);
+        return [text('.line'), text('.via')];
+      };
+      expect([
+        await shown(linked('link_added', 'blocked_by', DPF_41)),
+        await shown(
+          linked('link_added', 'blocks', { key: 'DSP-214', title: 'Crew app loses the route' }),
+        ),
+      ]).toEqual([
+        [['linked this issue: blocked by DPF-41'], ['over MCP · Shift helper']],
+        [['linked this issue: blocks DSP-214'], ['over MCP · Shift helper']],
+      ]);
+    });
+
+    it("links the other issue's key to its page, its title on hover", async () => {
+      const { el } = await render([entry([linked('link_removed', 'relates')])]);
+      const link = el.querySelector<HTMLAnchorElement>('.line a') as HTMLAnchorElement;
+      expect([link.textContent?.trim(), link.getAttribute('href'), link.title]).toEqual([
+        'DPF-41',
+        '/issues/DPF-41',
+        'Scanner drops reads at the loading bay',
+      ]);
     });
   });
 });

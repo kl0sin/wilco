@@ -110,4 +110,18 @@ describe('foldOrderMoves', () => {
     const list = [said(9), said(5), said(1)];
     expect(foldOrderMoves(list)).toBe(list);
   });
+  it('keeps two moves apart when a link by the same person stands between them, and never folds a link', () => {
+    const linked: HistoryChange = {
+      kind: 'link_added',
+      field: null,
+      oldId: null,
+      newId: null,
+      oldDisplay: null,
+      newDisplay: null,
+      link: { as: 'blocked_by', issue: { key: 'DPF-41', title: 'Scanner drops reads' } },
+    };
+    expect(minutes(foldOrderMoves([at(9), at(7, [linked]), at(6, [linked]), at(5)]))).toEqual([
+      9, 7, 6, 5,
+    ]);
+  });
 });

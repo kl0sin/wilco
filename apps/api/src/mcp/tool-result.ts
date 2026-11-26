@@ -8,6 +8,8 @@ type ErrorBody = {
   message: string;
   fields?: Record<string, string>;
   version?: number;
+  as?: string; // already_linked: how the two issues are linked now
+  path?: string[]; // link_loop: the chain of blockers the link would close
 };
 
 // What the model is told to do after each coded error (decision 15 of this plan). Errors a tool raises itself carry the whole sentence in their message and have no entry. `read` is the tool that gives the current version: get_issue, or get_comment for the comment tools (comments plan, decision 7).
@@ -25,6 +27,12 @@ const NEXT: Record<string, (body: ErrorBody, read: string) => string> = {
   project_archived: () => 'Nothing in it can be changed; read tools still work.',
   comment_not_found: () => 'Check the id, or call list_comments.',
   comment_deleted: () => 'The comment was deleted; nothing can change it.',
+  link_not_found: () => 'Check the keys, or call get_issue for its links.',
+  already_linked: () => 'Call unlink_issues first to change how they are linked.',
+  link_loop: () =>
+    'The chain of blockers in path already leads back; link the other way or not at all.',
+  link_loop_unchecked: () =>
+    'The chain of blockers is too long to check; link fewer issues by blocks.',
 };
 
 // The services name fields by their own keys; the model is told the argument names it sent.
@@ -41,7 +49,7 @@ function codedBody(error: unknown): ErrorBody | null {
   if (!(error instanceof HttpException)) return null;
   const response = error.getResponse() as Record<string, unknown> | string;
   if (typeof response !== 'object' || response === null) return null;
-  const { code, message, fields, version } = response;
+  const { code, message, fields, version, as, path } = response;
   if (typeof code !== 'string' || typeof message !== 'string') return null;
   const body: ErrorBody = { code, message };
   if (typeof fields === 'object' && fields !== null)
@@ -52,6 +60,8 @@ function codedBody(error: unknown): ErrorBody | null {
       ]),
     );
   if (typeof version === 'number') body.version = version;
+  if (typeof as === 'string') body.as = as;
+  if (Array.isArray(path) && path.every((key) => typeof key === 'string')) body.path = path;
   return body;
 }
 

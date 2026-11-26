@@ -1,5 +1,6 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { Component, LOCALE_ID, computed, inject, input, output, viewChildren } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type {
   ActivityItem,
   HistoryChange,
@@ -11,6 +12,7 @@ import type {
 } from '@wilco/contracts';
 import { Face } from '../ui/atoms/face';
 import { IssueKey } from '../ui/atoms/issue-key';
+import { LinkDirective } from '../ui/atoms/link';
 import { Mark } from '../ui/atoms/mark';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityLabel } from '../ui/atoms/priority-label';
@@ -84,9 +86,11 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     NgTemplateOutlet,
     Face,
     IssueKey,
+    LinkDirective,
     Mark,
     PersonLabel,
     PriorityLabel,
+    RouterLink,
     SizeChip,
     StatusLabel,
     CommentEntry,
@@ -134,7 +138,15 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
       font-weight: var(--fw-ui);
       color: var(--text);
     }
+    /* The other end of a link ("linked this issue: blocked by DSP-212") flows in the sentence at its size; a link inside a sentence is the 24 px target's own exception (WCAG 2.5.8). */
+    a.value {
+      display: inline;
+      min-block-size: 0;
+      font-size: inherit;
+      line-height: inherit;
+    }
     /* A key in a sentence ("after FLT-512") is never broken inside, though the body breaks long words anywhere (sprint frame 18). */
+    a.value,
     app-issue-key {
       white-space: nowrap;
     }

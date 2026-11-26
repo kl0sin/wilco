@@ -5,6 +5,7 @@ import type {
   getProjectSchemaOutput,
   HistoryChange,
   Issue,
+  IssueLink,
   ProjectField,
 } from '@wilco/contracts';
 import type * as z from 'zod/mini';
@@ -17,6 +18,7 @@ import {
   historyLines,
   issueLines,
   issueText,
+  linkSentence,
   personLines,
   placedLines,
   projectLines,
@@ -575,6 +577,121 @@ describe('text a person wrote, on one line', () => {
       'First.',
     ]);
   });
+
+  describe('links', () => {
+    const inProgress = status;
+    const done = { ...status, id: id(8), name: 'Done', category: 'done' as const };
+    const link = (
+      as: IssueLink['as'],
+      key: string,
+      title: string,
+      state: Issue['status'] = inProgress,
+      assignee: IssueLink['issue']['assignee'] = null,
+    ): IssueLink => ({
+      id: id(9),
+      as,
+      issue: { id: id(7), key, title, type: issue.type, status: state, assignee },
+    });
+    const anna = { id: id(4), name: 'Anna K.', image: null };
+    const links = [
+      link('blocked_by', 'DSP-212', 'Keep the active route\nwhen the app sleeps', inProgress, anna),
+      link('blocked_by', 'DPF-41', 'Scanner drops reads', done),
+      link('blocks', 'DSP-214', 'Crew app loses the route'),
+      link('duplicated_by', 'DSP-9', 'Route lost'),
+      link('relates', 'DPF-7', 'Depot Wi-Fi map'),
+    ];
+    const fields = (text: string) => text.split('\n').slice(14, -3);
+
+    it('prints a Links block after the fields, one line a link in the order given, titles on one line', () => {
+      expect(
+        fields(issueText(issue, { text: issue.description, next: null }, undefined, links)),
+      ).toEqual([
+        'Links:',
+        'Blocked by: DSP-212 Keep the active route when the app sleeps (In progress)',
+        'Blocked by: DPF-41 Scanner drops reads (Done)',
+        'Blocks: DSP-214 Crew app loses the route (In progress)',
+        'Duplicated by: DSP-9 Route lost (In progress)',
+        'Relates to: DPF-7 Depot Wi-Fi map (In progress)',
+      ]);
+      expect(
+        fields(issueText(issue, { text: issue.description, next: null }, undefined, [])),
+      ).toEqual(['No links.']);
+    });
+
+    it('briefs the open blockers with who has them, then the other links, the done blocker among them', () => {
+      const brief = briefText(issue, { items: [], nextCursor: null }, [], links);
+      expect(brief.split('\n').slice(14, 21)).toEqual([
+        'Blocked by:',
+        'DSP-212 Keep the active route when the app sleeps (In progress, Anna K.)',
+        'Other links:',
+        'Blocked by: DPF-41 Scanner drops reads (Done)',
+        'Blocks: DSP-214 Crew app loses the route (In progress)',
+        'Duplicated by: DSP-9 Route lost (In progress)',
+        'Relates to: DPF-7 Depot Wi-Fi map (In progress)',
+      ]);
+      expect(
+        briefText(issue, { items: [], nextCursor: null }, [], [links[2] as IssueLink])
+          .split('\n')
+          .slice(14, 16),
+      ).toEqual(['Other links:', 'Blocks: DSP-214 Crew app loses the route (In progress)']);
+    });
+
+    it('words link entries from the issue they are on, with the other end as the reader sees it now', () => {
+      const linked = (kind: 'link_added' | 'link_removed', as: IssueLink['as']): HistoryChange => ({
+        kind,
+        field: null,
+        oldId: null,
+        newId: null,
+        oldDisplay: null,
+        newDisplay: null,
+        link: { as, issue: { key: 'DSP-212', title: 'Keep the active route' } },
+      });
+      const lines = historyLines({
+        items: [
+          {
+            requestId: id(7),
+            occurredAt: '2026-11-20T10:00:00.000Z',
+            actor: anna,
+            via: 'mcp',
+            clientName: 'Shift helper',
+            changes: [
+              linked('link_added', 'blocked_by'),
+              linked('link_added', 'blocks'),
+              linked('link_added', 'duplicates'),
+              linked('link_added', 'duplicated_by'),
+              linked('link_removed', 'relates'),
+              linked('link_removed', 'blocked_by'),
+            ],
+          },
+        ],
+        nextCursor: null,
+      }).split('\n');
+      expect(lines.map((line) => line.split(': ').slice(1).join(': '))).toEqual([
+        'linked this issue: blocked by DSP-212',
+        'linked this issue: blocks DSP-212',
+        'linked this issue: duplicates DSP-212',
+        'linked this issue: is duplicated by DSP-212',
+        'removed a link: relates to DSP-212',
+        'removed a link: blocked by DSP-212',
+      ]);
+    });
+
+    it('says a link from the first key, now or no longer', () => {
+      expect([
+        linkSentence('DSP-214', 'blocked_by', 'DPF-41', 'now'),
+        linkSentence('DSP-214', 'blocks', 'DPF-41', 'now'),
+        linkSentence('DSP-214', 'duplicated_by', 'DPF-41', 'no longer'),
+        linkSentence('DSP-214', 'relates', 'DPF-41', 'no longer'),
+        linkSentence('DSP-214', 'duplicates', 'DPF-41'),
+      ]).toEqual([
+        'DSP-214 is now blocked by DPF-41',
+        'DSP-214 now blocks DPF-41',
+        'DSP-214 is no longer duplicated by DPF-41',
+        'DSP-214 no longer relates to DPF-41',
+        'DSP-214 duplicates DPF-41',
+      ]);
+    });
+  });
 });
 
 describe('boardLines', () => {
@@ -594,6 +711,7 @@ describe('boardLines', () => {
                 size: null,
                 resolution: null,
                 stuckDays: null,
+                blockedBy: [],
               },
             ],
           },
@@ -607,6 +725,7 @@ describe('boardLines', () => {
                 size: 'M',
                 resolution: null,
                 stuckDays: 4,
+                blockedBy: [],
               },
             ],
           },
@@ -623,6 +742,7 @@ describe('boardLines', () => {
                 size: 'S',
                 resolution: "Won't do",
                 stuckDays: null,
+                blockedBy: [],
               },
             ],
           },
@@ -786,6 +906,19 @@ describe('boardOutput', () => {
     expect(boardOutput(board, project, undefined).doneMore).toBe(false);
   });
 
+  it("carries each card's open blockers as the board answers them, and the text does not name them", () => {
+    const blocker = {
+      key: 'DPF-41',
+      title: 'Scanner drops reads',
+      status: review,
+      assignee: null,
+    };
+    const blocked = { ...board, cards: [{ ...card('FLT-1', todo), blockedBy: [blocker] }] };
+    const output = boardOutput(blocked, project, undefined);
+    expect(output.columns[0]?.cards.map((one) => one.blockedBy)).toEqual([[blocker]]);
+    expect(boardLines(output)).toBe(boardLines(boardOutput(board, project, undefined)));
+  });
+
   it('groups the cards by the project statuses in order, with names, sizes, resolutions and stuck days', () => {
     const output = boardOutput(
       {
@@ -830,6 +963,7 @@ describe('boardOutput', () => {
               size: null,
               resolution: null,
               stuckDays: null,
+              blockedBy: [],
             },
           ],
         },
@@ -843,6 +977,7 @@ describe('boardOutput', () => {
               size: 'M',
               resolution: null,
               stuckDays: 4,
+              blockedBy: [],
             },
           ],
         },
@@ -859,6 +994,7 @@ describe('boardOutput', () => {
               size: 'S',
               resolution: "Won't do",
               stuckDays: null,
+              blockedBy: [],
             },
           ],
         },

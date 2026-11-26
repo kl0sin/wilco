@@ -129,7 +129,15 @@ export const linkAsSchema = z.enum([
 export type LinkAs = z.infer<typeof linkAsSchema>;
 
 export const historyChangeSchema = z.object({
-  kind: z.enum(['created', 'field_changed', 'transitioned', 'deleted', 'restored', 'link_added', 'link_removed']),
+  kind: z.enum([
+    'created',
+    'field_changed',
+    'transitioned',
+    'deleted',
+    'restored',
+    'link_added',
+    'link_removed',
+  ]),
   field: z.nullable(z.string()),
   oldId: z.nullable(z.string()),
   newId: z.nullable(z.string()),

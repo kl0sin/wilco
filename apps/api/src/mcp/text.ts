@@ -8,7 +8,9 @@ import {
   type HistoryChange,
   type HistoryPage,
   type Issue,
+  type IssueLink,
   type IssueList,
+  type LinkAs,
   type ProjectField,
   type PlacedIssues,
   prioritySchema,
@@ -217,11 +219,21 @@ function customLines(issue: Issue, { fields, people }: CustomContext): string[] 
   });
 }
 
-// An issue as the model reads it: its fields and custom values, its version and where it can move, then the slice of its description and how to read on.
+// An issue as the model reads it: its fields and custom values, its version and where it can move, then the slice of its description and how to read on. With `links` (get_issue), the "Links:" block after the fields (plan decision 21).
 export function issueText(
   issue: Issue,
   description: { text: string; next: string | null },
   custom: CustomContext = NO_CUSTOM,
+  links?: readonly IssueLink[],
+): string {
+  return issueBlock(issue, description, custom, links === undefined ? [] : linkLines(links));
+}
+
+function issueBlock(
+  issue: Issue,
+  description: { text: string; next: string | null },
+  custom: CustomContext,
+  afterFields: readonly string[],
 ): string {
   return [
     `${issue.key}: ${oneLine(issue.title)}`,
@@ -240,12 +252,63 @@ export function issueText(
     `Created: ${issue.createdAt}`,
     `Updated: ${issue.updatedAt}`,
     `Can move to: ${issue.transitions.map(({ name }) => oneLine(name)).join(', ') || '-'}`,
+    ...afterFields,
     '',
     description.text,
     ...(description.next === null
       ? []
       : [`Description continues: call get_issue with descriptionCursor ${description.next}`]),
   ].join('\n');
+}
+
+// The page's group of each wording (links design, "The groups"), and the verb a sentence says it with, from the issue the sentence starts at.
+const LINK_GROUP: Record<LinkAs, string> = {
+  blocked_by: 'Blocked by',
+  blocks: 'Blocks',
+  duplicates: 'Duplicates',
+  duplicated_by: 'Duplicated by',
+  relates: 'Relates to',
+};
+const LINK_VERB: Record<LinkAs, string> = {
+  blocked_by: 'is blocked by',
+  blocks: 'blocks',
+  duplicates: 'duplicates',
+  duplicated_by: 'is duplicated by',
+  relates: 'relates to',
+};
+
+// `DSP-214 is blocked by DPF-41`, or with `now` or `no longer` before the verb: `DSP-214 is now blocked by DPF-41`, `DSP-214 no longer blocks DPF-41`.
+export function linkSentence(key: string, as: LinkAs, other: string, when = ''): string {
+  const verb = LINK_VERB[as];
+  const said =
+    when === '' ? verb : verb.startsWith('is ') ? `is ${when} ${verb.slice(3)}` : `${when} ${verb}`;
+  return `${key} ${said} ${other}`;
+}
+
+// One linked issue: `DSP-212 Keep the active route (In progress)`, with the assignee after the status when asked.
+const linkedLine = ({ issue }: IssueLink, withAssignee = false) =>
+  `${issue.key} ${oneLine(issue.title)} (${oneLine(issue.status.name)}${withAssignee ? `, ${issue.assignee === null ? 'unassigned' : oneLine(issue.assignee.name)}` : ''})`;
+
+// The "Links:" block of get_issue, one line a link in the order the list answers (the page's groups), or "No links.".
+export function linkLines(links: readonly IssueLink[]): string[] {
+  if (links.length === 0) return ['No links.'];
+  return ['Links:', ...links.map((link) => `${LINK_GROUP[link.as]}: ${linkedLine(link)}`)];
+}
+
+// The brief's links (links design, "MCP and personal tokens"): "Blocked by:" with the open blockers and who has them, "Other links:" with the rest; nothing for a kind with none.
+function briefLinkLines(links: readonly IssueLink[]): string[] {
+  const open = (link: IssueLink) =>
+    link.as === 'blocked_by' && link.issue.status.category !== 'done';
+  const blockers = links.filter(open);
+  const others = links.filter((link) => !open(link));
+  return [
+    ...(blockers.length === 0
+      ? []
+      : ['Blocked by:', ...blockers.map((link) => linkedLine(link, true))]),
+    ...(others.length === 0
+      ? []
+      : ['Other links:', ...others.map((link) => `${LINK_GROUP[link.as]}: ${linkedLine(link)}`)]),
+  ];
 }
 
 // The channel in the activity list's words (decision 24 of M3).
@@ -270,6 +333,13 @@ function changeWords(change: HistoryChange): string {
   if (change.kind === 'deleted') return 'deleted this issue';
   if (change.kind === 'restored') return 'restored this issue';
   if (change.kind === 'transitioned') return `moved this from ${from} to ${to}`;
+  // The wording and the other end's key, read at the reader's visibility (links design, "History and Activity").
+  if (change.kind === 'link_added' || change.kind === 'link_removed') {
+    const said = change.link
+      ? `${change.link.as === 'blocked_by' ? 'blocked by' : LINK_VERB[change.link.as]} ${change.link.issue.key}`
+      : 'another issue';
+    return `${change.kind === 'link_added' ? 'linked this issue' : 'removed a link'}: ${said}`;
+  }
   switch (change.field) {
     case 'resolution':
       return to === null ? 'cleared the resolution' : `set the resolution to ${to}`;
@@ -316,14 +386,15 @@ export function historyLines({ items, nextCursor }: HistoryPage): string {
   ].join('\n');
 }
 
-// The issue brief (decision 23 of part B): the issue as get_issue shows it, with the first slice of its description, then its five newest history entries, then its three newest live comments, each cut at 1,000 characters (comments design, "MCP and personal tokens"). Criteria and links join it when they exist.
+// The issue brief (decision 23 of part B): the issue as get_issue shows it, with its open blockers and its other links after the fields when it has any (links design), the first slice of its description, then its five newest history entries, then its three newest live comments, each cut at 1,000 characters (comments design, "MCP and personal tokens"). Criteria join it when they exist.
 export function briefText(
   issue: Issue,
   history: HistoryPage,
   comments: readonly Comment[],
+  links: readonly IssueLink[] = [],
 ): string {
   return [
-    issueText(issue, sliceText(issue.description)),
+    issueBlock(issue, sliceText(issue.description), NO_CUSTOM, briefLinkLines(links)),
     '',
     'Recent changes:',
     historyLines({ items: history.items.slice(0, 5), nextCursor: null }),
@@ -416,6 +487,7 @@ export function boardOutput(
     size: card.size,
     resolution: card.resolution,
     stuckDays: card.stuck?.days ?? null,
+    blockedBy: card.blockedBy,
   });
   const group = (statuses: readonly Status[], cards: readonly BoardCard[]) =>
     statuses.map((status) => ({

@@ -15,7 +15,7 @@ import {
   titleSchema,
   versionSchema,
 } from './issues.js';
-import { issueLinkSchema } from './links.js';
+import { blockerSchema, issueLinkSchema } from './links.js';
 import { PROJECT_KEY, projectDetailSchema, statusCategorySchema, storable } from './projects.js';
 import {
   dbDateTime,
@@ -231,6 +231,8 @@ const boardToolCard = z.object({
   size: z.nullable(sizeSchema),
   resolution: z.nullable(z.string()),
   stuckDays: z.nullable(z.int()),
+  // The card's open blockers the token may see, oldest link first, as the board answers them (links design, "MCP and personal tokens"); the text does not name them.
+  blockedBy: z.array(blockerSchema),
 });
 const boardToolColumn = z.object({ status: z.string(), cards: z.array(boardToolCard) });
 export const getBoardOutput = z.object({

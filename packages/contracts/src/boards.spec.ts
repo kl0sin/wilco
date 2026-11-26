@@ -222,6 +222,42 @@ describe('the board in the MCP and query contracts', () => {
     expect(z.parse(getBoardOutput, { ...board, doneMore: true }).doneMore).toBe(true);
     expect(z.safeParse(getBoardOutput, board).success).toBe(false);
   });
+  it("answers get_board's cards with their open blockers, an empty list when there are none", () => {
+    const toolCard = {
+      key: 'DSP-214',
+      title: 'Crew app shows stale stops',
+      assignee: null,
+      size: null,
+      resolution: null,
+      stuckDays: null,
+    };
+    const blocker = {
+      key: 'DPF-41',
+      title: 'Scanner drops reads',
+      status: {
+        id: '00000000-0000-4000-8000-000000000001',
+        name: 'In progress',
+        category: 'in_progress',
+        color: 'st-progress',
+        resolutions: [],
+      },
+      assignee: null,
+    };
+    const board = (cards: object[]) => ({
+      scope: 'open',
+      sprint: null,
+      columns: [{ status: 'To do', cards }],
+      done: [],
+      doneMore: false,
+      nextCursor: null,
+    });
+    expect(
+      z.parse(getBoardOutput, board([{ ...toolCard, blockedBy: [blocker] }])).columns[0]?.cards[0]
+        ?.blockedBy,
+    ).toEqual([blocker]);
+    expect(z.safeParse(getBoardOutput, board([{ ...toolCard, blockedBy: [] }])).success).toBe(true);
+    expect(z.safeParse(getBoardOutput, board([toolCard])).success).toBe(false);
+  });
 });
 
 describe('Undo of a move', () => {

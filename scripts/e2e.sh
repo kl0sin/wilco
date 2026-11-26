@@ -40,4 +40,5 @@ database create
   exit 1
 }
 if [[ -z ${WILCO_E2E_CHANNEL:-} ]]; then pnpm --filter @wilco/e2e exec playwright install --only-shell chromium; fi
-pnpm --filter @wilco/e2e run e2e
+# A flow file or Playwright option given to this script reaches Playwright (pnpm passes what follows the script name on); none runs every flow.
+pnpm --filter @wilco/e2e run e2e "$@"

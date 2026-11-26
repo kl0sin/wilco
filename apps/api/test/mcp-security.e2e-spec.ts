@@ -134,6 +134,8 @@ describe('MCP security', () => {
         'add_comment',
         'edit_comment',
         'delete_comment',
+        'link_issues',
+        'unlink_issues',
       ])
         await expect(
           mcp.callTool({

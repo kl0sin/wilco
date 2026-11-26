@@ -82,6 +82,50 @@ describe('tool results', () => {
       { type: 'text', text },
     ]);
   });
+  it.each([
+    [
+      apiError(404, 'link_not_found', 'Link not found'),
+      'Link not found Check the keys, or call get_issue for its links.',
+      { code: 'link_not_found', message: 'Link not found' },
+    ],
+    [
+      apiError(409, 'already_linked', 'These issues are already linked.', { as: 'blocks' }),
+      'These issues are already linked. Call unlink_issues first to change how they are linked.',
+      { code: 'already_linked', message: 'These issues are already linked.', as: 'blocks' },
+    ],
+    [
+      apiError(422, 'link_loop', 'This link would make a loop of blockers.', {
+        path: ['DSP-1', 'DSP-2', 'DPF-3'],
+      }),
+      'This link would make a loop of blockers. The chain of blockers in path already leads back; link the other way or not at all.',
+      {
+        code: 'link_loop',
+        message: 'This link would make a loop of blockers.',
+        path: ['DSP-1', 'DSP-2', 'DPF-3'],
+      },
+    ],
+    [
+      apiError(
+        422,
+        'link_loop_unchecked',
+        'This chain of blockers is too long to check; the link was not made.',
+      ),
+      'This chain of blockers is too long to check; the link was not made. The chain of blockers is too long to check; link fewer issues by blocks.',
+      {
+        code: 'link_loop_unchecked',
+        message: 'This chain of blockers is too long to check; the link was not made.',
+      },
+    ],
+  ])(
+    'gives the link hints, with how the issues are linked and the chain (%#)',
+    async (error, text, structured) => {
+      expect(await runTool(() => Promise.reject(error), logger)).toEqual({
+        isError: true,
+        content: [{ type: 'text', text }],
+        structuredContent: { error: structured },
+      });
+    },
+  );
   it('names the read that gives the current version in a conflict, get_issue unless told', async () => {
     const conflict = () =>
       Promise.reject(

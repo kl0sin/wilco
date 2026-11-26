@@ -119,7 +119,10 @@ export class LinkService {
             if (!live) return undefined;
             const as = wordingFrom(live.kind as LinkKind, live.from_issue_id === own.id);
             if (as !== input.as) throw alreadyLinked(as);
-            return { link: await this.drawLink(trx, access, own.id, live.id), created: false };
+            return {
+              link: await this.drawLink(trx, access, own.id, live.id, issueNotFound),
+              created: false,
+            };
           };
           const repeat = await settled();
           if (repeat) return repeat;
@@ -155,7 +158,10 @@ export class LinkService {
             return twin;
           }
           await this.events(trx, access, made.id, own, other, 'link_added');
-          return { link: await this.drawLink(trx, access, own.id, made.id), created: true };
+          return {
+            link: await this.drawLink(trx, access, own.id, made.id, issueNotFound),
+            created: true,
+          };
         });
       } catch (error) {
         if (walking && (error as { code?: unknown }).code === '57014') throw linkLoopUnchecked();
@@ -220,7 +226,7 @@ export class LinkService {
         const live = await this.livePair(trx, own.id, other.id, 'remove');
         // Nothing to remove, so nothing to refuse: a retry after a lost answer is a no-op.
         if (!live) return { removed: false };
-        const was = await this.drawLink(trx, access, own.id, live.id);
+        const was = await this.drawLink(trx, access, own.id, live.id, linkNotFound);
         await this.removeIn(trx, access, own, other, live.id);
         return { removed: true, was };
       }),
@@ -248,15 +254,16 @@ export class LinkService {
     return rows.map((row) => row.id);
   }
 
-  /** One link as `GET /links` draws it from `issueId`'s side, read in `trx`: the answer of `add`, the `was` of `removeBetween` and the `link` of `link_replaced`. */
+  /** One link as `GET /links` draws it from `issueId`'s side, read in `trx`: the answer of `add`, the `was` of `removeBetween` and the `link` of `link_replaced`. A delete takes no lock a link command waits for, so the other end can be deleted after it was read: then `gone` is thrown, the other end's 404, and the transaction writes nothing, as if the delete had come first. */
   async drawLink(
     trx: Kysely<DB>,
     access: Access,
     issueId: string,
     linkId: string,
+    gone: () => HttpException,
   ): Promise<IssueLink> {
     const [link] = await this.draw(trx, access, issueId, linkId);
-    if (!link) throw new Error(`Link ${linkId} cannot be read back.`);
+    if (!link) throw gone();
     return link;
   }
 
@@ -287,7 +294,7 @@ export class LinkService {
     if (current.removed_at !== null) {
       const live = await this.livePair(trx, own.id, other.id);
       if (!live) return;
-      throw linkReplaced(await this.drawLink(trx, access, own.id, live.id));
+      throw linkReplaced(await this.drawLink(trx, access, own.id, live.id, linkNotFound));
     }
     if (own.project.archived_at !== null || other.project.archived_at !== null)
       throw settingsError.archived();

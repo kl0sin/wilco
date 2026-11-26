@@ -30,6 +30,8 @@ import {
   type Issue,
   type IssueLink,
   issueKeyInput,
+  linkIssuesInput,
+  linkIssuesOutput,
   listCommentsInput,
   listCommentsOutput,
   listProjectsInput,
@@ -42,6 +44,8 @@ import {
   startIssueOutput,
   startPromptArgs,
   transitionIssueInput,
+  unlinkIssuesInput,
+  unlinkIssuesOutput,
   updateIssueInput,
   writeCommentOutput,
   writeIssueOutput,
@@ -55,6 +59,7 @@ import { assigneeIds, type IssueService, resolveMe, SEARCH_PAGE } from '../issue
 import { parseIssueKey } from '../issues/issue-key.js';
 import type { BoardService } from '../issues/board.service.js';
 import type { CommentService } from '../issues/comment.service.js';
+import type { LinkService } from '../issues/link.service.js';
 import type { PlanningService } from '../issues/planning.service.js';
 import type { MembershipService } from '../people/membership.service.js';
 import type { ProjectService } from '../projects/project.service.js';
@@ -70,6 +75,7 @@ import {
   historyLines,
   issueLines,
   issueText,
+  linkSentence,
   oneLine,
   personLines,
   placedLines,
@@ -86,6 +92,7 @@ export type ToolContext = {
   projects: ProjectService;
   issues: IssueService;
   comments: CommentService;
+  links: LinkService;
   planning: PlanningService;
   board: BoardService;
   people: MembershipService;
@@ -116,7 +123,7 @@ export function callAccess(context: ToolContext, ctx: ServerContext): Access {
   return { ...context.access, caller: { ...caller, clientName } };
 }
 
-// An issue as every tool answers it, its description cut by sliceText (decision 14 of this plan): the text get_issue shows, and the structured result parsed through its contract, which keeps only its own keys. update_issue and transition_issue replace the text with their one sentence. Only get_issue answers the issue's links, so only it passes `links`.
+// An issue as every tool answers it, its description cut by sliceText (decision 14 of this plan): the text get_issue shows, and the structured result parsed through its contract, which keeps only its own keys. update_issue and transition_issue replace the text with their one sentence. Only get_issue answers the issue's links, so only it passes `links`, which its text shows too.
 function shown(
   issue: Issue,
   descriptionCursor?: string,
@@ -129,7 +136,7 @@ function shown(
     descriptionNextCursor: description.next,
   };
   return {
-    text: issueText(issue, description, custom),
+    text: issueText(issue, description, custom, links),
     structured:
       links === undefined
         ? z.parse(writeIssueOutput, structured)
@@ -162,7 +169,7 @@ const READ = {
 
 // Registers the read tools for every token and the write tools for issues:write only (decision 31). One registerTool call per tool, so each handler's arguments are typed from its own schema. Each structured result is built from its output contract, never by spreading a service object: the SDK neither strips nor refuses keys beyond the outputSchema.
 export function registerTools(server: McpServer, context: ToolContext): void {
-  const { projects, issues, comments, planning, board, people, logger } = context;
+  const { projects, issues, comments, links, planning, board, people, logger } = context;
 
   server.registerTool(
     'list_projects',
@@ -302,7 +309,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Get an issue',
       description:
-        'One issue by key: its fields and custom field values, its version (needed to change it) and the statuses it can move to, then its description. A long description comes in parts: pass descriptionCursor for the next. Comments: list_comments.',
+        'One issue by key: its fields and custom field values, its version (needed to change it), the statuses it can move to and its links to other issues, then its description. A long description comes in parts: pass descriptionCursor for the next. Comments: list_comments.',
       inputSchema: withJsonSchema(getIssueInput),
       outputSchema: withJsonSchema(getIssueOutput),
       annotations: READ,
@@ -311,8 +318,13 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       runTool(async () => {
         const access = callAccess(context, ctx);
         const issue = await issues.get(access, key);
-        // No link is read here yet: the link service that reads them at the caller's visibility comes with the link commands.
-        return shown(issue, descriptionCursor, await customOf(context, access, issue), []);
+        // The links the caller may see, as GET /issues/:key/links answers them.
+        return shown(
+          issue,
+          descriptionCursor,
+          await customOf(context, access, issue),
+          await links.list(access, issue.key),
+        );
       }, logger),
   );
 
@@ -426,7 +438,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         const issue = await issues.get(access, key.data).catch((error: unknown) => {
           throw isApiError(error, 'issue_not_found') ? new ResourceNotFoundError(uri.href) : error;
         });
-        const text = await briefOf(issues, access, issue);
+        const text = await briefOf(context, access, issue);
         return { contents: [{ uri: uri.href, mimeType: 'text/markdown', text }] };
       }, logger),
   );
@@ -553,7 +565,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
             throw error;
           });
           return {
-            text: await briefOf(issues, access, issue),
+            text: await briefOf(context, access, issue),
             structured: shown(issue).structured,
           };
         }, logger),
@@ -571,7 +583,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         mcpRead(async () => {
           const access = callAccess(context, ctx);
           const issue = await issues.get(access, key);
-          const brief = await briefOf(issues, access, issue);
+          const brief = await briefOf(context, access, issue);
           return {
             messages: [
               {
@@ -705,6 +717,49 @@ export function registerTools(server: McpServer, context: ToolContext): void {
           'get_comment',
         ),
     );
+
+    server.registerTool(
+      'link_issues',
+      {
+        title: 'Link two issues',
+        description:
+          "Link an issue to another, said from key's side: as is blocked_by (key waits for other), blocks (other waits for key), duplicates (key repeats other), duplicated_by (other repeats key) or relates. For example key DSP-214, as blocked_by, other DPF-41: DSP-214 is blocked by DPF-41. Two issues have at most one link; repeating the same link changes nothing. Both issues must be ones you may change.",
+        inputSchema: withJsonSchema(linkIssuesInput),
+        outputSchema: withJsonSchema(linkIssuesOutput),
+        annotations: { ...WRITE, idempotentHint: true },
+      },
+      ({ key, as, other }, ctx) =>
+        runTool(async () => {
+          const { link, created } = await links.add(callAccess(context, ctx), key, { as, other });
+          const said = linkSentence(key, link.as, link.issue.key, created ? 'now' : '');
+          return {
+            text: created ? `${said}.` : `Already linked: ${said}.`,
+            structured: z.parse(linkIssuesOutput, { link, created }),
+          };
+        }, logger),
+    );
+
+    server.registerTool(
+      'unlink_issues',
+      {
+        title: 'Unlink two issues',
+        description:
+          'Remove the link between two issues, whatever it says: for example key DSP-214, other DPF-41 removes "DSP-214 is blocked by DPF-41". Both issues keep it in their history, and they can be linked again. Answers removed false when they are not linked. Both issues must be ones you may change.',
+        inputSchema: withJsonSchema(unlinkIssuesInput),
+        outputSchema: withJsonSchema(unlinkIssuesOutput),
+        annotations: { ...WRITE, idempotentHint: true, destructiveHint: false },
+      },
+      ({ key, other }, ctx) =>
+        runTool(async () => {
+          const { removed, was } = await links.removeBetween(callAccess(context, ctx), key, other);
+          return {
+            text: was
+              ? `${linkSentence(key, was.as, was.issue.key, 'no longer')}.`
+              : `${key} and ${other} are not linked.`,
+            structured: z.parse(unlinkIssuesOutput, { removed }),
+          };
+        }, logger),
+    );
   }
 }
 
@@ -731,11 +786,15 @@ const commentDeleted = () => apiError(409, 'comment_deleted', 'This comment was 
 const commentsOf = (items: readonly ActivityItem[]): Comment[] =>
   items.flatMap((item) => (item.type === 'comment' ? [item] : []));
 
-// The brief of an issue the caller has read: its five newest history entries and its three newest live comments.
-async function briefOf(issues: IssueService, access: Access, issue: Issue): Promise<string> {
+// The brief of an issue the caller has read: its links, its five newest history entries and its three newest live comments.
+async function briefOf(
+  { issues, links }: ToolContext,
+  access: Access,
+  issue: Issue,
+): Promise<string> {
   const history = await issues.history(access, issue.key, undefined);
   const page = await issues.activity(access, issue.key, { show: 'comments', pageSize: 3 });
-  return briefText(issue, history, commentsOf(page.items));
+  return briefText(issue, history, commentsOf(page.items), await links.list(access, issue.key));
 }
 
 const BODY_CURSOR = /^([1-9][0-9]{0,8})\.([A-Za-z0-9_-]+)$/;
