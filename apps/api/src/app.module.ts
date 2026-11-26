@@ -23,6 +23,8 @@ import { CommentService } from './issues/comment.service.js';
 import { CommentsController } from './issues/comments.controller.js';
 import { IssueService } from './issues/issue.service.js';
 import { IssuesController } from './issues/issues.controller.js';
+import { LinkService } from './issues/link.service.js';
+import { LinksController } from './issues/links.controller.js';
 import { PlanningController } from './issues/planning.controller.js';
 import { PlanningService } from './issues/planning.service.js';
 import { UndoService } from './issues/undo.service.js';
@@ -44,6 +46,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ProjectsController,
     IssuesController,
     CommentsController,
+    LinksController,
     PlanningController,
     BoardController,
     TokensController,
@@ -60,6 +63,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     ProjectWorkflowService,
     IssueService,
     CommentService,
+    LinkService,
     PlanningService,
     UndoService,
     BoardService,

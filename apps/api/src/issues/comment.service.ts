@@ -1,10 +1,10 @@
 import { subject } from '@casl/ability';
-import type { HttpException } from '@nestjs/common';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Comment, CreateComment, UpdateComment } from '@wilco/contracts';
 import { type Kysely, type Transaction, sql } from 'kysely';
 import { allowed } from '../access/ability.js';
 import type { Access } from '../access/access.js';
+import { type Locked, mayRead } from '../access/may-read.js';
 import { stillActive } from '../access/still-active.js';
 import { lockVisibleProject, visibleProjectIds } from '../access/visible-projects.js';
 import {
@@ -17,29 +17,17 @@ import {
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { UUID } from '../fields/custom-values.js';
-import { apiError, isApiError } from '../http/api-error.js';
+import { apiError } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
 import { commentNotFound, readComments } from './comment-rows.js';
 import { actorColumns } from './history-rows.js';
 import { idConflict, issueNotFound } from './issue.service.js';
 import { parseIssueKey } from './issue-key.js';
-import { stillMay } from './sprint-settle.js';
 
 export { commentNotFound } from './comment-rows.js';
 const commentDeleted = () => apiError(409, 'comment_deleted', 'This comment was deleted.');
 const versionConflict = (version: number) =>
   apiError(409, 'version_conflict', 'This comment has changed since you loaded it.', { version });
-
-type Locked = NonNullable<Awaited<ReturnType<typeof lockVisibleProject>>>;
-
-// `stillMay` answers a project made private while the command waited with `project_not_found`; on these paths that is the issue's or the comment's own 404 (plan decision 2).
-function mayRead(access: Access, locked: Locked, notFound: () => HttpException): void {
-  try {
-    stillMay(access, locked, 'read');
-  } catch (error) {
-    throw isApiError(error, 'project_not_found') ? notFound() : error;
-  }
-}
 
 // The comment commands (comments design, "The order of checks"), step for step. A comment's text is written to `issue_comment.body` and nowhere else: never to an event, an audit entry, a log line or an error.
 @Injectable()

@@ -23,6 +23,7 @@ import type { DB } from '../db/db.types.js';
 import { apiError, validationFailed } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
 import { cardSignals, usualStays } from './board-cards.js';
+import { openBlockers } from './link-rows.js';
 import {
   assigneeIds,
   decodeListCursor,
@@ -165,11 +166,16 @@ export class BoardService {
         ? await usualStays(db, project.id)
         : new Map(),
     });
+    // The open blockers the reader may see, one query for the page, in the same snapshot (links design, "The board's blockers"). A done card is never asked about: it gets none.
+    const blockers = await openBlockers(
+      db,
+      access,
+      cards.items.filter((item) => item.status.category !== 'done').map((item) => item.id),
+    );
     const withSignals = (item: IssueListItem) => {
       const found = signals.get(item.id);
       if (!found) throw new Error(`No signals for ${item.key}.`);
-      // No blocker is read here yet: the open blockers the reader may see join the card with the link reads.
-      return { ...item, ...found, blockedBy: [] };
+      return { ...item, ...found, blockedBy: blockers.get(item.id) ?? [] };
     };
     return {
       ...head,

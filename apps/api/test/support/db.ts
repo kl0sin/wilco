@@ -1,4 +1,5 @@
 import { sql, type Kysely, type RawBuilder, type Selectable } from 'kysely';
+import pg from 'pg';
 import { expect, vi } from 'vitest';
 import { createDb } from '../../src/db/create-db.js';
 import type { DB } from '../../src/db/db.types.js';
@@ -131,5 +132,23 @@ export async function holdingProject<T>(
     return await answer;
   } finally {
     await db.destroy();
+  }
+}
+
+// The SQL texts sent while `work` runs, parameters stripped (the text only, never the values), transaction statements left out (links plan, decision 10). Wrap it only around a service called directly with an `Access`: a supertest request adds the auth guard's queries and the session's fire-and-forget `touch`.
+const TRANSACTION =
+  /^\s*(begin|start transaction|commit|rollback|savepoint|release savepoint|set local)\b/i;
+export async function countQueries<T>(
+  work: () => Promise<T>,
+): Promise<{ result: T; queries: string[] }> {
+  const spy = vi.spyOn(pg.Client.prototype, 'query');
+  try {
+    const result = await work();
+    const queries = spy.mock.calls
+      .map(([query]) => (typeof query === 'string' ? query : (query as { text: string }).text))
+      .filter((text) => !TRANSACTION.test(text));
+    return { result, queries };
+  } finally {
+    spy.mockRestore();
   }
 }

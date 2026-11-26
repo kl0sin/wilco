@@ -1,6 +1,7 @@
 import { Inject, Injectable } from '@nestjs/common';
 import type {
   CustomFieldType,
+  LinkAs,
   OrganisationRole,
   ProjectRole,
   TemplateName,
@@ -42,6 +43,9 @@ export type AuditDetails = {
   comment_added: { key: string };
   comment_edited: { key: string; commentId: string };
   comment_deleted: { key: string; commentId: string };
+  // Refusals of link commands, the request's issue as target (links design, "Permissions and visibility"): the other issue by id, never by key or title, so no key of another project is frozen here.
+  issue_linked: { key: string; otherId: string; as: LinkAs };
+  issue_unlinked: { key: string; linkId: string };
   // A project's explicit bindings (decision 40). `role` is null on a refused removal of someone without a binding.
   project_member_added: { projectId: string; role: ProjectRole };
   project_member_role_changed: { projectId: string; from: ProjectRole; to: ProjectRole };
@@ -136,6 +140,8 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   comment_added: ['key'],
   comment_edited: ['key', 'commentId'],
   comment_deleted: ['key', 'commentId'],
+  issue_linked: ['key', 'otherId', 'as'],
+  issue_unlinked: ['key', 'linkId'],
   project_member_added: ['projectId', 'role'],
   project_member_role_changed: ['projectId', 'from', 'to'],
   project_member_removed: ['projectId', 'role', 'tokensRevoked'],

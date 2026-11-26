@@ -1,7 +1,9 @@
 import { type ActivityItem, type ActivityPage, activityPageSchema } from '@wilco/contracts';
 import type { HttpException } from '@nestjs/common';
-import { sql } from 'kysely';
+import { type Kysely, sql } from 'kysely';
 import type { Access } from '../src/access/access.js';
+import { KYSELY } from '../src/db/db.module.js';
+import type { DB } from '../src/db/db.types.js';
 import { activityPageQuery, IssueService } from '../src/issues/issue.service.js';
 import { signInAs } from './support/auth.js';
 import { seedChangeAt, seedComment } from './support/comments.js';
@@ -398,9 +400,13 @@ describe('IssueService.activity', () => {
       plans.push(`first page ${firstMs.toFixed(1)} ms, last page ${lastMs.toFixed(1)} ms`);
 
       const cursorOfLast = (await walkCursors('DSP-100')).at(-1)!;
+      const db = f.app.get<Kysely<DB>>(KYSELY);
       for (const [name, query] of [
-        ['first page', activityPageQuery(measured, 'everything', {}, 51)],
-        ['last page', activityPageQuery(measured, 'everything', { after: cursorOfLast }, 51)],
+        ['first page', activityPageQuery(db, owner, measured, 'everything', {}, 51)],
+        [
+          'last page',
+          activityPageQuery(db, owner, measured, 'everything', { after: cursorOfLast }, 51),
+        ],
       ] as const) {
         const [{ 'QUERY PLAN': json }] = (await rows(
           sql<{ 'QUERY PLAN': unknown }>`explain (format json) ${query}`,

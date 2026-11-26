@@ -11,7 +11,6 @@ import {
   type HistoryPage,
   type Issue,
   type IssueList,
-  type IssueListItem,
   type IssueSearch,
   LABELS_CAP,
   type TransitionIssue,
@@ -62,6 +61,8 @@ import { shownFields, toProjectField } from '../projects/project-detail.js';
 import { commentNotFound, readComments } from './comment-rows.js';
 import { actorColumns, json, peopleById } from './history-rows.js';
 import { parseIssueKey } from './issue-key.js';
+import { fillLinks, visibleLinkEvent } from './link-rows.js';
+import { listRows, toListItem } from './list-rows.js';
 import {
   inBacklog,
   lockProject,
@@ -1056,15 +1057,31 @@ export class IssueService {
     cursor: string | undefined,
   ): Promise<HistoryPage> {
     const after = cursor === undefined ? undefined : decodeHistoryCursor(cursor);
-    const { id: issueId } = await this.get(access, issueKey);
+    // One snapshot for the issue, the page, its rows and the link fill: an end hidden or deleted between them cannot leave an entry without its other end (links design, "History and Activity read links at read time").
+    return this.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute((db) => this.historyIn(db, access, issueKey, after));
+  }
+
+  private async historyIn(
+    db: Kysely<DB>,
+    access: Access,
+    issueKey: string,
+    after: readonly [string, string] | undefined,
+  ): Promise<HistoryPage> {
+    const { id: issueId } = await this.get(access, issueKey, db);
 
     const time = utcMicroseconds('occurred_at');
-    const groups = await this.db
+    const groups = await db
       .selectFrom('issue_event')
       .select(['request_id', time.as('time'), sql<string>`max(id)::text`.as('last_id')])
       .where('issue_id', '=', issueId)
       // Changes only: comments are the stream's (GET /issues/:key/activity), and this answer's contract has no comment kind.
       .where('kind', 'not in', ['commented', 'comment_edited', 'comment_deleted'])
+      // A link event only when the reader may see its other end, filtered here so pages stay full.
+      .where(visibleLinkEvent(db, access, 'issue_event'))
       .groupBy(['request_id', 'occurred_at'])
       .$if(after !== undefined, (query) =>
         query.having(
@@ -1079,7 +1096,7 @@ export class IssueService {
     const last = page.at(-1);
     if (!last) return { items: [], nextCursor: null };
     return {
-      items: await this.changeEntries(page, issueId),
+      items: await this.changeEntries(db, access, page, issueId),
       nextCursor: groups.length > HISTORY_PAGE ? encodeCursor([last.time, last.last_id]) : null,
     };
   }
@@ -1093,7 +1110,26 @@ export class IssueService {
     const { show = 'everything', cursor, through, pageSize } = options;
     // Decoded first, as history: a cursor that is not ours is 400 whatever the issue.
     const after = cursor === undefined ? undefined : decodeHistoryCursor(cursor);
-    const issue = await this.get(access, issueKey);
+    // One snapshot, as history reads.
+    return this.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute((db) => this.activityIn(db, access, issueKey, { show, through, pageSize }, after));
+  }
+
+  private async activityIn(
+    db: Kysely<DB>,
+    access: Access,
+    issueKey: string,
+    {
+      show,
+      through,
+      pageSize,
+    }: { show: ActivityShow; through?: string | undefined; pageSize: number },
+    after: readonly [string, string] | undefined,
+  ): Promise<ActivityPage> {
+    const issue = await this.get(access, issueKey, db);
 
     let from: [string, string] | undefined;
     if (through !== undefined) {
@@ -1102,27 +1138,31 @@ export class IssueService {
       const own = await sql<{ time: string; id: string }>`
         select ${utcMicroseconds('e.occurred_at')} as time, e.id::text as id from issue_event e
         where e.issue_id = ${issue.id}::uuid and e.comment_id = ${through.toLowerCase()}::uuid and e.kind = 'commented'`
-        .execute(this.db)
+        .execute(db)
         .then((result) => result.rows[0]);
       if (!own) throw commentNotFound();
       from = [own.time, own.id];
     }
     const limit = from ? THROUGH_MAX + 1 : pageSize + 1;
     const { rows: groups } = await activityPageQuery(
+      db,
+      access,
       issue.id,
       show,
       { after, from },
       limit,
-    ).execute(this.db);
+    ).execute(db);
     const page = groups.slice(0, limit - 1);
     const last = page.at(-1);
 
     const changes = await this.changeEntries(
+      db,
+      access,
       page.filter((group) => group.comment_id === null),
       issue.id,
     );
     const comments = await readComments(
-      this.db,
+      db,
       page.flatMap((group) => (group.comment_id === null ? [] : [group.comment_id])),
       issue.key,
     );
@@ -1149,12 +1189,14 @@ export class IssueService {
 
   // The change entries of a page, in its order: each group's rows of one request at one time, comment events left out (they are entries of their own in the stream).
   private async changeEntries(
+    db: Kysely<DB>,
+    access: Access,
     page: readonly { request_id: string; time: string }[],
     issueId: string,
   ): Promise<HistoryEntry[]> {
     if (page.length === 0) return [];
     const time = utcMicroseconds('occurred_at');
-    const found = await this.db
+    const found = await db
       .selectFrom('issue_event')
       .select([
         'request_id',
@@ -1170,9 +1212,12 @@ export class IssueService {
         'old_display',
         'new_display',
         'meta',
+        'link_id',
       ])
       .where('issue_id', '=', issueId)
       .where('comment_id', 'is', null)
+      // The page's own condition again, so a hidden link event that shares a request with a visible change never rides along.
+      .where(visibleLinkEvent(db, access, 'issue_event'))
       .where(
         'request_id',
         'in',
@@ -1193,7 +1238,7 @@ export class IssueService {
       fieldIds.length === 0
         ? []
         : (
-            await this.db
+            await db
               .selectFrom('custom_field')
               .select(['id', 'name', 'type'])
               .where(sql<SqlBool>`id = any(${fieldIds}::uuid[])`)
@@ -1211,7 +1256,15 @@ export class IssueService {
         for (const value of [row.old_value, row.new_value])
           if (typeof value === 'string') people.add(value);
     }
-    const persons = await peopleById(this.db, people);
+    const persons = await peopleById(db, people);
+    // The link events' words: the other end's current key and title, read in this snapshot at the reader's visibility.
+    const links = await fillLinks(
+      db,
+      access,
+      found.flatMap((row) =>
+        row.link_id === null ? [] : [{ link_id: row.link_id, issue_id: issueId }],
+      ),
+    );
     const nameOf = (id: string | null) => (id === null ? null : (persons.get(id)?.name ?? null));
 
     return page.map((group): HistoryEntry => {
@@ -1243,6 +1296,7 @@ export class IssueService {
             newDisplay: person ? nameOf(newId) : row.new_display,
             ...(typeof note === 'string' ? { note } : {}),
             ...(fieldName === undefined ? {} : { fieldName }),
+            ...(row.link_id === null ? {} : { link: links.get(row.link_id) }),
           };
         }),
       };
@@ -1412,8 +1466,10 @@ export type ActivityOptions = {
   pageSize: number;
 };
 
-// The stream's ordering query (comments design, "One stream, read by one ordering query"): one entry per request, time and comment, edits and deletes folded away; `after` a cursor's position, `from` the `through` comment's own. Exported so the cost spec explains the query the service runs.
+// The stream's ordering query (comments design, "One stream, read by one ordering query"): one entry per request, time and comment, edits and deletes folded away, a link event only when the reader may see its other end (links design); `after` a cursor's position, `from` the `through` comment's own. Exported so the cost spec explains the query the service runs.
 export function activityPageQuery(
+  db: Kysely<DB>,
+  access: Access,
   issueId: string,
   show: ActivityShow,
   {
@@ -1444,6 +1500,7 @@ export function activityPageQuery(
     left join issue_comment c on c.id = e.comment_id
     where e.issue_id = ${issueId}::uuid
       and e.kind not in ('comment_edited', 'comment_deleted')
+      and ${visibleLinkEvent(db, access, 'e')}
       ${shown}
     group by e.request_id, e.occurred_at, e.comment_id
     ${bound}
@@ -1480,69 +1537,6 @@ const decodeHistoryCursor = (cursor: string) => decodeCursor(cursor, historyCurs
 // `[updatedAt, id]` of the last issue `search` read.
 const searchCursor = z.tuple([cursorTime, z.uuid()]);
 const decodeSearchCursor = (cursor: string) => decodeCursor(cursor, searchCursor);
-
-// The columns of an issue list row, for `list` and `search`, mapped by `toListItem` alone.
-const listRows = (db: Kysely<DB>) =>
-  db
-    .selectFrom('issue')
-    .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
-    .innerJoin('status', 'status.id', 'issue.status_id')
-    .leftJoin('user as assignee', 'assignee.id', 'issue.assignee_id')
-    .select([
-      'issue.id',
-      'issue.number',
-      'issue.title',
-      'issue.priority',
-      'issue.labels',
-      'issue.size',
-      'issue.updated_at',
-      'type.id as type_id',
-      'type.name as type_name',
-      'type.icon as type_icon',
-      'type.level as type_level',
-      'status.id as status_id',
-      'status.name as status_name',
-      'status.category as status_category',
-      'status.color as status_color',
-      'status.resolutions as status_resolutions',
-      'assignee.id as assignee_id',
-      'assignee.name as assignee_name',
-      'assignee.image as assignee_image',
-    ]);
-type ListRow = Awaited<ReturnType<ReturnType<typeof listRows>['execute']>>[number];
-
-function toListItem(row: ListRow, projectKey: string): IssueListItem {
-  return {
-    id: row.id,
-    key: `${projectKey}-${row.number}`,
-    title: row.title,
-    type: {
-      id: row.type_id,
-      name: row.type_name,
-      icon: row.type_icon,
-      level: row.type_level as IssueType['level'],
-    },
-    status: {
-      id: row.status_id,
-      name: row.status_name,
-      category: row.status_category as Issue['status']['category'],
-      color: row.status_color,
-      resolutions: row.status_resolutions,
-    },
-    assignee:
-      row.assignee_id === null
-        ? null
-        : {
-            id: row.assignee_id,
-            name: row.assignee_name ?? '',
-            image: httpsImage(row.assignee_image),
-          },
-    priority: row.priority as Priority,
-    labels: row.labels,
-    size: row.size as Size | null,
-    updatedAt: row.updated_at.toISOString(),
-  };
-}
 
 // The rank of a new issue: after the project's highest. `rank` is collate "C", so the highest is byte by byte.
 export async function rankAfterLast(trx: Kysely<DB>, projectId: string): Promise<string> {
