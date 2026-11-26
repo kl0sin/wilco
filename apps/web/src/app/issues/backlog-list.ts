@@ -6,7 +6,15 @@ import { reordering } from '../ui/atoms/reorder-motion';
 import { BacklogHandle, ROW_SHORTCUTS, type LabelledMove } from './backlog-handle';
 import { IssueRow } from './issue-row';
 import { sprintPlace } from './property-options';
-import { isDone, menuMoves, movable, placeForStep, type ListId, type MenuMove } from './placement';
+import {
+  inBacklog,
+  isDone,
+  menuMoves,
+  movable,
+  placeForStep,
+  type ListId,
+  type MenuMove,
+} from './placement';
 
 /** A move asked for on one of the page's lists: by a drag (the page's), Alt+Arrow (`step`) or Move to (`menu`), from the list `from` to `place` of the list `to`. */
 export interface Moved {
@@ -18,7 +26,8 @@ export interface Moved {
 }
 
 /** The name a list goes by in a running reorder (`withReorderMotion`'s `lists`): its rows take view-transition names only while it is in `reordering()`. */
-export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' : `sprint-${id}`);
+export const motionName = (id: ListId): string =>
+  typeof id === 'number' ? `sprint-${id}` : id.replace(':', '-');
 
 /** One list of the backlog page, the backlog or a sprint's (backlog-c frames 01, 08 to 17, 24 to 26; plan Task 13): a page card with the list's head, its rows on the issue list's compact grid (`issue-list.css`, so both lists keep one geometry), "Show more" with no number and the list's foot. A row is wave C's `IssueRow` without a status; an open row of a person who may plan has a handle in its lead cell (drag handle and Move to) and moves with Alt+ArrowUp and Alt+ArrowDown on its link or its handle. A done row (a sprint's foot) has neither and is no drop position (plan decision 38). The card is a lane of the page's drag (`PointerDrag`, its list the zone), so a row is picked up anywhere and drags within it and to the other lists; below the split drag is off and Move to is the way (decision 31). Presentational: it emits `moved` and says only what changes nothing ("FLT-531 is already at the top."); the page moves, announces and puts focus back. */
 @Component({
@@ -42,7 +51,7 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
       <ul
         class="wl-list list-grid compact rows"
         [class.bare]="!items().length"
-        [class.in-sprint]="id() !== 'backlog'"
+        [class.in-sprint]="!inBacklog(id())"
         [class.folded]="folded()"
         [attr.role]="items().length ? 'list' : 'none'"
         [attr.aria-labelledby]="items().length ? labelledBy() : null"
@@ -129,6 +138,7 @@ export class BacklogList {
   readonly moved = output<Moved>();
   readonly more = output<void>();
   protected readonly isDone = isDone;
+  protected readonly inBacklog = inBacklog;
   protected readonly epicPlace = computed(() =>
     !this.epics() ? null : this.id() === 'backlog' ? 'column' : 'after',
   );

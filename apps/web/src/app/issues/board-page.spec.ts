@@ -1541,6 +1541,17 @@ describe('BoardPage', () => {
             'FLT-450 was not put back: Sprint 14 has ended. The board was loaded again.',
           ],
           [
+            {
+              status: 409,
+              body: {
+                statusCode: 409,
+                code: 'epic_gone',
+                message: 'FLT-180 was deleted or is no longer an epic.',
+              },
+            },
+            'FLT-450 was not put back: FLT-180 was deleted or is no longer an epic. The board was loaded again.',
+          ],
+          [
             refused(404, 'move_not_found'),
             'FLT-450 was not put back: it is no longer there. The board was loaded again.',
           ],

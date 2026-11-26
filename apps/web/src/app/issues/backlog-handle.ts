@@ -3,7 +3,7 @@ import { Component, computed, input, output, viewChild } from '@angular/core';
 import { Icon, type IconName } from '../ui/atoms/icon';
 import { MENU_POSITIONS_START, MenuHeld } from '../ui/atoms/menu';
 import { MoveMenu, type MoveItem } from './move-menu';
-import type { MenuMove } from './placement';
+import { inBacklog, type MenuMove } from './placement';
 
 /** A move of the Move to menu with its words ("Move up", "Sprint 14 · active", "Backlog"). */
 export interface LabelledMove extends MenuMove {
@@ -110,5 +110,5 @@ export class BacklogHandle {
 
 function iconOf(move: MenuMove): IconName {
   if (move.kind !== 'list') return ICONS[move.kind];
-  return move.to === 'backlog' ? 'backlog' : 'sprint';
+  return inBacklog(move.to) ? 'backlog' : 'sprint';
 }

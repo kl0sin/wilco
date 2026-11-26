@@ -777,6 +777,18 @@ describe('BoardStore', () => {
           { reason: 'sprint_ended', sprint: 'Sprint 14 has ended.' },
           2,
         ],
+        [
+          {
+            status: 409,
+            body: {
+              statusCode: 409,
+              code: 'epic_gone',
+              message: 'FLT-180 was deleted or is no longer an epic.',
+            },
+          },
+          { reason: 'epic_gone', epic: 'FLT-180 was deleted or is no longer an epic.' },
+          2,
+        ],
         [refused(404, 'move_not_found'), { reason: 'gone' }, 2],
         [refused(403, 'forbidden'), { reason: 'forbidden' }, 2],
         [refused(500, 'internal'), { reason: 'not_saved' }, 1],

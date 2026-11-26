@@ -51,7 +51,7 @@ import {
 } from './backlog-messages';
 import { BacklogStore, type PlanOutcome, type SprintOutcome } from './backlog.store';
 import { IssueList } from './issue-list';
-import { movable, placeForDrop, type ListId } from './placement';
+import { inBacklog, movable, placeForDrop, type ListId } from './placement';
 import { PointerDrag, type DragDrop } from './pointer-drag';
 import { mayWork } from '../session/project-role';
 import { SprintCard } from './sprint-card';
@@ -327,10 +327,9 @@ export class BacklogPage {
       this.focusAfter(key, to);
       return;
     }
-    const name =
-      from === 'backlog'
-        ? null
-        : (this.store.sprints()?.sprints.find((each) => each.number === from)?.name ?? null);
+    const name = inBacklog(from)
+      ? null
+      : (this.store.sprints()?.sprints.find((each) => each.number === from)?.name ?? null);
     this.toasts.show(backSentence(key, from === to, back.above, name), 'done');
     const drag = back.drag;
     let outcome: Promise<Awaited<ReturnType<BacklogStore['undo']>>> = Promise.resolve({ ok: true });
@@ -363,7 +362,10 @@ export class BacklogPage {
       });
     } else
       this.toasts.show(
-        undoMessage(done.reason, 'backlog', key, done.sprint ? { sprint: done.sprint } : {}),
+        undoMessage(done.reason, 'backlog', key, {
+          ...(done.sprint ? { sprint: done.sprint } : {}),
+          ...(done.epic ? { epic: done.epic } : {}),
+        }),
       );
     this.focusAfter(key, from);
   }

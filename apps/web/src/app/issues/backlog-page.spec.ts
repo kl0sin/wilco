@@ -818,6 +818,26 @@ describe('BacklogPage', () => {
       await vi.waitFor(() => expect(document.activeElement).toBe(handleOf(row('FLT-530'))));
     });
 
+    it('says the epic an Undo could not put the row back in is gone, in the server’s words', async () => {
+      const { fixture, drop } = await render({
+        'POST /projects/FLT/order': NAMED,
+        [UNDO_ROUTE]: {
+          status: 409,
+          body: {
+            statusCode: 409,
+            code: 'epic_gone',
+            message: 'FLT-180 was deleted or is no longer an epic.',
+          },
+        },
+      });
+      await drop('FLT-530', 'backlog', 0, 1);
+      await undo(fixture);
+      expect(toast()).toMatchObject({
+        text: 'FLT-530 was not put back: FLT-180 was deleted or is no longer an epic. The backlog was loaded again.',
+        tone: 'failure',
+      });
+    });
+
     it('puts a row dropped on the folded active sprint back in its place in the backlog', async () => {
       const { fixture, drop, keys, server, row } = await render({
         'POST /projects/FLT/order': NAMED,

@@ -1,6 +1,8 @@
 import type { IssueListItem } from '@wilco/contracts';
 import {
   applyPlace,
+  groupOf,
+  inBacklog,
   isDone,
   menuMoves,
   movable,
@@ -11,11 +13,24 @@ import {
   samePlace,
   type ListId,
 } from './placement';
-import { backlogItem } from './testing';
+import { backlogItem, HANDOVER, OFFLINE } from './testing';
 
 const list = (...keys: string[]): IssueListItem[] => keys.map((key) => backlogItem(key));
 const keysOf = (items: readonly IssueListItem[] | undefined) =>
   (items ?? []).map((item) => item.key);
+
+describe('the lists of the grouped backlog', () => {
+  it("names an epic's group by its key and the issues with no epic as one more group, all of them the backlog, none a sprint", () => {
+    expect(groupOf(OFFLINE)).toBe('epic:FLT-180');
+    expect(groupOf(null)).toBe('epic:none');
+    expect([inBacklog('backlog'), inBacklog('epic:FLT-180'), inBacklog('epic:none')]).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(inBacklog(14)).toBe(false);
+  });
+});
 
 describe('placeForDrop', () => {
   it('puts a dropped issue after the one above the gap, before the first, or at the top of an empty list', () => {
@@ -113,6 +128,40 @@ describe('applyPlace', () => {
     ]);
   });
 
+  it("gives the rows moving into a group that group's epic, or none, and leaves every other row as it was", () => {
+    const groups = new Map<ListId, IssueListItem[]>([
+      [
+        'epic:FLT-180',
+        [backlogItem('FLT-1', { parent: OFFLINE }), backlogItem('FLT-2', { parent: OFFLINE })],
+      ],
+      ['epic:FLT-212', [backlogItem('FLT-3', { parent: HANDOVER })]],
+      ['epic:none', list('FLT-4')],
+    ]);
+    const joined = applyPlace(
+      groups,
+      ['FLT-1'],
+      'epic:FLT-212',
+      { before: 'FLT-3' },
+      true,
+      HANDOVER,
+    );
+    expect(keysOf(joined.get('epic:FLT-212'))).toEqual(['FLT-1', 'FLT-3']);
+    expect(joined.get('epic:FLT-212')?.map((item) => item.parent?.key)).toEqual([
+      'FLT-212',
+      'FLT-212',
+    ]);
+    expect(joined.get('epic:FLT-180')?.map((item) => item.parent?.key)).toEqual(['FLT-180']);
+    const left = applyPlace(groups, ['FLT-2'], 'epic:none', { after: 'FLT-4' }, true, null);
+    expect(keysOf(left.get('epic:none'))).toEqual(['FLT-4', 'FLT-2']);
+    expect(left.get('epic:none')?.[1]?.parent).toBeNull();
+    // A join that keeps its place, into a group whose loaded rows do not say where: out of sight until the group is read.
+    const kept = applyPlace(groups, ['FLT-4'], 'epic:FLT-180', {}, false, OFFLINE);
+    expect([keysOf(kept.get('epic:FLT-180')), keysOf(kept.get('epic:none'))]).toEqual([
+      ['FLT-1', 'FLT-2'],
+      [],
+    ]);
+  });
+
   it('changes nothing it was given', () => {
     applyPlace(lists, ['FLT-1'], 15, { at: 'top' });
     expect(keysOf(lists.get('backlog'))).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
@@ -171,6 +220,44 @@ describe('menuMoves', () => {
     ]);
     expect(placeForStep(movable(sprint), 'FLT-5', 1)).toBeNull();
     expect(placeForDrop(movable(sprint), 2)).toEqual({ after: 'FLT-5' });
+  });
+});
+
+describe('menuMoves of the grouped backlog', () => {
+  const sprints = [{ number: 14 }, { number: 15 }];
+  const groups = ['epic:FLT-180', 'epic:FLT-212', 'epic:none'] as const;
+  it('offers a step and the top inside the group, the sprints, then every other epic and "No epic" last, each keeping the place', () => {
+    const rows = [
+      backlogItem('FLT-1', { parent: OFFLINE }),
+      backlogItem('FLT-2', { parent: OFFLINE }),
+      backlogItem('FLT-3', { parent: OFFLINE }),
+    ];
+    expect(menuMoves('epic:FLT-180', rows, 'FLT-2', sprints, groups)).toEqual([
+      { kind: 'up', to: 'epic:FLT-180', place: { before: 'FLT-1' } },
+      { kind: 'down', to: 'epic:FLT-180', place: { after: 'FLT-3' } },
+      { kind: 'top', to: 'epic:FLT-180', place: { before: 'FLT-1' } },
+      { kind: 'list', to: 14, place: { at: 'bottom' } },
+      { kind: 'list', to: 15, place: { at: 'bottom' } },
+      { kind: 'list', to: 'epic:FLT-212', place: {} },
+      { kind: 'list', to: 'epic:none', place: {} },
+    ]);
+    expect(menuMoves('epic:none', list('FLT-4'), 'FLT-4', [], groups)).toEqual([
+      { kind: 'list', to: 'epic:FLT-180', place: {} },
+      { kind: 'list', to: 'epic:FLT-212', place: {} },
+    ]);
+  });
+  it("sends a sprint's row back to the top of the backlog, in its own epic's group", () => {
+    expect(
+      menuMoves(15, [backlogItem('FLT-5', { parent: HANDOVER })], 'FLT-5', sprints, groups),
+    ).toEqual([
+      { kind: 'list', to: 14, place: { at: 'bottom' } },
+      { kind: 'list', to: 'epic:FLT-212', place: { at: 'top' } },
+    ]);
+    expect(menuMoves(15, list('FLT-5'), 'FLT-5', sprints, groups).at(-1)).toEqual({
+      kind: 'list',
+      to: 'epic:none',
+      place: { at: 'top' },
+    });
   });
 });
 

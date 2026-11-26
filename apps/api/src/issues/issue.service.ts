@@ -1019,14 +1019,16 @@ export class IssueService {
           sql<SqlBool>`exists (select from unnest(issue.labels) as l(name) where lower(l.name) in (select lower(v) from unnest(${labels}::text[]) as v))`,
         ),
       )
-      // Only a standard issue has an epic. `none` reads the join's own rule (`parent_type`, list-rows.ts), so a drifted parent counts as none.
+      // Only a standard issue has an epic. `none` reads the join's own rule (`parent_type`, list-rows.ts), so a drifted parent counts as none. Two choices keep the planner's estimates near the truth, so `none` walks `issue_project_list` and stops after the page (the EXPLAIN case of epics-read.e2e-spec.ts pins it): the standard types as one uncorrelated array rather than `type.level` across the join, and `issue.parent_id is null` said on its own; without them a large project was scanned and sorted whole.
       .$if(epicValues !== undefined, (query) =>
         query
-          .where('type.level', '=', 'standard')
+          .where(
+            sql<SqlBool>`issue.type_id = any(array(select t.id from issue_type t where t.level = 'standard'${project === undefined ? sql`` : sql` and t.project_id = ${project.id}::uuid`}))`,
+          )
           .where(
             epicIds.length === 1 && !noEpic
               ? sql<SqlBool>`issue.parent_id = ${epicIds[0]}::uuid`
-              : sql<SqlBool>`(issue.parent_id = any(${epicIds}::uuid[]) or (${noEpic}::boolean and parent_type.id is null))`,
+              : sql<SqlBool>`(issue.parent_id = any(${epicIds}::uuid[]) or (${noEpic}::boolean and (issue.parent_id is null or parent_type.id is null)))`,
           ),
       )
       .$if(updatedSince !== undefined, (query) =>

@@ -1002,6 +1002,7 @@ export class BoardPage {
             to: back.to.name,
             resolution: back.resolution,
             ...(outcome.sprint ? { sprint: outcome.sprint } : {}),
+            ...(outcome.epic ? { epic: outcome.epic } : {}),
           }),
           undone.length ? undoneToo(undone, this.locale) : undefined,
         ]

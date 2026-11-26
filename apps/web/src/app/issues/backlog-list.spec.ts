@@ -4,7 +4,7 @@ import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import type { IssueListItem, Sprint } from '@wilco/contracts';
 import { declared } from '../ui/atoms/testing';
-import { BacklogList, type Moved } from './backlog-list';
+import { BacklogList, motionName, type Moved } from './backlog-list';
 import { applyPlace, menuMoves, type ListId } from './placement';
 import { backlogItem, SPRINTS, type } from './testing';
 
@@ -79,6 +79,16 @@ async function render() {
 }
 
 const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
+
+describe('motionName', () => {
+  it('names each list for a running reorder: the backlog, a sprint, and a group by its epic', () => {
+    expect([motionName('backlog'), motionName(14)]).toEqual(['backlog', 'sprint-14']);
+    expect([motionName('epic:FLT-180'), motionName('epic:none')]).toEqual([
+      'epic-FLT-180',
+      'epic-none',
+    ]);
+  });
+});
 
 describe('BacklogList', () => {
   afterEach(() => document.querySelector('.cdk-overlay-container')?.replaceChildren());

@@ -33,9 +33,9 @@ export type MoveReason =
 /** `undone`: the other cards whose moves waited behind a refused one and were taken off the screen with it, so the page can say so. `move`: the request that wrote the move, as its answer named it (what a drop's Undo sends back); absent when nothing was written. */
 export type Outcome<R extends string> =
   | { ok: true; move?: string }
-  | { ok: false; reason: R | 'dropped'; undone?: string[]; sprint?: string };
+  | { ok: false; reason: R | 'dropped'; undone?: string[]; sprint?: string; epic?: string };
 export type MoveOutcome = Outcome<MoveReason>;
-/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint ("Sprint 14 has ended."). */
+/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint ("Sprint 14 has ended."); `epic`: with `epic_gone`, the one naming the epic. */
 export type UndoOutcome = Outcome<UndoReason>;
 
 /** A move shown before its answer: to a status and a place, or back to the backlog (`to` null). `epoch` is the refusal count when it was made. */
@@ -366,6 +366,7 @@ export class BoardStore {
     why?: (result: { status: number; error: { code: string; message: string } }) => {
       reason: R;
       sprint?: string;
+      epic?: string;
     },
   ): Promise<Outcome<R>> {
     const { run } = this;

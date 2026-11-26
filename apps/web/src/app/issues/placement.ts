@@ -1,8 +1,18 @@
-import type { IssueListItem, Place, Sprint } from '@wilco/contracts';
+import type { EpicRef, IssueListItem, Place, Sprint } from '@wilco/contracts';
 
-/** A list of the backlog page: the backlog, or a sprint by its number. */
-export type ListId = 'backlog' | number;
+/** A group of the grouped backlog (epics design, "The lists in the store"): an epic's by its key, or "No epic". */
+export type GroupId = `epic:${string}`;
+export const NO_EPIC: GroupId = 'epic:none';
+/** A list of the backlog page: the backlog (One list), a group of the grouped backlog, or a sprint by its number. */
+export type ListId = 'backlog' | number | GroupId;
 export type Lists = ReadonlyMap<ListId, readonly IssueListItem[]>;
+
+/** Not a sprint: One list's backlog or one of its groups. */
+export const inBacklog = (id: ListId): id is 'backlog' | GroupId => typeof id === 'string';
+export const isGroup = (id: ListId): id is GroupId => inBacklog(id) && id !== 'backlog';
+/** The group a row with this epic (or none) belongs to. */
+export const groupOf = (epic: Pick<EpicRef, 'key'> | null): GroupId =>
+  epic ? `epic:${epic.key}` : NO_EPIC;
 
 /** Why the server refused `POST /projects/:key/order` (plan Task 10), read once for the backlog page and the issue page's Sprint row: an archived project its own reason, 403 or 404 a right or a project that went, a 409 or a 422 an order or a sprint that changed meanwhile (the sprint ended, the issue is done); anything else was not saved. */
 export function orderRefusal(result: {
@@ -82,13 +92,14 @@ export function placeForStep(
   return step === -1 ? { before: neighbour.key } : { after: neighbour.key };
 }
 
-/** The lists after a move as the server will order them: the optimistic picture (plan decision 27). The block keeps the order of `keys`, and done rows stay at the list's foot. `complete` is false for a target with pages not loaded yet: a place past its loaded rows (the bottom, or an anchor it does not show) is not known, so the block leaves its list and shows when its page comes, as a new issue does. */
+/** The lists after a move as the server will order them: the optimistic picture (plan decision 27). The block keeps the order of `keys`, and done rows stay at the list's foot. `complete` is false for a target with pages not loaded yet: a place past its loaded rows (the bottom, or an anchor it does not show) is not known, so the block leaves its list and shows when its page comes, as a new issue does. `parent`, given for a group, is the epic the moving rows now have (null for "No epic"). */
 export function applyPlace(
   lists: Lists,
   keys: readonly string[],
   to: ListId,
   place: Place,
   complete = true,
+  parent?: EpicRef | null,
 ): Map<ListId, IssueListItem[]> {
   const moving: IssueListItem[] = [];
   const next = new Map<ListId, IssueListItem[]>();
@@ -102,6 +113,7 @@ export function applyPlace(
       }),
     );
   moving.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
+  if (parent !== undefined) moving.forEach((item, i) => (moving[i] = { ...item, parent }));
   const target = next.get(to) ?? [];
   const anchor = place.before ?? place.after;
   const found = anchor === undefined ? -1 : target.findIndex((item) => item.key === anchor);
@@ -149,34 +161,52 @@ export interface MenuMove {
   place: Place;
 }
 
-/** The Move to menu of the row `key` of the list `from`: one place up and down, its list's ends where it is not already, then every other list; a sprint is entered at its bottom, the backlog at its top. Nothing for a done row (plan decisions 30, 38). */
+/** The Move to menu of the row `key` of the list `from`: one place up and down, its list's ends where it is not already, then every other list; a sprint is entered at its bottom, the backlog at its top. Nothing for a done row (plan decisions 30, 38). With `groups` (the grouped backlog's, in their order, "No epic" last), a group offers its steps and its top, then the sprints, then every other group keeping the row's place (epics design, "Moves, one rule"); a sprint's row goes back to the top of its own epic's group. */
 export function menuMoves(
   from: ListId,
   list: readonly IssueListItem[],
   key: string,
   sprints: readonly Pick<Sprint, 'number'>[],
+  groups?: readonly GroupId[],
 ): MenuMove[] {
   const open = movable(list);
   const index = open.findIndex((item) => item.key === key);
   if (index < 0) return [];
   const up = placeForStep(open, key, -1);
   const down = placeForStep(open, key, 1);
-  return [
+  const steps = [
     ...(up ? [{ kind: 'up' as const, to: from, place: up }] : []),
     ...(down ? [{ kind: 'down' as const, to: from, place: down }] : []),
+  ];
+  const into = (others: readonly Pick<Sprint, 'number'>[]) =>
+    others.map((sprint) => ({
+      kind: 'list' as const,
+      to: sprint.number,
+      place: { at: 'bottom' as const },
+    }));
+  const first = open[0];
+  if (isGroup(from))
+    return [
+      ...steps,
+      // A group's bottom is not offered: past its loaded rows it is not known where that is.
+      ...(index > 0 && first
+        ? [{ kind: 'top' as const, to: from, place: { before: first.key } }]
+        : []),
+      ...into(sprints),
+      ...(groups ?? [])
+        .filter((group) => group !== from)
+        .map((group) => ({ kind: 'list' as const, to: group, place: {} })),
+    ];
+  const backlog: ListId = groups ? groupOf(open[index]?.parent ?? null) : 'backlog';
+  return [
+    ...steps,
     ...(index > 0 ? [{ kind: 'top' as const, to: from, place: { at: 'top' as const } }] : []),
     ...(index < open.length - 1
       ? [{ kind: 'bottom' as const, to: from, place: { at: 'bottom' as const } }]
       : []),
-    ...sprints
-      .filter((sprint) => sprint.number !== from)
-      .map((sprint) => ({
-        kind: 'list' as const,
-        to: sprint.number,
-        place: { at: 'bottom' as const },
-      })),
+    ...into(sprints.filter((sprint) => sprint.number !== from)),
     ...(from === 'backlog'
       ? []
-      : [{ kind: 'list' as const, to: 'backlog' as const, place: { at: 'top' as const } }]),
+      : [{ kind: 'list' as const, to: backlog, place: { at: 'top' as const } }]),
   ];
 }

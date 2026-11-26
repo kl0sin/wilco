@@ -359,6 +359,88 @@ describe("the group's query on a large project", () => {
     }
   });
 
+  it('walks issue_project_list for the "No epic" group\'s first page and stops after it: no sequential scan of issue, no hashed subplan, no JIT', async () => {
+    const service = f.app.get(IssueService);
+    const db = f.app.get<Kysely<DB>>(KYSELY);
+    const owner = await ownerAccess(f.anna.userId);
+    const group = () =>
+      service.search(
+        owner,
+        { projectKey: 'FLT', sprint: 'backlog', epics: ['none'] },
+        'rank',
+        undefined,
+        50,
+      );
+    const spy = vi.spyOn(pg.Client.prototype, 'query');
+    let page: Awaited<ReturnType<typeof group>>;
+    let calls: unknown[][];
+    try {
+      page = await group();
+    } finally {
+      calls = [...spy.mock.calls];
+      spy.mockRestore();
+    }
+    // The fifth of the standard issues with no epic, in the one order; never an epic.
+    expect(page.items).toHaveLength(50);
+    expect(page.items.every((item) => item.parent === null && item.type.level === 'standard')).toBe(
+      true,
+    );
+    expect(page.items.map((item) => item.key).slice(0, 2)).toEqual(['FLT-45', 'FLT-50']);
+    const sent = calls
+      .map(([text, values]) => ({
+        text: typeof text === 'string' ? text : (text as { text: string }).text,
+        values: (values ?? []) as unknown[],
+      }))
+      .find((call) => /order by .*"issue"\."rank"/i.test(call.text));
+    if (!sent) throw new Error('The list statement was not sent.');
+    type Node = {
+      'Node Type': string;
+      'Relation Name'?: string;
+      'Index Name'?: string;
+      'Parent Relationship'?: string;
+      'Total Cost': number;
+      Plans?: Node[];
+    };
+    const [plan] = (
+      await db.executeQuery<{ 'QUERY PLAN': [{ Plan: Node }] }>(
+        CompiledQuery.raw(`explain (format json) ${sent.text}`, sent.values),
+      )
+    ).rows.map((row) => row['QUERY PLAN']);
+    const root = plan?.[0].Plan;
+    if (!root) throw new Error('No plan.');
+    const all = (node: Node): Node[] => [node, ...(node.Plans ?? []).flatMap(all)];
+    const below = (node: Node): Node[] => (node.Plans ?? []).flatMap(all);
+    expect(all(root).some((node) => node['Index Name'] === 'issue_project_list')).toBe(true);
+    expect(
+      all(root).some(
+        (node) => node['Node Type'] === 'Seq Scan' && node['Relation Name'] === 'issue',
+      ),
+    ).toBe(false);
+    // No subplan reads the issues (the backlog's own one over ended sprints is fine).
+    expect(
+      all(root)
+        .filter((node) => node['Parent Relationship'] === 'SubPlan')
+        .flatMap(all)
+        .some((node) => node['Relation Name'] === 'issue'),
+    ).toBe(false);
+    expect(below(root).some((node) => node['Node Type'] === 'Sort')).toBe(false);
+    // The planner expects to stop after the page: as built it priced walking the whole project (41,921 here, past JIT's 100,000 at 20,000 issues).
+    expect(root['Total Cost']).toBeLessThan(10_000);
+    if (process.env.EPICS_COST === '1') {
+      const analysed = (
+        await db.executeQuery<{ 'QUERY PLAN': string }>(
+          CompiledQuery.raw(`explain (analyze, buffers) ${sent.text}`, sent.values),
+        )
+      ).rows.map((row) => row['QUERY PLAN']);
+      const started = performance.now();
+      for (let n = 0; n < 10; n++) await group();
+      const each = (performance.now() - started) / 10;
+      process.stdout.write(
+        `\n"No epic" group's first page, 5,000 issues, 40 epics:\n${sent.text}\n${analysed.join('\n')}\nservice read: ${each.toFixed(1)} ms each over 10\n`,
+      );
+    }
+  });
+
   it("keeps the epics list's first page under the cost that starts JIT", async () => {
     const db = f.app.get<Kysely<DB>>(KYSELY);
     const spy = vi.spyOn(pg.Client.prototype, 'query');

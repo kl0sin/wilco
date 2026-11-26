@@ -1,13 +1,21 @@
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { IssueListItem, SprintList } from '@wilco/contracts';
+import type { EpicList, IssueListItem, SprintList } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { ToastService } from '../toasts/toast.service';
 import { BacklogStore } from './backlog.store';
 import type { ListId } from './placement';
-import { backlogItem, FLEET, fleetIssue, SPRINTS as WITH_ACTIVE } from './testing';
+import {
+  backlogItem,
+  EPICS,
+  FLEET,
+  fleetIssue,
+  HANDOVER,
+  OFFLINE,
+  SPRINTS as WITH_ACTIVE,
+} from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 /** The lists of these specs are the sprints' rows, which the backlog reads for planned sprints only (the active one is folded: plan P2B decision 33). */
@@ -720,6 +728,299 @@ describe('BacklogStore', () => {
     held.open();
     expect(await planning).toEqual({ ok: false, reason: 'dropped' });
     expect(store.sprints()?.sprints).toEqual([]);
+  });
+
+  // Epics plan task 3.1: the grouped backlog's lists, each group read on its own (design, "Paging the grouped backlog, exactly" and "The lists in the store").
+  describe('grouped by epic', () => {
+    const EPICS_PAGE = 'GET /projects/FLT/epics?limit=20';
+    const group = (epic: string, limit = 20) =>
+      `GET /projects/FLT/issues?sprint=backlog&epic=${epic}&limit=${limit}`;
+    const G180 = group('FLT-180');
+    const G212 = group('FLT-212');
+    const NONE = group('none', 50);
+    const UNDO = 'POST /projects/FLT/undo';
+    const MOVE_ID = '019a0000-0000-7000-8000-00000000b002';
+    const inOffline = (...keys: string[]) =>
+      keys.map((key) => backlogItem(key, { parent: OFFLINE }));
+    const inHandover = (...keys: string[]) =>
+      keys.map((key) => backlogItem(key, { parent: HANDOVER }));
+    const GROUPED: Record<string, Reply | readonly Reply[]> = {
+      [EPICS_PAGE]: ok(EPICS),
+      [G180]: page(inOffline('FLT-1', 'FLT-2')),
+      [G212]: page(inHandover('FLT-3')),
+      [NONE]: page(list('FLT-6')),
+    };
+    const counts = (store: BacklogStore) =>
+      store.epics()?.items.map((epic) => [epic.key, epic.children]);
+    const paths = (server: ReturnType<typeof setup>['server']) =>
+      server.calls.map((call) => `${call.method} ${call.path}`);
+
+    it('loads the epics, then each open group\'s first page with "No epic" last, beside today\'s project and sprint reads', async () => {
+      const { store, server, keys } = setup(GROUPED);
+      await store.load('FLT', { view: 'grouped' });
+      expect(paths(server)).toEqual([
+        'GET /projects/FLT',
+        'GET /projects/FLT/sprints',
+        EPICS_PAGE,
+        G180,
+        G212,
+        NONE,
+        SPRINT_14,
+        SPRINT_15,
+      ]);
+      expect(store.state()).toBe('ready');
+      expect(store.view()).toBe('grouped');
+      expect(store.epics()).toEqual(EPICS);
+      expect([...store.lists().keys()]).toEqual([
+        'epic:FLT-180',
+        'epic:FLT-212',
+        'epic:none',
+        14,
+        15,
+      ]);
+      expect([keys('epic:FLT-180'), keys('epic:FLT-212'), keys('epic:none')]).toEqual([
+        ['FLT-1', 'FLT-2'],
+        ['FLT-3'],
+        ['FLT-6'],
+      ]);
+    });
+
+    it('sends at most 22 epics and group requests for a load, whatever the number of epics, none for a closed fold, and 21 more for the next epics', async () => {
+      const epics = (from: number, count: number) =>
+        Array.from({ length: count }, (_, i) => ({ ...EPICS.items[0]!, key: `FLT-${from + i}` }));
+      const groups = Object.fromEntries(
+        Array.from({ length: 30 }, (_, i) => [group(`FLT-${300 + i}`), page([])]),
+      );
+      const routes = {
+        ...groups,
+        [EPICS_PAGE]: ok({ items: epics(300, 20), nextCursor: 'e1' } satisfies EpicList),
+        'GET /projects/FLT/epics?limit=20&cursor=e1': ok({
+          items: epics(320, 10),
+          nextCursor: null,
+        } satisfies EpicList),
+        [NONE]: page([]),
+      };
+      const grouping = (server: ReturnType<typeof setup>['server']) =>
+        paths(server).filter((path) => /\/epics|epic=/.test(path));
+      const open = setup(routes);
+      await open.store.load('FLT', { view: 'grouped' });
+      expect(grouping(open.server)).toHaveLength(22);
+      expect(grouping(open.server).at(-1)).toBe(NONE);
+      expect(await open.store.moreEpics()).toBe(true);
+      expect(grouping(open.server)).toHaveLength(22 + 11);
+      expect(open.store.epics()?.items).toHaveLength(30);
+      expect(open.store.lists().has('epic:FLT-329')).toBe(true);
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const folded = setup(routes);
+      await folded.store.load('FLT', { view: 'grouped', closed: ['epic:FLT-301', 'epic:none'] });
+      expect(grouping(folded.server)).toHaveLength(20);
+      expect(grouping(folded.server)).not.toContain(group('FLT-301'));
+      expect(folded.store.lists().has('epic:FLT-301')).toBe(false);
+      // Opened, a fold reads its first page; closed again, it keeps what it has and sends nothing.
+      expect(await folded.store.unfold('epic:FLT-301')).toBe(true);
+      expect(folded.store.lists().has('epic:FLT-301')).toBe(true);
+      folded.store.fold('epic:FLT-301');
+      expect(await folded.store.unfold('epic:FLT-301')).toBeNull();
+      expect(grouping(folded.server)).toHaveLength(21);
+    });
+
+    it("continues a group's own cursor fifty at a time", async () => {
+      const { store, keys, sent } = setup({
+        ...GROUPED,
+        [G180]: page(inOffline('FLT-1'), 'g1'),
+        [`${G180.replace('limit=20', 'limit=50')}&cursor=g1`]: page(inOffline('FLT-2')),
+      });
+      await store.load('FLT', { view: 'grouped' });
+      expect(store.cursors().get('epic:FLT-180')).toBe('g1');
+      expect(await store.more('epic:FLT-180')).toBe(true);
+      expect(
+        sent('GET', '/projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=50&cursor=g1'),
+      ).toHaveLength(1);
+      expect(keys('epic:FLT-180')).toEqual(['FLT-1', 'FLT-2']);
+      expect(store.cursors().get('epic:FLT-180')).toBeNull();
+    });
+
+    it('sends the epic and the place in one request for a drop between rows of another group, and moves the row with its epic', async () => {
+      const held = gate();
+      const { store, keys, sent } = setup(
+        { ...GROUPED, [ORDER]: ok({ issues: [], move: MOVE_ID }) },
+        { [ORDER]: held.promise },
+      );
+      await store.load('FLT', { view: 'grouped' });
+      const moving = store.place(['FLT-1'], 'epic:FLT-212', { before: 'FLT-3' });
+      expect([keys('epic:FLT-180'), keys('epic:FLT-212')]).toEqual([['FLT-2'], ['FLT-1', 'FLT-3']]);
+      expect(store.lists().get('epic:FLT-212')?.[0]?.parent).toEqual(HANDOVER);
+      held.open();
+      expect(await moving).toEqual({ ok: true, move: MOVE_ID });
+      expect(sent('POST', '/projects/FLT/order').map((call) => call.body)).toEqual([
+        { keys: ['FLT-1'], sprint: null, before: 'FLT-3', parent: 'FLT-212' },
+      ]);
+      // Inside its own group no epic is sent, and leaving for "No epic" sends none.
+      await store.place(['FLT-3'], 'epic:FLT-212', { before: 'FLT-1' });
+      await store.place(['FLT-3'], 'epic:none', { after: 'FLT-6' });
+      expect(
+        sent('POST', '/projects/FLT/order')
+          .slice(1)
+          .map((call) => call.body),
+      ).toEqual([
+        { keys: ['FLT-3'], sprint: null, before: 'FLT-1' },
+        { keys: ['FLT-3'], sprint: null, after: 'FLT-6', parent: null },
+      ]);
+      expect(store.lists().get('epic:none')?.at(-1)?.parent).toBeNull();
+    });
+
+    it('takes a row that joins by keeping its place out of sight, then reads the joined group back and shows the row where the answer puts it', async () => {
+      const held = gate();
+      const readBack = group('FLT-212', 2);
+      const { store, keys, sent } = setup(
+        {
+          ...GROUPED,
+          [ORDER]: ok({ issues: [], move: MOVE_ID }),
+          [readBack]: page([backlogItem('FLT-1', { parent: HANDOVER }), ...inHandover('FLT-3')]),
+        },
+        { [ORDER]: held.promise },
+      );
+      await store.load('FLT', { view: 'grouped' });
+      const moving = store.place(['FLT-1'], 'epic:FLT-212', {});
+      // Not at the group's top for convenience, nor at its foot: nowhere until the answer says where.
+      expect([keys('epic:FLT-180'), keys('epic:FLT-212')]).toEqual([['FLT-2'], ['FLT-3']]);
+      held.open();
+      expect(await moving).toEqual({ ok: true, move: MOVE_ID });
+      expect(sent('POST', '/projects/FLT/order')[0]?.body).toEqual({
+        keys: ['FLT-1'],
+        sprint: null,
+        parent: 'FLT-212',
+      });
+      // The group had all its rows: one more than it showed is read, from the top.
+      expect(sent('GET', readBack.slice(4))).toHaveLength(1);
+      expect([keys('epic:FLT-180'), keys('epic:FLT-212')]).toEqual([['FLT-2'], ['FLT-1', 'FLT-3']]);
+    });
+
+    it('leaves a joined row out of a group whose loaded rows end before its place, and continues from the answer’s cursor', async () => {
+      const readBack = group('FLT-212', 1);
+      const { store, keys } = setup({
+        ...GROUPED,
+        [G212]: page(inHandover('FLT-3'), 'g2'),
+        [ORDER]: ok({ issues: [], move: MOVE_ID }),
+        [readBack]: page(inHandover('FLT-3'), 'g3'),
+      });
+      await store.load('FLT', { view: 'grouped' });
+      expect(await store.place(['FLT-1'], 'epic:FLT-212', {})).toEqual({ ok: true, move: MOVE_ID });
+      expect([keys('epic:FLT-180'), keys('epic:FLT-212')]).toEqual([['FLT-2'], ['FLT-3']]);
+      expect(store.cursors().get('epic:FLT-212')).toBe('g3');
+      // A closed fold keeps its place too and reads nothing back.
+      store.fold('epic:FLT-180');
+      expect(await store.place(['FLT-3'], 'epic:FLT-180', {})).toEqual({ ok: true, move: MOVE_ID });
+      expect(keys('epic:FLT-212')).toEqual([]);
+    });
+
+    it('adjusts the counts of the epic left and the epic joined after an answered move and after its Undo, and of none for a reorder', async () => {
+      const { store } = setup({
+        ...GROUPED,
+        [ORDER]: ok({ issues: [], move: MOVE_ID }),
+        [UNDO]: ok({
+          key: 'FLT-1',
+          status: FLEET.statuses[0],
+          resolution: null,
+          sprint: null,
+          parent: OFFLINE,
+          lastChange: null,
+          version: 2,
+        }),
+      });
+      await store.load('FLT', { view: 'grouped' });
+      const before = counts(store);
+      await store.place(['FLT-2'], 'epic:FLT-180', { at: 'top' });
+      expect(counts(store)).toEqual(before);
+      const drag = store.place(['FLT-1'], 'epic:FLT-212', { before: 'FLT-3' });
+      // Shown at once, counted once the server agreed.
+      expect(counts(store)).toEqual(before);
+      await drag;
+      expect(counts(store)).toEqual([
+        ['FLT-180', { todo: 1, inProgress: 1, done: 0 }],
+        ['FLT-212', { todo: 3, inProgress: 1, done: 0 }],
+      ]);
+      expect(await store.undo('FLT-1', 'epic:FLT-180', { at: 'top' }, drag)).toEqual({ ok: true });
+      expect(counts(store)).toEqual(before);
+    });
+
+    it('passes on the sentence of an Undo refused because the epic is gone', async () => {
+      const { store } = setup({
+        ...GROUPED,
+        [ORDER]: ok({ issues: [], move: MOVE_ID }),
+        [UNDO]: refused(409, 'epic_gone', {
+          message: 'FLT-180 was deleted or is no longer an epic.',
+        }),
+      });
+      await store.load('FLT', { view: 'grouped' });
+      const drag = store.place(['FLT-1'], 'epic:FLT-212', { before: 'FLT-3' });
+      expect(await store.undo('FLT-1', 'epic:FLT-180', { at: 'top' }, drag)).toEqual({
+        ok: false,
+        reason: 'epic_gone',
+        epic: 'FLT-180 was deleted or is no longer an epic.',
+      });
+    });
+
+    it('shows a created issue in "No epic" only while its last page is loaded', async () => {
+      const created = fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000999', key: 'FLT-7' });
+      const shown = setup({
+        ...GROUPED,
+        'POST /projects/FLT/issues': { status: 201, body: created },
+      });
+      await shown.store.load('FLT', { view: 'grouped' });
+      expect((await shown.store.add({ title: 'Dark map style' })).ok).toBe(true);
+      expect(shown.keys('epic:none')).toEqual(['FLT-6', 'FLT-7']);
+      expect(shown.keys('epic:FLT-180')).toEqual(['FLT-1', 'FLT-2']);
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const paged = setup({
+        ...GROUPED,
+        [NONE]: page(list('FLT-6'), 'n1'),
+        'POST /projects/FLT/issues': { status: 201, body: created },
+      });
+      await paged.store.load('FLT', { view: 'grouped' });
+      expect((await paged.store.add({ title: 'Dark map style' })).ok).toBe(true);
+      expect(paged.keys('epic:none')).toEqual(['FLT-6']);
+    });
+
+    it('falls back to One list when the epics do not load, and says so', async () => {
+      const { store, server, keys } = setup({ ...GROUPED, [EPICS_PAGE]: refused(500, 'internal') });
+      await store.load('FLT', { view: 'grouped' });
+      expect(paths(server)).toContain(BACKLOG);
+      expect(store.state()).toBe('ready');
+      expect(store.view()).toBe('one');
+      expect(store.epicsFailed()).toBe(true);
+      expect([...store.lists().keys()]).toEqual(['backlog', 14, 15]);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    });
+
+    it('marks a group that did not load, keeps the others, and loads it on Try again', async () => {
+      const { store, keys } = setup({
+        ...GROUPED,
+        [G212]: ['offline', page(inHandover('FLT-3'))],
+      });
+      await store.load('FLT', { view: 'grouped' });
+      expect(store.state()).toBe('ready');
+      expect([...store.failedGroups()]).toEqual(['epic:FLT-212']);
+      expect(store.lists().has('epic:FLT-212')).toBe(false);
+      expect(keys('epic:FLT-180')).toEqual(['FLT-1', 'FLT-2']);
+      expect(await store.retry('epic:FLT-212')).toBe(true);
+      expect([...store.failedGroups()]).toEqual([]);
+      expect(keys('epic:FLT-212')).toEqual(['FLT-3']);
+    });
+
+    it('reads the groups again, not One list, after a refused move', async () => {
+      const { store, sent } = setup({ ...GROUPED, [ORDER]: refused(409, 'sprint_ended') });
+      await store.load('FLT', { view: 'grouped' });
+      expect(await store.place(['FLT-1'], 15, { at: 'top' })).toEqual({
+        ok: false,
+        reason: 'gone',
+      });
+      expect(sent('GET', G180.slice(4))).toHaveLength(2);
+      expect(sent('GET', BACKLOG.slice(4))).toHaveLength(0);
+      expect(store.view()).toBe('grouped');
+    });
   });
 
   it('injects nothing from the UI', () => {
