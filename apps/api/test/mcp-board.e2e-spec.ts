@@ -1,4 +1,4 @@
-import { getBoardOutput } from '@wilco/contracts';
+import { boardSchema, getBoardOutput } from '@wilco/contracts';
 import { sql } from 'kysely';
 import * as z from 'zod/mini';
 import { boardLines } from '../src/mcp/text.js';
@@ -246,5 +246,36 @@ describe('get_board on a long board', () => {
         .ended_at,
     ).not.toBeNull();
     expect((await auditRows('sprint_ended')).length).toBe(ended + 1);
+  });
+
+  // Shared by the links and epics plans: a card blocked and in an epic carries both, over REST and over MCP.
+  it('gives a card that is blocked and in an epic both its blockers and its epic', async () => {
+    const epic = await createIssue(f, { title: 'Depot handover', typeId: f.type('Epic').id });
+    const card = await createIssue(f, { title: 'Handover sheet for the night shift' });
+    const blocker = await createIssue(f, { title: 'Depot floor scanner drops reads' });
+    await client(f.app, f.anna)
+      .post(`/issues/${card.key}/links`, { as: 'blocked_by', other: blocker.key })
+      .expect(201);
+    // The open scope runs to many pages by now; a sprint of its own puts the card on the first.
+    const sprint = (await planSprint(f, { startDate: await day(0) })).sprints.at(-1)?.number;
+    await place(f, { keys: [card.key], sprint });
+    await place(f, { keys: [card.key], parent: epic.key });
+    const rest = boardSchema
+      .parse((await client(f.app, f.piotr).get('/projects/FLT/board').expect(200)).body)
+      .cards.find((c) => c.key === card.key);
+    expect(rest?.parent).toEqual({ key: epic.key, title: 'Depot handover', color: epic.epicColor });
+    expect(rest?.blockedBy.map((b) => b.key)).toEqual([blocker.key]);
+    const mcp = await mcpClient(f.app, read, 'modern');
+    try {
+      const output = z.parse(
+        getBoardOutput,
+        (await callTool(mcp, 'get_board', { project: 'FLT' })).structured,
+      );
+      const tool = output.columns.flatMap((column) => column.cards).find((c) => c.key === card.key);
+      expect(tool?.epic).toBe(epic.key);
+      expect(tool?.blockedBy.map((b) => b.key)).toEqual([blocker.key]);
+    } finally {
+      await mcp.close();
+    }
   });
 });

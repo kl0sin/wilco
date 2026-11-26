@@ -131,6 +131,7 @@ describe('the epic tools', () => {
       size: null,
       resolution: null,
       stuckDays: null,
+      blockedBy: [],
       epic,
     });
     const board = (epic: unknown) => ({

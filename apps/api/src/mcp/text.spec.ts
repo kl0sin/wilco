@@ -653,7 +653,7 @@ describe('text a person wrote, on one line', () => {
       link('duplicated_by', 'DSP-9', 'Route lost'),
       link('relates', 'DPF-7', 'Depot Wi-Fi map'),
     ];
-    const fields = (text: string) => text.split('\n').slice(14, -3);
+    const fields = (text: string) => text.split('\n').slice(15, -3);
 
     it('prints a Links block after the fields, one line a link in the order given, titles on one line', () => {
       expect(
@@ -673,7 +673,7 @@ describe('text a person wrote, on one line', () => {
 
     it('briefs the open blockers with who has them, then the other links, the done blocker among them', () => {
       const brief = briefText(issue, { items: [], nextCursor: null }, [], links);
-      expect(brief.split('\n').slice(14, 21)).toEqual([
+      expect(brief.split('\n').slice(15, 22)).toEqual([
         'Blocked by:',
         'DSP-212 Keep the active route when the app sleeps (In progress, Anna K.)',
         'Other links:',
@@ -685,7 +685,7 @@ describe('text a person wrote, on one line', () => {
       expect(
         briefText(issue, { items: [], nextCursor: null }, [], [links[2] as IssueLink])
           .split('\n')
-          .slice(14, 16),
+          .slice(15, 17),
       ).toEqual(['Other links:', 'Blocks: DSP-214 Crew app loses the route (In progress)']);
     });
 

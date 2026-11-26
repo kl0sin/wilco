@@ -233,6 +233,7 @@ describe('the board in the MCP and query contracts', () => {
       size: null,
       resolution: null,
       stuckDays: null,
+      epic: null,
     };
     const blocker = {
       key: 'DPF-41',
