@@ -1437,3 +1437,202 @@ test('scrolls the strip down and sideways while a card is dragged near its edges
     await archive(page, KEY);
   }
 });
+
+test('blocked cards: the chip and its sentence after a link made through the API, the popover by click and its blocker’s link, the chip gone at once when the blocker is dropped on Done and back after the read Undo or a drag out of Done makes, one chip line with labels behind "+N" or gone, axe and reduced motion with the popover open; at 390 px with touch the popover by tap, nothing scrolling sideways', async ({
+  page,
+  browser,
+}) => {
+  const KEY = keyFor('B');
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  const k = (n: number) => `${KEY}-${n}`;
+  try {
+    await seed(page, KEY, [
+      'Keep the active route when the app goes to the background',
+      'Driver app drops the route after a phone call',
+      'Fuel card report totals are off by one day',
+      'Update the depot tablets to the new OS build',
+    ]);
+    const link = (blocked: number, blocker: number) =>
+      ok(
+        page.request.post(`/api/v1/issues/${k(blocked)}/links`, {
+          data: { as: 'blocked_by', other: k(blocker) },
+          headers: origin(page),
+        }),
+      );
+    await link(2, 1);
+    await link(3, 1);
+    await link(3, 4);
+    const three = (await (await ok(page.request.get(`/api/v1/issues/${k(3)}`))).json()) as {
+      version: number;
+    };
+    const labels = ['reports', 'billing', 'driver app'];
+    await ok(
+      page.request.patch(`/api/v1/issues/${k(3)}`, {
+        data: { version: three.version, labels },
+        headers: origin(page),
+      }),
+    );
+    await openBoard(page, KEY);
+    const chip = (n: number) => card(page, k(n)).locator('app-blocked-chip');
+    const pop = page.locator('.wl-blocked-pop');
+
+    // 1. The blocked card shows the chip first on its line, hidden from screen readers and out of the tab order; its link says the blocker. The blocker's own card shows nothing.
+    await expect(chip(2)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s*$`));
+    await expect(chip(2)).toHaveAttribute('aria-hidden', 'true');
+    await expect(chip(2).locator('button')).toHaveAttribute('tabindex', '-1');
+    await expect(card(page, k(2)).getByRole('link')).toHaveAccessibleDescription(
+      new RegExp(
+        `Blocked by ${k(1)}, Keep the active route when the app goes to the background, To do\\.`,
+      ),
+    );
+    await expect(chip(1)).toHaveCount(0);
+
+    // 2. Two blockers and three labels: "Blocked by KEY-1 +1" first, then the labels behind "+N" or gone, on one line inside the card; the link says both blockers and every label.
+    await expect(chip(3)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s+\\+1\\s*$`));
+    const line = () =>
+      card(page, k(3)).evaluate((item) => {
+        const host = item.querySelector('app-board-card')!;
+        const boxes = [...host.querySelectorAll('.chips app-chip, .chips button.more')]
+          .filter((node) => !node.closest('.probe'))
+          .map((node) => node.getBoundingClientRect())
+          .filter((box) => box.width > 0);
+        const inner =
+          host.getBoundingClientRect().right - parseFloat(getComputedStyle(host).paddingRight);
+        return {
+          lines: new Set(boxes.map((box) => Math.round(box.top))).size,
+          inside: boxes.every((box) => box.right <= inner + 0.5),
+        };
+      });
+    await expect.poll(line).toEqual({ lines: 1, inside: true });
+    expect(
+      await card(page, k(3)).locator('app-label-chips button.label:visible').count(),
+    ).toBeLessThan(labels.length);
+    await expect(card(page, k(3)).getByRole('link')).toHaveAccessibleDescription(
+      new RegExp(
+        `Blocked by ${k(1)}, .*, To do; ${k(4)}, Update the depot tablets to the new OS build, To do\\..*Labels: ${labels.join(', ')}\\.`,
+      ),
+    );
+
+    // 3. A click opens the blockers: the heading, each blocker with its status and assignee, the note; axe passes with it open, and under reduced motion nothing runs; Escape closes it.
+    await chip(3).locator('button').click();
+    await expect(pop.locator('.head')).toHaveText('Blocked by');
+    await expect(pop.locator('a')).toHaveCount(2);
+    await expect(pop.locator('a').first()).toContainText(`${k(1)}`);
+    await expect(pop.locator('a').first()).toContainText('To do, Unassigned');
+    await expect(pop).toContainText('A blocker stops showing here once it is done.');
+    await checkAccessibility(page, 'the board with blocked cards and the blockers popover open');
+    await page.keyboard.press('Escape');
+    await expect(pop).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await chip(3).locator('button').click();
+    await expect(pop).toBeVisible();
+    expect(await moving(page)).toEqual([]);
+    // A press outside closes it too: on the board's heading, where nothing is a control.
+    await page.getByRole('heading', { level: 1 }).click();
+    await expect(pop).toHaveCount(0);
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+    // 4. A blocker's link opens its issue.
+    await chip(2).locator('button').click();
+    await pop.locator('a').first().click();
+    await expect(page).toHaveURL(new RegExp(`/issues/${k(1)}$`));
+    await openBoard(page, KEY);
+
+    // 5. The blocker dropped on Done: its chips go at once, with no new read of the board; KEY-3 still waits on KEY-4, alone now.
+    const reads: string[] = [];
+    page.on('request', (request) => {
+      if (
+        request.method() === 'GET' &&
+        new URL(request.url()).pathname === `/api/v1/projects/${KEY}/board`
+      )
+        reads.push(request.url());
+    });
+    const move = moved(page, KEY);
+    await drag(
+      page,
+      k(1),
+      async () => {
+        const target = (await section(page, 'Done').boundingBox())!;
+        return { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+      },
+      () => expect(section(page, 'Done').locator('.wl-preview')).toHaveCount(1),
+    );
+    expect((await move).ok()).toBe(true);
+    await expect(chip(2)).toHaveCount(0);
+    await expect(chip(3)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(4)}\\s*$`));
+    await expect(card(page, k(2)).getByRole('link')).not.toHaveAccessibleDescription(/Blocked by/);
+    expect(reads).toEqual([]);
+
+    // 6. Undo puts it back out of Done: the board is read once, and the chips come back.
+    const toast = page
+      .getByRole('status')
+      .filter({ has: page.getByRole('button', { name: 'Dismiss' }) });
+    const read = boardRead(page, KEY);
+    await toast.getByRole('button', { name: 'Undo' }).click();
+    expect((await read).ok()).toBe(true);
+    await expect(chip(2)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s*$`));
+    await expect(chip(3)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s+\\+1\\s*$`));
+    expect(reads).toHaveLength(1);
+
+    // 6b. Dropped on Done again, then its done row dragged back to In progress: the board is read once more, and the chips come back.
+    const again = moved(page, KEY);
+    await drag(
+      page,
+      k(1),
+      async () => {
+        const target = (await section(page, 'Done').boundingBox())!;
+        return { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+      },
+      () => expect(section(page, 'Done').locator('.wl-preview')).toHaveCount(1),
+    );
+    expect((await again).ok()).toBe(true);
+    await expect(chip(2)).toHaveCount(0);
+    expect(reads).toHaveLength(1);
+    const back = moved(page, KEY);
+    const reread = boardRead(page, KEY);
+    await drag(
+      page,
+      k(1),
+      async () => {
+        const target = (await column(page, 'In progress').boundingBox())!;
+        return { x: target.x + target.width / 2, y: target.y + target.height / 2 };
+      },
+      () => expect(column(page, 'In progress').locator('.wl-preview')).toHaveCount(1),
+      { at: 'body' },
+    );
+    expect((await back).ok()).toBe(true);
+    expect((await reread).ok()).toBe(true);
+    await expect(chip(2)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s*$`));
+    await expect(chip(3)).toHaveText(new RegExp(`^\\s*Blocked by\\s+${k(1)}\\s+\\+1\\s*$`));
+    expect(reads).toHaveLength(2);
+
+    // 7. At 390 px with touch: one column, the popover by tap inside the window, nothing scrolling sideways, axe passing with it open.
+    const narrow = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+    try {
+      const phone = await narrow.newPage();
+      await signIn(phone, 'anna@example.com', 'Anna K.');
+      await openBoard(phone, KEY);
+      await expect(phone.getByRole('button', { name: /^Column/ })).toContainText('To do');
+      const tapped = card(phone, k(3)).locator('app-blocked-chip button');
+      await tapped.tap();
+      const sheet = phone.locator('.wl-blocked-pop');
+      await expect(sheet.locator('a')).toHaveCount(2);
+      const box = (await sheet.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(390);
+      await noSidewaysScroll(phone);
+      await checkAccessibility(phone, 'the blockers popover at 390 px');
+      await sheet.locator('a').nth(1).tap();
+      await expect(phone).toHaveURL(new RegExp(`/issues/${k(4)}$`));
+    } finally {
+      await narrow.close();
+    }
+  } finally {
+    await archive(page, KEY);
+  }
+});

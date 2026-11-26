@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import type { BoardCard, EpicRef } from '@wilco/contracts';
+import type { Blocker, BoardCard, EpicRef } from '@wilco/contracts';
 import { cardMoves, cardsIn, lanesOf, windowDays, type CardMove } from '../issues/board';
 import { BoardCardView } from '../issues/board-card';
 import { BoardColumn } from '../issues/board-column';
@@ -20,6 +20,18 @@ import { FilterPill } from '../ui/molecules/filter-pill';
 const BOARD_NOW = new Date(2026, 10, 23, 10, 0);
 const LONG_TITLE =
   'Offline sync drops the last edit when the crew loses signal under the ferry deck and the queue replays out of order after reconnecting at the harbour gate tonight, twice';
+const DSP_212: Blocker = {
+  key: 'DSP-212',
+  title: 'Keep the active route when the app goes to the background',
+  status: status('In progress'),
+  assignee: PEOPLE.anna,
+};
+const DPF_41: Blocker = {
+  key: 'DPF-41',
+  title: 'Update the depot tablets to the new OS build',
+  status: status('To do'),
+  assignee: null,
+};
 const LINE = 'Start FLT-501 in wilco: call start_issue with key FLT-501, then work from its brief.';
 const [ONE, CHANGED, STUCK] = [
   BOARD.cards.find((card) => card.key === 'FLT-527')!,
@@ -183,6 +195,28 @@ const [ONE, CHANGED, STUCK] = [
     </ul>
 
     <h3 i18n>
+      Blocked cards (links prototype, the board's "one line"): blocked alone, blocked with labels
+      behind "+N", blocked and stuck short, the worst card with no room for labels, a long key with
+      "+9" where the stuck chip hides, and a stuck card with no blocker; click a blocked chip for
+      its popover
+    </h3>
+    <ul class="blocked">
+      @for (card of blocked; track card.key) {
+        <li [attr.data-blocked]="card.key">
+          <app-board-card [card]="card" [days]="days" [today]="today" />
+        </li>
+      }
+    </ul>
+    <h3 i18n>The same cards unblocked: no card is taller for being blocked</h3>
+    <ul class="twins">
+      @for (card of twins; track card.key) {
+        <li [attr.data-twin]="card.key">
+          <app-board-card [card]="card" [days]="days" [today]="today" />
+        </li>
+      }
+    </ul>
+
+    <h3 i18n>
       Columns: with cards, empty, and refusing the card being dragged (The workflow does not go here
       from Reopened.)
     </h3>
@@ -256,7 +290,9 @@ const [ONE, CHANGED, STUCK] = [
       line-height: var(--lh-body);
     }
     .row,
-    .cards {
+    .cards,
+    .blocked,
+    .twins {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -265,12 +301,19 @@ const [ONE, CHANGED, STUCK] = [
       padding: 0;
       list-style: none;
     }
-    .cards {
+    .cards,
+    .blocked,
+    .twins {
       align-items: flex-start;
     }
     .cards > li {
       inline-size: var(--board-column);
       max-inline-size: 100%;
+    }
+    /* The card as a board column holds it: the column's 314 px less its 6 px sides, so 278 px for chips, as the links design measured. */
+    .blocked > li,
+    .twins > li {
+      inline-size: calc(var(--board-column) - 2 * var(--space-6));
     }
     .lanes {
       display: flex;
@@ -461,6 +504,75 @@ export class BoardParts {
       }),
     ];
   })();
+  /** Dispatch's blocked cards (links prototype, `?view=board&chip=line`), each in its one-line form. */
+  protected readonly blocked: readonly BoardCard[] = [
+    boardCard('DSP-246', {
+      title: 'Show the depot’s opening hours on the stop sheet',
+      size: 'S',
+      assignee: PEOPLE.piotr,
+      blockedBy: [DSP_212],
+    }),
+    boardCard('DSP-214', {
+      title: 'Driver app drops the route after a phone call',
+      status: status('In progress'),
+      priority: 'high',
+      size: 'M',
+      assignee: PEOPLE.piotr,
+      blockedBy: [DSP_212],
+      labels: ['driver app', 'regression', 'offline'],
+    }),
+    boardCard('DSP-219', {
+      title: 'Fuel card report totals are off by one day',
+      status: status('In progress'),
+      priority: 'high',
+      size: 'M',
+      assignee: PEOPLE.anna,
+      blockedBy: [DPF_41],
+      stuck: { days: 4, usualDays: 2 },
+      labels: ['reports', 'billing'],
+    }),
+    boardCard('DSP-240', {
+      title: 'Let dispatch reassign a stop without calling the driver',
+      status: status('In progress'),
+      size: 'L',
+      assignee: PEOPLE.jan,
+      blockedBy: [DSP_212, DPF_41],
+      stuck: { days: 3, usualDays: 1 },
+      labels: ['route planning', 'notifications'],
+    }),
+    boardCard('DSP-217', {
+      title: 'Screen reader skips the stop counter',
+      status: status('In progress'),
+      size: 'S',
+      assignee: PEOPLE.tom,
+      blockedBy: [
+        { ...DPF_41, key: 'DEPOTFLOOR-10412', title: 'Move the depot floor to the new key' },
+        ...Array.from({ length: 9 }, (_, i) => ({
+          ...DPF_41,
+          key: `DPF-4${i + 1}`,
+          title: `Dock door ${i + 1} scanner firmware`,
+        })),
+      ],
+      stuck: { days: 5, usualDays: 1 },
+      labels: ['accessibility'],
+    }),
+    boardCard('DSP-209', {
+      title: 'Navigation resumes at the wrong leg after the app is killed',
+      status: status('In progress'),
+      size: 'S',
+      assignee: PEOPLE.anna,
+      stuck: { days: 4, usualDays: 2 },
+      labels: ['driver app'],
+    }),
+  ];
+  /** Each blocked card without its blockers; the one blocked alone has a label in their place, since without either it has no chip line at all. */
+  protected readonly twins: readonly BoardCard[] = this.blocked
+    .filter((card) => card.blockedBy.length)
+    .map((card) => ({
+      ...card,
+      blockedBy: [],
+      labels: card.labels.length ? card.labels : ['driver app'],
+    }));
   // The last card's last-change line is longer than a lane: it must be cut inside the card, never widen it.
   protected readonly todoCards = [
     ...cardsIn(BOARD.cards, this.todo.id),
