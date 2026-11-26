@@ -34,6 +34,8 @@ export interface IssueCommandSources {
   editing: boolean;
   /** The page's own move panel is open: no Move, since a move from the menu would close it and lose its note. */
   moving: boolean;
+  /** The comment composer is open (writing, or stopped read-only): no Comment. */
+  commenting: boolean;
 }
 
 /** The page's own handlers. Each commit answers whether it saved; refusals are said by the page. */
@@ -43,6 +45,7 @@ export interface IssueCommandHandlers {
   plan(sprint: number | null): Promise<boolean>;
   copy(): void;
   edit(): void;
+  comment(): void;
 }
 
 const words = (list: string) =>
@@ -51,7 +54,7 @@ const words = (list: string) =>
     .map((word) => word.trim())
     .filter(Boolean);
 
-/** The issue page's verbs for the command menu (design 2026-11-24, the actions table): Move, Assign and Add to a sprint as steps that end in the page's own handlers, Copy the line and Edit the description as `open`. While the issue loads, the subject alone with `loading`; a person who may not change the issue gets no verb. */
+/** The issue page's verbs for the command menu (design 2026-11-24, the actions table): Move, Assign and Add to a sprint as steps that end in the page's own handlers, Copy the line, Edit the description and Comment (comments design, "Later") as `open`. While the issue loads, the subject alone with `loading`; a person who may not change the issue gets no verb. */
 export function issueCommands(
   sources: IssueCommandSources,
   handlers: IssueCommandHandlers,
@@ -116,6 +119,15 @@ export function issueCommands(
       icon: 'pen',
       keys: 'E',
       open: () => handlers.edit(),
+    });
+  // As the Activity's "Write a comment": for a person who may comment (who may work), while the composer is closed.
+  if (sources.canUpdate && !sources.commenting)
+    verbs.push({
+      id: 'comment',
+      label: $localize`Comment on ${key}:key:`,
+      synonyms: words($localize`comment, reply, note, discuss`),
+      icon: 'pen',
+      open: () => handlers.comment(),
     });
   return { subject: { key, title: issue.title }, verbs };
 }

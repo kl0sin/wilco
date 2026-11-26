@@ -524,7 +524,7 @@ Three deliveries, each with one review and one CI run.
 
 ## Later
 
-- "Comment on DSP-14" as a command menu verb that opens the composer.
+- "Comment on DSP-14" as a command menu verb that opens the composer. Built 2026-11-26: offered after Edit the description to people who may comment, while the composer is closed; it opens the composer with the caret in it, as "Write a comment" does.
 - Mentions of people, and notifications for them.
 - Reactions.
 - Attachments, and images by upload.

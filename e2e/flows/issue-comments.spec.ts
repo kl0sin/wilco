@@ -403,6 +403,22 @@ test('people write, edit and delete comments on the page, and nothing typed is l
     await composer(page).getByRole('button', { name: 'Cancel' }).click();
     await expect(writeButton(page)).toBeFocused();
 
+    // From the command menu: Comment on the issue opens the composer with the caret in it, and the keys typed next land there.
+    await page.keyboard.press('ControlOrMeta+k');
+    const menu = page.getByRole('dialog', { name: 'Search or jump to' });
+    await expect(menu.getByRole('combobox')).toBeFocused();
+    await page.keyboard.type('comment on');
+    await expect(menu.locator('[role="option"][aria-selected="true"]')).toContainText(
+      `Comment on ${WRITE_ISSUE}`,
+    );
+    await page.keyboard.press('Enter');
+    await expect(menu).toHaveCount(0);
+    await expect(editorOf(composer(page))).toBeFocused();
+    await page.keyboard.type('Sent from the command menu.');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(rows(page).first()).toContainText('Sent from the command menu.');
+    await expect(writeButton(page)).toBeFocused();
+
     // Edit it in place, with the edited mark.
     const mine = rows(page).first();
     await mine.getByRole('button', { name: /^Actions for Anna K\.'s comment/ }).click();

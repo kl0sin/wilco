@@ -120,7 +120,7 @@ describe('IssuePage, its commands for the command menu', () => {
     release();
     await fixture.whenStable();
     expect(commands()?.loading).toBeUndefined();
-    expect(commands()?.verbs.length).toBe(5);
+    expect(commands()?.verbs.length).toBe(6);
   });
 
   it('offers neither loading nor a verb for an issue that is not there', async () => {
@@ -135,7 +135,7 @@ describe('IssuePage, its commands for the command menu', () => {
     expect(commands()).toEqual({ subject: { key: 'FLT-449', title: null }, verbs: [] });
   });
 
-  it('offers Move, Assign, Add to a sprint, Copy and Edit with their values, in that order', async () => {
+  it('offers Move, Assign, Add to a sprint, Copy, Edit and Comment with their values, in that order', async () => {
     const { commands } = await render();
     expect(commands()?.subject).toEqual({
       key: 'FLT-449',
@@ -154,8 +154,9 @@ describe('IssuePage, its commands for the command menu', () => {
       ['sprint', 'Add FLT-449 to a sprint…', { kind: 'text', text: 'Sprint 14' }, null],
       ['copy', 'Copy the line for your assistant', undefined, null],
       ['edit', 'Edit the description', undefined, 'E'],
+      ['comment', 'Comment on FLT-449', undefined, null],
     ]);
-    // Data changes only through a step: Copy and Edit only open.
+    // Data changes only through a step: Copy, Edit and Comment only open.
     const verbs = commands()?.verbs ?? [];
     expect(verbs.map((verb) => [verb.id, !!verb.step, !!verb.open])).toEqual([
       ['move', true, false],
@@ -163,8 +164,10 @@ describe('IssuePage, its commands for the command menu', () => {
       ['sprint', true, false],
       ['copy', false, true],
       ['edit', false, true],
+      ['comment', false, true],
     ]);
     expect(verbs.find((verb) => verb.id === 'move')?.synonyms).toContain('done');
+    expect(verbs.find((verb) => verb.id === 'comment')?.synonyms).toContain('reply');
   });
 
   it('offers no verb to a Viewer, nor in an archived project', async () => {
@@ -197,7 +200,7 @@ describe('IssuePage, its commands for the command menu', () => {
         resolvedAt: '2026-11-20T09:00:00.000Z',
       }),
     );
-    expect(commands()?.verbs.map((each) => each.id)).toEqual(['move', 'assign', 'edit']);
+    expect(commands()?.verbs.map((each) => each.id)).toEqual(['move', 'assign', 'edit', 'comment']);
     expect(verb('copy')).toBeUndefined();
   });
 
@@ -503,6 +506,21 @@ describe('IssuePage, its commands for the command menu', () => {
     });
   });
 
+  it('opens the composer from Comment, the caret in it, and offers no Comment while it is open', async () => {
+    const { fixture, verb } = await render();
+    expect(verb('comment')).toBeDefined();
+    verb('comment')?.open?.({ title: null, returnTo: null });
+    await fixture.whenStable();
+    const form = fixture.nativeElement.querySelector(
+      'app-comment-composer textarea, app-comment-composer [contenteditable="true"]',
+    );
+    expect([
+      fixture.debugElement.injector.get(IssueEditor).composerOpen(),
+      form !== null && form === document.activeElement,
+      verb('comment'),
+    ]).toEqual([true, true, undefined]);
+  });
+
   it('follows the issue shown when the page moves from FLT-449 to FLT-450', async () => {
     const other = fleetIssue({
       id: '019aa0c0-0000-7000-8000-000000000501',
@@ -524,6 +542,7 @@ describe('IssuePage, its commands for the command menu', () => {
       'Move FLT-450 to…',
       'Assign FLT-450 to…',
       'Edit the description',
+      'Comment on FLT-450',
     ]);
   });
 });

@@ -67,18 +67,19 @@ export type Lookup =
   | { key: string; state: 'pending' | 'missing' | 'failed' }
   | { key: string; state: 'found'; hit: IssueHit };
 
-/** The verbs in the one fixed order of the design ("What an empty query shows"), whatever order the page gives them in; the first five belong to the issue on screen, the rest to the current project. */
+/** The verbs in the one fixed order of the design ("What an empty query shows"), whatever order the page gives them in; the first six belong to the issue on screen (Comment, from the comments design's "Later", after Edit), the rest to the current project. */
 export const VERB_ORDER: readonly VerbId[] = [
   'move',
   'assign',
   'sprint',
   'copy',
   'edit',
+  'comment',
   'new-issue',
   'plan-sprint',
   'end-sprint',
 ];
-const SUBJECT_VERBS: readonly VerbId[] = ['move', 'assign', 'sprint', 'copy', 'edit'];
+const SUBJECT_VERBS: readonly VerbId[] = ['move', 'assign', 'sprint', 'copy', 'edit', 'comment'];
 /** Other projects in the empty list; the rest are found by typing. */
 const OTHER_PROJECTS = 4;
 /** Recent issues in the empty list; the fifth is found by typing. */

@@ -13,7 +13,15 @@ export interface PageCommands {
   verbs: readonly CommandVerb[];
 }
 export type VerbId =
-  'move' | 'assign' | 'sprint' | 'copy' | 'edit' | 'new-issue' | 'plan-sprint' | 'end-sprint';
+  | 'move'
+  | 'assign'
+  | 'sprint'
+  | 'copy'
+  | 'edit'
+  | 'comment'
+  | 'new-issue'
+  | 'plan-sprint'
+  | 'end-sprint';
 export interface CommandVerb {
   id: VerbId;
   label: string;

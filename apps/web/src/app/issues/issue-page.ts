@@ -306,6 +306,7 @@ export class IssuePage {
         canUpdate: this.canUpdate(),
         editing: this.editor.editingDescription(),
         moving: this.editor.moving() !== null,
+        commenting: this.editor.composerOpen(),
       },
       {
         move: (target, extra) => this.refocused(this.move(target, extra)),
@@ -313,6 +314,7 @@ export class IssuePage {
         plan: (sprint) => this.refocused(this.plan(sprint)),
         copy: () => this.copy(),
         edit: () => this.editDescription(),
+        comment: () => this.openComposer(),
       },
     ),
   );
