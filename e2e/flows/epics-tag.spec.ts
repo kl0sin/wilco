@@ -3,8 +3,8 @@ import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 
 // Epics plan task 2.10, delivery 2: the tag everywhere, the Parent row and the Epic filter, at 1440 and at 390 x 844 with touch, light and dark. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do. Invented data: the prototype's Dispatch epics and people.
-const stamp = Date.now().toString(36).toUpperCase().slice(-7);
-const DSP = `T${stamp}`;
+// A new key for each walk: the four walks share a worker, and a key once made is taken.
+let DSP = '';
 const DRIVER = 'Driver app works offline in tunnels and car parks';
 const HANDOVER = 'Depot handover';
 const BILLING = 'Billing export';
@@ -107,6 +107,7 @@ for (const viewport of [
     });
 
 async function walk(page: Page, width: number, touch: boolean): Promise<void> {
+  DSP = `T${Date.now().toString(36).toUpperCase().slice(-7)}`;
   await signIn(page);
   const keys = await seed(page);
   const narrow = width < 640;
@@ -122,37 +123,60 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   );
   await noSideScroll(page, width);
   await checkAccessibility(page, `the board with tags at ${width}`);
-  if (!touch) {
-    await card(keys.queue).locator('app-epic-tag').click();
-    await expect(page).toHaveURL(new RegExp(`[?&]epic=${keys.driver}(&|$)`));
-    await expect(card(keys.map)).toHaveCount(0);
-    await expect(page.getByText(/^Showing the issues of/)).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Open the epic' })).toHaveAttribute(
-      'href',
-      `/issues/${keys.driver}`,
-    );
-    await card(keys.queue).locator('app-epic-tag').click();
-    await expect(page).not.toHaveURL(/[?&]epic=/);
-    await expect(card(keys.map)).toBeVisible();
-  }
+  // A finger taps the tag as a mouse clicks it.
+  const press = (key: string) => {
+    const tag = card(key).locator('app-epic-tag');
+    return touch ? tag.tap() : tag.click();
+  };
+  await press(keys.queue);
+  await expect(page).toHaveURL(new RegExp(`[?&]epic=${keys.driver}(&|$)`));
+  await expect(card(keys.map)).toHaveCount(0);
+  await expect(page.getByText(/^Showing the issues of/)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open the epic' })).toHaveAttribute(
+    'href',
+    `/issues/${keys.driver}`,
+  );
+  await press(keys.queue);
+  await expect(page).not.toHaveURL(/[?&]epic=/);
+  await expect(card(keys.map)).toBeVisible();
 
-  // 2. The Epic filter by keyboard: first on the board, "No epic" and two epics at once; its pill clears it.
+  // 2. The Epic filter by keyboard: first on the board, "No epic", then two epics at once; its pill clears it. The menu's search takes the words, Arrow Down goes into the items, Enter toggles one, Escape closes the menu onto its pill.
   const epicPill = page.getByRole('button', { name: /^Epic/ }).first();
+  const menu = page.getByRole('menu', { name: 'Epic' });
+  // The search field takes focus a frame after the menu shows: typed sooner, the words would reach the items (a space toggles one).
+  const search = page.getByRole('searchbox', { name: 'Find an epic' });
+  const toggle = async (words: string) => {
+    await page.keyboard.press('Enter');
+    await expect(search).toBeFocused();
+    await page.keyboard.type(words);
+    // As a person waits for the list to narrow: Arrow Down goes to the first item drawn.
+    await expect(menu.getByRole('menuitemcheckbox').first()).toContainText(words);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  };
   await epicPill.focus();
   await page.keyboard.press('Enter');
-  const menu = page.getByRole('menu');
   await expect(menu).toBeVisible();
   await checkAccessibility(page, `the Epic filter open at ${width}`);
-  await page.keyboard.type('No epic');
-  await page.keyboard.press('Enter');
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await toggle('No epic');
   await expect(page).toHaveURL(/[?&]epic=none(&|$)/);
   await expect(card(keys.map)).toBeVisible();
   await expect(card(keys.queue)).toHaveCount(0);
   await expect(page.getByText('Showing issues without an epic.')).toBeVisible();
-  await page.goto(`/projects/${DSP}/board?epic=${keys.driver}&epic=${keys.handover}`);
+  await expect(epicPill).toBeFocused();
+  await toggle('No epic');
+  await expect(page).not.toHaveURL(/[?&]epic=/);
+  await toggle('tunnels');
+  await toggle(HANDOVER);
+  await expect(page).toHaveURL(new RegExp(`[?&]epic=${keys.driver}&epic=${keys.handover}(&|$)`));
   await expect(card(keys.queue)).toBeVisible();
   await expect(card(keys.shift)).toBeVisible();
   await expect(card(keys.map)).toHaveCount(0);
+  await expect(page.getByText(`Showing the issues of ${DRIVER}, ${HANDOVER}.`)).toBeVisible();
   await page.getByRole('button', { name: 'Clear the epic filter' }).click();
   await expect(page).not.toHaveURL(/[?&]epic=/);
 
@@ -245,7 +269,16 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await page.getByRole('button', { name: /^New issue/ }).click();
   const dialog = page.getByRole('dialog', { name: 'New issue' });
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Retry the queue after a tunnel');
-  await dialog.getByRole('button', { name: /^Parent:/ }).click();
+  const parentPill = dialog.getByRole('button', { name: /^Parent:/ });
+  const typePill = dialog.getByRole('button', { name: /^Type:/ });
+  await expect(parentPill).toBeVisible();
+  await typePill.click();
+  await page.getByRole('option', { name: 'Epic', exact: true }).click();
+  await expect(parentPill).toHaveCount(0);
+  await typePill.click();
+  await page.getByRole('option', { name: 'Task', exact: true }).click();
+  await expect(parentPill).toBeVisible();
+  await parentPill.click();
   await page.getByRole('option', { name: `${keys.driver}, ${DRIVER}` }).click();
   await dialog.getByRole('button', { name: /^Create issue/ }).click();
   await expect(dialog).toHaveCount(0);
@@ -263,7 +296,7 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   expect(await moving(page)).toEqual([]);
 
   // 10. A Viewer reads the Parent row as text: the key and the tag, no control.
-  await viewerReads(page.context().browser()!, page, keys);
+  await viewerReads(page.context().browser()!, page, keys, width, touch);
 
   const { configVersion } = (await (await page.request.get(`/api/v1/projects/${DSP}`)).json()) as {
     configVersion: number;
@@ -271,9 +304,18 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await post(page, `/projects/${DSP}/archive`, { version: configVersion });
 }
 
-async function viewerReads(browser: Browser, anna: Page, keys: Seeded): Promise<void> {
+async function viewerReads(
+  browser: Browser,
+  anna: Page,
+  keys: Seeded,
+  width: number,
+  touch: boolean,
+): Promise<void> {
   const run = Date.now().toString(36);
-  const context = await browser.newContext();
+  const context = await browser.newContext({
+    viewport: { width, height: touch ? 844 : 900 },
+    hasTouch: touch,
+  });
   try {
     const tom = await context.newPage();
     await signIn(tom, `tom.r.${run}@example.com`, `Tom R. ${run}`);
@@ -285,7 +327,14 @@ async function viewerReads(browser: Browser, anna: Page, keys: Seeded): Promise<
     });
     expect(set.ok()).toBe(true);
     await tom.goto(`/issues/${keys.queue}`);
+    if (width < 640) await tom.getByRole('button', { name: 'Details', exact: true }).click();
     const details = tom.getByRole('complementary', { name: 'Details' });
+    const row = (term: string) =>
+      details.locator('dl > div').filter({ has: tom.locator(`dt:text-is("${term}")`) });
+    // One line, as tall as Sprint, text only.
+    const height = (await row('Parent').boundingBox())?.height;
+    expect(height).toBe(width < 640 ? 36 : 28);
+    expect(height).toBe((await row('Sprint').boundingBox())?.height);
     await expect(tom.getByRole('button', { name: /^Parent:/ })).toHaveCount(0);
     await expect(details.locator('app-parent-property app-epic-tag')).toHaveAttribute(
       'title',
