@@ -225,8 +225,8 @@ describe.each(ERAS)('searching and reading issues (%s)', (era) => {
         sql`update issue set parent_id = (select issue.id from issue join project on project.id = issue.project_id where project.key || '-' || issue.number = ${parentKey}) where number = ${child} and project_id = (select id from project where key = 'FLT')`,
       );
     await link(1, parent.key);
-    // A child in a visible project under a parent in a hidden one: the database allows it.
-    await link(2, 'SEC-1');
+    // A child in a visible project under a parent in a hidden one: the database refuses it since 0014 (a parent is of the same project).
+    await expect(link(2, 'SEC-1')).rejects.toThrow(/issue_parent_same_project/);
     await link(3, gone.key);
     await rows(
       sql`update issue set deleted_at = now(), deleted_by = ${f.anna.userId} where id = ${gone.id}`,

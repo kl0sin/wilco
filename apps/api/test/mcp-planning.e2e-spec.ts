@@ -57,8 +57,8 @@ describe.each(ERAS)('planning over MCP (%s)', (era) => {
     const sprint = { number: 1, name: 'Sprint 1' };
     expect(result.structured).toEqual({
       issues: [
-        { key: 'FLT-1', sprint },
-        { key: 'FLT-2', sprint },
+        { key: 'FLT-1', sprint, parent: null },
+        { key: 'FLT-2', sprint, parent: null },
       ],
     });
     expect(result.text.split('\n')).toEqual(['FLT-1: Sprint 1', 'FLT-2: Sprint 1']);

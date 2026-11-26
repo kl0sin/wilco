@@ -4,6 +4,7 @@ import {
   changeSprintSchema,
   createSprintSchema,
   placeIssuesSchema,
+  placedIssuesSchema,
   sprintListSchema,
 } from './sprints.js';
 import { issueListQuery, moveIssuesToSprintInput, searchIssuesInput } from './mcp.js';
@@ -44,6 +45,35 @@ describe('placeIssuesSchema', () => {
     });
     expect(result.success).toBe(false);
     expect(result.error?.issues[0]?.path).toEqual(['before']);
+  });
+});
+
+describe('a parent in the order', () => {
+  it('takes an epic, none, or leaves the parent alone', () => {
+    expect(z.parse(placeIssuesSchema, { keys: ['DSP-273'], parent: 'DSP-193' })).toEqual({
+      keys: ['DSP-273'],
+      parent: 'DSP-193',
+    });
+    expect(z.parse(placeIssuesSchema, { keys: ['DSP-273'], parent: null })).toEqual({
+      keys: ['DSP-273'],
+      parent: null,
+    });
+    expect(z.parse(placeIssuesSchema, { keys: ['DSP-273'] })).toEqual({ keys: ['DSP-273'] });
+    expect(
+      z.safeParse(placeIssuesSchema, { keys: ['DSP-273'], parent: 'DSP-193', before: 'DSP-256' })
+        .success,
+    ).toBe(true);
+    expect(z.safeParse(placeIssuesSchema, { keys: ['DSP-273'], parent: 'dsp-193' }).success).toBe(
+      false,
+    );
+  });
+  it('answers where each issue is now, its epic included', () => {
+    const epic = { key: 'DSP-193', title: 'Billing export', color: 'plum' };
+    const placed = { issues: [{ key: 'DSP-273', sprint: null, parent: epic }] };
+    expect(z.parse(placedIssuesSchema, placed)).toEqual(placed);
+    expect(
+      z.safeParse(placedIssuesSchema, { issues: [{ key: 'DSP-273', sprint: null }] }).success,
+    ).toBe(false);
   });
 });
 

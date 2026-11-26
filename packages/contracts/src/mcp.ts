@@ -45,6 +45,8 @@ export const FILTER_VALUE = {
   assignee: z.union([personInput, z.literal('none')]),
   priority: prioritySchema,
   label: labelInput,
+  // An epic's key, or `none` for a standard issue with no live epic (epics design, "Contracts").
+  epic: z.union([issueKeyInput, z.literal('none')]),
 } as const;
 export const FILTER_TEXT = textInput;
 export const FILTER_VALUES_CAP = 20;
@@ -66,6 +68,7 @@ export const issueListQuery = z.strictObject({
   assignee: repeated(FILTER_VALUE.assignee),
   priority: repeated(FILTER_VALUE.priority),
   label: repeated(FILTER_VALUE.label),
+  epic: repeated(FILTER_VALUE.epic),
   // The backlog (decision 18), or one sprint by its number.
   sprint: z.optional(
     z.union([
@@ -101,6 +104,7 @@ export const boardQuery = z.strictObject({
   assignee: repeated(FILTER_VALUE.assignee),
   priority: repeated(FILTER_VALUE.priority),
   label: repeated(FILTER_VALUE.label),
+  epic: repeated(FILTER_VALUE.epic),
   since: z.optional(dbDateTime),
   cursor: z.optional(cursorInput),
 });
@@ -116,7 +120,7 @@ export const searchIssuesInput = z.strictObject({
   type: z.optional(nameInput),
   priority: z.optional(prioritySchema),
   label: z.optional(labelInput),
-  parent: z.optional(issueKeyInput),
+  parent: z.optional(FILTER_VALUE.epic), // an epic's key, or `none`
   // PostgreSQL has no year 0000; the rule reaches the model's JSON Schema as a pattern. Written out here, not as dbDateTime: scripts/initial-bundle.mjs looks for this pattern to find mcp.js in the build.
   updatedSince: z.optional(z.iso.datetime().check(z.regex(/^(?!0000)/))),
   text: z.optional(textInput),
@@ -145,6 +149,7 @@ export const createIssueInput = z.strictObject({
   priority: z.optional(prioritySchema),
   labels: z.optional(labelsSchema),
   size: z.optional(z.nullable(sizeSchema)),
+  parent: z.optional(issueKeyInput), // an epic of the project, by its key
   id: z.optional(z.uuidv7().check(z.toLowerCase())),
 });
 export const updateIssueInput = z.strictObject({
@@ -187,6 +192,27 @@ export const moveIssuesToSprintInput = z
     ),
   );
 export const moveIssuesToSprintOutput = placedIssuesSchema;
+
+// `set_parent`: puts issues into an epic, or takes them out with null; their ranks and sprints are kept (epics design, "MCP and personal tokens").
+export const setParentInput = z.strictObject({
+  keys: z
+    .array(issueKeyInput)
+    .check(
+      z.minLength(1),
+      z.maxLength(PLACE_KEYS_CAP),
+      z.refine(eachOnce, { message: 'Each key once.' }),
+    ),
+  parent: z.nullable(issueKeyInput),
+});
+export const setParentOutput = placedIssuesSchema;
+
+// `GET /api/v1/projects/:key/epics`: the epics by part of the title or the start of a key, as the issue list's `text`, paged over the one order.
+export const epicListQuery = z.strictObject({
+  text: z.optional(textInput),
+  cursor: z.optional(cursorInput),
+  limit: z._default(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(100)), 100),
+});
+export type EpicListQuery = z.infer<typeof epicListQuery>;
 
 export const listProjectsOutput = z.object({
   projects: z.array(

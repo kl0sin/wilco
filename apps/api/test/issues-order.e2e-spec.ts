@@ -97,8 +97,8 @@ describe('placing issues', () => {
     const { body } = await place({ keys: ['FLT-4', 'FLT-5'], before: 'FLT-2' }).expect(200);
     expect(placedIssuesSchema.parse(body)).toEqual({
       issues: [
-        { key: 'FLT-4', sprint: null },
-        { key: 'FLT-5', sprint: null },
+        { key: 'FLT-4', sprint: null, parent: null },
+        { key: 'FLT-5', sprint: null, parent: null },
       ],
     });
     expect(await order()).toEqual(['FLT-1', 'FLT-4', 'FLT-5', 'FLT-2', 'FLT-3']);
@@ -168,7 +168,7 @@ describe('placing issues', () => {
   it('places into an empty sprint after the whole order', async () => {
     const { body } = await place({ keys: ['FLT-4'], sprint: 2, at: 'top' }).expect(200);
     expect(placedIssuesSchema.parse(body).issues).toEqual([
-      { key: 'FLT-4', sprint: { number: 2, name: 'Sprint 2' } },
+      { key: 'FLT-4', sprint: { number: 2, name: 'Sprint 2' }, parent: null },
     ]);
     const { top } = await one(
       sql<{
@@ -184,7 +184,7 @@ describe('placing issues', () => {
     const seen = (await eventRows(issues[2]!.id)).length;
     const { body } = await place({ keys: ['FLT-3'], sprint: 2 }).expect(200);
     expect(placedIssuesSchema.parse(body).issues).toEqual([
-      { key: 'FLT-3', sprint: { number: 2, name: 'Sprint 2' } },
+      { key: 'FLT-3', sprint: { number: 2, name: 'Sprint 2' }, parent: null },
     ]);
     expect(await order()).toEqual(before);
     const into = (await eventRows(issues[2]!.id)).slice(seen);
@@ -205,7 +205,9 @@ describe('placing issues', () => {
       .patch('/projects/FLT/sprints/2', { version, name: 'Sprint two' })
       .expect(200);
     const { body: back } = await place({ keys: ['FLT-3'], sprint: null }).expect(200);
-    expect(placedIssuesSchema.parse(back).issues).toEqual([{ key: 'FLT-3', sprint: null }]);
+    expect(placedIssuesSchema.parse(back).issues).toEqual([
+      { key: 'FLT-3', sprint: null, parent: null },
+    ]);
     const rowsNow = (await eventRows(issues[2]!.id)).slice(seen);
     expect(rowsNow).toHaveLength(2);
     expect(rowsNow[1]).toMatchObject({
@@ -259,7 +261,7 @@ describe('placing issues', () => {
     await createIssue(f, { title: 'Desk replies by email', typeId: f.type('Epic').id });
     const { body } = await place({ keys: ['FLT-7'], sprint: 1 }).expect(200);
     expect(placedIssuesSchema.parse(body).issues).toEqual([
-      { key: 'FLT-7', sprint: { number: 1, name: 'Sprint 1' } },
+      { key: 'FLT-7', sprint: { number: 1, name: 'Sprint 1' }, parent: null },
     ]);
   });
 
@@ -307,13 +309,15 @@ describe('placing issues', () => {
     await rows(sql`update issue set sprint_id = ${ended}::uuid where id = ${issues[3]!.id}::uuid`);
     const [before, events] = [await ranks(f.fleet.id), await eventCount()];
     const { body } = await place({ keys: ['FLT-4'], sprint: null }).expect(200);
-    expect(placedIssuesSchema.parse(body).issues).toEqual([{ key: 'FLT-4', sprint: null }]);
+    expect(placedIssuesSchema.parse(body).issues).toEqual([
+      { key: 'FLT-4', sprint: null, parent: null },
+    ]);
     expect(await ranks(f.fleet.id)).toEqual(before);
     expect(await eventCount()).toBe(events);
     const seen = (await eventRows(issues[3]!.id)).length;
     const { body: moved } = await place({ keys: ['FLT-4'], sprint: 2 }).expect(200);
     expect(placedIssuesSchema.parse(moved).issues).toEqual([
-      { key: 'FLT-4', sprint: { number: 2, name: 'Sprint two' } },
+      { key: 'FLT-4', sprint: { number: 2, name: 'Sprint two' }, parent: null },
     ]);
     const written = (await eventRows(issues[3]!.id)).slice(seen);
     expect(written).toHaveLength(1);

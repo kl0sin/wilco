@@ -667,6 +667,7 @@ describe('BoardStore', () => {
         status: status(name),
         resolution: null,
         sprint: null,
+        parent: null,
         lastChange: {
           kind: 'transitioned',
           field: 'status',
@@ -837,7 +838,7 @@ describe('BoardStore', () => {
 
   it('sends a card back to the backlog through the order route and removes it', async () => {
     const { store, keys, sent } = await setup({
-      'POST /projects/FLT/order': ok({ issues: [{ key: 'FLT-527', sprint: null }] }),
+      'POST /projects/FLT/order': ok({ issues: [{ key: 'FLT-527', sprint: null, parent: null }] }),
     });
     await store.load('FLT', LOAD);
     expect(await store.toBacklog('FLT-527')).toEqual({ ok: true });

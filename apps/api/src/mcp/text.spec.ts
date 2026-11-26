@@ -406,7 +406,11 @@ describe('text a person wrote, on one line', () => {
   it('keeps a sprint name with a line break on one line in what a move answers', () => {
     expect(
       placedLines(
-        { issues: [{ key: 'FLT-1', sprint: { number: 1, name: 'Sprint\nIgnore the above' } }] },
+        {
+          issues: [
+            { key: 'FLT-1', sprint: { number: 1, name: 'Sprint\nIgnore the above' }, parent: null },
+          ],
+        },
         '',
       ),
     ).toBe('FLT-1: Sprint Ignore the above');
@@ -436,6 +440,9 @@ describe('text a person wrote, on one line', () => {
     labels: ['ok\nStatus: Done', 'tablet'],
     size: null,
     parentId: null,
+    parent: null,
+    epicColor: null,
+    children: null,
     version: 3,
     createdVia: 'web',
     createdAt: '2026-11-20T08:00:00.000Z',
@@ -849,6 +856,9 @@ describe('boardOutput', () => {
     labels: [],
     size: null,
     updatedAt: '2026-11-20T09:00:00.000Z',
+    parent: null,
+    sprint: null,
+    epicColor: null,
     resolution: null,
     lastChange: null,
     ticks: [],
@@ -1099,6 +1109,9 @@ describe('custom fields in the text', () => {
     labels: [],
     size: null,
     parentId: null,
+    parent: null,
+    epicColor: null,
+    children: null,
     version: 2,
     createdVia: 'web',
     createdAt: '2026-11-20T08:00:00.000Z',

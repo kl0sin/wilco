@@ -19,7 +19,22 @@ type State = 'loading' | 'ready' | 'missing' | 'failed';
 /** The row of a list made from the issue a create answers. */
 export function listItemOf(issue: Issue): IssueListItem {
   const { id, key, title, type, status, assignee, priority, labels, size, updatedAt } = issue;
-  return { id, key, title, type, status, assignee, priority, labels, size, updatedAt };
+  const { parent, sprint, epicColor } = issue;
+  return {
+    id,
+    key,
+    title,
+    type,
+    status,
+    assignee,
+    priority,
+    labels,
+    size,
+    updatedAt,
+    parent,
+    sprint,
+    epicColor,
+  };
 }
 
 /** One project's issue list; provided by the page. Requests run as pending tasks, so `whenStable()` waits for them. */

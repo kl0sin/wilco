@@ -120,6 +120,9 @@ describe('boardSchema', () => {
       labels: ['tablet', 'Auth'],
       size: 'M',
       updatedAt: '2026-11-20T09:14:00.000Z',
+      parent: null,
+      sprint: null,
+      epicColor: null,
       resolution: null,
       lastChange: {
         kind: 'transitioned',
@@ -298,12 +301,35 @@ describe('Undo of a move', () => {
     expect(z.safeParse(boardMovedSchema, { ...moved, move: null }).success).toBe(true);
     expect(z.safeParse(boardMovedSchema, moved).success).toBe(false);
     expect(
-      z.safeParse(undoneSchema, { ...moved, sprint: { number: 14, name: 'Sprint 14' } }).success,
+      z.safeParse(undoneSchema, {
+        ...moved,
+        sprint: { number: 14, name: 'Sprint 14' },
+        parent: null,
+      }).success,
     ).toBe(true);
-    expect(z.safeParse(undoneSchema, { ...moved, sprint: null }).success).toBe(true);
+    expect(z.safeParse(undoneSchema, { ...moved, sprint: null, parent: null }).success).toBe(true);
+  });
+  it('answers an Undo with the epic it put back', () => {
+    const undone = {
+      key: 'DSP-273',
+      status: {
+        id: REVIEW,
+        name: 'Code review',
+        category: 'in_progress',
+        color: 'blue',
+        resolutions: [],
+      },
+      resolution: null,
+      lastChange: null,
+      version: 2,
+      sprint: null,
+    };
+    const parent = { key: 'DSP-193', title: 'Billing export', color: 'plum' };
+    expect(z.parse(undoneSchema, { ...undone, parent })).toEqual({ ...undone, parent });
+    expect(z.safeParse(undoneSchema, undone).success).toBe(false);
   });
   it('names the move in an order answer, which the MCP output leaves out', () => {
-    const placed = { issues: [{ key: 'FLT-1', sprint: null }] };
+    const placed = { issues: [{ key: 'FLT-1', sprint: null, parent: null }] };
     expect(z.parse(orderPlacedSchema, { ...placed, move: MOVE })).toEqual({
       ...placed,
       move: MOVE,

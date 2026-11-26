@@ -1178,7 +1178,7 @@ describe('IssuePage editing', () => {
       'GET /projects/FLT/sprints': ok(SPRINTS),
       'GET /projects/FLT/people': ok([]),
       'POST /projects/FLT/order': ok({
-        issues: [{ key: 'FLT-449', sprint: { number: 15, name: 'Sprint 15' } }],
+        issues: [{ key: 'FLT-449', sprint: { number: 15, name: 'Sprint 15' }, parent: null }],
       }),
       'GET /issues/FLT-449/activity': [
         ok({ items: [titled], nextCursor: 'c1' }),

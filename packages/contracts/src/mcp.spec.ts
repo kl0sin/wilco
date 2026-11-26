@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
-import { FILTER_VALUE, issueListQuery, issueSearchQuery } from './mcp.js';
+import {
+  FILTER_VALUE,
+  boardQuery,
+  createIssueInput,
+  epicListQuery,
+  issueListQuery,
+  issueSearchQuery,
+  searchIssuesInput,
+  setParentInput,
+} from './mcp.js';
+
+const keys = (n: number) => Array.from({ length: n }, (_, i) => `DSP-${i + 1}`);
 
 describe('issueListQuery', () => {
   it('takes one value as a string and several as an array, trimmed, with limit 50 by default', () => {
@@ -37,6 +48,79 @@ describe('issueListQuery', () => {
       '019aa0c0-0000-7000-8000-000000000001',
     );
     expect(z.safeParse(FILTER_VALUE.assignee, 'ME').success).toBe(false);
+  });
+});
+
+describe('the epic filter', () => {
+  it('takes keys in any case and none, OR within the key, on the list and the board', () => {
+    expect(z.parse(issueListQuery, { epic: 'dsp-180' })).toEqual({ epic: ['DSP-180'], limit: 50 });
+    expect(z.parse(issueListQuery, { epic: ['none', 'DSP-193'] }).epic).toEqual([
+      'none',
+      'DSP-193',
+    ]);
+    expect(z.parse(boardQuery, { epic: 'none' })).toEqual({ epic: ['none'] });
+    expect(z.parse(issueListQuery, { epic: keys(20) }).epic).toHaveLength(20);
+  });
+  it.each([
+    ['21 values', { epic: keys(21) }],
+    ['an empty list', { epic: [] }],
+    ['a project key', { epic: 'DSP' }],
+    ['None in capitals', { epic: 'NONE' }],
+  ])('refuses %s', (_name, query) => {
+    expect(z.safeParse(issueListQuery, query).success).toBe(false);
+    expect(z.safeParse(boardQuery, query).success).toBe(false);
+  });
+  it('has one name from the address to the service: parent is not a key of either query', () => {
+    expect(z.safeParse(issueListQuery, { parent: 'DSP-180' }).success).toBe(false);
+    expect(z.safeParse(boardQuery, { parent: 'DSP-180' }).success).toBe(false);
+  });
+  it('lets search_issues ask for issues with no epic', () => {
+    expect(z.parse(searchIssuesInput, { parent: 'none' }).parent).toBe('none');
+    expect(z.parse(searchIssuesInput, { parent: ' dsp-180 ' }).parent).toBe('DSP-180');
+  });
+});
+
+describe('epicListQuery', () => {
+  it('takes text, a cursor and a limit of up to 100, 100 by default', () => {
+    expect(z.parse(epicListQuery, {})).toEqual({ limit: 100 });
+    expect(z.parse(epicListQuery, { text: ' billing ', limit: '20', cursor: 'abc' })).toEqual({
+      text: 'billing',
+      limit: 20,
+      cursor: 'abc',
+    });
+  });
+  it.each([
+    ['a limit of 0', { limit: '0' }],
+    ['a limit of 101', { limit: '101' }],
+    ['blank text', { text: '  ' }],
+    ['an unknown key', { sprint: 'backlog' }],
+  ])('refuses %s', (_name, query) => {
+    expect(z.safeParse(epicListQuery, query).success).toBe(false);
+  });
+});
+
+describe('the epic tools', () => {
+  it('create_issue takes a parent by its key', () => {
+    expect(
+      z.parse(createIssueInput, { project: 'dsp', title: 'Offline queue', parent: 'dsp-180' }),
+    ).toEqual({ project: 'DSP', title: 'Offline queue', parent: 'DSP-180' });
+  });
+  it('set_parent takes 1 to 50 keys, each once, and an epic or null', () => {
+    expect(z.parse(setParentInput, { keys: ['dsp-273'], parent: 'dsp-193' })).toEqual({
+      keys: ['DSP-273'],
+      parent: 'DSP-193',
+    });
+    expect(z.parse(setParentInput, { keys: keys(50), parent: null }).keys).toHaveLength(50);
+  });
+  it.each([
+    ['no key', { keys: [], parent: null }],
+    ['51 keys', { keys: keys(51), parent: null }],
+    ['a key twice in two cases', { keys: ['DSP-1', 'dsp-1'], parent: null }],
+    ['no parent', { keys: ['DSP-1'] }],
+    ['none as a parent', { keys: ['DSP-1'], parent: 'none' }],
+    ['a place', { keys: ['DSP-1'], parent: null, before: 'DSP-2' }],
+  ])('set_parent refuses %s', (_name, input) => {
+    expect(z.safeParse(setParentInput, input).success).toBe(false);
   });
 });
 

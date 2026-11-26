@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { ISSUE_KEY, sprintRefSchema } from './issues.js';
+import { ISSUE_KEY, epicRefSchema, sprintRefSchema } from './issues.js';
 import { storable } from './projects.js';
 
 // A calendar day as `YYYY-MM-DD`: sprints have days, not times (decision 12).
@@ -77,7 +77,7 @@ const places = (body: {
   at?: string | undefined;
 }) => [body.before, body.after, body.at].filter((place) => place !== undefined).length;
 
-// Moves issues within the project's one order and, with `sprint`, into a sprint (its number) or the backlog (null). Without a place the order is kept; `at` names an end of the target list, so it needs `sprint` (decisions 3, 4).
+// Moves issues within the project's one order and, with `sprint`, into a sprint (its number) or the backlog (null), and with `parent` into an epic or out of one. Without a place the order is kept; `at` names an end of the target list, so it needs `sprint` (decisions 3, 4).
 export const placeIssuesSchema = z
   .strictObject({
     keys: z
@@ -91,6 +91,8 @@ export const placeIssuesSchema = z
     before: z.optional(issueKey),
     after: z.optional(issueKey),
     at: z.optional(z.enum(['top', 'bottom'])),
+    // An epic's key, or null to take the issues out of their epic; absent leaves the parent as it is (epics design).
+    parent: z.optional(z.nullable(issueKey)),
   })
   .check(
     z.refine((body) => places(body) <= 1, { message: 'One place at most.', path: ['before'] }),
@@ -103,7 +105,13 @@ export type PlaceIssues = z.infer<typeof placeIssuesSchema>;
 export type Place = Pick<PlaceIssues, 'before' | 'after' | 'at'>;
 
 export const placedIssuesSchema = z.object({
-  issues: z.array(z.object({ key: issueKey, sprint: z.nullable(sprintRefSchema) })),
+  issues: z.array(
+    z.object({
+      key: issueKey,
+      sprint: z.nullable(sprintRefSchema),
+      parent: z.nullable(epicRefSchema),
+    }),
+  ),
 });
 export type PlacedIssues = z.infer<typeof placedIssuesSchema>;
 // What `POST /projects/:key/order` answers: the issues, and the move an Undo names (one key only; null for a block or when nothing was written). The MCP tool keeps placedIssuesSchema.

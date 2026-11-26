@@ -1434,6 +1434,10 @@ export class IssueService {
         labels: row.labels,
         size: row.size as Size | null,
         parentId: row.parent_id,
+        // Epics plan task 1.4 reads these by the read rule; until then no issue answers an epic, a colour or counts.
+        parent: null,
+        epicColor: null,
+        children: null,
         sprint:
           row.sprint_number === null || row.sprint_name === null
             ? null

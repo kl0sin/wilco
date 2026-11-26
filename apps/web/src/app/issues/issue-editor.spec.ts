@@ -328,7 +328,7 @@ describe('IssueEditor', () => {
       {
         'GET /projects/FLT/sprints': ok({ today: '2026-11-21', sprints: [], lastEnded: null }),
         'POST /projects/FLT/order': ok({
-          issues: [{ key: 'FLT-449', sprint: null }],
+          issues: [{ key: 'FLT-449', sprint: null, parent: null }],
         }),
       },
       { issue: fleetIssue({ sprint: { number: 15, name: 'Sprint 15' } }) },

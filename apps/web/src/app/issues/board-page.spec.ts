@@ -1237,6 +1237,7 @@ describe('BoardPage', () => {
           status: status(name),
           resolution: null,
           sprint: null,
+          parent: null,
           lastChange: {
             kind: 'transitioned',
             field: 'status',
@@ -1744,7 +1745,9 @@ describe('BoardPage', () => {
 
     it('moves a card back to the backlog from the Scrum view', async () => {
       const { pick, server, item, fixture } = await board({
-        'POST /projects/FLT/order': ok({ issues: [{ key: 'FLT-449', sprint: null }] }),
+        'POST /projects/FLT/order': ok({
+          issues: [{ key: 'FLT-449', sprint: null, parent: null }],
+        }),
       });
       await pick('FLT-449', 'Back to the backlog');
       await fixture.whenStable();

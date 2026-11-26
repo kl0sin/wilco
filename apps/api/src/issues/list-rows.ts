@@ -63,5 +63,8 @@ export function toListItem(row: ListRow, projectKey: string): IssueListItem {
     labels: row.labels,
     size: row.size as Size | null,
     updatedAt: row.updated_at.toISOString(),
+    // Epics plan task 1.4 reads the epic, the sprint and the colour; until then a row answers no epic and no colour, and leaves its optional sprint out.
+    parent: null,
+    epicColor: null,
   };
 }

@@ -179,7 +179,9 @@ describe('IssuePage, its handlers answer whether they saved', () => {
   it('answers true for another sprint, false with nothing sent for the one the issue is in, and false when refused', async () => {
     const { handlers, sent } = await page({
       'POST /projects/FLT/order': [
-        ok({ issues: [{ key: 'FLT-449', sprint: { number: 14, name: 'Sprint 14' } }] }),
+        ok({
+          issues: [{ key: 'FLT-449', sprint: { number: 14, name: 'Sprint 14' }, parent: null }],
+        }),
         conflict('sprint_not_open'),
       ],
     });

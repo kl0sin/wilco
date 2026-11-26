@@ -700,6 +700,7 @@ describe('BacklogPage', () => {
       status: FLEET.statuses[0],
       resolution: null,
       sprint: null,
+      parent: null,
       lastChange: null,
       version: 2,
     });

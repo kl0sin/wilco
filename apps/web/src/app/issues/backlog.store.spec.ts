@@ -27,7 +27,7 @@ const SPRINT_14 = 'GET /projects/FLT/issues?sprint=14&limit=100';
 const SPRINT_15 = 'GET /projects/FLT/issues?sprint=15&limit=100';
 const ORDER = 'POST /projects/FLT/order';
 const placed = (...keys: string[]) =>
-  ok({ issues: keys.map((key) => ({ key, sprint: null })), move: null });
+  ok({ issues: keys.map((key) => ({ key, sprint: null, parent: null })), move: null });
 const READY: Record<string, Reply | readonly Reply[]> = {
   'GET /projects/FLT': ok(FLEET),
   'GET /projects/FLT/sprints': ok(SPRINTS),
@@ -407,6 +407,7 @@ describe('BacklogStore', () => {
       status: FLEET.statuses[0],
       resolution: null,
       sprint: null,
+      parent: null,
       lastChange: null,
       version: 2,
     });

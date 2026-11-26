@@ -2,6 +2,7 @@ import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
 import {
   ISSUE_KEY,
+  epicRefSchema,
   issueListItemSchema,
   sprintRefSchema,
   transitionIssueSchema,
@@ -123,9 +124,13 @@ export type BoardMoved = z.infer<typeof boardMovedSchema>;
 export const undoMoveSchema = z.strictObject({ key: issueKey, move: z.uuid() });
 export type UndoMove = z.infer<typeof undoMoveSchema>;
 
-// What an Undo answers: the card as it is put back, with its list.
+// What an Undo answers: the card as it is put back, with its list and its epic.
 export const undoneSchema = z.extend(
   z.pick(boardCardSchema, { key: true, status: true, resolution: true, lastChange: true }),
-  { sprint: z.nullable(sprintRefSchema), version: transitionIssueSchema.shape.version },
+  {
+    sprint: z.nullable(sprintRefSchema),
+    parent: z.nullable(epicRefSchema),
+    version: transitionIssueSchema.shape.version,
+  },
 );
 export type Undone = z.infer<typeof undoneSchema>;

@@ -250,6 +250,7 @@ export class PlanningService {
               : row.sprint_number !== null && row.sprint_name !== null && !row.sprint_ended
                 ? { number: row.sprint_number, name: row.sprint_name }
                 : null,
+            parent: null, // epics plan task 1.3 answers the epic each issue is in now
           })),
         };
       }),

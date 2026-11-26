@@ -359,7 +359,7 @@ describe('IssueStore', () => {
       ],
     };
     const placed = (sprint: { number: number; name: string } | null) =>
-      ok({ issues: [{ key: 'FLT-449', sprint }] });
+      ok({ issues: [{ key: 'FLT-449', sprint, parent: null }] });
     const planRoutes = (extra: Record<string, Reply | readonly Reply[]> = {}) => ({
       'GET /projects/FLT/sprints': ok(SPRINTS),
       'GET /issues/FLT-449/activity': [

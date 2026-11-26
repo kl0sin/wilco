@@ -67,6 +67,8 @@ describe('reading issues and their history', () => {
       labels: [],
       size: 'S',
       updatedAt: expect.any(String),
+      parent: null,
+      epicColor: null,
     });
     const pages: string[][] = [];
     for (let cursor: string | null = ''; cursor !== null;) {

@@ -506,7 +506,11 @@ describe('IssuePage, its commands for the command menu', () => {
 
     it('plans through the rail’s handler and says where the issue went', async () => {
       const { step, server } = await render(REVIEW, {
-        routes: { 'POST /projects/FLT/order': ok({ issues: [{ key: 'FLT-449', sprint: null }] }) },
+        routes: {
+          'POST /projects/FLT/order': ok({
+            issues: [{ key: 'FLT-449', sprint: null, parent: null }],
+          }),
+        },
       });
       const backlog = option(step('sprint'), 'Backlog');
       expect(backlog.said).toBe('Moved FLT-449 to the backlog.');

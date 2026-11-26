@@ -27,6 +27,23 @@ export const labelsSchema = z
   .check(z.maxLength(20));
 export const versionSchema = z.int().check(z.positive());
 
+// The five epic colours, in the order they are given (design 2026-11-26-wilco-epics).
+export const EPIC_COLORS = ['indigo', 'violet', 'plum', 'olive', 'moss'] as const;
+export const epicColorSchema = z.enum(EPIC_COLORS);
+export type EpicColor = z.infer<typeof epicColorSchema>;
+
+// An issue's epic as every row, card and page draws it: the tag's key, name and colour.
+export const epicRefSchema = z.object({
+  key: z.string().check(z.regex(ISSUE_KEY)),
+  title: z.string(),
+  color: epicColorSchema,
+});
+export type EpicRef = z.infer<typeof epicRefSchema>;
+
+// An epic's live children by status category: counts, which the web draws as shares only.
+export const childCountsSchema = z.object({ todo: z.int(), inProgress: z.int(), done: z.int() });
+export type ChildCounts = z.infer<typeof childCountsSchema>;
+
 export const createIssueSchema = z.strictObject({
   id: z.optional(z.uuidv7().check(z.toLowerCase())),
   title: titleSchema,
@@ -36,6 +53,7 @@ export const createIssueSchema = z.strictObject({
   priority: z.optional(prioritySchema),
   labels: z.optional(labelsSchema),
   size: z.optional(z.nullable(sizeSchema)),
+  parentId: z.optional(idSchema), // an epic of the project (epics design, "The rule")
 });
 export type CreateIssue = z.infer<typeof createIssueSchema>;
 
@@ -54,10 +72,15 @@ export const customValuesPatchSchema = z
   .record(z.uuid(), z.nullable(customValueSchema))
   .check(z.refine((values) => Object.keys(values).length <= 50, { message: 'too_big' }));
 
-export const updateIssueSchema = z.extend(z.partial(z.omit(createIssueSchema, { id: true })), {
-  version: versionSchema,
-  customValues: z.optional(customValuesPatchSchema),
-});
+// A parent is never changed by an update: it moves through the order (epics design, "Where a parent change is written").
+export const updateIssueSchema = z.extend(
+  z.partial(z.omit(createIssueSchema, { id: true, parentId: true })),
+  {
+    version: versionSchema,
+    customValues: z.optional(customValuesPatchSchema),
+    epicColor: z.optional(epicColorSchema),
+  },
+);
 export type UpdateIssue = z.infer<typeof updateIssueSchema>;
 
 export const transitionIssueSchema = z.strictObject({
@@ -86,7 +109,10 @@ export const issueSchema = z.object({
   priority: prioritySchema,
   labels: z.array(z.string()),
   size: z.nullable(sizeSchema),
-  parentId: z.nullable(z.uuid()),
+  parentId: z.nullable(z.uuid()), // the live epic's id, by the read rule
+  parent: z.nullable(epicRefSchema), // the live epic, by the read rule
+  epicColor: z.nullable(epicColorSchema), // an epic's colour; null for a standard issue
+  children: z.nullable(childCountsSchema), // an epic's counts; null for a standard issue
   // Optional only while the web's fixtures are older than this field; the API always sends it (decision 24).
   sprint: z.optional(z.nullable(sprintRefSchema)),
   version: z.int(),
@@ -110,6 +136,9 @@ export const issueListItemSchema = z.pick(issueSchema, {
   labels: true, // as the issue stores them, in its order: the board's cards and the backlog's rows draw them
   size: true,
   updatedAt: true,
+  parent: true,
+  sprint: true, // the open sprint the row is in, null in the backlog
+  epicColor: true, // so an epic's own row draws its own tag
 });
 export type IssueListItem = z.infer<typeof issueListItemSchema>;
 export const issueListSchema = z.object({
@@ -149,6 +178,9 @@ export const historyChangeSchema = z.object({
   link: z.optional(
     z.object({ as: linkAsSchema, issue: z.object({ key: z.string(), title: z.string() }) }),
   ),
+  // Set on a `parent` change only: each epic as it is now while it is still a live epic, else absent (the key is in the display).
+  oldEpic: z.optional(z.nullable(epicRefSchema)),
+  newEpic: z.optional(z.nullable(epicRefSchema)),
 });
 export type HistoryChange = z.infer<typeof historyChangeSchema>;
 export const historyEntrySchema = z.object({
@@ -165,3 +197,15 @@ export const historyPageSchema = z.object({
   nextCursor: z.nullable(z.string()),
 });
 export type HistoryPage = z.infer<typeof historyPageSchema>;
+
+// `GET /projects/:key/epics`: the project's open epics, and done ones with an open child, in the one order, each with its counts.
+export const epicSummarySchema = z.extend(epicRefSchema, {
+  status: statusSchema,
+  children: childCountsSchema,
+});
+export type EpicSummary = z.infer<typeof epicSummarySchema>;
+export const epicListSchema = z.object({
+  items: z.array(epicSummarySchema),
+  nextCursor: z.nullable(z.string()),
+});
+export type EpicList = z.infer<typeof epicListSchema>;

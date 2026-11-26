@@ -93,6 +93,9 @@ export function fleetIssue(overrides: Partial<Issue> = {}): Issue {
     labels: [],
     size: null,
     parentId: null,
+    parent: null,
+    epicColor: null,
+    children: null,
     version: 3,
     createdVia: 'web',
     createdAt: '2026-11-10T09:00:00.000Z',
@@ -107,7 +110,22 @@ export function fleetIssue(overrides: Partial<Issue> = {}): Issue {
 
 export function listItem(issue: Issue): IssueListItem {
   const { id, key, title, type, status, assignee, priority, labels, size, updatedAt } = issue;
-  return { id, key, title, type, status, assignee, priority, labels, size, updatedAt };
+  const { parent, sprint, epicColor } = issue;
+  return {
+    id,
+    key,
+    title,
+    type,
+    status,
+    assignee,
+    priority,
+    labels,
+    size,
+    updatedAt,
+    parent,
+    sprint,
+    epicColor,
+  };
 }
 
 /** Fleet's custom fields as an issue's project shows them (plan M7 decision 24), invented: one of each type, in the organisation's order. */
@@ -205,6 +223,9 @@ export function backlogItem(
     labels: [],
     size: null,
     updatedAt: '2026-11-20T09:00:00.000Z',
+    parent: null,
+    sprint: null,
+    epicColor: null,
     ...rest,
   };
 }

@@ -179,6 +179,7 @@ export class UndoService {
             status: issue.status,
             resolution: issue.resolution,
             sprint: issue.sprint ?? null,
+            parent: issue.parent,
             lastChange: signals.get(issue.id)?.lastChange ?? null,
             version: issue.version,
           };

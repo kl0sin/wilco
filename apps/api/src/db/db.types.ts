@@ -110,6 +110,7 @@ export interface Issue {
   deleted_at: Timestamp | null;
   deleted_by: string | null;
   description: Generated<string>;
+  epic_color: string | null;
   external_id: string | null;
   id: Generated<string>;
   labels: Generated<string[]>;
