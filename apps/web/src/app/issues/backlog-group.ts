@@ -20,11 +20,13 @@ import { Icon } from '../ui/atoms/icon';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { LinkDirective } from '../ui/atoms/link';
 import { reducedMotion, reordering } from '../ui/atoms/reorder-motion';
-import { BacklogList, type Moved } from './backlog-list';
+import { BacklogList, type GroupChoice, type Moved } from './backlog-list';
 import { NO_ISSUES_YET, doneWords, shareOf, shareWords } from './epic-share';
 import type { GroupId } from './placement';
 
-const NO_EPIC_NAME = $localize`No epic`;
+export const NO_EPIC_NAME = $localize`No epic`;
+/** The name the epics' order goes by in a running reorder (`withReorderMotion`). */
+export const EPICS_MOTION = 'epics';
 const NOTHING_YET = $localize`No issues in this epic yet. Drag a row here, or use Move to on a row.`;
 const ALL_IN_SPRINTS = $localize`Everything open of this epic is in a sprint.`;
 const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
@@ -32,7 +34,13 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
 /** One group of the backlog grouped by epic (epics design, "The web: the backlog, grouped by epic"; plan Task 3.3), drawn as `SprintCard` draws a sprint: a `BacklogList` (its id the group's, so its rows are the backlog's rows, its card the list's own surface) with the group's head in it. The head is one line: the grip (the pointer's, from 900 px on hover), the fold (an h3's button with `aria-expanded`, named by the epic, its key and its share in words) holding the chevron, the tag with its name hidden, the name as the heading and the key; then the share (a 72 px bar and "40% done", or "No issues yet") and a link to the epic's page. "No epic" has the fold only. A closed fold renders no rows; a group whose rows are not here yet shows skeleton rows, or "This group did not load." with Try again. The card's height eases when it changes (a fold, rows arriving, Show more), so the groups under it slide instead of jumping; instant under reduced motion. No colour marks the group but the tag's. Presentational: it emits `fold`, `retry`, its list's `moved` and `more`. */
 @Component({
   selector: 'app-backlog-group',
+  host: {
+    '[attr.data-group]': 'id()',
+    // Its own name while the epics' order slides (an epic moved between epics), so the group slides with it.
+    '[style.view-transition-name]': 'sliding() ? foldId() : null',
+  },
   imports: [BacklogList, EpicTag, Icon, IssueKey, LinkDirective, RouterLink],
+  styleUrl: './backlog-group-drag.css',
   template: `
     @let epic = this.epic();
     @let rows = items();
@@ -46,11 +54,15 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
       [hasMore]="drawn() && hasMore()"
       [folded]="!drawn() || !rows"
       [epics]="true"
+      [groups]="groups()"
+      [groupName]="epic ? epic.title : noEpic"
+      [wholeDrop]="!drawn() || !rows?.length"
       [emptyText]="drawn() && rows?.length === 0 ? emptyText() : null"
       (moved)="moved.emit($event)"
       (more)="more.emit()"
     >
-      <div listHead class="head">
+      <!-- A row dropped on the head joins the epic keeping its place (epics design, "Moves, one rule"). -->
+      <div listHead class="head" data-drop-whole>
         @if (epic) {
           <span class="grip" aria-hidden="true"><app-icon name="grip" [size]="14" /></span>
         } @else {
@@ -63,7 +75,10 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
             [id]="foldId()"
             [attr.aria-expanded]="open()"
             [attr.aria-label]="foldName()"
+            [attr.aria-keyshortcuts]="epic && canPlan() ? shortcuts : null"
+            data-lane-focus
             (click)="fold.emit()"
+            (keydown)="stepKey($event)"
           >
             <app-icon class="chevron" name="chevron-down" [size]="14" />
             @if (epic) {
@@ -71,7 +86,8 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
             }
             <span class="name">{{ epic ? epic.title : noEpic }}</span>
             @if (epic) {
-              <app-issue-key class="key" [key]="epic.key" />
+              <!-- A space between the name and the key, so the button's text reads as its name does. -->
+              &ngsp;<app-issue-key class="key" [key]="epic.key" />
             }
           </button>
         </h3>
@@ -300,13 +316,19 @@ export class BacklogGroup {
   readonly sprints = input<readonly Pick<Sprint, 'number' | 'name' | 'state'>[]>([]);
   readonly canPlan = input(false);
   readonly dragOff = input(false);
+  /** Every group in its order, for Move to (epics design). */
+  readonly groups = input<readonly GroupChoice[] | null>(null);
   readonly fold = output<void>();
+  /** Alt+ArrowUp (-1) or Alt+ArrowDown (1) on an epic's fold: the epic moves among the epics. */
+  readonly step = output<-1 | 1>();
   readonly retry = output<void>();
   readonly moved = output<Moved>();
   readonly more = output<void>();
   protected readonly noEpic = NO_EPIC_NAME;
   protected readonly noIssuesYet = NO_ISSUES_YET;
   protected readonly doneWords = doneWords;
+  protected readonly shortcuts = 'Alt+ArrowUp Alt+ArrowDown';
+  protected readonly sliding = computed(() => reordering().has(EPICS_MOTION));
   private readonly list = viewChild.required(BacklogList);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef = inject(DestroyRef);
@@ -323,7 +345,7 @@ export class BacklogGroup {
     const epic = this.epic();
     return epic ? shareOf(epic.children) : null;
   });
-  /** "Driver app works offline…, DSP-180, 40% done, 20% in progress"; "No epic". */
+  /** "Driver app works offline… DSP-180, 40% done, 20% in progress"; "No epic". */
   protected readonly foldName = computed(() => {
     const epic = this.epic();
     if (!epic) return NO_EPIC_NAME;
@@ -331,7 +353,8 @@ export class BacklogGroup {
     const name = epic.title;
     const key = epic.key;
     const shared = share ? shareWords(share) : NO_ISSUES_YET;
-    return $localize`${name}:name:, ${key}:key:, ${shared}:share:`;
+    // The visible words first, as they read (name, then key): a name that holds them whole (WCAG 2.5.3, axe's label-content-name-mismatch).
+    return $localize`${name}:name: ${key}:key:, ${shared}:share:`;
   });
   protected readonly openName = computed(() => {
     const key = this.epic()?.key ?? '';
@@ -408,6 +431,8 @@ export class BacklogGroup {
         fill,
       },
     ));
+    // Started now, not on the next frame: begun from a resize observer, a pending start would let one frame paint the new height first (a flicker of the groups below).
+    easing.startTime = document.timeline.currentTime;
     if (fill === 'none')
       void easing.finished
         .catch(() => undefined)
@@ -415,6 +440,13 @@ export class BacklogGroup {
           if (this.easing === easing) this.host.style.overflow = '';
         });
     return easing;
+  }
+
+  protected stepKey(event: KeyboardEvent): void {
+    if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+    if (!this.epic() || !this.canPlan()) return;
+    event.preventDefault();
+    this.step.emit(event.key === 'ArrowUp' ? -1 : 1);
   }
 
   /** Puts focus on the row `key` of this group; false when it does not hold it. */

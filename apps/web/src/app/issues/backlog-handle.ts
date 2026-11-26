@@ -3,12 +3,15 @@ import { Component, computed, input, output, viewChild } from '@angular/core';
 import { Icon, type IconName } from '../ui/atoms/icon';
 import { MENU_POSITIONS_START, MenuHeld } from '../ui/atoms/menu';
 import { MoveMenu, type MoveItem } from './move-menu';
-import { inBacklog, type MenuMove } from './placement';
+import { inBacklog, isGroup, type MenuMove } from './placement';
 
-/** A move of the Move to menu with its words ("Move up", "Sprint 14 · active", "Backlog"). */
-export interface LabelledMove extends MenuMove {
+/** A move of the Move to menu with its words ("Move up", "Sprint 14 · active", "Backlog"); into an epic's group, the epic (its tag and key), and the words over its section. */
+export interface LabelledMove extends MenuMove, Pick<MoveItem, 'epic' | 'meta' | 'section'> {
   label: string;
 }
+
+const FIND = $localize`Find a sprint or an epic`;
+const HINT = $localize`Into an epic keeps its place in your order. Alt+Arrow moves it inside its group.`;
 
 /** The shortcut of a backlog row, on its link and its handle (plan decision 30). */
 export const ROW_SHORTCUTS = 'Alt+ArrowUp Alt+ArrowDown';
@@ -38,7 +41,12 @@ const ICONS: Readonly<Record<Exclude<MenuMove['kind'], 'list'>, IconName>> = {
       <app-icon name="grip" />
     </button>
     <ng-template #menu>
-      <app-move-menu [items]="items()" (picked)="picked($event)" />
+      <app-move-menu
+        [items]="items()"
+        [searchLabel]="grouped() ? find : null"
+        [hint]="grouped() ? hint : null"
+        (picked)="picked($event)"
+      />
     </ng-template>
   `,
   styles: `
@@ -86,7 +94,11 @@ export class BacklogHandle {
   readonly moves = input.required<readonly LabelledMove[]>();
   /** A drag just ended: the click that may follow opens nothing. */
   readonly held = input(false);
+  /** A row of the grouped backlog: Move to is found by typing and says how joining an epic works (epics design). */
+  readonly grouped = input(false);
   readonly pick = output<MenuMove>();
+  protected readonly find = FIND;
+  protected readonly hint = HINT;
   protected readonly shortcuts = ROW_SHORTCUTS;
   protected readonly positions = MENU_POSITIONS_START;
   /** Open while its menu is: the list keeps the handle drawn then. */
@@ -98,7 +110,10 @@ export class BacklogHandle {
     this.moves().map((move) => ({
       label: move.label,
       icon: iconOf(move),
-      group: move.kind === 'list' ? 1 : 0,
+      group: move.kind !== 'list' ? 0 : isGroup(move.to) ? 2 : 1,
+      ...(move.epic ? { epic: move.epic } : {}),
+      ...(move.meta ? { meta: move.meta } : {}),
+      ...(move.section ? { section: move.section } : {}),
     })),
   );
 

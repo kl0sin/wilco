@@ -1,0 +1,27 @@
+/* The grouped backlog's side of the drag (epics design, "Moves, one rule"), beside backlog-drag.css, which takes no new rule: another group under a lifted row lights in the signal's soft fill, where a join is about to happen, with no ring (its own group lights as One list's does); the lifted row says what its drop does under it. */
+:host([data-group]) .card.wl-lit:not(.wl-from) {
+  background: var(--signal-soft);
+  box-shadow: none;
+}
+
+/* On the body, out of the host: its sizes are its own. */
+li.wl-lifted .wl-says {
+  --wl-says-h: 26px;
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-6));
+  inset-inline-start: var(--space-10);
+  display: flex;
+  align-items: center;
+  block-size: var(--wl-says-h);
+  padding: 0 var(--space-10);
+  border-radius: var(--wl-says-h);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+
+li.wl-lifted .wl-says:empty {
+  display: none;
+}

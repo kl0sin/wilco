@@ -15,6 +15,15 @@ export interface DragDrop<T extends Draggable, Z> {
   /** The keys of the items before and after the preview at release (none at an end), so a page whose lists change during the flight still places the drop where it showed. */
   above?: string | undefined;
   below?: string | undefined;
+  /** Let go on a part that takes the item without a slot (`[data-drop-whole]`: the grouped backlog's group heads, a closed or empty group): `index` is -1 and the page keeps the item's place. */
+  whole?: boolean;
+}
+
+/** Where a lifted item would land: a whole part (`[data-drop-whole]`), or between the keys above and below its preview. */
+export interface DropAt {
+  whole: boolean;
+  above?: string | undefined;
+  below?: string | undefined;
 }
 
 /** What a page tells the drag and hears from it. */
@@ -38,6 +47,10 @@ export interface DragHooks<T extends Draggable, Z> {
   tilt?: number;
   /** The element around an item's handle button (`app-board-handle` when absent): focus goes back to it when it had it. */
   handle?: string;
+  /** What the drop would do, said under the lifted copy ("Joins Depot handover, above DSP-256"); null says nothing. Absent, the copy carries no words. */
+  says?(card: T, to: Z, at: DropAt): string | null;
+  /** Whether the items left in the lane a dropped item came from slide up into its place (FLIP) instead of jumping; absent, they move at once, as they always did. */
+  slideLeft?(): boolean;
 }
 
 /** The README's motion table (d-beacon-signal): one place for every number the drag uses. */
@@ -165,6 +178,10 @@ interface Drag<T> {
   raf: number;
   /** What gets focus when the drag ends: the card's handle when it had focus, else its link (lifting makes the card inert, which drops focus). */
   focus: 'handle' | 'link';
+  /** The zone whose `[data-drop-whole]` part is under the pointer: a drop there has no slot. */
+  whole: HTMLElement | null;
+  /** The words under the copy (`says`). */
+  says: HTMLElement | null;
 }
 
 /** Strips what makes a copy findable as a card or a duplicate: ids, keys, focus stops; it is hidden from assistive technology and takes no input. */
@@ -406,6 +423,14 @@ export class PointerDrag<T extends Draggable, Z> {
       height: `${r.height}px`,
       transformOrigin: `${offX}px ${offY}px`,
     });
+    let says: HTMLElement | null = null;
+    if (this.hooks.says) {
+      says = document.createElement('span');
+      says.className = 'wl-says';
+      for (const attr of item.getAttributeNames().filter((name) => name.startsWith('_ngcontent')))
+        says.setAttribute(attr, '');
+      clone.append(says);
+    }
     document.body.appendChild(clone);
     item.classList.add('wl-ghost');
     item.dataset['ghost'] = wasHere(card.key);
@@ -437,9 +462,13 @@ export class PointerDrag<T extends Draggable, Z> {
       last: 0,
       carry: { x: 0, y: 0 },
       raf: 0,
+      whole: null,
+      says,
     };
     this.phase = 'lifted';
     document.documentElement.classList.add('wl-dragging');
+    // The lane it came from, for a page that lights its own lane otherwise than the others.
+    from.closest('[data-lane]')?.classList.add('wl-from');
     if (this.hooks.reduced()) clone.classList.add('up');
     else requestAnimationFrame(() => clone.classList.add('up'));
     this.hooks.lifted(card);
@@ -477,14 +506,38 @@ export class PointerDrag<T extends Draggable, Z> {
       lane && this.root.contains(lane) ? lane.querySelector<HTMLElement>('[data-zone]') : null;
     const status = zone ? this.hooks.status(zone.dataset['zone'] ?? '') : undefined;
     const refused = status !== undefined && !this.hooks.accepts(s.card, status);
+    // A part that takes the item without a slot; on the item's own lane it takes nothing (the item is already there).
+    const whole = !!zone && !!lane && !!under?.closest('[data-drop-whole]') && lane.contains(under);
+    const own = whole && zone === s.from;
     for (const each of this.root.querySelectorAll<HTMLElement>('[data-lane]')) {
-      each.classList.toggle('wl-lit', each === lane && !!status && !refused);
+      each.classList.toggle('wl-lit', each === lane && !!status && !refused && !own);
       each.classList.toggle('wl-over', each === lane && refused);
     }
     document.documentElement.classList.toggle('wl-nope', refused);
-    if (!zone || status === undefined || refused) return this.place(null, -1);
-    const sorts = zone.dataset['sorting'] !== 'off';
-    this.place(zone, sorts ? this.slot(zone, y) : this.itemsIn(zone, s.item).length);
+    s.whole = whole && !own && !refused && status !== undefined ? zone : null;
+    if (!zone || status === undefined || refused || whole) this.place(null, -1);
+    else {
+      const sorts = zone.dataset['sorting'] !== 'off';
+      this.place(zone, sorts ? this.slot(zone, y) : this.itemsIn(zone, s.item).length);
+    }
+    this.say(status);
+  }
+
+  /** The words under the copy for where it would land now: a slot by its neighbours, a whole part, or nothing. */
+  private say(status: Z | undefined): void {
+    const s = this.drag;
+    if (!s?.says || !this.hooks.says) return;
+    let words: string | null = null;
+    if (status !== undefined && s.whole) words = this.hooks.says(s.card, status, { whole: true });
+    else if (status !== undefined && s.zone && s.preview?.isConnected) {
+      const items = this.itemsIn(s.zone, s.item);
+      words = this.hooks.says(s.card, status, {
+        whole: false,
+        above: items[s.index - 1]?.dataset['key'],
+        below: items[s.index]?.dataset['key'],
+      });
+    }
+    s.says.textContent = words ?? '';
   }
 
   /** Over a group of lanes but between them (the Done column's space under its sections): the nearest lane of the group, as the whole column is a target. */
@@ -749,7 +802,7 @@ export class PointerDrag<T extends Draggable, Z> {
     cancelAnimationFrame(s.raf);
     clearTimeout(s.idle);
     for (const each of this.root.querySelectorAll('[data-lane]'))
-      each.classList.remove('wl-lit', 'wl-over');
+      each.classList.remove('wl-lit', 'wl-over', 'wl-from');
     document.documentElement.classList.remove('wl-dragging', 'wl-nope');
   }
 
@@ -764,6 +817,7 @@ export class PointerDrag<T extends Draggable, Z> {
   private drop(): void {
     const s = this.drag;
     if (!s) return;
+    if (s.whole) return this.dropWhole(s, s.whole);
     const zone = s.zone;
     const preview = s.preview;
     if (!zone || !preview?.isConnected) return this.back();
@@ -778,18 +832,21 @@ export class PointerDrag<T extends Draggable, Z> {
     const to = preview.getBoundingClientRect();
     const finish = () => {
       if (this.drag !== s) return;
-      this.restore(s);
-      this.hooks.dropped({
-        card: s.card,
-        to: status,
-        index: s.index,
-        within: zone === s.from,
-        previousIndex: s.originIndex,
-        outside: false,
-        above,
-        below,
+      // Out of another lane, its ghost goes: the items under it there slide up instead of jumping.
+      this.flip(new Set(zone === s.from || !this.hooks.slideLeft?.() ? [] : [s.from]), () => {
+        this.restore(s);
+        this.hooks.dropped({
+          card: s.card,
+          to: status,
+          index: s.index,
+          within: zone === s.from,
+          previousIndex: s.originIndex,
+          outside: false,
+          above,
+          below,
+        });
+        this.hooks.render();
       });
-      this.hooks.render();
       s.clone.remove();
       this.drag = null;
       this.phase = 'idle';
@@ -798,6 +855,39 @@ export class PointerDrag<T extends Draggable, Z> {
       this.refocus(s.card.key, s.focus, zone);
     };
     this.fly(s, to, DRAG_MOTION.settle, DRAG_MOTION.spring, finish);
+  }
+
+  /** A drop on a part with no slot: the copy shrinks into the start of that part as it fades (the item shows where the page puts it, or not yet), and the page hears it with `whole`. */
+  private dropWhole(s: Drag<T>, zone: HTMLElement): void {
+    const status = this.hooks.status(zone.dataset['zone'] ?? '');
+    if (status === undefined) return this.back();
+    this.phase = 'settling';
+    this.stop(s);
+    const lane = zone.closest('[data-lane]');
+    const part = (lane?.querySelector('[data-drop-whole]') ?? lane ?? zone).getBoundingClientRect();
+    const to = { left: part.left, top: part.top, width: part.width / 3, height: part.height };
+    this.fly(s, to, DRAG_MOTION.settle, DRAG_MOTION.ease, () => {
+      if (this.drag !== s) return;
+      this.flip(new Set(this.hooks.slideLeft?.() ? [s.from] : []), () => {
+        this.restore(s);
+        this.hooks.dropped({
+          card: s.card,
+          to: status,
+          index: -1,
+          within: zone === s.from,
+          previousIndex: s.originIndex,
+          outside: false,
+          whole: true,
+        });
+        this.hooks.render();
+      });
+      s.clone.remove();
+      this.drag = null;
+      this.phase = 'idle';
+      this.hooks.landed();
+      this.landedRing(s.card.key);
+      this.refocus(s.card.key, s.focus, zone);
+    });
   }
 
   /** Puts the card back: the preview leaves (the cards slide back), the copy flies to the ghost, and the page hears that nothing moved. */

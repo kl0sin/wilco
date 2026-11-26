@@ -198,6 +198,8 @@ export function menuMoves(
         .map((group) => ({ kind: 'list' as const, to: group, place: {} })),
     ];
   const backlog: ListId = groups ? groupOf(open[index]?.parent ?? null) : 'backlog';
+  // An epic heads its own group: back from a sprint it keeps its place (and so its group's), where any other row goes to the top.
+  const back = groups && open[index]?.type.level === 'epic' ? {} : { at: 'top' as const };
   return [
     ...steps,
     ...(index > 0 ? [{ kind: 'top' as const, to: from, place: { at: 'top' as const } }] : []),
@@ -205,8 +207,6 @@ export function menuMoves(
       ? [{ kind: 'bottom' as const, to: from, place: { at: 'bottom' as const } }]
       : []),
     ...into(sprints.filter((sprint) => sprint.number !== from)),
-    ...(from === 'backlog'
-      ? []
-      : [{ kind: 'list' as const, to: backlog, place: { at: 'top' as const } }]),
+    ...(from === 'backlog' ? [] : [{ kind: 'list' as const, to: backlog, place: back }]),
   ];
 }

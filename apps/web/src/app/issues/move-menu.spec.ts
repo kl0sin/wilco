@@ -43,4 +43,57 @@ describe('MoveMenu', () => {
     items[2]?.click();
     expect(fixture.componentInstance.picked).toEqual([2]);
   });
+
+  it('finds an item by typing in its search field, heads its groups and says its hint (the grouped backlog)', async () => {
+    @Component({
+      imports: [CdkMenuTrigger, MoveMenu],
+      template: `<button type="button" [cdkMenuTriggerFor]="menu" i18n>Move FLT-2</button>
+        <ng-template #menu
+          ><app-move-menu
+            [items]="items"
+            searchLabel="Find a sprint or an epic"
+            i18n-searchLabel
+            hint="Into an epic keeps its place in your order."
+            i18n-hint
+            (picked)="picked.push($event)"
+        /></ng-template>`,
+    })
+    class Grouped {
+      readonly items: MoveItem[] = [
+        { label: 'Move up', icon: 'arrow-up', group: 0 },
+        { label: 'Sprint 14 · active', icon: 'sprint', group: 1, section: 'Into a sprint' },
+        {
+          label: 'Depot handover',
+          epic: { key: 'FLT-212', title: 'Depot handover', color: 'moss' },
+          meta: 'FLT-212',
+          group: 2,
+          section: 'Into an epic',
+        },
+        { label: 'No epic', icon: 'backlog', group: 2 },
+      ];
+      readonly picked: number[] = [];
+    }
+    const fixture = TestBed.createComponent(Grouped);
+    await fixture.whenStable();
+    (fixture.nativeElement as HTMLElement).querySelector('button')?.click();
+    await fixture.whenStable();
+    const panel = document.querySelector('[role="menu"]')?.closest('.wl-menu-panel');
+    const items = () => [...(panel?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    expect([...(panel?.querySelectorAll('.section') ?? [])].map(words)).toEqual([
+      'Into a sprint',
+      'Into an epic',
+    ]);
+    expect(words(panel?.querySelector('.hint'))).toBe(
+      'Into an epic keeps its place in your order.',
+    );
+    expect(items()[2]?.querySelector('app-epic-tag')).not.toBeNull();
+    const field = panel?.querySelector<HTMLInputElement>('input[type="search"]');
+    expect(field?.getAttribute('aria-label')).toBe('Find a sprint or an epic');
+    field!.value = 'depot';
+    field!.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(items().map(words)).toEqual(['Depot handover FLT-212']);
+    items()[0]?.click();
+    expect(fixture.componentInstance.picked).toEqual([2]);
+  });
 });

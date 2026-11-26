@@ -148,6 +148,8 @@ export class BacklogStore {
   private queue: Promise<unknown> = Promise.resolve();
   private loadingMore = new Set<ListId>();
   private planning = false;
+  /** How the page shows a group read back after a join that kept its place, so its rows slide to make room for the row instead of jumping (the page's reorder motion); at once when unset. */
+  slide: ((change: () => void, lists: readonly ListId[]) => Promise<void>) | null = null;
   /** The last create that failed: the same title sends the same id again (spec section 6). */
   private failed: { id: string; title: string } | null = null;
 
@@ -212,16 +214,27 @@ export class BacklogStore {
     const rows = keys.map((each) =>
       lists.flatMap(([, items]) => items).find((item) => item.key === each),
     );
-    // Into a group whose epic is not the rows' own: the request carries it (epics design, "Moves, one rule"); with no place it keeps theirs.
-    const parent = isGroup(to) ? this.epicOf(to) : undefined;
+    // Into a group whose epic is not the rows' own: the request carries it (epics design, "Moves, one rule"); with no place it keeps theirs. An epic joins no epic.
+    const epics = rows.every((row) => row?.type.level === 'epic');
+    const parent = isGroup(to) && !epics ? this.epicOf(to) : undefined;
     const joins = parent !== undefined && rows.some((row) => !row || !sameEpic(row.parent, parent));
-    const keep = joins && place.before === undefined && place.after === undefined && !place.at;
+    // Into a group with no place named (a head, a closed or empty group, Move to): the rows keep theirs, shown once the group is read again.
+    const keep =
+      isGroup(to) &&
+      (epics || (place.before === undefined && place.after === undefined && !place.at));
     // An issue changed its sprint: into a sprint from elsewhere, or into a group from a sprint.
     const crosses = isGroup(to)
       ? lists.some(([id, items]) => !inBacklog(id) && items.some((item) => keys.includes(item.key)))
       : keys.some((moved) => !target.some((item) => item.key === moved));
     return this.enqueue(
-      { keys, to, place, epoch, ...(joins ? { parent, keep } : {}) },
+      {
+        keys,
+        to,
+        place: epics && isGroup(to) ? {} : place,
+        epoch,
+        ...(joins ? { parent } : {}),
+        ...(keep ? { keep } : {}),
+      },
       crosses,
       () =>
         this.api.post(
@@ -229,7 +242,7 @@ export class BacklogStore {
           {
             keys,
             sprint: inBacklog(to) ? null : to,
-            ...place,
+            ...(epics && isGroup(to) ? {} : place),
             ...(joins ? { parent: parent?.key ?? null } : {}),
           },
           orderPlacedSchema,
@@ -571,8 +584,42 @@ export class BacklogStore {
   }
 
   private applied(lists: Lists, move: Move): Lists {
+    // A group the page does not hold (a closed fold, one that failed): the rows leave and show when it is read.
+    if (isGroup(move.to) && !lists.has(move.to))
+      return applyPlace(lists, move.keys, move.to, {}, false, move.parent);
     const complete = !move.keep && (this.cursorsValue().get(move.to) ?? null) === null;
     return applyPlace(lists, move.keys, move.to, move.place, complete, move.parent);
+  }
+
+  /** Moves an epic among the epics (its group's head dragged between heads, or Alt+Arrow on its fold): the groups at once, then `POST /order` with the epic's key and its place only, after the moves before it. No sprint is sent: an epic planned into a sprint stays there (epics design, question 5). A refusal reads the page again. */
+  moveEpic(key: string, place: Pick<Place, 'before' | 'after'>): Promise<PlanOutcome> {
+    const epics = this.epicsValue();
+    const items = epics?.items ?? [];
+    const moving = items.find((epic) => epic.key === key);
+    const others = items.filter((epic) => epic.key !== key);
+    const anchor = others.findIndex((epic) => epic.key === (place.before ?? place.after));
+    if (!epics || !moving || anchor < 0) return Promise.resolve({ ok: true });
+    const at = place.before !== undefined ? anchor : anchor + 1;
+    const next = [...others.slice(0, at), moving, ...others.slice(at)];
+    if (next.every((epic, i) => epic === items[i])) return Promise.resolve({ ok: true });
+    this.epicsValue.set({ ...epics, items: next });
+    const { run } = this;
+    const send = async (): Promise<PlanOutcome> => {
+      if (this.run !== run) return DROPPED;
+      const result = await this.api.post(
+        `/projects/${encodeURIComponent(this.key)}/order`,
+        { keys: [key], ...place },
+        orderPlacedSchema,
+      );
+      if (this.run !== run) return DROPPED;
+      if (result.ok) return result.data.move ? { ok: true, move: result.data.move } : { ok: true };
+      const reason = orderRefusal(result);
+      await this.reload(run);
+      return { ok: false, reason };
+    };
+    const done = this.queue.then(send);
+    this.queue = done;
+    return trackPending(this.tasks, () => done);
   }
 
   /** Reads everything again without the loading state, so the page keeps its lists and its focus meanwhile; a page that can no longer be read says missing, one that could not be read keeps what it shows. */
@@ -720,17 +767,32 @@ export class BacklogStore {
 
   /** A join that kept its place (epics design, "Moves, one rule"): a list row carries no rank, so the joined group's loaded rows are read again from the top (one more when it had them all) and the answer shows the rows where the server puts them, or not yet. A closed or failed group reads nothing. */
   private async readBack(to: ListId, joined: number, run: number): Promise<void> {
-    if (!isGroup(to) || this.closed.has(to) || !this.base.has(to)) return;
+    if (!isGroup(to) || !this.base.has(to)) return;
+    if (this.closed.has(to)) {
+      // Closed after its rows came: they are forgotten, so opening it reads it again with the row where it now is.
+      const lists = new Map(this.base);
+      lists.delete(to);
+      this.cursorsValue.update((now) => {
+        const next = new Map(now);
+        next.delete(to);
+        return next;
+      });
+      this.paint(lists);
+      return;
+    }
     const shown = this.base.get(to)?.length ?? 0;
     const complete = (this.cursorsValue().get(to) ?? null) === null;
     const limit = Math.min(READ_BACK_MAX, Math.max(1, shown + (complete ? joined : 0)));
     const page = await this.api.get(this.listPath(this.key, to, limit), issueListSchema);
     if (this.run !== run || !page.ok) return;
-    this.merge({
-      lists: new Map([[to, page.data.items]]),
-      cursors: new Map([[to, page.data.nextCursor]]),
-      failed: new Set(),
-    });
+    const show = () =>
+      this.merge({
+        lists: new Map([[to, page.data.items]]),
+        cursors: new Map([[to, page.data.nextCursor]]),
+        failed: new Set(),
+      });
+    if (this.slide) await this.slide(show, [to]);
+    else show();
   }
 
   /** The epic of a group as its tag names it: null for "No epic", undefined for one the page does not hold. */

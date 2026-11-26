@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { oneList } from '../backlog-view.js';
 import { createIssue } from '../issues.js';
 
 // The flows share one database during a run and nothing deletes a project: the flow makes a project of its own through the API, as the other flows do, and archives it at the end (the one tidying the product allows).
@@ -21,6 +22,9 @@ async function signIn(page: Page): Promise<void> {
 }
 
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
+
+// One list's flows (epics plan Task 3.5): the view set to One list in the setup.
+test.beforeEach(({ page }) => oneList(page));
 
 /** Moves are shown at once and sent after: wait for the answer to the move a key press or a click sends (registered before it). */
 const placed = (page: Page) =>

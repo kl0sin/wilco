@@ -7,7 +7,7 @@ import { Icon } from '../ui/atoms/icon';
 import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { SizeTally } from '../ui/atoms/size-tally';
 import { SprintMeter, daysLeft, formatDay } from '../ui/atoms/sprint-meter';
-import { BacklogList, type Moved } from './backlog-list';
+import { BacklogList, type GroupChoice, type Moved } from './backlog-list';
 
 /** The sentence of an empty sprint's drop area (plan decision 34). */
 export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.`;
@@ -40,6 +40,7 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
       [hasMore]="!active() && hasMore()"
       [folded]="active()"
       [epics]="epics()"
+      [groups]="groups()"
       [emptyText]="canPlan() && !active() ? dropText : null"
       (moved)="moved.emit($event)"
       (more)="more.emit()"
@@ -269,6 +270,8 @@ export class SprintCard {
   readonly hasMore = input(false);
   /** The project has an epic-level type: a row names its epic by the tag after its title (epics design). */
   readonly epics = input(false);
+  /** The grouped backlog's groups (null in One list): Move to sends a row back into its epic's group. */
+  readonly groups = input<readonly GroupChoice[] | null>(null);
   readonly moved = output<Moved>();
   readonly more = output<void>();
   readonly edit = output<void>();

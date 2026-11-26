@@ -12,7 +12,7 @@ import { declared } from '../ui/atoms/testing';
 import type { Moved } from './backlog-list';
 import { BacklogPage } from './backlog-page';
 import { BacklogStore } from './backlog.store';
-import type { ListId } from './placement';
+import { NO_EPIC, type ListId } from './placement';
 import type { DragDrop } from './pointer-drag';
 import {
   backlogItem,
@@ -1593,5 +1593,295 @@ describe('BacklogPage, grouped by epic', () => {
       expect(document.activeElement).toBe(row('FLT-2')?.querySelector('a.wl-row-link')),
     );
     expect(row('FLT-2')?.nextElementSibling?.getAttribute('data-key')).toBe('FLT-1');
+  });
+
+  describe('moves (epics design, "Moves, one rule")', () => {
+    const MOVE_ID = '019a0000-0000-7000-8000-00000000b001';
+    const NAMED = ok({ issues: [], move: MOVE_ID });
+    const UNDO_ROUTE = 'POST /projects/FLT/undo';
+    const UNDONE = ok({
+      key: 'FLT-1',
+      status: FLEET.statuses[0],
+      resolution: null,
+      sprint: null,
+      parent: OFFLINE,
+      lastChange: null,
+      version: 2,
+    });
+    const toast = () => TestBed.inject(ToastService).current();
+    const rowsOf = (el: HTMLElement) =>
+      [...el.querySelectorAll('app-backlog-group ul')].map((ul) =>
+        [...ul.querySelectorAll('li[data-key]')].map((li) => li.getAttribute('data-key')),
+      );
+    const orders = (server: { calls: { method: string; path: string; body: unknown }[] }) =>
+      server.calls
+        .filter((call) => `${call.method} ${call.path}` === 'POST /projects/FLT/order')
+        .map((call) => call.body);
+    const reads = (server: { calls: { method: string; path: string }[] }, path: string) =>
+      server.calls.filter((call) => `${call.method} ${call.path}` === path).length;
+    /** A drop as the page's drag tells it: between rows (`above`/`below` the preview's neighbours) or on a group's head (`whole`). */
+    const dropOn = async (
+      fixture: { componentInstance: unknown; whenStable(): Promise<unknown> },
+      key: string,
+      to: ListId,
+      at: { above?: string; below?: string; whole?: true; index?: number },
+    ) => {
+      (
+        fixture.componentInstance as { dropped(drop: DragDrop<IssueListItem, ListId>): void }
+      ).dropped({
+        card: backlogItem(key),
+        to,
+        index: at.index ?? 0,
+        within: false,
+        previousIndex: 0,
+        outside: false,
+        ...at,
+      });
+      await fixture.whenStable();
+    };
+    const fold = (el: HTMLElement, i: number) =>
+      el.querySelectorAll<HTMLButtonElement>('app-backlog-group button.fold')[i];
+
+    it('joins another group between two rows: parent and place in one request, the toast says where, with Undo', async () => {
+      const { fixture, el, server } = await render({
+        ...GROUPED,
+        'POST /projects/FLT/order': NAMED,
+        [UNDO_ROUTE]: UNDONE,
+      });
+      await dropOn(fixture, 'FLT-1', 'epic:FLT-212', { below: 'FLT-3' });
+      expect(orders(server)).toEqual([
+        { keys: ['FLT-1'], sprint: null, before: 'FLT-3', parent: 'FLT-212' },
+      ]);
+      expect(rowsOf(el)).toEqual([['FLT-2'], ['FLT-1', 'FLT-3'], ['FLT-6']]);
+      expect(toast()).toMatchObject({
+        text: 'FLT-1 joined Depot handover, above FLT-3.',
+        tone: 'done',
+        action: { label: 'Undo' },
+      });
+      toast()?.action?.run();
+      await fixture.whenStable();
+      expect(server.calls.filter((call) => call.path === '/projects/FLT/undo')).toHaveLength(1);
+      expect(rowsOf(el)).toEqual([['FLT-1', 'FLT-2'], ['FLT-3'], ['FLT-6']]);
+    });
+
+    it('joins a group dropped on its head keeping its place: parent only, the group read back, the toast says so', async () => {
+      const { fixture, el, server } = await render({
+        ...GROUPED,
+        'POST /projects/FLT/order': NAMED,
+        [group('FLT-212', 2)]: page([
+          backlogItem('FLT-1', { parent: HANDOVER }),
+          backlogItem('FLT-3', { parent: HANDOVER }),
+        ]),
+      });
+      await dropOn(fixture, 'FLT-1', 'epic:FLT-212', { whole: true });
+      expect(orders(server)).toEqual([{ keys: ['FLT-1'], sprint: null, parent: 'FLT-212' }]);
+      expect(reads(server, group('FLT-212', 2))).toBe(1);
+      expect(rowsOf(el)).toEqual([['FLT-2'], ['FLT-1', 'FLT-3'], ['FLT-6']]);
+      expect(toast()).toMatchObject({
+        text: 'FLT-1 joined Depot handover, at its place in your order.',
+        action: { label: 'Undo' },
+      });
+    });
+
+    it('joins a closed group by a drop on it without showing the row, and its Undo still puts it back', async () => {
+      localStorage.setItem('wilco:backlog:FLT:closed', JSON.stringify(['FLT-212']));
+      const { fixture, el, server } = await render({
+        ...GROUPED,
+        'POST /projects/FLT/order': NAMED,
+        [UNDO_ROUTE]: UNDONE,
+      });
+      await dropOn(fixture, 'FLT-1', 'epic:FLT-212', { whole: true });
+      expect(orders(server)).toEqual([{ keys: ['FLT-1'], sprint: null, parent: 'FLT-212' }]);
+      expect(el.querySelector('li[data-key="FLT-1"]')).toBeNull();
+      expect(toast()?.action?.label).toBe('Undo');
+      toast()?.action?.run();
+      await fixture.whenStable();
+      expect(server.calls.filter((call) => call.path === '/projects/FLT/undo')).toHaveLength(1);
+      expect(rowsOf(el)[0]).toEqual(['FLT-1', 'FLT-2']);
+    });
+
+    it('leaves its epic into "No epic", and a drop on its own group’s head sends nothing', async () => {
+      const { fixture, server } = await render({
+        ...GROUPED,
+        'POST /projects/FLT/order': NAMED,
+      });
+      await dropOn(fixture, 'FLT-2', 'epic:FLT-180', { whole: true });
+      expect(orders(server)).toEqual([]);
+      await dropOn(fixture, 'FLT-2', NO_EPIC, { above: 'FLT-6', index: 1 });
+      expect(orders(server)).toEqual([
+        { keys: ['FLT-2'], sprint: null, after: 'FLT-6', parent: null },
+      ]);
+      expect(toast()).toMatchObject({ text: 'FLT-2 left its epic.', action: { label: 'Undo' } });
+    });
+
+    it('takes a sprint’s row back on its own epic’s head keeping its place, with no parent sent', async () => {
+      const { fixture, server } = await render({
+        ...GROUPED,
+        'POST /projects/FLT/order': NAMED,
+        'GET /projects/FLT/issues?sprint=15&limit=100': page([
+          backlogItem('FLT-9', { parent: OFFLINE }),
+        ]),
+        [group('FLT-180', 3)]: page(inEpic(OFFLINE, 'FLT-1', 'FLT-9', 'FLT-2')),
+      });
+      await dropOn(fixture, 'FLT-9', 'epic:FLT-180', { whole: true });
+      expect(orders(server)).toEqual([{ keys: ['FLT-9'], sprint: null }]);
+      expect(reads(server, group('FLT-180', 3))).toBe(1);
+    });
+
+    it('forgets a group closed after its rows came when a row joins it, so opening it reads it again', async () => {
+      const { fixture, el, server } = await render({
+        ...GROUPED,
+        'POST /projects/FLT/order': NAMED,
+        [group('FLT-212')]: [
+          page(inEpic(HANDOVER, 'FLT-3')),
+          page([
+            backlogItem('FLT-1', { parent: HANDOVER }),
+            backlogItem('FLT-3', { parent: HANDOVER }),
+          ]),
+        ],
+      });
+      fold(el, 1)?.click();
+      await fixture.whenStable();
+      await dropOn(fixture, 'FLT-1', 'epic:FLT-212', { whole: true });
+      expect(orders(server)).toEqual([{ keys: ['FLT-1'], sprint: null, parent: 'FLT-212' }]);
+      fold(el, 1)?.click();
+      await fixture.whenStable();
+      expect(reads(server, group('FLT-212'))).toBe(2);
+      expect(rowsOf(el)[1]).toEqual(['FLT-1', 'FLT-3']);
+    });
+
+    it('takes an epic planned into a sprint back to the backlog on a group’s head without making it join an epic', async () => {
+      const epic = FLEET.types.find((each) => each.level === 'epic')!;
+      const { fixture, server } = await render({
+        ...GROUPED,
+        'POST /projects/FLT/order': NAMED,
+        'GET /projects/FLT/issues?sprint=15&limit=100': page([
+          backlogItem('FLT-240', { type: epic, epicColor: 'indigo' }),
+        ]),
+      });
+      await dropOn(fixture, 'FLT-240', 'epic:FLT-212', { whole: true });
+      await dropOn(fixture, 'FLT-240', 'epic:FLT-212', { below: 'FLT-3' });
+      expect(orders(server)[0]).toEqual({ keys: ['FLT-240'], sprint: null });
+      expect(toast()?.text).toBe('Moved FLT-240 to the backlog.');
+    });
+
+    it('says the last epic shown has more after it, rather than the bottom, while more epics are to come', async () => {
+      const { fixture, el } = await render({
+        ...GROUPED,
+        [EPICS_PAGE]: ok({ ...EPICS, nextCursor: 'c1' }),
+      });
+      fold(el, 1)?.focus();
+      fold(el, 1)?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true }),
+      );
+      await fixture.whenStable();
+      await vi.waitFor(() =>
+        expect(announced()).toBe(
+          'FLT-212 is the last epic shown. Show more epics shows the ones after it.',
+        ),
+      );
+    });
+
+    it('stops Alt+Arrow at a group’s edge with its sentence, sending nothing', async () => {
+      const { press, posts } = await render(GROUPED);
+      await press('FLT-1', 'ArrowUp');
+      await vi.waitFor(() =>
+        expect(announced()).toBe(
+          'FLT-1 is already at the top of Driver app works offline in tunnels and car parks. Move to sends it to another epic.',
+        ),
+      );
+      await press('FLT-2', 'ArrowDown');
+      await vi.waitFor(() =>
+        expect(announced()).toBe(
+          'FLT-2 is already at the bottom of Driver app works offline in tunnels and car parks. Move to sends it to another epic.',
+        ),
+      );
+      expect(posts()).toEqual([]);
+    });
+
+    it('offers the sprints, then the other epics and "No epic" in Move to; into an epic keeps the place, with a toast and Undo', async () => {
+      const { fixture, el, server } = await render({
+        ...GROUPED,
+        'POST /projects/FLT/order': NAMED,
+        [group('FLT-212', 2)]: page(inEpic(HANDOVER, 'FLT-3', 'FLT-2')),
+      });
+      el.querySelector<HTMLButtonElement>(
+        'li[data-key="FLT-2"] app-backlog-handle button',
+      )?.click();
+      await fixture.whenStable();
+      const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+      expect(items.map((item) => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+        'Move up',
+        'To the top',
+        'Sprint 14 · active',
+        'Sprint 15',
+        'Depot handover FLT-212',
+        'No epic',
+      ]);
+      expect(
+        document.querySelector('[role="menu"]')?.closest('.wl-menu-panel')?.textContent,
+      ).toContain(
+        'Into an epic keeps its place in your order. Alt+Arrow moves it inside its group.',
+      );
+      items[4]?.click();
+      await fixture.whenStable();
+      expect(orders(server)).toEqual([{ keys: ['FLT-2'], sprint: null, parent: 'FLT-212' }]);
+      expect(rowsOf(el)).toEqual([['FLT-1'], ['FLT-3', 'FLT-2'], ['FLT-6']]);
+      expect(toast()).toMatchObject({
+        text: 'FLT-2 joined Depot handover, at its place in your order.',
+        action: { label: 'Undo' },
+      });
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(
+          el.querySelector('li[data-key="FLT-2"] app-backlog-handle button'),
+        ),
+      );
+      document.querySelector('.cdk-overlay-container')?.replaceChildren();
+    });
+
+    it('moves an epic’s group with Alt+Arrow on its fold: the epic before the previous one, focus kept, said', async () => {
+      const { fixture, el, server } = await render({
+        ...GROUPED,
+        'POST /projects/FLT/order': PLACED,
+      });
+      fold(el, 1)?.focus();
+      fold(el, 1)?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }),
+      );
+      await fixture.whenStable();
+      expect(orders(server)).toEqual([{ keys: ['FLT-212'], before: 'FLT-180' }]);
+      expect(folds(el)).toEqual([
+        'Depot handover',
+        'Driver app works offline in tunnels and car parks',
+        'No epic',
+      ]);
+      await vi.waitFor(() => expect(document.activeElement).toBe(fold(el, 0)));
+      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-212 above FLT-180.'));
+      // The first epic stays first, and "No epic" never moves.
+      fold(el, 0)?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }),
+      );
+      fold(el, 2)?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }),
+      );
+      await fixture.whenStable();
+      expect(orders(server)).toHaveLength(1);
+      await vi.waitFor(() => expect(announced()).toBe('FLT-212 is already at the top.'));
+    });
+
+    it('moves an epic’s group dropped between heads, after the last epic', async () => {
+      const { fixture, el, server } = await render({
+        ...GROUPED,
+        'POST /projects/FLT/order': PLACED,
+      });
+      await (
+        fixture.componentInstance as unknown as {
+          moveEpic(key: string, place: { before?: string; after?: string }): Promise<unknown>;
+        }
+      ).moveEpic('FLT-180', { after: 'FLT-212' });
+      await fixture.whenStable();
+      expect(orders(server)).toEqual([{ keys: ['FLT-180'], after: 'FLT-212' }]);
+      expect(folds(el)[0]).toBe('Depot handover');
+    });
   });
 });

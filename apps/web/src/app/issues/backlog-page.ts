@@ -39,12 +39,14 @@ import {
   type NewIssueCreated,
   type NewIssueSubmit,
 } from './new-issue';
-import { BacklogGroup } from './backlog-group';
-import { BacklogList, motionName, type Moved } from './backlog-list';
+import { BacklogGroup, EPICS_MOTION, NO_EPIC_NAME } from './backlog-group';
+import { BacklogList, motionName, type GroupChoice, type Moved } from './backlog-list';
 import { readClosed, readView, rememberClosed, rememberView } from './backlog-view';
 import {
   PLAN_MESSAGES,
   backSentence,
+  dragWords,
+  joinSentence,
   moveSentence,
   undoMessage,
   undoMovedAlready,
@@ -68,12 +70,24 @@ import {
   type GroupId,
   type ListId,
 } from './placement';
-import { PointerDrag, type DragDrop } from './pointer-drag';
+import { EpicDrag, type EpicPlace } from './epic-drag';
+import { PointerDrag, type DragDrop, type DropAt } from './pointer-drag';
 import { mayWork } from '../session/project-role';
 import { SprintCard } from './sprint-card';
 import { openSprintDialog, type SprintAnswer, type SprintDialogMode } from './sprint-dialog';
 import { QuietMeter } from './quiet-meter';
 import { TypeTiles } from './type-tiles';
+
+/** Resolves once the finite animations inside `host` and a running view transition have ended. */
+async function settled(host: HTMLElement): Promise<void> {
+  const running = host
+    .getAnimations?.({ subtree: true })
+    .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity);
+  await Promise.all([
+    ...(running ?? []).map((animation) => animation.finished.catch(() => undefined)),
+    document.activeViewTransition?.finished.catch(() => undefined),
+  ]);
+}
 
 /** Below the split the panes stack and drag is off (plan decision 31). */
 const SPLIT = '(width < 900px)';
@@ -101,6 +115,8 @@ interface BacklogUndo {
   above: string | null;
   /** The list the drag put it in. */
   to: ListId;
+  /** A join that kept its place: the group shows the row only once it is read again, or not yet. */
+  keep: boolean;
   drag?: Promise<PlanOutcome>;
   /** The drag was answered: a read that no longer shows the row in `to` takes the offer back. */
   answered?: boolean;
@@ -154,6 +170,16 @@ export class BacklogPage {
   /** The closed folds of this project, remembered in this browser. */
   private readonly closed = signal<ReadonlySet<GroupId>>(new Set());
   protected readonly views = VIEWS;
+  /** Each group as Move to offers it, in the groups' order (epics design). */
+  protected readonly groupChoices = computed<readonly GroupChoice[] | null>(() =>
+    this.grouped()
+      ? this.groups().map(({ id, epic }) => ({
+          id,
+          name: epic?.title ?? NO_EPIC_NAME,
+          epic: epic && { key: epic.key, title: epic.title, color: epic.color },
+        }))
+      : null,
+  );
   /** One list while the epics did not load. */
   protected readonly pressed = computed(() => (this.store.epicsFailed() ? 'one' : this.chosen()));
   /** Grouped by epic shown; before the first load, the view chosen. */
@@ -244,13 +270,29 @@ export class BacklogPage {
       inject(DestroyRef),
     );
     let drag: PointerDrag<IssueListItem, ListId> | null = null;
+    let epicDrag: EpicDrag | null = null;
     inject(DestroyRef).onDestroy(() => {
       this.left = true;
       drag?.destroy();
+      epicDrag?.destroy();
     });
-    afterNextRender(() => (drag = new PointerDrag(this.host, this.dragHooks())), {
-      injector: this.injector,
-    });
+    // After whatever the move itself runs (the drop's settle, a slide, a group easing its height), so two motions never overlap.
+    this.store.slide = async (change, lists) => {
+      await settled(this.host);
+      return withReorderMotion(change, this.appRef, reducedMotion(), this.sliding(...lists));
+    };
+    afterNextRender(
+      () => {
+        drag = new PointerDrag(this.host, this.dragHooks());
+        epicDrag = new EpicDrag(this.host, {
+          enabled: () => this.mayPlan() && !this.narrow() && this.grouped(),
+          reduced: reducedMotion,
+          says: (place) => this.epicWords(place),
+          dropped: (key, place) => void this.moveEpic(key, place),
+        });
+      },
+      { injector: this.injector },
+    );
     if (typeof matchMedia === 'function') {
       const query = matchMedia(SPLIT);
       this.narrow.set(query.matches);
@@ -263,8 +305,7 @@ export class BacklogPage {
       const lists = this.store.lists();
       untracked(() => {
         const back = this.undoable;
-        if (!back?.answered || this.folded(back.to)) return;
-        if ((lists.get(back.to) ?? []).some((item) => item.key === back.key)) return;
+        if (!back?.answered || !this.movedSince(back, lists)) return;
         this.withdrawUndo(back, undoWithdrawn(back.key));
       });
     });
@@ -292,11 +333,37 @@ export class BacklogPage {
   protected async moved({ keys, from, to, place, how }: Moved): Promise<void> {
     const key = keys[0] ?? '';
     const sprint = this.store.sprints()?.sprints.find((each) => each.number === to);
-    const sentence = moveSentence(key, from === to, place, sprint?.name ?? null);
+    // A move that changes the row's epic says which, and offers Undo however it was made (epics design, "Moves, one rule").
+    const join = keys.length === 1 ? this.joinOf(key, to) : null;
+    const sentence = join
+      ? joinSentence(key, join.epic, place)
+      : moveSentence(key, from === to, place, sprint?.name ?? null);
     const on = how === 'step' ? 'link' : 'handle';
+    const keeps =
+      isGroup(to) && place.before === undefined && place.after === undefined && !place.at;
     let outcome: Promise<PlanOutcome>;
-    if (how === 'drag') {
-      const back = keys.length === 1 ? this.undoOf(key, from, to) : null;
+    if (join && how !== 'drag') {
+      // Move to into another epic: the rows slide, focus stays on the row (or its group's fold while the row is not shown), then the toast with Undo.
+      const back = this.undoOf(key, from, to, keeps);
+      this.undoable = null;
+      outcome = Promise.resolve({ ok: true });
+      await withReorderMotion(
+        () => {
+          outcome = this.move(keys, to, place);
+          afterNextRender(
+            () => {
+              if (!this.focusRow(key, on)) this.focusListHeading(to);
+            },
+            { injector: this.injector },
+          );
+        },
+        this.appRef,
+        reducedMotion(),
+        this.sliding(from, to),
+      );
+      this.offerUndo(back, sentence, outcome);
+    } else if (how === 'drag') {
+      const back = keys.length === 1 ? this.undoOf(key, from, to, keeps) : null;
       this.undoable = back;
       this.toasts.show(
         sentence,
@@ -338,9 +405,11 @@ export class BacklogPage {
         },
         this.appRef,
         reducedMotion(),
-        [...new Set([motionName(from), motionName(to)])],
+        this.sliding(from, to),
       );
     }
+    // A row that kept its place shows once its group is read again: focus goes to it then, if it waited on the group's fold.
+    if (keeps) void outcome.then((done) => done.ok && this.focusJoined(key, to));
     if ((await outcome).ok || this.left) return;
     afterNextRender(
       () => {
@@ -359,11 +428,141 @@ export class BacklogPage {
     );
   }
 
+  /** The lists a move slides: their rows, and in the grouped view every group too, so the groups under a group that grew or shrank slide with it instead of jumping. */
+  private sliding(...lists: ListId[]): string[] {
+    const names = [...new Set(lists.map(motionName))];
+    return lists.some(isGroup) ? [...names, EPICS_MOTION] : names;
+  }
+
   /** Where the row `key` is before it moves from `from` to `to`: the open row above it in its list, or the top. */
-  private undoOf(key: string, from: ListId, to: ListId): BacklogUndo {
+  private undoOf(key: string, from: ListId, to: ListId, keep = false): BacklogUndo {
     const open = movable(this.store.lists().get(from) ?? []);
     const above = open[open.findIndex((item) => item.key === key) - 1]?.key ?? null;
-    return { key, from, to, above, place: above === null ? { at: 'top' } : { after: above } };
+    return { key, from, to, keep, above, place: above === null ? { at: 'top' } : { after: above } };
+  }
+
+  /** The toast of a move with Undo, once its rows are on screen; the Undo is taken back when its answer wrote nothing. */
+  private offerUndo(back: BacklogUndo, sentence: string, outcome: Promise<PlanOutcome>): void {
+    if (this.left) return;
+    back.drag = outcome;
+    this.undoable = back;
+    this.toasts.show(sentence, 'done', undefined, { label: UNDO, run: () => void this.undo(back) });
+    void outcome.then((done) => {
+      if (this.undoable !== back || !done.ok) return;
+      if (done.move === undefined) this.withdrawUndo(back);
+      else back.answered = true;
+    });
+  }
+
+  /** Whether the lists show the row moved since the move put it in `to`: shown in another list; or not shown in `to` where `to` would show it (not the folded sprint, a group the page does not hold, or a join that keeps its place and shows once its group is read). */
+  private movedSince(back: BacklogUndo, lists = this.store.lists()): boolean {
+    const shows = (items: readonly IssueListItem[] | undefined) =>
+      (items ?? []).some((item) => item.key === back.key);
+    if (shows(lists.get(back.to))) return false;
+    if (!this.folded(back.to) && !back.keep && lists.has(back.to)) return true;
+    return [...lists].some(([id, items]) => id !== back.to && shows(items));
+  }
+
+  /** The epic a move into `to` gives the row `key` when it is not the one it has: `{ epic: name }`, or `{ epic: null }` into "No epic"; null when its epic stays (another list, its own group). */
+  private joinOf(key: string, to: ListId): { epic: string | null } | null {
+    if (!isGroup(to)) return null;
+    const row = [...this.store.lists().values()].flat().find((item) => item.key === key);
+    // An epic heads its own group and joins none.
+    if (!row || row.type.level === 'epic' || groupOf(row.parent) === to) return null;
+    return { epic: to === NO_EPIC ? null : this.groupName(to) };
+  }
+
+  /** A group's words: its epic's name; null for "No epic" (the sentences say "the backlog" there). */
+  private groupName(id: ListId): string | null {
+    return this.store.epics()?.items.find((epic) => groupOf(epic) === id)?.title ?? null;
+  }
+
+  /** After a join that kept its place: the row on the group's fold (focus waited there) goes onto the row once the group shows it. */
+  private focusJoined(key: string, to: ListId): void {
+    afterNextRender(
+      () => {
+        if (this.left) return;
+        const active = document.activeElement;
+        const waiting =
+          !active ||
+          active === document.body ||
+          (active.closest('app-backlog-group')?.getAttribute('data-group') === to &&
+            !active.closest('li[data-key]'));
+        if (waiting) this.focusRow(key, 'handle');
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** What the lifted row says under it in the grouped view (epics design, the gesture table); One list's drag says what it said ("Lands here" at its slot). */
+  private dragSays(card: IssueListItem, to: ListId, at: DropAt): string | null {
+    if (!this.grouped()) return null;
+    const from = this.listOf(card.key);
+    if (!inBacklog(to)) return from === to ? null : dragWords(null, at, true);
+    const join = this.joinOf(card.key, to);
+    if (!join && (at.whole || from !== to)) return null;
+    return dragWords(join, at, false);
+  }
+
+  /** The list that shows the row `key` now. */
+  private listOf(key: string): ListId | undefined {
+    return [...this.store.lists()].find(([, items]) => items.some((item) => item.key === key))?.[0];
+  }
+
+  /** An epic's head dragged between heads, or moved with Alt+Arrow on its fold (epics design): said politely, the groups slide, focus stays on its fold; a refusal is a toast and the page read again. Never an Undo (the gesture table: announced). */
+  async moveEpic(key: string, place: EpicPlace): Promise<void> {
+    this.undoable = null;
+    this.toasts.withdraw();
+    announcePolitely(this.injector, moveSentence(key, true, place, null));
+    let outcome: Promise<PlanOutcome> = Promise.resolve({ ok: true });
+    await withReorderMotion(
+      () => {
+        outcome = this.store.moveEpic(key, place);
+        afterNextRender(() => this.focusFold(key), { injector: this.injector });
+      },
+      this.appRef,
+      reducedMotion(),
+      [EPICS_MOTION],
+    );
+    const done = await outcome;
+    if (!done.ok && done.reason !== 'dropped' && !this.left)
+      this.toasts.show(PLAN_MESSAGES[done.reason]);
+  }
+
+  /** Alt+ArrowUp or Alt+ArrowDown on an epic's fold: before the epic above it or after the one below; at an end nothing is sent and that is said. */
+  protected stepEpic(id: GroupId, step: -1 | 1): void {
+    const items = this.store.epics()?.items ?? [];
+    const at = items.findIndex((epic) => groupOf(epic) === id);
+    const epic = items[at];
+    const other = items[at + step];
+    if (!epic) return;
+    const key = epic.key;
+    if (!other) {
+      announcePolitely(
+        this.injector,
+        step < 0
+          ? $localize`${key}:key: is already at the top.`
+          : this.store.epics()?.nextCursor
+            ? $localize`${key}:key: is the last epic shown. Show more epics shows the ones after it.`
+            : $localize`${key}:key: is already at the bottom.`,
+      );
+      return;
+    }
+    void this.moveEpic(key, step < 0 ? { before: other.key } : { after: other.key });
+  }
+
+  /** The words under an epic's lifted head: "Before" or "After" the epic it would land by. */
+  private epicWords(place: EpicPlace): string {
+    const other = 'before' in place ? place.before : place.after;
+    const name = this.store.epics()?.items.find((epic) => epic.key === other)?.title ?? other;
+    return 'before' in place ? $localize`Before ${name}:name:` : $localize`After ${name}:name:`;
+  }
+
+  private focusFold(key: string): void {
+    if (this.left) return;
+    this.groupCards()
+      .find((group) => group.id() === groupOf({ key }))
+      ?.focusHeading();
   }
 
   /** The active sprint's list, which the backlog folds: it shows no row. */
@@ -386,14 +585,16 @@ export class BacklogPage {
     if (this.undoable !== back || !back.drag) return;
     this.undoable = null;
     const { key, from, to } = back;
-    if (!this.folded(to) && !(this.store.lists().get(to) ?? []).some((item) => item.key === key)) {
+    if (this.movedSince(back)) {
       this.toasts.show(undoMovedAlready(key));
       this.focusAfter(key, to);
       return;
     }
-    const name = inBacklog(from)
-      ? null
-      : (this.store.sprints()?.sprints.find((each) => each.number === from)?.name ?? null);
+    const name = isGroup(from)
+      ? this.groupName(from)
+      : inBacklog(from)
+        ? null
+        : (this.store.sprints()?.sprints.find((each) => each.number === from)?.name ?? null);
     this.toasts.show(backSentence(key, from === to, back.above, name), 'done');
     const drag = back.drag;
     let outcome: Promise<Awaited<ReturnType<BacklogStore['undo']>>> = Promise.resolve({ ok: true });
@@ -404,7 +605,7 @@ export class BacklogPage {
       },
       this.appRef,
       reducedMotion(),
-      [...new Set([motionName(from), motionName(to)])],
+      this.sliding(from, to),
     );
     const done = await outcome;
     if (this.left) return;
@@ -452,7 +653,9 @@ export class BacklogPage {
       status: (id: string): ListId | undefined =>
         id === 'backlog'
           ? 'backlog'
-          : this.store.sprints()?.sprints.find((sprint) => String(sprint.number) === id)?.number,
+          : id.startsWith('epic:')
+            ? this.groups().find((group) => group.id === id)?.id
+            : this.store.sprints()?.sprints.find((sprint) => String(sprint.number) === id)?.number,
       accepts: () => true,
       enabled: () => this.mayPlan() && !this.narrow(),
       reduced: reducedMotion,
@@ -462,6 +665,9 @@ export class BacklogPage {
       render: () => this.appRef.tick(),
       tilt: 0.5,
       handle: 'app-backlog-handle',
+      says: (card: IssueListItem, to: ListId, at: DropAt) => this.dragSays(card, to, at),
+      // In the grouped view the rows left in a group slide up (One list's drag is unchanged).
+      slideLeft: () => this.grouped(),
     };
   }
 
@@ -475,22 +681,35 @@ export class BacklogPage {
     outside,
     above,
     below,
+    whole,
   }: DragDrop<IssueListItem, ListId>): void {
-    if (outside || (within && index === previousIndex)) return;
+    if (outside || (within && index === previousIndex && !whole)) return;
     const lists = this.store.lists();
     const from = [...lists].find(([, items]) => items.some((item) => item.key === card.key))?.[0];
     if (from === undefined) return;
+    // On a group's head, or a group with no row to drop between: it joins keeping its place (epics design); on its own group's, nothing.
+    if (
+      whole ||
+      (isGroup(to) && !movable(lists.get(to) ?? []).some((item) => item.key !== card.key))
+    ) {
+      if (from !== to) void this.moved({ keys: [card.key], from, to, place: {}, how: 'drag' });
+      return;
+    }
+    // Into another epic between two rows: above the row below the line, as the words under the row said.
+    const joins = this.joinOf(card.key, to) !== null;
     const folded =
       this.store.sprints()?.sprints.find((each) => each.number === to)?.state === 'active';
     const open = movable(lists.get(to) ?? []).filter((item) => item.key !== card.key);
     const shows = (key?: string): key is string => open.some((item) => item.key === key);
     const place: Place = folded
       ? { at: 'bottom' }
-      : shows(above)
-        ? { after: above }
-        : shows(below)
-          ? { before: below }
-          : placeForDrop(open, Math.min(index, open.length));
+      : joins && shows(below)
+        ? { before: below }
+        : shows(above)
+          ? { after: above }
+          : shows(below)
+            ? { before: below }
+            : placeForDrop(open, Math.min(index, open.length));
     void this.moved({ keys: [card.key], from, to, place, how: 'drag' });
   }
 

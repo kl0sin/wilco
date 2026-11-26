@@ -1,6 +1,7 @@
 import type { Place } from '@wilco/contracts';
 import type { PlanReason } from './backlog.store';
 import type { UndoReason } from './placement';
+import type { DropAt } from './pointer-drag';
 
 /** What the backlog page says when a move did not land (plan decision 34); a dropped move says nothing, the page moved on. */
 export const PLAN_MESSAGES: Readonly<Record<Exclude<PlanReason, 'dropped'>, string>> = {
@@ -131,3 +132,34 @@ export const undoMovedAlready = (key: string): string =>
   $localize`${key}:key: was not put back: it was moved meanwhile.`;
 export const undoWithdrawn = (key: string): string =>
   $localize`${key}:key: changed meanwhile: it can no longer be put back.`;
+
+/** What a move that changed a row's epic says in its toast (epics design, "Moves, one rule"): the epic it joined (`epic` null: it left its epic) and where, by the neighbour it now has, or at its place in the one order. */
+export function joinSentence(key: string, epic: string | null, place: Place): string {
+  if (epic === null) return $localize`${key}:key: left its epic.`;
+  if (place.before !== undefined)
+    return $localize`${key}:key: joined ${epic}:epic:, above ${place.before}:other:.`;
+  if (place.after !== undefined)
+    return $localize`${key}:key: joined ${epic}:epic:, below ${place.after}:other:.`;
+  return $localize`${key}:key: joined ${epic}:epic:, at its place in your order.`;
+}
+
+/** What the lifted row says under it, of the grouped backlog's lists (epics design, the gesture table): into another epic's group between two rows (by the row below, as the drop places it) or keeping its place, out of its epic, within its own group by its neighbour, into a sprint. */
+export function dragWords(
+  join: { epic: string | null } | null,
+  at: DropAt,
+  sprint: boolean,
+): string | null {
+  if (sprint) return $localize`Into this sprint`;
+  if (join?.epic === null) return $localize`Leaves its epic`;
+  if (join) {
+    const name = join.epic;
+    if (at.whole) return $localize`Joins ${name}:epic:, keeps its place`;
+    if (at.below !== undefined) return $localize`Joins ${name}:epic:, above ${at.below}:key:`;
+    if (at.above !== undefined) return $localize`Joins ${name}:epic:, below ${at.above}:key:`;
+    return $localize`Joins ${name}:epic:, keeps its place`;
+  }
+  // As the drop places it: after the row above, else before the row below.
+  if (at.above !== undefined) return $localize`After ${at.above}:key:`;
+  if (at.below !== undefined) return $localize`Before ${at.below}:key:`;
+  return null;
+}

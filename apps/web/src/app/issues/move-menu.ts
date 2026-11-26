@@ -1,8 +1,20 @@
-import { CdkMenu, CdkMenuItem } from '@angular/cdk/menu';
-import { Component, input, output } from '@angular/core';
+import { CdkMenu, CdkMenuItem, MENU_STACK } from '@angular/cdk/menu';
+import {
+  Component,
+  ElementRef,
+  afterNextRender,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import type { EpicRef } from '@wilco/contracts';
+import { EpicTag } from '../ui/atoms/epic-tag';
 import { Icon, type IconName } from '../ui/atoms/icon';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { MenuItem, MenuPanel } from '../ui/atoms/menu';
+import { SearchField } from '../ui/atoms/search-field';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 
 /** One item of Move to: its words, its picture (a status's glyph by its palette token, or an icon) and its group; a separator stands between two groups. */
@@ -10,7 +22,12 @@ export interface MoveItem {
   label: string;
   glyph?: string;
   icon?: IconName;
+  /** An epic: its tag's glyph (the name hidden) before the label, and its key after it (`meta`). */
+  epic?: EpicRef;
+  meta?: string;
   group: number;
+  /** Words over the group this item starts ("Into a sprint", "Into an epic"). */
+  section?: string;
 }
 
 let menus = 0;
@@ -18,31 +35,75 @@ let menus = 0;
 /** The Move to menu of a handle (backlog-c frames 15 to 18, board-c-moves frames 07 and 08): the "Move to" heading that names the menu, then the items, each with its glyph or icon, a separator between groups. As wide as the select's panel, so a long name wraps inside it; 44 px rows below the split, where the handle is the way to move. One part for the backlog row's handle and the board's; it emits the index of the item picked. Rendered inside the handle's menu template. */
 @Component({
   selector: 'app-move-menu',
-  imports: [CdkMenu, CdkMenuItem, Icon, IssueKey, MenuItem, MenuPanel, StatusGlyph],
+  imports: [
+    CdkMenu,
+    CdkMenuItem,
+    EpicTag,
+    Icon,
+    IssueKey,
+    MenuItem,
+    MenuPanel,
+    SearchField,
+    StatusGlyph,
+  ],
   template: `
-    <div appMenuPanel class="moves" [class.sheet]="key() !== null">
+    <div
+      appMenuPanel
+      class="moves"
+      [class.sheet]="key() !== null"
+      [attr.data-cdk-menu-stack-id]="searchLabel() ? stack?.id : null"
+    >
       @if (key(); as key) {
         <p class="heading" [id]="headingId" i18n>Move <app-issue-key size="md" [key]="key" /> to</p>
       } @else {
         <p class="heading" [id]="headingId" i18n>Move to</p>
       }
-      <div cdkMenu class="items" [attr.aria-labelledby]="headingId">
-        @for (item of items(); track $index; let i = $index) {
-          @if (i > 0 && item.group !== items()[i - 1]?.group) {
+      @if (searchLabel(); as label) {
+        <!-- Found by typing (epics design, Move to): Arrow Down goes on into the items. -->
+        <app-search-field
+          class="find"
+          size="md"
+          [label]="label"
+          [(value)]="query"
+          (keydown)="findKey($event, menu)"
+          (focusin)="stack?.setHasFocus(true)"
+          (focusout)="stack?.setHasFocus(false)"
+        />
+      }
+      <div cdkMenu #menu="cdkMenu" class="items" [attr.aria-labelledby]="headingId">
+        @for (shown of shown(); track shown.index; let i = $index) {
+          @let item = shown.item;
+          @if (i > 0 && item.group !== shown.after?.group) {
             <div class="separator" role="separator"></div>
           }
-          <button type="button" appMenuItem cdkMenuItem (cdkMenuItemTriggered)="picked.emit(i)">
+          @if (item.section && (i === 0 || item.group !== shown.after?.group)) {
+            <p class="section" aria-hidden="true">{{ item.section }}</p>
+          }
+          <button
+            type="button"
+            appMenuItem
+            cdkMenuItem
+            (cdkMenuItemTriggered)="picked.emit(shown.index)"
+          >
             <span class="move">
               @if (item.glyph; as glyph) {
                 <app-status-glyph [color]="glyph" />
+              } @else if (item.epic; as epic) {
+                <app-epic-tag [epic]="epic" name="hidden" aria-hidden="true" />
               } @else if (item.icon; as icon) {
                 <app-icon [name]="icon" />
               }
-              <span>{{ item.label }}</span>
+              <span class="label">{{ item.label }}</span>
+              @if (item.meta; as meta) {
+                &ngsp;<span class="meta">{{ meta }}</span>
+              }
             </span>
           </button>
         }
       </div>
+      @if (hint(); as hint) {
+        <p class="hint">{{ hint }}</p>
+      }
     </div>
   `,
   styles: `
@@ -94,9 +155,38 @@ let menus = 0;
       overflow-wrap: anywhere;
     }
     .move app-icon,
-    .move app-status-glyph {
+    .move app-status-glyph,
+    .move app-epic-tag {
+      flex: none;
       margin-block-start: var(--space-2);
       color: var(--text2);
+    }
+    .label {
+      flex: 1;
+    }
+    .meta {
+      flex: none;
+      font-family: var(--font-mono);
+      font-size: var(--fs-caption);
+      color: var(--text3);
+    }
+    .find {
+      margin: 0 var(--space-4) var(--space-6);
+    }
+    .section,
+    .hint {
+      margin: 0;
+      padding: var(--space-4) var(--space-10) var(--space-2);
+      font-size: var(--fs-caption);
+      line-height: var(--lh-caption);
+      color: var(--text3);
+    }
+    .section {
+      font-weight: var(--fw-semibold);
+    }
+    .hint {
+      padding-block: var(--space-8) var(--space-4);
+      max-inline-size: var(--menu-min-width);
     }
     /* The 44 px touch row below the split, through the menu item's public height token. */
     @media (width < 900px) {
@@ -110,6 +200,44 @@ export class MoveMenu {
   readonly items = input.required<readonly MoveItem[]>();
   /** In a sheet below 640 px, the menu is titled with the issue it moves: "Move FLT-509 to" (board-c-moves frame 30). */
   readonly key = input<string | null>(null);
+  /** The search field's label and placeholder; none, no field. */
+  readonly searchLabel = input<string | null>(null);
+  /** A sentence under the items. */
+  readonly hint = input<string | null>(null);
   readonly picked = output<number>();
   protected readonly headingId = `wl-moves-${++menus}`;
+  protected readonly query = signal('');
+  /** The items whose words hold what was typed, each with its index in `items` and the item shown before it. */
+  protected readonly shown = computed(() => {
+    const words = this.query().trim().toLowerCase();
+    const found = this.items()
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => `${item.label} ${item.meta ?? ''}`.toLowerCase().includes(words));
+    return found.map((each, i) => ({ ...each, after: found[i - 1]?.item }));
+  });
+
+  /** The menu's stack: the field is outside the items, so it tells the stack it holds focus (or the menu would close) and closes it on a second Escape. */
+  protected readonly stack = inject(MENU_STACK, { optional: true });
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+
+  constructor() {
+    // Found by typing: the field takes focus once the menu is open, as a searchable select's does; not on a touch screen, where it would raise the keyboard over the items.
+    afterNextRender(() => {
+      if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return;
+      setTimeout(() => this.host.querySelector<HTMLInputElement>('.find input')?.focus());
+    });
+  }
+
+  /** Arrow Down goes on into the items (the first shown); Escape clears what was typed, then closes. */
+  protected findKey(event: KeyboardEvent, menu: CdkMenu): void {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      menu.focusFirstItem('keyboard');
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.query()) this.query.set('');
+      else this.stack?.closeAll({ focusParentTrigger: true });
+    }
+  }
 }

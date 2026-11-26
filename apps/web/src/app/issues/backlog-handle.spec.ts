@@ -97,4 +97,46 @@ describe('BacklogHandle', () => {
       'var(--control-xxl)',
     );
   });
+
+  it('in the grouped backlog, finds a sprint or an epic by typing, heads the sprints and the epics, draws each epic’s tag and key, and says how joining works', async () => {
+    const fixture = TestBed.createComponent(BacklogHandle);
+    fixture.componentRef.setInput('key', 'FLT-2');
+    fixture.componentRef.setInput('grouped', true);
+    fixture.componentRef.setInput('moves', [
+      { kind: 'up', to: 'epic:FLT-180', place: { before: 'FLT-1' }, label: 'Move up' },
+      {
+        kind: 'list',
+        to: 15,
+        place: { at: 'bottom' },
+        label: 'Sprint 15',
+        section: 'Into a sprint',
+      },
+      {
+        kind: 'list',
+        to: 'epic:FLT-212',
+        place: {},
+        label: 'Depot handover',
+        epic: { key: 'FLT-212', title: 'Depot handover', color: 'moss' },
+        meta: 'FLT-212',
+        section: 'Into an epic',
+      },
+      { kind: 'list', to: 'epic:none', place: {}, label: 'No epic', section: 'Into an epic' },
+    ] satisfies LabelledMove[]);
+    await fixture.whenStable();
+    (fixture.nativeElement as HTMLElement).querySelector('button')?.click();
+    await fixture.whenStable();
+    const panel = document.querySelector('[role="menu"]')?.closest('.wl-menu-panel');
+    expect(panel?.querySelector('input[type="search"]')?.getAttribute('aria-label')).toBe(
+      'Find a sprint or an epic',
+    );
+    expect([...(panel?.querySelectorAll('.section') ?? [])].map(words)).toEqual([
+      'Into a sprint',
+      'Into an epic',
+    ]);
+    expect(words(panel?.querySelector('.hint'))).toBe(
+      'Into an epic keeps its place in your order. Alt+Arrow moves it inside its group.',
+    );
+    expect(panel?.querySelectorAll('[role="separator"]')).toHaveLength(2);
+    expect(panel?.querySelector('[role="menuitem"] app-epic-tag')).not.toBeNull();
+  });
 });

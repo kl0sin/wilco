@@ -76,7 +76,7 @@ describe('BacklogGroup', () => {
     expect(button?.getAttribute('aria-expanded')).toBe('true');
     // Its name says the share as words; no count anywhere.
     expect(button?.getAttribute('aria-label')).toBe(
-      'Driver app works offline in tunnels and car parks, FLT-180, 40% done, 20% in progress',
+      'Driver app works offline in tunnels and car parks FLT-180, 40% done, 20% in progress',
     );
     expect(button?.querySelector('app-epic-tag')?.getAttribute('data-name')).toBe('hidden');
     expect(text(button?.querySelector('.name'))).toBe(
@@ -105,7 +105,7 @@ describe('BacklogGroup', () => {
     expect(text(el.querySelector('.share'))).toBe('No issues yet');
     expect(el.querySelector('.share .bar')).toBeNull();
     expect(fold()?.getAttribute('aria-label')).toBe(
-      'Driver app works offline in tunnels and car parks, FLT-180, No issues yet',
+      'Driver app works offline in tunnels and car parks FLT-180, No issues yet',
     );
     expect(text(el.querySelector('.drop'))).toBe(
       'No issues in this epic yet. Drag a row here, or use Move to on a row.',

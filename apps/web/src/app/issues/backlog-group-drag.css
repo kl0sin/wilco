@@ -1,0 +1,50 @@
+/* An epic's group dragged by its grip (epic-drag.ts; epics design, "Moves, one rule"): the copy of its head on the body (in this style scope through its attributes, out of the host, so its sizes are its own) with the words under it, the line between two groups where it would land, and the group it came from, quiet meanwhile. */
+:host(.wl-epic-moving) {
+  opacity: 0.45;
+}
+
+.wl-epic-ghost {
+  position: fixed;
+  z-index: var(--z-toast);
+  pointer-events: none;
+  border-radius: var(--radius-lane);
+  background: var(--card);
+  box-shadow:
+    0 0 0 var(--space-2) var(--accent),
+    var(--drag-shadow);
+}
+
+.wl-epic-ghost .grip {
+  opacity: 1;
+}
+
+.wl-epic-says {
+  --epic-says-h: 26px;
+  position: absolute;
+  inset-block-start: calc(100% + var(--space-6));
+  inset-inline-start: var(--space-10);
+  display: flex;
+  align-items: center;
+  block-size: var(--epic-says-h);
+  padding: 0 var(--space-10);
+  border-radius: var(--epic-says-h);
+  background: var(--ink);
+  color: var(--on-ink);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-strong);
+  white-space: nowrap;
+}
+
+.wl-epic-says:empty {
+  display: none;
+}
+
+.wl-epic-line {
+  --epic-line: 2px;
+  position: fixed;
+  z-index: var(--z-toast);
+  block-size: var(--epic-line);
+  border-radius: var(--epic-line);
+  background: var(--accent);
+  pointer-events: none;
+}

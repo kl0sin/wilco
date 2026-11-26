@@ -1,5 +1,5 @@
 import { Component, ElementRef, Injector, computed, inject, input, output } from '@angular/core';
-import type { IssueListItem, Place, Sprint } from '@wilco/contracts';
+import type { EpicRef, IssueListItem, Place, Sprint } from '@wilco/contracts';
 import { announcePolitely } from '../ui/atoms/announce';
 import { LinkDirective } from '../ui/atoms/link';
 import { reordering } from '../ui/atoms/reorder-motion';
@@ -13,9 +13,20 @@ import {
   menuMoves,
   movable,
   placeForStep,
+  type GroupId,
   type ListId,
   type MenuMove,
 } from './placement';
+
+/** A group of the grouped backlog as Move to offers it: its id, its words and its epic (null for "No epic"). */
+export interface GroupChoice {
+  id: GroupId;
+  name: string;
+  epic: EpicRef | null;
+}
+
+const INTO_SPRINT = $localize`Into a sprint`;
+const INTO_EPIC = $localize`Into an epic`;
 
 /** A move asked for on one of the page's lists: by a drag (the page's), Alt+Arrow (`step`) or Move to (`menu`), from the list `from` to `place` of the list `to`. */
 export interface Moved {
@@ -33,11 +44,11 @@ export const motionName = (id: ListId): string =>
 /** One list of the backlog page, the backlog or a sprint's (backlog-c frames 01, 08 to 17, 24 to 26; plan Task 13): a page card with the list's head, its rows on the issue list's compact grid (`issue-list.css`, so both lists keep one geometry), "Show more" with no number and the list's foot. A row is wave C's `IssueRow` without a status; an open row of a person who may plan has a handle in its lead cell (drag handle and Move to) and moves with Alt+ArrowUp and Alt+ArrowDown on its link or its handle. A done row (a sprint's foot) has neither and is no drop position (plan decision 38). The card is a lane of the page's drag (`PointerDrag`, its list the zone), so a row is picked up anywhere and drags within it and to the other lists; below the split drag is off and Move to is the way (decision 31). Presentational: it emits `moved` and says only what changes nothing ("FLT-531 is already at the top."); the page moves, announces and puts focus back. */
 @Component({
   selector: 'app-backlog-list',
-  host: { '(keydown)': 'keydown($event)' },
+  host: { '(keydown)': 'keydown($event)', '[attr.data-group]': "isGroup(id()) ? '' : null" },
   imports: [BacklogHandle, IssueRow, LinkDirective],
   template: `
     <!-- A lane of the page's drag (\`PointerDrag\`): lit while a row is over the card, the live preview at the slot in its list. -->
-    <div class="wl-card card" data-lane>
+    <div class="wl-card card" data-lane [attr.data-drop-whole]="wholeDrop() ? '' : null">
       <div class="head"><ng-content select="[listHead]" /></div>
       @if (!items().length) {
         <!-- Under the list, which stays and covers it, so an empty list still takes a drop (backlog-c frame 11). -->
@@ -101,6 +112,7 @@ export const motionName = (id: ListId): string =>
                     class="lead"
                     [key]="item.key"
                     [moves]="rowMoves"
+                    [grouped]="groups() !== null && isGroup(id())"
                     (pick)="picked(item.key, $event)"
                   />
                 }
@@ -117,7 +129,13 @@ export const motionName = (id: ListId): string =>
       <ng-content select="[listFoot]" />
     </div>
   `,
-  styleUrls: ['./issue-list.css', './backlog-list.css', './backlog-drag.css', './backlog-fold.css'],
+  styleUrls: [
+    './issue-list.css',
+    './backlog-list.css',
+    './backlog-drag.css',
+    './backlog-fold.css',
+    './backlog-list-epics.css',
+  ],
 })
 export class BacklogList {
   readonly id = input.required<ListId>();
@@ -136,10 +154,17 @@ export class BacklogList {
   readonly folded = input(false);
   /** The project has an epic-level type (epics design): One list's rows get the Epic column, a sprint's rows the tag after the title. */
   readonly epics = input(false);
+  /** The grouped backlog's groups in their order, "No epic" last: Move to offers them and is found by typing (epics design). Null in One list. */
+  readonly groups = input<readonly GroupChoice[] | null>(null);
+  /** The group this list is, by its epic's name or "No epic": Alt+Arrow's edge sentence names it. */
+  readonly groupName = input<string | null>(null);
+  /** Nothing to drop between (a closed, empty or loading group): a drop anywhere on the card keeps the row's place. */
+  readonly wholeDrop = input(false);
   readonly moved = output<Moved>();
   readonly more = output<void>();
   protected readonly isDone = isDone;
   protected readonly inBacklog = inBacklog;
+  protected readonly isGroup = isGroup;
   /** One list's column, a sprint's tag after the title; nothing inside a group, which names its epic. */
   protected readonly epicPlace = computed(() =>
     !this.epics() || isGroup(this.id()) ? null : this.id() === 'backlog' ? 'column' : 'after',
@@ -150,12 +175,20 @@ export class BacklogList {
   protected readonly moves = computed(() => {
     const items = this.items();
     const sprints = this.sprints();
+    const groups = this.groups();
     return new Map(
       movable(items).map((item) => [
         item.key,
-        menuMoves(this.id(), items, item.key, sprints).map((move): LabelledMove => ({
+        menuMoves(
+          this.id(),
+          items,
+          item.key,
+          sprints,
+          groups?.map((group) => group.id),
+        ).map((move): LabelledMove => ({
           ...move,
           label: this.labelOf(move, sprints),
+          ...this.epicOf(move),
         })),
       ]),
     );
@@ -192,12 +225,30 @@ export class BacklogList {
       this.moved.emit({ keys: [key], from: this.id(), to: this.id(), place, how: 'step' });
       return;
     }
+    const name = this.groupName();
     announcePolitely(
       this.injector,
-      up
-        ? $localize`${key}:key: is already at the top.`
-        : $localize`${key}:key: is already at the bottom.`,
+      name === null
+        ? up
+          ? $localize`${key}:key: is already at the top.`
+          : $localize`${key}:key: is already at the bottom.`
+        : up
+          ? $localize`${key}:key: is already at the top of ${name}:group:. Move to sends it to another epic.`
+          : this.hasMore()
+            ? $localize`${key}:key: is the last row shown of ${name}:group:. Show more shows the rows after it.`
+            : $localize`${key}:key: is already at the bottom of ${name}:group:. Move to sends it to another epic.`,
     );
+  }
+
+  /** Into a group: its epic's tag and key; in the grouped backlog, the words over the sprints and the epics. */
+  private epicOf(move: MenuMove): Pick<LabelledMove, 'epic' | 'meta' | 'section'> {
+    const groups = this.groups();
+    if (move.kind !== 'list' || !groups || !isGroup(this.id())) return {};
+    const group = groups.find((each) => each.id === move.to);
+    if (!group) return { section: INTO_SPRINT };
+    return group.epic
+      ? { epic: group.epic, meta: group.epic.key, section: INTO_EPIC }
+      : { section: INTO_EPIC };
   }
 
   protected picked(key: string, move: MenuMove): void {
@@ -219,6 +270,10 @@ export class BacklogList {
         return $localize`To the bottom`;
       case 'list': {
         if (move.to === 'backlog') return $localize`Backlog`;
+        if (isGroup(move.to))
+          return isGroup(this.id())
+            ? (this.groups()?.find((each) => each.id === move.to)?.name ?? '')
+            : $localize`Backlog`;
         const sprint = sprints.find((each) => each.number === move.to);
         return sprintPlace(sprint?.name ?? '', sprint?.state === 'active');
       }

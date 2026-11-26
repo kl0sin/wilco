@@ -1,5 +1,6 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { oneList } from '../backlog-view.js';
 import { moving } from '../motion.js';
 
 // Epics plan task 2.10, delivery 2: the tag everywhere, the Parent row and the Epic filter, at 1440 and at 390 x 844 with touch, light and dark. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do. Invented data: the prototype's Dispatch epics and people.
@@ -98,6 +99,8 @@ for (const viewport of [
         hasTouch: viewport.touch,
         colorScheme,
       });
+      // Its backlog part is One list's (epics plan Task 3.5).
+      await oneList(context);
       const page = await context.newPage();
       try {
         await walk(page, viewport.width, viewport.touch);
