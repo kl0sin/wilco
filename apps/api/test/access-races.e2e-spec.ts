@@ -1,6 +1,7 @@
 import { issueSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import {
+  auditRows,
   connect,
   eventRows,
   holdingProject,
@@ -137,6 +138,29 @@ describe('bindings change under a write', () => {
     expect(codes).toEqual(['forbidden', 'forbidden']);
     expect((await eventRows()).length).toBe(before);
   });
+  it('refuses a delete whose Admin binding is lowered while it waits on the project, deleting nothing', async () => {
+    // The batch above removed Piotr from SEC.
+    await client(f.app, f.anna)
+      .put(`/projects/SEC/members/${f.piotr.userId}`, { role: 'Admin' })
+      .expect(200);
+    const before = [(await eventRows()).length, (await auditRows()).length];
+    const response = await holdingProject(
+      (trx) =>
+        sql`update role_binding set role = 'Member' where principal_id = ${f.piotr.userId} and scope_id = ${sec}::uuid`.execute(
+          trx,
+        ),
+      () => client(f.app, f.piotr).delete('/issues/SEC-2'),
+      'SEC',
+    );
+    expect([response.status, response.body.code]).toEqual([403, 'forbidden']);
+    expect([(await eventRows()).length, (await auditRows()).length]).toEqual(before);
+    const { deleted } = await one(
+      sql<{
+        deleted: boolean;
+      }>`select deleted_at is not null as deleted from issue where project_id = ${sec}::uuid and number = 2`,
+    );
+    expect(deleted).toBe(false);
+  });
 });
 
 // Milestone 7: a settings command and an issue command of one project never interleave (Review Focus 1), and two field creates of one name race to a 422, never a 500.
@@ -191,6 +215,21 @@ describe('configuration changes under an issue command', () => {
       sql`select i.id from issue i join status s on s.id = i.status_id where i.project_id = ${f.fleet.id} and s.retired_at is not null`,
     );
     expect(stranded).toEqual([]);
+  });
+
+  it('archives the project while a delete waits on it, and the delete is refused', async () => {
+    const issue = await createIssue(f, { title: 'Forklift charger trips' });
+    const before = (await eventRows(issue.id)).length;
+    try {
+      const response = await holdingProject(
+        (trx) => sql`update project set archived_at = now() where key = 'FLT'`.execute(trx),
+        () => as().delete(`/issues/${issue.key}`),
+      );
+      expect([response.status, response.body.code]).toEqual([409, 'project_archived']);
+      expect((await eventRows(issue.id)).length).toBe(before);
+    } finally {
+      await rows(sql`update project set archived_at = null where key = 'FLT'`);
+    }
   });
 
   it('answers 422 taken, never 500, to two creates of one field name at once', async () => {
