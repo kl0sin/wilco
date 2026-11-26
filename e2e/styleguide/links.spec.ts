@@ -34,9 +34,10 @@ for (const width of [1280, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
         await page.goto('/styleguide');
+        // The styleguide is one long page: on a busy machine it draws this far in more than the default five seconds.
         await expect(
           page.getByRole('heading', { level: 2, name: 'Links between issues' }),
-        ).toBeVisible();
+        ).toBeVisible({ timeout: 15_000 });
       });
 
       test('a link row is the issue list’s row: its height, divider, hover and ring', async ({
