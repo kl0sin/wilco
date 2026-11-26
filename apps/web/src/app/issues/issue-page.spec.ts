@@ -7,6 +7,7 @@ import { Router, provideRouter } from '@angular/router';
 import type { ActivityItem, IssueLink, LinkAs, Me } from '@wilco/contracts';
 import { fakeServer, type Call, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
+import { Toasts } from '../toasts/toasts';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -1333,6 +1334,38 @@ describe('IssuePage editing', () => {
       ]);
     });
 
+    it('puts focus on the Parent row after the toast’s Undo, whose button goes with its toast', async () => {
+      const { el, fixture } = await render(
+        parentRoutes({
+          'POST /projects/FLT/undo': ok({
+            key: 'FLT-449',
+            status: status('To do'),
+            resolution: null,
+            lastChange: null,
+            sprint: null,
+            parent: null,
+            version: issue.version,
+          }),
+        }),
+      );
+      // The app's toast, beside the page (a second fixture takes the first one's root out of the document).
+      const shelf = TestBed.createComponent(Toasts);
+      document.body.append(el);
+      trigger(el)?.click();
+      await fixture.whenStable();
+      options()[1]?.click(); // FLT-180
+      await fixture.whenStable();
+      await shelf.whenStable();
+      const undo = [...(shelf.nativeElement as HTMLElement).querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Undo',
+      );
+      undo?.focus();
+      const held = document.activeElement === undo;
+      undo?.click();
+      await vi.waitFor(() => expect(document.activeElement).toBe(trigger(el)));
+      expect([held, undo?.isConnected]).toEqual([true, false]);
+    });
+
     it('says why an Undo was refused when the epic is gone', async () => {
       const { el, fixture } = await render(
         parentRoutes({
@@ -1372,6 +1405,30 @@ describe('IssuePage editing', () => {
       expect([nameOf(trigger(el)!), TestBed.inject(ToastService).message()]).toEqual([
         'Parent: None',
         'Your change was not saved. Try again.',
+      ]);
+    });
+
+    it('says the picked epic is gone when the server refuses it as no epic', async () => {
+      const { el, fixture } = await render(
+        parentRoutes({
+          'POST /projects/FLT/order': {
+            status: 422,
+            body: {
+              statusCode: 422,
+              code: 'validation_failed',
+              message: 'Some fields are not valid.',
+              fields: { parent: 'unknown' },
+            },
+          },
+        }),
+      );
+      trigger(el)?.click();
+      await fixture.whenStable();
+      options()[1]?.click(); // FLT-180
+      await fixture.whenStable();
+      expect([nameOf(trigger(el)!), TestBed.inject(ToastService).message()]).toEqual([
+        'Parent: None',
+        'FLT-180 was deleted or is no longer an epic. The issue was updated.',
       ]);
     });
   });

@@ -277,10 +277,14 @@ export class IssueRow {
   readonly withLabels = input(false, { transform: booleanAttribute });
   /** Where the row names its epic (epics design, "Where the tag goes"): in the Epic column (One list, the issue list), after the title with the name hidden (a sprint's rows), or nowhere (a project with no epic type). */
   readonly epic = input<'column' | 'after' | null>(null);
-  /** An epic's own row of the Epic column's lists: its own tag, name hidden, leads the row. */
+  /** One list's rows (epics design): an epic's own row is drawn quietly there, and only there. */
+  readonly quietEpics = input(false, { transform: booleanAttribute });
+  /** An epic's own row in One list: its own tag, name hidden, leads the row. */
   protected readonly ownEpic = computed((): EpicRef | null => {
     const { key, title, epicColor } = this.item();
-    return this.epic() === 'column' && epicColor ? { key, title, color: epicColor } : null;
+    return this.quietEpics() && this.epic() === 'column' && epicColor
+      ? { key, title, color: epicColor }
+      : null;
   });
   protected readonly labelled = computed(() => this.withLabels() && this.item().labels.length > 0);
   protected readonly labelWords = computed(() => labelSentence(this.item().labels));

@@ -5,6 +5,7 @@ import { By } from '@angular/platform-browser';
 import type { PersonRef } from '@wilco/contracts';
 import { Face } from '../atoms/face';
 import { FIELD_CONTEXT } from '../atoms/field-context';
+import { declared } from '../atoms/testing';
 import { Select, SelectOptionTemplate, type SelectOption } from './select';
 
 const LABEL_ID = 'wl-field-test-label';
@@ -1003,6 +1004,16 @@ describe('Select', () => {
         true,
       ]);
       expect(panel?.style.getPropertyValue('--select-trigger-width')).toMatch(/px$/);
+      // A panel wider than the room beside its trigger (a 360 px menu at 390) is pushed inside the viewport, 16 px from its edges, and never wider than it.
+      expect([
+        overlay?.push,
+        overlay?.viewportMargin,
+        declared(panel!, '--menu-min-width').split(' | ').at(-1),
+      ]).toEqual([
+        true,
+        { top: 16, start: 16 },
+        'min(var(--select-menu-min), 100vw - 2 * var(--space-16))',
+      ]);
       // A long list scrolls inside itself, under the search field, instead of running off the screen.
       expect(getComputedStyle(listbox() as HTMLElement).overflowY).toBe('auto');
     });

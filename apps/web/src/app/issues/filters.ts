@@ -161,6 +161,14 @@ export function matches(issue: IssueListItem, filters: Filters, me: string | nul
   );
 }
 
+/** The key of the one epic the filters ask for when nothing else is asked for (the Showing line then draws its tag), else null. */
+export function oneEpic(filters: Filters): string | null {
+  const [only, ...rest] = filters.epic;
+  const alone =
+    filters.text === null && FILTER_KEYS.every((key) => key === 'epic' || !filters[key].length);
+  return alone && only !== undefined && only !== 'none' && !rest.length ? only : null;
+}
+
 /** The result summary line (decision 47): what the list shows, never a total, always one whole sentence (filters mockup frame 01 says "Showing all issues." without filters). A filter set of one value in one key, or the text alone, gets its own sentence, and the epic key alone names its epics, several joined (epics design, "The web: the board and the issue list"); anything more says "matching your filters", because a sentence put together from clauses cannot be translated whole. `nameOf` gives a person's name from the people already loaded, `epicOf` an epic's name from the epics already loaded, each null when unknown. */
 export function summary(
   filters: Filters,

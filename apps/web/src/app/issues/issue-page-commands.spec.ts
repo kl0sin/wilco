@@ -19,6 +19,7 @@ import { rank } from '../shell/command-rank';
 import { rootRows } from '../shell/command-rows';
 import { IssuePage } from './issue-page';
 import { IssueEditor } from './issue-editor';
+import { IssueStore } from './issue.store';
 import {
   EPICS,
   FLEET,
@@ -607,6 +608,16 @@ describe('IssuePage, its commands for the command menu', () => {
         routes: { 'GET /projects/FLT/epics?limit=100': { status: 500, body: '' } },
       });
       expect([onEpic, unread.verb('parent')]).toEqual([undefined, undefined]);
+    });
+
+    it('is taken away when the issue becomes an epic, its epics still read', async () => {
+      const { fixture, verb } = await render();
+      const before = verb('parent')?.label;
+      fixture.debugElement.injector
+        .get(IssueStore)
+        .issue.update((issue) => issue && { ...issue, type: type('Epic') });
+      await fixture.whenStable();
+      expect([before, verb('parent')]).toEqual(['Parent…', undefined]);
     });
   });
 

@@ -216,13 +216,3 @@ app-board-done-panel {
     flex-basis: 100%;
   }
 }
-
-/* One epic alone on the Showing line: the words, then its tag, cut when the line is narrow. */
-.epic-shown {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-6);
-  min-inline-size: 0;
-  max-inline-size: 100%;
-  white-space: nowrap;
-}

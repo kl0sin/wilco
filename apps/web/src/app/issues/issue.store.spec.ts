@@ -617,8 +617,29 @@ describe('IssueStore', () => {
       expect(await store.setParent('FLT-180')).toEqual({ ok: true });
     });
 
+    it.each(['unknown', 'not_epic'])(
+      'names the epic that is gone when the parent is refused as %s, and reads the issue and the epics again',
+      async (code) => {
+        const { store, server } = await setup(
+          routes({
+            'POST /projects/FLT/order': refused(422, 'validation_failed', {
+              fields: { parent: code },
+            }),
+          }),
+        );
+        const epicReads = () =>
+          server.calls.filter((call) => call.path === '/projects/FLT/epics?limit=100').length;
+        const before = epicReads();
+        expect([await store.setParent('FLT-180'), store.issue()?.title, epicReads()]).toEqual([
+          { ok: false, reason: 'gone', epic: 'FLT-180' },
+          fresh.title,
+          before + 1,
+        ]);
+      },
+    );
+
     it.each([
-      [refused(422, 'validation_failed', { fields: { parent: 'not_epic' } }), 'gone'],
+      [refused(422, 'validation_failed', { fields: { keys: 'epic' } }), 'gone'],
       [FORBIDDEN, 'forbidden'],
       [refused(409, 'project_archived'), 'archived'],
     ] as const)('reads the issue again after a parent refused with %o', async (reply, reason) => {

@@ -973,6 +973,27 @@ describe('IssueListPage filters', () => {
       expect(summaryLine(one.el)).toBe(
         'Showing the issues of Driver app works offline in tunnels and car parks.',
       );
+      // One epic alone: the line draws its tag, with Show all and Open the epic, as the board's does.
+      const shown = one.el.querySelector('.summary .epic-shown');
+      expect([
+        shown?.textContent?.trim().startsWith('Showing the issues of '),
+        shown?.querySelector('app-epic-tag')?.getAttribute('title'),
+        shown?.querySelector('.tw\\:sr-only')?.textContent,
+        (one.el.querySelector('.summary app-result-summary') as HTMLElement | null)?.style.display,
+        button(one.el, 'Show all') !== undefined,
+        one.el.querySelector('.summary a')?.textContent?.trim(),
+        one.el.querySelector('.summary a')?.getAttribute('href'),
+        button(one.el, 'Clear filters'),
+      ]).toEqual([
+        true,
+        'Driver app works offline in tunnels and car parks',
+        'Driver app works offline in tunnels and car parks',
+        'none',
+        true,
+        'Open the epic',
+        '/issues/FLT-180',
+        undefined,
+      ]);
       TestBed.resetTestingModule();
       vi.restoreAllMocks();
       const none = await render(

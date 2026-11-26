@@ -77,10 +77,14 @@
           let-inTrigger="inTrigger"
         >
           @if (option.epic; as epic) {
-            @if (!inTrigger) {
-              <span class="epic-key">{{ epic.key }}</span>&ngsp;
+            @if (inTrigger) {
+              <app-epic-tag [epic]="epic" />
+            } @else {
+              <span class="epic-line"
+                ><span class="epic-key">{{ epic.key }}</span
+                >&ngsp;<app-epic-tag [epic]="epic"
+              /></span>
             }
-            <app-epic-tag [epic]="epic" />
           } @else if (inTrigger) {
             <ng-container i18n>Parent</ng-container>
           } @else {

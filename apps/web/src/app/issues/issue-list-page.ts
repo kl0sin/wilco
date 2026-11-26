@@ -26,6 +26,7 @@ import {
   matches,
   nameIn,
   NO_FILTERS,
+  oneEpic,
   parseFilters,
   summary,
   type Filters,
@@ -36,6 +37,7 @@ import { waitSeen } from '../ui/atoms/wait-seen';
 import { ToastService } from '../toasts/toast.service';
 import { IssueListStore } from './issue-list.store';
 import { IssueList } from './issue-list';
+import { EpicShown } from './epic-shown';
 import { TypeTiles } from './type-tiles';
 import { mayWork } from '../session/project-role';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -81,6 +83,7 @@ const canonical = (params: ParamMap, filters: Filters): boolean =>
     Mark,
     FilterBar,
     ResultSummary,
+    EpicShown,
     NewIssueButton,
   ],
   providers: [IssueListStore],
@@ -150,6 +153,11 @@ export class IssueListPage {
       (key) => this.store.epics()?.find((epic) => epic.key === key)?.title ?? null,
     ),
   );
+  /** The rows on screen are one epic's alone: the Showing line draws its tag and offers Show all and Open the epic, as the board's (epics design). */
+  protected readonly epicShown = computed(() => {
+    const only = oneEpic(this.store.shown());
+    return only === null ? null : (this.store.epics()?.find((epic) => epic.key === only) ?? null);
+  });
   /** An emptied list is said to be empty, while the line keeps saying what was asked for (filters frame 08). */
   protected readonly spoken = computed(() => (this.matchedNothing() ? NOTHING : null));
   /** The rows on screen are a filtered list with nothing in it. */

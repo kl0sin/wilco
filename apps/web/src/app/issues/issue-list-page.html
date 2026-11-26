@@ -80,18 +80,27 @@
         @if (project && showBar()) {
           <div class="summary">
             <!-- A new answer (the filters of the rows on screen) is said again, even with the same sentence. -->
+            @let epic = epicShown();
+            <!-- One epic alone: the line draws its tag, as the board's does; the sentence is still said through the summary, which is then out of sight. -->
             <app-result-summary
               [text]="summary()"
               [spoken]="spoken()"
               [busy]="store.refreshing()"
               [revision]="store.shown()"
+              [style.display]="epic ? 'none' : null"
             />
+            @if (epic) {
+              <app-epic-shown [epic]="epic" />
+            }
             <span class="summary-actions">
               @if (updateFailed()) {
                 <button type="button" appLink (click)="againFilters()" i18n>Try again</button>
               }
               <!-- The empty result's frame has its own (filters frame 08). -->
-              @if (filtered() && items.length > 0) {
+              @if (epic) {
+                <button type="button" appLink (click)="clear()" i18n>Show all</button>
+                <a appLink [routerLink]="['/issues', epic.key]" i18n>Open the epic</a>
+              } @else if (filtered() && items.length > 0) {
                 <button type="button" appLink (click)="clear()" i18n>Clear filters</button>
               }
             </span>

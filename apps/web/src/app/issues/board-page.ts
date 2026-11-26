@@ -45,7 +45,7 @@ import { BUSY_DELAY_MS } from '../ui/atoms/button';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { reducedMotion, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { ResultSummary } from '../ui/atoms/result-summary';
-import { EpicTag } from '../ui/atoms/epic-tag';
+import { EpicShown } from './epic-shown';
 import { Retry, focusHeading } from '../ui/atoms/retry';
 import { SprintMeter, daysLeft, formatDay } from '../ui/atoms/sprint-meter';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
@@ -106,13 +106,13 @@ import { LABEL_FILTER, type LabelFilter } from './label-chips';
 import { EPIC_FILTER, type EpicFilter } from './epic-filter';
 import {
   canonicalFilters,
-  FILTER_KEYS,
   filterParams,
   filtersKey,
   folded,
   hasFilters,
   nameIn,
   NO_FILTERS,
+  oneEpic,
   parseFilters,
   summary,
   type Filters,
@@ -173,7 +173,7 @@ const UNDO = $localize`Undo`;
     ButtonDirective,
     LinkDirective,
     ResultSummary,
-    EpicTag,
+    EpicShown,
     SprintMeter,
     StatusGlyph,
     Page,
@@ -553,15 +553,8 @@ export class BoardPage {
   readonly epicsShown = computed(() => this.shownFilters().epic);
   /** The board shows one epic and nothing else: the Showing line draws its tag and offers Show all and Open the epic (epics design, "The web: the board and the issue list"). */
   protected readonly epicShown = computed(() => {
-    const filters = this.shownFilters();
-    const [only, ...rest] = filters.epic;
-    const alone =
-      !this.changedOnly() &&
-      filters.text === null &&
-      FILTER_KEYS.every((key) => key === 'epic' || filters[key].length === 0);
-    return alone && only !== undefined && only !== 'none' && rest.length === 0
-      ? this.epicNamed(only)
-      : null;
+    const only = this.changedOnly() ? null : oneEpic(this.shownFilters());
+    return only === null ? null : this.epicNamed(only);
   });
   /** The card a label or epic press came from, and the pill of its filter: once the board answers, focus goes to the card's title, or to the pill when the card has left the board. */
   private pressedFrom: { key: string; pill: string } | null = null;

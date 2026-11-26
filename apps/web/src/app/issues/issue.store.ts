@@ -45,8 +45,11 @@ export type SaveOutcome =
   | { ok: false; reason: SaveReason }
   | { ok: false; reason: 'invalid'; fields: Readonly<Record<string, string>> };
 
-/** A parent change (epics design, "The web: the Parent row"): `move` is the request an Undo names, absent when the order wrote nothing. */
-export type ParentOutcome = { ok: true; move?: string } | Exclude<SaveOutcome, { ok: true }>;
+/** A parent change (epics design, "The web: the Parent row"): `move` is the request an Undo names, absent when the order wrote nothing; `epic`, the key of the epic picked when it was deleted or is no longer an epic. */
+export type ParentOutcome =
+  | { ok: true; move?: string }
+  | Exclude<SaveOutcome, { ok: true }>
+  | { ok: false; reason: 'gone'; epic: string };
 /** An Undo of a parent change; `epic` is the server's sentence naming the epic that is gone. */
 export type ParentUndoOutcome =
   { ok: true } | { ok: false; reason: UndoReason | 'dropped'; epic?: string };
@@ -630,6 +633,12 @@ export class IssueStore {
         if (!(await this.refresh(run))) {
           if (this.run !== run) return DROPPED;
           this.issue.set(this.confirmed);
+        }
+        // The epic picked was deleted or is no longer one: said by its key, and the menu's list read again without it.
+        const refusedParent = result.status === 422 ? result.error.fields?.['parent'] : undefined;
+        if (body.parent && (refusedParent === 'unknown' || refusedParent === 'not_epic')) {
+          await this.epicChoices.reloadEpics();
+          return { ok: false, reason: 'gone', epic: body.parent };
         }
         return { ok: false, reason };
       } finally {

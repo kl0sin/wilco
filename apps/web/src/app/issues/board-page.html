@@ -169,11 +169,7 @@
               [style.display]="epic ? 'none' : null"
             />
             @if (epic) {
-              <span class="epic-shown" i18n
-                >Showing the issues of <app-epic-tag [epic]="epic" /><span class="tw:sr-only">{{
-                  epic.title
-                }}</span></span
-              >
+              <app-epic-shown [epic]="epic" />
             }
             @if (updateFailed()) {
               <span role="alert">{{ updateFailedText }}</span>&ngsp;

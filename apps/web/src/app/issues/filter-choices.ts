@@ -111,6 +111,13 @@ export class FilterChoices {
     });
   }
 
+  /** The epics read again (one was deleted or is no longer an epic): the list shown stays until the answer. */
+  reloadEpics(): Promise<void> {
+    this.asked.epics = false;
+    this.foundEpics.set([]);
+    return this.loadEpics();
+  }
+
   /** Reads `/projects/<key>/<what>`; an answer for a project left meanwhile is dropped, a failure lets the next ask try again. */
   private once<T>(
     what: string,

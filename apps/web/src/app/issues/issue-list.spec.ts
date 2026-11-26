@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import type { IssueListItem } from '@wilco/contracts';
 import { declared } from '../ui/atoms/testing';
 import { IssueList } from './issue-list';
-import { fleetIssue, listItem } from './testing';
+import { fleetIssue, listItem, type } from './testing';
 
 const items = [
   listItem(fleetIssue({ priority: 'high', size: 'M' })),
@@ -216,6 +216,26 @@ describe('IssueList', () => {
     expect(described(el, first)[0]).toBe(`Epic: ${DRIVER.title}.`);
     expect(described(el, second)).not.toContain(undefined);
     expect(described(el, second).some((words) => words?.startsWith('Epic'))).toBe(false);
+  });
+
+  // One list's quiet epic row is One list's alone (epics design): here an epic is a row as any other.
+  it('draws an epic’s own row as any row: its type glyph, its title, its priority and face', async () => {
+    const epic = fleetIssue({
+      key: DRIVER.key,
+      title: DRIVER.title,
+      type: type('Epic'),
+      epicColor: DRIVER.color,
+      priority: 'high',
+    });
+    const { el } = await render({ items: [listItem(epic)], epics: true });
+    const row = el.querySelector('li.wl-row');
+    expect([
+      row?.querySelector('app-type-icon') !== null,
+      row?.querySelector('app-epic-tag'),
+      row?.querySelector('.title')?.classList.contains('quiet'),
+      row?.querySelector('.priority')?.classList.contains('kept'),
+      row?.querySelector('.face')?.classList.contains('kept'),
+    ]).toEqual([true, null, false, false, false]);
   });
 
   it('has no Epic column in a project without an epic type', async () => {

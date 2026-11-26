@@ -200,8 +200,19 @@
 .parent {
   max-inline-size: min(100%, var(--parent-pill));
 }
-/* Parent's options: the epic's key in mono before its tag (epics design, as the Parent row's menu). */
+/* Parent's options, one line as the Parent row's menu (epics design): the key in mono keeps its width, the tag gives way and cuts its name. */
+.epic-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+.epic-line app-epic-tag {
+  min-inline-size: 0;
+}
 .epic-key {
+  flex: none;
   font-family: var(--font-mono);
   font-stretch: var(--stretch-mono);
   font-size: var(--fs-mono-xs);

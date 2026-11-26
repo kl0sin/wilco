@@ -62,6 +62,7 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
                 compact
                 withLabels
                 [epic]="epicPlace()"
+                quietEpics
               />
             </li>
           } @else {
@@ -81,6 +82,7 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
                 compact
                 withLabels
                 [epic]="epicPlace()"
+                quietEpics
                 [shortcuts]="canMove ? shortcuts : null"
               >
                 @if (canMove) {

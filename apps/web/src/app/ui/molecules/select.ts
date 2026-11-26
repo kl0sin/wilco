@@ -80,6 +80,8 @@ const PROPERTY_POSITIONS: ConnectedPosition[] = POSITIONS.map((position) => ({
 }));
 /** The pill look: under the pill from its start, or from its end when a pill near the right edge has no room for the panel. */
 const PILL_POSITIONS: ConnectedPosition[] = [...POSITIONS, ...PROPERTY_POSITIONS];
+/** The property and pill panels, pushed inside the viewport 16 px from its edges. CDK measures a push past the end and the bottom against the margins' sum, so naming the start and top margins alone keeps 16 px on all four sides. */
+const PUSH_MARGIN = { top: 16, start: 16 };
 
 /** `field`: the 40 px form control. `property`: the Details rail's value (issue-c-rail frames 01 to 06), the shared `.wl-prop` look: as tall as a rail row (`--prop-row`), transparent until hovered, its chevron always there in `--text3`. `pill`: a property in a row of pills (the New issue dialog, variant B), `property-pill.css`: as wide as its value, no chevron, filled while set and an outline while the chosen option is `unset`; the property look's panel. */
 export type SelectLook = 'field' | 'property' | 'pill';
@@ -158,6 +160,8 @@ export type SelectLook = 'field' | 'property' | 'pill';
       [cdkConnectedOverlayOpen]="open()"
       [cdkConnectedOverlayPositions]="placed()"
       [cdkConnectedOverlayWidth]="(look() === 'field' && width()) || 'auto'"
+      [cdkConnectedOverlayPush]="look() !== 'field'"
+      [cdkConnectedOverlayViewportMargin]="look() === 'field' ? 0 : pushMargin"
       (overlayOutsideClick)="close(false)"
       (detach)="close(true)"
       (attach)="focusList()"
@@ -390,10 +394,10 @@ export type SelectLook = 'field' | 'property' | 'pill';
     :host([data-look='property']) .reason {
       padding-inline-start: var(--space-8);
     }
-    /* At least --select-menu-min wide, and as wide as the trigger when that is wider. */
+    /* At least --select-menu-min wide, and as wide as the trigger when that is wider; never wider than the viewport within its 16 px margins, where the overlay pushes it. */
     .panel--property {
       --select-menu-min: 240px;
-      --menu-min-width: var(--select-menu-min);
+      --menu-min-width: min(var(--select-menu-min), 100vw - 2 * var(--space-16));
       /* The ring goes round the filled option, in the panel's padding: in dark the fill is --text itself. */
       --select-chosen-offset: 1px;
       inline-size: var(--select-trigger-width);
@@ -459,6 +463,7 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   protected readonly labelId = `${this.base}-label`;
   protected readonly valueId = `${this.base}-value`;
   protected readonly listboxId = `${this.base}-listbox`;
+  protected readonly pushMargin = PUSH_MARGIN;
   protected readonly reasonId = `${this.base}-reason`;
   protected readonly placed = computed(
     () => ({ field: POSITIONS, property: PROPERTY_POSITIONS, pill: PILL_POSITIONS })[this.look()],

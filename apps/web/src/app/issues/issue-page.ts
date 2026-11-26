@@ -92,6 +92,9 @@ const parentSaid = (key: string, epic: string | null) =>
   epic === null
     ? $localize`${key}:key: has no epic now.`
     : $localize`${key}:key: is now in ${epic}:epic:.`;
+/** A parent pick refused because the epic was deleted or is no longer one (epics design: a refusal says why). */
+const epicGone = (epic: string) =>
+  $localize`${epic}:epic: was deleted or is no longer an epic. The issue was updated.`;
 const FURTHER = $localize`That comment is further back. Show earlier to reach it.`;
 /** What writing a comment says (comments design "The composer", "Editing in place", "Deleting"; plan Task 3.8's table). Refusals are toasts; the foot's lines are said where the person is. */
 const COMMENT_CONFLICT = $localize`This comment changed while you were editing. Your change was not saved.`;
@@ -636,7 +639,8 @@ export class IssuePage {
     this.toasts.show(parentSaid(issue.key, name), 'done', undefined, undo);
     const outcome = await written;
     if (!outcome.ok) {
-      this.settle(outcome);
+      if ('epic' in outcome) this.toasts.show(epicGone(outcome.epic));
+      else this.settle(outcome);
       return false;
     }
     if (outcome.move === undefined && this.toasts.current()?.action === undo)
@@ -655,8 +659,11 @@ export class IssuePage {
     else if (outcome.reason === 'not_saved') this.toasts.show(undoNotSaved(key));
     else if (outcome.reason !== 'dropped')
       this.toasts.show(undoMessage(outcome.reason, 'issue', key, { epic: outcome.epic ?? '' }));
-    if (!document.activeElement || document.activeElement === document.body)
-      this.soon(() => this.rail()?.focusParent());
+    // Decided after the render: the toast's Undo still holds focus until its new message takes it away.
+    this.soon(() => {
+      const at = document.activeElement;
+      if (!at || at === document.body || !at.isConnected) this.rail()?.focusParent();
+    });
   }
 
   /** Settles a rail change and answers whether it saved; `closed` (nothing to save) is not a save. */
