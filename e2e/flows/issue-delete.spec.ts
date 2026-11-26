@@ -83,7 +83,12 @@ test('Delete an issue from the command menu: typed only, the confirm with Cancel
   await expect(page.getByText('Route screen forgets the route after a phone call')).toHaveCount(0);
   expect((await page.request.get(`/api/v1/issues/${key}`)).status()).toBe(404);
 
+  // The archive names the project's configuration version it was read at.
+  const { configVersion } = (await (await page.request.get(`/api/v1/projects/${DSP}`)).json()) as {
+    configVersion: number;
+  };
   const archived = await page.request.post(`/api/v1/projects/${DSP}/archive`, {
+    data: { version: configVersion },
     headers: origin(page),
   });
   expect(archived.ok()).toBe(true);

@@ -37,10 +37,15 @@ test('the Details rail works with the keyboard alone, keeps its values after a r
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp(`/issues/${KEY}-1$`));
 
-  // From the status pill, Tab goes to the copy line for an assistant (an open issue, P2B decision 22), then into the rail: its first control is the assignee.
-  await page.getByRole('button', { name: 'To do', exact: true }).focus();
+  // From the status pill, Tab goes to "Send to" beside it (the first forward status), then to the copy line for an assistant (an open issue, P2B decision 22), then into the rail: its first control is the assignee. The order the row reads in. "Send to Reopened" on a fresh To do issue is what the software template's lane order gives today (To do, Reopened, In progress); whether the first target should skip Reopened is an open question, and a change of that rule shows here.
+  const pill = page.getByRole('button', { name: 'To do', exact: true });
+  const sendTo = page.getByRole('button', { name: 'Send to Reopened', exact: true });
+  const copy = page.getByRole('button', { name: 'Copy line for assistant' });
+  await pill.focus();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Copy line for assistant' })).toBeFocused();
+  await expect(sendTo).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(copy).toBeFocused();
   await page.keyboard.press('Tab');
   const assignee = page.getByRole('button', { name: 'Assignee: Unassigned' });
   await expect(assignee).toBeFocused();
@@ -132,5 +137,24 @@ test('the Details rail works with the keyboard alone, keeps its values after a r
   // Polled: right after the resize the rail is swapped for the narrow disclosure, and a heading read in between has no box.
   await expect.poll(async () => (await top('Details')) < (await top('Description'))).toBe(true);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // The keyboard still reads the row as it is drawn: "Send to" beside the pill, the copy line under them.
+  const box = async (button: typeof pill) => {
+    const found = await button.boundingBox();
+    if (!found) throw new Error('a header button has no box');
+    return found;
+  };
+  const pillBox = await box(pill);
+  const sendBox = await box(sendTo);
+  const copyBox = await box(copy);
+  expect(
+    Math.abs(sendBox.y + sendBox.height / 2 - (pillBox.y + pillBox.height / 2)),
+  ).toBeLessThanOrEqual(1);
+  expect(sendBox.x).toBeGreaterThan(pillBox.x + pillBox.width);
+  expect(copyBox.y).toBeGreaterThanOrEqual(pillBox.y + pillBox.height);
+  await pill.focus();
+  await page.keyboard.press('Tab');
+  await expect(sendTo).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(copy).toBeFocused();
   await checkAccessibility(page, 'the issue page at 390 px');
 });

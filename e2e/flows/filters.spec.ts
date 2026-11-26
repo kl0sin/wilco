@@ -135,11 +135,13 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
   // The sprint: one open sprint holds two issues; the pill offers "Backlog" and the sprint, one at a time, last in the address.
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await shown(issues.map(([title]) => title));
+  // The first open sprint names its day (decision 13): the organisation's today, as the API reads it.
+  const { today } = await api<{ today: string }>(page, 'GET', `/projects/${KEY}/sprints`);
   const sprints = await api<{ sprints: { number: number; name: string }[] }>(
     page,
     'POST',
     `/projects/${KEY}/sprints`,
-    { name: `Depot floor ${run}` },
+    { name: `Depot floor ${run}`, startDate: today },
   );
   const planned = sprints.sprints.find((sprint) => sprint.name === `Depot floor ${run}`);
   await api(page, 'POST', `/projects/${KEY}/order`, {

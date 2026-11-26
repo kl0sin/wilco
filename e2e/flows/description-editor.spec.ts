@@ -76,8 +76,8 @@ test('the description editor on the issue page keeps every line it was not asked
   await page.goto(`/issues/${ISSUE}`);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Route lost after a call');
 
-  // E opens the editor in place; the kept HTML block shows as its source, named.
-  await page.getByRole('heading', { level: 1 }).click();
+  // E opens the editor in place; the kept HTML block shows as its source, named. The click that hands the keys to the page lands on the section's heading, not on the title, which is a button that opens its own field.
+  await page.getByRole('heading', { level: 2, name: 'Description' }).click();
   await page.keyboard.press('e');
   await expect(toolbar(page)).toBeVisible();
   await expect(editor(page)).toBeFocused();
@@ -99,7 +99,7 @@ test('the description editor on the issue page keeps every line it was not asked
   );
 
   // E, then typing with no pause: every key lands in the description, none is left to the page while the field opens; Cancel stores nothing.
-  await page.getByRole('heading', { level: 1 }).click();
+  await page.getByRole('heading', { level: 2, name: 'Description' }).click();
   await page.keyboard.press('e');
   await page.keyboard.type('Typed at once');
   await expect(editor(page)).toContainText('Typed at once');
@@ -208,6 +208,8 @@ test('the description editor on the issue page keeps every line it was not asked
     true,
   );
   expect(await toolbar(page).evaluate((bar) => bar.scrollWidth > bar.clientWidth)).toBe(true);
+  // Opening the editor scrolls the page by however tall the header is, and a control left half under the sticky top line counts for axe as a target too small. That is a reading of the scroll position, not of the row (the status pill and Send to are both 32 px tall with 12 px between them): read the page from its top, the header and the open editor both in sight.
+  await page.evaluate(() => scrollTo(0, 0));
   await checkAccessibility(page, 'the description editor at 390 px');
   // The link popover stays on the screen, and Tab goes round inside it, Add included (KEYBOARD-3, KEYBOARD-5).
   await caretAfter(page, editor(page).getByText('ask QA twice', { exact: true }));
