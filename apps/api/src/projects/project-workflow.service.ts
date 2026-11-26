@@ -17,6 +17,7 @@ import { type AuditChange, AuditLogService } from '../audit/audit-log.service.js
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { validationFailed } from '../http/api-error.js';
+import { typeBecameEpic } from '../issues/epics.js';
 import { IssueService } from '../issues/issue.service.js';
 import { type ConfigWork, configCommand, settingsError } from './config-command.js';
 
@@ -84,6 +85,8 @@ export class ProjectWorkflowService {
           if (type.level === 'standard') await keepsStandardType(trx, project.id, typeId);
           // A level change turns every issue of the type into an epic or back, with no history row: only while no live issue uses it, as a status's category (decision 9).
           if (await inUse(trx, 'type_id', project.id, typeId)) throw settingsError.typeInUse();
+          // Into epic: its issues (all deleted) get a colour and lose any parent, and old children pointing at them are let go (epics design, "The rule").
+          if (body.level === 'epic') await typeBecameEpic(trx, project.id, typeId, access.caller);
         }
         await trx
           .updateTable('issue_type')

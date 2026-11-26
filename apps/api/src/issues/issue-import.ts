@@ -10,6 +10,7 @@ import { ImportRefused } from '../import/jira-site.js';
 import { PLACEHOLDER_DOMAIN } from '../people/placeholder-users.js';
 import { json } from './history-rows.js';
 import { rankAfterLast } from './issue.service.js';
+import { nextEpicColor } from './epics.js';
 import { lockProject } from './sprint-settle.js';
 
 export type ImportRun = {
@@ -146,6 +147,12 @@ export class IssueImport {
       if ((await lockProject(trx, run.project.id)).archived_at !== null)
         throw archived(run.project.key);
       const rank = await rankAfterLast(trx, run.project.id);
+      // An epic-level issue gets a colour by the create's rule, under this lock, in insert order (epics design, "The trial import"); no parent is written.
+      const type = await trx
+        .selectFrom('issue_type')
+        .select('level')
+        .where('id', '=', issue.typeId)
+        .executeTakeFirst();
       const inserted = await trx
         .insertInto('issue')
         .values({
@@ -168,6 +175,7 @@ export class IssueImport {
           updated_at: issue.updatedAt,
           source: run.source,
           external_id: issue.externalId,
+          epic_color: type?.level === 'epic' ? await nextEpicColor(trx, run.project.id) : null,
         })
         // The partial unique index (0003) is inferred only when its predicate is repeated.
         .onConflict((oc) =>

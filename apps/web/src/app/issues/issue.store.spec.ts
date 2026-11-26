@@ -80,6 +80,24 @@ describe('IssueStore', () => {
       paths.includes('/users'),
     ]).toEqual([['Anna K.', 'Piotr'], true, false]);
   });
+  // Epics plan task 1.9: an answer with an epic, a colour and counts parses.
+  it('parses an issue answer with its epic, its colour and its counts', async () => {
+    const driver = { key: 'FLT-180', title: 'Driver app works offline', color: 'violet' as const };
+    const answer = fleetIssue({
+      parentId: '019aa0c0-0000-7000-8000-000000000180',
+      parent: driver,
+      epicColor: 'plum',
+      children: { todo: 3, inProgress: 2, done: 1 },
+    });
+    const { store } = await setup({ 'GET /issues/FLT-449': ok(answer) });
+    const issue = store.issue();
+    expect([store.state(), issue?.parent, issue?.epicColor, issue?.children]).toEqual([
+      'ready',
+      driver,
+      'plum',
+      { todo: 3, inProgress: 2, done: 1 },
+    ]);
+  });
   it('keeps working with "Unassigned" only when the people could not be loaded', async () => {
     const { store } = await setup({ 'GET /projects/FLT/people': { status: 500, body: '' } });
     expect([store.state(), store.people(), store.issue()?.key]).toEqual(['ready', [], 'FLT-449']);

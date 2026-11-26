@@ -6,6 +6,11 @@ import {
   type ActivityShow,
   type CreateIssue,
   type CustomValue,
+  EPIC_COLORS,
+  type EpicColor,
+  type EpicRef,
+  type EpicList,
+  type EpicListQuery,
   type HistoryChange,
   type HistoryEntry,
   type HistoryPage,
@@ -60,9 +65,11 @@ import { settingsError } from '../projects/config-command.js';
 import { shownFields, toProjectField } from '../projects/project-detail.js';
 import { commentNotFound, readComments } from './comment-rows.js';
 import { actorColumns, json, peopleById } from './history-rows.js';
+import { hasLiveChild, letGoOldChildren, liveParents, lockEpic, nextEpicColor } from './epics.js';
 import { parseIssueKey } from './issue-key.js';
 import { fillLinks, visibleLinkEvent } from './link-rows.js';
-import { listRows, toListItem } from './list-rows.js';
+import { childCounts, epicList, NO_CHILDREN } from './epic-rows.js';
+import { epicRef, listRows, openSprint, toListItem, withEpic } from './list-rows.js';
 import {
   inBacklog,
   lockProject,
@@ -70,7 +77,6 @@ import {
   settleIn,
   settleSprints,
   stillMay,
-  today,
 } from './sprint-settle.js';
 import { applyTransition, moveRefusals, reachableFrom } from './transition-step.js';
 
@@ -118,7 +124,8 @@ export type IssueFilter = {
   types?: readonly string[] | undefined; // type names, case-insensitive
   priorities?: readonly Priority[] | undefined;
   labels?: readonly string[] | undefined; // case-insensitive
-  parentKey?: string | undefined;
+  parentKey?: string | undefined; // MCP's `parent`: an epic's key, or `none`; read as `epics` with one value
+  epics?: readonly string[] | undefined; // epics' keys, and `none` for a standard issue with no live epic (epics design, "Reads")
   updatedSince?: string | undefined;
   text?: string | undefined; // part of the title, or the start of the key
   sprint?: 'backlog' | number | undefined; // the backlog (decision 18) or one sprint by number; needs projectKey
@@ -150,10 +157,11 @@ export class IssueService {
     private readonly audit: AuditLogService,
   ) {}
 
+  // `parentKey` is MCP's way to name the epic (create_issue's `parent`); REST names it by `parentId`. Both are checked alike and refused as `parentId`.
   async create(
     access: Access,
     projectKey: string,
-    input: CreateIssue,
+    input: CreateIssue & { parentKey?: string },
   ): Promise<{ issue: Issue; created: boolean }> {
     const { caller } = access;
     // Hidden or missing: 404, not recorded.
@@ -217,7 +225,7 @@ export class IssueService {
             ? undefined
             : trx
                 .selectFrom('issue_type')
-                .select('id')
+                .select(['id', 'level'])
                 .where('project_id', '=', project.id)
                 .where('id', '=', input.typeId)
                 .where('retired_at', 'is', null)
@@ -227,6 +235,22 @@ export class IssueService {
         const fields: Record<string, string> = {};
         if (input.typeId !== undefined && !type) fields.typeId = 'unknown';
         if (input.assigneeId != null && !assignee) fields.assigneeId = 'unknown';
+        // The epic it is made in, read FOR SHARE under the project lock; an epic has none (epics design, "The rule").
+        const isEpic = type?.level === 'epic';
+        let parentId: string | null = null;
+        if (input.parentId !== undefined || input.parentKey !== undefined) {
+          // MCP names the epic by its key: one of another project is as unknown as a missing one.
+          const named = input.parentKey === undefined ? null : parseIssueKey(input.parentKey);
+          const epic =
+            input.parentId !== undefined
+              ? await lockEpic(trx, project.id, { id: input.parentId })
+              : named?.projectKey === project.key
+                ? await lockEpic(trx, project.id, { number: named.number })
+                : 'unknown';
+          if (typeof epic === 'string') fields.parentId = epic;
+          else if (isEpic) fields.parentId = 'epic';
+          else parentId = epic.id;
+        }
         if (Object.keys(fields).length > 0) throw validationFailed(fields);
 
         const [defaultType, defaultStatus] = await Promise.all([
@@ -275,6 +299,8 @@ export class IssueService {
             size: input.size ?? null,
             rank,
             created_via: caller.via,
+            parent_id: parentId,
+            epic_color: isEpic ? await nextEpicColor(trx, project.id) : null,
           })
           .returning('id')
           .executeTakeFirstOrThrow()
@@ -310,8 +336,13 @@ export class IssueService {
     const key = `${parsed.projectKey}-${parsed.number}`;
     return this.audit.refusals(() =>
       this.db.transaction().execute(async (trx) => {
-        // FOR KEY SHARE before the issue row (decision 4): it waits for a settings command, never for another issue command; the issue query below checks visibility again after the wait.
-        const project = await lockVisibleProject(trx, access, parsed.projectKey, 'key share');
+        // FOR KEY SHARE before the issue row (decision 4): it waits for a settings command, never for another issue command; the issue query below checks visibility again after the wait. A type change takes the project as a move does (epics design, "Why these locks hold the rule"): becoming an epic lets old children go under this issue's lock, while a /order holds its moving issues and then waits on its epic, so both queue on the project first or they could deadlock.
+        const project = await lockVisibleProject(
+          trx,
+          access,
+          parsed.projectKey,
+          input.typeId === undefined ? 'key share' : 'no key update',
+        );
         if (!project) throw refuse.issueNotFound();
         const current = await trx
           .selectFrom('issue')
@@ -330,6 +361,8 @@ export class IssueService {
             'issue.labels',
             'issue.size',
             'issue.custom_values',
+            'issue.parent_id',
+            'issue.epic_color',
           ])
           .where('issue.project_id', '=', project.id)
           .where('project.key', '=', parsed.projectKey)
@@ -346,6 +379,29 @@ export class IssueService {
           projectVisibility: current.visibility as Visibility,
         };
         if (!allowed(access.ability, 'update', subject('Issue', issueSubject)))
+          throw new Denied({
+            action: 'issue_updated',
+            outcome: 'denied',
+            ...byCaller(caller),
+            target: { type: 'issue', id: current.id },
+            details: { key },
+          });
+        // A changed colour is the project Admin's (epics design, "Permissions"): after the update ability, before the archive and the version, so a Member's refusal is recorded whatever else the body holds. Checked only when it differs, so an unchanged colour is never refused.
+        const newColor =
+          input.epicColor !== undefined && input.epicColor !== current.epic_color
+            ? input.epicColor
+            : undefined;
+        if (
+          newColor !== undefined &&
+          !allowed(
+            access.ability,
+            'administer',
+            subject('Project', {
+              id: current.project_id,
+              visibility: current.visibility as Visibility,
+            }),
+          )
+        )
           throw new Denied({
             action: 'issue_updated',
             outcome: 'denied',
@@ -374,7 +430,7 @@ export class IssueService {
           newType !== undefined
             ? trx
                 .selectFrom('issue_type')
-                .select(['id', 'name'])
+                .select(['id', 'name', 'level'])
                 .where('project_id', '=', current.project_id)
                 .where('id', '=', newType)
                 .where('retired_at', 'is', null)
@@ -385,6 +441,25 @@ export class IssueService {
         const fields: Record<string, string> = {};
         if (newType !== undefined && !type) fields.typeId = 'unknown';
         if (newAssignee != null && !assignee) fields.assigneeId = 'unknown';
+        // A level change keeps the epics rule (epics design, "The rule"): into an epic only out of a live epic, out of one only with no live child. Read under the issue's lock, which a parent write's FOR SHARE on it waits for.
+        const oldType =
+          type || newColor !== undefined
+            ? await trx
+                .selectFrom('issue_type')
+                .select(['name', 'level'])
+                .where('id', '=', current.type_id)
+                .executeTakeFirstOrThrow()
+            : undefined;
+        const levelAfter = type?.level ?? oldType?.level;
+        const toEpic = type !== undefined && type.level === 'epic' && oldType?.level !== 'epic';
+        const toStandard = type !== undefined && type.level !== 'epic' && oldType?.level === 'epic';
+        const parentNow = toEpic
+          ? (await liveParents(trx, [current.id])).get(current.id)?.parent
+          : null;
+        if (parentNow) fields.typeId = 'has_parent';
+        if (toStandard && (await hasLiveChild(trx, current.project_id, current.id)))
+          fields.typeId = 'has_children';
+        if (newColor !== undefined && levelAfter !== 'epic') fields.epicColor = 'not_epic';
         // Checked against the type the issue has after this save; refused with the built-in fields in one answer.
         const custom = await customChanges(
           trx,
@@ -423,13 +498,25 @@ export class IssueService {
           set.description = input.description;
         }
         if (type) {
-          const old = await trx
-            .selectFrom('issue_type')
-            .select('name')
-            .where('id', '=', current.type_id)
-            .executeTakeFirstOrThrow();
-          change('type', [current.type_id, type.id], [old.name, type.name]);
+          change('type', [current.type_id, type.id], [oldType?.name ?? null, type.name]);
           set.type_id = type.id;
+          // The colour comes and goes with the level, with no row of its own: the type row says it.
+          if (toEpic) set.epic_color = newColor ?? (await nextEpicColor(trx, current.project_id));
+          if (toStandard) set.epic_color = null;
+        }
+        // A stored parent that is no longer a live epic is cleared as the issue becomes one, so no epic keeps a parent a restore could bring back.
+        if (toEpic && current.parent_id !== null) {
+          const stale = await trx
+            .selectFrom('issue')
+            .select('number')
+            .where('id', '=', current.parent_id)
+            .executeTakeFirstOrThrow();
+          change(
+            'parent',
+            [current.parent_id, null],
+            [`${parsed.projectKey}-${stale.number}`, null],
+          );
+          set.parent_id = null;
         }
         if (differs(input.assigneeId, current.assignee_id)) {
           change('assignee', [current.assignee_id, input.assigneeId], [null, null]);
@@ -454,6 +541,10 @@ export class IssueService {
         if (differs(input.size, current.size)) {
           change('size', [current.size, input.size], [current.size, input.size]);
           set.size = input.size;
+        }
+        if (newColor !== undefined && !toEpic) {
+          change('color', [current.epic_color, newColor], [current.epic_color, newColor]);
+          set.epic_color = newColor;
         }
         // After the built-in fields, in the organisation's field order (decision 23).
         for (const row of custom.changes)
@@ -483,6 +574,8 @@ export class IssueService {
             )
             .execute();
         }
+        // Live issues still pointing at it from an earlier time as an epic are let go, so none rejoins it unasked.
+        if (toEpic) await letGoOldChildren(trx, current.project_id, [current.id], caller);
         const loaded = await this.load(trx, idIs(current.id));
         if (!loaded) throw new Error('The issue just updated cannot be read back.');
         return loaded.issue;
@@ -854,7 +947,7 @@ export class IssueService {
     const afterTime =
       order === 'updated' && cursor !== undefined ? decodeSearchCursor(cursor) : undefined;
     const { projectKey, statuses, category, assignees, types, priorities, labels } = filter;
-    const { parentKey, updatedSince, text, sprint, open, resolvedSince } = filter;
+    const { parentKey, epics, updatedSince, text, sprint, open, resolvedSince } = filter;
     if (order === 'rank' && projectKey === undefined)
       throw new Error('The rank order is per project.');
     if (sprint !== undefined && projectKey === undefined)
@@ -864,9 +957,13 @@ export class IssueService {
     // A sprint's list is a sprint read: sprints whose last day passed end first (decision 17).
     if (sprint !== undefined && project && !db.isTransaction)
       await settleSprints(db, this.audit, project.id);
-    // A parent that cannot exist is a filter that matches nothing, not a lookup that fails.
-    const parent = parentKey === undefined ? undefined : parseIssueKey(parentKey);
-    if (parent === null) return { items: [], nextCursor: null };
+    // The epic filter: its keys resolved first to live epics the caller sees, so one key walks `issue_parent_list` (epics design, "Reads"). A key that is malformed, unknown, deleted, hidden, of another project or not an epic matches nothing, never a refusal.
+    const epicValues = epics ?? (parentKey === undefined ? undefined : [parentKey]);
+    const noEpic = epicValues?.includes('none') ?? false;
+    const epicIds =
+      epicValues === undefined ? [] : await this.liveEpicIds(db, access, epicValues, project?.id);
+    if (epicValues !== undefined && !noEpic && epicIds.length === 0)
+      return { items: [], nextCursor: null };
     const assigned = assignees?.filter((id): id is string => id !== null) ?? [];
     const unassigned = assignees?.includes(null) ?? false;
 
@@ -922,18 +1019,15 @@ export class IssueService {
           sql<SqlBool>`exists (select from unnest(issue.labels) as l(name) where lower(l.name) in (select lower(v) from unnest(${labels}::text[]) as v))`,
         ),
       )
-      // The parent must be visible too: a hidden one matches nothing, as a missing one does.
-      .$if(parent !== undefined, (query) =>
-        query.where('issue.parent_id', 'in', (eb) =>
-          eb
-            .selectFrom('issue as parent')
-            .innerJoin('project as parent_project', 'parent_project.id', 'parent.project_id')
-            .select('parent.id')
-            .where('parent_project.key', '=', parent?.projectKey ?? '')
-            .where('parent.number', '=', parent?.number ?? 0)
-            .where('parent.deleted_at', 'is', null)
-            .where('parent.project_id', 'in', visibleProjectIds(db, access)),
-        ),
+      // Only a standard issue has an epic. `none` reads the join's own rule (`parent_type`, list-rows.ts), so a drifted parent counts as none.
+      .$if(epicValues !== undefined, (query) =>
+        query
+          .where('type.level', '=', 'standard')
+          .where(
+            epicIds.length === 1 && !noEpic
+              ? sql<SqlBool>`issue.parent_id = ${epicIds[0]}::uuid`
+              : sql<SqlBool>`(issue.parent_id = any(${epicIds}::uuid[]) or (${noEpic}::boolean and parent_type.id is null))`,
+          ),
       )
       .$if(updatedSince !== undefined, (query) =>
         query.where(sql<SqlBool>`issue.updated_at >= ${updatedSince}::timestamptz`),
@@ -1002,6 +1096,42 @@ export class IssueService {
           ? encodeCursor(order === 'rank' ? [last.done, last.rank] : [last.time, last.id])
           : null,
     };
+  }
+
+  // The ids of the live epics among `values` (keys, and anything else, which matches nothing) in projects the caller sees, in `projectId` when given.
+  private async liveEpicIds(
+    db: Kysely<DB>,
+    access: Access,
+    values: readonly string[],
+    projectId: string | undefined,
+  ): Promise<string[]> {
+    const keys = values.flatMap((value) => parseIssueKey(value) ?? []);
+    if (keys.length === 0) return [];
+    const found = await db
+      .selectFrom('issue')
+      .innerJoin('project', 'project.id', 'issue.project_id')
+      .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
+      .select('issue.id')
+      .where((eb) =>
+        eb.or(
+          keys.map((key) =>
+            eb.and([eb('project.key', '=', key.projectKey), eb('issue.number', '=', key.number)]),
+          ),
+        ),
+      )
+      .where('issue.deleted_at', 'is', null)
+      .where('type.level', '=', 'epic')
+      .where('issue.project_id', 'in', visibleProjectIds(db, access))
+      .$if(projectId !== undefined, (query) =>
+        query.where('issue.project_id', '=', projectId ?? ''),
+      )
+      .execute();
+    return found.map((row) => row.id);
+  }
+
+  // `GET /projects/:key/epics`: a project read, 404 when hidden (epic-rows.ts).
+  async epics(access: Access, projectKey: string, query: EpicListQuery): Promise<EpicList> {
+    return epicList(this.db, await readableProject(this.db, access, projectKey), query);
   }
 
   // The command menu's search (`GET /issues?text=`): `search` across every project the caller reads, archived ones left out, in `search_issues`'s order, then the names of those projects. A project that became hidden between the two reads drops its rows rather than showing them nameless.
@@ -1266,6 +1396,17 @@ export class IssueService {
       ),
     );
     const nameOf = (id: string | null) => (id === null ? null : (persons.get(id)?.name ?? null));
+    // The epics a `parent` row names, as they are now while each is a live epic (epics design, "History").
+    const epics = await liveEpics(
+      db,
+      found.flatMap((row) =>
+        row.field_key === 'parent'
+          ? [row.old_value, row.new_value].filter((value) => typeof value === 'string')
+          : [],
+      ),
+    );
+    // null for no epic, the epic as it is now, or nothing when it is no longer a live epic.
+    const epicOf = (id: string | null) => (id === null ? null : epics.get(id));
 
     return page.map((group): HistoryEntry => {
       const own = found.filter(
@@ -1297,6 +1438,7 @@ export class IssueService {
             ...(typeof note === 'string' ? { note } : {}),
             ...(fieldName === undefined ? {} : { fieldName }),
             ...(row.link_id === null ? {} : { link: links.get(row.link_id) }),
+            ...(row.field_key === 'parent' ? epicFields(epicOf(oldId), epicOf(newId)) : {}),
           };
         }),
       };
@@ -1311,20 +1453,14 @@ export class IssueService {
 
   // Every issue answer is built here, with the database or a transaction, for the one issue the condition picks.
   private async load(db: Kysely<DB>, where: IssueCondition): Promise<Loaded | undefined> {
-    const row = await db
-      .selectFrom('issue')
+    const row = await withEpic(
+      db.selectFrom('issue').innerJoin('issue_type as type', 'type.id', 'issue.type_id'),
+    )
       .innerJoin('project', 'project.id', 'issue.project_id')
-      .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
       .innerJoin('status', 'status.id', 'issue.status_id')
       .innerJoin('user as reporter', 'reporter.id', 'issue.reporter_id')
       .leftJoin('user as assignee', 'assignee.id', 'issue.assignee_id')
-      // The open sprint only: an issue of an ended sprint, or of one whose last day passed and is not settled yet, is in the backlog (decision 24).
-      .leftJoin('sprint', (join) =>
-        join
-          .onRef('sprint.id', '=', 'issue.sprint_id')
-          .on('sprint.ended_at', 'is', null)
-          .on(sql<SqlBool>`sprint.end_date >= ${today}`),
-      )
+      .leftJoin('sprint', (join) => join.onRef('sprint.id', '=', 'issue.sprint_id').on(openSprint))
       .select([
         'issue.id',
         'issue.project_id',
@@ -1335,7 +1471,6 @@ export class IssueService {
         'issue.priority',
         'issue.labels',
         'issue.size',
-        'issue.parent_id',
         'issue.version',
         'issue.created_via',
         'issue.created_at',
@@ -1433,11 +1568,13 @@ export class IssueService {
         priority: row.priority as Priority,
         labels: row.labels,
         size: row.size as Size | null,
-        parentId: row.parent_id,
-        // Epics plan task 1.4 reads these by the read rule; until then no issue answers an epic, a colour or counts.
-        parent: null,
-        epicColor: null,
-        children: null,
+        parentId: row.epic_id,
+        parent: epicRef(row, row.project_key),
+        epicColor: row.own_color as EpicColor | null,
+        children:
+          row.type_level === 'epic'
+            ? ((await childCounts(db, row.project_id, [row.id])).get(row.id) ?? NO_CHILDREN)
+            : null,
         sprint:
           row.sprint_number === null || row.sprint_name === null
             ? null
@@ -1511,8 +1648,44 @@ export function activityPageQuery(
     order by e.occurred_at desc, max(e.id) desc
     limit ${limit}`;
 }
+// A `parent` change's epics: null for none, the epic as it is now, or absent (undefined) when it is no longer a live epic.
+const epicFields = (
+  old: EpicRef | null | undefined,
+  now: EpicRef | null | undefined,
+): Pick<HistoryChange, 'oldEpic' | 'newEpic'> => ({
+  ...(old === undefined ? {} : { oldEpic: old }),
+  ...(now === undefined ? {} : { newEpic: now }),
+});
+
+// The live epics among `ids`, by id, with their key, current title and colour. Read in the caller's snapshot.
+async function liveEpics(db: Kysely<DB>, ids: readonly unknown[]): Promise<Map<string, EpicRef>> {
+  const wanted = [
+    ...new Set(ids.filter((id): id is string => typeof id === 'string' && UUID.test(id))),
+  ];
+  if (wanted.length === 0) return new Map();
+  const found = await db
+    .selectFrom('issue')
+    .innerJoin('project', 'project.id', 'issue.project_id')
+    .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
+    .select(['issue.id', 'project.key', 'issue.number', 'issue.title', 'issue.epic_color'])
+    .where(sql<SqlBool>`issue.id = any(${wanted}::uuid[])`)
+    .where('issue.deleted_at', 'is', null)
+    .where('type.level', '=', 'epic')
+    .execute();
+  return new Map(
+    found.map((row) => [
+      row.id,
+      {
+        key: `${row.key}-${row.number}`,
+        title: row.title,
+        color: (row.epic_color ?? EPIC_COLORS[0]) as EpicColor,
+      },
+    ]),
+  );
+}
+
 // The history fields whose value is an id: the answer carries it as `oldId` and `newId`.
-const ID_FIELDS = new Set(['status', 'type', 'assignee']); // a custom field's rows are keyed by its id (UUID)
+const ID_FIELDS = new Set(['status', 'type', 'assignee', 'parent']); // a custom field's rows are keyed by its id (UUID)
 
 // `[done, rank]` of the last issue sent.
 // No NUL: PostgreSQL refuses it in text.

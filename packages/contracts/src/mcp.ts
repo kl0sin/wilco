@@ -259,6 +259,7 @@ const boardToolCard = z.object({
   stuckDays: z.nullable(z.int()),
   // The card's open blockers the token may see, oldest link first, as the board answers them (links design, "MCP and personal tokens"); the text does not name them.
   blockedBy: z.array(blockerSchema),
+  epic: z.nullable(z.string()), // the epic's key (epics design, "MCP and personal tokens")
 });
 const boardToolColumn = z.object({ status: z.string(), cards: z.array(boardToolCard) });
 export const getBoardOutput = z.object({

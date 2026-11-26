@@ -26,6 +26,7 @@ import type { DB } from '../db/db.types.js';
 import { apiError, forbidden, validationFailed } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
 import { actorColumns, json } from './history-rows.js';
+import { type Epic, epicRef, liveParents, lockEpic } from './epics.js';
 import { parseIssueKey } from './issue-key.js';
 import { neighbours, placeBlock, placeOf, type Project, rankRow, type Target } from './rank.js';
 import {
@@ -179,9 +180,29 @@ export class PlanningService {
               details: { key: `${project.key}-${row.number}` },
             });
 
+        const ids = moving.map((row) => row.id);
+        // The epic, after the moving issues are locked (epics design, "The rule"): undefined when the body names none, null to take the issues out.
+        let epic: Epic | null | undefined;
+        if (input.parent === null) epic = null;
+        else if (input.parent !== undefined) {
+          const found = await lockEpic(trx, project.id, {
+            number: numberOf(input.parent, 'parent'),
+          });
+          if (typeof found === 'string') throw validationFailed({ parent: found });
+          epic = found;
+        }
+        // Each issue's level and live epic, read after its lock: an epic has no parent.
+        const live = await liveParents(trx, ids);
+        if (epic !== undefined && moving.some((row) => live.get(row.id)?.level !== 'standard'))
+          throw validationFailed({ keys: 'epic' });
+        const parentNow = (row: Moving): Epic | null => live.get(row.id)?.parent ?? null;
+        const movesParent = (row: Moving): boolean =>
+          epic !== undefined && (parentNow(row)?.id ?? null) !== (epic?.id ?? null);
+        const parentAfter = (row: Moving): Epic | null =>
+          epic !== undefined ? epic : parentNow(row);
+
         const target =
           input.sprint === undefined ? undefined : await openSprint(trx, project.id, input.sprint);
-        const ids = moving.map((row) => row.id);
         const between = await neighbours(trx, project, ids, input.at, anchor, target);
         // An issue of an ended sprint is already in the backlog (decision 18): sending it there changes nothing.
         const movesSprint = (row: Moving): boolean =>
@@ -202,12 +223,37 @@ export class PlanningService {
             : undefined;
         // The one block placement (part B, decision 13): null when the block already sits there (decision 7).
         const ranks = between ? await placeBlock(trx, project.id, moving, between) : null;
+        const joining = moving.filter(movesParent).map((row) => row.id);
+        if (joining.length > 0)
+          await trx
+            .updateTable('issue')
+            .set({ parent_id: epic?.id ?? null })
+            .where(sql<SqlBool>`id = any(${joining}::uuid[])`)
+            .execute();
         if (moving.some(movesSprint))
           await sql`
             update issue set sprint_id = v.sprint_id
             from unnest(${ids}::uuid[], ${moving.map(sprintAfter)}::uuid[]) as v(id, sprint_id)
             where issue.id = v.id`.execute(trx);
+        const refOf = (of: Epic | null) => (of ? epicRef(project.key, of) : null);
+        const keyOf = (of: Epic | null) => refOf(of)?.key ?? null;
         const history = moving.flatMap((row, i) => [
+          // The parent first, then the sprint and the place: one row on the child only, the epics' ids and keys (epics design, "History").
+          ...(movesParent(row)
+            ? [
+                {
+                  ...actorColumns(access.caller),
+                  project_id: project.id,
+                  kind: 'field_changed',
+                  issue_id: row.id,
+                  field_key: 'parent',
+                  old_value: json(parentNow(row)?.id ?? null),
+                  new_value: json(epic?.id ?? null),
+                  old_display: keyOf(parentNow(row)),
+                  new_display: keyOf(epic ?? null),
+                },
+              ]
+            : []),
           ...(movesSprint(row)
             ? [
                 {
@@ -250,7 +296,7 @@ export class PlanningService {
               : row.sprint_number !== null && row.sprint_name !== null && !row.sprint_ended
                 ? { number: row.sprint_number, name: row.sprint_name }
                 : null,
-            parent: null, // epics plan task 1.3 answers the epic each issue is in now
+            parent: refOf(parentAfter(row)),
           })),
         };
       }),

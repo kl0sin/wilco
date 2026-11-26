@@ -132,6 +132,7 @@ export class BoardService {
       assignees: query.assignee && assigneeIds(access, query.assignee),
       priorities: query.priority,
       labels: query.label,
+      epics: query.epic,
       ...(scope === 'sprint' && active ? { sprint: active.number } : {}),
     };
     const window = addDays(today, -(BOARD_DAYS - 1));

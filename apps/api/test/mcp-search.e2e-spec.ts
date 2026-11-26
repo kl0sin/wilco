@@ -2,7 +2,7 @@ import type { Client } from '@modelcontextprotocol/client';
 import { historyPageSchema, type Issue, issueSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { rows } from './support/db.js';
-import { createIssue, type Fleet, startFleet } from './support/fleet.js';
+import { createIssue, type Fleet, place, startFleet } from './support/fleet.js';
 import { client } from './support/http.js';
 import { callTool, ERAS, mcpClient, tokenFor } from './support/mcp.js';
 
@@ -216,21 +216,20 @@ describe.each(ERAS)('searching and reading issues (%s)', (era) => {
     const moved = await callTool(mcp, 'get_issue_history', { key: 'flt-7' });
     expect(moved.text).toMatch(/Anna K\., web: moved this from To do to In progress$/m);
   });
-  // Last: it soft-deletes an issue. No API sets a parent yet, so the links are made in SQL.
+  // Last: it soft-deletes an issue.
   it('finds the children of a visible parent only, never of a hidden or deleted one', async () => {
-    const parent = await createIssue(f, { title: 'Parent' });
-    const gone = await createIssue(f, { title: 'Deleted parent' });
+    // Only a live epic is a parent (epics design, "Reads"); the create gives each its colour.
+    const parent = await createIssue(f, { title: 'Parent', typeId: f.type('Epic').id });
+    const gone = await createIssue(f, { title: 'Deleted parent', typeId: f.type('Epic').id });
     const link = (child: number, parentKey: string) =>
       rows(
         sql`update issue set parent_id = (select issue.id from issue join project on project.id = issue.project_id where project.key || '-' || issue.number = ${parentKey}) where number = ${child} and project_id = (select id from project where key = 'FLT')`,
       );
-    await link(1, parent.key);
-    // A child in a visible project under a parent in a hidden one: the database refuses it since 0014 (a parent is of the same project).
+    await place(f, { keys: ['FLT-1'], parent: parent.key });
+    // A child in a visible project under a parent in a hidden one: no command writes it, and the database refuses it since 0014 (a parent is of the same project).
     await expect(link(2, 'SEC-1')).rejects.toThrow(/issue_parent_same_project/);
-    await link(3, gone.key);
-    await rows(
-      sql`update issue set deleted_at = now(), deleted_by = ${f.anna.userId} where id = ${gone.id}`,
-    );
+    await place(f, { keys: ['FLT-3'], parent: gone.key });
+    await client(f.app, f.anna).delete(`/issues/${gone.key}`).expect(204);
     expect(
       keys(await callTool(mcp, 'search_issues', { parent: parent.key.toLowerCase() })),
     ).toEqual(['FLT-1']);

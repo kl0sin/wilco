@@ -1,3 +1,4 @@
+import { epicRefSchema, issueSchema } from '@wilco/contracts';
 import { type Kysely, sql } from 'kysely';
 import { AuditLogService } from '../src/audit/audit-log.service.js';
 import { createDb } from '../src/db/create-db.js';
@@ -317,6 +318,38 @@ describe('the import writer', () => {
     ).toEqual([]);
   });
 
+  // Epics design, "The trial import": an epic-level issue gets a colour by the create's rule, in insert order; a done epic holds none. No parent is written.
+  it('gives each imported epic a colour by the rule, in insert order, and no parent', async () => {
+    const epicType = f.type('Epic').id;
+    await writer.write(run, issue(21, { typeId: epicType }), [created(21)]);
+    await writer.write(
+      run,
+      issue(22, {
+        typeId: epicType,
+        statusId: f.status('Closed').id,
+        resolution: "Won't do",
+        resolvedAt: '2026-03-01T15:00:00.000Z',
+      }),
+      [created(22)],
+    );
+    await writer.write(run, issue(23, { typeId: epicType }), [created(23)]);
+    await writer.write(run, issue(24), [created(24)]);
+    expect(
+      await rows(
+        sql<{
+          number: number;
+          epic_color: string | null;
+          parent_id: string | null;
+        }>`select number, epic_color, parent_id from issue where number between 21 and 24 and project_id = ${f.fleet.id} order by number`,
+      ),
+    ).toEqual([
+      { number: 21, epic_color: 'indigo', parent_id: null },
+      { number: 22, epic_color: 'violet', parent_id: null },
+      { number: 23, epic_color: 'violet', parent_id: null },
+      { number: 24, epic_color: null, parent_id: null },
+    ]);
+  });
+
   it('records the run with counts only, and opens the project again', async () => {
     await writer.finish(run, 'success', { issues: 4, events: 7, placeholders: 0, unmapped: 1 });
     const [entry] = (await auditRows('jira_imported')).filter((e) => e.outcome === 'success');
@@ -338,6 +371,15 @@ describe('the import writer', () => {
         }>`select importing_since is not null as locked from project where key = 'FLT'`,
       ),
     ).toEqual({ locked: false });
+    // Open again: an imported Task given the imported epic reads it as a whole tag, its colour the import's.
+    const anna = client(f.app, f.anna);
+    await anna.post('/projects/FLT/order', { keys: ['FLT-24'], parent: 'FLT-21' }).expect(200);
+    const child = issueSchema.parse((await anna.get('/issues/FLT-24').expect(200)).body);
+    expect(epicRefSchema.parse(child.parent)).toEqual({
+      key: 'FLT-21',
+      title: expect.any(String),
+      color: 'indigo',
+    });
   });
 
   it('refuses a project holding issues imported from another site', async () => {

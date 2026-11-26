@@ -1168,3 +1168,210 @@ describe('Undo and links', () => {
     expect((await t.state(card.key)).status_id).toBe(t.id('To do'));
   });
 });
+
+describe('Undo and epics', () => {
+  const t = undoFleet();
+  const epic = (title: string) => createIssue(t.f, { title, typeId: t.f.type('Epic').id });
+  const parentOf = async (id: string) =>
+    (
+      await one(
+        sql<{
+          parent_id: string | null;
+          rank: string;
+        }>`select parent_id, rank from issue where id = ${id}::uuid`,
+      )
+    ).parent_id;
+  const rankOf = async (id: string) =>
+    (await one(sql<{ rank: string }>`select rank from issue where id = ${id}::uuid`)).rank;
+  const undoRows = async (id: string, move: string) =>
+    (await eventRows(id)).filter((event) => (event.meta as { undoes?: string }).undoes === move);
+
+  it('puts a parent back for each gesture, exactly what the request wrote', async () => {
+    const driver = await epic('Driver app works offline in tunnels and car parks');
+    const depot = await epic('Depot handover');
+    const row = await t.issue('Sync stalls in tunnels');
+    const neighbour = await t.issue('Crew switcher');
+
+    // Into an epic, keeping the place.
+    const rank = await rankOf(row.id);
+    const into = await t.place({ keys: [row.key], parent: driver.key });
+    await t.undo({ key: row.key, move: into ?? '' }).expect(200);
+    expect([await parentOf(row.id), await rankOf(row.id)]).toEqual([null, rank]);
+    expect(await undoRows(row.id, into ?? '')).toEqual([
+      expect.objectContaining({
+        field_key: 'parent',
+        old_value: driver.id,
+        new_value: null,
+        old_display: driver.key,
+        new_display: null,
+      }),
+    ]);
+
+    // Between two rows of another group: the parent and the place, one Undo for both.
+    await t.place({ keys: [row.key], parent: driver.key });
+    const order = await t.order();
+    const between = await t.place({ keys: [row.key], parent: depot.key, after: neighbour.key });
+    expect(await parentOf(row.id)).toBe(depot.id);
+    await t.undo({ key: row.key, move: between ?? '' }).expect(200);
+    expect(await parentOf(row.id)).toBe(driver.id);
+    expect(await t.order()).toEqual(order);
+    expect((await undoRows(row.id, between ?? '')).map((event) => event.field_key)).toEqual([
+      'parent',
+      'rank',
+    ]);
+
+    // Out of an epic.
+    const out = await t.place({ keys: [row.key], parent: null });
+    await t.undo({ key: row.key, move: out ?? '' }).expect(200);
+    expect(await parentOf(row.id)).toBe(driver.id);
+  });
+
+  it('refuses after a later parent change, as moved meanwhile', async () => {
+    const billing = await epic('Billing export');
+    const stops = await epic('Stop sheet redesign');
+    const row = await t.issue('Invoice rounding');
+    const move = await t.place({ keys: [row.key], parent: billing.key });
+    await t.place({ keys: [row.key], parent: stops.key });
+    const written = await t.written();
+    expect((await t.undo({ key: row.key, move: move ?? '' }).expect(409)).body.code).toBe(
+      'moved_meanwhile',
+    );
+    expect(await t.written()).toBe(written);
+    expect(await parentOf(row.id)).toBe(stops.id);
+  });
+
+  it('refuses when the epic it would go back to was deleted or is no longer an epic', async () => {
+    const winter = await epic('Winter readiness');
+    const row = await t.issue('Snow chains in vans');
+    await t.place({ keys: [row.key], parent: winter.key });
+    const out = await t.place({ keys: [row.key], parent: null });
+    await client(t.f.app, t.f.anna).delete(`/issues/${winter.key}`).expect(204);
+    const written = await t.written();
+    expect((await t.undo({ key: row.key, move: out ?? '' }).expect(409)).body).toMatchObject({
+      code: 'epic_gone',
+      message: `${winter.key} was deleted or is no longer an epic.`,
+    });
+    expect(await t.written()).toBe(written);
+    expect(await parentOf(row.id)).toBeNull();
+
+    // Restored and turned into a Bug: no epic either.
+    await client(t.f.app, t.f.anna).post(`/issues/${winter.key}/restore`, {}).expect(200);
+    const { version } = await t.state(winter.key);
+    await client(t.f.app, t.f.anna)
+      .patch(`/issues/${winter.key}`, { version, typeId: t.f.type('Bug').id })
+      .expect(200);
+    expect((await t.undo({ key: row.key, move: out ?? '' }).expect(409)).body.code).toBe(
+      'epic_gone',
+    );
+  });
+
+  // The shared case with the links work: a parent row is a part of a move, so it refuses an earlier drop's Undo.
+  it('a parent change after a drop refuses the drop’s Undo as moved meanwhile', async () => {
+    const route = await epic('Route stability');
+    const card = await t.issue('Route drift at night');
+    const drop = await t.drop({
+      key: card.key,
+      fromStatusId: t.id('To do'),
+      toStatusId: t.id('In progress'),
+    });
+    await t.place({ keys: [card.key], parent: route.key });
+    expect((await t.undo({ key: card.key, move: drop ?? '' }).expect(409)).body.code).toBe(
+      'moved_meanwhile',
+    );
+    expect((await t.state(card.key)).status_id).toBe(t.id('In progress'));
+  });
+
+  it('refuses a parent Undo to someone lowered to Viewer, recorded once', async () => {
+    const as = client(t.f.app, t.f.anna);
+    await as
+      .post('/projects', {
+        key: 'DPF',
+        name: 'Depot floor',
+        template: 'software',
+        visibility: 'private',
+      })
+      .expect(201);
+    await as.put(`/projects/DPF/members/${t.f.piotr.userId}`, { role: 'Member' }).expect(200);
+    const dpf = (await one(sql<{ id: string }>`select id from project where key = 'DPF'`)).id;
+    const epicType = (
+      await one(
+        sql<{
+          id: string;
+        }>`select id from issue_type where project_id = ${dpf}::uuid and name = 'Epic'`,
+      )
+    ).id;
+    await as.post('/projects/DPF/issues', { title: 'Floor plan', typeId: epicType }).expect(201);
+    const child = (await as.post('/projects/DPF/issues', { title: 'Forklift bay' }).expect(201))
+      .body as Issue;
+    const moved = orderPlacedSchema.parse(
+      (
+        await client(t.f.app, t.f.piotr)
+          .post('/projects/DPF/order', { keys: ['DPF-2'], parent: 'DPF-1' })
+          .expect(200)
+      ).body,
+    );
+    await rows(
+      sql`update role_binding set role = 'Viewer' where principal_id = ${t.f.piotr.userId}::uuid and scope_id = ${dpf}::uuid`,
+    );
+    const updates = (await auditRows('issue_updated')).length;
+    const written = await t.written();
+    expect(
+      (
+        await client(t.f.app, t.f.piotr)
+          .post('/projects/DPF/undo', { key: 'DPF-2', move: moved.move })
+          .expect(403)
+      ).body,
+    ).toMatchObject({ code: 'forbidden' });
+    expect((await auditRows('issue_updated')).slice(updates)).toMatchObject([
+      { outcome: 'denied', actor_id: t.f.piotr.userId, details: { key: 'DPF-2' } },
+    ]);
+    expect(await t.written()).toBe(written);
+    expect(await parentOf(child.id)).not.toBeNull();
+  });
+
+  it('answers no move for a block of keys, and refuses its request', async () => {
+    const depot = await epic('Depot keys');
+    const [a, b] = [await t.issue('Key box A'), await t.issue('Key box B')];
+    expect(await t.place({ keys: [a.key, b.key], parent: depot.key })).toBeNull();
+    const request = (await eventRows(a.id)).at(-1)?.request_id ?? '';
+    expect((await t.undo({ key: a.key, move: request }).expect(404)).body.code).toBe(
+      'move_not_found',
+    );
+    expect(await parentOf(a.id)).toBe(depot.id);
+  });
+
+  it('refuses a let-go of an old child, which is no person’s move of it', async () => {
+    const as = client(t.f.app, t.f.anna);
+    await as
+      .post('/projects/FLT/types', {
+        version: await t.f.version(),
+        name: 'Theme',
+        icon: 'epic',
+        level: 'epic',
+      })
+      .expect(200);
+    const theme = (
+      await one(
+        sql<{
+          id: string;
+        }>`select id from issue_type where project_id = ${t.f.fleet.id}::uuid and name = 'Theme'`,
+      )
+    ).id;
+    const former = await createIssue(t.f, { title: 'Yard lighting', typeId: theme });
+    const child = await t.issue('Yard lamp 4 flickers');
+    await t.place({ keys: [child.key], parent: former.key });
+    await as.delete(`/issues/${former.key}`).expect(204);
+    await as
+      .patch(`/projects/FLT/types/${theme}`, { version: await t.f.version(), level: 'standard' })
+      .expect(200);
+    await as
+      .patch(`/projects/FLT/types/${theme}`, { version: await t.f.version(), level: 'epic' })
+      .expect(200);
+    expect(await parentOf(child.id)).toBeNull();
+    const letGo = (await eventRows(child.id)).at(-1);
+    expect(letGo).toMatchObject({ field_key: 'parent', meta: { reason: 'epic_let_go' } });
+    expect(
+      (await t.undo({ key: child.key, move: letGo?.request_id ?? '' }).expect(404)).body.code,
+    ).toBe('move_not_found');
+  });
+});

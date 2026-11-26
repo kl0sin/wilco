@@ -14,6 +14,9 @@ import {
 import {
   type CreateIssue,
   createIssueSchema,
+  type EpicList,
+  type EpicListQuery,
+  epicListQuery,
   type HistoryPage,
   type Issue,
   type IssueList,
@@ -58,7 +61,7 @@ export class IssuesController {
     @Param('key') key: string,
     @Query(new ZodPipe(issueListQuery)) query: IssueListQuery,
   ): Promise<IssueList> {
-    const { text, status, type, assignee, priority, label, sprint, cursor, limit } = query;
+    const { text, status, type, assignee, priority, label, epic, sprint, cursor, limit } = query;
     return this.issues.search(
       access,
       {
@@ -69,12 +72,23 @@ export class IssuesController {
         assignees: assignee && assigneeIds(access, assignee),
         priorities: priority,
         labels: label,
+        epics: epic,
         sprint,
       },
       'rank',
       cursor,
       limit,
     );
+  }
+
+  // The project's epics for the backlog's groups and the menus (epics design, "GET /projects/:key/epics").
+  @Get('projects/:key/epics')
+  epics(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Query(new ZodPipe(epicListQuery)) query: EpicListQuery,
+  ): Promise<EpicList> {
+    return this.issues.epics(access, key, query);
   }
 
   // Across every project the caller reads: the command menu's search.

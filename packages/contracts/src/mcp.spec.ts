@@ -5,6 +5,7 @@ import {
   boardQuery,
   createIssueInput,
   epicListQuery,
+  getBoardOutput,
   issueListQuery,
   issueSearchQuery,
   searchIssuesInput,
@@ -121,6 +122,28 @@ describe('the epic tools', () => {
     ['a place', { keys: ['DSP-1'], parent: null, before: 'DSP-2' }],
   ])('set_parent refuses %s', (_name, input) => {
     expect(z.safeParse(setParentInput, input).success).toBe(false);
+  });
+  it("get_board's cards name their epic by its key, or null", () => {
+    const card = (epic: unknown) => ({
+      key: 'DSP-273',
+      title: 'Sync stalls',
+      assignee: null,
+      size: null,
+      resolution: null,
+      stuckDays: null,
+      epic,
+    });
+    const board = (epic: unknown) => ({
+      scope: 'open',
+      sprint: null,
+      columns: [{ status: 'To do', cards: [card(epic)] }],
+      done: [],
+      doneMore: false,
+      nextCursor: null,
+    });
+    expect(z.parse(getBoardOutput, board('DSP-193')).columns[0]?.cards[0]?.epic).toBe('DSP-193');
+    expect(z.parse(getBoardOutput, board(null)).columns[0]?.cards[0]?.epic).toBeNull();
+    expect(z.safeParse(getBoardOutput, board(undefined)).success).toBe(false);
   });
 });
 

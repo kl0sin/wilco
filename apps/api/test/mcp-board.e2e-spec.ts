@@ -85,6 +85,7 @@ describe('get_board', () => {
                 resolution: "Won't do",
                 stuckDays: null,
                 blockedBy: [],
+                epic: null,
               },
             ],
           },

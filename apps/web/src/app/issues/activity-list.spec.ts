@@ -1,7 +1,13 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { ActivityItem, Comment, HistoryChange, ProjectField } from '@wilco/contracts';
+import {
+  type ActivityItem,
+  activityPageSchema,
+  type Comment,
+  type HistoryChange,
+  type ProjectField,
+} from '@wilco/contracts';
 import { ANNA } from '../session/testing';
 import { ActivityList } from './activity-list';
 import {
@@ -325,6 +331,27 @@ describe('ActivityList', () => {
       'true',
       null,
     ]);
+  });
+  // Epics plan task 1.9: a parent and a colour row parse and render; delivery 2 words them, until then the fallback for a field it does not name.
+  it('parses and renders a parent change with its epics and a colour change', async () => {
+    const driver = { key: 'FLT-180', title: 'Driver app works offline', color: 'violet' as const };
+    const page = activityPageSchema.parse({
+      items: [
+        entry([
+          {
+            ...change('field_changed', 'parent', 'FLT-188', 'FLT-180'),
+            oldId: '019aa0c0-0000-7000-8000-000000000188',
+            newId: '019aa0c0-0000-7000-8000-000000000180',
+            newEpic: driver,
+          },
+          { ...change('field_changed', 'parent', 'FLT-180', null), oldEpic: driver, newEpic: null },
+          change('field_changed', 'color', 'violet', 'indigo'),
+        ]),
+      ],
+      nextCursor: null,
+    });
+    const { text } = await render(page.items);
+    expect(text('.line')).toHaveLength(3);
   });
   it('renders nothing for an empty history', async () => {
     const { el } = await render([]);

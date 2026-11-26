@@ -274,3 +274,44 @@ describe('stays that count for nothing', () => {
     expect(await stuck()).toBeNull();
   });
 });
+
+// Epics plan task 1.7: a parent change and a colour change are changes of a card, as a sprint change is: its last change, a tick of its day and the changed mark for others. The rows are written by the writers, /order and PATCH.
+describe('a parent change and a colour change on a card', () => {
+  let f: Fleet;
+  beforeAll(async () => {
+    f = await startFleet();
+  });
+  afterAll(() => f.app.close());
+
+  it('words them as the last change, ticks their day and marks them for others', async () => {
+    const epic = await createIssue(f, { title: 'Depot handover', typeId: f.type('Epic').id });
+    const stop = await createIssue(f, { title: 'Handover sheet' });
+    const since = (await board(f, '', f.piotr)).readAt;
+    await place(f, { keys: [stop.key], parent: epic.key });
+    await client(f.app, f.anna)
+      .patch(`/issues/${epic.key}`, { version: epic.version, epicColor: 'olive' })
+      .expect(200);
+    const today = await day(0);
+    const cards = (await board(f, `?since=${encodeURIComponent(since)}`, f.piotr)).cards;
+    expect(cardOf(cards, stop.key)).toMatchObject({
+      lastChange: {
+        kind: 'field_changed',
+        field: 'parent',
+        newDisplay: epic.key,
+        actor: { id: f.anna.userId, name: 'Anna K.' },
+      },
+      ticks: [today],
+      changed: true,
+      parent: { key: epic.key, title: 'Depot handover', color: 'olive' },
+    });
+    expect(cardOf(cards, epic.key)).toMatchObject({
+      lastChange: { kind: 'field_changed', field: 'color', newDisplay: 'olive' },
+      ticks: [today],
+      changed: true,
+      epicColor: 'olive',
+    });
+    // Not changed for the one who made them.
+    const own = (await board(f, `?since=${encodeURIComponent(since)}`)).cards;
+    expect(cardOf(own, stop.key).changed).toBe(false);
+  });
+});

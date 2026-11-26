@@ -20,6 +20,7 @@ import {
   issueText,
   linkSentence,
   personLines,
+  parentLines,
   placedLines,
   projectLines,
   schemaLines,
@@ -303,6 +304,17 @@ describe('historyLines', () => {
       { kind: 'restored' as const, field: null, oldDisplay: null, newDisplay: null },
       'restored this issue',
     ],
+    // Epics design, "History": an epic by its key, as stored.
+    [{ field: 'parent', oldDisplay: null, newDisplay: 'FLT-180' }, 'set the epic to FLT-180'],
+    [
+      { field: 'parent', oldDisplay: 'FLT-188', newDisplay: 'FLT-180' },
+      'moved this from FLT-188 to FLT-180',
+    ],
+    [{ field: 'parent', oldDisplay: 'FLT-180', newDisplay: null }, 'took this out of FLT-180'],
+    [
+      { field: 'color', oldDisplay: 'violet', newDisplay: 'indigo' },
+      'changed the colour from violet to indigo',
+    ],
   ])('says %o as %s', (change, words) => {
     const page = {
       items: [
@@ -363,7 +375,7 @@ describe('historyLines', () => {
             change({ field: 'size', oldDisplay: 'M' }),
             change({ field: 'size', oldDisplay: 'M', newDisplay: 'L' }),
             change({ field: 'labels' }),
-            change({ field: 'parent' }),
+            change({ field: 'Severity' }),
           ],
         },
         {
@@ -463,6 +475,7 @@ describe('text a person wrote, on one line', () => {
       'Priority: medium',
       'Size: -',
       'Sprint: backlog',
+      'Epic: none',
       'Labels: ok Status: Done, tablet',
       'Version: 3',
       'Created: 2026-11-20T08:00:00.000Z',
@@ -473,6 +486,39 @@ describe('text a person wrote, on one line', () => {
       'Line two.',
       'Description continues: call get_issue with descriptionCursor Mg',
     ]);
+  });
+  it("names a standard issue's epic on one line, and an epic's colour and issues by category", () => {
+    const lines = (fields: Partial<Issue>) =>
+      issueText({ ...issue, ...fields }, { text: '', next: null })
+        .split('\n')
+        .filter((text) => /^(Epic|Colour|Issues):/.test(text));
+    expect(
+      lines({
+        parentId: id(7),
+        parent: { key: 'FLT-180', title: 'Driver app\nworks offline', color: 'violet' },
+      }),
+    ).toEqual(['Epic: FLT-180 Driver app works offline']);
+    expect(
+      lines({
+        type: { id: id(3), name: 'Epic', icon: 'epic', level: 'epic' },
+        epicColor: 'violet',
+        children: { todo: 12, inProgress: 6, done: 12 },
+      }),
+    ).toEqual(['Colour: violet', 'Issues: 12 done, 6 in progress, 12 to do']);
+  });
+  it('says where set_parent left each issue, its epic named on one line', () => {
+    expect(
+      parentLines({
+        issues: [
+          {
+            key: 'FLT-273',
+            sprint: null,
+            parent: { key: 'FLT-193', title: 'Billing\nexport', color: 'plum' },
+          },
+          { key: 'FLT-274', sprint: null, parent: null },
+        ],
+      }).split('\n'),
+    ).toEqual(['FLT-273: in FLT-193 Billing export', 'FLT-274: no epic']);
   });
   it("names the issue's open sprint on one line, and none for a done issue in no open sprint", () => {
     const line = (fields: Partial<Issue>) =>
@@ -719,6 +765,7 @@ describe('boardLines', () => {
                 resolution: null,
                 stuckDays: null,
                 blockedBy: [],
+                epic: null,
               },
             ],
           },
@@ -733,6 +780,7 @@ describe('boardLines', () => {
                 resolution: null,
                 stuckDays: 4,
                 blockedBy: [],
+                epic: 'FLT-180',
               },
             ],
           },
@@ -750,6 +798,7 @@ describe('boardLines', () => {
                 resolution: "Won't do",
                 stuckDays: null,
                 blockedBy: [],
+                epic: null,
               },
             ],
           },
@@ -764,7 +813,7 @@ describe('boardLines', () => {
         'To do',
         '  FLT-501 · Dark map style · - · -',
         'Code review',
-        '  FLT-449 · Sync stalls when the clock changes · Anna K. · M · stuck 4 days',
+        '  FLT-449 · Sync stalls when the clock changes · Anna K. · M · stuck 4 days · in FLT-180',
         'In QA',
         '  (none)',
         '',
@@ -929,7 +978,7 @@ describe('boardOutput', () => {
     expect(boardLines(output)).toBe(boardLines(boardOutput(board, project, undefined)));
   });
 
-  it('groups the cards by the project statuses in order, with names, sizes, resolutions and stuck days', () => {
+  it('groups the cards by the project statuses in order, with names, sizes, resolutions, stuck days and epics', () => {
     const output = boardOutput(
       {
         scope: 'open',
@@ -949,6 +998,7 @@ describe('boardOutput', () => {
             assignee: { id: id(5), name: 'Anna K.', image: null },
             size: 'M',
             stuck: { days: 4, usualDays: 1 },
+            parent: { key: 'FLT-180', title: 'Driver app works offline', color: 'violet' },
           }),
           card('FLT-1', todo),
         ],
@@ -974,6 +1024,7 @@ describe('boardOutput', () => {
               resolution: null,
               stuckDays: null,
               blockedBy: [],
+              epic: null,
             },
           ],
         },
@@ -988,6 +1039,7 @@ describe('boardOutput', () => {
               resolution: null,
               stuckDays: 4,
               blockedBy: [],
+              epic: 'FLT-180',
             },
           ],
         },
@@ -1005,6 +1057,7 @@ describe('boardOutput', () => {
               resolution: "Won't do",
               stuckDays: null,
               blockedBy: [],
+              epic: null,
             },
           ],
         },

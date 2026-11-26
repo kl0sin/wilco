@@ -1,15 +1,72 @@
-import type { Issue, IssueListItem, IssueType, Priority, Size } from '@wilco/contracts';
-import type { Kysely } from 'kysely';
+import {
+  EPIC_COLORS,
+  type EpicColor,
+  type EpicRef,
+  type Issue,
+  type IssueListItem,
+  type IssueType,
+  type Priority,
+  type Size,
+} from '@wilco/contracts';
+import { type Kysely, type SelectQueryBuilder, sql, type SqlBool } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
+import { today } from './sprint-settle.js';
+
+// The read rule (epics design, "Reads"): a row's epic is its parent while that parent is live and of epic level, and only for a row of standard level, so a row that drifted out of the rule reads as no epic, never a wrong one. `parent_type.id` is set exactly when the row has an epic. Its key is the row's own project's (a parent is in the same project). Joined by `listRows` and `load`, and the epic filter's `none` reads it.
+export function withEpic<O>(
+  query: SelectQueryBuilder<DB & { type: DB['issue_type'] }, 'issue' | 'type', O>,
+) {
+  return query
+    .leftJoin('issue as parent', (join) =>
+      join
+        .onRef('parent.id', '=', 'issue.parent_id')
+        .on('parent.deleted_at', 'is', null)
+        .on('type.level', '=', 'standard'),
+    )
+    .leftJoin('issue_type as parent_type', (join) =>
+      join.onRef('parent_type.id', '=', 'parent.type_id').on('parent_type.level', '=', 'epic'),
+    )
+    .select([
+      sql<string | null>`case when parent_type.id is not null then parent.id end`.as('epic_id'),
+      sql<number | null>`case when parent_type.id is not null then parent.number end`.as(
+        'epic_number',
+      ),
+      sql<string | null>`case when parent_type.id is not null then parent.title end`.as(
+        'epic_title',
+      ),
+      sql<string | null>`case when parent_type.id is not null then parent.epic_color end`.as(
+        'epic_color_of_parent',
+      ),
+      // The row's own colour, read only when the row is an epic.
+      sql<string | null>`case when type.level = 'epic' then issue.epic_color end`.as('own_color'),
+    ]);
+}
+
+// The open sprint only: an issue of an ended sprint, or of one whose last day passed and is not settled yet, is in the backlog (decision 24).
+export const openSprint = sql<SqlBool>`(sprint.ended_at is null and sprint.end_date >= ${today})`;
+
+type EpicColumns = {
+  epic_number: number | null;
+  epic_title: string | null;
+  epic_color_of_parent: string | null;
+};
+// The tag of the row's epic, or null. Every writer that makes an epic gives it a colour (epics design, "The colour"); a tag falls back to the first, as the writers' own answers do (epics.ts), so no answer ever fails its contract.
+export const epicRef = (row: EpicColumns, projectKey: string): EpicRef | null =>
+  row.epic_number === null || row.epic_title === null
+    ? null
+    : {
+        key: `${projectKey}-${row.epic_number}`,
+        title: row.epic_title,
+        color: (row.epic_color_of_parent ?? EPIC_COLORS[0]) as EpicColor,
+      };
 
 // The columns of an issue list row, for `list`, `search` and the link reads (links plan, decision 6), mapped by `toListItem` alone.
 export const listRows = (db: Kysely<DB>) =>
-  db
-    .selectFrom('issue')
-    .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
+  withEpic(db.selectFrom('issue').innerJoin('issue_type as type', 'type.id', 'issue.type_id'))
     .innerJoin('status', 'status.id', 'issue.status_id')
     .leftJoin('user as assignee', 'assignee.id', 'issue.assignee_id')
+    .leftJoin('sprint', (join) => join.onRef('sprint.id', '=', 'issue.sprint_id').on(openSprint))
     .select([
       'issue.id',
       'issue.number',
@@ -30,6 +87,8 @@ export const listRows = (db: Kysely<DB>) =>
       'assignee.id as assignee_id',
       'assignee.name as assignee_name',
       'assignee.image as assignee_image',
+      'sprint.number as sprint_number',
+      'sprint.name as sprint_name',
     ]);
 export type ListRow = Awaited<ReturnType<ReturnType<typeof listRows>['execute']>>[number];
 
@@ -63,8 +122,11 @@ export function toListItem(row: ListRow, projectKey: string): IssueListItem {
     labels: row.labels,
     size: row.size as Size | null,
     updatedAt: row.updated_at.toISOString(),
-    // Epics plan task 1.4 reads the epic, the sprint and the colour; until then a row answers no epic and no colour, and leaves its optional sprint out.
-    parent: null,
-    epicColor: null,
+    parent: epicRef(row, projectKey),
+    epicColor: row.own_color as EpicColor | null,
+    sprint:
+      row.sprint_number === null || row.sprint_name === null
+        ? null
+        : { number: row.sprint_number, name: row.sprint_name },
   };
 }

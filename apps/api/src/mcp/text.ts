@@ -246,6 +246,19 @@ function issueBlock(
     `Size: ${issue.size ?? '-'}`,
     // A done issue in no open sprint is not in the backlog (decision 38).
     `Sprint: ${issue.sprint ? oneLine(issue.sprint.name) : issue.resolvedAt !== null ? 'none' : 'backlog'}`,
+    // Epics design, "MCP and personal tokens": a standard issue's epic; an epic's colour and its live issues by category (counts are fine for an assistant).
+    ...(issue.type.level === 'epic'
+      ? [
+          `Colour: ${issue.epicColor ?? '-'}`,
+          ...(issue.children === null
+            ? []
+            : [
+                `Issues: ${issue.children.done} done, ${issue.children.inProgress} in progress, ${issue.children.todo} to do`,
+              ]),
+        ]
+      : [
+          `Epic: ${issue.parent === null ? 'none' : `${issue.parent.key} ${oneLine(issue.parent.title)}`}`,
+        ]),
     `Labels: ${issue.labels.map(oneLine).join(', ') || '-'}`,
     ...customLines(issue, custom),
     `Version: ${issue.version}`,
@@ -366,6 +379,11 @@ function changeWords(change: HistoryChange): string {
         : `moved this from ${from} to ${to}`;
     case 'rank':
       return `moved this in the order, ${to}`;
+    case 'parent':
+      if (from === null) return `set the epic to ${to}`;
+      return to === null ? `took this out of ${from}` : `moved this from ${from} to ${to}`;
+    case 'color':
+      return `changed the colour from ${from} to ${to}`;
     default:
       return 'changed a field';
   }
@@ -444,10 +462,19 @@ export function placedLines({ issues }: PlacedIssues, words: string): string {
   ].join('\n');
 }
 
+// What set_parent did: one line per issue with its epic now, `FLT-273: in FLT-193 Billing export` or `FLT-273: no epic`.
+export function parentLines({ issues }: PlacedIssues): string {
+  return issues
+    .map(({ key, parent }) =>
+      parent === null ? `${key}: no epic` : `${key}: in ${parent.key} ${oneLine(parent.title)}`,
+    )
+    .join('\n');
+}
+
 type GetBoardOutput = z.infer<typeof getBoardOutput>;
 
 const cardLine = (card: GetBoardOutput['columns'][number]['cards'][number]) =>
-  `  ${card.key} · ${oneLine(card.title)} · ${card.assignee === null ? '-' : oneLine(card.assignee)} · ${card.size ?? '-'}${card.stuckDays === null ? '' : ` · stuck ${card.stuckDays} days`}${card.resolution === null ? '' : ` · ${oneLine(card.resolution)}`}`;
+  `  ${card.key} · ${oneLine(card.title)} · ${card.assignee === null ? '-' : oneLine(card.assignee)} · ${card.size ?? '-'}${card.stuckDays === null ? '' : ` · stuck ${card.stuckDays} days`}${card.resolution === null ? '' : ` · ${oneLine(card.resolution)}`}${card.epic === null ? '' : ` · in ${card.epic}`}`;
 const columnLines = (columns: GetBoardOutput['columns']) =>
   columns.flatMap(({ status, cards }) => [
     oneLine(status),
@@ -488,6 +515,7 @@ export function boardOutput(
     resolution: card.resolution,
     stuckDays: card.stuck?.days ?? null,
     blockedBy: card.blockedBy,
+    epic: card.parent?.key ?? null,
   });
   const group = (statuses: readonly Status[], cards: readonly BoardCard[]) =>
     statuses.map((status) => ({

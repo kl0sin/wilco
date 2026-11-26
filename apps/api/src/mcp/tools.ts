@@ -40,6 +40,8 @@ import {
   moveIssuesToSprintOutput,
   searchIssuesInput,
   searchIssuesOutput,
+  setParentInput,
+  setParentOutput,
   startIssueInput,
   startIssueOutput,
   startPromptArgs,
@@ -77,6 +79,7 @@ import {
   issueText,
   linkSentence,
   oneLine,
+  parentLines,
   personLines,
   placedLines,
   projectLines,
@@ -235,7 +238,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Search issues',
       description:
-        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none" or an id from find_users), type, priority, label, parent key, sprint ("current", "next", "backlog" or a sprint\'s name; needs project), updatedSince (ISO time), text (part of the title, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language. Archived projects are searched only when named.',
+        'Issues matching typed filters (all optional, combined with AND): project key, status name or category, assignee ("me", "none" or an id from find_users), type, priority, label, parent (the key of an epic, or "none" for issues in no epic), sprint ("current", "next", "backlog" or a sprint\'s name; needs project), updatedSince (ISO time), text (part of the title, or the start of a key). 25 a page, most recently changed first; pass nextCursor for more. No query language. Archived projects are searched only when named.',
       inputSchema: withJsonSchema(searchIssuesInput),
       outputSchema: withJsonSchema(searchIssuesOutput),
       annotations: READ,
@@ -451,18 +454,19 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       {
         title: 'Create an issue',
         description:
-          'Create an issue in a project. type is a type name from get_project_schema (default: the project\'s first standard type); assignee is "me", an id from find_users, or null. Pass a new UUIDv7 as id to make a retry safe: the same id answers the issue the first call created.',
+          'Create an issue in a project. type is a type name from get_project_schema (default: the project\'s first standard type); assignee is "me", an id from find_users, or null; parent is the key of an epic of the same project to make it in (an epic itself has none). Pass a new UUIDv7 as id to make a retry safe: the same id answers the issue the first call created.',
         inputSchema: withJsonSchema(createIssueInput),
         outputSchema: withJsonSchema(writeIssueOutput),
         annotations: { ...WRITE, idempotentHint: false },
       },
-      ({ project, type, assignee, ...fields }, ctx) =>
+      ({ project, type, assignee, parent, ...fields }, ctx) =>
         runTool(async () => {
           const access = callAccess(context, ctx);
           const { issue, created } = await issues.create(access, project, {
             ...fields,
             typeId: await typeIdOf(projects, access, project, type),
             assigneeId: resolveMe(access, assignee),
+            ...(parent === undefined ? {} : { parentKey: parent }),
           });
           // A repeat answers the issue as it is now, its custom values included.
           const { text, structured } = shown(
@@ -634,6 +638,31 @@ export function registerTools(server: McpServer, context: ToolContext): void {
             text: placedLines(placed, words),
             structured: z.parse(moveIssuesToSprintOutput, placed),
           };
+        }, logger),
+    );
+
+    // Epics design, "MCP and personal tokens": /order with a parent and no place, so ranks and sprints are kept.
+    server.registerTool(
+      'set_parent',
+      {
+        title: 'Put issues in an epic',
+        description:
+          'Put issues into an epic by its key, or take them out of their epic with null. Only an epic of the same project can be a parent, and an epic has no parent itself. The issues keep their place in the order and their sprint. Repeating a call changes nothing.',
+        inputSchema: withJsonSchema(setParentInput),
+        outputSchema: withJsonSchema(setParentOutput),
+        annotations: { ...WRITE, idempotentHint: true },
+      },
+      ({ keys, parent }, ctx) =>
+        runTool(async () => {
+          const access = callAccess(context, ctx);
+          // The first key names the project, as move_issues_to_sprint reads it.
+          const projectKey = parseIssueKey(keys[0] ?? '')?.projectKey;
+          if (projectKey === undefined) throw validationFailed({ keys: 'unknown' });
+          const placed = z.parse(
+            setParentOutput,
+            await planning.place(access, projectKey, { keys, parent }),
+          );
+          return { text: parentLines(placed), structured: placed };
         }, logger),
     );
 

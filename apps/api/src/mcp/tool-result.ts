@@ -38,6 +38,7 @@ const NEXT: Record<string, (body: ErrorBody, read: string) => string> = {
 // The services name fields by their own keys; the model is told the argument names it sent.
 const FIELD_ARGS: Record<string, string> = {
   assigneeId: 'assignee',
+  parentId: 'parent',
   typeId: 'type',
   toStatusId: 'to',
 };

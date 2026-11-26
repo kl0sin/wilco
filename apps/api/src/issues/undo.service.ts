@@ -12,6 +12,7 @@ import type { DB } from '../db/db.types.js';
 import { apiError } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
 import { cardSignals } from './board-cards.js';
+import { liveParents, lockEpic } from './epics.js';
 import { actorColumns, json } from './history-rows.js';
 import { IssueService, issueNotFound } from './issue.service.js';
 import { parseIssueKey } from './issue-key.js';
@@ -27,6 +28,8 @@ const refuse = {
   placeChanged: () =>
     apiError(409, 'place_changed', 'The order around its old place changed meanwhile.'),
   sprintEnded: (name: string) => apiError(409, 'sprint_ended', `${name} has ended.`),
+  epicGone: (key: string) =>
+    apiError(409, 'epic_gone', `${key} was deleted or is no longer an epic.`),
 };
 
 const BACK = 'back where it was';
@@ -40,13 +43,16 @@ type Row = {
   old_display: string | null;
   meta: Record<string, unknown>;
 };
-// The rows a move may hold, one of each at most: a transition, its resolution, a sprint and a place.
-type Part = 'status' | 'resolution' | 'sprint' | 'rank';
+// The rows a move may hold, one of each at most: a transition, its resolution, an epic, a sprint and a place.
+type Part = 'status' | 'resolution' | 'parent' | 'sprint' | 'rank';
 const partOf = (row: Pick<Row, 'kind' | 'field_key'>): Part | null =>
   row.kind === 'transitioned' && row.field_key === 'status'
     ? 'status'
     : row.kind === 'field_changed' &&
-        (row.field_key === 'resolution' || row.field_key === 'sprint' || row.field_key === 'rank')
+        (row.field_key === 'resolution' ||
+          row.field_key === 'parent' ||
+          row.field_key === 'sprint' ||
+          row.field_key === 'rank')
       ? row.field_key
       : null;
 
@@ -132,6 +138,7 @@ export class UndoService {
         }
         const status = parts.get('status');
         const resolution = parts.get('resolution');
+        const parent = parts.get('parent');
         const sprint = parts.get('sprint');
         const rank = parts.get('rank');
         const between = rank && placeIn(rank.meta);
@@ -210,7 +217,7 @@ export class UndoService {
           });
         if (status && !allowed(access.ability, 'transition', row))
           throw denied('issue_transitioned');
-        if ((rank || sprint) && !allowed(access.ability, 'update', row))
+        if ((rank || sprint || parent) && !allowed(access.ability, 'update', row))
           throw denied('issue_updated');
         if (locked.archived_at !== null) throw settingsError.archived();
 
@@ -237,6 +244,32 @@ export class UndoService {
                 .executeTakeFirstOrThrow();
         const undoes = JSON.stringify({ undoes: move });
         const by = { ...actorColumns(caller), issue_id: current.id, project_id: project.id };
+
+        // The epic first, as the move wrote it (epics design, "Undo"): the one it left must still be a live epic of this project, read FOR SHARE. The issue is still standard: a type change since would be a later row.
+        if (parent) {
+          const back = parent.old_value as string | null;
+          const epic = back === null ? null : await lockEpic(trx, project.id, { id: back });
+          if (typeof epic === 'string') throw refuse.epicGone(parent.old_display ?? key);
+          const now = (await liveParents(trx, [current.id])).get(current.id)?.parent ?? null;
+          await trx
+            .updateTable('issue')
+            .set({ parent_id: back })
+            .where('id', '=', current.id)
+            .execute();
+          await trx
+            .insertInto('issue_event')
+            .values({
+              ...by,
+              kind: 'field_changed',
+              field_key: 'parent',
+              old_value: json(now?.id ?? null),
+              new_value: json(back),
+              old_display: now ? `${project.key}-${now.number}` : null,
+              new_display: parent.old_display,
+              meta: undoes,
+            })
+            .execute();
+        }
 
         if (sprint) {
           const back = sprint.old_value as string | null;

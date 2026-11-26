@@ -8,7 +8,14 @@ import { IssueService } from '../src/issues/issue.service.js';
 import { MembershipService } from '../src/people/membership.service.js';
 import { ProjectService } from '../src/projects/project.service.js';
 import { TEST_MIGRATION_URL, auditRows, connect, eventRows, one, rows } from './support/db.js';
-import { createIssue, type Fleet, ownerAccess, startFleet, uuidv7 } from './support/fleet.js';
+import {
+  createIssue,
+  type Fleet,
+  ownerAccess,
+  place,
+  startFleet,
+  uuidv7,
+} from './support/fleet.js';
 import { client, type Person } from './support/http.js';
 
 const projectMissing = { statusCode: 404, code: 'project_not_found', message: 'Project not found' };
@@ -68,6 +75,7 @@ describe('reading issues and their history', () => {
       size: 'S',
       updatedAt: expect.any(String),
       parent: null,
+      sprint: null,
       epicColor: null,
     });
     const pages: string[][] = [];
@@ -452,5 +460,103 @@ describe('reading issues and their history', () => {
       await rows(sql`update "user" set disabled_at = null where id = ${f.piotr.userId}`);
       await db.destroy();
     }
+  });
+});
+
+// Epics plan task 1.7: a parent change answers the epics' ids and, while each is still a live epic, its current key, title and colour; a colour change its names. The rows are written by the writers, /order and PATCH.
+describe('the history of a parent and a colour', () => {
+  let f: Fleet;
+  const history = async (key: string) =>
+    historyPageSchema.parse(
+      (await client(f.app, f.anna).get(`/issues/${key}/history`).expect(200)).body,
+    );
+  beforeAll(async () => {
+    f = await startFleet();
+  });
+  afterAll(() => f.app.close());
+
+  it('answers the ids and the keys of a parent change, and each epic as it is now while it is a live one', async () => {
+    const epic = (title: string) => createIssue(f, { title, typeId: f.type('Epic').id });
+    const driver = await epic('Driver app works offline');
+    const depot = await epic('Depot handover');
+    const stop = await createIssue(f, { title: 'Offline queue for stops' });
+    // Through /order, as every parent change is written.
+    for (const parent of [driver.key, depot.key, null])
+      await place(f, { keys: [stop.key], parent });
+    // Renamed since: the history names it as it is now.
+    await client(f.app, f.anna)
+      .patch(`/issues/${driver.key}`, {
+        version: 1,
+        title: 'Driver app works offline in tunnels and car parks',
+      })
+      .expect(200);
+    const driverNow = {
+      key: driver.key,
+      title: 'Driver app works offline in tunnels and car parks',
+      color: 'indigo',
+    };
+    const depotNow = { key: depot.key, title: 'Depot handover', color: 'violet' };
+    const changes = (await history(stop.key)).items.map((entry) => entry.changes[0]);
+    expect(changes.slice(0, 3)).toEqual([
+      {
+        kind: 'field_changed',
+        field: 'parent',
+        oldId: depot.id,
+        newId: null,
+        oldDisplay: depot.key,
+        newDisplay: null,
+        oldEpic: depotNow,
+        newEpic: null,
+      },
+      {
+        kind: 'field_changed',
+        field: 'parent',
+        oldId: driver.id,
+        newId: depot.id,
+        oldDisplay: driver.key,
+        newDisplay: depot.key,
+        oldEpic: driverNow,
+        newEpic: depotNow,
+      },
+      {
+        kind: 'field_changed',
+        field: 'parent',
+        oldId: null,
+        newId: driver.id,
+        oldDisplay: null,
+        newDisplay: driver.key,
+        oldEpic: null,
+        newEpic: driverNow,
+      },
+    ]);
+
+    // A deleted epic, or one no longer of epic level, is named by its key alone.
+    await client(f.app, f.anna).delete(`/issues/${depot.key}`).expect(204);
+    await rows(
+      sql`update issue set type_id = ${f.type('Task').id}::uuid where id = ${driver.id}::uuid`,
+    );
+    const after = (await history(stop.key)).items.map((entry) => entry.changes[0]);
+    expect(after[0]).not.toHaveProperty('oldEpic');
+    expect(after[0]).toMatchObject({ oldId: depot.id, oldDisplay: depot.key, newEpic: null });
+    expect(after[1]).not.toHaveProperty('oldEpic');
+    expect(after[1]).not.toHaveProperty('newEpic');
+    expect(after[1]).toMatchObject({ oldDisplay: driver.key, newDisplay: depot.key });
+  });
+
+  it("answers a colour change with the colours' names and no ids", async () => {
+    const made = await createIssue(f, { title: 'Billing export', typeId: f.type('Epic').id });
+    expect(made.epicColor).toBe('indigo');
+    await client(f.app, f.anna)
+      .patch(`/issues/${made.key}`, { version: made.version, epicColor: 'plum' })
+      .expect(200);
+    const [change] = (await history(made.key)).items[0]?.changes ?? [];
+    expect(change).toEqual({
+      kind: 'field_changed',
+      field: 'color',
+      oldId: null,
+      newId: null,
+      oldDisplay: 'indigo',
+      newDisplay: 'plum',
+    });
   });
 });
