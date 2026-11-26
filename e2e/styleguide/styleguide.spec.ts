@@ -22,6 +22,7 @@ test('the styleguide passes axe in light and dark', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 2, name: 'Settings controls' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Configuration parts' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Issue parts' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Links between issues' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Planning' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Board' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: 'Command menu' })).toBeVisible();

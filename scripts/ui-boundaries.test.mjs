@@ -40,6 +40,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/label-chips.ts',
   'issues/link-row.ts',
   'issues/link-picker.ts',
+  'issues/links-section.ts',
   'issues/testing.ts',
   'settings/time-zones.ts',
   'settings/zone-select.ts',

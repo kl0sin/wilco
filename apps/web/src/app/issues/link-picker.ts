@@ -355,6 +355,8 @@ export class LinkPicker {
 
   /** Empties the field after a link, for the next one (the page clears its search itself). */
   clear(): void {
+    // Also the field itself: a link answered before the typed text was drawn would leave the binding unchanged.
+    this.field().nativeElement.value = '';
     this.text.set('');
     this.held.set(false);
     this.said.set(null);

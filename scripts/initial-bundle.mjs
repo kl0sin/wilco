@@ -3,7 +3,8 @@
 // Eager code loads even @wilco/contracts/access and /health with import() where it parses an answer: a static import puts zod in main (+50 kB, measured in M7 web part 2).
 // The description editor (Tiptap and ProseMirror, about 500 kB) loads only when someone edits a description (design 2026-11-24): its marker is a class name ProseMirror's view sets.
 // The command menu (design 2026-11-24) loads only when someone opens it: the eager launcher imports it with import(), and its marker is the panel's root class.
-// The markers are searchIssuesInput's year-0000 pattern in mcp.ts, zod's own type name, ProseMirror's class and the command panel's class. Each must be in some chunk and main must exist, or the check proves nothing.
+// The links section (links design "Architecture in the web app") lives in the issue page's lazy chunk: its marker is the section's host class.
+// The markers are searchIssuesInput's year-0000 pattern in mcp.ts, zod's own type name, ProseMirror's class, the command panel's class and the links section's class. Each must be in some chunk and main must exist, or the check proves nothing.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -12,6 +13,7 @@ export const MARKER = '(?!0000)';
 export const ZOD_MARKER = '$ZodType';
 export const EDITOR_MARKER = 'ProseMirror-hideselection';
 export const COMMAND_MARKER = 'wl-command-menu';
+export const LINKS_MARKER = 'wl-links-section';
 
 /** Returns null when the build is fine, otherwise the reason it is not. */
 export function checkInitialBundle(dir) {
@@ -24,7 +26,7 @@ export function checkInitialBundle(dir) {
   const main = names.filter((name) => /^main-.*\.js$/.test(name));
   if (main.length === 0) return `no main-*.js in ${dir}: update this check`;
   const text = (name) => readFileSync(join(dir, name), 'utf8');
-  for (const marker of [MARKER, ZOD_MARKER, EDITOR_MARKER, COMMAND_MARKER])
+  for (const marker of [MARKER, ZOD_MARKER, EDITOR_MARKER, COMMAND_MARKER, LINKS_MARKER])
     if (!names.some((name) => text(name).includes(marker)))
       return `the marker ${marker} is in no chunk: update this check`;
   if (main.some((name) => text(name).includes(MARKER)))
@@ -35,6 +37,8 @@ export function checkInitialBundle(dir) {
     return 'the description editor is in the initial bundle: only description-field.ts loads it, with import()';
   if (main.some((name) => text(name).includes(COMMAND_MARKER)))
     return 'the command menu is in the initial bundle: only the launcher loads it, with import()';
+  if (main.some((name) => text(name).includes(LINKS_MARKER)))
+    return 'the links section is in the initial bundle: only the lazy issue page imports it';
   return null;
 }
 
@@ -44,5 +48,7 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     console.error(problem);
     process.exit(1);
   }
-  console.log('the MCP schemas, zod, the description editor and the command menu are not in main');
+  console.log(
+    'the MCP schemas, zod, the description editor, the command menu and the links section are not in main',
+  );
 }

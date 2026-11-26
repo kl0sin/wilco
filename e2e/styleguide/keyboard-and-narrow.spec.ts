@@ -106,10 +106,10 @@ const focused = (page: Page) =>
         return at < 0 ? null : String(at);
       })(),
       visible: node.matches(':focus-visible'),
-      // The description editor's text and the command menu's field show focus with their caret in the signal colour alone (the owner's ruling, command menu design invariant 6): no ring by design.
+      // The description editor’s text, the command menu’s field and the link picker’s field show focus with their caret in the signal colour alone (the owner’s ruling, command menu design invariant 6; links design "The picker"): no ring by design.
       caret:
         (node.isContentEditable && getComputedStyle(node).caretColor !== 'rgba(0, 0, 0, 0)') ||
-        (node.matches('.wl-command-menu [role="combobox"]') &&
+        (node.matches('.wl-command-menu [role="combobox"], app-link-picker [role="combobox"]') &&
           getComputedStyle(node).caretColor === resolve('var(--accent)')),
       ring,
       expected,

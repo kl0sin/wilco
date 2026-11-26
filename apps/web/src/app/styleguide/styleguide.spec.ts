@@ -642,9 +642,10 @@ describe('Styleguide', () => {
       '/styleguide/pages/missing-framed',
     ]);
     expect([
-      // The page layout's sample list, not the issue parts' or the planning parts' rows.
+      // The page layout's sample list, not the issue parts', the link parts', the planning parts' or the board parts' rows.
       [...el.querySelectorAll('.wl-list > .wl-row a.wl-row-link')].filter(
-        (link) => !link.closest('app-issue-parts, app-planning-parts, app-board-parts'),
+        (link) =>
+          !link.closest('app-issue-parts, app-link-parts, app-planning-parts, app-board-parts'),
       ).length,
       [...el.querySelectorAll('app-split > [main], app-split > [aside]')].length,
       [...el.querySelectorAll('.wl-skeleton')].every((node) =>

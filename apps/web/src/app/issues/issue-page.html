@@ -136,6 +136,23 @@
               (save)="saveDescription()"
               (closeEditor)="closeDescription()"
             />
+            <app-links-section
+              [issue]="issue"
+              [links]="store.links()"
+              [canLink]="canUpdate()"
+              [projects]="store.projects()"
+              [recent]="recent()"
+              [results]="search.results()"
+              [searching]="search.searching()"
+              [open]="linking()"
+              [busy]="linkBusy()"
+              [note]="linkNote()"
+              [pending]="store.pending()"
+              (toggled)="toggleLinking()"
+              (query)="queryLinks($event)"
+              (link)="addLink($event)"
+              (remove)="removeLink($event)"
+            />
             <app-activity-section
               [items]="store.activity()"
               [show]="store.show()"

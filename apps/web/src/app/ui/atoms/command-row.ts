@@ -39,7 +39,7 @@ export interface CommandRowView {
   meta?: string;
   /** Drawn with the sprint card's "working days left" words. */
   daysLeft?: number;
-  keyCap?: 'C' | 'E';
+  keyCap?: 'C' | 'E' | 'L';
   /** Visually hidden: "(C on this page)", "not allowed from Code review". */
   hidden?: string;
   chevron?: boolean;

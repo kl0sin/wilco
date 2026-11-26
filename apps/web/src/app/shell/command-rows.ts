@@ -67,7 +67,7 @@ export type Lookup =
   | { key: string; state: 'pending' | 'missing' | 'failed' }
   | { key: string; state: 'found'; hit: IssueHit };
 
-/** The verbs in the one fixed order of the design ("What an empty query shows"), whatever order the page gives them in; the first seven belong to the issue on screen (Comment, from the comments design's "Later", after Edit; Delete last and typed only), the rest to the current project. */
+/** The verbs in the one fixed order of the design ("What an empty query shows"), whatever order the page gives them in; the first eight belong to the issue on screen (Comment, from the comments design's "Later", after Edit; Link, from the links design's "The command menu", after Comment; Delete last and typed only), the rest to the current project. */
 export const VERB_ORDER: readonly VerbId[] = [
   'move',
   'assign',
@@ -75,6 +75,7 @@ export const VERB_ORDER: readonly VerbId[] = [
   'copy',
   'edit',
   'comment',
+  'link',
   'delete',
   'new-issue',
   'plan-sprint',
@@ -87,6 +88,7 @@ const SUBJECT_VERBS: readonly VerbId[] = [
   'copy',
   'edit',
   'comment',
+  'link',
   'delete',
 ];
 /** Other projects in the empty list; the rest are found by typing. */
@@ -569,8 +571,15 @@ function localList(words: string): string[] {
     .filter(Boolean);
 }
 
-function onThisPage(key: 'C' | 'E'): string {
-  return key === 'C' ? $localize`(C on this page)` : $localize`(E on this page)`;
+function onThisPage(key: 'C' | 'E' | 'L'): string {
+  switch (key) {
+    case 'C':
+      return $localize`(C on this page)`;
+    case 'E':
+      return $localize`(E on this page)`;
+    case 'L':
+      return $localize`(L on this page)`;
+  }
 }
 
 function valueView(value: NonNullable<CommandVerb['value']>): NonNullable<CommandRowView['value']> {

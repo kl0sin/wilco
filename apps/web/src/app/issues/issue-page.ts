@@ -1,4 +1,5 @@
 import { Clipboard } from '@angular/cdk/clipboard';
+import { Dialog } from '@angular/cdk/dialog';
 import {
   ApplicationRef,
   Component,
@@ -17,7 +18,7 @@ import {
 import { Location } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import type { ActivityShow, Status, UpdateIssue } from '@wilco/contracts';
+import type { ActivityShow, IssueLink, LinkAs, Status, UpdateIssue } from '@wilco/contracts';
 import { LinkDirective } from '../ui/atoms/link';
 import { Icon } from '../ui/atoms/icon';
 import { ProjectTile } from '../ui/atoms/project-tile';
@@ -43,7 +44,7 @@ import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
 import { CommandRegistry } from '../commands/command-registry';
-import { forgetIssue, rememberIssue } from '../commands/recent-issues';
+import { forgetIssue, readRecentIssues, rememberIssue } from '../commands/recent-issues';
 import { copyLine } from './board-words';
 import { issueCommands } from './issue-commands';
 import { orderTargets } from './move-order';
@@ -52,6 +53,18 @@ import { readShow, rememberShow } from './activity-show';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
 import { announcePolitely } from '../ui/atoms/announce';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
+import { LinkSearch } from './link-search';
+import {
+  linkRefused,
+  linked,
+  linkedAgain,
+  removeName,
+  removed,
+  undoRefused,
+  unlinkRefused,
+} from './link-words';
+import { LinksSection } from './links-section';
+import { opensOnKey } from './new-issue';
 
 /** A page of the stream that did not arrive, worded by the filter it was asked under (comments design "The foot"). */
 const MORE_FAILED: Readonly<Record<ActivityShow, string>> = {
@@ -60,6 +73,7 @@ const MORE_FAILED: Readonly<Record<ActivityShow, string>> = {
   changes: $localize`Earlier changes could not be loaded. Try again.`,
 };
 const ACTIVITY_FAILED = $localize`Activity could not be loaded. Try again.`;
+const UNDO = $localize`Undo`;
 const FURTHER = $localize`That comment is further back. Show earlier to reach it.`;
 /** What writing a comment says (comments design "The composer", "Editing in place", "Deleting"; plan Task 3.8's table). Refusals are toasts; the foot's lines are said where the person is. */
 const COMMENT_CONFLICT = $localize`This comment changed while you were editing. Your change was not saved.`;
@@ -102,6 +116,7 @@ const SCROLL_WAIT_MS = 1000;
     IssueHeader,
     MovePanel,
     DescriptionCard,
+    LinksSection,
     ActivitySection,
     DetailsRail,
     ConflictBanner,
@@ -109,7 +124,8 @@ const SCROLL_WAIT_MS = 1000;
     Banner,
     PageHeader,
   ],
-  providers: [IssueStore, IssueEditor],
+  providers: [IssueStore, IssueEditor, LinkSearch],
+  host: { '(document:keydown)': 'linkKey($event)' },
   templateUrl: './issue-page.html',
   styles: `
     /* issue-c frames 01, 05 and 08 on the reading grid (design 2026-11-23): the header and the body in the main column, Details beside them at a fixed 380 (32 apart), the header 28 above the body. In the page's order Details comes right after the header, so Tab goes from the status into the rail and the single column of a narrow sheet shows Details before the description and the history. */
@@ -293,6 +309,24 @@ export class IssuePage {
   private readonly activity = viewChild(ActivitySection);
   private readonly rail = viewChild(DetailsRail);
   private readonly clipboard = inject(Clipboard);
+  private readonly dialogs = inject(Dialog);
+  /** The link picker's search (links plan decision 23), the only part of the section that calls the API. */
+  protected readonly search = inject(LinkSearch);
+  private readonly linksSection = viewChild(LinksSection);
+  /** The link picker is open (links design "The picker"). */
+  protected readonly linking = signal(false);
+  /** A link is on its way: further Enter and clicks are ignored. */
+  protected readonly linkBusy = signal(false);
+  /** The last link's refusal, in the picker's note line. */
+  protected readonly linkNote = signal<string | null>(null);
+  /** The person's recently opened issues, read each time the picker opens. */
+  protected readonly recent = computed(() =>
+    this.linking() ? readRecentIssues(this.session.person()?.id) : [],
+  );
+  /** The removed link the toast's Undo would put back, while the toast offers it. */
+  private undoOffer: IssueLink | null = null;
+  /** Rows whose remove is on its way (by the other end's id): a second press does nothing. */
+  private readonly unlinking = new Set<string>();
   /** What the command menu offers on this page (design 2026-11-24): the issue's verbs, built from what the page shows, each ending in the page's own handler. A commit that saved puts focus on the heading when the change took the focused control away (the status pill with no move left). */
   private readonly commands = computed(() =>
     issueCommands(
@@ -308,6 +342,7 @@ export class IssuePage {
         editing: this.editor.editingDescription(),
         moving: this.editor.moving() !== null,
         commenting: this.editor.composerOpen(),
+        linking: this.linking(),
       },
       {
         move: (target, extra) => this.refocused(this.move(target, extra)),
@@ -316,6 +351,7 @@ export class IssuePage {
         copy: () => this.copy(),
         edit: () => this.editDescription(),
         comment: () => this.openComposer(),
+        link: () => this.openLinking(true),
         remove: () => void this.removeIssue(),
       },
     ),
@@ -336,6 +372,7 @@ export class IssuePage {
         this.editStatus.set(null);
         this.editStop.set(false);
         this.deleting.set(null);
+        this.resetLinking();
         void this.open(key);
       });
     });
@@ -976,6 +1013,180 @@ export class IssuePage {
     if (!row) return;
     row.classList.add('wl-new');
     row.addEventListener('animationend', () => row.classList.remove('wl-new'), { once: true });
+  }
+
+  /** L (links design "L"): opens the picker from anywhere on the page, outside every field, editor, menu and dialog, or moves focus to its field when it is open. */
+  protected linkKey(event: KeyboardEvent): void {
+    if (
+      this.store.state() !== 'ready' ||
+      !this.canUpdate() ||
+      !opensOnKey(event, this.dialogs.openDialogs.length, 'l')
+    )
+      return;
+    event.preventDefault();
+    this.openLinking();
+  }
+
+  /** "Link an issue" and "Done linking". */
+  protected toggleLinking(): void {
+    if (this.linking()) this.closeLinking();
+    else this.openLinking();
+  }
+
+  /** Opens the picker (reading the project list the first time, plan decision 12) with the caret in its field, drawn and focused in this key's or click's own task, so a key typed next goes into it. From the command menu the section is brought into view. */
+  private openLinking(scroll = false): void {
+    if (!this.canUpdate()) return;
+    if (!this.linking()) {
+      this.linkNote.set(null);
+      this.linking.set(true);
+      if (this.store.projects() === null) void this.store.loadProjects();
+    }
+    this.soon(() => {
+      if (scroll)
+        this.host.querySelector('app-links-section')?.scrollIntoView?.({
+          block: 'nearest',
+          behavior: reducedMotion() ? 'instant' : 'smooth',
+        });
+      this.linksSection()?.focusField();
+    });
+    this.app.tick();
+  }
+
+  /** Escape on the empty field and "Done linking": focus back on "Link an issue". */
+  protected closeLinking(): void {
+    this.linking.set(false);
+    this.linkNote.set(null);
+    this.search.clear();
+    this.soon(() => this.linksSection()?.focusButton());
+  }
+
+  protected queryLinks(text: string): void {
+    this.linkNote.set(null);
+    this.search.query(text);
+  }
+
+  /** Another issue: the picker closes and a standing Undo goes (it belonged to the issue before). */
+  private resetLinking(): void {
+    this.linking.set(false);
+    this.linkNote.set(null);
+    this.linkBusy.set(false);
+    this.search.clear();
+    this.unlinking.clear();
+    this.withdrawUndo();
+  }
+
+  /** Links the picked issue (links design "Linking"). Linked: the row where the order puts it, the field empty with the caret still in it, the sentence said. Refused: the text stays and the note line says why; a failure is the toast's. A refusal that took this person's right away here leaves the section read-only, focus on the heading. */
+  protected async addLink({ as, key }: { as: LinkAs; key: string }): Promise<void> {
+    if (this.linkBusy()) return;
+    this.linkNote.set(null);
+    this.withdrawUndo();
+    this.linkBusy.set(true);
+    const outcome = await this.store.addLink(as, key).finally(() => this.linkBusy.set(false));
+    if (outcome.ok) {
+      this.linksSection()?.clearPicker();
+      this.search.clear();
+      // Focus stays in the field, for the next one.
+      announcePolitely(this.injector, linked(as, outcome.link.issue.key));
+      return;
+    }
+    if (outcome.reason === 'dropped') return;
+    const words = linkRefused(key, outcome, this.store.archivedName(key));
+    if (outcome.reason === 'failed') {
+      if (words) this.toasts.show(words);
+      return;
+    }
+    this.linkNote.set(words);
+    if (!this.canUpdate()) {
+      this.linking.set(false);
+      this.search.clear();
+      refocusAfterRender(this.injector, this.host);
+    }
+  }
+
+  /** Remove (links design "Removing"): the row fades out once the answer came (`wl-fade-out`), focus goes to the next row's Remove, else the one before, else "Link an issue", and the toast says so with Undo, taking back any earlier Undo. Refused: the row stays (or is put right) and the toast says why. */
+  protected async removeLink(link: IssueLink): Promise<void> {
+    const other = link.issue.id;
+    if (this.unlinking.has(other) || this.store.pending().has(link.id)) return;
+    this.unlinking.add(other);
+    this.withdrawUndo();
+    const buttons = [...this.host.querySelectorAll<HTMLElement>('app-links-section button.remove')];
+    const at = buttons.findIndex(
+      (button) => button.getAttribute('aria-label') === removeName(link.issue.key),
+    );
+    const around = [buttons[at + 1], buttons[at - 1]];
+    const key = link.issue.key;
+    const outcome = await this.store.removeLink(link).finally(() => this.unlinking.delete(other));
+    const moveOn = () =>
+      this.soon(() => {
+        const next = around.find(
+          (button) => button?.isConnected && !button.closest('.wl-fade-out'),
+        );
+        if (next) next.focus();
+        else this.focusLinkButton();
+      });
+    if (outcome.ok) {
+      this.undoOffer = link;
+      this.toasts.show(removed(key), 'done', undefined, {
+        label: UNDO,
+        run: () => void this.undoRemove(link),
+      });
+      moveOn();
+      return;
+    }
+    if (outcome.reason === 'dropped') return;
+    const words = unlinkRefused(key, outcome, this.store.archivedName(key));
+    if (words) this.toasts.show(words);
+    if (outcome.reason === 'link_not_found') moveOn();
+    else {
+      const id = outcome.reason === 'link_replaced' ? outcome.link.id : link.id;
+      this.soon(() => {
+        if (!this.linksSection()?.focusRemove(id)) this.focusLinkButton();
+      });
+    }
+  }
+
+  /** The toast's Undo (links design "Undo"): the row back at once, inert until the answer, focus on its Remove; put back, said; refused, the row goes again and the toast says why; not saved, the same Undo offered again. */
+  private async undoRemove(link: IssueLink): Promise<void> {
+    if (this.undoOffer !== link) return;
+    this.undoOffer = null;
+    this.toasts.withdraw();
+    const key = link.issue.key;
+    const undoing = this.store.undoRemove(link);
+    this.soon(() => this.linksSection()?.focusRemove(link.id));
+    const outcome = await undoing;
+    if (outcome.ok) {
+      announcePolitely(this.injector, linkedAgain(key));
+      return;
+    }
+    if (outcome.reason === 'dropped') return;
+    if (outcome.reason === 'failed') {
+      this.undoOffer = link;
+      this.toasts.show(undoRefused(key, outcome, null) ?? '', 'failure', undefined, {
+        label: UNDO,
+        run: () => void this.undoRemove(link),
+      });
+    } else {
+      const words = undoRefused(key, outcome, this.store.archivedName(key));
+      if (words) this.toasts.show(words);
+    }
+    this.soon(() => this.focusLinkButton());
+  }
+
+  /** Takes a standing Undo back, as a later link or remove makes it untrue: the toast keeps its sentence, and focus on its Undo goes to "Link an issue". */
+  private withdrawUndo(): void {
+    if (!this.undoOffer) return;
+    this.undoOffer = null;
+    if (this.toasts.current()?.action?.label !== UNDO) return;
+    const held = !!document.activeElement?.closest('app-toasts');
+    this.toasts.withdraw();
+    if (held) this.soon(() => this.focusLinkButton());
+  }
+
+  /** "Link an issue", else the heading (a person who may no longer link). */
+  private focusLinkButton(): void {
+    const button = this.host.querySelector<HTMLElement>('app-links-section .head button');
+    if (button) button.focus();
+    else focusHeading(this.host);
   }
 
   /** The status pill after a move panel closed; the heading when the status is no longer a control (no move left from it). */

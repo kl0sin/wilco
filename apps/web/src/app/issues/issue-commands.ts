@@ -36,6 +36,8 @@ export interface IssueCommandSources {
   moving: boolean;
   /** The comment composer is open (writing, or stopped read-only): no Comment. */
   commenting: boolean;
+  /** The link picker is open: no Link. */
+  linking: boolean;
 }
 
 /** The page's own handlers. Each commit answers whether it saved; refusals are said by the page. */
@@ -46,6 +48,8 @@ export interface IssueCommandHandlers {
   copy(): void;
   edit(): void;
   comment(): void;
+  /** Opens the link picker and brings the section into view. */
+  link(): void;
   remove(): void;
 }
 
@@ -55,7 +59,7 @@ const words = (list: string) =>
     .map((word) => word.trim())
     .filter(Boolean);
 
-/** The issue page's verbs for the command menu (design 2026-11-24, the actions table): Move, Assign and Add to a sprint as steps that end in the page's own handlers, Copy the line, Edit the description and Comment (comments design, "Later") as `open`. While the issue loads, the subject alone with `loading`; a person who may not change the issue gets no verb. */
+/** The issue page's verbs for the command menu (design 2026-11-24, the actions table): Move, Assign and Add to a sprint as steps that end in the page's own handlers, Copy the line, Edit the description, Comment (comments design, "Later") and Link (links design, "The command menu") as `open`. While the issue loads, the subject alone with `loading`; a person who may not change the issue gets no verb. */
 export function issueCommands(
   sources: IssueCommandSources,
   handlers: IssueCommandHandlers,
@@ -129,6 +133,16 @@ export function issueCommands(
       synonyms: words($localize`comment, reply, note, discuss`),
       icon: 'pen',
       open: () => handlers.comment(),
+    });
+  // As the section's "Link an issue" and L: for a person who may link (who may work), while the picker is closed.
+  if (sources.canUpdate && !sources.linking)
+    verbs.push({
+      id: 'link',
+      label: $localize`Link ${key}:key: to an issue…`,
+      synonyms: words($localize`blocks, blocked, duplicate, relates, dependency`),
+      icon: 'link',
+      keys: 'L',
+      open: () => handlers.link(),
     });
   // Delete, for whoever administers the project (spec section 9): typed only, as a destructive row never shows in the empty list; it opens the app's confirm dialog. The menu is its only place until a visible one is approved.
   if (sources.canUpdate && project?.role === 'Admin')

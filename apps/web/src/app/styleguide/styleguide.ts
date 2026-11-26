@@ -32,6 +32,7 @@ import { SettingsControls } from './settings-controls';
 import { ConfigParts } from './config-parts';
 import { PropertyControls } from './property-controls';
 import { IssueParts } from './issue-parts';
+import { LinkParts } from './link-parts';
 import { PlanningParts } from './planning-parts';
 import { BoardParts } from './board-parts';
 import { CommandParts } from './command-parts';
@@ -86,6 +87,7 @@ class SampleToasts {
     ConfigParts,
     PropertyControls,
     IssueParts,
+    LinkParts,
     PlanningParts,
     BoardParts,
     CommandParts,
