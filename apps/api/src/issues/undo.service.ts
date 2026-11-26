@@ -289,17 +289,25 @@ export class UndoService {
               .where(sql<SqlBool>`id > ${last.id}::bigint`)
               .limit(1)
               .executeTakeFirst()) !== undefined;
-          // ...and no row of the whole order lies between them now (at an end, the one recorded row is still first or last).
-          const { rows: gap } = await sql<{ id: string }>`
-            select id from issue
+          // ...and no row of the whole order lies between them now (at the start, the recorded row is still first). At the end the gap has no bound, and every issue created since goes there: one created after the move and never placed since stands after the old place, so it is left out and the card goes back before the first of them.
+          const filedSince =
+            high === null
+              ? sql<SqlBool>`exists (select 1 from issue_event e where e.issue_id = issue.id and e.kind = 'created' and e.id > ${last.id}::bigint)
+                  and not exists (select 1 from issue_event e where e.issue_id = issue.id and e.field_key = 'rank' and e.id > ${last.id}::bigint)`
+              : sql<SqlBool>`false`;
+          const { rows: gap } = await sql<{ taken: boolean | null; first: string | null }>`
+            select bool_or(not (${filedSince})) as taken, min(rank) as first from issue
             where project_id = ${project.id} and id <> ${current.id}
               and (${low}::text is null or rank > ${low})
-              and (${high}::text is null or rank < ${high})
-            limit 1`.execute(trx);
-          if (movedSince || gap.length > 0) throw refuse.placeChanged();
+              and (${high}::text is null or rank < ${high})`.execute(trx);
+          if (movedSince || gap[0]?.taken) throw refuse.placeChanged();
           const was = await placeOf(trx, project.id, current.rank);
           const [placed] =
-            (await placeBlock(trx, project.id, [current], { low, high, words: BACK })) ?? [];
+            (await placeBlock(trx, project.id, [current], {
+              low,
+              high: high ?? gap[0]?.first ?? null,
+              words: BACK,
+            })) ?? [];
           if (placed !== undefined)
             await trx
               .insertInto('issue_event')

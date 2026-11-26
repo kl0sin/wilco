@@ -271,7 +271,13 @@ describe('Undo puts every move back exactly', () => {
     await planSprint(t.f);
     const [a, b] = [await t.issue('Plan the berth'), await t.issue('Tide table')];
     await putsBack(b.key, () => t.place({ keys: [b.key], before: a.key }));
-    await putsBack(a.key, () => t.place({ keys: [a.key], sprint: 1, at: 'top' }));
+    const { ref } = await putsBack(a.key, () => t.place({ keys: [a.key], sprint: 1, at: 'top' }));
+    // The undo's sprint row and rank row both name the move they undo.
+    expect(
+      (await eventRows(a.id))
+        .filter((row) => (row.meta as { undoes?: string }).undoes === ref)
+        .map((row) => row.field_key),
+    ).toEqual(['sprint', 'rank']);
     await t.place({ keys: [a.key], sprint: 1, at: 'top' });
     await putsBack(a.key, () => t.place({ keys: [a.key], sprint: null, at: 'bottom' }));
     await putsBack(a.key, () => t.place({ keys: [a.key], sprint: 2, after: b.key }));
@@ -284,6 +290,44 @@ describe('Undo puts every move back exactly', () => {
     await rows(sql`update issue set sprint_id = ${ended.id}::uuid where id = ${b.id}::uuid`);
     await putsBack(b.key, () => t.place({ keys: [b.key], sprint: 2, at: 'bottom' }));
     expect((await t.state(b.key)).sprint_id).toBe(ended.id);
+  });
+
+  it('the newest issue, moved and then followed by issues others filed, goes back before them', async () => {
+    const planned = await t.issue('Already in Sprint 2');
+    await t.place({ keys: [planned.key], sprint: 2, at: 'top' });
+    const newest = async (move: (key: string) => Promise<string | null>) => {
+      const c = await t.issue('Filed and planned at once');
+      const { version: _v, updated_at: _u, ...before } = await t.state(c.key);
+      const order = await t.order();
+      const ref = (await move(c.key)) ?? '';
+      // The move took it from the end of the whole order to a place before another row.
+      expect(
+        (await eventRows(c.id)).find((row) => row.request_id === ref && row.field_key === 'rank')
+          ?.meta,
+      ).toMatchObject({ between: { high: null } });
+      const filed = await createIssue(t.f, { title: 'Filed by Piotr meanwhile' }, t.f.piotr);
+      await t.undo({ key: c.key, move: ref }).expect(200);
+      const { version: _v2, updated_at: _u2, ...after } = await t.state(c.key);
+      expect(after).toEqual(before);
+      expect(await t.order()).toEqual([...order, t.numberOf(filed.key)]);
+    };
+    await newest((key) => t.place({ keys: [key], sprint: 2, at: 'top' }));
+    await newest((key) =>
+      t.drop({
+        key,
+        fromStatusId: t.id('To do'),
+        toStatusId: t.id('Code review'),
+        before: anchor.key,
+      }),
+    );
+    // An issue filed since and then moved has a place somebody chose: it still refuses.
+    const c = await t.issue('Planned, then a filed issue moved');
+    const ref = (await t.place({ keys: [c.key], sprint: 2, at: 'top' })) ?? '';
+    const filed = await createIssue(t.f, { title: 'Filed and moved' }, t.f.piotr);
+    const next = await createIssue(t.f, { title: 'Filed after it' }, t.f.piotr);
+    await t.place({ keys: [filed.key], after: next.key }, t.f.piotr);
+    const { body } = await t.undo({ key: c.key, move: ref }).expect(409);
+    expect(body).toMatchObject({ code: 'place_changed' });
   });
 
   it('a move whose key rewrites the whole order, and one rewritten after the move', async () => {
@@ -583,9 +627,10 @@ describe('Undo refuses what it cannot put back, and writes nothing', () => {
     ref = await scene();
     await t.place({ keys: [x.key, y.key], at: 'top', sprint: null }, t.f.piotr);
     await refused(ref, 409, 'place_changed');
-    // An unrelated card created at the end, and a comment, refuse nothing.
+    // An unrelated card created at the end, a neighbour's status changed without a place, and a comment, refuse nothing.
     ref = await scene();
     await t.issue('Created after the move');
+    await t.drop({ key: x.key, fromStatusId: t.id('To do'), toStatusId: t.id('In QA') }, t.f.piotr);
     await client(t.f.app, t.f.piotr)
       .post(`/issues/${q.key}/comments`, { body: 'Picked this up' })
       .expect(201);
@@ -713,6 +758,42 @@ describe('Undo refuses what it cannot put back, and writes nothing', () => {
     expect((await t.state(b.key)).resolved_at).toBeNull();
   });
 
+  it('rows no person’s single move writes: two of one kind, a resolution alone, a bulk move, an import', async () => {
+    const todo = t.id('To do');
+    const progress = t.id('In progress');
+    // Each issue is put in In progress, with history rows of Anna's that would undo back to To do if trusted.
+    const crafted = async (
+      title: string,
+      events: {
+        kind: string;
+        field: string;
+        from: unknown;
+        to: unknown;
+        meta?: object;
+        via?: string;
+      }[],
+    ) => {
+      const a = await t.issue(title);
+      await rows(sql`update issue set status_id = ${progress}::uuid where id = ${a.id}::uuid`);
+      const request = (await one(sql<{ id: string }>`select uuidv7() as id`)).id;
+      for (const e of events)
+        await rows(
+          sql`insert into issue_event (issue_id, project_id, actor_kind, actor_id, via, request_id, kind, field_key, old_value, new_value, meta)
+            values (${a.id}::uuid, ${t.f.fleet.id}::uuid, 'user', ${t.f.anna.userId}::uuid, ${e.via ?? 'web'}, ${request}::uuid, ${e.kind}, ${e.field}, ${JSON.stringify(e.from)}::jsonb, ${JSON.stringify(e.to)}::jsonb, ${JSON.stringify(e.meta ?? {})}::jsonb)`,
+        );
+      await refused(request, 404, 'move_not_found', a.key);
+    };
+    const status = { kind: 'transitioned', field: 'status', from: todo, to: progress };
+    await crafted('Two transitions in one request', [status, status]);
+    await crafted('A resolution without a transition', [
+      { kind: 'field_changed', field: 'resolution', from: null, to: 'Duplicate' },
+    ]);
+    await crafted('Moved off a retired status', [
+      { ...status, meta: { reason: 'status retired' } },
+    ]);
+    await crafted('Imported without a source', [{ ...status, via: 'import' }]);
+  });
+
   it('an old status that now asks for a resolution', async () => {
     const done = t.id('Done');
     const a = await t.issue('Done without a resolution');
@@ -788,9 +869,29 @@ describe('Undo refuses what it cannot put back, and writes nothing', () => {
           .expect(200)
       ).body,
     );
+    // And a reorder of his: a move with no transition, which only the right to update allows back.
+    await as.post('/projects/HRB/issues', { title: 'Tide gauge' }).expect(201);
+    const reordered = orderPlacedSchema.parse(
+      (
+        await client(t.f.app, t.f.piotr)
+          .post('/projects/HRB/order', { keys: ['HRB-1'], after: 'HRB-2' })
+          .expect(200)
+      ).body,
+    );
     await rows(
       sql`update role_binding set role = 'Viewer' where principal_id = ${t.f.piotr.userId}::uuid and scope_id = ${harbour}::uuid`,
     );
+    const updates = (await auditRows('issue_updated')).length;
+    expect(
+      (
+        await client(t.f.app, t.f.piotr)
+          .post('/projects/HRB/undo', { key: 'HRB-1', move: reordered.move })
+          .expect(403)
+      ).body,
+    ).toMatchObject({ code: 'forbidden' });
+    expect((await auditRows('issue_updated')).slice(updates)).toMatchObject([
+      { outcome: 'denied', actor_id: t.f.piotr.userId, details: { key: 'HRB-1' } },
+    ]);
     const denied = (await auditRows('issue_transitioned')).length;
     const seen = await t.written();
     expect(
@@ -844,6 +945,52 @@ describe('Undo under concurrent writes', () => {
     await lock.done;
     return { answer: await answer, seen };
   }
+
+  it('waits for a transition holding only the issue row, and sees it', async () => {
+    const c = await t.issue('Raced on the row');
+    const ref =
+      (await t.drop({ key: c.key, fromStatusId: t.id('To do'), toStatusId: t.id('In QA') })) ?? '';
+    const lock = hold(
+      sql`select 1 from issue where id = ${c.id}::uuid for no key update`,
+      sql`update issue set status_id = ${t.id('In progress')}::uuid, version = version + 1 where id = ${c.id}::uuid`,
+      sql`insert into issue_event (issue_id, project_id, actor_kind, actor_id, via, request_id, kind, field_key, old_value, new_value)
+        values (${c.id}::uuid, ${t.f.fleet.id}::uuid, 'user', ${t.f.piotr.userId}::uuid, 'web', gen_random_uuid(), 'transitioned', 'status', ${JSON.stringify(t.id('In QA'))}::jsonb, ${JSON.stringify(t.id('In progress'))}::jsonb)`,
+    );
+    await lock.ready;
+    const answer = t.undo({ key: c.key, move: ref }).then((r) => r);
+    await untilWaiting(1);
+    lock.release();
+    await lock.done;
+    const r = await answer;
+    expect([r.status, r.body.code]).toEqual([409, 'moved_meanwhile']);
+    expect((await t.state(c.key)).status_id).toBe(t.id('In progress'));
+  });
+
+  it('waits for the project made private, and answers as if it were never there', async () => {
+    const c = await t.issue('Raced by privacy');
+    const ref =
+      (await t.drop(
+        { key: c.key, fromStatusId: t.id('To do'), toStatusId: t.id('In QA') },
+        t.f.piotr,
+      )) ?? '';
+    const seen = await t.written();
+    const lock = hold(
+      projectRow(),
+      sql`update project set visibility = 'private' where key = 'FLT'`,
+    );
+    await lock.ready;
+    const answer = t.undo({ key: c.key, move: ref }, t.f.piotr).then((r) => r);
+    await untilWaiting(1);
+    lock.release();
+    await lock.done;
+    try {
+      const r = await answer;
+      expect([r.status, r.body.code]).toEqual([404, 'project_not_found']);
+      expect(await t.written()).toBe(seen);
+    } finally {
+      await rows(sql`update project set visibility = 'organisation' where key = 'FLT'`);
+    }
+  });
 
   it('two undos at once on adjacent cards: one finds its gap gone, the other puts its card back', async () => {
     const [x, a, b, y] = [
