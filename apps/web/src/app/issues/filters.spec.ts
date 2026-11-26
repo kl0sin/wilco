@@ -32,8 +32,29 @@ describe('parseFilters and filterParams', () => {
       assignee: ['me', 'none', ANNA],
       priority: ['highest', 'low'],
       label: [],
+      epic: [],
       sprint: [],
     });
+  });
+
+  it('reads the epic filter: keys upper-cased, "none" first, then keys by number, after the label and before the sprint, at most 20', () => {
+    expect(
+      parseFilters(url('epic=flt-212&epic=none&epic=FLT-180&epic=FLT-9&epic=flt-180')).epic,
+    ).toEqual(['none', 'FLT-9', 'FLT-180', 'FLT-212']);
+    for (const bad of ['', 'Billing export', '180', 'FLT-', 'NONE-1-2']) {
+      expect(parseFilters(url(`epic=${bad}`)).epic).toEqual([]);
+    }
+    // The address's key is `epic`; a `parent` key is not a filter of the web's.
+    expect(parseFilters(url('parent=FLT-180')).epic).toEqual([]);
+    const many = Array.from({ length: 25 }, (_, i) => `epic=FLT-${i + 1}`).join('&');
+    expect(parseFilters(url(many)).epic.length).toBe(20);
+    const filters = parseFilters(url('sprint=14&epic=FLT-180&label=b'));
+    expect(Object.entries(filterParams(filters)).filter(([, v]) => v !== null)).toEqual([
+      ['label', ['b']],
+      ['epic', ['FLT-180']],
+      ['sprint', ['14']],
+    ]);
+    expect(hasFilters(parseFilters(url('epic=none')))).toBe(true);
   });
 
   it('reads one sprint, the backlog or a number, last in the address', () => {
@@ -113,6 +134,13 @@ describe('matches', () => {
     }),
   );
   const nobody = { ...bug, assignee: null };
+  const OFFLINE = {
+    key: 'FLT-180',
+    title: 'Driver app works offline in tunnels and car parks',
+    color: 'violet',
+  } as const;
+  const inEpic = { ...bug, parent: OFFLINE };
+  const epic = listItem(fleetIssue({ type: type('Epic'), epicColor: 'plum' }));
   const only = (patch: Partial<typeof NO_FILTERS>) => ({ ...NO_FILTERS, ...patch });
 
   it('matches an issue on status, type, priority, assignee (me, none, an id) and text, and never on a label or a sprint (the page reads the list again)', () => {
@@ -150,6 +178,22 @@ describe('matches', () => {
       false,
     ]);
   });
+
+  it('matches a created issue on its epic: in the epic filtered, without one under "none", never an epic itself', () => {
+    expect([
+      matches(inEpic, only({ epic: ['FLT-180'] }), ANNA),
+      matches(inEpic, only({ epic: ['flt-180'] }), ANNA),
+      matches(inEpic, only({ epic: ['FLT-212'] }), ANNA),
+      matches(inEpic, only({ epic: ['FLT-212', 'FLT-180'] }), ANNA),
+      matches(inEpic, only({ epic: ['none'] }), ANNA),
+      matches(bug, only({ epic: ['none'] }), ANNA),
+      matches(bug, only({ epic: ['FLT-180'] }), ANNA),
+      matches(bug, only({ epic: ['none', 'FLT-180'] }), ANNA),
+      matches(epic, only({ epic: ['none'] }), ANNA),
+      matches(epic, only({ epic: ['FLT-180'] }), ANNA),
+      matches(epic, NO_FILTERS, ANNA),
+    ]).toEqual([true, true, false, true, false, true, false, true, false, false, true]);
+  });
 });
 
 describe('summary', () => {
@@ -178,6 +222,34 @@ describe('summary', () => {
       'Showing issues matching your filters.',
       'Showing issues labelled legacy-sync.',
       'Showing issues matching “tachograph”.',
+      'Showing issues matching your filters.',
+      'Showing issues matching your filters.',
+      'Showing issues matching your filters.',
+      'Showing issues matching your filters.',
+    ]);
+  });
+
+  it('names the epics shown: one, several, none, and falls back while a name is unknown or other filters are on', () => {
+    const epics: Record<string, string> = {
+      'FLT-180': 'Driver app works offline',
+      'FLT-193': 'Billing export',
+    };
+    const of = (query: string) =>
+      summary(parseFilters(url(query)), nameOf, (key) => epics[key] ?? null);
+    expect([
+      of('epic=FLT-180'),
+      of('epic=none'),
+      of('epic=FLT-193&epic=FLT-180'),
+      of('epic=FLT-999'),
+      of('epic=none&epic=FLT-180'),
+      of('epic=FLT-180&label=auth'),
+      of('epic=FLT-180&text=sync'),
+      say('epic=FLT-180'),
+    ]).toEqual([
+      'Showing the issues of Driver app works offline.',
+      'Showing issues without an epic.',
+      'Showing the issues of Driver app works offline, Billing export.',
+      'Showing issues matching your filters.',
       'Showing issues matching your filters.',
       'Showing issues matching your filters.',
       'Showing issues matching your filters.',

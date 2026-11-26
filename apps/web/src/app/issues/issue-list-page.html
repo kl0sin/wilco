@@ -48,10 +48,13 @@
             [project]="project"
             [people]="store.people()"
             [labels]="store.labels()"
+            [epics]="store.epics()"
+            [epicsComplete]="store.epicsComplete()"
             [sprints]="store.sprints()"
             [me]="session.person()"
             (changed)="change($event)"
             (wanted)="want($event)"
+            (epicSearch)="store.loadEpics($event)"
           />
         </div>
       }

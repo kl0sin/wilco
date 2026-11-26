@@ -30,6 +30,7 @@ import {
   issueSchema,
   type BoardCard,
   type BoardScope,
+  type EpicRef,
   type Place,
   type ProjectDetail,
   type Status,
@@ -44,6 +45,7 @@ import { BUSY_DELAY_MS } from '../ui/atoms/button';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { reducedMotion, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { ResultSummary } from '../ui/atoms/result-summary';
+import { EpicTag } from '../ui/atoms/epic-tag';
 import { Retry, focusHeading } from '../ui/atoms/retry';
 import { SprintMeter, daysLeft, formatDay } from '../ui/atoms/sprint-meter';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
@@ -101,8 +103,10 @@ import { QuietMeter } from './quiet-meter';
 import { BoardStore, type MoveOutcome, type UndoOutcome } from './board.store';
 import { FilterBar, type FilterChange } from './filter-bar';
 import { LABEL_FILTER, type LabelFilter } from './label-chips';
+import { EPIC_FILTER, type EpicFilter } from './epic-filter';
 import {
   canonicalFilters,
+  FILTER_KEYS,
   filterParams,
   filtersKey,
   folded,
@@ -169,6 +173,7 @@ const UNDO = $localize`Undo`;
     ButtonDirective,
     LinkDirective,
     ResultSummary,
+    EpicTag,
     SprintMeter,
     StatusGlyph,
     Page,
@@ -198,6 +203,13 @@ const UNDO = $localize`Undo`;
       useFactory: (): LabelFilter => {
         const page = inject(BoardPage);
         return { active: page.labelsShown, pick: (label, key) => page.pickLabel(label, key) };
+      },
+    },
+    {
+      provide: EPIC_FILTER,
+      useFactory: (): EpicFilter => {
+        const page = inject(BoardPage);
+        return { active: page.epicsShown, pick: (epic, key) => page.pickEpic(epic, key) };
       },
     },
   ],
@@ -375,7 +387,11 @@ export class BoardPage {
   /** What the cards on screen show; while a change is on its way the line keeps its sentence (and says "Updating…" once the wait lasts). The changed filter has its own sentence alone, and is one of "your filters" with others. */
   protected readonly summary = computed(() => {
     if (!this.changedOnly())
-      return summary(this.shownFilters(), (id) => nameIn(this.store.people(), id));
+      return summary(
+        this.shownFilters(),
+        (id) => nameIn(this.store.people(), id),
+        (key) => this.epicNamed(key)?.title ?? null,
+      );
     return hasFilters(this.shownFilters())
       ? $localize`Showing issues matching your filters.`
       : $localize`Showing issues changed since your last visit.`;
@@ -533,8 +549,27 @@ export class BoardPage {
 
   /** The labels the cards on screen are filtered by: their chips wear the ring. */
   readonly labelsShown = computed(() => this.shownFilters().label);
-  /** The card a label press came from: once the board answers, focus goes to its title, or to the Label pill when it has left the board. */
-  private labelFrom: string | null = null;
+  /** The epics the cards on screen are filtered by: their tags wear the ring. */
+  readonly epicsShown = computed(() => this.shownFilters().epic);
+  /** The board shows one epic and nothing else: the Showing line draws its tag and offers Show all and Open the epic (epics design, "The web: the board and the issue list"). */
+  protected readonly epicShown = computed(() => {
+    const filters = this.shownFilters();
+    const [only, ...rest] = filters.epic;
+    const alone =
+      !this.changedOnly() &&
+      filters.text === null &&
+      FILTER_KEYS.every((key) => key === 'epic' || filters[key].length === 0);
+    return alone && only !== undefined && only !== 'none' && rest.length === 0
+      ? this.epicNamed(only)
+      : null;
+  });
+  /** The card a label or epic press came from, and the pill of its filter: once the board answers, focus goes to the card's title, or to the pill when the card has left the board. */
+  private pressedFrom: { key: string; pill: string } | null = null;
+
+  /** A loaded epic by its key. */
+  private epicNamed(key: string): EpicRef | null {
+    return this.store.epics()?.find((epic) => epic.key === key) ?? null;
+  }
 
   /** A label chip pressed on the card `key` (board-labels prototype, variant A): the label joins the address's label filter, or leaves it when it is there already (whatever its case), one history entry per press. */
   pickLabel(label: string, key: string): void {
@@ -543,13 +578,24 @@ export class BoardPage {
     const next = on
       ? filters.label.filter((each) => folded(each) !== folded(label))
       : [...filters.label, label];
-    this.labelFrom = key;
+    this.pressedFrom = { key, pill: 'app-filter-pill.label-pill button.open' };
     this.change({ filters: canonicalFilters({ ...filters, label: next }), push: true });
   }
 
-  protected want(what: 'people' | 'labels' | 'sprints'): void {
-    if (what === 'sprints') return;
-    void (what === 'people' ? this.store.loadPeople() : this.store.loadLabels());
+  /** An epic's tag pressed on the card `key`: the epic joins the address's epic filter, or leaves it when it is there already, as a label does, one history entry per press. */
+  pickEpic(epic: string, key: string): void {
+    const filters = this.filters();
+    const next = filters.epic.includes(epic)
+      ? filters.epic.filter((each) => each !== epic)
+      : [...filters.epic, epic];
+    this.pressedFrom = { key, pill: 'app-filter-pill.epic-pill button.open' };
+    this.change({ filters: canonicalFilters({ ...filters, epic: next }), push: true });
+  }
+
+  protected want(what: 'people' | 'labels' | 'sprints' | 'epics'): void {
+    if (what === 'people') void this.store.loadPeople();
+    else if (what === 'labels') void this.store.loadLabels();
+    else if (what === 'epics') void this.store.loadEpics();
   }
 
   /** The board-level "Show more" (plan decision 7): one button through idle, busy and failed (named Try again after a failure), so focus stays on it (board-c frame 05, states frame 03). Busy, it says "Loading more cards…" once the wait lasts; the cards that came are said, and when the last page takes the line away focus goes to the first card that arrived. */
@@ -597,14 +643,14 @@ export class BoardPage {
     const done = await this.store.reload(query);
     if (done === null) return;
     this.updateFailed.set(!done);
-    const from = this.labelFrom;
-    this.labelFrom = null;
+    const from = this.pressedFrom;
+    this.pressedFrom = null;
     if (done && from !== null)
       afterNextRender(
         () =>
           (
-            this.host.querySelector<HTMLElement>(`li[data-key="${from}"] a.title`) ??
-            this.host.querySelector<HTMLElement>('app-filter-pill.label-pill button.open')
+            this.host.querySelector<HTMLElement>(`li[data-key="${from.key}"] a.title`) ??
+            this.host.querySelector<HTMLElement>(from.pill)
           )?.focus(),
         { injector: this.injector },
       );

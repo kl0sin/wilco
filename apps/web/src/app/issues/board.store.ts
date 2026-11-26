@@ -114,6 +114,8 @@ export class BoardStore {
   /** For the filter bar's menus. */
   readonly people = this.choices.people.asReadonly();
   readonly labels = this.choices.labels.asReadonly();
+  readonly epics = this.choices.epics;
+  readonly epicsComplete = this.choices.epicsComplete.asReadonly();
   /** The board as the server last answered it, with the moves it agreed to; the screen adds `pending` on top (`paint`). */
   private base: Board | null = null;
   private pending: Move[] = [];
@@ -346,6 +348,11 @@ export class BoardStore {
 
   loadLabels(): Promise<void> {
     return this.choices.loadLabels();
+  }
+
+  /** The project's epics, once per project (for the epic filter); `text` finds more beyond the first 100. */
+  loadEpics(text?: string): Promise<void> {
+    return text ? this.choices.searchEpics(text) : this.choices.loadEpics();
   }
 
   /** `patch` reads what the server answered into the card's fields: its status, resolution and last change; `ref` the move it names; `why` a refusal's reason (a board move's or an order's by default). */

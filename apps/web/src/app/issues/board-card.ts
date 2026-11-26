@@ -15,11 +15,12 @@ import { ListRow } from '../ui/molecules/list-row';
 import type { CardMove } from './board';
 import { BoardHandle, CARD_SHORTCUTS } from './board-handle';
 import { actorName, lastChangeWords } from './board-words';
+import { EpicShortcut } from './epic-filter';
 import { LabelChips, labelSentence } from './label-chips';
 
 let cards = 0;
 
-/** One card of the board, laid out as the d-beacon-signal card (plan decisions 8, 19 to 21): the first line (type, key, then the priority glyph above Medium only, the size, the assignee's face and the changed mark), the title (two lines at most; the link to the issue, its name the whole title, stretched over the card and described by the rest), the chip row (the stuck chip, then the labels on the rest of the line as pointer shortcuts that filter the board, the link describing every label), and under a hairline the quiet last change (face 22, or the wilco mark for the system), the history strip and, for a person who may move it, the Move to button (shown on hover and focus, always on a touch screen). The whole card is picked up by the board's drag; the button is Move to for the keyboard and touch. Presentational: it sends nothing and emits the move picked. */
+/** One card of the board, laid out as the d-beacon-signal card (plan decisions 8, 19 to 21): the first line (type, key, the epic's tag as a pointer shortcut that filters the board by it, then the priority glyph above Medium only, the size, the assignee's face and the changed mark), the title (two lines at most; the link to the issue, its name the whole title, stretched over the card and described by the rest), the chip row (the stuck chip, then the labels on the rest of the line as pointer shortcuts that filter the board, the link describing every label), and under a hairline the quiet last change (face 22, or the wilco mark for the system), the history strip and, for a person who may move it, the Move to button (shown on hover and focus, always on a touch screen). The whole card is picked up by the board's drag; the button is Move to for the keyboard and touch. Presentational: it sends nothing and emits the move picked. */
 @Component({
   selector: 'app-board-card',
   host: { '[class.marked]': 'card().changed' },
@@ -38,6 +39,7 @@ let cards = 0;
     RelativeTimePipe,
     BoardHandle,
     LabelChips,
+    EpicShortcut,
   ],
   templateUrl: './board-card.html',
   styleUrl: './board-card.css',

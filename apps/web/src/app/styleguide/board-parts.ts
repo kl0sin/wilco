@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import type { BoardCard } from '@wilco/contracts';
+import type { BoardCard, EpicRef } from '@wilco/contracts';
 import { cardMoves, cardsIn, lanesOf, windowDays, type CardMove } from '../issues/board';
 import { BoardCardView } from '../issues/board-card';
 import { BoardColumn } from '../issues/board-column';
@@ -7,6 +7,7 @@ import { BoardDonePanel } from '../issues/board-done-panel';
 import { BoardDoneRail } from '../issues/board-done-rail';
 import { BoardSince } from '../issues/board-since';
 import { LABEL_FILTER, type LabelFilter } from '../issues/label-chips';
+import { EPIC_FILTER, type EpicFilter } from '../issues/epic-filter';
 import { BOARD, FLEET, PEOPLE, boardCard, status } from '../issues/testing';
 import { ChangedMark } from '../ui/atoms/changed-mark';
 import { CodeBlock } from '../ui/atoms/code-block';
@@ -43,6 +44,20 @@ const [ONE, CHANGED, STUCK] = [
   ],
   providers: [
     { provide: NOW, useValue: () => BOARD_NOW },
+    {
+      provide: EPIC_FILTER,
+      useFactory: (): EpicFilter => {
+        const active = signal<readonly string[]>(['DPF-193']);
+        // As the board does, without the address: the epic joins the filter or leaves it.
+        return {
+          active,
+          pick: (epic) =>
+            active.update((now) =>
+              now.includes(epic) ? now.filter((each) => each !== epic) : [...now, epic],
+            ),
+        };
+      },
+    },
     {
       provide: LABEL_FILTER,
       useFactory: (): LabelFilter => {
@@ -147,6 +162,20 @@ const [ONE, CHANGED, STUCK] = [
     </h3>
     <ul class="cards">
       @for (card of labelled; track card.key) {
+        <li [attr.data-key]="card.key">
+          <app-board-card [card]="card" [days]="days" [today]="today" />
+        </li>
+      }
+    </ul>
+
+    <h3 i18n>
+      Cards with an epic (epics, "Tag alone"): the worst card (the prototype's DSP-221: stuck,
+      changed, three labels, its epic's name 49 characters) without and with its tag, as tall either
+      way; short epics whole, "Billing export" filtered (the ink ring); a click on a tag filters by
+      it here too
+    </h3>
+    <ul class="cards epic-cards">
+      @for (card of epicCards; track card.key) {
         <li [attr.data-key]="card.key">
           <app-board-card [card]="card" [days]="days" [today]="today" />
         </li>
@@ -275,7 +304,12 @@ export class BoardParts {
   protected readonly todo = status('To do');
   protected readonly readyForQa = status('Ready for QA');
   protected readonly inQa = status('In QA');
-  protected readonly done = BOARD.done;
+  /** A done row with its epic, as a card draws it. */
+  protected readonly done = BOARD.done.map((card) =>
+    card.key === 'FLT-516'
+      ? { ...card, parent: { key: 'FLT-193', title: 'Billing export', color: 'plum' as const } }
+      : card,
+  );
   protected readonly line = LINE;
   protected readonly pressed = signal(true);
   protected readonly said = signal('');
@@ -381,6 +415,52 @@ export class BoardParts {
       labels: ['customer reported', 'notifications', 'route planning', 'sync'],
     }),
   ];
+  /** The prototype's worst card (DSP-221) without and with its epic, then cards of the shorter epics. */
+  protected readonly epicCards: readonly BoardCard[] = (() => {
+    const offline: EpicRef = {
+      key: 'DPF-180',
+      title: 'Driver app works offline in tunnels and car parks',
+      color: 'violet',
+    };
+    const worst = boardCard('DPF-221', {
+      title: 'Retry queue stalls after 200 photos',
+      status: status('In progress'),
+      priority: 'high',
+      size: 'S',
+      assignee: PEOPLE.tom,
+      stuck: { days: 4, usualDays: 2 },
+      changed: true,
+      labels: ['offline', 'sync', 'performance'],
+    });
+    return [
+      { ...worst, key: 'DPF-220', id: '019aa0c0-0000-7000-8000-000000000220' },
+      { ...worst, parent: offline },
+      boardCard('DPF-256', {
+        title: 'Handover sheet shows the night shift’s open stops',
+        size: 'M',
+        assignee: PEOPLE.anna,
+        parent: { key: 'DPF-212', title: 'Depot handover', color: 'moss' },
+      }),
+      boardCard('DPF-233', {
+        title: 'Export the month’s deliveries per customer',
+        priority: 'highest',
+        size: 'L',
+        assignee: PEOPLE.jan,
+        labels: ['billing'],
+        parent: { key: 'DPF-193', title: 'Billing export', color: 'plum' },
+      }),
+      boardCard('DPF-247', {
+        title: 'Larger tap targets on the stop sheet',
+        size: 'S',
+        parent: { key: 'DPF-188', title: 'Stop sheet redesign', color: 'indigo' },
+      }),
+      boardCard('DPF-262', {
+        title: 'Scanner beeps twice on a damaged barcode',
+        assignee: PEOPLE.jan,
+        parent: { key: 'DPF-205', title: 'Depot floor scanners', color: 'olive' },
+      }),
+    ];
+  })();
   // The last card's last-change line is longer than a lane: it must be cut inside the card, never widen it.
   protected readonly todoCards = [
     ...cardsIn(BOARD.cards, this.todo.id),

@@ -691,6 +691,103 @@ describe('BoardPage', () => {
     });
   });
 
+  describe('epics on cards', () => {
+    const [first, second] = BOARD.cards as [BoardCard, BoardCard];
+    const OFFLINE = {
+      key: 'FLT-180',
+      title: 'Driver app works offline in tunnels and car parks',
+      color: 'violet',
+    } as const;
+    const EPICS = {
+      items: [
+        {
+          ...OFFLINE,
+          status: status('In progress'),
+          children: { todo: 3, inProgress: 2, done: 1 },
+        },
+      ],
+      nextCursor: null,
+    };
+    const IN_EPIC: Board = {
+      ...BOARD,
+      cards: [
+        { ...first, parent: OFFLINE },
+        { ...second, parent: OFFLINE },
+        ...BOARD.cards.slice(2),
+      ],
+    };
+    const ONLY: Board = { ...IN_EPIC, cards: IN_EPIC.cards.slice(0, 2) };
+    const tag = (el: HTMLElement, key: string) =>
+      el.querySelector<HTMLButtonElement>(`li[data-key="${key}"] app-epic-shortcut button`);
+    const title = (el: HTMLElement, key: string) =>
+      el.querySelector(`li[data-key="${key}"] a.title`);
+
+    it('filters the board by a pressed tag through the URL, rings it, names the epic on the Showing line with Show all and Open the epic, and puts focus on the card’s title', async () => {
+      const { el, router, boardGets, fixture, server, button, link } = await render({
+        [BOARD_GET]: ok(IN_EPIC),
+        'GET /projects/FLT/epics?limit=100': ok(EPICS),
+        [`${BOARD_GET}?epic=FLT-180&${SINCE}`]: ok(ONLY),
+      });
+      expect(tag(el, first.key)?.getAttribute('tabindex')).toBe('-1');
+      tag(el, first.key)?.click();
+      await fixture.whenStable();
+      await fixture.whenStable();
+      expect(router.url).toBe('/?epic=FLT-180');
+      expect(boardGets().at(-1)).toBe(`/projects/FLT/board?epic=FLT-180&${SINCE}`);
+      // The address names an epic: the epics are read for its name.
+      expect(server.calls.some((call) => call.path === '/projects/FLT/epics?limit=100')).toBe(true);
+      expect(el.querySelectorAll('app-board-card').length).toBe(2);
+      expect(tag(el, second.key)?.classList).toContain('on');
+      const line = el.querySelector('p.summary');
+      expect(words(line?.querySelector('.epic-shown'))).toMatch(/^Showing the issues of /);
+      expect(line?.querySelector('app-epic-tag')?.getAttribute('title')).toBe(OFFLINE.title);
+      expect(button('Show all')).toBeTruthy();
+      expect(link('Open the epic')?.getAttribute('href')).toBe('/issues/FLT-180');
+      expect(button('Clear filters')).toBeUndefined();
+      expect(document.activeElement).toBe(title(el, first.key));
+    });
+
+    const FILTERED = {
+      [`${BOARD_GET}?epic=FLT-180`]: ok(ONLY),
+      'GET /projects/FLT/epics?limit=100': ok(EPICS),
+      [`${BOARD_GET}?${SINCE}`]: ok(IN_EPIC),
+    };
+
+    it('takes the epic out of the URL when its tag is pressed again', async () => {
+      const { el, router, fixture } = await render(FILTERED, { url: '/?epic=FLT-180' });
+      tag(el, second.key)?.click();
+      await fixture.whenStable();
+      await fixture.whenStable();
+      expect(router.url).toBe('/');
+      expect(document.activeElement).toBe(title(el, second.key));
+    });
+
+    it('takes the epic out of the URL with Show all', async () => {
+      const { router, fixture, button } = await render(FILTERED, { url: '/?epic=FLT-180' });
+      button('Show all')?.click();
+      await fixture.whenStable();
+      expect(router.url).toBe('/');
+    });
+
+    it('says "Showing issues without an epic." for "No epic", with Clear filters and no Open the epic', async () => {
+      const { el, button, link } = await render(
+        { [`${BOARD_GET}?epic=none`]: ok({ ...BOARD, cards: BOARD.cards.slice(2) }) },
+        { url: '/?epic=none' },
+      );
+      expect(words(el.querySelector('app-result-summary'))).toBe('Showing issues without an epic.');
+      expect(link('Open the epic')).toBeUndefined();
+      expect(button('Clear filters')).toBeTruthy();
+    });
+
+    it('offers the Epic filter first on the board, before Type', async () => {
+      const { el } = await render();
+      const pills = [...el.querySelectorAll('app-filter-bar button[aria-haspopup]')].map((b) =>
+        b.getAttribute('aria-label'),
+      );
+      expect(pills.slice(0, 2)).toEqual(['Epic', 'Type']);
+    });
+  });
+
   describe('moving cards', () => {
     afterEach(() => {
       document.querySelector('.cdk-overlay-container')?.replaceChildren();

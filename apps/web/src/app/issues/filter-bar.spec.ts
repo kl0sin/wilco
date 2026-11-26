@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { PersonRef, Sprint } from '@wilco/contracts';
+import type { EpicRef, PersonRef, ProjectDetail, Sprint } from '@wilco/contracts';
 import { FilterPill } from '../ui/molecules/filter-pill';
 import { FilterBar, type FilterChange } from './filter-bar';
 import { NO_FILTERS, type Filters } from './filters';
@@ -26,8 +26,12 @@ const GONE = '019aa0c0-0000-7000-8000-000000000009';
       [withStatus]="withStatus()"
       [sprints]="sprints()"
       [withSprint]="withSprint()"
+      [epics]="epics()"
+      [epicsComplete]="epicsComplete()"
+      [epicFirst]="epicFirst()"
       (changed)="changes.push($event)"
       (wanted)="wanted.push($event)"
+      (epicSearch)="searched.push($event)"
     />
   `,
 })
@@ -38,11 +42,23 @@ class Host {
   readonly withStatus = signal(true);
   readonly sprints = signal<readonly Sprint[] | null>(null);
   readonly withSprint = signal(true);
-  readonly project = FLEET;
+  readonly epics = signal<readonly EpicRef[] | null>(null);
+  readonly epicsComplete = signal(true);
+  readonly epicFirst = signal(false);
+  project: ProjectDetail = FLEET;
   readonly me = ANNA;
   readonly changes: FilterChange[] = [];
   readonly wanted: string[] = [];
+  readonly searched: string[] = [];
 }
+
+const OFFLINE: EpicRef = {
+  key: 'FLT-180',
+  title: 'Driver app works offline in tunnels and car parks',
+  color: 'violet',
+};
+const BILLING: EpicRef = { key: 'FLT-193', title: 'Billing export', color: 'plum' };
+const HANDOVER: EpicRef = { key: 'FLT-212', title: 'Depot handover', color: 'moss' };
 
 const sprint = (number: number, name: string, state: Sprint['state']): Sprint => ({
   number,
@@ -66,8 +82,9 @@ const items = () => [
 ];
 const itemTexts = () => items().map((item) => item.textContent?.replace(/\s+/g, ' ').trim());
 
-async function render(filters: Partial<Filters> = {}) {
+async function render(filters: Partial<Filters> = {}, project: ProjectDetail = FLEET) {
   const fixture = TestBed.createComponent(Host);
+  fixture.componentInstance.project = project;
   fixture.componentInstance.filters.set({ ...NO_FILTERS, ...filters });
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
@@ -102,17 +119,97 @@ describe('FilterBar', () => {
     const order = [...el.querySelectorAll('input[type="search"], button[aria-haspopup]')];
     expect(order[0]).toBe(field());
     expect(field().getAttribute('aria-label')).toBe('Filter by title or key');
-    expect(pills()).toEqual(['Status', 'Type', 'Assignee', 'Priority', 'Label', 'Sprint']);
+    expect(pills()).toEqual(['Status', 'Type', 'Assignee', 'Priority', 'Label', 'Epic', 'Sprint']);
+  });
+
+  it('puts Epic first when asked (the board), and leaves it out of a project with no epic-level type', async () => {
+    const { pills, host, settle } = await render();
+    host.epicFirst.set(true);
+    await settle();
+    expect(pills()).toEqual(['Status', 'Epic', 'Type', 'Assignee', 'Priority', 'Label', 'Sprint']);
+    const simple = await render(
+      {},
+      { ...FLEET, types: FLEET.types.filter((type) => type.level === 'standard') },
+    );
+    expect(simple.pills()).toEqual(['Status', 'Type', 'Assignee', 'Priority', 'Label', 'Sprint']);
+  });
+
+  it('offers "No epic" and the project’s epics, each with its tag, several at once, loaded on first open or at once when the address names one', async () => {
+    const { open, host, settle } = await render();
+    expect(host.wanted).toEqual([]);
+    await open(/^Epic/);
+    expect(host.wanted).toEqual(['epics']);
+    host.epics.set([OFFLINE, BILLING, HANDOVER]);
+    await settle();
+    expect(itemTexts()).toEqual([
+      'No epic',
+      'Driver app works offline in tunnels and car parks',
+      'Billing export',
+      'Depot handover',
+    ]);
+    // The tag is drawn beside the words, hidden from screen readers (the item's words name it).
+    const tags = items().map((item) => item.querySelector('app-epic-tag'));
+    expect(tags[0]).toBeNull();
+    expect(tags.slice(1).map((tag) => tag?.getAttribute('data-color'))).toEqual([
+      'violet',
+      'plum',
+      'moss',
+    ]);
+    expect(tags[1]?.getAttribute('aria-hidden')).toBe('true');
+    items()[2]?.click();
+    host.filters.set({ ...NO_FILTERS, epic: ['FLT-193'] });
+    await settle();
+    items()[0]?.click();
+    expect(host.changes).toEqual([
+      { filters: { ...NO_FILTERS, epic: ['FLT-193'] }, push: true },
+      { filters: { ...NO_FILTERS, epic: ['FLT-193', 'none'] }, push: false },
+    ]);
+    const named = await render({ epic: ['FLT-180'] });
+    expect(named.host.wanted).toEqual(['epics']);
+    const none = await render({ epic: ['none'] });
+    expect(none.host.wanted).toEqual([]);
+  });
+
+  it('names the epic pill by the epics’ names, "No epic", a key until the epics arrive and "(not found)" after, and clears it', async () => {
+    const { pills, host, settle, el } = await render({ epic: ['FLT-193', 'FLT-999'] });
+    expect(pills().at(-2)).toBe('Epic: FLT-193, FLT-999');
+    host.epics.set([OFFLINE, BILLING]);
+    await settle();
+    expect(pills().at(-2)).toBe('Epic: Billing export, FLT-999 (not found)');
+    host.filters.set({ ...NO_FILTERS, epic: ['none'] });
+    await settle();
+    expect(pills().at(-2)).toBe('Epic: No epic');
+    el.querySelector<HTMLButtonElement>('button[aria-label="Clear the epic filter"]')?.click();
+    expect(host.changes).toEqual([{ filters: NO_FILTERS, push: true }]);
+  });
+
+  it('asks the server for epics by their words only when the first page did not hold them all', async () => {
+    const { open, host, settle } = await render();
+    host.epics.set([OFFLINE, BILLING]);
+    await open(/^Epic/);
+    const search = () =>
+      overlay()?.querySelector<HTMLInputElement>('input[type="search"]') as HTMLInputElement;
+    search().value = 'depot';
+    search().dispatchEvent(new Event('input'));
+    await settle();
+    expect(host.searched).toEqual([]);
+    // The page learns that more epics exist: the words already typed are asked for, then each change.
+    host.epicsComplete.set(false);
+    await settle();
+    search().value = 'depot h';
+    search().dispatchEvent(new Event('input'));
+    await settle();
+    expect(host.searched).toEqual(['depot', 'depot h']);
   });
 
   it('leaves the Status pill out when asked to', async () => {
     const { pills, host, settle } = await render();
     host.withStatus.set(false);
     await settle();
-    expect(pills()).toEqual(['Type', 'Assignee', 'Priority', 'Label', 'Sprint']);
+    expect(pills()).toEqual(['Type', 'Assignee', 'Priority', 'Label', 'Epic', 'Sprint']);
     host.withSprint.set(false);
     await settle();
-    expect(pills()).toEqual(['Type', 'Assignee', 'Priority', 'Label']);
+    expect(pills()).toEqual(['Type', 'Assignee', 'Priority', 'Label', 'Epic']);
   });
 
   it('offers "Backlog" and each open sprint as one choice, loaded on first open', async () => {
@@ -191,6 +288,7 @@ describe('FilterBar', () => {
       'Assignee',
       'Priority: Highest, Low',
       'Label: Auth, legacy-sync (not found)',
+      'Epic',
       'Sprint',
     ]);
   });

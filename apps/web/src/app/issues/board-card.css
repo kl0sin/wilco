@@ -44,6 +44,11 @@
   flex: 1;
 }
 
+/* The key keeps its width: the epic's tag after it shrinks first (app-epic-shortcut). */
+.meta > app-issue-key {
+  flex: none;
+}
+
 .title {
   font-size: var(--fs-body);
   line-height: var(--lh-body);

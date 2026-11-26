@@ -3,6 +3,7 @@ import {
   DestroyRef,
   Injector,
   afterNextRender,
+  booleanAttribute,
   computed,
   effect,
   inject,
@@ -13,7 +14,8 @@ import {
   viewChild,
   type TemplateRef,
 } from '@angular/core';
-import type { PersonRef, ProjectDetail, Sprint } from '@wilco/contracts';
+import type { EpicRef, PersonRef, ProjectDetail, Sprint } from '@wilco/contracts';
+import { EpicTag } from '../ui/atoms/epic-tag';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
 import { PRIORITY_NAMES } from '../ui/atoms/priority-label';
@@ -46,11 +48,22 @@ const notFound = (value: string) => $localize`${value}:value: (not found)`;
 const BACKLOG = $localize`Backlog`;
 /** A sprint the address names by its number, before the sprints are read or when it is not open any more. */
 const sprintNumbered = (value: string) => $localize`Sprint ${value}:number:`;
+/** The issues with no epic, in the Epic filter's words. */
+const NO_EPIC = $localize`No epic`;
 
-/** The filter bar of the issue list (filters mockup frames 01 to 11): the text field, then a pill and its menu per key in the URL's order (status, type, the assignee group with "Me" and the chosen people as face toggles, priority, label, then the sprint: "Backlog" or one open sprint, a single choice). It shows the filters it is given and emits the next ones; the page keeps them in the address. The first change after a menu opens starts a history entry and the toggles after it replace it; the text pushes on its first change after focus and replaces after, each sent once typing has rested for 250 ms; a pill's clear button and a face toggle push. It asks for the people (the assignee menu's first open, or at once when the address names someone) the labels (the label menu's first open, or at once when the address names one) and the open sprints (the same, for a sprint's number) through `wanted`. */
+/** The filter bar of the issue list (filters mockup frames 01 to 11): the text field, then a pill and its menu per key in the URL's order (status, type, the assignee group with "Me" and the chosen people as face toggles, priority, label, the epic (first on the board), then the sprint: "Backlog" or one open sprint, a single choice). It shows the filters it is given and emits the next ones; the page keeps them in the address. The first change after a menu opens starts a history entry and the toggles after it replace it; the text pushes on its first change after focus and replaces after, each sent once typing has rested for 250 ms; a pill's clear button and a face toggle push. It asks for the people (the assignee menu's first open, or at once when the address names someone) the labels (the label menu's first open, or at once when the address names one) and the open sprints (the same, for a sprint's number) and the epics (the same, for an epic's key) through `wanted`; the Epic menu's words go to `epicSearch` while the first page of epics was not all of them. */
 @Component({
   selector: 'app-filter-bar',
-  imports: [FilterMenu, FilterPill, SearchField, StatusGlyph, TypeIcon, PriorityGlyph, PersonLabel],
+  imports: [
+    FilterMenu,
+    FilterPill,
+    SearchField,
+    StatusGlyph,
+    TypeIcon,
+    PriorityGlyph,
+    PersonLabel,
+    EpicTag,
+  ],
   template: `
     <app-search-field
       class="text"
@@ -80,6 +93,21 @@ const sprintNumbered = (value: string) => $localize`Sprint ${value}:number:`;
         [values]="checked().status"
         [notFound]="lost().status"
         (valuesChange)="set('status', $event)"
+      />
+    }
+    <!-- Epic: first on the board, after Label on the issue list (epics design, "The web: the board and the issue list"); none in a project with no epic-level type. -->
+    @if (withEpic() && epicFirst()) {
+      <app-filter-pill
+        #epicPill
+        class="epic-pill"
+        label="Epic"
+        i18n-label
+        clearLabel="Clear the epic filter"
+        i18n-clearLabel
+        [values]="shown().epic"
+        [menu]="epicMenu.menu()"
+        (opened)="opened('epic')"
+        (cleared)="set('epic', [], true)"
       />
     }
     <app-filter-pill
@@ -127,6 +155,20 @@ const sprintNumbered = (value: string) => $localize`Sprint ${value}:number:`;
       (opened)="opened('label')"
       (cleared)="set('label', [], true)"
     />
+    @if (withEpic() && !epicFirst()) {
+      <app-filter-pill
+        #epicPill
+        class="epic-pill"
+        label="Epic"
+        i18n-label
+        clearLabel="Clear the epic filter"
+        i18n-clearLabel
+        [values]="shown().epic"
+        [menu]="epicMenu.menu()"
+        (opened)="opened('epic')"
+        (cleared)="set('epic', [], true)"
+      />
+    }
     @if (withSprint()) {
       <app-filter-pill
         #sprintPill
@@ -192,6 +234,18 @@ const sprintNumbered = (value: string) => $localize`Sprint ${value}:number:`;
       [notFound]="lost().label"
       (valuesChange)="set('label', $event)"
     />
+    <app-filter-menu
+      #epicMenu
+      label="Epic"
+      i18n-label
+      searchable
+      searchLabel="Find an epic"
+      i18n-searchLabel
+      [options]="options().epic"
+      [values]="filters().epic"
+      [notFound]="lost().epic"
+      (valuesChange)="set('epic', $event)"
+    />
 
     <!-- The glyphs of the menus' items: decorative, the item's words name it. -->
     <ng-template #statusGlyph let-option>
@@ -208,6 +262,11 @@ const sprintNumbered = (value: string) => $localize`Sprint ${value}:number:`;
       <span class="glyph" aria-hidden="true"
         ><app-priority-glyph [priority]="option.value" always
       /></span>
+    </ng-template>
+    <ng-template #epicGlyph let-option>
+      @if (epicOf(option.value); as epic) {
+        <span class="glyph"><app-epic-tag [epic]="epic" name="hidden" /></span>
+      }
     </ng-template>
     <ng-template #personGlyph let-option>
       <span class="glyph" aria-hidden="true"
@@ -255,8 +314,20 @@ export class FilterBar {
   readonly withStatus = input(true);
   /** Offers the Sprint pill: the board leaves it out, its scope is the sprint. */
   readonly withSprint = input(true);
+  /** The project's open epics (the first page of `GET /projects/:key/epics`, with any found by their words), null until loaded. */
+  readonly epics = input<readonly EpicRef[] | null>(null);
+  /** The first page held every epic: the menu's search filters them here; otherwise it asks the server too (`epicSearch`). */
+  readonly epicsComplete = input(true);
+  /** The Epic pill first (the board, as the prototype draws it); after Label otherwise. */
+  readonly epicFirst = input(false, { transform: booleanAttribute });
   readonly changed = output<FilterChange>();
-  readonly wanted = output<'people' | 'labels' | 'sprints'>();
+  readonly wanted = output<'people' | 'labels' | 'sprints' | 'epics'>();
+  /** Words typed in the Epic menu's search while the first page did not hold every epic. */
+  readonly epicSearch = output<string>();
+  /** The project has an epic-level type: only then is there an Epic filter. */
+  protected readonly withEpic = computed(() =>
+    this.project().types.some((type) => type.level === 'epic'),
+  );
 
   /** A menu opened, or the text field took focus, since the last change: the next change pushes. */
   protected readonly fresh = { menu: false, text: false };
@@ -275,11 +346,14 @@ export class FilterBar {
   private readonly assigneePill = viewChild.required('assigneePill', { read: FilterPill });
   private readonly labelPill = viewChild.required('labelPill', { read: FilterPill });
   private readonly sprintPill = viewChild('sprintPill', { read: FilterPill });
+  private readonly epicPill = viewChild('epicPill', { read: FilterPill });
+  private readonly epicMenu = viewChild.required('epicMenu', { read: FilterMenu });
 
   private readonly statusGlyph = viewChild.required<TemplateRef<unknown>>('statusGlyph');
   private readonly typeGlyph = viewChild.required<TemplateRef<unknown>>('typeGlyph');
   private readonly priorityGlyph = viewChild.required<TemplateRef<unknown>>('priorityGlyph');
   private readonly personGlyph = viewChild.required<TemplateRef<unknown>>('personGlyph');
+  private readonly epicGlyph = viewChild.required<TemplateRef<unknown>>('epicGlyph');
 
   /** Where a status or type stands in the project's order (a name the project does not have goes last), so a pill reads as the workflow does. */
   private readonly position = computed(() => {
@@ -330,7 +404,16 @@ export class FilterBar {
     const spelled = this.spelled();
     const each = (key: 'status' | 'type' | 'label') =>
       filters[key].filter((value) => spelled[key](value) === null);
-    return { status: each('status'), type: each('type'), label: each('label') };
+    return {
+      status: each('status'),
+      type: each('type'),
+      label: each('label'),
+      // Keys the loaded epics do not name (a deleted epic, one done with no open issue).
+      epic:
+        this.epics() === null
+          ? []
+          : filters.epic.filter((value) => value !== 'none' && this.epicOf(value) === null),
+    };
   });
 
   protected readonly options = computed(() => {
@@ -368,6 +451,14 @@ export class FilterBar {
         value: label,
         label,
       })),
+      epic: [
+        { value: 'none', label: NO_EPIC },
+        ...(this.epics() ?? []).map((epic): FilterOption => ({
+          value: epic.key,
+          label: epic.title,
+          glyph: this.epicGlyph(),
+        })),
+      ],
       sprint: [
         { value: 'backlog', label: BACKLOG },
         ...(this.sprints() ?? []).map((sprint) => ({
@@ -409,6 +500,12 @@ export class FilterBar {
       assignee,
       priority: filters.priority.map((value) => PRIORITY_NAMES[value] ?? value),
       label: each('label'),
+      epic: filters.epic.map((value) => {
+        if (value === 'none') return NO_EPIC;
+        const epic = this.epicOf(value);
+        if (epic) return epic.title;
+        return this.epics() === null ? value : notFound(value);
+      }),
       sprint: filters.sprint.map((value) => {
         if (value === 'backlog') return BACKLOG;
         const name = this.sprintNamed(value);
@@ -456,6 +553,15 @@ export class FilterBar {
       const pill = this.sprintPill();
       if (this.sprints() !== null && pill) untracked(() => placeAgain(() => pill));
     });
+    effect(() => {
+      const pill = this.epicPill();
+      if (this.epics() !== null && pill) untracked(() => placeAgain(() => pill));
+    });
+    // Beyond the first page of epics the menu's words are asked of the server too.
+    effect(() => {
+      const query = this.epicMenu().query().trim();
+      if (query && !this.epicsComplete()) untracked(() => this.epicSearch.emit(query));
+    });
     // Filters from outside the bar (Clear filters, Back) win over a text still waiting to be sent, and the field shows theirs.
     effect(() => {
       const filters = this.filters();
@@ -469,9 +575,11 @@ export class FilterBar {
     });
     // An address that names someone or a label: their names are read at once, for the pill.
     effect(() => {
-      const { assignee, label, sprint } = this.filters();
+      const { assignee, label, sprint, epic } = this.filters();
       const withSprint = this.withSprint();
+      const withEpic = this.withEpic();
       untracked(() => {
+        if (withEpic && epic.some((value) => value !== 'none')) this.wanted.emit('epics');
         if (assignee.some((value) => value !== 'me' && value !== 'none'))
           this.wanted.emit('people');
         if (label.length > 0) this.wanted.emit('labels');
@@ -490,6 +598,7 @@ export class FilterBar {
     if (key === 'assignee') this.wanted.emit('people');
     if (key === 'label') this.wanted.emit('labels');
     if (key === 'sprint') this.wanted.emit('sprints');
+    if (key === 'epic') this.wanted.emit('epics');
   }
 
   protected set(key: FilterKey, values: readonly string[], push?: boolean): void {
@@ -559,6 +668,11 @@ export class FilterBar {
         image: null,
       }
     );
+  }
+
+  /** A loaded epic by its key in the address (keys are upper-cased by their schema). */
+  protected epicOf(key: string): EpicRef | null {
+    return this.epics()?.find((epic) => epic.key === key) ?? null;
   }
 
   private nameOf(id: string): string | null {

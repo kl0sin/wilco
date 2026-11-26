@@ -4,6 +4,7 @@ import { provideRouter } from '@angular/router';
 import type { BoardCard, BoardScope, ProjectDetail, Status } from '@wilco/contracts';
 import { cardMoves, lanesOf, type CardMove } from './board';
 import { BoardDonePanel } from './board-done-panel';
+import { EPIC_FILTER } from './epic-filter';
 import { declared } from '../ui/atoms/testing';
 import { BOARD, FLEET, status } from './testing';
 
@@ -136,6 +137,40 @@ describe('BoardDonePanel', () => {
     expect(details?.querySelector('[role="img"]')?.getAttribute('aria-label')).toBe(
       'Changed since your last visit',
     );
+  });
+
+  it('draws a row’s epic as its tag after the key, says "Epic: <name>." first in what describes its link, and filters by it with the board’s epic filter', async () => {
+    const epic = { key: 'FLT-193', title: 'Billing export', color: 'plum' } as const;
+    const picked: [string, string][] = [];
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: EPIC_FILTER,
+          useValue: {
+            active: signal(['FLT-193']),
+            pick: (e: string, c: string) => picked.push([e, c]),
+          },
+        },
+      ],
+    });
+    const { el } = await render((host) =>
+      host.cards.set(
+        BOARD.done.map((card) => (card.key === 'FLT-516' ? { ...card, parent: epic } : card)),
+      ),
+    );
+    const row = el.querySelector('li[data-key="FLT-516"]') as HTMLElement;
+    const line = row.querySelector('.line') as HTMLElement;
+    const parts = [...line.children].map((node) => node.tagName.toLowerCase());
+    expect(parts.indexOf('app-epic-shortcut')).toBe(parts.indexOf('app-issue-key') + 1);
+    const details = document.getElementById(
+      row.querySelector('a')?.getAttribute('aria-describedby') ?? '',
+    );
+    expect(words(details)).toMatch(/^Epic: Billing export\. FLT-516/);
+    const button = row.querySelector<HTMLButtonElement>('app-epic-shortcut button')!;
+    expect(button.classList).toContain('on');
+    button.click();
+    expect(picked).toEqual([['FLT-193', 'FLT-516']]);
+    expect(el.querySelector('li[data-key="FLT-503"] app-epic-shortcut')).toBeNull();
   });
 
   it('names each section once: the region by its heading, the list without a second name', async () => {

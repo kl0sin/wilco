@@ -12,10 +12,11 @@ import { ListRow } from '../ui/molecules/list-row';
 import { cardsIn, type CardMove } from './board';
 import { laneMotion } from './board-column';
 import { BoardHandle } from './board-handle';
+import { EpicShortcut } from './epic-filter';
 
 let panels = 0;
 
-/** The done panel at the board's right (board-c frames 01 and 04; plan decisions 6, 7, 16, 30): one section per done status in position order, each an `h2` with its glyph and name over compact rows (key, the resolution for a status that has them, the assignee's face, the title on one line; the row's link opens the issue), "No cards." in an empty section, "Done in the last 14 days" first on the Kanban view, and "All done issues" (the issue list filtered to the done statuses, no number) when the panel holds only the first of them. For a person who may move cards each row has the Move to handle. Presentational: it emits the move picked. */
+/** The done panel at the board's right (board-c frames 01 and 04; plan decisions 6, 7, 16, 30): one section per done status in position order, each an `h2` with its glyph and name over compact rows (key, the epic's tag as on a card, the resolution for a status that has them, the assignee's face, the title on one line; the row's link opens the issue), "No cards." in an empty section, "Done in the last 14 days" first on the Kanban view, and "All done issues" (the issue list filtered to the done statuses, no number) when the panel holds only the first of them. For a person who may move cards each row has the Move to handle. Presentational: it emits the move picked. */
 @Component({
   selector: 'app-board-done-panel',
   imports: [
@@ -28,6 +29,7 @@ let panels = 0;
     StatusGlyph,
     ListRow,
     BoardHandle,
+    EpicShortcut,
   ],
   template: `
     <aside data-lanes aria-label="Done issues" i18n-aria-label>
@@ -91,7 +93,13 @@ let panels = 0;
                   />
                 }
                 <span class="line" [id]="detailsOf(card)">
+                  @if (card.parent; as epic) {
+                    <span class="tw:sr-only" i18n>Epic: {{ epic.title }}.</span>&ngsp;
+                  }
                   <app-issue-key size="sm" [key]="card.key" />&ngsp;
+                  @if (card.parent; as epic) {
+                    <app-epic-shortcut [epic]="epic" [issueKey]="card.key" />&ngsp;
+                  }
                   @if (card.resolution; as resolution) {
                     <span class="resolution">{{ resolution }}</span>&ngsp;
                   }

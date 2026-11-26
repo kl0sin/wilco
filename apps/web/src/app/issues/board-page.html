@@ -125,9 +125,13 @@
                   [withSprint]="false"
                   [people]="store.people()"
                   [labels]="store.labels()"
+                  [epics]="store.epics()"
+                  [epicsComplete]="store.epicsComplete()"
+                  epicFirst
                   [me]="session.person()"
                   (changed)="change($event)"
                   (wanted)="want($event)"
+                  (epicSearch)="store.loadEpics($event)"
                 >
                   @if (store.since() !== null || changedOnly()) {
                     <app-filter-pill
@@ -156,16 +160,29 @@
         @if (summaryLine()) {
           <p class="summary">
             <!-- A new answer (the board the cards on screen show) is said again, even with the same sentence. -->
+            @let epic = epicShown();
+            <!-- One epic alone: the line draws its tag (the prototype's Showing line); the sentence is still said through the summary, which is then out of sight. -->
             <app-result-summary
               [text]="summary()"
               [busy]="store.refreshing()"
               [revision]="summaryRevision()"
+              [style.display]="epic ? 'none' : null"
             />
+            @if (epic) {
+              <span class="epic-shown" i18n
+                >Showing the issues of <app-epic-tag [epic]="epic" /><span class="tw:sr-only">{{
+                  epic.title
+                }}</span></span
+              >
+            }
             @if (updateFailed()) {
               <span role="alert">{{ updateFailedText }}</span>&ngsp;
               <button type="button" appLink (click)="againUpdate()" i18n>Try again</button>
             }
-            @if (shownFiltered() && !empty()) {
+            @if (epic) {
+              <button type="button" appLink (click)="clear()" i18n>Show all</button>
+              <a appLink [routerLink]="['/issues', epic.key]" i18n>Open the epic</a>
+            } @else if (shownFiltered() && !empty()) {
               <button type="button" appLink (click)="clear()" i18n>Clear filters</button>
             }
           </p>

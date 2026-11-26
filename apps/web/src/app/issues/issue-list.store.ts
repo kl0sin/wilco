@@ -54,6 +54,8 @@ export class IssueListStore {
   private readonly choices = new FilterChoices();
   readonly people = this.choices.people.asReadonly();
   readonly labels = this.choices.labels.asReadonly();
+  readonly epics = this.choices.epics;
+  readonly epicsComplete = this.choices.epicsComplete.asReadonly();
   /** The project's open sprints for the sprint filter, null until asked for. */
   readonly sprints = this.choices.sprints.asReadonly();
   private key = '';
@@ -124,6 +126,11 @@ export class IssueListStore {
   /** The project's open sprints, once per project (for the sprint filter). */
   loadSprints(): Promise<void> {
     return this.choices.loadSprints();
+  }
+
+  /** The project's epics, once per project (for the epic filter); `text` finds more beyond the first 100. */
+  loadEpics(text?: string): Promise<void> {
+    return text ? this.choices.searchEpics(text) : this.choices.loadEpics();
   }
 
   /** Asks once while a page is on its way, so a second press does not repeat rows; nothing while a refresh runs, whose answer replaces the rows. The next page of the rows on screen: their filters (`shown`) with their cursor, never the filters of a refresh that failed. False when the page could not be loaded, null when nothing was asked or the list moved on. */

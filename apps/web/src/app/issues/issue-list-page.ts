@@ -144,7 +144,11 @@ export class IssueListPage {
   protected readonly filtered = computed(() => hasFilters(this.filters()));
   /** What the rows on screen show: while a change is on its way the line keeps its sentence (and says "Updating…" once the wait lasts). */
   protected readonly summary = computed(() =>
-    summary(this.store.shown(), (id) => nameIn(this.store.people(), id)),
+    summary(
+      this.store.shown(),
+      (id) => nameIn(this.store.people(), id),
+      (key) => this.store.epics()?.find((epic) => epic.key === key)?.title ?? null,
+    ),
   );
   /** An emptied list is said to be empty, while the line keeps saying what was asked for (filters frame 08). */
   protected readonly spoken = computed(() => (this.matchedNothing() ? NOTHING : null));
@@ -280,9 +284,10 @@ export class IssueListPage {
     return true;
   }
 
-  protected want(what: 'people' | 'labels' | 'sprints'): void {
+  protected want(what: 'people' | 'labels' | 'sprints' | 'epics'): void {
     if (what === 'people') void this.store.loadPeople();
     else if (what === 'labels') void this.store.loadLabels();
+    else if (what === 'epics') void this.store.loadEpics();
     else void this.store.loadSprints();
   }
 

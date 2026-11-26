@@ -1,11 +1,12 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { BoardCard } from '@wilco/contracts';
+import type { BoardCard, EpicRef } from '@wilco/contracts';
 import { declared } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { windowDays, type CardMove } from './board';
 import { BoardCardView } from './board-card';
+import { EPIC_FILTER, type EpicFilter } from './epic-filter';
 import { BOARD, boardCard, PEOPLE, status } from './testing';
 
 const DAYS = windowDays(BOARD);
@@ -46,10 +47,21 @@ class Host {
 
 const words = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
 
-async function render(card: BoardCard = BOARD.cards[1]!, canMove = false) {
+const OFFLINE: EpicRef = {
+  key: 'FLT-180',
+  title: 'Driver app works offline in tunnels and car parks',
+  color: 'violet',
+};
+
+async function render(
+  card: BoardCard = BOARD.cards[1]!,
+  canMove = false,
+  epicFilter: EpicFilter | null = null,
+) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
+      ...(epicFilter ? [{ provide: EPIC_FILTER, useValue: epicFilter }] : []),
       { provide: NOW, useValue: () => new Date('2026-11-23T09:00:00.000Z') },
     ],
   });
@@ -211,6 +223,57 @@ describe('BoardCardView', () => {
     TestBed.resetTestingModule();
     const bare = await render(boardCard('FLT-1'));
     expect(bare.described()).not.toContain('Labels:');
+  });
+
+  it('draws the epic’s tag on the key line right after the key, hidden from screen readers, and none without an epic', async () => {
+    const { host } = await render(boardCard('FLT-221', { parent: OFFLINE }));
+    const meta = host.querySelector('.meta') as HTMLElement;
+    const parts = [...meta.children].map((node) => node.tagName.toLowerCase());
+    expect(parts.slice(parts.indexOf('app-issue-key'), parts.indexOf('app-issue-key') + 2)).toEqual(
+      ['app-issue-key', 'app-epic-shortcut'],
+    );
+    const tag = meta.querySelector('app-epic-tag');
+    expect(tag?.getAttribute('data-color')).toBe('violet');
+    expect(tag?.getAttribute('title')).toBe(OFFLINE.title);
+    expect(meta.querySelector('app-epic-shortcut')?.closest('[aria-hidden="true"]')).toBeTruthy();
+    TestBed.resetTestingModule();
+    const bare = await render(boardCard('FLT-222'));
+    expect(bare.host.querySelector('app-epic-shortcut, app-epic-tag')).toBeNull();
+  });
+
+  it('starts the link’s description with "Epic: <name>." once, and says nothing of an epic without one', async () => {
+    const { described } = await render(
+      boardCard('FLT-221', { parent: OFFLINE, labels: ['offline', 'sync'] }),
+    );
+    expect(described()).toMatch(/^Epic: Driver app works offline in tunnels and car parks\. /);
+    expect(described().split('Epic:')).toHaveLength(2);
+    TestBed.resetTestingModule();
+    const bare = await render(boardCard('FLT-222'));
+    expect(bare.described()).not.toContain('Epic:');
+  });
+
+  it('draws the tag as words without the board’s epic filter, and as a pointer shortcut with it: out of the tab order, ringed while filtered, a press sends the epic and the card', async () => {
+    const plain = await render(boardCard('FLT-221', { parent: OFFLINE }));
+    expect(plain.host.querySelector('app-epic-shortcut button')).toBeNull();
+    TestBed.resetTestingModule();
+    const picked: [string, string][] = [];
+    const active = signal<readonly string[]>([]);
+    const { host, fixture } = await render(boardCard('FLT-221', { parent: OFFLINE }), false, {
+      active,
+      pick: (epic, card) => picked.push([epic, card]),
+    });
+    const button = host.querySelector<HTMLButtonElement>('app-epic-shortcut button')!;
+    expect(button.getAttribute('tabindex')).toBe('-1');
+    expect(button.hasAttribute('data-lifts')).toBe(true);
+    expect(button.classList).not.toContain('on');
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    button.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    button.click();
+    expect(picked).toEqual([['FLT-180', 'FLT-221']]);
+    active.set(['FLT-180']);
+    await fixture.whenStable();
+    expect(button.classList).toContain('on');
   });
 
   it('shows the changed mark only on a changed card', async () => {

@@ -9,7 +9,7 @@ import {
   SPRINT_NUMBER,
 } from '@wilco/contracts';
 
-/** The issue list's filters as the URL holds them (milestone 6 decision 42): names for status and type, `me`, `none` or an id for assignee, and at most one sprint, `backlog` (not in a sprint) or a sprint's number, as the API takes it. */
+/** The issue list's filters as the URL holds them (milestone 6 decision 42): names for status and type, `me`, `none` or an id for assignee, epics' keys or `none` (epics design, one key `epic` from the address to the service), and at most one sprint, `backlog` (not in a sprint) or a sprint's number, as the API takes it. */
 export interface Filters {
   readonly text: string | null;
   readonly status: readonly string[];
@@ -17,6 +17,7 @@ export interface Filters {
   readonly assignee: readonly string[];
   readonly priority: readonly Priority[];
   readonly label: readonly string[];
+  readonly epic: readonly string[];
   readonly sprint: readonly string[];
 }
 export type FilterKey = Exclude<keyof Filters, 'text'>;
@@ -27,6 +28,7 @@ export const FILTER_KEYS: readonly FilterKey[] = [
   'assignee',
   'priority',
   'label',
+  'epic',
   'sprint',
 ];
 export const NO_FILTERS: Filters = {
@@ -36,6 +38,7 @@ export const NO_FILTERS: Filters = {
   assignee: [],
   priority: [],
   label: [],
+  epic: [],
   sprint: [],
 };
 
@@ -54,6 +57,11 @@ const ORDER: Record<FilterKey, (a: string, b: string) => number> = {
   status: byFolded,
   type: byFolded,
   label: byFolded,
+  // `none` first, then the epics by their number (one project, so one prefix).
+  epic: (a, b) => {
+    const number = (v: string) => (v === 'none' ? 0 : Number(v.slice(v.lastIndexOf('-') + 1)));
+    return number(a) - number(b) || codePoints(a, b);
+  },
   sprint: (a, b) => (a === 'backlog' ? 0 : Number(a)) - (b === 'backlog' ? 0 : Number(b)),
   priority: (a, b) => (LEVEL[a] ?? 0) - (LEVEL[b] ?? 0),
   assignee: (a, b) => {
@@ -95,6 +103,7 @@ export function parseFilters(params: QueryValues): Filters {
     assignee: values('assignee'),
     priority: values('priority') as Priority[],
     label: values('label'),
+    epic: values('epic'),
     sprint: values('sprint'),
   };
 }
@@ -127,7 +136,7 @@ export const filtersKey = (filters: Filters): string => JSON.stringify(filterPar
 export const hasFilters = (filters: Filters): boolean =>
   filters.text !== null || FILTER_KEYS.some((key) => filters[key].length > 0);
 
-/** Whether an issue the page just created belongs in the filtered list, on the fields a new issue has (labels are empty on create, so a label filter never matches; the dialog places it in its sprint after the create, so under a sprint filter the page reads the list again instead). Mirrors IssueService.search: change both. */
+/** Whether an issue the page just created belongs in the filtered list, on the fields a new issue has (labels are empty on create, so a label filter never matches; the dialog places it in its sprint after the create, so under a sprint filter the page reads the list again instead). The epic filter takes standard issues only: a key matches the issue's epic, `none` an issue with none; an epic matches neither. Mirrors IssueService.search: change both. */
 export function matches(issue: IssueListItem, filters: Filters, me: string | null): boolean {
   const any = (wanted: readonly string[], value: string) =>
     wanted.length === 0 || wanted.some((w) => folded(w) === folded(value));
@@ -139,6 +148,11 @@ export function matches(issue: IssueListItem, filters: Filters, me: string | nul
     (filters.priority.length === 0 || filters.priority.includes(issue.priority)) &&
     filters.label.length === 0 &&
     filters.sprint.length === 0 &&
+    (filters.epic.length === 0 ||
+      (issue.type.level === 'standard' &&
+        filters.epic.some((e) =>
+          e === 'none' ? issue.parent === null : folded(e) === folded(issue.parent?.key ?? ''),
+        ))) &&
     (filters.assignee.length === 0 ||
       filters.assignee.some((a) =>
         a === 'none' ? assignee === null : (a === 'me' ? me : a) === assignee,
@@ -147,8 +161,12 @@ export function matches(issue: IssueListItem, filters: Filters, me: string | nul
   );
 }
 
-/** The result summary line (decision 47): what the list shows, never a total, always one whole sentence (filters mockup frame 01 says "Showing all issues." without filters). A filter set of one value in one key, or the text alone, gets its own sentence; anything more says "matching your filters", because a sentence put together from clauses cannot be translated whole. `nameOf` gives a person's name from the people already loaded, or null. */
-export function summary(filters: Filters, nameOf: (id: string) => string | null): string {
+/** The result summary line (decision 47): what the list shows, never a total, always one whole sentence (filters mockup frame 01 says "Showing all issues." without filters). A filter set of one value in one key, or the text alone, gets its own sentence, and the epic key alone names its epics, several joined (epics design, "The web: the board and the issue list"); anything more says "matching your filters", because a sentence put together from clauses cannot be translated whole. `nameOf` gives a person's name from the people already loaded, `epicOf` an epic's name from the epics already loaded, each null when unknown. */
+export function summary(
+  filters: Filters,
+  nameOf: (id: string) => string | null,
+  epicOf: (key: string) => string | null = () => null,
+): string {
   if (!hasFilters(filters)) return $localize`Showing all issues.`;
   const keys = FILTER_KEYS.filter((key) => filters[key].length > 0);
   if (filters.text !== null)
@@ -156,6 +174,13 @@ export function summary(filters: Filters, nameOf: (id: string) => string | null)
       ? $localize`Showing issues matching “${filters.text}:text:”.`
       : $localize`Showing issues matching your filters.`;
   const [only] = keys;
+  if (keys.length === 1 && only === 'epic') {
+    if (filters.epic.length === 1 && filters.epic[0] === 'none')
+      return $localize`Showing issues without an epic.`;
+    const names = filters.epic.map((key) => (key === 'none' ? null : epicOf(key)));
+    if (names.every((name) => name !== null))
+      return $localize`Showing the issues of ${names.join(', ')}:name:.`;
+  }
   const [value] = only === undefined ? [] : filters[only];
   if (keys.length === 1 && value !== undefined && filters[only as FilterKey].length === 1) {
     if (only === 'label') return $localize`Showing issues labelled ${value}:label:.`;

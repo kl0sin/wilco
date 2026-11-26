@@ -60,3 +60,40 @@ for (const width of [1280, 390] as const)
       );
       await expect(cut).toHaveAttribute('aria-hidden', 'true');
     });
+
+// Task 2.3: the tag on a board card costs no height (the prototype's worst card, DSP-221, drawn here as DPF-221: stuck, changed, three labels, a 49-character epic; 154 px there, +0).
+for (const width of [1280, 390] as const)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`a board card is as tall with its epic's tag as without, ${colorScheme} at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/styleguide');
+      const card = (key: string) =>
+        page.locator(`.epic-cards li[data-key="${key}"] app-board-card`);
+      await card('DPF-221').scrollIntoViewIfNeeded();
+      await page.evaluate(() => document.fonts.ready);
+      const bare = await card('DPF-220').boundingBox();
+      const tagged = await card('DPF-221').boundingBox();
+      expect(tagged!.width).toBe(bare!.width);
+      expect(tagged!.height).toBe(bare!.height);
+      // On the key line, right after the key, inside the card, its name cut with an ellipsis.
+      const tag = card('DPF-221').locator('.meta app-epic-tag');
+      const box = await tag.boundingBox();
+      expect(box!.height).toBe(20);
+      expect(box!.x + box!.width).toBeLessThanOrEqual(tagged!.x + tagged!.width);
+      const key = await card('DPF-221').locator('.meta app-issue-key').boundingBox();
+      expect(box!.x).toBeGreaterThan(key!.x + key!.width);
+      expect(box!.x - (key!.x + key!.width)).toBeLessThanOrEqual(8);
+      const name = tag.locator('.name');
+      expect(await name.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+      expect(await style(name, 'text-overflow')).toBe('ellipsis');
+      // The meta line keeps its height: the tag fits the line the chips set.
+      const lines = await Promise.all(
+        ['DPF-220', 'DPF-221'].map(
+          async (each) => (await card(each).locator('.meta').boundingBox())!.height,
+        ),
+      );
+      expect(lines[1]).toBe(lines[0]);
+    });

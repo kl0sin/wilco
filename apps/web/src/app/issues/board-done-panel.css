@@ -120,6 +120,11 @@ app-board-handle {
   flex: 1;
 }
 
+/* The key keeps its width: the epic's tag after it shrinks first. */
+.line > app-issue-key {
+  flex: none;
+}
+
 .title {
   grid-column: -2;
   min-inline-size: 0;

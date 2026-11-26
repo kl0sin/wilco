@@ -1,7 +1,14 @@
 @let card = this.card();
 <div class="meta" [id]="ids.meta">
+  @if (card.parent; as epic) {
+    <!-- First in what describes the link (epics design); the tag itself is hidden from screen readers. -->
+    <span class="tw:sr-only" i18n>Epic: {{ epic.title }}.</span>&ngsp;
+  }
   <app-type-icon [icon]="card.type.icon" [name]="card.type.name" />
   <app-issue-key size="sm" [key]="card.key" />
+  @if (card.parent; as epic) {
+    <app-epic-shortcut [epic]="epic" [issueKey]="card.key" />
+  }
   <span class="grow"></span>
   <app-priority-glyph [priority]="card.priority" named />
   @if (card.size; as size) {

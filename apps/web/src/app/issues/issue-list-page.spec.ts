@@ -920,6 +920,105 @@ describe('IssueListPage filters', () => {
     expect([said(), rows().length]).toEqual(['Created FLT-453.', 2]);
   });
 
+  describe('the epic filter', () => {
+    const OFFLINE = {
+      key: 'FLT-180',
+      title: 'Driver app works offline in tunnels and car parks',
+      color: 'violet',
+    } as const;
+    const EPICS = {
+      status: 200,
+      body: {
+        items: [
+          {
+            ...OFFLINE,
+            status: status('In progress'),
+            children: { todo: 2, inProgress: 1, done: 0 },
+          },
+        ],
+        nextCursor: null,
+      },
+    };
+
+    it('asks for the epic under its own key after the label and before the sprint, and reads the epics at once to name its pill', async () => {
+      const { issueGets, el } = await render(
+        {
+          'GET /projects/FLT/issues?label=depot&epic=FLT-180&sprint=3': page([loop]),
+          'GET /projects/FLT/epics?limit=100': EPICS,
+          'GET /projects/FLT/sprints': {
+            status: 200,
+            body: { today: '2026-11-26', sprints: [], lastEnded: null },
+          },
+        },
+        { url: '/?sprint=3&epic=flt-180&label=depot' },
+      );
+      expect(issueGets()).toEqual(['/projects/FLT/issues?label=depot&epic=FLT-180&sprint=3']);
+      expect(TestBed.inject(Router).url).toBe('/?label=depot&epic=FLT-180&sprint=3');
+      const pills = [...el.querySelectorAll('button[aria-haspopup]')].map((b) =>
+        b.getAttribute('aria-label'),
+      );
+      expect(pills.indexOf('Epic: Driver app works offline in tunnels and car parks')).toBe(
+        pills.findIndex((name) => name?.startsWith('Label')) + 1,
+      );
+    });
+
+    it('names the epic on the Showing line, and "issues without an epic" for none', async () => {
+      const one = await render(
+        {
+          'GET /projects/FLT/issues?epic=FLT-180': page([loop]),
+          'GET /projects/FLT/epics?limit=100': EPICS,
+        },
+        { url: '/?epic=FLT-180' },
+      );
+      expect(summaryLine(one.el)).toBe(
+        'Showing the issues of Driver app works offline in tunnels and car parks.',
+      );
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const none = await render(
+        { 'GET /projects/FLT/issues?epic=none': page([loop]) },
+        { url: '/?epic=none' },
+      );
+      expect(summaryLine(none.el)).toBe('Showing issues without an epic.');
+    });
+
+    it('shows a created issue under an epic filter only when it is in that epic', async () => {
+      const created = fleetIssue({
+        id: '019aa0c0-0000-7000-8000-000000000540',
+        key: 'FLT-460',
+        title: 'Queue replays in order',
+        type: type('Task'),
+      });
+      const { add, said, rows } = await render(
+        {
+          'GET /projects/FLT/issues?epic=FLT-180': page([{ ...loop, parent: OFFLINE }]),
+          'GET /projects/FLT/epics?limit=100': EPICS,
+          'POST /projects/FLT/issues': [
+            { status: 201, body: created },
+            {
+              status: 201,
+              body: {
+                ...created,
+                key: 'FLT-461',
+                id: '019aa0c0-0000-7000-8000-000000000541',
+                parentId: '019aa0c0-0000-7000-8000-000000000180',
+                parent: OFFLINE,
+              },
+            },
+          ],
+        },
+        { url: '/?epic=FLT-180' },
+      );
+      await add('Queue replays in order');
+      expect([said(), rows().length]).toEqual([
+        'Created FLT-460. It is hidden by your filters.',
+        1,
+      ]);
+      await add('Queue replays in order, again');
+      expect([said(), rows().length]).toEqual(['Created FLT-461.', 2]);
+    });
+  });
+
   it('asks for one sprint last in the request, and reads the open sprints at once to name its pill', async () => {
     const { issueGets, el } = await render(
       {
