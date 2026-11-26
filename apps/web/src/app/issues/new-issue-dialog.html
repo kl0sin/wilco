@@ -55,6 +55,40 @@
         <app-type-label [type]="option.type" />
       </ng-template>
     </app-select>
+    @if (parentShown()) {
+      <app-select
+        look="pill"
+        class="parent"
+        [options]="parentChoices()"
+        [(value)]="parent"
+        searchable
+        searchLabel="Find an epic"
+        i18n-searchLabel
+        [hint]="parentHint"
+        [menuMin]="360"
+        (searched)="epics.epicsComplete() || !$event || epics.searchEpics($event)"
+        label="Parent:"
+        i18n-label
+      >
+        <ng-template
+          appSelectOption
+          [appSelectOptionOf]="parentChoices()"
+          let-option
+          let-inTrigger="inTrigger"
+        >
+          @if (option.epic; as epic) {
+            @if (!inTrigger) {
+              <span class="epic-key">{{ epic.key }}</span>&ngsp;
+            }
+            <app-epic-tag [epic]="epic" />
+          } @else if (inTrigger) {
+            <ng-container i18n>Parent</ng-container>
+          } @else {
+            {{ option.label }}
+          }
+        </ng-template>
+      </app-select>
+    }
     <app-select
       look="pill"
       [options]="priorities"

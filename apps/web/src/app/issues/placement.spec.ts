@@ -222,6 +222,11 @@ describe('undoReason', () => {
       reason: 'sprint_ended',
       sprint: 'Sprint 14 has ended.',
     });
+    // The epic an Undo would put the issue back in was deleted or turned standard: the server's sentence names it.
+    expect(refused(409, 'epic_gone', 'DSP-193 was deleted or is no longer an epic.')).toEqual({
+      reason: 'epic_gone',
+      epic: 'DSP-193 was deleted or is no longer an epic.',
+    });
     expect(refused(409, 'project_archived').reason).toBe('archived');
     // A 404 of the issue or of the move is "no longer there"; of the project, a right that went.
     expect(refused(404, 'issue_not_found').reason).toBe('gone');

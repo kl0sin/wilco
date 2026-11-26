@@ -180,6 +180,22 @@
         }
       </dd>
     </div>
+    @if (parentShown()) {
+      <div>
+        <dt i18n>Parent</dt>
+        <dd>
+          <app-parent-property
+            [parent]="issue().parent"
+            [epics]="epics()"
+            [complete]="epicsComplete()"
+            [project]="project()?.name ?? ''"
+            [canEdit]="canUpdate()"
+            (picked)="parented.emit($event)"
+            (searched)="epicSearch.emit($event)"
+          />
+        </dd>
+      </div>
+    }
     <div>
       <dt i18n>Labels</dt>
       <dd>

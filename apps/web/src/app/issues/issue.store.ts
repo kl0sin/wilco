@@ -6,15 +6,18 @@ import {
   issueLinksSchema,
   issueSchema,
   linkAsSchema,
+  orderPlacedSchema,
   placedIssuesSchema,
   projectDetailSchema,
   projectListSchema,
   projectPeopleSchema,
   sprintListSchema,
+  undoneSchema,
   type ActivityItem,
   type ActivityPage,
   type ActivityShow,
   type Comment,
+  type EpicRef,
   type Issue,
   type IssueLink,
   type LinkAs,
@@ -26,8 +29,9 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { FilterChoices } from './filter-choices';
 import { LINK_ORDER } from './link-order';
-import { orderRefusal } from './placement';
+import { orderRefusal, undoReason, type UndoReason } from './placement';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
 
@@ -41,7 +45,14 @@ export type SaveOutcome =
   | { ok: false; reason: SaveReason }
   | { ok: false; reason: 'invalid'; fields: Readonly<Record<string, string>> };
 
+/** A parent change (epics design, "The web: the Parent row"): `move` is the request an Undo names, absent when the order wrote nothing. */
+export type ParentOutcome = { ok: true; move?: string } | Exclude<SaveOutcome, { ok: true }>;
+/** An Undo of a parent change; `epic` is the server's sentence naming the epic that is gone. */
+export type ParentUndoOutcome =
+  { ok: true } | { ok: false; reason: UndoReason | 'dropped'; epic?: string };
+
 const SAVED: SaveOutcome = { ok: true };
+const UNDO_DROPPED: ParentUndoOutcome = { ok: false, reason: 'dropped' };
 const DROPPED: SaveOutcome = { ok: false, reason: 'dropped' };
 /** The refusals after which the issue is read again, so the page shows it as it is now, and what the page is told. */
 const RELOAD_ON: Readonly<Record<string, SaveReason>> = {
@@ -156,6 +167,8 @@ export class IssueStore {
   readonly people = signal<PersonRef[]>([]);
   /** The project's open sprints, for the Details rail's Sprint row (plan Task 15): read after the page is shown, and only for a person who may plan; null until then, and for everyone else. */
   readonly sprints = signal<SprintList | null>(null);
+  /** The project's epics, for the Parent row and the command menu's Parent… (epics design): read after the page, as the sprints are, for a person who may change a standard issue of a project with an epic-level type; empty for everyone else. */
+  readonly epicChoices = new FilterChoices();
   readonly state = signal<State>('loading');
   private key = '';
   /** Counts loads: an answer that arrives after the next load began is for an issue no longer shown. */
@@ -239,7 +252,12 @@ export class IssueStore {
       }
       this.state.set('ready');
       // A Viewer sees the issue's sprint as text and needs no list; without the list the row stays text too.
-      if (mayWork(project.data)) await this.readSprints(run);
+      if (!mayWork(project.data)) return;
+      const epics =
+        issue.data.type.level === 'standard' &&
+        project.data.types.some((type) => type.level === 'epic');
+      if (epics) this.epicChoices.use(project.data.key);
+      await Promise.all([this.readSprints(run), epics ? this.epicChoices.loadEpics() : null]);
     });
   }
 
@@ -516,24 +534,90 @@ export class IssueStore {
     const named = this.sprints()?.sprints.find((each) => each.number === sprint);
     const shown = sprint === null ? null : { number: sprint, name: named?.name ?? '' };
     this.issue.update((issue) => issue && { ...issue, sprint: shown });
+    return this.order({ sprint }, placedIssuesSchema, (placed) => ({
+      sprint: placed?.sprint ?? null,
+    }));
+  }
+
+  /** Puts the issue in an epic of its project, or takes it out (null), keeping its place and its sprint (epics design, "The web: the Parent row"): shown at once, sent through the order after the changes before it, then its history is read again; answers the move an Undo names. A refusal reads the issue again, as the Sprint row's does. */
+  setParent(key: string | null): Promise<ParentOutcome> {
+    const named = this.epicChoices.epics()?.find((epic) => epic.key === key);
+    const shown: EpicRef | null | undefined =
+      key === null ? null : named && { key: named.key, title: named.title, color: named.color };
+    if (shown !== undefined) this.issue.update((issue) => issue && { ...issue, parent: shown });
+    return this.order({ parent: key }, orderPlacedSchema, (placed) => ({
+      parent: placed?.parent ?? null,
+    }));
+  }
+
+  /** Undo of a parent change (undo design): `back`, the epic it had, shows at once, then `POST /undo` names the change's own request, read from `written` after it (the queue), so the server puts back exactly what it wrote, or refuses when anything changed since. A change that wrote nothing sends nothing (`unchanged`). A refusal reads the issue again. */
+  undoParent(written: Promise<ParentOutcome>, back: EpicRef | null): Promise<ParentUndoOutcome> {
+    this.issue.update((issue) => issue && { ...issue, parent: back });
+    const { generation, run } = this;
+    const step = this.queue.then(async (): Promise<ParentUndoOutcome> => {
+      const done = await written;
+      if (this.run !== run) return UNDO_DROPPED;
+      if (generation !== this.generation || this.confirmed === null || !done.ok) {
+        if (this.confirmed) this.issue.set(this.confirmed);
+        return UNDO_DROPPED;
+      }
+      if (done.move === undefined) {
+        this.issue.set(this.confirmed);
+        return { ok: false, reason: 'unchanged' };
+      }
+      const result = await this.api.post(
+        `/projects/${encodeURIComponent(this.confirmed.projectKey)}/undo`,
+        { key: this.confirmed.key, move: done.move },
+        undoneSchema,
+      );
+      if (this.run !== run) return UNDO_DROPPED;
+      if (result.ok) {
+        const parent = result.data.parent;
+        this.confirmed = { ...this.confirmed, parent };
+        this.issue.update((issue) => issue && { ...issue, parent });
+        await this.reloadActivity(run);
+        return { ok: true };
+      }
+      this.generation++;
+      const why = undoReason(result);
+      if (why.reason === 'forbidden' || why.reason === 'archived') await this.reloadProject(run);
+      if (!(await this.refresh(run))) {
+        if (this.run !== run) return UNDO_DROPPED;
+        this.issue.set(this.confirmed);
+      }
+      return { ok: false, ...why };
+    });
+    this.queue = step;
+    return trackPending(this.tasks, () => step);
+  }
+
+  /** One `POST /projects/:key/order` on this issue, queued after the changes before it (no version, decision 19): a refusal the server explains (a sprint that ended, an epic that is gone, a done issue, a lost right, an archive) reads the issue and the sprints again. */
+  private order<
+    A extends { issues: readonly { sprint: Issue['sprint']; parent: EpicRef | null }[] },
+  >(
+    body: { sprint?: number | null; parent?: string | null },
+    parser: Parser<A>,
+    keep: (placed: A['issues'][number] | undefined) => Partial<Issue>,
+  ): Promise<ParentOutcome> {
     const { generation, run } = this;
     this.waiting++;
-    const step = this.queue.then(async (): Promise<SaveOutcome> => {
+    const step = this.queue.then(async (): Promise<ParentOutcome> => {
       try {
         if (generation !== this.generation || this.confirmed === null) return DROPPED;
         const projectKey = this.confirmed.projectKey;
         const result = await this.api.post(
           `/projects/${encodeURIComponent(projectKey)}/order`,
-          { keys: [this.confirmed.key], sprint },
-          placedIssuesSchema,
+          { keys: [this.confirmed.key], ...body },
+          parser,
         );
         if (this.run !== run) return DROPPED;
         if (result.ok) {
-          const placed = result.data.issues[0]?.sprint ?? null;
-          this.confirmed = { ...this.confirmed, sprint: placed };
-          this.issue.update((issue) => issue && { ...issue, sprint: placed });
+          const placed = keep(result.data.issues[0]);
+          this.confirmed = { ...this.confirmed, ...placed };
+          this.issue.update((issue) => issue && { ...issue, ...placed });
           await this.reloadActivity(run);
-          return SAVED;
+          const move = 'move' in result.data ? result.data.move : null;
+          return typeof move === 'string' ? { ok: true, move } : SAVED;
         }
         this.generation++;
         const reason = orderRefusal(result);

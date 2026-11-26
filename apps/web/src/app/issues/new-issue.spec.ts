@@ -19,7 +19,17 @@ import {
   type NewIssueCreated,
   type NewIssueSubmit,
 } from './new-issue';
-import { FLEET, PEOPLE, SPRINTS, createInDialog, dialogClosed, newIssueDialog } from './testing';
+import {
+  EPICS,
+  FLEET,
+  OFFLINE,
+  PEOPLE,
+  SPRINTS,
+  createInDialog,
+  dialogClosed,
+  fleetIssue,
+  newIssueDialog,
+} from './testing';
 
 describe('parseLabels', () => {
   it('splits on commas, trims, drops blanks and repeats, and refuses too many or too long', () => {
@@ -102,6 +112,7 @@ async function render(
   const server = fakeServer({
     'GET /projects/FLT/people': ok([PEOPLE.piotr]),
     'GET /projects/FLT/sprints': ok(SPRINTS),
+    'GET /projects/FLT/epics?limit=100': ok(EPICS),
     ...routes,
   });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
@@ -190,11 +201,12 @@ describe('NewIssueButton and its dialog', () => {
       dialog.querySelector('.pills')?.getAttribute('aria-label'),
       dialog.querySelector('dl, dt'),
     ]).toEqual([true, 'Fleet', 'true', 'Properties', null]);
-    // Variant B: Type, Priority, Assignee, Size, Labels, Sprint; a value on a fill, an unset property as its name on an outline.
+    // Variant B: Type, Priority, Assignee, Size, Labels, Sprint; a value on a fill, an unset property as its name on an outline. Parent after Type in a project with an epic-level type (epics design).
     expect(
       pills(dialog).map((pill) => [named(pill), shown(pill), pill.classList.contains('unset')]),
     ).toEqual([
       ['Type: Task', 'Task', false],
+      ['Parent: No epic', 'Parent', true],
       ['Priority: Medium', 'Medium', false],
       ['Assignee: Unassigned', 'Assignee', true],
       ['Size: None', 'Size', true],
@@ -220,6 +232,70 @@ describe('NewIssueButton and its dialog', () => {
     ]);
     expect(host.made).toEqual([{ key: 'FLT-1', sprint: null, sprintFailed: null, another: false }]);
     expect(document.activeElement).toBe(button());
+  });
+
+  describe('the Parent pill (epics design, "The web: New issue and the command menu")', () => {
+    const choose = async (
+      dialog: HTMLElement,
+      fixture: { whenStable(): Promise<unknown> },
+      pill: string,
+      label: string,
+    ) => {
+      pills(dialog)
+        .find((each) => named(each).startsWith(pill))
+        ?.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('.cdk-overlay-container [role="option"]')]
+        .find((option) => squeeze(spoken(option)).startsWith(label))
+        ?.click();
+      await fixture.whenStable();
+    };
+
+    it('offers No epic and the epics with the hint, and sends the epic chosen as parentId', async () => {
+      const { host, open, fixture } = await render({
+        'GET /issues/FLT-180': ok(
+          fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000180', key: 'FLT-180' }),
+        ),
+      });
+      const dialog = await open();
+      pills(dialog)
+        .find((each) => named(each).startsWith('Parent:'))
+        ?.click();
+      await fixture.whenStable();
+      const panel = document.querySelector('.cdk-overlay-container .panel');
+      const offered = [...(panel?.querySelectorAll('[role="option"]') ?? [])].map((option) =>
+        squeeze(spoken(option)),
+      );
+      const hint = squeeze(panel?.querySelector('.wl-hint')?.textContent ?? '');
+      [...(panel?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])][1]?.click();
+      await fixture.whenStable();
+      const pill = pills(dialog).find((each) => named(each).startsWith('Parent:'));
+      const said = [named(pill), pill?.querySelector('app-epic-tag')?.getAttribute('title')];
+      createInDialog(dialog, 'Retry the queue after a tunnel');
+      await dialogClosed();
+      expect([offered, hint, said, host.sent[0]?.parentId]).toEqual([
+        ['No epic', `FLT-180, ${OFFLINE.title}`, 'FLT-212, Depot handover'],
+        'Only epics of Fleet can be parents.',
+        [`Parent: FLT-180, ${OFFLINE.title}`, OFFLINE.title],
+        '019aa0c0-0000-7000-8000-000000000180',
+      ]);
+    });
+
+    it('hides Parent and drops its value when an epic-level type is chosen', async () => {
+      const { host, open, fixture } = await render({
+        'GET /issues/FLT-180': ok(fleetIssue({ key: 'FLT-180' })),
+      });
+      const dialog = await open();
+      await choose(dialog, fixture, 'Parent:', 'FLT-180');
+      await choose(dialog, fixture, 'Type:', 'Epic');
+      const names = pills(dialog).map(named);
+      createInDialog(dialog, 'Stop sheet redesign');
+      await dialogClosed();
+      expect([
+        names.some((name) => name.startsWith('Parent')),
+        'parentId' in (host.sent[0] ?? {}),
+      ]).toEqual([false, false]);
+    });
   });
 
   it('says a missing title on its field and sends nothing', async () => {

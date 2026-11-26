@@ -24,6 +24,7 @@ export type UndoReason =
   | 'resolution_invalid'
   | 'resolution_required'
   | 'sprint_ended'
+  | 'epic_gone'
   | 'forbidden'
   | 'archived'
   | 'gone'
@@ -38,16 +39,18 @@ const UNDO_CODES: Readonly<Record<string, UndoReason>> = {
   resolution_invalid: 'resolution_invalid',
   resolution_required: 'resolution_required',
   sprint_ended: 'sprint_ended',
+  epic_gone: 'epic_gone',
   project_archived: 'archived',
   issue_not_found: 'gone',
   move_not_found: 'gone',
   nothing_written: 'unchanged',
 };
 
-/** By the code first (a 404 of the issue or the move is "no longer there", not a lost right); `sprint` carries the server's sentence naming the sprint. */
+/** By the code first (a 404 of the issue or the move is "no longer there", not a lost right); `sprint` carries the server's sentence naming the sprint, `epic` the one naming the epic that is gone (epics design, "Undo"). */
 export function undoReason(result: { status: number; error: { code: string; message: string } }): {
   reason: UndoReason;
   sprint?: string;
+  epic?: string;
 } {
   const { code } = result.error;
   const reason = Object.hasOwn(UNDO_CODES, code)
@@ -55,7 +58,8 @@ export function undoReason(result: { status: number; error: { code: string; mess
     : result.status === 403 || result.status === 404
       ? 'forbidden'
       : 'not_saved';
-  return reason === 'sprint_ended' ? { reason, sprint: result.error.message } : { reason };
+  if (reason === 'sprint_ended') return { reason, sprint: result.error.message };
+  return reason === 'epic_gone' ? { reason, epic: result.error.message } : { reason };
 }
 
 /** The place of an issue dropped at `index` of `list`, a list that no longer holds it: after the issue above the gap, before the first, or the top of an empty list (plan decision 3). */

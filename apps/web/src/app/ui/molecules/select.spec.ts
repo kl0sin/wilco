@@ -236,6 +236,30 @@ class Departed {
   protected readonly gone: SelectOption<string | null> = { value: 't', label: 'Tom R.' };
 }
 
+/** The Parent row's menu (epics design, "The web: the Parent row"): a hint under the search, a wider panel, and the words typed told to the page, which asks the server beyond the epics it holds. */
+@Component({
+  imports: [Select],
+  template: `<app-select
+    look="property"
+    [options]="epics"
+    [(value)]="epic"
+    searchable
+    [hint]="text.hint"
+    [menuMin]="360"
+    (searched)="typed.push($event)"
+    [label]="text.parent"
+  />`,
+})
+class Hinted {
+  protected readonly text = { hint: 'Only epics of Dispatch can be parents.', parent: 'Parent:' };
+  readonly epic = signal<string | null>(null);
+  readonly typed: string[] = [];
+  protected readonly epics: readonly SelectOption<string | null>[] = [
+    { value: null, label: 'No epic' },
+    { value: 'DSP-180', label: 'DSP-180, Billing export' },
+  ];
+}
+
 /** The parent sets the value: the select only tells a choice. */
 @Component({
   imports: [Select],
@@ -981,6 +1005,22 @@ describe('Select', () => {
       expect(panel?.style.getPropertyValue('--select-trigger-width')).toMatch(/px$/);
       // A long list scrolls inside itself, under the search field, instead of running off the screen.
       expect(getComputedStyle(listbox() as HTMLElement).overflowY).toBe('auto');
+    });
+
+    it('shows its hint under the search, opens at least menuMin wide and tells what was typed', async () => {
+      const { fixture, el, settle } = await render(Hinted);
+      el.querySelector('app-select button')?.dispatchEvent(new MouseEvent('click'));
+      await settle();
+      const panel = document.querySelector<HTMLElement>('.cdk-overlay-container .panel');
+      const hint = panel?.querySelector('.wl-hint');
+      type(field(), 'bill');
+      await settle();
+      expect([
+        hint?.textContent?.trim(),
+        hint?.previousElementSibling?.tagName.toLowerCase(),
+        panel?.style.getPropertyValue('--select-menu-min'),
+        fixture.componentInstance.typed,
+      ]).toEqual(['Only epics of Dispatch can be parents.', 'app-search-field', '360px', ['bill']]);
     });
 
     it('says the no-match sentence it is given', async () => {

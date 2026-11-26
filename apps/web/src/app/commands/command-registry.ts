@@ -1,7 +1,7 @@
 import { DestroyRef, Injectable, type Signal, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationCancel, NavigationError, NavigationStart, Router } from '@angular/router';
-import type { PersonRef } from '@wilco/contracts';
+import type { EpicRef, PersonRef } from '@wilco/contracts';
 
 /** What the page on screen offers the command menu. Labels are localised by the page. Icons are named by string, since a service may not import ui/. */
 export interface PageCommands {
@@ -16,6 +16,7 @@ export type VerbId =
   | 'move'
   | 'assign'
   | 'sprint'
+  | 'parent'
   | 'copy'
   | 'edit'
   | 'comment'
@@ -66,7 +67,7 @@ export interface CommandOption {
   id: string;
   label: string;
   sub?: string;
-  glyph?: CommandValue | { kind: 'icon'; name: string };
+  glyph?: CommandValue | { kind: 'icon'; name: string } | { kind: 'epic'; epic: EpicRef };
   meta?: string;
   /** A running sprint's working days left, drawn in place of `meta` with the sprint card's own plural ("5 working days left"). */
   daysLeft?: number;

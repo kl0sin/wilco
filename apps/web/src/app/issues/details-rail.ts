@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import type {
   CustomValue,
+  EpicRef,
   Issue,
   Priority,
   PersonRef,
@@ -31,6 +32,7 @@ import { Select, SelectOptionTemplate } from '../ui/molecules/select';
 import { CustomFieldProperty } from './custom-field-property';
 import { fieldsFor } from './custom-value';
 import { LabelsProperty } from './labels-property';
+import { ParentProperty } from './parent-property';
 import {
   assigneeOptions,
   personOption,
@@ -54,6 +56,7 @@ const NARROW = '(width < 640px)';
     NgTemplateOutlet,
     Disclosure,
     LabelsProperty,
+    ParentProperty,
     PersonLabel,
     PriorityLabel,
     Select,
@@ -190,9 +193,17 @@ export class DetailsRail {
   readonly sprints = input<SprintList | null>(null);
   /** The sentence of a refused save, by custom field id. */
   readonly fieldErrors = input<Readonly<Record<string, string>>>({});
+  /** The project's epics for the Parent row's menu, null until read. */
+  readonly epics = input<readonly EpicRef[] | null>(null);
+  /** The epics read are all the project has. */
+  readonly epicsComplete = input(true);
   readonly changed = output<Omit<UpdateIssue, 'version'>>();
   /** The sprint chosen in the Sprint row, or null for the backlog; only when it differs from the issue's. */
   readonly planned = output<number | null>();
+  /** The epic chosen in the Parent row, or null for none; only when it differs from the issue's. */
+  readonly parented = output<string | null>();
+  /** Words typed in the Parent menu when the epics read are not all there are. */
+  readonly epicSearch = output<string>();
   readonly labelsEdit = output();
   readonly labelsTyped = output<string>();
   readonly labelsSave = output<{ back: boolean }>();
@@ -227,6 +238,12 @@ export class DetailsRail {
     const sprint = this.issue().sprint;
     return sprint ? sprintOption(sprint.name, sprint.number) : undefined;
   });
+  /** The Parent row: a standard issue of a project with an epic-level type (epics design, "The web: the Parent row"). */
+  protected readonly parentShown = computed(
+    () =>
+      this.issue().type.level === 'standard' &&
+      (this.project()?.types.some((type) => type.level === 'epic') ?? false),
+  );
   /** The project's fields this issue shows (decision 24): for its type, in the organisation's order. */
   protected readonly fields = computed(() =>
     fieldsFor(this.project()?.fields ?? [], this.issue().type.id),
@@ -238,6 +255,7 @@ export class DetailsRail {
   protected readonly narrow = signal(false);
   protected readonly open = signal(false);
   private readonly labels = viewChild(LabelsProperty);
+  private readonly parentProperty = viewChild(ParentProperty);
 
   constructor() {
     if (typeof matchMedia !== 'function') return;
@@ -275,6 +293,11 @@ export class DetailsRail {
   /** The Labels field while it is open, otherwise Edit labels. */
   focusLabels(): void {
     this.labels()?.focus();
+  }
+
+  /** After an Undo of a parent change: the Parent row's control. */
+  focusParent(): void {
+    this.parentProperty()?.focus();
   }
 
   /** After a save of a custom field was refused: focus on its control, which its error line describes. */

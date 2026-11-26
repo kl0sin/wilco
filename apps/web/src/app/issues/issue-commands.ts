@@ -1,4 +1,5 @@
 import type {
+  EpicRef,
   Issue,
   PersonRef,
   ProjectDetail,
@@ -26,6 +27,8 @@ export interface IssueCommandSources {
   people: readonly PersonRef[];
   /** Null until read, and for a person who may not plan: then there is no Add to a sprint. */
   sprints: SprintList | null;
+  /** The project's epics, null until read, and for a person who may not change the issue or an epic: then there is no Parent…. */
+  epics: readonly EpicRef[] | null;
   /** The person signed in. */
   me: string | null;
   /** `mayWork(project)`. */
@@ -45,6 +48,8 @@ export interface IssueCommandHandlers {
   move(target: Status, extra: { resolution?: string }): Promise<boolean>;
   pick(change: Omit<UpdateIssue, 'version'>): Promise<boolean>;
   plan(sprint: number | null): Promise<boolean>;
+  /** An epic's key, or null for none. */
+  parent(key: string | null): Promise<boolean>;
   copy(): void;
   edit(): void;
   comment(): void;
@@ -106,6 +111,17 @@ export function issueCommands(
       icon: 'sprint',
       value: { kind: 'text', text: issue.sprint?.name ?? $localize`Backlog` },
       step: () => sprintStep(sources, issue, sprints, handlers),
+    });
+  // As the rail's Parent row (epics design): a standard issue, once the epics are read; the page's toast says the change, with its Undo.
+  const epics = sources.epics;
+  if (sources.canUpdate && epics && issue.type.level === 'standard')
+    verbs.push({
+      id: 'parent',
+      label: $localize`Parent…`,
+      synonyms: words($localize`epic, parent`),
+      icon: 'issues',
+      value: { kind: 'text', text: issue.parent?.title ?? $localize`None` },
+      step: () => parentStep(sources, issue, epics, handlers),
     });
   // As the header's copy button: for an open issue.
   if (sources.canUpdate && issue.status.category !== 'done')
@@ -336,5 +352,45 @@ function sprintStep(
     groups: [{ label: $localize`Sprints in ${project}:project:`, options }],
     preselect: null,
     nothingSelected: $localize`Pick a sprint.`,
+  };
+}
+
+/** Parent…, with the Parent row's choices: No epic first when the issue has one, then the project's epics but its own, each its tag and its key; nothing preselected. */
+function parentStep(
+  sources: IssueCommandSources,
+  issue: Issue,
+  epics: readonly EpicRef[],
+  handlers: IssueCommandHandlers,
+): CommandStep {
+  const own = issue.parent;
+  const options: CommandOption[] = [
+    ...(own
+      ? [
+          {
+            id: 'no-epic',
+            label: $localize`No epic`,
+            glyph: { kind: 'icon', name: 'close' },
+            commit: () => handlers.parent(null),
+          } satisfies CommandOption,
+        ]
+      : []),
+    ...epics
+      .filter((epic) => epic.key !== own?.key)
+      .map((epic): CommandOption => ({
+        id: `epic-${epic.key}`,
+        label: epic.title,
+        meta: epic.key,
+        glyph: { kind: 'epic', epic: { key: epic.key, title: epic.title, color: epic.color } },
+        commit: () => handlers.parent(epic.key),
+      })),
+  ];
+  const project = sources.project?.name ?? '';
+  return {
+    crumb: $localize`Parent of ${issue.key}:key:`,
+    placeholder: $localize`Find an epic`,
+    scope: own ? $localize`Now in ${own.title}:epic:` : $localize`Now in no epic`,
+    groups: [{ label: $localize`Only epics of ${project}:project: can be parents.`, options }],
+    preselect: null,
+    nothingSelected: $localize`Pick an epic.`,
   };
 }

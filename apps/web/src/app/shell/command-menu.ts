@@ -1223,6 +1223,8 @@ function optionGlyph(glyph: CommandOption['glyph']): CommandGlyph {
       return glyph;
     case 'person':
       return { kind: 'person', person: glyph.person, size: 20 };
+    case 'epic':
+      return glyph;
     default:
       return { kind: 'icon', name: 'check' };
   }

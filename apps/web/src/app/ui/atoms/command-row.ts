@@ -1,6 +1,7 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input } from '@angular/core';
-import type { PersonRef } from '@wilco/contracts';
+import type { EpicRef, PersonRef } from '@wilco/contracts';
+import { EpicTag } from './epic-tag';
 import { Face } from './face';
 import { Icon, type IconName } from './icon';
 import { IssueKey, markedParts, type Marks } from './issue-key';
@@ -13,7 +14,8 @@ export type CommandGlyph =
   | { kind: 'icon'; name: IconName }
   | { kind: 'status'; name: string; color: string }
   | { kind: 'person'; person: PersonRef | null; size: 16 | 20 }
-  | { kind: 'project'; project: { id: string; key: string } };
+  | { kind: 'project'; project: { id: string; key: string } }
+  | { kind: 'epic'; epic: EpicRef };
 export type CommandRowKind =
   'action' | 'issue' | 'project' | 'page' | 'option' | 'lookup' | 'loading' | 'more' | 'create';
 /** One row of the command menu, as its owner localised it (design 2026-11-24, "The panel", the anatomy of each row kind). */
@@ -55,7 +57,7 @@ export interface CommandRowView {
 /** One option of the command menu's list (design 2026-11-24, "The panel"): its host is the `option`, the panel gives it its id and says which one is selected; the panel's highlight is drawn under it. Presentational: clicks and pointer moves are the panel's. */
 @Component({
   selector: 'app-command-row',
-  imports: [Face, Icon, IssueKey, KeyCap, NgTemplateOutlet, ProjectTile, StatusGlyph],
+  imports: [EpicTag, Face, Icon, IssueKey, KeyCap, NgTemplateOutlet, ProjectTile, StatusGlyph],
   host: {
     role: 'option',
     tabindex: '-1',
@@ -83,6 +85,9 @@ export interface CommandRowView {
         }
         @case ('project') {
           <app-project-tile [project]="glyph.project" [size]="16" />
+        }
+        @case ('epic') {
+          <app-epic-tag [epic]="glyph.epic" name="hidden" />
         }
       }
     </ng-template>

@@ -63,3 +63,33 @@ test('DSP: the active sprint shows every status of the workflow', () => {
   );
   assert.deepEqual([...reached].sort(), [...SOFTWARE_STATUSES].sort());
 });
+
+test('DSP: four epics with the prototype’s colours, about twenty issues in them, and an empty one', () => {
+  const epics = DISPATCH.issues.filter((issue) => issue.type === 'Epic');
+  assert.deepEqual(
+    epics.map((epic) => [epic.title, epic.color]),
+    [
+      ['Depot handover', 'moss'],
+      ['Driver app works offline in tunnels and car parks', 'violet'],
+      ['Billing export', 'plum'],
+      ['Stop sheet redesign', 'indigo'],
+    ],
+  );
+  const titles = new Set(epics.map((epic) => epic.title));
+  const children = DISPATCH.issues.filter((issue) => issue.epic !== undefined);
+  for (const child of children) {
+    assert.ok(titles.has(child.epic), `${child.title}: ${child.epic}`);
+    assert.notEqual(child.type, 'Epic', `${child.title}: an epic has no parent`);
+  }
+  assert.ok(children.length >= 18 && children.length <= 22, `${children.length} children`);
+  assert.equal(
+    children.filter((child) => child.epic === 'Stop sheet redesign').length,
+    0,
+    'Stop sheet redesign is empty',
+  );
+  for (const plan of ['past', 'active', 'next', 'backlog'])
+    assert.ok(
+      children.some((child) => child.plan === plan),
+      `an issue with an epic in ${plan}`,
+    );
+});

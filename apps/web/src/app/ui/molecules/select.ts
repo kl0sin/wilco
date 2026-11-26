@@ -38,6 +38,8 @@ export interface SelectOption<T> {
   divided?: boolean;
   /** The pill look draws the trigger as an outline, without its fill, while this option is chosen: the property has no value (Unassigned, no size). */
   unset?: boolean;
+  /** What the trigger says for this option when its template draws other words than the label ("None" in the Parent row for the list's "No epic"), so the name holds what is seen. */
+  shownAs?: string;
 }
 
 /** What an option template receives: the option, whether it is the chosen one, and whether it is drawn in the trigger rather than in the list. */
@@ -130,7 +132,7 @@ export type SelectLook = 'field' | 'property' | 'pill';
                 [ngTemplateOutletContext]="{ $implicit: option, chosen: true, inTrigger: true }"
               />
             </span>
-            <span class="tw:sr-only">{{ option.label }}</span>
+            <span class="tw:sr-only">{{ option.shownAs ?? option.label }}</span>
           } @else {
             @if (option.person; as person) {
               <app-face [person]="person" [size]="20" decorative />
@@ -165,16 +167,21 @@ export type SelectLook = 'field' | 'property' | 'pill';
         class="panel wl-menu-panel"
         [class.panel--property]="look() !== 'field'"
         [style.--select-trigger-width.px]="width()"
+        [style.--select-menu-min.px]="menuMin()"
       >
         @if (searchable()) {
           <app-search-field
             size="md"
             [label]="searchLabel() ?? label() ?? find"
             [(value)]="query"
+            (valueChange)="searched.emit($event.trim())"
             (keydown)="searchKey($event)"
             (focusin)="searching.set(true)"
             (focusout)="searching.set(false)"
           />
+        }
+        @if (hint(); as hint) {
+          <p class="wl-hint hint">{{ hint }}</p>
         }
         @if (shown().length) {
           <div
@@ -339,6 +346,9 @@ export type SelectLook = 'field' | 'property' | 'pill';
       box-shadow: var(--divider);
       pointer-events: none;
     }
+    .hint {
+      padding-inline: var(--space-10);
+    }
     .none {
       margin: 0;
       padding: var(--space-6) var(--space-10);
@@ -435,6 +445,12 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   readonly noMatch = input<(query: string) => string>();
   /** How well an option fits what was typed (trimmed): below 0 leaves it out, the others are listed by it, lowest first, in their own order among equals. Without it an option is in while its label holds what was typed, in any case. */
   readonly rank = input<(option: O, query: string) => number>();
+  /** A quiet line under the search: what the list holds and why ("Only epics of Dispatch can be parents."). */
+  readonly hint = input<string>();
+  /** The property panel's least width in px, when the options need more than 240 (the Parent menu's epics, 360). */
+  readonly menuMin = input<number>();
+  /** What was typed in the search, trimmed, on every change: a page that holds only part of a list asks the server with it. */
+  readonly searched = output<string>();
 
   protected readonly field = inject(FIELD_CONTEXT, { optional: true });
   private readonly injector = inject(Injector);

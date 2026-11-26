@@ -20,7 +20,7 @@ export const CUSTOMERS = [
 const OPTION_COLOURS = ['st-progress', 'st-review', 'st-readyqa', 'st-inqa', 'st-done'];
 
 // A step of an issue's life: [status, who moves it, { note, resolution }].
-// `plan` places the issue: `past` (Sprint 1, ended early), `active` (Sprint 2), `next` (Sprint 3), `backlog`.
+// `plan` places the issue: `past` (Sprint 1, ended early), `active` (Sprint 2), `next` (Sprint 3), `backlog`. An Epic has its `color`; `epic` puts an issue in the epic of that title.
 export const DISPATCH = {
   key: 'DSP',
   name: 'Dispatch',
@@ -89,6 +89,7 @@ The tile cache key seems to keep the old depot: \`tiles/{depot}/{z}/{x}/{y}\` is
     {
       plan: 'past',
       title: 'Export the day’s manifest as CSV',
+      epic: 'Billing export',
       type: 'Task',
       by: 'anna',
       assignee: 'olek',
@@ -110,6 +111,7 @@ Columns: route, driver, stop, customer reference, delivered at, signature yes/no
     {
       plan: 'past',
       title: 'Show each driver’s shift window on the timeline',
+      epic: 'Depot handover',
       type: 'Task',
       by: 'jan',
       assignee: 'maja',
@@ -143,6 +145,7 @@ Carried over from Sprint 1: the recalculation works, the timing does not yet.`,
     {
       plan: 'active',
       title: 'Push notification arrives twice when a route is reassigned',
+      epic: 'Driver app works offline in tunnels and car parks',
       type: 'Bug',
       by: 'tom',
       assignee: 'tom',
@@ -184,6 +187,7 @@ Both come from the reassign handler: one for the route, one for its first stop.`
     {
       plan: 'active',
       title: 'Reassign a route from the driver’s card',
+      epic: 'Depot handover',
       type: 'Task',
       by: 'anna',
       assignee: 'maja',
@@ -200,6 +204,7 @@ Both come from the reassign handler: one for the route, one for its first stop.`
     {
       plan: 'active',
       title: 'Stop list jumps to the top after marking a delivery',
+      epic: 'Driver app works offline in tunnels and car parks',
       type: 'Bug',
       by: 'maja',
       assignee: 'olek',
@@ -252,6 +257,7 @@ Happens on both phone sizes we test with. The list is re-rendered from scratch a
     {
       plan: 'active',
       title: 'Signature photo uploads fail on slow connections',
+      epic: 'Driver app works offline in tunnels and car parks',
       type: 'Bug',
       by: 'tom',
       assignee: 'tom',
@@ -274,6 +280,7 @@ Happens on both phone sizes we test with. The list is re-rendered from scratch a
     {
       plan: 'active',
       title: 'Offline queue for proof of delivery in the driver app',
+      epic: 'Driver app works offline in tunnels and car parks',
       type: 'Task',
       by: 'piotr',
       assignee: 'olek',
@@ -305,6 +312,7 @@ Happens on both phone sizes we test with. The list is re-rendered from scratch a
     {
       plan: 'active',
       title: 'Morning summary of late deliveries for depot managers',
+      epic: 'Depot handover',
       type: 'Task',
       by: 'maja',
       assignee: 'anna',
@@ -331,6 +339,7 @@ Depot managers ask for this every Monday in the ops call.`,
     {
       plan: 'next',
       title: 'Invoice lines per delivered stop',
+      epic: 'Billing export',
       type: 'Task',
       by: 'anna',
       assignee: 'olek',
@@ -347,6 +356,7 @@ Depot managers ask for this every Monday in the ops call.`,
     {
       plan: 'next',
       title: 'Customer-specific price lists',
+      epic: 'Billing export',
       type: 'Task',
       by: 'piotr',
       assignee: 'piotr',
@@ -358,6 +368,7 @@ Depot managers ask for this every Monday in the ops call.`,
     {
       plan: 'next',
       title: 'Fuel surcharge rounds down on monthly invoices',
+      epic: 'Billing export',
       type: 'Bug',
       by: 'maja',
       assignee: 'olek',
@@ -377,6 +388,7 @@ Probably floating point: amounts should be whole cents.`,
     {
       plan: 'next',
       title: 'Credit notes for failed deliveries',
+      epic: 'Billing export',
       type: 'Task',
       by: 'anna',
       assignee: null,
@@ -388,6 +400,7 @@ Probably floating point: amounts should be whole cents.`,
     {
       plan: 'next',
       title: 'Send the invoice run summary to the dispatcher',
+      epic: 'Billing export',
       type: 'Task',
       by: 'jan',
       assignee: 'jan',
@@ -398,6 +411,7 @@ Probably floating point: amounts should be whole cents.`,
     {
       plan: 'next',
       title: 'Lock routes once they are billed',
+      epic: 'Billing export',
       type: 'Task',
       by: 'piotr',
       assignee: null,
@@ -408,6 +422,7 @@ Probably floating point: amounts should be whole cents.`,
     {
       plan: 'next',
       title: 'API: list invoices by customer',
+      epic: 'Billing export',
       type: 'Task',
       by: 'jan',
       assignee: 'piotr',
@@ -418,24 +433,26 @@ Probably floating point: amounts should be whole cents.`,
     },
     {
       plan: 'backlog',
-      title: 'Multi-depot planning',
+      title: 'Depot handover',
       type: 'Epic',
+      color: 'moss',
       by: 'anna',
       assignee: 'anna',
       priority: 'medium',
       size: 'XL',
       labels: ['routing'],
-      description: `Oakline runs two depots that share vans. Dispatchers should plan both in one view and move a van between them for a day.
+      description: `Oakline runs two depots that share vans. At shift change one depot hands its routes, vans and open stops to the other, and today that is a phone call.
 
 Part of this:
 
 - One planner view across depots
 - Vans that belong to a depot but can be lent
-- Billing per depot`,
+- A handover note the next shift reads first`,
     },
     {
       plan: 'backlog',
       title: 'Plan routes across two depots in one view',
+      epic: 'Depot handover',
       type: 'Task',
       by: 'piotr',
       assignee: null,
@@ -476,18 +493,44 @@ Part of this:
     },
     {
       plan: 'backlog',
-      title: 'Driver app version 2',
+      title: 'Driver app works offline in tunnels and car parks',
       type: 'Epic',
+      color: 'violet',
       by: 'tom',
       assignee: 'tom',
       priority: 'medium',
       size: 'XL',
       labels: ['mobile'],
-      description: `Everything drivers asked for at the spring meetings: offline mode, bigger buttons, breaks, a dark theme.`,
+      description: `Drivers lose the signal in tunnels, underground car parks and the industrial estate behind the Rivermouth depot. The app should keep working there: queue what the driver does and send it when the signal comes back.`,
+    },
+    {
+      plan: 'backlog',
+      title: 'Billing export',
+      type: 'Epic',
+      color: 'plum',
+      by: 'piotr',
+      assignee: 'piotr',
+      priority: 'high',
+      size: 'XL',
+      labels: ['billing'],
+      description: `Invoices go out from the console: lines per stop, each customer's prices, surcharges and credit notes, and an export the accounting system reads without anyone retyping it.`,
+    },
+    {
+      plan: 'backlog',
+      title: 'Stop sheet redesign',
+      type: 'Epic',
+      color: 'indigo',
+      by: 'maja',
+      assignee: 'maja',
+      priority: 'low',
+      size: 'L',
+      labels: ['drivers'],
+      description: `The printed stop sheet drivers keep in the cab: bigger time windows, the contact first, room for notes. Nothing planned yet.`,
     },
     {
       plan: 'backlog',
       title: 'Break reminders after four and a half hours of driving',
+      epic: 'Driver app works offline in tunnels and car parks',
       type: 'Task',
       by: 'maja',
       assignee: null,
@@ -499,6 +542,7 @@ Part of this:
     {
       plan: 'backlog',
       title: 'Dark map style for night shifts',
+      epic: 'Driver app works offline in tunnels and car parks',
       type: 'Task',
       by: 'tom',
       assignee: null,
@@ -520,6 +564,7 @@ Part of this:
     {
       plan: 'backlog',
       title: 'Bulk import stops from a spreadsheet',
+      epic: 'Depot handover',
       type: 'Task',
       by: 'anna',
       assignee: null,
@@ -551,6 +596,7 @@ Part of this:
     {
       plan: 'backlog',
       title: 'Vehicle capacity in pallets, not only kg',
+      epic: 'Depot handover',
       type: 'Task',
       by: 'olek',
       assignee: null,
@@ -1054,6 +1100,30 @@ async function place(person, key, keys, sprint) {
     await api(person, 'POST', `/api/v1/projects/${key}/order`, { keys, sprint, at: 'bottom' });
 }
 
+/** Gives each epic its colour (Anna, an Admin: the automatic one is the first free of five) and puts its issues in it through the order, which keeps their places (epics design). */
+async function epicsOf(people, spec, issues) {
+  const { anna, piotr } = people;
+  for (const [i, item] of spec.issues.entries()) {
+    if (item.type !== 'Epic' || !item.color) continue;
+    const epic = issues[i];
+    if (epic.epicColor !== item.color)
+      issues[i] = await api(anna, 'PATCH', `/api/v1/issues/${epic.key}`, {
+        version: epic.version,
+        epicColor: item.color,
+      });
+  }
+  const keyOf = (title) => issues[spec.issues.findIndex((item) => item.title === title)].key;
+  const byEpic = Object.groupBy(
+    spec.issues.flatMap((item, i) => (item.epic ? [{ epic: item.epic, key: issues[i].key }] : [])),
+    (child) => child.epic,
+  );
+  for (const [epic, children] of Object.entries(byEpic))
+    await api(piotr, 'POST', `/api/v1/projects/${spec.key}/order`, {
+      keys: children.map((child) => child.key),
+      parent: keyOf(epic),
+    });
+}
+
 /** Stamps Anna's visit to the board, so the changes made after it are marked for her. */
 async function annaVisits(anna, key) {
   const board = await api(anna, 'GET', `/api/v1/projects/${key}/board`);
@@ -1077,6 +1147,7 @@ async function seedDispatch(people, fields) {
   const statusId = (name) => project.statuses.find((status) => status.name === name).id;
   const { today } = await api(anna, 'GET', `/api/v1/projects/${spec.key}/sprints`);
   const issues = await createIssues(people, project, spec, fields, today);
+  await epicsOf(people, spec, issues);
   const indexes = (plan) => spec.issues.flatMap((item, i) => (item.plan === plan ? [i] : []));
   const keysOf = (plan) => indexes(plan).map((i) => issues[i].key);
   const work = async (plan) => {
@@ -1123,7 +1194,7 @@ async function seedDispatch(people, fields) {
   for (const [i, issue] of issues.entries())
     issues[i] = await api(anna, 'GET', `/api/v1/issues/${issue.key}`);
   const count = (test) => issues.filter(test).length;
-  return `${issues.length} issues: Sprint 1 ended early with ${keysOf('past').length} (one carried over), Sprint 2 active with ${count((issue) => issue.sprint?.number === 2)}, Sprint 3 planned with ${count((issue) => issue.sprint?.number === 3)}, ${count((issue) => !issue.sprint && !issue.resolvedAt)} in the backlog; fields Customer and Due on; 3 cards changed after Anna's last board visit`;
+  return `${issues.length} issues: Sprint 1 ended early with ${keysOf('past').length} (one carried over), Sprint 2 active with ${count((issue) => issue.sprint?.number === 2)}, Sprint 3 planned with ${count((issue) => issue.sprint?.number === 3)}, ${count((issue) => !issue.sprint && !issue.resolvedAt)} in the backlog; 4 epics, ${spec.issues.filter((item) => item.epic).length} issues in them; fields Customer and Due on; 3 cards changed after Anna's last board visit`;
 }
 
 async function seedDepot(people, fields) {

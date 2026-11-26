@@ -20,7 +20,10 @@ import { LinksSection } from './links-section';
 import {
   CUSTOMER,
   DUE,
+  EPICS,
   FLEET,
+  HANDOVER,
+  OFFLINE,
   PLAIN_DESCRIPTION,
   SPRINTS,
   fleetIssue,
@@ -262,6 +265,7 @@ describe('IssuePage', () => {
       ['Priority', 'High'],
       ['Size', 'M'],
       ['Sprint', 'Backlog'],
+      ['Parent', 'None'],
       ['Labels', 'auth tablet'],
       ['Created', 'Tue 10 Nov'],
     ]);
@@ -300,7 +304,7 @@ describe('IssuePage', () => {
       text(el.querySelector('h1')),
       el.querySelector('.prose p')?.textContent,
       [...el.querySelectorAll('dt')].length,
-    ]).toEqual([[], 'Sign-in loop with single sign-on', deep, 9]);
+    ]).toEqual([[], 'Sign-in loop with single sign-on', deep, 10]);
   });
   it('keeps the failure toast while a retry of earlier changes is on its way', async () => {
     const { fixture, earlier } = await render({
@@ -1272,6 +1276,105 @@ describe('IssuePage editing', () => {
       'Your change was not saved. Try again.',
     ]);
   });
+  describe('the Parent row (epics design, "The web: the Parent row")', () => {
+    const MOVE = '019aa0c0-0000-7000-8000-000000000630';
+    const parentRoutes = (extra: Record<string, Reply | readonly Reply[]> = {}) => ({
+      'GET /projects/FLT/sprints': ok(SPRINTS),
+      'GET /projects/FLT/people': ok([]),
+      'GET /projects/FLT/epics?limit=100': ok(EPICS),
+      'POST /projects/FLT/order': ok({
+        issues: [{ key: 'FLT-449', sprint: null, parent: OFFLINE }],
+        move: MOVE,
+      }),
+      ...extra,
+    });
+    const trigger = (el: HTMLElement) =>
+      [...el.querySelectorAll('dt')]
+        .find((dt) => dt.textContent?.trim() === 'Parent')
+        ?.nextElementSibling?.querySelector('button');
+
+    it('puts the issue in an epic with a toast whose Undo puts it back', async () => {
+      const { el, fixture, server } = await render(
+        parentRoutes({
+          'POST /projects/FLT/undo': ok({
+            key: 'FLT-449',
+            status: status('To do'),
+            resolution: null,
+            lastChange: null,
+            sprint: null,
+            parent: null,
+            version: issue.version,
+          }),
+        }),
+      );
+      trigger(el)?.click();
+      await fixture.whenStable();
+      options()[1]?.click(); // FLT-180
+      await fixture.whenStable();
+      const toasts = TestBed.inject(ToastService);
+      const after = [nameOf(trigger(el)!), toasts.message(), toasts.current()?.action?.label];
+      toasts.current()?.action?.run();
+      await fixture.whenStable();
+      expect([
+        ...after,
+        nameOf(trigger(el)!),
+        server.calls.filter((call) => call.method === 'POST').map((call) => call.body),
+        toasts.message(),
+      ]).toEqual([
+        `Parent: FLT-180, ${OFFLINE.title}`,
+        `FLT-449 is now in ${OFFLINE.title}.`,
+        'Undo',
+        'Parent: None',
+        [
+          { keys: ['FLT-449'], parent: 'FLT-180' },
+          { key: 'FLT-449', move: MOVE },
+        ],
+        'FLT-449 has no epic now.',
+      ]);
+    });
+
+    it('says why an Undo was refused when the epic is gone', async () => {
+      const { el, fixture } = await render(
+        parentRoutes({
+          'GET /issues/FLT-449': ok({ ...issue, parent: HANDOVER }),
+          'POST /projects/FLT/undo': {
+            status: 409,
+            body: {
+              statusCode: 409,
+              code: 'epic_gone',
+              message: 'FLT-212 was deleted or is no longer an epic.',
+            },
+          },
+        }),
+      );
+      trigger(el)?.click();
+      await fixture.whenStable();
+      options()[0]?.click(); // No epic
+      await fixture.whenStable();
+      const toasts = TestBed.inject(ToastService);
+      const said = toasts.message();
+      toasts.current()?.action?.run();
+      await fixture.whenStable();
+      expect([said, toasts.message()]).toEqual([
+        'FLT-449 has no epic now.',
+        'FLT-449 was not put back: FLT-212 was deleted or is no longer an epic. The issue was loaded again.',
+      ]);
+    });
+
+    it('puts the epic back and says so when the change is refused', async () => {
+      const { el, fixture } = await render(
+        parentRoutes({ 'POST /projects/FLT/order': { status: 500, body: '' } }),
+      );
+      trigger(el)?.click();
+      await fixture.whenStable();
+      options()[1]?.click();
+      await fixture.whenStable();
+      expect([nameOf(trigger(el)!), TestBed.inject(ToastService).message()]).toEqual([
+        'Parent: None',
+        'Your change was not saved. Try again.',
+      ]);
+    });
+  });
   it('keeps the move panel, with its note, when the move is refused', async () => {
     const { el, fixture, server } = await render({
       'POST /issues/FLT-449/transition': { status: 500, body: '' },
@@ -1330,9 +1433,9 @@ describe('IssuePage editing', () => {
     );
     expect([
       el.querySelector('h1 button') !== null,
-      // The status menu and the rail's four listboxes (wave C decision 4).
+      // The status menu and the rail's five listboxes (wave C decision 4; Parent, epics design).
       el.querySelectorAll('[aria-haspopup]').length,
-    ]).toEqual([true, 5]);
+    ]).toEqual([true, 6]);
   });
   it('hides the edit controls after a 403 forbidden and says why', async () => {
     const { el, fixture, server } = await render({
@@ -1498,6 +1601,7 @@ describe('IssuePage, for screen readers', () => {
       'Type: Bug',
       'Priority: High',
       'Size: Medium',
+      'Parent: None',
       'Edit labels',
     ]);
     TestBed.resetTestingModule();
@@ -1510,6 +1614,7 @@ describe('IssuePage, for screen readers', () => {
       'Type: Bug',
       'Priority: High',
       'Size: None',
+      'Parent: None',
       'Edit labels',
     ]);
   });

@@ -1,6 +1,8 @@
 import type {
   Board,
   BoardCard,
+  EpicList,
+  EpicRef,
   Issue,
   IssueLink,
   IssueListItem,
@@ -228,6 +230,23 @@ export const FLEET_FIELDS: readonly ProjectField[] = [
 ];
 
 /** For specs, and the styleguide's planning parts: Fleet's sprints on Saturday 21 Nov 2026, Sprint 14 running (16 to 26 Nov) and Sprint 15 planned after it (27 Nov to 10 Dec), as `GET /projects/FLT/sprints` answers them. */
+/** Fleet's epics as a row, a card or the Parent row names them (epics design, "The web: the tag"), invented: a long name and a short one. */
+export const OFFLINE: EpicRef = {
+  key: 'FLT-180',
+  title: 'Driver app works offline in tunnels and car parks',
+  color: 'violet',
+};
+export const HANDOVER: EpicRef = { key: 'FLT-212', title: 'Depot handover', color: 'moss' };
+/** `GET /projects/FLT/epics` with both, in their order. */
+export const EPICS: EpicList = {
+  items: [OFFLINE, HANDOVER].map((epic) => ({
+    ...epic,
+    status: status('In progress'),
+    children: { todo: 2, inProgress: 1, done: 0 },
+  })),
+  nextCursor: null,
+};
+
 export const SPRINTS: SprintList = {
   today: '2026-11-21',
   sprints: [

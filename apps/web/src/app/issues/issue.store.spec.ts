@@ -15,7 +15,20 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { IssueStore } from './issue.store';
-import { CUSTOMER, DUE, ESTIMATE, FLEET, SPRINTS, fleetIssue, issueLink, status } from './testing';
+import {
+  CUSTOMER,
+  DUE,
+  EPICS,
+  ESTIMATE,
+  FLEET,
+  HANDOVER,
+  OFFLINE,
+  SPRINTS,
+  fleetIssue,
+  issueLink,
+  status,
+  type,
+} from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const refused = (status: number, code: string, extra: object = {}): Reply => ({
@@ -511,6 +524,166 @@ describe('IssueStore', () => {
         ]);
       },
     );
+  });
+
+  describe('the parent (epics design, "The web: the Parent row")', () => {
+    const MOVE = '019aa0c0-0000-7000-8000-000000000611';
+    const PUT_IN = {
+      type: 'change',
+      requestId: MOVE,
+      occurredAt: '2026-11-26T10:00:00.000Z',
+      actor: PEOPLE[0],
+      via: 'web',
+      clientName: null,
+      changes: [
+        {
+          kind: 'field_changed',
+          field: 'parent',
+          oldId: null,
+          newId: '019aa0c0-0000-7000-8000-000000000180',
+          oldDisplay: null,
+          newDisplay: 'FLT-180',
+          newEpic: OFFLINE,
+        },
+      ],
+    };
+    const placed = (parent: typeof OFFLINE | null, move: string | null = MOVE) =>
+      ok({ issues: [{ key: 'FLT-449', sprint: null, parent }], move });
+    const routes = (extra: Record<string, Reply | readonly Reply[]> = {}) => ({
+      'GET /projects/FLT/sprints': ok(SPRINTS),
+      'GET /projects/FLT/epics?limit=100': ok(EPICS),
+      'GET /issues/FLT-449/activity': [
+        ok({ items: [], nextCursor: null }),
+        ok({ items: [PUT_IN], nextCursor: null }),
+        ok({ items: [], nextCursor: null }),
+      ],
+      ...extra,
+    });
+
+    it("reads the project's epics after the page for a person who may change a standard issue, and for no one else", async () => {
+      const member = await setup(routes());
+      const memberEpics = member.store.epicChoices.epics();
+      const asked = (calls: { path: string }[]) =>
+        calls.some((call) => call.path === '/projects/FLT/epics?limit=100');
+      const memberAsked = asked(member.server.calls);
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const viewer = await setup(routes({ 'GET /projects/FLT': ok({ ...FLEET, role: 'Viewer' }) }));
+      const viewerAsked = asked(viewer.server.calls);
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const epic = await setup(
+        routes({ 'GET /issues/FLT-449': ok(fleetIssue({ type: type('Epic') })) }),
+      );
+      expect([
+        memberEpics?.map((each) => each.key),
+        memberAsked,
+        viewerAsked,
+        asked(epic.server.calls),
+      ]).toEqual([['FLT-180', 'FLT-212'], true, false, false]);
+    });
+
+    it('puts the issue in an epic: shown at once, sent through the order with the parent alone, the history read again, the move answered', async () => {
+      const { store, writes } = await setup(
+        routes({ 'POST /projects/FLT/order': placed(OFFLINE) }),
+      );
+      const setting = store.setParent('FLT-180');
+      const shown = store.issue()?.parent;
+      expect([
+        shown,
+        await setting,
+        store.issue()?.parent,
+        store.issue()?.version,
+        writes(),
+        store.activity(),
+      ]).toEqual([
+        OFFLINE,
+        { ok: true, move: MOVE },
+        OFFLINE,
+        fleetIssue().version,
+        [
+          {
+            method: 'POST',
+            path: '/projects/FLT/order',
+            body: { keys: ['FLT-449'], parent: 'FLT-180' },
+          },
+        ],
+        [PUT_IN],
+      ]);
+    });
+
+    it('answers no move when the order wrote nothing', async () => {
+      const { store } = await setup(routes({ 'POST /projects/FLT/order': placed(OFFLINE, null) }));
+      expect(await store.setParent('FLT-180')).toEqual({ ok: true });
+    });
+
+    it.each([
+      [refused(422, 'validation_failed', { fields: { parent: 'not_epic' } }), 'gone'],
+      [FORBIDDEN, 'forbidden'],
+      [refused(409, 'project_archived'), 'archived'],
+    ] as const)('reads the issue again after a parent refused with %o', async (reply, reason) => {
+      const { store } = await setup(routes({ 'POST /projects/FLT/order': reply }));
+      expect([await store.setParent('FLT-180'), store.issue()?.title]).toEqual([
+        { ok: false, reason },
+        fresh.title,
+      ]);
+    });
+
+    it('undoes the move it wrote, after it, and shows the parent the server put back', async () => {
+      const { store, writes } = await setup(
+        routes({
+          'GET /issues/FLT-449': ok(fleetIssue({ parent: HANDOVER })),
+          'POST /projects/FLT/order': placed(OFFLINE),
+          'POST /projects/FLT/undo': ok({
+            key: 'FLT-449',
+            status: status('To do'),
+            resolution: null,
+            lastChange: null,
+            sprint: null,
+            parent: HANDOVER,
+            version: 3,
+          }),
+        }),
+      );
+      const written = store.setParent('FLT-180');
+      const undoing = store.undoParent(written, HANDOVER);
+      // Back at once, as the board's Undo shows a card back.
+      const shown = store.issue()?.parent;
+      expect([shown, await undoing, store.issue()?.parent, writes().map((w) => w.body)]).toEqual([
+        HANDOVER,
+        { ok: true },
+        HANDOVER,
+        [
+          { keys: ['FLT-449'], parent: 'FLT-180' },
+          { key: 'FLT-449', move: MOVE },
+        ],
+      ]);
+    });
+
+    it("says why an Undo was refused, with the server's sentence for an epic that is gone, and reads the issue again", async () => {
+      const { store } = await setup(
+        routes({
+          'POST /projects/FLT/order': placed(null),
+          'POST /projects/FLT/undo': {
+            status: 409,
+            body: {
+              statusCode: 409,
+              code: 'epic_gone',
+              message: 'FLT-180 was deleted or is no longer an epic.',
+            },
+          },
+        }),
+      );
+      const outcome = await store.undoParent(store.setParent(null), null);
+      expect([outcome, store.issue()?.title]).toEqual([
+        {
+          ok: false,
+          reason: 'epic_gone',
+          epic: 'FLT-180 was deleted or is no longer an epic.',
+        },
+        fresh.title,
+      ]);
+    });
   });
 
   describe('the stream of comments and changes', () => {

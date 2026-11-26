@@ -7,15 +7,19 @@ import {
   Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import {
+  issueSchema,
   placedIssuesSchema,
   projectPeopleSchema,
   sprintListSchema,
+  type EpicRef,
   type PersonRef,
   type Priority,
   type Size,
@@ -25,6 +29,7 @@ import { ApiClient } from '../api/api-client';
 import { announcePolitely } from '../ui/atoms/announce';
 import { newId } from '../api/new-id';
 import { ButtonDirective } from '../ui/atoms/button';
+import { EpicTag } from '../ui/atoms/epic-tag';
 import { FIELD_CONTEXT, nextFieldId, type FieldContext } from '../ui/atoms/field-context';
 import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
@@ -39,8 +44,9 @@ import { Switch } from '../ui/atoms/switch';
 import { TypeLabel } from '../ui/atoms/type-label';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { FormField } from '../ui/molecules/form-field';
-import { Select, SelectOptionTemplate } from '../ui/molecules/select';
+import { Select, SelectOptionTemplate, type SelectOption } from '../ui/molecules/select';
 import { DescriptionField } from './description-field';
+import { FilterChoices } from './filter-choices';
 import { holdMenuEnter } from './menu-enter';
 import { parseLabels, splitLabels, type NewIssueData } from './new-issue';
 import {
@@ -58,6 +64,8 @@ const NOT_CREATED = $localize`The issue was not created. Try again.`;
 const DESCRIPTION_LONG = $localize`A description has at most 50,000 characters. Shorten it to create the issue.`;
 const FORBIDDEN = $localize`Only people with access can add issues here.`;
 const ARCHIVED = $localize`This project is archived.`;
+
+type ParentChoice = SelectOption<string | null> & { epic?: EpicRef };
 
 const oneLine = (text: string) => text.replace(/[\r\n]+/g, ' ');
 
@@ -106,6 +114,7 @@ export class LabelsField implements FieldContext {
   imports: [
     ButtonDirective,
     DescriptionField,
+    EpicTag,
     FormField,
     Icon,
     InputDirective,
@@ -163,6 +172,25 @@ export class NewIssueDialog {
   /** The empty pill's word beside the dashed face; the list still says "Unassigned". */
   protected readonly assigneeWord = $localize`Assignee`;
   protected readonly sprint = signal<number | null>(null);
+  /** The epic chosen in Parent, by key (epics design, "The web: New issue and the command menu"). */
+  protected readonly parent = signal<string | null>(null);
+  /** The project's epics for Parent (the first 100, with those found by their words). */
+  protected readonly epics = new FilterChoices();
+  /** Parent is there when the project has an epic-level type and the chosen type is standard. */
+  protected readonly parentShown = computed(
+    () =>
+      this.project.types.some((type) => type.level === 'epic') &&
+      this.project.types.find((type) => type.id === this.typeId())?.level !== 'epic',
+  );
+  protected readonly parentChoices = computed((): readonly ParentChoice[] => [
+    { value: null, label: $localize`No epic`, unset: true },
+    ...(this.epics.epics() ?? []).map((epic) => ({
+      value: epic.key as string | null,
+      label: `${epic.key}, ${epic.title}`,
+      epic: { key: epic.key, title: epic.title, color: epic.color },
+    })),
+  ]);
+  protected readonly parentHint = $localize`Only epics of ${this.project.name}:project: can be parents.`;
   protected readonly another = signal(false);
   protected readonly busy = signal(false);
   protected readonly closing = signal(false);
@@ -193,11 +221,16 @@ export class NewIssueDialog {
       this.typeId() !== (this.project.types[0]?.id ?? '') ||
       this.priority() !== 'medium' ||
       this.size() !== null ||
-      this.assignee() !== null,
+      this.assignee() !== null ||
+      this.parent() !== null,
   );
 
   constructor() {
     void this.read();
+    // An epic has no parent: choosing an epic-level type drops the one chosen.
+    effect(() => {
+      if (!this.parentShown()) untracked(() => this.parent.set(null));
+    });
     const destroyRef = inject(DestroyRef);
     if (this.data.fromMenu)
       holdMenuEnter(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, destroyRef);
@@ -213,6 +246,10 @@ export class NewIssueDialog {
   /** The project's people for Assignee, and its open sprints for Sprint (shown only when there are some). */
   private async read(): Promise<void> {
     const path = `/projects/${encodeURIComponent(this.project.key)}`;
+    if (this.project.types.some((type) => type.level === 'epic')) {
+      this.epics.use(this.project.key);
+      void this.epics.loadEpics();
+    }
     const [people, sprints] = await Promise.all([
       this.api.get(`${path}/people`, projectPeopleSchema),
       this.api.get(`${path}/sprints`, sprintListSchema),
@@ -264,6 +301,14 @@ export class NewIssueDialog {
     this.busy.set(true);
     try {
       const description = this.description();
+      // The create takes the epic's id, the menu holds its key: the epic is read for it.
+      const epic = this.parentShown() ? this.parent() : null;
+      let parentId: string | undefined;
+      if (epic !== null) {
+        const read = await this.api.get(`/issues/${encodeURIComponent(epic)}`, issueSchema);
+        if (!read.ok) return this.problem.set(this.parentHint);
+        parentId = read.data.id;
+      }
       const result = await this.data.submit({
         id: this.id,
         title,
@@ -273,6 +318,7 @@ export class NewIssueDialog {
         size: this.size(),
         assigneeId: this.assignee(),
         labels,
+        ...(parentId ? { parentId } : {}),
       });
       if (!result.ok)
         return this.refusedWith(result.status, result.error.code, result.error.fields);
@@ -336,6 +382,7 @@ export class NewIssueDialog {
         this.problem.set(DESCRIPTION_LONG);
         return this.descriptionField().focus();
       }
+      if (fields['parentId']) return this.problem.set(this.parentHint);
     }
     this.problem.set(NOT_CREATED);
   }

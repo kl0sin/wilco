@@ -18,7 +18,14 @@ import {
 import { Location } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import type { ActivityShow, IssueLink, LinkAs, Status, UpdateIssue } from '@wilco/contracts';
+import type {
+  ActivityShow,
+  EpicRef,
+  IssueLink,
+  LinkAs,
+  Status,
+  UpdateIssue,
+} from '@wilco/contracts';
 import { LinkDirective } from '../ui/atoms/link';
 import { Icon } from '../ui/atoms/icon';
 import { ProjectTile } from '../ui/atoms/project-tile';
@@ -39,7 +46,13 @@ import { DetailsRail } from './details-rail';
 import { IssueEditor, type EditResult } from './issue-editor';
 import { IssueHeader } from './issue-header';
 import { IssueSkeleton } from './issue-skeleton';
-import { IssueStore, type CommentOutcome, type StreamItem } from './issue.store';
+import {
+  IssueStore,
+  type CommentOutcome,
+  type ParentOutcome,
+  type StreamItem,
+} from './issue.store';
+import { undoMessage, undoNotSaved } from './backlog-messages';
 import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
@@ -74,6 +87,11 @@ const MORE_FAILED: Readonly<Record<ActivityShow, string>> = {
 };
 const ACTIVITY_FAILED = $localize`Activity could not be loaded. Try again.`;
 const UNDO = $localize`Undo`;
+/** Where a parent change left the issue (epics design, "The web: the Parent row"): the toast's words, and its Undo's once it is back. */
+const parentSaid = (key: string, epic: string | null) =>
+  epic === null
+    ? $localize`${key}:key: has no epic now.`
+    : $localize`${key}:key: is now in ${epic}:epic:.`;
 const FURTHER = $localize`That comment is further back. Show earlier to reach it.`;
 /** What writing a comment says (comments design "The composer", "Editing in place", "Deleting"; plan Task 3.8's table). Refusals are toasts; the foot's lines are said where the person is. */
 const COMMENT_CONFLICT = $localize`This comment changed while you were editing. Your change was not saved.`;
@@ -347,6 +365,7 @@ export class IssuePage {
         project: this.store.project(),
         people: this.store.people(),
         sprints: this.store.sprints(),
+        epics: this.store.epicChoices.epics(),
         me: this.session.person()?.id ?? null,
         canUpdate: this.canUpdate(),
         editing: this.editor.editingDescription(),
@@ -358,6 +377,7 @@ export class IssuePage {
         move: (target, extra) => this.refocused(this.move(target, extra)),
         pick: (change) => this.refocused(this.pick(change)),
         plan: (sprint) => this.refocused(this.plan(sprint)),
+        parent: (key) => this.refocused(this.setParent(key)),
         copy: () => this.copy(),
         edit: () => this.editDescription(),
         comment: () => this.openComposer(),
@@ -600,6 +620,43 @@ export class IssuePage {
   /** The Sprint row's choice (plan decision 35): what a refusal says is the page's other saves' words. Answers whether it was saved: the sprint the issue is in sends nothing and is not. */
   protected async plan(sprint: number | null): Promise<boolean> {
     return this.answer(await this.editor.plan(sprint));
+  }
+
+  /** The Parent row's choice and the command menu's Parent… (epics design): shown at once with a toast whose Undo puts the epic back; a refusal says why in the Sprint row's words. A change that wrote nothing takes its Undo away. Answers whether it was saved. */
+  protected async setParent(key: string | null): Promise<boolean> {
+    const issue = this.store.issue();
+    if (!issue || key === (issue.parent?.key ?? null)) return false;
+    const back = issue.parent;
+    const name =
+      key === null
+        ? null
+        : (this.store.epicChoices.epics()?.find((epic) => epic.key === key)?.title ?? key);
+    const written = this.store.setParent(key);
+    const undo = { label: UNDO, run: () => void this.undoParent(issue.key, written, back) };
+    this.toasts.show(parentSaid(issue.key, name), 'done', undefined, undo);
+    const outcome = await written;
+    if (!outcome.ok) {
+      this.settle(outcome);
+      return false;
+    }
+    if (outcome.move === undefined && this.toasts.current()?.action === undo)
+      this.toasts.withdraw();
+    return true;
+  }
+
+  /** Undo in a parent change's toast: the epic it had shows at once, the store sends the change's own move after it; said in a toast either way, focus on the Parent row (the button it had is gone). */
+  private async undoParent(
+    key: string,
+    written: Promise<ParentOutcome>,
+    back: EpicRef | null,
+  ): Promise<void> {
+    const outcome = await this.store.undoParent(written, back);
+    if (outcome.ok) this.toasts.show(parentSaid(key, back?.title ?? null), 'done');
+    else if (outcome.reason === 'not_saved') this.toasts.show(undoNotSaved(key));
+    else if (outcome.reason !== 'dropped')
+      this.toasts.show(undoMessage(outcome.reason, 'issue', key, { epic: outcome.epic ?? '' }));
+    if (!document.activeElement || document.activeElement === document.body)
+      this.soon(() => this.rail()?.focusParent());
   }
 
   /** Settles a rail change and answers whether it saved; `closed` (nothing to save) is not a save. */

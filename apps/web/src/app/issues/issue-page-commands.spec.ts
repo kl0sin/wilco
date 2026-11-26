@@ -19,7 +19,17 @@ import { rank } from '../shell/command-rank';
 import { rootRows } from '../shell/command-rows';
 import { IssuePage } from './issue-page';
 import { IssueEditor } from './issue-editor';
-import { FLEET, PEOPLE, SPRINTS, fleetIssue, status } from './testing';
+import {
+  EPICS,
+  FLEET,
+  HANDOVER,
+  OFFLINE,
+  PEOPLE,
+  SPRINTS,
+  fleetIssue,
+  status,
+  type,
+} from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 /** FLT-449 in Code review, assigned to Piotr, in the running Sprint 14: Fleet lets it go anywhere (its transitions are from any status). */
@@ -54,6 +64,7 @@ async function render(
     'GET /issues/FLT-449/links': ok({ items: [] }),
     'GET /projects/FLT/people': ok([PEOPLE.anna, PEOPLE.piotr, PEOPLE.jan]),
     'GET /projects/FLT/sprints': ok(SPRINTS),
+    'GET /projects/FLT/epics?limit=100': ok(EPICS),
     ...routes,
   });
   let held = hold;
@@ -140,7 +151,7 @@ describe('IssuePage, its commands for the command menu', () => {
     expect(commands()).toEqual({ subject: { key: 'FLT-449', title: null }, verbs: [] });
   });
 
-  it('offers Move, Assign, Add to a sprint, Copy, Edit, Comment and Link with their values, in that order', async () => {
+  it('offers Move, Assign, Add to a sprint, Parent, Copy, Edit, Comment, Link and Delete with their values, in that order', async () => {
     const { commands } = await render();
     expect(commands()?.subject).toEqual({
       key: 'FLT-449',
@@ -157,6 +168,7 @@ describe('IssuePage, its commands for the command menu', () => {
       ],
       ['assign', 'Assign FLT-449 to…', { kind: 'person', person: PEOPLE.piotr }, null],
       ['sprint', 'Add FLT-449 to a sprint…', { kind: 'text', text: 'Sprint 14' }, null],
+      ['parent', 'Parent…', { kind: 'text', text: 'None' }, null],
       ['copy', 'Copy the line for your assistant', undefined, null],
       ['edit', 'Edit the description', undefined, 'E'],
       ['comment', 'Comment on FLT-449', undefined, null],
@@ -169,6 +181,7 @@ describe('IssuePage, its commands for the command menu', () => {
       ['move', true, false],
       ['assign', true, false],
       ['sprint', true, false],
+      ['parent', true, false],
       ['copy', false, true],
       ['edit', false, true],
       ['comment', false, true],
@@ -219,6 +232,7 @@ describe('IssuePage, its commands for the command menu', () => {
     expect(commands()?.verbs.map((each) => each.id)).toEqual([
       'move',
       'assign',
+      'parent',
       'edit',
       'comment',
       'link',
@@ -533,6 +547,69 @@ describe('IssuePage, its commands for the command menu', () => {
     });
   });
 
+  describe('Parent… (epics design, "The web: New issue and the command menu")', () => {
+    it('offers No epic first and the epics but its own, each its tag, with the hint as their heading', async () => {
+      const { step } = await render({ ...REVIEW, parent: OFFLINE });
+      const parent = step('parent');
+      expect([
+        parent.crumb,
+        parent.placeholder,
+        parent.scope,
+        parent.preselect,
+        shape(parent),
+        parent.groups[0]?.options.map((each) => each.glyph),
+      ]).toEqual([
+        'Parent of FLT-449',
+        'Find an epic',
+        `Now in ${OFFLINE.title}`,
+        null,
+        [
+          {
+            label: 'Only epics of Fleet can be parents.',
+            options: ['No epic', 'Depot handover | FLT-212'],
+          },
+        ],
+        [
+          { kind: 'icon', name: 'close' },
+          { kind: 'epic', epic: HANDOVER },
+        ],
+      ]);
+    });
+
+    it('writes as the Parent row does, toast and Undo included', async () => {
+      const { step, server } = await render(REVIEW, {
+        routes: {
+          'POST /projects/FLT/order': ok({
+            issues: [{ key: 'FLT-449', sprint: REVIEW.sprint, parent: HANDOVER }],
+            move: '019aa0c0-0000-7000-8000-000000000640',
+          }),
+        },
+      });
+      const toasts = TestBed.inject(ToastService);
+      expect(await option(step('parent'), 'Depot handover').commit?.()).toBe(true);
+      expect([
+        server.calls.find((call) => call.path === '/projects/FLT/order')?.body,
+        toasts.message(),
+        toasts.current()?.action?.label,
+      ]).toEqual([
+        { keys: ['FLT-449'], parent: 'FLT-212' },
+        'FLT-449 is now in Depot handover.',
+        'Undo',
+      ]);
+    });
+
+    it('is offered on a standard issue only, once the epics are read', async () => {
+      const epic = await render(fleetIssue({ type: type('Epic') }));
+      const onEpic = epic.verb('parent');
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const unread = await render(REVIEW, {
+        routes: { 'GET /projects/FLT/epics?limit=100': { status: 500, body: '' } },
+      });
+      expect([onEpic, unread.verb('parent')]).toEqual([undefined, undefined]);
+    });
+  });
+
   it('opens the composer from Comment, the caret in it, and offers no Comment while it is open', async () => {
     const { fixture, verb } = await render();
     expect(verb('comment')).toBeDefined();
@@ -580,6 +657,7 @@ describe('IssuePage, its commands for the command menu', () => {
     expect(commands()?.verbs.map((verb) => verb.label)).toEqual([
       'Move FLT-450 to…',
       'Assign FLT-450 to…',
+      'Parent…',
       'Edit the description',
       'Comment on FLT-450',
       'Link FLT-450 to an issue…',

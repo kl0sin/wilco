@@ -6,6 +6,7 @@
   --dialog-drop: 6px;
   --dialog-lift: 10px;
   --labels-field: 200px;
+  --parent-pill: 240px;
   display: block;
 }
 .dialog {
@@ -193,4 +194,16 @@
   .under {
     padding-inline: var(--space-16);
   }
+}
+
+/* Parent: a long epic's name ends in an ellipsis inside the tag, so the pill stays a pill's width. */
+.parent {
+  max-inline-size: min(100%, var(--parent-pill));
+}
+/* Parent's options: the epic's key in mono before its tag (epics design, as the Parent row's menu). */
+.epic-key {
+  font-family: var(--font-mono);
+  font-stretch: var(--stretch-mono);
+  font-size: var(--fs-mono-xs);
+  line-height: var(--lh-mono-xs);
 }

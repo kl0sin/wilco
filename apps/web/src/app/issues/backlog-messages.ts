@@ -60,17 +60,25 @@ export function backSentence(
     : $localize`Moved ${key}:key: back below ${above}:other:.`;
 }
 
-/** What an Undo the server refused says (undo design), on `page`: the reason after "FLT-441 was not put back", then that the page was read again where it was. `from` is where the move put the card, `to` and `resolution` what it had; `sprint` the server's sentence naming an ended sprint. "It was moved", never "somebody": the later change may be the person's own, in another tab. */
+/** What an Undo the server refused says (undo design), on `page` (the issue page's for a parent change, epics design): the reason after "FLT-441 was not put back", then that the page was read again where it was. `from` is where the move put the card, `to` and `resolution` what it had; `sprint` the server's sentence naming an ended sprint. "It was moved", never "somebody": the later change may be the person's own, in another tab. */
 export function undoMessage(
   reason: Exclude<UndoReason, 'not_saved'>,
-  page: 'board' | 'backlog',
+  page: 'board' | 'backlog' | 'issue',
   key: string,
-  names: { from?: string; to?: string; resolution?: string | null; sprint?: string } = {},
+  names: {
+    from?: string;
+    to?: string;
+    resolution?: string | null;
+    sprint?: string;
+    epic?: string;
+  } = {},
 ): string {
   const loaded =
     page === 'board'
       ? $localize`The board was loaded again.`
-      : $localize`The backlog was loaded again.`;
+      : page === 'issue'
+        ? $localize`The issue was loaded again.`
+        : $localize`The backlog was loaded again.`;
   const lead = (why: string) => `${why} ${loaded}`;
   switch (reason) {
     case 'moved':
@@ -97,6 +105,8 @@ export function undoMessage(
       );
     case 'sprint_ended':
       return lead($localize`${key}:key: was not put back: ${names.sprint ?? ''}:sprint:`);
+    case 'epic_gone':
+      return lead($localize`${key}:key: was not put back: ${names.epic ?? ''}:epic:`);
     case 'gone':
       return lead($localize`${key}:key: was not put back: it is no longer there.`);
     case 'unchanged':

@@ -12,10 +12,13 @@ import {
   PLATFORMS,
   RELEASE_NOTE,
   REVIEWER,
+  HANDOVER,
+  OFFLINE,
   SEVERITY,
   SPRINTS,
   fleetIssue,
   status,
+  type,
 } from './testing';
 
 const ANNA_REF = { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null };
@@ -70,6 +73,7 @@ async function render(
     canUpdate = true,
     people = [ANNA_REF, PIOTR] as readonly PersonRef[],
     sprints = null as SprintList | null,
+    project = FLEET,
   } = {},
 ) {
   TestBed.resetTestingModule();
@@ -78,7 +82,8 @@ async function render(
   });
   const fixture = TestBed.createComponent(DetailsRail);
   fixture.componentRef.setInput('issue', shown);
-  fixture.componentRef.setInput('project', FLEET);
+  fixture.componentRef.setInput('project', project);
+  fixture.componentRef.setInput('epics', [OFFLINE, HANDOVER]);
   fixture.componentRef.setInput('people', people);
   fixture.componentRef.setInput('canUpdate', canUpdate);
   fixture.componentRef.setInput('sprints', sprints);
@@ -86,6 +91,8 @@ async function render(
   fixture.componentInstance.changed.subscribe(changed);
   const planned = vi.fn();
   fixture.componentInstance.planned.subscribe(planned);
+  const parented = vi.fn();
+  fixture.componentInstance.parented.subscribe(parented);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const rows = () =>
@@ -98,7 +105,7 @@ async function render(
     control(term).click();
     await fixture.whenStable();
   };
-  return { fixture, el, changed, planned, rows, control, open };
+  return { fixture, el, changed, planned, parented, rows, control, open };
 }
 
 describe('DetailsRail', () => {
@@ -117,6 +124,8 @@ describe('DetailsRail', () => {
       ['Priority', 'High'],
       ['Size', 'M'],
       ['Sprint', 'Backlog'],
+      // A standard issue of a project with an epic-level type (epics design, "The web: the Parent row").
+      ['Parent', 'None'],
       ['Labels', 'auth tablet'],
       ['Created', 'Tue 10 Nov'],
     ]);
@@ -133,6 +142,7 @@ describe('DetailsRail', () => {
       'Type: Bug',
       'Priority: High',
       'Size: Medium',
+      'Parent: None',
       'Edit labels',
     ]);
   });
@@ -199,6 +209,7 @@ describe('DetailsRail', () => {
         ['Priority', 'High'],
         ['Size', 'M'],
         ['Sprint', 'Backlog'],
+        ['Parent', 'None'],
         ['Labels', 'auth tablet'],
         ['Created', 'Tue 10 Nov'],
       ],
@@ -273,7 +284,7 @@ describe('DetailsRail', () => {
       const { fixture, el, rows } = await render(valued);
       fixture.componentRef.setInput('project', withFields());
       await fixture.whenStable();
-      expect(rows().slice(8)).toEqual([
+      expect(rows().slice(9)).toEqual([
         ['Customer', 'Northwind'],
         ['Due', '12 Dec 2026'],
         ['Estimate hours', '6'],
@@ -286,10 +297,10 @@ describe('DetailsRail', () => {
         ['Created', 'Tue 10 Nov'],
       ]);
       const terms = [...el.querySelectorAll('dl > div')];
-      expect(terms[8]?.classList.contains('group')).toBe(true);
+      expect(terms[9]?.classList.contains('group')).toBe(true);
       // The long names keep to one line in a column 112 wide with the fields (the mockups report's ruling C1-I18).
       expect(el.querySelector('.rail')?.classList.contains('with-fields')).toBe(true);
-      expect(terms[8]?.querySelector('dt')?.getAttribute('title')).toBe('Customer');
+      expect(terms[9]?.querySelector('dt')?.getAttribute('title')).toBe('Customer');
     });
 
     it('leaves out a field shown for other types only, and shows it after a change to its type', async () => {
@@ -364,7 +375,7 @@ describe('DetailsRail', () => {
         ['Sprint', 'Backlog'],
         ['Sprint', 'None'],
         ['Sprint', 'Sprint 14'],
-        ['Size', 'Sprint', 'Labels'],
+        ['Size', 'Sprint', 'Parent'],
       ]);
     });
 
@@ -452,6 +463,65 @@ describe('DetailsRail', () => {
         ['nowrap', 'hidden', 'ellipsis'],
         'normal',
       ]);
+    });
+  });
+
+  describe('the Parent row (epics design, "The web: the Parent row")', () => {
+    it('shows the key then the tag after Sprint and before Labels, named whole', async () => {
+      const { el, rows, control } = await render(fleetIssue({ parent: OFFLINE }));
+      const terms = rows().map(([term]) => term);
+      const value = control('Parent').querySelector('.drawn');
+      expect([
+        terms.slice(terms.indexOf('Sprint'), terms.indexOf('Sprint') + 3),
+        [...(value?.querySelectorAll('.key, app-epic-tag') ?? [])].map((part) =>
+          part.tagName.toLowerCase(),
+        ),
+        nameOf(control('Parent')),
+        el.querySelectorAll('dl > div.group').length,
+      ]).toEqual([
+        ['Sprint', 'Parent', 'Labels'],
+        ['span', 'app-epic-tag'],
+        `Parent: FLT-180, ${OFFLINE.title}`,
+        2,
+      ]);
+    });
+
+    it('has no Parent row on an epic, nor in a project with no epic-level type', async () => {
+      const epic = await render(fleetIssue({ type: type('Epic') }));
+      const onEpic = epic.rows().map(([term]) => term);
+      const plain = await render(issue, {
+        project: { ...FLEET, types: FLEET.types.filter((each) => each.level !== 'epic') },
+      });
+      expect([
+        onEpic.includes('Parent'),
+        plain
+          .rows()
+          .map(([term]) => term)
+          .includes('Parent'),
+      ]).toEqual([false, false]);
+    });
+
+    it('emits the epic picked, or null for No epic', async () => {
+      const { open, parented, fixture } = await render(fleetIssue({ parent: OFFLINE }));
+      await open('Parent');
+      options()[2]?.click();
+      await fixture.whenStable();
+      await open('Parent');
+      options()[0]?.click();
+      await fixture.whenStable();
+      expect(parented.mock.calls).toEqual([['FLT-212'], [null]]);
+    });
+
+    it('reads as text with the key and the tag for a person who may not update', async () => {
+      const { el, control } = await render(fleetIssue({ parent: OFFLINE }), { canUpdate: false });
+      const value = [...el.querySelectorAll('dt')].find(
+        (dt) => dt.textContent?.trim() === 'Parent',
+      )?.nextElementSibling;
+      expect([
+        control('Parent'),
+        [...(value?.querySelectorAll('.key, app-epic-tag') ?? [])].length,
+        tidy(spoken(value)),
+      ]).toEqual([null, 2, `FLT-180, ${OFFLINE.title}`]);
     });
   });
 });

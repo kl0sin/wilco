@@ -26,7 +26,7 @@ for (const width of [1280, 390] as const)
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme });
       await page.goto('/styleguide');
-      const tags = section(page).locator('app-epic-tag');
+      const tags = section(page).locator('.tags app-epic-tag, .cut app-epic-tag');
       await expect(tags).toHaveCount(11);
       for (const tag of await tags.all()) {
         await tag.scrollIntoViewIfNeeded();
@@ -96,4 +96,55 @@ for (const width of [1280, 390] as const)
         ),
       );
       expect(lines[1]).toBe(lines[0]);
+    });
+
+// Task 2.7: the Parent row is one line, as tall as the Sprint row (28 px at 640 and wider, 36 below), the key then the tag, the name cut with an ellipsis inside the row; the whole name in the title and the trigger's name.
+for (const width of [1280, 390] as const)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`the Parent row is one line as tall as the Sprint row, ${colorScheme} at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/styleguide');
+      await page.evaluate(() => document.fonts.ready);
+      for (const rail of ['parent-long', 'parent-none', 'parent-read']) {
+        const details = section(page).locator(`app-details-rail.${rail}`);
+        await details.scrollIntoViewIfNeeded();
+        // Under 640 the rows are behind the closed Details disclosure.
+        const toggle = details.getByRole('button', { name: 'Details', exact: true });
+        if ((await toggle.count()) > 0 && (await toggle.getAttribute('aria-expanded')) === 'false')
+          await toggle.click();
+        const row = (term: string) =>
+          details.locator('dl > div').filter({ has: page.locator(`dt:text-is("${term}")`) });
+        await expect(row('Parent')).toBeVisible();
+        const sprint = await row('Sprint').boundingBox();
+        const parent = await row('Parent').boundingBox();
+        expect(parent!.height, rail).toBe(sprint!.height);
+        expect(parent!.height, rail).toBe(width < 640 ? 36 : 28);
+        if (rail === 'parent-none') continue;
+        const value = row('Parent').locator('dd');
+        const key = await value.locator('.key').boundingBox();
+        const tag = value.locator('app-epic-tag');
+        const tagBox = await tag.boundingBox();
+        const valueBox = await value.boundingBox();
+        // Key first, then the tag, on one line, inside the row.
+        expect(tagBox!.x).toBeGreaterThan(key!.x + key!.width);
+        expect(
+          Math.abs(tagBox!.y + tagBox!.height / 2 - (key!.y + key!.height / 2)),
+        ).toBeLessThanOrEqual(1);
+        expect(tagBox!.x + tagBox!.width).toBeLessThanOrEqual(valueBox!.x + valueBox!.width);
+        const name = tag.locator('.name');
+        expect(await style(name, 'text-overflow')).toBe('ellipsis');
+        expect(await name.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true);
+        await expect(tag).toHaveAttribute(
+          'title',
+          'Driver app works offline in tunnels and car parks',
+        );
+      }
+      await expect(
+        section(page).locator('app-details-rail.parent-long').getByRole('button', {
+          name: 'Parent: DSP-180, Driver app works offline in tunnels and car parks',
+        }),
+      ).toBeVisible();
     });
