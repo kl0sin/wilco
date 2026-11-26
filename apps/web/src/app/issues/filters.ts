@@ -6,9 +6,10 @@ import {
   type PersonRef,
   type Priority,
   prioritySchema,
+  SPRINT_NUMBER,
 } from '@wilco/contracts';
 
-/** The issue list's filters as the URL holds them (milestone 6 decision 42): names for status and type, `me`, `none` or an id for assignee. */
+/** The issue list's filters as the URL holds them (milestone 6 decision 42): names for status and type, `me`, `none` or an id for assignee, and at most one sprint, `backlog` (not in a sprint) or a sprint's number, as the API takes it. */
 export interface Filters {
   readonly text: string | null;
   readonly status: readonly string[];
@@ -16,6 +17,7 @@ export interface Filters {
   readonly assignee: readonly string[];
   readonly priority: readonly Priority[];
   readonly label: readonly string[];
+  readonly sprint: readonly string[];
 }
 export type FilterKey = Exclude<keyof Filters, 'text'>;
 /** The URL's key order, text first (decision 42). */
@@ -25,6 +27,7 @@ export const FILTER_KEYS: readonly FilterKey[] = [
   'assignee',
   'priority',
   'label',
+  'sprint',
 ];
 export const NO_FILTERS: Filters = {
   text: null,
@@ -33,6 +36,7 @@ export const NO_FILTERS: Filters = {
   assignee: [],
   priority: [],
   label: [],
+  sprint: [],
 };
 
 const LEVEL: Readonly<Record<string, number>> = Object.fromEntries(
@@ -50,6 +54,7 @@ const ORDER: Record<FilterKey, (a: string, b: string) => number> = {
   status: byFolded,
   type: byFolded,
   label: byFolded,
+  sprint: (a, b) => (a === 'backlog' ? 0 : Number(a)) - (b === 'backlog' ? 0 : Number(b)),
   priority: (a, b) => (LEVEL[a] ?? 0) - (LEVEL[b] ?? 0),
   assignee: (a, b) => {
     const rank = (v: string) => (v === 'me' ? 0 : v === 'none' ? 1 : 2);
@@ -57,21 +62,30 @@ const ORDER: Record<FilterKey, (a: string, b: string) => number> = {
   },
 };
 
+/** A value of the address as its schema gives it, or null when malformed. The sprint is checked here, by the API's own pattern, because the API takes one sprint and not a repeated key. */
+function valueOf(key: FilterKey, raw: string): string | null {
+  if (key === 'sprint') {
+    const value = raw.trim();
+    return value === 'backlog' || SPRINT_NUMBER.test(value) ? value : null;
+  }
+  const parsed = FILTER_VALUE[key].safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
 /** Something with repeated query keys, as Angular's `ParamMap` is. */
 export interface QueryValues {
   getAll(name: string): string[];
 }
 
-/** The canonical filters of a URL, leniently: a malformed value is dropped, values are trimmed by their schema, deduplicated case-insensitively, sorted by ORDER and capped at FILTER_VALUES_CAP per key. A well-formed value that names nothing is kept (its pill says "(not found)"). Unknown keys are ignored. */
+/** The canonical filters of a URL, leniently: a malformed value is dropped, values are trimmed by their schema, deduplicated case-insensitively, sorted by ORDER and capped at FILTER_VALUES_CAP per key (one sprint: the backlog before a number, the lowest number first). A well-formed value that names nothing is kept (its pill says "(not found)"). Unknown keys are ignored. */
 export function parseFilters(params: QueryValues): Filters {
   const values = (key: FilterKey): string[] => {
     const kept = new Map<string, string>();
     for (const raw of params.getAll(key)) {
-      const parsed = FILTER_VALUE[key].safeParse(raw);
-      if (parsed.success && !kept.has(folded(parsed.data)))
-        kept.set(folded(parsed.data), parsed.data);
+      const value = valueOf(key, raw);
+      if (value !== null && !kept.has(folded(value))) kept.set(folded(value), value);
     }
-    return [...kept.values()].sort(ORDER[key]).slice(0, FILTER_VALUES_CAP);
+    return [...kept.values()].sort(ORDER[key]).slice(0, key === 'sprint' ? 1 : FILTER_VALUES_CAP);
   };
   const text = FILTER_TEXT.safeParse(params.getAll('text')[0] ?? '');
   return {
@@ -81,6 +95,7 @@ export function parseFilters(params: QueryValues): Filters {
     assignee: values('assignee'),
     priority: values('priority') as Priority[],
     label: values('label'),
+    sprint: values('sprint'),
   };
 }
 
@@ -112,7 +127,7 @@ export const filtersKey = (filters: Filters): string => JSON.stringify(filterPar
 export const hasFilters = (filters: Filters): boolean =>
   filters.text !== null || FILTER_KEYS.some((key) => filters[key].length > 0);
 
-/** Whether an issue the page just created belongs in the filtered list, on the fields a new issue has (labels are empty on create, so a label filter never matches). Mirrors IssueService.search: change both. */
+/** Whether an issue the page just created belongs in the filtered list, on the fields a new issue has (labels are empty on create, so a label filter never matches; the dialog places it in its sprint after the create, so under a sprint filter the page reads the list again instead). Mirrors IssueService.search: change both. */
 export function matches(issue: IssueListItem, filters: Filters, me: string | null): boolean {
   const any = (wanted: readonly string[], value: string) =>
     wanted.length === 0 || wanted.some((w) => folded(w) === folded(value));
@@ -123,6 +138,7 @@ export function matches(issue: IssueListItem, filters: Filters, me: string | nul
     any(filters.type, issue.type.name) &&
     (filters.priority.length === 0 || filters.priority.includes(issue.priority)) &&
     filters.label.length === 0 &&
+    filters.sprint.length === 0 &&
     (filters.assignee.length === 0 ||
       filters.assignee.some((a) =>
         a === 'none' ? assignee === null : (a === 'me' ? me : a) === assignee,

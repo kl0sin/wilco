@@ -276,16 +276,17 @@ describe('BoardPage', () => {
     expect(router.url).toBe('/?scope=sprint');
   });
 
-  it('sends the filters of the URL without status, and offers no Status pill', async () => {
+  it('sends the filters of the URL without status and sprint, and offers no Status or Sprint pill', async () => {
     const { el, boardGets } = await render(
       { [`${BOARD_GET}?assignee=me`]: ok(BOARD) },
-      { url: '/?status=Done&assignee=me' },
+      { url: '/?status=Done&assignee=me&sprint=14' },
     );
     expect(boardGets()[0]).toBe('/projects/FLT/board?assignee=me');
     const pills = [...el.querySelectorAll('app-filter-bar button[aria-haspopup]')].map((b) =>
       b.getAttribute('aria-label'),
     );
     expect(pills).not.toContain('Status');
+    expect(pills).not.toContain('Sprint');
     expect(pills).toContain('Type');
   });
 

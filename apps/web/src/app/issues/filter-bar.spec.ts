@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import type { PersonRef } from '@wilco/contracts';
+import type { PersonRef, Sprint } from '@wilco/contracts';
 import { FilterPill } from '../ui/molecules/filter-pill';
 import { FilterBar, type FilterChange } from './filter-bar';
 import { NO_FILTERS, type Filters } from './filters';
@@ -24,6 +24,8 @@ const GONE = '019aa0c0-0000-7000-8000-000000000009';
       [labels]="labels()"
       [me]="me"
       [withStatus]="withStatus()"
+      [sprints]="sprints()"
+      [withSprint]="withSprint()"
       (changed)="changes.push($event)"
       (wanted)="wanted.push($event)"
     />
@@ -34,11 +36,29 @@ class Host {
   readonly people = signal<readonly PersonRef[] | null>(null);
   readonly labels = signal<readonly string[] | null>(null);
   readonly withStatus = signal(true);
+  readonly sprints = signal<readonly Sprint[] | null>(null);
+  readonly withSprint = signal(true);
   readonly project = FLEET;
   readonly me = ANNA;
   readonly changes: FilterChange[] = [];
   readonly wanted: string[] = [];
 }
+
+const sprint = (number: number, name: string, state: Sprint['state']): Sprint => ({
+  number,
+  name,
+  goal: '',
+  startDate: '2026-11-16',
+  endDate: '2026-11-29',
+  state,
+  version: 1,
+  tally: { XS: 0, S: 0, M: 0, L: 0, XL: 0, none: 0 },
+});
+const SPRINTS = [sprint(14, 'Route stability', 'active'), sprint(15, 'Depot floor', 'planned')];
+const radios = () => [
+  ...(document.querySelectorAll<HTMLElement>('.cdk-overlay-container [role="menuitemradio"]') ??
+    []),
+];
 
 const overlay = () => document.querySelector('.cdk-overlay-container');
 const items = () => [
@@ -82,14 +102,78 @@ describe('FilterBar', () => {
     const order = [...el.querySelectorAll('input[type="search"], button[aria-haspopup]')];
     expect(order[0]).toBe(field());
     expect(field().getAttribute('aria-label')).toBe('Filter by title or key');
-    expect(pills()).toEqual(['Status', 'Type', 'Assignee', 'Priority', 'Label']);
+    expect(pills()).toEqual(['Status', 'Type', 'Assignee', 'Priority', 'Label', 'Sprint']);
   });
 
   it('leaves the Status pill out when asked to', async () => {
     const { pills, host, settle } = await render();
     host.withStatus.set(false);
     await settle();
+    expect(pills()).toEqual(['Type', 'Assignee', 'Priority', 'Label', 'Sprint']);
+    host.withSprint.set(false);
+    await settle();
     expect(pills()).toEqual(['Type', 'Assignee', 'Priority', 'Label']);
+  });
+
+  it('offers "Not in a sprint" and each open sprint as one choice, loaded on first open', async () => {
+    const { open, host, settle } = await render();
+    expect(host.wanted).toEqual([]);
+    await open(/^Sprint/);
+    expect(host.wanted).toEqual(['sprints']);
+    host.sprints.set(SPRINTS);
+    await settle();
+    expect(radios().map((item) => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Not in a sprint',
+      'Route stability · active',
+      'Depot floor',
+    ]);
+    expect(radios().map((item) => item.getAttribute('aria-checked'))).toEqual([
+      'false',
+      'false',
+      'false',
+    ]);
+    radios()[1]?.click();
+    host.filters.set({ ...NO_FILTERS, sprint: ['14'] });
+    await open(/^Sprint/);
+    expect(radios().map((item) => item.getAttribute('aria-checked'))).toEqual([
+      'false',
+      'true',
+      'false',
+    ]);
+    radios()[0]?.click();
+    expect(host.changes).toEqual([
+      { filters: { ...NO_FILTERS, sprint: ['14'] }, push: true },
+      { filters: { ...NO_FILTERS, sprint: ['backlog'] }, push: true },
+    ]);
+  });
+
+  it('names the sprint pill, "Sprint 9" until the sprints arrive and "(not found)" for one that is not open', async () => {
+    const backlog = await render({ sprint: ['backlog'] });
+    expect(backlog.host.wanted).toEqual([]);
+    expect(backlog.pills().at(-1)).toBe('Sprint: Not in a sprint');
+    const { pills, host, settle, open } = await render({ sprint: ['9'] });
+    expect(host.wanted).toEqual(['sprints']);
+    expect(pills().at(-1)).toBe('Sprint: Sprint 9');
+    host.sprints.set(SPRINTS);
+    await settle();
+    expect(pills().at(-1)).toBe('Sprint: Sprint 9 (not found)');
+    await open(/^Sprint/);
+    expect(radios().map((item) => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Not in a sprint',
+      'Route stability · active',
+      'Depot floor',
+      'Sprint 9 (not found)',
+    ]);
+    expect(radios().at(-1)?.getAttribute('aria-checked')).toBe('true');
+    host.filters.set({ ...NO_FILTERS, sprint: ['15'] });
+    await settle();
+    expect(pills().at(-1)).toBe('Sprint: Depot floor');
+  });
+
+  it('clears the sprint filter from its pill', async () => {
+    const { el, host } = await render({ sprint: ['14'], type: ['Bug'] });
+    el.querySelector<HTMLButtonElement>('button[aria-label="Clear the sprint filter"]')?.click();
+    expect(host.changes).toEqual([{ filters: { ...NO_FILTERS, type: ['Bug'] }, push: true }]);
   });
 
   it('names a pill by its values in the project’s names, and a missing one "(not found)"', async () => {
@@ -107,6 +191,7 @@ describe('FilterBar', () => {
       'Assignee',
       'Priority: Highest, Low',
       'Label: Auth, legacy-sync (not found)',
+      'Sprint',
     ]);
   });
 

@@ -32,7 +32,25 @@ describe('parseFilters and filterParams', () => {
       assignee: ['me', 'none', ANNA],
       priority: ['highest', 'low'],
       label: [],
+      sprint: [],
     });
+  });
+
+  it('reads one sprint, the backlog or a number, last in the address', () => {
+    expect(parseFilters(url('sprint=14')).sprint).toEqual(['14']);
+    expect(parseFilters(url('sprint=%20backlog%20')).sprint).toEqual(['backlog']);
+    expect(parseFilters(url('sprint=14&sprint=backlog&sprint=3')).sprint).toEqual(['backlog']);
+    expect(parseFilters(url('sprint=14&sprint=3')).sprint).toEqual(['3']);
+    for (const bad of ['0', '014', 'Sprint%2014', 'current', '']) {
+      expect(parseFilters(url(`sprint=${bad}`)).sprint).toEqual([]);
+    }
+    const filters = parseFilters(url('sprint=14&label=b&text=a'));
+    expect(Object.entries(filterParams(filters)).filter(([, v]) => v !== null)).toEqual([
+      ['text', 'a'],
+      ['label', ['b']],
+      ['sprint', ['14']],
+    ]);
+    expect(hasFilters(parseFilters(url('sprint=backlog')))).toBe(true);
   });
 
   it('answers the filters as the address will hold them once written', () => {
@@ -97,7 +115,7 @@ describe('matches', () => {
   const nobody = { ...bug, assignee: null };
   const only = (patch: Partial<typeof NO_FILTERS>) => ({ ...NO_FILTERS, ...patch });
 
-  it('matches an issue on status, type, priority, assignee (me, none, an id) and text, and never on a label', () => {
+  it('matches an issue on status, type, priority, assignee (me, none, an id) and text, and never on a label or a sprint (the page reads the list again)', () => {
     expect([
       matches(bug, NO_FILTERS, ANNA),
       matches(bug, only({ status: ['to DO'] }), ANNA),
@@ -113,6 +131,7 @@ describe('matches', () => {
       matches(bug, only({ text: 'flt-4' }), ANNA),
       matches(bug, only({ text: '449' }), ANNA),
       matches(bug, only({ label: ['auth'] }), ANNA),
+      matches(bug, only({ sprint: ['backlog'] }), ANNA),
     ]).toEqual([
       true,
       true,
@@ -126,6 +145,7 @@ describe('matches', () => {
       false,
       true,
       true,
+      false,
       false,
       false,
     ]);
@@ -149,6 +169,7 @@ describe('summary', () => {
       say('status=Done'),
       say('assignee=me&type=Bug'),
       say('text=sso&label=auth'),
+      say('sprint=backlog'),
     ]).toEqual([
       'Showing all issues.',
       'Showing issues assigned to you.',
@@ -157,6 +178,7 @@ describe('summary', () => {
       'Showing issues matching your filters.',
       'Showing issues labelled legacy-sync.',
       'Showing issues matching “tachograph”.',
+      'Showing issues matching your filters.',
       'Showing issues matching your filters.',
       'Showing issues matching your filters.',
       'Showing issues matching your filters.',

@@ -278,12 +278,15 @@ export class IssueListPage {
     refocusAfterRender(this.injector, this.host);
   }
 
-  protected want(what: 'people' | 'labels'): void {
-    void (what === 'people' ? this.store.loadPeople() : this.store.loadLabels());
+  protected want(what: 'people' | 'labels' | 'sprints'): void {
+    if (what === 'people') void this.store.loadPeople();
+    else if (what === 'labels') void this.store.loadLabels();
+    else void this.store.loadSprints();
   }
 
-  /** A created issue is named in a toast with its link (the row is already in the list when the filters show it). */
-  protected created({ key, sprintFailed }: NewIssueCreated): void {
+  /** A created issue is named in a toast with its link (the row is already in the list when the filters show it). Under a sprint filter the list is read again first: the dialog placed the issue in its sprint after the create, so only the answer knows whether it belongs. */
+  protected async created({ key, sprintFailed }: NewIssueCreated): Promise<void> {
+    if (this.filters().sprint.length > 0) await this.refresh(this.filters());
     const hidden = this.filtered() && !this.store.items().some((each) => each.key === key);
     this.toasts.show(
       sprintFailed ??

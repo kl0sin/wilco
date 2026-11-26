@@ -920,6 +920,55 @@ describe('IssueListPage filters', () => {
     expect([said(), rows().length]).toEqual(['Created FLT-453.', 2]);
   });
 
+  it('asks for one sprint last in the request, and reads the open sprints at once to name its pill', async () => {
+    const { issueGets, el } = await render(
+      {
+        'GET /projects/FLT/issues?label=depot&sprint=3': page([loop]),
+        'GET /projects/FLT/sprints': {
+          status: 200,
+          body: { today: '2026-11-26', sprints: [], lastEnded: null },
+        },
+      },
+      { url: '/?sprint=14&label=depot&sprint=3' },
+    );
+    expect(issueGets()).toEqual(['/projects/FLT/issues?label=depot&sprint=3']);
+    expect(TestBed.inject(Router).url).toBe('/?label=depot&sprint=3');
+    expect(
+      [...el.querySelectorAll('button[aria-haspopup]')].map((b) => b.getAttribute('aria-label')),
+    ).toContain('Sprint: Sprint 3 (not found)');
+  });
+
+  it('reads the list again after a create under a sprint filter, and says it is hidden only when the answer leaves it out', async () => {
+    const created = fleetIssue({
+      id: '019aa0c0-0000-7000-8000-000000000540',
+      key: 'FLT-452',
+      title: 'Crew switcher',
+    });
+    const { add, said, rows, issueGets } = await render(
+      {
+        'GET /projects/FLT/issues?sprint=backlog': [
+          page([loop]),
+          page([listItem(created), loop]),
+          page([listItem(created), loop]),
+        ],
+        'POST /projects/FLT/issues': [
+          { status: 201, body: created },
+          {
+            status: 201,
+            body: { ...created, key: 'FLT-453', id: '019aa0c0-0000-7000-8000-000000000541' },
+          },
+        ],
+      },
+      { url: '/?sprint=backlog' },
+    );
+    expect(rows()).toHaveLength(1);
+    await add('Crew switcher');
+    expect([said(), rows().length]).toEqual(['Created FLT-452.', 2]);
+    await add('Crew bug');
+    expect([said(), rows().length]).toEqual(['Created FLT-453. It is hidden by your filters.', 2]);
+    expect(issueGets()).toEqual(Array(3).fill('/projects/FLT/issues?sprint=backlog'));
+  });
+
   it('pushes Clear filters from the summary line and puts focus in the text field', async () => {
     const navigate = vi.spyOn(Router.prototype, 'navigate');
     const { el, fixture } = await render(

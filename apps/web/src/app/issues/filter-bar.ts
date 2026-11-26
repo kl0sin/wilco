@@ -13,7 +13,7 @@ import {
   viewChild,
   type TemplateRef,
 } from '@angular/core';
-import type { PersonRef, ProjectDetail } from '@wilco/contracts';
+import type { PersonRef, ProjectDetail, Sprint } from '@wilco/contracts';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
 import { PRIORITY_NAMES } from '../ui/atoms/priority-label';
@@ -30,6 +30,7 @@ import {
   type FilterKey,
   type Filters,
 } from './filters';
+import { sprintPlace } from './property-options';
 
 /** The next filters, and whether the change starts a history entry (milestone 6 decision 42: one per gesture). */
 export interface FilterChange {
@@ -41,8 +42,11 @@ export interface FilterChange {
 export const TEXT_DEBOUNCE_MS = 250;
 
 const notFound = (value: string) => $localize`${value}:value: (not found)`;
+const NOT_IN_SPRINT = $localize`Not in a sprint`;
+/** A sprint the address names by its number, before the sprints are read or when it is not open any more. */
+const sprintNumbered = (value: string) => $localize`Sprint ${value}:number:`;
 
-/** The filter bar of the issue list (filters mockup frames 01 to 11): the text field, then a pill and its menu per key in the URL's order (status, type, the assignee group with "Me" and the chosen people as face toggles, priority, label). It shows the filters it is given and emits the next ones; the page keeps them in the address. The first change after a menu opens starts a history entry and the toggles after it replace it; the text pushes on its first change after focus and replaces after, each sent once typing has rested for 250 ms; a pill's clear button and a face toggle push. It asks for the people (the assignee menu's first open, or at once when the address names someone) and the labels (the label menu's first open, or at once when the address names one) through `wanted`. */
+/** The filter bar of the issue list (filters mockup frames 01 to 11): the text field, then a pill and its menu per key in the URL's order (status, type, the assignee group with "Me" and the chosen people as face toggles, priority, label, then the sprint: "Not in a sprint" or one open sprint, a single choice). It shows the filters it is given and emits the next ones; the page keeps them in the address. The first change after a menu opens starts a history entry and the toggles after it replace it; the text pushes on its first change after focus and replaces after, each sent once typing has rested for 250 ms; a pill's clear button and a face toggle push. It asks for the people (the assignee menu's first open, or at once when the address names someone) the labels (the label menu's first open, or at once when the address names one) and the open sprints (the same, for a sprint's number) through `wanted`. */
 @Component({
   selector: 'app-filter-bar',
   imports: [FilterMenu, FilterPill, SearchField, StatusGlyph, TypeIcon, PriorityGlyph, PersonLabel],
@@ -122,6 +126,28 @@ const notFound = (value: string) => $localize`${value}:value: (not found)`;
       (opened)="opened('label')"
       (cleared)="set('label', [], true)"
     />
+    @if (withSprint()) {
+      <app-filter-pill
+        #sprintPill
+        label="Sprint"
+        i18n-label
+        clearLabel="Clear the sprint filter"
+        i18n-clearLabel
+        [values]="shown().sprint"
+        [menu]="sprintMenu.menu()"
+        (opened)="opened('sprint')"
+        (cleared)="set('sprint', [], true)"
+      />
+      <app-filter-menu
+        #sprintMenu
+        label="Sprint"
+        i18n-label
+        single
+        [options]="options().sprint"
+        [values]="filters().sprint"
+        (valuesChange)="set('sprint', $event, true)"
+      />
+    }
     <!-- A filter of the page's own after the pills (the board's "Changed since my last visit"). -->
     <ng-content />
 
@@ -222,10 +248,14 @@ export class FilterBar {
   readonly labels = input<readonly string[] | null>(null);
   /** The viewer: "Me" in the assignee menu and the group pill. */
   readonly me = input<PersonRef | null>(null);
-  /** Offers the Status pill: the board leaves it out (plan P2B decision 28), the one key that can be left out. */
+  /** The project's open sprints, null until loaded. */
+  readonly sprints = input<readonly Pick<Sprint, 'number' | 'name' | 'state'>[] | null>(null);
+  /** Offers the Status pill: the board leaves it out (plan P2B decision 28). */
   readonly withStatus = input(true);
+  /** Offers the Sprint pill: the board leaves it out, its scope is the sprint. */
+  readonly withSprint = input(true);
   readonly changed = output<FilterChange>();
-  readonly wanted = output<'people' | 'labels'>();
+  readonly wanted = output<'people' | 'labels' | 'sprints'>();
 
   /** A menu opened, or the text field took focus, since the last change: the next change pushes. */
   protected readonly fresh = { menu: false, text: false };
@@ -243,6 +273,7 @@ export class FilterBar {
   private readonly search = viewChild.required(SearchField);
   private readonly assigneePill = viewChild.required('assigneePill', { read: FilterPill });
   private readonly labelPill = viewChild.required('labelPill', { read: FilterPill });
+  private readonly sprintPill = viewChild('sprintPill', { read: FilterPill });
 
   private readonly statusGlyph = viewChild.required<TemplateRef<unknown>>('statusGlyph');
   private readonly typeGlyph = viewChild.required<TemplateRef<unknown>>('typeGlyph');
@@ -336,6 +367,18 @@ export class FilterBar {
         value: label,
         label,
       })),
+      sprint: [
+        { value: 'backlog', label: NOT_IN_SPRINT },
+        ...(this.sprints() ?? []).map((sprint) => ({
+          value: String(sprint.number),
+          label: sprintPlace(sprint.name, sprint.state === 'active'),
+        })),
+        ...(this.sprints() === null
+          ? []
+          : this.filters()
+              .sprint.filter((value) => value !== 'backlog' && this.sprintNamed(value) === null)
+              .map((value) => ({ value, label: notFound(sprintNumbered(value)) }))),
+      ],
     };
   });
 
@@ -365,6 +408,12 @@ export class FilterBar {
       assignee,
       priority: filters.priority.map((value) => PRIORITY_NAMES[value] ?? value),
       label: each('label'),
+      sprint: filters.sprint.map((value) => {
+        if (value === 'backlog') return NOT_IN_SPRINT;
+        const name = this.sprintNamed(value);
+        if (name !== null) return name;
+        return this.sprints() === null ? sprintNumbered(value) : notFound(sprintNumbered(value));
+      }),
     };
   });
 
@@ -402,6 +451,10 @@ export class FilterBar {
     effect(() => {
       if (this.labels() !== null) untracked(() => placeAgain(this.labelPill));
     });
+    effect(() => {
+      const pill = this.sprintPill();
+      if (this.sprints() !== null && pill) untracked(() => placeAgain(() => pill));
+    });
     // Filters from outside the bar (Clear filters, Back) win over a text still waiting to be sent, and the field shows theirs.
     effect(() => {
       const filters = this.filters();
@@ -415,11 +468,13 @@ export class FilterBar {
     });
     // An address that names someone or a label: their names are read at once, for the pill.
     effect(() => {
-      const { assignee, label } = this.filters();
+      const { assignee, label, sprint } = this.filters();
+      const withSprint = this.withSprint();
       untracked(() => {
         if (assignee.some((value) => value !== 'me' && value !== 'none'))
           this.wanted.emit('people');
         if (label.length > 0) this.wanted.emit('labels');
+        if (withSprint && sprint.some((value) => value !== 'backlog')) this.wanted.emit('sprints');
       });
     });
   }
@@ -433,6 +488,7 @@ export class FilterBar {
     this.fresh.menu = true;
     if (key === 'assignee') this.wanted.emit('people');
     if (key === 'label') this.wanted.emit('labels');
+    if (key === 'sprint') this.wanted.emit('sprints');
   }
 
   protected set(key: FilterKey, values: readonly string[], push?: boolean): void {
@@ -506,6 +562,11 @@ export class FilterBar {
 
   private nameOf(id: string): string | null {
     return nameIn(this.people(), id);
+  }
+
+  /** An open sprint's name by its number in the address, or null. */
+  private sprintNamed(value: string): string | null {
+    return this.sprints()?.find((sprint) => String(sprint.number) === value)?.name ?? null;
   }
 
   private missing(value: string): boolean {

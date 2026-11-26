@@ -31,7 +31,7 @@ interface Named {
   name: string;
 }
 
-test('filters on the issue list live in the URL: pasted, toggled, Back, cleared, empty and reloaded', async ({
+test('filters on the issue list live in the URL: pasted, toggled, Back, cleared, empty, reloaded and by sprint', async ({
   page,
 }) => {
   await signIn(page, 'anna@example.com', 'Anna K.');
@@ -131,6 +131,38 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
     'tachograph',
   );
   await expect(page.getByRole('button', { name: 'Label: sso' })).toBeVisible();
+
+  // The sprint: one open sprint holds two issues; the pill offers "Not in a sprint" and the sprint, one at a time, last in the address.
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await shown(issues.map(([title]) => title));
+  const sprints = await api<{ sprints: { number: number; name: string }[] }>(
+    page,
+    'POST',
+    `/projects/${KEY}/sprints`,
+    { name: `Depot floor ${run}` },
+  );
+  const planned = sprints.sprints.find((sprint) => sprint.name === `Depot floor ${run}`);
+  await api(page, 'POST', `/projects/${KEY}/order`, {
+    keys: [`${KEY}-3`, `${KEY}-4`],
+    sprint: planned?.number,
+    at: 'bottom',
+  });
+  await page.getByRole('button', { name: 'Sprint', exact: true }).click();
+  await page.getByRole('menuitemradio', { name: `Depot floor ${run}` }).click();
+  await expect(page).toHaveURL(new RegExp(`\\?sprint=${planned?.number}$`));
+  await shown(['Task three', 'Task four']);
+  await page.getByRole('button', { name: `Sprint: Depot floor ${run}` }).click();
+  await expect(page.getByRole('menu', { name: 'Sprint' })).toBeVisible();
+  await checkAccessibility(page, 'the issue list with the sprint menu open');
+  await page.getByRole('menuitemradio', { name: 'Not in a sprint' }).click();
+  await expect(page).toHaveURL(new RegExp(`\\?sprint=backlog$`));
+  // The backlog, as the API reads it: open issues only, so the done Task six is not among them.
+  await shown(['Bug one', 'Bug two', 'Task five']);
+  // A sprint that is not open reads "(not found)", as any missing value does.
+  await page.goto(`/projects/${KEY}?sprint=999999`);
+  await expect(
+    page.getByRole('button', { name: 'Sprint: Sprint 999999 (not found)' }),
+  ).toBeVisible();
 
   // At 390 the bar wraps with the text field on its own line, and nothing scrolls sideways.
   await page.setViewportSize({ width: 390, height: 844 });

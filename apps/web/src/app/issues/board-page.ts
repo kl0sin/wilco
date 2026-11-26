@@ -226,9 +226,9 @@ export class BoardPage {
   private readonly clipboard = inject(Clipboard);
   private readonly movePanel = viewChild.required<TemplateRef<unknown>>('movePanel');
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
-  /** The filters of the address, without status; equal filters are one value, so they never ask again. */
+  /** The filters of the address, without status and sprint (the board's scope is its sprint); equal filters are one value, so they never ask again. */
   protected readonly filters = computed<Filters>(
-    () => ({ ...parseFilters(this.params()), status: [] }),
+    () => ({ ...parseFilters(this.params()), status: [], sprint: [] }),
     { equal: (a, b) => filtersKey(a) === filtersKey(b) },
   );
   /** The scope the address asks for; null lets the API choose (plan decision 3). */
@@ -547,7 +547,8 @@ export class BoardPage {
     this.change({ filters: canonicalFilters({ ...filters, label: next }), push: true });
   }
 
-  protected want(what: 'people' | 'labels'): void {
+  protected want(what: 'people' | 'labels' | 'sprints'): void {
+    if (what === 'sprints') return;
     void (what === 'people' ? this.store.loadPeople() : this.store.loadLabels());
   }
 
@@ -665,7 +666,7 @@ export class BoardPage {
   ): Promise<boolean> {
     return this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { ...filterParams(filters), status: null, ...extra },
+      queryParams: { ...filterParams(filters), status: null, sprint: null, ...extra },
       queryParamsHandling: 'merge',
       replaceUrl: !push,
     });

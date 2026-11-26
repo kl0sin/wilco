@@ -3,6 +3,7 @@ import {
   CdkMenuGroup,
   CdkMenuItem,
   CdkMenuItemCheckbox,
+  CdkMenuItemRadio,
   MENU_STACK,
   type MenuStack,
 } from '@angular/cdk/menu';
@@ -85,7 +86,7 @@ class ToggleItem {
   }
 }
 
-/** A menu of checkbox items for one filter (controls-m6 mockup frame 05; docs/design/design-system.md 5.5 Multi-select menu). It renders nothing where it stands: the page passes `menu()` to the pill that opens it (`app-filter-pill`, milestone 6 decision 13). Space and Enter toggle an item and leave the menu open; Escape closes it and focus returns to the pill. `searchable` puts a search field above the menu, a sibling of `role="menu"` and never inside it: typing filters the items without moving focus, Arrow Down goes into them, Escape clears it and then closes. A value from the URL that no option names is listed, checked, as "<value> (not found)", and unchecking it takes it away. */
+/** A menu of checkbox items for one filter (controls-m6 mockup frame 05; docs/design/design-system.md 5.5 Multi-select menu). It renders nothing where it stands: the page passes `menu()` to the pill that opens it (`app-filter-pill`, milestone 6 decision 13). Space and Enter toggle an item and leave the menu open; Escape closes it and focus returns to the pill. `searchable` puts a search field above the menu, a sibling of `role="menu"` and never inside it: typing filters the items without moving focus, Arrow Down goes into them, Escape clears it and then closes. A value from the URL that no option names is listed, checked, as "<value> (not found)", and unchecking it takes it away. `single` makes it a menu of radio items for a filter that takes one value. */
 @Component({
   selector: 'app-filter-menu',
   imports: [
@@ -93,6 +94,7 @@ class ToggleItem {
     CdkMenuGroup,
     CdkMenuItem,
     CdkMenuItemCheckbox,
+    CdkMenuItemRadio,
     Icon,
     NgTemplateOutlet,
     MenuItem,
@@ -123,25 +125,37 @@ class ToggleItem {
           [hidden]="!any()"
         >
           @for (option of shown(); track option.value) {
-            <button
-              type="button"
-              cdkMenuItemCheckbox
-              appMenuItem
-              [cdkMenuItemChecked]="checked().has(option.value)"
-              (appToggleItem)="toggle(option.value)"
-            >
-              <span
-                class="wl-checkbox"
-                [class.wl-checkbox--checked]="checked().has(option.value)"
-              ></span>
-              @if (option.glyph) {
-                <ng-container
-                  [ngTemplateOutlet]="option.glyph"
-                  [ngTemplateOutletContext]="{ $implicit: option }"
-                />
-              }
-              <span>{{ option.label }}</span>
-            </button>
+            @if (single()) {
+              <button
+                type="button"
+                cdkMenuItemRadio
+                appMenuItem
+                [cdkMenuItemChecked]="checked().has(option.value)"
+                (cdkMenuItemTriggered)="values.set([option.value])"
+              >
+                <span>{{ option.label }}</span>
+              </button>
+            } @else {
+              <button
+                type="button"
+                cdkMenuItemCheckbox
+                appMenuItem
+                [cdkMenuItemChecked]="checked().has(option.value)"
+                (appToggleItem)="toggle(option.value)"
+              >
+                <span
+                  class="wl-checkbox"
+                  [class.wl-checkbox--checked]="checked().has(option.value)"
+                ></span>
+                @if (option.glyph) {
+                  <ng-container
+                    [ngTemplateOutlet]="option.glyph"
+                    [ngTemplateOutletContext]="{ $implicit: option }"
+                  />
+                }
+                <span>{{ option.label }}</span>
+              </button>
+            }
           }
           @for (value of lost(); track value) {
             <button
@@ -197,6 +211,10 @@ class ToggleItem {
       gap: var(--space-10);
       color: var(--text);
     }
+    /* A single choice's chosen item is ink, as every chosen radio item of a menu (menu.css: the theme): its words in --on-ink. */
+    .items button[role='menuitemradio'][aria-checked='true'] {
+      color: var(--on-ink);
+    }
     .items button > * {
       flex-shrink: 0;
     }
@@ -239,6 +257,8 @@ export class FilterMenu {
   readonly searchLabel = input<string>();
   /** The words of an item after the others that unchecks every value and closes the menu ("Clear": a custom field in the issue's Details, settings-issue-fields frame 03); none without it, or while nothing is checked. */
   readonly clearLabel = input<string>();
+  /** One value at most (the sprint): radio items, the chosen one ink as every chosen radio item of a menu (the theme's), and picking one replaces the value and closes the menu, as a select does; the pill's clear button takes it away. Its options draw no glyph. */
+  readonly single = input(false, { transform: booleanAttribute });
   /** Checked values no option names, listed as "(not found)". */
   readonly notFound = input<readonly string[]>([]);
   readonly menu = viewChild.required<TemplateRef<unknown>>('menu');

@@ -39,6 +39,8 @@ export class IssueListStore {
   private readonly choices = new FilterChoices();
   readonly people = this.choices.people.asReadonly();
   readonly labels = this.choices.labels.asReadonly();
+  /** The project's open sprints for the sprint filter, null until asked for. */
+  readonly sprints = this.choices.sprints.asReadonly();
   private key = '';
   /** Counts loads: an answer that arrives after the next load began is for a list no longer shown. */
   private run = 0;
@@ -102,6 +104,11 @@ export class IssueListStore {
   /** The project's labels, once per project (for the label filter). */
   loadLabels(): Promise<void> {
     return this.choices.loadLabels();
+  }
+
+  /** The project's open sprints, once per project (for the sprint filter). */
+  loadSprints(): Promise<void> {
+    return this.choices.loadSprints();
   }
 
   /** Asks once while a page is on its way, so a second press does not repeat rows; nothing while a refresh runs, whose answer replaces the rows. The next page of the rows on screen: their filters (`shown`) with their cursor, never the filters of a refresh that failed. False when the page could not be loaded, null when nothing was asked or the list moved on. */

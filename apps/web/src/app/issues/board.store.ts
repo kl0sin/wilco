@@ -492,11 +492,11 @@ export class BoardStore {
     return { ...board, cards: board.cards.map(patch), done: board.done.map(patch) };
   }
 
-  /** The board request for `query`: the scope, the filters without status (the columns are the statuses: plan decision 28), the visit and the cursor, as repeated keys; no query at all without any. */
+  /** The board request for `query`: the scope, the filters without status (the columns are the statuses: plan decision 28) and without sprint (the scope is), the visit and the cursor, as repeated keys; no query at all without any. */
   private boardPath(query: BoardLoad | null, cursor?: string): string {
     const pairs: [string, string][] = [];
     if (query?.scope) pairs.push(['scope', query.scope]);
-    if (query) pairs.push(...filterPairs({ ...query.filters, status: [] }));
+    if (query) pairs.push(...filterPairs({ ...query.filters, status: [], sprint: [] }));
     const since = this.sinceValue();
     if (since !== null) pairs.push(['since', since]);
     if (cursor !== undefined) pairs.push(['cursor', cursor]);
