@@ -944,18 +944,23 @@ describe('IssueListPage filters', () => {
       key: 'FLT-452',
       title: 'Crew switcher',
     });
-    const { add, said, rows, issueGets } = await render(
+    const { add, said, rows, issueGets, field } = await render(
       {
         'GET /projects/FLT/issues?sprint=backlog': [
           page([loop]),
           page([listItem(created), loop]),
           page([listItem(created), loop]),
+          { status: 500, body: { error: 'internal' } },
         ],
         'POST /projects/FLT/issues': [
           { status: 201, body: created },
           {
             status: 201,
             body: { ...created, key: 'FLT-453', id: '019aa0c0-0000-7000-8000-000000000541' },
+          },
+          {
+            status: 201,
+            body: { ...created, key: 'FLT-454', id: '019aa0c0-0000-7000-8000-000000000542' },
           },
         ],
       },
@@ -964,9 +969,14 @@ describe('IssueListPage filters', () => {
     expect(rows()).toHaveLength(1);
     await add('Crew switcher');
     expect([said(), rows().length]).toEqual(['Created FLT-452.', 2]);
+    // The dialog gave focus back to New issue; the re-read leaves it there.
+    expect(document.activeElement).toBe(field());
     await add('Crew bug');
     expect([said(), rows().length]).toEqual(['Created FLT-453. It is hidden by your filters.', 2]);
-    expect(issueGets()).toEqual(Array(3).fill('/projects/FLT/issues?sprint=backlog'));
+    // A re-read that failed cannot tell: the toast says it was created, nothing more.
+    await add('Crew radio');
+    expect([said(), rows().length]).toEqual(['Created FLT-454.', 2]);
+    expect(issueGets()).toEqual(Array(4).fill('/projects/FLT/issues?sprint=backlog'));
   });
 
   it('pushes Clear filters from the summary line and puts focus in the text field', async () => {

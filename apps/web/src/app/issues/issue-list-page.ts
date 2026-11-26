@@ -262,20 +262,22 @@ export class IssueListPage {
     });
   }
 
-  private async refresh(filters: Filters): Promise<void> {
+  /** True when the answer replaced the rows, false when it failed, null when a newer request took over. */
+  private async refresh(filters: Filters): Promise<boolean | null> {
     // Rows swap without motion on a filter change (design system 4.2, B4).
     this.waited.set(false);
     this.batchStart.set(0);
     const done = await this.store.refresh(filters);
-    if (done === null) return;
+    if (done === null) return null;
     this.updateFailed.set(!done);
     if (!done) {
       this.toasts.show(UPDATE_FAILED);
-      return;
+      return false;
     }
     if (this.toasts.message() === UPDATE_FAILED) this.toasts.dismiss();
     // The answer took away the control that had focus (the bar of an emptied project, Try again, a row): focus goes to the heading.
     refocusAfterRender(this.injector, this.host);
+    return true;
   }
 
   protected want(what: 'people' | 'labels' | 'sprints'): void {
@@ -286,8 +288,11 @@ export class IssueListPage {
 
   /** A created issue is named in a toast with its link (the row is already in the list when the filters show it). Under a sprint filter the list is read again first: the dialog placed the issue in its sprint after the create, so only the answer knows whether it belongs. */
   protected async created({ key, sprintFailed }: NewIssueCreated): Promise<void> {
-    if (this.filters().sprint.length > 0) await this.refresh(this.filters());
-    const hidden = this.filtered() && !this.store.items().some((each) => each.key === key);
+    // Only an answer tells: a re-read that failed or was overtaken says the issue was created, nothing more.
+    const answered =
+      this.filters().sprint.length === 0 || (await this.refresh(this.filters())) === true;
+    const hidden =
+      answered && this.filtered() && !this.store.items().some((each) => each.key === key);
     this.toasts.show(
       sprintFailed ??
         (hidden

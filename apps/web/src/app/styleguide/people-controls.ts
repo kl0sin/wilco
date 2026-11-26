@@ -178,6 +178,15 @@ const person = (id: string, name: string): PersonRef => ({
       [options]="assignees"
       [(values)]="assignee"
     />
+    <!-- One value at most (the issue list's Sprint): radio items, the chosen one ink. -->
+    <app-filter-menu
+      #sprintMenu
+      label="Sprint"
+      i18n-label
+      single
+      [options]="sprints"
+      [(values)]="sprint"
+    />
     <ul>
       <li><app-filter-pill label="Priority" i18n-label [menu]="statusMenu.menu()" /></li>
       <li>
@@ -220,6 +229,17 @@ const person = (id: string, name: string): PersonRef => ({
           [faces]="faces()"
           [menu]="assigneeMenu.menu()"
           (toggled)="toggle($event)"
+        />
+      </li>
+      <li>
+        <app-filter-pill
+          label="Sprint"
+          i18n-label
+          clearLabel="Clear the sprint filter"
+          i18n-clearLabel
+          [values]="sprintNames()"
+          [menu]="sprintMenu.menu()"
+          (cleared)="sprint.set([])"
         />
       </li>
     </ul>
@@ -318,6 +338,20 @@ export class PeopleControls {
   );
   protected readonly missingLabels = ['legacy-sync'];
   protected readonly label = signal<readonly string[]>(['legacy-sync']);
+  protected readonly sprints: readonly FilterOption[] = [
+    { value: 'backlog', label: $localize`Not in a sprint` },
+    { value: '14', label: $localize`Route stability · active` },
+    { value: '15', label: $localize`Depot floor` },
+  ];
+  protected readonly sprint = signal<readonly string[]>(['14']);
+  /** The pill names a sprint without "· active", as the issue list's does. */
+  protected readonly sprintNames = computed(() =>
+    this.sprint().map(
+      (value) =>
+        ({ backlog: $localize`Not in a sprint`, '14': $localize`Route stability` })[value] ??
+        $localize`Depot floor`,
+    ),
+  );
   protected readonly labelNames = computed(() =>
     this.label().map((value) =>
       this.missingLabels.includes(value) ? $localize`${value}:value: (not found)` : value,
