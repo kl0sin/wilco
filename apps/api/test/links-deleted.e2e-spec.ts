@@ -159,14 +159,15 @@ describe('links to a deleted issue', () => {
   // A delete takes the project and the issue FOR NO KEY UPDATE and a link only FOR KEY SHARE, so neither waits for the other (a link never makes an issue save wait). A delete that commits while a link or an unlink is under way is answered as if it had come first: the other end's 404, nothing written.
   describe('a delete that commits while a link command runs', () => {
     afterEach(() => vi.restoreAllMocks());
+    // The once implementation is used up when it runs, so the spy's call inside it reaches the real drawLink.
     const deleteFirst = (key: string) => {
-      const draw = LinkService.prototype.drawLink;
-      vi.spyOn(LinkService.prototype, 'drawLink').mockImplementationOnce(async function (
+      const spy = vi.spyOn(LinkService.prototype, 'drawLink');
+      spy.mockImplementationOnce(async function (
         this: LinkService,
         ...args: Parameters<LinkService['drawLink']>
       ) {
         await as(f.anna).delete(`/issues/${key}`).expect(204);
-        return draw.apply(this, args);
+        return spy.apply(this, args);
       });
     };
     const written = (a: string, b: string) =>
