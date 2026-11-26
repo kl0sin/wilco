@@ -470,14 +470,25 @@ export class IssuePage {
     return result.outcome.ok;
   }
 
-  /** "Send to": a status that asks for a resolution opens the move panel, as the pill's menu does; any other is moved to at once, and said. Focus stays on the button when it is still there (named by the next status), else goes to the status pill, else the heading. */
+  /** A send is on its way: the pill already shows its status and the button names the step after, so a second press is ignored until the answer. */
+  private sending = false;
+
+  /** "Send to": a status that asks for a resolution opens the move panel, as the pill's menu does; any other is moved to at once, and said. Presses while one is on its way are ignored. Focus stays on the button when it is still there (named by the next status), else goes to the status pill, else the heading. */
   protected async send(target: Status): Promise<void> {
+    if (this.sending) return;
     if (target.resolutions.length > 0) {
       this.editor.startMove(target);
       return;
     }
     const key = this.store.issue()?.key ?? this.key();
-    if (!(await this.move(target, {}))) return;
+    this.sending = true;
+    let saved: boolean;
+    try {
+      saved = await this.move(target, {});
+    } finally {
+      this.sending = false;
+    }
+    if (!saved) return;
     refocusAfterRender(this.injector, this.host, () =>
       this.host.querySelector<HTMLElement>('#status-button'),
     );

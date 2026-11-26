@@ -627,6 +627,57 @@ describe('IssuePage editing', () => {
     ]).toEqual([null, 'Code review', 'Send to Ready for QA', true]);
   });
 
+  it('sends once however often Send to is pressed while the move is on its way', async () => {
+    const late = gate();
+    const working = fleetIssue({ ...issue, status: status('In progress') });
+    const { el, fixture, server } = await render(
+      {
+        'GET /issues/FLT-449': ok(working),
+        'POST /issues/FLT-449/transition': ok(
+          fleetIssue({ ...issue, version: 4, status: status('Code review') }),
+        ),
+        'GET /projects/FLT/people': ok([]),
+      },
+      { held: { 'POST /issues/FLT-449/transition': late.promise } },
+    );
+    const send = () => el.querySelector<HTMLButtonElement>('app-issue-header button.send');
+    send()?.focus();
+    send()?.click();
+    fixture.detectChanges();
+    send()?.click();
+    fixture.detectChanges();
+    send()?.click();
+    late.open();
+    await fixture.whenStable();
+    expect([
+      writes(server).length,
+      el.querySelector('#status-button')?.textContent?.trim(),
+    ]).toEqual([1, 'Code review']);
+  });
+
+  it('says a refused Send to and puts focus on the heading when the controls went', async () => {
+    const working = fleetIssue({ ...issue, status: status('In progress') });
+    const { el, fixture } = await render({
+      'GET /issues/FLT-449': ok(working),
+      'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, role: 'Viewer' })],
+      'GET /projects/FLT/people': ok([]),
+      'POST /issues/FLT-449/transition': {
+        status: 403,
+        body: { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
+      },
+    });
+    const send = el.querySelector<HTMLButtonElement>('app-issue-header button.send');
+    send?.focus();
+    send?.click();
+    await fixture.whenStable();
+    await fixture.whenStable();
+    expect([
+      TestBed.inject(ToastService).message(),
+      el.querySelector('app-issue-header button.send'),
+      document.activeElement === el.querySelector('h1'),
+    ]).toEqual(['You can no longer change issues in this project.', null, true]);
+  });
+
   it('opens the move panel from Send to when the next status asks for a resolution', async () => {
     const allowed = FLEET.transitions.filter((transition) =>
       ['To do', 'Closed'].includes(transition.name),
