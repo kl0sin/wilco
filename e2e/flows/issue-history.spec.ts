@@ -59,7 +59,19 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
   await page.getByRole('button', { name: 'Move', exact: true }).click();
   expect((await moved).ok()).toBe(true);
   await expect(page.getByRole('button', { name: 'In progress', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'In progress', exact: true }).click();
+  // "Send to" beside the pill moves one step on at once, with no panel, and names the step after it.
+  const sent = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      response.url().endsWith(`/issues/${KEY}-1/transition`),
+  );
+  await page.getByRole('button', { name: 'Send to Code review', exact: true }).click();
+  expect((await sent).ok()).toBe(true);
+  await expect(page.getByRole('button', { name: 'Code review', exact: true })).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Send to Ready for QA', exact: true }),
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Code review', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Closed', exact: true }).click();
   await expect(page.getByRole('radio', { name: 'Duplicate' })).toBeVisible();
   await checkAccessibility(page, 'the issue page with the move panel open');
@@ -71,9 +83,10 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
   await expect(page.getByRole('button', { name: 'Closed', exact: true })).toBeVisible();
 
   const activity = page.getByRole('list', { name: 'Activity' }).getByRole('listitem');
-  await expect(activity).toHaveCount(4);
+  await expect(activity).toHaveCount(5);
   await expect(activity).toContainText([
-    'moved this from In progress to Closed',
+    'moved this from Code review to Closed',
+    'moved this from In progress to Code review',
     'moved this from To do to In progress',
     'changed the title from “Sign-in loop with single sign-on” to “Sign-in loop on tablets”',
     'created this issue',

@@ -602,6 +602,67 @@ describe('IssuePage editing', () => {
       el.querySelector('dd')?.textContent?.trim(),
     ]).toEqual([null, 'Closed']);
   });
+  it('sends the issue to its next status at once from Send to, and keeps focus on the button', async () => {
+    const review = status('Code review');
+    const working = fleetIssue({ ...issue, status: status('In progress') });
+    const moved = fleetIssue({ ...issue, version: 4, status: review });
+    const { el, fixture, server } = await render({
+      'GET /issues/FLT-449': ok(working),
+      'POST /issues/FLT-449/transition': ok(moved),
+      'GET /projects/FLT/people': ok([]),
+    });
+    const send = el.querySelector<HTMLButtonElement>('app-issue-header button.send');
+    expect(send?.textContent?.trim()).toBe('Send to Code review');
+    send?.focus();
+    send?.click();
+    await fixture.whenStable();
+    expect(writes(server)).toEqual([
+      ['POST', '/issues/FLT-449/transition', { version: 3, toStatusId: review.id }],
+    ]);
+    expect([
+      el.querySelector('app-move-panel'),
+      el.querySelector('#status-button')?.textContent?.trim(),
+      el.querySelector('app-issue-header button.send')?.textContent?.trim(),
+      document.activeElement === el.querySelector('app-issue-header button.send'),
+    ]).toEqual([null, 'Code review', 'Send to Ready for QA', true]);
+  });
+
+  it('opens the move panel from Send to when the next status asks for a resolution', async () => {
+    const allowed = FLEET.transitions.filter((transition) =>
+      ['To do', 'Closed'].includes(transition.name),
+    );
+    const { el, fixture, server } = await render({
+      'GET /issues/FLT-449': ok({ ...issue, status: status('In QA'), transitions: allowed }),
+      'GET /projects/FLT/people': ok([]),
+    });
+    const send = el.querySelector<HTMLButtonElement>('app-issue-header button.send');
+    expect(send?.textContent?.trim()).toBe('Send to Closed');
+    send?.click();
+    await fixture.whenStable();
+    expect([
+      el.querySelector('app-move-panel input[value="Duplicate"]') !== null,
+      // The panel's note would be lost to a send: no Send to while it is open.
+      el.querySelector('app-issue-header button.send'),
+      writes(server),
+    ]).toEqual([true, null, []]);
+  });
+
+  it('offers no Send to on a done issue, whose every move is back', async () => {
+    const done = status('Done');
+    const { el } = await render({
+      'GET /issues/FLT-449': ok({
+        ...issue,
+        status: done,
+        transitions: FLEET.transitions.filter((transition) => transition.toStatusId !== done.id),
+      }),
+      'GET /projects/FLT/people': ok([]),
+    });
+    expect([
+      el.querySelector('#status-button') !== null,
+      el.querySelector('app-issue-header button.send'),
+    ]).toEqual([true, null]);
+  });
+
   it('puts the issue it shows first in the recent issues, and its status after a move', async () => {
     localStorage.clear();
     const closed = status('Closed');

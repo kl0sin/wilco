@@ -93,6 +93,8 @@
                   (saveTitle)="saveTitle($event)"
                   (closeTitle)="closeTitle($event)"
                   (startMove)="editor.startMove($event)"
+                  [next]="next()"
+                  (send)="send($event)"
                 />
               </div>
             </app-page-header>

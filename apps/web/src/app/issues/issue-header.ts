@@ -1,18 +1,30 @@
 import { Component, computed, input, linkedSignal, output, viewChild } from '@angular/core';
 import type { Issue, Status } from '@wilco/contracts';
+import { ButtonDirective } from '../ui/atoms/button';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { CopyButton } from '../ui/atoms/copy-button';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
+import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { copyLine } from './board-words';
 import { IssueTitle } from './issue-title';
 import { StatusControl } from './status-control';
 
-/** The top of the issue page (issue-c frames 01 and 08): the key line (type icon, key at `sm`), the title 10 under it, and 16 under the title the status pill and who the issue is assigned to, as text (not a control: the rail's Assignee is the control). At 390 "Assigned to" takes its own line. Between them, on an open issue for a person who may work, the quiet "Copy line for assistant" (board-c-moves frames 24 to 26; plan P2B decision 22): it copies the line the board's Move to copies and changes nothing; when the copy fails, the line shows under the row, selected, to copy by hand. Sends nothing itself. */
+/** The top of the issue page (issue-c frames 01 and 08): the key line (type icon, key at `sm`), the title 10 under it, and 16 under the title the status pill, "Send to" its next status beside it (d-beacon-signal issue.html), and who the issue is assigned to, as text (not a control: the rail's Assignee is the control). At 390 "Assigned to" takes its own line. Between them, on an open issue for a person who may work, the quiet "Copy line for assistant" (board-c-moves frames 24 to 26; plan P2B decision 22): it copies the line the board's Move to copies and changes nothing; when the copy fails, the line shows under the row, selected, to copy by hand. Sends nothing itself. */
 @Component({
   selector: 'app-issue-header',
-  imports: [IssueKey, PersonLabel, TypeIcon, IssueTitle, StatusControl, CopyButton, CodeBlock],
+  imports: [
+    IssueKey,
+    PersonLabel,
+    TypeIcon,
+    IssueTitle,
+    StatusControl,
+    ButtonDirective,
+    StatusGlyph,
+    CopyButton,
+    CodeBlock,
+  ],
   template: `
     <div class="keyline">
       <app-type-icon [icon]="issue().type.icon" [name]="issue().type.name" />
@@ -35,6 +47,13 @@ import { StatusControl } from './status-control';
         [canMove]="canMove()"
         (picked)="startMove.emit($event)"
       />
+      @if (next(); as target) {
+        <button type="button" class="send" appButton="line" size="md" (click)="send.emit(target)">
+          <app-status-glyph [color]="target.color" /><ng-container i18n
+            >Send to {{ target.name }}</ng-container
+          >
+        </button>
+      }
       @if (copyable()) {
         <app-copy-button
           kind="named"
@@ -105,6 +124,18 @@ import { StatusControl } from './status-control';
     .who.nobody {
       font-weight: var(--fw-medium);
     }
+    /* "Send to" (d-beacon-signal issue.html, .next): the status pill's quiet outline and size, its words in --text2 at the UI weight (550) so it never reads as a second status, --text under the pointer. */
+    .send {
+      --button-pad: var(--space-12);
+      --button-font: var(--fs-small);
+      --button-fg: var(--text2);
+      font-weight: var(--fw-ui);
+    }
+    @media (hover: hover) {
+      .send:hover {
+        --button-fg: var(--text);
+      }
+    }
     /* The quiet button keeps the row's control weight (board-c-moves frame 24). */
     app-copy-button {
       font-weight: var(--fw-semibold);
@@ -136,6 +167,9 @@ export class IssueHeader {
   readonly saveTitle = output<{ typed: string; back: boolean }>();
   readonly closeTitle = output<{ back: boolean }>();
   readonly startMove = output<Status>();
+  /** "Send to": the status the issue goes to next (the command menu's Move preselects it), or null for no button. The page decides who sees it and what a press does. */
+  readonly next = input<Status | null>(null);
+  readonly send = output<Status>();
   protected readonly copyable = computed(
     () => this.canCopy() && this.issue().status.category !== 'done',
   );

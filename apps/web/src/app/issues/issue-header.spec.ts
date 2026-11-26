@@ -1,6 +1,6 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
-import type { Issue } from '@wilco/contracts';
+import type { Issue, Status } from '@wilco/contracts';
 import { IssueHeader } from './issue-header';
 import { FLEET, fleetIssue, status } from './testing';
 
@@ -8,7 +8,10 @@ const PIOTR = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image
 
 const LINE = 'Start FLT-449 in wilco: call start_issue with key FLT-449, then work from its brief.';
 
-async function render(issue: Issue, { canCopy = false, copies = true } = {}) {
+async function render(
+  issue: Issue,
+  { canCopy = false, copies = true, next = null as Status | null } = {},
+) {
   const copy = vi.fn<(text: string) => boolean>(() => copies);
   TestBed.configureTestingModule({ providers: [{ provide: Clipboard, useValue: { copy } }] });
   const fixture = TestBed.createComponent(IssueHeader);
@@ -17,6 +20,7 @@ async function render(issue: Issue, { canCopy = false, copies = true } = {}) {
   fixture.componentRef.setInput('statuses', FLEET.statuses);
   fixture.componentRef.setInput('canUpdate', true);
   fixture.componentRef.setInput('canMove', true);
+  fixture.componentRef.setInput('next', next);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
@@ -71,6 +75,31 @@ describe('IssueHeader', () => {
     expect(copy.mock.calls).toEqual([[LINE]]);
     expect(el.querySelector('app-copy-button .copied')?.textContent?.trim()).toBe('Copied');
     expect(el.textContent).not.toMatch(/\bStart\b/);
+  });
+
+  it('offers Send to the next status beside the pill, quiet, and emits it on a press', async () => {
+    const review = status('Code review');
+    const { el, fixture, text } = await render(fleetIssue(), { canCopy: true, next: review });
+    const send = el.querySelector<HTMLButtonElement>('button.send');
+    const sent: Status[] = [];
+    fixture.componentInstance.send.subscribe((target) => sent.push(target));
+    expect([
+      text(send),
+      send?.classList.contains('wl-btn--line'),
+      send?.querySelector('app-status-glyph') !== null,
+      send?.querySelector('app-key-cap'),
+    ]).toEqual(['Send to Code review', true, true, null]);
+    // After the pill, before Copy line for assistant (d-beacon-signal issue.html draws it beside the pill).
+    expect(
+      el.querySelector('.row app-status-control + button.send + app-copy-button + .assigned'),
+    ).not.toBeNull();
+    send?.click();
+    expect(sent).toEqual([review]);
+  });
+
+  it('offers no Send to without a next status', async () => {
+    const { el } = await render(fleetIssue(), { canCopy: true });
+    expect(el.querySelector('button.send')).toBeNull();
   });
 
   it('offers no copy line on a done issue or to a person who may not work', async () => {

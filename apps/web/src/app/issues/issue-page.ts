@@ -46,6 +46,7 @@ import { CommandRegistry } from '../commands/command-registry';
 import { rememberIssue } from '../commands/recent-issues';
 import { copyLine } from './board-words';
 import { issueCommands } from './issue-commands';
+import { orderTargets } from './move-order';
 import { reducedMotion } from '../ui/atoms/reorder-motion';
 import { readShow, rememberShow } from './activity-show';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
@@ -209,6 +210,14 @@ export class IssuePage {
   protected readonly linkTo = (id: string): string =>
     `${window.location.origin}${this.location.prepareExternalUrl(this.commentPath(id))}`;
   protected readonly canMove = this.canUpdate;
+  /** "Send to" beside the status pill (d-beacon-signal issue.html): the status the command menu's Move preselects (the first forward target, else the first done one for an open issue; none for a done issue), for a person who may move it; none while a move panel is open, whose note a send would lose. */
+  protected readonly next = computed(() => {
+    const issue = this.store.issue();
+    const project = this.store.project();
+    if (!this.canMove() || !issue || !project || this.editor.moving() !== null) return null;
+    const targets = orderTargets(project, issue);
+    return targets.allowed.find((target) => target.status.id === targets.preselect)?.status ?? null;
+  });
   protected readonly retry = new Retry();
   /** A version conflict is said in the banner above the header (wave C decision 13, the owner's choice), not in a toast; the last conflict of either kind is the one it says (comments design "Editing in place"). `withDraft`: an editor was open when it came, and the banner goes when that draft closes; `count`: the conflicts while it is shown; `owner`: the editor it belongs to, so a comment's banner goes with its edit and a description save that works leaves it. */
   protected readonly conflict = signal<{
@@ -457,6 +466,20 @@ export class IssuePage {
     if (result.closed) this.soon(() => this.focusStatus());
     this.settle(result.outcome);
     return result.outcome.ok;
+  }
+
+  /** "Send to": a status that asks for a resolution opens the move panel, as the pill's menu does; any other is moved to at once, and said. Focus stays on the button when it is still there (named by the next status), else goes to the status pill, else the heading. */
+  protected async send(target: Status): Promise<void> {
+    if (target.resolutions.length > 0) {
+      this.editor.startMove(target);
+      return;
+    }
+    const key = this.store.issue()?.key ?? this.key();
+    if (!(await this.move(target, {}))) return;
+    refocusAfterRender(this.injector, this.host, () =>
+      this.host.querySelector<HTMLElement>('#status-button'),
+    );
+    announcePolitely(this.injector, $localize`Moved ${key}:key: to ${target.name}:status:.`);
   }
 
   protected closeMove(): void {
