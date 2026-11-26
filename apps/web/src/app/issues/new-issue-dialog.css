@@ -196,7 +196,7 @@
   }
 }
 
-/* Parent: a long epic's name ends in an ellipsis inside the tag, so the pill stays a pill's width. */
+/* Parent: a long epic's name ends in an ellipsis, so the pill stays a pill's width. */
 .parent {
   max-inline-size: min(100%, var(--parent-pill));
 }
@@ -217,4 +217,19 @@
   font-stretch: var(--stretch-mono);
   font-size: var(--fs-mono-xs);
   line-height: var(--lh-mono-xs);
+}
+/* Parent chosen, in the pill: "Parent", the key, then the name cut with an ellipsis. */
+.picked {
+  display: flex;
+  align-items: baseline;
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+.picked .epic-key {
+  margin-inline-end: var(--space-6);
+}
+.epic-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

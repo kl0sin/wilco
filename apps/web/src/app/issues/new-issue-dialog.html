@@ -78,7 +78,11 @@
         >
           @if (option.epic; as epic) {
             @if (inTrigger) {
-              <app-epic-tag [epic]="epic" />
+              <!-- Chosen, it reads as the Sprint pill does: the quiet word, then the key in mono and the name in the pill's type, cut; the tag stays in the options (no pill inside the pill). -->
+              <span class="picked"
+                ><span class="quiet" i18n>Parent</span><span class="epic-key">{{ epic.key }}</span
+                ><span class="epic-name">{{ epic.title }}</span></span
+              >
             } @else {
               <span class="epic-line"
                 ><span class="epic-key">{{ epic.key }}</span
