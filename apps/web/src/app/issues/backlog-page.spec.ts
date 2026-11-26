@@ -808,6 +808,48 @@ describe('BacklogPage', () => {
       await vi.waitFor(() => expect(document.activeElement).toBe(handleOf(row('FLT-530'))));
     });
 
+    it('puts a row dropped on the folded active sprint back in its place in the backlog', async () => {
+      const { fixture, drop, keys, server, row } = await render({
+        'POST /projects/FLT/order': NAMED,
+        [UNDO_ROUTE]: UNDONE,
+      });
+      await drop('FLT-529', 14, 0, 0);
+      expect(keys('Backlog')).toEqual(['FLT-530']);
+      expect(toast()).toMatchObject({
+        text: 'Moved FLT-529 to Sprint 14.',
+        action: { label: 'Undo' },
+      });
+      await undo(fixture);
+      expect(undos(server)).toEqual([{ key: 'FLT-529', move: MOVE_ID }]);
+      expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+      expect(toast()?.text).toBe('Moved FLT-529 back to the backlog.');
+      await vi.waitFor(() => expect(document.activeElement).toBe(handleOf(row('FLT-529'))));
+    });
+
+    it('reads the lists again after an Undo out of the folded sprint when no list shows the row any more', async () => {
+      const { fixture, drop, keys, server, row } = await render({
+        'POST /projects/FLT/order': NAMED,
+        [UNDO_ROUTE]: UNDONE,
+        [BACKLOG]: [
+          page([backlogItem('FLT-529'), backlogItem('FLT-530')]),
+          page([backlogItem('FLT-529')]),
+          page([backlogItem('FLT-529'), backlogItem('FLT-530')]),
+        ],
+      });
+      await drop('FLT-530', 14, 0, 1);
+      // Read again meanwhile: the folded sprint shows no row, so no list holds it now.
+      await fixture.debugElement.injector.get(BacklogStore).refresh();
+      await fixture.whenStable();
+      expect(toast()?.action?.label).toBe('Undo');
+      await undo(fixture);
+      expect(undos(server)).toEqual([{ key: 'FLT-530', move: MOVE_ID }]);
+      await vi.waitFor(() => expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']));
+      expect(server.calls.filter((call) => `${call.method} ${call.path}` === BACKLOG)).toHaveLength(
+        3,
+      );
+      await vi.waitFor(() => expect(document.activeElement).toBe(handleOf(row('FLT-530'))));
+    });
+
     it('takes Undo back when a read no longer shows the row where the drag put it', async () => {
       const { fixture, drop, server } = await render({
         'POST /projects/FLT/order': NAMED,

@@ -504,6 +504,12 @@ test('scrolls the page while a row is dragged near the window’s edge, faster n
         ? { keys: [`${key}-1`], after: shown.above }
         : { keys: [`${key}-1`], before: shown.below },
     );
+    // The drop's toast, with Undo, stays at the window's foot: dismissed, so no later pick-up lands on it.
+    await page
+      .getByRole('status')
+      .filter({ hasText: `Moved ${key}-1` })
+      .getByRole('button', { name: 'Dismiss' })
+      .click();
 
     // Up at the window's top it scrolls back up; Escape stops it, puts the row back and writes nothing.
     order = null;
@@ -577,10 +583,10 @@ test('Undo after every drag on the backlog: a reorder, into a sprint, out of one
     await page.goto(`/projects/${key}/backlog`);
     await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeVisible();
 
-    const list = (name: string) => page.getByRole('list', { name, exact: true });
-    const shown = (name: string) =>
-      list(name)
-        .locator('li[data-key]')
+    /** The keys a list shows, in order, by its zone (an empty list's `ul` has no list role). */
+    const shown = (zone: string) =>
+      page
+        .locator(`[data-zone="${zone}"] li[data-key]`)
         .evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset['key']));
     /** A list's keys in the one order, as the API reads them. */
     const read = async (sprint: 'backlog' | number) =>
@@ -607,6 +613,10 @@ test('Undo after every drag on the backlog: a reorder, into a sprint, out of one
       );
     /** A real drag of the row `rowKey` by its body to the top (`edge` top) or the foot of the row `target`. */
     const dragTo = async (rowKey: string, target: string, edge: 'top' | 'foot') => {
+      // An Undo slides its lists in a view transition, and until it ends a press goes to the document, not the row: pick up once it has ended.
+      await page.waitForFunction(
+        () => !document.documentElement.matches(':active-view-transition'),
+      );
       const from = (await page.locator(`li[data-key="${rowKey}"]`).boundingBox())!;
       const x = from.x + from.width / 2;
       const y = from.y + from.height / 2;
@@ -637,13 +647,9 @@ test('Undo after every drag on the backlog: a reorder, into a sprint, out of one
       await expect(toast.getByRole('button', { name: 'Undo' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: `Move ${rowKey}` })).toBeFocused();
     };
-    await expect.poll(() => shown('Backlog')).toEqual([`${key}-1`, `${key}-2`]);
+    await expect.poll(() => shown('backlog')).toEqual([`${key}-1`, `${key}-2`]);
     const start = await snapshot();
-    const screen = async () => [
-      await shown('Backlog'),
-      await shown('Sprint 1'),
-      await shown('Sprint 2'),
-    ];
+    const screen = async () => [await shown('backlog'), await shown('1'), await shown('2')];
     const onScreen = await screen();
 
     // 1. A reorder: the toast says it with Undo (the announcer does not say it again); Undo puts it back.
@@ -691,7 +697,7 @@ test('Undo after every drag on the backlog: a reorder, into a sprint, out of one
       }),
     ).toBeVisible();
     expect(await read(2)).toContain(`${key}-2`);
-    await expect.poll(() => shown('Sprint 2')).toContain(`${key}-2`);
+    await expect.poll(() => shown('2')).toContain(`${key}-2`);
   } finally {
     const project = await page.request.get(`/api/v1/projects/${key}`);
     if (project.ok())
