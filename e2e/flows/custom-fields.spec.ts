@@ -103,7 +103,7 @@ test('a field from its definition to the issue page: required for Bug, refused w
     // The project shows both; Customer for Bug alone, and required.
     await page.goto(`/projects/${KEY}/settings/fields`);
     await expect(page.getByRole('heading', { level: 2, name: 'Fields' })).toBeVisible();
-    await fieldSwitch(page, `Show ${CUSTOMER} in Harbour`);
+    await fieldSwitch(page, `Show in Harbour: ${CUSTOMER}`);
     await page
       .getByRole('group', { name: `Show ${CUSTOMER} for` })
       .getByRole('radio', { name: 'Chosen types' })
@@ -118,7 +118,7 @@ test('a field from its definition to the issue page: required for Bug, refused w
     expect((await forBug).ok()).toBe(true);
     await expect(page.getByRole('checkbox', { name: `Show ${CUSTOMER} for Bug` })).toBeChecked();
     await fieldSwitch(page, `${CUSTOMER} required`);
-    await fieldSwitch(page, `Show ${DUE} in Harbour`);
+    await fieldSwitch(page, `Show in Harbour: ${DUE}`);
     await checkAccessibility(page, 'the project’s fields');
 
     // A Bug: Customer and Due in its rail.
@@ -184,7 +184,7 @@ test('a field from its definition to the issue page: required for Bug, refused w
 
     // Due switched off: gone from the rail; on again: back with its value.
     await page.goto(`/projects/${KEY}/settings/fields`);
-    await fieldSwitch(page, `Show ${DUE} in Harbour`);
+    await fieldSwitch(page, `Show in Harbour: ${DUE}`);
     await expect(
       page
         .getByRole('listitem')
@@ -197,7 +197,7 @@ test('a field from its definition to the issue page: required for Bug, refused w
     ).toBeVisible();
     await expect(page.getByRole('button', { name: new RegExp(`^${DUE}:`) })).toHaveCount(0);
     await page.goto(`/projects/${KEY}/settings/fields`);
-    await fieldSwitch(page, `Show ${DUE} in Harbour`);
+    await fieldSwitch(page, `Show in Harbour: ${DUE}`);
     await page.goto(`/issues/${KEY}-1`);
     await expect(page.getByRole('button', { name: `${DUE}: 12 Dec 2026` })).toBeVisible();
 

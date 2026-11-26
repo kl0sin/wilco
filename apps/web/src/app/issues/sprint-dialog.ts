@@ -20,6 +20,7 @@ import { FormField } from '../ui/molecules/form-field';
 import { Select, type SelectOption } from '../ui/molecules/select';
 import { PLAN_MESSAGES, SPRINT_FIELD_MESSAGES } from './backlog-messages';
 import { holdMenuEnter } from './menu-enter';
+import { shortcutAria } from '../ui/atoms/shortcut';
 
 /** The first day proposed for a first sprint (plan decision 13): the next Monday, or today on a Monday. */
 export function nextMonday(today: string): string {
@@ -51,6 +52,7 @@ type Field = 'name' | 'startDate' | 'weeks' | 'goal' | 'endDate';
 /** The dialog that plans or edits a sprint (sprint frames 03 to 11, 21, 22; plan Task 14), in the dialog card: Name, First day (a native date field, the next Monday proposed) or the chained sentence, Length (1 to 4 weeks, with the last day said under it), Goal; or Name, Goal, Last day (First day only for the first planned sprint) with the note that later sprints move with it. Never the word "Start" (decision 34). Focus starts in Name; the action is busy while the page sends (one sprint per double click), with Escape and the backdrop held meanwhile; a refused field says what to do under itself and takes focus, a conflict says so at the top, and what was typed stays. Cancel and Escape close with nothing sent; focus returns to the button that opened it. */
 @Component({
   selector: 'app-sprint-dialog',
+  host: { '(keydown)': 'modEnter($event)' },
   imports: [NgTemplateOutlet, ButtonDirective, DialogCard, FormField, Icon, InputDirective, Select],
   template: `
     <app-dialog-card [heading]="heading">
@@ -174,6 +176,7 @@ type Field = 'name' | 'startDate' | 'weeks' | 'goal' | 'endDate';
         cardAction
         appButton="ink"
         [attr.form]="formId"
+        [attr.aria-keyshortcuts]="sendKeys"
         [busy]="busy()"
         [busyLabel]="busyLabel"
       >
@@ -265,6 +268,8 @@ class SprintDialogCard {
       ? $localize`Plan next sprint`
       : $localize`Plan a sprint`;
   protected readonly action = this.edit ? $localize`Save` : $localize`Plan sprint`;
+  /** Ctrl/⌘+Enter sends from any field, the Goal included, as in the New issue dialog; no key cap is drawn on the button. */
+  protected readonly sendKeys = shortcutAria('Mod Enter');
   protected readonly busyLabel = this.edit ? $localize`Saving…` : $localize`Planning the sprint…`;
   protected readonly defaultName = this.plan
     ? $localize`Sprint ${this.plan.nextNumber}:number:`
@@ -300,6 +305,11 @@ class SprintDialogCard {
   constructor() {
     if (this.data.fromMenu)
       holdMenuEnter(inject<ElementRef<HTMLElement>>(ElementRef).nativeElement, inject(DestroyRef));
+  }
+
+  protected modEnter(event: KeyboardEvent): void {
+    if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.repeat) return;
+    void this.send(event);
   }
 
   /** A new first day. Editing, it moves the whole sprint as the server will (decision 14), so the last day shown moves by the same days. */

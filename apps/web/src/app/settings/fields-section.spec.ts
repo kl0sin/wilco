@@ -128,7 +128,7 @@ describe('FieldsSection', () => {
 
   it('names every control after its field', async () => {
     const { named, el } = await render(loaded());
-    expect(named('Show Customer in Fleet')?.getAttribute('role')).toBe('switch');
+    expect(named('Show in Fleet: Customer')?.getAttribute('role')).toBe('switch');
     expect(named('Customer required')?.getAttribute('role')).toBe('switch');
     const group = [...el.querySelectorAll('fieldset')].map((node) =>
       text(node.querySelector('legend .tw\\:sr-only') ?? node.querySelector('legend')),
@@ -157,7 +157,7 @@ describe('FieldsSection', () => {
         ]),
       ),
     });
-    named('Show Reviewer in Fleet')?.click();
+    named('Show in Fleet: Reviewer')?.click();
     await settle();
     expect(puts().map((call) => [call.path, call.body])).toEqual([
       [
@@ -165,7 +165,7 @@ describe('FieldsSection', () => {
         { enabled: true, required: false, typeIds: null, version: 8 },
       ],
     ]);
-    expect(named('Show Reviewer in Fleet')?.getAttribute('aria-checked')).toBe('true');
+    expect(named('Show in Fleet: Reviewer')?.getAttribute('aria-checked')).toBe('true');
   });
 
   it('says "Off. Values on issues are kept." for a field switched off', async () => {
@@ -240,9 +240,9 @@ describe('FieldsSection', () => {
       ...loaded(),
       [`PUT /projects/FLT/fields/${customer.id}`]: { status: 500, body: {} },
     });
-    named('Show Customer in Fleet')?.click();
+    named('Show in Fleet: Customer')?.click();
     await settle();
-    expect(named('Show Customer in Fleet')?.getAttribute('aria-checked')).toBe('true');
+    expect(named('Show in Fleet: Customer')?.getAttribute('aria-checked')).toBe('true');
     expect(toast).toHaveBeenCalledWith('Customer did not change. Try again.');
   });
 
@@ -302,7 +302,7 @@ describe('FieldsSection', () => {
     await tick();
     fixture.detectChanges();
     expect(named('Customer required')?.getAttribute('aria-busy')).toBe('true');
-    expect(named('Show Due in Fleet')?.getAttribute('aria-disabled')).toBe('true');
+    expect(named('Show in Fleet: Due')?.getAttribute('aria-disabled')).toBe('true');
     expect(named('Show Due for Task')?.getAttribute('aria-disabled')).toBe('true');
     release();
     await settle();
@@ -378,7 +378,7 @@ describe('FieldsSection', () => {
   it('lets "Show in" a long project name wrap beside its switch', async () => {
     const long = answered(SHOWN, { name: 'Platform for handling customer issues' });
     const { el, named } = await render(loaded(long));
-    expect(named('Show Customer in Platform for handling customer issues')).toBeDefined();
+    expect(named('Show in Platform for handling customer issues: Customer')).toBeDefined();
     expect(text(el.querySelector('.show'))).toContain(
       'Show in Platform for handling customer issues',
     );

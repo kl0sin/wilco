@@ -384,7 +384,7 @@ const columnLines = (columns: GetBoardOutput['columns']) =>
   ]);
 
 // The board as a model reads it (decision 24 of part B): what it shows, each column with its cards in the one order, then the done panel (and whether it holds more than it shows: `doneMore`, the board's own flag), then how to read on.
-export function boardLines(board: GetBoardOutput, doneMore = false, archived = false): string {
+export function boardLines(board: GetBoardOutput, archived = false): string {
   const head =
     board.scope === 'sprint'
       ? board.sprint === null
@@ -398,7 +398,7 @@ export function boardLines(board: GetBoardOutput, doneMore = false, archived = f
     '',
     ...columnLines(board.columns),
     ...(board.done.length === 0 ? [] : ['', 'Done:', ...columnLines(board.done)]),
-    ...(doneMore ? ['More done issues than these are not shown.'] : []),
+    ...(board.doneMore ? ['More done issues than these are not shown.'] : []),
     ...more(board.nextCursor),
   ].join('\n');
 }
@@ -444,6 +444,7 @@ export function boardOutput(
             board.done,
           )
         : [],
+    doneMore: cursor === undefined && board.doneMore,
     nextCursor: board.nextCursor,
   };
 }

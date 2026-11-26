@@ -281,7 +281,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
         const schema = await projects.getSchema(access, project);
         const output = z.parse(getBoardOutput, boardOutput(read, schema, cursor));
         return {
-          text: boardLines(output, read.doneMore, schema.archivedAt !== null),
+          text: boardLines(output, schema.archivedAt !== null),
           structured: output,
         };
       }, logger),

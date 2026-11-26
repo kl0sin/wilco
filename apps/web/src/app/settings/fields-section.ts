@@ -80,8 +80,9 @@ export class FieldsSection {
     return this.choosing().has(item.field.id) ? new Set() : new Set(item.typeIds ?? []);
   }
 
+  /** The visible "Show in Fleet" first, as one run, then the field (WCAG 2.5.3: the name holds the label one sees). */
   protected showLabel(item: FieldSwitch, project: string): string {
-    return $localize`Show ${item.field.name}:name: in ${project}:project:`;
+    return $localize`Show in ${project}:project:: ${item.field.name}:name:`;
   }
 
   protected forLabel(item: FieldSwitch): string {

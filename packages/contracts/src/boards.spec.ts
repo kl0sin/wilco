@@ -12,6 +12,7 @@ import {
 import {
   boardQuery,
   getBoardInput,
+  getBoardOutput,
   moveIssuesToSprintOutput,
   startIssueInput,
   startPromptArgs,
@@ -214,6 +215,11 @@ describe('the board in the MCP and query contracts', () => {
     expect(z.parse(startIssueInput, { key: 'flt-501' })).toEqual({ key: 'FLT-501' });
     expect(z.parse(startPromptArgs, { key: 'FLT-501' })).toEqual({ key: 'FLT-501' });
     expect(z.safeParse(startIssueInput, { key: 'FLT-501', assignee: 'me' }).success).toBe(false);
+  });
+  it('answers get_board with doneMore, the board’s own flag, in its structured output', () => {
+    const board = { scope: 'open', sprint: null, columns: [], done: [], nextCursor: null };
+    expect(z.parse(getBoardOutput, { ...board, doneMore: true }).doneMore).toBe(true);
+    expect(z.safeParse(getBoardOutput, board).success).toBe(false);
   });
 });
 

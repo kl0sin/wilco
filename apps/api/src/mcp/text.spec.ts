@@ -628,6 +628,7 @@ describe('boardLines', () => {
           },
         ],
         nextCursor: null,
+        doneMore: false,
       }),
     ).toBe(
       [
@@ -648,7 +649,12 @@ describe('boardLines', () => {
   });
 
   it('says when no sprint runs, heads the Kanban view, and says how to read on', () => {
-    const empty = { columns: [{ status: 'To do', cards: [] }], done: [], nextCursor: null };
+    const empty = {
+      columns: [{ status: 'To do', cards: [] }],
+      done: [],
+      nextCursor: null,
+      doneMore: false,
+    };
     expect(boardLines({ ...empty, scope: 'sprint', sprint: null }).split('\n')[0]).toBe(
       'No sprint is running.',
     );
@@ -670,12 +676,16 @@ describe('boardLines', () => {
       done: [{ status: 'Done', cards: [] }],
       nextCursor: null,
     };
-    expect(boardLines(board, true).split('\n').slice(-3)).toEqual([
-      'Done',
-      '  (none)',
-      'More done issues than these are not shown.',
-    ]);
-    expect(boardLines(board, false).split('\n').at(-1)).toBe('  (none)');
+    expect(
+      boardLines({ ...board, doneMore: true })
+        .split('\n')
+        .slice(-3),
+    ).toEqual(['Done', '  (none)', 'More done issues than these are not shown.']);
+    expect(
+      boardLines({ ...board, doneMore: false })
+        .split('\n')
+        .at(-1),
+    ).toBe('  (none)');
   });
 
   it('says first that an archived board is read only, and nothing of it otherwise', () => {
@@ -685,8 +695,9 @@ describe('boardLines', () => {
       columns: [{ status: 'To do', cards: [] }],
       done: [],
       nextCursor: null,
+      doneMore: false,
     };
-    expect(boardLines(board, false, true).split('\n').slice(0, 2)).toEqual([
+    expect(boardLines(board, true).split('\n').slice(0, 2)).toEqual([
       'Archived: nothing on this board can be started or moved.',
       'All open issues:',
     ]);
@@ -767,6 +778,13 @@ describe('boardOutput', () => {
     expect(boardOutput(board, project, 'abc').done).toEqual([]);
   });
 
+  it('carries doneMore, the board’s flag, on the first page only, as the panel', () => {
+    const more = { ...board, doneMore: true };
+    expect(boardOutput(more, project, undefined).doneMore).toBe(true);
+    expect(boardOutput(more, project, 'abc').doneMore).toBe(false);
+    expect(boardOutput(board, project, undefined).doneMore).toBe(false);
+  });
+
   it('groups the cards by the project statuses in order, with names, sizes, resolutions and stuck days', () => {
     const output = boardOutput(
       {
@@ -845,6 +863,7 @@ describe('boardOutput', () => {
         },
       ],
       nextCursor: 'abc',
+      doneMore: false,
     });
   });
 });

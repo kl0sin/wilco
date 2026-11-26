@@ -547,7 +547,7 @@ What the design lists under "Later", and its non-goals:
 - Typed prefixes (`#`, `>`, `@`), a preview pane, G-chords or any new single-key shortcut.
 - An abort signal on `ApiClient.get`.
 - Recent issues with their live status or assignee.
-- Mod+Enter in the sprint dialog.
+- Mod+Enter in the sprint dialog (built later, on 2026-11-26: Ctrl/⌘+Enter sends from any field, the Goal included, at once also when the menu opened it, and the action carries `aria-keyshortcuts`; no key cap is drawn on it).
 - Every question under the design's "Open for the owner" (⌘K inside the editor, C's ringless highlight, the resolution default, the Move step's names, what "Current" marks, Sign out on Enter, a fixed card height, a bare number's reading): the first version builds the conservative choice the design names, and a change is a later part.
 
 ## As built (2026-11-25)

@@ -287,6 +287,30 @@ describe('SprintDialog', () => {
     expect(words(pane())).toContain('Choose today or a later day.');
   });
 
+  it('sends on Mod+Enter from any field, the Goal included, and names the keys on its action', async () => {
+    const { field, type, button, sent, closed } = await open({
+      mode: 'plan',
+      chainedAfter: ACTIVE,
+      weeks: 2,
+      nextNumber: 16,
+      today: '2026-11-23',
+    });
+    expect(button('Plan sprint')?.getAttribute('aria-keyshortcuts')).toMatch(
+      /^(Meta|Control)\+Enter$/,
+    );
+    type('Goal', 'Hand the depot over.');
+    field('Goal')?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: 'Enter',
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await closed;
+    expect(sent).toEqual([{ weeks: 2, goal: 'Hand the depot over.' }]);
+  });
+
   it('puts focus on a refused goal', async () => {
     const { fixture, pane, field, button } = await open(
       { mode: 'plan', chainedAfter: null, weeks: 2, nextNumber: 1, today: '2026-11-19' },
@@ -395,6 +419,20 @@ describe('SprintDialog', () => {
     it('plans at once from its Plan sprint button', async () => {
       const { button, sent, closed } = await open({ ...PLAN, fromMenu: true });
       button('Plan sprint')?.click();
+      await closed;
+      expect(sent).toEqual([{ weeks: 2 }]);
+    });
+
+    it('plans at once on Mod+Enter, even before an Enter could arm it', async () => {
+      const { field, sent, closed } = await open({ ...PLAN, fromMenu: true });
+      field('Name')?.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          metaKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
       await closed;
       expect(sent).toEqual([{ weeks: 2 }]);
     });

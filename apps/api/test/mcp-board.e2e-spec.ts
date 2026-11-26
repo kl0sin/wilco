@@ -61,6 +61,7 @@ describe('get_board', () => {
           scope: 'sprint',
           sprint: { number: 1, name: 'Sprint 1' },
           nextCursor: null,
+          doneMore: false,
         });
         expect(output.columns.map((column) => column.status)).toEqual(OPEN);
         expect(cardKeys(output.columns)).toEqual({
@@ -220,6 +221,7 @@ describe('get_board on a long board', () => {
       // The done panel came with the first page; a later one names no done status.
       expect(page.done.map((column) => column.status)).toEqual(['Done', 'Closed']);
       expect(second.done).toEqual([]);
+      expect([page.doneMore, second.doneMore]).toEqual([false, false]);
     } finally {
       await mcp.close();
     }
