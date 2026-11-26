@@ -350,6 +350,12 @@ export class BacklogStore {
     });
   }
 
+  /** Shows the other view (the page's switch, and Try again when the epics did not load): read without the loading state, so the page keeps its lists until the view has loaded. */
+  switchView(view: BacklogView): Promise<void> {
+    this.wanted = view;
+    return this.refresh();
+  }
+
   /** Reads everything again without the loading state (after the New issue dialog placed an issue in a sprint). */
   refresh(): Promise<void> {
     return trackPending(this.tasks, () => this.reload(this.run));
@@ -434,12 +440,23 @@ export class BacklogStore {
 
   /** The project, its sprints and every list's first page; a string for a missing or failed page, null when a newer load took over. */
   private async read(key: string, run: number): Promise<Loaded | 'missing' | 'failed' | null> {
-    const [project, sprints, backlog] = await Promise.all([
+    const [project, sprints, grouped] = await Promise.all([
       this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema),
       this.api.get(`/projects/${encodeURIComponent(key)}/sprints`, sprintListSchema),
       this.readBacklog(key),
     ]);
     if (this.run !== run) return null;
+    // A project with no epic-level type has no groups (epics design): One list, read once its types are known.
+    let backlog = grouped;
+    if (
+      this.wanted === 'grouped' &&
+      project.ok &&
+      !project.data.types.some((type) => type.level === 'epic')
+    ) {
+      this.wanted = 'one';
+      backlog = await this.readBacklog(key);
+      if (this.run !== run) return null;
+    }
     if (!project.ok || !sprints.ok || !backlog.ok) {
       return [project, sprints, backlog].some((answer) => answer.status === 404)
         ? 'missing'

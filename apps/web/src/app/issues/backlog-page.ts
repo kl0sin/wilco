@@ -39,7 +39,9 @@ import {
   type NewIssueCreated,
   type NewIssueSubmit,
 } from './new-issue';
+import { BacklogGroup } from './backlog-group';
 import { BacklogList, motionName, type Moved } from './backlog-list';
+import { readClosed, readView, rememberClosed, rememberView } from './backlog-view';
 import {
   PLAN_MESSAGES,
   backSentence,
@@ -49,9 +51,23 @@ import {
   undoNotSaved,
   undoWithdrawn,
 } from './backlog-messages';
-import { BacklogStore, type PlanOutcome, type SprintOutcome } from './backlog.store';
+import {
+  BacklogStore,
+  type BacklogView,
+  type PlanOutcome,
+  type SprintOutcome,
+} from './backlog.store';
 import { IssueList } from './issue-list';
-import { inBacklog, movable, placeForDrop, type ListId } from './placement';
+import {
+  groupOf,
+  inBacklog,
+  isGroup,
+  movable,
+  NO_EPIC,
+  placeForDrop,
+  type GroupId,
+  type ListId,
+} from './placement';
 import { PointerDrag, type DragDrop } from './pointer-drag';
 import { mayWork } from '../session/project-role';
 import { SprintCard } from './sprint-card';
@@ -66,6 +82,15 @@ const NOT_RUNNING = $localize`This sprint is no longer running. The sprints were
 const TEN = $localize`Ten sprints are planned. Plan more when one ends.`;
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 const UNDO = $localize`Undo`;
+/** The leads (epics design): today's in a project with no epic-level type; One list's and the grouped view's where there is one; and the grouped view's when the project has no epic yet. */
+const LEAD = $localize`Your order: what is on top is worked on next.`;
+const LEAD_ONE = $localize`Your order: the first issue is worked on next; epics set the order of the groups.`;
+const LEAD_GROUPED = $localize`By epic, in the epics’ order; inside each, your order. The top is not always what is next.`;
+const LEAD_NO_EPICS = $localize`No epics yet. New issue with the type Epic makes one.`;
+const VIEWS: readonly { view: BacklogView; label: string }[] = [
+  { view: 'grouped', label: $localize`Grouped by epic` },
+  { view: 'one', label: $localize`One list` },
+];
 
 /** The Undo of one drag (undo design): the server puts back what the drag wrote, named by the drag's own request (`drag`'s `move`); the rest is for the screen and the sentences. */
 interface BacklogUndo {
@@ -101,6 +126,7 @@ const words = (list: string) =>
     NewIssueButton,
     IssueList,
     BacklogList,
+    BacklogGroup,
     SprintCard,
     ButtonDirective,
     TypeTiles,
@@ -122,6 +148,42 @@ export class BacklogPage {
   protected readonly narrow = signal(false);
   private readonly lists = viewChildren(BacklogList);
   private readonly cards = viewChildren(SprintCard);
+  private readonly groupCards = viewChildren(BacklogGroup);
+  /** The view chosen in this browser (the switch's pressed button); what is shown is the store's `view`. */
+  protected readonly chosen = signal<BacklogView>(readView());
+  /** The closed folds of this project, remembered in this browser. */
+  private readonly closed = signal<ReadonlySet<GroupId>>(new Set());
+  protected readonly views = VIEWS;
+  /** One list while the epics did not load. */
+  protected readonly pressed = computed(() => (this.store.epicsFailed() ? 'one' : this.chosen()));
+  /** Grouped by epic shown; before the first load, the view chosen. */
+  protected readonly grouped = computed(() =>
+    this.store.state() === 'ready' ? this.store.view() === 'grouped' : this.chosen() === 'grouped',
+  );
+  protected readonly lead = computed(() => {
+    if (this.store.project() && !this.epics()) return LEAD;
+    if (!this.grouped()) return LEAD_ONE;
+    const epics = this.store.epics();
+    return epics && !epics.items.length && epics.nextCursor === null ? LEAD_NO_EPICS : LEAD_GROUPED;
+  });
+  /** Each epic's group in the epics' order, then "No epic": its rows (null while not here), its fold, whether it failed and has more. */
+  protected readonly groups = computed(() => {
+    const lists = this.store.lists();
+    const cursors = this.store.cursors();
+    const failed = this.store.failedGroups();
+    const closed = this.closed();
+    const epics = this.store.epics()?.items ?? [];
+    return [...epics.map((epic) => ({ id: groupOf(epic), epic })), { id: NO_EPIC, epic: null }].map(
+      ({ id, epic }) => ({
+        id,
+        epic,
+        items: lists.get(id) ?? null,
+        open: !closed.has(id),
+        failed: failed.has(id),
+        hasMore: (cursors.get(id) ?? null) !== null,
+      }),
+    );
+  });
   private readonly dialog = inject(Dialog);
   private readonly confirmDialog = inject(ConfirmDialog);
   /** The page left (a dialog may close after it). */
@@ -211,7 +273,9 @@ export class BacklogPage {
       untracked(() => {
         // Another project: a Try again still on its way for the last one no longer holds this one.
         this.retry.forget();
-        void this.store.load(key);
+        const closed = readClosed(key);
+        this.closed.set(new Set(closed));
+        void this.store.load(key, { view: this.chosen(), closed });
       });
     });
   }
@@ -434,6 +498,7 @@ export class BacklogPage {
   private focusRow(key: string, on: 'link' | 'handle'): boolean {
     return (
       this.lists().some((list) => list.focusRow(key, on)) ||
+      this.groupCards().some((group) => group.focusRow(key, on)) ||
       this.cards().some((card) => card.focusRow(key, on))
     );
   }
@@ -443,7 +508,9 @@ export class BacklogPage {
     const holder =
       id === 'backlog'
         ? this.lists().find((list) => list.id() === id)
-        : this.cards().find((card) => card.sprint().number === id);
+        : isGroup(id)
+          ? this.groupCards().find((group) => group.id() === id)
+          : this.cards().find((card) => card.sprint().number === id);
     if (holder) holder.focusHeading();
     else this.host.querySelector<HTMLElement>('#wl-sprints-pane')?.focus();
   }
@@ -669,6 +736,38 @@ export class BacklogPage {
     const loaded = await this.store.more(list);
     if (loaded === false) this.toasts.show(MORE_FAILED);
     else if (loaded && this.toasts.message() === MORE_FAILED) this.toasts.dismiss();
+  }
+
+  /** The view switch: remembered in this browser, then shown without the loading state. */
+  protected choose(view: BacklogView): void {
+    if (view === this.chosen() && view === this.store.view()) return;
+    this.chosen.set(view);
+    rememberView(view);
+    void this.store.switchView(view);
+  }
+
+  /** "The epics did not load." and Try again: the grouped view read again, quietly. */
+  protected retryEpics(): void {
+    void this.store.switchView(this.chosen());
+  }
+
+  /** A fold opened or closed, remembered for this project; an opened group's rows are read unless it has them. */
+  protected toggleFold(id: GroupId): void {
+    const closed = new Set(this.closed());
+    const opening = closed.delete(id);
+    if (!opening) closed.add(id);
+    this.closed.set(closed);
+    rememberClosed(this.key(), closed);
+    if (opening) void this.store.unfold(id);
+    else this.store.fold(id);
+  }
+
+  protected retryGroup(id: GroupId): void {
+    void this.store.retry(id);
+  }
+
+  protected async moreEpics(): Promise<void> {
+    if ((await this.store.moreEpics()) === false) this.toasts.show(MORE_FAILED);
   }
 
   /** "Skip to sprints" (plan decision 32): focus on the sprint pane's heading, past every backlog row. */

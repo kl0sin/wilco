@@ -9,6 +9,7 @@ import { sprintPlace } from './property-options';
 import {
   inBacklog,
   isDone,
+  isGroup,
   menuMoves,
   movable,
   placeForStep,
@@ -139,8 +140,9 @@ export class BacklogList {
   readonly more = output<void>();
   protected readonly isDone = isDone;
   protected readonly inBacklog = inBacklog;
+  /** One list's column, a sprint's tag after the title; nothing inside a group, which names its epic. */
   protected readonly epicPlace = computed(() =>
-    !this.epics() ? null : this.id() === 'backlog' ? 'column' : 'after',
+    !this.epics() || isGroup(this.id()) ? null : this.id() === 'backlog' ? 'column' : 'after',
   );
   protected readonly shortcuts = ROW_SHORTCUTS;
   protected readonly sliding = computed(() => reordering().has(motionName(this.id())));

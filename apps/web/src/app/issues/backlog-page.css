@@ -50,9 +50,13 @@
   outline-offset: var(--focus-offset);
 }
 
-/* The backlog card's head holds only what is out of sight: it takes no room. */
+/* The backlog card's head holds only what is out of sight: it takes no room, also above the groups, where it would add a second gap of the pane. */
 .lead {
   position: relative;
+}
+
+.pane > .lead {
+  margin-block-end: calc(-1 * var(--space-12));
 }
 
 /* Out of sight until it has focus (tw:sr-only, frame 01 draws it focused), then an ink pill over the first row. */
@@ -171,6 +175,35 @@
 
 .plan-first {
   margin-block-start: var(--space-16);
+}
+
+/* The groups of the grouped backlog, each the list's own card (epics design), stacked as the sprint cards are; "Show more epics" a frame on the canvas like Plan next sprint. */
+.groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-10);
+}
+
+.more-epics {
+  --button-height: var(--control-xxl);
+  border-radius: var(--radius-lane);
+  box-shadow: var(--ring-frame);
+}
+
+/* The epics did not load: One list is shown, under this line. */
+.epics-failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-8);
+  padding-inline: var(--space-4);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+
+.epics-failed p {
+  margin: 0;
 }
 
 @media (width < 900px) {

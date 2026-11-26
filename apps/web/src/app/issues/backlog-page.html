@@ -27,12 +27,25 @@
     }
     <!-- One header in every state, so its h1 stays the same element (design 2026-11-23, rule 4): the view's name, New issue at the end once the project is known and the person may plan. -->
     <!-- The lead says how the order works, after the title (d-beacon-signal: the board puts its sprint there). -->
-    <app-page-header
-      heading="Backlog"
-      i18n-heading
-      lead="Your order: what is on top is worked on next."
-      i18n-lead
-    >
+    <!-- The lead says how the order is read: by epic, One list with epics, or today's (epics design, the two leads). -->
+    <app-page-header heading="Backlog" i18n-heading [lead]="lead()">
+      @if (project && epics()) {
+        <!-- The view switch beside New issue (epics design): toggles in a named group, the Activity filter's look; disabled while the epics did not load. -->
+        <div actions class="wl-segmented" role="group" aria-label="Backlog view" i18n-aria-label>
+          @for (choice of views; track choice.view) {
+            <button
+              type="button"
+              appButton="ghost"
+              size="sm"
+              [attr.aria-pressed]="pressed() === choice.view"
+              [disabled]="store.epicsFailed()"
+              (click)="choose(choice.view)"
+            >
+              {{ choice.label }}
+            </button>
+          }
+        </div>
+      }
       @if (project && mayPlan()) {
         <app-new-issue-button
           actions
@@ -73,8 +86,47 @@
   <div class="panes">
     <section class="pane" aria-labelledby="wl-backlog-pane">
       <!-- Each pane's head over its card (d-beacon-signal backlog), the list's name and a focus target after a move. -->
-      <h2 id="wl-backlog-pane" class="pane-heading" tabindex="-1" i18n>Backlog</h2>
-      @if (ready) {
+      <h2 id="wl-backlog-pane" class="pane-heading" tabindex="-1">
+        @if (grouped()) {
+          <ng-container i18n>Not in a sprint, by epic</ng-container>
+        } @else {
+          <ng-container i18n>Backlog</ng-container>
+        }
+      </h2>
+      @if (ready && grouped()) {
+        <ng-container *ngTemplateOutlet="backlogHead; context: { $implicit: true }" />
+        <!-- One group per epic in the epics' order, "Show more epics" while they have another page, "No epic" last (epics design). -->
+        <div class="groups">
+          @for (each of groups(); track each.id) {
+            @if (!each.epic && store.epics()?.nextCursor) {
+              <button type="button" class="more-epics" appButton="ghost" (click)="moreEpics()" i18n>
+                Show more epics
+              </button>
+            }
+            <app-backlog-group
+              [id]="each.id"
+              [epic]="each.epic"
+              [items]="each.items"
+              [open]="each.open"
+              [failed]="each.failed"
+              [hasMore]="each.hasMore"
+              [sprints]="sprints.sprints"
+              [canPlan]="mayPlan()"
+              [dragOff]="narrow()"
+              (fold)="toggleFold(each.id)"
+              (retry)="retryGroup(each.id)"
+              (moved)="moved($event)"
+              (more)="more(each.id)"
+            />
+          }
+        </div>
+      } @else if (ready) {
+        @if (store.epicsFailed()) {
+          <div class="epics-failed">
+            <p i18n>The epics did not load.</p>
+            <button type="button" appLink (click)="retryEpics()" i18n>Try again</button>
+          </div>
+        }
         <app-backlog-list
           id="backlog"
           labelledBy="wl-backlog-pane"

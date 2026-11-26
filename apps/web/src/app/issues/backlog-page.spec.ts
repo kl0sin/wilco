@@ -18,7 +18,10 @@ import {
   backlogItem,
   createInDialog,
   dialogClosed,
+  EPICS,
   FLEET,
+  HANDOVER,
+  OFFLINE,
   fleetIssue,
   NEW_ISSUE_VERB,
   newIssueDialog,
@@ -136,7 +139,12 @@ async function render(
 }
 
 describe('BacklogPage', () => {
-  afterEach(() => vi.restoreAllMocks());
+  // These cases are One list's (epics plan Task 3.5: the view set to One list in the setup).
+  beforeEach(() => localStorage.setItem('wilco:backlog:view', 'one'));
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
 
   it('shows the backlog and the sprints of the project in two panes, under the one heading', async () => {
     const { el, text, keys, server } = await render();
@@ -151,8 +159,9 @@ describe('BacklogPage', () => {
     // The active sprint is folded: its rows are on the board (plan P2B decision 33).
     expect(keys('Sprint 14')).toEqual([]);
     expect(text(el.querySelector('app-sprint-card a'))).toBe('Open board');
+    // Fleet has an epic-level type: One list's lead says that epics set the groups' order (epics plan Task 3.2, the two leads).
     expect(text(el.querySelector('app-page-header .wl-lead p'))).toBe(
-      'Your order: what is on top is worked on next.',
+      'Your order: the first issue is worked on next; epics set the order of the groups.',
     );
     // The rows are wave C's, without a status (plan decision 28).
     expect(el.querySelector('app-issue-row .status')).toBeNull();
@@ -1408,5 +1417,181 @@ describe('BacklogPage', () => {
         expect(el.querySelector('.drop')).toBeNull();
       }
     });
+  });
+});
+
+// Epics plan Tasks 3.2 and 3.3: the view switch and its memory, the leads and the heading, the groups with their folds.
+describe('BacklogPage, grouped by epic', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+
+  const EPICS_PAGE = 'GET /projects/FLT/epics?limit=20';
+  const group = (epic: string, limit = 20) =>
+    `GET /projects/FLT/issues?sprint=backlog&epic=${epic}&limit=${limit}`;
+  const inEpic = (epic: typeof OFFLINE, ...keys: string[]) =>
+    keys.map((key) => backlogItem(key, { parent: epic }));
+  const GROUPED: Record<string, Reply | readonly Reply[]> = {
+    [EPICS_PAGE]: ok(EPICS),
+    [group('FLT-180')]: page(inEpic(OFFLINE, 'FLT-1', 'FLT-2')),
+    [group('FLT-212')]: page(inEpic(HANDOVER, 'FLT-3')),
+    [group('none', 50)]: page([backlogItem('FLT-6')]),
+  };
+  const folds = (el: HTMLElement) =>
+    [...el.querySelectorAll('app-backlog-group h3 button.fold')].map((button) =>
+      button.querySelector('.name')?.textContent?.trim(),
+    );
+  const switchOf = (el: HTMLElement) => [
+    ...el.querySelectorAll<HTMLButtonElement>('[aria-label="Backlog view"] button'),
+  ];
+  const pressed = (el: HTMLElement) =>
+    switchOf(el)
+      .filter((button) => button.getAttribute('aria-pressed') === 'true')
+      .map((button) => button.textContent?.trim());
+
+  it('opens grouped by epic: the switch beside New issue, the lead, the heading, the groups in the epics\' order and "No epic" last', async () => {
+    const { el, text, keys } = await render(GROUPED);
+    expect(switchOf(el).map((button) => text(button))).toEqual(['Grouped by epic', 'One list']);
+    expect(pressed(el)).toEqual(['Grouped by epic']);
+    // Beside New issue, in the header's actions.
+    expect(
+      el.querySelector('app-page-header [aria-label="Backlog view"] + app-new-issue-button'),
+    ).not.toBeNull();
+    expect(text(el.querySelector('app-page-header .wl-lead p'))).toBe(
+      'By epic, in the epics’ order; inside each, your order. The top is not always what is next.',
+    );
+    expect(text(el.querySelector('#wl-backlog-pane'))).toBe('Not in a sprint, by epic');
+    expect(folds(el)).toEqual([
+      'Driver app works offline in tunnels and car parks',
+      'Depot handover',
+      'No epic',
+    ]);
+    const lists = [...el.querySelectorAll('app-backlog-group ul')].map((ul) =>
+      [...ul.querySelectorAll('li[data-key]')].map((li) => li.getAttribute('data-key')),
+    );
+    expect(lists).toEqual([['FLT-1', 'FLT-2'], ['FLT-3'], ['FLT-6']]);
+    // The keyboard's way and Skip to sprints stay, once, above the groups.
+    expect(el.querySelectorAll('a.skip')).toHaveLength(1);
+    expect(keys('Backlog')).toEqual([]);
+  });
+
+  it('switches to One list and back without the loading state, and remembers the choice in this browser', async () => {
+    const { el, text, fixture, keys } = await render(GROUPED);
+    switchOf(el)[1]?.click();
+    fixture.detectChanges();
+    expect(pressed(el)).toEqual(['One list']);
+    expect(el.querySelector('app-page-state[kind="loading"]')).toBeNull();
+    await fixture.whenStable();
+    expect(localStorage.getItem('wilco:backlog:view')).toBe('one');
+    expect(text(el.querySelector('#wl-backlog-pane'))).toBe('Backlog');
+    expect(text(el.querySelector('app-page-header .wl-lead p'))).toBe(
+      'Your order: the first issue is worked on next; epics set the order of the groups.',
+    );
+    expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+    expect(el.querySelector('app-backlog-group')).toBeNull();
+    switchOf(el)[0]?.click();
+    await fixture.whenStable();
+    expect(localStorage.getItem('wilco:backlog:view')).toBe('grouped');
+    expect(folds(el)).toHaveLength(3);
+  });
+
+  it("has no switch in a project with no epic-level type: One list with today's lead", async () => {
+    const plain = { ...FLEET, types: FLEET.types.filter((each) => each.level === 'standard') };
+    const { el, text, keys } = await render({ ...GROUPED, 'GET /projects/FLT': ok(plain) });
+    expect(switchOf(el)).toEqual([]);
+    expect(text(el.querySelector('app-page-header .wl-lead p'))).toBe(
+      'Your order: what is on top is worked on next.',
+    );
+    expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+  });
+
+  it('says "No epics yet" in the lead and shows the one "No epic" group when the project has none', async () => {
+    const { el, text } = await render({
+      ...GROUPED,
+      [EPICS_PAGE]: ok({ items: [], nextCursor: null }),
+    });
+    expect(text(el.querySelector('app-page-header .wl-lead p'))).toBe(
+      'No epics yet. New issue with the type Epic makes one.',
+    );
+    expect(folds(el)).toEqual(['No epic']);
+    expect(switchOf(el)).toHaveLength(2);
+  });
+
+  it('shows One list with "The epics did not load." when the epics fail, the switch disabled until Try again loads them', async () => {
+    const { el, text, fixture, keys } = await render({
+      ...GROUPED,
+      [EPICS_PAGE]: ['offline', ok(EPICS)],
+    });
+    expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+    expect(text(el.querySelector('.epics-failed p'))).toBe('The epics did not load.');
+    expect(switchOf(el).every((button) => button.disabled)).toBe(true);
+    el.querySelector<HTMLButtonElement>('.epics-failed button')?.click();
+    await fixture.whenStable();
+    expect(el.querySelector('.epics-failed')).toBeNull();
+    expect(switchOf(el).some((button) => button.disabled)).toBe(false);
+    expect(folds(el)).toHaveLength(3);
+  });
+
+  it('folds a group: its rows leave, the fold is remembered for the project, and a reload reads nothing for it until it opens', async () => {
+    const { el, fixture, server } = await render(GROUPED);
+    const fold = () => el.querySelector<HTMLButtonElement>('app-backlog-group button.fold');
+    fold()?.click();
+    await fixture.whenStable();
+    expect(fold()?.getAttribute('aria-expanded')).toBe('false');
+    expect(el.querySelector('li[data-key="FLT-1"]')).toBeNull();
+    expect(JSON.parse(localStorage.getItem('wilco:backlog:FLT:closed') ?? '[]')).toEqual([
+      'FLT-180',
+    ]);
+    fixture.destroy();
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const again = await render(GROUPED);
+    const paths = again.server.calls.map((call) => `${call.method} ${call.path}`);
+    expect(paths).not.toContain(group('FLT-180'));
+    expect(again.el.querySelector('li[data-key="FLT-1"]')).toBeNull();
+    again.el.querySelector<HTMLButtonElement>('app-backlog-group button.fold')?.click();
+    await again.fixture.whenStable();
+    expect(again.server.calls.map((call) => `${call.method} ${call.path}`)).toContain(
+      group('FLT-180'),
+    );
+    expect(again.el.querySelector('li[data-key="FLT-1"]')).not.toBeNull();
+    expect(localStorage.getItem('wilco:backlog:FLT:closed')).toBe('[]');
+    void server;
+  });
+
+  it('offers "Show more epics" before "No epic" while the epics have another page', async () => {
+    const third = { ...EPICS.items[0]!, key: 'FLT-240', title: 'Stop sheet redesign' };
+    const { el, fixture, text } = await render({
+      ...GROUPED,
+      [EPICS_PAGE]: ok({ ...EPICS, nextCursor: 'c1' }),
+      'GET /projects/FLT/epics?limit=20&cursor=c1': ok({ items: [third], nextCursor: null }),
+      [group('FLT-240')]: page([]),
+    });
+    const more = [...el.querySelectorAll('button')].find((b) => text(b) === 'Show more epics');
+    expect(more?.closest('.groups')?.lastElementChild?.matches('app-backlog-group')).toBe(true);
+    more?.click();
+    await fixture.whenStable();
+    expect(folds(el)).toEqual([
+      'Driver app works offline in tunnels and car parks',
+      'Depot handover',
+      'Stop sheet redesign',
+      'No epic',
+    ]);
+    expect([...el.querySelectorAll('button')].some((b) => text(b) === 'Show more epics')).toBe(
+      false,
+    );
+  });
+
+  it('keeps focus on a row moved with Alt+Arrow inside its group', async () => {
+    const { press, row } = await render({
+      ...GROUPED,
+      'POST /projects/FLT/order': PLACED,
+    });
+    await press('FLT-2', 'ArrowUp');
+    await vi.waitFor(() =>
+      expect(document.activeElement).toBe(row('FLT-2')?.querySelector('a.wl-row-link')),
+    );
+    expect(row('FLT-2')?.nextElementSibling?.getAttribute('data-key')).toBe('FLT-1');
   });
 });

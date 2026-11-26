@@ -755,6 +755,39 @@ describe('BacklogStore', () => {
     const paths = (server: ReturnType<typeof setup>['server']) =>
       server.calls.map((call) => `${call.method} ${call.path}`);
 
+    it('shows One list in a project with no epic-level type, though grouped was asked for, and says nothing failed', async () => {
+      const plain = { ...FLEET, types: FLEET.types.filter((each) => each.level === 'standard') };
+      const { store, keys } = setup({ ...GROUPED, 'GET /projects/FLT': ok(plain) });
+      await store.load('FLT', { view: 'grouped' });
+      expect(store.state()).toBe('ready');
+      expect(store.view()).toBe('one');
+      expect(store.epicsFailed()).toBe(false);
+      expect(store.epics()).toBeNull();
+      expect([...store.lists().keys()]).toEqual(['backlog', 14, 15]);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    });
+
+    it('switches between the views quietly: the page stays ready and keeps its lists until the other view has loaded', async () => {
+      const { store, server, keys } = setup(GROUPED);
+      await store.load('FLT');
+      expect(store.view()).toBe('one');
+      const states: string[] = [];
+      const shown = store.switchView('grouped');
+      states.push(store.state());
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+      await shown;
+      states.push(store.state());
+      expect(states).toEqual(['ready', 'ready']);
+      expect(store.view()).toBe('grouped');
+      expect(keys('epic:FLT-180')).toEqual(['FLT-1', 'FLT-2']);
+      expect(
+        server.calls.filter((call) => call.path === '/projects/FLT/epics?limit=20'),
+      ).toHaveLength(1);
+      await store.switchView('one');
+      expect(store.view()).toBe('one');
+      expect([...store.lists().keys()]).toEqual(['backlog', 14, 15]);
+    });
+
     it('loads the epics, then each open group\'s first page with "No epic" last, beside today\'s project and sprint reads', async () => {
       const { store, server, keys } = setup(GROUPED);
       await store.load('FLT', { view: 'grouped' });
