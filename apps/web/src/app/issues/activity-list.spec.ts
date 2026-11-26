@@ -57,6 +57,8 @@ async function render(entries: ActivityItem[], fields: readonly ProjectField[] =
 describe('ActivityList', () => {
   it.each([
     [change('created', null), 'created this issue'],
+    [change('deleted', null), 'deleted this issue'],
+    [change('restored', null), 'restored this issue'],
     [
       change(
         'transitioned',

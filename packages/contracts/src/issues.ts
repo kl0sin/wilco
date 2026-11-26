@@ -119,7 +119,7 @@ export const issueListSchema = z.object({
 export type IssueList = z.infer<typeof issueListSchema>;
 
 export const historyChangeSchema = z.object({
-  kind: z.enum(['created', 'field_changed', 'transitioned']),
+  kind: z.enum(['created', 'field_changed', 'transitioned', 'deleted', 'restored']),
   field: z.nullable(z.string()),
   oldId: z.nullable(z.string()),
   newId: z.nullable(z.string()),

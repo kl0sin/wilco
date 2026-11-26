@@ -728,6 +728,100 @@ export class IssueService {
       .catch(missingIssue);
   }
 
+  // Spec sections 7 and 9: a project Admin deletes an issue softly (deleted_at, deleted_by and one `deleted` history row) and restores it (one `restored` row); version + 1 each. A deleted issue answers 404 to everyone, so a restore is asked for by key.
+  async remove(access: Access, issueKey: string): Promise<void> {
+    await this.setDeleted(access, issueKey, 'deleted');
+  }
+
+  async restore(access: Access, issueKey: string): Promise<Issue> {
+    const issue = await this.setDeleted(access, issueKey, 'restored');
+    if (!issue) throw new Error('The issue just restored cannot be read back.');
+    return issue;
+  }
+
+  // Under the project lock creates and moves take, as both change what the project's lists hold. Order of refusals, the comment delete's: hidden or missing 404 (not recorded), no `administer` 403 (recorded, whether or not the issue is deleted), already as asked nothing written, archived 409; a restore whose status or type was retired meanwhile 409 (where it would go is not decided: M7 decision 6). Answers the restored issue.
+  private async setDeleted(
+    access: Access,
+    issueKey: string,
+    kind: 'deleted' | 'restored',
+  ): Promise<Issue | undefined> {
+    const { caller } = access;
+    const parsed = parseIssueKey(issueKey);
+    if (!parsed) throw refuse.issueNotFound();
+    const key = `${parsed.projectKey}-${parsed.number}`;
+    const missingIssue = (error: unknown): never => {
+      throw isApiError(error, 'project_not_found') ? refuse.issueNotFound() : error;
+    };
+    const project = await readableProject(this.db, access, parsed.projectKey).catch(missingIssue);
+    const restoring = kind === 'restored';
+    return this.audit
+      .refusals(() =>
+        this.db.transaction().execute(async (trx) => {
+          const locked = await lockProject(trx, project.id);
+          await stillActive(trx, access, project.id);
+          stillMay(access, locked, 'read');
+          const current = await trx
+            .selectFrom('issue')
+            .select(['id', 'type_id', 'status_id', 'deleted_at'])
+            .where('project_id', '=', project.id)
+            .where('number', '=', parsed.number)
+            .forNoKeyUpdate()
+            .executeTakeFirst();
+          if (!current) throw refuse.issueNotFound();
+          const projectRow = subject('Project', {
+            id: locked.id,
+            visibility: locked.visibility as Visibility,
+          });
+          if (!allowed(access.ability, 'administer', projectRow))
+            throw new Denied({
+              action: restoring ? 'issue_restored' : 'issue_deleted',
+              outcome: 'denied',
+              ...byCaller(caller),
+              target: { type: 'issue', id: current.id },
+              details: { key },
+            });
+          const readBack = async () =>
+            restoring ? (await this.load(trx, idIs(current.id)))?.issue : undefined;
+          // Before the archive, as the comment delete: a repeat whose first answer was lost still gets it.
+          if ((current.deleted_at === null) === restoring) return readBack();
+          if (locked.archived_at !== null) throw refuse.archived();
+          if (restoring) {
+            const { rows } = await sql`
+              select from issue_type t, status s
+              where t.id = ${current.type_id} and s.id = ${current.status_id}
+                and (t.retired_at is not null or s.retired_at is not null)`.execute(trx);
+            if (rows.length > 0)
+              throw apiError(
+                409,
+                'restore_retired',
+                "This issue's status or type was retired after it was deleted.",
+              );
+          }
+          await trx
+            .updateTable('issue')
+            .set((eb) => ({
+              deleted_at: restoring ? null : sql<Date>`now()`,
+              deleted_by: restoring ? null : caller.userId,
+              version: eb('version', '+', 1),
+              updated_at: sql`now()`,
+            }))
+            .where('id', '=', current.id)
+            .execute();
+          await trx
+            .insertInto('issue_event')
+            .values({
+              ...actorColumns(caller),
+              issue_id: current.id,
+              project_id: project.id,
+              kind,
+            })
+            .execute();
+          return readBack();
+        }),
+      )
+      .catch(missingIssue);
+  }
+
   // A key that is malformed, unknown, deleted, in a project the caller cannot see, or refused on the ability is not found. `db` is a caller's transaction when it reads back what it just wrote (the board move).
   async get(access: Access, issueKey: string, db: Kysely<DB> = this.db): Promise<Issue> {
     const parsed = parseIssueKey(issueKey);

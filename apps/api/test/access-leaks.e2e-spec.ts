@@ -60,6 +60,8 @@ describe('a private project leaks nowhere', () => {
       '/issues/NOPE-1/transition',
       { version: 1, toStatusId: '019aa0c0-0000-7000-8000-000000000001' },
     ],
+    ['DELETE', '/issues/SEC-1', '/issues/NOPE-1', undefined],
+    ['POST', '/issues/SEC-1/restore', '/issues/NOPE-1/restore', {}],
   ] as const)('%s %s answers exactly like a missing key', async (method, hidden, missing, body) => {
     const fill = (path: string) => path.replace('TOM', tom.userId).replace('ANNA', f.anna.userId);
     const send = (path: string) => {

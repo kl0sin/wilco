@@ -36,6 +36,8 @@ export type AuditDetails = {
   issue_created: { key: string };
   issue_updated: { key: string };
   issue_transitioned: { key: string };
+  issue_deleted: { key: string };
+  issue_restored: { key: string };
   // Refusals of comment commands, the issue as target (comments design, "Permissions"); ids and keys only, never a body.
   comment_added: { key: string };
   comment_edited: { key: string; commentId: string };
@@ -129,6 +131,8 @@ export const AUDIT_DETAIL_KEYS: { readonly [A in AuditAction]: readonly string[]
   issue_created: ['key'],
   issue_updated: ['key'],
   issue_transitioned: ['key'],
+  issue_deleted: ['key'],
+  issue_restored: ['key'],
   comment_added: ['key'],
   comment_edited: ['key', 'commentId'],
   comment_deleted: ['key', 'commentId'],

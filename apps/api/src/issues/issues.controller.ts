@@ -1,5 +1,16 @@
 import type { ServerResponse } from 'node:http';
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+} from '@nestjs/common';
 import {
   type CreateIssue,
   createIssueSchema,
@@ -111,5 +122,19 @@ export class IssuesController {
     @Body(new ZodPipe(transitionIssueSchema)) body: TransitionIssue,
   ): Promise<Issue> {
     return this.issues.transition(access, key, body);
+  }
+
+  // Project Admins only (spec section 9); no body. 204 also when it was already deleted.
+  @Delete('issues/:key')
+  @HttpCode(204)
+  async remove(@CurrentAccess() access: Access, @Param('key') key: string): Promise<void> {
+    await this.issues.remove(access, key);
+  }
+
+  // The deleted issue back where it was; a live one is answered as it is.
+  @Post('issues/:key/restore')
+  @HttpCode(200)
+  restore(@CurrentAccess() access: Access, @Param('key') key: string): Promise<Issue> {
+    return this.issues.restore(access, key);
   }
 }

@@ -35,6 +35,8 @@ describe('audit details', () => {
       issue_created: ['key'],
       issue_updated: ['key'],
       issue_transitioned: ['key'],
+      issue_deleted: ['key'],
+      issue_restored: ['key'],
       comment_added: ['key'],
       comment_edited: ['key', 'commentId'],
       comment_deleted: ['key', 'commentId'],

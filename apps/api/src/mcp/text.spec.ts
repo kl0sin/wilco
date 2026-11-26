@@ -293,6 +293,14 @@ describe('historyLines', () => {
       { field: 'rank', oldDisplay: null, newDisplay: 'after FLT-512' },
       'moved this in the order, after FLT-512',
     ],
+    [
+      { kind: 'deleted' as const, field: null, oldDisplay: null, newDisplay: null },
+      'deleted this issue',
+    ],
+    [
+      { kind: 'restored' as const, field: null, oldDisplay: null, newDisplay: null },
+      'restored this issue',
+    ],
   ])('says %o as %s', (change, words) => {
     const page = {
       items: [

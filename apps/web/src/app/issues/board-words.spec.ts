@@ -20,6 +20,7 @@ describe('lastChangeWords', () => {
         'moved this to Code review',
       ],
       [{ kind: 'created' }, 'created this'],
+      [{ kind: 'restored' }, 'restored this'],
       [{ field: 'title', newDisplay: 'A new title' }, 'changed the title'],
       [{ field: 'description' }, 'changed the description'],
       [{ field: 'type', newDisplay: 'Bug' }, 'changed the type'],

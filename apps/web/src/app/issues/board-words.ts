@@ -3,6 +3,7 @@ import type { LastChange } from '@wilco/contracts';
 /** What the last change did, in the activity's words shortened for a card (plan decisions 9, 32): "moved this to Code review", "created this", "changed the title". People are not frozen in history (spec 8), so an assignee change says "assigned this" or "unassigned this" from whether the card has an assignee now (the change is the newest row, so the card shows its result). A custom field (its id is the field) says "changed a field"; a kind it does not know (one added later, such as `commented`) "changed this". */
 export function lastChangeWords(change: LastChange, assigned = true): string {
   if (change.kind === 'created') return $localize`created this`;
+  if (change.kind === 'restored') return $localize`restored this`;
   if (change.kind === 'transitioned')
     return change.newDisplay === null
       ? $localize`moved this`

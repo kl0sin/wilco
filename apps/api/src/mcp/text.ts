@@ -267,6 +267,8 @@ function changeWords(change: HistoryChange): string {
   const from = change.oldDisplay === null ? null : oneLine(change.oldDisplay);
   const to = change.newDisplay === null ? null : oneLine(change.newDisplay);
   if (change.kind === 'created') return 'created this issue';
+  if (change.kind === 'deleted') return 'deleted this issue';
+  if (change.kind === 'restored') return 'restored this issue';
   if (change.kind === 'transitioned') return `moved this from ${from} to ${to}`;
   switch (change.field) {
     case 'resolution':
