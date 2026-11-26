@@ -137,7 +137,7 @@ describe('IssuePage, its commands for the command menu', () => {
     release();
     await fixture.whenStable();
     expect(commands()?.loading).toBeUndefined();
-    expect(commands()?.verbs.length).toBe(8);
+    expect(commands()?.verbs.length).toBe(9);
   });
 
   it('offers neither loading nor a verb for an issue that is not there', async () => {
