@@ -57,7 +57,7 @@ import { LinkSearch } from './link-search';
 import {
   linkRefused,
   linked,
-  linkedAgain,
+  putBack,
   removeName,
   removed,
   undoRefused,
@@ -1152,17 +1152,13 @@ export class IssuePage {
   private async undoRemove(link: IssueLink): Promise<void> {
     if (this.undoOffer !== link) return;
     this.undoOffer = null;
-    this.toasts.withdraw();
     const key = link.issue.key;
+    // Said at once, as the row shows back at once, the board's Undo pattern ("Moved DSP-6 back to To do."); the toast's status region says it, and a refusal replaces it.
+    this.toasts.show(putBack(key), 'done');
     const undoing = this.store.undoRemove(link);
     this.soon(() => this.linksSection()?.focusRemove(link.id));
     const outcome = await undoing;
-    if (outcome.ok) {
-      // The toast's sentence turns true again, as the board's Undo does; the toast's status region says it.
-      this.toasts.show(linkedAgain(key), 'done');
-      return;
-    }
-    if (outcome.reason === 'dropped') return;
+    if (outcome.ok || outcome.reason === 'dropped') return;
     if (outcome.reason === 'failed') {
       this.undoOffer = link;
       this.toasts.show(undoRefused(key, outcome, null) ?? '', 'failure', undefined, {

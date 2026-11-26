@@ -713,5 +713,15 @@ describe('ActivityList', () => {
         'Scanner drops reads at the loading bay',
       ]);
     });
+
+    it('draws the key in the issue key look at the sentence size, as the order sentence does, not as a text link', async () => {
+      const { el } = await render([entry([linked('link_added', 'blocks')])]);
+      const link = el.querySelector<HTMLAnchorElement>('.line a') as HTMLAnchorElement;
+      const key = link.querySelector('app-issue-key');
+      expect([key?.getAttribute('data-size'), link.classList.contains('wl-link')]).toEqual([
+        'sm',
+        false,
+      ]);
+    });
   });
 });

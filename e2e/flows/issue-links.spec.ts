@@ -156,17 +156,18 @@ async function signIn(page: Page, email: string, name: string): Promise<void> {
   await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 }
 
-/** A person's own page, signed in, at a width; touch at 390. */
+/** A person's own page, signed in, at a width; touch at 390, or at any width with `touch`. */
 async function as(
   browser: Browser,
   who: { email: string; name: string },
   width = 1440,
-  extra: { reducedMotion?: 'reduce' } = {},
+  extra: { reducedMotion?: 'reduce'; touch?: boolean } = {},
 ): Promise<{ context: BrowserContext; page: Page }> {
+  const { touch = width < 640, ...rest } = extra;
   const context = await browser.newContext({
     viewport: { width, height: width < 640 ? 844 : 900 },
-    ...(width < 640 ? { hasTouch: true, isMobile: true } : {}),
-    ...extra,
+    ...(touch ? { hasTouch: true, isMobile: true } : {}),
+    ...rest,
   });
   const page = await context.newPage();
   await signIn(page, who.email, who.name);
@@ -326,10 +327,12 @@ test.describe.serial('the Linked issues section', () => {
     const linked = options(page).filter({ hasText: new RegExp(`^\\s*${k(2)}(?!\\d)`) });
     await expect(linked).toContainText('Already linked: blocked by');
     await expect(linked).toHaveAttribute('aria-disabled', 'true');
-    await linked.click();
+    // Forced: Playwright will not press an aria-disabled element, though a person's pointer can, and the reason is the answer to that press.
+    await linked.click({ force: true });
     await expect(note(page)).toHaveText(`${k(2)}: already linked: blocked by.`);
     await findKey(page, `${ROAD}-1`);
     await expect(options(page).first()).toContainText('You can only read it');
+    // The mark comes from GET /projects, which lists the archived projects a person reads, with their archivedAt (the MCP list leaves them out); the title search leaves them out, the exact key finds it.
     await findKey(page, `${OLD}-1`);
     await expect(options(page).first()).toContainText('Its project is archived');
     await checkAccessibility(page, 'the picker with refused results');
@@ -354,7 +357,10 @@ test.describe.serial('the Linked issues section', () => {
     const { context, page } = await as(browser, PIOTR);
     await page.goto(`/issues/${k(1)}`);
     const remove = section(page).getByRole('button', { name: `Remove the link to ${k(4)}` });
+    // With a mouse, Remove is out of sight until its row is pointed at.
+    await expect(remove).toHaveCSS('opacity', '0');
     await rowLink(page, k(4)).hover();
+    await expect(remove).toHaveCSS('opacity', '1');
     await remove.click();
     await expect(rowLink(page, k(4))).toHaveCount(0);
     // It was the last row (Relates to): focus goes to the one before it, the last of Duplicated by.
@@ -370,7 +376,9 @@ test.describe.serial('the Linked issues section', () => {
     await expect(rowLink(page, k(4))).toBeVisible();
     await expect(remove).toBeFocused();
     await expect(remove).not.toHaveAttribute('aria-disabled', 'true');
-    await expect(said(page)).toHaveText(`Linked ${k(4)} again.`);
+    // Said in the toast's status region as Undo is pressed, in the board's Undo pattern ("Moved DSP-6 back to To do."), not by the announcer.
+    await expect(toast).toContainText(`The link to ${k(4)} is back.`);
+    await expect(toast.getByRole('button', { name: 'Undo' })).toHaveCount(0);
     const lines = activity(page).locator(':scope > li');
     await expect(lines.nth(0)).toContainText(`${PIOTR.name} linked this issue: relates to ${k(4)}`);
     await expect(lines.nth(1)).toContainText(`${PIOTR.name} removed a link: relates to ${k(4)}`);
@@ -424,7 +432,7 @@ test.describe.serial('the Linked issues section', () => {
     await context.close();
   });
 
-  test('at 390 with touch: the picker from the button, Remove in sight, no sideways scroll', async ({
+  test('at 390 with touch: the picker from the button, Remove in sight, no sideways scroll; Remove in sight on a touch screen over 640 too', async ({
     browser,
   }) => {
     const { context, page } = await as(browser, PIOTR, 390);
@@ -434,6 +442,9 @@ test.describe.serial('the Linked issues section', () => {
     ).toHaveCSS('opacity', '1');
     await linkButton(page).tap();
     await expect(find(page)).toBeFocused();
+    // No key hints on a touch screen, (pointer: coarse).
+    expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
+    await expect(section(page).locator('.hints')).toBeHidden();
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -441,6 +452,14 @@ test.describe.serial('the Linked issues section', () => {
     ).toBeLessThanOrEqual(0);
     await checkAccessibility(page, 'the section at 390');
     await context.close();
+    // Over 640 the width rule no longer holds: Remove is in sight at rest by (hover: none) alone, as a tablet has it.
+    const tablet = await as(browser, PIOTR, 900, { touch: true });
+    await tablet.page.goto(`/issues/${k(1)}`);
+    expect(await tablet.page.evaluate(() => matchMedia('(hover: none)').matches)).toBe(true);
+    await expect(
+      section(tablet.page).getByRole('button', { name: `Remove the link to ${k(2)}` }),
+    ).toHaveCSS('opacity', '1');
+    await tablet.context.close();
   });
 
   test('under reduced motion nothing moves when a link comes and goes', async ({ browser }) => {

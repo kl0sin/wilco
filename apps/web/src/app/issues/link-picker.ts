@@ -105,12 +105,15 @@ let pickers = 0;
         >
           <app-status-glyph [color]="option.status.color" />
           <app-issue-key size="sm" [key]="option.key" />
-          <span class="title"
-            >{{ option.title }}<span class="tw:sr-only">, {{ option.status.name }}</span></span
-          >
-          @if (option.why; as why) {
-            <span class="reason">{{ why }}</span>
-          }
+          <!-- The title and the reason in one cell from the title's track to the row's end, so the reason never widens the card's shared tracks (an item over the 1fr track sizes no auto track) and the rows above stay still. -->
+          <span class="text"
+            ><span class="title"
+              >{{ option.title }}<span class="tw:sr-only">, {{ option.status.name }}</span></span
+            >
+            @if (option.why; as why) {
+              <span class="reason">{{ why }}</span>
+            }
+          </span>
         </li>
       }
     </ul>
@@ -214,10 +217,18 @@ let pickers = 0;
     .refused[aria-selected='true'] {
       background: var(--hover);
     }
+    /* The title's cell: the title gives way to the reason at its end. */
+    .text {
+      grid-column: 3 / -1;
+      display: flex;
+      align-items: baseline;
+      gap: var(--space-12);
+      min-inline-size: 0;
+    }
     /* Positioned, so its hidden status words are clipped with the title, never widening the page. */
     .title {
       position: relative;
-      grid-column: 3;
+      flex: 1;
       min-inline-size: 0;
       overflow: hidden;
       white-space: nowrap;
@@ -232,7 +243,6 @@ let pickers = 0;
       color: var(--text3);
     }
     .reason {
-      grid-column: 4 / -1;
       white-space: nowrap;
     }
     .note {
@@ -266,8 +276,13 @@ let pickers = 0;
       }
     }
     @media (width < 640px) {
-      .reason {
+      .text {
         grid-column: 3;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+      }
+      .reason {
         margin-block-start: calc(-1 * var(--space-2));
       }
     }

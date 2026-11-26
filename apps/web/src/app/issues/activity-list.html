@@ -282,11 +282,11 @@
   }
 </ng-template>
 
-<!-- The other end of a link in a sentence: its current key, a link to its page, its title on hover (links plan decision 15). -->
+<!-- The other end of a link in a sentence: its current key in the issue key's look, as the order sentence and the section's rows draw a key, a link to its page, its title on hover (links plan decision 15). -->
 <ng-template #linkedKey let-issue>
-  <a appLink class="value" [routerLink]="['/issues', issue.key]" [title]="issue.title">{{
-    issue.key
-  }}</a>
+  <a class="value key-link" [routerLink]="['/issues', issue.key]" [title]="issue.title"
+    ><app-issue-key size="sm" [key]="issue.key"
+  /></a>
 </ng-template>
 
 <!-- A custom value in a sentence: a person with their face, anything else as its words. -->

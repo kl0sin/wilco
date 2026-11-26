@@ -3549,8 +3549,9 @@ describe('IssuePage, linked issues', () => {
     expect([
       p.keys(),
       p.remove('FLT-212')?.getAttribute('aria-disabled'),
+      toasts().message(),
       toasts().current()?.action,
-    ]).toEqual([['FLT-212', 'FLT-230'], 'true', undefined]);
+    ]).toEqual([['FLT-212', 'FLT-230'], 'true', 'The link to FLT-212 is back.', undefined]);
     wait.open();
     await p.fixture.whenStable();
     expect([
@@ -3561,13 +3562,13 @@ describe('IssuePage, linked issues', () => {
       as: 'blocked_by',
       other: 'FLT-212',
     });
-    // The toast's sentence turns true again, said once by the toast's own status region.
+    // The sentence said at the press stays, said once by the toast's own status region.
     expect([
       toasts().message(),
       toasts().current()?.tone,
       toasts().current()?.action,
       await said(),
-    ]).toEqual(['Linked FLT-212 again.', 'done', undefined, '']);
+    ]).toEqual(['The link to FLT-212 is back.', 'done', undefined, '']);
   });
 
   it('takes the row away again when the Undo is refused, focus on Link an issue, and says why', async () => {

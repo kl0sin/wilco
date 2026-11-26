@@ -169,8 +169,8 @@ export function unlinkRefused(
   }
 }
 
-/** Said after the toast's Undo put the link back ("Undo"). */
-export const linkedAgain = (key: string): string => $localize`Linked ${key}:key: again.`;
+/** Said in the toast as the Undo is pressed and the row shows back, as the board's Undo says "Moved DSP-6 back to To do." ("Undo"). */
+export const putBack = (key: string): string => $localize`The link to ${key}:key: is back.`;
 
 /** Not saved (a network failure): the same Undo is offered again. */
 export const undoNotSaved = (key: string): string =>

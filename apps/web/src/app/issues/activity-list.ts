@@ -12,7 +12,6 @@ import type {
 } from '@wilco/contracts';
 import { Face } from '../ui/atoms/face';
 import { IssueKey } from '../ui/atoms/issue-key';
-import { LinkDirective } from '../ui/atoms/link';
 import { Mark } from '../ui/atoms/mark';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityLabel } from '../ui/atoms/priority-label';
@@ -86,7 +85,6 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     NgTemplateOutlet,
     Face,
     IssueKey,
-    LinkDirective,
     Mark,
     PersonLabel,
     PriorityLabel,
@@ -138,12 +136,17 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
       font-weight: var(--fw-ui);
       color: var(--text);
     }
-    /* The other end of a link ("linked this issue: blocked by DSP-212") flows in the sentence at its size; a link inside a sentence is the 24 px target's own exception (WCAG 2.5.8). */
-    a.value {
-      display: inline;
-      min-block-size: 0;
-      font-size: inherit;
-      line-height: inherit;
+    /* The other end of a link ("linked this issue: blocked by DSP-212"): the key as the order sentence draws one, on the sentence's line; no underline, and under the pointer the --canvas fill a list row takes (list.css), its padding outside the sentence's spaces so the fill never touches the words beside it. A link inside a sentence is the 24 px target's own exception (WCAG 2.5.8). */
+    .key-link {
+      padding-inline: var(--space-2);
+      border-radius: var(--radius-sm);
+      text-decoration: none;
+      transition: var(--transition-colors);
+    }
+    @media (hover: hover) {
+      .key-link:hover {
+        background: var(--canvas);
+      }
     }
     /* A key in a sentence ("after FLT-512") is never broken inside, though the body breaks long words anywhere (sprint frame 18). */
     a.value,

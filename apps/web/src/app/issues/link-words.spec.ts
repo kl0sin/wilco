@@ -7,7 +7,7 @@ import {
   PILL_WORDS,
   linkRefused,
   linked,
-  linkedAgain,
+  putBack,
   nothingMatches,
   reasonLinked,
   reasonNote,
@@ -146,7 +146,7 @@ describe('link words', () => {
 
   it('words an Undo put back, refused with the reason in the words of Linking, and not saved', () => {
     expect([
-      linkedAgain('DSP-212'),
+      putBack('DSP-212'),
       undoRefused('DPF-41', { ok: false, reason: 'archived' }, 'Depot floor'),
       undoRefused('DSP-212', { ok: false, reason: 'forbidden' }, null),
       undoRefused(
@@ -158,7 +158,7 @@ describe('link words', () => {
       undoRefused('DSP-212', { ok: false, reason: 'failed' }, null),
       undoRefused('DSP-212', { ok: false, reason: 'dropped' }, null),
     ]).toEqual([
-      'Linked DSP-212 again.',
+      'The link to DSP-212 is back.',
       'The link to DPF-41 was not put back. Depot floor is archived: its issues cannot be linked.',
       'The link to DSP-212 was not put back. You cannot change both of these issues.',
       'The link to DSP-212 was not put back. Not linked: it would close a loop of blockers (DSP-214, DSP-212).',
