@@ -61,7 +61,7 @@
   text-wrap: pretty;
 }
 
-/* One line: the stuck chip whole, the labels on what is left of it (they fit themselves to it). */
+/* One line: the blocked chip whole, the stuck chip whole, short or hidden, the labels on what is left of it (they fit themselves to it). */
 .chips {
   display: flex;
   align-items: center;

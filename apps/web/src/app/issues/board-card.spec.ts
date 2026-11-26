@@ -1,11 +1,11 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { BoardCard, EpicRef } from '@wilco/contracts';
+import type { BoardCard, Blocker, EpicRef } from '@wilco/contracts';
 import { declared } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { windowDays, type CardMove } from './board';
-import { BoardCardView } from './board-card';
+import { BoardCardView, stuckForm } from './board-card';
 import { EPIC_FILTER, type EpicFilter } from './epic-filter';
 import { BOARD, boardCard, PEOPLE, status } from './testing';
 
@@ -173,9 +173,7 @@ describe('BoardCardView', () => {
     const chip = stuck.host.querySelector('app-chip') as HTMLElement;
     expect(chip.getAttribute('data-tone')).toBe('warn');
     expect(words(chip.querySelector('[aria-hidden="true"]'))).toBe('4 days here, usually 1 day');
-    expect(words(chip.querySelector('.tw\\:sr-only'))).toBe(
-      'Stuck: 4 days in In progress, usually 1 day',
-    );
+    expect(words(chip.nextElementSibling)).toBe('Stuck: 4 days in In progress, usually 1 day');
     TestBed.resetTestingModule();
     const quick = await render(
       boardCard('FLT-512', { status: status('In progress'), stuck: { days: 3, usualDays: 0 } }),
@@ -402,5 +400,198 @@ describe('BoardCardView', () => {
     expect(sheet()).toBeNull();
     expect(fixture.componentInstance.picked).toHaveLength(1);
     document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
+
+  describe('the one chip line (links design, "The one-line rule")', () => {
+    const DSP_212: Blocker = {
+      key: 'DSP-212',
+      title: 'Keep the active route when the app goes to the background',
+      status: status('In progress'),
+      assignee: PEOPLE.anna,
+    };
+    const DPF_41: Blocker = {
+      key: 'DPF-41',
+      title: 'Update the depot tablets to the new OS build',
+      status: status('To do'),
+      assignee: null,
+    };
+    const stuck = (overrides: Partial<BoardCard> = {}) =>
+      boardCard('FLT-509', {
+        status: status('In progress'),
+        stuck: { days: 4, usualDays: 2 },
+        labels: ['fuel cards', 'reports'],
+        ...overrides,
+      });
+
+    /** jsdom lays nothing out: the line is `room` wide, the blocked chip `blocked`, the stuck chip 162 whole and 80 short (0 when hidden), a label 80, "+N" 28; the labels get what the chips leave (no gap, as jsdom computes none). */
+    function layout(room: number, blocked: number) {
+      const stuckWidth = (chip: Element) =>
+        (chip as HTMLElement).style.display === 'none'
+          ? 0
+          : chip.querySelector('.whole')?.hasAttribute('hidden')
+            ? 80
+            : 162;
+      const width = (element: Element): number => {
+        if (element.matches('.chips')) return room;
+        if (element.matches('app-blocked-chip')) return blocked;
+        if (element.matches('app-chip[data-tone="warn"]')) return stuckWidth(element);
+        if (element.matches('app-label-chips')) {
+          const line = element.closest('.chips')!;
+          const chip = line.querySelector('app-chip[data-tone="warn"]');
+          return Math.max(
+            0,
+            room -
+              (line.querySelector('app-blocked-chip') ? blocked : 0) -
+              (chip ? stuckWidth(chip) : 0),
+          );
+        }
+        if (element.matches('.label')) return 80;
+        if (element.matches('.probe')) return 28;
+        return 0;
+      };
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: Element,
+      ) {
+        const w = width(this);
+        return {
+          x: 0,
+          y: 0,
+          top: 0,
+          left: 0,
+          right: w,
+          bottom: 22,
+          width: w,
+          height: 22,
+        } as DOMRect;
+      });
+      vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (
+        this: Element,
+      ) {
+        return width(this);
+      });
+    }
+
+    /** Renders with the layout stubbed and paints twice, so the labels fit what the chips left (a ResizeObserver does it in a browser). */
+    async function laidOut(card: BoardCard, room: number, blocked: number) {
+      layout(room, blocked);
+      const page = await render(card);
+      page.fixture.componentInstance.card.set({ ...card, labels: [...card.labels] });
+      await page.fixture.whenStable();
+      const line = page.host.querySelector('.chips') as HTMLElement;
+      const chip = line.querySelector('app-chip[data-tone="warn"]') as HTMLElement | null;
+      const visible = (node: Element | null | undefined) => !!node && !node.hasAttribute('hidden');
+      return {
+        ...page,
+        line,
+        chip,
+        form: () =>
+          !chip
+            ? null
+            : chip.style.display === 'none'
+              ? 'hidden'
+              : visible(chip.querySelector('.whole'))
+                ? 'whole'
+                : 'short',
+        shown: () =>
+          words(chip && [...chip.querySelectorAll('[aria-hidden="true"]')].find(visible)),
+        labels: () => [
+          line.querySelectorAll('app-label-chips > .label:not([hidden])').length,
+          words(line.querySelector('app-label-chips .more:not(.probe):not([hidden])')) ?? null,
+        ],
+      };
+    }
+
+    afterEach(() => vi.restoreAllMocks());
+
+    it('chooses the stuck chip’s form from the widths alone: whole with room for "+N" after it, short when only it fits, hidden when even short passes the line', () => {
+      // No blocker: the whole sentence and "+N" fit, as every card did before links.
+      expect(stuckForm(278, 6, 0, 162, 80, 28)).toBe('whole');
+      // "Blocked by DPF-41" (144) and the whole sentence (162) are 312: short.
+      expect(stuckForm(278, 6, 144, 162, 80, 28)).toBe('short');
+      // Without labels the whole sentence still has to fit beside the blocked chip.
+      expect(stuckForm(278, 6, 144, 162, 80, 0)).toBe('short');
+      expect(stuckForm(358, 6, 144, 162, 80, 28)).toBe('whole');
+      // A long key with "+9": the blocked chip stays whole and the stuck chip goes.
+      expect(stuckForm(278, 6, 230, 162, 80, 28)).toBe('hidden');
+    });
+
+    it('shows the whole stuck chip with room for it, and no title', async () => {
+      const card = await laidOut(stuck(), 278, 0);
+      expect([card.form(), card.shown(), card.chip?.getAttribute('title') ?? null]).toEqual([
+        'whole',
+        '4 days here, usually 2 days',
+        null,
+      ]);
+    });
+
+    it('shortens the stuck chip after the blocked chip, its whole sentence in its title, the labels behind "+N"', async () => {
+      const card = await laidOut(stuck({ blockedBy: [DPF_41] }), 278, 144);
+      expect([card.form(), card.shown(), card.chip?.getAttribute('title')]).toEqual([
+        'short',
+        '4 days here',
+        '4 days here, usually 2 days',
+      ]);
+      expect(card.labels()).toEqual([0, '+2']);
+      expect(card.line.firstElementChild?.tagName).toBe('APP-BLOCKED-CHIP');
+    });
+
+    it('lets the labels give way entirely where even "+N" has no room (two blockers and stuck)', async () => {
+      const card = await laidOut(stuck({ blockedBy: [DSP_212, DPF_41] }), 278, 180);
+      expect([card.form(), card.labels()]).toEqual(['short', [0, null]]);
+    });
+
+    it('hides the stuck chip where even its short form passes the line, and keeps its sentence in the link’s description', async () => {
+      const card = await laidOut(stuck({ blockedBy: [DSP_212, DPF_41] }), 278, 230);
+      expect(card.form()).toBe('hidden');
+      expect(card.described()).toContain('Stuck: 4 days in In progress, usually 2 days');
+      expect(card.described()).toContain('Labels: fuel cards, reports.');
+    });
+
+    it('describes the link in the design’s order: key row, last change, blocked, stuck, labels, mark', async () => {
+      const { described, link, host } = await render(
+        stuck({
+          blockedBy: [DSP_212, DPF_41],
+          changed: true,
+          lastChange: BOARD.cards[2]!.lastChange,
+        }),
+      );
+      const ids = (link().getAttribute('aria-describedby') ?? '').split(' ');
+      expect(ids.map((id) => id.replace(/^wl-card-\d+-/, ''))).toEqual([
+        'meta',
+        'last',
+        'blocked',
+        'chips',
+        'labels',
+        'mark',
+      ]);
+      expect(described().split(' | ')[2]).toBe(
+        'Blocked by DSP-212, Keep the active route when the app goes to the background, In progress; DPF-41, Update the depot tablets to the new OS build, To do.',
+      );
+      // The chip itself is a pointer shortcut: the sentence is said once, by the link.
+      expect(host.querySelector('app-blocked-chip')?.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('says a stuck card with no blockers as before', async () => {
+      const { described } = await render(BOARD.cards[5]!);
+      expect(described()).toContain('Stuck: 4 days in In progress, usually 1 day');
+      expect(described()).not.toContain('Blocked by');
+    });
+
+    it('draws no blocked chip and no blocked sentence for a card with no blockers', async () => {
+      const { host, link } = await render(stuck());
+      expect(host.querySelector('app-blocked-chip')).toBeNull();
+      expect(link().getAttribute('aria-describedby')).not.toMatch(/blocked/);
+    });
+
+    it('draws the chip line for a card that is only blocked, the blocked chip alone on it', async () => {
+      const { host } = await render(boardCard('FLT-1', { blockedBy: [DPF_41] }));
+      const line = host.querySelector('.chips') as HTMLElement;
+      expect(
+        [...line.children]
+          .filter((node) => !node.matches('.tw\\:sr-only'))
+          .map((node) => node.tagName),
+      ).toEqual(['APP-BLOCKED-CHIP']);
+      expect(words(line.querySelector('app-blocked-chip'))).toBe('Blocked by DPF-41');
+    });
   });
 });

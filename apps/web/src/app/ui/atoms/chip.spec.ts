@@ -1,6 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Chip, type ChipTone } from './chip';
+import { declared } from './testing';
 
 @Component({
   imports: [Chip],
@@ -31,6 +32,43 @@ describe('Chip', () => {
       ['quiet', null],
     ]);
     expect(chip?.textContent?.replace(/\s+/g, ' ').trim()).toBe('3 assigned to you');
+  });
+
+  it('draws the danger tone in the danger tint with no ring, 7 px before its glyph, and darkens it on hover only where there is hover (links design, "The blocked chip")', async () => {
+    @Component({
+      imports: [Chip],
+      template: `<app-chip tone="danger" i18n>Blocked by</app-chip>`,
+    })
+    class Danger {}
+    const fixture = TestBed.createComponent(Danger);
+    await fixture.whenStable();
+    const chip = (fixture.nativeElement as HTMLElement).querySelector('app-chip') as HTMLElement;
+    expect([
+      chip.getAttribute('data-tone'),
+      declared(chip, 'background'),
+      declared(chip, 'color').split(' | ').at(-1),
+      declared(chip, 'box-shadow').split(' | ').at(-1),
+      declared(chip, 'padding-inline-start'),
+      declared(chip, '--chip-glyph-pad'),
+    ]).toEqual([
+      'danger',
+      'var(--chip-danger-bg)',
+      'var(--chip-danger-text)',
+      'none',
+      'var(--chip-glyph-pad)',
+      '7px',
+    ]);
+    // The hover's filter differs by theme, so it is a token; jsdom matches no :hover, so the rule is read from the sheet.
+    const hover = [...document.styleSheets]
+      .flatMap((sheet) => [...sheet.cssRules])
+      .filter((rule): rule is CSSMediaRule => rule instanceof CSSMediaRule)
+      .filter((rule) => rule.conditionText.includes('hover: hover'))
+      .flatMap((rule) => [...rule.cssRules] as CSSStyleRule[])
+      .filter(
+        (rule) => rule.selectorText.includes('danger') && rule.selectorText.includes(':hover'),
+      )
+      .map((rule) => rule.style.getPropertyValue('filter'));
+    expect(hover).toEqual(['var(--chip-danger-hover)']);
   });
 
   it('is neutral unless told otherwise', async () => {

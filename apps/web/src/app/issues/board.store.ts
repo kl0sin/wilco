@@ -144,7 +144,9 @@ export class BoardStore {
   private readAt: string | null = null;
   /** Counts the moves the server agreed to, and keeps each with its answer until a read that began after it is shown: a read that began before a move was saved does not hold it yet, and the move is put on top of it (a reload racing a move never shows the card back where it was). */
   private saves = 0;
-  private saved: { move: Move; answer: Partial<BoardCard>; seq: number }[] = [];
+  private saved: { move: Move; answer: Partial<BoardCard>; seq: number; from?: string }[] = [];
+  /** The newest saves the next read replays on top of its answer although it begins after them (a move out of Done, which asks for that read), and only while that answer still shows the card in the status it left (`from`): a newer status in it is somebody else's later move. */
+  private carried = 0;
 
   /** A new page entry (plan decision 18): the visit from `BoardVisits`, else the answer's `lastVisit`, then remembered; the visit is stamped with the first answer's `readAt` once the whole board was shown (`stampOnceWhole`). */
   load(key: string, query: BoardLoad): Promise<void> {
@@ -377,8 +379,23 @@ export class BoardStore {
         // The server agreed: the move is part of what it holds now, with the answer's status, resolution and last change.
         this.pending = this.pending.filter((each) => each !== move);
         const answer = patch(result.data);
-        this.saved.push({ move, answer, seq: ++this.saves });
+        const was =
+          this.base &&
+          [...this.base.cards, ...this.base.done].find((card) => card.key === move.key);
+        // Out of Done (a drag or an Undo): only the server knows which blockers the issue now shows or meets, so the board is read (plan decision 27). That read keeps this move on top of what it answers while the answer still shows the card where it was, as a read racing it would: replaying it is pure, and the card never jumps back if the read is older than the move.
+        const outOfDone =
+          was?.status.category === 'done' && answer.status && answer.status.category !== 'done';
+        this.saved.push({
+          move,
+          answer,
+          seq: ++this.saves,
+          ...(outOfDone ? { from: was.status.id } : {}),
+        });
         this.paint(this.base && this.answered(this.applied(this.base, move), move.key, answer));
+        if (outOfDone) {
+          this.carried = 1;
+          void this.reload();
+        }
         const named = ref(result.data);
         return typeof named === 'string' ? { ok: true, move: named } : { ok: true };
       }
@@ -413,7 +430,8 @@ export class BoardStore {
 
   /** The project and `pages` pages of the board for `query`, as one board (a card two pages hold is shown once); a string for a missing or failed page (a refusal to read is missing: plan decision 29 answers it as a 404), null when a newer load took over. */
   private async read(run: number, query: BoardLoad | null, pages: number): Promise<Read | null> {
-    const since = this.saves;
+    const since = this.saves - this.carried;
+    this.carried = 0;
     const [project, first] = await Promise.all([
       this.api.get(`/projects/${encodeURIComponent(this.key)}`, projectDetailSchema),
       this.api.get(this.boardPath(query), boardSchema),
@@ -444,7 +462,12 @@ export class BoardStore {
     this.projectValue.set(project);
     this.shownValue.set(query);
     this.pages = pages;
-    this.saved = this.saved.filter((each) => each.seq > since);
+    const statusOf = (key: string) =>
+      [...board.cards, ...board.done].find((card) => card.key === key)?.status.id;
+    this.saved = this.saved.filter(
+      (each) =>
+        each.seq > since && (each.from === undefined || statusOf(each.move.key) === each.from),
+    );
     this.paint(
       this.saved.reduce(
         (shown, { move, answer }) => this.answered(this.applied(shown, move), move.key, answer),
@@ -484,9 +507,10 @@ export class BoardStore {
     return moveOnBoard(board, move.key, move.to, move.place, move.extra.resolution, move.after);
   }
 
-  /** The card as the server answered the move: its status, resolution and last change; its `changed` and `ticks` stay the board's. */
+  /** The card as the server answered the move: its status, resolution and last change; its `changed` and `ticks` stay the board's. Into Done, it blocks nothing any more and waits on nothing: it leaves every card's blocked chip and loses its own (plan decision 27), so `show` replaying it over a fresh read stays right. */
   private answered(board: Board, key: string, answer: Partial<BoardCard>): Board {
     if (answer.status === undefined) return board;
+    const done = answer.status.category === 'done';
     const patch = (card: BoardCard): BoardCard =>
       card.key === key
         ? {
@@ -494,8 +518,11 @@ export class BoardStore {
             status: answer.status ?? card.status,
             resolution: answer.resolution ?? null,
             lastChange: answer.lastChange ?? card.lastChange,
+            ...(done ? { blockedBy: [] } : {}),
           }
-        : card;
+        : done && card.blockedBy.some((one) => one.key === key)
+          ? { ...card, blockedBy: card.blockedBy.filter((one) => one.key !== key) }
+          : card;
     return { ...board, cards: board.cards.map(patch), done: board.done.map(patch) };
   }
 

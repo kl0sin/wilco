@@ -42,6 +42,7 @@
   --chip-branch: #2f6fe8;
   --chip-danger-bg: #ffebef;
   --chip-danger-text: #ae173b;
+  --chip-danger-hover: brightness(0.97) saturate(1.1); /* the blocked chip under the pointer (links design) */
   --customer: #975200;
   --danger-text: #be1c3e;
   --tick-person: #3f4860;
@@ -139,6 +140,7 @@
   --chip-branch: #6fa0ff;
   --chip-danger-bg: #46212d;
   --chip-danger-text: #ffb3c1;
+  --chip-danger-hover: brightness(1.12);
   --customer: #f2ad52;
   --danger-text: #ff8299;
   --tick-person: #c9d0e2;
@@ -234,6 +236,7 @@
     --chip-branch: #6fa0ff;
     --chip-danger-bg: #46212d;
     --chip-danger-text: #ffb3c1;
+    --chip-danger-hover: brightness(1.12);
     --customer: #f2ad52;
     --danger-text: #ff8299;
     --tick-person: #c9d0e2;

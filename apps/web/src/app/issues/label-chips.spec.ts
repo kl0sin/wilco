@@ -6,6 +6,7 @@ import { declared } from '../ui/atoms/testing';
 import { LABEL_FILTER, LabelChips, fitLabels, labelSentence } from './label-chips';
 
 const more = () => 28;
+const words = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
 
 describe('fitLabels', () => {
   it('shows every label that fits and no "+N"', () => {
@@ -45,6 +46,25 @@ describe('fitLabels', () => {
   });
 });
 
+describe('fitLabels giving way (links design, "The one-line rule")', () => {
+  it('keeps "+N" with no room for it unless asked to give way, and then hides it with every label', () => {
+    expect(fitLabels([80, 80], 20, 6, more)).toEqual({ shown: [], cap: null });
+    expect(fitLabels([80, 80], 20, 6, more, -1, 48, true)).toEqual({
+      shown: [],
+      cap: null,
+      gone: true,
+    });
+  });
+
+  it('keeps "+N" wherever it fits, giving way or not', () => {
+    expect(fitLabels([80, 80], 30, 6, more, -1, 48, true)).toEqual({ shown: [], cap: null });
+    expect(fitLabels([80, 80, 80, 80], 200, 6, more, -1, 48, true)).toEqual({
+      shown: [0, 1],
+      cap: null,
+    });
+  });
+});
+
 describe('labelSentence', () => {
   it('says every label in its order', () => {
     expect(labelSentence(['driver app', 'offline'])).toBe('Labels: driver app, offline.');
@@ -53,11 +73,23 @@ describe('labelSentence', () => {
 
 @Component({
   imports: [LabelChips],
-  template: `<app-label-chips [labels]="labels()" [issueKey]="key" />`,
+  template: `<app-label-chips [labels]="labels()" [issueKey]="key" [giveWay]="giveWay()" />`,
 })
 class Host {
   readonly labels = signal<readonly string[]>(['depot handover', 'Tablet', 'onboarding']);
+  readonly giveWay = signal(false);
   readonly key = 'DSP-224';
+}
+
+/** jsdom lays nothing out: each element is as wide as `width` says (0 for the rest), its client width too. */
+function layout(width: (element: Element) => number) {
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    const w = width(this);
+    return { x: 0, y: 0, top: 0, left: 0, right: w, bottom: 22, width: w, height: 22 } as DOMRect;
+  });
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+    return width(this);
+  });
 }
 
 const picks: [string, string][] = [];
@@ -174,6 +206,36 @@ describe('LabelChips', () => {
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await fixture.whenStable();
     expect(document.querySelector('.wl-label-pop')).toBeNull();
+  });
+
+  it('gives way entirely, "+N" too, where it is asked to and even "+N" has no room; otherwise "+N" stays (plan decision 25)', async () => {
+    const room = signal(20);
+    layout((element) =>
+      element.matches('app-label-chips')
+        ? room()
+        : element.matches('.label')
+          ? 80
+          : element.matches('.probe')
+            ? 28
+            : 0,
+    );
+    try {
+      const { host, fixture } = await render(true);
+      const seen = () => [
+        host.querySelectorAll(':scope > .label:not([hidden])').length,
+        host.querySelector('.more:not(.probe)')?.hasAttribute('hidden'),
+        words(host.querySelector('.more:not(.probe)')),
+      ];
+      expect(seen()).toEqual([0, false, '+3']);
+      fixture.componentInstance.giveWay.set(true);
+      await fixture.whenStable();
+      expect(seen()).toEqual([0, true, '+0']);
+      room.set(120);
+      await fixture.whenStable();
+      expect(seen()).toEqual([1, false, '+2']);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('shows "+N" as words without a press where nothing filters by label', async () => {

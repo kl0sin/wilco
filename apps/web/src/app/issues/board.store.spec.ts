@@ -1,7 +1,7 @@
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { Board, BoardMoved } from '@wilco/contracts';
+import type { Blocker, Board, BoardMoved } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -877,5 +877,129 @@ describe('BoardStore', () => {
     // The toast service throws when asked for (setup): a load and a refused move ask for none.
     await store.load('FLT', LOAD);
     expect(store.state()).toBe('ready');
+  });
+
+  describe('blocked chips after a move (plan decision 27)', () => {
+    const blocker = (key: string, name: string): Blocker => {
+      const card = [...BOARD.cards, ...BOARD.done].find((each) => each.key === key);
+      return { key, title: card?.title ?? key, status: status(name), assignee: PEOPLE.tom };
+    };
+    const DPF_41: Blocker = {
+      key: 'DPF-41',
+      title: 'Update the depot tablets to the new OS build',
+      status: status('To do'),
+      assignee: null,
+    };
+    // FLT-504 blocks FLT-501 and FLT-508; FLT-508 also waits on DPF-41 and blocks FLT-502.
+    const BLOCKED: Board = {
+      ...BOARD,
+      cards: BOARD.cards.map((card) =>
+        card.key === 'FLT-501'
+          ? { ...card, blockedBy: [blocker('FLT-504', 'In progress')] }
+          : card.key === 'FLT-508'
+            ? { ...card, blockedBy: [blocker('FLT-504', 'In progress'), DPF_41] }
+            : card.key === 'FLT-502'
+              ? { ...card, blockedBy: [blocker('FLT-508', 'Code review')] }
+              : card,
+      ),
+    };
+    const BLOCKED_READY = { [BOARD_PATH]: ok(BLOCKED), [`${BOARD_PATH}${SINCE}`]: ok(BLOCKED) };
+    const chips = (store: BoardStore) =>
+      Object.fromEntries(
+        [...(store.board()?.cards ?? []), ...(store.board()?.done ?? [])]
+          .filter((card) => card.blockedBy.length)
+          .map((card) => [card.key, card.blockedBy.map((one) => one.key)]),
+      );
+    const settled = () => TestBed.inject(ApplicationRef).whenStable();
+
+    it('takes a blocker moved to Done off the cards it blocked, and a blocked card moved to Done loses its own, without a request', async () => {
+      const { store, gets } = await setup({
+        ...BLOCKED_READY,
+        [MOVE]: [moved('FLT-504', 'Done'), moved('FLT-508', 'Done')],
+      });
+      await store.load('FLT', LOAD);
+      expect(chips(store)).toEqual({
+        'FLT-501': ['FLT-504'],
+        'FLT-508': ['FLT-504', 'DPF-41'],
+        'FLT-502': ['FLT-508'],
+      });
+      const reads = gets().length;
+      expect(await store.move('FLT-504', status('Done'), {})).toEqual({ ok: true });
+      expect(chips(store)).toEqual({ 'FLT-508': ['DPF-41'], 'FLT-502': ['FLT-508'] });
+      expect(await store.move('FLT-508', status('Done'), {})).toEqual({ ok: true });
+      await settled();
+      expect(chips(store)).toEqual({});
+      expect(gets()).toHaveLength(reads);
+    });
+
+    it('reads the board once for a card dragged out of Done, and once for one an Undo puts back out of Done', async () => {
+      const MOVE_ID = '019a0000-0000-7000-8000-00000000a002';
+      const { store, gets } = await setup({
+        ...BLOCKED_READY,
+        [MOVE]: [moved('FLT-503', 'In progress'), moved('FLT-504', 'Done', { move: MOVE_ID })],
+        'POST /projects/FLT/undo': ok({
+          key: 'FLT-504',
+          status: status('In progress'),
+          resolution: null,
+          sprint: null,
+          parent: null,
+          lastChange: null,
+          version: 3,
+        }),
+      });
+      await store.load('FLT', LOAD);
+      const reads = gets().length;
+      await store.move('FLT-503', status('In progress'), {});
+      await settled();
+      expect(gets()).toHaveLength(reads + 1);
+      const drop = store.move('FLT-504', status('Done'), {});
+      await drop;
+      await settled();
+      expect(chips(store)['FLT-501']).toBeUndefined();
+      expect(gets()).toHaveLength(reads + 1);
+      expect(
+        await store.undo('FLT-504', status('In progress'), drop, { resolution: null, after: null }),
+      ).toEqual({ ok: true });
+      await settled();
+      expect(gets()).toHaveLength(reads + 2);
+      // The server's read brings the chip back.
+      expect(chips(store)['FLT-501']).toEqual(['FLT-504']);
+    });
+
+    it('shows the status the read out of Done answers when somebody moved the card again before it', async () => {
+      const three = BOARD.done.find((card) => card.key === 'FLT-503');
+      if (!three) throw new Error('FLT-503 is not in Done.');
+      // Between the move and the read it asked for, another person moved FLT-503 on to Code review.
+      const LATER: Board = {
+        ...BLOCKED,
+        cards: [...BLOCKED.cards, { ...three, status: status('Code review'), resolution: null }],
+        done: BLOCKED.done.filter((card) => card.key !== 'FLT-503'),
+      };
+      const { store, gets } = await setup({
+        ...BLOCKED_READY,
+        [`${BOARD_PATH}${SINCE}`]: ok(LATER),
+        [MOVE]: moved('FLT-503', 'In progress'),
+      });
+      await store.load('FLT', LOAD);
+      const reads = gets().length;
+      await store.move('FLT-503', status('In progress'), {});
+      await settled();
+      expect(gets()).toHaveLength(reads + 1);
+      const card = store.board()?.cards.find((each) => each.key === 'FLT-503');
+      expect(card?.status.name).toBe('Code review');
+    });
+
+    it('reads nothing and changes no chip for a move between open statuses', async () => {
+      const { store, gets } = await setup({
+        ...BLOCKED_READY,
+        [MOVE]: moved('FLT-504', 'Code review'),
+      });
+      await store.load('FLT', LOAD);
+      const reads = gets().length;
+      const before = chips(store);
+      await store.move('FLT-504', status('Code review'), {});
+      await settled();
+      expect([chips(store), gets().length]).toEqual([before, reads]);
+    });
   });
 });

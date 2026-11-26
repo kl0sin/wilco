@@ -32,35 +32,44 @@
   [attr.aria-keyshortcuts]="canMove() ? shortcuts : null"
   >{{ card.title }}</a
 >
-@if (card.stuck || card.labels.length) {
+@if (card.blockedBy.length || card.stuck || card.labels.length) {
   <div class="chips">
+    @if (card.blockedBy.length) {
+      <!-- First and always whole: a pointer shortcut to the blockers; the link says them. -->
+      <app-blocked-chip [blockers]="card.blockedBy" />
+      <span class="tw:sr-only" [id]="ids.blocked">{{ blockedWords() }}</span>
+    }
     @if (card.stuck; as stuck) {
-      <app-chip tone="warn" [id]="ids.chips"
-        ><span aria-hidden="true" i18n
+      <!-- Whole, short or hidden, as the line has room (the card measures it); the sentence beside it is the link's, in every form. -->
+      <app-chip tone="warn"
+        ><span class="whole" aria-hidden="true" i18n
           >{stuck.days, plural, =1 {1 day here} other {{{ stuck.days }} days here}},
           {stuck.usualDays, plural,
             =0 {usually under a day}
             =1 {usually 1 day}
             other {usually {{ stuck.usualDays }} days}
           }</span
-        ><span class="tw:sr-only" i18n
-          >Stuck:
-          {stuck.days, plural,
-            =1 {1 day in {{ card.status.name }}}
-            other {{{ stuck.days }} days in {{ card.status.name }}}
+        ><span class="short" aria-hidden="true" hidden i18n>{stuck.days, plural,
+          =1 {1 day here}
+          other {{{ stuck.days }} days here}
+        }</span></app-chip
+      ><span class="tw:sr-only" [id]="ids.chips" i18n
+        >Stuck:
+        {stuck.days, plural,
+          =1 {1 day in {{ card.status.name }}}
+          other {{{ stuck.days }} days in {{ card.status.name }}}
 
-          },
-          {stuck.usualDays, plural,
-            =0 {usually under a day}
-            =1 {usually 1 day}
-            other {usually {{ stuck.usualDays }} days}
-          }</span
-        ></app-chip
+        },
+        {stuck.usualDays, plural,
+          =0 {usually under a day}
+          =1 {usually 1 day}
+          other {usually {{ stuck.usualDays }} days}
+        }</span
       >
     }
     @if (card.labels.length) {
-      <!-- Pointer shortcuts after the stuck chip, on the rest of the line; the link says every label. -->
-      <app-label-chips [labels]="card.labels" [issueKey]="card.key" />
+      <!-- Pointer shortcuts after the chips, on the rest of the line, giving way where even "+N" has no room; the link says every label. -->
+      <app-label-chips [labels]="card.labels" [issueKey]="card.key" giveWay />
       <span class="tw:sr-only" [id]="ids.labels">{{ labelWords() }}</span>
     }
   </div>

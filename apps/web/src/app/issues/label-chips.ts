@@ -6,6 +6,7 @@ import {
   InjectionToken,
   type Signal,
   afterRenderEffect,
+  booleanAttribute,
   effect,
   inject,
   input,
@@ -22,7 +23,7 @@ export interface LabelFilter {
 }
 export const LABEL_FILTER = new InjectionToken<LabelFilter>('LABEL_FILTER');
 
-/** Which labels show on one line (board-labels prototype, variant A): as many as fit with room kept for "+N" (`more(n)` is its width showing n), the first shrunk (to `least` at least) rather than none; a matching label (`match`, the first the filter names) hidden behind "+N" takes the last visible place, so the card says why it matched, and the count stays. `cap` is a width the chip `index` is held to. */
+/** Which labels show on one line (board-labels prototype, variant A): as many as fit with room kept for "+N" (`more(n)` is its width showing n), the first shrunk (to `least` at least) rather than none; a matching label (`match`, the first the filter names) hidden behind "+N" takes the last visible place, so the card says why it matched, and the count stays. `cap` is a width the chip `index` is held to. With `giveWay` (the board card only, plan decision 25), where even "+N" has no room the labels give way entirely, "+N" too (`gone`); without it "+N" stays, as the issue list's rows keep it. */
 export function fitLabels(
   widths: readonly number[],
   room: number,
@@ -30,7 +31,8 @@ export function fitLabels(
   more: (hidden: number) => number,
   match = -1,
   least = 48,
-): { shown: number[]; cap: { index: number; width: number } | null } {
+  giveWay = false,
+): { shown: number[]; cap: { index: number; width: number } | null; gone?: true } {
   const n = widths.length;
   const width = (i: number) => widths[i] ?? 0;
   let used = 0;
@@ -45,7 +47,10 @@ export function fitLabels(
   let cap: { index: number; width: number } | null = null;
   if (!count) {
     const first = room - (n > 1 ? gap + more(n - 1) : 0);
-    if (first < least) return { shown: [], cap: null };
+    if (first < least)
+      return giveWay && more(n) > room + 0.5
+        ? { shown: [], cap: null, gone: true }
+        : { shown: [], cap: null };
     count = 1;
     if (first < width(0)) cap = { index: 0, width: first };
   }
@@ -260,6 +265,8 @@ export class LabelChips {
   readonly labels = input.required<readonly string[]>();
   /** The card's or row's key: the popover's heading, and the card a pick came from. */
   readonly issueKey = input.required<string>();
+  /** Where even "+N" has no room, the labels give way entirely, "+N" too (the board card's one chip line, links design; the card's link still says every label). */
+  readonly giveWay = input(false, { transform: booleanAttribute });
   protected readonly filter = inject(LABEL_FILTER, { optional: true });
   /** How many labels "+N" holds. */
   protected readonly hidden = signal(0);
@@ -273,6 +280,7 @@ export class LabelChips {
   constructor() {
     afterRenderEffect(() => {
       this.labels();
+      this.giveWay();
       this.filter?.active();
       this.fit();
     });
@@ -327,7 +335,7 @@ export class LabelChips {
     this.open.set(false);
   }
 
-  /** One line, as many as fit, measured; unmeasured (no layout yet) every chip shows and "+N" does not. */
+  /** One line, as many as fit, measured; unmeasured (no layout yet: the probe has no width) every chip shows and "+N" does not. A line laid out with no room at all (the board card's, its blocked and stuck chips taking it) is measured: "+N", or nothing where the labels give way. */
   private fit(): void {
     const items = [...this.host.querySelectorAll<HTMLElement>(':scope > .label')];
     for (const item of items) {
@@ -337,7 +345,7 @@ export class LabelChips {
     const room = this.host.clientWidth;
     const digits = this.host.querySelector<HTMLElement>('.probe span');
     const probe = this.host.querySelector<HTMLElement>('.probe');
-    if (!room || !digits || !probe) {
+    if (!digits || !probe || !probe.getBoundingClientRect().width) {
       this.hidden.set(0);
       return;
     }
@@ -348,10 +356,10 @@ export class LabelChips {
       return probe.getBoundingClientRect().width;
     };
     const match = this.labels().findIndex((label) => this.isOn(label));
-    const { shown, cap } = fitLabels(widths, room, gap, more, match);
+    const { shown, cap, gone } = fitLabels(widths, room, gap, more, match, 48, this.giveWay());
     items.forEach((item, i) => (item.hidden = !shown.includes(i)));
     const capped = cap && items[cap.index];
     if (capped) capped.style.maxWidth = `${cap.width}px`;
-    this.hidden.set(items.length - shown.length);
+    this.hidden.set(gone ? 0 : items.length - shown.length);
   }
 }

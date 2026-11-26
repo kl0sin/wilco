@@ -246,4 +246,41 @@ describe('IssueRow', () => {
     ]);
     expect(narrow('.title-cell')).toBe('2 / type-start / 3 / face-end');
   });
+
+  it('keeps "+N" on a row with no room for any label, as before the board learned to give way (plan decision 25)', async () => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const w = this.matches('.label') ? 80 : this.matches('.probe') ? 28 : 0;
+      return { x: 0, y: 0, top: 0, left: 0, right: w, bottom: 22, width: w, height: 22 } as DOMRect;
+    });
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(function (this: Element) {
+      return this.matches('app-label-chips') ? 20 : 0;
+    });
+    try {
+      @Component({
+        imports: [IssueRow],
+        template: `<ul>
+          <li><app-issue-row [item]="item" withLabels /></li>
+        </ul>`,
+      })
+      class Labelled {
+        readonly item = listItem(
+          fleetIssue({ labels: ['proof of delivery', 'offline', 'driver app'] }),
+        );
+      }
+      TestBed.configureTestingModule({ providers: [provideRouter([])] });
+      const fixture = TestBed.createComponent(Labelled);
+      await fixture.whenStable();
+      const el = fixture.nativeElement as HTMLElement;
+      const more = el.querySelector('app-label-chips .more:not(.probe)');
+      expect([
+        el.querySelectorAll('app-label-chips > .label:not([hidden])').length,
+        more?.hasAttribute('hidden'),
+        more?.textContent?.trim(),
+      ]).toEqual([0, false, '+3']);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
 });
