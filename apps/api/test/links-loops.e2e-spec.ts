@@ -272,6 +272,25 @@ describe('loops of blockers', () => {
       ).toEqual([]);
     });
 
+    it('answers 422 link_loop_unchecked when the loop’s path is cancelled, with nothing written', async () => {
+      const [a, b, c] = [
+        await issue('DSP', 'Dock leveller sticks'),
+        await issue('DSP', 'Leveller hydraulics check'),
+        await issue('DSP', 'Hydraulics contractor visit'),
+      ];
+      await chain(a, b, c);
+      const events = () =>
+        rows(sql`select 1 from issue_event where issue_id in (${a.id}::uuid, ${c.id}::uuid)`);
+      const before = (await events()).length;
+      vi.spyOn(LinkService.prototype, 'loopPath').mockImplementation(async (trx) => {
+        await cancel(trx);
+        return [];
+      });
+      await blocks(c, a).expect(422, UNCHECKED);
+      expect(await liveBetween(a.id, c.id)).toEqual([]);
+      expect(await events()).toHaveLength(before);
+    });
+
     it('answers a cancellation after the walk with a 500, with nothing written', async () => {
       const [a, b] = [
         await issue('DSP', 'Bay lights on the night shift'),

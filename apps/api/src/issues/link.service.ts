@@ -139,10 +139,11 @@ export class LinkService {
             await sql`set local statement_timeout = '2s'`.execute(trx);
             walking = true;
             const reached = await this.reach(trx, access, from.id, to.id);
-            walking = false;
             if (reached.length > LOOP_REACH) throw linkLoopUnchecked();
+            // The path's rebuild is part of the walk: cancelled there, it is the same 422.
             if (reached.includes(from.id))
               throw linkLoop(await this.loopPath(trx, reached, from.id, to.id));
+            walking = false;
           }
           const { rows: inserted } = await sql<{ id: string }>`
             insert into issue_link (kind, from_issue_id, to_issue_id, created_by)
@@ -389,8 +390,8 @@ export class LinkService {
     return (lock === 'share' ? query.forShare() : query.forNoKeyUpdate()).executeTakeFirst();
   }
 
-  // One shortest chain from the blocked end to the blocker, as keys, through the live visible blocks links among the reached issues: a breadth-first walk with one parent per issue. Every reached issue is visible, so the path names no hidden key.
-  private async loopPath(
+  // One shortest chain from the blocked end to the blocker, as keys, through the live visible blocks links among the reached issues: a breadth-first walk with one parent per issue. Every reached issue is visible, so the path names no hidden key. Part of the walk, under its timeout; its own method so a spec can cancel it.
+  async loopPath(
     trx: Kysely<DB>,
     reached: readonly string[],
     blocker: string,
