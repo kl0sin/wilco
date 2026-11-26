@@ -169,6 +169,10 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     app-epic-tag {
       vertical-align: top;
     }
+    /* A tag is as tall as the sentence's line: its margin under it grows the line it is on (the tag still level with the words), so a sentence wrapped between two tags keeps them 4 px apart. Never broken inside; a name longer than the line is cut. */
+    app-epic-tag {
+      margin-block-end: var(--space-4);
+    }
     .via {
       margin-inline-start: var(--space-4);
       font-size: var(--fs-caption);
