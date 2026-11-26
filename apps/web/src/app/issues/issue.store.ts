@@ -26,6 +26,7 @@ import {
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
+import { LINK_ORDER } from './link-order';
 import { orderRefusal } from './placement';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
@@ -77,14 +78,6 @@ export type UnlinkOutcome =
   | { ok: false; reason: 'link_replaced'; link: IssueLink }
   | { ok: false; reason: 'link_not_found' | 'forbidden' | 'archived' | 'failed' | 'dropped' };
 
-/** The page's order of the groups (links design, "The groups"), the API's order of `GET /links`. */
-export const LINK_ORDER: readonly LinkAs[] = [
-  'blocked_by',
-  'blocks',
-  'duplicates',
-  'duplicated_by',
-  'relates',
-];
 const LINK_DROPPED = { ok: false, reason: 'dropped' } as const;
 /** A key's project part: "DSP" of "DSP-212". */
 const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
@@ -239,10 +232,12 @@ export class IssueStore {
       this.links.set(links.data.items);
       // Without the people the page still works: the assignee menu offers "Unassigned" only.
       this.people.set(people.ok ? people.data : []);
-      this.state.set('ready');
-      // A cross-project row's Remove waits for its project's role, so the list is read now rather than when the picker opens.
-      if (this.reachesElsewhere(links.data.items.map((link) => link.issue.key)))
+      // A cross-project row's Remove waits for its project's role, so the list is read before the page is drawn (nothing comes in later), and only when a link needs it.
+      if (this.reachesElsewhere(links.data.items.map((link) => link.issue.key))) {
         await this.readProjects(run);
+        if (this.run !== run) return;
+      }
+      this.state.set('ready');
       // A Viewer sees the issue's sprint as text and needs no list; without the list the row stays text too.
       if (mayWork(project.data)) await this.readSprints(run);
     });

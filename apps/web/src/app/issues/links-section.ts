@@ -28,7 +28,11 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
 /** "Linked issues" on the issue page (links design "The heading row", "The lead, with no links", "The card", "The groups"), between the description and Activity, with Activity's spacing: the h2 and, for a person who may link, "Link an issue" with its cap L beside it (as Description's Edit has E), "Done linking" and Esc while the picker is open. With no links, Activity's lead and no card; a person who may not link sees nothing then, and the host takes no room. With links, one `.wl-card` whose content is one grid (glyph, key, title, assignee, Remove), so keys line up across every group and the picker's results: each group an h3 and a `ul.wl-list` of `LinkRow`s, Blocked by first and in the blocked colour while one of its issues is open; the picker at the card's foot under the list's divider. No count anywhere. Sends nothing itself. */
 @Component({
   selector: 'app-links-section',
-  host: { class: 'wl-links-section', '[class.gone]': '!shown()' },
+  host: {
+    class: 'wl-links-section',
+    '[class.gone]': '!shown()',
+    '(keydown.escape)': 'escape($event)',
+  },
   imports: [ButtonDirective, Icon, KeyCap, LinkPicker, LinkRow],
   template: `
     @if (shown()) {
@@ -264,6 +268,13 @@ export class LinksSection {
     const other = projectOf(link.issue.key);
     if (other === projectOf(this.issue().key)) return true;
     return mayWork(this.projects()?.find((project) => project.key === other));
+  }
+
+  /** Escape closes the picker from anywhere in the section, as the button's Esc promises; the field clears its text first and stops it there. */
+  protected escape(event: Event): void {
+    if (!this.picking()) return;
+    event.preventDefault();
+    this.toggled.emit();
   }
 
   focusButton(): void {

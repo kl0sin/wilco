@@ -2,7 +2,7 @@ import type { LinkAs } from '@wilco/contracts';
 import type { LinkRefusal, UnlinkOutcome } from './issue.store';
 
 /** The page's order of the groups; the store places links by it. */
-export { LINK_ORDER } from './issue.store';
+export { LINK_ORDER } from './link-order';
 
 /** Each group's label, said from this issue's side. */
 export const LINK_GROUPS: Readonly<Record<LinkAs, string>> = {

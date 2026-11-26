@@ -220,6 +220,38 @@ describe('LinksSection', () => {
     expect(seen).toEqual(['toggle', 'remove FLT-212', 'query FLT-5']);
   });
 
+  it('closes the picker with Escape from anywhere in the section, and leaves Escape alone while it is closed', async () => {
+    const { fixture, el, button, set } = await render(FEW, { open: true });
+    let toggles = 0;
+    fixture.componentInstance.toggled.subscribe(() => toggles++);
+    const escape = (target: Element | null) => {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Escape',
+        bubbles: true,
+        cancelable: true,
+      });
+      target?.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const field = el.querySelector<HTMLInputElement>('input[role="combobox"]') as HTMLInputElement;
+    field.value = 'FLT-5';
+    field.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    // The field clears its text first, and that is all.
+    escape(field);
+    await fixture.whenStable();
+    expect([toggles, field.value]).toEqual([0, '']);
+    expect([
+      escape(button()),
+      escape(el.querySelector('input[type="radio"][value="blocks"]')),
+      escape(el.querySelector('button.remove')),
+    ]).toEqual([true, true, true]);
+    expect(toggles).toBe(3);
+    set('open', false);
+    await fixture.whenStable();
+    expect([escape(button()), toggles]).toEqual([false, 3]);
+  });
+
   it('keeps the chosen wording when the picker closes and opens again', async () => {
     const { el, set, fixture } = await render(FEW, { open: true });
     el.querySelector<HTMLInputElement>('input[type="radio"][value="blocks"]')?.dispatchEvent(

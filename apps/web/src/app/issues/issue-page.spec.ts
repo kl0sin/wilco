@@ -3425,21 +3425,71 @@ describe('IssuePage, linked issues', () => {
     expect(p.note()).toBe('Fleet is archived: its issues cannot be linked.');
   });
 
-  it('turns read-only when this project’s right is gone, focus on the heading', async () => {
-    const p = await page([BLOCKER], {
-      [POST]: refused(403, 'forbidden'),
-      'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, role: 'Viewer' })],
-    });
+  it.each([
+    [
+      'the role is lowered to Viewer',
+      refused(403, 'forbidden'),
+      { ...FLEET, role: 'Viewer' as const },
+      'You cannot change both of these issues.',
+    ],
+    [
+      'this project is archived',
+      refused(409, 'project_archived'),
+      { ...FLEET, archivedAt: '2026-11-20T09:00:00.000Z' },
+      'Fleet is archived: its issues cannot be linked.',
+    ],
+  ])(
+    'turns read-only when %s, says why in a toast, focus on the heading',
+    async (_, reply, project, words) => {
+      const p = await page([BLOCKER], {
+        [POST]: reply,
+        'GET /projects/FLT': [ok(FLEET), ok(project)],
+      });
+      await p.open();
+      await p.pick('blocks', 'FLT-300');
+      await p.fixture.whenStable();
+      expect([
+        p.el.querySelector('app-link-picker'),
+        p.button(),
+        p.remove('FLT-212'),
+        p.keys(),
+        toasts().message(),
+      ]).toEqual([null, null, null, ['FLT-212'], words]);
+      await vi.waitFor(() => expect(document.activeElement).toBe(p.el.querySelector('h1')));
+    },
+  );
+
+  it('sends one link while one is on its way, however often it is picked', async () => {
+    const wait = gate();
+    const p = await page(
+      [BLOCKER],
+      { [POST]: { status: 201, body: NEW } },
+      { held: { [POST]: wait.promise } },
+    );
     await p.open();
-    await p.pick('blocks', 'FLT-300');
+    p.instance().link.emit({ as: 'blocks', key: 'FLT-300' });
+    p.instance().link.emit({ as: 'blocks', key: 'FLT-300' });
+    wait.open();
     await p.fixture.whenStable();
-    expect([
-      p.el.querySelector('app-link-picker'),
-      p.button(),
-      p.remove('FLT-212'),
-      p.keys(),
-    ]).toEqual([null, null, null, ['FLT-212']]);
-    await vi.waitFor(() => expect(document.activeElement).toBe(p.el.querySelector('h1')));
+    expect(p.count('POST', '/issues/FLT-449/links')).toBe(1);
+  });
+
+  it('sends no remove for a row an Undo is still putting back', async () => {
+    const wait = gate();
+    const p = await page(
+      [BLOCKER],
+      { [del(BLOCKER)]: { status: 204 }, [POST]: { status: 201, body: AGAIN } },
+      { held: { [POST]: wait.promise } },
+    );
+    p.remove('FLT-212')?.click();
+    await p.fixture.whenStable();
+    toasts().current()?.action?.run();
+    await vi.waitFor(() => expect(p.keys()).toEqual(['FLT-212']));
+    // Past the row's own guard: the section's remove, as a stray press would send it.
+    p.instance().remove.emit(BLOCKER);
+    wait.open();
+    await p.fixture.whenStable();
+    expect(p.count('DELETE', `/issues/FLT-449/links/${BLOCKER.id}`)).toBe(1);
   });
 
   it('removes a link: the row goes, focus moves to the next Remove, then the one before, then the button; the toast offers Undo', async () => {
@@ -3511,7 +3561,13 @@ describe('IssuePage, linked issues', () => {
       as: 'blocked_by',
       other: 'FLT-212',
     });
-    expect(await said()).toBe('Linked FLT-212 again.');
+    // The toast's sentence turns true again, said once by the toast's own status region.
+    expect([
+      toasts().message(),
+      toasts().current()?.tone,
+      toasts().current()?.action,
+      await said(),
+    ]).toEqual(['Linked FLT-212 again.', 'done', undefined, '']);
   });
 
   it('takes the row away again when the Undo is refused, focus on Link an issue, and says why', async () => {

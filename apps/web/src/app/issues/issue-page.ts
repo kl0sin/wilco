@@ -1075,7 +1075,7 @@ export class IssuePage {
     this.withdrawUndo();
   }
 
-  /** Links the picked issue (links design "Linking"). Linked: the row where the order puts it, the field empty with the caret still in it, the sentence said. Refused: the text stays and the note line says why; a failure is the toast's. A refusal that took this person's right away here leaves the section read-only, focus on the heading. */
+  /** Links the picked issue (links design "Linking"). Linked: the row where the order puts it, the field empty with the caret still in it, the sentence said. Refused: the text stays and the note line says why; a failure is the toast's. A refusal that took this person's right away here leaves the section read-only, the toast saying why, focus on the heading. */
   protected async addLink({ as, key }: { as: LinkAs; key: string }): Promise<void> {
     if (this.linkBusy()) return;
     this.linkNote.set(null);
@@ -1095,8 +1095,11 @@ export class IssuePage {
       if (words) this.toasts.show(words);
       return;
     }
-    this.linkNote.set(words);
-    if (!this.canUpdate()) {
+    // The note line goes with the picker when the right is gone: the toast says it then, as the description's save does.
+    if (this.canUpdate()) {
+      this.linkNote.set(words);
+    } else {
+      if (words) this.toasts.show(words);
       this.linking.set(false);
       this.search.clear();
       refocusAfterRender(this.injector, this.host);
@@ -1145,7 +1148,7 @@ export class IssuePage {
     }
   }
 
-  /** The toast's Undo (links design "Undo"): the row back at once, inert until the answer, focus on its Remove; put back, said; refused, the row goes again and the toast says why; not saved, the same Undo offered again. */
+  /** The toast's Undo (links design "Undo"): the row back at once, inert until the answer, focus on its Remove; put back, the toast says so; refused, the row goes again and the toast says why; not saved, the same Undo offered again. */
   private async undoRemove(link: IssueLink): Promise<void> {
     if (this.undoOffer !== link) return;
     this.undoOffer = null;
@@ -1155,7 +1158,8 @@ export class IssuePage {
     this.soon(() => this.linksSection()?.focusRemove(link.id));
     const outcome = await undoing;
     if (outcome.ok) {
-      announcePolitely(this.injector, linkedAgain(key));
+      // The toast's sentence turns true again, as the board's Undo does; the toast's status region says it.
+      this.toasts.show(linkedAgain(key), 'done');
       return;
     }
     if (outcome.reason === 'dropped') return;

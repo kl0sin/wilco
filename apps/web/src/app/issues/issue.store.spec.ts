@@ -1312,6 +1312,21 @@ describe('IssueStore links', () => {
     expect([count(server, '/projects'), store.projects()?.[0]?.key]).toEqual([1, 'DSP']);
   });
 
+  it('holds the page until the project list is there when a link reaches another project, so no Remove comes in later', async () => {
+    const { store } = await setup({
+      [LINKS]: ok({ items: [cross] }),
+      'GET /projects': ok([DISPATCH]),
+    });
+    const atReady: unknown[] = [];
+    const set = store.state.set.bind(store.state);
+    vi.spyOn(store.state, 'set').mockImplementation((value) => {
+      if (value === 'ready') atReady.push(store.projects()?.map((project) => project.key));
+      set(value);
+    });
+    await store.load('FLT-449');
+    expect(atReady).toEqual([['DSP']]);
+  });
+
   it('does not read the project list when every link stays in this project', async () => {
     const { store, server } = await setup({ [LINKS]: ok({ items: [blocker] }) });
     expect([count(server, '/projects'), store.projects()]).toEqual([0, null]);
