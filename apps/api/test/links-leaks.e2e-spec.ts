@@ -178,6 +178,15 @@ describe('link leaks', () => {
     const bc = await seedLink(b.id, c.id, 'relates', f.anna.userId);
     await as(f.piotr).delete(`/issues/${a.key}/links/${bc}`).expect(404, LINK_NOT_FOUND);
     await as(f.anna).delete(`/issues/${a.key}/links/${bc}`).expect(404, LINK_NOT_FOUND);
+    // Refused by the first query, as a made-up id is: no lock taken on the pair's projects or issues.
+    const service = f.app.get(LinkService);
+    const runs = [];
+    for (const id of [bc, await uuidv7()]) {
+      const access = await sessionAccess(f.anna.userId);
+      runs.push(await countQueries(() => refusal(service.remove(access, a.key, id))));
+    }
+    expect(runs[0]?.result).toEqual([404, LINK_NOT_FOUND]);
+    expect(runs[0]).toEqual(runs[1]);
     expect(
       await rows(sql`select 1 from issue_link where id = ${bc}::uuid and removed_at is null`),
     ).toHaveLength(1);
