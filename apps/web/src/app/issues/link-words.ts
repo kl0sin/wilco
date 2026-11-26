@@ -139,6 +139,9 @@ export function linkRefused(
   }
 }
 
+/** The name of a row's Remove ("Remove"), bound as a property: an i18n attribute with an interpolation would bring its runtime into the main chunk. */
+export const removeName = (key: string): string => $localize`Remove the link to ${key}:key:`;
+
 /** The toast after a remove ("Removing"). */
 export const removed = (key: string): string => $localize`Removed the link to ${key}:key:.`;
 

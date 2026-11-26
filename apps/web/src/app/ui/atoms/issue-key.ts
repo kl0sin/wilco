@@ -26,7 +26,7 @@ export function markedParts(
 /** `xs` 11 px (keys on cards and lists, as before), `sm` 12 px (Gen 2), `md` 13 px (key preview). */
 export type IssueKeySize = 'xs' | 'sm' | 'md';
 
-/** An issue key in one run, so it reads as "FLT-449": the prefix quiet, the number strong (Gen 2, docs/design/design-system.md 2.6). */
+/** An issue key in one run, so it reads as "FLT-449": the prefix quiet, the number strong (Gen 2, docs/design/design-system.md 2.6). A part that quiets a whole key (the link picker's refused result) sets the public `--issue-key-number`. */
 @Component({
   selector: 'app-issue-key',
   host: { '[attr.data-size]': 'size()' },
@@ -68,7 +68,7 @@ export type IssueKeySize = 'xs' | 'sm' | 'md';
     }
     b {
       font-weight: var(--fw-bold);
-      color: var(--text);
+      color: var(--issue-key-number, var(--text));
     }
     mark {
       --mark-line: 1px;

@@ -13,14 +13,33 @@
     color: var(--text2);
   }
 
+  /* A group of choices on the card itself, without the ring (links plan decision 24: the link picker's wordings): radios drawn as the segments, each a `label.wl-btn` holding its visually hidden radio, the chosen one in the chosen segment's look. Arrows move the choice and the group is one tab stop, as radios are; the radio's focus shows on its label. */
+  .wl-choice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
+    font-size: var(--fs-small);
+    line-height: var(--lh-small);
+    font-weight: var(--fw-ui);
+    color: var(--text2);
+  }
+
+  .wl-choice .wl-btn:has(input:focus-visible) {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+
   /* 28 px exactly, as drawn: the small button without its block padding (a public token of the button). */
-  .wl-segmented .wl-btn {
+  .wl-segmented .wl-btn,
+  .wl-choice .wl-btn {
     --button-pad-block: 0;
   }
 
   /* A link of the group shows the page it is on, and a toggle of the group its pressed state, as the chosen segment, as a selected tab (button.css), not as a nav pill's or a pressed button's ink. */
   .wl-segmented .wl-btn[aria-current='page'],
-  .wl-segmented .wl-btn[aria-pressed='true'] {
+  .wl-segmented .wl-btn[aria-pressed='true'],
+  .wl-choice .wl-btn:has(input:checked) {
     --button-fg: var(--card);
     background-color: var(--select-dot);
     box-shadow: none;
@@ -31,7 +50,8 @@
   @media (forced-colors: active) {
     .wl-segmented .wl-btn[aria-pressed='true'],
     .wl-segmented .wl-btn[aria-selected='true'],
-    .wl-segmented .wl-btn[aria-current='page'] {
+    .wl-segmented .wl-btn[aria-current='page'],
+    .wl-choice .wl-btn:has(input:checked) {
       --button-fg: HighlightText;
       background-color: Highlight;
       forced-color-adjust: none;

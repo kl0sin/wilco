@@ -9,6 +9,7 @@ import type {
   IssueType,
   ProjectDetail,
   ProjectField,
+  ProjectListItem,
   SprintList,
   Status,
 } from '@wilco/contracts';
@@ -148,6 +149,32 @@ export function issueLink(
       status: status(rest.done ? 'Done' : 'To do'),
       assignee: rest.assignee ?? null,
     },
+  };
+}
+
+/** A project as `GET /projects` lists it, for the link picker's marks and the rows' Remove (links plan decision 12): a Member of a live organisation project unless `rest` says otherwise. */
+export function listedProject(
+  key: string,
+  name: string,
+  rest: Partial<ProjectListItem> = {},
+): ProjectListItem {
+  return {
+    id: `019aa0c0-0000-7000-8003-${[...key]
+      .map((c) => c.charCodeAt(0))
+      .join('')
+      .padStart(12, '0')
+      .slice(-12)}`,
+    key,
+    name,
+    description: null,
+    visibility: 'organisation',
+    archivedAt: null,
+    assignedToMe: 0,
+    activity: Array.from({ length: 14 }, () => 0),
+    lastChangeAt: null,
+    recentActors: [],
+    role: 'Member',
+    ...rest,
   };
 }
 
