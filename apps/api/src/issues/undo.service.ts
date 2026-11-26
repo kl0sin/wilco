@@ -111,6 +111,7 @@ export class UndoService {
           .where('actor_kind', '=', 'user')
           .where('actor_id', '=', caller.userId)
           .where('comment_id', 'is', null)
+          .where('link_id', 'is', null)
           // By the column, not the text the id is answered as ("100" sorts before "99").
           .orderBy(sql`issue_event.id`)
           .execute()) as (Row & { source: string | null; via: string })[];
@@ -212,13 +213,14 @@ export class UndoService {
           throw denied('issue_updated');
         if (locked.archived_at !== null) throw settingsError.archived();
 
-        // Still the issue's newest changes: every writer of these rows holds the issue row's lock (or the project row's), so ids order them. Comments and imported Jira history change nothing here.
+        // Still the issue's newest changes: every writer of these rows holds the issue row's lock (or the project row's), so ids order them. Comments and imported Jira history change nothing here. Link events are written under FOR KEY SHARE only and are left out, so they never order a move: a link changes no status, sprint or place, and one to an issue the undoer cannot see must not refuse the Undo.
         const later = await trx
           .selectFrom('issue_event')
           .select(['kind', 'field_key'])
           .where('issue_id', '=', current.id)
           .where(sql<SqlBool>`id > ${last.id}::bigint`)
           .where('comment_id', 'is', null)
+          .where('link_id', 'is', null)
           .where('source', 'is', null)
           .execute();
         if (later.some((change) => partOf(change) !== null)) throw refuse.movedMeanwhile();

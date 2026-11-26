@@ -9,11 +9,13 @@ import {
   issueListItemSchema,
   issueSchema,
   labelsSchema,
+  linkAsSchema,
   prioritySchema,
   sizeSchema,
   titleSchema,
   versionSchema,
 } from './issues.js';
+import { issueLinkSchema } from './links.js';
 import { PROJECT_KEY, projectDetailSchema, statusCategorySchema, storable } from './projects.js';
 import {
   dbDateTime,
@@ -203,6 +205,7 @@ export const searchIssuesOutput = z.object({
 export const getIssueOutput = z.object({
   issue: issueSchema,
   descriptionNextCursor: z.nullable(z.string()),
+  links: z.array(issueLinkSchema),
 });
 export const getIssueHistoryOutput = z.object({
   items: z.array(historyEntrySchema),
@@ -275,3 +278,13 @@ export const getCommentOutput = z.object({
 });
 export const writeCommentOutput = z.object({ comment: commentSchema });
 export const deleteCommentOutput = z.object({ id: z.string(), deleted: z.literal(true) });
+
+// The link tools (links design, "MCP and personal tokens"). `created` tells the 200 repeat from a new link, as REST tells them by status (plan decision 20).
+export const linkIssuesInput = z.strictObject({
+  key: issueKeyInput,
+  as: linkAsSchema,
+  other: issueKeyInput,
+});
+export const unlinkIssuesInput = z.strictObject({ key: issueKeyInput, other: issueKeyInput });
+export const linkIssuesOutput = z.object({ link: issueLinkSchema, created: z.boolean() });
+export const unlinkIssuesOutput = z.object({ removed: z.boolean() });

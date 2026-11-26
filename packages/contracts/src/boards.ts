@@ -6,6 +6,7 @@ import {
   sprintRefSchema,
   transitionIssueSchema,
 } from './issues.js';
+import { blockerSchema } from './links.js';
 import { dbDateTime, isoDateSchema } from './sprints.js';
 
 // Cards a page, and done issues in the side panel (decision 7).
@@ -38,6 +39,7 @@ export const boardCardSchema = z.extend(issueListItemSchema, {
   ticks: z.array(isoDateSchema), // days with a change inside the strip's window (decision 21)
   changed: z.boolean(), // changed by someone else since the visit it was compared with (decision 19)
   stuck: z.nullable(stuckSchema),
+  blockedBy: z.array(blockerSchema), // the card's open blockers the reader can see, oldest link first; empty for a done card
 });
 export type BoardCard = z.infer<typeof boardCardSchema>;
 

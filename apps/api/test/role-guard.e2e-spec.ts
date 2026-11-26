@@ -109,6 +109,7 @@ describe('assertApplicationRole and the audit log', () => {
     'custom_field',
     'custom_field_project',
     'issue_comment',
+    'issue_link',
   ])('refuses a role that may delete %s rows, which history points to', async (table) => {
     await freshDatabase();
     await rows(sql`grant delete on ${sql.table(table)} to wilco_app`);
@@ -125,5 +126,24 @@ describe('assertApplicationRole and the audit log', () => {
     await expect(check()).rejects.toThrow(
       'not a role that can change whose visit board_visit holds',
     );
+  });
+  it.each([
+    ['update (kind)', 'the kind of a link'],
+    ['update (from_issue_id)', 'the blocking end of a link'],
+    ['update (to_issue_id)', 'the blocked end of a link'],
+    ['update (created_by)', 'who made a link'],
+    ['update (created_at)', 'when a link was made'],
+  ])('refuses a role that may %s on issue_link', async (privilege, _what) => {
+    await freshDatabase();
+    await rows(sql`grant ${sql.raw(privilege)} on issue_link to wilco_app`);
+    await expect(check()).rejects.toThrow(
+      'not a role that can change what a link in issue_link is',
+    );
+  });
+  it('accepts the role that may remove a link, and refuses one that may also truncate them', async () => {
+    await freshDatabase();
+    await expect(check()).resolves.toBeUndefined();
+    await rows(sql`grant truncate on issue_link to wilco_app`);
+    await expect(check()).rejects.toThrow('not a role that can delete issue_link rows');
   });
 });

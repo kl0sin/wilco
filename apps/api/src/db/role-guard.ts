@@ -44,6 +44,7 @@ export async function assertApplicationRole<T>(db: Kysely<T>): Promise<void> {
     'custom_field',
     'custom_field_project',
     'issue_comment',
+    'issue_link',
   ]) {
     const deletable = await sql<{ can_delete: boolean }>`
       select coalesce(has_table_privilege(current_user, to_regclass(${'public.' + table}), 'DELETE, TRUNCATE'), false) as can_delete
@@ -66,6 +67,22 @@ export async function assertApplicationRole<T>(db: Kysely<T>): Promise<void> {
   if (visits.rows[0]?.can_change !== false) {
     throw new RoleGuardError(
       'DATABASE_URL must use the application role, not a role that can change whose visit board_visit holds. If wilco was just upgraded, run the migrations first (the `migrate` service) and start again.',
+    );
+  }
+  // What a link is never changes (links design, "Grants"): the role may stamp a link's removal and nothing else of it. The trigger refuses such a change for every role; this keeps the grants from ever allowing it.
+  const links = await sql<{ can_change: boolean }>`
+    select coalesce(
+      has_column_privilege(current_user, to_regclass('public.issue_link'), 'kind', 'UPDATE')
+      or has_column_privilege(current_user, to_regclass('public.issue_link'), 'from_issue_id', 'UPDATE')
+      or has_column_privilege(current_user, to_regclass('public.issue_link'), 'to_issue_id', 'UPDATE')
+      or has_column_privilege(current_user, to_regclass('public.issue_link'), 'created_by', 'UPDATE')
+      or has_column_privilege(current_user, to_regclass('public.issue_link'), 'created_at', 'UPDATE'),
+      false
+    ) as can_change
+  `.execute(db);
+  if (links.rows[0]?.can_change !== false) {
+    throw new RoleGuardError(
+      'DATABASE_URL must use the application role, not a role that can change what a link in issue_link is. If wilco was just upgraded, run the migrations first (the `migrate` service) and start again.',
     );
   }
 }

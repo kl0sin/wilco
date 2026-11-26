@@ -58,7 +58,7 @@ type Row = {
   days: number; // whole calendar days of the organisation since the card entered its status
 };
 
-// Who did what last, the days with a change in the window, changed since the visit, and stuck, for one page of cards: four probes per card on issue_event_issue (decisions 9, 19, 20, 21). Rank rows count for nothing here, and neither do comment events (comments design, open question 11).
+// Who did what last, the days with a change in the window, changed since the visit, and stuck, for one page of cards: four probes per card on issue_event_issue (decisions 9, 19, 20, 21). Rank rows count for nothing here, and neither do comment events (comments design, open question 11) nor link events, which would also light a card for a link to an issue its reader cannot see (links design, open question 8).
 export async function cardSignals(
   db: Kysely<DB>,
   {
@@ -84,7 +84,7 @@ export async function cardSignals(
         select array_agg(d order by d) from (
           select distinct ((e.occurred_at at time zone ${orgZone})::date)::text as d
           from issue_event e
-          where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind not in ('commented', 'comment_edited', 'comment_deleted')
+          where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind not in ('commented', 'comment_edited', 'comment_deleted') and e.link_id is null
             and (e.occurred_at at time zone ${orgZone})::date >= ${from}::date
         ) days
       ), '{}') as ticks,
@@ -92,7 +92,7 @@ export async function cardSignals(
         select from issue_event e
         where e.issue_id = i.id and e.occurred_at > ${since}::timestamptz
           and e.field_key is distinct from 'rank' and e.actor_id is distinct from ${viewer}::uuid
-          and e.kind not in ('commented', 'comment_edited', 'comment_deleted')
+          and e.kind not in ('commented', 'comment_edited', 'comment_deleted') and e.link_id is null
       )) as changed,
       (${today} - (coalesce((select max(e.occurred_at) from issue_event e where e.issue_id = i.id and e.kind = 'transitioned'), i.created_at) at time zone ${orgZone})::date) as days
     from issue i
@@ -100,7 +100,7 @@ export async function cardSignals(
     left join lateral (
       select e.kind, e.field_key, e.new_display, e.actor_id, e.occurred_at
       from issue_event e
-      where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind not in ('commented', 'comment_edited', 'comment_deleted')
+      where e.issue_id = i.id and e.field_key is distinct from 'rank' and e.kind not in ('commented', 'comment_edited', 'comment_deleted') and e.link_id is null
       order by e.occurred_at desc, e.id desc
       limit 1
     ) last on true

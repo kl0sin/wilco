@@ -155,6 +155,7 @@ export interface IssueEvent {
   id: Generated<Int8>;
   issue_id: string;
   kind: string;
+  link_id: string | null;
   meta: Generated<Json>;
   new_display: string | null;
   new_value: Json | null;
@@ -167,6 +168,17 @@ export interface IssueEvent {
   source: string | null;
   via: string;
   visibility: Generated<string>;
+}
+
+export interface IssueLink {
+  created_at: Generated<Timestamp>;
+  created_by: string;
+  from_issue_id: string;
+  id: Generated<string>;
+  kind: string;
+  removed_at: Timestamp | null;
+  removed_by: string | null;
+  to_issue_id: string;
 }
 
 export interface IssueType {
@@ -290,6 +302,7 @@ export interface DB {
   issue: Issue;
   issue_comment: IssueComment;
   issue_event: IssueEvent;
+  issue_link: IssueLink;
   issue_type: IssueType;
   organisation: Organisation;
   project: Project;

@@ -28,6 +28,7 @@ import {
   getProjectSchemaOutput,
   type ActivityItem,
   type Issue,
+  type IssueLink,
   issueKeyInput,
   listCommentsInput,
   listCommentsOutput,
@@ -115,15 +116,24 @@ export function callAccess(context: ToolContext, ctx: ServerContext): Access {
   return { ...context.access, caller: { ...caller, clientName } };
 }
 
-// An issue as every tool answers it, its description cut by sliceText (decision 14 of this plan): the text get_issue shows, and the structured result parsed through its contract, which keeps only its own keys. update_issue and transition_issue replace the text with their one sentence.
-function shown(issue: Issue, descriptionCursor?: string, custom?: CustomContext): ToolOutcome {
+// An issue as every tool answers it, its description cut by sliceText (decision 14 of this plan): the text get_issue shows, and the structured result parsed through its contract, which keeps only its own keys. update_issue and transition_issue replace the text with their one sentence. Only get_issue answers the issue's links, so only it passes `links`.
+function shown(
+  issue: Issue,
+  descriptionCursor?: string,
+  custom?: CustomContext,
+  links?: readonly IssueLink[],
+): ToolOutcome {
   const description = sliceText(issue.description, descriptionCursor);
+  const structured = {
+    issue: { ...issue, description: description.text },
+    descriptionNextCursor: description.next,
+  };
   return {
     text: issueText(issue, description, custom),
-    structured: z.parse(getIssueOutput, {
-      issue: { ...issue, description: description.text },
-      descriptionNextCursor: description.next,
-    }),
+    structured:
+      links === undefined
+        ? z.parse(writeIssueOutput, structured)
+        : z.parse(getIssueOutput, { ...structured, links }),
   };
 }
 
@@ -301,7 +311,8 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       runTool(async () => {
         const access = callAccess(context, ctx);
         const issue = await issues.get(access, key);
-        return shown(issue, descriptionCursor, await customOf(context, access, issue));
+        // No link is read here yet: the link service that reads them at the caller's visibility comes with the link commands.
+        return shown(issue, descriptionCursor, await customOf(context, access, issue), []);
       }, logger),
   );
 

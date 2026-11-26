@@ -168,7 +168,8 @@ export class BoardService {
     const withSignals = (item: IssueListItem) => {
       const found = signals.get(item.id);
       if (!found) throw new Error(`No signals for ${item.key}.`);
-      return { ...item, ...found };
+      // No blocker is read here yet: the open blockers the reader may see join the card with the link reads.
+      return { ...item, ...found, blockedBy: [] };
     };
     return {
       ...head,

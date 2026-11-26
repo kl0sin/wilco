@@ -118,8 +118,18 @@ export const issueListSchema = z.object({
 });
 export type IssueList = z.infer<typeof issueListSchema>;
 
+// How a link reads from one of its issues (links design, "Data"): defined here because the history change names it, and re-exported from links.ts.
+export const linkAsSchema = z.enum([
+  'blocked_by',
+  'blocks',
+  'duplicates',
+  'duplicated_by',
+  'relates',
+]);
+export type LinkAs = z.infer<typeof linkAsSchema>;
+
 export const historyChangeSchema = z.object({
-  kind: z.enum(['created', 'field_changed', 'transitioned', 'deleted', 'restored']),
+  kind: z.enum(['created', 'field_changed', 'transitioned', 'deleted', 'restored', 'link_added', 'link_removed']),
   field: z.nullable(z.string()),
   oldId: z.nullable(z.string()),
   newId: z.nullable(z.string()),
@@ -127,6 +137,10 @@ export const historyChangeSchema = z.object({
   newDisplay: z.nullable(z.string()),
   note: z.optional(z.string()),
   fieldName: z.optional(z.string()), // the current name of a custom field, for a change whose field is a field id
+  // Set on the two link kinds only: the wording from this issue's side and the other end's current key and title, read for a reader who may see it.
+  link: z.optional(
+    z.object({ as: linkAsSchema, issue: z.object({ key: z.string(), title: z.string() }) }),
+  ),
 });
 export type HistoryChange = z.infer<typeof historyChangeSchema>;
 export const historyEntrySchema = z.object({

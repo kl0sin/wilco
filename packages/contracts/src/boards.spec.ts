@@ -131,6 +131,7 @@ describe('boardSchema', () => {
       ticks: ['2026-11-16', '2026-11-20'],
       changed: true,
       stuck: { days: 4, usualDays: 1 },
+      blockedBy: [],
     };
     const board = {
       scope: 'sprint',

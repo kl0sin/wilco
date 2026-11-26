@@ -29,6 +29,7 @@ import {
   startFleet,
 } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
+import { seedLink } from './support/links.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -1114,5 +1115,56 @@ describe('Undo under concurrent writes', () => {
       { statusCode: 403, code: 'forbidden', message: 'You are not allowed to do this.' },
     ]);
     expect(await t.written()).toBe(seen);
+  });
+});
+
+describe('Undo and links', () => {
+  const t = undoFleet();
+  let hidden: string;
+
+  // HRB-1 in a private project Piotr is not in: the other end of a link he cannot see.
+  beforeAll(async () => {
+    const as = client(t.f.app, t.f.anna);
+    await as
+      .post('/projects', {
+        key: 'HRB',
+        name: 'Harbour',
+        template: 'software',
+        visibility: 'private',
+      })
+      .expect(201);
+    await as.post('/projects/HRB/issues', { title: 'Berth plan' }).expect(201);
+    hidden = (
+      await one(
+        sql<{
+          id: string;
+        }>`select i.id from issue i join project p on p.id = i.project_id where p.key = 'HRB' and i.number = 1`,
+      )
+    ).id;
+    await client(t.f.app, t.f.piotr).get('/issues/HRB-1').expect(404);
+  });
+
+  it('a link added to the card after a drop does not refuse its Undo, its other end hidden from the undoer', async () => {
+    const card = await t.issue('Route sheet prints twice');
+    const move = await t.drop(
+      { key: card.key, fromStatusId: t.id('To do'), toStatusId: t.id('In progress') },
+      t.f.piotr,
+    );
+    await seedLink(hidden, card.id, 'blocks', t.f.anna.userId);
+    const { body } = await t.undo({ key: card.key, move: move ?? '' }, t.f.piotr).expect(200);
+    expect(undoneSchema.parse(body).status.id).toBe(t.id('To do'));
+    expect((await t.state(card.key)).status_id).toBe(t.id('To do'));
+  });
+
+  it('a link event in the move’s own request is not taken for a row of the move', async () => {
+    const card = await t.issue('Depot printer drops the second page');
+    const other = await t.issue('Route sheet shows yesterday’s depot');
+    const move = await t.drop(
+      { key: card.key, fromStatusId: t.id('To do'), toStatusId: t.id('In progress') },
+      t.f.piotr,
+    );
+    await seedLink(card.id, other.id, 'relates', t.f.piotr.userId, { requestId: move ?? '' });
+    await t.undo({ key: card.key, move: move ?? '' }, t.f.piotr).expect(200);
+    expect((await t.state(card.key)).status_id).toBe(t.id('To do'));
   });
 });

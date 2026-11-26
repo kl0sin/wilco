@@ -734,6 +734,7 @@ describe('boardOutput', () => {
     ticks: [],
     changed: true,
     stuck: null,
+    blockedBy: [],
     ...fields,
   });
 

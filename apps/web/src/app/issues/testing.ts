@@ -226,6 +226,7 @@ export function boardCard(key: string, overrides: Partial<BoardCard> = {}): Boar
     ticks: [],
     changed: false,
     stuck: null,
+    blockedBy: [],
     ...overrides,
   };
 }
