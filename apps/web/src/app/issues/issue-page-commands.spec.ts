@@ -510,15 +510,15 @@ describe('IssuePage, its commands for the command menu', () => {
     const { fixture, verb } = await render();
     expect(verb('comment')).toBeDefined();
     verb('comment')?.open?.({ title: null, returnTo: null });
-    await fixture.whenStable();
-    const form = fixture.nativeElement.querySelector(
-      'app-comment-composer textarea, app-comment-composer [contenteditable="true"]',
+    // The caret is in the plain text area in the verb's own task (the editor's chunk is not there yet), as after "Write a comment": nothing awaited, so a key typed next is never the page's E.
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('app-comment-composer textarea'),
     );
+    await fixture.whenStable();
     expect([
       fixture.debugElement.injector.get(IssueEditor).composerOpen(),
-      form !== null && form === document.activeElement,
       verb('comment'),
-    ]).toEqual([true, true, undefined]);
+    ]).toEqual([true, undefined]);
   });
 
   it('follows the issue shown when the page moves from FLT-449 to FLT-450', async () => {
