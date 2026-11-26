@@ -1,18 +1,22 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import type { Issue, ProjectDetail } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import {
   CommandRegistry,
   type CommandOption,
   type CommandStep,
+  type CommandVerb,
   type PageCommands,
 } from '../commands/command-registry';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
+import { readRecentIssues, rememberIssue } from '../commands/recent-issues';
+import { rank } from '../shell/command-rank';
+import { rootRows } from '../shell/command-rows';
 import { IssuePage } from './issue-page';
 import { IssueEditor } from './issue-editor';
 import { FLEET, PEOPLE, SPRINTS, fleetIssue, status } from './testing';
@@ -62,7 +66,7 @@ async function render(
   });
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([]),
+      provideRouter([{ path: 'projects/:key', children: [] }]),
       { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
       ...(copied === undefined ? [] : [{ provide: Clipboard, useValue: { copy: () => copied } }]),
     ],
@@ -155,6 +159,7 @@ describe('IssuePage, its commands for the command menu', () => {
       ['copy', 'Copy the line for your assistant', undefined, null],
       ['edit', 'Edit the description', undefined, 'E'],
       ['comment', 'Comment on FLT-449', undefined, null],
+      ['delete', 'Delete FLT-449…', undefined, null],
     ]);
     // Data changes only through a step: Copy, Edit and Comment only open.
     const verbs = commands()?.verbs ?? [];
@@ -165,6 +170,7 @@ describe('IssuePage, its commands for the command menu', () => {
       ['copy', false, true],
       ['edit', false, true],
       ['comment', false, true],
+      ['delete', false, true],
     ]);
     expect(verbs.find((verb) => verb.id === 'move')?.synonyms).toContain('done');
     expect(verbs.find((verb) => verb.id === 'comment')?.synonyms).toContain('reply');
@@ -200,7 +206,13 @@ describe('IssuePage, its commands for the command menu', () => {
         resolvedAt: '2026-11-20T09:00:00.000Z',
       }),
     );
-    expect(commands()?.verbs.map((each) => each.id)).toEqual(['move', 'assign', 'edit', 'comment']);
+    expect(commands()?.verbs.map((each) => each.id)).toEqual([
+      'move',
+      'assign',
+      'edit',
+      'comment',
+      'delete',
+    ]);
     expect(verb('copy')).toBeUndefined();
   });
 
@@ -543,6 +555,161 @@ describe('IssuePage, its commands for the command menu', () => {
       'Assign FLT-450 to…',
       'Edit the description',
       'Comment on FLT-450',
+      'Delete FLT-450…',
     ]);
+  });
+
+  describe('Delete', () => {
+    const dialogButton = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+        (button) => button.textContent?.trim() === name,
+      );
+    const toast = () => [
+      TestBed.inject(ToastService).message(),
+      TestBed.inject(ToastService).current()?.tone,
+    ];
+    /** Opens the verb and waits for the confirm dialog. */
+    async function ask(verb: (id: string) => CommandVerb | undefined) {
+      verb('delete')?.open?.({ title: null, returnTo: null });
+      await vi.waitFor(() => expect(dialogButton('Delete issue')).toBeDefined());
+    }
+
+    afterEach(() =>
+      document.querySelectorAll('.cdk-overlay-container').forEach((each) => each.remove()),
+    );
+
+    it('is offered to an Admin, typed only by its phrases, and only opens', async () => {
+      const { verb } = await render();
+      const found = verb('delete');
+      expect(found?.typedOnly?.phrases).toEqual([
+        'Delete FLT-449',
+        'delete issue',
+        'delete the issue',
+        'remove issue',
+      ]);
+      expect([!!found?.open, !!found?.step]).toEqual([true, false]);
+    });
+
+    it('is found by typing "del" or "remove" in the issue’s group, never in the empty list', async () => {
+      const { commands } = await render();
+      const rows = rootRows({
+        url: '/issues/FLT-449',
+        projectKey: 'FLT',
+        projects: null,
+        projectsFailed: false,
+        recentProjects: [],
+        page: commands(),
+        can: { defineFields: false, createProject: false },
+        theme: { resolved: 'light', choice: 'light' },
+        recentIssues: [],
+      });
+      const found = (query: string) =>
+        rank(query, rows).flatMap((group) =>
+          group.rows.filter(({ row }) => row.id === 'verb-delete').map(() => group.group),
+        );
+      expect([found(''), found('del'), found('remove'), found('flt')]).toEqual([
+        [],
+        ['subject'],
+        ['subject'],
+        [],
+      ]);
+    });
+
+    it('is not offered to a Member, a Viewer, nor in an archived project', async () => {
+      for (const project of [
+        { ...FLEET, role: 'Member' as const },
+        { ...FLEET, role: 'Viewer' as const },
+        { ...FLEET, archivedAt: '2026-11-20T09:00:00.000Z' },
+      ]) {
+        const { verb } = await render(REVIEW, { project });
+        expect(verb('delete')).toBeUndefined();
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+      }
+    });
+
+    it('asks in the confirm dialog with Cancel focused, and Cancel deletes nothing', async () => {
+      const { verb, server } = await render();
+      await ask(verb);
+      expect(document.querySelector('[role="dialog"] h2')?.textContent?.trim()).toBe(
+        'Delete FLT-449?',
+      );
+      expect(document.querySelector('[role="dialog"] p')?.textContent?.trim()).toBe(
+        'FLT-449 leaves the issue list, the backlog and the board for everyone, and its page no longer opens. Its history is kept.',
+      );
+      await vi.waitFor(() => expect(document.activeElement).toBe(dialogButton('Cancel')));
+      dialogButton('Cancel')!.click();
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+      expect(server.calls.some((call) => call.method === 'DELETE')).toBe(false);
+      expect(TestBed.inject(Router).url).not.toBe('/projects/FLT');
+    });
+
+    it('deletes, goes to the issue list, says so in a toast and leaves Recent', async () => {
+      const { verb, server, fixture } = await render(REVIEW, {
+        routes: { 'DELETE /issues/FLT-449': { status: 204 } },
+      });
+      rememberIssue(ANNA.user.id, {
+        key: 'FLT-449',
+        title: REVIEW.title,
+        status: { name: 'Code review', color: 'st-review', category: 'in_progress' },
+      });
+      await ask(verb);
+      dialogButton('Delete issue')!.click();
+      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/projects/FLT'));
+      await fixture.whenStable();
+      expect(
+        server.calls.filter((call) => call.method === 'DELETE').map((call) => call.path),
+      ).toEqual(['/issues/FLT-449']);
+      expect(toast()).toEqual(['FLT-449 deleted.', 'done']);
+      expect(readRecentIssues(ANNA.user.id).map((each) => each.key)).not.toContain('FLT-449');
+    });
+
+    it('goes to the issue list when the issue is no longer there, and says so', async () => {
+      const { verb, fixture } = await render(REVIEW, {
+        routes: {
+          'DELETE /issues/FLT-449': {
+            status: 404,
+            body: { statusCode: 404, code: 'issue_not_found', message: 'No.' },
+          },
+        },
+      });
+      await ask(verb);
+      dialogButton('Delete issue')!.click();
+      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/projects/FLT'));
+      await fixture.whenStable();
+      expect(toast()).toEqual(['FLT-449 is no longer there.', 'failure']);
+    });
+
+    it('stays when refused for the role, says so, and reads the project again so the verb goes', async () => {
+      const { verb, fixture } = await render(REVIEW, {
+        routes: {
+          'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, role: 'Member' })],
+          'DELETE /issues/FLT-449': {
+            status: 403,
+            body: { statusCode: 403, code: 'forbidden', message: 'No.' },
+          },
+        },
+      });
+      await ask(verb);
+      dialogButton('Delete issue')!.click();
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+      await fixture.whenStable();
+      expect(toast()).toEqual(['You can no longer change issues in this project.', 'failure']);
+      expect(TestBed.inject(Router).url).not.toBe('/projects/FLT');
+      expect(verb('delete')).toBeUndefined();
+    });
+
+    it('stays when it failed, says so, and puts focus on the heading', async () => {
+      const { verb, fixture, el } = await render(REVIEW, {
+        routes: { 'DELETE /issues/FLT-449': 'offline' },
+      });
+      await ask(verb);
+      dialogButton('Delete issue')!.click();
+      await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull());
+      await fixture.whenStable();
+      expect(toast()).toEqual(['FLT-449 was not deleted. Try again.', 'failure']);
+      await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+      expect(verb('delete')).toBeDefined();
+    });
   });
 });

@@ -129,6 +129,14 @@ export class IssueStore {
   private queue: Promise<unknown> = Promise.resolve();
   private generation = 0;
   private waiting = 0;
+  /** Deletes the issue (project Admins): answers as a comment call does, a 404 as `gone`, and after a 403 or an archive the project is read again, so the Delete verb goes. Never rejects. */
+  deleteIssue(): Promise<CommentOutcome> {
+    return this.comment(
+      () => this.api.delete(`/issues/${encodeURIComponent(this.key)}`),
+      () => {},
+    );
+  }
+
   /** The comment an edit is open on: its row stays in the list, deleted or gone, until the edit closes (`holdComment(null)`). */
   private held: string | null = null;
   /** Counts the times a reload found that the comment being edited is no longer there (its row is kept, marked gone): the page says so. */
@@ -522,7 +530,7 @@ export class IssueStore {
     if (released !== null && released !== id) this.settleComment(released);
   }
 
-  /** Runs one comment call outside the issue's save queue: answers dropped for an issue no longer shown, words a refusal, and after a 403 or an archive reads the project again, so `mayWork` follows. */
+  /** Runs one comment call (or the issue's delete) outside the issue's save queue: answers dropped for an issue no longer shown, words a refusal, and after a 403 or an archive reads the project again, so `mayWork` follows. */
   private comment<T>(
     send: () => Promise<ApiResult<T>>,
     patch: (data: T) => void,

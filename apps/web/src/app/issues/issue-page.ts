@@ -16,7 +16,7 @@ import {
 } from '@angular/core';
 import { Location } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import type { ActivityShow, Status, UpdateIssue } from '@wilco/contracts';
 import { LinkDirective } from '../ui/atoms/link';
 import { Icon } from '../ui/atoms/icon';
@@ -43,7 +43,7 @@ import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
 import { CommandRegistry } from '../commands/command-registry';
-import { rememberIssue } from '../commands/recent-issues';
+import { forgetIssue, rememberIssue } from '../commands/recent-issues';
 import { copyLine } from './board-words';
 import { issueCommands } from './issue-commands';
 import { orderTargets } from './move-order';
@@ -227,6 +227,7 @@ export class IssuePage {
     owner: ConflictOwner;
   } | null>(null);
   private readonly confirm = inject(ConfirmDialog);
+  private readonly router = inject(Router);
   /** The composer's foot line (`id_conflict`, too large). */
   private readonly composerStatus = signal<string | null>(null);
   /** Why the open composer was stopped, read-only with Close: the role (its draft kept on Close) or its issue gone. */
@@ -315,6 +316,7 @@ export class IssuePage {
         copy: () => this.copy(),
         edit: () => this.editDescription(),
         comment: () => this.openComposer(),
+        remove: () => void this.removeIssue(),
       },
     ),
   );
@@ -385,6 +387,42 @@ export class IssuePage {
       this.toasts.show($localize`Line for ${key}:key: copied. Paste it to your assistant.`, 'done');
     else
       this.toasts.show($localize`The line could not be copied. Copy it from the issue's header.`);
+  }
+
+  /** The command menu's Delete…: asked in the app's confirm with Cancel focused, the delete runs while the dialog waits. Deleted (or already gone): the issue list, then the toast, since a navigation clears toasts. Refused: the page stays, the toast says why, focus on the heading (the menu's row is gone). */
+  private async removeIssue(): Promise<void> {
+    const issue = this.store.issue();
+    const project = this.store.project();
+    if (!issue || !project) return;
+    const key = issue.key;
+    let outcome: CommentOutcome = { ok: false, reason: 'dropped' };
+    const done = await this.confirm.confirm({
+      heading: $localize`Delete ${key}:key:?`,
+      body: $localize`${key}:key: leaves the issue list, the backlog and the board for everyone, and its page no longer opens. Its history is kept.`,
+      action: $localize`Delete issue`,
+      tone: 'danger',
+      busyLabel: $localize`Deleting the issue…`,
+      run: async () => {
+        outcome = await this.store.deleteIssue();
+      },
+    });
+    if (done && (outcome.ok || outcome.reason === 'gone')) {
+      forgetIssue(this.session.person()?.id, key);
+      const deleted = outcome.ok;
+      if (await this.router.navigate(['/projects', project.key]))
+        this.toasts.show(
+          deleted ? $localize`${key}:key: deleted.` : $localize`${key}:key: is no longer there.`,
+          deleted ? 'done' : 'failure',
+        );
+      return;
+    }
+    if (done && outcome.ok === false) {
+      if (outcome.reason === 'forbidden' || outcome.reason === 'archived')
+        this.toasts.show(SAVE_MESSAGES[outcome.reason]);
+      else if (outcome.reason !== 'dropped')
+        this.toasts.show($localize`${key}:key: was not deleted. Try again.`);
+    }
+    refocusAfterRender(this.injector, this.host);
   }
 
   /** Takes the banner away (Dismiss, the refused draft closed, a save that worked); when focus was on Dismiss and fell to the body with it, it goes to the heading. */

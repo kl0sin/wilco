@@ -19,6 +19,7 @@ export type VerbId =
   | 'copy'
   | 'edit'
   | 'comment'
+  | 'delete'
   | 'new-issue'
   | 'plan-sprint'
   | 'end-sprint';
@@ -35,7 +36,7 @@ export interface CommandVerb {
   daysLeft?: number;
   /** Only where that key works on this page. */
   keys?: 'C' | 'E';
-  /** End the sprint: found only by these phrases, never in the empty list. */
+  /** End the sprint, Delete the issue: found only by these phrases, never in the empty list. */
   typedOnly?: { phrases: readonly string[] };
   /** Data changes only through a step. */
   step?: () => CommandStep;

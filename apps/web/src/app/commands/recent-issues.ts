@@ -40,6 +40,17 @@ export function readRecentIssues(person: string | null | undefined): RecentIssue
   }
 }
 
+/** Takes `key` out (a deleted issue). */
+export function forgetIssue(person: string | null | undefined, key: string): void {
+  if (!person) return;
+  const next = readRecentIssues(person).filter((known) => known.key !== key);
+  try {
+    localStorage.setItem(keyOf(person), JSON.stringify(next));
+  } catch {
+    // Blocked storage: the menu shows no recent issues.
+  }
+}
+
 /** Puts `entry` first, replacing an older entry of the same key. */
 export function rememberIssue(person: string | null | undefined, entry: RecentIssue): void {
   if (!person) return;

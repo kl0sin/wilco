@@ -46,6 +46,7 @@ export interface IssueCommandHandlers {
   copy(): void;
   edit(): void;
   comment(): void;
+  remove(): void;
 }
 
 const words = (list: string) =>
@@ -128,6 +129,21 @@ export function issueCommands(
       synonyms: words($localize`comment, reply, note, discuss`),
       icon: 'pen',
       open: () => handlers.comment(),
+    });
+  // Delete, for whoever administers the project (spec section 9): typed only, as a destructive row never shows in the empty list; it opens the app's confirm dialog. The menu is its only place until a visible one is approved.
+  if (sources.canUpdate && project?.role === 'Admin')
+    verbs.push({
+      id: 'delete',
+      label: $localize`Delete ${key}:key:…`,
+      synonyms: [],
+      icon: 'close',
+      typedOnly: {
+        phrases: [
+          $localize`Delete ${key}:key:`,
+          ...words($localize`delete issue, delete the issue, remove issue`),
+        ],
+      },
+      open: () => handlers.remove(),
     });
   return { subject: { key, title: issue.title }, verbs };
 }
