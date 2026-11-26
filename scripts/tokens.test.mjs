@@ -233,7 +233,7 @@ const SCALE = [
   '--tracking-key',
   '--stretch-mono',
   '--stretch-chip',
-  ...['sm', 'md', 'lg', 'xl', 'xxl', 'chip'].map((size) => `--control-${size}`),
+  ...['sm', 'md', 'lg', 'xl', 'xxl', 'chip', 'tag'].map((size) => `--control-${size}`),
   '--bar-height',
   ...['hairline', 'control', 'chip', 'ink', 'frame', 'selected', 'invalid', 'gap', 'edge'].map(
     (ring) => `--ring-${ring}`,
@@ -481,7 +481,52 @@ const PAIRS = [
   ['--text3', '--lane', 4.5], // a lane's quiet words
   ['--text2', '--rail', 4.5], // the sidebar's nav rows
   ['--accent', '--card', 3], // today's bar of the sprint meter, and the board's changed mark on a card (plan P2B Task 11)
+  // An epic's tag: its name in the ink on the tint (epics design, "The web: the tag").
+  ...['indigo', 'violet', 'plum', 'olive', 'moss'].map((colour) => [
+    `--epic-${colour}-ink`,
+    `--epic-${colour}-tint`,
+    4.5,
+  ]),
 ];
+
+// The epics design's table, "The web: the tag": [ink, tint] in light and in dark, the prototype's values.
+const EPIC = {
+  indigo: [
+    ['#5a4dcb', '#e5e2f8'],
+    ['#b1aaf3', '#3a327b'],
+  ],
+  violet: [
+    ['#793dc7', '#ece2f8'],
+    ['#c7a6f2', '#4b2e70'],
+  ],
+  plum: [
+    ['#9732ae', '#f4e2f8'],
+    ['#e098f0', '#592964'],
+  ],
+  olive: [
+    ['#596619', '#e5ecc6'],
+    ['#abba5e', '#3b411b'],
+  ],
+  moss: [
+    ['#3b6b1f', '#d9eecd'],
+    ['#84c360', '#2a431b'],
+  ],
+};
+
+for (const [selector, theme] of [
+  [LIGHT, 0],
+  [DARK, 1],
+  [DARK_SYSTEM, 1],
+]) {
+  test(`${selector} declares the ten epic colours of the design`, () => {
+    const block = trimmed(declarations(selector));
+    for (const [colour, themes] of Object.entries(EPIC)) {
+      const [ink, tint] = themes[theme];
+      assert.equal(block[`--epic-${colour}-ink`]?.toLowerCase(), ink, `--epic-${colour}-ink`);
+      assert.equal(block[`--epic-${colour}-tint`]?.toLowerCase(), tint, `--epic-${colour}-tint`);
+    }
+  });
+}
 
 for (const selector of [LIGHT, DARK]) {
   test(`declared pairs in ${selector} meet their contrast floor`, () => {

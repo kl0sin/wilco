@@ -83,6 +83,17 @@
   /* The comment composer's closed field (comments design, variant A): a quiet fill on the card, and one step further under the pointer (--lane with --press over it, flattened). */
   --composer-fill: var(--lane);
   --composer-fill-hover: #dce0e6;
+  /* An epic's tag (epics design, "The web: the tag"): its name and glyph in the ink on the tint, one pair per epic colour. */
+  --epic-indigo-ink: #5a4dcb;
+  --epic-indigo-tint: #e5e2f8;
+  --epic-violet-ink: #793dc7;
+  --epic-violet-tint: #ece2f8;
+  --epic-plum-ink: #9732ae;
+  --epic-plum-tint: #f4e2f8;
+  --epic-olive-ink: #596619;
+  --epic-olive-tint: #e5ecc6;
+  --epic-moss-ink: #3b6b1f;
+  --epic-moss-tint: #d9eecd;
 }
 
 :root[data-theme='dark'] {
@@ -166,6 +177,17 @@
   /* The comment composer's closed field: the same step from the card as in light. */
   --composer-fill: var(--canvas);
   --composer-fill-hover: var(--rail);
+  /* An epic's tag: the same names, raised for the dark card. */
+  --epic-indigo-ink: #b1aaf3;
+  --epic-indigo-tint: #3a327b;
+  --epic-violet-ink: #c7a6f2;
+  --epic-violet-tint: #4b2e70;
+  --epic-plum-ink: #e098f0;
+  --epic-plum-tint: #592964;
+  --epic-olive-ink: #abba5e;
+  --epic-olive-tint: #3b411b;
+  --epic-moss-ink: #84c360;
+  --epic-moss-tint: #2a431b;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -250,6 +272,17 @@
     /* The comment composer's closed field: the same step from the card as in light. */
     --composer-fill: var(--canvas);
     --composer-fill-hover: var(--rail);
+    /* An epic's tag: the same names, raised for the dark card. */
+    --epic-indigo-ink: #b1aaf3;
+    --epic-indigo-tint: #3a327b;
+    --epic-violet-ink: #c7a6f2;
+    --epic-violet-tint: #4b2e70;
+    --epic-plum-ink: #e098f0;
+    --epic-plum-tint: #592964;
+    --epic-olive-ink: #abba5e;
+    --epic-olive-tint: #3b411b;
+    --epic-moss-ink: #84c360;
+    --epic-moss-tint: #2a431b;
   }
 }
 
@@ -348,6 +381,7 @@
   --control-xl: 40px; /* text field, full-width submit, toast */
   --control-xxl: 44px; /* provider button, backlog row */
   --control-chip: 22px; /* a chip; also the row a custom multi-select lines its chips up with (m7 fix: promoted from app-chip's own --chip-height) */
+  --control-tag: 20px; /* an epic's tag (epics design, "The web: the tag") */
   --handle: 24px; /* the Move to handle of a backlog row, a board card and a done panel row (P2B fix: promoted from the two handles' own tokens) */
   --handle-hit: var(
     --control-xxl
