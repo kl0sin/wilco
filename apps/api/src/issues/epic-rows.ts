@@ -62,7 +62,6 @@ export async function epicList(
   const after = cursor === undefined ? undefined : decodeCursor(cursor, epicCursor);
   const found = await db
     .selectFrom('issue')
-    .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
     .innerJoin('status', 'status.id', 'issue.status_id')
     .select([
       'issue.id',
@@ -78,7 +77,10 @@ export async function epicList(
     ])
     .where('issue.project_id', '=', project.id)
     .where('issue.deleted_at', 'is', null)
-    .where('type.level', '=', 'epic')
+    // The epic types as an array, not a join: the join's estimate walked the whole rank index under a hashed subplan, above jit_above_cost (about 150 ms of JIT a call on 20,000 issues).
+    .where(
+      sql<SqlBool>`issue.type_id = any(array(select id from issue_type where project_id = ${project.id}::uuid and level = 'epic'))`,
+    )
     .where(
       sql<SqlBool>`(issue.resolved_at is null or exists (
         select from issue c join issue_type ct on ct.id = c.type_id

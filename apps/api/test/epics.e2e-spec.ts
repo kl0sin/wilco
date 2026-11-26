@@ -419,6 +419,9 @@ describe('epics: the rule in every writer', () => {
     it('refuses an issue in a live epic becoming an epic, and an epic with a live child becoming standard', async () => {
       const route = await epic('Route stability');
       const child = await task('Route drift at night');
+      const gone = await task('Route drift by day', { parentId: route.id });
+      await as(f.anna).delete(`/issues/${gone.key}`).expect(204);
+      expect((await stored(gone.id)).parent_id).toBe(route.id);
       await order({ keys: [child.key], parent: route.key }).expect(200);
       const before = await eventCount();
       expect((await patch(child, { typeId: f.type('Epic').id }, 422)).body).toEqual(

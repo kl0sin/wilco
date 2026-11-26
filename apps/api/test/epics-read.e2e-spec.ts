@@ -10,6 +10,7 @@ import { CompiledQuery, type Kysely, sql } from 'kysely';
 import pg from 'pg';
 import { KYSELY } from '../src/db/db.module.js';
 import type { DB } from '../src/db/db.types.js';
+import { epicList } from '../src/issues/epic-rows.js';
 import { IssueService } from '../src/issues/issue.service.js';
 import { rows } from './support/db.js';
 import { writeEpicColorBySql, writeParentBySql } from './support/epics.js';
@@ -356,6 +357,36 @@ describe("the group's query on a large project", () => {
         `\ngroup's first page, 5,000 issues, 40 epics:\n${sent.text}\n${analysed.join('\n')}\nservice read: ${each.toFixed(1)} ms each over 10\n`,
       );
     }
+  });
+
+  it("keeps the epics list's first page under the cost that starts JIT", async () => {
+    const db = f.app.get<Kysely<DB>>(KYSELY);
+    const spy = vi.spyOn(pg.Client.prototype, 'query');
+    let calls: unknown[][];
+    try {
+      expect(
+        (await epicList(db, { id: f.fleet.id, key: 'FLT' }, { limit: 20 })).items,
+      ).toHaveLength(20);
+    } finally {
+      calls = [...spy.mock.calls];
+      spy.mockRestore();
+    }
+    const sent = calls
+      .map(([text, values]) => ({
+        text: typeof text === 'string' ? text : (text as { text: string }).text,
+        values: (values ?? []) as unknown[],
+      }))
+      .find((call) => /order by .*"issue"\."rank"/i.test(call.text));
+    if (!sent) throw new Error('The epics statement was not sent.');
+    const [plan] = (
+      await db.executeQuery<{ 'QUERY PLAN': [{ Plan: { 'Total Cost': number } }] }>(
+        CompiledQuery.raw(`explain (format json) ${sent.text}`, sent.values),
+      )
+    ).rows.map((row) => row['QUERY PLAN']);
+    // jit_above_cost's default; above it every call pays about 150 ms of compiling.
+    expect(plan?.[0].Plan['Total Cost']).toBeLessThan(100_000);
+    if (process.env.EPICS_COST === '1')
+      process.stdout.write(`\nepics list, 5,000 issues: cost ${plan?.[0].Plan['Total Cost']}\n`);
   });
 });
 
