@@ -31,6 +31,8 @@ export interface CommandRowView {
   keyMarks?: Marks;
   /** Issue and lookup rows: the key column. */
   issueKey?: string;
+  /** An issue row's epic: its tag with the name hidden, after the key. */
+  epic?: EpicRef;
   /** "in Dispatch", the transition's name, "Sprint 8". */
   sub?: string;
   /** The current value at the row's end. */
@@ -96,6 +98,14 @@ export interface CommandRowView {
     /></span>
     @if (row.issueKey) {
       <app-issue-key class="key" size="sm" [key]="row.issueKey" [marks]="row.keyMarks ?? []" />
+    }
+    <!-- An issue row keeps the tag's place, empty without an epic, so every title starts at one x. -->
+    @if (row.issueKey) {
+      <span class="epic">
+        @if (row.epic; as epic) {
+          <app-epic-tag [epic]="epic" name="hidden" />
+        }
+      </span>
     }
     <span class="label">
       @for (part of label(); track $index) {
@@ -188,8 +198,15 @@ export interface CommandRowView {
     :host([aria-selected='true']) .start {
       color: var(--text);
     }
-    .key {
+    .key,
+    .epic {
       flex: none;
+    }
+    .epic {
+      display: flex;
+      inline-size: var(--control-tag);
+    }
+    .key {
       inline-size: var(--key-col);
     }
     .label {

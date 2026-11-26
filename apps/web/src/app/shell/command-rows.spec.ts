@@ -421,6 +421,15 @@ describe('issue rows', () => {
     ]);
   });
 
+  it('draws an issue’s epic as its tag after the key, and nothing for an issue with none', () => {
+    const epic = { key: 'DPF-4', title: 'Depot handover', color: 'moss' as const };
+    expect([
+      issueRow({ ...hit, parent: epic }, 'DPF', { group: 'issues', order: 0 }).view.epic,
+      issueRow({ ...hit, parent: null }, 'DPF', { group: 'issues', order: 0 }).view.epic,
+      issueRow(hit, 'DPF', { group: 'issues', order: 0 }).view.epic,
+    ]).toEqual([epic, undefined, undefined]);
+  });
+
   it('draws the lookup row with the issue’s row id: looking up, open after a failure, none once missing', () => {
     const pending = lookupRow({ key: 'DPF-11', state: 'pending' }, 'DSP', 0);
     expect([pending?.id, pending?.lookup, pending?.view.issueKey, pending?.view.label]).toEqual([

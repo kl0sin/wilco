@@ -1,4 +1,4 @@
-import type { PersonRef, ProjectListItem, Status } from '@wilco/contracts';
+import type { EpicRef, PersonRef, ProjectListItem, Status } from '@wilco/contracts';
 import {
   newIssueWords,
   type CommandOption,
@@ -61,6 +61,8 @@ export interface IssueHit {
   /** Undefined for a recent issue, which keeps no assignee: no face then. */
   assignee?: PersonRef | null;
   project?: { key: string; name: string };
+  /** The issue's epic: its tag, name hidden, after the key (epics design, "Where the tag goes"). A recent keeps none. */
+  parent?: EpicRef | null;
 }
 /** The exact key's lookup: on its way, answered, gone (a 404: no row), or failed (the network: "Open DPF-11"). */
 export type Lookup =
@@ -490,6 +492,7 @@ export function issueRow(
       kind: 'issue',
       start: { kind: 'status', name: hit.status.name, color: hit.status.color },
       issueKey: hit.key,
+      ...(hit.parent ? { epic: hit.parent } : {}),
       label: hit.title,
       ...(other
         ? { otherProject: other }
