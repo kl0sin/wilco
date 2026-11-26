@@ -70,6 +70,8 @@ export interface CommandOption {
   commit?: () => Promise<boolean>;
   /** Announced when commit answers true. */
   said?: string;
+  /** Opens this address, as a page row does (Issues assigned to…). */
+  link?: string;
   /** Keep the menu open, busy, until the answer (End sprint, Sign out). */
   waits?: true;
   /** What the row says while it waits, after --delay-busy ("Ending the sprint…"). */

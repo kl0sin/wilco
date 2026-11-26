@@ -1,6 +1,8 @@
 import type { PersonRef, ProjectListItem, Status } from '@wilco/contracts';
 import {
   newIssueWords,
+  type CommandOption,
+  type CommandStep,
   type CommandVerb,
   type PageCommands,
   type VerbId,
@@ -26,6 +28,8 @@ export type RowRun =
   | { kind: 'new-issue'; projectKey: string; title?: string }
   /** Sign out's confirm step, which the menu builds itself. */
   | { kind: 'sign-out' }
+  /** Issues assigned to…: the menu reads the project's people, then opens `assignedStep`. */
+  | { kind: 'assigned'; projectKey: string; projectName: string }
   /** "Loading DSP-14…": Enter does nothing on it. */
   | { kind: 'inert' };
 /** A row of the root level: how it ranks, how it is drawn, and what it does. */
@@ -219,6 +223,41 @@ export function rootRows(sources: RootSources): RootRow[] {
     }
     for (const view of projectPages(key, true))
       pageRow(null, view, 'project', { ofCurrentProject: true });
+    // The settings' sections (command menu design, "Later"), by typing, for everyone who reads the project; General is the Settings row.
+    for (const section of settingsSections(key))
+      add(
+        `page-project-settings-${section.id}`,
+        'project',
+        'page',
+        {
+          kind: 'page',
+          start: { kind: 'icon', name: 'settings' },
+          label: section.label,
+          sub: $localize`in Settings`,
+          ...(path === section.link ? { current: true } : {}),
+        },
+        { kind: 'navigate', url: section.link },
+        { ofCurrentProject: true, typedOnly: true },
+      );
+    // Issues assigned to a person, in this project (command menu design, "Later"): a step through the issue list's assignee filter.
+    const projectName = item?.name ?? key;
+    add(
+      'assigned-to',
+      'project',
+      'action',
+      {
+        kind: 'action',
+        start: { kind: 'icon', name: 'person' },
+        label: $localize`Issues assigned to…`,
+        chevron: true,
+      },
+      { kind: 'assigned', projectKey: key, projectName },
+      {
+        ofCurrentProject: true,
+        typedOnly: true,
+        synonyms: localList($localize`assignee, my issues, mine, person`),
+      },
+    );
   }
 
   // Recent issues: after the current project's rows, or first without a project; never the issue on screen.
@@ -348,6 +387,62 @@ export function rootRows(sources: RootSources): RootRow[] {
     { typedOnly: true, phrases: [signOut, ...localList($localize`sign out, log out, logout`)] },
   );
   return rows;
+}
+
+/** The project's settings sections after General, with the settings nav's labels (settings-page.ts). */
+function settingsSections(key: string): { id: string; label: string; link: string }[] {
+  const base = `/projects/${key}/settings`;
+  return [
+    { id: 'types', label: $localize`Issue types`, link: `${base}/types` },
+    { id: 'statuses', label: $localize`Statuses`, link: `${base}/statuses` },
+    { id: 'workflow', label: $localize`Workflow`, link: `${base}/workflow` },
+    { id: 'fields', label: $localize`Fields`, link: `${base}/fields` },
+    { id: 'changes', label: $localize`Changes`, link: `${base}/changes` },
+  ];
+}
+
+/** Issues assigned to…'s step, with Assign's words: you first, then Unassigned, then the others as the server lists them; each opens the project's issue list with that one assignee filter (`me`, `none` or the person's id), and no other. You are preselected. */
+export function assignedStep(
+  project: { key: string; name: string },
+  people: readonly PersonRef[],
+  me: string | null,
+): CommandStep {
+  const list = (value: string) => `/projects/${project.key}?assignee=${encodeURIComponent(value)}`;
+  const you = people.find((person) => person.id === me);
+  const options: CommandOption[] = [
+    ...(you
+      ? [
+          {
+            id: 'me',
+            label: $localize`${you.name}:name: (you)`,
+            glyph: { kind: 'person', person: you },
+            link: list('me'),
+          } satisfies CommandOption,
+        ]
+      : []),
+    {
+      id: 'none',
+      label: $localize`Unassigned`,
+      glyph: { kind: 'person', person: null },
+      link: list('none'),
+    },
+    ...people
+      .filter((person) => person.id !== me)
+      .map((person): CommandOption => ({
+        id: person.id,
+        label: person.name,
+        glyph: { kind: 'person', person },
+        link: list(person.id),
+      })),
+  ];
+  return {
+    crumb: $localize`Issues assigned to`,
+    placeholder: $localize`Find a person`,
+    scope: $localize`In ${project.name}:project:`,
+    groups: [{ label: $localize`People who can read ${project.name}:project:`, options }],
+    preselect: you ? 'me' : null,
+    nothingSelected: $localize`Pick a person.`,
+  };
 }
 
 /** One issue's row: the status glyph, the key and the title; the assignee's face at the end for an issue of the current project, that project's tile and name for another's (a recent included), no face for a recent. Enter opens the issue. */

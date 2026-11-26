@@ -875,6 +875,27 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   expect((await issueNow(`${DSP}-1`)).version).toBe(arrivalVersion);
 
+  // Typed only: a settings section of the current project, and Issues assigned to…, a step that reads the project's people and opens the issue list with that one assignee filter.
+  await openBoard(page, DSP);
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('workflow');
+  await expect(selected(page)).toContainText('Workflow');
+  await expect(selected(page)).toContainText('in Settings');
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}/settings/workflow$`));
+  await page.keyboard.press('ControlOrMeta+k');
+  await expect(field(page)).toBeFocused();
+  await page.keyboard.type('assigned');
+  await expect(selected(page)).toContainText('Issues assigned to');
+  await page.keyboard.press('Enter');
+  await expect(crumbs).toHaveText('Issues assigned to');
+  await expect(selected(page)).toContainText('Anna K. (you)');
+  await checkAccessibility(page, "the command menu's Issues assigned to step");
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`/projects/${DSP}\\?assignee=me$`));
+  await expect(menu(page)).toBeHidden();
+
   // Tidy up: archive both projects, so they leave the project list's active rows.
   for (const key of [DSP, DPF]) {
     const project = (await (await page.request.get(`/api/v1/projects/${key}`)).json()) as {

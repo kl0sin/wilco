@@ -6,7 +6,7 @@ import { fakeServer, type Reply } from '../api/testing';
 import { CommandRegistry, type CommandVerb, type PageCommands } from '../commands/command-registry';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
-import { ANNA } from '../session/testing';
+import { ANNA, PIOTR } from '../session/testing';
 import { rememberIssue } from '../commands/recent-issues';
 import { fleetIssue, listItem } from '../issues/testing';
 import { ThemeService } from '../theme/theme.service';
@@ -91,10 +91,13 @@ async function at(
     projects?: readonly unknown[];
     issues?: Issues;
     signOut?: () => Promise<boolean>;
+    /** Dispatch's people, for Issues assigned to…. */
+    people?: Reply;
   } = {},
 ) {
   const server = fakeServer({
     'GET /projects': { status: 200, body: options.projects ?? [DISPATCH, DEPOT] },
+    ...(options.people ? { 'GET /projects/DSP/people': options.people } : {}),
   });
   /** The issue paths asked, in order. */
   const asked: string[] = [];
@@ -1460,6 +1463,80 @@ describe('CommandMenu', () => {
         ...(dialog()?.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]') ?? []),
       ].map((stop) => stop.getAttribute('aria-label'));
       expect(stops).toEqual(['Back', 'Move DSP-14 to: Pick a status', 'Close']);
+    });
+
+    describe('Issues assigned to…', () => {
+      const ref = (me: Me) => ({ id: me.user.id, name: me.user.name, image: null });
+      const PEOPLE: Reply = {
+        status: 200,
+        body: [
+          ref(PIOTR),
+          ref(ANNA),
+          { id: '019aa0c0-0000-7000-8000-000000000003', name: 'Jan S.', image: null },
+        ],
+      };
+
+      it('reads the project’s people, then opens its step: you first and selected, Unassigned, the others; Enter opens the issue list with that one filter, without giving focus back', async () => {
+        const { press, type, searched, router, opener } = await at(
+          '/projects/DSP/board?changed=1',
+          {
+            people: PEOPLE,
+          },
+        );
+        await type('assigned');
+        await searched();
+        expect(selected()).toBe('Issues assigned to…');
+        await press('Enter');
+        await searched();
+        expect([crumbs(), options()]).toEqual([
+          ['Issues assigned to'],
+          ['> Anna K. (you)', 'Unassigned', 'Piotr', 'Jan S.'],
+        ]);
+        await press('ArrowDown');
+        await press('ArrowDown');
+        await press('Enter');
+        await searched();
+        expect([router.url, dialog(), document.activeElement === opener]).toEqual([
+          `/projects/DSP?assignee=${PIOTR.user.id}`,
+          null,
+          false,
+        ]);
+      });
+
+      it('opens the list for you and for nobody by the filter’s own words', async () => {
+        const first = await at('/projects/DSP', { people: PEOPLE });
+        await first.type('assigned');
+        await first.searched();
+        await first.press('Enter');
+        await first.searched();
+        await first.press('Enter');
+        await first.searched();
+        expect(first.router.url).toBe('/projects/DSP?assignee=me');
+        await first.reopen();
+        await first.type('assigned');
+        await first.searched();
+        await first.press('Enter');
+        await first.searched();
+        await first.press('ArrowDown');
+        await first.press('Enter');
+        await first.searched();
+        expect(first.router.url).toBe('/projects/DSP?assignee=none');
+      });
+
+      it('says in a toast when the people could not be read, and stays at the root', async () => {
+        const { press, type, searched } = await at('/projects/DSP/board', {
+          people: { status: 500, body: { code: 'internal' } },
+        });
+        await type('assigned');
+        await searched();
+        await press('Enter');
+        await searched();
+        expect([crumbs(), selected(), TestBed.inject(ToastService).message()]).toEqual([
+          [],
+          'Issues assigned to…',
+          'The people of Dispatch could not be loaded. Try again.',
+        ]);
+      });
     });
 
     describe('Sign out', () => {

@@ -261,6 +261,79 @@ describe('rootRows', () => {
     expect(find(rootRows(sources('/people')), 'New project')?.typedOnly).toBe(true);
   });
 
+  it('offers the current project’s settings sections by typing, named “in Settings”, the section shown marked Current, to every role', () => {
+    const rows = rootRows(sources('/projects/DSP/settings/workflow'));
+    const sections = rows.filter((row) => row.id.startsWith('page-project-settings-'));
+    expect(
+      sections.map((row) => [row.view.label, row.view.sub, row.typedOnly, row.group, row.run]),
+    ).toEqual([
+      [
+        'Issue types',
+        'in Settings',
+        true,
+        'project',
+        { kind: 'navigate', url: '/projects/DSP/settings/types' },
+      ],
+      [
+        'Statuses',
+        'in Settings',
+        true,
+        'project',
+        { kind: 'navigate', url: '/projects/DSP/settings/statuses' },
+      ],
+      ['Workflow', 'in Settings', true, 'project', { kind: 'close' }],
+      [
+        'Fields',
+        'in Settings',
+        true,
+        'project',
+        { kind: 'navigate', url: '/projects/DSP/settings/fields' },
+      ],
+      [
+        'Changes',
+        'in Settings',
+        true,
+        'project',
+        { kind: 'navigate', url: '/projects/DSP/settings/changes' },
+      ],
+    ]);
+    // A Viewer reads every section too; no project, no sections; never the organisation’s Custom fields’ id.
+    const viewer = rootRows(
+      sources('/projects/DSP', { projects: [{ ...DISPATCH, role: 'Viewer' }, DEPOT] }),
+    );
+    expect(viewer.filter((row) => row.id.startsWith('page-project-settings-'))).toHaveLength(5);
+    expect(
+      rootRows(sources('/people')).some((row) => row.id.startsWith('page-project-settings-')),
+    ).toBe(false);
+    const ids = rootRows(
+      sources('/projects/DSP', { can: { defineFields: true, createProject: true } }),
+    ).map((row) => row.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    // Typed: “workflow” finds the section first.
+    expect(rank('workflow', rows)[0]?.rows[0]?.row.id).toBe('page-project-settings-workflow');
+  });
+
+  it('offers Issues assigned to… in the current project by typing, as a step', () => {
+    const rows = rootRows(sources('/projects/DSP/board'));
+    const assigned = rows.find((row) => row.id === 'assigned-to');
+    expect([
+      assigned?.view.label,
+      assigned?.view.chevron,
+      assigned?.typedOnly,
+      assigned?.group,
+      assigned?.run,
+    ]).toEqual([
+      'Issues assigned to…',
+      true,
+      true,
+      'project',
+      { kind: 'assigned', projectKey: 'DSP', projectName: 'Dispatch' },
+    ]);
+    expect(rank('assigned', rows)[0]?.rows[0]?.row.id).toBe('assigned-to');
+    expect(rank('my issues', rows)[0]?.rows[0]?.row.id).toBe('assigned-to');
+    expect(rootRows(sources('/people')).some((row) => row.id === 'assigned-to')).toBe(false);
+  });
+
   it('offers the other theme, and Use the Auto theme by typing unless Auto is already chosen', () => {
     const dark = rootRows(sources('/', { theme: { resolved: 'dark', choice: 'system' } }));
     expect(find(dark, 'Switch to the light theme')?.run).toEqual({ kind: 'theme', to: 'light' });

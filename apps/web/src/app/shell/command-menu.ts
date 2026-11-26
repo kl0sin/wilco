@@ -15,7 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { NavigationStart, Router } from '@angular/router';
-import { issueSchema, issueSearchSchema } from '@wilco/contracts';
+import { issueSchema, issueSearchSchema, projectPeopleSchema } from '@wilco/contracts';
 import { filter, firstValueFrom } from 'rxjs';
 import { ApiClient } from '../api/api-client';
 import { trackPending } from '../api/pending';
@@ -48,6 +48,7 @@ import {
   type RankedGroups,
 } from './command-rank';
 import {
+  assignedStep,
   issueRow,
   issueRowId,
   lookupRow,
@@ -213,6 +214,8 @@ export class CommandMenu {
   /** A search the query calls for is on its way, from the keystroke through the debounce to the answer. */
   private readonly pending = signal(false);
   private readonly answer = signal<Answer | null>(null);
+  /** Issues assigned to… is reading the project's people before its step opens: the field shows the search's busy look meanwhile. */
+  private readonly readingPeople = signal(false);
   private readonly lookup = signal<Lookup | null>(null);
   /** The height of the list and the message above it, kept as the list's minimum while a search is pending, so the card never shrinks before the answer (a miss's message goes while the next search runs); 0 once the query settles. */
   private readonly listMin = signal(0);
@@ -420,7 +423,7 @@ export class CommandMenu {
       selected,
       message: this.stepMessage(),
       scope: level.step.scope,
-      enterVerb: option ? (option.next ? 'next step' : 'choose') : null,
+      enterVerb: option ? (option.next ? 'next step' : option.link ? 'open' : 'choose') : null,
       escapeVerb: 'back',
       listMin: this.hold(),
       slide: this.slide(),
@@ -452,7 +455,7 @@ export class CommandMenu {
       escapeVerb: this.query() ? 'clear' : 'close',
       listMin: Math.max(this.listMin(), this.hold()),
       slide: this.slide(),
-      busy: this.pending(),
+      busy: this.pending() || this.readingPeople(),
     };
   }
 
@@ -801,6 +804,10 @@ export class CommandMenu {
       this.enter(option.next(), { cleared: false });
       return;
     }
+    if (option.link) {
+      void this.jump(option.link);
+      return;
+    }
     const commit = option.commit;
     if (!commit) return;
     const own = this.top()?.own ?? false;
@@ -865,6 +872,23 @@ export class CommandMenu {
     };
   }
 
+  /** Issues assigned to…: the project's people are read when the row is run (the menu holds none), then its step opens; a failure is said in a toast and the menu stays as it was. */
+  private async assigned(key: string, name: string): Promise<void> {
+    if (this.readingPeople()) return;
+    this.readingPeople.set(true);
+    const result = await trackPending(this.tasks, () =>
+      this.api.get(`/projects/${encodeURIComponent(key)}/people`, projectPeopleSchema),
+    );
+    this.readingPeople.set(false);
+    if (this.done || this.top()) return;
+    if (!result.ok) {
+      this.toasts.show($localize`The people of ${name}:project: could not be loaded. Try again.`);
+      return;
+    }
+    const me = this.session.person()?.id ?? null;
+    this.enter(assignedStep({ key, name }, result.data, me), { cleared: false });
+  }
+
   private run(id: string | null): void {
     const row = id === null ? undefined : this.byId().get(id);
     if (!row) return;
@@ -889,6 +913,9 @@ export class CommandMenu {
         return;
       case 'sign-out':
         this.enter(this.signOutStep(), { cleared: false, own: true });
+        return;
+      case 'assigned':
+        void this.assigned(run.projectKey, run.projectName);
         return;
       case 'inert':
         return;

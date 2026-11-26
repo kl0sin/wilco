@@ -605,10 +605,10 @@ A reviewer who did not build it opens the app next to `c-actions/index.html` and
 - A `pg_trgm` index on `issue.title`, if the menu's search on each settled query is measured slow (the note in migration 0006).
 - A lighter lookup than `GET /issues/:key`, which returns the whole issue, description included, for each whole key typed.
 - The count of open issues in the End the sprint confirm, which needs a count the API does not give.
-- Issues assigned to a person, first per project ("Issues assigned to…" as a step through the list API's `assignee` filter), and across projects with new API.
+- Issues assigned to a person, first per project ("Issues assigned to…" as a step through the list API's `assignee` filter), and across projects with new API. The per-project step is built (2026-11-26): typed only, in the current project; across projects is still later.
 - Move, Assign or Add to a sprint of another issue from the board or the backlog (Open for the owner, 1).
 - A note on a move, as the move panel offers.
-- Settings sections (Types, Statuses, Workflow, Fields, Changes) as typed pages.
+- Settings sections (Types, Statuses, Workflow, Fields, Changes) as typed pages. Built 2026-11-26, for the current project only.
 - Folding the sidebar from the menu, which needs the collapsed state shared out of `Sidebar` (the menu only reads it, from the class).
 - Typed prefixes (`#`, `>`), left out: the groups keep the list short enough.
 - Comments and custom field values as more actions with a step.
