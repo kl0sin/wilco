@@ -1,6 +1,7 @@
 import {
   Component,
   ElementRef,
+  DestroyRef,
   Injector,
   computed,
   effect,
@@ -171,6 +172,18 @@ export class GeneralSection implements HasDraft {
       if (project) untracked(() => this.reseed(project));
     });
     warnBeforeUnload(this.dirty);
+    // The page's aside previews the draft as others would see it, as one types (d-beacon-signal settings.html): the stored name while the field is empty, since an empty name is not saved.
+    effect(() => {
+      const project = this.store.project();
+      this.store.preview.set(
+        project && {
+          name: this.name().trim() || project.name,
+          description: this.description().trim(),
+          visibility: this.visibility(),
+        },
+      );
+    });
+    inject(DestroyRef).onDestroy(() => this.store.preview.set(null));
   }
 
   canLeave(): boolean | Promise<boolean> {

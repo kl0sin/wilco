@@ -63,6 +63,11 @@ test('General: a rename saved from the save bar, then archived read-only with th
   await name.fill(RENAMED);
   const bar = page.getByRole('region', { name: 'Unsaved changes' });
   await expect(bar).toBeVisible();
+  // The aside previews the project as others will see it, following the draft as it is typed.
+  const preview = page.locator('app-split aside');
+  await expect(preview.getByRole('heading', { level: 2, name: 'How others see it' })).toBeVisible();
+  await expect(preview.getByText(RENAMED, { exact: true })).toBeVisible();
+  await expect(preview.getByText('The preview updates as you type.')).toBeVisible();
   // Archive waits while the draft is unsaved, and says why.
   await expect(page.getByRole('button', { name: 'Archive project' })).toHaveAccessibleDescription(
     'Save or discard your changes first.',

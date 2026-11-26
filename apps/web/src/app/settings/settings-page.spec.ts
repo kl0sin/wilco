@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import type { Me } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
@@ -221,9 +221,77 @@ describe('SettingsPage', () => {
       return { el, settle, button };
     }
 
+    /** The leaf blocks' words (a heading, a name, a line), what is aria-hidden left out. */
+    const blocks = (root: Element | null) =>
+      [...(root?.querySelectorAll('h2, b, span, p') ?? [])]
+        .filter((node) => !node.closest('[aria-hidden="true"]') && !node.querySelector('span, b'))
+        .map((node) => node.textContent?.replace(/\s+/g, ' ').trim())
+        .filter(Boolean);
+
     afterEach(() =>
       document.querySelectorAll('.cdk-overlay-container').forEach((node) => node.replaceChildren()),
     );
+
+    it('previews the project as others see it beside General, following the draft as one types, and the note beside the other sections', async () => {
+      const { el, settle } = await routed(
+        { 'GET /projects/FLT/settings': ok(FLEET_SETTINGS) },
+        '/projects/FLT/settings',
+      );
+      const aside = () => el.querySelector('aside');
+      /** Each block of the aside as a screen reader meets it, the decorative tile left out. */
+      const words = () => blocks(aside());
+      expect(aside()?.querySelector('h2')?.textContent?.trim()).toBe('How others see it');
+      expect(aside()?.querySelector('app-project-tile')).not.toBeNull();
+      expect(words()).toEqual([
+        'How others see it',
+        'Fleet',
+        'FLT',
+        'Driver app and offline sync for depots',
+        'Everyone in the organisation',
+        'The preview updates as you type.',
+      ]);
+      const type = async (selector: string, value: string) => {
+        const field = el.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+        if (!field) throw new Error(`no ${selector}`);
+        field.value = value;
+        field.dispatchEvent(new Event('input'));
+        await settle();
+      };
+      await type('input[name="name"]', 'Depot floor');
+      await type('textarea[name="description"]', '   ');
+      // The second tile: Private.
+      el.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1]?.click();
+      await settle();
+      expect(words()).toEqual([
+        'How others see it',
+        'Depot floor',
+        'FLT',
+        'Private',
+        'The preview updates as you type.',
+      ]);
+      // An emptied name is not saved: the preview keeps the stored one.
+      await type('input[name="name"]', '');
+      expect(aside()?.querySelector('b')?.textContent?.trim()).toBe('Fleet');
+      await TestBed.inject(Router).navigateByUrl('/projects/FLT/settings/types');
+      await settle();
+      expect(aside()?.querySelector('h2')?.textContent?.trim()).toBe('What settings change');
+      el.remove();
+    });
+
+    it('previews the stored project for a Viewer, with no word about typing', async () => {
+      const { el } = await routed(
+        { 'GET /projects/FLT/settings': ok(settingsAs('Viewer')) },
+        '/projects/FLT/settings',
+      );
+      expect(blocks(el.querySelector('aside'))).toEqual([
+        'How others see it',
+        'Fleet',
+        'FLT',
+        'Driver app and offline sync for depots',
+        'Everyone in the organisation',
+      ]);
+      el.remove();
+    });
 
     it('goes to Unarchive when a save is refused because the project was archived meanwhile', async () => {
       const { el, settle, button } = await routed(

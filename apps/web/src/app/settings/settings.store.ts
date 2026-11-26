@@ -1,6 +1,7 @@
 import { Injectable, PendingTasks, computed, inject, signal } from '@angular/core';
 import {
   PROJECT_KEY,
+  type Visibility,
   configChangePageSchema,
   projectSettingsSchema,
   type ConfigChangePage,
@@ -40,6 +41,10 @@ export class SettingsStore {
   });
   /** The commands on their way, by key: 'general', 'archive', 'type:<id>', 'types-order', 'add-type', … */
   readonly busy = this.running.asReadonly();
+  /** The project as General's draft would show it to others: set by General while it is shown, so the page's aside previews it; null beside every other section. */
+  readonly preview = signal<{ name: string; description: string; visibility: Visibility } | null>(
+    null,
+  );
 
   /** A key that cannot exist is missing without a request. Another key drops the settings shown at once; the same key again keeps them on screen while they are read. */
   load(key: string): Promise<void> {

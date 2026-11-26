@@ -24,7 +24,7 @@ import { PageState } from '../ui/molecules/page-state';
 import { SettingsNav } from './settings-nav';
 import { SettingsStore } from './settings.store';
 
-/** A project's settings (settings-general frames 01 and 11 to 17, 22): the header (the project tile, the crumb back to its issues and the h1 "Settings"), the archived banner with Unarchive for an Admin, then the nav column and the section in a split with the "What settings change" note. A container: it provides `SettingsStore` to the sections its outlet shows, loads it when the key changes, and shows loading, failed (Try again) and missing. Members and Viewers read every section; the lead tells them why nothing can be changed (decision 36). */
+/** A project's settings (settings-general frames 01 and 11 to 17, 22): the header (the project tile, the crumb back to its issues and the h1 "Settings"), the archived banner with Unarchive for an Admin, then the nav column and the section in a split with an aside: beside General the preview of the project as others see it, which General's draft feeds through the store as one types; beside the other sections the "What settings change" note. A container: it provides `SettingsStore` to the sections its outlet shows, loads it when the key changes, and shows loading, failed (Try again) and missing. Members and Viewers read every section; the lead tells them why nothing can be changed (decision 36). */
 @Component({
   selector: 'app-settings-page',
   imports: [
@@ -65,6 +65,57 @@ import { SettingsStore } from './settings.store';
     aside p {
       margin: 0;
       color: var(--text2);
+    }
+    /* The preview card (d-beacon-signal settings.html): the tile with the name and key, the description, and who sees it under a hairline. */
+    .preview {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-12);
+      padding: var(--space-16);
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      gap: var(--space-12);
+      min-inline-size: 0;
+    }
+    .names {
+      display: flex;
+      flex-direction: column;
+      min-inline-size: 0;
+    }
+    .name {
+      overflow-wrap: anywhere;
+      font-size: var(--fs-name);
+      line-height: var(--lh-name);
+      font-weight: var(--fw-strong);
+    }
+    .key {
+      font-family: var(--font-mono);
+      font-stretch: var(--stretch-mono);
+      font-size: var(--fs-mono-sm);
+      line-height: var(--lh-mono-sm);
+      letter-spacing: var(--tracking-key);
+      color: var(--text3);
+    }
+    .description {
+      overflow-wrap: anywhere;
+    }
+    aside .meta {
+      display: flex;
+      align-items: center;
+      gap: var(--space-8);
+      padding-block-start: var(--space-12);
+      box-shadow: var(--divider);
+      font-size: var(--fs-caption);
+      line-height: var(--lh-caption);
+      color: var(--text3);
+    }
+    aside .foot {
+      margin-block-start: var(--space-12);
+      font-size: var(--fs-caption);
+      line-height: var(--lh-caption);
+      color: var(--text3);
     }
     /* The archived banner (settings-general frame 11), 24 above the nav and the section. */
     .archived {
