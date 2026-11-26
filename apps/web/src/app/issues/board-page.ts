@@ -56,7 +56,14 @@ import { FormField } from '../ui/molecules/form-field';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { Select, SelectOptionTemplate } from '../ui/molecules/select';
-import { moveSentence } from './backlog-messages';
+import {
+  backSentence,
+  moveSentence,
+  undoMessage,
+  undoMovedAlready,
+  undoNotSaved,
+  undoWithdrawn,
+} from './backlog-messages';
 import {
   cardMoves,
   cardsIn,
@@ -91,7 +98,7 @@ import {
 } from './new-issue';
 import { ApiClient } from '../api/api-client';
 import { QuietMeter } from './quiet-meter';
-import { BoardStore, type MoveOutcome } from './board.store';
+import { BoardStore, type MoveOutcome, type UndoOutcome } from './board.store';
 import { FilterBar, type FilterChange } from './filter-bar';
 import { LABEL_FILTER, type LabelFilter } from './label-chips';
 import {
@@ -474,7 +481,7 @@ export class BoardPage {
     document.addEventListener('visibilitychange', visible);
     destroy.onDestroy(() => document.removeEventListener('visibilitychange', visible));
     this.followTop(destroy);
-    // A read that shows the card changed since the drop (somebody moved it, even away and back) takes the toast's Undo back and says so: the move back would overwrite their change. Focus on the button goes to the card.
+    // A read that shows the card changed since the drop (somebody moved or edited it, even away and back) takes the toast's Undo back and says so: the server would refuse it. Focus on the button goes to the card.
     effect(() => {
       this.store.board();
       untracked(() => {
@@ -482,14 +489,7 @@ export class BoardPage {
         const back = this.undoable;
         const card = back && this.stored(back.key);
         if (!back || back.change === undefined || (card && undoStands(card, back))) return;
-        this.undoable = null;
-        if (this.toasts.current()?.action?.label !== UNDO) return;
-        const held = !!document.activeElement?.closest('app-toasts');
-        this.toasts.show(
-          $localize`${back.key}:key: changed meanwhile: it can no longer be put back.`,
-          'done',
-        );
-        if (held) this.focusCard(back.key, back.from);
+        this.withdrawUndo(back, undoWithdrawn(back.key));
       });
     });
     let shownKey: string | null = null;
@@ -863,13 +863,16 @@ export class BoardPage {
     const within = from.id === to.id;
     const words = edge === 'top' || edge === 'bottom' ? { at: edge } : place;
     const sentence = moveSentence(card.key, within, words, to.name);
-    // A drop says where the card went in a toast (role status, so it is heard once), with Undo where a second move puts everything back (`undoOf`); a keyboard or menu move keeps focus on the card and is said by the announcer. Either takes back the Undo of the move before.
+    // A drop says where the card went in a toast (role status, so it is heard once), with Undo (`undoOf`), or with why there is none: the workflow has no way back. A keyboard or menu move keeps focus on the card and is said by the announcer. Either takes back the Undo of the move before.
     const project = this.store.project();
-    const back = how === 'drag' && project ? this.undoFor(project, card, to, place) : null;
+    const before = this.store.board();
+    const back = how === 'drag' && project && before ? undoOf(project, before, card, to) : null;
     this.undoable = back;
     if (how === 'drag')
       this.toasts.show(
-        sentence,
+        back || within
+          ? sentence
+          : `${sentence} ${$localize`The workflow does not lead back to ${from.name}:from:.`}`,
         'done',
         undefined,
         back ? { label: UNDO, run: () => void this.undo(back) } : undefined,
@@ -878,14 +881,27 @@ export class BoardPage {
       this.toasts.withdraw();
       this.say(sentence);
     }
-    const outcome = await this.run(how, [laneMotion(from), laneMotion(to)], card.key, from, () =>
+    const sending = this.run(how, [laneMotion(from), laneMotion(to)], card.key, from, () =>
       this.store.move(card.key, to, place, extra),
     );
+    if (back) back.drop = sending;
+    const outcome = await sending;
     if (back && outcome.ok && this.undoable === back) {
-      back.change = this.stored(card.key)?.lastChange ?? null;
-      if (outcome.version !== undefined) back.version = outcome.version;
+      // A drop that wrote nothing (a repeat) has nothing to put back.
+      if (outcome.move === undefined) this.withdrawUndo(back);
+      else back.change = this.stored(card.key)?.lastChange ?? null;
     }
     this.settle(outcome, card, from, to, how);
+  }
+
+  /** Takes a standing Undo back: the toast keeps its sentence (or says `why`), and focus on its button goes to the card. */
+  private withdrawUndo(back: UndoMove, why?: string): void {
+    this.undoable = null;
+    if (this.toasts.current()?.action?.label !== UNDO) return;
+    const held = !!document.activeElement?.closest('app-toasts');
+    if (why) this.toasts.show(why, 'done');
+    else this.toasts.withdraw();
+    if (held) this.focusCard(back.key, back.from);
   }
 
   /** The card `key` as the store has it, open or done. */
@@ -905,74 +921,68 @@ export class BoardPage {
     this.settle(outcome, card, card.status, card.status, 'menu');
   }
 
-  /** `undoOf`, and for a card going from the open cards into the panel the card it followed, so Undo shows it there again at once. */
-  private undoFor(
-    project: ProjectDetail,
-    card: BoardCard,
-    to: Status,
-    place: Place,
-  ): UndoMove | null {
-    const back = undoOf(project, card, to, place);
-    const cards = this.store.board()?.cards ?? [];
-    const at = cards.findIndex((each) => each.key === card.key);
-    if (!back || at < 0 || to.category !== 'done') return back;
-    return { ...back, after: cards[at - 1]?.key ?? null };
-  }
-
-  /** Undo in a drop's toast: the second move back, sent after the first (the store's queue), from the status the first put the card in and with the version its answer gave, so a card somebody changed since (even moved away and back, which this board may not have read) is refused by the server and nothing changes. A card the board already shows elsewhere sends nothing. Said in a toast either way, with focus on the card (the button it had is gone with the toast's offer); the cards slide as after a keyboard move. */
+  /** Undo in a drop's toast (undo design): the card shows back where it was at once, and the store sends the drop's own move after it, so the server puts back exactly what the drop wrote, or refuses when anything changed since. A card the board already shows elsewhere sends nothing. Said in a toast either way, with focus on the card in its old place (the button it had is gone with the toast's offer); the cards slide as after a keyboard move. */
   private async undo(back: UndoMove): Promise<void> {
-    if (this.undoable !== back) return;
+    if (this.undoable !== back || !back.drop) return;
     this.undoable = null;
     const card = this.stored(back.key);
     if (!card || !undoStands(card, back)) {
-      this.toasts.show($localize`${back.key}:key: was not put back: it moved meanwhile.`);
+      this.toasts.show(undoMovedAlready(back.key));
       this.focusCard(back.key, back.to);
       return;
     }
-    this.toasts.show($localize`Moved ${back.key}:key: back to ${back.to.name}:to:.`, 'done');
+    const within = back.from.id === back.to.id;
+    this.toasts.show(backSentence(back.key, within, back.above, back.to.name), 'done');
+    const drop = back.drop;
     const outcome = await this.run(
       'menu',
       [laneMotion(back.from), laneMotion(back.to)],
       back.key,
       back.from,
       () =>
-        this.store.move(
-          back.key,
-          back.to,
-          {},
-          back.version === undefined ? back.extra : { ...back.extra, version: back.version },
-          back.after,
-        ),
+        this.store.undo(back.key, back.to, drop, {
+          resolution: back.resolution,
+          after: back.after,
+        }),
     );
-    this.settle(
-      outcome,
-      card,
-      back.from,
-      back.to,
-      'menu',
-      $localize`${back.key}:key: was not put back.`,
-    );
-    // Not saved changed nothing and says "Try again": the same Undo is offered again with it (a request that did land is answered as the same move again).
-    const said = this.toasts.message();
-    if (!outcome.ok && outcome.reason === 'not_saved' && !this.gone && said !== null) {
+    if (outcome.ok || outcome.reason === 'dropped' || this.gone) return;
+    if (outcome.reason === 'not_saved') {
+      // Nothing changed: the same Undo is offered again with "Try again" (a request that did land is answered as the same undo).
       this.undoable = back;
-      this.toasts.show(said, 'failure', undefined, {
+      this.toasts.show(undoNotSaved(back.key), 'failure', undefined, {
         label: UNDO,
         run: () => void this.undo(back),
       });
+    } else {
+      const undone = outcome.undone ?? [];
+      this.toasts.show(
+        [
+          undoMessage(outcome.reason, 'board', back.key, {
+            from: back.from.name,
+            to: back.to.name,
+            resolution: back.resolution,
+            ...(outcome.sprint ? { sprint: outcome.sprint } : {}),
+          }),
+          undone.length ? undoneToo(undone, this.locale) : undefined,
+        ]
+          .filter(Boolean)
+          .join(' '),
+      );
     }
+    // The button that was pressed is gone: focus goes to the card where the board now shows it.
+    if (!this.waiting()) this.focusCard(back.key, back.from);
   }
 
   /** Sends a move: a drop at once, a keyboard or menu move inside the reorder motion of its lanes, with focus to follow the card. */
-  private async run(
+  private async run<O extends MoveOutcome | UndoOutcome>(
     how: How,
     lanes: string[],
     key: string,
     from: Status,
-    send: () => Promise<MoveOutcome>,
-  ): Promise<MoveOutcome> {
+    send: () => Promise<O>,
+  ): Promise<O> {
     if (how === 'drag') return send();
-    let outcome: Promise<MoveOutcome> = Promise.resolve({ ok: true });
+    let outcome: Promise<O> = Promise.resolve({ ok: true } as O);
     await withReorderMotion(
       () => {
         outcome = send();
@@ -985,20 +995,11 @@ export class BoardPage {
     return outcome;
   }
 
-  /** `lead`: what the refusal's sentence follows (an Undo that did not land). */
-  private settle(
-    outcome: MoveOutcome,
-    card: BoardCard,
-    from: Status,
-    to: Status,
-    how: How,
-    lead?: string,
-  ): void {
+  private settle(outcome: MoveOutcome, card: BoardCard, from: Status, to: Status, how: How): void {
     if (outcome.ok || outcome.reason === 'dropped' || this.gone) return;
     const undone = outcome.undone ?? [];
     this.toasts.show(
       [
-        lead,
         moveMessage(outcome.reason, card, to, from),
         undone.length ? undoneToo(undone, this.locale) : undefined,
       ]

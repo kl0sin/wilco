@@ -541,3 +541,163 @@ test('scrolls the page while a row is dragged near the window’s edge, faster n
       });
   }
 });
+
+test('Undo after every drag on the backlog: a reorder, into a sprint, out of one and between two, pressed from the keyboard, sending only the drag’s own move, the order read from the API; refused after another person’s move', async ({
+  page,
+}) => {
+  const key = `V${Date.now().toString(36).toUpperCase().slice(-7)}`;
+  await signIn(page);
+  const post = async (path: string, data: object) => {
+    const answer = await page.request.post(`/api/v1/projects/${key}${path}`, {
+      data,
+      headers: origin(page),
+    });
+    expect(answer.ok()).toBe(true);
+    return answer;
+  };
+  const created = await page.request.post('/api/v1/projects', {
+    data: { key, name: 'Depot floor', template: 'software', visibility: 'organisation' },
+    headers: origin(page),
+  });
+  expect(created.ok()).toBe(true);
+  try {
+    for (const title of ['Gate scanner', 'Shift handover note', 'Forklift log', 'Dock lights'])
+      await post('/issues', { title });
+    // Two planned sprints, from a week ahead: their lists show their rows.
+    const { today } = (await (
+      await page.request.get(`/api/v1/projects/${key}/sprints`)
+    ).json()) as { today: string };
+    const ahead = new Date(`${today}T00:00:00Z`);
+    ahead.setUTCDate(ahead.getUTCDate() + 7);
+    await post('/sprints', { startDate: ahead.toISOString().slice(0, 10) });
+    await post('/sprints', {});
+    await post('/order', { keys: [`${key}-3`], sprint: 1 });
+    await post('/order', { keys: [`${key}-4`], sprint: 2 });
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.goto(`/projects/${key}/backlog`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeVisible();
+
+    const list = (name: string) => page.getByRole('list', { name, exact: true });
+    const shown = (name: string) =>
+      list(name)
+        .locator('li[data-key]')
+        .evaluateAll((items) => items.map((item) => (item as HTMLElement).dataset['key']));
+    /** A list's keys in the one order, as the API reads them. */
+    const read = async (sprint: 'backlog' | number) =>
+      (
+        (await (
+          await page.request.get(`/api/v1/projects/${key}/issues?sprint=${sprint}`)
+        ).json()) as { items: { key: string }[] }
+      ).items.map((item) => item.key);
+    const snapshot = async () => [await read('backlog'), await read(1), await read(2)];
+    const toast = page
+      .getByRole('status')
+      .filter({ has: page.getByRole('button', { name: 'Dismiss' }) });
+    const ordered = () =>
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          response.url().endsWith(`/api/v1/projects/${key}/order`),
+      );
+    const undone = () =>
+      page.waitForResponse(
+        (response) =>
+          response.request().method() === 'POST' &&
+          response.url().endsWith(`/api/v1/projects/${key}/undo`),
+      );
+    /** A real drag of the row `rowKey` by its body to the top (`edge` top) or the foot of the row `target`. */
+    const dragTo = async (rowKey: string, target: string, edge: 'top' | 'foot') => {
+      const from = (await page.locator(`li[data-key="${rowKey}"]`).boundingBox())!;
+      const x = from.x + from.width / 2;
+      const y = from.y + from.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x, y + 8, { steps: 2 });
+      await expect(page.locator('li.wl-ghost')).toHaveCount(1);
+      const box = (await page.locator(`li[data-key="${target}"]`).boundingBox())!;
+      const point = { x: box.x + 80, y: edge === 'top' ? box.y + 6 : box.y + box.height - 6 };
+      await page.mouse.move(point.x, point.y + 8, { steps: 20 });
+      await page.mouse.move(point.x, point.y, { steps: 4 });
+      await expect(page.locator('li.wl-preview')).toHaveCount(1);
+      const answer = ordered();
+      await page.mouse.up();
+      await expect(page.locator('li.wl-lifted')).toHaveCount(0);
+      const sent = await answer;
+      expect(sent.ok()).toBe(true);
+      return ((await sent.json()) as { move: string }).move;
+    };
+    /** Undo from the keyboard: focus on the toast's button and Enter. */
+    const undoByKeyboard = async (rowKey: string, move: string) => {
+      const answer = undone();
+      await toast.getByRole('button', { name: 'Undo' }).focus();
+      await page.keyboard.press('Enter');
+      const sent = await answer;
+      expect(sent.ok()).toBe(true);
+      expect(sent.request().postDataJSON()).toEqual({ key: rowKey, move });
+      await expect(toast.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: `Move ${rowKey}` })).toBeFocused();
+    };
+    await expect.poll(() => shown('Backlog')).toEqual([`${key}-1`, `${key}-2`]);
+    const start = await snapshot();
+    const screen = async () => [
+      await shown('Backlog'),
+      await shown('Sprint 1'),
+      await shown('Sprint 2'),
+    ];
+    const onScreen = await screen();
+
+    // 1. A reorder: the toast says it with Undo (the announcer does not say it again); Undo puts it back.
+    let move = await dragTo(`${key}-2`, `${key}-1`, 'top');
+    await expect(toast).toContainText(`Moved ${key}-2 above ${key}-1.`);
+    await checkAccessibility(page, 'the backlog with a drag toast offering Undo');
+    await undoByKeyboard(`${key}-2`, move);
+    await expect(toast).toContainText(`Moved ${key}-2 back below ${key}-1.`);
+    expect(await snapshot()).toEqual(start);
+    await expect.poll(screen).toEqual(onScreen);
+
+    // 2. Into a sprint.
+    move = await dragTo(`${key}-1`, `${key}-3`, 'foot');
+    await expect(toast).toContainText(`Moved ${key}-1 to Sprint 1.`);
+    await undoByKeyboard(`${key}-1`, move);
+    await expect(toast).toContainText(`Moved ${key}-1 back to the backlog.`);
+    expect(await snapshot()).toEqual(start);
+    await expect.poll(screen).toEqual(onScreen);
+
+    // 3. Out of a sprint.
+    move = await dragTo(`${key}-3`, `${key}-2`, 'foot');
+    await expect(toast).toContainText(`Moved ${key}-3 to the backlog.`);
+    await undoByKeyboard(`${key}-3`, move);
+    await expect(toast).toContainText(`Moved ${key}-3 back to Sprint 1.`);
+    expect(await snapshot()).toEqual(start);
+
+    // 4. Between two sprints.
+    move = await dragTo(`${key}-4`, `${key}-3`, 'foot');
+    await expect(toast).toContainText(`Moved ${key}-4 to Sprint 1.`);
+    await undoByKeyboard(`${key}-4`, move);
+    await expect(toast).toContainText(`Moved ${key}-4 back to Sprint 2.`);
+    expect(await snapshot()).toEqual(start);
+    await page.reload();
+    await expect.poll(screen).toEqual(onScreen);
+
+    // 5. Another person moves the row on meanwhile: refused, said, and their move stays.
+    await dragTo(`${key}-2`, `${key}-1`, 'top');
+    await post('/order', { keys: [`${key}-2`], sprint: 2 });
+    const answer = undone();
+    await toast.getByRole('button', { name: 'Undo' }).click();
+    expect((await answer).status()).toBe(409);
+    await expect(
+      page.getByRole('alert').filter({
+        hasText: `${key}-2 was not put back: it was moved meanwhile. The backlog was loaded again.`,
+      }),
+    ).toBeVisible();
+    expect(await read(2)).toContain(`${key}-2`);
+    await expect.poll(() => shown('Sprint 2')).toContain(`${key}-2`);
+  } finally {
+    const project = await page.request.get(`/api/v1/projects/${key}`);
+    if (project.ok())
+      await page.request.post(`/api/v1/projects/${key}/archive`, {
+        data: { version: ((await project.json()) as { configVersion: number }).configVersion },
+        headers: origin(page),
+      });
+  }
+});

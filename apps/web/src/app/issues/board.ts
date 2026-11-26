@@ -40,21 +40,26 @@ export function targetsOf(project: ProjectDetail, statusId: string): Set<string>
   );
 }
 
-/** The second move that puts a move back: from `from`, where the card must still be (the server refuses it otherwise), to `to`, the status it had. */
+/** The Undo of one drop (undo design, option C): the server puts back what the drop wrote, named by the drop's own request (`drop`'s `move`); the web sends nothing else. The rest is for the screen and the sentences only. */
 export interface UndoMove {
   key: string;
+  /** Where the drop put the card, where it must still be. */
   from: Status;
+  /** The status it had. */
   to: Status;
-  extra: { resolution?: string };
-  /** The open card it followed before it went into the panel (null: first), where it shows again until the next load; left out when it was not in the panel's way. */
-  after?: string | null;
-  /** The card's last change as the drop's answer gave it (unset until the answer): Undo stands only while the board still shows it, since a move away and back by somebody else leaves the status as the drop left it. */
+  /** The resolution it had (shown at once, and named when the status no longer offers it). */
+  resolution: string | null;
+  /** The card before it in its list of the one order (the open cards or the panel's rows; null: first), where it shows again at once. */
+  after: string | null;
+  /** The card above it in its column or section (null: the top), which the sentence names. */
+  above: string | null;
+  /** The card's last change as the drop's answer gave it (unset until the answer): Undo stands only while the board still shows it. */
   change?: LastChange | null;
-  /** The issue's version as the drop's answer gave it: the move back sends it, so the server refuses it after any change since, even one this board has not read. */
-  version?: number;
+  /** The drop on its way: its outcome names the move the Undo sends, read when the Undo is sent. */
+  drop?: Promise<{ ok: boolean; move?: string }>;
 }
 
-/** Whether `card` is still as the drop that `back` undoes left it: in the status it went to and, once the drop is answered, with that drop as its last change. Anything since (somebody's move, even away and back) would be overwritten by the move back. */
+/** Whether `card` is still as the drop that `back` undoes left it: in the status it went to and, once the drop is answered, with that drop as its last change (which counts no comment and no rank). Anything since would be refused by the server: the offer is taken back at once. */
 export function undoStands(card: BoardCard, back: UndoMove): boolean {
   if (card.status.id !== back.from.id) return false;
   if (back.change === undefined) return true;
@@ -67,33 +72,27 @@ export function undoStands(card: BoardCard, back: UndoMove): boolean {
   );
 }
 
-/** The honest Undo of `card`'s move to `to` at `place` (shell redesign: a second move back, only where it restores everything), or null. Only a status change that kept the rank: a place next to a card writes a new rank in the project's one order, which no move can give back. The workflow must allow the way back, the resolution the card had must be one the move back writes again, and a card leaving a done status is not put back (its day of closing would be today's). */
+/** The Undo of a drop of `card` (as `board` shows it before the drop) into `to`: offered after every drop, since the server puts back the status, the place, the resolution and the closing time exactly; null only when the status changes and the project's workflow has no way from `to` back to it (the toast says so instead). */
 export function undoOf(
   project: ProjectDetail,
+  board: Pick<Board, 'cards' | 'done'>,
   card: BoardCard,
   to: Status,
-  place: Place,
 ): UndoMove | null {
   const back = project.statuses.find((status) => status.id === card.status.id);
-  if (
-    !back ||
-    back.id === to.id ||
-    place.before !== undefined ||
-    place.after !== undefined ||
-    !targetsOf(project, to.id).has(back.id) ||
-    (back.category === 'done' && to.category !== 'done')
-  )
-    return null;
-  const undo = (extra: UndoMove['extra']): UndoMove => ({
+  if (!back || (back.id !== to.id && !targetsOf(project, to.id).has(back.id))) return null;
+  const list = board.cards.some((each) => each.key === card.key) ? board.cards : board.done;
+  const at = list.findIndex((each) => each.key === card.key);
+  const column = cardsIn(list, back.id);
+  const above = column[column.findIndex((each) => each.key === card.key) - 1];
+  return {
     key: card.key,
     from: to,
     to: back,
-    extra,
-  });
-  if (!back.resolutions.length) return card.resolution === null ? undo({}) : null;
-  return card.resolution !== null && back.resolutions.includes(card.resolution)
-    ? undo({ resolution: card.resolution })
-    : null;
+    resolution: card.resolution,
+    after: list[at - 1]?.key ?? null,
+    above: above?.key ?? null,
+  };
 }
 
 /** Alt+ArrowLeft or Alt+ArrowRight: the nearest status in that direction the card may enter, the panel's sections after the last column (plan decision 16). */
@@ -171,7 +170,7 @@ function arrive(list: readonly BoardCard[], card: BoardCard, after?: string | nu
   return [...list.slice(0, at), card, ...list.slice(at)];
 }
 
-/** The board after a move: the card leaves its list (the open cards or the panel) for the target's, next to its anchor, or leaves the board for the backlog (`to` null). A card from the other list goes to the end of the target until the next load sorts it by rank, or with `after` (an Undo, which knows) right after the card it followed there (null: first). The resolution is the one sent, kept between two done statuses, and gone outside the panel. The store paints its moves on their way with it, and the page the card it shows pending under the move panel. */
+/** The board after a move: the card leaves its list (the open cards or the panel) for the target's, next to its anchor, or leaves the board for the backlog (`to` null). A card from the other list goes to the end of the target until the next load sorts it by rank; with `after` (an Undo, which knows) it goes right after the card it followed there (null: first), from the other list or within its own. The resolution is the one sent, kept between two done statuses, and gone outside the panel. The store paints its moves on their way with it, and the page the card it shows pending under the move panel. */
 export function moveOnBoard(
   board: Board,
   key: string,
@@ -187,9 +186,16 @@ export function moveOnBoard(
   const from = board.cards.includes(card) ? 'cards' : 'done';
   const target = toDone ? 'done' : 'cards';
   const shown = { ...card, resolution: resolution ?? (toDone ? card.resolution : null) };
-  const list = (from === target ? board[target] : arrive(board[target], card, after)).map((each) =>
-    each === card ? shown : each,
-  );
+  // With `after` (an Undo, which knows) the card goes back after the card it followed, within its list too.
+  const list = (
+    from === target && after === undefined
+      ? board[target]
+      : arrive(
+          board[target].filter((each) => each !== card),
+          card,
+          after,
+        )
+  ).map((each) => (each === card ? shown : each));
   const placed = applyMove(list, key, to, place, board.today);
   return from === target
     ? { ...board, [target]: placed }

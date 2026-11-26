@@ -587,6 +587,26 @@ describe('Styleguide', () => {
     button(el.querySelector('app-toasts') as HTMLElement, 'Undo').click();
     await fixture.whenStable();
     expect(toast()).toEqual([['status', 'Moved DSP-214 back to In progress.']]);
+    button(el, 'Show a reorder with Undo').click();
+    await fixture.whenStable();
+    expect(toast()).toEqual([['status', 'Moved DSP-214 above DSP-209.']]);
+    button(el.querySelector('app-toasts') as HTMLElement, 'Undo').click();
+    await fixture.whenStable();
+    expect(toast()).toEqual([['status', 'Moved DSP-214 back below DSP-211.']]);
+    button(el, 'Show a move with no way back').click();
+    await fixture.whenStable();
+    expect(toast()).toEqual([
+      ['status', 'Moved DSP-214 to Closed. The workflow does not lead back to Review.'],
+    ]);
+    expect(el.querySelector('app-toasts')?.textContent).not.toContain('Undo');
+    button(el, 'Show a refused Undo').click();
+    await fixture.whenStable();
+    expect(toast()).toEqual([
+      [
+        'alert',
+        'DSP-214 was not put back: it was edited meanwhile, and Undo never overwrites a change. The board was loaded again.',
+      ],
+    ]);
     // The toast's own Dismiss: the issue parts' conflict banner has one too.
     button(el.querySelector('app-toasts') as HTMLElement, 'Dismiss').click();
     await fixture.whenStable();

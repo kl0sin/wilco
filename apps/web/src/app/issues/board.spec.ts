@@ -157,6 +157,19 @@ describe('moveOnBoard', () => {
     ).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
   });
 
+  it('puts a card back after the card it followed within the same list too (an Undo of a move between columns or within one)', () => {
+    expect(
+      keys(moveOnBoard(board, 'FLT-1', status('To do'), {}, undefined, 'FLT-2').cards),
+    ).toEqual(['FLT-2', 'FLT-1']);
+    expect(keys(moveOnBoard(board, 'FLT-2', status('To do'), {}, undefined, null).cards)).toEqual([
+      'FLT-2',
+      'FLT-1',
+    ]);
+    expect(
+      moveOnBoard(board, 'FLT-2', status('To do'), {}, undefined, null).cards[0]?.status,
+    ).toEqual(status('To do'));
+  });
+
   it('places a card next to its anchor in its column, and takes it off the board for the backlog', () => {
     expect(
       keys(moveOnBoard(board, 'FLT-1', status('Code review'), { before: 'FLT-2' }).cards),
@@ -275,44 +288,43 @@ describe('windowDays', () => {
 });
 
 describe('undoOf', () => {
-  const reopened = boardCard('FLT-450', { status: status('Reopened') });
-  it('puts a status move that kept the rank back with a second move, from where it went', () => {
-    expect(undoOf(FLEET, reopened, status('Ready for QA'), {})).toEqual({
+  const reopened = BOARD.cards.find((card) => card.key === 'FLT-450')!;
+  it('offers Undo after every drop and keeps where the card was: the card before it in the one order, and the one above it in its column', () => {
+    expect(undoOf(FLEET, BOARD, reopened, status('Ready for QA'))).toEqual({
       key: 'FLT-450',
       from: status('Ready for QA'),
       to: status('Reopened'),
-      extra: {},
+      resolution: null,
+      after: 'FLT-449',
+      above: 'FLT-449',
     });
-    // Into Closed with a resolution: back out of it the resolution goes, as it was.
-    expect(undoOf(FLEET, reopened, status('Closed'), {})?.to).toEqual(status('Reopened'));
+    // Within its column, next to a card: the place goes back, the status stays.
+    expect(undoOf(FLEET, BOARD, reopened, status('Reopened'))?.to).toEqual(status('Reopened'));
+    // The first card of its column: nothing above it, and the card of another column before it in the order.
+    const first = BOARD.cards.find((card) => card.key === 'FLT-449')!;
+    expect(undoOf(FLEET, BOARD, first, status('In progress'))).toMatchObject({
+      after: 'FLT-508',
+      above: null,
+    });
   });
-  it('sends the resolution a card had back into a status that asks for one', () => {
-    const closed = boardCard('FLT-504', { status: status('Closed'), resolution: 'Duplicate' });
-    expect(undoOf(FLEET, closed, status('Done'), {})).toEqual({
-      key: 'FLT-504',
-      from: status('Done'),
+  it('keeps the resolution a done card had, and its place among the panel’s rows', () => {
+    const closed = BOARD.done.find((card) => card.key === 'FLT-517')!;
+    expect(undoOf(FLEET, BOARD, closed, status('Reopened'))).toEqual({
+      key: 'FLT-517',
+      from: status('Reopened'),
       to: status('Closed'),
-      extra: { resolution: 'Duplicate' },
+      resolution: "Won't do",
+      after: 'FLT-516',
+      above: 'FLT-516',
     });
-    // A resolution the status no longer offers, or none where one is asked for: no second move writes it again.
-    expect(undoOf(FLEET, { ...closed, resolution: 'Fixed' }, status('Done'), {})).toBeNull();
-    expect(undoOf(FLEET, { ...closed, resolution: null }, status('Done'), {})).toBeNull();
-    // A resolution in a status that offers none would be cleared by the move back.
-    expect(undoOf(FLEET, { ...reopened, resolution: 'Duplicate' }, status('Done'), {})).toBeNull();
   });
-  it('offers nothing for a move that wrote a new rank: a place next to a card cannot be put back', () => {
-    expect(undoOf(FLEET, reopened, status('Code review'), { after: 'FLT-502' })).toBeNull();
-    expect(undoOf(FLEET, reopened, status('Code review'), { before: 'FLT-502' })).toBeNull();
-    expect(undoOf(FLEET, reopened, status('Reopened'), { after: 'FLT-449' })).toBeNull();
-  });
-  it('offers nothing the workflow would refuse, or out of a done status (its day of closing would change)', () => {
+  it('offers nothing where the workflow does not lead back', () => {
     const oneWay: ProjectDetail = {
       ...FLEET,
       transitions: FLEET.transitions.filter((t) => t.toStatusId !== status('Reopened').id),
     };
-    expect(undoOf(oneWay, reopened, status('Ready for QA'), {})).toBeNull();
-    const done = boardCard('FLT-504', { status: status('Done') });
-    expect(undoOf(FLEET, done, status('Reopened'), {})).toBeNull();
-    expect(undoOf(FLEET, done, status('Closed'), {})?.to).toEqual(status('Done'));
+    expect(undoOf(oneWay, BOARD, reopened, status('Ready for QA'))).toBeNull();
+    // Within the column there is no way back to ask for.
+    expect(undoOf(oneWay, BOARD, reopened, status('Reopened'))?.to).toEqual(status('Reopened'));
   });
 });

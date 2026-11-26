@@ -26,7 +26,8 @@ const BACKLOG = 'GET /projects/FLT/issues?sprint=backlog';
 const SPRINT_14 = 'GET /projects/FLT/issues?sprint=14&limit=100';
 const SPRINT_15 = 'GET /projects/FLT/issues?sprint=15&limit=100';
 const ORDER = 'POST /projects/FLT/order';
-const placed = (...keys: string[]) => ok({ issues: keys.map((key) => ({ key, sprint: null })) });
+const placed = (...keys: string[]) =>
+  ok({ issues: keys.map((key) => ({ key, sprint: null })), move: null });
 const READY: Record<string, Reply | readonly Reply[]> = {
   'GET /projects/FLT': ok(FLEET),
   'GET /projects/FLT/sprints': ok(SPRINTS),
@@ -396,6 +397,112 @@ describe('BacklogStore', () => {
     // The old project's move is not drawn on the new one's lists.
     expect([...store.lists().keys()]).toEqual(['backlog']);
     expect(store.project()?.key).toBe('HRB');
+  });
+
+  describe('undo', () => {
+    const MOVE_ID = '019a0000-0000-7000-8000-00000000b001';
+    const UNDO = 'POST /projects/FLT/undo';
+    const undone = ok({
+      key: 'FLT-2',
+      status: FLEET.statuses[0],
+      resolution: null,
+      sprint: null,
+      lastChange: null,
+      version: 2,
+    });
+
+    it('answers the move a drag of one issue wrote, and none for a block', async () => {
+      const { store } = setup({
+        [ORDER]: [ok({ issues: [], move: MOVE_ID }), ok({ issues: [], move: null })],
+      });
+      await store.load('FLT');
+      expect(await store.place(['FLT-2'], 14, { at: 'top' })).toEqual({ ok: true, move: MOVE_ID });
+      expect(await store.place(['FLT-1', 'FLT-3'], 14, { at: 'top' })).toEqual({ ok: true });
+    });
+
+    it('puts the row back at once where it was, and sends only the key and the drag’s own move, after the drag', async () => {
+      const held = gate();
+      const { store, keys, sent } = setup(
+        { [ORDER]: ok({ issues: [], move: MOVE_ID }), [UNDO]: undone },
+        { [ORDER]: held.promise },
+      );
+      await store.load('FLT');
+      const drag = store.place(['FLT-2'], 14, { after: 'FLT-4' });
+      expect([keys('backlog'), keys(14)]).toEqual([
+        ['FLT-1', 'FLT-3'],
+        ['FLT-4', 'FLT-2', 'FLT-5'],
+      ]);
+      // Pressed before the drag's answer: it names the move once the drag is answered.
+      const undo = store.undo('FLT-2', 'backlog', { after: 'FLT-1' }, drag);
+      expect([keys('backlog'), keys(14)]).toEqual([
+        ['FLT-1', 'FLT-2', 'FLT-3'],
+        ['FLT-4', 'FLT-5'],
+      ]);
+      held.open();
+      expect(await undo).toEqual({ ok: true });
+      expect(sent('POST', '/projects/FLT/undo').map((call) => call.body)).toEqual([
+        { key: 'FLT-2', move: MOVE_ID },
+      ]);
+      expect([keys('backlog'), keys(14)]).toEqual([
+        ['FLT-1', 'FLT-2', 'FLT-3'],
+        ['FLT-4', 'FLT-5'],
+      ]);
+      // The sprints' tallies are read again: the issue changed its list twice.
+      expect(sent('GET', '/projects/FLT/sprints')).toHaveLength(3);
+    });
+
+    it('puts a reorder back at the top', async () => {
+      const { store, keys } = setup({
+        [ORDER]: ok({ issues: [], move: MOVE_ID }),
+        [UNDO]: undone,
+      });
+      await store.load('FLT');
+      const drag = store.place(['FLT-1'], 'backlog', { after: 'FLT-3' });
+      expect(keys('backlog')).toEqual(['FLT-2', 'FLT-3', 'FLT-1']);
+      expect(await store.undo('FLT-1', 'backlog', { at: 'top' }, drag)).toEqual({ ok: true });
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+    });
+
+    it('sends nothing for a drag that wrote nothing, and reads the lists again', async () => {
+      const { store, sent } = setup({ [ORDER]: placed() });
+      await store.load('FLT');
+      const drag = store.place(['FLT-2'], 14, { at: 'top' });
+      expect(await store.undo('FLT-2', 'backlog', { after: 'FLT-1' }, drag)).toEqual({
+        ok: false,
+        reason: 'unchanged',
+      });
+      expect(sent('POST', '/projects/FLT/undo')).toHaveLength(0);
+      expect(sent('GET', BACKLOG.slice(4))).toHaveLength(2);
+    });
+
+    it('rolls a refused Undo back and reads the lists again, and only rolls back one that was not saved', async () => {
+      const cases: [Reply, Record<string, unknown>, number][] = [
+        [refused(409, 'place_changed'), { reason: 'place' }, 2],
+        [
+          refused(409, 'sprint_ended', { message: 'Sprint 14 has ended.' }),
+          { reason: 'sprint_ended', sprint: 'Sprint 14 has ended.' },
+          2,
+        ],
+        [refused(403, 'forbidden'), { reason: 'forbidden' }, 2],
+        [refused(500, 'internal'), { reason: 'not_saved' }, 1],
+      ];
+      for (const [reply, outcome, reads] of cases) {
+        const { store, keys, sent } = setup({
+          [ORDER]: ok({ issues: [], move: MOVE_ID }),
+          [UNDO]: reply,
+        });
+        await store.load('FLT');
+        const drag = store.place(['FLT-2'], 14, { at: 'top' });
+        await drag;
+        const undo = store.undo('FLT-2', 'backlog', { after: 'FLT-1' }, drag);
+        expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+        expect(await undo).toEqual({ ok: false, ...outcome });
+        expect(sent('GET', BACKLOG.slice(4))).toHaveLength(reads);
+        if (reads === 1) expect(keys(14)).toEqual(['FLT-2', 'FLT-4', 'FLT-5']);
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+      }
+    });
   });
 
   it('adds an issue with the same id after a failure, at the bottom of the backlog when its last page is loaded', async () => {

@@ -1,5 +1,6 @@
 import type { Place } from '@wilco/contracts';
 import type { PlanReason } from './backlog.store';
+import type { UndoReason } from './placement';
 
 /** What the backlog page says when a move did not land (plan decision 34); a dropped move says nothing, the page moved on. */
 export const PLAN_MESSAGES: Readonly<Record<Exclude<PlanReason, 'dropped'>, string>> = {
@@ -42,3 +43,81 @@ export function moveSentence(
     ? $localize`Moved ${key}:key: to the bottom.`
     : $localize`Moved ${key}:key: to the top.`;
 }
+
+/** What an Undo says once the card or row is shown back (undo design), on the board and the backlog: the column or list it went back to by name ("the backlog" for null), or, back in the same one, the card or row now above it, or the top. */
+export function backSentence(
+  key: string,
+  within: boolean,
+  above: string | null,
+  listName: string | null,
+): string {
+  if (!within)
+    return listName === null
+      ? $localize`Moved ${key}:key: back to the backlog.`
+      : $localize`Moved ${key}:key: back to ${listName}:list:.`;
+  return above === null
+    ? $localize`Moved ${key}:key: back to the top.`
+    : $localize`Moved ${key}:key: back below ${above}:other:.`;
+}
+
+/** What an Undo the server refused says (undo design), on `page`: the reason after "FLT-441 was not put back", then that the page was read again where it was. `from` is where the move put the card, `to` and `resolution` what it had; `sprint` the server's sentence naming an ended sprint. "It was moved", never "somebody": the later change may be the person's own, in another tab. */
+export function undoMessage(
+  reason: Exclude<UndoReason, 'not_saved'>,
+  page: 'board' | 'backlog',
+  key: string,
+  names: { from?: string; to?: string; resolution?: string | null; sprint?: string } = {},
+): string {
+  const loaded =
+    page === 'board'
+      ? $localize`The board was loaded again.`
+      : $localize`The backlog was loaded again.`;
+  const lead = (why: string) => `${why} ${loaded}`;
+  switch (reason) {
+    case 'moved':
+      return lead($localize`${key}:key: was not put back: it was moved meanwhile.`);
+    case 'edited':
+      return lead(
+        $localize`${key}:key: was not put back: it was edited meanwhile, and Undo never overwrites a change.`,
+      );
+    case 'place':
+      return lead(
+        $localize`${key}:key: was not put back: the order around its old place changed meanwhile.`,
+      );
+    case 'not_allowed':
+      return lead(
+        $localize`${key}:key: was not put back: the workflow no longer leads from ${names.from ?? ''}:from: back to ${names.to ?? ''}:to:.`,
+      );
+    case 'resolution_invalid':
+      return lead(
+        $localize`${key}:key: was not put back: ${names.to ?? ''}:to: no longer offers ${names.resolution ?? ''}:resolution:.`,
+      );
+    case 'resolution_required':
+      return lead(
+        $localize`${key}:key: was not put back: ${names.to ?? ''}:to: now asks for a resolution.`,
+      );
+    case 'sprint_ended':
+      return lead($localize`${key}:key: was not put back: ${names.sprint ?? ''}:sprint:`);
+    case 'gone':
+      return lead($localize`${key}:key: was not put back: it is no longer there.`);
+    case 'unchanged':
+      return lead($localize`${key}:key: was not put back: the move changed nothing to put back.`);
+    case 'forbidden':
+      return page === 'board'
+        ? $localize`${key}:key: was not put back. You can no longer move cards in this project.`
+        : $localize`${key}:key: was not put back. You can no longer plan in this project.`;
+    case 'archived':
+      return page === 'board'
+        ? $localize`${key}:key: was not put back. This project is archived. Its board is read-only.`
+        : $localize`${key}:key: was not put back. This project is archived.`;
+  }
+}
+
+/** An Undo that was not saved: nothing changed, and the same Undo is offered again with it. */
+export const undoNotSaved = (key: string): string =>
+  $localize`${key}:key: was not put back. Your move was not saved. Try again.`;
+
+/** Said at once when Undo is pressed for a card or row already shown elsewhere, or that a read shows changed since. */
+export const undoMovedAlready = (key: string): string =>
+  $localize`${key}:key: was not put back: it was moved meanwhile.`;
+export const undoWithdrawn = (key: string): string =>
+  $localize`${key}:key: changed meanwhile: it can no longer be put back.`;

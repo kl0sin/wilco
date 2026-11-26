@@ -5,6 +5,7 @@ import {
   menuMoves,
   movable,
   orderRefusal,
+  undoReason,
   placeForDrop,
   placeForStep,
   samePlace,
@@ -203,5 +204,33 @@ describe('orderRefusal', () => {
     expect(refused(422, 'validation_failed')).toBe('gone');
     expect(refused(500)).toBe('not_saved');
     expect(refused(0, 'network')).toBe('not_saved');
+  });
+});
+
+describe('undoReason', () => {
+  const refused = (status: number, code = 'x', message = code) =>
+    undoReason({ status, error: { code, message } });
+
+  it('reads an Undo the server refused by its code first, the same for the board and the backlog', () => {
+    expect(refused(409, 'moved_meanwhile').reason).toBe('moved');
+    expect(refused(409, 'changed_meanwhile').reason).toBe('edited');
+    expect(refused(409, 'place_changed').reason).toBe('place');
+    expect(refused(422, 'transition_not_allowed').reason).toBe('not_allowed');
+    expect(refused(422, 'resolution_invalid').reason).toBe('resolution_invalid');
+    expect(refused(422, 'resolution_required').reason).toBe('resolution_required');
+    expect(refused(409, 'sprint_ended', 'Sprint 14 has ended.')).toEqual({
+      reason: 'sprint_ended',
+      sprint: 'Sprint 14 has ended.',
+    });
+    expect(refused(409, 'project_archived').reason).toBe('archived');
+    // A 404 of the issue or of the move is "no longer there"; of the project, a right that went.
+    expect(refused(404, 'issue_not_found').reason).toBe('gone');
+    expect(refused(404, 'move_not_found').reason).toBe('gone');
+    expect(refused(404, 'project_not_found').reason).toBe('forbidden');
+    expect(refused(403, 'forbidden').reason).toBe('forbidden');
+    expect(refused(0, 'nothing_written').reason).toBe('unchanged');
+    expect(refused(500, 'internal').reason).toBe('not_saved');
+    expect(refused(0, 'offline').reason).toBe('not_saved');
+    expect(refused(409, 'constructor').reason).toBe('not_saved');
   });
 });

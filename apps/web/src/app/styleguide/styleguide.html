@@ -543,7 +543,7 @@
     </p>
   }
 
-  <h3 i18n>Toast, a failure, a confirmation and a move with Undo</h3>
+  <h3 i18n>Toast, a failure, a confirmation and a move with Undo, after every drop and drag</h3>
   <ul>
     <li>
       <button type="button" appButton size="md" (click)="toast('failure')" i18n>
@@ -558,6 +558,21 @@
     <li>
       <button type="button" appButton size="md" (click)="toastUndo()" i18n>
         Show a move with Undo
+      </button>
+    </li>
+    <li>
+      <button type="button" appButton size="md" (click)="toastReorder()" i18n>
+        Show a reorder with Undo
+      </button>
+    </li>
+    <li>
+      <button type="button" appButton size="md" (click)="toastNoWayBack()" i18n>
+        Show a move with no way back
+      </button>
+    </li>
+    <li>
+      <button type="button" appButton size="md" (click)="toastRefusedUndo()" i18n>
+        Show a refused Undo
       </button>
     </li>
   </ul>

@@ -456,7 +456,7 @@ describe('BoardStore', () => {
       keys(store.board()?.cards.filter((card) => card.status.name === 'Code review'));
     expect(column()).toEqual(['FLT-502', 'FLT-527']);
     held.open();
-    expect(await moving).toEqual({ ok: true, version: 2 });
+    expect(await moving).toEqual({ ok: true });
     expect(sent('POST', '/projects/FLT/board/move').map((call) => call.body)).toEqual([
       {
         key: 'FLT-527',
@@ -558,7 +558,7 @@ describe('BoardStore', () => {
     // A return to the tab: the board is read while the move is on its way, and answers after it.
     const reloading = store.reload();
     post.open();
-    expect(await moving).toEqual({ ok: true, version: 2 });
+    expect(await moving).toEqual({ ok: true });
     read.open();
     expect(await reloading).toBe(true);
     expect(column()).toBe('Code review');
@@ -650,6 +650,151 @@ describe('BoardStore', () => {
     expect(gets()).toHaveLength(1);
     second();
     await vi.waitFor(() => expect(gets()).toHaveLength(2));
+  });
+
+  describe('undo', () => {
+    const MOVE_ID = '019a0000-0000-7000-8000-00000000a001';
+    const UNDO = 'POST /projects/FLT/undo';
+    const undone = (key: string, name: string, extra: Record<string, unknown> = {}): Reply =>
+      ok({
+        key,
+        status: status(name),
+        resolution: null,
+        sprint: null,
+        lastChange: {
+          kind: 'transitioned',
+          field: 'status',
+          newDisplay: name,
+          actor: PEOPLE.anna,
+          at: '2026-11-23T09:31:00.000Z',
+        },
+        version: 3,
+        ...extra,
+      });
+    const keys = (cards: readonly { key: string }[] | undefined) =>
+      (cards ?? []).map((card) => card.key);
+    const reopened = () =>
+      keys(
+        store()
+          .board()
+          ?.cards.filter((card) => card.status.name === 'Reopened'),
+      );
+    let store: () => BoardStore;
+
+    it('puts the card back at once after the card it followed, and sends only the key and the drop’s own move, after the drop', async () => {
+      const held = gate();
+      const page = await setup(
+        {
+          [MOVE]: moved('FLT-449', 'Code review', { move: MOVE_ID }),
+          [UNDO]: undone('FLT-449', 'Reopened'),
+        },
+        { [MOVE]: held.promise },
+      );
+      store = () => page.store;
+      await page.store.load('FLT', LOAD);
+      const drop = page.store.move('FLT-449', status('Code review'), { after: 'FLT-502' });
+      expect(reopened()).toEqual(['FLT-450']);
+      // Pressed before the drop's answer: it names the move once the drop is answered.
+      const undo = page.store.undo('FLT-449', status('Reopened'), drop, {
+        resolution: null,
+        after: 'FLT-508',
+      });
+      expect(reopened()).toEqual(['FLT-449', 'FLT-450']);
+      expect(page.sent('POST', '/projects/FLT/undo')).toHaveLength(0);
+      held.open();
+      expect(await drop).toEqual({ ok: true, move: MOVE_ID });
+      expect(await undo).toEqual({ ok: true });
+      expect(page.sent('POST', '/projects/FLT/undo').map((call) => call.body)).toEqual([
+        { key: 'FLT-449', move: MOVE_ID },
+      ]);
+      expect(reopened()).toEqual(['FLT-449', 'FLT-450']);
+      const card = page.store.board()?.cards.find((each) => each.key === 'FLT-449');
+      expect(card?.lastChange?.at).toBe('2026-11-23T09:31:00.000Z');
+      // The order of the whole board, as before the drop.
+      expect(keys(page.store.board()?.cards)).toEqual(keys(BOARD.cards));
+    });
+
+    it('puts a card back into the panel with the resolution it had', async () => {
+      const page = await setup({
+        [MOVE]: moved('FLT-517', 'Reopened', { move: MOVE_ID }),
+        [UNDO]: undone('FLT-517', 'Closed', { resolution: "Won't do" }),
+      });
+      await page.store.load('FLT', LOAD);
+      const drop = page.store.move('FLT-517', status('Reopened'), {});
+      const undo = page.store.undo('FLT-517', status('Closed'), drop, {
+        resolution: "Won't do",
+        after: 'FLT-516',
+      });
+      expect(keys(page.store.board()?.done)).toEqual(keys(BOARD.done));
+      expect(page.store.board()?.done.at(-1)?.resolution).toBe("Won't do");
+      await undo;
+      expect(keys(page.store.board()?.done)).toEqual(keys(BOARD.done));
+    });
+
+    it('sends nothing for a drop that wrote nothing, takes the card back off and reads the board again', async () => {
+      const page = await setup({ [MOVE]: moved('FLT-449', 'Code review') });
+      await page.store.load('FLT', LOAD);
+      const drop = page.store.move('FLT-449', status('Code review'), {});
+      const undo = page.store.undo('FLT-449', status('Reopened'), drop, {
+        resolution: null,
+        after: 'FLT-508',
+      });
+      expect(await undo).toEqual({ ok: false, reason: 'unchanged' });
+      expect(page.sent('POST', '/projects/FLT/undo')).toHaveLength(0);
+      expect(page.gets()).toHaveLength(2);
+    });
+
+    it('gives up an Undo whose drop was refused, saying nothing of its own', async () => {
+      const page = await setup({ [MOVE]: refused(409, 'status_changed') });
+      await page.store.load('FLT', LOAD);
+      const drop = page.store.move('FLT-449', status('Code review'), {});
+      const undo = page.store.undo('FLT-449', status('Reopened'), drop, {
+        resolution: null,
+        after: 'FLT-508',
+      });
+      expect(await drop).toMatchObject({ ok: false, reason: 'changed' });
+      expect(await undo).toEqual({ ok: false, reason: 'dropped' });
+      expect(page.sent('POST', '/projects/FLT/undo')).toHaveLength(0);
+    });
+
+    it('rolls a refused Undo back and reads the board again, and only rolls back one that was not saved', async () => {
+      const cases: [Reply, Record<string, unknown>, number][] = [
+        [refused(409, 'moved_meanwhile'), { reason: 'moved' }, 2],
+        [refused(409, 'changed_meanwhile'), { reason: 'edited' }, 2],
+        [refused(409, 'place_changed'), { reason: 'place' }, 2],
+        [
+          {
+            status: 409,
+            body: { statusCode: 409, code: 'sprint_ended', message: 'Sprint 14 has ended.' },
+          },
+          { reason: 'sprint_ended', sprint: 'Sprint 14 has ended.' },
+          2,
+        ],
+        [refused(404, 'move_not_found'), { reason: 'gone' }, 2],
+        [refused(403, 'forbidden'), { reason: 'forbidden' }, 2],
+        [refused(500, 'internal'), { reason: 'not_saved' }, 1],
+      ];
+      for (const [reply, outcome, reads] of cases) {
+        const page = await setup({
+          [MOVE]: moved('FLT-449', 'Code review', { move: MOVE_ID }),
+          [UNDO]: reply,
+        });
+        store = () => page.store;
+        await page.store.load('FLT', LOAD);
+        const drop = page.store.move('FLT-449', status('Code review'), {});
+        await drop;
+        const undo = page.store.undo('FLT-449', status('Reopened'), drop, {
+          resolution: null,
+          after: 'FLT-508',
+        });
+        expect(reopened()).toEqual(['FLT-449', 'FLT-450']);
+        expect(await undo).toEqual({ ok: false, ...outcome });
+        if (reads === 1) expect(reopened()).toEqual(['FLT-450']);
+        expect(page.gets()).toHaveLength(reads);
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+      }
+    });
   });
 
   it('sends nothing for a drop where the card already is', async () => {

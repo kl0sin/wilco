@@ -10,6 +10,7 @@ import {
   type Place,
   type ProjectDetail,
   type Status,
+  undoneSchema,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
 import { trackPending } from '../api/pending';
@@ -17,7 +18,7 @@ import { cardsIn, moveOnBoard } from './board';
 import { BoardVisits } from './board-visits';
 import { FilterChoices } from './filter-choices';
 import { filterPairs, hasFilters, type Filters } from './filters';
-import { orderRefusal, samePlace } from './placement';
+import { orderRefusal, samePlace, undoReason, type UndoReason } from './placement';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
 
@@ -29,10 +30,13 @@ export interface BoardLoad {
 /** Why a move did not land (plan decision 26): somebody moved the card meanwhile, the workflow refused it, its neighbour moved, the person may no longer move cards (or see the project), the project was archived, the server did not answer, or the move was given up because the page moved on or the move before it was refused. */
 export type MoveReason =
   'changed' | 'not_allowed' | 'anchor' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
-/** `undone`: the other cards whose moves waited behind a refused one and were taken off the screen with it, so the page can say so. */
-/** `version`: the issue's, as a board move's answer gave it (what a drop's Undo sends back). */
-export type MoveOutcome =
-  { ok: true; version?: number } | { ok: false; reason: MoveReason; undone?: string[] };
+/** `undone`: the other cards whose moves waited behind a refused one and were taken off the screen with it, so the page can say so. `move`: the request that wrote the move, as its answer named it (what a drop's Undo sends back); absent when nothing was written. */
+export type Outcome<R extends string> =
+  | { ok: true; move?: string }
+  | { ok: false; reason: R | 'dropped'; undone?: string[]; sprint?: string };
+export type MoveOutcome = Outcome<MoveReason>;
+/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint ("Sprint 14 has ended."). */
+export type UndoOutcome = Outcome<UndoReason>;
 
 /** A move shown before its answer: to a status and a place, or back to the backlog (`to` null). `epoch` is the refusal count when it was made. */
 interface Move {
@@ -57,6 +61,12 @@ interface Shown {
 type Read = Shown | 'missing' | 'failed';
 
 const DROPPED = { ok: false, reason: 'dropped' } as const;
+/** An Undo of a drop that wrote nothing: nothing is sent, and the board is read again. */
+const NOTHING_WRITTEN = {
+  ok: false,
+  status: 0,
+  error: { statusCode: 0, code: 'nothing_written', message: '' },
+} as const;
 /** The visit's stamp answers 204, with no body. */
 const NO_BODY: Parser<null> = { safeParse: () => ({ success: true, data: null }) };
 
@@ -279,7 +289,39 @@ export class BoardStore {
           boardMovedSchema,
         ),
       ({ key, status, resolution, lastChange }) => ({ key, status, resolution, lastChange }),
-      (answer) => answer.version,
+      (answer) => answer.move,
+    );
+  }
+
+  /** Undo of a drop (undo design): the card goes back on screen at once (to `to`, after the card `after` of its list, with the resolution it had), then `POST /undo` names the drop's own request, read from `drop`'s outcome when it is sent, after the drop (the queue): an Undo pressed before the drop's answer still names it. Nothing but the key and that name is sent, so the server writes only what the drop wrote, back. A drop that wrote nothing (`move` absent) sends nothing and reads the board again. */
+  undo(
+    key: string,
+    to: Status,
+    drop: Promise<{ ok: boolean; move?: string }>,
+    shown: { resolution: string | null; after: string | null },
+  ): Promise<UndoOutcome> {
+    return this.enqueue(
+      {
+        key,
+        to,
+        place: {},
+        extra: shown.resolution === null ? {} : { resolution: shown.resolution },
+        epoch: this.epoch,
+        after: shown.after,
+      },
+      async () => {
+        const { move } = await drop;
+        return move === undefined
+          ? NOTHING_WRITTEN
+          : this.api.post(
+              `/projects/${encodeURIComponent(this.key)}/undo`,
+              { key, move },
+              undoneSchema,
+            );
+      },
+      ({ key, status, resolution, lastChange }) => ({ key, status, resolution, lastChange }),
+      () => undefined,
+      undoReason,
     );
   }
 
@@ -306,17 +348,21 @@ export class BoardStore {
     return this.choices.loadLabels();
   }
 
-  /** `patch` reads what the server answered into the card's fields: its status, resolution and last change. */
-  private enqueue<T>(
+  /** `patch` reads what the server answered into the card's fields: its status, resolution and last change; `ref` the move it names; `why` a refusal's reason (a board move's or an order's by default). */
+  private enqueue<T, R extends string = MoveReason>(
     move: Move,
     post: () => Promise<ApiResult<T>>,
     patch: (answer: T) => Partial<BoardCard>,
-    version: (answer: T) => number | undefined = () => undefined,
-  ): Promise<MoveOutcome> {
+    ref: (answer: T) => string | null | undefined = () => undefined,
+    why?: (result: { status: number; error: { code: string; message: string } }) => {
+      reason: R;
+      sprint?: string;
+    },
+  ): Promise<Outcome<R>> {
     const { run } = this;
     this.pending.push(move);
     this.paint();
-    const send = async (): Promise<MoveOutcome> => {
+    const send = async (): Promise<Outcome<R>> => {
       if (this.run !== run || this.epoch !== move.epoch) return DROPPED;
       const result = await post();
       if (this.run !== run) return DROPPED;
@@ -326,8 +372,8 @@ export class BoardStore {
         const answer = patch(result.data);
         this.saved.push({ move, answer, seq: ++this.saves });
         this.paint(this.base && this.answered(this.applied(this.base, move), move.key, answer));
-        const now = version(result.data);
-        return now === undefined ? { ok: true } : { ok: true, version: now };
+        const named = ref(result.data);
+        return typeof named === 'string' ? { ok: true, move: named } : { ok: true };
       }
       // The moves of other cards that waited behind this one go with it: the outcome names them, so the page can say so.
       let undone: string[] = [];
@@ -338,18 +384,24 @@ export class BoardStore {
         this.pending = this.pending.filter((each) => each.epoch !== move.epoch);
         this.paint();
       }
-      const why = move.to !== null ? moveRefusal(result) : orderRefusal(result);
-      const reason: MoveReason = why === 'gone' ? 'changed' : why;
+      const { reason, ...more } = why
+        ? why(result)
+        : { reason: this.moveReason(move, result) as unknown as R };
       // A refusal says the board changed: it is read again (at once, or when the hold on it is let go: the outcome does not wait). A move that was not saved says nothing about the board: it is only rolled back (moves frame 20).
       if (reason !== 'not_saved') {
         const reloaded = this.reload();
         if (this.holds === 0) await reloaded;
       }
-      return undone.length ? { ok: false, reason, undone } : { ok: false, reason };
+      return { ok: false, reason, ...more, ...(undone.length ? { undone } : {}) };
     };
     const done = this.queue.then(send);
     this.queue = done;
     return trackPending(this.tasks, () => done);
+  }
+
+  private moveReason(move: Move, result: { status: number; error: { code: string } }): MoveReason {
+    const why = move.to !== null ? moveRefusal(result) : orderRefusal(result);
+    return why === 'gone' ? 'changed' : why;
   }
 
   /** The project and `pages` pages of the board for `query`, as one board (a card two pages hold is shown once); a string for a missing or failed page (a refusal to read is missing: plan decision 29 answers it as a 404), null when a newer load took over. */

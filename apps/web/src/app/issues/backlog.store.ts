@@ -2,9 +2,10 @@ import { Injectable, PendingTasks, inject, signal } from '@angular/core';
 import {
   issueListSchema,
   issueSchema,
-  placedIssuesSchema,
+  orderPlacedSchema,
   projectDetailSchema,
   sprintListSchema,
+  undoneSchema,
   type ChangeSprint,
   type CreateSprint,
   type IssueList,
@@ -18,13 +19,25 @@ import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { newId } from '../api/new-id';
 import { listItemOf } from './issue-list.store';
-import { applyPlace, orderRefusal, samePlace, type ListId, type Lists } from './placement';
+import {
+  applyPlace,
+  orderRefusal,
+  samePlace,
+  undoReason,
+  type ListId,
+  type Lists,
+  type UndoReason,
+} from './placement';
 
 type State = 'loading' | 'ready' | 'missing' | 'failed';
 
 /** Why a move did not land: the backlog changed meanwhile (an anchor, a key or the target sprint), the person may no longer plan here (or no longer see the project), the project was archived, the server did not answer, or the move was given up because the page moved on or the move before it was refused. */
 export type PlanReason = 'gone' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
-export type PlanOutcome = { ok: true } | { ok: false; reason: PlanReason };
+/** `move`: the request that wrote a move of one issue, as its answer named it (what a drag's Undo sends back); absent when nothing was written. */
+export type PlanOutcome = { ok: true; move?: string } | { ok: false; reason: PlanReason };
+/** `sprint`: with `sprint_ended`, the server's sentence naming the sprint. */
+export type PlanUndoOutcome =
+  { ok: true } | { ok: false; reason: UndoReason | 'dropped'; sprint?: string };
 /** What a sprint command did: refused fields (the dialog shows each under its field), a conflict with what the server holds now (`code`: `version_conflict`, `sprint_ended`, `sprint_not_active`, `too_many_sprints`, `sprint_not_found`; the sprints were read again), or a reason a move has too. */
 export type SprintOutcome =
   | { ok: true }
@@ -49,6 +62,12 @@ interface Move {
 }
 
 const DROPPED = { ok: false, reason: 'dropped' } as const;
+/** An Undo of a move that wrote nothing: nothing is sent, and the lists are read again. */
+const NOTHING_WRITTEN = {
+  ok: false,
+  status: 0,
+  error: { statusCode: 0, code: 'nothing_written', message: '' },
+} as const;
 /** A sprint's list in one page as a rule (plan Task 10): a sprint holds what a team does in a few weeks. */
 const SPRINT_PAGE = 100;
 /** The active sprint's list as the backlog holds it: folded, nothing read (plan P2B decision 33). */
@@ -138,18 +157,63 @@ export class BacklogStore {
     // The last loaded row of a list with more pages is not its bottom.
     const paged = place.at === 'bottom' && (this.cursorsValue().get(to) ?? null) !== null;
     if (!paged && samePlace(target, keys, place)) return Promise.resolve({ ok: true });
-    const { key, run, epoch } = this;
+    const { key, epoch } = this;
     const crosses = keys.some((moved) => !target.some((item) => item.key === moved));
-    const move: Move = { keys, to, place, epoch };
+    return this.enqueue(
+      { keys, to, place, epoch },
+      crosses,
+      () =>
+        this.api.post(
+          `/projects/${encodeURIComponent(key)}/order`,
+          { keys, sprint: to === 'backlog' ? null : to, ...place },
+          orderPlacedSchema,
+        ),
+      (answer) => answer.move,
+      (result) => ({ reason: orderRefusal(result) }),
+    );
+  }
+
+  /** Undo of a drag (undo design): the row goes back on screen at once (to the list `to`, at `place`: after the row it followed, or the top), then `POST /undo` names the drag's own request, read from `drag`'s outcome when it is sent, after the drag (the queue). Nothing but the key and that name is sent. A drag that wrote nothing sends nothing and reads the lists again. */
+  undo(
+    key: string,
+    to: ListId,
+    place: Place,
+    drag: Promise<{ ok: boolean; move?: string }>,
+  ): Promise<PlanUndoOutcome> {
+    const { epoch } = this;
+    const path = `/projects/${encodeURIComponent(this.key)}/undo`;
+    return this.enqueue(
+      { keys: [key], to, place, epoch },
+      true,
+      async () => {
+        const { move } = await drag;
+        return move === undefined
+          ? NOTHING_WRITTEN
+          : this.api.post(path, { key, move }, undoneSchema);
+      },
+      () => undefined,
+      undoReason,
+    );
+  }
+
+  /** Shows `move` at once and sends it after the moves before it; `crosses`: it changes an issue's list, so the sprints' tallies are read again. */
+  private enqueue<T, R extends string>(
+    move: Move,
+    crosses: boolean,
+    post: () => Promise<ApiResult<T>>,
+    ref: (answer: T) => string | null | undefined,
+    why: (result: { status: number; error: { code: string; message: string } }) => {
+      reason: R;
+      sprint?: string;
+    },
+  ): Promise<{ ok: true; move?: string } | { ok: false; reason: R | 'dropped'; sprint?: string }> {
+    const { run } = this;
+    const { epoch } = move;
     this.pending.push(move);
     this.paint();
-    const send = async (): Promise<PlanOutcome> => {
+    const send = async () => {
       if (this.run !== run || this.epoch !== epoch) return DROPPED;
-      const result = await this.api.post(
-        `/projects/${encodeURIComponent(key)}/order`,
-        { keys, sprint: to === 'backlog' ? null : to, ...place },
-        placedIssuesSchema,
-      );
+      const result = await post();
       if (this.run !== run) return DROPPED;
       if (result.ok) {
         // The server agreed: the move is part of what it holds now.
@@ -157,7 +221,10 @@ export class BacklogStore {
         this.paint(this.applied(this.base, move));
         // An issue changed its sprint: the sprints' tallies count it now.
         if (crosses) void this.readSprints(run);
-        return { ok: true };
+        const named = ref(result.data);
+        return typeof named === 'string'
+          ? { ok: true as const, move: named }
+          : { ok: true as const };
       }
       if (this.epoch === epoch) {
         ++this.epoch;
@@ -165,8 +232,10 @@ export class BacklogStore {
         this.pending = this.pending.filter((each) => each.epoch !== epoch);
         this.paint();
       }
-      await this.reload(run);
-      return { ok: false, reason: orderRefusal(result) };
+      const { reason, ...more } = why(result);
+      // A move that was not saved says nothing about the lists: an Undo's is only rolled back. A refused order reads them again, as it always did.
+      if (reason !== 'not_saved' || why !== undoReason) await this.reload(run);
+      return { ok: false as const, reason, ...more };
     };
     const done = this.queue.then(send);
     this.queue = done;

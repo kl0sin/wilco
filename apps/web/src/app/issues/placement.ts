@@ -15,6 +15,49 @@ export function orderRefusal(result: {
   return 'not_saved';
 }
 
+/** Why the server refused `POST /projects/:key/undo` (undo design), shared by the board and the backlog: the card moved, was edited, or the order around its old place changed meanwhile; the workflow, a status's resolutions or a sprint's end refuse the way back; the right or the project went; it is no longer there (or the move is not one to put back); the drop wrote nothing to put back (`nothing_written`, the web's own); anything else was not saved. */
+export type UndoReason =
+  | 'moved'
+  | 'edited'
+  | 'place'
+  | 'not_allowed'
+  | 'resolution_invalid'
+  | 'resolution_required'
+  | 'sprint_ended'
+  | 'forbidden'
+  | 'archived'
+  | 'gone'
+  | 'unchanged'
+  | 'not_saved';
+
+const UNDO_CODES: Readonly<Record<string, UndoReason>> = {
+  moved_meanwhile: 'moved',
+  changed_meanwhile: 'edited',
+  place_changed: 'place',
+  transition_not_allowed: 'not_allowed',
+  resolution_invalid: 'resolution_invalid',
+  resolution_required: 'resolution_required',
+  sprint_ended: 'sprint_ended',
+  project_archived: 'archived',
+  issue_not_found: 'gone',
+  move_not_found: 'gone',
+  nothing_written: 'unchanged',
+};
+
+/** By the code first (a 404 of the issue or the move is "no longer there", not a lost right); `sprint` carries the server's sentence naming the sprint. */
+export function undoReason(result: { status: number; error: { code: string; message: string } }): {
+  reason: UndoReason;
+  sprint?: string;
+} {
+  const { code } = result.error;
+  const reason = Object.hasOwn(UNDO_CODES, code)
+    ? (UNDO_CODES[code] as UndoReason)
+    : result.status === 403 || result.status === 404
+      ? 'forbidden'
+      : 'not_saved';
+  return reason === 'sprint_ended' ? { reason, sprint: result.error.message } : { reason };
+}
+
 /** The place of an issue dropped at `index` of `list`, a list that no longer holds it: after the issue above the gap, before the first, or the top of an empty list (plan decision 3). */
 export function placeForDrop(list: readonly IssueListItem[], index: number): Place {
   const above = list[index - 1];

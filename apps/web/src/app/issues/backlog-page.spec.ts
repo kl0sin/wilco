@@ -43,7 +43,7 @@ const READY: Record<string, Reply | readonly Reply[]> = {
   'GET /projects/FLT/issues?sprint=15&limit=100': page([]),
 };
 
-const PLACED = ok({ issues: [] });
+const PLACED = ok({ issues: [], move: null });
 const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
 const TYPED = { prototype: { types: null } };
 
@@ -380,7 +380,9 @@ describe('BacklogPage', () => {
   });
 
   it('says nothing for a move that landed', async () => {
-    const { fixture } = await render({ 'POST /projects/FLT/order': ok({ issues: [] }) });
+    const { fixture } = await render({
+      'POST /projects/FLT/order': ok({ issues: [], move: null }),
+    });
     expect(
       await fixture.componentInstance.move(['FLT-530'], 'backlog', { before: 'FLT-529' }),
     ).toEqual({ ok: true });
@@ -676,13 +678,178 @@ describe('BacklogPage', () => {
         { keys: ['FLT-529'], sprint: 15, at: 'top' },
       ]);
       expect(keys('Sprint 15')).toEqual(['FLT-529']);
-      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-529 to Sprint 15.'));
+      // A drag says where the row went in a toast, as on the board (its Undo went: this answer wrote nothing).
+      expect(TestBed.inject(ToastService).current()).toMatchObject({
+        text: 'Moved FLT-529 to Sprint 15.',
+        tone: 'done',
+      });
       // The drag flies the row into its slot; a second motion would be one too many (decision 29).
       expect(start).not.toHaveBeenCalled();
     } finally {
       delete (document as { startViewTransition?: unknown }).startViewTransition;
       vi.unstubAllGlobals();
     }
+  });
+
+  describe('Undo after a drag', () => {
+    const MOVE_ID = '019a0000-0000-7000-8000-00000000b001';
+    const UNDO_ROUTE = 'POST /projects/FLT/undo';
+    const NAMED = ok({ issues: [], move: MOVE_ID });
+    const UNDONE = ok({
+      key: 'FLT-530',
+      status: FLEET.statuses[0],
+      resolution: null,
+      sprint: null,
+      lastChange: null,
+      version: 2,
+    });
+    const toast = () => TestBed.inject(ToastService).current();
+    const undo = async (fixture: { whenStable(): Promise<unknown> }) => {
+      toast()?.action?.run();
+      await fixture.whenStable();
+    };
+    const undos = (server: { calls: { method: string; path: string; body: unknown }[] }) =>
+      server.calls
+        .filter((call) => `${call.method} ${call.path}` === UNDO_ROUTE)
+        .map((c) => c.body);
+    const handleOf = (row: HTMLElement | null) =>
+      row?.querySelector<HTMLElement>('app-backlog-handle button');
+
+    it('offers Undo after a reorder, puts the row back with only the drag’s own move, and says where', async () => {
+      const { fixture, drop, keys, server, row } = await render({
+        'POST /projects/FLT/order': NAMED,
+        [UNDO_ROUTE]: UNDONE,
+      });
+      await drop('FLT-530', 'backlog', 0, 1);
+      expect(keys('Backlog')).toEqual(['FLT-530', 'FLT-529']);
+      expect(toast()).toMatchObject({
+        text: 'Moved FLT-530 above FLT-529.',
+        tone: 'done',
+        action: { label: 'Undo' },
+      });
+      await undo(fixture);
+      expect(undos(server)).toEqual([{ key: 'FLT-530', move: MOVE_ID }]);
+      expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+      expect(toast()).toMatchObject({ text: 'Moved FLT-530 back below FLT-529.', tone: 'done' });
+      expect(toast()?.action).toBeUndefined();
+      await vi.waitFor(() => expect(document.activeElement).toBe(handleOf(row('FLT-530'))));
+      // Once only.
+      await undo(fixture);
+      expect(undos(server)).toHaveLength(1);
+    });
+
+    it('puts a row dragged into a sprint back in the backlog, and one dragged out of a sprint back in it', async () => {
+      const into = await render({ 'POST /projects/FLT/order': NAMED, [UNDO_ROUTE]: UNDONE });
+      await into.drop('FLT-529', 15, 0, 0);
+      expect(into.keys('Sprint 15')).toEqual(['FLT-529']);
+      await undo(into.fixture);
+      expect(into.keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+      expect(into.keys('Sprint 15')).toEqual([]);
+      expect(toast()?.text).toBe('Moved FLT-529 back to the backlog.');
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const out = await render({
+        'GET /projects/FLT/issues?sprint=15&limit=100': page([
+          backlogItem('FLT-540'),
+          backlogItem('FLT-541'),
+        ]),
+        'POST /projects/FLT/order': NAMED,
+        [UNDO_ROUTE]: UNDONE,
+      });
+      await out.drop('FLT-541', 'backlog', 0, 1);
+      expect(out.keys('Backlog')).toEqual(['FLT-541', 'FLT-529', 'FLT-530']);
+      await undo(out.fixture);
+      expect(out.keys('Sprint 15')).toEqual(['FLT-540', 'FLT-541']);
+      expect(out.keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+      expect(toast()?.text).toBe('Moved FLT-541 back to Sprint 15.');
+    });
+
+    it('takes Undo back on a keyboard move, which the announcer says', async () => {
+      const { fixture, drop, press, server } = await render({
+        'POST /projects/FLT/order': [NAMED, PLACED],
+      });
+      await drop('FLT-530', 'backlog', 0, 1);
+      const offered = toast()?.action;
+      await press('FLT-530', 'ArrowDown');
+      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-530 below FLT-529.'));
+      expect(toast()?.action).toBeUndefined();
+      offered?.run();
+      await fixture.whenStable();
+      expect(undos(server)).toHaveLength(0);
+    });
+
+    it('takes Undo back when the drag’s answer says it wrote nothing', async () => {
+      const { drop, fixture } = await render({ 'POST /projects/FLT/order': PLACED });
+      await drop('FLT-530', 'backlog', 0, 1);
+      await fixture.whenStable();
+      expect(toast()).toMatchObject({ text: 'Moved FLT-530 above FLT-529.' });
+      expect(toast()?.action).toBeUndefined();
+    });
+
+    it('says an Undo the server refuses and reads the backlog again, with focus on the row', async () => {
+      const { fixture, drop, keys, row } = await render({
+        'POST /projects/FLT/order': NAMED,
+        [UNDO_ROUTE]: {
+          status: 409,
+          body: { statusCode: 409, code: 'place_changed', message: 'x' },
+        },
+        [BACKLOG]: [
+          page([backlogItem('FLT-529'), backlogItem('FLT-530')]),
+          page([backlogItem('FLT-530'), backlogItem('FLT-529')]),
+        ],
+      });
+      await drop('FLT-530', 'backlog', 0, 1);
+      await undo(fixture);
+      expect(toast()).toMatchObject({
+        text: 'FLT-530 was not put back: the order around its old place changed meanwhile. The backlog was loaded again.',
+        tone: 'failure',
+      });
+      expect(keys('Backlog')).toEqual(['FLT-530', 'FLT-529']);
+      await vi.waitFor(() => expect(document.activeElement).toBe(handleOf(row('FLT-530'))));
+    });
+
+    it('takes Undo back when a read no longer shows the row where the drag put it', async () => {
+      const { fixture, drop, server } = await render({
+        'POST /projects/FLT/order': NAMED,
+        [BACKLOG]: [
+          page([backlogItem('FLT-529'), backlogItem('FLT-530')]),
+          page([backlogItem('FLT-529'), backlogItem('FLT-530')]),
+        ],
+      });
+      await drop('FLT-530', 15, 0, 1);
+      const offered = toast()?.action;
+      expect(offered?.label).toBe('Undo');
+      // Read again (somebody moved it back meanwhile): the server would refuse the Undo.
+      await fixture.debugElement.injector.get(BacklogStore).refresh();
+      await fixture.whenStable();
+      expect(toast()).toMatchObject({
+        text: 'FLT-530 changed meanwhile: it can no longer be put back.',
+      });
+      expect(toast()?.action).toBeUndefined();
+      offered?.run();
+      await fixture.whenStable();
+      expect(undos(server)).toHaveLength(0);
+    });
+
+    it('offers the same Undo again when it was not saved', async () => {
+      const { fixture, drop, keys, server } = await render({
+        'POST /projects/FLT/order': NAMED,
+        [UNDO_ROUTE]: [
+          { status: 500, body: { statusCode: 500, code: 'internal', message: 'x' } },
+          UNDONE,
+        ],
+      });
+      await drop('FLT-530', 'backlog', 0, 1);
+      await undo(fixture);
+      expect(toast()).toMatchObject({
+        text: 'FLT-530 was not put back. Your move was not saved. Try again.',
+        action: { label: 'Undo' },
+      });
+      expect(keys('Backlog')).toEqual(['FLT-530', 'FLT-529']);
+      await undo(fixture);
+      expect(undos(server)).toHaveLength(2);
+      expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+    });
   });
 
   it('slides the rows of the lists a move touches under the reorder motion, and none under reduced motion', async () => {

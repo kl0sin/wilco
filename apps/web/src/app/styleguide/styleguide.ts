@@ -275,6 +275,35 @@ export class Styleguide {
       },
     });
   }
+  /** A backlog drag's confirmation with Undo: put back, it names the row above it again. */
+  protected toastReorder(): void {
+    this.toasts.current.set({
+      tone: 'done',
+      text: $localize`Moved DSP-214 above DSP-209.`,
+      action: {
+        label: $localize`Undo`,
+        run: () =>
+          this.toasts.current.set({
+            tone: 'done',
+            text: $localize`Moved DSP-214 back below DSP-211.`,
+          }),
+      },
+    });
+  }
+  /** A drop the workflow has no way back from: the toast says so instead of offering Undo. */
+  protected toastNoWayBack(): void {
+    this.toasts.current.set({
+      tone: 'done',
+      text: $localize`Moved DSP-214 to Closed. The workflow does not lead back to Review.`,
+    });
+  }
+  /** An Undo the server refused: an alert that names why, never "somebody". */
+  protected toastRefusedUndo(): void {
+    this.toasts.current.set({
+      tone: 'failure',
+      text: $localize`DSP-214 was not put back: it was edited meanwhile, and Undo never overwrites a change. The board was loaded again.`,
+    });
+  }
   protected toast(tone: ToastTone): void {
     this.toasts.current.set({
       tone,

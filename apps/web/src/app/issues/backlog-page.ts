@@ -40,7 +40,15 @@ import {
   type NewIssueSubmit,
 } from './new-issue';
 import { BacklogList, motionName, type Moved } from './backlog-list';
-import { PLAN_MESSAGES, moveSentence } from './backlog-messages';
+import {
+  PLAN_MESSAGES,
+  backSentence,
+  moveSentence,
+  undoMessage,
+  undoMovedAlready,
+  undoNotSaved,
+  undoWithdrawn,
+} from './backlog-messages';
 import { BacklogStore, type PlanOutcome, type SprintOutcome } from './backlog.store';
 import { IssueList } from './issue-list';
 import { movable, placeForDrop, type ListId } from './placement';
@@ -57,6 +65,21 @@ const CONFLICT = $localize`This sprint changed while you were editing. Your chan
 const NOT_RUNNING = $localize`This sprint is no longer running. The sprints were loaded again.`;
 const TEN = $localize`Ten sprints are planned. Plan more when one ends.`;
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
+const UNDO = $localize`Undo`;
+
+/** The Undo of one drag (undo design): the server puts back what the drag wrote, named by the drag's own request (`drag`'s `move`); the rest is for the screen and the sentences. */
+interface BacklogUndo {
+  key: string;
+  /** The list it was in, and where in it: after the row above it, or the top. */
+  from: ListId;
+  place: Place;
+  above: string | null;
+  /** The list the drag put it in. */
+  to: ListId;
+  drag?: Promise<PlanOutcome>;
+  /** The drag was answered: a read that no longer shows the row in `to` takes the offer back. */
+  answered?: boolean;
+}
 const words = (list: string) =>
   list
     .split(',')
@@ -103,6 +126,8 @@ export class BacklogPage {
   private readonly confirmDialog = inject(ConfirmDialog);
   /** The page left (a dialog may close after it). */
   private left = false;
+  /** The drag the toast's Undo puts back: only the last drag's, and only while the toast offers it (every later move takes it back). */
+  private undoable: BacklogUndo | null = null;
   /** "Skip to sprints" as this page's own address, so a middle click or Copy link keeps to the backlog (a bare fragment resolves against the base, `/`). */
   protected readonly skipHref = computed(() =>
     this.location.prepareExternalUrl(
@@ -167,6 +192,16 @@ export class BacklogPage {
       query.addEventListener('change', follow);
       inject(DestroyRef).onDestroy(() => query.removeEventListener('change', follow));
     }
+    // A read that no longer shows the row in the list the drag put it in takes the toast's Undo back and says so: the server would refuse it.
+    effect(() => {
+      const lists = this.store.lists();
+      untracked(() => {
+        const back = this.undoable;
+        if (!back?.answered || this.folded(back.to)) return;
+        if ((lists.get(back.to) ?? []).some((item) => item.key === back.key)) return;
+        this.withdrawUndo(back, undoWithdrawn(back.key));
+      });
+    });
     effect(() => {
       const key = this.key();
       untracked(() => {
@@ -185,15 +220,30 @@ export class BacklogPage {
     return outcome;
   }
 
-  /** A move asked for on a list (plan decisions 29, 30): said at once; Alt+Arrow and Move to slide the rows of the lists it touches and keep focus on the moved row (its link after Alt+Arrow, its handle in its new list after Move to, or that list's heading when the row landed past its loaded rows); a drop does neither (the drag flies the row into its slot and focuses it there), except onto the folded active sprint, which shows no row: focus goes to its heading. A refused move is put back and the lists are read again: focus goes to the moved row if a list still shows it, else to the heading of the list it was in (after a drop, only when focus went with the row). Nothing is focused once the page has gone. */
+  /** A move asked for on a list (plan decisions 29, 30): a drag says where the row went in a toast with Undo (undo design, the board's pattern), Alt+Arrow and Move to by the announcer, and take back the Undo of the drag before. Alt+Arrow and Move to slide the rows of the lists it touches and keep focus on the moved row (its link after Alt+Arrow, its handle in its new list after Move to, or that list's heading when the row landed past its loaded rows); a drop does neither (the drag flies the row into its slot and focuses it there), except onto the folded active sprint, which shows no row: focus goes to its heading. A refused move is put back and the lists are read again: focus goes to the moved row if a list still shows it, else to the heading of the list it was in (after a drop, only when focus went with the row). Nothing is focused once the page has gone. */
   protected async moved({ keys, from, to, place, how }: Moved): Promise<void> {
     const key = keys[0] ?? '';
     const sprint = this.store.sprints()?.sprints.find((each) => each.number === to);
-    announcePolitely(this.injector, moveSentence(key, from === to, place, sprint?.name ?? null));
+    const sentence = moveSentence(key, from === to, place, sprint?.name ?? null);
     const on = how === 'step' ? 'link' : 'handle';
     let outcome: Promise<PlanOutcome>;
     if (how === 'drag') {
+      const back = keys.length === 1 ? this.undoOf(key, from, to) : null;
+      this.undoable = back;
+      this.toasts.show(
+        sentence,
+        'done',
+        undefined,
+        back ? { label: UNDO, run: () => void this.undo(back) } : undefined,
+      );
       outcome = this.move(keys, to, place);
+      if (back) back.drag = outcome;
+      void outcome.then((done) => {
+        if (this.undoable !== back || !back || !done.ok) return;
+        // A drag that wrote nothing has nothing to put back.
+        if (done.move === undefined) this.withdrawUndo(back);
+        else back.answered = true;
+      });
       // The folded sprint shows no row to go with: focus goes to its heading, as after Move to, unless the pointer put it somewhere.
       if (sprint?.state === 'active')
         afterNextRender(
@@ -204,6 +254,9 @@ export class BacklogPage {
           { injector: this.injector },
         );
     } else {
+      this.undoable = null;
+      this.toasts.withdraw();
+      announcePolitely(this.injector, sentence);
       outcome = Promise.resolve({ ok: true });
       await withReorderMotion(
         () => {
@@ -233,6 +286,89 @@ export class BacklogPage {
         )
           return;
         if (!this.focusRow(key, on)) this.focusListHeading(from);
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** Where the row `key` is before it moves from `from` to `to`: the open row above it in its list, or the top. */
+  private undoOf(key: string, from: ListId, to: ListId): BacklogUndo {
+    const open = movable(this.store.lists().get(from) ?? []);
+    const above = open[open.findIndex((item) => item.key === key) - 1]?.key ?? null;
+    return { key, from, to, above, place: above === null ? { at: 'top' } : { after: above } };
+  }
+
+  /** The active sprint's list, which the backlog folds: it shows no row. */
+  private folded(id: ListId): boolean {
+    return this.store.sprints()?.sprints.find((each) => each.number === id)?.state === 'active';
+  }
+
+  /** Takes a standing Undo back: the toast keeps its sentence (or says `why`), and focus on its button goes to the row. */
+  private withdrawUndo(back: BacklogUndo, why?: string): void {
+    this.undoable = null;
+    if (this.toasts.current()?.action?.label !== UNDO) return;
+    const held = !!document.activeElement?.closest('app-toasts');
+    if (why) this.toasts.show(why, 'done');
+    else this.toasts.withdraw();
+    if (held) this.focusAfter(back.key, back.to);
+  }
+
+  /** Undo in a drag's toast (undo design): the row shows back where it was at once, and the store sends the drag's own move after it, so the server puts back exactly what the drag wrote, or refuses when anything changed since. A row a list already shows elsewhere sends nothing. Said in a toast either way, with focus on the row's handle in its old place (the button it had is gone), or its list's heading. */
+  private async undo(back: BacklogUndo): Promise<void> {
+    if (this.undoable !== back || !back.drag) return;
+    this.undoable = null;
+    const { key, from, to } = back;
+    if (!this.folded(to) && !(this.store.lists().get(to) ?? []).some((item) => item.key === key)) {
+      this.toasts.show(undoMovedAlready(key));
+      this.focusAfter(key, to);
+      return;
+    }
+    const name =
+      from === 'backlog'
+        ? null
+        : (this.store.sprints()?.sprints.find((each) => each.number === from)?.name ?? null);
+    this.toasts.show(backSentence(key, from === to, back.above, name), 'done');
+    const drag = back.drag;
+    let outcome: Promise<Awaited<ReturnType<BacklogStore['undo']>>> = Promise.resolve({ ok: true });
+    await withReorderMotion(
+      () => {
+        outcome = this.store.undo(key, from, back.place, drag);
+        this.focusAfter(key, from);
+      },
+      this.appRef,
+      reducedMotion(),
+      [...new Set([motionName(from), motionName(to)])],
+    );
+    const done = await outcome;
+    if (this.left) return;
+    if (done.ok) {
+      // Out of the folded sprint, which shows no row: the lists are read so it shows where it went back.
+      if (![...this.store.lists().values()].flat().some((item) => item.key === key)) {
+        await this.store.refresh();
+        if (!this.left) this.focusAfter(key, from);
+      }
+      return;
+    }
+    if (done.reason === 'dropped') return;
+    if (done.reason === 'not_saved') {
+      // Nothing changed: the same Undo is offered again with "Try again".
+      this.undoable = back;
+      this.toasts.show(undoNotSaved(key), 'failure', undefined, {
+        label: UNDO,
+        run: () => void this.undo(back),
+      });
+    } else
+      this.toasts.show(
+        undoMessage(done.reason, 'backlog', key, done.sprint ? { sprint: done.sprint } : {}),
+      );
+    this.focusAfter(key, from);
+  }
+
+  /** After the next render, focus on the row `key`'s handle wherever a list shows it, else on the heading of `fallback`. */
+  private focusAfter(key: string, fallback: ListId): void {
+    afterNextRender(
+      () => {
+        if (!this.left && !this.focusRow(key, 'handle')) this.focusListHeading(fallback);
       },
       { injector: this.injector },
     );

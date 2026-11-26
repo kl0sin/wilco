@@ -1223,93 +1223,170 @@ describe('BoardPage', () => {
     });
 
     describe('Undo after a drop', () => {
+      const MOVE_ID = '019a0000-0000-7000-8000-00000000a001';
+      const UNDO_ROUTE = 'POST /projects/FLT/undo';
       const toast = () => TestBed.inject(ToastService).current();
       const undo = async (fixture: { whenStable(): Promise<unknown> }) => {
         toast()?.action?.run();
         await fixture.whenStable();
       };
-
-      it('offers Undo after a drop that kept the rank, and puts the card back with a second move from where it went', async () => {
-        const { drop, moves, columnOf, handle, fixture } = await board({
-          [MOVE]: [moved('FLT-450', 'Ready for QA', { version: 7 }), moved('FLT-450', 'Reopened')],
+      const back = (key: string, name: string, extra: Record<string, unknown> = {}): Reply =>
+        ok({
+          key,
+          status: status(name),
+          resolution: null,
+          sprint: null,
+          lastChange: {
+            kind: 'transitioned',
+            field: 'status',
+            newDisplay: name,
+            actor: PEOPLE.anna,
+            at: '2026-11-23T09:31:00.000Z',
+          },
+          version: 3,
+          ...extra,
         });
-        await drop('FLT-450', 'Ready for QA', 0);
+      const named = (key: string, name: string, extra: Partial<BoardMoved> = {}) =>
+        moved(key, name, { move: MOVE_ID, ...extra });
+      const column = (el: HTMLElement, name: string) =>
+        [
+          ...([...el.querySelectorAll('app-board-column, section')]
+            .find((lane) => words(lane.querySelector('h2')) === name)
+            ?.querySelectorAll('li[data-key]') ?? []),
+        ].map((li) => (li as HTMLElement).dataset['key']);
+      const undos = (server: { calls: { method: string; path: string; body: unknown }[] }) =>
+        server.calls
+          .filter((call) => `${call.method} ${call.path}` === UNDO_ROUTE)
+          .map((c) => c.body);
+
+      it('offers Undo after a drop next to a card in another column, and puts it back where it was with only the drop’s own move', async () => {
+        const page = await board({
+          [MOVE]: named('FLT-449', 'Code review'),
+          [UNDO_ROUTE]: back('FLT-449', 'Reopened'),
+        });
+        const { drop, moves, handle, fixture, el, server } = page;
+        const before = column(el, 'Reopened');
+        expect(before).toEqual(['FLT-449', 'FLT-450']);
+        await drop('FLT-449', 'Code review', 1);
         expect(toast()).toMatchObject({
-          text: 'Moved FLT-450 to Ready for QA.',
+          text: 'Moved FLT-449 to Code review.',
           tone: 'done',
           action: { label: 'Undo' },
         });
         await undo(fixture);
+        // The drop sends no version any more: the Undo names its request instead.
         expect(moves()).toEqual([
           {
-            key: 'FLT-450',
+            key: 'FLT-449',
             fromStatusId: status('Reopened').id,
-            toStatusId: status('Ready for QA').id,
-          },
-          // With the version the drop's answer gave: a change since, even one this board has not read, refuses it.
-          {
-            key: 'FLT-450',
-            fromStatusId: status('Ready for QA').id,
-            toStatusId: status('Reopened').id,
-            version: 7,
+            toStatusId: status('Code review').id,
+            after: 'FLT-502',
           },
         ]);
-        expect(columnOf('FLT-450')).toBe('Reopened');
-        expect(toast()).toMatchObject({ text: 'Moved FLT-450 back to Reopened.', tone: 'done' });
+        expect(undos(server)).toEqual([{ key: 'FLT-449', move: MOVE_ID }]);
+        expect(column(el, 'Reopened')).toEqual(before);
+        expect(column(el, 'Code review')).toEqual(['FLT-502']);
+        expect(toast()).toMatchObject({ text: 'Moved FLT-449 back to Reopened.', tone: 'done' });
         expect(toast()?.action).toBeUndefined();
         // The button had focus and went with the offer: focus goes to the card in its old place.
-        await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-450')));
+        await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-449')));
         // Once only.
         await undo(fixture);
-        expect(moves()).toHaveLength(2);
+        expect(undos(server)).toHaveLength(1);
       });
 
-      it('puts a drop through the move panel back without its resolution', async () => {
-        const { drop, moves, panel, panelButton, fixture } = await board({
-          [MOVE]: [
-            moved('FLT-503', 'Closed', { resolution: 'Duplicate' }),
-            moved('FLT-503', 'Done'),
-          ],
+      it('puts a reorder within a column back, and says the card above it or the top', async () => {
+        const page = await board({
+          [MOVE]: named('FLT-449', 'Reopened'),
+          [UNDO_ROUTE]: back('FLT-449', 'Reopened'),
         });
+        await page.drop('FLT-449', 'Reopened', 1);
+        expect(column(page.el, 'Reopened')).toEqual(['FLT-450', 'FLT-449']);
+        expect(toast()?.action?.label).toBe('Undo');
+        await undo(page.fixture);
+        expect(column(page.el, 'Reopened')).toEqual(['FLT-449', 'FLT-450']);
+        expect(toast()?.text).toBe('Moved FLT-449 back to the top.');
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+        const second = await board({
+          [MOVE]: named('FLT-450', 'Reopened'),
+          [UNDO_ROUTE]: back('FLT-450', 'Reopened'),
+        });
+        await second.drop('FLT-450', 'Reopened', 0);
+        await undo(second.fixture);
+        expect(toast()?.text).toBe('Moved FLT-450 back below FLT-449.');
+        expect(column(second.el, 'Reopened')).toEqual(['FLT-449', 'FLT-450']);
+      });
+
+      it('puts a drop through the move panel back, sending only the move: the server restores the resolution', async () => {
+        const { drop, panel, panelButton, fixture, server, el } = await board({
+          [MOVE]: named('FLT-503', 'Closed', { resolution: 'Duplicate' }),
+          [UNDO_ROUTE]: back('FLT-503', 'Done'),
+        });
+        const before = column(el, 'Done');
         await drop('FLT-503', 'Closed', 0);
         (panel()?.querySelector('input[value="Duplicate"]') as HTMLInputElement).click();
         await fixture.whenStable();
         panelButton('Move')?.click();
         await fixture.whenStable();
+        expect(toast()?.action?.label).toBe('Undo');
         await undo(fixture);
-        expect(moves()[1]).toEqual({
-          key: 'FLT-503',
-          fromStatusId: status('Closed').id,
-          toStatusId: status('Done').id,
-          version: 2,
-        });
+        expect(undos(server)).toEqual([{ key: 'FLT-503', move: MOVE_ID }]);
+        expect(column(el, 'Done')).toEqual(before);
       });
 
-      it('shows a card put back out of the panel where it was among the open cards', async () => {
-        const { drop, item, fixture } = await board({
-          [MOVE]: [moved('FLT-449', 'Done'), moved('FLT-449', 'Reopened')],
+      it('puts a card out of the panel back among the panel’s rows where it was, with its resolution', async () => {
+        const { drop, fixture, el, server } = await board({
+          [MOVE]: named('FLT-517', 'Reopened'),
+          [UNDO_ROUTE]: back('FLT-517', 'Closed', { resolution: "Won't do" }),
         });
-        const reopenedKeys = () =>
-          [...(item('FLT-450')?.parentElement?.querySelectorAll('li[data-key]') ?? [])].map(
-            (li) => (li as HTMLElement).dataset['key'],
-          );
-        const before = reopenedKeys();
-        expect(before).toEqual(['FLT-449', 'FLT-450']);
+        const before = column(el, 'Closed');
+        await drop('FLT-517', 'Reopened', 0);
+        await undo(fixture);
+        expect(undos(server)).toHaveLength(1);
+        expect(column(el, 'Closed')).toEqual(before);
+        expect(toast()?.text).toBe('Moved FLT-517 back to Closed.');
+      });
+
+      it('puts a card dropped into the panel back among the open cards where it was', async () => {
+        const { drop, fixture, el } = await board({
+          [MOVE]: named('FLT-449', 'Done'),
+          [UNDO_ROUTE]: back('FLT-449', 'Reopened'),
+        });
+        const before = column(el, 'Reopened');
         await drop('FLT-449', 'Done', 0);
         await undo(fixture);
-        expect(reopenedKeys()).toEqual(before);
+        expect(column(el, 'Reopened')).toEqual(before);
       });
 
-      it('offers no Undo after a drop next to a card, or a reorder: the rank it had cannot be sent again', async () => {
-        const { drop } = await board({ [MOVE]: moved('FLT-449', 'Code review') });
-        await drop('FLT-449', 'Code review', 1);
-        expect(toast()).toMatchObject({ text: 'Moved FLT-449 to Code review.' });
+      it('offers no Undo, and says why, where the workflow does not lead back', async () => {
+        const oneWay: ProjectDetail = {
+          ...FLEET,
+          transitions: FLEET.transitions.filter((t) => t.toStatusId !== status('Reopened').id),
+        };
+        const { drop } = await board({
+          'GET /projects/FLT': ok(oneWay),
+          [MOVE]: named('FLT-450', 'Ready for QA'),
+        });
+        await drop('FLT-450', 'Ready for QA', 0);
+        expect(toast()?.text).toBe(
+          'Moved FLT-450 to Ready for QA. The workflow does not lead back to Reopened.',
+        );
         expect(toast()?.action).toBeUndefined();
       });
 
+      it('takes Undo back when the drop’s answer says it wrote nothing', async () => {
+        const { drop, fixture, server } = await board({ [MOVE]: moved('FLT-450', 'Ready for QA') });
+        await drop('FLT-450', 'Ready for QA', 0);
+        await fixture.whenStable();
+        expect(toast()).toMatchObject({ text: 'Moved FLT-450 to Ready for QA.' });
+        expect(toast()?.action).toBeUndefined();
+        expect(undos(server)).toHaveLength(0);
+      });
+
       it('takes Undo back on the next move, and offers no Undo for a keyboard move', async () => {
-        const { drop, press, moves, fixture } = await board({
-          [MOVE]: [moved('FLT-450', 'Ready for QA'), moved('FLT-449', 'In progress')],
+        const { drop, press, server, fixture } = await board({
+          [MOVE]: [named('FLT-450', 'Ready for QA'), named('FLT-449', 'In progress')],
         });
         await drop('FLT-450', 'Ready for QA', 0);
         const offered = toast()?.action;
@@ -1318,12 +1395,12 @@ describe('BoardPage', () => {
         expect(toast()?.action).toBeUndefined();
         offered?.run();
         await fixture.whenStable();
-        expect(moves()).toHaveLength(2);
+        expect(undos(server)).toHaveLength(0);
       });
 
       it('takes Undo back when the move panel opens, which the toast stands above', async () => {
-        const { drop, press, moves, panel, fixture } = await board({
-          [MOVE]: moved('FLT-450', 'Ready for QA'),
+        const { drop, press, server, panel, fixture } = await board({
+          [MOVE]: named('FLT-450', 'Ready for QA'),
         });
         await drop('FLT-450', 'Ready for QA', 0);
         const offered = toast()?.action;
@@ -1332,49 +1409,73 @@ describe('BoardPage', () => {
         expect(toast()?.action).toBeUndefined();
         offered?.run();
         await fixture.whenStable();
-        expect(moves()).toHaveLength(1);
+        expect(undos(server)).toHaveLength(0);
       });
 
-      it('says an Undo the server refuses, changes nothing and reads the board again', async () => {
-        const elsewhere = {
-          ...BOARD,
-          cards: BOARD.cards.map((card) =>
-            card.key === 'FLT-450' ? { ...card, status: status('In QA') } : card,
-          ),
-        } satisfies Board;
-        const { drop, columnOf, boardGets, handle, fixture } = await board({
-          [MOVE]: [moved('FLT-450', 'Ready for QA'), refused(409, 'status_changed')],
-          [`${BOARD_GET}?${SINCE}`]: ok(elsewhere),
-        });
-        await drop('FLT-450', 'Ready for QA', 0);
-        await undo(fixture);
-        expect(toast()).toMatchObject({
-          text: 'FLT-450 was not put back. Somebody moved FLT-450 meanwhile. The board was loaded again.',
-          tone: 'failure',
-        });
-        expect(boardGets()).toHaveLength(2);
-        expect(columnOf('FLT-450')).toBe('In QA');
-        await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-450')));
-        TestBed.resetTestingModule();
-        vi.restoreAllMocks();
-        const forbidden = await board({
-          [MOVE]: [moved('FLT-450', 'Ready for QA'), refused(403, 'forbidden')],
-        });
-        await forbidden.drop('FLT-450', 'Ready for QA', 0);
-        await undo(forbidden.fixture);
-        expect(toast()?.text).toBe(
-          'FLT-450 was not put back. You can no longer move cards in this project.',
-        );
-        expect(toast()?.action).toBeUndefined();
-        TestBed.resetTestingModule();
-        vi.restoreAllMocks();
-        // Not saved: nothing changed, and Try again is the same Undo offered again.
-        const lost = await board({
-          [MOVE]: [
-            moved('FLT-450', 'Ready for QA'),
-            refused(500, 'internal'),
-            moved('FLT-450', 'Reopened'),
+      it('says an Undo the server refuses, changes nothing and reads the board again, with focus on the card', async () => {
+        const cases: [Reply, string][] = [
+          [
+            refused(409, 'moved_meanwhile'),
+            'FLT-450 was not put back: it was moved meanwhile. The board was loaded again.',
           ],
+          [
+            refused(409, 'changed_meanwhile'),
+            'FLT-450 was not put back: it was edited meanwhile, and Undo never overwrites a change. The board was loaded again.',
+          ],
+          [
+            refused(409, 'place_changed'),
+            'FLT-450 was not put back: the order around its old place changed meanwhile. The board was loaded again.',
+          ],
+          [
+            refused(422, 'transition_not_allowed'),
+            'FLT-450 was not put back: the workflow no longer leads from Ready for QA back to Reopened. The board was loaded again.',
+          ],
+          [
+            refused(422, 'resolution_required'),
+            'FLT-450 was not put back: Reopened now asks for a resolution. The board was loaded again.',
+          ],
+          [
+            {
+              status: 409,
+              body: { statusCode: 409, code: 'sprint_ended', message: 'Sprint 14 has ended.' },
+            },
+            'FLT-450 was not put back: Sprint 14 has ended. The board was loaded again.',
+          ],
+          [
+            refused(404, 'move_not_found'),
+            'FLT-450 was not put back: it is no longer there. The board was loaded again.',
+          ],
+          [
+            refused(403, 'forbidden'),
+            'FLT-450 was not put back. You can no longer move cards in this project.',
+          ],
+          [
+            refused(409, 'project_archived'),
+            'FLT-450 was not put back. This project is archived. Its board is read-only.',
+          ],
+        ];
+        for (const [reply, text] of cases) {
+          const { drop, columnOf, boardGets, handle, fixture } = await board({
+            [MOVE]: named('FLT-450', 'Ready for QA'),
+            [UNDO_ROUTE]: reply,
+          });
+          await drop('FLT-450', 'Ready for QA', 0);
+          await undo(fixture);
+          expect(toast()).toMatchObject({ text, tone: 'failure' });
+          expect(toast()?.action).toBeUndefined();
+          expect(boardGets()).toHaveLength(2);
+          // The board as the server has it: here, the read gives the board before the drop.
+          expect(columnOf('FLT-450')).toBe('Reopened');
+          await vi.waitFor(() => expect(document.activeElement).toBe(handle('FLT-450')));
+          TestBed.resetTestingModule();
+          vi.restoreAllMocks();
+        }
+      });
+
+      it('offers the same Undo again when it was not saved', async () => {
+        const lost = await board({
+          [MOVE]: named('FLT-450', 'Ready for QA'),
+          [UNDO_ROUTE]: [refused(500, 'internal'), back('FLT-450', 'Reopened')],
         });
         await lost.drop('FLT-450', 'Ready for QA', 0);
         await undo(lost.fixture);
@@ -1383,9 +1484,33 @@ describe('BoardPage', () => {
           action: { label: 'Undo' },
         });
         expect(lost.columnOf('FLT-450')).toBe('Ready for QA');
+        expect(lost.boardGets()).toHaveLength(1);
         await undo(lost.fixture);
-        expect(lost.moves()).toHaveLength(3);
+        expect(undos(lost.server)).toEqual([
+          { key: 'FLT-450', move: MOVE_ID },
+          { key: 'FLT-450', move: MOVE_ID },
+        ]);
         expect(lost.columnOf('FLT-450')).toBe('Reopened');
+      });
+
+      it('names the drop’s move when Undo is pressed before the drop is answered', async () => {
+        const held = gate();
+        const { drop, fixture, server, columnOf } = await board(
+          {
+            [MOVE]: named('FLT-450', 'Ready for QA'),
+            [UNDO_ROUTE]: back('FLT-450', 'Reopened'),
+          },
+          { held: { [MOVE]: held.promise } },
+        );
+        const dropping = drop('FLT-450', 'Ready for QA', 0);
+        toast()?.action?.run();
+        fixture.detectChanges();
+        expect(columnOf('FLT-450')).toBe('Reopened');
+        held.open();
+        await dropping;
+        await fixture.whenStable();
+        expect(undos(server)).toEqual([{ key: 'FLT-450', move: MOVE_ID }]);
+        expect(columnOf('FLT-450')).toBe('Reopened');
       });
 
       it('sends nothing when the board already shows the card elsewhere', async () => {
@@ -1395,8 +1520,8 @@ describe('BoardPage', () => {
             card.key === 'FLT-450' ? { ...card, status: status('In QA') } : card,
           ),
         } satisfies Board;
-        const { drop, moves, columnOf, fixture } = await board({
-          [MOVE]: moved('FLT-450', 'Ready for QA'),
+        const { drop, server, columnOf, fixture } = await board({
+          [MOVE]: named('FLT-450', 'Ready for QA'),
           [`${BOARD_GET}?${SINCE}`]: ok(elsewhere),
         });
         await drop('FLT-450', 'Ready for QA', 0);
@@ -1412,11 +1537,11 @@ describe('BoardPage', () => {
         expect(toast()?.action).toBeUndefined();
         offered?.run();
         await fixture.whenStable();
-        expect(moves()).toHaveLength(1);
+        expect(undos(server)).toHaveLength(0);
       });
 
       it('takes Undo back when somebody moved the card away and back: its last change is no longer the drop', async () => {
-        const back = {
+        const again = {
           ...BOARD,
           cards: BOARD.cards.map((card) =>
             card.key === 'FLT-450'
@@ -1434,9 +1559,9 @@ describe('BoardPage', () => {
               : card,
           ),
         } satisfies Board;
-        const { drop, moves, columnOf, fixture } = await board({
-          [MOVE]: [moved('FLT-450', 'Ready for QA'), moved('FLT-450', 'Reopened')],
-          [`${BOARD_GET}?${SINCE}`]: ok(back),
+        const { drop, server, columnOf, fixture } = await board({
+          [MOVE]: named('FLT-450', 'Ready for QA'),
+          [`${BOARD_GET}?${SINCE}`]: ok(again),
         });
         await drop('FLT-450', 'Ready for QA', 0);
         const offered = toast()?.action;
@@ -1444,14 +1569,13 @@ describe('BoardPage', () => {
         vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
         document.dispatchEvent(new Event('visibilitychange'));
         await fixture.whenStable();
-        expect(columnOf('FLT-450')).toBe('Ready for QA');
         expect(toast()).toMatchObject({
           text: 'FLT-450 changed meanwhile: it can no longer be put back.',
         });
         expect(toast()?.action).toBeUndefined();
         offered?.run();
         await fixture.whenStable();
-        expect(moves()).toHaveLength(1);
+        expect(undos(server)).toHaveLength(0);
         expect(columnOf('FLT-450')).toBe('Ready for QA');
       });
 
@@ -1488,8 +1612,9 @@ describe('BoardPage', () => {
               : card,
           ),
         } satisfies Board;
-        const { drop, moves, columnOf, fixture } = await board({
-          [MOVE]: [moved('FLT-450', 'Ready for QA'), moved('FLT-450', 'Reopened')],
+        const { drop, server, columnOf, fixture } = await board({
+          [MOVE]: named('FLT-450', 'Ready for QA'),
+          [UNDO_ROUTE]: back('FLT-450', 'Reopened'),
           [`${BOARD_GET}?${SINCE}`]: ok(same),
         });
         await drop('FLT-450', 'Ready for QA', 0);
@@ -1498,7 +1623,7 @@ describe('BoardPage', () => {
         await fixture.whenStable();
         expect(toast()?.action?.label).toBe('Undo');
         await undo(fixture);
-        expect(moves()).toHaveLength(2);
+        expect(undos(server)).toHaveLength(1);
         expect(columnOf('FLT-450')).toBe('Reopened');
       });
     });

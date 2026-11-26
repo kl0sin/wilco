@@ -113,6 +113,14 @@ Unchanged: no tool, no output and no text changes. `move_issues_to_sprint` drops
 - Declined from that reading: that `board-move.e2e-spec.ts`'s two whole-body `toEqual` answers gain `move`. Both (lines 117 and 394) are 409 refusals, which carry no `move`; the 200 answers there are compared with `toMatchObject`, so the existing board-move and order specs stay as they are. Its correction of `write-path.spec.ts` is taken: nothing to add there.
 - Declined: recording the sprint's state on the transitioned row, or comparing `sprint.ended_at` with `occurred_at`, to tell an issue that was in an ended sprint before a move into done; the undo refuses both cases (see Then the writes).
 
+## As built: the web (2026-11-26)
+
+- `undoOf` (`issues/board.ts`) offers Undo after every drop and records, for the screen only, the card before it in its list of the one order (`after`, the open cards or the panel's rows) and the card above it in its column (`above`, for the sentence); it answers null only for a status change whose way back the project's workflow lacks. `undoStands` is kept: the card's status and its last change (which counts no comment and no reorder) as the drop's answer gave them.
+- `BoardStore.undo` and `BacklogStore.undo` paint the card or row back at once (`moveOnBoard` now honours `after` within the same list too) and queue `POST /undo` behind the drag's own request; when sent, they read `move` from that request's outcome. A drop or drag answered with `move: null` sends no Undo: a standing offer is taken back, and an Undo already pressed reads the page again and says "FLT-441 was not put back: the move changed nothing to put back." (the note gave no sentence for this). A refused drop takes its queued Undo with it, silently.
+- The undo's refusals are read by code first (`undoReason` in `issues/placement.ts`), so a 404 of the issue or the move says "it is no longer there" and only a 403 or a project's 404 says the right went; a sprint's end shows the server's sentence. Not saved rolls back without a read and offers the same Undo again.
+- The backlog's drag shows its sentence as a `done` toast with Undo instead of the announcer; keyboard and Move to moves still use the announcer and take the offer back. A read that no longer shows the row in the list the drag put it in takes the offer back (the folded active sprint, which shows no row, is not checked). An Undo out of the folded sprint reads the lists again, so the row shows where it went back.
+- Not built: Z, a timer, Undo after a keyboard or menu move, an Undo of an Undo (the web never offers one).
+
 ## Open for the owner
 
 1. A move whose way back the workflow forbids: say so in the toast without Undo (built), or offer an Undo that moves it back regardless of the workflow (the issue page cannot)?
