@@ -132,7 +132,7 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
   );
   await expect(page.getByRole('button', { name: 'Label: sso' })).toBeVisible();
 
-  // The sprint: one open sprint holds two issues; the pill offers "Not in a sprint" and the sprint, one at a time, last in the address.
+  // The sprint: one open sprint holds two issues; the pill offers "Backlog" and the sprint, one at a time, last in the address.
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await shown(issues.map(([title]) => title));
   const sprints = await api<{ sprints: { number: number; name: string }[] }>(
@@ -154,7 +154,7 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
   await page.getByRole('button', { name: `Sprint: Depot floor ${run}` }).click();
   await expect(page.getByRole('menu', { name: 'Sprint' })).toBeVisible();
   await checkAccessibility(page, 'the issue list with the sprint menu open');
-  await page.getByRole('menuitemradio', { name: 'Not in a sprint' }).click();
+  await page.getByRole('menuitemradio', { name: 'Backlog' }).click();
   await expect(page).toHaveURL(new RegExp(`\\?sprint=backlog$`));
   // The backlog, as the API reads it: open issues only, so the done Task six is not among them.
   await shown(['Bug one', 'Bug two', 'Task five']);

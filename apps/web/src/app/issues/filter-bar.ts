@@ -42,11 +42,12 @@ export interface FilterChange {
 export const TEXT_DEBOUNCE_MS = 250;
 
 const notFound = (value: string) => $localize`${value}:value: (not found)`;
-const NOT_IN_SPRINT = $localize`Not in a sprint`;
+/** The issues outside every open sprint, in the rail's and the command menu's word. */
+const BACKLOG = $localize`Backlog`;
 /** A sprint the address names by its number, before the sprints are read or when it is not open any more. */
 const sprintNumbered = (value: string) => $localize`Sprint ${value}:number:`;
 
-/** The filter bar of the issue list (filters mockup frames 01 to 11): the text field, then a pill and its menu per key in the URL's order (status, type, the assignee group with "Me" and the chosen people as face toggles, priority, label, then the sprint: "Not in a sprint" or one open sprint, a single choice). It shows the filters it is given and emits the next ones; the page keeps them in the address. The first change after a menu opens starts a history entry and the toggles after it replace it; the text pushes on its first change after focus and replaces after, each sent once typing has rested for 250 ms; a pill's clear button and a face toggle push. It asks for the people (the assignee menu's first open, or at once when the address names someone) the labels (the label menu's first open, or at once when the address names one) and the open sprints (the same, for a sprint's number) through `wanted`. */
+/** The filter bar of the issue list (filters mockup frames 01 to 11): the text field, then a pill and its menu per key in the URL's order (status, type, the assignee group with "Me" and the chosen people as face toggles, priority, label, then the sprint: "Backlog" or one open sprint, a single choice). It shows the filters it is given and emits the next ones; the page keeps them in the address. The first change after a menu opens starts a history entry and the toggles after it replace it; the text pushes on its first change after focus and replaces after, each sent once typing has rested for 250 ms; a pill's clear button and a face toggle push. It asks for the people (the assignee menu's first open, or at once when the address names someone) the labels (the label menu's first open, or at once when the address names one) and the open sprints (the same, for a sprint's number) through `wanted`. */
 @Component({
   selector: 'app-filter-bar',
   imports: [FilterMenu, FilterPill, SearchField, StatusGlyph, TypeIcon, PriorityGlyph, PersonLabel],
@@ -368,7 +369,7 @@ export class FilterBar {
         label,
       })),
       sprint: [
-        { value: 'backlog', label: NOT_IN_SPRINT },
+        { value: 'backlog', label: BACKLOG },
         ...(this.sprints() ?? []).map((sprint) => ({
           value: String(sprint.number),
           label: sprintPlace(sprint.name, sprint.state === 'active'),
@@ -409,7 +410,7 @@ export class FilterBar {
       priority: filters.priority.map((value) => PRIORITY_NAMES[value] ?? value),
       label: each('label'),
       sprint: filters.sprint.map((value) => {
-        if (value === 'backlog') return NOT_IN_SPRINT;
+        if (value === 'backlog') return BACKLOG;
         const name = this.sprintNamed(value);
         if (name !== null) return name;
         return this.sprints() === null ? sprintNumbered(value) : notFound(sprintNumbered(value));

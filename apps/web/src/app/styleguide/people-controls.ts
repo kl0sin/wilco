@@ -339,7 +339,7 @@ export class PeopleControls {
   protected readonly missingLabels = ['legacy-sync'];
   protected readonly label = signal<readonly string[]>(['legacy-sync']);
   protected readonly sprints: readonly FilterOption[] = [
-    { value: 'backlog', label: $localize`Not in a sprint` },
+    { value: 'backlog', label: $localize`Backlog` },
     { value: '14', label: $localize`Route stability · active` },
     { value: '15', label: $localize`Depot floor` },
   ];
@@ -348,7 +348,7 @@ export class PeopleControls {
   protected readonly sprintNames = computed(() =>
     this.sprint().map(
       (value) =>
-        ({ backlog: $localize`Not in a sprint`, '14': $localize`Route stability` })[value] ??
+        ({ backlog: $localize`Backlog`, '14': $localize`Route stability` })[value] ??
         $localize`Depot floor`,
     ),
   );

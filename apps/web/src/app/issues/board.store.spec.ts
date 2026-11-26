@@ -265,9 +265,15 @@ describe('BoardStore', () => {
     const { store, gets } = await setup({ [path]: ok({ ...BOARD, scope: 'open' }) });
     await store.load('FLT', {
       scope: 'open',
-      filters: { ...NO_FILTERS, text: 'tokens', assignee: ['me'], status: ['Done'] },
+      filters: {
+        ...NO_FILTERS,
+        text: 'tokens',
+        assignee: ['me'],
+        status: ['Done'],
+        sprint: ['backlog'],
+      },
     });
-    // No status: the columns are the statuses (plan decision 28).
+    // No status: the columns are the statuses (plan decision 28); no sprint: the scope is.
     expect(gets()[0]?.path).toBe('/projects/FLT/board?scope=open&text=tokens&assignee=me');
     expect(store.board()?.scope).toBe('open');
     await store.reload({ scope: null, filters: NO_FILTERS });

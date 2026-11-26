@@ -115,7 +115,7 @@ describe('FilterBar', () => {
     expect(pills()).toEqual(['Type', 'Assignee', 'Priority', 'Label']);
   });
 
-  it('offers "Not in a sprint" and each open sprint as one choice, loaded on first open', async () => {
+  it('offers "Backlog" and each open sprint as one choice, loaded on first open', async () => {
     const { open, host, settle } = await render();
     expect(host.wanted).toEqual([]);
     await open(/^Sprint/);
@@ -123,7 +123,7 @@ describe('FilterBar', () => {
     host.sprints.set(SPRINTS);
     await settle();
     expect(radios().map((item) => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'Not in a sprint',
+      'Backlog',
       'Route stability · active',
       'Depot floor',
     ]);
@@ -150,7 +150,7 @@ describe('FilterBar', () => {
   it('names the sprint pill, "Sprint 9" until the sprints arrive and "(not found)" for one that is not open', async () => {
     const backlog = await render({ sprint: ['backlog'] });
     expect(backlog.host.wanted).toEqual([]);
-    expect(backlog.pills().at(-1)).toBe('Sprint: Not in a sprint');
+    expect(backlog.pills().at(-1)).toBe('Sprint: Backlog');
     const { pills, host, settle, open } = await render({ sprint: ['9'] });
     expect(host.wanted).toEqual(['sprints']);
     expect(pills().at(-1)).toBe('Sprint: Sprint 9');
@@ -159,7 +159,7 @@ describe('FilterBar', () => {
     expect(pills().at(-1)).toBe('Sprint: Sprint 9 (not found)');
     await open(/^Sprint/);
     expect(radios().map((item) => item.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'Not in a sprint',
+      'Backlog',
       'Route stability · active',
       'Depot floor',
       'Sprint 9 (not found)',

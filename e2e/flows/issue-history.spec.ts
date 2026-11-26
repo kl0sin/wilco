@@ -71,6 +71,17 @@ test('a person creates an issue, edits it and moves it, and the activity shows e
   await expect(
     page.getByRole('button', { name: 'Send to Ready for QA', exact: true }),
   ).toBeVisible();
+  // At 390 the copy line takes its own line, its icon flush with the status pill's edge, as "Assigned to" is.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const pill = await page.getByRole('button', { name: 'Code review', exact: true }).boundingBox();
+  const copyIcon = await page
+    .getByRole('button', { name: 'Copy line for assistant' })
+    .locator('app-icon')
+    .boundingBox();
+  const assigned = await page.getByText('Assigned to', { exact: true }).boundingBox();
+  expect(Math.abs((copyIcon?.x ?? 0) - (pill?.x ?? -99))).toBeLessThanOrEqual(1);
+  expect(Math.abs((assigned?.x ?? 0) - (pill?.x ?? -99))).toBeLessThanOrEqual(1);
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.getByRole('button', { name: 'Code review', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Closed', exact: true }).click();
   await expect(page.getByRole('radio', { name: 'Duplicate' })).toBeVisible();

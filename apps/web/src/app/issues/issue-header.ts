@@ -11,7 +11,7 @@ import { copyLine } from './board-words';
 import { IssueTitle } from './issue-title';
 import { StatusControl } from './status-control';
 
-/** The top of the issue page (issue-c frames 01 and 08): the key line (type icon, key at `sm`), the title 10 under it, and 16 under the title the status pill, "Send to" its next status beside it (d-beacon-signal issue.html), and who the issue is assigned to, as text (not a control: the rail's Assignee is the control). At 390 "Assigned to" takes its own line. Between them, on an open issue for a person who may work, the quiet "Copy line for assistant" (board-c-moves frames 24 to 26; plan P2B decision 22): it copies the line the board's Move to copies and changes nothing; when the copy fails, the line shows under the row, selected, to copy by hand. Sends nothing itself. */
+/** The top of the issue page (issue-c frames 01 and 08): the key line (type icon, key at `sm`), the title 10 under it, and 16 under the title the status pill, "Send to" its next status beside it (d-beacon-signal issue.html), and who the issue is assigned to, as text (not a control: the rail's Assignee is the control). At 390 "Assigned to" takes its own line, and so does the copy line, its icon on the row's edge. Between them, on an open issue for a person who may work, the quiet "Copy line for assistant" (board-c-moves frames 24 to 26; plan P2B decision 22): it copies the line the board's Move to copies and changes nothing; when the copy fails, the line shows under the row, selected, to copy by hand. Sends nothing itself. */
 @Component({
   selector: 'app-issue-header',
   imports: [
@@ -147,6 +147,11 @@ import { StatusControl } from './status-control';
     @media (width < 640px) {
       .assigned {
         flex-basis: 100%;
+      }
+      /* The quiet copy line takes its own line too, pulled back by the ghost button's inline padding (md: 14) so its icon stands on the edge the pill and "Assigned to" stand on, not 14 in. */
+      app-copy-button {
+        flex-basis: 100%;
+        margin-inline-start: calc(-1 * var(--space-14));
       }
       .who {
         --value-label-white-space: normal;
