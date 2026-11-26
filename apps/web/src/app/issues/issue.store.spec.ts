@@ -1,5 +1,12 @@
 import { TestBed } from '@angular/core/testing';
-import type { ActivityItem, ActivityShow, Comment, Me } from '@wilco/contracts';
+import type {
+  ActivityItem,
+  ActivityShow,
+  Comment,
+  IssueLink,
+  Me,
+  ProjectListItem,
+} from '@wilco/contracts';
 import { provideRouter } from '@angular/router';
 import { ApiClient } from '../api/api-client';
 import { fakeServer, type Reply } from '../api/testing';
@@ -8,7 +15,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { IssueStore } from './issue.store';
-import { CUSTOMER, DUE, ESTIMATE, FLEET, SPRINTS, fleetIssue, status } from './testing';
+import { CUSTOMER, DUE, ESTIMATE, FLEET, SPRINTS, fleetIssue, issueLink, status } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const refused = (status: number, code: string, extra: object = {}): Reply => ({
@@ -36,6 +43,7 @@ async function setup(
     'GET /projects/FLT': ok(FLEET),
     'GET /issues/FLT-449/activity': ok({ items: [], nextCursor: null }),
     'GET /projects/FLT/people': ok(PEOPLE),
+    'GET /issues/FLT-449/links': ok({ items: [] }),
     ...routes,
   });
   let held = 0;
@@ -1230,5 +1238,346 @@ describe('IssueStore', () => {
         expect(store.activity()).toEqual([]);
       });
     });
+  });
+});
+
+describe('IssueStore links', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const LINKS = 'GET /issues/FLT-449/links';
+  const ADD = 'POST /issues/FLT-449/links';
+  const remove = (link: IssueLink) => `DELETE /issues/FLT-449/links/${link.id}`;
+  const listed = (key: string, name: string, rest: Partial<ProjectListItem> = {}) => ({
+    id: `019aa0c0-0000-7000-8003-${String(key.length).padStart(12, '0')}`,
+    key,
+    name,
+    description: null,
+    visibility: 'organisation',
+    archivedAt: null,
+    assignedToMe: 0,
+    activity: Array.from({ length: 14 }, () => 0),
+    lastChangeAt: null,
+    recentActors: [],
+    role: 'Member',
+    ...rest,
+  });
+  const DISPATCH = listed('DSP', 'Dispatch');
+  const blocker = issueLink('FLT-1', 'blocked_by');
+  const doneBlocker = issueLink('FLT-2', 'blocked_by', { done: true });
+  const blocks = issueLink('FLT-3', 'blocks');
+  const relates = issueLink('FLT-5', 'relates');
+  const cross = issueLink('DSP-212', 'blocked_by');
+  const keys = (store: IssueStore) => store.links().map((link) => `${link.as} ${link.issue.key}`);
+  const count = (server: { calls: { method: string; path: string }[] }, path: string) =>
+    server.calls.filter((call) => call.method === 'GET' && call.path === path).length;
+  const ACTIVITY = '/issues/FLT-449/activity';
+
+  it('reads the links with the page', async () => {
+    const { store, server } = await setup({ [LINKS]: ok({ items: [blocker, blocks] }) });
+    expect([store.state(), keys(store), count(server, '/issues/FLT-449/links')]).toEqual([
+      'ready',
+      ['blocked_by FLT-1', 'blocks FLT-3'],
+      1,
+    ]);
+  });
+
+  it('fails the page when the links cannot be read, as a failed Activity does', async () => {
+    const { store } = await setup({ [LINKS]: { status: 500, body: '' } });
+    expect([store.state(), store.links()]).toEqual(['failed', []]);
+  });
+
+  it('empties the links, the project list and the pending rows when the next issue loads', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { store } = await setup(
+      {
+        [LINKS]: [ok({ items: [cross] }), { status: 500, body: '' }],
+        'GET /projects': ok([DISPATCH]),
+        [ADD]: ok(blocker),
+      },
+      gate,
+    );
+    void store.undoRemove(blocks);
+    expect([store.projects()?.length, store.pending().size]).toEqual([1, 1]);
+    const next = store.load('FLT-449');
+    expect([store.links(), store.projects(), store.pending().size]).toEqual([[], null, 0]);
+    release();
+    await next;
+  });
+
+  it('reads the project list after the links when a link reaches another project', async () => {
+    const { store, server } = await setup({
+      [LINKS]: ok({ items: [blocker, cross] }),
+      'GET /projects': ok([DISPATCH]),
+    });
+    expect([count(server, '/projects'), store.projects()?.[0]?.key]).toEqual([1, 'DSP']);
+  });
+
+  it('does not read the project list when every link stays in this project', async () => {
+    const { store, server } = await setup({ [LINKS]: ok({ items: [blocker] }) });
+    expect([count(server, '/projects'), store.projects()]).toEqual([0, null]);
+  });
+
+  it('keeps the page and no project list when that list cannot be read', async () => {
+    const { store } = await setup({
+      [LINKS]: ok({ items: [cross] }),
+      'GET /projects': { status: 500, body: '' },
+    });
+    expect([store.state(), store.projects()]).toEqual(['ready', null]);
+  });
+
+  it('reads the project list when the page asks, as the picker opens', async () => {
+    const { store, server } = await setup({ 'GET /projects': ok([DISPATCH]) });
+    expect(store.projects()).toBeNull();
+    await store.loadProjects();
+    expect([store.projects()?.[0]?.name, count(server, '/projects')]).toEqual(['Dispatch', 1]);
+  });
+
+  it('links, puts the link where the order puts it, and reads Activity again but not the issue', async () => {
+    const added = issueLink('FLT-9', 'blocked_by');
+    const { store, server, writes } = await setup({
+      [LINKS]: ok({ items: [blocker, doneBlocker, blocks, relates] }),
+      [ADD]: [
+        { status: 201, body: added },
+        { status: 201, body: issueLink('FLT-10', 'blocked_by', { done: true }) },
+        { status: 201, body: issueLink('FLT-11', 'duplicates') },
+        { status: 201, body: issueLink('FLT-12', 'relates') },
+      ],
+    });
+    const before = [count(server, ACTIVITY), count(server, '/issues/FLT-449')];
+    expect(await store.addLink('blocked_by', 'FLT-9')).toEqual({ ok: true, link: added });
+    expect(writes()[0]?.body).toEqual({ as: 'blocked_by', other: 'FLT-9' });
+    expect([count(server, ACTIVITY), count(server, '/issues/FLT-449')]).toEqual([
+      before[0]! + 1,
+      before[1],
+    ]);
+    await store.addLink('blocked_by', 'FLT-10');
+    await store.addLink('duplicates', 'FLT-11');
+    await store.addLink('relates', 'FLT-12');
+    expect(keys(store)).toEqual([
+      'blocked_by FLT-1',
+      'blocked_by FLT-9',
+      'blocked_by FLT-2',
+      'blocked_by FLT-10',
+      'blocks FLT-3',
+      'duplicates FLT-11',
+      'relates FLT-5',
+      'relates FLT-12',
+    ]);
+  });
+
+  it('keeps one row, in its place, when the server answers that the link already exists', async () => {
+    const { store } = await setup({
+      [LINKS]: ok({ items: [blocker, issueLink('FLT-9', 'blocked_by'), blocks] }),
+      [ADD]: ok(blocker),
+    });
+    expect(await store.addLink('blocked_by', 'FLT-1')).toEqual({ ok: true, link: blocker });
+    expect(keys(store)).toEqual(['blocked_by FLT-1', 'blocked_by FLT-9', 'blocks FLT-3']);
+  });
+
+  it.each([
+    [refused(409, 'already_linked', { as: 'blocks' }), { reason: 'already_linked', as: 'blocks' }],
+    [
+      refused(422, 'link_loop', { path: ['FLT-449', 'FLT-7', 'FLT-9'] }),
+      { reason: 'link_loop', path: ['FLT-449', 'FLT-7', 'FLT-9'] },
+    ],
+    [refused(422, 'link_loop_unchecked'), { reason: 'link_loop_unchecked' }],
+    [refused(404, 'issue_not_found'), { reason: 'not_found' }],
+    [FORBIDDEN, { reason: 'forbidden' }],
+    [refused(409, 'project_archived'), { reason: 'archived' }],
+    [refused(409, 'already_linked'), { reason: 'failed' }],
+    [refused(422, 'link_loop', { path: 'FLT-9' }), { reason: 'failed' }],
+    [refused(422, 'validation_failed', { fields: { other: 'self' } }), { reason: 'failed' }],
+    [{ status: 500, body: '' }, { reason: 'failed' }],
+    ['offline', { reason: 'failed' }],
+  ] as [Reply, object][])(
+    'answers a refused link %j as %j, keeps the links and reads no Activity',
+    async (reply, outcome) => {
+      const { store, server } = await setup({ [LINKS]: ok({ items: [blocker] }), [ADD]: reply });
+      const activity = count(server, ACTIVITY);
+      expect(await store.addLink('blocked_by', 'FLT-9')).toEqual({ ok: false, ...outcome });
+      expect([keys(store), count(server, ACTIVITY)]).toEqual([['blocked_by FLT-1'], activity]);
+    },
+  );
+
+  it("reads the page's project again after a 403 or an archive, and the project list when the other end is elsewhere", async () => {
+    const { store, server } = await setup({
+      [LINKS]: ok({ items: [cross] }),
+      'GET /projects': [ok([DISPATCH]), ok([{ ...DISPATCH, role: 'Viewer' }])],
+      'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, role: 'Viewer' })],
+      [ADD]: [FORBIDDEN, refused(409, 'project_archived')],
+    });
+    expect(await store.addLink('blocks', 'DSP-214')).toEqual({ ok: false, reason: 'forbidden' });
+    expect([
+      store.project()?.role,
+      store.projects()?.[0]?.role,
+      count(server, '/projects/FLT'),
+      count(server, '/projects'),
+    ]).toEqual(['Viewer', 'Viewer', 2, 2]);
+    expect(await store.addLink('blocks', 'DSP-215')).toEqual({ ok: false, reason: 'archived' });
+    expect([count(server, '/projects/FLT'), count(server, '/projects')]).toEqual([3, 3]);
+  });
+
+  it('reads the project again, but not the project list, after a refusal within this project', async () => {
+    const { store, server } = await setup({
+      [LINKS]: ok({ items: [cross] }),
+      'GET /projects': ok([DISPATCH]),
+      [ADD]: refused(409, 'project_archived'),
+      [remove(blocker)]: FORBIDDEN,
+    });
+    await store.addLink('blocks', 'FLT-14');
+    await store.removeLink(blocker);
+    expect([count(server, '/projects/FLT'), count(server, '/projects')]).toEqual([3, 1]);
+  });
+
+  it.each([
+    [FORBIDDEN, 'forbidden'],
+    [refused(409, 'project_archived'), 'archived'],
+  ] as [Reply, string][])(
+    'reads the project and the project list again when a cross-project remove is answered %j',
+    async (reply, reason) => {
+      const { store, server } = await setup({
+        [LINKS]: ok({ items: [cross] }),
+        'GET /projects': [ok([DISPATCH]), ok([{ ...DISPATCH, role: 'Viewer' }])],
+        'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, role: 'Viewer' })],
+        [remove(cross)]: reply,
+      });
+      expect(await store.removeLink(cross)).toEqual({ ok: false, reason });
+      expect([
+        store.project()?.role,
+        store.projects()?.[0]?.role,
+        count(server, '/projects/FLT'),
+        count(server, '/projects'),
+        keys(store),
+      ]).toEqual(['Viewer', 'Viewer', 2, 2, ['blocked_by DSP-212']]);
+    },
+  );
+
+  it('removes a link and reads Activity again', async () => {
+    const { store, server, writes } = await setup({
+      [LINKS]: ok({ items: [blocker, blocks] }),
+      [remove(blocker)]: { status: 204 },
+    });
+    const activity = count(server, ACTIVITY);
+    expect(await store.removeLink(blocker)).toEqual({ ok: true });
+    expect([keys(store), writes().map((call) => call.method), count(server, ACTIVITY)]).toEqual([
+      ['blocks FLT-3'],
+      ['DELETE'],
+      activity + 1,
+    ]);
+  });
+
+  it('puts the live link in place of the row when the pair was linked again meanwhile', async () => {
+    const live = { ...blocker, id: '019aa0c0-0000-7000-8001-000000009999', as: 'relates' };
+    const { store } = await setup({
+      [LINKS]: ok({ items: [blocker, blocks] }),
+      [remove(blocker)]: refused(409, 'link_replaced', { link: live }),
+    });
+    expect(await store.removeLink(blocker)).toEqual({
+      ok: false,
+      reason: 'link_replaced',
+      link: live,
+    });
+    expect(store.links()).toEqual([blocks, live]);
+  });
+
+  it.each([
+    [refused(404, 'link_not_found'), 'link_not_found', ['blocks FLT-3']],
+    [FORBIDDEN, 'forbidden', ['blocked_by FLT-1', 'blocks FLT-3']],
+    [refused(409, 'project_archived'), 'archived', ['blocked_by FLT-1', 'blocks FLT-3']],
+    [
+      refused(409, 'link_replaced', { link: 'FLT-1' }),
+      'failed',
+      ['blocked_by FLT-1', 'blocks FLT-3'],
+    ],
+    [refused(404, 'not_found'), 'failed', ['blocked_by FLT-1', 'blocks FLT-3']],
+    ['offline', 'failed', ['blocked_by FLT-1', 'blocks FLT-3']],
+  ] as [Reply, string, string[]][])(
+    'answers a refused remove %j as %s and reads no Activity',
+    async (reply, reason, rows) => {
+      const { store, server } = await setup({
+        [LINKS]: ok({ items: [blocker, blocks] }),
+        [remove(blocker)]: reply,
+      });
+      const activity = count(server, ACTIVITY);
+      expect(await store.removeLink(blocker)).toEqual({ ok: false, reason });
+      expect([keys(store), count(server, ACTIVITY)]).toEqual([rows, activity]);
+    },
+  );
+
+  it('reads the page again when this issue is gone, never "no longer there"', async () => {
+    const { store } = await setup({
+      'GET /issues/FLT-449': [ok(fleetIssue()), refused(404, 'issue_not_found')],
+      [LINKS]: ok({ items: [blocker] }),
+      [remove(blocker)]: refused(404, 'issue_not_found'),
+    });
+    expect(await store.removeLink(blocker)).toEqual({ ok: false, reason: 'dropped' });
+    expect(store.state()).toBe('missing');
+  });
+
+  it('shows a removed link back at once on Undo, inert until the answer gives its new id', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const again = { ...blocker, id: '019aa0c0-0000-7000-8001-000000008888' };
+    const { store, writes } = await setup(
+      { [LINKS]: ok({ items: [doneBlocker, blocks] }), [ADD]: { status: 201, body: again } },
+      gate,
+    );
+    const undone = store.undoRemove(blocker);
+    expect([keys(store), [...store.pending()]]).toEqual([
+      ['blocked_by FLT-1', 'blocked_by FLT-2', 'blocks FLT-3'],
+      [blocker.id],
+    ]);
+    release();
+    expect(await undone).toEqual({ ok: true, link: again });
+    expect([store.links(), store.pending().size, writes()[0]?.body]).toEqual([
+      [again, doneBlocker, blocks],
+      0,
+      { as: 'blocked_by', other: 'FLT-1' },
+    ]);
+  });
+
+  it.each([
+    [refused(409, 'project_archived'), 'archived'],
+    ['offline', 'failed'],
+  ] as [Reply, string][])('takes the row back when Undo is answered %j', async (reply, reason) => {
+    const { store } = await setup({ [LINKS]: ok({ items: [blocks] }), [ADD]: reply });
+    expect(await store.undoRemove(blocker)).toEqual({ ok: false, reason });
+    expect([keys(store), store.pending().size]).toEqual([['blocks FLT-3'], 0]);
+  });
+
+  it('drops an answer that arrives after another issue was opened', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { store } = await setup(
+      {
+        [LINKS]: [ok({ items: [blocker] }), ok({ items: [blocks] })],
+        [ADD]: ok(issueLink('FLT-9', 'relates')),
+        [remove(blocker)]: { status: 204 },
+      },
+      gate,
+    );
+    const calls = [store.addLink('relates', 'FLT-9'), store.removeLink(blocker)];
+    const reload = store.load('FLT-449');
+    release();
+    await reload;
+    expect(await Promise.all(calls)).toEqual([
+      { ok: false, reason: 'dropped' },
+      { ok: false, reason: 'dropped' },
+    ]);
+    expect(keys(store)).toEqual(['blocks FLT-3']);
+  });
+
+  it("names the archived project: the page's own, the other end's when the list holds it, else none", async () => {
+    const { store } = await setup({
+      [LINKS]: ok({ items: [cross] }),
+      'GET /projects': ok([DISPATCH]),
+    });
+    expect([
+      store.archivedName('DSP-214'),
+      store.archivedName('FLT-14'),
+      store.archivedName('DPF-41'),
+    ]).toEqual(['Dispatch', 'Fleet', null]);
+    store.project.set({ ...FLEET, archivedAt: '2026-11-25T10:00:00.000Z' });
+    expect(store.archivedName('DSP-214')).toBe('Fleet');
   });
 });

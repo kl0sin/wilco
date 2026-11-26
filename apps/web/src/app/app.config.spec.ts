@@ -209,6 +209,7 @@ describe('appConfig', () => {
       'GET /issues/FLT-449': { status: 200, body: fleetIssue() },
       'GET /projects/FLT': { status: 200, body: FLEET },
       'GET /issues/FLT-449/activity': { status: 200, body: { items: [], nextCursor: null } },
+      'GET /issues/FLT-449/links': { status: 200, body: { items: [] } },
     });
     vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
     TestBed.configureTestingModule({

@@ -1,6 +1,9 @@
 import { ANNA, PIOTR } from '../session/testing';
 import {
   RECENT_ISSUES_MAX,
+  RECENT_SHOWN,
+  SEARCH_DEBOUNCE_MS,
+  SEARCH_LIMIT,
   readRecentIssues,
   rememberIssue,
   type RecentIssue,
@@ -56,6 +59,10 @@ describe('recent issues', () => {
       ]),
     );
     expect(readRecentIssues(ME)).toEqual([issue(5)]);
+  });
+
+  it("holds the search's numbers the command menu and the link picker share", () => {
+    expect([SEARCH_DEBOUNCE_MS, SEARCH_LIMIT, RECENT_SHOWN]).toEqual([150, 20, 4]);
   });
 
   it('reads blocked storage as none and never throws', () => {

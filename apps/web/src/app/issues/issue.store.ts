@@ -2,9 +2,13 @@ import { Injectable, PendingTasks, inject, signal } from '@angular/core';
 import {
   activityPageSchema,
   commentSchema,
+  issueLinkSchema,
+  issueLinksSchema,
   issueSchema,
+  linkAsSchema,
   placedIssuesSchema,
   projectDetailSchema,
+  projectListSchema,
   projectPeopleSchema,
   sprintListSchema,
   type ActivityItem,
@@ -12,8 +16,11 @@ import {
   type ActivityShow,
   type Comment,
   type Issue,
+  type IssueLink,
+  type LinkAs,
   type PersonRef,
   type ProjectDetail,
+  type ProjectListItem,
   type SprintList,
   type UpdateIssue,
 } from '@wilco/contracts';
@@ -55,6 +62,47 @@ export type CommentReason =
 /** `comment`: the comment as the server answered it (null for a delete). */
 export type CommentOutcome =
   { ok: true; comment: Comment | null } | { ok: false; reason: CommentReason };
+/** Why a link was refused (links design, "Architecture in the web app"): `already_linked` with the pair's wording from this issue, `link_loop` with the chain of keys it would close, `not_found` for an issue missing or hidden alike, `failed` for a network failure or any other answer, `dropped` for an answer about an issue no longer shown (no sentence). */
+export type LinkRefusal =
+  | { ok: false; reason: 'already_linked'; as: LinkAs }
+  | { ok: false; reason: 'link_loop'; path: string[] }
+  | {
+      ok: false;
+      reason: 'link_loop_unchecked' | 'not_found' | 'forbidden' | 'archived' | 'failed' | 'dropped';
+    };
+export type LinkOutcome = { ok: true; link: IssueLink } | LinkRefusal;
+/** `link_replaced`: the pair was linked again meanwhile, `link` the live link put in place of the row. */
+export type UnlinkOutcome =
+  | { ok: true }
+  | { ok: false; reason: 'link_replaced'; link: IssueLink }
+  | { ok: false; reason: 'link_not_found' | 'forbidden' | 'archived' | 'failed' | 'dropped' };
+
+/** The page's order of the groups (links design, "The groups"), the API's order of `GET /links`. */
+export const LINK_ORDER: readonly LinkAs[] = [
+  'blocked_by',
+  'blocks',
+  'duplicates',
+  'duplicated_by',
+  'relates',
+];
+const LINK_DROPPED = { ok: false, reason: 'dropped' } as const;
+/** A key's project part: "DSP" of "DSP-212". */
+const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
+/** Where a link stands in the page's order: its group, then open before done (links design, "The groups"). */
+const rankOf = (link: IssueLink) =>
+  LINK_ORDER.indexOf(link.as) * 2 + (link.issue.status.category === 'done' ? 1 : 0);
+/** The links with `link` put where a new link goes (last among the open, or the done, rows of its group), in place of any row of the same other end: one link per pair, so a repeat, a double press or an Undo's answer never makes a second row. A link already shown (a 200 repeat) keeps its place. */
+function placed(links: readonly IssueLink[], link: IssueLink): IssueLink[] {
+  if (links.some((each) => each.id === link.id))
+    return links.map((each) => (each.id === link.id ? link : each));
+  const rest = links.filter((each) => each.issue.id !== link.issue.id);
+  const at = rest.findIndex((each) => rankOf(each) > rankOf(link));
+  return at < 0 ? [...rest, link] : [...rest.slice(0, at), link, ...rest.slice(at)];
+}
+/** `path` of a `link_loop` refusal, or null when it is not a list of keys. */
+const loopPath = (path: unknown): string[] | null =>
+  Array.isArray(path) && path.every((key) => typeof key === 'string') ? path : null;
+
 /** An entry of the stream as the store keeps it: `gone` marks a comment that is no longer there (its body already blanked) whose row an open edit still holds. */
 export type StreamItem = ActivityItem & { gone?: true };
 type CommentItem = Extract<StreamItem, { type: 'comment' }>;
@@ -133,6 +181,12 @@ export class IssueStore {
   private held: string | null = null;
   /** Counts the times a reload found that the comment being edited is no longer there (its row is kept, marked gone): the page says so. */
   readonly lostHeld = signal(0);
+  /** The issue's live links in the page's order, read with the page (links design, "Loading and failures") and patched from the answers of the page's own link commands. */
+  readonly links = signal<IssueLink[]>([]);
+  /** The projects the person sees (plan decision 12: `ProjectsStore` is another feature's), for the picker's marks and each cross-project row's Remove; null until read, and after a failed read. */
+  readonly projects = signal<ProjectListItem[] | null>(null);
+  /** The ids of rows an Undo showed back, inert until its answer. */
+  readonly pending = signal<ReadonlySet<string>>(new Set());
 
   load(key: string): Promise<void> {
     const run = ++this.run;
@@ -149,6 +203,9 @@ export class IssueStore {
     this.activityLoads++;
     this.people.set([]);
     this.sprints.set(null);
+    this.links.set([]);
+    this.projects.set(null);
+    this.pending.set(new Set());
     this.held = null;
     this.state.set('loading');
     return trackPending(this.tasks, async () => {
@@ -163,14 +220,15 @@ export class IssueStore {
       }
       const projectPath = `/projects/${encodeURIComponent(issue.data.projectKey)}`;
       const show = this.show();
-      const [project, activity, people] = await Promise.all([
+      const [project, activity, people, links] = await Promise.all([
         this.api.get(projectPath, projectDetailSchema),
         this.api.get(this.activityPath(show), streamPage),
         this.api.get(`${projectPath}/people`, projectPeopleSchema),
+        this.api.get(`${path}/links`, issueLinksSchema),
       ]);
       // Another load began meanwhile: its answer wins.
       if (this.run !== run) return;
-      if (!project.ok || !activity.ok) {
+      if (!project.ok || !activity.ok || !links.ok) {
         this.state.set('failed');
         return;
       }
@@ -178,9 +236,13 @@ export class IssueStore {
       this.issue.set(issue.data);
       this.project.set(project.data);
       this.placeActivity(show, activity.data, true);
+      this.links.set(links.data.items);
       // Without the people the page still works: the assignee menu offers "Unassigned" only.
       this.people.set(people.ok ? people.data : []);
       this.state.set('ready');
+      // A cross-project row's Remove waits for its project's role, so the list is read now rather than when the picker opens.
+      if (this.reachesElsewhere(links.data.items.map((link) => link.issue.key)))
+        await this.readProjects(run);
       // A Viewer sees the issue's sprint as text and needs no list; without the list the row stays text too.
       if (mayWork(project.data)) await this.readSprints(run);
     });
@@ -194,6 +256,128 @@ export class IssueStore {
       sprintListSchema,
     );
     if (this.run === run && sprints.ok) this.sprints.set(sprints.data);
+  }
+
+  /** Reads the project list (the page asks the first time the picker opens, when the load did not); a failure leaves what was there. */
+  loadProjects(): Promise<void> {
+    const { run } = this;
+    return trackPending(this.tasks, () => this.readProjects(run));
+  }
+
+  private async readProjects(run: number): Promise<void> {
+    const projects = await this.api.get('/projects', projectListSchema);
+    if (this.run === run && projects.ok) this.projects.set(projects.data);
+  }
+
+  /** Whether any of `keys` is in another project than this issue's. */
+  private reachesElsewhere(keys: readonly string[]): boolean {
+    const own = this.issue()?.projectKey;
+    return keys.some((key) => projectOf(key) !== own);
+  }
+
+  /** The archived project's name for the refusal's sentence: the page's own when it is archived, or when `otherKey` is in it; else the other end's from the project list; null when the page does not hold it (the sentence then names none). */
+  archivedName(otherKey: string): string | null {
+    const own = this.project();
+    if (own && (own.archivedAt !== null || projectOf(otherKey) === own.key)) return own.name;
+    return this.projects()?.find((project) => project.key === projectOf(otherKey))?.name ?? null;
+  }
+
+  /** Links this issue to `key` as `as`, said from this issue. On success the link is put where the order puts it (in place of a row of the same other end, so a 200 repeat leaves one row) and Activity is read again; the issue is not, a link changes no version. Never rejects. */
+  addLink(as: LinkAs, key: string): Promise<LinkOutcome> {
+    const { run } = this;
+    return trackPending(this.tasks, async (): Promise<LinkOutcome> => {
+      const result = await this.api.post(
+        `/issues/${encodeURIComponent(this.key)}/links`,
+        { as, other: key },
+        issueLinkSchema,
+      );
+      if (this.run !== run) return LINK_DROPPED;
+      if (result.ok) {
+        this.links.update((links) => placed(links, result.data));
+        await this.reloadActivity(run);
+        return { ok: true, link: result.data };
+      }
+      const { error } = result;
+      switch (error.code) {
+        case 'already_linked': {
+          const wording = linkAsSchema.safeParse(error['as']);
+          return wording.success
+            ? { ok: false, reason: 'already_linked', as: wording.data }
+            : { ok: false, reason: 'failed' };
+        }
+        case 'link_loop': {
+          const path = loopPath(error['path']);
+          return path ? { ok: false, reason: 'link_loop', path } : { ok: false, reason: 'failed' };
+        }
+        case 'link_loop_unchecked':
+          return { ok: false, reason: 'link_loop_unchecked' };
+        case 'issue_not_found':
+          return { ok: false, reason: 'not_found' };
+        case 'forbidden':
+        case 'project_archived':
+          await this.rightsChanged(run, key);
+          if (this.run !== run) return LINK_DROPPED;
+          return { ok: false, reason: error.code === 'forbidden' ? 'forbidden' : 'archived' };
+        default:
+          return { ok: false, reason: 'failed' };
+      }
+    });
+  }
+
+  /** Removes a link by its id. On success the row leaves and Activity is read again; `link_replaced` puts the live link in place of the row; `link_not_found` drops the row; this issue gone (404 `issue_not_found`) reads the page again, which then shows it missing, and answers `dropped`. Never rejects. */
+  removeLink(link: IssueLink): Promise<UnlinkOutcome> {
+    const { run } = this;
+    return trackPending(this.tasks, async (): Promise<UnlinkOutcome> => {
+      const result = await this.api.delete(
+        `/issues/${encodeURIComponent(this.key)}/links/${encodeURIComponent(link.id)}`,
+      );
+      if (this.run !== run) return LINK_DROPPED;
+      if (result.ok) {
+        this.links.update((links) => links.filter((each) => each.id !== link.id));
+        await this.reloadActivity(run);
+        return { ok: true };
+      }
+      const { error } = result;
+      switch (error.code) {
+        case 'link_replaced': {
+          const live = issueLinkSchema.safeParse(error['link']);
+          if (!live.success) return { ok: false, reason: 'failed' };
+          this.links.update((links) => placed(links, live.data));
+          return { ok: false, reason: 'link_replaced', link: live.data };
+        }
+        case 'link_not_found':
+          this.links.update((links) => links.filter((each) => each.id !== link.id));
+          return { ok: false, reason: 'link_not_found' };
+        case 'issue_not_found':
+          await this.load(this.key);
+          return LINK_DROPPED;
+        case 'forbidden':
+        case 'project_archived':
+          await this.rightsChanged(run, link.issue.key);
+          if (this.run !== run) return LINK_DROPPED;
+          return { ok: false, reason: error.code === 'forbidden' ? 'forbidden' : 'archived' };
+        default:
+          return { ok: false, reason: 'failed' };
+      }
+    });
+  }
+
+  /** The toast's Undo of a remove: `link` (as removed, its old id) is shown back at once where a new link goes, inert in `pending`, then linked again with its wording. The answer's link takes its place; on any refusal, `failed` included, the row leaves (the page offers the same Undo again when it was not saved). Never rejects. */
+  async undoRemove(link: IssueLink): Promise<LinkOutcome> {
+    const { run } = this;
+    this.links.update((links) => placed(links, link));
+    this.pending.update((ids) => new Set([...ids, link.id]));
+    const outcome = await this.addLink(link.as, link.issue.key);
+    if (this.run !== run) return outcome;
+    this.pending.update((ids) => new Set([...ids].filter((id) => id !== link.id)));
+    if (!outcome.ok) this.links.update((links) => links.filter((each) => each.id !== link.id));
+    return outcome;
+  }
+
+  /** After a 403 or an archive: the page's project is read again, so `mayWork` follows, and the project list when the other end is in another project. */
+  private async rightsChanged(run: number, otherKey: string): Promise<void> {
+    await this.reloadProject(run);
+    if (this.run === run && this.reachesElsewhere([otherKey])) await this.readProjects(run);
   }
 
   /** A missing issue whose key names a project the person sees: the page leads back to that project's issues (issue-c-states frame 04). Any refusal leaves `project` empty, and the page leads to all projects (frame 08). */

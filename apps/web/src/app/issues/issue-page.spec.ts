@@ -62,6 +62,7 @@ const token = fleetIssue({
 const tokenRoutes = {
   'GET /issues/FLT-450': ok(token),
   'GET /issues/FLT-450/activity': ok({ items: [created], nextCursor: null }),
+  'GET /issues/FLT-450/links': ok({ items: [] }),
 };
 const failure: Reply = { status: 500, body: '' };
 /** What a sighted person reads in a node: the text outside visually hidden parts (a select's trigger also holds its name for screen readers). */
@@ -141,6 +142,8 @@ async function render(
     'GET /projects/FLT': ok(FLEET),
     'GET /issues/FLT-449/activity': ok({ items: [titled], nextCursor: 'c1' }),
     'GET /issues/FLT-449/activity?cursor=c1': ok({ items: [created], nextCursor: null }),
+    'GET /issues/FLT-449/links': ok({ items: [] }),
+    'GET /issues/FLT-450/links': ok({ items: [] }),
     ...routes,
   });
   // Holds only the first request for each held key, so a later one for the same address answers at once.
@@ -493,15 +496,16 @@ describe('IssuePage', () => {
     await fixture.whenStable();
     expect([toasts.message(), lines().length]).toEqual([null, 2]);
   });
-  it('asks for the issue, its project, its history and its people by encoded key', async () => {
+  it('asks for the issue, its project, its history, its people and its links by encoded key', async () => {
     const { fixture, server } = await render({ 'GET /issues/A%2FB-1': ok(issue) });
     fixture.componentRef.setInput('key', 'A/B-1');
     await fixture.whenStable();
-    expect(server.calls.map((call) => call.path).slice(-4)).toEqual([
+    expect(server.calls.map((call) => call.path).slice(-5)).toEqual([
       '/issues/A%2FB-1',
       '/projects/FLT',
       '/issues/A%2FB-1/activity',
       '/projects/FLT/people',
+      '/issues/A%2FB-1/links',
     ]);
   });
 });

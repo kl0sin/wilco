@@ -7,7 +7,7 @@ import {
   type PageCommands,
   type VerbId,
 } from '../commands/command-registry';
-import type { RecentIssue } from '../commands/recent-issues';
+import { RECENT_SHOWN, type RecentIssue } from '../commands/recent-issues';
 import { mayWork } from '../session/project-role';
 import type { ThemeChoice } from '../theme/theme.service';
 import type { IconName } from '../ui/atoms/icon';
@@ -91,8 +91,6 @@ const SUBJECT_VERBS: readonly VerbId[] = [
 ];
 /** Other projects in the empty list; the rest are found by typing. */
 const OTHER_PROJECTS = 4;
-/** Recent issues in the empty list; the fifth is found by typing. */
-const RECENT_SHOWN = 4;
 
 /** Every client row the root level offers, with its group and empty-list order, following "What an empty query shows". */
 export function rootRows(sources: RootSources): RootRow[] {

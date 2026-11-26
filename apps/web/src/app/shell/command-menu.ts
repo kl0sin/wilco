@@ -21,7 +21,7 @@ import { ApiClient } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import type { CommandOption, CommandStep, CommandVerb } from '../commands/command-registry';
 import { CommandRegistry } from '../commands/command-registry';
-import { readRecentIssues } from '../commands/recent-issues';
+import { SEARCH_DEBOUNCE_MS, SEARCH_LIMIT, readRecentIssues } from '../commands/recent-issues';
 import { ProjectsStore } from '../projects/projects.store';
 import { SessionStore } from '../session/session.store';
 import { ThemeService } from '../theme/theme.service';
@@ -82,10 +82,6 @@ const SAY_OPENED_MS = 500;
 const SAY_TYPED_MS = 300;
 /** The veil always left below the card under 900 px, the on-screen keyboard open or not ("List cap under 900 px"). */
 const VEIL_BELOW_PX = 120;
-/** The title search runs this long after the last keystroke ("Server rows: when, and how they join"). */
-const SEARCH_DEBOUNCE_MS = 150;
-/** The most the search answers (`issueSearchQuery`): all of it, since the current project's matches are put first here, out of an answer ordered by the newest change in any project. */
-const SEARCH_LIMIT = 20;
 /** The words of New issue “…” shown on its row; the title takes up to 100 (the query's cap). */
 const TITLE_SHOWN = 40;
 

@@ -22,6 +22,7 @@ describe('IssuePage, what a save says', () => {
       'GET /projects/FLT': ok(FLEET),
       'GET /issues/FLT-449/activity': ok({ items: [], nextCursor: 'c1' }),
       'GET /issues/FLT-449/activity?cursor=c1': { status: 500, body: '' },
+      'GET /issues/FLT-449/links': ok({ items: [] }),
       'GET /projects/FLT/people': ok([anna]),
       'PATCH /issues/FLT-449': [
         { status: 422, body: { statusCode: 422, code: 'invalid', message: 'Refused.' } },
@@ -102,6 +103,7 @@ async function page(routes: Record<string, Reply | readonly Reply[]> = {}) {
     'GET /issues/FLT-449': ok(fleetIssue()),
     'GET /projects/FLT': ok(FLEET),
     'GET /issues/FLT-449/activity': ok({ items: [], nextCursor: null }),
+    'GET /issues/FLT-449/links': ok({ items: [] }),
     'GET /projects/FLT/people': ok([{ id: ANNA.user.id, name: ANNA.user.name, image: null }]),
     'GET /projects/FLT/sprints': ok(SPRINTS),
     ...routes,

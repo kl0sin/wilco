@@ -7,6 +7,12 @@ export interface RecentIssue {
   status: { name: string; color: string; category: StatusCategory };
 }
 export const RECENT_ISSUES_MAX = 5;
+/** Recent issues shown with nothing typed, in the command menu and the link picker; the fifth is found by typing. */
+export const RECENT_SHOWN = 4;
+/** The issue search runs this long after the last keystroke, in the command menu and the link picker. */
+export const SEARCH_DEBOUNCE_MS = 150;
+/** The most the issue search answers (`issueSearchQuery`): the command menu asks for all of it, since it puts the current project's matches first out of an answer ordered by the newest change in any project; the link picker asks the same. */
+export const SEARCH_LIMIT = 20;
 
 /** One key per person, so another person on the same browser starts with none (as the recent projects). */
 const keyOf = (person: string) => `wilco.recent-issues.${person}`;

@@ -88,6 +88,18 @@ describe('ApiClient', () => {
       error: { statusCode: 0, code: 'offline', message: 'The server could not be reached.' },
     });
   });
+  it("keeps what a refusal's code carries beyond the common keys, for the caller that knows the code", async () => {
+    const loop = {
+      statusCode: 422,
+      code: 'link_loop',
+      message: 'This link would make a loop of blockers.',
+      path: ['DSP-214', 'DSP-209', 'DSP-212'],
+    };
+    const { api } = setup({ 'POST /issues/DSP-212/links': { status: 422, body: loop } });
+    expect(
+      await api.post('/issues/DSP-212/links', { as: 'blocks', other: 'DSP-214' }, issueSchema),
+    ).toEqual({ ok: false, status: 422, error: loop });
+  });
   it('sends a person whose session ended to the sign-in page, with the way back', async () => {
     const { api, refresh, navigate } = setup({
       'GET /projects': {

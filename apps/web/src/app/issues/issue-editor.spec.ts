@@ -27,6 +27,7 @@ async function setup(
     'GET /issues/FLT-449': ok(issue),
     'GET /projects/FLT': ok(FLEET),
     'GET /issues/FLT-449/activity': ok({ items: [], nextCursor: null }),
+    'GET /issues/FLT-449/links': ok({ items: [] }),
     'GET /projects/FLT/people': ok([]),
     ...routes,
   });

@@ -2,7 +2,9 @@ import type {
   Board,
   BoardCard,
   Issue,
+  IssueLink,
   IssueListItem,
+  LinkAs,
   PersonRef,
   IssueType,
   ProjectDetail,
@@ -125,6 +127,27 @@ export function listItem(issue: Issue): IssueListItem {
     parent,
     sprint,
     epicColor,
+  };
+}
+
+/** A link of FLT-449's as `GET /issues/:key/links` draws it (links design, "API"): `as` read from FLT-449's side, the other end `key`, whose number makes both ids; open unless `done`. */
+export function issueLink(
+  key: string,
+  as: LinkAs,
+  rest: { done?: boolean; assignee?: PersonRef | null } = {},
+): IssueLink {
+  const n = String(Number(key.slice(key.lastIndexOf('-') + 1))).padStart(12, '0');
+  return {
+    id: `019aa0c0-0000-7000-8001-${n}`,
+    as,
+    issue: {
+      id: `019aa0c0-0000-7000-8002-${n}`,
+      key,
+      title: `Keep the arrival window of ${key}`,
+      type: type('Task'),
+      status: status(rest.done ? 'Done' : 'To do'),
+      assignee: rest.assignee ?? null,
+    },
   };
 }
 

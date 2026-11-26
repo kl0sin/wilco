@@ -51,6 +51,7 @@ async function render(
     'GET /issues/FLT-449': ok(issue),
     'GET /projects/FLT': ok(project),
     'GET /issues/FLT-449/activity': ok({ items: [], nextCursor: null }),
+    'GET /issues/FLT-449/links': ok({ items: [] }),
     'GET /projects/FLT/people': ok([PEOPLE.anna, PEOPLE.piotr, PEOPLE.jan]),
     'GET /projects/FLT/sprints': ok(SPRINTS),
     ...routes,
@@ -549,6 +550,7 @@ describe('IssuePage, its commands for the command menu', () => {
       routes: {
         'GET /issues/FLT-450': ok(other),
         'GET /issues/FLT-450/activity': ok({ items: [], nextCursor: null }),
+        'GET /issues/FLT-450/links': ok({ items: [] }),
       },
     });
     fixture.componentRef.setInput('key', 'FLT-450');

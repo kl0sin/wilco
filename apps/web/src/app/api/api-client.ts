@@ -6,8 +6,10 @@ import { SessionStore } from '../session/session.store';
 export interface Parser<T> {
   safeParse(value: unknown): { success: true; data: T } | { success: false };
 }
+/** A refusal keeps what its code carries beyond the common keys (`as` of `already_linked`, `path` of `link_loop`, `link` of `link_replaced`), unparsed: the caller that knows the code parses it. */
+export type Refusal = ApiError & Readonly<Record<string, unknown>>;
 export type ApiResult<T> =
-  { ok: true; status: number; data: T } | { ok: false; status: number; error: ApiError };
+  { ok: true; status: number; data: T } | { ok: false; status: number; error: Refusal };
 
 const TIMEOUT_MS = 10_000;
 const NO_BODY = Symbol('no body');
@@ -100,7 +102,7 @@ export class ApiClient {
       ok: false,
       status,
       error: error.success
-        ? error.data
+        ? { ...(json as object), ...error.data }
         : { statusCode: status, code: 'unknown', message: $localize`Something went wrong.` },
     };
   }
