@@ -137,6 +137,10 @@ export class BacklogPage {
   protected readonly retry = new Retry();
   /** Planning needs the right to work in the project, and no archive (M7 decision 17): New issue and, later, the handles, Move to and the sprint actions follow it. */
   protected readonly mayPlan = computed(() => mayWork(this.store.project()));
+  /** The project has an epic-level type: the rows name their epics (epics design). */
+  protected readonly epics = computed(
+    () => this.store.project()?.types.some((type) => type.level === 'epic') ?? false,
+  );
   /** The dialog creates through the store: the new row goes to the bottom of the backlog when its last page is loaded (plan decision 9). */
   protected readonly submit: NewIssueSubmit = (body) => this.store.add(body);
   protected readonly backlog = computed(() => this.store.lists().get('backlog') ?? []);

@@ -33,6 +33,12 @@ export function lastChangeWords(change: LastChange, assigned = true): string {
       return shown === null
         ? $localize`moved this to the backlog`
         : $localize`moved this to ${shown}:sprint:`;
+    case 'parent':
+      return shown === null
+        ? $localize`took this out of its epic`
+        : $localize`put this in ${shown}:key:`;
+    case 'color':
+      return $localize`changed the colour`;
     default:
       return $localize`changed a field`;
   }

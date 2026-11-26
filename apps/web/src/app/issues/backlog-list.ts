@@ -56,7 +56,13 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
               [attr.data-key]="item.key"
               [style.view-transition-name]="sliding() ? 'row-' + item.id : null"
             >
-              <app-issue-row [item]="item" [showStatus]="false" compact withLabels />
+              <app-issue-row
+                [item]="item"
+                [showStatus]="false"
+                compact
+                withLabels
+                [epic]="epicPlace()"
+              />
             </li>
           } @else {
             <!-- A row with nowhere to go (the only row, no sprint) has no handle, no shortcut and no drag: a menu button would open nothing. -->
@@ -74,6 +80,7 @@ export const motionName = (id: ListId): string => (id === 'backlog' ? 'backlog' 
                 [showStatus]="false"
                 compact
                 withLabels
+                [epic]="epicPlace()"
                 [shortcuts]="canMove ? shortcuts : null"
               >
                 @if (canMove) {
@@ -115,9 +122,14 @@ export class BacklogList {
   readonly emptyText = input<string | null>(null);
   /** The active sprint folded to its header (plan P2B decision 33): given no rows, the list covers the whole card while a row is dragged, so a drop on the header lands at the sprint's bottom. */
   readonly folded = input(false);
+  /** The project has an epic-level type (epics design): One list's rows get the Epic column, a sprint's rows the tag after the title. */
+  readonly epics = input(false);
   readonly moved = output<Moved>();
   readonly more = output<void>();
   protected readonly isDone = isDone;
+  protected readonly epicPlace = computed(() =>
+    !this.epics() ? null : this.id() === 'backlog' ? 'column' : 'after',
+  );
   protected readonly shortcuts = ROW_SHORTCUTS;
   protected readonly sliding = computed(() => reordering().has(motionName(this.id())));
   /** Move to of each open row, with its words. */

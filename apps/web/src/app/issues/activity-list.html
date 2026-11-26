@@ -247,6 +247,57 @@
             }
           }
         }
+        @case ('parent') {
+          <!-- Its epic (epics design, "History"): a live epic by its tag, one no longer live by its key. -->
+          @if (change.oldDisplay === null) {
+            <ng-container i18n
+              >put this in
+              <ng-container
+                *ngTemplateOutlet="
+                  epicSide;
+                  context: { $implicit: change.newEpic, key: change.newDisplay }
+                "
+            /></ng-container>
+          } @else if (change.newDisplay === null) {
+            <ng-container i18n
+              >took this out of
+              <ng-container
+                *ngTemplateOutlet="
+                  epicSide;
+                  context: { $implicit: change.oldEpic, key: change.oldDisplay }
+                "
+            /></ng-container>
+          } @else {
+            <ng-container i18n
+              >moved this from
+              <ng-container
+                *ngTemplateOutlet="
+                  epicSide;
+                  context: { $implicit: change.oldEpic, key: change.oldDisplay }
+                " />
+              to
+              <ng-container
+                *ngTemplateOutlet="
+                  epicSide;
+                  context: { $implicit: change.newEpic, key: change.newDisplay }
+                "
+            /></ng-container>
+          }
+        }
+        @case ('color') {
+          @if (colour(change.oldDisplay); as old) {
+            @if (colour(change.newDisplay); as next) {
+              <ng-container i18n
+                >changed the colour from <span class="value">{{ old }}</span> to
+                <span class="value">{{ next }}</span></ng-container
+              >
+            } @else {
+              <ng-container i18n>changed the colour</ng-container>
+            }
+          } @else {
+            <ng-container i18n>changed the colour</ng-container>
+          }
+        }
         @default {
           <!-- A custom field (plan M7 decision 23): named by its current name, its values as history froze them. -->
           @if (custom(change, entry); as shown) {
@@ -287,6 +338,15 @@
   <a class="value key-link" [routerLink]="['/issues', issue.key]" [title]="issue.title"
     ><app-issue-key size="sm" [key]="issue.key"
   /></a>
+</ng-template>
+
+<!-- An epic in a sentence: its tag while it is a live epic (hidden from screen readers, its name said beside it), else its key in the key's mono look. -->
+<ng-template #epicSide let-epic let-key="key">
+  @if (epic) {
+    <app-epic-tag class="value" [epic]="epic" /><span class="tw:sr-only">{{ epic.title }}</span>
+  } @else {
+    <app-issue-key class="value" size="sm" [key]="key ?? ''" />
+  }
 </ng-template>
 
 <!-- A custom value in a sentence: a person with their face, anything else as its words. -->

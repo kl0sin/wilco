@@ -162,6 +162,10 @@ export class IssueListPage {
   protected readonly updateFailed = signal(false);
   /** From the caller's role in the project (decision 6), never the session's rules. */
   protected readonly mayAdd = computed(() => mayWork(this.store.project()));
+  /** The project has an epic-level type: the rows name their epics (epics design). */
+  protected readonly epics = computed(
+    () => this.store.project()?.types.some((type) => type.level === 'epic') ?? false,
+  );
   protected readonly retry = new Retry();
   /** The skeleton came into sight (its delayed fade began): the rows that follow it fade in; a quick answer arrives with the page enter alone (4.2). */
   protected readonly waited = signal(false);

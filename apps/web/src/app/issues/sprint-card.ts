@@ -39,6 +39,7 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
       [dragOff]="dragOff()"
       [hasMore]="!active() && hasMore()"
       [folded]="active()"
+      [epics]="epics()"
       [emptyText]="canPlan() && !active() ? dropText : null"
       (moved)="moved.emit($event)"
       (more)="more.emit()"
@@ -266,6 +267,8 @@ export class SprintCard {
   /** For the folded active sprint's "Open board". */
   readonly projectKey = input.required<string>();
   readonly hasMore = input(false);
+  /** The project has an epic-level type: a row names its epic by the tag after its title (epics design). */
+  readonly epics = input(false);
   readonly moved = output<Moved>();
   readonly more = output<void>();
   readonly edit = output<void>();

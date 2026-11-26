@@ -26,7 +26,12 @@ import { IssueRow } from './issue-row';
           >
             @for (item of items; track item.id) {
               <li class="wl-row list-row" [style.--i]="staggerIndex($index)">
-                <app-issue-row [item]="item" [showStatus]="showStatus()" [compact]="compact()" />
+                <app-issue-row
+                  [item]="item"
+                  [showStatus]="showStatus()"
+                  [compact]="compact()"
+                  [epic]="epics() ? 'column' : null"
+                />
               </li>
             }
           </ul>
@@ -71,6 +76,8 @@ export class IssueList {
   readonly showStatus = input(true);
   /** The id of the heading that names the list (a pane's or a sprint's); without one it is named "Issues". */
   readonly labelledBy = input<string | null>(null);
+  /** The project has an epic-level type: the rows get the Epic column (epics design). */
+  readonly epics = input(false);
   readonly more = output<void>();
   protected readonly compact = computed(() => this.density() === 'compact');
   protected readonly name = $localize`Issues`;

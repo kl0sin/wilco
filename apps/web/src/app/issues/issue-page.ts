@@ -143,6 +143,16 @@ const SCROLL_WAIT_MS = 1000;
       grid-area: head;
       min-inline-size: 0;
     }
+    /* The epic's crumb: a long name ends in an ellipsis where the crumb strip runs out. */
+    .epic-crumb {
+      max-inline-size: 100%;
+    }
+    .epic-crumb .cut {
+      min-inline-size: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
     /* The page header spaces nothing here: the grid's gap stands between the header and the body, and the move panel its own 24. Its heading part is not clipped, so the focus ring of the title and the status shows. */
     app-page-header {
       --page-header-space: 0;

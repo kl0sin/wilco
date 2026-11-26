@@ -1,6 +1,7 @@
 import { Component, booleanAttribute, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import type { IssueListItem } from '@wilco/contracts';
+import type { EpicRef, IssueListItem } from '@wilco/contracts';
+import { EpicTag } from '../ui/atoms/epic-tag';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PriorityGlyph } from '../ui/atoms/priority-glyph';
@@ -29,6 +30,7 @@ let rows = 0;
     SizeChip,
     PersonLabel,
     LabelChips,
+    EpicTag,
   ],
   template: `
     @let item = this.item();
@@ -41,7 +43,16 @@ let rows = 0;
         }}</span></span
       >
     }
-    <app-type-icon class="type" [icon]="item.type.icon" [name]="item.type.name" />
+    @if (ownEpic(); as own) {
+      <!-- An epic's own row in One list (epics design): its tag, name hidden, in place of the type glyph; the type said. -->
+      <span class="type"
+        ><app-epic-tag [epic]="own" name="hidden" /><span class="tw:sr-only">{{
+          item.type.name
+        }}</span></span
+      >
+    } @else {
+      <app-type-icon class="type" [icon]="item.type.icon" [name]="item.type.name" />
+    }
     <!-- Out of sight in the key column: it keeps the column as wide as the project key and four digits, so the titles do not move when Show more brings FLT-100 after FLT-99. -->
     <app-issue-key class="key-sizer" size="sm" aria-hidden="true" [key]="sizerKey()" />
     <a
@@ -51,12 +62,30 @@ let rows = 0;
       [routerLink]="['/issues', item.key]"
       [attr.aria-keyshortcuts]="keyShortcuts()"
       ><app-issue-key class="key" size="sm" [key]="item.key" />&ngsp;<span class="title-cell"
-        ><span class="title" [class.quiet]="doneLead()">{{ item.title }}</span>
+        ><span class="title" [class.quiet]="doneLead() || !!ownEpic()">{{ item.title }}</span>
+        @if (epic() === 'after' && item.parent; as parent) {
+          <app-epic-tag class="after" [epic]="parent" name="hidden" />
+        }
         @if (labelled()) {
           <!-- Words after the title, out of the link's name (hidden from screen readers), said in its description. -->
           <app-label-chips class="labels" [labels]="item.labels" [issueKey]="item.key" />
+        }
+        @if (epic() === 'column' && !ownEpic()) {
+          <!-- The Epic column (epics design): the last box of the title's cell, as wide on every row, so the tags line up and the title is cut first. An epic's own row has none: its title takes the room. -->
+          <span class="epic">
+            @if (item.parent; as parent) {
+              <app-epic-tag class="wide" [epic]="parent" />
+            }
+          </span>
         }</span
     ></a>
+    @if (item.parent; as parent) {
+      @if (epic()) {
+        <!-- Under 640 the row's first line: the glyph alone, at the end of the key's cell, so the row does not grow. -->
+        <app-epic-tag class="narrow" [epic]="parent" name="hidden" />
+        <span class="tw:sr-only" [id]="ids.epic" i18n>Epic: {{ parent.title }}.</span>
+      }
+    }
     @if (labelled()) {
       <span class="tw:sr-only" [id]="ids.labels">{{ labelWords() }}</span>
     }
@@ -67,14 +96,14 @@ let rows = 0;
         ><app-status-label [status]="item.status" /></span
       >&ngsp;
     }
-    <span class="priority" [id]="ids.priority"
+    <span class="priority" [class.kept]="!!ownEpic()" [id]="ids.priority"
       ><app-priority-glyph [priority]="item.priority" [always]="!compact()" named
     /></span>
     @if (item.size; as size) {
       <span class="size" [id]="ids.size"><app-size-chip [size]="size" /></span>&ngsp;
     }
     <!-- Said as "Assigned to Piotr" (the face alone would leave it open whose face it is); no person is the empty face, named "Unassigned". -->
-    <span class="face" [id]="ids.face">
+    <span class="face" [class.kept]="!!ownEpic()" [id]="ids.face">
       @if (item.assignee; as who) {
         <span class="tw:sr-only" i18n>Assigned to {{ who.name }}</span>
       }
@@ -88,7 +117,12 @@ let rows = 0;
   `,
   styles: `
     :host {
+      /* The Epic column: 200 px in the issue list, 150 px in the backlog (epics design). */
+      --row-epic: 200px;
       display: contents;
+    }
+    :host(.compact) {
+      --row-epic: 150px;
     }
     .type {
       grid-column: type;
@@ -126,6 +160,19 @@ let rows = 0;
     }
     .title.quiet {
       color: var(--text3);
+    }
+    .epic {
+      flex: none;
+      display: flex;
+      inline-size: var(--row-epic);
+      margin-inline-start: auto;
+    }
+    .narrow {
+      display: none;
+    }
+    /* An epic's own row: priority and face hidden, their columns kept. */
+    .kept {
+      visibility: hidden;
     }
     .lead {
       grid-column: lead;
@@ -195,15 +242,24 @@ let rows = 0;
       }
       .priority,
       .size,
-      .key-sizer {
+      .key-sizer,
+      .epic,
+      .after {
         display: none;
+      }
+      .narrow {
+        display: inline-flex;
+        grid-area: 1 / key;
+        justify-self: end;
+        pointer-events: none;
       }
     }
     /* A narrow card (a sprint pane at 1024): the title keeps its room, priority and size are in the issue (backlog-c frame 21). Compact rows only, as the list's columns. */
     @container issue-list (width < 420px) {
       :host(.compact) .priority,
       :host(.compact) .size,
-      :host(.compact) .labels {
+      :host(.compact) .labels,
+      :host(.compact) .epic {
         display: none;
       }
     }
@@ -219,6 +275,13 @@ export class IssueRow {
   readonly shortcuts = input<string | null>(null);
   /** The issue's labels after its title (the backlog's rows, board-labels prototype): words, dropped below 640 px and in a narrow card, always in the link's description. */
   readonly withLabels = input(false, { transform: booleanAttribute });
+  /** Where the row names its epic (epics design, "Where the tag goes"): in the Epic column (One list, the issue list), after the title with the name hidden (a sprint's rows), or nowhere (a project with no epic type). */
+  readonly epic = input<'column' | 'after' | null>(null);
+  /** An epic's own row of the Epic column's lists: its own tag, name hidden, leads the row. */
+  protected readonly ownEpic = computed((): EpicRef | null => {
+    const { key, title, epicColor } = this.item();
+    return this.epic() === 'column' && epicColor ? { key, title, color: epicColor } : null;
+  });
   protected readonly labelled = computed(() => this.withLabels() && this.item().labels.length > 0);
   protected readonly labelWords = computed(() => labelSentence(this.item().labels));
   protected readonly keyShortcuts = computed(() => (isDone(this.item()) ? null : this.shortcuts()));
@@ -240,8 +303,10 @@ export class IssueRow {
       size: `${base}-size`,
       face: `${base}-face`,
       labels: `${base}-labels`,
+      epic: `${base}-epic`,
     };
     const details = [
+      this.epic() && this.item().parent ? ids.epic : null,
       this.showStatus() || this.doneLead() ? ids.status : null,
       ids.priority,
       this.item().size ? ids.size : null,

@@ -219,6 +219,35 @@ describe('IssuePage', () => {
       getComputedStyle(header!.querySelector('.text')!).overflow,
     ]).toEqual([true, true, 'visible']);
   });
+  // Epics plan task 2.6: the epic's crumb (its name, the crumb's look, cut at the crumb's width) before the key.
+  it('puts the epic’s crumb before the key, a link to the epic’s page', async () => {
+    const driver = {
+      key: 'FLT-180',
+      title: 'Driver app works offline in tunnels and car parks',
+      color: 'violet',
+    } as const;
+    const { el, text } = await render({ 'GET /issues/FLT-449': ok({ ...issue, parent: driver }) });
+    const nav = el.querySelector('nav[aria-label="Breadcrumb"]');
+    const crumbs = [...(nav?.querySelectorAll('a, [aria-current]') ?? [])];
+    expect(crumbs.map((crumb) => text(crumb))).toEqual([
+      'Fleet',
+      'Issues',
+      driver.title,
+      'FLT-449',
+    ]);
+    const epic = crumbs[2];
+    expect([
+      epic?.getAttribute('href'),
+      epic?.classList.contains('wl-link--crumb'),
+      epic?.getAttribute('title'),
+      epic?.querySelector('.cut') !== null,
+      epic?.querySelector('app-epic-tag'),
+    ]).toEqual(['/issues/FLT-180', true, driver.title, true, null]);
+  });
+  it('has no epic crumb for an issue without an epic', async () => {
+    const { el } = await render();
+    expect(el.querySelectorAll('nav[aria-label="Breadcrumb"] a').length).toBe(2);
+  });
   it('lists the details in the rail', async () => {
     const { el, text } = await render();
     const terms = [...el.querySelectorAll('dt')].map((term) => [

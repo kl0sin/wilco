@@ -55,6 +55,18 @@
                   <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
                   <a appLink tone="crumb" [routerLink]="['/projects', project.key]" i18n>Issues</a>
                   <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+                  @if (issue.parent; as parent) {
+                    <!-- Its epic (epics design, "The web: the epic page"): a plain crumb, its name cut at the crumb's width. -->
+                    <a
+                      appLink
+                      tone="crumb"
+                      class="epic-crumb"
+                      [routerLink]="['/issues', parent.key]"
+                      [title]="parent.title"
+                      ><span class="cut">{{ parent.title }}</span></a
+                    >
+                    <app-icon class="crumb-sep" name="chevron-right" [size]="12" />
+                  }
                   <span [attr.aria-current]="'page'">{{ issue.key }}</span>
                 </nav>
               }

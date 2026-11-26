@@ -32,6 +32,10 @@ describe('lastChangeWords', () => {
       [{ field: 'resolution', newDisplay: null }, 'cleared the resolution'],
       [{ field: 'sprint', newDisplay: 'Sprint 15' }, 'moved this to Sprint 15'],
       [{ field: 'sprint', newDisplay: null }, 'moved this to the backlog'],
+      // Epics plan task 2.9: a parent change and a colour change, never "changed a field".
+      [{ field: 'parent', newDisplay: 'FLT-180' }, 'put this in FLT-180'],
+      [{ field: 'parent', newDisplay: null }, 'took this out of its epic'],
+      [{ field: 'color', newDisplay: 'indigo' }, 'changed the colour'],
       [{ field: '019aa0c0-0000-7000-8000-000000000701' }, 'changed a field'],
     ];
     for (const [overrides, words] of cases) expect(lastChangeWords(change(overrides))).toBe(words);

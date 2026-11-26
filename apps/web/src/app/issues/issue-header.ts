@@ -1,8 +1,10 @@
 import { Component, computed, input, linkedSignal, output, viewChild } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import type { Issue, Status } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { CopyButton } from '../ui/atoms/copy-button';
+import { EpicTag } from '../ui/atoms/epic-tag';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
@@ -24,11 +26,20 @@ import { StatusControl } from './status-control';
     StatusGlyph,
     CopyButton,
     CodeBlock,
+    EpicTag,
+    RouterLink,
   ],
   template: `
     <div class="keyline">
       <app-type-icon [icon]="issue().type.icon" [name]="issue().type.name" />
       <app-issue-key [key]="issue().key" size="sm" />
+      @if (issue().parent; as parent) {
+        <!-- Its epic (epics design, "Where the tag goes"): "· in" and the tag, a link to the epic's page, named by the words the tag stands for. -->
+        <span class="dot" aria-hidden="true">·</span><span class="in" i18n>in</span
+        ><a class="epic" [routerLink]="['/issues', parent.key]" [attr.aria-label]="epicName()"
+          ><app-epic-tag [epic]="parent"
+        /></a>
+      }
     </div>
     <app-issue-title
       [title]="issue().title"
@@ -97,6 +108,23 @@ import { StatusControl } from './status-control';
       align-items: center;
       gap: var(--space-8);
       min-block-size: var(--keyline-height);
+      min-inline-size: 0;
+    }
+    /* The glyph and the key never give way: the epic's tag is cut first. */
+    .keyline > app-type-icon,
+    .keyline > app-issue-key,
+    .dot,
+    .in {
+      flex: none;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text3);
+    }
+    /* The tag is cut with an ellipsis where the line runs out (390). */
+    .epic {
+      display: flex;
+      min-inline-size: 0;
+      border-radius: var(--radius-key);
     }
     .row {
       display: flex;
@@ -179,6 +207,10 @@ export class IssueHeader {
     () => this.canCopy() && this.issue().status.category !== 'done',
   );
   protected readonly line = computed(() => copyLine(this.issue().key));
+  protected readonly epicName = computed(() => {
+    const parent = this.issue().parent;
+    return parent ? $localize`Epic: ${parent.title}:name:` : null;
+  });
   /** The copies that failed in a row: the line shows to copy by hand, selected again at each one, until a copy works or another issue opens. */
   protected readonly copyFailures = linkedSignal({
     source: () => this.issue().key,

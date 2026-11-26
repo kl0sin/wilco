@@ -6,7 +6,7 @@ import type { IssueListItem, Sprint } from '@wilco/contracts';
 import { declared } from '../ui/atoms/testing';
 import { BacklogList, type Moved } from './backlog-list';
 import { applyPlace, menuMoves, type ListId } from './placement';
-import { backlogItem, SPRINTS } from './testing';
+import { backlogItem, SPRINTS, type } from './testing';
 
 const list = (...keys: string[]) => keys.map((key) => backlogItem(key));
 const SPRINT_PICKS: Pick<Sprint, 'number' | 'name' | 'state'>[] = SPRINTS.sprints;
@@ -25,6 +25,7 @@ const SPRINT_PICKS: Pick<Sprint, 'number' | 'name' | 'state'>[] = SPRINTS.sprint
         [canPlan]="canPlan()"
         [dragOff]="dragOff()"
         [hasMore]="hasMore()"
+        [epics]="epics()"
         (moved)="moves.push($event)"
         (more)="mores = mores + 1"
         ><p listEmpty class="said" i18n>Nothing waiting.</p></app-backlog-list
@@ -36,6 +37,7 @@ const SPRINT_PICKS: Pick<Sprint, 'number' | 'name' | 'state'>[] = SPRINTS.sprint
         [items]="sprint()"
         [sprints]="sprints()"
         [canPlan]="canPlan()"
+        [epics]="epics()"
         (moved)="moves.push($event)"
         ><p listEmpty class="said" i18n>
           Drop issues here, or use Move to on an issue.
@@ -54,6 +56,7 @@ class Host {
   readonly canPlan = signal(true);
   readonly dragOff = signal(false);
   readonly hasMore = signal(false);
+  readonly epics = signal(false);
   readonly moves: Moved[] = [];
   mores = 0;
 }
@@ -302,5 +305,85 @@ describe('BacklogList', () => {
     host.sprints.set(SPRINT_PICKS);
     await fixture.whenStable();
     expect(rows(0)[0]?.querySelector('app-backlog-handle button')).not.toBeNull();
+  });
+
+  // Epics plan task 2.4: One list's Epic column and an epic's quiet row; a sprint's rows carry the tag with its name hidden after the title.
+  describe('epics', () => {
+    const DRIVER = {
+      key: 'FLT-180',
+      title: 'Driver app works offline in tunnels and car parks',
+      color: 'violet',
+    } as const;
+    const described = (el: HTMLElement, row: Element | undefined) =>
+      (row?.querySelector('a')?.getAttribute('aria-describedby') ?? '')
+        .split(' ')
+        .map((id) => el.querySelector(`[id="${id}"]`)?.textContent?.replace(/\s+/g, ' ').trim());
+
+    it('draws One list’s Epic column, empty for a row with no epic', async () => {
+      const { host, fixture, el, rows } = await render();
+      host.epics.set(true);
+      host.backlog.set([backlogItem('FLT-529', { parent: DRIVER }), backlogItem('FLT-530')]);
+      await fixture.whenStable();
+      const [first, second] = rows(0);
+      expect(
+        [...(first?.querySelectorAll('.epic app-epic-tag, app-epic-tag.narrow') ?? [])].map((tag) =>
+          tag.getAttribute('data-name'),
+        ),
+      ).toEqual(['shown', 'hidden']);
+      expect([
+        second?.querySelector('.epic') !== null,
+        second?.querySelector('app-epic-tag'),
+      ]).toEqual([true, null]);
+      expect(described(el, first)[0]).toBe(`Epic: ${DRIVER.title}.`);
+    });
+
+    it('draws an epic’s own row quietly: its tag, name hidden, in place of the type glyph, the title quiet, priority and face hidden with their columns kept', async () => {
+      const { host, fixture, rows } = await render();
+      host.epics.set(true);
+      host.backlog.set([
+        backlogItem('FLT-180', {
+          title: DRIVER.title,
+          type: type('Epic'),
+          epicColor: 'violet',
+          priority: 'high',
+        }),
+      ]);
+      await fixture.whenStable();
+      const [row] = rows(0);
+      const tag = row?.querySelector('.type app-epic-tag');
+      expect([
+        tag?.getAttribute('data-name'),
+        tag?.getAttribute('data-color'),
+        tag?.getAttribute('title'),
+        row?.querySelector('app-type-icon'),
+        row?.querySelector('.type .tw\\:sr-only')?.textContent?.trim(),
+        row?.querySelector('.title')?.classList.contains('quiet'),
+        row?.querySelector('.priority')?.classList.contains('kept'),
+        row?.querySelector('.face')?.classList.contains('kept'),
+        row?.querySelector('.epic app-epic-tag'),
+      ]).toEqual(['hidden', 'violet', DRIVER.title, null, 'Epic', true, true, true, null]);
+    });
+
+    it('puts a sprint row’s tag after its title with the name hidden, and gives the sprint no column', async () => {
+      const { host, fixture, el, rows } = await render();
+      host.epics.set(true);
+      host.sprint.set([backlogItem('FLT-512', { parent: DRIVER })]);
+      await fixture.whenStable();
+      const [row] = rows(1);
+      expect([
+        row?.querySelector('.epic'),
+        [...(row?.querySelectorAll('.title-cell app-epic-tag') ?? [])].map((tag) =>
+          tag.getAttribute('data-name'),
+        ),
+      ]).toEqual([null, ['hidden']]);
+      expect(described(el, row)[0]).toBe(`Epic: ${DRIVER.title}.`);
+    });
+
+    it('draws no epic where the project has no epic type', async () => {
+      const { host, fixture, el } = await render();
+      host.backlog.set([backlogItem('FLT-529', { parent: DRIVER })]);
+      await fixture.whenStable();
+      expect([el.querySelector('.epic'), el.querySelector('app-epic-tag')]).toEqual([null, null]);
+    });
   });
 });

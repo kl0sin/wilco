@@ -83,6 +83,7 @@
           [canPlan]="mayPlan()"
           [dragOff]="narrow()"
           [hasMore]="store.cursors().get('backlog') !== null"
+          [epics]="epics()"
           (moved)="moved($event)"
           (more)="more('backlog')"
         >
@@ -125,6 +126,7 @@
             [canPlan]="mayPlan()"
             [dragOff]="narrow()"
             [hasMore]="each.hasMore"
+            [epics]="epics()"
             (moved)="moved($event)"
             (more)="more(each.sprint.number)"
             (edit)="editSprint(each.sprint)"

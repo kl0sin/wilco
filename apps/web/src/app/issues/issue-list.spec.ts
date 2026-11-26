@@ -26,6 +26,7 @@ async function render(inputs: {
   density?: 'default' | 'compact';
   showStatus?: boolean;
   labelledBy?: string;
+  epics?: boolean;
 }) {
   TestBed.configureTestingModule({ providers: [provideRouter([])] });
   const fixture = TestBed.createComponent(IssueList);
@@ -33,6 +34,19 @@ async function render(inputs: {
   await fixture.whenStable();
   return { fixture, el: fixture.nativeElement as HTMLElement };
 }
+
+/** An epic of Fleet, invented, with the prototype's long name (49 characters). */
+const DRIVER = {
+  key: 'FLT-180',
+  title: 'Driver app works offline in tunnels and car parks',
+  color: 'violet',
+} as const;
+
+/** The words that describe a row's link, in order. */
+const described = (el: HTMLElement, row: Element | undefined) =>
+  (row?.querySelector('a')?.getAttribute('aria-describedby') ?? '')
+    .split(' ')
+    .map((id) => el.querySelector(`[id="${id}"]`)?.textContent?.replace(/\s+/g, ' ').trim());
 
 describe('IssueList', () => {
   it('lines the columns up on one grid', async () => {
@@ -175,5 +189,37 @@ describe('IssueList', () => {
     await fixture.whenStable();
     expect(card().textContent).not.toContain('Nothing waiting.');
     expect(card().querySelectorAll('li').length).toBe(2);
+  });
+
+  // Epics plan task 2.4: the issue list's Epic column, after the title (before size and face), the name cut inside it.
+  it('draws the epic in a column of its own after the title, said first in the row’s description', async () => {
+    const withEpic = [listItem(fleetIssue({ parent: DRIVER })), ...items.slice(1)];
+    const { el } = await render({ items: withEpic, epics: true });
+    const [first, second] = [...el.querySelectorAll('li.wl-row')];
+    // The column's tag, and the glyph alone that takes its place under 640 on the row's first line.
+    const tags = [...(first?.querySelectorAll('.epic app-epic-tag, app-epic-tag.narrow') ?? [])];
+    expect(
+      tags.map((tag) => [
+        tag.getAttribute('data-color'),
+        tag.getAttribute('data-name'),
+        tag.getAttribute('title'),
+      ]),
+    ).toEqual([
+      ['violet', 'shown', DRIVER.title],
+      ['violet', 'hidden', DRIVER.title],
+    ]);
+    // The cell holds the column on a row with no epic too, so the titles line up.
+    expect([
+      second?.querySelector('.epic') !== null,
+      second?.querySelector('app-epic-tag'),
+    ]).toEqual([true, null]);
+    expect(described(el, first)[0]).toBe(`Epic: ${DRIVER.title}.`);
+    expect(described(el, second)).not.toContain(undefined);
+    expect(described(el, second).some((words) => words?.startsWith('Epic'))).toBe(false);
+  });
+
+  it('has no Epic column in a project without an epic type', async () => {
+    const { el } = await render({ items: [listItem(fleetIssue({ parent: DRIVER }))] });
+    expect([el.querySelector('.epic'), el.querySelector('app-epic-tag')]).toEqual([null, null]);
   });
 });

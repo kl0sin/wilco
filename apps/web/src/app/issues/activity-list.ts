@@ -10,6 +10,7 @@ import type {
   Size,
   Status,
 } from '@wilco/contracts';
+import { EpicTag } from '../ui/atoms/epic-tag';
 import { Face } from '../ui/atoms/face';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { Mark } from '../ui/atoms/mark';
@@ -74,6 +75,15 @@ export function orderPlace(display: string | null): OrderPlace {
   return { kind: 'raw', words: display };
 }
 
+/** The five epic colours' names (epics design, "The colour"). */
+export const COLOUR_NAMES: Readonly<Record<string, string>> = {
+  indigo: $localize`Indigo`,
+  violet: $localize`Violet`,
+  plum: $localize`Plum`,
+  olive: $localize`Olive`,
+  moss: $localize`Moss`,
+};
+
 /** A field id: the history field of a custom value (decision 23); the built-in fields are words. */
 const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -83,6 +93,7 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
   imports: [
     DatePipe,
     NgTemplateOutlet,
+    EpicTag,
     Face,
     IssueKey,
     Mark,
@@ -153,8 +164,9 @@ const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
     app-issue-key {
       white-space: nowrap;
     }
-    /* A chip sits in the line of text as the text does. */
-    app-size-chip {
+    /* A chip or an epic's tag sits in the line of text as the text does. */
+    app-size-chip,
+    app-epic-tag {
       vertical-align: top;
     }
     .via {
@@ -243,6 +255,11 @@ export class ActivityList {
     const next = side(change.newId, change.newDisplay);
     const verb = !old && !next ? 'touched' : !old ? 'set' : !next ? 'cleared' : 'changed';
     return { name, verb, old, next };
+  }
+
+  /** An epic's colour by its name, as history holds it ("violet"); null for none or a name it does not know. */
+  protected colour(name: string | null): string | null {
+    return name === null ? null : (COLOUR_NAMES[name] ?? null);
   }
 
   /** History holds a size as its letters. */

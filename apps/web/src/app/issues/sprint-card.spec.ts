@@ -21,6 +21,7 @@ const [ACTIVE, PLANNED] = SPRINTS.sprints as [Sprint, Sprint];
       [canPlan]="canPlan()"
       [hasMore]="hasMore()"
       [projectKey]="'FLT'"
+      [epics]="epics()"
       (moved)="moves.push($event)"
       (edit)="edited()"
       (end)="ends = ends + 1"
@@ -35,6 +36,7 @@ class Host {
   readonly items = signal<IssueListItem[]>([backlogItem('FLT-501'), backlogItem('FLT-502')]);
   readonly canPlan = signal(true);
   readonly hasMore = signal(false);
+  readonly epics = signal(false);
   readonly moves: Moved[] = [];
   edits = 0;
   ends = 0;
@@ -197,5 +199,27 @@ describe('SprintCard', () => {
     expect(document.activeElement).toBe(heading);
     // Its ring shows, as the pane headings' does.
     expect(declared(heading, 'outline')).toBe('var(--focus-ring)');
+  });
+
+  // Epics plan task 2.4: a sprint row names its epic by the tag with its name hidden, after the title; the title keeps the room.
+  it('draws a row’s epic as its tag with the name hidden after the title', async () => {
+    const driver = {
+      key: 'FLT-180',
+      title: 'Driver app works offline in tunnels and car parks',
+      color: 'violet',
+    } as const;
+    const { el } = await render((host) => {
+      host.sprint.set(PLANNED);
+      host.epics.set(true);
+      host.items.set([backlogItem('FLT-501', { parent: driver }), backlogItem('FLT-502')]);
+    });
+    const tags = [...el.querySelectorAll('li[data-key] .title-cell app-epic-tag')];
+    expect(
+      tags.map((tag) => [
+        tag.closest('li')?.getAttribute('data-key'),
+        tag.getAttribute('data-name'),
+        tag.previousElementSibling?.classList.contains('title'),
+      ]),
+    ).toEqual([['FLT-501', 'hidden', true]]);
   });
 });

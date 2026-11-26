@@ -353,6 +353,86 @@ describe('ActivityList', () => {
     const { text } = await render(page.items);
     expect(text('.line')).toHaveLength(3);
   });
+  // Epics plan task 2.9: a parent change names each live epic by its tag (its name said beside it), a no-longer-live one by its key in mono; a colour change by the colours' names.
+  describe('epics', () => {
+    const driver = {
+      key: 'FLT-180',
+      title: 'Driver app works offline in tunnels and car parks',
+      color: 'violet',
+    } as const;
+    const depot = { key: 'FLT-188', title: 'Depot handover', color: 'moss' } as const;
+    const parent = (
+      oldKey: string | null,
+      newKey: string | null,
+      epics: {
+        oldEpic?: typeof driver | typeof depot | null;
+        newEpic?: typeof driver | typeof depot | null;
+      },
+    ): HistoryChange => ({ ...change('field_changed', 'parent', oldKey, newKey), ...epics });
+    /** What a screen reader hears of each line: the tags are hidden from it. */
+    const spoken = (el: HTMLElement) =>
+      [...el.querySelectorAll('.line')].map((line) => {
+        const copy = line.cloneNode(true) as Element;
+        copy.querySelectorAll('[aria-hidden="true"]').forEach((node) => node.remove());
+        return copy.textContent?.replace(/\s+/g, ' ').trim();
+      });
+    const drawn = (el: HTMLElement) =>
+      [...el.querySelectorAll('.line')].map((line) =>
+        [...line.querySelectorAll('app-epic-tag, app-issue-key')].map((part) =>
+          part.tagName === 'APP-EPIC-TAG'
+            ? `tag ${part.getAttribute('data-color')} ${part.getAttribute('data-name')}`
+            : `key ${part.textContent?.trim()}`,
+        ),
+      );
+
+    it.each([
+      [
+        parent(null, 'FLT-180', { newEpic: driver }),
+        `put this in ${driver.title}`,
+        ['tag violet shown'],
+      ],
+      [
+        parent('FLT-188', 'FLT-180', { oldEpic: depot, newEpic: driver }),
+        `moved this from Depot handover to ${driver.title}`,
+        ['tag moss shown', 'tag violet shown'],
+      ],
+      [
+        parent('FLT-180', null, { oldEpic: driver }),
+        `took this out of ${driver.title}`,
+        ['tag violet shown'],
+      ],
+      // No longer a live epic: absent (or null) in the answer, so its key from the display.
+      [parent(null, 'FLT-193', {}), 'put this in FLT-193', ['key FLT-193']],
+      [
+        parent('FLT-193', 'FLT-180', { oldEpic: null, newEpic: driver }),
+        `moved this from FLT-193 to ${driver.title}`,
+        ['key FLT-193', 'tag violet shown'],
+      ],
+      [parent('FLT-193', null, {}), 'took this out of FLT-193', ['key FLT-193']],
+    ])('words a parent change: %#', async (row, words, parts) => {
+      const { el } = await render([entry([row])]);
+      expect([spoken(el), drawn(el)]).toEqual([[words], [parts]]);
+    });
+
+    it('words a colour change with the colours’ names', async () => {
+      const { text } = await render([
+        entry([
+          change('field_changed', 'color', 'violet', 'indigo'),
+          change('field_changed', 'color', null, 'moss'),
+        ]),
+      ]);
+      expect(text('.line')).toEqual([
+        'changed the colour from Violet to Indigo',
+        'changed the colour',
+      ]);
+    });
+
+    it('sets the tag in the line of text as the size chip is', async () => {
+      const { el } = await render([entry([parent(null, 'FLT-180', { newEpic: driver })])]);
+      const tag = el.querySelector('.line app-epic-tag') as HTMLElement;
+      expect(tag.classList.contains('value')).toBe(true);
+    });
+  });
   it('renders nothing for an empty history', async () => {
     const { el } = await render([]);
     expect([

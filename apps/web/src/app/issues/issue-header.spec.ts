@@ -1,5 +1,6 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import type { Issue, Status } from '@wilco/contracts';
 import { IssueHeader } from './issue-header';
 import { FLEET, fleetIssue, status } from './testing';
@@ -13,7 +14,9 @@ async function render(
   { canCopy = false, copies = true, next = null as Status | null } = {},
 ) {
   const copy = vi.fn<(text: string) => boolean>(() => copies);
-  TestBed.configureTestingModule({ providers: [{ provide: Clipboard, useValue: { copy } }] });
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), { provide: Clipboard, useValue: { copy } }],
+  });
   const fixture = TestBed.createComponent(IssueHeader);
   fixture.componentRef.setInput('canCopy', canCopy);
   fixture.componentRef.setInput('issue', issue);
@@ -133,5 +136,40 @@ describe('IssueHeader', () => {
     fixture.componentRef.setInput('issue', fleetIssue({ key: 'FLT-450' }));
     await fixture.whenStable();
     expect(el.querySelector('app-code-block')).toBeNull();
+  });
+
+  // Epics plan task 2.6: "· in" and the epic's tag on the key line after the key, the tag a link to the epic's page; no type words.
+  it('names the issue’s epic on the key line after the key, as a link to the epic’s page', async () => {
+    const driver = {
+      key: 'FLT-180',
+      title: 'Driver app works offline in tunnels and car parks',
+      color: 'violet',
+    } as const;
+    const { el, text } = await render(fleetIssue({ parent: driver }));
+    const line = el.querySelector('.keyline');
+    const link = line?.querySelector('a');
+    expect([
+      [...(line?.children ?? [])].map((child) => child.tagName.toLowerCase()),
+      text(line?.querySelector('.in')),
+      line?.querySelector('.dot')?.getAttribute('aria-hidden'),
+      link?.getAttribute('href'),
+      link?.getAttribute('aria-label'),
+      link?.querySelector('app-epic-tag')?.getAttribute('data-name'),
+      link?.querySelector('app-epic-tag')?.getAttribute('title'),
+    ]).toEqual([
+      ['app-type-icon', 'app-issue-key', 'span', 'span', 'a'],
+      'in',
+      'true',
+      '/issues/FLT-180',
+      `Epic: ${driver.title}`,
+      'shown',
+      driver.title,
+    ]);
+    expect(text(line)).not.toContain('Bug');
+  });
+
+  it('keeps the key line the type glyph and the key for an issue without an epic', async () => {
+    const { el } = await render(fleetIssue());
+    expect(el.querySelector('.keyline')?.children.length).toBe(2);
   });
 });
