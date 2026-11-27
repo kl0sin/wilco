@@ -662,7 +662,11 @@ export class PointerDrag<T extends Draggable, Z> {
     if (!tag || !s.preview) return;
     const at = tag.getBoundingClientRect();
     const over = (r: DOMRect | undefined) =>
-      !!r?.width && r.left < at.right && r.right > at.left && r.top < at.bottom && r.bottom > at.top;
+      !!r?.width &&
+      r.left < at.right &&
+      r.right > at.left &&
+      r.top < at.bottom &&
+      r.bottom > at.top;
     const copy = (s.narrowed && s.thin ? s.thin : s.clone).getBoundingClientRect();
     s.preview.classList.toggle('wl-under', over(copy) || over(s.says?.getBoundingClientRect()));
   }

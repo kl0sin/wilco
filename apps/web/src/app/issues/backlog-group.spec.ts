@@ -167,8 +167,8 @@ describe('BacklogGroup', () => {
         constructor(callback: () => void) {
           resized = callback;
         }
-        observe(): void {}
-        disconnect(): void {}
+        observe = vi.fn();
+        disconnect = vi.fn();
       },
     );
     const real = window.getComputedStyle.bind(window);
@@ -210,6 +210,7 @@ describe('BacklogGroup', () => {
         else delete (on as unknown as Record<string, unknown>)[name];
       });
       vi.unstubAllGlobals();
+      vi.restoreAllMocks();
     }
   });
 

@@ -973,7 +973,8 @@ export class BacklogPage {
       afterNextRender(
         () => {
           const lost = document.activeElement;
-          if (!lost || lost === document.body || !lost.isConnected) this.focusRow(first.key, 'link');
+          if (!lost || lost === document.body || !lost.isConnected)
+            this.focusRow(first.key, 'link');
         },
         { injector: this.injector },
       );
