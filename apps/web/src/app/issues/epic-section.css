@@ -1,0 +1,187 @@
+/* "Issues in this epic" (epics design, "The web: the epic page"): the heading as Linked issues has it, one card under it holding the sprint sections, what is done and the adder. The rows are the list's rows, on the grid of issue-list.css. */
+:host {
+  --kids-inset: var(--space-20);
+  /* The lead column 34: its glyph, at the column's end, stands on the 20 px inset the sub-heads, the fold and the adder share. */
+  --issue-list-lead: 34px;
+  display: block;
+  min-inline-size: 0;
+}
+.head {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-sm);
+}
+h2 {
+  margin: 0;
+  font-size: var(--fs-name);
+  line-height: var(--lh-name);
+  font-weight: var(--fw-semibold);
+}
+.kids {
+  margin-block-start: var(--space-12);
+  overflow: hidden;
+}
+/* A sprint's sub-head, as Linked issues heads its groups. */
+h3 {
+  margin: 0;
+  padding: var(--space-14) var(--kids-inset) var(--space-2);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  font-weight: var(--fw-semibold);
+  color: var(--text3);
+}
+.cap,
+.empty,
+.failed {
+  margin: 0;
+  padding: var(--space-14) var(--kids-inset);
+  font-size: var(--fs-small);
+  line-height: var(--lh-small);
+  color: var(--text2);
+}
+.failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4) var(--space-12);
+}
+.failed p {
+  margin: 0;
+}
+.empty {
+  color: var(--text3);
+}
+/* "Show what is done": a disclosure across the card under a hairline, its chevron turning as the fold opens. */
+.fold {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  inline-size: 100%;
+  min-block-size: var(--control-xl);
+  padding: 0 var(--kids-inset);
+  border: 0;
+  background: none;
+  box-shadow: var(--divider);
+  font: inherit;
+  font-size: var(--fs-small);
+  font-weight: var(--fw-semibold);
+  color: var(--text2);
+  cursor: pointer;
+  transition: var(--transition-colors);
+}
+.fold:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+.fold:focus-visible {
+  outline-offset: var(--focus-offset-inset);
+}
+.fold app-icon {
+  transform: rotate(-90deg);
+  transition: transform var(--dur-base) var(--curve-out);
+}
+.fold[aria-expanded='true'] app-icon {
+  transform: none;
+}
+.more {
+  padding: var(--space-8) var(--space-12);
+  box-shadow: var(--divider);
+}
+.more button {
+  --link-pad: var(--space-6) var(--space-8);
+}
+/* The adder, the card's last row: a writing field whose focus is its caret alone, its options under it in the card. */
+.adder {
+  padding: 0 var(--space-12) 0 var(--kids-inset);
+}
+.adder:not(:first-child) {
+  box-shadow: var(--divider);
+}
+.find {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  block-size: var(--control-xl);
+  color: var(--text3);
+}
+input {
+  flex: 1;
+  align-self: stretch;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  color: var(--text);
+  caret-color: var(--accent);
+  text-overflow: ellipsis;
+}
+input::placeholder {
+  color: var(--text3);
+}
+.options {
+  margin: 0 0 var(--space-6) calc(-1 * var(--space-8));
+  padding: 0;
+  list-style: none;
+}
+.options li {
+  display: grid;
+  grid-template-columns: var(--space-14) var(--space-14) auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-10);
+  min-block-size: var(--control-lg);
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+.options li:hover {
+  background: var(--hover);
+}
+.options li[aria-selected='true'] {
+  background: var(--press);
+}
+.make {
+  grid-column: 1 / 3;
+  color: var(--text3);
+}
+.title {
+  position: relative;
+  min-inline-size: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: var(--fw-medium);
+}
+.make + .title {
+  grid-column: 3 / -1;
+  color: var(--text2);
+}
+.adder-note {
+  margin: 0 0 var(--space-10);
+  font-size: var(--fs-caption);
+  line-height: var(--lh-caption);
+  color: var(--text2);
+}
+.adder-note:empty {
+  margin: 0;
+}
+@media (forced-colors: active) {
+  .options li[aria-selected='true'] {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-offset-inset);
+  }
+}
+@media (pointer: coarse) {
+  .enter {
+    display: none;
+  }
+}
+@media (width < 640px) {
+  :host {
+    --kids-inset: var(--space-16);
+  }
+  .enter {
+    display: none;
+  }
+}

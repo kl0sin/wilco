@@ -1650,6 +1650,68 @@ describe('IssuePage editing', () => {
   });
 });
 
+// Epics plan task 4.1: an epic's own page gathers its issues in a lazily loaded section; a standard issue's page never asks for it.
+describe('IssuePage, an epic', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const epic = fleetIssue({
+    title: 'Driver app works offline in tunnels and car parks',
+    type: FLEET.types[2]!,
+    epicColor: 'violet',
+    children: { todo: 1, inProgress: 0, done: 1 },
+  });
+  const kids = 'GET /projects/FLT/issues?epic=FLT-449&limit=100';
+
+  it('puts "Issues in this epic" between the description and the linked issues, and the share after the status', async () => {
+    const { el } = await render({
+      'GET /issues/FLT-449': ok(epic),
+      'GET /projects/FLT/sprints': ok(SPRINTS),
+      [kids]: ok({ items: [], nextCursor: null }),
+    });
+    await vi.waitFor(() => expect(el.querySelector('app-epic-section h2')).not.toBeNull());
+    expect(
+      [...el.querySelector('.body')!.children].map((part) => part.tagName.toLowerCase()),
+    ).toEqual([
+      'app-description-card',
+      'app-epic-section',
+      'app-links-section',
+      'app-activity-section',
+    ]);
+    // Hidden from screen readers (the share's role="img" says it): read as drawn.
+    expect(el.querySelector('app-issue-header .share')?.getAttribute('aria-label')).toBe(
+      '50% done, 0% in progress',
+    );
+  });
+
+  it('moves the header’s share when the section creates an issue in the epic', async () => {
+    const made = fleetIssue({ key: 'FLT-500', title: 'Retry photos on a weak signal' });
+    const { el, fixture } = await render({
+      'GET /issues/FLT-449': ok(epic),
+      'GET /projects/FLT/sprints': ok(SPRINTS),
+      [kids]: ok({ items: [], nextCursor: null }),
+      'POST /projects/FLT/issues': { status: 201, body: made },
+    });
+    await vi.waitFor(() =>
+      expect(el.querySelector('app-epic-section .adder input')).not.toBeNull(),
+    );
+    const input = el.querySelector<HTMLInputElement>('app-epic-section .adder input')!;
+    input.value = 'Retry photos on a weak signal';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await vi.waitFor(() =>
+      expect(el.querySelector('app-issue-header .share')?.getAttribute('aria-label')).toBe(
+        '33% done, 0% in progress',
+      ),
+    );
+    await fixture.whenStable();
+  });
+
+  it('a standard issue’s page has no epic section and asks for none of it', async () => {
+    const { el, server } = await render();
+    expect(el.querySelector('app-epic-section')).toBeNull();
+    expect(server.calls.some((call) => call.path.includes('epic='))).toBe(false);
+  });
+});
+
 describe('IssuePage, for screen readers', () => {
   afterEach(() => vi.restoreAllMocks());
   it('names each button of the rail after its field and value', async () => {

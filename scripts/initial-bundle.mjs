@@ -4,6 +4,7 @@
 // The description editor (Tiptap and ProseMirror, about 500 kB) loads only when someone edits a description (design 2026-11-24): its marker is a class name ProseMirror's view sets.
 // The command menu (design 2026-11-24) loads only when someone opens it: the eager launcher imports it with import(), and its marker is the panel's root class.
 // The links section (links design "Architecture in the web app") lives in the issue page's lazy chunk: its marker is the section's host class.
+// The epic section (epics design, "The web: the epic page") loads with @defer on an epic's page only: its marker is its host class, and it must be in neither main nor the issue page's own chunk (the links section's), or a standard issue's page would carry it.
 // The markers are searchIssuesInput's year-0000 pattern in mcp.ts, zod's own type name, ProseMirror's class, the command panel's class and the links section's class. Each must be in some chunk and main must exist, or the check proves nothing.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -14,6 +15,7 @@ export const ZOD_MARKER = '$ZodType';
 export const EDITOR_MARKER = 'ProseMirror-hideselection';
 export const COMMAND_MARKER = 'wl-command-menu';
 export const LINKS_MARKER = 'wl-links-section';
+export const EPIC_MARKER = 'wl-epic-section';
 
 /** Returns null when the build is fine, otherwise the reason it is not. */
 export function checkInitialBundle(dir) {
@@ -26,7 +28,14 @@ export function checkInitialBundle(dir) {
   const main = names.filter((name) => /^main-.*\.js$/.test(name));
   if (main.length === 0) return `no main-*.js in ${dir}: update this check`;
   const text = (name) => readFileSync(join(dir, name), 'utf8');
-  for (const marker of [MARKER, ZOD_MARKER, EDITOR_MARKER, COMMAND_MARKER, LINKS_MARKER])
+  for (const marker of [
+    MARKER,
+    ZOD_MARKER,
+    EDITOR_MARKER,
+    COMMAND_MARKER,
+    LINKS_MARKER,
+    EPIC_MARKER,
+  ])
     if (!names.some((name) => text(name).includes(marker)))
       return `the marker ${marker} is in no chunk: update this check`;
   if (main.some((name) => text(name).includes(MARKER)))
@@ -39,6 +48,10 @@ export function checkInitialBundle(dir) {
     return 'the command menu is in the initial bundle: only the launcher loads it, with import()';
   if (main.some((name) => text(name).includes(LINKS_MARKER)))
     return 'the links section is in the initial bundle: only the lazy issue page imports it';
+  if (main.some((name) => text(name).includes(EPIC_MARKER)))
+    return 'the epic section is in the initial bundle: only the issue page loads it, with @defer';
+  if (names.some((name) => text(name).includes(EPIC_MARKER) && text(name).includes(LINKS_MARKER)))
+    return "the epic section is in the issue page's own chunk: the page refers to it outside its @defer block";
   return null;
 }
 
@@ -49,6 +62,6 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     process.exit(1);
   }
   console.log(
-    'the MCP schemas, zod, the description editor, the command menu and the links section are not in main',
+    'the MCP schemas, zod, the description editor, the command menu, the links section and the epic section are not in main; the epic section has its own chunk',
   );
 }

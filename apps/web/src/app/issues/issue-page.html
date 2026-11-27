@@ -152,6 +152,18 @@
               (save)="saveDescription()"
               (closeEditor)="closeDescription()"
             />
+            @if (issue.type.level === 'epic') {
+              <!-- An epic's own part (epics design, "The web: the epic page"): its own chunk, asked for only here, never on a standard issue's page. -->
+              @defer (on immediate) {
+                <app-epic-section
+                  [epic]="issue"
+                  [canAdd]="canUpdate()"
+                  (counted)="store.countChild($event.category, $event.by)"
+                />
+              } @placeholder {
+                <div class="epic-room"></div>
+              }
+            }
             <app-links-section
               [issue]="issue"
               [links]="store.links()"

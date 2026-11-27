@@ -18,7 +18,7 @@ let rows = 0;
 /** The cells of one issue row (issue-list-c frames 02 and 13): type, the link (key and title), status, priority, size and the face. It lays out nothing itself: its cells take the columns of the list's grid (`IssueList`), so every row lines up. The link is the row's name ("FLT-1 Sign-in loop on tablets"), stretched over the row (`ListRow`) and described by the status, priority, size (when there is one) and assignee cells. The status has no column at 1280 (the owner's default, frame 02): it stays in the description, out of sight, and shows on the first line under 640 (frame 13). */
 @Component({
   selector: 'app-issue-row',
-  host: { '[class.compact]': 'compact()' },
+  host: { '[class.compact]': 'compact()', '[class.status-lead]': 'statusLead()' },
   imports: [
     RouterLink,
     ListRow,
@@ -36,7 +36,7 @@ let rows = 0;
     @let item = this.item();
     @let ids = this.ids();
     @if (doneLead()) {
-      <!-- A done row of a sprint (backlog-c frame 01, C2): the done glyph in the lead cell, where an open row has its handle, and the status said, since the row shows no status. -->
+      <!-- A done row of a sprint (backlog-c frame 01, C2), or every row of an epic's page (\`statusLead\`): the status glyph in the lead cell, where an open backlog row has its handle, and the status said, since the row shows no status. -->
       <span class="lead" [id]="ids.status"
         ><app-status-glyph [color]="item.status.color" /><span class="tw:sr-only">{{
           item.status.name
@@ -62,7 +62,7 @@ let rows = 0;
       [routerLink]="['/issues', item.key]"
       [attr.aria-keyshortcuts]="keyShortcuts()"
       ><app-issue-key class="key" size="sm" [key]="item.key" />&ngsp;<span class="title-cell"
-        ><span class="title" [class.quiet]="doneLead() || !!ownEpic()">{{ item.title }}</span>
+        ><span class="title" [class.quiet]="quiet()">{{ item.title }}</span>
         @if (epic() === 'after' && item.parent; as parent) {
           <app-epic-tag class="after" [epic]="parent" name="hidden" />
         }
@@ -179,6 +179,10 @@ let rows = 0;
       display: flex;
       justify-content: center;
     }
+    /* The epic page's rows: the status glyph at the lead's end, so it stands on the card's inset as the sub-heads do. */
+    :host(.status-lead) .lead {
+      justify-content: flex-end;
+    }
     .status {
       font-size: var(--fs-small);
       line-height: var(--lh-small);
@@ -207,6 +211,9 @@ let rows = 0;
     }
     /* Two lines: type, key, status and face, then up to two lines of title under them (frame 13), on the named lines of the list's two-line grid (the backlog's has a lead column before them, backlog-c frame 24). Priority and size are in the issue. */
     @media (width < 640px) {
+      :host(.status-lead) .lead {
+        justify-content: center;
+      }
       .type {
         grid-area: 1 / type;
       }
@@ -289,9 +296,15 @@ export class IssueRow {
   protected readonly labelled = computed(() => this.withLabels() && this.item().labels.length > 0);
   protected readonly labelWords = computed(() => labelSentence(this.item().labels));
   protected readonly keyShortcuts = computed(() => (isDone(this.item()) ? null : this.shortcuts()));
-  /** A done row of the compact lists, which show no status: its glyph goes in the lead cell and its title is quiet. */
+  /** Every row leads with its status glyph (the epic page's rows, epics design "The web: the epic page"), not only a done one. */
+  readonly statusLead = input(false, { transform: booleanAttribute });
+  /** A done row of the compact lists, which show no status, or any row with `statusLead`: its glyph goes in the lead cell. */
   protected readonly doneLead = computed(
-    () => this.compact() && !this.showStatus() && isDone(this.item()),
+    () => this.compact() && !this.showStatus() && (this.statusLead() || isDone(this.item())),
+  );
+  /** A done row's title, and an epic's own row in One list, are quiet. */
+  protected readonly quiet = computed(
+    () => (this.doneLead() && isDone(this.item())) || !!this.ownEpic(),
   );
   private readonly base = `wl-issue-row-${++rows}`;
   /** The project key and four digits: FLT-0000. */

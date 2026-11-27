@@ -53,6 +53,7 @@ import {
   type StreamItem,
 } from './issue.store';
 import { undoMessage, undoNotSaved } from './backlog-messages';
+import { parentSaid } from './epic-words';
 import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
@@ -77,6 +78,7 @@ import {
   unlinkRefused,
 } from './link-words';
 import { LinksSection } from './links-section';
+import { EpicSection } from './epic-section';
 import { opensOnKey } from './new-issue';
 
 /** A page of the stream that did not arrive, worded by the filter it was asked under (comments design "The foot"). */
@@ -87,11 +89,6 @@ const MORE_FAILED: Readonly<Record<ActivityShow, string>> = {
 };
 const ACTIVITY_FAILED = $localize`Activity could not be loaded. Try again.`;
 const UNDO = $localize`Undo`;
-/** Where a parent change left the issue (epics design, "The web: the Parent row"): the toast's words, and its Undo's once it is back. */
-const parentSaid = (key: string, epic: string | null) =>
-  epic === null
-    ? $localize`${key}:key: has no epic now.`
-    : $localize`${key}:key: is now in ${epic}:epic:.`;
 /** A parent pick refused because the epic was deleted or is no longer one (epics design: a refusal says why). */
 const epicGone = (epic: string) =>
   $localize`${epic}:epic: was deleted or is no longer an epic. The issue was updated.`;
@@ -138,6 +135,7 @@ const SCROLL_WAIT_MS = 1000;
     MovePanel,
     DescriptionCard,
     LinksSection,
+    EpicSection,
     ActivitySection,
     DetailsRail,
     ConflictBanner,
@@ -206,6 +204,10 @@ const SCROLL_WAIT_MS = 1000;
       flex-direction: column;
       gap: var(--space-28);
       min-inline-size: 0;
+    }
+    /* Holds the epic section's room while its chunk arrives: its heading and an empty card's height, so what is under it does not jump twice. */
+    .epic-room {
+      min-block-size: calc(var(--control-sm) + var(--space-12) + var(--control-xl) * 3);
     }
     /* Activity sits 36 under the description (28 and 8). */
     app-activity-section {

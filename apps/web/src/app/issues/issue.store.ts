@@ -16,6 +16,7 @@ import {
   type ActivityItem,
   type ActivityPage,
   type ActivityShow,
+  type ChildCounts,
   type Comment,
   type EpicRef,
   type Issue,
@@ -540,6 +541,19 @@ export class IssueStore {
     return this.order({ sprint }, placedIssuesSchema, (placed) => ({
       sprint: placed?.sprint ?? null,
     }));
+  }
+
+  /** An issue joined this epic or left it (the epic page's adder and its Undo, epics design): its share moves at once by the issue's status category, as the backlog's group heads move theirs; the next read of the issue corrects it. Nothing for a standard issue. */
+  countChild(category: keyof ChildCounts, by: 1 | -1): void {
+    const moved = (issue: Issue | null): Issue | null =>
+      issue?.children
+        ? {
+            ...issue,
+            children: { ...issue.children, [category]: Math.max(0, issue.children[category] + by) },
+          }
+        : issue;
+    this.issue.update(moved);
+    this.confirmed = moved(this.confirmed);
   }
 
   /** Puts the issue in an epic of its project, or takes it out (null), keeping its place and its sprint (epics design, "The web: the Parent row"): shown at once, sent through the order after the changes before it, then its history is read again; answers the move an Undo names. A refusal reads the issue again, as the Sprint row's does. */

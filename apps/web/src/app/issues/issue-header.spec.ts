@@ -172,4 +172,37 @@ describe('IssueHeader', () => {
     const { el } = await render(fleetIssue());
     expect(el.querySelector('.keyline')?.children.length).toBe(2);
   });
+
+  // Epics plan task 4.1: an epic's share after the status pill, as a bar and words, never a count.
+  it('draws an epic’s share after its status: a bar, "40% done", and both shares in words for a screen reader', async () => {
+    const epic = fleetIssue({
+      type: FLEET.types[2]!,
+      epicColor: 'violet',
+      children: { todo: 4, inProgress: 2, done: 4 },
+    });
+    const { el, text } = await render(epic);
+    const share = el.querySelector('.row .share')!;
+    expect(share.previousElementSibling?.tagName).toBe('APP-STATUS-CONTROL');
+    expect([
+      share.getAttribute('role'),
+      share.getAttribute('aria-label'),
+      text(share.querySelector('.percent')),
+      share.querySelector('app-share-bar, .bar')?.getAttribute('aria-hidden'),
+    ]).toEqual(['img', '40% done, 20% in progress', '40% done', 'true']);
+  });
+
+  it('says "No issues yet" for an epic with none, and draws no share for a standard issue', async () => {
+    const empty = fleetIssue({
+      type: FLEET.types[2]!,
+      children: { todo: 0, inProgress: 0, done: 0 },
+    });
+    const { el, text } = await render(empty);
+    expect([text(el.querySelector('.row .share')), el.querySelector('.row .share .bar')]).toEqual([
+      'No issues yet',
+      null,
+    ]);
+    TestBed.resetTestingModule();
+    const { el: standard } = await render(fleetIssue());
+    expect(standard.querySelector('.share')).toBeNull();
+  });
 });

@@ -7,15 +7,17 @@ import {
   checkInitialBundle,
   COMMAND_MARKER,
   EDITOR_MARKER,
+  EPIC_MARKER,
   LINKS_MARKER,
   MARKER,
   ZOD_MARKER,
 } from './initial-bundle.mjs';
 
-// A fake browser output folder: { 'main-X.js': '...', 'chunk-Y.js': '...' }.
+// A fake browser output folder: { 'main-X.js': '...', 'chunk-Y.js': '...' }, with the epic section in a chunk of its own unless the files name chunk-E.js.
 function build(files) {
   const dir = mkdtempSync(join(tmpdir(), 'wilco-bundle-'));
-  for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+  for (const [name, text] of Object.entries({ 'chunk-E.js': EPIC_MARKER, ...files }))
+    writeFileSync(join(dir, name), text);
   return dir;
 }
 
@@ -107,4 +109,23 @@ test('fails when the links marker is in no chunk, so it cannot pass vacuously', 
     'chunk-B.js': `x${MARKER}y${ZOD_MARKER}${EDITOR_MARKER}${COMMAND_MARKER}`,
   });
   assert.match(checkInitialBundle(dir), /wl-links-section is in no chunk/);
+});
+
+test('fails when the epic section is in main', () => {
+  const dir = build({ 'main-A.js': `shell${EPIC_MARKER}`, 'chunk-B.js': LAZY });
+  assert.match(checkInitialBundle(dir), /epic section is in the initial bundle/);
+});
+
+test("fails when the epic section shares the issue page's chunk, so a standard issue's page would carry it", () => {
+  const dir = build({
+    'main-A.js': 'shell',
+    'chunk-B.js': LAZY,
+    'chunk-E.js': `x${EPIC_MARKER}${LINKS_MARKER}`,
+  });
+  assert.match(checkInitialBundle(dir), /epic section is in the issue page's own chunk/);
+});
+
+test('fails when the epic section is in no chunk, so its marker cannot pass vacuously', () => {
+  const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY, 'chunk-E.js': 'other' });
+  assert.match(checkInitialBundle(dir), /wl-epic-section is in no chunk/);
 });
