@@ -767,6 +767,17 @@ describe('BacklogStore', () => {
       expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
     });
 
+    it('reads no epics and no group in a project with no epic-level type, though grouped was asked for', async () => {
+      const plain = { ...FLEET, types: FLEET.types.filter((each) => each.level === 'standard') };
+      const { store, server } = setup({ ...GROUPED, 'GET /projects/FLT': ok(plain) });
+      expect(store.epicType()).toBeNull();
+      await store.load('FLT', { view: 'grouped' });
+      expect(store.epicType()).toBe(false);
+      expect(
+        paths(server).filter((path) => path.includes('/epics') || path.includes('epic=')),
+      ).toEqual([]);
+    });
+
     it('switches between the views quietly: the page stays ready and keeps its lists until the other view has loaded', async () => {
       const { store, server, keys } = setup(GROUPED);
       await store.load('FLT');

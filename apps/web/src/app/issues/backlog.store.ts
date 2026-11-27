@@ -117,7 +117,10 @@ export class BacklogStore {
   private readonly epicsValue = signal<EpicList | null>(null);
   private readonly epicsFailedValue = signal(false);
   private readonly failedValue = signal<ReadonlySet<GroupId>>(new Set());
+  private readonly epicTypeValue = signal<boolean | null>(null);
   readonly project = this.projectValue.asReadonly();
+  /** Whether the project has an epic-level type, known from its first answer (before its lists): null until then. */
+  readonly epicType = this.epicTypeValue.asReadonly();
   readonly sprints = this.sprintsValue.asReadonly();
   /** `'backlog'` first, then every open sprint's number in the sprints' order. */
   readonly lists = this.listsValue.asReadonly();
@@ -159,6 +162,7 @@ export class BacklogStore {
     options: { view?: BacklogView; closed?: readonly GroupId[] } = {},
   ): Promise<void> {
     const run = ++this.run;
+    if (key !== this.key) this.epicTypeValue.set(null);
     this.key = key;
     this.wanted = options.view ?? 'one';
     this.closed = new Set(options.closed);
@@ -453,23 +457,19 @@ export class BacklogStore {
 
   /** The project, its sprints and every list's first page; a string for a missing or failed page, null when a newer load took over. */
   private async read(key: string, run: number): Promise<Loaded | 'missing' | 'failed' | null> {
-    const [project, sprints, grouped] = await Promise.all([
-      this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema),
-      this.api.get(`/projects/${encodeURIComponent(key)}/sprints`, sprintListSchema),
-      this.readBacklog(key),
-    ]);
+    const answer = this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema);
+    const asked = this.api.get(`/projects/${encodeURIComponent(key)}/sprints`, sprintListSchema);
+    // One list needs no types: its backlog is read beside the project. Grouped waits for the project's types, so a project with no epic-level type reads no epics and no groups (epics design: One list there).
+    const one = this.wanted === 'one' ? this.readBacklog(key) : null;
+    const project = await answer;
     if (this.run !== run) return null;
-    // A project with no epic-level type has no groups (epics design): One list, read once its types are known.
-    let backlog = grouped;
-    if (
-      this.wanted === 'grouped' &&
-      project.ok &&
-      !project.data.types.some((type) => type.level === 'epic')
-    ) {
-      this.wanted = 'one';
-      backlog = await this.readBacklog(key);
-      if (this.run !== run) return null;
+    const epicType = project.ok && project.data.types.some((type) => type.level === 'epic');
+    if (project.ok) {
+      this.epicTypeValue.set(epicType);
+      if (!epicType) this.wanted = 'one';
     }
+    const [sprints, backlog] = await Promise.all([asked, one ?? this.readBacklog(key)]);
+    if (this.run !== run) return null;
     if (!project.ok || !sprints.ok || !backlog.ok) {
       return [project, sprints, backlog].some((answer) => answer.status === 404)
         ? 'missing'

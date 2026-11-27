@@ -86,7 +86,13 @@
   <div class="panes">
     <section class="pane" aria-labelledby="wl-backlog-pane">
       <!-- Each pane's head over its card (d-beacon-signal backlog), the list's name and a focus target after a move. -->
-      <h2 id="wl-backlog-pane" class="pane-heading" tabindex="-1">
+      <!-- Its words wait, in their place, until the project's types say which they are. -->
+      <h2
+        id="wl-backlog-pane"
+        class="pane-heading"
+        tabindex="-1"
+        [style.visibility]="store.epicType() === null ? 'hidden' : null"
+      >
         @if (grouped()) {
           <ng-container i18n>Not in a sprint, by epic</ng-container>
         } @else {

@@ -182,12 +182,17 @@ export class BacklogPage {
   );
   /** One list while the epics did not load. */
   protected readonly pressed = computed(() => (this.store.epicsFailed() ? 'one' : this.chosen()));
-  /** Grouped by epic shown; before the first load, the view chosen. */
+  /** Grouped by epic shown; before the first load, the view chosen unless the project turned out to have no epic-level type. */
   protected readonly grouped = computed(() =>
-    this.store.state() === 'ready' ? this.store.view() === 'grouped' : this.chosen() === 'grouped',
+    this.store.state() === 'ready'
+      ? this.store.view() === 'grouped'
+      : this.chosen() === 'grouped' && this.store.epicType() !== false,
   );
+  /** No lead until the project's types are known, so none is replaced by another. */
   protected readonly lead = computed(() => {
-    if (this.store.project() && !this.epics()) return LEAD;
+    const epicType = this.store.epicType();
+    if (epicType === null) return undefined;
+    if (!epicType) return LEAD;
     if (!this.grouped()) return LEAD_ONE;
     const epics = this.store.epics();
     return epics && !epics.items.length && epics.nextCursor === null ? LEAD_NO_EPICS : LEAD_GROUPED;
@@ -525,8 +530,11 @@ export class BacklogPage {
       [EPICS_MOTION],
     );
     const done = await outcome;
-    if (!done.ok && done.reason !== 'dropped' && !this.left)
+    if (!done.ok && done.reason !== 'dropped' && !this.left) {
       this.toasts.show(PLAN_MESSAGES[done.reason]);
+      // The page was read again: focus on the epic's fold where it now is, as after a move.
+      afterNextRender(() => this.focusFold(key), { injector: this.injector });
+    }
   }
 
   /** Alt+ArrowUp or Alt+ArrowDown on an epic's fold: before the epic above it or after the one below; at an end nothing is sent and that is said. */
@@ -981,12 +989,19 @@ export class BacklogPage {
     else this.store.fold(id);
   }
 
-  protected retryGroup(id: GroupId): void {
-    void this.store.retry(id);
+  /** A failed group's Try again: once its rows come, its Try again is gone, so focus goes to its fold. */
+  protected async retryGroup(id: GroupId): Promise<void> {
+    if (!(await this.store.retry(id))) return;
+    afterNextRender(() => this.focusFold(id.slice('epic:'.length)), { injector: this.injector });
   }
 
+  /** "Show more epics": focus goes to the first epic it brought (the button may be gone). */
   protected async moreEpics(): Promise<void> {
-    if ((await this.store.moreEpics()) === false) this.toasts.show(MORE_FAILED);
+    const shown = this.store.epics()?.items.length ?? 0;
+    const loaded = await this.store.moreEpics();
+    if (loaded === false) this.toasts.show(MORE_FAILED);
+    const first = loaded ? this.store.epics()?.items[shown] : undefined;
+    if (first) afterNextRender(() => this.focusFold(first.key), { injector: this.injector });
   }
 
   /** "Skip to sprints" (plan decision 32): focus on the sprint pane's heading, past every backlog row. */

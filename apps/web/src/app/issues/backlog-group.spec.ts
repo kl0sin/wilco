@@ -86,9 +86,11 @@ describe('BacklogGroup', () => {
     expect(text(el.querySelector('.share .percent'))).toBe('40% done');
     const bar = el.querySelector<HTMLElement>('.share .bar');
     expect(bar?.getAttribute('aria-hidden')).toBe('true');
-    expect(
-      [...(bar?.querySelectorAll<HTMLElement>('i') ?? [])].map((i) => i.style.inlineSize),
-    ).toEqual(['40%', '20%']);
+    // Its parts are scaled to the shares: the motion rule moves a transform, never a width.
+    expect([
+      bar?.style.getPropertyValue('--done'),
+      bar?.style.getPropertyValue('--moving'),
+    ]).toEqual(['0.4', '0.2']);
     const open = el.querySelector('a.open');
     expect(open?.getAttribute('aria-label')).toBe('Open FLT-180');
     expect(open?.getAttribute('href')).toBe('/issues/FLT-180');

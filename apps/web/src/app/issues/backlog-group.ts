@@ -1,11 +1,7 @@
 import {
   Component,
   DestroyRef,
-  effect,
-  signal,
-  untracked,
   ElementRef,
-  Injector,
   afterNextRender,
   computed,
   inject,
@@ -31,7 +27,7 @@ const NOTHING_YET = $localize`No issues in this epic yet. Drag a row here, or us
 const ALL_IN_SPRINTS = $localize`Everything open of this epic is in a sprint.`;
 const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
 
-/** One group of the backlog grouped by epic (epics design, "The web: the backlog, grouped by epic"; plan Task 3.3), drawn as `SprintCard` draws a sprint: a `BacklogList` (its id the group's, so its rows are the backlog's rows, its card the list's own surface) with the group's head in it. The head is one line: the grip (the pointer's, from 900 px on hover), the fold (an h3's button with `aria-expanded`, named by the epic, its key and its share in words) holding the chevron, the tag with its name hidden, the name as the heading and the key; then the share (a 72 px bar and "40% done", or "No issues yet") and a link to the epic's page. "No epic" has the fold only. A closed fold renders no rows; a group whose rows are not here yet shows skeleton rows, or "This group did not load." with Try again. The card's height eases when it changes (a fold, rows arriving, Show more), so the groups under it slide instead of jumping; instant under reduced motion. No colour marks the group but the tag's. Presentational: it emits `fold`, `retry`, its list's `moved` and `more`. */
+/** One group of the backlog grouped by epic (epics design, "The web: the backlog, grouped by epic"; plan Task 3.3), drawn as `SprintCard` draws a sprint: a `BacklogList` (its id the group's, so its rows are the backlog's rows, its card the list's own surface) with the group's head in it. The head is one line: the grip (the pointer's, from 900 px on hover), the fold (an h3's button with `aria-expanded`, named by the epic, its key and its share in words) holding the chevron, the tag with its name hidden, the name as the heading and the key; then the share (a 72 px bar and "40% done", or "No issues yet") and a link to the epic's page. "No epic" has the fold only. A closed fold renders no rows; a group whose rows are not here yet shows skeleton rows, or "This group did not load." with Try again. When its height changes (a fold, rows arriving, Show more) it changes at once and the groups under it slide from where they stood, the rows it reveals fading in; nothing moves under reduced motion. No colour marks the group but the tag's. Presentational: it emits `fold`, `retry`, its list's `moved` and `more`. */
 @Component({
   selector: 'app-backlog-group',
   host: {
@@ -47,17 +43,17 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
     <app-backlog-list
       [id]="id()"
       [labelledBy]="foldId()"
-      [items]="drawn() && rows ? rows : []"
+      [items]="open() && rows ? rows : []"
       [sprints]="sprints()"
       [canPlan]="canPlan()"
       [dragOff]="dragOff()"
-      [hasMore]="drawn() && hasMore()"
-      [folded]="!drawn() || !rows"
+      [hasMore]="open() && hasMore()"
+      [folded]="!open() || !rows"
       [epics]="true"
       [groups]="groups()"
       [groupName]="epic ? epic.title : noEpic"
-      [wholeDrop]="!drawn() || !rows?.length"
-      [emptyText]="drawn() && rows?.length === 0 ? emptyText() : null"
+      [wholeDrop]="!open() || !rows?.length"
+      [emptyText]="open() && rows?.length === 0 ? emptyText() : null"
       (moved)="moved.emit($event)"
       (more)="more.emit()"
     >
@@ -94,9 +90,12 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
         @if (epic) {
           @if (share(); as share) {
             <span class="share">
-              <span class="bar" aria-hidden="true"
-                ><i class="done" [style.inline-size.%]="share.done"></i
-                ><i class="moving" [style.inline-size.%]="share.inProgress"></i
+              <span
+                class="bar"
+                aria-hidden="true"
+                [style.--done]="share.done / 100"
+                [style.--moving]="share.inProgress / 100"
+                ><i class="done"></i><i class="moving"></i
               ></span>
               <span class="percent" aria-hidden="true">{{ doneWords(share) }}</span>
             </span>
@@ -108,7 +107,7 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
           /></a>
         }
       </div>
-      @if (drawn() && !rows) {
+      @if (open() && !rows) {
         <div listEmpty class="state" [attr.aria-busy]="!failed() || null">
           @if (failed()) {
             <p i18n>This group did not load.</p>
@@ -134,8 +133,6 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
       --sk-line: 12px;
       --sk-short: 40%;
       display: block;
-      /* The clip while the height eases follows the card's corners. */
-      border-radius: var(--radius-lane);
     }
     .head {
       display: flex;
@@ -223,22 +220,27 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
       white-space: nowrap;
     }
     .bar {
-      display: flex;
+      position: relative;
       inline-size: var(--share-bar);
       block-size: var(--share-line);
       border-radius: var(--share-line);
       background: var(--strip-track);
       overflow: hidden;
     }
+    /* Each part the bar's full width, scaled to its share from the start (in progress after done): only the transform changes. */
     .bar i {
-      display: block;
-      transition: inline-size var(--dur-slow) var(--curve-move);
+      position: absolute;
+      inset: 0;
+      transform-origin: left;
+      transition: transform var(--dur-slow) var(--curve-move);
     }
     .done {
       background: var(--st-done);
+      transform: scaleX(var(--done));
     }
     .moving {
       background: var(--st-progress);
+      transform: translateX(calc(var(--done) * 100%)) scaleX(var(--moving));
     }
     .open {
       display: grid;
@@ -332,13 +334,6 @@ export class BacklogGroup {
   private readonly list = viewChild.required(BacklogList);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef = inject(DestroyRef);
-  private readonly injector = inject(Injector);
-  private easing: Animation | null = null;
-  /** A fold closing: its rows stay while the card eases to its head, then go. */
-  protected readonly closing = signal(false);
-  protected readonly drawn = computed(() => this.open() || this.closing());
-  /** The next change of the card's height is the end of a close, already eased. */
-  private settled = false;
 
   protected readonly foldId = computed(() => `wl-group-${this.id().slice('epic:'.length)}`);
   protected readonly share = computed(() => {
@@ -369,77 +364,7 @@ export class BacklogGroup {
   });
 
   constructor() {
-    afterNextRender(() => this.easeHeight());
-    let was: boolean | null = null;
-    effect(() => {
-      const open = this.open();
-      untracked(() => {
-        if (was && !open) this.close();
-        else if (open && this.closing()) this.reopen();
-        was = open;
-      });
-    });
-  }
-
-  /** Eases the card from its rows to its head, clipped, and only then takes the rows away; at once without motion. */
-  private close(): void {
-    const card = this.host.querySelector<HTMLElement>('app-backlog-list .card');
-    const head = card?.querySelector<HTMLElement>('.head');
-    if (!card || !head || !this.host.animate || reducedMotion() || reordering().size) return;
-    const top = this.host.getBoundingClientRect().top;
-    const to =
-      head.getBoundingClientRect().bottom -
-      top +
-      parseFloat(getComputedStyle(card).paddingBlockEnd);
-    this.closing.set(true);
-    const easing = this.ease(this.host.offsetHeight, to, 'forwards');
-    void easing.finished
-      .catch(() => undefined)
-      .then(() => {
-        if (this.easing !== easing) return;
-        this.settled = true;
-        this.closing.set(false);
-        afterNextRender(() => this.stopEasing(easing), { injector: this.injector });
-      });
-  }
-
-  /** Opened again while it closed: the rows are still there, so the card eases back from where it is. */
-  private reopen(): void {
-    const from = this.host.getBoundingClientRect().height;
-    const card = this.host.querySelector<HTMLElement>('app-backlog-list');
-    this.closing.set(false);
-    if (card) this.ease(from, card.offsetHeight);
-  }
-
-  private stopEasing(easing: Animation): void {
-    if (this.easing !== easing) return;
-    easing.cancel();
-    this.easing = null;
-    this.host.style.overflow = '';
-  }
-
-  /** The host's height from `from` to `to`, clipped meanwhile; replaces an easing still running. */
-  private ease(from: number, to: number, fill: FillMode = 'none'): Animation {
-    const style = getComputedStyle(this.host);
-    this.easing?.cancel();
-    this.host.style.overflow = 'clip';
-    const easing = (this.easing = this.host.animate(
-      { blockSize: [`${from}px`, `${to}px`] },
-      {
-        duration: parseFloat(style.getPropertyValue('--dur-base')) || 0,
-        easing: style.getPropertyValue('--curve-move').trim() || 'ease',
-        fill,
-      },
-    ));
-    // Started now, not on the next frame: begun from a resize observer, a pending start would let one frame paint the new height first (a flicker of the groups below).
-    easing.startTime = document.timeline.currentTime;
-    if (fill === 'none')
-      void easing.finished
-        .catch(() => undefined)
-        .finally(() => {
-          if (this.easing === easing) this.host.style.overflow = '';
-        });
-    return easing;
+    afterNextRender(() => this.follow());
   }
 
   protected stepKey(event: KeyboardEvent): void {
@@ -459,22 +384,45 @@ export class BacklogGroup {
     this.list().focusHeading();
   }
 
-  /** The card's height eases from where it was to where it is whenever its rows change it (a fold, rows arriving, Show more), clipped meanwhile, so the groups under it slide; not while a reorder slides rows (its own motion), not when the width changed (a resized window), and instant under reduced motion. */
-  private easeHeight(): void {
+  /** When its rows change the card's height (a fold, rows arriving, Show more), the height changes at once (the design system animates no height) and what follows the group slides from where it stood to its place (FLIP on transform, `--dur-base` on `--curve-move`, added to any slide already running, so two groups changing together compose); the rows it newly shows (a fold opened, rows arrived, Show more) fade in; a row a drop put there does not, as the drag flew it into its place. Not while a reorder slides (its own motion), not when the width changed (a resized window), and nothing under reduced motion. */
+  private follow(): void {
     const card = this.host.querySelector<HTMLElement>('app-backlog-list');
     if (!card || typeof ResizeObserver !== 'function' || !this.host.animate) return;
     let height = card.offsetHeight;
     let width = card.offsetWidth;
+    const parts = () => [
+      ...card.querySelectorAll<HTMLElement>('li[data-key], .foot, .drop, .state'),
+    ];
+    let seen = new Set(parts());
     const observer = new ResizeObserver(() => {
       const [from, to] = [height, card.offsetHeight];
       const turned = card.offsetWidth !== width;
       height = to;
       width = card.offsetWidth;
-      const settled = this.settled;
-      this.settled = false;
-      if (from === to || turned || settled || this.closing()) return;
-      if (reordering().size || reducedMotion()) return;
-      this.ease(from, to);
+      // What it shows now that it did not show at the last change; a row a drop just put here (its ring on) flew into its place already.
+      const shown = parts();
+      const fresh = shown.filter((el) => !seen.has(el) && !el.classList.contains('wl-landed'));
+      seen = new Set(shown);
+      if (from === to || turned || reordering().size || reducedMotion()) return;
+      const style = getComputedStyle(this.host);
+      const timing = {
+        duration: parseFloat(style.getPropertyValue('--dur-base')) || 0,
+        easing: style.getPropertyValue('--curve-move').trim() || 'ease',
+      };
+      // Started now, not on the next frame: begun from a resize observer, a pending start would paint one frame at the new place first.
+      const now = document.timeline.currentTime;
+      for (let el = this.host.nextElementSibling; el; el = el.nextElementSibling) {
+        const slide = el.animate(
+          [{ transform: `translateY(${from - to}px)` }, { transform: 'none' }],
+          { ...timing, composite: 'add' },
+        );
+        slide.startTime = now;
+      }
+      if (to < from) return;
+      for (const el of fresh) {
+        const fade = el.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+        fade.startTime = now;
+      }
     });
     observer.observe(card);
     this.destroyRef.onDestroy(() => observer.disconnect());

@@ -1506,6 +1506,25 @@ describe('BacklogPage, grouped by epic', () => {
     expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
   });
 
+  it('shows no lead and keeps the pane’s heading out of sight until the project’s types are known, so none is replaced by another', async () => {
+    const plain = { ...FLEET, types: FLEET.types.filter((each) => each.level === 'standard') };
+    const project = gate();
+    const { el, text, fixture } = await render(
+      { ...GROUPED, 'GET /projects/FLT': ok(plain) },
+      { held: { 'GET /projects/FLT': project.promise }, settle: false },
+    );
+    fixture.detectChanges();
+    expect(el.querySelector('app-page-header .wl-lead p')).toBeNull();
+    expect(el.querySelector<HTMLElement>('#wl-backlog-pane')?.style.visibility).toBe('hidden');
+    project.open();
+    await fixture.whenStable();
+    expect(text(el.querySelector('app-page-header .wl-lead p'))).toBe(
+      'Your order: what is on top is worked on next.',
+    );
+    expect(el.querySelector<HTMLElement>('#wl-backlog-pane')?.style.visibility).toBe('');
+    expect(text(el.querySelector('#wl-backlog-pane'))).toBe('Backlog');
+  });
+
   it('says "No epics yet" in the lead and shows the one "No epic" group when the project has none', async () => {
     const { el, text } = await render({
       ...GROUPED,
@@ -1882,6 +1901,67 @@ describe('BacklogPage, grouped by epic', () => {
       await fixture.whenStable();
       expect(orders(server)).toEqual([{ keys: ['FLT-180'], after: 'FLT-212' }]);
       expect(folds(el)[0]).toBe('Depot handover');
+    });
+
+    it('keeps focus on an epic’s fold when its move is refused and the page is read again', async () => {
+      const answer = gate();
+      const { fixture, el } = await render(
+        {
+          ...GROUPED,
+          'POST /projects/FLT/order': {
+            status: 409,
+            body: { statusCode: 409, code: 'place_changed', message: 'x' },
+          },
+        },
+        { held: { 'POST /projects/FLT/order': answer.promise } },
+      );
+      fold(el, 0)?.focus();
+      const moving = (
+        fixture.componentInstance as unknown as {
+          moveEpic(key: string, place: { before?: string; after?: string }): Promise<unknown>;
+        }
+      ).moveEpic('FLT-180', { after: 'FLT-212' });
+      // Shown at once, focus on its fold there, while the answer is on its way.
+      await vi.waitFor(() => expect(document.activeElement).toBe(fold(el, 1)));
+      answer.open();
+      await moving;
+      // The read put the group back in its place, a move in the DOM, which drops a browser's focus (jsdom keeps it, so it is dropped here).
+      (document.activeElement as HTMLElement | null)?.blur();
+      await fixture.whenStable();
+      expect(folds(el)[0]).toBe('Driver app works offline in tunnels and car parks');
+      await vi.waitFor(() => expect(document.activeElement).toBe(fold(el, 0)));
+    });
+
+    it('puts focus on a failed group’s fold once its Try again brings its rows', async () => {
+      const { fixture, el, text } = await render({
+        ...GROUPED,
+        [group('FLT-212')]: ['offline', page(inEpic(HANDOVER, 'FLT-3'))],
+      });
+      const again = [...el.querySelectorAll<HTMLButtonElement>('app-backlog-group button')].find(
+        (button) => text(button) === 'Try again',
+      );
+      again?.focus();
+      again?.click();
+      await fixture.whenStable();
+      expect(el.querySelector('li[data-key="FLT-3"]')).not.toBeNull();
+      await vi.waitFor(() => expect(document.activeElement).toBe(fold(el, 1)));
+    });
+
+    it('puts focus on the first epic "Show more epics" brought', async () => {
+      const third = { ...EPICS.items[0]!, key: 'FLT-240', title: 'Stop sheet redesign' };
+      const { fixture, el, text } = await render({
+        ...GROUPED,
+        [EPICS_PAGE]: ok({ ...EPICS, nextCursor: 'c1' }),
+        'GET /projects/FLT/epics?limit=20&cursor=c1': ok({ items: [third], nextCursor: null }),
+        [group('FLT-240')]: page([]),
+      });
+      const more = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => text(button) === 'Show more epics',
+      );
+      more?.focus();
+      more?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(document.activeElement).toBe(fold(el, 2)));
     });
   });
 });
