@@ -34,10 +34,10 @@ for (const width of [1280, 390]) {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme });
         await page.goto('/styleguide');
-        // The styleguide is one long page: on a busy machine it draws this far in more than the default five seconds.
+        // The project's expect timeout covers the long page's first draw (playwright.config.ts).
         await expect(
           page.getByRole('heading', { level: 2, name: 'Links between issues' }),
-        ).toBeVisible({ timeout: 15_000 });
+        ).toBeVisible();
       });
 
       test('a link row is the issue list’s row: its height, divider, hover and ring', async ({

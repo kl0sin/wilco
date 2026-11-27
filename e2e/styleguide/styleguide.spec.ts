@@ -973,23 +973,44 @@ test('the skeleton waits, then shimmers; under reduced motion it waits and stand
   page,
 }) => {
   const skeleton = page.locator('.wl-skeleton').first();
+  // The fade-in's own clock, not the test's: it is paused and set just before its delay ends and just after it, so a busy machine cannot outrun --delay-busy. Only the fade-in is paused, so a shimmer still runs where it would.
   const look = () =>
-    skeleton.evaluate((node) => ({
-      opacity: getComputedStyle(node).opacity,
-      animations: node
+    skeleton.evaluate((node) => {
+      const fade = node
         .getAnimations()
-        .map((animation) => (animation as CSSAnimation).animationName),
-    }));
+        .find((animation) => (animation as CSSAnimation).animationName === 'wl-fade-in');
+      const timing = fade?.effect?.getComputedTiming();
+      const opacityAt = (time: number) => {
+        fade?.pause();
+        if (fade) fade.currentTime = time;
+        return getComputedStyle(node).opacity;
+      };
+      const delay = Number(timing?.delay);
+      return {
+        waits: delay > 0,
+        before: opacityAt(delay - 1),
+        after: opacityAt(delay + Number(timing?.activeDuration)),
+        animations: node
+          .getAnimations()
+          .map((animation) => (animation as CSSAnimation).animationName),
+      };
+    });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/styleguide/pages/loading');
-  expect((await look()).opacity).toBe('0');
-  await page.waitForTimeout(600);
-  expect(await look()).toEqual({ opacity: '1', animations: ['wl-fade-in', 'wl-shimmer'] });
+  expect(await look()).toEqual({
+    waits: true,
+    before: '0',
+    after: '1',
+    animations: ['wl-fade-in', 'wl-shimmer'],
+  });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/styleguide/pages/loading');
-  expect((await look()).opacity).toBe('0');
-  await page.waitForTimeout(600);
-  expect((await look()).opacity).toBe('1');
+  expect(await look()).toEqual({
+    waits: true,
+    before: '0',
+    after: '1',
+    animations: ['wl-fade-in'],
+  });
   expect(await moving(page)).toEqual([]);
 });
 
