@@ -151,12 +151,8 @@ describe('ConfirmDialog', () => {
     // The region exists as soon as the dialog names it, before anything was said.
     expect(document.getElementById('wl-announcer')).not.toBeNull();
     vi.useFakeTimers();
-    try {
-      announcePolitely(host.injector, 'Revoking…');
-      vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
-    } finally {
-      vi.useRealTimers();
-    }
+    announcePolitely(host.injector, 'Revoking…');
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS);
     const owner = dialog()?.querySelector('[aria-owns]');
     expect(owner?.getAttribute('aria-owns')).toBe('wl-announcer');
     expect(document.getElementById('wl-announcer')?.textContent).toBe('Revoking…');

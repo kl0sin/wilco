@@ -37,8 +37,6 @@ async function render() {
 }
 
 describe('SaveBar', () => {
-  afterEach(() => vi.useRealTimers());
-
   it('appears when dirty, as a region named "Unsaved changes"', async () => {
     const { fixture, region, host } = await render();
     expect(region()).toBeNull();

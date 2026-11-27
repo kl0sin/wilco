@@ -319,14 +319,15 @@ describe('OrgFieldsSection', () => {
     [...(dialog()?.querySelectorAll('button') ?? [])]
       .find((node) => text(node) === 'Retire Customer')
       ?.click();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const busyMore = el.querySelector('[aria-label="More for Customer"]');
+    const busyMore = () => el.querySelector('[aria-label="More for Customer"]');
     const otherMore = el.querySelector('[aria-label="More for Due"]');
-    expect([
-      busyMore?.getAttribute('aria-disabled'),
-      otherMore?.getAttribute('aria-disabled'),
-      !!busyMore?.closest('li')?.querySelector('.wl-spinner'),
-    ]).toEqual(['true', null, true]);
+    await vi.waitFor(() =>
+      expect([
+        busyMore()?.getAttribute('aria-disabled'),
+        otherMore?.getAttribute('aria-disabled'),
+        !!busyMore()?.closest('li')?.querySelector('.wl-spinner'),
+      ]).toEqual(['true', null, true]),
+    );
     const retired = { ...customer, version: 2, retiredAt: '2026-11-22T09:00:00.000Z' };
     answer(new Response(JSON.stringify(retired), { status: 200 }));
     await settle();

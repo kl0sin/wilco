@@ -908,9 +908,8 @@ describe('Select', () => {
         ['n', 78],
       ] as const)
         await press(document.activeElement, key, code);
-      await new Promise((done) => setTimeout(done, 300));
-      await settle();
-      expect(said(document.activeElement)).toBe('Anna K.');
+      // Past the type-ahead's wait for more keys.
+      await vi.waitFor(() => expect(said(document.activeElement)).toBe('Anna K.'));
     });
 
     it('reaches an option by type-ahead on its label when the template draws other text first', async () => {
@@ -923,9 +922,8 @@ describe('Select', () => {
         ['i', 73],
       ] as const)
         await press(document.activeElement, key, code);
-      await new Promise((done) => setTimeout(done, 300));
-      await settle();
-      expect(said(document.activeElement)).toBe('Piotr');
+      // Past the type-ahead's wait for more keys.
+      await vi.waitFor(() => expect(said(document.activeElement)).toBe('Piotr'));
     });
 
     it('draws the property look with its chevron, and the field look unchanged', async () => {

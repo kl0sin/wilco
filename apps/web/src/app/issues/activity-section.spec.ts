@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import type { ActivityItem, ActivityShow, Comment } from '@wilco/contracts';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { BUSY_DELAY_MS } from '../ui/atoms/button';
+import { fakeClock } from '../ui/atoms/testing';
 import { By } from '@angular/platform-browser';
 import { ActivitySection, type ComposerState } from './activity-section';
 import type { CommentWriting } from './activity-list';
@@ -111,15 +112,16 @@ describe('ActivitySection', () => {
   it('says politely that earlier changes are loading once the wait lasts, and nothing for a quick answer', async () => {
     const { fixture } = await render(true);
     const said = () => document.getElementById('wl-announcer')?.textContent ?? '';
+    const elapse = fakeClock(fixture);
     fixture.componentRef.setInput('loading', true);
-    await fixture.whenStable();
+    await elapse(BUSY_DELAY_MS - 1);
     fixture.componentRef.setInput('loading', false);
-    await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, BUSY_DELAY_MS + ANNOUNCE_DELAY_MS + 50));
+    await elapse(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS);
     expect(said()).not.toBe('Loading earlier changes…');
     fixture.componentRef.setInput('loading', true);
-    await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, BUSY_DELAY_MS + ANNOUNCE_DELAY_MS + 50));
+    await elapse(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS - 1);
+    expect(said()).not.toBe('Loading earlier changes…');
+    await elapse(1);
     expect(said()).toBe('Loading earlier changes…');
   });
 
@@ -210,9 +212,9 @@ describe('ActivitySection', () => {
     const { el, fixture, text } = await render(true, [created], show);
     const foot = el.querySelector('app-entries-foot');
     const before = text(foot);
+    const elapse = fakeClock(fixture);
     fixture.componentRef.setInput('loading', true);
-    await fixture.whenStable();
-    await new Promise((resolve) => setTimeout(resolve, BUSY_DELAY_MS + ANNOUNCE_DELAY_MS + 50));
+    await elapse(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS);
     expect([before, document.getElementById('wl-announcer')?.textContent]).toEqual([words, busy]);
   });
 

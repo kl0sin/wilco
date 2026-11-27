@@ -1,5 +1,4 @@
 import { TestBed } from '@angular/core/testing';
-import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { DescriptionCard } from './description-card';
 
 const SOURCE = '# Steps\n\nSign in on a tablet.';
@@ -106,12 +105,13 @@ describe('DescriptionCard', () => {
       draft: 'Left here',
       restored: true,
     });
-    await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS));
-    expect([
-      text(el.querySelector('.actions .restored')),
-      el.querySelector('.restored app-icon')?.getAttribute('aria-hidden'),
-      document.getElementById('wl-announcer')?.textContent,
-    ]).toEqual(['Restored what you were writing.', 'true', 'Restored what you were writing.']);
+    await vi.waitFor(() =>
+      expect([
+        text(el.querySelector('.actions .restored')),
+        el.querySelector('.restored app-icon')?.getAttribute('aria-hidden'),
+        document.getElementById('wl-announcer')?.textContent,
+      ]).toEqual(['Restored what you were writing.', 'true', 'Restored what you were writing.']),
+    );
     fixture.componentRef.setInput('restored', false);
     await fixture.whenStable();
     expect(el.querySelector('.restored')).toBeNull();
@@ -189,9 +189,10 @@ describe('DescriptionCard', () => {
     el.querySelector('textarea')?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true }),
     );
-    await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS));
-    expect(document.getElementById('wl-announcer')?.textContent).toBe(
-      'Not saved: a description has at most 50,000 characters.',
+    await vi.waitFor(() =>
+      expect(document.getElementById('wl-announcer')?.textContent).toBe(
+        'Not saved: a description has at most 50,000 characters.',
+      ),
     );
     expect([
       el.querySelector('.count')?.classList.contains('over'),

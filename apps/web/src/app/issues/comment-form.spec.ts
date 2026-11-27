@@ -1,6 +1,7 @@
 import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
+import { fakeClock } from '../ui/atoms/testing';
 import { CommentForm } from './comment-form';
 import { DESCRIPTION_EDITOR } from './description-field';
 
@@ -29,8 +30,6 @@ class Host {
   acts = 0;
   cancels = 0;
 }
-
-const wait = () => new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS));
 
 /** The editor's loader never answers: the plain text area takes the typing, as while the chunk loads. */
 async function render(
@@ -120,11 +119,12 @@ describe('CommentForm', () => {
   });
 
   it('says once why Ctrl or ⌘ and Enter sends nothing over the limit', async () => {
-    const { key, host } = await render('x'.repeat(50_001));
+    const { fixture, key, host } = await render('x'.repeat(50_001));
     const region = () => document.getElementById('wl-announcer');
     const said: string[] = [];
+    const elapse = fakeClock(fixture);
     key({ key: 'Enter', ctrlKey: true });
-    await wait();
+    await elapse(ANNOUNCE_DELAY_MS);
     const observer = new MutationObserver(() => said.push(region()?.textContent ?? ''));
     expect(region()?.textContent).toBe('Not sent: a comment has at most 50,000 characters.');
     observer.observe(region() as HTMLElement, {
@@ -132,7 +132,7 @@ describe('CommentForm', () => {
       characterData: true,
       subtree: true,
     });
-    await wait();
+    await elapse(ANNOUNCE_DELAY_MS);
     observer.disconnect();
     expect([said.filter(Boolean), host.acts]).toEqual([[], 0]);
   });
@@ -169,11 +169,12 @@ describe('CommentForm', () => {
 
   it('says a restored draft beside the actions, and once aloud', async () => {
     const { el } = await render('Left here', { restored: true });
-    await wait();
-    expect([
-      el.querySelector('.restored')?.textContent?.trim(),
-      document.getElementById('wl-announcer')?.textContent,
-    ]).toEqual(['Restored what you were writing.', 'Restored what you were writing.']);
+    await vi.waitFor(() =>
+      expect([
+        el.querySelector('.restored')?.textContent?.trim(),
+        document.getElementById('wl-announcer')?.textContent,
+      ]).toEqual(['Restored what you were writing.', 'Restored what you were writing.']),
+    );
   });
 
   it('shows a refusal in the status line', async () => {

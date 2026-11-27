@@ -201,8 +201,9 @@ describe('FilterMenu', () => {
       'No match for “zz”.',
       null,
     ]);
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(document.getElementById('wl-announcer')?.textContent).toBe('No match for “zz”.');
+    await vi.waitFor(() =>
+      expect(document.getElementById('wl-announcer')?.textContent).toBe('No match for “zz”.'),
+    );
     if (input) input.value = 'ta';
     input?.dispatchEvent(new Event('input', { bubbles: true }));
     await settle();

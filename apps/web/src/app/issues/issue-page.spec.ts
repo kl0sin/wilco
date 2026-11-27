@@ -9,6 +9,7 @@ import { fakeServer, type Call, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
 import { Toasts } from '../toasts/toasts';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
+import { fakeClock } from '../ui/atoms/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { keepDraft, readDraft } from '../session/drafts';
@@ -2281,7 +2282,7 @@ describe('IssuePage: the stream of comments and changes', () => {
   beforeEach(() => localStorage.clear());
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.useRealTimers();
+    // The real clock comes back in the test setup, once what a faked one still had due has run.
     localStorage.clear();
   });
 
@@ -2396,10 +2397,17 @@ describe('IssuePage: the stream of comments and changes', () => {
     const { fixture } = await render({
       'GET /issues/FLT-449/activity': stream([titled, first, created]),
     });
-    await goTo(`comment-${COMMENT_ID}`, fixture);
-    await vi.waitFor(() => expect(document.activeElement).toBe(row(COMMENT_ID)));
-    await new Promise((done) => setTimeout(done, 100));
+    const elapse = fakeClock(fixture);
+    const landing = TestBed.inject(Router).navigateByUrl(`/#comment-${COMMENT_ID}`);
+    await elapse(0);
+    await landing;
+    await elapse(0);
+    expect(document.activeElement).toBe(row(COMMENT_ID));
+    // .3s is 300 ms: not 0.3 ms, and not the 700 ms of a token that cannot be read.
+    await elapse(299);
     expect(row(COMMENT_ID)?.classList.contains('wl-landed')).toBe(true);
+    await elapse(1);
+    expect(row(COMMENT_ID)?.classList.contains('wl-landed')).toBe(false);
   });
 
   it('reads a comment that is not loaded through it, then lands on it', async () => {

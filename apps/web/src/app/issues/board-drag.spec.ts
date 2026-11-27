@@ -104,7 +104,6 @@ describe('the board drag', () => {
     made?.drag.destroy();
     made?.root.remove();
     document.querySelectorAll('.wl-lifted').forEach((each) => each.remove());
-    vi.useRealTimers();
   });
 
   describe('its arithmetic', () => {

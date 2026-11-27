@@ -2,10 +2,10 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ANNOUNCE_DELAY_MS } from '../atoms/announce';
 import { BUSY_DELAY_MS } from '../atoms/button';
+import { fakeClock } from '../atoms/testing';
 import { EntriesFoot } from './entries-foot';
 
 const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 @Component({
   imports: [EntriesFoot],
@@ -48,9 +48,10 @@ describe('EntriesFoot', () => {
 
   it('keeps its place and focus while busy: aria-busy and a spinner, no second ask, and its busy words said once the wait lasts', async () => {
     const { fixture, host, button, el } = await render();
+    const elapse = fakeClock(fixture);
     button()?.focus();
     host.busy.set(true);
-    await fixture.whenStable();
+    await elapse(0);
     button()?.click();
     expect([
       host.asked,
@@ -59,17 +60,19 @@ describe('EntriesFoot', () => {
       document.activeElement === button(),
       announced(),
     ]).toEqual([0, 'true', true, true, '']);
-    await wait(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS + 20);
+    await elapse(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS - 1);
+    expect(announced()).toBe('');
+    await elapse(1);
     expect(announced()).toBe('Loading earlier changes…');
   });
 
   it('says nothing when the page arrived before the wait lasted', async () => {
     const { fixture, host } = await render();
+    const elapse = fakeClock(fixture);
     host.busy.set(true);
-    await fixture.whenStable();
+    await elapse(BUSY_DELAY_MS - 1);
     host.busy.set(false);
-    await fixture.whenStable();
-    await wait(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS + 20);
+    await elapse(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS);
     expect(announced()).toBe('');
   });
 });

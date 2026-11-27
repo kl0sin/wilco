@@ -40,7 +40,6 @@ const settle = () => vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS);
 
 describe('LinkSearch', () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
 
   it('asks nothing under two characters, and answers null', async () => {
     const { search: s, calls } = setup({});

@@ -12,9 +12,9 @@ import { fleetIssue, listItem } from '../issues/testing';
 import { ThemeService } from '../theme/theme.service';
 import { ToastService } from '../toasts/toast.service';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
-import { BUSY_DELAY_MS } from '../ui/atoms/button';
 import { refocusAfterRender } from '../ui/atoms/refocus';
-import { open, placeholderName, type CommandMenuHandle } from './command-menu';
+import { fakeClock } from '../ui/atoms/testing';
+import { SAY_OPENED_MS, open, placeholderName, type CommandMenuHandle } from './command-menu';
 import { DEPOT, DISPATCH } from './testing';
 
 @Component({ template: '' })
@@ -137,7 +137,11 @@ async function at(
   await fixture.whenStable();
   const opener = document.getElementById('opener') as HTMLButtonElement;
   opener.focus();
-  const settle = () => fixture.whenStable();
+  let elapse: ((ms: number) => Promise<void>) | undefined;
+  // Under a faked clock whenStable() would wait on a timer that never runs: render and run what is due now instead.
+  const settle = () => (elapse ? elapse(0) : fixture.whenStable());
+  /** Fakes the clock from here on (press, type and settle follow it) and answers the step that lets the product's time pass. */
+  const clock = () => (elapse = fakeClock(fixture));
   let handle: CommandMenuHandle = open(TestBed.inject(Injector), opener);
   await settle();
   const press = async (key: string, init: KeyboardEventInit = {}) => {
@@ -174,6 +178,7 @@ async function at(
     searched,
     asked,
     reopen,
+    clock,
     handle: () => handle,
   };
 }
@@ -548,20 +553,23 @@ describe('CommandMenu', () => {
     await type('conn');
     expect(count()).toBe('1 result');
     await searched();
-    await new Promise((resolve) => setTimeout(resolve, 300 + ANNOUNCE_DELAY_MS + 50));
-    expect(document.getElementById('wl-announcer')?.textContent).toBe('1 result');
+    await vi.waitFor(() =>
+      expect(document.getElementById('wl-announcer')?.textContent).toBe('1 result'),
+    );
     // A miss says its sentence in place of the count, once the search answered.
     await type('zzqx');
     expect(count()).toBe('No results');
     await searched();
-    await new Promise((resolve) => setTimeout(resolve, 300 + ANNOUNCE_DELAY_MS + 50));
-    expect(document.getElementById('wl-announcer')?.textContent).toBe('Nothing matches zzqx.');
+    await vi.waitFor(() =>
+      expect(document.getElementById('wl-announcer')?.textContent).toBe('Nothing matches zzqx.'),
+    );
     // A missing key says its whole sentence.
     await type('dpf-99');
     await searched();
-    await new Promise((resolve) => setTimeout(resolve, 300 + ANNOUNCE_DELAY_MS + 50));
-    expect(document.getElementById('wl-announcer')?.textContent).toBe(
-      'No DPF-99. It does not exist, or you cannot see it.',
+    await vi.waitFor(() =>
+      expect(document.getElementById('wl-announcer')?.textContent).toBe(
+        'No DPF-99. It does not exist, or you cannot see it.',
+      ),
     );
   });
 
@@ -594,8 +602,6 @@ describe('CommandMenu', () => {
       return { reply, release };
     }
     const DOCK = 'Dock doors stay locked after the night shift';
-    /** Waits past the debounce without waiting for requests a spec holds (`whenStable` would). */
-    const waited = () => new Promise((resolve) => setTimeout(resolve, 200));
     /** Types without waiting for requests a spec holds. */
     const typeNow = async (text: string) => {
       const input = field();
@@ -629,11 +635,12 @@ describe('CommandMenu', () => {
           path === '/issues/DPF-11' ? lookup.reply : found(hit('DPF-110', 'Dock ramp lights')),
       });
       await type('dpf-11');
-      await waited();
-      expect(options()).toEqual([
-        '> DPF-11 Looking up this key…',
-        'DPF-110 Dock ramp lights Depot floor',
-      ]);
+      await vi.waitFor(() =>
+        expect(options()).toEqual([
+          '> DPF-11 Looking up this key…',
+          'DPF-110 Dock ramp lights Depot floor',
+        ]),
+      );
       lookup.release({ status: 200, body: issue });
       await searched();
       expect(options()).toEqual([
@@ -705,11 +712,12 @@ describe('CommandMenu', () => {
       field()?.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
       );
-      await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS + 50));
-      expect([dialog() !== null, document.getElementById('wl-announcer')?.textContent]).toEqual([
-        true,
-        'Still searching',
-      ]);
+      await vi.waitFor(() =>
+        expect([dialog() !== null, document.getElementById('wl-announcer')?.textContent]).toEqual([
+          true,
+          'Still searching',
+        ]),
+      );
     });
 
     it('keeps the list at its height while the search runs, and lets it take its own once the answer lands', async () => {
@@ -746,14 +754,17 @@ describe('CommandMenu', () => {
 
     it('drops an answer for an older query', async () => {
       const first = held();
-      const { searched } = await at('/projects/DSP/board', {
+      const { searched, asked } = await at('/projects/DSP/board', {
         issues: (path) => (path.includes('text=do&') ? first.reply : found()),
       });
+      // Past the debounce without waiting for the request the spec holds (`whenStable` would).
+      const sent = (text: string) =>
+        vi.waitFor(() => expect(asked).toContain(`/issues?text=${text}&limit=20`));
       await typeNow('do');
-      await waited();
+      await sent('do');
       // "dock" answers with nothing, then the late answer for "do" lands with a row that would match "dock".
       await typeNow('dock');
-      await waited();
+      await sent('dock');
       first.release(found(hit('DSP-31', 'Dock schedule for the early shift')));
       await searched();
       expect(options()).toEqual([]);
@@ -1160,18 +1171,19 @@ describe('CommandMenu', () => {
         null,
         opener,
       ]);
-      await later(ANNOUNCE_DELAY_MS + 50);
-      expect(said()).toBe('Moved DSP-14 to Ready for QA.');
+      await vi.waitFor(() => expect(said()).toBe('Moved DSP-14 to Ready for QA.'));
     });
 
     it('says no success sentence when the commit answers false', async () => {
       const commit = vi.fn(() => Promise.resolve(false));
-      const { press } = await at('/issues/DSP-14', {
+      const { press, clock } = await at('/issues/DSP-14', {
         page: { subject: ISSUE, verbs: [move(commit)] },
       });
+      const elapse = clock();
       await press('Enter');
       await press('Enter');
-      await later(ANNOUNCE_DELAY_MS + 50);
+      // When a success sentence would be due.
+      await elapse(ANNOUNCE_DELAY_MS);
       expect([commit.mock.calls.length, dialog(), said()]).toEqual([1, null, '']);
     });
 
@@ -1184,12 +1196,13 @@ describe('CommandMenu', () => {
       await first.press('Enter');
       expect([crumbs(), selected()]).toEqual([['Assign DSP-14 to'], null]);
       await first.press('Enter');
-      await later(ANNOUNCE_DELAY_MS + 50);
-      expect([commit.mock.calls.length, said(), dialog() !== null]).toEqual([
-        0,
-        'Assign DSP-14 to: Find a person. 3 results. Pick a person.',
-        true,
-      ]);
+      await vi.waitFor(() =>
+        expect([commit.mock.calls.length, said(), dialog() !== null]).toEqual([
+          0,
+          'Assign DSP-14 to: Find a person. 3 results. Pick a person.',
+          true,
+        ]),
+      );
       first.handle().close();
       await first.reopen();
       await first.type('assign');
@@ -1247,18 +1260,25 @@ describe('CommandMenu', () => {
       await type('end');
       expect(options()).toEqual(['End Route stability now']);
       await press('Enter');
-      await later(300 + ANNOUNCE_DELAY_MS + 50);
-      expect([commit.mock.calls.length, said(), dialog() !== null]).toEqual([0, 'Pick one.', true]);
+      await vi.waitFor(() =>
+        expect([commit.mock.calls.length, said(), dialog() !== null]).toEqual([
+          0,
+          'Pick one.',
+          true,
+        ]),
+      );
     });
 
     it('says why a fast Enter did nothing after the step’s own sentence, not under it', async () => {
-      const { press } = await at('/issues/DSP-14', {
+      const { press, clock } = await at('/issues/DSP-14', {
         page: { subject: ISSUE, verbs: [assign()] },
       });
+      const elapse = clock();
       await press('Enter');
-      await later(50);
+      // The second Enter comes while the step's own sentence is still due.
+      await elapse(50);
       await press('Enter');
-      await later(600);
+      await elapse(SAY_OPENED_MS + ANNOUNCE_DELAY_MS);
       expect(said()).toBe('Assign DSP-14 to: Find a person. 3 results. Pick a person.');
     });
 
@@ -1272,8 +1292,7 @@ describe('CommandMenu', () => {
       await press('Enter');
       await press('ArrowDown');
       await press('Enter');
-      await later(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS + 50);
-      expect(said()).toBe('Ending the sprint…');
+      await vi.waitFor(() => expect(said()).toBe('Ending the sprint…'));
     });
 
     it('waits on an option that waits, busy, ignoring Escape, the arrows, Enter, Back, Close, the veil and a close from Mod+K until the answer, then closes without giving focus back', async () => {
@@ -1376,7 +1395,7 @@ describe('CommandMenu', () => {
     it('keeps a step as it opened when a late search answer lands, and Back shows the root without it', async () => {
       let release: (reply: Reply) => void = () => undefined;
       const reply = new Promise<Reply>((resolve) => (release = resolve));
-      const { searched } = await at('/issues/DSP-14', {
+      const { searched, asked } = await at('/issues/DSP-14', {
         page: { subject: ISSUE, verbs: [assign()] },
         issues: () => reply,
       });
@@ -1384,18 +1403,18 @@ describe('CommandMenu', () => {
       if (!input) throw new Error('the menu is not open');
       input.value = 'as';
       input.dispatchEvent(new Event('input'));
-      await later(200);
       // The search is on its way; Assign, a verb of the issue on screen, may be selected meanwhile.
-      expect(selected()).toBe('Assign DSP-14 to…');
+      await vi.waitFor(() => expect([asked.length, selected()]).toEqual([1, 'Assign DSP-14 to…']));
       input.dispatchEvent(
         new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
       );
-      await later(20);
+      await vi.waitFor(() =>
+        expect([crumbs(), options()]).toEqual([
+          ['Assign DSP-14 to'],
+          ['Unassigned', '> Anna K. (you)', 'Jan S.'],
+        ]),
+      );
       const step = options();
-      expect([crumbs(), step]).toEqual([
-        ['Assign DSP-14 to'],
-        ['Unassigned', '> Anna K. (you)', 'Jan S.'],
-      ]);
       release(found(hit('DSP-31', 'Assign the dock doors to the night shift')));
       await searched();
       expect(options()).toEqual(step);
@@ -1420,29 +1439,31 @@ describe('CommandMenu', () => {
         'No option matches “zz”. Clear the text to see every choice.',
       ]);
       await press('Enter');
-      await later(ANNOUNCE_DELAY_MS + 50);
-      expect([said(), crumbs()]).toEqual(['Pick a status.', ['Move DSP-14 to']]);
+      await vi.waitFor(() =>
+        expect([said(), crumbs()]).toEqual(['Pick a status.', ['Move DSP-14 to']]),
+      );
     });
 
     it('says the step’s label, note and counts on entering, with the locked options counted apart, and the root’s on leaving', async () => {
       const one = await at('/issues/DSP-14', { page: { subject: ISSUE, verbs: [move()] } });
       await one.press('Enter');
-      await later(300 + ANNOUNCE_DELAY_MS + 50);
-      expect(said()).toBe(
-        'Move DSP-14 to: Pick a status. 2 results, 1 not allowed from Code review.',
+      await vi.waitFor(() =>
+        expect(said()).toBe(
+          'Move DSP-14 to: Pick a status. 2 results, 1 not allowed from Code review.',
+        ),
       );
       await one.press('Escape');
-      await later(300 + ANNOUNCE_DELAY_MS + 50);
-      expect(said()).toMatch(/^Search or jump to\. \d+ results$/);
+      await vi.waitFor(() => expect(said()).toMatch(/^Search or jump to\. \d+ results$/));
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
       const two = await at('/issues/DSP-14', {
         page: { subject: ISSUE, verbs: [move(saved(), ['To do', 'In QA'])] },
       });
       await two.press('Enter');
-      await later(300 + ANNOUNCE_DELAY_MS + 50);
-      expect(said()).toBe(
-        'Move DSP-14 to: Pick a status. 2 results, 2 not allowed from Code review.',
+      await vi.waitFor(() =>
+        expect(said()).toBe(
+          'Move DSP-14 to: Pick a status. 2 results, 2 not allowed from Code review.',
+        ),
       );
       vi.restoreAllMocks();
       TestBed.resetTestingModule();
@@ -1450,9 +1471,10 @@ describe('CommandMenu', () => {
       await end.type('end sprint');
       await end.searched();
       await end.press('Enter');
-      await later(300 + ANNOUNCE_DELAY_MS + 50);
-      expect(said()).toBe(
-        'End Route stability now?: Confirm. Unfinished issues go back to the backlog. 2 results.',
+      await vi.waitFor(() =>
+        expect(said()).toBe(
+          'End Route stability now?: Confirm. Unfinished issues go back to the backlog. 2 results.',
+        ),
       );
     });
 

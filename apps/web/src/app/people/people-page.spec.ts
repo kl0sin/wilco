@@ -134,7 +134,6 @@ async function render(routes: Record<string, Reply | readonly Reply[]>, options:
 const ok = (body: unknown): Reply => ({ status: 200, body });
 const roleOf = (person: UserListItem) => `PATCH /users/${person.id}/role`;
 const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('PeoplePage', () => {
   afterEach(() => {
@@ -214,13 +213,11 @@ describe('PeoplePage', () => {
   it('says "Nobody matches “xyz”." with Clear search, and announces it through the summary', async () => {
     const { el, names, type, button, settle } = await render({ 'GET /users': ok(PEOPLE) });
     await type('xyz');
-    await wait(450);
     expect(names()).toEqual([]);
     expect(el.textContent).toContain('Nobody matches “xyz”.');
-    expect(announced()).toBe('Nobody matches “xyz”.');
+    await vi.waitFor(() => expect(announced()).toBe('Nobody matches “xyz”.'));
     await type('jan');
-    await wait(450);
-    expect(announced()).toBe('Showing people matching jan');
+    await vi.waitFor(() => expect(announced()).toBe('Showing people matching jan'));
     button('Clear search')?.click();
     await settle();
     expect(names()).toEqual(['Anna K.', 'Jan S.', 'Piotr', 'Tom R.']);
@@ -403,7 +400,7 @@ describe('PeoplePage', () => {
     expect(document.querySelector('[role="dialog"]')).not.toBeNull();
     button('Cancel', document)?.click();
     await settle();
-    await wait(0);
+    await new Promise((resolve) => setTimeout(resolve));
     expect(document.activeElement).toBe(button('More for Piotr'));
   });
 

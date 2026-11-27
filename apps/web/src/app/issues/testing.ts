@@ -484,9 +484,10 @@ export const BOARD: Board = {
   doneMore: false,
 };
 
-/** Polls until `ready` holds (2 s at most), for what arrives after a lazy chunk and a timer. */
+/** Polls until `ready` holds (10 s at most, a ceiling for a busy machine), for what arrives after a lazy chunk and a timer. */
 async function until(ready: () => boolean, what: string): Promise<void> {
-  for (let i = 0; i < 200 && !ready(); i++) await new Promise((done) => setTimeout(done, 10));
+  const end = Date.now() + 10_000;
+  while (!ready() && Date.now() < end) await new Promise((done) => setTimeout(done, 10));
   if (!ready()) throw new Error(`Timed out waiting for ${what}`);
 }
 

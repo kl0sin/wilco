@@ -59,8 +59,6 @@ async function render(works: boolean | boolean[]) {
 }
 
 describe('CopyButton', () => {
-  afterEach(() => vi.useRealTimers());
-
   it('is a button named by its label that shows the word Copy', async () => {
     const { button } = await render(true);
     expect([button.type, button.getAttribute('aria-label'), button.textContent?.trim()]).toEqual([

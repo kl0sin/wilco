@@ -6,7 +6,6 @@ import { ToastService } from '../toasts/toast.service';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
-import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { NewProjectPage } from './new-project-page';
 
 async function render(
@@ -320,11 +319,12 @@ describe('NewProjectPage, sending and saying', () => {
     await type('key', 'f');
     field('key').focus();
     await submit();
-    await new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS));
-    expect([document.activeElement, document.getElementById('wl-announcer')?.textContent]).toEqual([
-      field('key'),
-      'This is not a key yet.',
-    ]);
+    await vi.waitFor(() =>
+      expect([
+        document.activeElement,
+        document.getElementById('wl-announcer')?.textContent,
+      ]).toEqual([field('key'), 'This is not a key yet.']),
+    );
   });
   it('drops an error as soon as the field it is about is edited', async () => {
     const { type, submit, said } = await render();

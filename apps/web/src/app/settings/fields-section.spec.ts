@@ -6,7 +6,6 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
-import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { FieldsSection } from './fields-section';
 import { SettingsStore } from './settings.store';
 import {
@@ -25,7 +24,6 @@ const ok = (body: unknown): Reply => ({ status: 200, body });
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
 const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
-const said = () => new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS + 20));
 /** The text of the elements an element's aria-describedby names. */
 const description = (node: Element | null | undefined) =>
   (node?.getAttribute('aria-describedby') ?? '')
@@ -360,8 +358,7 @@ describe('FieldsSection', () => {
     expect(description(named('Show Due for Task'))).toBe('');
     named('Show Due for Bug')?.click();
     await settle();
-    await said();
-    expect(announced()).toBe('Choose at least one type.');
+    await vi.waitFor(() => expect(announced()).toBe('Choose at least one type.'));
     expect(description(named('Show Due for Task'))).toBe('Choose at least one type.');
     expect(description(named('Show Due for Bug'))).toBe('Choose at least one type.');
     expect(description(named('Chosen types'))).toBe('Choose at least one type.');
@@ -371,8 +368,7 @@ describe('FieldsSection', () => {
     const { named, settle } = await render(loaded());
     named('Chosen types')?.click();
     await settle();
-    await said();
-    expect(announced()).toBe('Choose at least one type.');
+    await vi.waitFor(() => expect(announced()).toBe('Choose at least one type.'));
   });
 
   it('lets "Show in" a long project name wrap beside its switch', async () => {

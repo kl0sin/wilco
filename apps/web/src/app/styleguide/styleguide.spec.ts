@@ -166,12 +166,13 @@ describe('Styleguide', () => {
     );
     foot?.focus();
     foot?.click();
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    await fixture.whenStable();
-    expect(times().slice(2)).toEqual([
-      ['2026-11-16T08:00', 'Mon 16 Nov, 08:00'],
-      ['2025-11-03T10:20', 'Mon 3 Nov 2025, 10:20'],
-    ]);
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(times().slice(2)).toEqual([
+        ['2026-11-16T08:00', 'Mon 16 Nov, 08:00'],
+        ['2025-11-03T10:20', 'Mon 3 Nov 2025, 10:20'],
+      ]);
+    });
     expect(
       el.querySelector('section[aria-labelledby="styleguide-config-parts"] app-entries-foot'),
     ).toBeNull();

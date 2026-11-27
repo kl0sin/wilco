@@ -8,7 +8,6 @@ const say = (text: string, stillWanted?: () => boolean) =>
 
 describe('announcePolitely', () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
 
   it('says the text politely in one region nobody sees, only after the region was emptied', () => {
     say('Creating project…');

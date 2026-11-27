@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+
 /** The style rules of a list of rules: those at its top level, or with `media` those inside an `@media` or `@container` rule whose condition says it. */
 const rulesOf = (rules: CSSRuleList, media?: string): CSSStyleRule[] =>
   [...rules].flatMap((rule) => {
@@ -17,3 +19,13 @@ export const declared = (element: Element, property: string, media?: string): st
     .map((rule) => rule.style.getPropertyValue(property))
     .filter(Boolean)
     .join(' | ');
+
+/** For specs only: fakes the clock from now on and answers a step that renders, lets `ms` of the product's time pass (its timers run, each in order) and renders again, so a test waits for a delay exactly instead of sleeping for it on a machine that may be slow. Call it after the first `whenStable()`: the zoneless scheduler's own timer would never run before it. A timer the product set before on the real clock still goes when the product clears it. The test setup takes the real clock back after each test. */
+export function fakeClock(fixture: { detectChanges(): void }): (ms: number) => Promise<void> {
+  vi.useFakeTimers({ shouldClearNativeTimers: true });
+  return async (ms) => {
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(ms);
+    fixture.detectChanges();
+  };
+}

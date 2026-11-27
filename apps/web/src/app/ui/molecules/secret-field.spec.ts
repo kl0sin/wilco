@@ -42,8 +42,6 @@ async function render(works: boolean | boolean[]) {
 }
 
 describe('SecretField', () => {
-  afterEach(() => vi.useRealTimers());
-
   it('shows the value in a read-only mono field named Token and described by the warning', async () => {
     const { field, describedBy } = await render(true);
     expect([

@@ -78,8 +78,8 @@ interface MenuData {
 }
 
 /** The time the list takes to settle before its count is said: after opening, and after typing. */
-const SAY_OPENED_MS = 500;
-const SAY_TYPED_MS = 300;
+export const SAY_OPENED_MS = 500;
+export const SAY_TYPED_MS = 300;
 /** The veil always left below the card under 900 px, the on-screen keyboard open or not ("List cap under 900 px"). */
 const VEIL_BELOW_PX = 120;
 /** The words of New issue “…” shown on its row; the title takes up to 100 (the query's cap). */

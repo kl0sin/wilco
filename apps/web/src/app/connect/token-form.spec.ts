@@ -117,31 +117,27 @@ describe('TokenForm', () => {
 
   it('asks for a project when "Only these" has none, and says so to a screen reader', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout'] });
-    try {
-      const { host, type, choose, radio, boxes, submit, text, fixture } = await render();
-      await type('Fleet only');
-      await choose(radio('Only these'));
-      await submit();
-      vi.advanceTimersByTime(ANNOUNCE_DELAY_MS + 50);
-      fixture.detectChanges();
-      expect(host.sent).toEqual([]);
-      expect(text()).toContain('Choose at least one project.');
-      expect(document.activeElement).toBe(boxes()[0]);
-      expect(document.getElementById('wl-announcer')?.textContent).toBe(
-        'Choose at least one project.',
-      );
-      // The group stays described by it, so coming back to it says it again.
-      const group = boxes()[0]?.closest('fieldset');
-      expect(group?.querySelector('legend')?.textContent?.trim()).toBe('Projects');
-      expect(
-        document.getElementById(group?.getAttribute('aria-describedby') ?? '')?.textContent?.trim(),
-      ).toBe('Choose at least one project.');
-      // The system's radio and the shared selection tile, not a copy of them.
-      expect(radio('Only these')?.classList.contains('wl-radio')).toBe(true);
-      expect(boxes()[0]?.closest('label')?.classList.contains('wl-choice-tile')).toBe(true);
-    } finally {
-      vi.useRealTimers();
-    }
+    const { host, type, choose, radio, boxes, submit, text, fixture } = await render();
+    await type('Fleet only');
+    await choose(radio('Only these'));
+    await submit();
+    vi.advanceTimersByTime(ANNOUNCE_DELAY_MS + 50);
+    fixture.detectChanges();
+    expect(host.sent).toEqual([]);
+    expect(text()).toContain('Choose at least one project.');
+    expect(document.activeElement).toBe(boxes()[0]);
+    expect(document.getElementById('wl-announcer')?.textContent).toBe(
+      'Choose at least one project.',
+    );
+    // The group stays described by it, so coming back to it says it again.
+    const group = boxes()[0]?.closest('fieldset');
+    expect(group?.querySelector('legend')?.textContent?.trim()).toBe('Projects');
+    expect(
+      document.getElementById(group?.getAttribute('aria-describedby') ?? '')?.textContent?.trim(),
+    ).toBe('Choose at least one project.');
+    // The system's radio and the shared selection tile, not a copy of them.
+    expect(radio('Only these')?.classList.contains('wl-radio')).toBe(true);
+    expect(boxes()[0]?.closest('label')?.classList.contains('wl-choice-tile')).toBe(true);
   });
 
   it('says when the person sees no project and offers only All projects', async () => {

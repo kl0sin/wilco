@@ -1,10 +1,8 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { ResolutionsEditor } from './resolutions-editor';
 
 const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
-const said = () => new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS + 20));
 
 @Component({
   imports: [ResolutionsEditor],
@@ -199,27 +197,24 @@ describe('ResolutionsEditor', () => {
     second?.focus();
     el.querySelector('form')?.requestSubmit();
     await settle();
-    await said();
+    await vi.waitFor(() => expect(announced()).toBe('Each resolution once.'));
     expect(host.saved).toEqual([]);
     expect(document.activeElement).toBe(second);
     expect(second?.getAttribute('aria-invalid')).toBe('true');
-    expect(announced()).toBe('Each resolution once.');
   });
 
   it('says the server’s sentence once, as it shows it', async () => {
     const { fixture, settle } = await render();
     fixture.componentInstance.error.set('Only done statuses take resolutions.');
     await settle();
-    await said();
-    expect(announced()).toBe('Only done statuses take resolutions.');
+    await vi.waitFor(() => expect(announced()).toBe('Only done statuses take resolutions.'));
   });
 
   it('says where a moved resolution went, as the reorder list does', async () => {
     const { button, settle } = await render();
     button('Move No repro up')?.click();
     await settle();
-    await said();
-    expect(announced()).toBe('No repro moved to position 2.');
+    await vi.waitFor(() => expect(announced()).toBe('No repro moved to position 2.'));
   });
 
   it('reads the stored list once: an emptied list stays empty when the settings answer again', async () => {

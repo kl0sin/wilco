@@ -1,7 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { ChangeField, CreateField, CustomField } from '@wilco/contracts';
-import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { FieldForm } from './field-form';
 import { customer, due } from './testing';
 
@@ -28,7 +27,6 @@ class Host {
 const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
 const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
 const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
-const said = () => new Promise((resolve) => setTimeout(resolve, ANNOUNCE_DELAY_MS + 20));
 
 async function render(field: CustomField | null = null) {
   const fixture = TestBed.createComponent(Host);
@@ -148,8 +146,7 @@ describe('FieldForm', () => {
     await settle();
     button('Move Contoso up')?.click();
     await settle();
-    await said();
-    expect(announced()).toBe('Contoso moved to position 1.');
+    await vi.waitFor(() => expect(announced()).toBe('Contoso moved to position 1.'));
     button('Retire Northwind')?.click();
     await settle();
     button('Add option')?.click();

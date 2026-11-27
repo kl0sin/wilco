@@ -1,6 +1,9 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { ANNOUNCE_DELAY_MS } from './announce';
+import { BUSY_DELAY_MS } from './button';
 import { ResultSummary } from './result-summary';
+import { fakeClock } from './testing';
 
 @Component({
   imports: [ResultSummary],
@@ -19,114 +22,108 @@ class Host {
 }
 
 const announced = () => document.getElementById('wl-announcer')?.textContent ?? null;
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** From a change to its sentence in the live region: it holds for --delay-busy, then the region's own delay. */
+const DUE = BUSY_DELAY_MS + ANNOUNCE_DELAY_MS;
 
 async function render() {
   const fixture = TestBed.createComponent(Host);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const line = () => el.querySelector('app-result-summary')?.textContent?.trim() ?? '';
-  return { fixture, line, settle: () => fixture.whenStable() };
+  return { fixture, line, elapse: fakeClock(fixture) };
 }
 
 describe('ResultSummary', () => {
   afterEach(() => document.getElementById('wl-announcer')?.replaceChildren());
 
   it('shows the text and announces a change once', async () => {
-    const { fixture, line, settle } = await render();
+    const { fixture, line, elapse } = await render();
     expect(line()).toBe('Showing all issues.');
     // The first sentence arrives with the page: nothing is said for it.
-    await wait(450);
+    await elapse(DUE);
     expect(announced() ?? '').toBe('');
     fixture.componentInstance.text.set('Showing issues assigned to Anna K.');
-    await settle();
-    await wait(450);
+    await elapse(DUE - 1);
+    expect(announced() ?? '').toBe('');
+    await elapse(1);
     expect([line(), announced()]).toEqual([
       'Showing issues assigned to Anna K.',
       'Showing issues assigned to Anna K.',
     ]);
     document.getElementById('wl-announcer')?.replaceChildren();
-    await settle();
-    await wait(450);
+    await elapse(DUE);
     expect(announced()).toBe('');
   });
 
   it('says nothing when the text is null', async () => {
-    const { fixture, line, settle } = await render();
+    const { fixture, line, elapse } = await render();
     fixture.componentInstance.text.set(null);
-    await settle();
-    await wait(450);
+    await elapse(DUE);
     expect([line(), announced() ?? '']).toEqual(['', '']);
   });
 
   it('shows "Updating…" only after --delay-busy and never announces it', async () => {
-    const { fixture, line, settle } = await render();
+    const { fixture, line, elapse } = await render();
     fixture.componentInstance.busy.set(true);
-    await settle();
+    await elapse(BUSY_DELAY_MS - 1);
     expect(line()).toBe('Showing all issues.');
-    await wait(350);
-    await settle();
+    await elapse(1);
     expect(line()).toBe('Updating…');
+    await elapse(DUE);
     expect(announced() ?? '').not.toContain('Updating');
     fixture.componentInstance.busy.set(false);
-    await settle();
+    await elapse(0);
     expect(line()).toBe('Showing all issues.');
   });
 
   it('announces the same sentence again after it changed and came back', async () => {
-    const { fixture, settle } = await render();
+    const { fixture, elapse } = await render();
     fixture.componentInstance.text.set('Showing issues of type Bug.');
-    await settle();
-    await wait(450);
+    await elapse(DUE);
     fixture.componentInstance.text.set('Showing all issues.');
-    await settle();
-    await wait(450);
+    await elapse(DUE);
     expect(announced()).toBe('Showing all issues.');
   });
 
   it('waits until the sentence has held for --delay-busy, so typing is said once, not per key', async () => {
-    const { fixture, settle } = await render();
+    const { fixture, elapse } = await render();
     for (const query of ['a', 'an', 'ann']) {
       fixture.componentInstance.text.set(`Showing people matching ${query}`);
-      await settle();
-      await wait(150);
+      await elapse(BUSY_DELAY_MS - 1);
       expect(announced() ?? '').toBe('');
     }
-    await wait(300);
+    await elapse(ANNOUNCE_DELAY_MS);
+    expect(announced() ?? '').toBe('');
+    await elapse(1);
     expect(announced()).toBe('Showing people matching ann');
   });
 
   it('says the same sentence again for a new revision (another answer with the same words), once', async () => {
-    const { fixture, settle } = await render();
+    const { fixture, elapse } = await render();
     fixture.componentInstance.text.set('Showing issues matching your filters.');
     fixture.componentInstance.revision.set(1);
-    await settle();
-    await wait(450);
+    await elapse(DUE);
     expect(announced()).toBe('Showing issues matching your filters.');
     document.getElementById('wl-announcer')?.replaceChildren();
     fixture.componentInstance.revision.set(2);
-    await settle();
-    await wait(450);
+    await elapse(DUE);
     expect(announced()).toBe('Showing issues matching your filters.');
     document.getElementById('wl-announcer')?.replaceChildren();
-    await settle();
-    await wait(450);
+    await elapse(DUE);
     expect(announced()).toBe('');
   });
 
   it('says `spoken` instead of the line when it is given, and the line again when it is not', async () => {
-    const { fixture, line, settle } = await render();
+    const { fixture, line, elapse } = await render();
     fixture.componentInstance.text.set('Showing issues labelled legacy-sync.');
     fixture.componentInstance.spoken.set('Nothing matches these filters.');
-    await settle();
-    await wait(450);
+    await elapse(DUE);
     expect([line(), announced()]).toEqual([
       'Showing issues labelled legacy-sync.',
       'Nothing matches these filters.',
     ]);
     fixture.componentInstance.spoken.set(null);
-    await settle();
-    await wait(450);
+    await elapse(DUE);
     expect(announced()).toBe('Showing issues labelled legacy-sync.');
   });
 });

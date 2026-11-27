@@ -142,17 +142,13 @@ describe('the description editor', () => {
     const editor = await ready();
     // The text is written back once typing has rested (150 ms): the test's clock runs that rest, so a busy machine cannot outlast a wait.
     vi.useFakeTimers();
-    try {
-      typeAfter(editor, 'two', ' (2)');
-      typeAfter(editor, 'no', 'pe');
-      expect(host.value()).toBe(source);
-      vi.runOnlyPendingTimers();
-      expect(host.value()).toBe(
-        '* one\n* two (2)\n\n| Device  | Kept |\n|---------|------|\n| Pixel 7 | nope   |\n',
-      );
-    } finally {
-      vi.useRealTimers();
-    }
+    typeAfter(editor, 'two', ' (2)');
+    typeAfter(editor, 'no', 'pe');
+    expect(host.value()).toBe(source);
+    vi.runOnlyPendingTimers();
+    expect(host.value()).toBe(
+      '* one\n* two (2)\n\n| Device  | Kept |\n|---------|------|\n| Pixel 7 | nope   |\n',
+    );
   });
 
   it('opens what it cannot draw as a named "Kept as Markdown" block, and names each task box', async () => {

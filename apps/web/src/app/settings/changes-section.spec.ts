@@ -9,6 +9,7 @@ import { ANNA } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { BUSY_DELAY_MS } from '../ui/atoms/button';
+import { fakeClock } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { ChangesSection } from './changes-section';
 import { SettingsStore } from './settings.store';
@@ -120,15 +121,20 @@ describe('ChangesSection', () => {
   });
 
   it('says it is loading earlier changes when the wait lasts', async () => {
-    const { more, server } = await render({ 'GET /projects/FLT/changes': ok(FLEET_CHANGES) });
+    const { fixture, more, server } = await render({
+      'GET /projects/FLT/changes': ok(FLEET_CHANGES),
+    });
     const fake = vi.mocked(globalThis.fetch).getMockImplementation();
     vi.mocked(globalThis.fetch).mockImplementation((input, init) =>
       String(input).includes('cursor')
         ? new Promise<Response>(() => undefined)
         : fake!(input, init),
     );
+    const elapse = fakeClock(fixture);
     more()?.click();
-    await new Promise((resolve) => setTimeout(resolve, BUSY_DELAY_MS + ANNOUNCE_DELAY_MS + 40));
+    await elapse(BUSY_DELAY_MS + ANNOUNCE_DELAY_MS - 1);
+    expect(announced()).toBe('');
+    await elapse(1);
     expect(announced()).toBe('Loading earlier changes…');
     expect(more()?.getAttribute('aria-busy')).toBe('true');
     expect(server.calls.length).toBeGreaterThan(0);

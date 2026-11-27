@@ -109,10 +109,7 @@ async function render(filters: Partial<Filters> = {}, project: ProjectDetail = F
 }
 
 describe('FilterBar', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    overlay()?.replaceChildren();
-  });
+  afterEach(() => overlay()?.replaceChildren());
 
   it('shows the pills in the URL’s key order after the text field', async () => {
     const { el, pills, field } = await render();

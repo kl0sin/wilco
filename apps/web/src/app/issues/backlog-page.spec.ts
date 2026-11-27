@@ -17,6 +17,7 @@ import type { DragDrop } from './pointer-drag';
 import {
   backlogItem,
   createInDialog,
+  dialogClosed,
   FLEET,
   fleetIssue,
   NEW_ISSUE_VERB,
@@ -89,10 +90,13 @@ async function render(
   const field = () => el.querySelector<HTMLButtonElement>('app-new-issue-button button');
   const title = () =>
     document.querySelector<HTMLTextAreaElement>('app-new-issue-dialog textarea.title');
+  /** Creates through the dialog and waits for the answer and, when it created, the dialog's fall. */
   const add = async (text: string) => {
     createInDialog(await newIssueDialog(fixture), text);
     await fixture.whenStable();
-    await new Promise((done) => setTimeout(done, 200));
+    if (!document.querySelector('app-new-issue-dialog .closing')) return;
+    await dialogClosed();
+    await fixture.whenStable();
   };
   const row = (key: string) => el.querySelector<HTMLElement>(`li[data-key="${key}"]`);
   const press = async (key: string, arrow: 'ArrowUp' | 'ArrowDown', on: 'a' | 'button' = 'a') => {
@@ -354,8 +358,13 @@ describe('BacklogPage', () => {
     });
     field()?.focus();
     await add('Dark map style');
-    expect(TestBed.inject(ToastService).message()).toBe('This project is archived.');
-    expect(field()).toBeNull();
+    // The page reads its project again before New issue goes.
+    await vi.waitFor(() =>
+      expect([TestBed.inject(ToastService).message(), field()]).toEqual([
+        'This project is archived.',
+        null,
+      ]),
+    );
     await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
   });
 

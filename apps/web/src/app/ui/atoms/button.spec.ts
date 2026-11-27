@@ -69,8 +69,6 @@ async function render() {
 const classes = (node: Element | null) => [...(node?.classList ?? [])].sort();
 
 describe('ButtonDirective', () => {
-  afterEach(() => vi.useRealTimers());
-
   it('is the line button at 36 px when nothing is chosen, and keeps the native element', async () => {
     const { el } = await render();
     const bare = el.querySelector('#bare');

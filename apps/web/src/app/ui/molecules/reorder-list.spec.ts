@@ -82,10 +82,7 @@ async function render(items?: readonly Kind[]) {
 }
 
 describe('ReorderList', () => {
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.restoreAllMocks();
-  });
+  afterEach(() => vi.restoreAllMocks());
 
   it('renders each item through the row template with its index', async () => {
     const { el, names } = await render();

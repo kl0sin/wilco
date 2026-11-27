@@ -11,6 +11,7 @@ import { IssueListPage } from './issue-list-page';
 import {
   FLEET,
   createInDialog,
+  dialogClosed,
   fleetIssue,
   listItem,
   newIssueDialog,
@@ -103,11 +104,13 @@ async function render(
       return copy.textContent?.replace(/\s+/g, ' ').trim();
     });
   const press = async (text: string) => createInDialog(await newIssueDialog(fixture), text);
-  /** Creates through the dialog and waits for the answer and the dialog's fall. */
+  /** Creates through the dialog and waits for the answer and, when it created, the dialog's fall. */
   const add = async (text: string) => {
     await press(text);
     await fixture.whenStable();
-    await new Promise((done) => setTimeout(done, 200));
+    if (!document.querySelector('app-new-issue-dialog .closing')) return;
+    await dialogClosed();
+    await fixture.whenStable();
   };
   const said = () => TestBed.inject(ToastService).message();
   const more = () =>
@@ -507,12 +510,15 @@ describe('IssueListPage', () => {
     field()?.focus();
     await add('Crew switcher in the header');
     await fixture.whenStable();
-    expect([
-      field(),
-      TestBed.inject(ToastService).message(),
-      document.activeElement,
-      el.querySelectorAll('ul[aria-label="Issues"] > li').length,
-    ]).toEqual([null, 'Only people with access can add issues here.', el.querySelector('h1'), 1]);
+    // The page reads its project again before the dialog goes.
+    await vi.waitFor(() =>
+      expect([
+        field(),
+        TestBed.inject(ToastService).message(),
+        document.activeElement,
+        el.querySelectorAll('ul[aria-label="Issues"] > li').length,
+      ]).toEqual([null, 'Only people with access can add issues here.', el.querySelector('h1'), 1]),
+    );
   });
   const ARCHIVED = '2026-11-13T10:00:00.000Z';
   it('shows "Fleet is archived. It is read-only." and no New issue for an archived project', async () => {
@@ -560,12 +566,15 @@ describe('IssueListPage', () => {
     field()?.focus();
     await add('Crew switcher in the header');
     await fixture.whenStable();
-    expect([
-      field(),
-      TestBed.inject(ToastService).message(),
-      !!el.querySelector('app-banner'),
-      document.activeElement,
-    ]).toEqual([null, 'This project is archived.', true, el.querySelector('h1')]);
+    // The page reads its project again before the dialog goes.
+    await vi.waitFor(() =>
+      expect([
+        field(),
+        TestBed.inject(ToastService).message(),
+        !!el.querySelector('app-banner'),
+        document.activeElement,
+      ]).toEqual([null, 'This project is archived.', true, el.querySelector('h1')]),
+    );
   });
   // Members and Settings moved from this header to the sidebar's project views, for every role (project-nav.spec.ts).
   it('says when the next page could not be loaded', async () => {
@@ -681,7 +690,6 @@ describe('IssueListPage filters', () => {
     vi.restoreAllMocks();
     document.getElementById('wl-announcer')?.replaceChildren();
   });
-  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
   const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
   const summaryLine = (el: HTMLElement) =>
     el.querySelector('app-result-summary')?.textContent?.trim();
@@ -782,9 +790,8 @@ describe('IssueListPage filters', () => {
     clear.click();
     await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/'));
     fixture.detectChanges();
-    await wait(20);
     const inText = () => document.activeElement?.getAttribute('aria-label');
-    expect(inText()).toBe('Filter by title or key');
+    await vi.waitFor(() => expect(inText()).toBe('Filter by title or key'));
     late.open();
     await fixture.whenStable();
     expect([rows().length, inText()]).toEqual([2, 'Filter by title or key']);
@@ -800,15 +807,14 @@ describe('IssueListPage filters', () => {
       },
       { url: '/?status=Done' },
     );
-    const step = async (url: string) => {
+    const step = async (url: string, sentence: string) => {
       document.getElementById('wl-announcer')?.replaceChildren();
       await go(fixture, url);
-      await wait(450);
-      return announced();
+      await vi.waitFor(() => expect(announced()).toBe(sentence));
     };
-    expect(await step('/?status=Done&type=Bug')).toBe('Showing issues matching your filters.');
-    expect(await step('/?text=zz')).toBe('Nothing matches these filters.');
-    expect(await step('/?text=zzz')).toBe('Nothing matches these filters.');
+    await step('/?status=Done&type=Bug', 'Showing issues matching your filters.');
+    await step('/?text=zz', 'Nothing matches these filters.');
+    await step('/?text=zzz', 'Nothing matches these filters.');
   });
 
   it('announces "Nothing matches these filters." when a refresh empties the list, and the summary once after a refresh, never a total', async () => {
@@ -820,17 +826,19 @@ describe('IssueListPage filters', () => {
     });
     expect(summaryLine(el)).toBe('Showing all issues.');
     await go(fixture, `/?assignee=${PIOTR_REF.id}`);
-    await wait(450);
-    expect([summaryLine(el), announced()]).toEqual([
-      'Showing issues assigned to Piotr.',
-      'Showing issues assigned to Piotr.',
-    ]);
+    await vi.waitFor(() =>
+      expect([summaryLine(el), announced()]).toEqual([
+        'Showing issues assigned to Piotr.',
+        'Showing issues assigned to Piotr.',
+      ]),
+    );
     await go(fixture, '/?type=Epic');
-    await wait(450);
-    expect([summaryLine(el), announced()]).toEqual([
-      'Showing issues matching your filters.',
-      'Nothing matches these filters.',
-    ]);
+    await vi.waitFor(() =>
+      expect([summaryLine(el), announced()]).toEqual([
+        'Showing issues matching your filters.',
+        'Nothing matches these filters.',
+      ]),
+    );
     expect(el.textContent).not.toMatch(/\d+ issues?/);
   });
 
@@ -851,9 +859,10 @@ describe('IssueListPage filters', () => {
       2,
       'true',
     ]);
-    await wait(350);
-    fixture.detectChanges();
-    expect(summaryLine(el)).toBe('Updating…');
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(summaryLine(el)).toBe('Updating…');
+    });
     late.open();
     await fixture.whenStable();
     expect([summaryLine(el), rows().length, list()?.hasAttribute('aria-busy')]).toEqual([
