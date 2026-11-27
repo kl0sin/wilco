@@ -4,6 +4,9 @@ import {
   EPIC_COLORS,
   childCountsSchema,
   createIssueSchema,
+  deletedIssueItemSchema,
+  deletedIssueListSchema,
+  deletedIssueSchema,
   epicColorSchema,
   epicListSchema,
   epicRefSchema,
@@ -164,5 +167,57 @@ describe('epicListSchema', () => {
       z.safeParse(epicListSchema, { items: [{ ...DRIVER_APP, status: TODO }], nextCursor: null })
         .success,
     ).toBe(false);
+  });
+});
+
+// Deleted issues design, "Contracts": who deleted it and when, and whether a restore can go ahead now.
+describe('a deleted issue', () => {
+  const deleted = {
+    at: '2026-11-27T08:00:00.000Z',
+    by: { id: '019aa0c0-0000-7000-8000-0000000000c1', name: 'Anna K.', image: null },
+  };
+  it('reads as the issue with its deletion and whether it can be restored', () => {
+    const issue = {
+      ...ISSUE,
+      parent: null,
+      epicColor: null,
+      children: null,
+      deleted,
+      restorable: true,
+    };
+    expect(z.parse(deletedIssueSchema, issue)).toEqual(issue);
+    const { deleted: _gone, ...live } = issue;
+    expect(z.safeParse(deletedIssueSchema, live).success).toBe(false);
+    expect(z.safeParse(deletedIssueSchema, { ...issue, restorable: undefined }).success).toBe(
+      false,
+    );
+  });
+  it('lists rows with the type glyph, the deletion and no colour', () => {
+    const item = {
+      id: ROW.id,
+      key: ROW.key,
+      title: ROW.title,
+      type: ROW.type,
+      deleted,
+      restorable: false,
+    };
+    const list = { items: [item], nextCursor: 'abc' };
+    expect(z.parse(deletedIssueListSchema, list)).toEqual(list);
+    expect(z.parse(deletedIssueItemSchema, { ...item, epicColor: 'violet' })).toEqual(item);
+  });
+  it.each([
+    ['no deleter', { at: deleted.at }],
+    ['a deleter with an email', { ...deleted, by: { ...deleted.by, email: 'anna@example.com' } }],
+    ['a time that is not one', { ...deleted, at: 'yesterday' }],
+  ])('refuses a row with %s', (_name, deletion) => {
+    const item = {
+      id: ROW.id,
+      key: ROW.key,
+      title: ROW.title,
+      type: ROW.type,
+      deleted: deletion,
+      restorable: true,
+    };
+    expect(z.safeParse(deletedIssueItemSchema, item).success).toBe(false);
   });
 });

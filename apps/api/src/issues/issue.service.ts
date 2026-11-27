@@ -6,6 +6,9 @@ import {
   type ActivityShow,
   type CreateIssue,
   type CustomValue,
+  type DeletedIssue,
+  type DeletedIssueList,
+  type Deletion,
   EPIC_COLORS,
   type EpicColor,
   type EpicRef,
@@ -48,6 +51,7 @@ import {
   drifted,
   lockVisibleProject,
   projectIdIs,
+  projectNotFound,
   readableProject,
   readersOf,
   visibleProjectIds,
@@ -112,8 +116,12 @@ type IssueCondition = (
     'issue' | 'project' | 'type' | 'status' | 'reporter' | 'assignee'
   >,
 ) => Expression<SqlBool>;
-// The answer, and the row `get` checks the ability on.
-type Loaded = { issue: Issue; subject: IssueSubject };
+// The answer, and the row `get` checks the ability on; with `deleted`, who deleted it, when, and whether a restore can go ahead now.
+type Loaded = {
+  issue: Issue;
+  subject: IssueSubject;
+  deleted?: { deletion: Deletion; restorable: boolean };
+};
 
 // The filters of `search`: any of a list's values (OR), every field combined with AND (decision 44). An absent list is no filter; the contracts never send an empty one. `| undefined` on every field: callers hand parsed arguments over as they are.
 export type IssueFilter = {
@@ -932,6 +940,61 @@ export class IssueService {
     return loaded.issue;
   }
 
+  // `GET /issues/:key/deleted` (deleted issues design, "API"): one deleted issue for the project's Admins. Every "no" is `get`'s 404: a malformed key, a hidden or missing project, a caller without `administer` (checked in memory, before any read of `issue`, so a deleted, a live and a never-used key run the same code), no such number, a live issue. A read: nothing written, no audit entry.
+  async getDeleted(access: Access, issueKey: string): Promise<DeletedIssue> {
+    const parsed = parseIssueKey(issueKey);
+    if (!parsed) throw refuse.issueNotFound();
+    const project = await readableProject(this.db, access, parsed.projectKey).catch(
+      (error: unknown) => {
+        throw isApiError(error, 'project_not_found') ? refuse.issueNotFound() : error;
+      },
+    );
+    if (!administers(access, project)) throw refuse.issueNotFound();
+    const loaded = await this.load(
+      this.db,
+      (eb) =>
+        eb.and([eb('issue.project_id', '=', project.id), eb('issue.number', '=', parsed.number)]),
+      true,
+    );
+    if (!loaded?.deleted) throw refuse.issueNotFound();
+    const { deletion, restorable } = loaded.deleted;
+    return { ...loaded.issue, deleted: deletion, restorable };
+  }
+
+  // `GET /projects/:key/deleted-issues` (deleted issues design, "API"): a page of the project's deleted issues for its Admins, the most recently deleted first, ties by id. The cursor is decoded first, so one that is not ours is 400 whatever the project; a caller without `administer` gets the missing project's 404, not recorded: as if not there.
+  async deletedList(
+    access: Access,
+    projectKey: string,
+    cursor: string | undefined,
+    limit: number,
+  ): Promise<DeletedIssueList> {
+    const after = cursor === undefined ? undefined : decodeDeletedCursor(cursor);
+    const project = await readableProject(this.db, access, projectKey);
+    if (!administers(access, project)) throw projectNotFound();
+    const found = await deletedListQuery(this.db, project.id, after, limit).execute();
+    const page = found.slice(0, limit);
+    const last = page.at(-1);
+    return {
+      items: page.map((row) => ({
+        id: row.id,
+        key: `${project.key}-${row.number}`,
+        title: row.title,
+        type: {
+          id: row.type_id,
+          name: row.type_name,
+          icon: row.type_icon,
+          level: row.type_level as IssueType['level'],
+        },
+        deleted: {
+          at: row.deleted_at.toISOString(),
+          by: { id: row.deleter_id, name: row.deleter_name, image: httpsImage(row.deleter_image) },
+        },
+        restorable: row.restorable,
+      })),
+      nextCursor: found.length > limit && last ? encodeCursor([last.time, last.id]) : null,
+    };
+  }
+
   // Visible, not deleted issues matching every filter, `pageSize` a page, in `order`: one query for the issue list (REST, `rank`) and `search_issues` (MCP, `updated`), decision 44. The project check runs before any filter, so a filter cannot probe a hidden project. A read, not a write path. `db` is a caller's read transaction (the board reads its cards and panel from one snapshot); that caller has settled the sprints first, as a read-only transaction cannot.
   async search(
     access: Access,
@@ -1453,8 +1516,12 @@ export class IssueService {
     return new Map([...people].map(([id, person]) => [id, person.name]));
   }
 
-  // Every issue answer is built here, with the database or a transaction, for the one issue the condition picks.
-  private async load(db: Kysely<DB>, where: IssueCondition): Promise<Loaded | undefined> {
+  // Every issue answer is built here, with the database or a transaction, for the one issue the condition picks: a live one, or with `deleted` (`getDeleted` alone) a deleted one, with its deleter and the restore's own check.
+  private async load(
+    db: Kysely<DB>,
+    where: IssueCondition,
+    deleted = false,
+  ): Promise<Loaded | undefined> {
     const row = await withEpic(
       db.selectFrom('issue').innerJoin('issue_type as type', 'type.id', 'issue.type_id'),
     )
@@ -1499,7 +1566,18 @@ export class IssueService {
         'sprint.number as sprint_number',
         'sprint.name as sprint_name',
       ])
-      .where('issue.deleted_at', 'is', null)
+      .$if(deleted, (query) =>
+        query
+          .innerJoin('user as deleter', 'deleter.id', 'issue.deleted_by')
+          .select([
+            'issue.deleted_at',
+            'deleter.id as deleter_id',
+            'deleter.name as deleter_name',
+            'deleter.image as deleter_image',
+            restorable.as('restorable'),
+          ]),
+      )
+      .where('issue.deleted_at', deleted ? 'is not' : 'is', null)
       .where(where)
       .executeTakeFirst();
     if (!row) return undefined;
@@ -1573,8 +1651,9 @@ export class IssueService {
         parentId: row.epic_id,
         parent: epicRef(row, row.project_key),
         epicColor: row.own_color as EpicColor | null,
+        // A deleted epic's children read as no epic, so it has no share to draw.
         children:
-          row.type_level === 'epic'
+          row.type_level === 'epic' && !deleted
             ? ((await childCounts(db, row.project_id, [row.id])).get(row.id) ?? NO_CHILDREN)
             : null,
         sprint:
@@ -1594,8 +1673,80 @@ export class IssueService {
         })),
         customValues,
       },
+      ...(deleted &&
+      row.deleted_at &&
+      row.deleter_id !== undefined &&
+      row.deleter_name !== undefined
+        ? {
+            deleted: {
+              deletion: {
+                at: row.deleted_at.toISOString(),
+                by: {
+                  id: row.deleter_id,
+                  name: row.deleter_name,
+                  image: httpsImage(row.deleter_image ?? null),
+                },
+              },
+              restorable: row.restorable ?? false,
+            },
+          }
+        : {}),
     };
   }
+}
+
+// The project Admin's right, from the caller's ability in memory: deleting, restoring and the two reads of deleted issues.
+const administers = (access: Access, project: { id: string; visibility: Visibility }) =>
+  allowed(
+    access.ability,
+    'administer',
+    subject('Project', { id: project.id, visibility: project.visibility }),
+  );
+
+// What `restore` checks before it writes (`restore_retired`): its type and its status are both still live. Over the `type` and `status` joins of `load` and the list.
+const restorable = sql<boolean>`(type.retired_at is null and status.retired_at is null)`;
+
+// A page of a project's deleted issues and one row more, newest first, ties by id: the same order and row comparison as `issue_deleted_by_project` (0015), so the planner walks it and stops after the page. Exported so the EXPLAIN of the plan explains the query the service runs.
+export function deletedListQuery(
+  db: Kysely<DB>,
+  projectId: string,
+  after: readonly [string, string] | undefined,
+  limit: number,
+) {
+  return (
+    db
+      .selectFrom('issue')
+      .innerJoin('issue_type as type', 'type.id', 'issue.type_id')
+      .innerJoin('status', 'status.id', 'issue.status_id')
+      // Users are disabled, never deleted: the deleter is always there.
+      .innerJoin('user as deleter', 'deleter.id', 'issue.deleted_by')
+      .select([
+        'issue.id',
+        'issue.number',
+        'issue.title',
+        'issue.deleted_at',
+        utcMicroseconds('issue.deleted_at').as('time'),
+        'type.id as type_id',
+        'type.name as type_name',
+        'type.icon as type_icon',
+        'type.level as type_level',
+        'deleter.id as deleter_id',
+        'deleter.name as deleter_name',
+        'deleter.image as deleter_image',
+        restorable.as('restorable'),
+      ])
+      .where('issue.project_id', '=', projectId)
+      .where('issue.deleted_at', 'is not', null)
+      .$if(after !== undefined, (query) =>
+        query.where(
+          sql<SqlBool>`(issue.deleted_at, issue.id) < (${after?.[0]}::timestamptz, ${after?.[1]}::uuid)`,
+        ),
+      )
+      .orderBy('issue.deleted_at', 'desc')
+      .orderBy('issue.id', 'desc')
+      .limit(limit + 1)
+      .$narrowType<{ deleted_at: Date }>()
+  );
 }
 
 const HISTORY_PAGE = 50;
@@ -1716,6 +1867,10 @@ const decodeHistoryCursor = (cursor: string) => decodeCursor(cursor, historyCurs
 // `[updatedAt, id]` of the last issue `search` read.
 const searchCursor = z.tuple([cursorTime, z.uuid()]);
 const decodeSearchCursor = (cursor: string) => decodeCursor(cursor, searchCursor);
+
+// `[deletedAt, id]` of the last deleted issue sent, the time to the microsecond (deleted issues design, "API").
+const deletedCursor = z.tuple([cursorTime, z.uuid()]);
+const decodeDeletedCursor = (cursor: string) => decodeCursor(cursor, deletedCursor);
 
 // The rank of a new issue: after the project's highest. `rank` is collate "C", so the highest is byte by byte.
 export async function rankAfterLast(trx: Kysely<DB>, projectId: string): Promise<string> {

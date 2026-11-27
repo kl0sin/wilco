@@ -141,6 +141,29 @@ export const issueListItemSchema = z.pick(issueSchema, {
   epicColor: true, // so an epic's own row draws its own tag
 });
 export type IssueListItem = z.infer<typeof issueListItemSchema>;
+
+// Who deleted an issue and when, from the issue's own columns (deleted issues design).
+export const deletionSchema = z.object({ at: z.iso.datetime(), by: personRefSchema });
+export type Deletion = z.infer<typeof deletionSchema>;
+
+// One deleted issue as an Admin reads it: the issue as `GET /issues/:key` would answer it, its deletion, and whether a restore can go ahead now (false only when its status or type was retired after the delete: `restore_retired`).
+export const deletedIssueSchema = z.extend(issueSchema, {
+  deleted: deletionSchema,
+  restorable: z.boolean(),
+});
+export type DeletedIssue = z.infer<typeof deletedIssueSchema>;
+
+// A row of a project's deleted issues. It draws the type glyph as the issue list's row does (an epic's own tag leads a row only in the backlog's One list), so no `epicColor`.
+export const deletedIssueItemSchema = z.extend(
+  z.pick(issueSchema, { id: true, key: true, title: true, type: true }),
+  { deleted: deletionSchema, restorable: z.boolean() },
+);
+export type DeletedIssueItem = z.infer<typeof deletedIssueItemSchema>;
+export const deletedIssueListSchema = z.object({
+  items: z.array(deletedIssueItemSchema),
+  nextCursor: z.nullable(z.string()),
+});
+export type DeletedIssueList = z.infer<typeof deletedIssueListSchema>;
 export const issueListSchema = z.object({
   items: z.array(issueListItemSchema),
   nextCursor: z.nullable(z.string()),

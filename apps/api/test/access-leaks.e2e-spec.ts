@@ -53,6 +53,8 @@ describe('a private project leaks nowhere', () => {
     ['POST', '/projects/SEC/issues', '/projects/NOPE/issues', { title: 'Sneak in' }],
     ['GET', '/issues/SEC-1', '/issues/NOPE-1', undefined],
     ['GET', '/issues/SEC-1/history', '/issues/NOPE-1/history', undefined],
+    ['GET', '/issues/SEC-1/deleted', '/issues/NOPE-1/deleted', undefined],
+    ['GET', '/projects/SEC/deleted-issues', '/projects/NOPE/deleted-issues', undefined],
     ['PATCH', '/issues/SEC-1', '/issues/NOPE-1', { version: 1, title: 'Sneak' }],
     [
       'POST',

@@ -14,6 +14,10 @@ import {
 import {
   type CreateIssue,
   createIssueSchema,
+  type DeletedIssue,
+  type DeletedIssueList,
+  type DeletedIssueListQuery,
+  deletedIssueListQuery,
   type EpicList,
   type EpicListQuery,
   epicListQuery,
@@ -100,6 +104,18 @@ export class IssuesController {
     return this.issues.find(access, query.text, query.limit);
   }
 
+  // A project's deleted issues for its Admins; anyone else gets the missing project's 404 (deleted issues design, "API"). No-store before the work, so a refusal carries it too: a deleted issue's text must not stay in a browser's cache.
+  @Get('projects/:key/deleted-issues')
+  deletedIssues(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Query(new ZodPipe(deletedIssueListQuery)) query: DeletedIssueListQuery,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ): Promise<DeletedIssueList> {
+    response.setHeader('Cache-Control', 'no-store');
+    return this.issues.deletedList(access, key, query.cursor, query.limit);
+  }
+
   @Get('projects/:key/labels')
   labels(@CurrentAccess() access: Access, @Param('key') key: string): Promise<string[]> {
     return this.issues.labels(access, key);
@@ -108,6 +124,17 @@ export class IssuesController {
   @Get('issues/:key')
   get(@CurrentAccess() access: Access, @Param('key') key: string): Promise<Issue> {
     return this.issues.get(access, key);
+  }
+
+  // One deleted issue for the project's Admins; anyone else, and any live or missing key, gets GET /issues/:key's 404. No-store, as the list.
+  @Get('issues/:key/deleted')
+  getDeleted(
+    @CurrentAccess() access: Access,
+    @Param('key') key: string,
+    @Res({ passthrough: true }) response: ServerResponse,
+  ): Promise<DeletedIssue> {
+    response.setHeader('Cache-Control', 'no-store');
+    return this.issues.getDeleted(access, key);
   }
 
   @Get('issues/:key/history')

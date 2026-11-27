@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/mini';
 import {
+  deletedIssueListQuery,
   FILTER_VALUE,
   boardQuery,
   createIssueInput,
@@ -193,5 +194,23 @@ describe('issueSearchQuery', () => {
     ['a project', { text: 'a', project: 'DSP' }],
   ])('refuses %s', (_name, query) => {
     expect(z.safeParse(issueSearchQuery, query).success).toBe(false);
+  });
+});
+
+describe('deletedIssueListQuery', () => {
+  it('takes a cursor and a limit of 1 to 100, 50 by default', () => {
+    expect(z.parse(deletedIssueListQuery, {})).toEqual({ limit: 50 });
+    expect(z.parse(deletedIssueListQuery, { cursor: 'abc', limit: '100' })).toEqual({
+      cursor: 'abc',
+      limit: 100,
+    });
+  });
+  it.each([
+    ['a limit of 0', { limit: '0' }],
+    ['a limit of 101', { limit: '101' }],
+    ['an empty cursor', { cursor: '' }],
+    ['an unknown key', { text: 'route' }],
+  ])('refuses %s', (_name, query) => {
+    expect(z.safeParse(deletedIssueListQuery, query).success).toBe(false);
   });
 });

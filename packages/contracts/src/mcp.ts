@@ -81,6 +81,13 @@ export const issueListQuery = z.strictObject({
 });
 export type IssueListQuery = z.infer<typeof issueListQuery>;
 
+// `GET /api/v1/projects/:key/deleted-issues`: a project's deleted issues for its Admins, newest first, paged (deleted issues design).
+export const deletedIssueListQuery = z.strictObject({
+  cursor: z.optional(cursorInput),
+  limit: z._default(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(100)), 50),
+});
+export type DeletedIssueListQuery = z.infer<typeof deletedIssueListQuery>;
+
 // `GET /api/v1/issues`: the command menu's search across every project the caller can see, by part of the title or the start of a key, as `search_issues` takes `text`. One short page, newest change first, no cursor.
 export const issueSearchQuery = z.strictObject({
   text: textInput,

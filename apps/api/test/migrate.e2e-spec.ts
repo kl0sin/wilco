@@ -11,6 +11,10 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
+  it('ends with the deleted issues index (0015)', () => {
+    expect(migrationNames().at(-1)).toBe('0015_deleted_issues');
+  });
+
   it('applies nothing the second time', async () => {
     await migrateToLatest(TEST_MIGRATION_URL);
     expect((await migrateToLatest(TEST_MIGRATION_URL)).applied).toEqual([]);
