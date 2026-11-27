@@ -1,5 +1,7 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable, Injector, afterNextRender, inject } from '@angular/core';
+import { Router } from '@angular/router';
 import { deletedIssueListSchema, issueSchema, type DeletedIssueList } from '@wilco/contracts';
+import { ToastService } from '../toasts/toast.service';
 import { ApiClient, type ApiResult } from './api-client';
 
 /** Why a restore or a second delete was refused: `forbidden` the person is no longer an Admin of the project, `archived` the project was archived, `retired` the issue's status or type was retired after the delete (a restore only), `gone` the issue is not there for this person, `failed` nothing is known. */
@@ -19,10 +21,14 @@ const reasonOf = (answer: ApiResult<unknown>): DeletedReason => {
   return 'failed';
 };
 
-/** The calls and sentences a restore and a delete share between the issue page and Settings, Deleted issues (deleted issues design, "Undo after a delete"): an app service, so neither feature imports the other. It shows nothing and navigates nowhere: the caller says the outcome. */
+/** The calls and sentences a restore and a delete share between the issue page and Settings, Deleted issues (deleted issues design, "Undo after a delete"): an app service, so neither feature imports the other. Its reads and writes show nothing: the caller says the outcome; only the delete toast's Undo (`undoDelete`), which outlives the issue page, says and navigates itself. */
 @Injectable({ providedIn: 'root' })
 export class DeletedIssues {
   private readonly api = inject(ApiClient);
+  /** The toast and the router are asked for by `undoDelete` alone, when it runs: the stores that read and write through this service say outcomes and never ask for the toast service. */
+  private readonly injector = inject(Injector);
+  /** The keys whose Undo is on its way. */
+  private readonly undoing = new Set<string>();
 
   /** One page of a project's deleted issues, newest first, from the cursor the last page gave. */
   async list(projectKey: string, cursor?: string): Promise<DeletedPage> {
@@ -66,5 +72,40 @@ export class DeletedIssues {
           ? $localize`${key}:key: was not restored. Try again from Settings, Deleted issues.`
           : $localize`${key}:key: was not deleted again. Open it to delete it.`;
     }
+  }
+
+  /** The Undo of "DSP-221 deleted." (deleted issues design, "Undo after a delete"): "Restoring DSP-221…" with no action, so a second press sends nothing; restored, the issue's page opens again when the person is still where the toast was shown (`shownOn`), else they stay and the toast offers Open; refused, the toast says why and the page stays. There is no Undo of it. */
+  async undoDelete(key: string, shownOn: string): Promise<void> {
+    if (this.undoing.has(key)) return;
+    this.undoing.add(key);
+    const toasts = this.injector.get(ToastService);
+    const router = this.injector.get(Router);
+    toasts.show($localize`Restoring ${key}:key:…`, 'done');
+    this.keepFocus();
+    const outcome = await this.restore(key);
+    this.undoing.delete(key);
+    if (!outcome.ok) {
+      toasts.show(this.refusalText(key, outcome.reason, 'restore'));
+      return;
+    }
+    const restored = $localize`${key}:key: restored.`;
+    if (router.url === shownOn && (await router.navigate(['/issues', key])))
+      toasts.show(restored, 'done');
+    else toasts.show(restored, 'done', ['/issues', key]);
+  }
+
+  /** The pressed Undo went with the toast's action: focus goes to the page's heading, never the body (a page's own `focusHeading`, which this area may not import). */
+  private keepFocus(): void {
+    afterNextRender(
+      () => {
+        const now = document.activeElement;
+        if (now !== null && now !== document.body && now.isConnected) return;
+        const heading = document.querySelector<HTMLElement>('main h1');
+        if (!heading) return;
+        if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+        heading.focus();
+      },
+      { injector: this.injector },
+    );
   }
 }

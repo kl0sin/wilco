@@ -225,6 +225,8 @@ describe('IssuePage, a deleted issue', () => {
     expect(store.state()).toBe('deleted');
     expect(readRecentIssues(ANNA.user.id)).toEqual([]);
     expect(TestBed.inject(CommandRegistry).page()?.().verbs ?? []).toEqual([]);
+    // No "More for FLT-221" on the key line (deleted issues plan task 3.1): an Admin's deleted page offers no Delete.
+    expect(el.querySelector('app-issue-header .keyline button')).toBeNull();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true }));
     await settle();
     expect(el.querySelector('app-link-picker')).toBeNull();

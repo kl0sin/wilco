@@ -325,6 +325,10 @@ export class IssuePage {
   protected readonly linkTo = (id: string): string =>
     `${window.location.origin}${this.location.prepareExternalUrl(this.commentPath(id))}`;
   protected readonly canMove = this.canUpdate;
+  /** "More for DSP-221" on the key line (deleted issues design): for the project's Admins (organisation Owners and Admins read as Admins), on a live issue, in a project that is not archived; the command menu's Delete… is offered by the same rule. */
+  protected readonly canDelete = computed(
+    () => this.canUpdate() && this.store.project()?.role === 'Admin',
+  );
   /** "Send to" beside the status pill (d-beacon-signal issue.html): the status the command menu's Move preselects (the first forward target, else the first done one for an open issue; none for a done issue), for a person who may move it; none while a move panel is open, whose note a send would lose. */
   protected readonly next = computed(() => {
     const issue = this.store.issue();
@@ -468,7 +472,7 @@ export class IssuePage {
         edit: () => this.editDescription(),
         comment: () => this.openComposer(),
         link: () => this.openLinking(true),
-        remove: () => void this.removeIssue(),
+        remove: () => void this.removeIssue('command'),
       },
     ),
   );
@@ -542,16 +546,20 @@ export class IssuePage {
       this.toasts.show($localize`The line could not be copied. Copy it from the issue's header.`);
   }
 
-  /** The command menu's Delete…: asked in the app's confirm with Cancel focused, the delete runs while the dialog waits. Deleted: the issue list, then the toast, since a navigation clears toasts. Refused or gone (404): the page stays, the toast says why, focus on the heading (the menu's row is gone). */
-  private async removeIssue(): Promise<void> {
+  /** Delete issue…, from "More for DSP-221" on the key line (`menu`) or the command menu's typed verb (`command`), asked in the app's confirm with Cancel focused, the delete running while the dialog waits (deleted issues design, "Delete on the issue page"). Deleted: out of Recent, the issue list, then the toast with Undo, which the root service runs since this page is gone by then. Not deleted: the page stays, a refusal is said; focus goes back to the "⋯" when it opened the confirm and is still drawn (Cancel, Escape, a 404, a failure), else to the heading (the command menu, or a 403 or an archive that took the "⋯" away with the reread project). */
+  protected async removeIssue(from: 'menu' | 'command'): Promise<void> {
     const issue = this.store.issue();
     const project = this.store.project();
     if (!issue || !project || this.store.state() !== 'ready') return;
     const key = issue.key;
     let outcome: CommentOutcome = { ok: false, reason: 'dropped' };
+    const body = $localize`${key}:key: leaves the issue list, the backlog and the board for everyone. Its history is kept, and an Admin can restore it from Settings, Deleted issues.`;
     const done = await this.confirm.confirm({
       heading: $localize`Delete ${key}:key:?`,
-      body: $localize`${key}:key: leaves the issue list, the backlog and the board for everyone, and its page no longer opens. Its history is kept.`,
+      body:
+        issue.type.level === 'epic'
+          ? `${body} ${$localize`Its issues show no epic until it is restored.`}`
+          : body,
       action: $localize`Delete issue`,
       tone: 'danger',
       busyLabel: $localize`Deleting the issue…`,
@@ -561,8 +569,14 @@ export class IssuePage {
     });
     if (done && outcome.ok) {
       forgetIssue(this.session.person()?.id, key);
-      if (await this.router.navigate(['/projects', project.key]))
-        this.toasts.show($localize`${key}:key: deleted.`, 'done');
+      if (await this.router.navigate(['/projects', project.key])) {
+        const shownOn = this.router.url;
+        const undo = this.deletedIssues;
+        this.toasts.show($localize`${key}:key: deleted.`, 'done', undefined, {
+          label: UNDO,
+          run: () => void undo.undoDelete(key, shownOn),
+        });
+      }
       return;
     }
     if (done && outcome.ok === false) {
@@ -573,7 +587,14 @@ export class IssuePage {
       else if (outcome.reason !== 'dropped')
         this.toasts.show($localize`${key}:key: was not deleted. Try again.`);
     }
-    refocusAfterRender(this.injector, this.host);
+    if (from === 'menu')
+      afterNextRender(
+        () => {
+          if (!this.header()?.focusMore()) focusHeading(this.host);
+        },
+        { injector: this.injector },
+      );
+    else refocusAfterRender(this.injector, this.host);
   }
 
   /** The deleted page's Restore (deleted issues design): the live page read in its place, focus on its h1, and the toast with Undo. Refused, the banner stays and the toast says why; focus goes to the h1 when Restore went with the reread project. */

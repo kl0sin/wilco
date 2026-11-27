@@ -568,7 +568,7 @@ const conflict: Reply = {
 };
 /** Opens the status menu and picks a status, which opens the move panel. */
 async function pick(el: HTMLElement, name: string) {
-  el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
+  el.querySelector<HTMLButtonElement>('#status-button')?.click();
   await vi.waitFor(() => expect(menu()).not.toBeNull());
   menuItems()
     .find((item) => item.textContent?.trim() === name)
@@ -632,7 +632,7 @@ describe('IssuePage editing', () => {
       }),
       'GET /projects/FLT/people': ok([]),
     });
-    el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click(); // the status pill comes first
+    el.querySelector<HTMLButtonElement>('#status-button')?.click();
     await fixture.whenStable();
     expect(menuItems().map((item) => item.textContent?.trim())).toEqual(['In progress', 'Closed']);
     menuItems()[1]?.click();
@@ -791,7 +791,7 @@ describe('IssuePage editing', () => {
         category: issue.status.category,
       },
     });
-    el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
+    el.querySelector<HTMLButtonElement>('#status-button')?.click();
     await fixture.whenStable();
     menuItems()[0]?.click();
     await fixture.whenStable();
@@ -1439,7 +1439,7 @@ describe('IssuePage editing', () => {
       'POST /issues/FLT-449/transition': { status: 500, body: '' },
       'GET /projects/FLT/people': ok([]),
     });
-    el.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')?.click();
+    el.querySelector<HTMLButtonElement>('#status-button')?.click();
     await fixture.whenStable();
     menuItems()
       .find((item) => item.textContent?.trim() === 'In progress')

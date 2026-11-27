@@ -60,6 +60,8 @@ const KIND_BONUS: Record<RankRow['kind'], number> = {
 const CAP: Partial<Record<GroupId, number>> = { pages: 5, projects: 5 };
 export const ISSUES_SHOWN = 7;
 const PHRASE_SCORE = 150;
+/** A query that is one of a row's whole phrases ("delete issue"): above any label match with every bonus (300 + 60 + 20 + 40), so the verb typed in full is row 1 even where a label starts the same words ("Deleted issues in Settings"). */
+const WHOLE_PHRASE_SCORE = 450;
 const EXACT_KEY = 10_000;
 /** The title tiers of an issue, from the label tiers: starts, word start, inside (every word at a word start counts as inside). */
 const TITLE_SCORE: Record<number, number> = { 300: 260, 230: 200, 180: 110, 120: 110 };
@@ -154,10 +156,10 @@ function scoreRow(query: string, row: RankRow, exact: string | null): Ranked | n
     return found && { row, ...found };
   }
   if (row.phrases) {
-    const found =
-      query.length >= PHRASE_MIN &&
-      row.phrases.some((phrase) => phrase.toLowerCase().startsWith(query));
-    return found ? { row, score: PHRASE_SCORE, marks: [] } : null;
+    const phrases = row.phrases.map((phrase) => phrase.toLowerCase());
+    const found = query.length >= PHRASE_MIN && phrases.some((phrase) => phrase.startsWith(query));
+    if (!found) return null;
+    return { row, score: phrases.includes(query) ? WHOLE_PHRASE_SCORE : PHRASE_SCORE, marks: [] };
   }
   const byText = scoreText(query, row.text, row.synonyms);
   const byKey = row.altText === undefined ? null : scoreText(query, row.altText);

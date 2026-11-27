@@ -130,6 +130,8 @@
                   (startMove)="editor.startMove($event)"
                   [next]="next()"
                   (send)="send($event)"
+                  [canDelete]="canDelete()"
+                  (remove)="removeIssue('menu')"
                 />
               </div>
             </app-page-header>

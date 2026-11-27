@@ -10,6 +10,7 @@ import {
   type CommandVerb,
   type PageCommands,
 } from '../commands/command-registry';
+import { DeletedIssues } from '../api/deleted-issues';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
@@ -842,7 +843,7 @@ describe('IssuePage, its commands for the command menu', () => {
         'Delete FLT-449?',
       );
       expect(document.querySelector('[role="dialog"] p')?.textContent?.trim()).toBe(
-        'FLT-449 leaves the issue list, the backlog and the board for everyone, and its page no longer opens. Its history is kept.',
+        'FLT-449 leaves the issue list, the backlog and the board for everyone. Its history is kept, and an Admin can restore it from Settings, Deleted issues.',
       );
       await vi.waitFor(() => expect(document.activeElement).toBe(dialogButton('Cancel')));
       dialogButton('Cancel')!.click();
@@ -918,6 +919,183 @@ describe('IssuePage, its commands for the command menu', () => {
       expect(toast()).toEqual(['FLT-449 was not deleted. Try again.', 'failure']);
       await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
       expect(verb('delete')).toBeDefined();
+    });
+  });
+
+  // Deleted issues plan tasks 3.1 to 3.3: "More for FLT-449" on the key line, the confirm's new body and its focus on every way out, and the delete toast's Undo.
+  describe('Delete from “More for the issue”', () => {
+    const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+    const dialogButton = (name: string) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(
+        (button) => button.textContent?.trim() === name,
+      );
+    const more = (el: HTMLElement) =>
+      el.querySelector<HTMLButtonElement>('app-issue-header .keyline button.more');
+    const press = (target: Element, key: string, keyCode: number) =>
+      target.dispatchEvent(
+        new KeyboardEvent('keydown', { key, keyCode, bubbles: true, cancelable: true }),
+      );
+    /** "⋯", then Delete issue…, then the confirm with Cancel focused. */
+    async function ask(el: HTMLElement) {
+      more(el)!.click();
+      await vi.waitFor(() => expect(document.querySelector('[role="menuitem"]')).not.toBeNull());
+      document.querySelector<HTMLButtonElement>('[role="menuitem"]')!.click();
+      await vi.waitFor(() => expect(document.activeElement).toBe(dialogButton('Cancel')));
+    }
+    /** Deletes through the confirm and waits for it to close. */
+    async function deleteIt(el: HTMLElement, fixture: { whenStable(): Promise<unknown> }) {
+      await ask(el);
+      dialogButton('Delete issue')!.click();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await fixture.whenStable();
+    }
+    const toast = () => {
+      const current = TestBed.inject(ToastService).current();
+      return current && [current.text, current.tone, current.action?.label];
+    };
+
+    afterEach(() =>
+      document.querySelectorAll('.cdk-overlay-container').forEach((each) => each.remove()),
+    );
+
+    it('is drawn for an Admin (as organisation Owners and Admins read the project), named for the issue', async () => {
+      const { el } = await render();
+      expect(more(el)?.getAttribute('aria-label')).toBe('More for FLT-449');
+    });
+
+    it('is not drawn for a Member, a Viewer, nor in an archived project', async () => {
+      for (const project of [
+        { ...FLEET, role: 'Member' as const },
+        { ...FLEET, role: 'Viewer' as const },
+        { ...FLEET, archivedAt: '2026-11-20T09:00:00.000Z' },
+      ]) {
+        const { el } = await render(REVIEW, { project });
+        expect(more(el)).toBeNull();
+        TestBed.resetTestingModule();
+        vi.restoreAllMocks();
+      }
+    });
+
+    it('asks the same confirm as the command menu, naming where it can be restored', async () => {
+      const { el, fixture, server } = await render();
+      document.body.append(el);
+      await ask(el);
+      expect([
+        dialog()?.querySelector('h2')?.textContent?.trim(),
+        dialog()?.querySelector('p')?.textContent?.trim(),
+      ]).toEqual([
+        'Delete FLT-449?',
+        'FLT-449 leaves the issue list, the backlog and the board for everyone. Its history is kept, and an Admin can restore it from Settings, Deleted issues.',
+      ]);
+      dialogButton('Cancel')!.click();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await fixture.whenStable();
+      expect(server.calls.some((call) => call.method === 'DELETE')).toBe(false);
+    });
+
+    it('adds the epic sentence for an epic, from the "⋯" and from the command menu alike', async () => {
+      const epic = fleetIssue({
+        type: FLEET.types[2]!,
+        epicColor: 'violet',
+        children: { todo: 1, inProgress: 0, done: 0 },
+      });
+      const { el, fixture, verb } = await render(epic);
+      document.body.append(el);
+      const body =
+        'FLT-449 leaves the issue list, the backlog and the board for everyone. Its history is kept, and an Admin can restore it from Settings, Deleted issues. Its issues show no epic until it is restored.';
+      await ask(el);
+      expect(dialog()?.querySelector('p')?.textContent?.trim()).toBe(body);
+      dialogButton('Cancel')!.click();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await fixture.whenStable();
+      verb('delete')?.open?.({ title: null, returnTo: null });
+      await vi.waitFor(() => expect(dialogButton('Delete issue')).toBeDefined());
+      expect(dialog()?.querySelector('p')?.textContent?.trim()).toBe(body);
+      dialogButton('Cancel')!.click();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+    });
+
+    it('puts focus back on the "⋯" after Cancel and after Escape', async () => {
+      const { el, fixture } = await render();
+      document.body.append(el);
+      await ask(el);
+      dialogButton('Cancel')!.click();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(document.activeElement).toBe(more(el)));
+      await ask(el);
+      press(document.activeElement!, 'Escape', 27);
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(document.activeElement).toBe(more(el)));
+    });
+
+    it.each([
+      [
+        'gone (404)',
+        {
+          status: 404,
+          body: { statusCode: 404, code: 'issue_not_found', message: 'No.' },
+        } as Reply,
+        'FLT-449 is no longer there.',
+      ],
+      ['failed', 'offline' as const, 'FLT-449 was not deleted. Try again.'],
+    ])('refused as %s, the "⋯" still shown: says why, focus back on it', async (_, reply, said) => {
+      const { el, fixture } = await render(REVIEW, { routes: { 'DELETE /issues/FLT-449': reply } });
+      document.body.append(el);
+      await deleteIt(el, fixture);
+      expect(toast()).toEqual([said, 'failure', undefined]);
+      await vi.waitFor(() => expect(document.activeElement).toBe(more(el)));
+    });
+
+    it.each([
+      ['the role (403)', 403, 'forbidden', { role: 'Member' as const }],
+      ['an archive', 409, 'project_archived', { archivedAt: '2026-11-27T09:00:00.000Z' }],
+    ])(
+      'refused for %s: the project read again takes the "⋯" away, focus on the heading',
+      async (_, status, code, after) => {
+        const { el, fixture } = await render(REVIEW, {
+          routes: {
+            'GET /projects/FLT': [ok(FLEET), ok({ ...FLEET, ...after })],
+            'DELETE /issues/FLT-449': {
+              status,
+              body: { statusCode: status, code, message: 'No.' },
+            },
+          },
+        });
+        document.body.append(el);
+        await deleteIt(el, fixture);
+        expect(more(el)).toBeNull();
+        await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+      },
+    );
+
+    it('from the command menu, a refusal puts focus on the heading, never the "⋯"', async () => {
+      const { el, fixture, verb } = await render(REVIEW, {
+        routes: { 'DELETE /issues/FLT-449': 'offline' },
+      });
+      document.body.append(el);
+      verb('delete')?.open?.({ title: null, returnTo: null });
+      await vi.waitFor(() => expect(dialogButton('Delete issue')).toBeDefined());
+      dialogButton('Delete issue')!.click();
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+    });
+
+    it('deleted: the issue list, "FLT-449 deleted." with Undo, which hands the restore to the root service with the list’s address', async () => {
+      const { el, fixture } = await render(REVIEW, {
+        routes: { 'DELETE /issues/FLT-449': { status: 204 } },
+      });
+      document.body.append(el);
+      const undo = vi
+        .spyOn(TestBed.inject(DeletedIssues), 'undoDelete')
+        .mockResolvedValue(undefined);
+      await deleteIt(el, fixture);
+      await vi.waitFor(() => expect(TestBed.inject(Router).url).toBe('/projects/FLT'));
+      expect(toast()).toEqual(['FLT-449 deleted.', 'done', 'Undo']);
+      TestBed.inject(ToastService).current()?.action?.run();
+      expect(undo.mock.calls).toEqual([['FLT-449', '/projects/FLT']]);
     });
   });
 });

@@ -11,7 +11,7 @@ const LINE = 'Start FLT-449 in wilco: call start_issue with key FLT-449, then wo
 
 async function render(
   issue: Issue,
-  { canCopy = false, copies = true, next = null as Status | null } = {},
+  { canCopy = false, copies = true, next = null as Status | null, canDelete = false } = {},
 ) {
   const copy = vi.fn<(text: string) => boolean>(() => copies);
   TestBed.configureTestingModule({
@@ -24,6 +24,7 @@ async function render(
   fixture.componentRef.setInput('canUpdate', true);
   fixture.componentRef.setInput('canMove', true);
   fixture.componentRef.setInput('next', next);
+  fixture.componentRef.setInput('canDelete', canDelete);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const text = (node: Element | null | undefined) => node?.textContent?.replace(/\s+/g, ' ').trim();
@@ -204,5 +205,88 @@ describe('IssueHeader', () => {
     TestBed.resetTestingModule();
     const { el: standard } = await render(fleetIssue());
     expect(standard.querySelector('.share')).toBeNull();
+  });
+
+  // Deleted issues plan task 3.1: "More for FLT-449" at the key line's end, the comment's "⋯", holding Delete issue… alone.
+  describe('More for the issue', () => {
+    afterEach(() =>
+      document.querySelectorAll('.cdk-overlay-container').forEach((each) => each.remove()),
+    );
+    const item = () => document.querySelector<HTMLButtonElement>('[role="menuitem"]');
+
+    it('is the comment’s ghost "⋯" at the key line’s end, after the epic’s link and before the title', async () => {
+      const driver = {
+        key: 'FLT-180',
+        title: 'Driver app works offline',
+        color: 'violet',
+      } as const;
+      const { el } = await render(fleetIssue({ parent: driver }), { canDelete: true });
+      const line = el.querySelector('.keyline')!;
+      const more = line.querySelector<HTMLButtonElement>('button.more');
+      expect([
+        line.lastElementChild === more,
+        more?.getAttribute('aria-label'),
+        more?.classList.contains('wl-btn--ghost'),
+        more?.classList.contains('wl-btn--sm'),
+        more?.querySelectorAll('app-icon').length,
+      ]).toEqual([true, 'More for FLT-449', true, true, 1]);
+      // Tab order: the epic's link, the "⋯", then the title.
+      const order = [...el.querySelectorAll<HTMLElement>('a, button')].map(
+        (each) => each.getAttribute('aria-label') ?? each.textContent?.trim(),
+      );
+      const epic = order.indexOf('Epic: Driver app works offline');
+      expect(order.indexOf('More for FLT-449')).toBe(epic + 1);
+    });
+
+    it('is not drawn when the page does not offer it', async () => {
+      const { el } = await render(fleetIssue());
+      expect(el.querySelector('.keyline button')).toBeNull();
+      expect(el.querySelector('.keyline')?.children.length).toBe(2);
+    });
+
+    it('opens the app’s menu with Delete issue… alone, text only in the danger ink, and emits it', async () => {
+      const { el, fixture } = await render(fleetIssue(), { canDelete: true });
+      const removed: unknown[] = [];
+      fixture.componentInstance.remove.subscribe(() => removed.push(true));
+      el.querySelector<HTMLButtonElement>('button.more')!.click();
+      await fixture.whenStable();
+      const items = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')];
+      expect([
+        items.map((each) => each.textContent?.trim()),
+        items[0]?.classList.contains('wl-menu-item--danger'),
+        items[0]?.querySelector('app-icon, svg'),
+        document.querySelector('[role="menu"]')?.classList.contains('wl-menu-panel'),
+      ]).toEqual([['Delete issue…'], true, null, true]);
+      item()!.click();
+      await fixture.whenStable();
+      expect(removed).toEqual([true]);
+      expect(document.querySelector('[role="menu"]')).toBeNull();
+    });
+
+    it('opens on Enter with its item focused, and Escape puts focus back on the "⋯"', async () => {
+      const { el, fixture } = await render(fleetIssue(), { canDelete: true });
+      const more = el.querySelector<HTMLButtonElement>('button.more')!;
+      more.focus();
+      const press = (target: Element, key: string, keyCode: number) =>
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', { key, keyCode, bubbles: true, cancelable: true }),
+        );
+      press(more, 'Enter', 13);
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(document.activeElement).toBe(item()));
+      press(item()!, 'Escape', 27);
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).toBeNull());
+      expect(document.activeElement).toBe(more);
+    });
+
+    it('takes focus when the page asks, and says so; with no "⋯" it says it could not', async () => {
+      const shown = await render(fleetIssue(), { canDelete: true });
+      expect(shown.fixture.componentInstance.focusMore()).toBe(true);
+      expect(document.activeElement).toBe(shown.el.querySelector('button.more'));
+      TestBed.resetTestingModule();
+      const hidden = await render(fleetIssue());
+      expect(hidden.fixture.componentInstance.focusMore()).toBe(false);
+    });
   });
 });

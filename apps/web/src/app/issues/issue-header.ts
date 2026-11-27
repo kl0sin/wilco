@@ -1,10 +1,21 @@
-import { Component, computed, input, linkedSignal, output, viewChild } from '@angular/core';
+import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
+import {
+  Component,
+  ElementRef,
+  computed,
+  input,
+  linkedSignal,
+  output,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Issue, Status } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { CodeBlock } from '../ui/atoms/code-block';
 import { CopyButton } from '../ui/atoms/copy-button';
 import { EpicTag } from '../ui/atoms/epic-tag';
+import { Icon } from '../ui/atoms/icon';
+import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
@@ -29,6 +40,12 @@ import { StatusControl } from './status-control';
     CodeBlock,
     EpicTag,
     RouterLink,
+    CdkMenu,
+    CdkMenuItem,
+    CdkMenuTrigger,
+    Icon,
+    MenuPanel,
+    MenuItem,
   ],
   template: `
     <div class="keyline">
@@ -41,7 +58,36 @@ import { StatusControl } from './status-control';
           ><app-epic-tag [epic]="parent"
         /></a>
       }
+      @if (canDelete()) {
+        <!-- "More for DSP-221" (deleted issues design, "Delete on the issue page"): the comment's "⋯", always shown, at the line's end; its 28 px sit inside the line's 20, so nothing under it moves. -->
+        <button
+          #more
+          type="button"
+          class="more"
+          appButton="ghost"
+          size="sm"
+          [cdkMenuTriggerFor]="menu"
+          [cdkMenuPosition]="positions"
+          [attr.aria-label]="moreLabel()"
+        >
+          <app-icon name="more" />
+        </button>
+      }
     </div>
+    <ng-template #menu>
+      <div cdkMenu appMenuPanel>
+        <button
+          type="button"
+          cdkMenuItem
+          appMenuItem
+          tone="danger"
+          (cdkMenuItemTriggered)="remove.emit()"
+          i18n
+        >
+          Delete issue…
+        </button>
+      </div>
+    </ng-template>
     <app-issue-title
       [title]="issue().title"
       [canEdit]="canUpdate()"
@@ -141,6 +187,13 @@ import { StatusControl } from './status-control';
       font-size: var(--fs-small);
       line-height: var(--lh-small);
       color: var(--text3);
+    }
+    /* The "⋯" keeps the line's end and its size; the tag gives way first. Its negative block margin keeps the line 20 tall. Its ink is the comment's "⋯" (the text colour), not the line's quiet --text3. */
+    .more {
+      flex: none;
+      margin-block: calc(-1 * var(--space-4));
+      margin-inline-start: auto;
+      color: var(--text);
     }
     /* The tag is cut with an ellipsis where the line runs out (390). */
     .epic {
@@ -261,6 +314,12 @@ export class IssueHeader {
   readonly saveTitle = output<{ typed: string; back: boolean }>();
   readonly closeTitle = output<{ back: boolean }>();
   readonly startMove = output<Status>();
+  /** "More for DSP-221" is drawn (the page decides: a project Admin, a live issue, a project not archived); `remove` is its Delete issue…. */
+  readonly canDelete = input(false);
+  readonly remove = output();
+  protected readonly positions = MENU_POSITIONS;
+  protected readonly moreLabel = computed(() => $localize`More for ${this.issue().key}:key:`);
+  private readonly more = viewChild<ElementRef<HTMLButtonElement>>('more');
   /** An epic's share, from its own counts (null for a standard issue); `share` null with no issues yet. */
   protected readonly epicShare = computed(() => {
     const { type, children } = this.issue();
@@ -294,6 +353,13 @@ export class IssueHeader {
 
   focusTitleField(): void {
     this.title().focusField();
+  }
+
+  /** Focus on "More for DSP-221" (after the confirm closed without a delete); false when it is not drawn. */
+  focusMore(): boolean {
+    const more = this.more()?.nativeElement;
+    more?.focus();
+    return !!more;
   }
 
   focusStatus(): boolean {

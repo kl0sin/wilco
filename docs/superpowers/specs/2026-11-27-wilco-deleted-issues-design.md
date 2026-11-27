@@ -361,3 +361,29 @@ A builder read this design against the code on 2026-11-27 and raised eighteen po
 Taken: the list's cursor is `search`'s microsecond `[time, id]`, decoded before the project read ("API"); the partial index ships from the start and the `EXPLAIN` is measured on a project with many live issues and few deleted ones ("Data", "Verification"); the shared calls and sentences live in `api/deleted-issues.ts` ("Undo after a delete", "Constraints"); a row leaves and returns inside `withReorderMotion`, without `animate.leave`, and the links section is brought in line (open question 9); the deleted page is the store's own `'deleted'` state; the "⋯" is the comment's ghost `sm` button with its negative margin at every width; the menu item is text only with `tone="danger"`; a later page's failure is a toast; the empty state is `app-empty-state`; a 403 and an archive on a restore say what the delete's refusals say; the banner's Restore is an ink button as Unarchive; the lost Admin role has its answer in both places; focus after Cancel goes back to the "⋯"; the delete toast's Undo does not pull a person off a page they chose; the time inside a sentence has two messages; the deleted state never mounts `EpicSection`, as a rule for whichever lands second; the aside keeps its heading and switches only its sentence.
 
 Not taken: `epicColor` on `deletedIssueItemSchema`. The check said the issue list draws an epic's own tag on its row; it does not. `issue-row.ts` leads with the epic's own tag only when `quietEpics` is set, and only `backlog-list.ts` sets it (the backlog's One list). The issue list, which this list follows, draws the type glyph for an epic, so the deleted list does the same and the field is not needed.
+
+## As built
+
+Built in three deliveries on `feat/deleted-issues` (2026-11-27). The differences from the text above, each with its reason:
+
+**The API (delivery 1).**
+- A personal token gets the door's 401 `unauthenticated` on both new reads, not the 404 of "Verification": `/api/v1` takes no bearer token at all, so the answer is identical for every key and project and still tells nothing.
+- The comparisons of a non-Admin's answers leave out the `date` header as well as `x-request-id`: `date` changes across a second boundary for everyone.
+- A `limit` of 0 or 101 is refused with 400 by the query's validation before the handler runs, so that answer carries no `Cache-Control: no-store`, as the comment reads' validation answers do; it holds no issue data. Every answer of the handlers, refusals included, carries `no-store`.
+- `migrate.e2e-spec.ts` pins that the last migration is `0015_deleted_issues` (it holds no migration count).
+
+**Settings, Deleted issues and the deleted page (delivery 2).**
+- The empty state is one sentence, "Nothing has been deleted in Dispatch.", as Fields' is, without the lead under it: consistency with the neighbouring section.
+- Under 640 px a row is three lines (the glyph, the key and the row's end; the title, up to two lines; the deleter and the time), not two: two lines cut titles to about 15 characters.
+- The deleter's, time's and end's columns have fixed widths and the key the issue list's sizer, so a row that leaves moves no other row's cells while the rows slide.
+- The banner's Restore is the Unarchive button exactly (its default size), not `size="md"`.
+- While a row slides, the card, its foot, the aside, and in the links section the group heads, the picker, the card and Activity take view-transition names, so the card's edge and what is under it move with the rows; a returning row fades in under the rows sliding down from it (`wl-arriving`). These are global rules in `motion.css`.
+- The deleted state shares the live page's template (its banner shown, Links, Activity and the epic section hidden, every right off) rather than a separate `@case`, so the two pages cannot drift apart. The store's `'deleted'` state is as written.
+- A deleted epic's page mounts no epic section (call 9 was on this tree).
+- A link's Undo waits for its row's slide (about 180 ms) before the request goes, so the answer always lands on the returned row.
+
+**The visible Delete and the delete's Undo (delivery 3).**
+- The "⋯" is drawn in the text colour, as the comment's "⋯" is, not `--text2`: the design asks for it "exactly as the comment's", and its ink is the comment's. It is the comment's 38 × 28 px ghost `sm` button, held inside the 20 px key line by its negative block margin; the line, the title and the status row stand at the same place for an Admin and a Member at 1440 and 390, light and dark.
+- In the command menu a query that is the whole of a typed-only row's phrase ("delete issue") now scores above any label match: "Deleted issues in Settings", which Admins see from this design on, starts the same words and outranked "Delete DSP-221…" at the flat 150 of the command menu design. A phrase's start still scores 150.
+- When Undo is pressed, the toast's Undo goes with its action ("Restoring DSP-221…"), so focus goes to the issue list's heading while the restore runs, then to the issue's heading after the issue page opens, as after any navigation. Between the two, while the issue page loads, focus is on the document body for a moment, as after any navigation from a control the old page held; the app's navigation focus then puts it on the h1.
+- The page's specs of the "⋯", the confirm and the Undo are in `issue-page-commands.spec.ts`, beside the command menu's Delete cases, which share their fixture.

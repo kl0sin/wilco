@@ -194,6 +194,30 @@ describe('rank', () => {
     expect([end?.row.id, end?.score, end?.marks]).toEqual(['end-sprint', 150, []]);
   });
 
+  // Deleted issues, delivery 3: "delete issue" typed on an issue page means its Delete…, not the Admin's "Deleted issues in Settings", whose label it starts words of.
+  it('puts a row whose whole phrase is typed above any label match', () => {
+    order = 0;
+    const rows = [
+      row('settings-deleted', 'page', 'project', 'Deleted issues in Settings', {
+        ofCurrentProject: true,
+      }),
+      row('delete', 'action', 'subject', 'Delete DSP-221…', {
+        ofCurrentProject: true,
+        typedOnly: true,
+        phrases: ['Delete DSP-221', 'delete issue', 'delete the issue', 'remove issue'],
+      }),
+    ];
+    expect(first(rank('delete issue', rows))).toBe('delete');
+    expect(first(rank('Delete DSP-221', rows))).toBe('delete');
+    // Only the whole phrase: its start still scores the flat 150.
+    expect(first(rank('delete', rows))).toBe('settings-deleted');
+    expect(
+      rank('delete iss', rows)
+        .flatMap((group) => group.rows)
+        .find((each) => each.row.id === 'delete')?.score,
+    ).toBe(150);
+  });
+
   it('keeps General last whatever its score, and orders the other groups by their best row', () => {
     const groups = rank('d', board());
     expect(groups.at(-1)?.group).toBe('general');

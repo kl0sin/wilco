@@ -1,8 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { SAVE_MESSAGES } from '../issues/save-messages';
 import { fleetIssue } from '../issues/testing';
+import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
+import { ANNA } from '../session/testing';
+import { ToastService } from '../toasts/toast.service';
 import { DeletedIssues } from './deleted-issues';
 import { fakeServer, type Reply } from './testing';
 
@@ -121,5 +124,87 @@ describe('DeletedIssues', () => {
     expect(again('archived')).toBe(SAVE_MESSAGES.archived);
     expect(again('gone')).toBe('FLT-221 is no longer there.');
     expect(again('failed')).toBe('FLT-221 was not deleted again. Open it to delete it.');
+  });
+
+  // Deleted issues plan task 3.3: the delete toast's Undo, which outlives the issue page.
+  describe('undoDelete', () => {
+    /** Signed in as Anna on the issue list the delete opened, with the restore held until `release`. */
+    async function onTheList(reply: Reply) {
+      let release = () => undefined as void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const server = fakeServer({ 'POST /issues/FLT-449/restore': reply });
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        if (String(input).endsWith('/restore')) await held;
+        return server.fetch(input, init);
+      });
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            { path: 'projects/:key', children: [] },
+            { path: 'projects/:key/board', children: [] },
+            { path: 'issues/:key', children: [] },
+          ]),
+          { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+        ],
+      });
+      await TestBed.inject(SessionStore).load();
+      const router = TestBed.inject(Router);
+      await router.navigateByUrl('/projects/FLT');
+      const toasts = TestBed.inject(ToastService);
+      const service = TestBed.inject(DeletedIssues);
+      const toast = () => {
+        const current = toasts.current();
+        return current && [current.text, current.tone, current.link, current.action?.label];
+      };
+      return { service, router, toast, release, calls: server.calls };
+    }
+    const RESTORED = { status: 200, body: fleetIssue() };
+
+    it('says "Restoring FLT-449…" with no action while it runs, so a second press sends nothing', async () => {
+      const { service, toast, release, calls } = await onTheList(RESTORED);
+      const undo = service.undoDelete('FLT-449', '/projects/FLT');
+      expect(toast()).toEqual(['Restoring FLT-449…', 'done', undefined, undefined]);
+      void service.undoDelete('FLT-449', '/projects/FLT');
+      release();
+      await undo;
+      expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
+    });
+
+    it('restored on the page it was shown on: opens the issue, then "FLT-449 restored." with no Undo', async () => {
+      const { service, router, toast, release } = await onTheList(RESTORED);
+      const undo = service.undoDelete('FLT-449', '/projects/FLT');
+      release();
+      await undo;
+      expect(router.url).toBe('/issues/FLT-449');
+      expect(toast()).toEqual(['FLT-449 restored.', 'done', undefined, undefined]);
+    });
+
+    it('restored after the person went elsewhere: they stay, and the toast offers Open', async () => {
+      const { service, router, toast, release } = await onTheList(RESTORED);
+      const undo = service.undoDelete('FLT-449', '/projects/FLT');
+      await router.navigateByUrl('/projects/FLT/board');
+      release();
+      await undo;
+      expect(router.url).toBe('/projects/FLT/board');
+      expect(toast()).toEqual(['FLT-449 restored.', 'done', ['/issues', 'FLT-449'], undefined]);
+    });
+
+    it.each([
+      [refused(403, 'forbidden'), 'You can no longer change issues in this project.'],
+      [refused(409, 'project_archived'), 'This project is archived.'],
+      [
+        refused(409, 'restore_retired'),
+        'FLT-449 cannot be restored: its status or type was retired after it was deleted.',
+      ],
+      [refused(404, 'issue_not_found'), 'FLT-449 is no longer there.'],
+      ['offline' as const, 'FLT-449 was not restored. Try again from Settings, Deleted issues.'],
+    ])('refused (%j): says why and stays on the list', async (reply, said) => {
+      const { service, router, toast, release } = await onTheList(reply);
+      const undo = service.undoDelete('FLT-449', '/projects/FLT');
+      release();
+      await undo;
+      expect(router.url).toBe('/projects/FLT');
+      expect(toast()).toEqual([said, 'failure', undefined, undefined]);
+    });
   });
 });
