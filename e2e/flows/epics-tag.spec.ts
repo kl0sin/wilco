@@ -341,7 +341,8 @@ async function viewerReads(
     const details = tom.getByRole('complementary', { name: 'Details' });
     const row = (term: string) =>
       details.locator('dl > div').filter({ has: tom.locator(`dt:text-is("${term}")`) });
-    // One line, as tall as Sprint, text only.
+    // One line, as tall as Sprint, text only. Measured once the Details sheet (at 390) has drawn it: a box read as the sheet opens is none.
+    await expect(row('Parent')).toBeVisible();
     const height = (await row('Parent').boundingBox())?.height;
     expect(height).toBe(width < 640 ? 36 : 28);
     expect(height).toBe((await row('Sprint').boundingBox())?.height);
