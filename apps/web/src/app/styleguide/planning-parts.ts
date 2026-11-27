@@ -1,6 +1,7 @@
 import { Dialog } from '@angular/cdk/dialog';
 import { Component, ElementRef, afterNextRender, inject, signal, viewChild } from '@angular/core';
 import type { IssueListItem, Sprint, SizeTally as TallyCounts } from '@wilco/contracts';
+import { BacklogFilters } from '../issues/backlog-filters';
 import { BacklogList, type Moved } from '../issues/backlog-list';
 import { SprintCard } from '../issues/sprint-card';
 import {
@@ -8,7 +9,7 @@ import {
   type SprintAnswer,
   type SprintDialogMode,
 } from '../issues/sprint-dialog';
-import { SPRINTS, backlogItem } from '../issues/testing';
+import { OFFLINE, SPRINTS, backlogItem } from '../issues/testing';
 import { ButtonDirective } from '../ui/atoms/button';
 import { SizeTally } from '../ui/atoms/size-tally';
 import { SprintMeter } from '../ui/atoms/sprint-meter';
@@ -30,7 +31,7 @@ const END_HOLD_MS = 10_000;
 /** The backlog's and the sprints' parts (plan P2A Tasks 10 to 14, backlog-c and sprint mockups) as they are, in their states, on Saturday 21 Nov 2026 (`SPRINTS.today`): the sprint meter in every frame-1 state and the size tally in every frame-2 shape; backlog rows idle, with a long title, a 10-character key, every priority and size, without an assignee, a done row at a sprint's foot, and read-only; an active, a planned and an empty planned sprint card; the two panes at the page's width (the backlog with Show more beside the sprint pane); a drag held still (the lit list, the ghost, the live preview with Lands here, the lifted row); the sprint dialog planning the first sprint, planning a chained one and editing one, and the busy end confirm, on demand (each takes focus). Moves and saves change nothing here: the lists stay as they are. Invented data only. */
 @Component({
   selector: 'app-planning-parts',
-  imports: [BacklogList, ButtonDirective, SizeTally, SprintCard, SprintMeter],
+  imports: [BacklogFilters, BacklogList, ButtonDirective, SizeTally, SprintCard, SprintMeter],
   template: `
     <h3 i18n>
       Sprint meter: first day, mid-sprint, last day, a weekend, before it begins, four weeks, after
@@ -159,6 +160,22 @@ const END_HOLD_MS = 10_000;
       </app-backlog-list>
     </div>
 
+    <!-- The backlog's Showing line (filters design), as the page draws it under its header: filtered, one epic alone, a change on its way, a change that failed. -->
+    <!-- The failed line is an alert, as the page's is: shown on demand, so the page's other alerts are found alone. -->
+    <h3 i18n>Backlog Showing line: filtered, one epic, updating, and failed on demand</h3>
+    <div class="showing">
+      <app-backlog-filters class="filtered" [text]="showingAnna" [revision]="1" />
+      <app-backlog-filters class="one-epic" [text]="showingEpic" [revision]="1" [epic]="offline" />
+      <app-backlog-filters class="updating" [text]="showingAnna" [revision]="1" busy />
+      @if (failedShown()) {
+        <app-backlog-filters class="failed" [text]="showingAnna" [revision]="1" failed />
+      } @else {
+        <button type="button" appButton size="md" (click)="failedShown.set(true)" i18n>
+          Show the failed update
+        </button>
+      }
+    </div>
+
     <h3 i18n>The sprint dialog and the end confirm, on demand</h3>
     <ul class="row">
       <li>
@@ -260,6 +277,10 @@ const END_HOLD_MS = 10_000;
   `,
 })
 export class PlanningParts {
+  protected readonly showingAnna = $localize`Showing issues assigned to Anna K.`;
+  protected readonly showingEpic = $localize`Showing the issues of ${OFFLINE.title}:name:.`;
+  protected readonly offline = OFFLINE;
+  protected readonly failedShown = signal(false);
   private readonly dialog = inject(Dialog);
   private readonly held = viewChild.required<ElementRef<HTMLElement>>('held');
   private readonly confirmDialog = inject(ConfirmDialog);

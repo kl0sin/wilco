@@ -22,6 +22,8 @@ const [ACTIVE, PLANNED] = SPRINTS.sprints as [Sprint, Sprint];
       [hasMore]="hasMore()"
       [projectKey]="'FLT'"
       [epics]="epics()"
+      [filtered]="filtered()"
+      [boardQuery]="boardQuery()"
       (moved)="moves.push($event)"
       (edit)="edited()"
       (end)="ends = ends + 1"
@@ -37,6 +39,8 @@ class Host {
   readonly canPlan = signal(true);
   readonly hasMore = signal(false);
   readonly epics = signal(false);
+  readonly filtered = signal(false);
+  readonly boardQuery = signal<Record<string, string | string[] | null>>({});
   readonly moves: Moved[] = [];
   edits = 0;
   ends = 0;
@@ -221,5 +225,60 @@ describe('SprintCard', () => {
         tag.previousElementSibling?.classList.contains('title'),
       ]),
     ).toEqual([['FLT-501', 'hidden', true]]);
+  });
+
+  describe('under a filter (filters design, "One list and the sprints under a filter")', () => {
+    const empty = (host: Host) => {
+      host.sprint.set(PLANNED);
+      host.items.set([]);
+      host.filtered.set(true);
+    };
+
+    it('says "Nothing matches these filters." in place of the drop sentence, for a person who may plan', async () => {
+      const { el, text } = await render(empty);
+      expect(text(el.querySelector('.drop'))).toBe('Nothing matches these filters.');
+      expect(el.textContent).not.toContain('Drop issues here');
+    });
+
+    it('says it to a person who may not plan too (a Viewer, an archived project), where unfiltered the card says nothing', async () => {
+      const { el, text } = await render((host) => {
+        empty(host);
+        host.canPlan.set(false);
+      });
+      expect(text(el.querySelector('.drop'))).toBe('Nothing matches these filters.');
+      TestBed.resetTestingModule();
+      const unfiltered = await render((host) => {
+        empty(host);
+        host.canPlan.set(false);
+        host.filtered.set(false);
+      });
+      expect(unfiltered.el.querySelector('.drop')).toBeNull();
+    });
+
+    it('keeps the head and the foot the sprint’s: its dates, goal and tally are not filtered', async () => {
+      const { el, text } = await render(empty);
+      expect(text(el.querySelector('.dates'))).toBe('Fri 27 Nov to Thu 10 Dec');
+      expect(text(el.querySelector('.goal'))).toBe(PLANNED.goal);
+      expect(el.querySelector('app-size-tally')).not.toBeNull();
+    });
+
+    it('never says it on the folded active sprint, whose Open board carries exactly the board’s keys of the filter', async () => {
+      const { el, text } = await render((host) => {
+        host.filtered.set(true);
+        host.boardQuery.set({
+          text: 'offline',
+          type: ['Bug'],
+          assignee: ['me'],
+          priority: null,
+          label: ['depot'],
+          epic: ['FLT-180'],
+        });
+      });
+      expect(el.querySelector('.drop')).toBeNull();
+      const open = [...el.querySelectorAll('a')].find((a) => text(a) === 'Open board');
+      expect(open?.getAttribute('href')).toBe(
+        '/projects/FLT/board?scope=sprint&text=offline&type=Bug&assignee=me&label=depot&epic=FLT-180',
+      );
+    });
   });
 });

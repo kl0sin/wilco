@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import type { IssueListItem, SprintList } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { CommandRegistry } from '../commands/command-registry';
@@ -12,6 +12,7 @@ import { declared } from '../ui/atoms/testing';
 import type { Moved } from './backlog-list';
 import { BacklogPage } from './backlog-page';
 import { BacklogStore } from './backlog.store';
+import { NO_FILTERS } from './filters';
 import { NO_EPIC, type ListId } from './placement';
 import type { DragDrop, DropAt } from './pointer-drag';
 import {
@@ -60,7 +61,11 @@ function gate(): { promise: Promise<void>; open: () => void } {
 
 async function render(
   routes: Record<string, Reply | readonly Reply[]> = {},
-  { held = {}, settle = true }: { held?: Record<string, Promise<void>>; settle?: boolean } = {},
+  {
+    held = {},
+    settle = true,
+    url = '/',
+  }: { held?: Record<string, Promise<void>>; settle?: boolean; url?: string } = {},
 ) {
   const server = fakeServer({ ...READY, ...routes });
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -70,11 +75,13 @@ async function render(
   });
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([]),
+      provideRouter([{ path: '**', children: [] }]),
       { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
     ],
   });
   await TestBed.inject(SessionStore).load();
+  const router = TestBed.inject(Router);
+  await router.navigateByUrl(url);
   const fixture = TestBed.createComponent(BacklogPage);
   fixture.componentRef.setInput('key', 'FLT');
   if (settle) await fixture.whenStable();
@@ -120,6 +127,7 @@ async function render(
     index: number,
     previousIndex = 0,
     outside = false,
+    at: Partial<DropAt> = {},
   ) => {
     const view = fixture.componentInstance as unknown as {
       dropped(drop: DragDrop<IssueListItem, ListId>): void;
@@ -132,10 +140,32 @@ async function render(
       within: from === String(to),
       previousIndex,
       outside,
+      ...at,
     });
     await fixture.whenStable();
   };
-  return { fixture, el, server, text, list, keys, field, title, add, row, press, posts, drop };
+  /** Goes to another address of the same page (a filter change, Back), and waits for what it reads. */
+  const go = async (to: string) => {
+    await router.navigateByUrl(to);
+    await fixture.whenStable();
+  };
+  return {
+    fixture,
+    el,
+    server,
+    router,
+    go,
+    text,
+    list,
+    keys,
+    field,
+    title,
+    add,
+    row,
+    press,
+    posts,
+    drop,
+  };
 }
 
 describe('BacklogPage', () => {
@@ -1994,6 +2024,683 @@ describe('BacklogPage, grouped by epic', () => {
       more?.click();
       await fixture.whenStable();
       await vi.waitFor(() => expect(document.activeElement).toBe(fold(el, 2)));
+    });
+  });
+});
+
+describe('BacklogPage, under a filter (filters design)', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
+  const toast = () => TestBed.inject(ToastService).current();
+  const one = () => localStorage.setItem('wilco:backlog:view', 'one');
+  const MINE = 'GET /projects/FLT/issues?sprint=backlog&assignee=me';
+  const MINE_15 = 'GET /projects/FLT/issues?sprint=15&assignee=me&limit=100';
+  const FILTERED: Record<string, Reply | readonly Reply[]> = {
+    [MINE]: page([backlogItem('FLT-529'), backlogItem('FLT-531')]),
+    [MINE_15]: page([backlogItem('FLT-512'), backlogItem('FLT-514')]),
+  };
+  const gets = (server: { calls: { method: string; path: string }[] }) =>
+    server.calls.filter((call) => call.method === 'GET').map((call) => call.path);
+  const line = (el: HTMLElement) => el.querySelector('app-backlog-filters');
+  const words = (node: Element | null | undefined) =>
+    node?.textContent?.replace(/\s+/g, ' ').trim();
+  const button = (el: Element, name: string) =>
+    [...el.querySelectorAll<HTMLButtonElement>('button')].find((each) => words(each) === name);
+
+  describe('the address and the bar', () => {
+    it('puts the board’s bar on the header’s filter line: the field, then Epic, Type, Assignee, Priority and Label, no Status, no Sprint', async () => {
+      one();
+      const { el } = await render();
+      const bar = el.querySelector('app-page-header .filters > app-filter-bar');
+      expect(bar).not.toBeNull();
+      expect(bar?.querySelector('app-search-field')).not.toBeNull();
+      const pills = words(bar);
+      expect(pills).toMatch(/Epic.*Type.*Assignee.*Priority.*Label/);
+      expect(pills).not.toMatch(/Status|Sprint/);
+      // Nothing filtered: no Showing line.
+      expect(line(el)).toBeNull();
+    });
+
+    it('has no Epic pill in a project with no epic-level type', async () => {
+      one();
+      const plain = { ...FLEET, types: FLEET.types.filter((each) => each.level === 'standard') };
+      const { el } = await render({ 'GET /projects/FLT': ok(plain) });
+      expect(words(el.querySelector('app-filter-bar'))).not.toMatch(/Epic/);
+    });
+
+    it('reads every list with the address’s filter, without status and sprint, and drops them on the next write', async () => {
+      one();
+      const { server, router, fixture } = await render(FILTERED, {
+        url: '/?assignee=me&status=Done&sprint=15',
+      });
+      expect(gets(server)).toContain('/projects/FLT/issues?sprint=backlog&assignee=me');
+      expect(gets(server)).toContain('/projects/FLT/issues?sprint=15&assignee=me&limit=100');
+      expect(gets(server).join(' ')).not.toMatch(/status=|sprint=15&sprint/);
+      const view = fixture.componentInstance as unknown as {
+        change(change: { filters: unknown; push: boolean }): void;
+      };
+      view.change({
+        filters: { ...NO_FILTERS, type: ['Bug'], assignee: ['me'] },
+        push: true,
+      });
+      await fixture.whenStable();
+      expect(router.url).toBe('/?type=Bug&assignee=me');
+    });
+
+    it('reads the lists again on a filter change, keeping the rows of the last answer until the new one comes, and never loads the page again', async () => {
+      one();
+      const answer = gate();
+      const { go, keys, el, fixture } = await render(FILTERED, {
+        held: { [`${MINE}`]: answer.promise },
+      });
+      expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+      const going = go('/?assignee=me');
+      await vi.waitFor(() =>
+        expect(fixture.debugElement.injector.get(BacklogStore).refreshing()).toBe(true),
+      );
+      fixture.detectChanges();
+      expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+      expect(el.querySelector('app-page-state')).toBeNull();
+      // The Showing line comes with the answer, in the frame the rows change (filters design, "Anti-goals").
+      expect(line(el)).toBeNull();
+      answer.open();
+      await going;
+      await fixture.whenStable();
+      expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-531']);
+      expect(keys('Sprint 15')).toEqual(['FLT-512', 'FLT-514']);
+      expect(line(el)).not.toBeNull();
+      // Its first sentence is said once, as every answered change is.
+      await vi.waitFor(() => expect(announced()).toBe('Showing issues assigned to you.'));
+    });
+
+    it('puts focus on the page’s heading when a filter change (Back, Forward) took away the focused row, never on the body', async () => {
+      one();
+      const { go, row, el } = await render({
+        ...FILTERED,
+        'GET /projects/FLT/issues?sprint=backlog&type=Bug': page([backlogItem('FLT-531')]),
+        'GET /projects/FLT/issues?sprint=15&type=Bug&limit=100': page([]),
+      });
+      row('FLT-530')?.querySelector<HTMLElement>('a')?.focus();
+      expect(document.activeElement?.closest('li')?.getAttribute('data-key')).toBe('FLT-530');
+      await go('/?type=Bug');
+      expect(row('FLT-530')).toBeNull();
+      await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+    });
+
+    it('keeps the address across the view switch, which reads with the filter', async () => {
+      const { el, server, router, fixture } = await render(
+        {
+          ...FILTERED,
+          'GET /projects/FLT/epics?limit=20': ok(EPICS),
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&assignee=me&limit=20': page([]),
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&assignee=me&limit=20': page([]),
+          'GET /projects/FLT/issues?sprint=backlog&epic=none&assignee=me&limit=50': page([]),
+        },
+        { url: '/?assignee=me' },
+      );
+      const switches = [
+        ...el.querySelectorAll<HTMLButtonElement>('[aria-label="Backlog view"] button'),
+      ];
+      switches[1]?.click();
+      await fixture.whenStable();
+      expect(router.url).toBe('/?assignee=me');
+      expect(gets(server).at(-1)).toBe('/projects/FLT/issues?sprint=15&assignee=me&limit=100');
+      expect(gets(server)).toContain('/projects/FLT/issues?sprint=backlog&assignee=me');
+    });
+
+    it('asks the store’s choices for the people, the labels and the epics the menus want', async () => {
+      one();
+      const { fixture, server } = await render({
+        'GET /projects/FLT/people': ok([]),
+        'GET /projects/FLT/labels': ok([]),
+        'GET /projects/FLT/epics?limit=100': ok({ items: [], nextCursor: null }),
+      });
+      const view = fixture.componentInstance as unknown as { want(what: string): void };
+      view.want('people');
+      view.want('labels');
+      view.want('epics');
+      await fixture.whenStable();
+      expect(gets(server)).toEqual(
+        expect.arrayContaining([
+          '/projects/FLT/people',
+          '/projects/FLT/labels',
+          '/projects/FLT/epics?limit=100',
+        ]),
+      );
+    });
+  });
+
+  describe('the Showing line', () => {
+    it('shows under the header while filtered, says what is shown, and Clear filters reads without the filter and puts focus in the field', async () => {
+      one();
+      const { el, router, fixture } = await render(FILTERED, { url: '/?assignee=me' });
+      const shown = line(el);
+      expect(shown).not.toBeNull();
+      // Under the header, above the panes.
+      expect(el.querySelector('app-page-header ~ app-backlog-filters ~ .panes')).not.toBeNull();
+      expect(words(shown?.querySelector('app-result-summary'))).toBe(
+        'Showing issues assigned to you.',
+      );
+      button(shown as Element, 'Clear filters')?.click();
+      await fixture.whenStable();
+      expect(router.url).toBe('/');
+      await vi.waitFor(() => expect(line(el)).toBeNull());
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(el.querySelector('app-filter-bar input')),
+      );
+    });
+
+    it('says a failed change with the last answer’s rows and sentence, and Try again reads the address’s filter', async () => {
+      one();
+      const { el, go, keys, fixture, server } = await render({
+        [MINE]: [
+          { status: 500, body: { statusCode: 500, code: 'internal', message: 'x' } },
+          page([backlogItem('FLT-531')]),
+        ],
+        [MINE_15]: page([]),
+      });
+      await go('/?assignee=me');
+      await vi.waitFor(() =>
+        expect(words(line(el)?.querySelector('[role="alert"]'))).toBe(
+          'The backlog could not be updated.',
+        ),
+      );
+      expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
+      expect(words(line(el)?.querySelector('app-result-summary'))).toBe('Showing all issues.');
+      button(line(el) as Element, 'Try again')?.click();
+      await fixture.whenStable();
+      expect(gets(server).filter((path) => path === MINE.slice(4))).toHaveLength(2);
+      await vi.waitFor(() => expect(keys('Backlog')).toEqual(['FLT-531']));
+      expect(line(el)?.querySelector('[role="alert"]')).toBeNull();
+    });
+  });
+
+  describe('the panes under a filter', () => {
+    it('says "Nothing matches these filters." in One list and an empty planned sprint, in place of Nothing waiting and the drop sentence', async () => {
+      one();
+      const { el, text } = await render(
+        { [MINE]: page([]), [MINE_15]: page([]) },
+        { url: '/?assignee=me' },
+      );
+      const backlog = el.querySelector('app-backlog-list#backlog');
+      expect(text(backlog?.querySelector('.drop'))).toBe('Nothing matches these filters.');
+      expect(el.textContent).not.toContain('Nothing waiting.');
+      const sprint = el.querySelectorAll('app-sprint-card')[1];
+      expect(text(sprint?.querySelector('.drop'))).toBe('Nothing matches these filters.');
+      expect(el.textContent).not.toContain('Drop issues here');
+    });
+
+    it('says it to a Viewer as well, who moves nothing', async () => {
+      one();
+      const { el, text } = await render(
+        {
+          'GET /projects/FLT': ok({ ...FLEET, role: 'Viewer' }),
+          [MINE]: page([]),
+          [MINE_15]: page([]),
+        },
+        { url: '/?assignee=me' },
+      );
+      expect([...el.querySelectorAll('.drop')].map((each) => text(each))).toEqual([
+        'Nothing matches these filters.',
+        'Nothing matches these filters.',
+      ]);
+      expect(el.querySelector('app-backlog-handle')).toBeNull();
+    });
+
+    it('carries exactly the board’s keys of the address on the folded active sprint’s Open board', async () => {
+      one();
+      const { el, text } = await render(
+        {
+          'GET /projects/FLT/issues?sprint=backlog&text=map&type=Bug&assignee=me&label=depot': page(
+            [],
+          ),
+          'GET /projects/FLT/issues?sprint=15&text=map&type=Bug&assignee=me&label=depot&limit=100':
+            page([]),
+        },
+        { url: '/?text=map&type=Bug&assignee=me&label=depot&status=Done' },
+      );
+      const open = [...el.querySelectorAll('a')].find((a) => text(a) === 'Open board');
+      expect(open?.getAttribute('href')).toBe(
+        '/projects/FLT/board?scope=sprint&text=map&type=Bug&assignee=me&label=depot',
+      );
+    });
+  });
+
+  describe('grouped by epic', () => {
+    const groupOf = (epic: string, filter: string, limit = 20) =>
+      `GET /projects/FLT/issues?sprint=backlog&epic=${epic}${filter}&limit=${limit}`;
+    const folds = (el: HTMLElement) =>
+      [...el.querySelectorAll('app-backlog-group h3 button.fold .name')].map((each) =>
+        each.textContent?.trim(),
+      );
+
+    it('shows only the Epic filter’s groups, with no "No epic", and draws one epic’s tag with Show all and Open the epic', async () => {
+      const { el, server } = await render(
+        {
+          'GET /projects/FLT/epics?limit=20&epic=FLT-180': ok({
+            items: [EPICS.items[0]],
+            nextCursor: null,
+          }),
+          [groupOf('FLT-180', '')]: page([backlogItem('FLT-1', { parent: OFFLINE })]),
+          'GET /projects/FLT/issues?sprint=15&epic=FLT-180&limit=100': page([]),
+        },
+        { url: '/?epic=FLT-180' },
+      );
+      expect(folds(el)).toEqual(['Driver app works offline in tunnels and car parks']);
+      expect(gets(server).join(' ')).not.toContain('epic=none');
+      const shown = line(el);
+      expect(words(shown?.querySelector('app-epic-shown'))).toMatch(/^Showing the issues of /);
+      expect(button(shown as Element, 'Show all')).toBeTruthy();
+      expect(
+        [...(shown?.querySelectorAll('a') ?? [])]
+          .find((a) => words(a) === 'Open the epic')
+          ?.getAttribute('href'),
+      ).toBe('/issues/FLT-180');
+      expect(el.querySelector('app-backlog-group .drop')).toBeNull();
+    });
+
+    it('says the filter sentence once under the heading when the Epic filter leaves no group, and keeps the grouped lead', async () => {
+      const { el, text } = await render(
+        {
+          'GET /projects/FLT/epics?limit=20&epic=FLT-188': ok({ items: [], nextCursor: null }),
+          'GET /projects/FLT/issues?sprint=15&epic=FLT-188&limit=100': page([]),
+        },
+        { url: '/?epic=FLT-188' },
+      );
+      expect(el.querySelector('app-backlog-group')).toBeNull();
+      expect(text(el.querySelector('.pane .epics-failed'))).toBe('Nothing matches these filters.');
+      expect(text(el.querySelector('app-page-header .wl-lead p'))).toBe(
+        'By epic, in the epics’ order; inside each, your order. The top is not always what is next.',
+      );
+      expect(button(line(el) as Element, 'Clear filters')).toBeTruthy();
+    });
+
+    it('says once that epics head the groups when Type holds only epic-level types, reads no group rows, and Show One list presses the switch', async () => {
+      const { el, text, server, fixture } = await render(
+        {
+          'GET /projects/FLT/epics?limit=20': ok(EPICS),
+          'GET /projects/FLT/issues?sprint=15&type=Epic&limit=100': page([]),
+          'GET /projects/FLT/issues?sprint=backlog&type=Epic': page([
+            backlogItem('FLT-180', {
+              title: OFFLINE.title,
+              type: { ...FLEET.types[0]!, name: 'Epic', level: 'epic' },
+            }),
+          ]),
+        },
+        { url: '/?type=Epic' },
+      );
+      const said = el.querySelector('.pane .epics-failed');
+      expect(text(said?.querySelector('p'))).toBe(
+        'Epics head the groups and are never rows of them. One list shows them as rows.',
+      );
+      expect(folds(el)).toEqual([
+        'Driver app works offline in tunnels and car parks',
+        'Depot handover',
+        'No epic',
+      ]);
+      expect(el.querySelector('app-backlog-group .drop')).toBeNull();
+      expect(gets(server).filter((path) => path.includes('sprint=backlog&epic='))).toEqual([]);
+      button(said as Element, 'Show One list')?.click();
+      await fixture.whenStable();
+      expect(localStorage.getItem('wilco:backlog:view')).toBe('one');
+      await vi.waitFor(() => expect(document.activeElement?.textContent?.trim()).toBe('One list'));
+    });
+
+    it('says the filter sentence in a filtered-empty group, keeping its head and share', async () => {
+      const { el, text } = await render(
+        {
+          'GET /projects/FLT/epics?limit=20': ok(EPICS),
+          [groupOf('FLT-180', '&assignee=me')]: page([backlogItem('FLT-1', { parent: OFFLINE })]),
+          [groupOf('FLT-212', '&assignee=me')]: page([]),
+          [groupOf('none', '&assignee=me', 50)]: page([]),
+          [MINE_15]: page([]),
+        },
+        { url: '/?assignee=me' },
+      );
+      const handover = el.querySelector('app-backlog-group[data-group="epic:FLT-212"]');
+      expect(text(handover?.querySelector('.drop'))).toBe('Nothing matches these filters.');
+      expect(handover?.querySelector('.share .bar')).not.toBeNull();
+    });
+  });
+
+  describe('moves under a filter (the gesture table)', () => {
+    const NAMED = ok({ issues: [], move: '019a0000-0000-7000-8000-00000000b001' });
+    const orders = (server: { calls: { method: string; path: string; body: unknown }[] }) =>
+      server.calls.filter((call) => call.path === '/projects/FLT/order').map((call) => call.body);
+
+    it('a drag between two shown rows of its list: after the shown row above, the toast as today', async () => {
+      one();
+      const { drop, server } = await render(
+        { ...FILTERED, 'POST /projects/FLT/order': NAMED },
+        { url: '/?assignee=me' },
+      );
+      await drop('FLT-529', 'backlog', 1, 0, false, { whole: false, above: 'FLT-531' });
+      expect(orders(server)).toEqual([{ keys: ['FLT-529'], sprint: null, after: 'FLT-531' }]);
+      expect(toast()?.text).toBe('Moved FLT-529 below FLT-531.');
+    });
+
+    it('a drag into a planned sprint between two shown rows names its anchor; into one showing no open row it goes to the sprint’s bottom', async () => {
+      one();
+      const into = await render(
+        { ...FILTERED, 'POST /projects/FLT/order': NAMED },
+        { url: '/?assignee=me' },
+      );
+      await into.drop('FLT-529', 15, 1, 0, false, {
+        whole: false,
+        above: 'FLT-512',
+        below: 'FLT-514',
+      });
+      expect(orders(into.server)).toEqual([{ keys: ['FLT-529'], sprint: 15, after: 'FLT-512' }]);
+      expect(toast()?.text).toBe('Moved FLT-529 to Sprint 15, below FLT-512.');
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const empty = await render(
+        { ...FILTERED, [MINE_15]: page([]), 'POST /projects/FLT/order': NAMED },
+        { url: '/?assignee=me' },
+      );
+      await empty.drop('FLT-529', 15, 0, 0, false, { whole: false });
+      expect(orders(empty.server)).toEqual([{ keys: ['FLT-529'], sprint: 15, at: 'bottom' }]);
+      expect(toast()?.text).toBe('Moved FLT-529 to Sprint 15, at its bottom.');
+    });
+
+    it('a sprint’s row into One list: anchored and named; into One list showing no open row, at its top', async () => {
+      one();
+      const back = await render(
+        { ...FILTERED, 'POST /projects/FLT/order': NAMED },
+        { url: '/?assignee=me' },
+      );
+      await back.drop('FLT-512', 'backlog', 1, 0, false, {
+        whole: false,
+        above: 'FLT-529',
+        below: 'FLT-531',
+      });
+      expect(orders(back.server)).toEqual([{ keys: ['FLT-512'], sprint: null, after: 'FLT-529' }]);
+      expect(toast()?.text).toBe('Moved FLT-512 to the backlog, below FLT-529.');
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const empty = await render(
+        { ...FILTERED, [MINE]: page([]), 'POST /projects/FLT/order': NAMED },
+        { url: '/?assignee=me' },
+      );
+      await empty.drop('FLT-512', 'backlog', 0, 0, false, { whole: false });
+      expect(orders(empty.server)).toEqual([{ keys: ['FLT-512'], sprint: null, at: 'top' }]);
+      expect(toast()?.text).toBe('Moved FLT-512 to the backlog, at its top.');
+    });
+
+    it('Move to into a sprint says what it says today, and To the top is sent for the first row shown', async () => {
+      one();
+      const { fixture, server, row } = await render(
+        { ...FILTERED, 'POST /projects/FLT/order': NAMED },
+        { url: '/?assignee=me' },
+      );
+      row('FLT-529')?.querySelector<HTMLButtonElement>('app-backlog-handle button')?.click();
+      await fixture.whenStable();
+      const items = [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')];
+      items.find((item) => words(item) === 'To the top')?.click();
+      await fixture.whenStable();
+      expect(orders(server)).toEqual([{ keys: ['FLT-529'], sprint: null, at: 'top' }]);
+      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-529 to the top.'));
+      row('FLT-531')?.querySelector<HTMLButtonElement>('app-backlog-handle button')?.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')]
+        .find((item) => words(item) === 'Sprint 15')
+        ?.click();
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(announced()).toBe('Moved FLT-531 to Sprint 15.'));
+    });
+
+    it('Undo of a move from the first row shown names the shown row below it', async () => {
+      one();
+      const { fixture, drop } = await render(
+        {
+          ...FILTERED,
+          'POST /projects/FLT/order': NAMED,
+          'POST /projects/FLT/undo': ok({
+            key: 'FLT-529',
+            status: FLEET.statuses[0],
+            resolution: null,
+            sprint: null,
+            parent: null,
+            lastChange: null,
+            version: 2,
+          }),
+        },
+        { url: '/?assignee=me' },
+      );
+      await drop('FLT-529', 'backlog', 1, 0, false, { whole: false, above: 'FLT-531' });
+      toast()?.action?.run();
+      await fixture.whenStable();
+      expect(toast()?.text).toBe('Moved FLT-529 back above FLT-531.');
+    });
+
+    it('a filter change takes the toast and its Undo with it and says nothing; a move made before the new answer loses its Undo when it comes', async () => {
+      one();
+      const answer = gate();
+      const { drop, go, fixture } = await render(
+        {
+          ...FILTERED,
+          'GET /projects/FLT/issues?sprint=backlog&type=Bug': page([backlogItem('FLT-529')]),
+          'GET /projects/FLT/issues?sprint=15&type=Bug&limit=100': page([]),
+          'POST /projects/FLT/order': NAMED,
+        },
+        {
+          url: '/?assignee=me',
+          held: { 'GET /projects/FLT/issues?sprint=backlog&type=Bug': answer.promise },
+        },
+      );
+      await drop('FLT-529', 'backlog', 1, 0, false, { whole: false, above: 'FLT-531' });
+      expect(toast()?.action?.label).toBe('Undo');
+      const going = go('/?type=Bug');
+      await vi.waitFor(() => expect(toast()).toBeNull());
+      // A move between the change and its answer (the page waits on the filtered read, so no whenStable): its toast stands until the answer.
+      (
+        fixture.componentInstance as unknown as {
+          dropped(drop: DragDrop<IssueListItem, ListId>): void;
+        }
+      ).dropped({
+        card: backlogItem('FLT-531'),
+        to: 'backlog',
+        index: 0,
+        within: true,
+        previousIndex: 1,
+        outside: false,
+        whole: false,
+        below: 'FLT-529',
+      });
+      expect(toast()).toMatchObject({
+        text: 'Moved FLT-531 above FLT-529.',
+        action: { label: 'Undo' },
+      });
+      answer.open();
+      await going;
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(toast()?.action).toBeUndefined());
+      expect(toast()?.text).toBe('Moved FLT-531 above FLT-529.');
+      expect(toast()?.text).not.toContain('changed meanwhile');
+    });
+
+    it('says under the lifted row the anchor its drop uses: into a planned sprint by name, within it, and back to the backlog', async () => {
+      one();
+      const { fixture } = await render(FILTERED, { url: '/?assignee=me' });
+      const says = (key: string, to: ListId, at: DropAt) =>
+        (
+          fixture.componentInstance as unknown as {
+            dragSays(card: IssueListItem, to: ListId, at: DropAt): string | null;
+          }
+        ).dragSays(backlogItem(key), to, at);
+      expect(says('FLT-529', 15, { whole: false, above: 'FLT-512' })).toBe(
+        'Into Sprint 15, after FLT-512',
+      );
+      expect(says('FLT-529', 15, { whole: false, below: 'FLT-512' })).toBe(
+        'Into Sprint 15, before FLT-512',
+      );
+      expect(says('FLT-529', 15, { whole: false })).toBe('Into Sprint 15, at its bottom');
+      // The folded active sprint has no name to say: its bottom, as today.
+      expect(says('FLT-529', 14, { whole: true })).toBe('Into this sprint');
+      expect(says('FLT-514', 15, { whole: false, above: 'FLT-512' })).toBe('After FLT-512');
+      expect(says('FLT-512', 'backlog', { whole: false, above: 'FLT-529' })).toBe(
+        'To the backlog, after FLT-529',
+      );
+      expect(says('FLT-512', 'backlog', { whole: false })).toBe('To the backlog, at its top');
+      expect(says('FLT-531', 'backlog', { whole: false, above: 'FLT-529' })).toBe('After FLT-529');
+    });
+
+    describe('grouped', () => {
+      const GROUPED_MINE: Record<string, Reply | readonly Reply[]> = {
+        'GET /projects/FLT/epics?limit=20': ok(EPICS),
+        'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&assignee=me&limit=20': page([
+          backlogItem('FLT-1', { parent: OFFLINE }),
+          backlogItem('FLT-2', { parent: OFFLINE }),
+        ]),
+        'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&assignee=me&limit=20': page([]),
+        'GET /projects/FLT/issues?sprint=backlog&epic=none&assignee=me&limit=50': page([
+          backlogItem('FLT-6'),
+          backlogItem('FLT-8'),
+        ]),
+        [MINE_15]: page([]),
+        'POST /projects/FLT/order': NAMED,
+      };
+
+      it('a drop into "No epic" between two shown rows names the row below; on its head it keeps its place', async () => {
+        const { drop, server, fixture } = await render(GROUPED_MINE, { url: '/?assignee=me' });
+        const says = (to: ListId, at: DropAt) =>
+          (
+            fixture.componentInstance as unknown as {
+              dragSays(card: IssueListItem, to: ListId, at: DropAt): string | null;
+            }
+          ).dragSays(backlogItem('FLT-1', { parent: OFFLINE }), to, at);
+        expect(says(NO_EPIC, { whole: false, above: 'FLT-6', below: 'FLT-8' })).toBe(
+          'Leaves its epic, above FLT-8',
+        );
+        expect(says(NO_EPIC, { whole: true })).toBe('Leaves its epic, keeps its place');
+        await drop('FLT-1', NO_EPIC, 1, 0, false, { whole: false, above: 'FLT-6', below: 'FLT-8' });
+        expect(orders(server)).toEqual([
+          { keys: ['FLT-1'], sprint: null, before: 'FLT-8', parent: null },
+        ]);
+        expect(toast()?.text).toBe('FLT-1 left its epic, above FLT-8.');
+      });
+
+      it('a drop on a filtered-empty group’s head joins keeping its place', async () => {
+        const { drop, server } = await render(
+          {
+            ...GROUPED_MINE,
+            'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&assignee=me&limit=1': page([]),
+          },
+          { url: '/?assignee=me' },
+        );
+        await drop('FLT-1', 'epic:FLT-212', 0, 0, false, { whole: true });
+        expect(orders(server)).toEqual([{ keys: ['FLT-1'], sprint: null, parent: 'FLT-212' }]);
+        expect(toast()?.text).toBe('FLT-1 joined Depot handover, at its place in your order.');
+      });
+
+      it('a drop between two shown rows of another epic’s group joins above the shown row below', async () => {
+        const { drop, server } = await render(
+          {
+            ...GROUPED_MINE,
+            'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&assignee=me&limit=20': page([
+              backlogItem('FLT-3', { parent: HANDOVER }),
+              backlogItem('FLT-4', { parent: HANDOVER }),
+            ]),
+          },
+          { url: '/?assignee=me' },
+        );
+        await drop('FLT-1', 'epic:FLT-212', 1, 0, false, {
+          whole: false,
+          above: 'FLT-3',
+          below: 'FLT-4',
+        });
+        expect(orders(server)).toEqual([
+          { keys: ['FLT-1'], sprint: null, before: 'FLT-4', parent: 'FLT-212' },
+        ]);
+        expect(toast()?.text).toBe('FLT-1 joined Depot handover, above FLT-4.');
+      });
+
+      it('a sprint’s row into its own group showing no row keeps its place, and says so', async () => {
+        const { drop, server } = await render(
+          {
+            ...GROUPED_MINE,
+            [MINE_15]: page([backlogItem('FLT-9', { parent: HANDOVER })]),
+            'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&assignee=me&limit=1': page([]),
+          },
+          { url: '/?assignee=me' },
+        );
+        await drop('FLT-9', 'epic:FLT-212', 0, 0, false, { whole: false });
+        expect(orders(server)).toEqual([{ keys: ['FLT-9'], sprint: null }]);
+        expect(toast()?.text).toBe('Moved FLT-9 to the backlog, at its place in your order.');
+      });
+
+      it('Undo of a group’s only row shown, dragged into a sprint, names the group it went back to', async () => {
+        const { drop, fixture } = await render(
+          {
+            ...GROUPED_MINE,
+            'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&assignee=me&limit=20': page([
+              backlogItem('FLT-1', { parent: OFFLINE }),
+            ]),
+            'POST /projects/FLT/undo': ok({
+              key: 'FLT-1',
+              status: FLEET.statuses[0],
+              resolution: null,
+              sprint: null,
+              parent: OFFLINE,
+              lastChange: null,
+              version: 2,
+            }),
+          },
+          { url: '/?assignee=me' },
+        );
+        await drop('FLT-1', 15, 0, 0, false, { whole: false });
+        expect(toast()?.text).toBe('Moved FLT-1 to Sprint 15, at its bottom.');
+        toast()?.action?.run();
+        await fixture.whenStable();
+        expect(toast()?.text).toBe(
+          'Moved FLT-1 back to Driver app works offline in tunnels and car parks.',
+        );
+      });
+
+      it('offers only the groups shown in Move to under an Epic filter', async () => {
+        const { fixture, row } = await render(
+          {
+            'GET /projects/FLT/epics?limit=20&epic=FLT-180': ok({
+              items: [EPICS.items[0]],
+              nextCursor: null,
+            }),
+            'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page([
+              backlogItem('FLT-1', { parent: OFFLINE }),
+            ]),
+            'GET /projects/FLT/issues?sprint=15&epic=FLT-180&limit=100': page([]),
+          },
+          { url: '/?epic=FLT-180' },
+        );
+        row('FLT-1')?.querySelector<HTMLButtonElement>('app-backlog-handle button')?.click();
+        await fixture.whenStable();
+        const items = [
+          ...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]'),
+        ].map((item) => words(item));
+        expect(items).toEqual(['Sprint 14 · active', 'Sprint 15']);
+      });
+    });
+
+    it('a created issue the filter hides is named in the issue list’s toast, and no row is added', async () => {
+      one();
+      const created = fleetIssue({
+        id: '019aa0c0-0000-7000-8000-000000000999',
+        key: 'FLT-284',
+        title: 'Dark map style',
+      });
+      const { add, keys } = await render(
+        { ...FILTERED, 'POST /projects/FLT/issues': { status: 201, body: created } },
+        { url: '/?assignee=me' },
+      );
+      await add('Dark map style');
+      expect(toast()).toEqual({
+        text: 'Created FLT-284. It is hidden by your filters.',
+        tone: 'done',
+        link: ['/issues', 'FLT-284'],
+      });
+      expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-531']);
     });
   });
 });

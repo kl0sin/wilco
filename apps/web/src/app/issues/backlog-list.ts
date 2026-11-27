@@ -161,6 +161,8 @@ export class BacklogList {
   readonly groupName = input<string | null>(null);
   /** Nothing to drop between (a closed, empty or loading group): a drop anywhere on the card keeps the row's place. */
   readonly wholeDrop = input(false);
+  /** A filter hides rows (filters design, "Moves under a filter"): the ends are always offered, a group's first-row item names its row, and the edge sentences say what the filters show. */
+  readonly filtered = input(false);
   readonly moved = output<Moved>();
   readonly more = output<void>();
   protected readonly isDone = isDone;
@@ -186,6 +188,7 @@ export class BacklogList {
           item.key,
           sprints,
           groups?.map((group) => group.id),
+          this.filtered(),
         ).map((move): LabelledMove => ({
           ...move,
           label: this.labelOf(move, sprints),
@@ -226,7 +229,10 @@ export class BacklogList {
       this.moved.emit({ keys: [key], from: this.id(), to: this.id(), place, how: 'step' });
       return;
     }
-    announcePolitely(this.injector, edgeSentence(key, up, this.groupName(), this.hasMore()));
+    announcePolitely(
+      this.injector,
+      edgeSentence(key, up, this.groupName(), this.hasMore(), this.filtered()),
+    );
   }
 
   /** Into a group: its epic's tag and key; in the grouped backlog, the words over the sprints and the epics. */
@@ -254,7 +260,7 @@ export class BacklogList {
       case 'down':
         return $localize`Move down`;
       case 'top':
-        return topLabel(move.place);
+        return topLabel(move.place, this.filtered());
       case 'bottom':
         return $localize`To the bottom`;
       case 'list': {

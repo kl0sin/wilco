@@ -22,7 +22,10 @@ const inOffline = (...keys: string[]) => keys.map((key) => backlogItem(key, { pa
     [failed]="failed()"
     [hasMore]="hasMore()"
     [sprints]="sprints"
-    [canPlan]="true"
+    [canPlan]="canPlan()"
+    [filtered]="filtered()"
+    [quiet]="quiet()"
+    [revision]="revision()"
     (fold)="toggles = toggles + 1"
     (retry)="retries = retries + 1"
     (more)="mores = mores + 1"
@@ -36,6 +39,10 @@ class Host {
   readonly open = signal(true);
   readonly failed = signal(false);
   readonly hasMore = signal(false);
+  readonly canPlan = signal(true);
+  readonly filtered = signal(false);
+  readonly quiet = signal(false);
+  readonly revision = signal(0);
   readonly sprints = SPRINTS.sprints;
   toggles = 0;
   retries = 0;
@@ -224,5 +231,127 @@ describe('BacklogGroup', () => {
     expect(fold()?.getAttribute('aria-label')).toBe('No epic');
     expect(el.querySelector('.grip, app-epic-tag, app-issue-key.key, .share, a.open')).toBeNull();
     expect(text(el.querySelector('.drop'))).toBe('Every issue here has an epic.');
+  });
+
+  describe('under a filter (filters design, "Grouped by epic under a filter")', () => {
+    it('says "Nothing matches these filters." in place of its rows for an epic’s group and "No epic", never the epic-specific sentences', async () => {
+      const { el, text, host, fixture } = await render((host) => {
+        host.items.set([]);
+        host.filtered.set(true);
+      });
+      expect(text(el.querySelector('.drop'))).toBe('Nothing matches these filters.');
+      host.epic.set({ ...OFFLINE_EPIC, children: { todo: 0, inProgress: 0, done: 0 } });
+      await fixture.whenStable();
+      expect(text(el.querySelector('.drop'))).toBe('Nothing matches these filters.');
+      host.id.set('epic:none');
+      host.epic.set(null);
+      await fixture.whenStable();
+      expect(text(el.querySelector('.drop'))).toBe('Nothing matches these filters.');
+    });
+
+    it('says it to a person who may not plan as well, and still takes a drop on its whole card', async () => {
+      const { el, text } = await render((host) => {
+        host.items.set([]);
+        host.filtered.set(true);
+        host.canPlan.set(false);
+      });
+      expect(text(el.querySelector('.drop'))).toBe('Nothing matches these filters.');
+      expect(el.querySelector('[data-lane]')?.hasAttribute('data-drop-whole')).toBe(true);
+    });
+
+    it('keeps its head and its unfiltered share', async () => {
+      const { el, text } = await render((host) => {
+        host.items.set([]);
+        host.filtered.set(true);
+      });
+      expect(text(el.querySelector('.share .percent'))).toMatch(/% done$/);
+      expect(el.querySelector('.share .bar')).not.toBeNull();
+      expect(el.querySelector('button.fold')?.getAttribute('aria-label')).toContain('FLT-180');
+    });
+
+    it('words its first-row item by the row it goes above, "Above FLT-1", from the third row shown only', async () => {
+      const { el, fixture } = await render((host) => {
+        host.items.set(inOffline('FLT-1', 'FLT-2', 'FLT-3'));
+        host.filtered.set(true);
+      });
+      const menu = async (key: string) => {
+        el.querySelector<HTMLButtonElement>(
+          `li[data-key="${key}"] app-backlog-handle button`,
+        )?.click();
+        await fixture.whenStable();
+        const items = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].map(
+          (item) => item.textContent?.replace(/\s+/g, ' ').trim(),
+        );
+        document.querySelector('.cdk-overlay-container')?.replaceChildren();
+        return items;
+      };
+      expect(await menu('FLT-3')).toContain('Above FLT-1');
+      expect(await menu('FLT-3')).not.toContain('To the top');
+      expect(await menu('FLT-2')).not.toContain('Above FLT-1');
+      expect(await menu('FLT-1')).not.toContain('Above FLT-1');
+    });
+
+    it('says nothing of its own while epics head the groups and are never their rows (quiet)', async () => {
+      const { el } = await render((host) => {
+        host.items.set([]);
+        host.filtered.set(true);
+        host.quiet.set(true);
+      });
+      expect(el.querySelector('.drop')).toBeNull();
+      expect(el.querySelectorAll('li[data-key]')).toHaveLength(0);
+      expect(el.querySelector('button.fold')).not.toBeNull();
+    });
+
+    it('swaps its rows on a new answer of the filter without motion: what follows does not slide, the rows do not fade in; a later change slides again', async () => {
+      let resized: () => void = () => undefined;
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          constructor(callback: () => void) {
+            resized = callback;
+          }
+          observe = vi.fn();
+          disconnect = vi.fn();
+        },
+      );
+      const slides: Keyframe[][] = [];
+      const animate = (keyframes: Keyframe[]) => {
+        slides.push(keyframes);
+        return { startTime: 0 } as unknown as Animation;
+      };
+      let height = 140;
+      const kept = [
+        [Element.prototype, 'animate', { value: animate }],
+        [document, 'timeline', { value: { currentTime: 0 } }],
+        [HTMLElement.prototype, 'offsetHeight', { get: () => height }],
+      ] as const;
+      const was = kept.map(([on, name]) => Object.getOwnPropertyDescriptor(on, name));
+      for (const [on, name, value] of kept)
+        Object.defineProperty(on, name, { ...value, configurable: true });
+      try {
+        const { el, host, fixture } = await render();
+        el.querySelector('app-backlog-group')?.after(document.createElement('div'));
+        // The answer of a new filter: one row instead of two, the card shorter at once.
+        height = 96;
+        host.items.set(inOffline('FLT-2'));
+        host.revision.set(1);
+        await fixture.whenStable();
+        resized();
+        expect(slides).toEqual([]);
+        // Show more under the same filter: the groups below slide as ever.
+        height = 140;
+        host.items.set(inOffline('FLT-2', 'FLT-7'));
+        await fixture.whenStable();
+        resized();
+        expect(slides[0]).toEqual([{ transform: 'translateY(-44px)' }, { transform: 'none' }]);
+      } finally {
+        kept.forEach(([on, name], i) => {
+          const before = was[i];
+          if (before) Object.defineProperty(on, name, before);
+          else delete (on as unknown as Record<string, unknown>)[name];
+        });
+        vi.unstubAllGlobals();
+      }
+    });
   });
 });

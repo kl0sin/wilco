@@ -8,6 +8,7 @@ import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { SizeTally } from '../ui/atoms/size-tally';
 import { SprintMeter, daysLeft, formatDay } from '../ui/atoms/sprint-meter';
 import { BacklogList, type GroupChoice, type Moved } from './backlog-list';
+import { NOTHING_MATCHES } from './filters';
 
 /** The sentence of an empty sprint's drop area (plan decision 34). */
 export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.`;
@@ -41,7 +42,8 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
       [folded]="active()"
       [epics]="epics()"
       [groups]="groups()"
-      [emptyText]="canPlan() && !active() ? dropText : null"
+      [filtered]="filtered()"
+      [emptyText]="active() ? null : filtered() ? nothing : canPlan() ? dropText : null"
       (moved)="moved.emit($event)"
       (more)="more.emit()"
     >
@@ -110,7 +112,7 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
             size="sm"
             class="open-board"
             [routerLink]="['/projects', projectKey(), 'board']"
-            [queryParams]="{ scope: 'sprint' }"
+            [queryParams]="openBoard()"
             i18n
             >Open board</a
           >
@@ -272,11 +274,17 @@ export class SprintCard {
   readonly epics = input(false);
   /** The grouped backlog's groups (null in One list): Move to sends a row back into its epic's group. */
   readonly groups = input<readonly GroupChoice[] | null>(null);
+  /** A filter narrows the lists (filters design): an empty planned sprint says so, to everyone. */
+  readonly filtered = input(false);
+  /** The board's keys of the backlog's filter: "Open board" opens the board showing the same issues. */
+  readonly boardQuery = input<Readonly<Record<string, string | string[] | null>>>({});
   readonly moved = output<Moved>();
   readonly more = output<void>();
   readonly edit = output<void>();
   readonly end = output<void>();
   protected readonly dropText = DROP_TEXT;
+  protected readonly nothing = NOTHING_MATCHES;
+  protected readonly openBoard = computed(() => ({ scope: 'sprint', ...this.boardQuery() }));
   protected readonly positions = MENU_POSITIONS;
   private readonly list = viewChild.required(BacklogList);
   protected readonly headingId = computed(() => `wl-sprint-${this.sprint().number}`);

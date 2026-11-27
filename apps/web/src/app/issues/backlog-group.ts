@@ -2,11 +2,14 @@ import {
   Component,
   DestroyRef,
   ElementRef,
+  Injector,
   afterNextRender,
   computed,
+  effect,
   inject,
   input,
   output,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -18,6 +21,7 @@ import { LinkDirective } from '../ui/atoms/link';
 import { reducedMotion, reordering } from '../ui/atoms/reorder-motion';
 import { BacklogList, type GroupChoice, type Moved } from './backlog-list';
 import { NO_ISSUES_YET, doneWords, shareOf, shareWords } from './epic-share';
+import { NOTHING_MATCHES } from './filters';
 import type { GroupId } from './placement';
 
 export const NO_EPIC_NAME = $localize`No epic`;
@@ -48,10 +52,11 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
       [canPlan]="canPlan()"
       [dragOff]="dragOff()"
       [hasMore]="open() && hasMore()"
-      [folded]="!open() || !rows"
+      [folded]="!open() || !rows || quiet()"
       [epics]="true"
       [groups]="groups()"
       [groupName]="epic ? epic.title : noEpic"
+      [filtered]="filtered()"
       [wholeDrop]="!open() || !rows?.length"
       [emptyText]="open() && rows?.length === 0 ? emptyText() : null"
       (moved)="moved.emit($event)"
@@ -320,6 +325,12 @@ export class BacklogGroup {
   readonly dragOff = input(false);
   /** Every group in its order, for Move to (epics design). */
   readonly groups = input<readonly GroupChoice[] | null>(null);
+  /** A filter narrows the rows (filters design): an empty group says "Nothing matches these filters.", never its epic's own sentences, which only an unfiltered read can tell. */
+  readonly filtered = input(false);
+  /** No sentence of its own: epics head the groups and are never their rows (a Type filter of only epic-level types), which the pane says once. */
+  readonly quiet = input(false);
+  /** The answer the rows are of: a new one (another filter) swaps them without motion. */
+  readonly revision = input<unknown>(undefined);
   readonly fold = output<void>();
   /** Alt+ArrowUp (-1) or Alt+ArrowDown (1) on an epic's fold: the epic moves among the epics. */
   readonly step = output<-1 | 1>();
@@ -334,6 +345,9 @@ export class BacklogGroup {
   private readonly list = viewChild.required(BacklogList);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly destroyRef = inject(DestroyRef);
+  private readonly injector = inject(Injector);
+  /** Takes the group's size as it is now as the one to slide from, so the next change starts there. */
+  private rebase: (() => void) | null = null;
 
   protected readonly foldId = computed(() => `wl-group-${this.id().slice('epic:'.length)}`);
   protected readonly share = computed(() => {
@@ -357,6 +371,8 @@ export class BacklogGroup {
   });
   /** No live issues at all, or none of them open and here (in sprints, or done). */
   protected readonly emptyText = computed(() => {
+    if (this.quiet()) return null;
+    if (this.filtered()) return NOTHING_MATCHES;
     const epic = this.epic();
     if (!epic) return ALL_HAVE_EPICS;
     const { todo, inProgress, done } = epic.children;
@@ -365,6 +381,11 @@ export class BacklogGroup {
 
   constructor() {
     afterNextRender(() => this.follow());
+    // The rows of another filter's answer replace these without motion (filters design, "Loading"): the new size is where the next change slides from.
+    effect(() => {
+      this.revision();
+      untracked(() => afterNextRender(() => this.rebase?.(), { injector: this.injector }));
+    });
   }
 
   protected stepKey(event: KeyboardEvent): void {
@@ -394,6 +415,11 @@ export class BacklogGroup {
       ...card.querySelectorAll<HTMLElement>('li[data-key], .foot, .drop, .state'),
     ];
     let seen = new Set(parts());
+    this.rebase = () => {
+      height = card.offsetHeight;
+      width = card.offsetWidth;
+      seen = new Set(parts());
+    };
     const observer = new ResizeObserver(() => {
       const [from, to] = [height, card.offsetHeight];
       const turned = card.offsetWidth !== width;

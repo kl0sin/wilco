@@ -55,7 +55,38 @@
           [refused]="refused"
         />
       }
+      @if (project) {
+        <!-- The board's bar on the header's filter line (filters design, "The web: the page"): Epic first, no Status, no Sprint; alone on its line, as the issue list's, the slot's flex item itself, so it shrinks to the line and wraps (a long epic's pill too). -->
+        <app-filter-bar
+          ngProjectAs="[filters]"
+          [filters]="filters()"
+          [project]="project"
+          [withStatus]="false"
+          [withSprint]="false"
+          [people]="store.people()"
+          [labels]="store.labels()"
+          [epics]="store.epicChoices()"
+          [epicsComplete]="store.epicsComplete()"
+          epicFirst
+          [me]="session.person()"
+          (changed)="change($event)"
+          (wanted)="want($event)"
+          (epicSearch)="store.loadEpics($event)"
+        />
+      }
     </app-page-header>
+    @if (showing()) {
+      <!-- The Showing line under the header, above the panes, as on the board: while filtered, and after a change that failed. -->
+      <app-backlog-filters
+        [text]="summaryText()"
+        [busy]="store.refreshing()"
+        [revision]="store.shownRevision()"
+        [epic]="epicShown()"
+        [failed]="store.updateFailed()"
+        (clear)="clear()"
+        (again)="againUpdate()"
+      />
+    }
     @switch (state) {
       @case ('loading') {
         <app-page-state look="framed" kind="loading" message="Loading the backlog…" i18n-message>
@@ -101,6 +132,18 @@
       </h2>
       @if (ready && grouped()) {
         <ng-container *ngTemplateOutlet="backlogHead; context: { $implicit: true }" />
+        @if (epicsOnly()) {
+          <!-- Only epic-level types in Type: epics head the groups, so the pane says it once and the groups say nothing of their own (filters design). -->
+          <div class="epics-failed">
+            <p>{{ epicsHead }}</p>
+            <button type="button" appLink (click)="showOne()" i18n>Show One list</button>
+          </div>
+        } @else if (!groups().length) {
+          <!-- The Epic filter leaves no group: said once, in the same quiet line. -->
+          <div class="epics-failed">
+            <p>{{ nothing }}</p>
+          </div>
+        }
         <!-- One group per epic in the epics' order, "Show more epics" while they have another page, "No epic" last (epics design). -->
         <div class="groups">
           @for (each of groups(); track each.id) {
@@ -120,6 +163,9 @@
               [canPlan]="mayPlan()"
               [dragOff]="narrow()"
               [groups]="groupChoices()"
+              [filtered]="filtered()"
+              [quiet]="epicsOnly()"
+              [revision]="store.shownRevision()"
               (fold)="toggleFold(each.id)"
               (step)="stepEpic(each.id, $event)"
               (retry)="retryGroup(each.id)"
@@ -144,22 +190,26 @@
           [dragOff]="narrow()"
           [hasMore]="store.cursors().get('backlog') !== null"
           [epics]="epics()"
+          [filtered]="filtered()"
+          [emptyText]="filtered() ? nothing : null"
           (moved)="moved($event)"
           (more)="more('backlog')"
         >
           <ng-container ngProjectAs="[listHead]"
             ><ng-container *ngTemplateOutlet="backlogHead; context: { $implicit: true }"
           /></ng-container>
-          <div listEmpty class="empty">
-            <app-type-tiles />
-            <p class="empty-heading" i18n>Nothing waiting.</p>
-            &ngsp;
-            @if (mayPlan()) {
-              <p class="empty-lead" i18n>Create one with New issue.</p>
-            } @else {
-              <p class="empty-lead" i18n>Ask a project Admin or Member to add the first issue.</p>
-            }
-          </div>
+          @if (!filtered()) {
+            <div listEmpty class="empty">
+              <app-type-tiles />
+              <p class="empty-heading" i18n>Nothing waiting.</p>
+              &ngsp;
+              @if (mayPlan()) {
+                <p class="empty-lead" i18n>Create one with New issue.</p>
+              } @else {
+                <p class="empty-lead" i18n>Ask a project Admin or Member to add the first issue.</p>
+              }
+            </div>
+          }
         </app-backlog-list>
       } @else {
         <app-issue-list [density]="'compact'" [showStatus]="false" [items]="null">
@@ -188,6 +238,8 @@
             [hasMore]="each.hasMore"
             [epics]="epics()"
             [groups]="groupChoices()"
+            [filtered]="filtered()"
+            [boardQuery]="boardQuery()"
             (moved)="moved($event)"
             (more)="more(each.sprint.number)"
             (edit)="editSprint(each.sprint)"

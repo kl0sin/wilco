@@ -26,6 +26,7 @@ const SPRINT_PICKS: Pick<Sprint, 'number' | 'name' | 'state'>[] = SPRINTS.sprint
         [dragOff]="dragOff()"
         [hasMore]="hasMore()"
         [epics]="epics()"
+        [filtered]="filtered()"
         (moved)="moves.push($event)"
         (more)="mores = mores + 1"
         ><p listEmpty class="said" i18n>Nothing waiting.</p></app-backlog-list
@@ -38,6 +39,7 @@ const SPRINT_PICKS: Pick<Sprint, 'number' | 'name' | 'state'>[] = SPRINTS.sprint
         [sprints]="sprints()"
         [canPlan]="canPlan()"
         [epics]="epics()"
+        [filtered]="filtered()"
         (moved)="moves.push($event)"
         ><p listEmpty class="said" i18n>
           Drop issues here, or use Move to on an issue.
@@ -57,6 +59,7 @@ class Host {
   readonly dragOff = signal(false);
   readonly hasMore = signal(false);
   readonly epics = signal(false);
+  readonly filtered = signal(false);
   readonly moves: Moved[] = [];
   mores = 0;
 }
@@ -394,6 +397,57 @@ describe('BacklogList', () => {
       host.backlog.set([backlogItem('FLT-529', { parent: DRIVER })]);
       await fixture.whenStable();
       expect([el.querySelector('.epic'), el.querySelector('app-epic-tag')]).toEqual([null, null]);
+    });
+  });
+
+  describe('under a filter (filters design, "Moves under a filter")', () => {
+    const menu = async (fixture: { whenStable(): Promise<unknown> }, row: Element | undefined) => {
+      (row?.querySelector('app-backlog-handle button') as HTMLButtonElement).click();
+      await fixture.whenStable();
+      return [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitem"]')].map(
+        (item) => item.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+    };
+    afterEach(() => document.querySelector('.cdk-overlay-container')?.replaceChildren());
+
+    it('offers To the top and To the bottom for the first and last rows shown, since hidden rows may lie beyond them', async () => {
+      const { fixture, host, rows } = await render();
+      host.filtered.set(true);
+      await fixture.whenStable();
+      expect(await menu(fixture, rows(0)[0])).toEqual([
+        'Move down',
+        'To the top',
+        'To the bottom',
+        'Sprint 14 · active',
+        'Sprint 15',
+      ]);
+    });
+
+    it('says the filtered edge sentences at the first and last rows shown, and sends nothing', async () => {
+      const { fixture, host, rows, key } = await render();
+      host.filtered.set(true);
+      await fixture.whenStable();
+      key(rows(0)[0]?.querySelector('a') as Element, 'ArrowUp');
+      await vi.waitFor(() =>
+        expect(announced()).toBe(
+          'FLT-529 is the first issue your filters show. To the top in Move to puts it above every issue.',
+        ),
+      );
+      key(rows(0)[2]?.querySelector('a') as Element, 'ArrowDown');
+      await vi.waitFor(() =>
+        expect(announced()).toBe(
+          'FLT-531 is the last issue your filters show. To the bottom in Move to puts it below every issue.',
+        ),
+      );
+      host.hasMore.set(true);
+      await fixture.whenStable();
+      key(rows(0)[2]?.querySelector('a') as Element, 'ArrowDown');
+      await vi.waitFor(() =>
+        expect(announced()).toBe(
+          'FLT-531 is the last issue shown. Show more shows the issues after it.',
+        ),
+      );
+      expect(host.moves).toEqual([]);
     });
   });
 });

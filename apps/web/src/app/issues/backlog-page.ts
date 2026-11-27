@@ -16,8 +16,15 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { OPEN_SPRINTS_CAP, type IssueListItem, type Place, type Sprint } from '@wilco/contracts';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import {
+  OPEN_SPRINTS_CAP,
+  type EpicRef,
+  type IssueListItem,
+  type Place,
+  type Sprint,
+} from '@wilco/contracts';
 import { ToastService } from '../toasts/toast.service';
 import { announcePolitely } from '../ui/atoms/announce';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -73,6 +80,22 @@ import {
 import { EpicDrag, type EpicPlace } from './epic-drag';
 import { PointerDrag, type DragDrop, type DropAt } from './pointer-drag';
 import { mayWork } from '../session/project-role';
+import { SessionStore } from '../session/session.store';
+import { BacklogFilters } from './backlog-filters';
+import { FilterBar, type FilterChange } from './filter-bar';
+import {
+  filterParams,
+  filtersKey,
+  folded,
+  hasFilters,
+  nameIn,
+  NO_FILTERS,
+  NOTHING_MATCHES,
+  oneEpic,
+  parseFilters,
+  summary,
+  type Filters,
+} from './filters';
 import { SprintCard } from './sprint-card';
 import { openSprintDialog, type SprintAnswer, type SprintDialogMode } from './sprint-dialog';
 import { QuietMeter } from './quiet-meter';
@@ -101,6 +124,8 @@ const LEAD = $localize`Your order: what is on top is worked on next.`;
 const LEAD_ONE = $localize`Your order: the first issue is worked on next; epics set the order of the groups.`;
 const LEAD_GROUPED = $localize`By epic, in the epics’ order; inside each, your order. The top is not always what is next.`;
 const LEAD_NO_EPICS = $localize`No epics yet. New issue with the type Epic makes one.`;
+/** Grouped, with only epic-level types in Type (filters design): said once under the pane's heading. */
+const EPICS_HEAD = $localize`Epics head the groups and are never rows of them. One list shows them as rows.`;
 const VIEWS: readonly { view: BacklogView; label: string }[] = [
   { view: 'grouped', label: $localize`Grouped by epic` },
   { view: 'one', label: $localize`One list` },
@@ -109,10 +134,14 @@ const VIEWS: readonly { view: BacklogView; label: string }[] = [
 /** The Undo of one drag (undo design): the server puts back what the drag wrote, named by the drag's own request (`drag`'s `move`); the rest is for the screen and the sentences. */
 interface BacklogUndo {
   key: string;
-  /** The list it was in, and where in it: after the row above it, or the top. */
+  /** The list it was in, and where in it: after the row above it, or the top; `below`, the shown row under it (Undo's words under a filter). */
   from: ListId;
   place: Place;
   above: string | null;
+  below: string | null;
+  /** A filter hid rows when it moved, and the lists' filter answer it was made on (`shownRevision`): another answer takes its Undo back. */
+  filtered: boolean;
+  revision: number;
   /** The list the drag put it in. */
   to: ListId;
   /** A join that kept its place: the group shows the row only once it is read again, or not yet. */
@@ -147,6 +176,8 @@ const words = (list: string) =>
     ButtonDirective,
     TypeTiles,
     QuietMeter,
+    FilterBar,
+    BacklogFilters,
   ],
   providers: [BacklogStore],
   templateUrl: './backlog-page.html',
@@ -160,6 +191,52 @@ export class BacklogPage {
   private readonly location = inject(Location);
   private readonly injector = inject(Injector);
   private readonly appRef = inject(ApplicationRef);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
+  protected readonly session = inject(SessionStore);
+  private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
+  /** The address's filter, without status and sprint, as the board reads it (filters design, "The filters, and their order"); equal filters are one value, so they never read again. */
+  protected readonly filters = computed<Filters>(
+    () => ({ ...parseFilters(this.params()), status: [], sprint: [] }),
+    { equal: (a, b) => filtersKey(a) === filtersKey(b) },
+  );
+  /** The lists shown are of a filter (the store's `shown`, the last answer's): every word, menu and empty sentence follows it. */
+  protected readonly filtered = computed(() => hasFilters(this.store.shown()));
+  protected readonly nothing = NOTHING_MATCHES;
+  protected readonly epicsHead = EPICS_HEAD;
+  /** The Showing line (filters design, "Anti-goals"): it comes with the first filtered answer and goes with the answer of Clear filters, in the frame the rows change, so the panes shift by its one line then and at no other time; and after a change that failed. */
+  protected readonly showing = computed(
+    () => this.store.state() === 'ready' && (this.filtered() || this.store.updateFailed()),
+  );
+  /** What the lists shown show, never how many (`summary`). */
+  protected readonly summaryText = computed(() =>
+    summary(
+      this.store.shown(),
+      (id) => nameIn(this.store.people(), id),
+      (key) => this.epicNamed(key)?.title ?? null,
+    ),
+  );
+  /** One epic alone: the Showing line draws its tag with Show all and Open the epic. */
+  protected readonly epicShown = computed(() => {
+    const only = oneEpic(this.store.shown());
+    return only === null ? null : this.epicNamed(only);
+  });
+  /** Grouped, with only epic-level types in Type: the groups keep their heads and read no rows (the store's rule), and the pane says why once. */
+  protected readonly epicsOnly = computed(() => {
+    const types = this.store.shown().type;
+    const epicTypes = (this.store.project()?.types ?? [])
+      .filter((type) => type.level === 'epic')
+      .map((type) => folded(type.name));
+    return (
+      this.grouped() && types.length > 0 && types.every((type) => epicTypes.includes(folded(type)))
+    );
+  });
+  /** "Open board" on the folded active sprint: the board's keys of the address (filters design). */
+  protected readonly boardQuery = computed(() => ({
+    ...filterParams(this.filters()),
+    status: null,
+    sprint: null,
+  }));
   /** Below the split (900 px): drag off, Move to is the way. */
   protected readonly narrow = signal(false);
   private readonly lists = viewChildren(BacklogList);
@@ -195,7 +272,13 @@ export class BacklogPage {
     if (!epicType) return LEAD;
     if (!this.grouped()) return LEAD_ONE;
     const epics = this.store.epics();
-    return epics && !epics.items.length && epics.nextCursor === null ? LEAD_NO_EPICS : LEAD_GROUPED;
+    // "No epics yet" only from an unfiltered epics read: a filtered empty answer says nothing about the project's epics.
+    return epics &&
+      !epics.items.length &&
+      epics.nextCursor === null &&
+      !this.store.shown().epic.length
+      ? LEAD_NO_EPICS
+      : LEAD_GROUPED;
   });
   /** Each epic's group in the epics' order, then "No epic": its rows (null while not here), its fold, whether it failed and has more. */
   protected readonly groups = computed(() => {
@@ -204,16 +287,17 @@ export class BacklogPage {
     const failed = this.store.failedGroups();
     const closed = this.closed();
     const epics = this.store.epics()?.items ?? [];
-    return [...epics.map((epic) => ({ id: groupOf(epic), epic })), { id: NO_EPIC, epic: null }].map(
-      ({ id, epic }) => ({
-        id,
-        epic,
-        items: lists.get(id) ?? null,
-        open: !closed.has(id),
-        failed: failed.has(id),
-        hasMore: (cursors.get(id) ?? null) !== null,
-      }),
-    );
+    // Under an Epic filter the groups are its epics, and "No epic" only when it asks for none (filters design).
+    const asked = this.store.shown().epic;
+    const none = !asked.length || asked.includes('none') ? [{ id: NO_EPIC, epic: null }] : [];
+    return [...epics.map((epic) => ({ id: groupOf(epic), epic })), ...none].map(({ id, epic }) => ({
+      id,
+      epic,
+      items: lists.get(id) ?? null,
+      open: !closed.has(id),
+      failed: failed.has(id),
+      hasMore: (cursors.get(id) ?? null) !== null,
+    }));
   });
   private readonly dialog = inject(Dialog);
   private readonly confirmDialog = inject(ConfirmDialog);
@@ -234,8 +318,14 @@ export class BacklogPage {
   protected readonly epics = computed(
     () => this.store.project()?.types.some((type) => type.level === 'epic') ?? false,
   );
-  /** The dialog creates through the store: the new row goes to the bottom of the backlog when its last page is loaded (plan decision 9). */
-  protected readonly submit: NewIssueSubmit = (body) => this.store.add(body);
+  /** The dialog creates through the store: the new row goes to the bottom of the backlog when its last page is loaded (plan decision 9), and only into a list whose filter it matches; one the filter hides is remembered for its toast. */
+  protected readonly submit: NewIssueSubmit = async (body) => {
+    const result = await this.store.add(body, this.session.person()?.id ?? null);
+    if (result.ok) this.hidden = result.hidden ? result.data.key : null;
+    return result;
+  };
+  /** The last issue created that the filter hides. */
+  private hidden: string | null = null;
   protected readonly backlog = computed(() => this.store.lists().get('backlog') ?? []);
   /** Each open sprint with the one before it, its rows and whether it has more. */
   protected readonly sprintLists = computed(() => {
@@ -306,22 +396,53 @@ export class BacklogPage {
       inject(DestroyRef).onDestroy(() => query.removeEventListener('change', follow));
     }
     // A read that no longer shows the row in the list the drag put it in takes the toast's Undo back and says so: the server would refuse it.
+    // Lists of another filter's answer take the Undo back without a word (filters design: the row it would paint back may be hidden now); within one answer, a read that no longer shows the row in the list the drag put it in takes it back and says so: the server would refuse it.
     effect(() => {
       const lists = this.store.lists();
+      const revision = this.store.shownRevision();
       untracked(() => {
         const back = this.undoable;
-        if (!back?.answered || !this.movedSince(back, lists)) return;
+        if (!back) return;
+        if (back.revision !== revision) return this.withdrawUndo(back);
+        if (!back.answered || !this.movedSince(back, lists)) return;
         this.withdrawUndo(back, undoWithdrawn(back.key));
       });
     });
+    // A Showing line that comes with a filter's answer is new, and a new line says nothing of its own (its first sentence arrives with it): the answer is said here, once. The page's first answer is not said, as nowhere.
+    let said = this.store.shownRevision();
+    let lined = false;
+    let ready = false;
+    effect(() => {
+      const revision = this.store.shownRevision();
+      const on = this.showing();
+      const now = this.store.state() === 'ready';
+      untracked(() => {
+        if (ready && on && !lined && revision !== said)
+          announcePolitely(this.injector, this.summaryText());
+        lined = on;
+        said = revision;
+        ready = now;
+      });
+    });
+    let loaded: string | null = null;
     effect(() => {
       const key = this.key();
+      const filters = this.filters();
       untracked(() => {
+        // The same page with another filter: every list read again after the moves on their way, the lists kept until the answer.
+        if (key === loaded && this.store.state() === 'ready') {
+          // A row that had focus may be hidden now (Back, Forward): focus goes to the heading, never the body, as on the board.
+          void this.store.filter(filters).then(() => {
+            if (!this.left) refocusAfterRender(this.injector, this.host);
+          });
+          return;
+        }
+        loaded = key;
         // Another project: a Try again still on its way for the last one no longer holds this one.
         this.retry.forget();
         const closed = readClosed(key);
         this.closed.set(new Set(closed));
-        void this.store.load(key, { view: this.chosen(), closed });
+        void this.store.load(key, { view: this.chosen(), closed, filters });
       });
     });
   }
@@ -340,9 +461,11 @@ export class BacklogPage {
     const sprint = this.store.sprints()?.sprints.find((each) => each.number === to);
     // A move that changes the row's epic says which, and offers Undo however it was made (epics design, "Moves, one rule").
     const join = keys.length === 1 ? this.joinOf(key, to) : null;
+    // A drag under a filter names its anchor (the gesture table); Alt+Arrow and Move to say what they say today.
+    const named = how === 'drag' && this.filtered();
     const sentence = join
-      ? joinSentence(key, join.epic, place)
-      : moveSentence(key, from === to, place, sprint?.name ?? null);
+      ? joinSentence(key, join.epic, place, named)
+      : moveSentence(key, from === to, place, sprint?.name ?? null, named);
     const on = how === 'step' ? 'link' : 'handle';
     const keeps =
       isGroup(to) && place.before === undefined && place.after === undefined && !place.at;
@@ -442,8 +565,20 @@ export class BacklogPage {
   /** Where the row `key` is before it moves from `from` to `to`: the open row above it in its list, or the top. */
   private undoOf(key: string, from: ListId, to: ListId, keep = false): BacklogUndo {
     const open = movable(this.store.lists().get(from) ?? []);
-    const above = open[open.findIndex((item) => item.key === key) - 1]?.key ?? null;
-    return { key, from, to, keep, above, place: above === null ? { at: 'top' } : { after: above } };
+    const at = open.findIndex((item) => item.key === key);
+    const above = open[at - 1]?.key ?? null;
+    const below = open[at + 1]?.key ?? null;
+    return {
+      key,
+      from,
+      to,
+      keep,
+      above,
+      below,
+      filtered: this.filtered(),
+      revision: this.store.shownRevision(),
+      place: above === null ? { at: 'top' } : { after: above },
+    };
   }
 
   /** The toast of a move with Undo, once its rows are on screen; the Undo is taken back when its answer wrote nothing. */
@@ -499,13 +634,21 @@ export class BacklogPage {
     );
   }
 
-  /** What the lifted row says under it (epics design, the gesture table), in both views: "Before DSP-233", "Joins …", "Leaves its epic", "Into this sprint". */
+  /** What the lifted row says under it (epics design, the gesture table), in both views: "Before DSP-233", "Joins …", "Leaves its epic", "Into this sprint". Under a filter (filters design, the gesture table) it names its anchor: within a planned sprint, into one by its name, and back to the backlog from a sprint. */
   private dragSays(card: IssueListItem, to: ListId, at: DropAt): string | null {
     const from = this.listOf(card.key);
-    if (!inBacklog(to)) return from === to ? null : dragWords(null, at, true);
+    const filtered = this.filtered();
+    if (!inBacklog(to)) {
+      if (from === to) return filtered && !at.whole ? dragWords(null, at, false) : null;
+      const sprint = this.store.sprints()?.sprints.find((each) => each.number === to);
+      const into = sprint?.state === 'planned' ? sprint.name : undefined;
+      return dragWords(null, at, true, filtered ? { ...(into ? { into } : {}) } : false);
+    }
     const join = this.joinOf(card.key, to);
+    if (!join && from !== undefined && !inBacklog(from) && filtered)
+      return dragWords(null, at, false, { back: to === 'backlog' ? 'one' : 'group' });
     if (!join && (at.whole || from !== to)) return null;
-    return dragWords(join, at, false);
+    return dragWords(join, at, false, filtered ? {} : false);
   }
 
   /** The list that shows the row `key` now. */
@@ -607,7 +750,10 @@ export class BacklogPage {
       : inBacklog(from)
         ? null
         : (this.store.sprints()?.sprints.find((each) => each.number === from)?.name ?? null);
-    this.toasts.show(backSentence(key, from === to, back.above, name), 'done');
+    this.toasts.show(
+      backSentence(key, from === to, back.above, name, back.filtered, back.below),
+      'done',
+    );
     const drag = back.drag;
     let outcome: Promise<Awaited<ReturnType<BacklogStore['undo']>>> = Promise.resolve({ ok: true });
     await withReorderMotion(
@@ -730,7 +876,7 @@ export class BacklogPage {
           ? { after: above }
           : shows(below)
             ? { before: below }
-            : placeForDrop(open, Math.min(index, open.length));
+            : placeForDrop(open, Math.min(index, open.length), this.filtered(), to);
     void this.moved({ keys: [card.key], from, to, place, how: 'drag' });
   }
 
@@ -956,11 +1102,22 @@ export class BacklogPage {
     return done.ok;
   }
 
-  /** A created issue is named in a toast with its link (it may sit on a page of the backlog not loaded: plan decision 34); placed in a sprint, the lists are read again quietly so it shows there. */
-  protected created({ key, sprint, sprintFailed }: NewIssueCreated): void {
-    if (sprint !== null) void this.store.refresh();
+  /** A created issue is named in a toast with its link (it may sit on a page of the backlog not loaded: plan decision 34); one the filter hides says so, in the issue list's words (filters design). Placed in a sprint, the lists are read again quietly so it shows there, and whether the filter hides it is known from that answer. */
+  protected async created({ key, sprint, sprintFailed }: NewIssueCreated): Promise<void> {
+    let hidden = this.hidden === key;
+    this.hidden = null;
+    if (sprint !== null) {
+      await this.store.refresh();
+      if (this.left) return;
+      hidden =
+        this.filtered() &&
+        ![...this.store.lists().values()].some((items) => items.some((item) => item.key === key));
+    }
     this.toasts.show(
-      sprintFailed ?? $localize`Created ${key}:key:.`,
+      sprintFailed ??
+        (hidden
+          ? $localize`Created ${key}:key:. It is hidden by your filters.`
+          : $localize`Created ${key}:key:.`),
       sprintFailed ? 'failure' : 'done',
       ['/issues', key],
     );
@@ -988,6 +1145,72 @@ export class BacklogPage {
         },
         { injector: this.injector },
       );
+  }
+
+  /** The filter bar's change: the address's query, written as the board writes it (no status, no sprint); the bar says whether it starts a history entry. */
+  protected change({ filters, push }: FilterChange): void {
+    if (filtersKey(filters) === filtersKey(this.filters())) return;
+    void this.navigate(filters, push);
+  }
+
+  /** Clear filters, and Show all with one epic: one history entry, the lists read without the filter, focus in the filter field, which outlives the change (the board's `clear`). */
+  protected async clear(): Promise<void> {
+    await this.navigate(NO_FILTERS, true);
+    afterNextRender(
+      () => {
+        if (this.left) return;
+        const field = this.host.querySelector<HTMLInputElement>('app-filter-bar input');
+        if (field) field.focus();
+        else this.host.querySelector<HTMLElement>('h1')?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** The Showing line's Try again: the address's filter read again; nothing while a read is on its way. When it answers its button is gone: focus goes to the page's heading. */
+  protected async againUpdate(): Promise<void> {
+    if (this.store.refreshing()) return;
+    await this.store.again();
+    if (!this.left) refocusAfterRender(this.injector, this.host);
+  }
+
+  /** "Show One list" under the grouped pane's sentence: presses the switch, and focus goes to its One list, as the button goes with the sentence. */
+  protected showOne(): void {
+    this.choose('one');
+    afterNextRender(
+      () => {
+        const pressed = this.host.querySelector<HTMLElement>(
+          '[aria-label="Backlog view"] button[aria-pressed="true"]',
+        );
+        if (!this.left) pressed?.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** The menus' choices, read once when first asked for. */
+  protected want(what: 'people' | 'labels' | 'sprints' | 'epics'): void {
+    if (what === 'people') void this.store.loadPeople();
+    else if (what === 'labels') void this.store.loadLabels();
+    else if (what === 'epics') void this.store.loadEpics();
+  }
+
+  private navigate(filters: Filters, push: boolean): Promise<boolean> {
+    return this.router.navigate([], {
+      relativeTo: this.route,
+      // The backlog's address holds its filter alone: written whole, in the canonical key order, without status and sprint.
+      queryParams: filterParams(filters),
+      replaceUrl: !push,
+    });
+  }
+
+  /** An epic by its key: the menus' (as on the board), else the grouped view's. */
+  private epicNamed(key: string): EpicRef | null {
+    return (
+      this.store.epicChoices()?.find((epic) => epic.key === key) ??
+      this.store.epics()?.items.find((epic) => epic.key === key) ??
+      null
+    );
   }
 
   /** The view switch: remembered in this browser, then shown without the loading state. */
@@ -1036,6 +1259,6 @@ export class BacklogPage {
   }
 
   protected tryAgain(): void {
-    void this.retry.again(() => this.store.load(this.key()));
+    void this.retry.again(() => this.store.load(this.key(), { filters: this.filters() }));
   }
 }
