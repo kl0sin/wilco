@@ -1589,6 +1589,8 @@ test('blocked cards: the chip and its sentence after a link made through the API
     expect((await again).ok()).toBe(true);
     await expect(chip(2)).toHaveCount(0);
     expect(reads).toHaveLength(1);
+    // In progress sits under the open Done panel at 1440 (the strip shows two and a half columns): scrolled into the strip's view first, so the drop lands on it and not on the panel.
+    await column(page, 'In progress').scrollIntoViewIfNeeded();
     const back = moved(page, KEY);
     const reread = boardRead(page, KEY);
     await drag(
