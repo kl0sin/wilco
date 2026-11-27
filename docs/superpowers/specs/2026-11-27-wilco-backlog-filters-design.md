@@ -1,0 +1,333 @@
+# wilco: filters on the backlog
+
+Status: on 2026-11-27 the owner, asked what to build after the planned work, answered "try to implement it as you see fit, according to your recommendation"; the recommendation was filters on the backlog and restoring a deleted issue from the app, because both finish things already built. This document is the first of the two. He will not be asked again before the build, so every open point is decided here with the option that fits the product best, and each is listed under "Open questions" with the default built and what the other answer would cost. No prototype is shown first: the text sketches under "The web: every state" and the sentences given are what the builder draws from, and the reviewer checks the running app against the board and the issue list, whose parts it reuses. The code was read on `docs/next-designs` at 8f1b2f3 (main with epics deliveries 2 and 3 built: the tag everywhere and the backlog grouped by epic).
+
+## Intent and why
+
+The board and the issue list can be narrowed to what a person is looking at (their own issues, one epic, the bugs, a label); the backlog cannot. Planning is exactly when that is wanted: "what of Anna K.'s is not planned yet", "which bugs of Billing export are still in the backlog", "put the high-priority driver app work into Sprint 15". Today the planner scrolls the whole order and reads every row. This design gives the backlog the board's filter bar, in the same place and with the same pills, menus, URL keys and Showing line, applies it to both panes at once, and settles what every move means while a filter hides rows, so that the one order is never changed in a way the screen did not say.
+
+## Goals
+
+1. The backlog has the board's filter bar: the text field, then Epic, Type, Assignee, Priority and Label, in the board's order, with the board's pills, menus, faces and "(not found)" words. Nothing about it looks or acts differently from the board's bar.
+2. The filter lives in the address with the keys and values the board and the issue list use, so a link to a filtered backlog opens filtered, Back and Forward step through filter changes, and the filter survives a reload and the switch between Grouped by epic and One list.
+3. One filter narrows both panes: the backlog (One list's rows, or every group's rows) and every planned sprint's rows, said once in one Showing line under the header.
+4. Every list's rows are read from the server with the filter, page by page, honestly: a list shows exactly its first matching rows in the one order, and "Show more" continues the same filtered walk. The web never filters loaded rows on its own.
+5. Every move made under a filter (drag, Alt+Arrow, Move to, a drop on a group's head, Undo) lands where its words said, names the row it is anchored to, and leaves every hidden row exactly where it was. Undo puts back exactly what the move wrote.
+6. An empty list under a filter says so in its own place; nothing disappears silently, and nothing jumps when a filter is set or cleared.
+7. It works by keyboard and pointer, at 1440 and 390, in light and dark, with reduced motion, and adds nothing to the initial bundle.
+
+## Non-goals
+
+A Status or a Sprint pill on the backlog (see "The filters"). Counts of matching issues anywhere, per list, per group or per sprint. Saved or named filters. Filters remembered across visits outside the address. A filter on the sprints pane different from the backlog pane's. Filtering the group heads' shares, the sprint meter or a sprint's size tally (they describe the epic and the sprint, not the view). Sorting by anything but the one order. A "/" or "F" key to focus the filter (the board and the issue list have none; single-key shortcuts beyond C and J are undecided). New MCP tools or inputs. Filter commands in the command menu (the board and the issue list have none).
+
+## Anti-goals
+
+A filter applied by the web to rows it already loaded, or a list padded from later pages on the client: a filtered list is the server's walk of the one order with the same filter, or it is not shown. A move whose place depends on rows the person cannot see without the words saying which row it is anchored to. A list, group or sprint that vanishes because nothing in it matches. A count, a "3 of 40", a badge on a pill or a number on "Show more". A second filter bar, a filter panel, a drawer, a chip row of its own, or a coloured border, tint or glow on a filtered list. Orange anywhere in this feature except where the app already uses it (the light on a drop target while a row is dragged over it, the field's caret). A layout that moves when the filter changes: the panes, the group heads and the sprint cards keep their places, and only rows come and go, without motion (the design system: no motion on a filter change).
+
+## The owner's decisions
+
+1. Build the recommendation as seen fit (2026-11-27).
+2. Standing rules: consistency between views is a hard rule (the same filter bar, pills, menus, the Showing line, toasts with Undo, confirm dialogs and list rows as the issue list, the board and the issue page); no box inside a box; no heavy outlines; a writing field shows focus with its caret alone; orange only for "something is about to happen here"; no totals or counts; nothing that looks like a prototype; no stock dashboard accents; motion with transform and opacity only, subtle, reduced motion respected; nothing jumps or snaps; everything by keyboard and at 390 px, light and dark.
+
+## What the code has today
+
+Read on this tree; each point decides something below.
+
+- **The filter model** (`issues/filters.ts`). `Filters` holds `text` and the keys `status`, `type`, `assignee`, `priority`, `label`, `epic`, `sprint`, in that order in the address (`FILTER_KEYS`). `parseFilters` reads an address leniently, `filterParams` and `filterPairs` write it and the request's query in the canonical order, `matches` decides whether a new issue belongs in a filtered list ("mirrors IssueService.search"), `summary` gives the Showing line's whole sentence, `oneEpic` tells when the line draws one epic's tag. The board takes `{ ...parseFilters(params), status: [], sprint: [] }`, writes `status: []` back, and so drops both keys from its address.
+- **The filter bar** (`issues/filter-bar.ts`). One component for the list and the board: the text field (240 px, its own line under 640 px), then the pills, wrapping. `withStatus` and `withSprint` leave Status and Sprint out (the board passes both false), `epicFirst` puts Epic first (the board), Epic appears only when the project has an epic-level type. It asks for people, labels, sprints and epics through `wanted`, searches epics beyond the first page through `epicSearch`, emits `changed` with whether the change starts a history entry, and takes the page's own filter after the pills through `<ng-content>` (the board's "Changed since my last visit"). `FilterChoices` (`issues/filter-choices.ts`) holds what the menus choose from, per project, read once when first asked for.
+- **The Showing line.** `app-result-summary` says what is shown, never how many, says "Updating…" once a change has waited `--delay-busy`, and announces each answered change once. The board shows it only while filtered (or after a failed update), with "Clear filters"; when one epic alone is asked for it draws `app-epic-shown` with "Show all" and "Open the epic". The issue list shows it always ("Showing all issues." unfiltered). A failed filter change keeps the rows of the last answer and says "The board could not be updated." with Try again (board) or "The issues could not be updated. Try again." (list). Clear filters puts focus in the text field. A created issue the filters hide is said in its toast: "Created DSP-284. It is hidden by your filters." (issue list).
+- **The API already filters the backlog's reads.** `GET /projects/:key/issues` (`issueListQuery`, strict) takes `text`, `status`, `type`, `assignee`, `priority`, `label`, `epic` and `sprint` (`backlog` or a number) together, always in rank order (`'rank'` in `issues.controller.ts`: open first, then rank, cursor `[done, rank]`). A backlog read with `sprint=backlog&assignee=me&type=Bug` is valid today and pages exactly. Repeated `epic` values are OR. `GET /projects/:key/epics` (`epicListQuery`) takes only `text`, `cursor` and `limit`: it cannot be asked for given epics.
+- **The backlog store** (`issues/backlog.store.ts`). Lists by `ListId` (`'backlog'`, a sprint's number, or a group `epic:<key>` / `epic:none`), each with its cursor; `listPath` builds each list's request (One list's backlog in the API's page size, a sprint 100 a page, a group 20 then 50, "No epic" 50); the grouped view reads `GET /epics?limit=20` and then each open fold's first page together. The active sprint is folded and never read. Moves show at once and are sent one after another (`enqueue`); a refused move reads everything again (`reload`); a join that keeps its place reads its group's loaded rows again (`readBack`). `add` appends a created issue to its list only when that list's last page is loaded, with no filter check.
+- **The places a move sends** (`backlog-page.ts` `dropped`, `placement.ts`). A drop within a list is anchored `after` the open row above the line, else `before` the row below; a drop into another epic's group between rows is anchored `before` the row below (the ghost says "Joins Depot handover, above DSP-256"); a drop on a group's head, or into a group with no row to drop between, sends `parent` with no place (it keeps its place in the order). Alt+Arrow (`placeForStep`) is `before` the row above or `after` the row below in the list as shown, and says "is already at the top" at its end. Move to (`menuMoves`) offers Move up and down, "To the top" (`at: 'top'` in One list and a sprint, `before` the first shown row in a group), "To the bottom" (One list and a sprint only), the sprints, and in the grouped view the other groups. `samePlace` sends nothing for a block already at its place, by the rows shown.
+- **The server's places are in the whole order.** `PlanningService.place` puts a block directly `before` or `after` its anchor in the project's one order (`placeBlock`), or at the very top or bottom of the backlog or a sprint with `at`. Rows the screen does not show already lie between shown rows today: other groups' rows, rows in sprints, deleted rows. A filter adds more of them; it is the same mechanism, not a new one.
+- **Undo** (`undo.service.ts`, undo design). The order route records, for a move of one key, the issue's two neighbours in the whole order before it moved (`placeOf`, `meta.between`); Undo puts it back between the same two, and refuses (`place_changed`) when either moved or a row lies between them now. It never looks at what a screen showed, so a filter cannot make it inexact. On the page, a standing Undo is taken back with "DSP-273 changed meanwhile: it can no longer be put back." when a read no longer shows the row in the list the move put it in (`movedSince`). The board has the same check (`undoStands`), and today a filter change that hides the dropped card takes its Undo back with that sentence, although nothing changed.
+- **Styles.** `backlog-page.css` is 5.2 kB of source and `board-page.css` 5.4 kB; the board's and the list's `.summary` rules live in their page styles. Any component's styles are capped at 4 kB (an error). The initial bundle warns at 396 kB and is about 394.3 kB.
+- **Keys.** C opens New issue on the backlog and the board; J is the board's "Next changed". No page has "/" or "F".
+
+## Approaches considered
+
+**Where the filter is applied.**
+
+A. The same server filter on every list's own read (chosen). Each list the page shows (One list's backlog, each group, each planned sprint) sends its request with the filter's keys added; its cursor continues the same filtered walk. Every list is exactly its first matching rows in the one order, paged honestly, and the API needs nothing for the rows. The cost is that a filter change reads every open list again, the same number of requests as a load.
+
+B. Filter the loaded rows on the client. One read fewer per change, but a list of 50 rows filtered to 3 shows 3 while 200 matching rows wait on later pages, and "Show more" would bring rows that belong above ones already shown. Rejected: it is the dishonesty the grouped backlog's paging rule exists to prevent.
+
+C. One filtered request for the whole backlog, split into groups and sprints on the client. Rejected for the reason the epics design rejected one paged list for the groups.
+
+**How the grouped view narrows by Epic.**
+
+D. `GET /projects/:key/epics` takes the same `epic` key (chosen): with it, the answer holds only the named epics (by the endpoint's existing rules) in the one order. The groups shown are exactly the filter's epics, an epic beyond the first twenty heads its group at once, and the key has one name from the address to the service, as the epics design required for the rows.
+
+E. Hide the loaded epics' groups that the filter does not name. No API change, but an epic named in the address that lies beyond the first twenty epics has no head until "Show more epics" is pressed, possibly several times, while the Showing line says it is shown. Rejected.
+
+**Where a drop lands when hidden rows lie between the two shown rows.**
+
+F. Today's anchors, unchanged, with and without a filter (chosen): within a list the row goes directly after the shown row above the line (directly before the row below when there is none above); into another epic's group directly before the row below. The ghost already names that row ("After DSP-228", "Joins Depot handover, above DSP-256") and the toast says it again ("Moved DSP-273 below DSP-228."). The web cannot know whether hidden rows lie in the gap (a list row carries no rank, and must not: the epics design's call 15), so the words cannot depend on it; one rule whose words name the anchor is true in every case.
+
+G. The anchor on the side the row came from (after the row above when moving down, before the row below when moving up), so the row passes over as few hidden rows as possible. Two rules for one gesture, ghost words that flip with the direction of the drag, and no difference at all on an unfiltered list. Rejected; see "Open questions" 2.
+
+H. Moves switched off while a filter is on. Safe, but planning a filtered set into a sprint is the reason to filter the backlog at all. Rejected.
+
+**Groups and sprints with no matching row.**
+
+I. Kept, each with one sentence in place of its rows (chosen). Nothing jumps when a filter is set, changed or cleared, every group head and sprint stays a drop target, and the page says why the list is empty.
+
+J. Hidden, with one line naming them. Fewer lines on screen, but heads come and go as the filter changes (the groups below jump), a hidden group cannot take a drop, and the line is a list of names the person has to read. Rejected; see "Open questions" 3.
+
+## The design
+
+### The filters, and their order
+
+The backlog shows the board's bar exactly: `app-filter-bar` with `[withStatus]="false"`, `[withSprint]="false"` and `epicFirst`. In order: the text field ("Filter by title or key"), Epic (only when the project has an epic-level type), Type, Assignee (with "Me" and the chosen people as faces), Priority, Label.
+
+- **No Sprint pill.** The sprints pane is the sprints; a Sprint filter would empty every list but one. A `sprint` key in an address is ignored and dropped on the next write, as on the board.
+- **No Status pill.** The backlog plans what comes next and its rows are the open work; statuses are the board's columns, which is why the board leaves the pill out (plan P2B decision 28). The backlog takes the board's bar whole rather than a third arrangement. A `status` key is ignored and dropped on the next write, as on the board. See "Open questions" 1.
+- **Epic first**, as on the board: the backlog is grouped by epic by default, and the epic is the filter a planner reaches for first.
+- **Text** matches rows (part of the title, the start of the key), as everywhere; it never matches an epic's own name to show its group's rows. In the grouped view a group whose epic's title matches but none of whose rows do says the empty sentence below.
+
+The filter is the address's: `/projects/DSP/backlog?text=offline&epic=DSP-180&type=Bug&assignee=me&priority=high&label=depot`, written by `filterParams` in the canonical order with `status` and `sprint` left out. The filter bar's history rule holds (the first change after a menu opens pushes an entry, the toggles after it replace it; a pill's clear button and a face toggle push; typing pushes once and replaces after, sent after 250 ms of rest). The backlog's view (Grouped by epic or One list) stays a per-browser choice (`wilco:backlog:view`, epics design question 6) and is never in the address, so a shared link opens in the reader's own view with the sender's filter. The switch keeps the address as it is: the filter survives it. Leaving the backlog through the sidebar drops the filter, as leaving the board or the list does.
+
+"Open board" on the folded active sprint carries the filter: its link adds the address's `text`, `epic`, `type`, `assignee`, `priority` and `label` to `scope=sprint`, which are exactly the board's keys, so the board opens showing the same issues of the running sprint.
+
+### What the API answers
+
+**No change to the rows.** Every list's request is today's with `filterPairs(filters)` added (the address's keys in order, values as written), through `issueListQuery`:
+
+| List | Request |
+|---|---|
+| One list's backlog | `GET /projects/DSP/issues?sprint=backlog&<filter>` (the API's page size, as today) |
+| An epic's group | `GET /projects/DSP/issues?sprint=backlog&epic=DSP-180&<filter without epic>&limit=20` |
+| "No epic" | `GET /projects/DSP/issues?sprint=backlog&epic=none&<filter without epic>&limit=50` |
+| A planned sprint | `GET /projects/DSP/issues?sprint=15&<filter>&limit=100` |
+| The active sprint | not read (folded), as today |
+| Show more of any list | the same request with `cursor` (and `limit=50` for a group) |
+| A group read back after a keep-place join | the same request as the group's, `limit` the rows shown, as today |
+
+A group's request carries its own epic and never the filter's `epic` values: repeated `epic` values are OR on the server, so adding them would make a group list other epics' rows. In the grouped view the Epic filter chooses the groups (below); in One list and in the sprints it is sent as it is.
+
+**One change to the epics list.** `epicListQuery` (`contracts/src/mcp.ts`) gains `epic: repeated(FILTER_VALUE.epic)`. With it, `GET /projects/:key/epics` answers only the named epics, by its existing rules (live, of epic level, not done or done with an open child, in the one order, with their counts, paged by `limit` and `cursor`); `none` is accepted and matches no epic (no epic heads "No epic"); a key that is malformed, unknown, deleted, of another project or not an epic matches nothing, never a refusal, as the rows' `epic` does. At most 20 values, as every repeated key. `IssueService.epics` resolves the keys first, as the rows' epic filter does (`liveEpicIds`), and adds `issue.id = any($ids)`. The grouped view sends the filter's `epic` keys here, with `limit=20`; with no Epic filter the request is today's.
+
+The menus' epics (`FilterChoices`: the first 100, then by words) are read as on the board and are not narrowed by the filter.
+
+No migration, no index: the filtered backlog reads are the issue list's filtered reads with `sprint=backlog`, which walk `issue_project_list` (and `issue_parent_list` for one epic) as the list's do. A very selective filter on a large backlog scans further to fill a page, exactly as the issue list does today; nothing new is measured for it.
+
+**Counts are never shown.** The epics list still answers each epic's counts, which the group heads draw as shares, unfiltered.
+
+### MCP
+
+Unchanged. `search_issues` already takes `sprint: "backlog"` with `type`, `assignee`, `priority`, `label`, `parent` and `text`; MCP clients have had the filtered backlog since milestone 6. The epics list's new key is the web's.
+
+### The web: the page
+
+The bar sits on the page header's filter line, as on the board and the list (`<div filters>` of `app-page-header`), under the title line with its lead, the view switch and New issue. The Showing line sits under the header and above the two panes, as on the board, shown only while the backlog's lists are filtered or after a filter change failed. It is the board's line: `app-result-summary` with `summary(shownFilters, nameOf, epicOf)`; with one epic alone (`oneEpic`), `app-epic-shown` and "Show all" and "Open the epic"; otherwise "Clear filters". "Clear filters" is always offered while filtered, because the backlog has no page-wide empty state to hold it.
+
+```
+Backlog | By epic, in the epics' order; inside each, your order.   [Grouped by epic|One list] [+ New issue C]
+[ Filter by title or key      ] (Epic) (Type) (Assignee: Me [face]) (Priority) (Label)
+───────────────────────────────────────────────────────────────────────────────────────
+Showing issues assigned to you.  Clear filters
+┌ Not in a sprint, by epic ─────────────────┐   ┌ Sprints ───────────────────────────┐
+│ ▾ [◇] Driver app works offline…  DSP-180  ▬▬▬ 40% done → │   Sprint 15 · next      Edit │
+│   DSP-214  Cache the route for tunnels    │   │  DSP-233  Retry uploads on reconnect│
+│   DSP-228  Keep scans while offline       │   │  Sizes …  Begins Mon 30 Nov         │
+│ ▾ [◇] Billing export  DSP-193  ▬ 10% done →│   ├─────────────────────────────────────┤
+│   No issue here matches your filters.     │   │ Sprint 16 · planned          Edit │
+│ ▾ No epic                                 │   │  No issue here matches your filters.│
+│   DSP-251  Depot floor printer drops jobs │   └─────────────────────────────────────┘
+│   Show more                               │
+└───────────────────────────────────────────┘
+```
+
+The sketch's boxes are the panes' existing surfaces; nothing new is boxed. The shares, the sprint's meter and its size tally are as today and unfiltered.
+
+The line's styles do not go into `backlog-page.css` (5.2 kB of source): the bar's slot and the Showing line live in one small feature-local component, `issues/backlog-filters.ts` (`app-backlog-filters`: inputs `filters`, `shown`, `project`, the choices, `busy`, `failed`, `epic`; outputs `changed`, `wanted`, `epicSearch`, `clear`, `again`), whose styles are the board's `.summary` rules copied with their tokens (under 1 kB). The board and the list keep theirs; consolidating the three is under "Later".
+
+### The web: both panes, one filter
+
+The filter is said once, in the Showing line, and applies to both panes: the backlog pane's rows and every planned sprint's rows. The pane headings ("Not in a sprint, by epic", "Backlog", "Sprints") do not change. A sprint card's head (name, state, dates, goal, the active sprint's meter) and its foot (the size tally, when it begins) are the sprint's, not the view's, and stay unfiltered. The folded active sprint stays folded and unread; its "Open board" carries the filter (above).
+
+### The web: Grouped by epic under a filter
+
+- **Epic filter.** The groups shown are the filter's: the epics it names that the epics list answers, in the one order, then "No epic" only when `none` is among the values. With an Epic filter there is no "Show more epics" (at most 20 keys, one page). An epic in the address that the list does not answer (deleted, no longer an epic, done with no open child) heads no group; its pill says "DSP-188 (not found)" as on the board.
+- **Other keys.** Every group shows (the epics twenty at a time, "Show more epics", "No epic" last, as today); each group's rows are its first matching rows.
+- **A group with no matching row** keeps its head (with its unfiltered share) and says, in place of its rows, "No issue here matches your filters." in `--text3`, the slot today's empty sentences use (`emptyText`). It still takes a drop on its head or its sentence (a join that keeps its place, as on any empty group). The epic-specific sentences ("No issues in this epic yet…", "Everything open of this epic is in a sprint.", "Every issue here has an epic.") are said only while unfiltered: under a filter the web cannot tell whether a group is empty or only filtered empty (it shows no counts and reads none), and the filter sentence is true in both cases.
+- **Only epic-level types chosen in Type** (the Type pill holds only Epic, say): epics are group heads and never a group's rows, so every group would say the filter sentence. Instead of the groups the pane says, once, under its heading: "Epics head the groups and are never rows of them. One list shows them as rows." with "Show One list" (a link-look button that presses the switch). The heads are not drawn. In One list the same filter shows the epics' own rows, quietly drawn as today.
+- **Folds.** A closed fold sends nothing, filtered or not; opened, it reads its first filtered page. The memory of folds is unchanged.
+- **Loading.** A filter change keeps every group's rows of the last answer on screen until the new answers come (the Showing line says "Updating…" after `--delay-busy`), then each group's rows are replaced without motion, as the issue list swaps its rows; the heads keep their places. A group whose new read fails says "This group did not load." with Try again, as today, and the others show.
+
+### The web: One list and the sprints under a filter
+
+- One list's rows are the backlog's first matching rows in the one order, "Show more" the next. Empty under a filter: "No issue here matches your filters." in the list's empty slot (in place of "Nothing waiting." and its drawing, which are said only while unfiltered).
+- A planned sprint's rows are its matching rows (the done ones at its foot, as today). Empty under a filter: "No issue here matches your filters." in place of "Drop issues here, or use Move to on an issue."; the area still takes drops for those who may plan.
+- "No sprint planned" and "Plan a sprint" are unchanged: they are about sprints, not rows.
+
+### Moves under a filter: one rule
+
+Every move under a filter is the same request it is without one, anchored to a row the screen shows and named in its words; rows the filter hides keep their places in the one order, and nothing the server does depends on the filter. What changes is only what the page offers and says at the edges of what it shows.
+
+| Gesture | Request (unchanged unless said) | Words |
+|---|---|---|
+| Drag a row between two shown rows of its list | `after` the shown row above the line, else `before` the shown row below: the row goes directly next to that row, and hidden rows between the two shown rows stay where they were (below it, when anchored after) | Ghost "After DSP-228" (or "Before DSP-214" at the top of what is shown); toast "Moved DSP-273 below DSP-228." with Undo, as today |
+| Drag a row between two shown rows of another epic's group | `parent` and `before` the shown row below the line | Ghost "Joins Depot handover, above DSP-256"; toast "DSP-273 joined Depot handover, above DSP-256." with Undo |
+| Drop on a group's head, or into a group showing no row (filtered empty or empty) | `parent` only: the row keeps its place in the one order | Ghost "Joins Billing export, keeps its place"; toast "DSP-273 joined Billing export, at its place in your order." with Undo; the group's loaded rows are read back with the filter, so the row shows there if it falls among them |
+| Drag a row into a planned sprint | `sprint`, anchored as within a list when dropped between shown rows, or `at: 'bottom'` | as today |
+| Drag a row onto the folded active sprint | `at: 'bottom'` of the sprint | as today |
+| Alt+ArrowUp/Down on a row | `before` the shown row above / `after` the shown row below: one step in what is shown, over any hidden rows between | Said "Moved DSP-228 above DSP-214." as today |
+| Alt+Arrow at the first or last row shown | nothing is sent | Said: see "Edge sentences" |
+| Move to: Move up, Move down | as Alt+Arrow | as today |
+| Move to: "To the top", "To the bottom" in One list and a sprint | `at: 'top'` / `at: 'bottom'`: the real ends of the backlog or the sprint, above or below every hidden row. Under a filter both are offered whenever the row is open, even when it is the first or last row shown, because hidden rows may lie beyond it; the server writes nothing when it is already there (no Undo, as for any move that wrote nothing) | "Moved DSP-228 to the top." as today |
+| Move to: the group's first-row item in a group | `before` the first shown row of the group. Under a filter it is worded "Above DSP-214" (the key of that row) instead of "To the top", and offered only when the row is not the first shown | "Moved DSP-228 above DSP-214." |
+| Move to: a sprint, another epic, "No epic" | as today; the epics offered are the groups shown (under an Epic filter, only the filter's epics and, when `none` is among them, "No epic") | as today |
+| Drag an epic's head between heads, Alt+Arrow on a fold | `before` the shown epic below / `after` the shown epic above (today's `moveEpic`); under an Epic filter, epics the filter hides between them keep their places | "Before Billing export" / "After Depot handover"; said, no toast, as today |
+| Undo of any of these | `POST /projects/:key/undo` with the move's own request, as today | as today |
+
+**`samePlace` under a filter.** A drop or a menu choice whose anchor is a shown neighbour the row already has sends nothing, as today: the person changed nothing they can see. `at: 'top'` and `at: 'bottom'` are never short-circuited under a filter (above): the first row shown is not known to be first.
+
+**Edge sentences.** Alt+Arrow at the first or last row shown, said politely, never toasted:
+
+| Where | Under a filter |
+|---|---|
+| One list or a sprint, up | "DSP-228 is the first issue your filters show. To the top in Move to puts it above every issue." |
+| One list or a sprint, down, more pages | "DSP-228 is the last issue shown. Show more shows the issues after it." |
+| One list or a sprint, down, no more pages | "DSP-228 is the last issue your filters show. To the bottom in Move to puts it below every issue." |
+| A group, up | "DSP-228 is the first issue your filters show in Driver app works offline in tunnels and car parks. Move to sends it to another epic." |
+| A group, down, more pages | today's "DSP-228 is the last row shown of Driver app works offline in tunnels and car parks. Show more shows the rows after it." |
+| A group, down, no more pages | "DSP-228 is the last issue your filters show in Driver app works offline in tunnels and car parks. Move to sends it to another epic." |
+
+Unfiltered, today's sentences stay word for word.
+
+**Why the anchors are honest.** The server places a block directly next to its anchor in the whole order (`placeBlock`), so "After DSP-228" is exactly true: the row is the next issue after DSP-228 in the order, filtered or not. The rows between DSP-228 and the shown row below it, if any, are now below the moved row; they did not move, and their order among themselves is unchanged. That is already how every drop works today, since other groups' rows and the sprints' rows lie between a group's shown rows in the one order.
+
+**Undo stays exact.** The order route records the moved issue's neighbours in the whole order, hidden ones included, and Undo puts it back between the same two or refuses with today's sentences (`place_changed`: "DSP-273 was not put back: the order around its old place changed meanwhile. The backlog was loaded again."). The page paints the row back after the shown row it followed (`undoOf`), which is where the server puts it as far as the filtered screen can show.
+
+**A filter change takes a standing Undo back, quietly.** When the address's filter changes while a toast offers Undo, the Undo button goes and the toast keeps its sentence (`toasts.withdraw()`), with no "changed meanwhile" sentence: nothing changed, and the row the Undo would paint back may now be hidden. Focus is in the filter bar already (the change came from it), so nothing is moved. The `movedSince` check runs only on reads with the same filter as the move's. The board gets the same one condition in its `undoStands` effect (a filter or scope change withdraws quietly), because today it says "DSP-273 changed meanwhile: it can no longer be put back." when a filter merely hides the dropped card; consistency between the two pages is the reason it is in this work.
+
+### Rows that stop matching
+
+No gesture on the backlog can make a row stop matching the filter: moves change the sprint, the place and the epic, the filter has no Sprint key, and a parent change is offered only into groups the filter shows (Move to and drops in the grouped view; One list has no parent move). Undo of a join puts a row back into the group it came from, which is shown. So, as on the issue list and the board, what is on screen is the last answer with the person's own moves on top, and a change made elsewhere (another person, the issue page in another tab) shows at the next read: a filter change, a move's refusal, Try again, the view switch, Show more for the rows it brings, or a reload.
+
+A created issue (New issue, or C) goes where it goes today (the bottom of the backlog, its epic's group, or its sprint) only when `matches(issue, filters, me)` says it belongs; otherwise its toast is the issue list's: "Created DSP-284. It is hidden by your filters." with its link. The dialog's placing into a sprint reads the lists again, with the filter.
+
+### The web: every state
+
+- **Loading the page with a filter in the address.** The page's skeleton as today, the bar with its pills already showing the address's values ("Epic: DSP-180" until the epics are read, then the name, as on the board), no Showing line until the first answer.
+- **Filtered, ready.** The Showing line's sentence (`summary`): "Showing issues assigned to you.", "Showing issues assigned to Anna K.", "Showing issues nobody is assigned to.", "Showing issues labelled depot.", "Showing issues matching “offline”.", "Showing issues without an epic.", "Showing issues matching your filters."; with one epic alone, its tag in the line followed by "Show all" and "Open the epic":
+
+```
+[◇ Driver app works offline in tunnels and car parks]  Show all  Open the epic
+```
+
+- **A filter change on its way.** Rows of the last answer stay; after `--delay-busy` the line shows the spinner and "Updating…" (never announced); the answer swaps rows without motion and the new sentence is said once.
+- **A filter change failed** (any list's read, the epics list's, or the project's). Every list keeps the last answer's rows; the line says the last answer's sentence, then "The backlog could not be updated." and Try again, as the board's. Try again reads with the address's filter. A single group failing is a group state (above), not this one.
+- **Nothing matches anywhere.** Each list says "No issue here matches your filters." in its place; the Showing line offers Clear filters. No page-wide empty state is added.
+
+```
+Showing issues matching your filters.  Clear filters
+┌ Backlog ──────────────────────────────┐  ┌ Sprints ─────────────────────────┐
+│ No issue here matches your filters.   │  │ Sprint 15 · next           Edit │
+└───────────────────────────────────────┘  │ No issue here matches your filters.│
+                                           │ Sizes …  Begins Mon 30 Nov       │
+                                           └──────────────────────────────────┘
+```
+
+- **Grouped, only epic-level types in Type.**
+
+```
+Not in a sprint, by epic
+Epics head the groups and are never rows of them. One list shows them as rows.  Show One list
+```
+
+- **Clear filters, Show all.** Push one history entry, read without the filter, focus the text field (the board's `clear`).
+- **A Viewer, an archived project.** The bar and the Showing line as for everyone; no handles, no Move to, no drops, as today.
+- **Narrow, 390 px.** The header's title line wraps as today (the switch and New issue under the title), then the text field on its own line at full width, then the pills wrapping onto as many lines as they need, then the Showing line wrapping its sentence and its actions; the panes stack (backlog, then sprints) as today. Drag is off below 900 px, Move to is the way; its menu and the edge sentences are the same. No horizontal scroll.
+
+```
+Backlog
+By epic, in the epics' order; inside each, your order.
+[Grouped by epic|One list]       [+ New issue]
+[ Filter by title or key                     ]
+(Epic: Billing export) (Type) (Assignee)
+(Priority) (Label)
+Showing the issues of [◇ Billing export]
+Show all  Open the epic
+▾ [◇] Billing export  ▬
+  DSP-193 …
+Sprints
+  Sprint 15 · next
+  No issue here matches your filters.
+```
+
+- **Dark.** Tokens only; nothing new is coloured.
+- **Reduced motion.** Nothing moves on a filter change in any mode; moves under a filter animate as today and not at all under reduced motion.
+- **Keyboard.** Tab reaches the view switch, New issue, the text field, each pill, the Showing line's actions, then the panes, as on the board. C opens New issue except while typing in a field (`opensOnKey`, as today). No new key. Every gesture above has its keyboard way (Alt+Arrow, Move to), unchanged.
+- **Screen readers.** The bar and its menus as on the board; each answered filter change is said once through the Showing line; the edge sentences above; toasts in the app's live region.
+
+### The command menu
+
+Unchanged. The board and the issue list offer no filter commands, and the backlog's commands (New issue, Plan a sprint, End the sprint now) do not depend on the filter.
+
+## Constraints
+
+- **The initial bundle** (warning at 396 kB, about 394.3 kB used). Nothing eager changes: the filter bar, its menus, `FilterChoices` and `app-backlog-filters` load with the backlog's lazy route (the bar already ships in the board's and the list's chunks; the build may move it to a shared lazy chunk). The PR records `main-*.js` before and after; it must not grow.
+- **Component styles, 4 kB each.** No new rule in `backlog-page.css`, `backlog-list.css` or `backlog-drag.css`; the Showing line's rules are `app-backlog-filters`' own. The sentence above the groups for epic-level types reuses the existing `.epics-failed` rule of `backlog-page.css` (a quiet line with a link-look button) by its class, adding no rule; the build's style budget is the check.
+- **`scripts/tokens.test.mjs`**: no new token, no colour literal, no raw length (the copied `.summary` rules use the tokens they use on the board), no `::ng-deep`.
+- **`scripts/ui-boundaries.test.mjs`**: `app-backlog-filters` is feature-local in `issues/` and imports the bar from there; nothing in `ui/` imports it.
+- **One filter model.** `Filters`, `parseFilters`, `filterParams`, `filterPairs`, `summary`, `oneEpic` and `matches` are reused as they are; the backlog adds no filter key and no sentence to `summary`. `matches` keeps its comment "Mirrors IssueService.search: change both".
+- **Pinned behaviour.** `e2e/flows/backlog.spec.ts` and `e2e/flows/epics-backlog.spec.ts` run unfiltered and must pass unchanged; the unfiltered words (edge sentences, empty sentences, menu labels) stay word for word. `e2e/flows/filters.spec.ts` (the issue list) is untouched.
+
+## Left to the builder
+
+The internal names of signals and functions; how the store keeps "the filters of the lists shown" (the issue list's `shown` is the model); the skeleton during a filter change (none: rows stay); the styleguide's entry for `app-backlog-filters` (filtered, one epic, updating, failed, both themes, 390); the demo seed needs nothing new (Dispatch's epics, Anna K.'s and Piotr's issues already make every filter show something). Anything stated exactly above is not left.
+
+## Calls made while writing
+
+1. The backlog takes the board's bar whole (Epic first, no Status, no Sprint), rather than a third arrangement of the same pills: the two planning views read the same, and a link moves between them without losing a key (the board takes exactly these keys).
+2. The filter is applied by each list's own server read, never by the web to loaded rows; the only API change is the epics list's `epic` key, so the grouped view's heads are the filter's epics at once, beyond the first twenty too.
+3. A drop anchors to the shown row the ghost names, by today's rule (after the row above within a list, before the row below into another epic), with and without a filter; the words were already exact, and no wording can depend on hidden rows the web cannot see.
+4. Alt+Arrow steps over hidden rows to the next shown one: one step in what the person sees. A step that only passed a hidden row would change nothing visible and say nothing true.
+5. Under a filter, "To the top" and "To the bottom" in One list and a sprint are always offered and always sent, because the first or last row shown may not be the first or last in the order; in a group, the first-row item names the row ("Above DSP-214"), because there is no "top of a group" place and the row shown first may not be the group's first.
+6. Empty lists under a filter stay with one sentence, "No issue here matches your filters.", the same in every list, rather than an epic-specific or sprint-specific one: the page reads no counts and cannot tell filtered empty from empty.
+7. The shares on group heads, the sprint meter and a sprint's size tally stay unfiltered: they describe the epic and the sprint. A filtered share would be a number about the view, which the no-totals rule keeps off the page.
+8. The Showing line shows only while filtered, as the board's, not always, as the issue list's: the backlog's lead sentence already says what the page shows unfiltered.
+9. A filter change takes a standing Undo back quietly, without a sentence, on the backlog and the board alike; Undo is about the move, and the row it would paint back may now be hidden.
+10. "Open board" on the folded active sprint carries the filter, since the board takes exactly the backlog's keys.
+11. The text filter matches rows only, never an epic's title to bring its group's rows.
+12. Grouped, with only epic-level types chosen, the pane says once that epics are heads and offers One list, instead of drawing every group with the empty sentence.
+13. No "/" or "F" key, since no other view has one.
+
+## Open questions
+
+Each is built as the default named; the other answer's cost follows.
+
+1. **A Status pill on the backlog.** Built: none, as on the board. Other answer: `[withStatus]="true"`, `status` kept in the address and sent; an hour of code and its flow, but the backlog then filters by something its rows do not show, and the two planning views' bars differ.
+2. **Where a drop lands among hidden rows.** Built: next to the row the ghost names, by today's rule. Other answer, next to the shown row on the side the row came from, so it passes as few hidden rows as possible: `dropped` chooses the anchor by the drag's direction, `dragWords` and the toast follow, the flows pin both directions; about half a day, and the ghost's words then flip as the pointer crosses the row's own old place.
+3. **Empty groups and sprints under a filter.** Built: kept with "No issue here matches your filters.". Other answer, hidden, with one line under the pane naming the epics that show nothing: about half a day; the groups below move whenever the filter changes, and a hidden group cannot take a drop.
+4. **A group's top under a filter.** Built: "Above DSP-214", before the first shown row. Other answer, a true "To the top of Driver app…" above the group's hidden rows: `/order` gains a place `{ at: 'top', parent }` (the first rank of the epic's backlog rows), Undo needs nothing new (it records neighbours); about a day with its API tests.
+5. **A standing Undo when the filter changes.** Built: taken back quietly. Other answer, kept: Undo then paints back a row the new filter may hide (the store's `away` path for rows no list holds), and the page must skip painting a hidden row while still sending the Undo; about half a day, and a row that reappears in a filtered list for a moment is the risk.
+6. **Epic heads moving under an Epic filter.** Built: they move among the shown heads by the same anchor rule as rows, hidden epics keeping their places. Other answer, head drags and Alt+Arrow on folds switched off while an Epic filter is on (the epics' order set only with every epic in view): one condition in `EpicDrag.enabled` and the fold's key handler, and a sentence for Alt+Arrow ("Clear the epic filter to reorder the epics.").
+7. **The Showing line.** Built: only while filtered (the board's rule). Other answer, always, as the issue list ("Showing all issues." unfiltered): one condition; a line more on every visit to the backlog.
+8. **"Open board" carrying the filter.** Built: it does. Other answer, today's plain link: nothing to build; the board then opens unfiltered after a filtered plan.
+
+## Verification
+
+API, end to end (`apps/api/test/epics-read.e2e-spec.ts` and the list's existing file): `GET /projects/:key/epics?epic=DSP-180&epic=DSP-193` answers only those two, in rank order, with their counts; an epic beyond the first twenty is answered; `none`, an unknown, a deleted, a standard issue's and another project's key match nothing; 21 values are refused (422) as every repeated key; `epic` with `text` and `cursor`. `GET /projects/:key/issues?sprint=backlog` with each filter key alone and together, and with `epic=<key>` plus other keys, pages to the end giving exactly the matching backlog rows in the one order, once each; the same for `sprint=<number>`.
+
+Web unit specs: the backlog's list paths with the filter (a group's request carries its own epic and never the filter's; One list's and a sprint's carry the filter's); the epics request with the filter's keys; the groups shown under an Epic filter (with and without `none`); `menuMoves` under a filter (One list's and a sprint's ends always offered; a group's first-row item worded "Above <key>" and absent for the first shown row); `samePlace` never short-circuiting `at` under a filter; each edge sentence, filtered and unfiltered (unfiltered word for word as today); the empty sentence in a group, One list and a sprint; the epic-level-types sentence; `add` with `matches` and the "hidden by your filters" toast; a filter change withdrawing a standing Undo quietly on the backlog and the board; "Open board" carrying exactly the board's keys.
+
+Browser flow `e2e/flows/backlog-filters.spec.ts`, at 1440 and at 390 × 844 with touch, light and dark: a filtered address opens filtered in both views and keeps the filter across the switch and a reload; Back and Forward step through filter changes; the Showing line's sentences, one epic's tag with Show all and Open the epic, Clear filters focusing the field; both panes narrowed by one filter, a filtered-empty group and sprint with the sentence; a drag between two shown rows with hidden rows between them lands directly after the named row (checked by reading the list unfiltered afterwards) and its Undo puts it back exactly (checked the same way); Alt+Arrow over hidden rows; "To the top" under a filter from the first shown row; a group's "Above <key>"; a join on a filtered-empty group's head; Show more under a filter; a filter change while Undo stands; New issue hidden by the filter; the failed update state with Try again (a route stub); no horizontal scroll at 390; axe on each state.
+
+Budgets: the initial bundle before and after (unchanged); every component style under 4 kB.
+
+A reviewer who did not build it puts the backlog, the board and the issue list side by side, filtered the same way, at 1440 and 390 in both themes, and checks that the bar, the pills, the menus and the Showing line are the same parts in the same places and read the same.
+
+The merge bar: `pnpm run ci` green on the branch (lint, types, unit, the API end-to-end suite, the web build with its budgets, the browser flows, axe); the checks above written and passing; one review by someone who did not build it, its findings fixed or answered before merge.
+
+## Build order
+
+One delivery, one review, one CI run: the epics list's `epic` key and its tests; the backlog store's reads with the filter (lists, groups, Show more, read back, the epics list) and the filters of the lists shown; `app-backlog-filters` with the bar and the Showing line, the updating and failed states; the groups narrowed by Epic, the empty sentences, the epic-level-types sentence; moves under a filter (menus, `samePlace`, edge sentences), `add` with `matches`; the quiet Undo withdrawal on the backlog and the board; "Open board" with the filter; the flow; the README's backlog paragraph and the design system's Showing line row naming the backlog; this design's "As built" notes. The plan sizes it.
+
+## Later
+
+- One shared component for the filter line and the Showing line of the board, the issue list and the backlog, replacing the three pages' own `.summary` rules.
+- A true "top of this epic" place (question 4's other answer), if planners ask for it.
+- Saved filters per person, if the team finds itself pasting the same addresses.
