@@ -183,8 +183,9 @@ const [ONE, CHANGED, STUCK] = [
     <h3 i18n>
       Cards with an epic (epics, "Tag alone"): the worst card (the prototype's DSP-221: stuck,
       changed, three labels, its epic's name 49 characters) without and with its tag, as tall either
-      way; short epics whole, "Billing export" filtered (the ink ring); a click on a tag filters by
-      it here too
+      way; with a tag and blockers (DPF-223, DPF-271) as tall as with a tag and labels (DPF-221,
+      DPF-272); short epics whole, "Billing export" filtered (the ink ring); a click on a tag
+      filters by it here too
     </h3>
     <ul class="cards epic-cards">
       @for (card of epicCards; track card.key) {
@@ -478,6 +479,28 @@ export class BoardParts {
     return [
       { ...worst, key: 'DPF-220', id: '019aa0c0-0000-7000-8000-000000000220' },
       { ...worst, parent: offline },
+      // Both features on one card: the tag on the key line, the blocked chip first on the chip line; each as tall as its twin without the blocked chip.
+      {
+        ...worst,
+        key: 'DPF-223',
+        id: '019aa0c0-0000-7000-8000-000000000223',
+        parent: offline,
+        blockedBy: [DSP_212, DPF_41],
+      },
+      boardCard('DPF-271', {
+        title: 'Retry queue stalls after 200 photos',
+        size: 'S',
+        assignee: PEOPLE.tom,
+        parent: offline,
+        blockedBy: [DPF_41],
+      }),
+      boardCard('DPF-272', {
+        title: 'Retry queue stalls after 200 photos',
+        size: 'S',
+        assignee: PEOPLE.tom,
+        parent: offline,
+        labels: ['offline'],
+      }),
       boardCard('DPF-256', {
         title: 'Handover sheet shows the night shift’s open stops',
         size: 'M',

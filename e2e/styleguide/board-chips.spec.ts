@@ -244,3 +244,32 @@ test('forced colours: the blocked chip’s words and glyph stand out from the ca
     }),
   ).toBe('solid 1px');
 });
+
+// Both features on one card (after the epics reached main): the epic's tag on the key line and the blocked chip first on the chip line cost no height against the same card with its tag and labels, and the chip line stays one row inside the card.
+for (const width of [1280, 390] as const)
+  test(`a card with an epic's tag and a blocked chip is as tall as with the tag and labels, at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/styleguide');
+    const card = (key: string) => page.locator(`.epic-cards li[data-key="${key}"] app-board-card`);
+    await card('DPF-223').scrollIntoViewIfNeeded();
+    await page.evaluate(() => document.fonts.ready);
+    for (const [both, twin] of [
+      ['DPF-271', 'DPF-272'],
+      ['DPF-223', 'DPF-221'],
+    ] as const) {
+      await expect(card(both).locator('.meta app-epic-tag')).toBeVisible();
+      await expect(card(both).locator('app-blocked-chip')).toBeVisible();
+      await expect.poll(() => line(card(both)), both).toEqual({ lines: 1, past: 0 });
+      await expect
+        .poll(async () => {
+          const [a, b] = await Promise.all([card(both).boundingBox(), card(twin).boundingBox()]);
+          return Math.round(a?.height ?? 0) - Math.round(b?.height ?? -1);
+        }, both)
+        .toBe(0);
+    }
+    await expect(card('DPF-223').getByRole('link')).toHaveAccessibleDescription(
+      /^Epic: Driver app works offline in tunnels and car parks\. .*Blocked by DSP-212, .*; DPF-41, .*\. Stuck: 4 days in In progress, usually 2 days Labels: offline, sync, performance\./,
+    );
+  });

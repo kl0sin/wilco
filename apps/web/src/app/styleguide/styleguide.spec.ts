@@ -685,8 +685,9 @@ describe('Styleguide', () => {
       'J',
       ['false', 'true'],
       true,
-      6 + 6 + 6,
-      6 + 3,
+      // The cards, the labelled cards and the epic cards (with the three that carry a tag and blockers or their twin).
+      6 + 6 + 9,
+      6 + 5,
       5,
       5,
       1,

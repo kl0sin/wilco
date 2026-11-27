@@ -571,6 +571,20 @@ describe('BoardCardView', () => {
       expect(host.querySelector('app-blocked-chip')?.getAttribute('aria-hidden')).toBe('true');
     });
 
+    it('starts with "Epic: <name>." on a card that also has blockers, the blocked sentence still after the last change', async () => {
+      const { described, host } = await render(
+        stuck({ parent: OFFLINE, blockedBy: [DPF_41], lastChange: BOARD.cards[2]!.lastChange }),
+      );
+      const parts = described().split(' | ');
+      expect(parts[0]).toMatch(/^Epic: Driver app works offline in tunnels and car parks\. /);
+      expect(parts[2]).toBe(
+        'Blocked by DPF-41, Update the depot tablets to the new OS build, To do.',
+      );
+      expect(parts[3]).toMatch(/^Stuck: /);
+      expect(host.querySelector('.meta app-epic-shortcut')).not.toBeNull();
+      expect(host.querySelector('.chips')?.firstElementChild?.tagName).toBe('APP-BLOCKED-CHIP');
+    });
+
     it('says a stuck card with no blockers as before', async () => {
       const { described } = await render(BOARD.cards[5]!);
       expect(described()).toContain('Stuck: 4 days in In progress, usually 1 day');
