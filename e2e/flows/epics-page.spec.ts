@@ -273,6 +273,8 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await page.keyboard.type('Plum');
   await page.keyboard.press('Enter');
   await expect(details.getByRole('button', { name: 'Colour: Plum' })).toBeVisible();
+  // The history's sentence comes with the server's answer: the board below reads the saved colour.
+  await expect(page.getByText(new RegExp(`changed the colour from ${next} to Plum`))).toBeVisible();
 
   // 6. The new colour on the board's tags after a reload.
   await page.goto(`/projects/${DSP}/board`);
@@ -289,6 +291,8 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await details.getByRole('button', { name: 'Colour: Plum' }).click();
   await page.getByRole('option', { name: 'Olive' }).click();
   await expect(details.getByRole('button', { name: 'Colour: Olive' })).toBeVisible();
+  // Saved before the Member reads it.
+  await expect(page.getByText('changed the colour from Plum to Olive')).toBeVisible();
   expect(await moving(page)).toEqual([]);
   await page.emulateMedia({ reducedMotion: 'no-preference' });
 
