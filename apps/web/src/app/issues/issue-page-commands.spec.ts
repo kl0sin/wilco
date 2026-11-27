@@ -623,6 +623,94 @@ describe('IssuePage, its commands for the command menu', () => {
     });
   });
 
+  describe('Colour… (epics design, "The web: New issue and the command menu")', () => {
+    /** FLT-449 as a violet epic with one open issue, in Sprint 14. */
+    const EPIC = {
+      ...REVIEW,
+      type: type('Epic'),
+      epicColor: 'violet' as const,
+      children: { todo: 1, inProgress: 0, done: 0 },
+    };
+
+    it('is offered on an epic to a project Admin in Parent’s place, its value the colour’s glyph and name', async () => {
+      const { commands, verb } = await render(EPIC);
+      expect([
+        commands()?.verbs.map((each) => each.id),
+        verb('colour')?.label,
+        verb('colour')?.value,
+        !!verb('colour')?.step,
+      ]).toEqual([
+        ['move', 'assign', 'sprint', 'colour', 'copy', 'edit', 'comment', 'link', 'delete'],
+        'Colour…',
+        { kind: 'epic', epic: { key: 'FLT-449', title: 'Violet', color: 'violet' } },
+        true,
+      ]);
+    });
+
+    it('offers the four other colours, each its glyph, nothing preselected', async () => {
+      const { step } = await render(EPIC);
+      const colour = step('colour');
+      expect([
+        colour.crumb,
+        colour.placeholder,
+        colour.scope,
+        colour.preselect,
+        shape(colour),
+        colour.groups[0]?.options.map((each) => each.glyph),
+      ]).toEqual([
+        'Colour of FLT-449',
+        'Pick a colour',
+        'Now Violet',
+        null,
+        [{ label: 'Colours', options: ['Indigo', 'Plum', 'Olive', 'Moss'] }],
+        (['indigo', 'plum', 'olive', 'moss'] as const).map((color) => ({
+          kind: 'epic',
+          epic: {
+            key: 'FLT-449',
+            title: color[0]?.toUpperCase() + color.slice(1),
+            color,
+          },
+        })),
+      ]);
+    });
+
+    it('saves by PATCH with epicColor and the version, shown at once', async () => {
+      const { step, server, fixture, verb } = await render(EPIC, {
+        routes: {
+          'PATCH /issues/FLT-449': ok({ ...EPIC, epicColor: 'moss', version: EPIC.version + 1 }),
+        },
+      });
+      const moss = option(step('colour'), 'Moss');
+      const saving = moss.commit?.();
+      const shown = fixture.debugElement.injector.get(IssueStore).issue()?.epicColor;
+      expect([await saving, shown, moss.said]).toEqual([
+        true,
+        'moss',
+        'Changed the colour of FLT-449 to Moss.',
+      ]);
+      await fixture.whenStable();
+      expect([
+        server.calls.find((call) => call.method === 'PATCH')?.body,
+        verb('colour')?.value,
+      ]).toEqual([
+        { version: EPIC.version, epicColor: 'moss' },
+        { kind: 'epic', epic: { key: 'FLT-449', title: 'Moss', color: 'moss' } },
+      ]);
+    });
+
+    it('is offered neither to a Member, nor on a standard issue', async () => {
+      const member = await render(EPIC, { project: { ...FLEET, role: 'Member' } });
+      const memberIds = member.commands()?.verbs.map((each) => each.id);
+      TestBed.resetTestingModule();
+      vi.restoreAllMocks();
+      const standard = await render();
+      expect([memberIds, standard.verb('colour')]).toEqual([
+        ['move', 'assign', 'sprint', 'copy', 'edit', 'comment', 'link'],
+        undefined,
+      ]);
+    });
+  });
+
   it('opens the composer from Comment, the caret in it, and offers no Comment while it is open', async () => {
     const { fixture, verb } = await render();
     expect(verb('comment')).toBeDefined();

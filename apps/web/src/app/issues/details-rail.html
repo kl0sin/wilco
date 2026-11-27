@@ -115,34 +115,37 @@
         }
       </dd>
     </div>
-    <div>
-      <dt i18n>Size</dt>
-      <dd>
-        @if (canUpdate()) {
-          <app-select
-            look="property"
-            [options]="sizes"
-            [value]="issue().size"
-            controlled
-            (picked)="pickSize($event)"
-            label="Size:"
-            i18n-label
-          >
-            <!-- The trigger shows the chip alone, as the rail draws it; the list adds the name. -->
-            <ng-template
-              appSelectOption
-              [appSelectOptionOf]="sizes"
-              let-option
-              let-inTrigger="inTrigger"
+    <!-- An epic shows Size only when it has one (epics design, "The web: the epic page"). -->
+    @if (issue().type.level !== 'epic' || issue().size) {
+      <div>
+        <dt i18n>Size</dt>
+        <dd>
+          @if (canUpdate()) {
+            <app-select
+              look="property"
+              [options]="sizes"
+              [value]="issue().size"
+              controlled
+              (picked)="pickSize($event)"
+              label="Size:"
+              i18n-label
             >
-              <app-size-label [size]="option.size" [name]="option.label" [chipOnly]="inTrigger" />
-            </ng-template>
-          </app-select>
-        } @else {
-          <span class="value"><app-size-label [size]="issue().size" chipOnly /></span>
-        }
-      </dd>
-    </div>
+              <!-- The trigger shows the chip alone, as the rail draws it; the list adds the name. -->
+              <ng-template
+                appSelectOption
+                [appSelectOptionOf]="sizes"
+                let-option
+                let-inTrigger="inTrigger"
+              >
+                <app-size-label [size]="option.size" [name]="option.label" [chipOnly]="inTrigger" />
+              </ng-template>
+            </app-select>
+          } @else {
+            <span class="value"><app-size-label [size]="issue().size" chipOnly /></span>
+          }
+        </dd>
+      </div>
+    }
     <div>
       <dt i18n>Sprint</dt>
       <dd>
@@ -192,6 +195,19 @@
             [canEdit]="canUpdate()"
             (picked)="parented.emit($event)"
             (searched)="epicSearch.emit($event)"
+          />
+        </dd>
+      </div>
+    }
+    @if (colour(); as color) {
+      <div>
+        <dt i18n>Colour</dt>
+        <dd>
+          <app-colour-property
+            [epicKey]="issue().key"
+            [color]="color"
+            [canEdit]="canUpdate() && project()?.role === 'Admin'"
+            (picked)="changed.emit({ epicColor: $event })"
           />
         </dd>
       </div>

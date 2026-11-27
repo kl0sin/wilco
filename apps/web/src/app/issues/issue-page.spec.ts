@@ -1705,6 +1705,57 @@ describe('IssuePage, an epic', () => {
     await fixture.whenStable();
   });
 
+  it('changes the colour from the Colour row at once, saved by PATCH with the version; a refusal puts it back', async () => {
+    let release = () => undefined as void;
+    const hold = new Promise<void>((resolve) => (release = resolve));
+    const { el, fixture, server } = await render(
+      {
+        'GET /issues/FLT-449': ok(epic),
+        'GET /projects/FLT/sprints': ok(SPRINTS),
+        [kids]: ok({ items: [], nextCursor: null }),
+        'PATCH /issues/FLT-449': [
+          ok({ ...epic, epicColor: 'moss', version: epic.version + 1 }),
+          { status: 403, body: { statusCode: 403, code: 'forbidden', message: 'No.' } },
+        ],
+      },
+      { held: { 'PATCH /issues/FLT-449': hold } },
+    );
+    const swatch = () =>
+      el.querySelector('app-colour-property app-epic-tag')?.getAttribute('data-color');
+    const trigger = () => el.querySelector<HTMLButtonElement>('app-colour-property button')!;
+    trigger().click();
+    await fixture.whenStable();
+    options()[4]?.click(); // Moss
+    // Shown while the save is still held.
+    await vi.waitFor(() => expect(swatch()).toBe('moss'));
+    const answeredBefore = server.calls.filter((call) => call.method === 'PATCH').length;
+    release();
+    await vi.waitFor(() =>
+      expect(fixture.debugElement.injector.get(IssueStore).issue()?.version).toBe(epic.version + 1),
+    );
+    trigger().click();
+    await fixture.whenStable();
+    options()[0]?.click(); // Indigo, refused
+    await vi.waitFor(() =>
+      expect(TestBed.inject(ToastService).message()).toBe(
+        'You can no longer change issues in this project.',
+      ),
+    );
+    await fixture.whenStable();
+    expect([
+      answeredBefore,
+      server.calls.filter((call) => call.method === 'PATCH').map((call) => call.body),
+      swatch(),
+    ]).toEqual([
+      0,
+      [
+        { version: epic.version, epicColor: 'moss' },
+        { version: epic.version + 1, epicColor: 'indigo' },
+      ],
+      'moss',
+    ]);
+  });
+
   it('a standard issue’s page has no epic section and asks for none of it', async () => {
     const { el, server } = await render();
     expect(el.querySelector('app-epic-section')).toBeNull();

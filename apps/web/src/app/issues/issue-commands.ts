@@ -1,4 +1,5 @@
 import type {
+  EpicColor,
   EpicRef,
   Issue,
   PersonRef,
@@ -14,6 +15,7 @@ import type {
   PageCommands,
 } from '../commands/command-registry';
 import { daysLeft, formatDay } from '../ui/atoms/sprint-meter';
+import { COLOUR_NAMES, COLOURS, colourSwatch } from './epic-words';
 import { orderTargets } from './move-order';
 import { sprintPlace } from './property-options';
 
@@ -124,6 +126,17 @@ export function issueCommands(
         ? { kind: 'epic', epic: issue.parent }
         : { kind: 'text', text: $localize`None` },
       step: () => parentStep(sources, issue, epics, handlers),
+    });
+  // As the rail's Colour row (epics design): an epic, for whoever administers the project.
+  const color = issue.type.level === 'epic' ? issue.epicColor : null;
+  if (sources.canUpdate && project?.role === 'Admin' && color)
+    verbs.push({
+      id: 'colour',
+      label: $localize`Colour…`,
+      synonyms: words($localize`colour, color, epic, tag`),
+      icon: 'issues',
+      value: { kind: 'epic', epic: colourSwatch(key, color) },
+      step: () => colourStep(issue, color, handlers),
     });
   // As the header's copy button: for an open issue.
   if (sources.canUpdate && issue.status.category !== 'done')
@@ -394,5 +407,29 @@ function parentStep(
     groups: [{ label: $localize`Only epics of ${project}:project: can be parents.`, options }],
     preselect: null,
     nothingSelected: $localize`Pick an epic.`,
+  };
+}
+
+/** Colour…, with the Colour row's choices: the five but the epic's own, each its glyph on its tint and its name, in their order; nothing preselected. Saved by the rail's save, with the version. */
+function colourStep(issue: Issue, own: EpicColor, handlers: IssueCommandHandlers): CommandStep {
+  const key = issue.key;
+  return {
+    crumb: $localize`Colour of ${key}:key:`,
+    placeholder: $localize`Pick a colour`,
+    scope: $localize`Now ${COLOUR_NAMES[own]}:colour:`,
+    groups: [
+      {
+        label: $localize`Colours`,
+        options: COLOURS.filter((color) => color !== own).map((color): CommandOption => ({
+          id: `colour-${color}`,
+          label: COLOUR_NAMES[color],
+          glyph: { kind: 'epic', epic: colourSwatch(key, color) },
+          commit: () => handlers.pick({ epicColor: color }),
+          said: $localize`Changed the colour of ${key}:key: to ${COLOUR_NAMES[color]}:colour:.`,
+        })),
+      },
+    ],
+    preselect: null,
+    nothingSelected: $localize`Pick a colour.`,
   };
 }

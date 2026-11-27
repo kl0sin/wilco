@@ -17,6 +17,7 @@ export type VerbId =
   | 'assign'
   | 'sprint'
   | 'parent'
+  | 'colour'
   | 'copy'
   | 'edit'
   | 'comment'

@@ -21,6 +21,7 @@ import { StatusLabel } from '../ui/atoms/status-label';
 import { foldOrderMoves } from './activity-fold';
 import { CommentEntry } from './comment-entry';
 import { dateWords } from './custom-value';
+import { COLOUR_NAMES } from './epic-words';
 import { VIA } from './via';
 
 export { VIA } from './via';
@@ -74,15 +75,6 @@ export function orderPlace(display: string | null): OrderPlace {
   }
   return { kind: 'raw', words: display };
 }
-
-/** The five epic colours' names (epics design, "The colour"). */
-export const COLOUR_NAMES: Readonly<Record<string, string>> = {
-  indigo: $localize`Indigo`,
-  violet: $localize`Violet`,
-  plum: $localize`Plum`,
-  olive: $localize`Olive`,
-  moss: $localize`Moss`,
-};
 
 /** A field id: the history field of a custom value (decision 23); the built-in fields are words. */
 const FIELD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

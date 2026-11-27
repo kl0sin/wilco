@@ -230,6 +230,7 @@ export class IssueEditor {
       typeId: issue?.type.id,
       priority: issue?.priority,
       size: issue?.size,
+      epicColor: issue?.epicColor,
     };
     if (Object.entries(change).every(([field, value]) => current[field] === value)) {
       return Promise.resolve(CLOSED);

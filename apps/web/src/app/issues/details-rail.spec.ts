@@ -524,4 +524,87 @@ describe('DetailsRail', () => {
       ]).toEqual([null, 2, `FLT-180, ${OFFLINE.title}`]);
     });
   });
+
+  describe('the Colour row (epics design, "The web: the epic page", Details)', () => {
+    const epic = fleetIssue({
+      type: type('Epic'),
+      epicColor: 'violet',
+      size: null,
+      children: { todo: 1, inProgress: 0, done: 0 },
+    });
+    const terms = (rows: string[][]) => rows.map(([term]) => term);
+
+    it('stands in place of Parent on an epic; Sprint always, Size only when the epic has one', async () => {
+      const bare = await render(epic);
+      const bareTerms = terms(bare.rows());
+      const sized = await render({ ...epic, size: 'L' });
+      expect([bareTerms, terms(sized.rows()).includes('Size')]).toEqual([
+        [
+          'Status',
+          'Assignee',
+          'Reporter',
+          'Type',
+          'Priority',
+          'Sprint',
+          'Colour',
+          'Labels',
+          'Created',
+        ],
+        true,
+      ]);
+    });
+
+    it('is a property select of the five for a project Admin, each the tag’s glyph on its tint and the name', async () => {
+      const { control, open } = await render(epic);
+      const trigger = control('Colour');
+      const drawn = trigger.querySelector('app-epic-tag');
+      expect([
+        nameOf(trigger),
+        drawn?.getAttribute('data-color'),
+        drawn?.getAttribute('data-name'),
+        tidy(seen(trigger)),
+      ]).toEqual(['Colour: Violet', 'violet', 'hidden', 'Violet']);
+      await open('Colour');
+      expect(
+        options().map((each) => [
+          tidy(seen(each)),
+          each.querySelector('app-epic-tag')?.getAttribute('data-color'),
+          each.querySelector('app-epic-tag')?.getAttribute('data-name'),
+          each.getAttribute('aria-selected'),
+        ]),
+      ).toEqual([
+        ['Indigo', 'indigo', 'hidden', 'false'],
+        ['Violet', 'violet', 'hidden', 'true'],
+        ['Plum', 'plum', 'hidden', 'false'],
+        ['Olive', 'olive', 'hidden', 'false'],
+        ['Moss', 'moss', 'hidden', 'false'],
+      ]);
+    });
+
+    it('emits the colour picked as epicColor, and nothing for the one it has', async () => {
+      const { open, changed, fixture } = await render(epic);
+      await open('Colour');
+      options()[1]?.click(); // Violet, the colour it has
+      await fixture.whenStable();
+      if (listbox() === null) await open('Colour');
+      options()[4]?.click();
+      await fixture.whenStable();
+      expect(changed.mock.calls).toEqual([[{ epicColor: 'moss' }]]);
+    });
+
+    it('reads as the glyph and the name, with no control, for a Member and for anyone who may not update', async () => {
+      const member = await render(epic, { project: { ...FLEET, role: 'Member' } });
+      const memberRow = member.rows().find(([term]) => term === 'Colour');
+      const memberControl = member.control('Colour');
+      const memberTag = member.el.querySelector('app-epic-tag');
+      const viewer = await render(epic, { canUpdate: false });
+      expect([
+        memberRow,
+        memberControl,
+        memberTag?.getAttribute('data-color'),
+        viewer.control('Colour'),
+        viewer.rows().find(([term]) => term === 'Colour'),
+      ]).toEqual([['Colour', 'Violet'], null, 'violet', null, ['Colour', 'Violet']]);
+    });
+  });
 });

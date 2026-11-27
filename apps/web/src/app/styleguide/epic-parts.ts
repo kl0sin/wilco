@@ -4,7 +4,7 @@ import { DetailsRail } from '../issues/details-rail';
 import { FLEET, PEOPLE, SPRINTS, fleetIssue } from '../issues/testing';
 import { EpicTag } from '../ui/atoms/epic-tag';
 
-/** The epic's tag (epics design, "The web: the tag") in its five colours, name shown and hidden, and a 49-character name cut inside a 120 px box; on the card surface the tag sits on. Invented data only (the prototype's Dispatch epics). */
+/** The epic's tag (epics design, "The web: the tag") in its five colours, name shown and hidden, and a 49-character name cut inside a 120 px box; on the card surface the tag sits on. Then the Details rail with its Parent row, and an epic's rail with its Colour row (delivery 4). Invented data only (the prototype's Dispatch epics). */
 @Component({
   selector: 'app-epic-parts',
   imports: [DetailsRail, EpicTag],
@@ -50,6 +50,29 @@ import { EpicTag } from '../ui/atoms/epic-tag';
         [epics]="epics"
       />
       <app-details-rail class="parent-read" [issue]="child" [project]="project" [people]="people" />
+    </div>
+
+    <h3 i18n>
+      Details rail of an epic with its Colour row: for a project Admin, and read-only (epics design,
+      the epic page)
+    </h3>
+    <div class="rails">
+      <app-details-rail
+        class="colour-admin"
+        [issue]="epic"
+        [project]="project"
+        [people]="people"
+        [canUpdate]="true"
+        [sprints]="sprints"
+      />
+      <app-details-rail
+        class="colour-read"
+        [issue]="epic"
+        [project]="memberProject"
+        [people]="people"
+        [canUpdate]="true"
+        [sprints]="sprints"
+      />
     </div>
   `,
   styles: `
@@ -102,6 +125,17 @@ export class EpicParts {
     sprint: { number: 14, name: 'Sprint 14' },
   });
   protected readonly orphan = fleetIssue({ key: 'FLT-450' });
+  /** The long epic itself, violet, with no size (so no Size row) and in no sprint. */
+  protected readonly epic = fleetIssue({
+    key: 'FLT-180',
+    title: this.long.title,
+    type: FLEET.types.find((each) => each.level === 'epic')!,
+    epicColor: 'violet',
+    size: null,
+    children: { todo: 3, inProgress: 2, done: 5 },
+  });
+  /** A Member reads the colour; only an Admin changes it. */
+  protected readonly memberProject = { ...FLEET, role: 'Member' as const };
   protected readonly epics: EpicRef[] = [
     { key: 'DSP-188', title: 'Stop sheet redesign', color: 'indigo' },
     this.long,

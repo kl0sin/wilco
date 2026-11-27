@@ -29,6 +29,7 @@ import { StatusLabel } from '../ui/atoms/status-label';
 import { TypeLabel } from '../ui/atoms/type-label';
 import { Disclosure } from '../ui/molecules/disclosure';
 import { Select, SelectOptionTemplate } from '../ui/molecules/select';
+import { ColourProperty } from './colour-property';
 import { CustomFieldProperty } from './custom-field-property';
 import { fieldsFor } from './custom-value';
 import { LabelsProperty } from './labels-property';
@@ -47,10 +48,11 @@ import {
 
 const NARROW = '(width < 640px)';
 
-/** The issue's Details (issue-c-rail frames 01 to 08, issue-c frames 01, 05 and 09): a card of rows, a 96 px term (112 with the project's custom fields) and its value, 28 high (36 under 640, for touch), grouped by two hairlines into who, what and when. Status and Reporter are read-only (the status's control is the header's pill); Assignee, Type, Priority and Size are property selects that open inside the rail, the people with a search; Labels are chips with Edit labels; the project's custom fields for the issue's type follow in their own group (`app-custom-field-property`). A person who may not change the issue reads the same values without a control. Under 640 the rows fold into a closed Details disclosure that summarises the values. Emits each change only when it differs from the issue's value; the page saves it. The pickers are controlled: they show the issue's value, so a refused choice goes back with the issue the store puts back. */
+/** The issue's Details (issue-c-rail frames 01 to 08, issue-c frames 01, 05 and 09): a card of rows, a 96 px term (112 with the project's custom fields) and its value, 28 high (36 under 640, for touch), grouped by two hairlines into who, what and when. Status and Reporter are read-only (the status's control is the header's pill); Assignee, Type, Priority and Size are property selects that open inside the rail, the people with a search; Labels are chips with Edit labels; a standard issue has its Parent row after Sprint, an epic its Colour row there instead (a select of the five for a project Admin) and Size only when it has one (epics design); the project's custom fields for the issue's type follow in their own group (`app-custom-field-property`). A person who may not change the issue reads the same values without a control. Under 640 the rows fold into a closed Details disclosure that summarises the values. Emits each change only when it differs from the issue's value; the page saves it. The pickers are controlled: they show the issue's value, so a refused choice goes back with the issue the store puts back. */
 @Component({
   selector: 'app-details-rail',
   imports: [
+    ColourProperty,
     CustomFieldProperty,
     DatePipe,
     NgTemplateOutlet,
@@ -243,6 +245,10 @@ export class DetailsRail {
     () =>
       this.issue().type.level === 'standard' &&
       (this.project()?.types.some((type) => type.level === 'epic') ?? false),
+  );
+  /** An epic's colour for its Colour row, in Parent's place (epics design, "The web: the epic page"); null on a standard issue. */
+  protected readonly colour = computed(() =>
+    this.issue().type.level === 'epic' ? this.issue().epicColor : null,
   );
   /** The project's fields this issue shows (decision 24): for its type, in the organisation's order. */
   protected readonly fields = computed(() =>

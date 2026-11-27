@@ -148,3 +148,45 @@ for (const width of [1280, 390] as const)
         }),
       ).toBeVisible();
     });
+
+// Delivery 4, task 4.3: an epic's Colour row is a Details row like its neighbours, one line as tall as the Sprint row (28 px at 640 and wider, 36 below): the tag's glyph on its tint, then the colour's name. A select for a project Admin, text for a Member. No Size row for an epic without one.
+for (const width of [1280, 390] as const)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`the Colour row is one line as tall as the Sprint row, ${colorScheme} at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/styleguide');
+      await page.evaluate(() => document.fonts.ready);
+      for (const rail of ['colour-admin', 'colour-read']) {
+        const details = section(page).locator(`app-details-rail.${rail}`);
+        await details.scrollIntoViewIfNeeded();
+        const toggle = details.getByRole('button', { name: 'Details', exact: true });
+        if ((await toggle.count()) > 0 && (await toggle.getAttribute('aria-expanded')) === 'false')
+          await toggle.click();
+        const row = (term: string) =>
+          details.locator('dl > div').filter({ has: page.locator(`dt:text-is("${term}")`) });
+        await expect(row('Colour')).toBeVisible();
+        await expect(row('Size')).toHaveCount(0);
+        const sprint = await row('Sprint').boundingBox();
+        const colour = await row('Colour').boundingBox();
+        expect(colour!.height, rail).toBe(sprint!.height);
+        expect(colour!.height, rail).toBe(width < 640 ? 36 : 28);
+        const value = row('Colour').locator('dd');
+        const tag = value.locator('app-epic-tag');
+        await expect(tag).toHaveAttribute('data-name', 'hidden');
+        await expect(tag).toHaveAttribute('data-color', 'violet');
+        await expect(value).toContainText('Violet');
+      }
+      await expect(
+        section(page)
+          .locator('app-details-rail.colour-admin')
+          .getByRole('button', { name: 'Colour: Violet' }),
+      ).toBeVisible();
+      await expect(
+        section(page)
+          .locator('app-details-rail.colour-read')
+          .getByRole('button', { name: /^Colour/ }),
+      ).toHaveCount(0);
+    });
