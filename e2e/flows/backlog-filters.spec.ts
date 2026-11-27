@@ -49,6 +49,8 @@ interface Seeded {
   /** The first planned sprint's two (Anna K.'s, then nobody's), the second's one (nobody's): empty under "assigned to you". */
   s: [string, string];
   t: string;
+  /** The running sprint's one: Anna K.'s bug. */
+  r: string;
   first: { number: number; name: string };
   second: { number: number; name: string };
 }
@@ -115,10 +117,17 @@ async function seed(page: Page, key: string): Promise<Seeded> {
   await post(page, `/projects/${key}/sprints`, { startDate: today });
   await post(page, `/projects/${key}/sprints`, {});
   const two = (await post(page, `/projects/${key}/sprints`, {})) as Planned;
-  const [, first, second] = two.sprints as [unknown, Seeded['first'], Seeded['second']];
+  const [running, first, second] = two.sprints as [
+    Seeded['first'],
+    Seeded['first'],
+    Seeded['second'],
+  ];
+  // One of Anna K.'s bugs in the running sprint, so Open board under "Bug, assigned to you" opens a board that shows a card.
+  const r = await create('Depot gate scan freezes the driver app', { mine: true, type: 'Bug' });
+  await post(page, `/projects/${key}/order`, { keys: [r], sprint: running.number });
   await post(page, `/projects/${key}/order`, { keys: s, sprint: first.number });
   await post(page, `/projects/${key}/order`, { keys: [t], sprint: second.number });
-  return { key, driver, handover, billing, d, h, b, n, s, t, first, second };
+  return { key, driver, handover, billing, d, h, b, n, s, t, r, first, second };
 }
 
 /** The answer to the next `POST /order` or `/undo` of the project (registered before the gesture). */
@@ -343,6 +352,8 @@ async function walk(page: Page, s: Seeded, width: number): Promise<void> {
 
   // 8. One list: "To the top" from the first row shown goes above every hidden row.
   await view.getByRole('button', { name: 'One list' }).click();
+  // One list reads its rows after the switch: the first row shown is known once they are drawn.
+  await expect(page.locator('app-backlog-list#backlog li[data-key]').first()).toBeVisible();
   const first = (await keysOf(page.locator('app-backlog-list#backlog')))[0] as string;
   move = answered(page, s.key, 'order');
   await moveTo(page, first, 'To the top');
@@ -436,7 +447,8 @@ async function walk(page: Page, s: Seeded, width: number): Promise<void> {
   await moveTo(page, s.h, new RegExp(`^${BILLING}`));
   await move;
   await expect(toast(page).getByRole('button', { name: 'Undo' })).toBeVisible();
-  await page.getByRole('button', { name: 'Clear the assignee filter' }).click();
+  // The assignee pill is a group of faces with no clear button: Me's face turns the filter off.
+  await page.getByRole('button', { name: 'Show issues assigned to Me' }).click();
   await expect(toast(page).getByRole('button', { name: 'Undo' })).toHaveCount(0);
   await expect(page.getByText(/changed meanwhile/)).toHaveCount(0);
 
@@ -467,9 +479,19 @@ async function walk(page: Page, s: Seeded, width: number): Promise<void> {
   await expect(showing(page)).toContainText('Showing issues matching your filters.');
   await page.unroute(`**/api/v1/projects/${s.key}/issues?sprint=${s.first.number}&type=Bug*`);
 
-  // 17. Open board on the folded running sprint carries the filter: the board's keys of the address, and the board opens showing them.
+  // 17. Open board on the folded running sprint carries the filter: the board's keys of the address, and the board opens showing them, its Showing line saying so.
   const open = page.getByRole('link', { name: 'Open board' });
   await expect(open).toHaveAttribute('href', /\?scope=sprint&type=Bug&assignee=me$/);
+  await open.click();
+  await expect(page).toHaveURL(
+    new RegExp(`/projects/${s.key}/board\\?scope=sprint&type=Bug&assignee=me$`),
+  );
+  await expect(page.getByRole('button', { name: 'Type: Bug' })).toBeVisible();
+  await expect(page.locator(`li[data-key="${s.r}"]`)).toBeVisible();
+  await expect(page.locator('p.summary')).toContainText('Showing issues matching your filters.');
+  await page.goBack();
+  await expect(page).toHaveURL(new RegExp(`/projects/${s.key}/backlog\\?type=Bug&assignee=me$`));
+  await expect(showing(page)).toContainText('Showing issues matching your filters.');
 
   // 18. No horizontal scroll; Clear filters goes back to everything and puts focus in the field.
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
@@ -526,7 +548,7 @@ test('the backlog under a filter and reduced motion: a filter change and a move 
     const s = await seed(page, key);
     await page.goto(`/projects/${key}/backlog?assignee=me`);
     await expect.poll(() => keysOf(group(page, DRIVER))).toEqual([s.d[0], s.d[2], s.d[4], s.d[5]]);
-    await page.getByRole('button', { name: 'Clear the assignee filter' }).click();
+    await page.getByRole('button', { name: 'Show issues assigned to Me' }).click();
     await expect.poll(() => keysOf(group(page, DRIVER))).toEqual([...s.d]);
     expect(await moving(page)).toEqual([]);
     await page.getByRole('link', { name: new RegExp(`^${s.d[1]} `) }).focus();
@@ -536,6 +558,60 @@ test('the backlog under a filter and reduced motion: a filter change and a move 
     expect(await moving(page)).toEqual([]);
     const project = await get<{ configVersion: number }>(page, `/projects/${key}`);
     await post(page, `/projects/${key}/archive`, { version: project.configVersion });
+  } finally {
+    await context.close();
+  }
+});
+
+test('the backlog under a filter: Show more reads the next page of the filtered group, in the one order', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const page = await context.newPage();
+  const key = `F${stamp}M`;
+  try {
+    await signIn(page);
+    await post(page, '/projects', {
+      key,
+      name: 'Depot floor',
+      template: 'software',
+      visibility: 'organisation',
+    });
+    const project = await get<{ types: { id: string; level: string }[] }>(page, `/projects/${key}`);
+    const epicType = project.types.find((type) => type.level === 'epic')?.id;
+    const anna = (await get<{ user: { id: string } }>(page, '/me')).user.id;
+    const create = async (title: string, more: object = {}) =>
+      (await post(page, `/projects/${key}/issues`, { title, ...more })).key as string;
+    const epic = await create('Floor scanners', { typeId: epicType });
+    // Twenty-four of Anna K.'s with one of nobody's after every sixth: under "assigned to you" the group's first page is twenty rows, and four are left for Show more.
+    const all: string[] = [];
+    const mine: string[] = [];
+    for (let index = 1; index <= 24; index++) {
+      const own = await create(`Scanner bay ${index} reads the pallet label`, { assigneeId: anna });
+      all.push(own);
+      mine.push(own);
+      if (index % 6 === 0) all.push(await create(`Scanner bay ${index} spare battery`));
+    }
+    await post(page, `/projects/${key}/order`, { keys: all, parent: epic });
+
+    const more = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/v1/projects/${key}/issues?sprint=backlog&epic=${epic}`) &&
+        response.url().includes('cursor='),
+    );
+    await page.goto(`/projects/${key}/backlog?assignee=me`);
+    const floor = group(page, 'Floor scanners');
+    await expect.poll(() => keysOf(floor)).toEqual(mine.slice(0, 20));
+    await floor.getByRole('button', { name: 'Show more' }).click();
+    const answer = await more;
+    expect(new URL(answer.url()).searchParams.get('assignee')).toBe('me');
+    await expect.poll(() => keysOf(floor)).toEqual(mine);
+    await expect(floor.getByRole('button', { name: 'Show more' })).toHaveCount(0);
+    // Nobody's rows stay hidden, and the line still says the filter.
+    await expect(showing(page)).toContainText('Showing issues assigned to you.');
+    await post(page, `/projects/${key}/archive`, {
+      version: (await get<{ configVersion: number }>(page, `/projects/${key}`)).configVersion,
+    });
   } finally {
     await context.close();
   }
