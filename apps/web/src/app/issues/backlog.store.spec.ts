@@ -6,6 +6,7 @@ import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { ToastService } from '../toasts/toast.service';
 import { BacklogStore } from './backlog.store';
+import { NO_FILTERS, type Filters } from './filters';
 import type { ListId } from './placement';
 import {
   backlogItem,
@@ -34,6 +35,7 @@ const BACKLOG = 'GET /projects/FLT/issues?sprint=backlog';
 const SPRINT_14 = 'GET /projects/FLT/issues?sprint=14&limit=100';
 const SPRINT_15 = 'GET /projects/FLT/issues?sprint=15&limit=100';
 const ORDER = 'POST /projects/FLT/order';
+const EPICS_PAGE_PATH = 'GET /projects/FLT/epics?limit=20';
 const placed = (...keys: string[]) =>
   ok({ issues: keys.map((key) => ({ key, sprint: null, parent: null })), move: null });
 const READY: Record<string, Reply | readonly Reply[]> = {
@@ -1102,6 +1104,499 @@ describe('BacklogStore', () => {
       expect(sent('GET', G180.slice(4))).toHaveLength(2);
       expect(sent('GET', BACKLOG.slice(4))).toHaveLength(0);
       expect(store.view()).toBe('grouped');
+    });
+  });
+
+  describe('under a filter', () => {
+    const MOVE_ID = '019a0000-0000-7000-8000-00000000b002';
+    const filtered = (more: Partial<Filters>): Filters => ({ ...NO_FILTERS, ...more });
+    /** Type Bug, assigned to me, the epic FLT-180: and a status and a sprint, which the backlog never sends. */
+    const BUGS = filtered({
+      type: ['Bug'],
+      assignee: ['me'],
+      epic: ['FLT-180'],
+      status: ['Done'],
+      sprint: ['15'],
+    });
+    const Q = 'type=Bug&assignee=me&epic=FLT-180';
+    const F_BACKLOG = `GET /projects/FLT/issues?sprint=backlog&${Q}`;
+    const F_14 = `GET /projects/FLT/issues?sprint=14&${Q}&limit=100`;
+    const F_15 = `GET /projects/FLT/issues?sprint=15&${Q}&limit=100`;
+    const FILTERED: Record<string, Reply | readonly Reply[]> = {
+      [F_BACKLOG]: page(list('FLT-2')),
+      [F_14]: page(list('FLT-5')),
+      [F_15]: page([]),
+    };
+    const group = (epic: string, rest = 'type=Bug&assignee=me', limit = 20) =>
+      `GET /projects/FLT/issues?sprint=backlog&epic=${epic}&${rest}&limit=${limit}`;
+    const inOffline = (...keys: string[]) =>
+      keys.map((key) => backlogItem(key, { parent: OFFLINE }));
+    const paths = (server: ReturnType<typeof setup>['server']) =>
+      server.calls.map((call) => `${call.method} ${call.path}`);
+    const reads = (server: ReturnType<typeof setup>['server']) =>
+      paths(server).filter((path) => path.startsWith('GET') && /\/issues|\/epics/.test(path));
+    /** Whether `GET path` was asked for, answered or still held. */
+    const asked = (path: string) =>
+      vi.mocked(globalThis.fetch).mock.calls.filter(([input]) => input === `/api/v1${path}`).length;
+
+    it("adds the filter to One list's and each planned sprint's read, in the address's key order, without status or sprint", async () => {
+      const { store, server, keys } = setup(FILTERED);
+      await store.load('FLT', { filters: BUGS });
+      expect(reads(server)).toEqual([F_BACKLOG, F_14, F_15]);
+      expect([keys('backlog'), keys(14), keys(15)]).toEqual([['FLT-2'], ['FLT-5'], []]);
+      expect(store.shown()).toEqual({ ...BUGS, status: [], sprint: [] });
+    });
+
+    it('reads every list unfiltered, word for word as today, with no filter', async () => {
+      const { store, server } = setup();
+      await store.load('FLT', { filters: NO_FILTERS });
+      expect(reads(server)).toEqual([BACKLOG, SPRINT_14, SPRINT_15]);
+      expect(store.shownRevision()).toBe(0);
+    });
+
+    it('asks the epics list for the epics of the filter, and each group for its own epic with the rest of the filter', async () => {
+      const both = filtered({ type: ['Bug'], assignee: ['me'], epic: ['FLT-180', 'none'] });
+      const { store, server, keys } = setup({
+        'GET /projects/FLT/epics?limit=20&epic=FLT-180&epic=none': ok({
+          items: [EPICS.items[0]],
+          nextCursor: null,
+        }),
+        [group('FLT-180')]: page(inOffline('FLT-1')),
+        [group('none', 'type=Bug&assignee=me', 50)]: page(list('FLT-6')),
+        'GET /projects/FLT/issues?sprint=14&type=Bug&assignee=me&epic=FLT-180&epic=none&limit=100':
+          page([]),
+        'GET /projects/FLT/issues?sprint=15&type=Bug&assignee=me&epic=FLT-180&epic=none&limit=100':
+          page([]),
+      });
+      await store.load('FLT', { view: 'grouped', filters: both });
+      expect(reads(server).slice(0, 3)).toEqual([
+        'GET /projects/FLT/epics?limit=20&epic=FLT-180&epic=none',
+        group('FLT-180'),
+        group('none', 'type=Bug&assignee=me', 50),
+      ]);
+      // The groups are the answered epics in their order, then "No epic" as `none` was asked for.
+      expect([...store.lists().keys()]).toEqual(['epic:FLT-180', 'epic:none', 14, 15]);
+      expect([keys('epic:FLT-180'), keys('epic:none')]).toEqual([['FLT-1'], ['FLT-6']]);
+    });
+
+    it('shows no group for an Epic filter of only keys the epics list does not answer, and no "No epic" without none', async () => {
+      const { store, server } = setup({
+        'GET /projects/FLT/epics?limit=20&epic=FLT-188': ok({ items: [], nextCursor: null }),
+        'GET /projects/FLT/issues?sprint=14&epic=FLT-188&limit=100': page([]),
+        'GET /projects/FLT/issues?sprint=15&epic=FLT-188&limit=100': page([]),
+      });
+      await store.load('FLT', { view: 'grouped', filters: filtered({ epic: ['FLT-188'] }) });
+      expect(store.view()).toBe('grouped');
+      expect(store.epics()).toEqual({ items: [], nextCursor: null });
+      expect([...store.lists().keys()]).toEqual([14, 15]);
+      expect(reads(server).filter((path) => path.includes('sprint=backlog'))).toEqual([]);
+    });
+
+    it('asks the epics list as today under a filter with no Epic key, and every group with the filter', async () => {
+      const mine = filtered({ assignee: ['me'] });
+      const { store, server } = setup({
+        [EPICS_PAGE_PATH]: ok(EPICS),
+        [group('FLT-180', 'assignee=me')]: page([]),
+        [group('FLT-212', 'assignee=me')]: page([]),
+        [group('none', 'assignee=me', 50)]: page([]),
+        'GET /projects/FLT/issues?sprint=14&assignee=me&limit=100': page([]),
+        'GET /projects/FLT/issues?sprint=15&assignee=me&limit=100': page([]),
+      });
+      await store.load('FLT', { view: 'grouped', filters: mine });
+      expect(reads(server).slice(0, 4)).toEqual([
+        EPICS_PAGE_PATH,
+        group('FLT-180', 'assignee=me'),
+        group('FLT-212', 'assignee=me'),
+        group('none', 'assignee=me', 50),
+      ]);
+      expect([...store.lists().keys()]).toEqual([
+        'epic:FLT-180',
+        'epic:FLT-212',
+        'epic:none',
+        14,
+        15,
+      ]);
+    });
+
+    it('reads no group rows with only epic-level types in Type, and still reads and pages the epics', async () => {
+      const epicsOnly = filtered({ type: ['epic'] });
+      const { store, server } = setup({
+        [EPICS_PAGE_PATH]: ok({ items: [EPICS.items[0]], nextCursor: 'e1' }),
+        'GET /projects/FLT/epics?limit=20&cursor=e1': ok({
+          items: [EPICS.items[1]],
+          nextCursor: null,
+        }),
+        'GET /projects/FLT/issues?sprint=14&type=epic&limit=100': page([]),
+        'GET /projects/FLT/issues?sprint=15&type=epic&limit=100': page([]),
+      });
+      await store.load('FLT', { view: 'grouped', filters: epicsOnly });
+      expect(await store.moreEpics()).toBe(true);
+      expect(store.epics()?.items.map((epic) => epic.key)).toEqual(['FLT-180', 'FLT-212']);
+      expect(reads(server).filter((path) => path.includes('sprint=backlog'))).toEqual([]);
+      // The heads stay, each group showing no row.
+      expect([...store.lists().keys()]).toEqual([
+        'epic:FLT-180',
+        'epic:none',
+        14,
+        15,
+        'epic:FLT-212',
+      ]);
+      expect([...store.lists().values()].flat()).toEqual([]);
+    });
+
+    it('sends a move waiting in the queue first, then reads every list with the new filter; the move is not dropped', async () => {
+      const held = gate();
+      const { store, server, keys } = setup(
+        { ...FILTERED, [ORDER]: ok({ issues: [], move: MOVE_ID }) },
+        { [ORDER]: held.promise },
+      );
+      await store.load('FLT');
+      const moving = store.place(['FLT-1'], 14, { after: 'FLT-4' });
+      const changed = store.filter(BUGS);
+      expect(store.refreshing()).toBe(true);
+      held.open();
+      expect(await moving).toEqual({ ok: true, move: MOVE_ID });
+      await changed;
+      const after = paths(server).slice(paths(server).indexOf(`POST /projects/FLT/order`));
+      expect(after.filter((path) => path.includes('/issues'))).toEqual([F_BACKLOG, F_14, F_15]);
+      expect(store.refreshing()).toBe(false);
+      expect([keys('backlog'), keys(14)]).toEqual([['FLT-2'], ['FLT-5']]);
+      expect(store.state()).toBe('ready');
+    });
+
+    it('counts a revision only when an answer with another filter is painted', async () => {
+      const { store } = setup({ ...FILTERED, [ORDER]: refused(409, 'sprint_ended') });
+      await store.load('FLT');
+      expect(store.shownRevision()).toBe(0);
+      const changed = store.filter(BUGS);
+      // The lists shown keep their filter until the answer.
+      expect(store.shown()).toEqual(NO_FILTERS);
+      expect(store.shownRevision()).toBe(0);
+      await changed;
+      expect(store.shownRevision()).toBe(1);
+      // A refused move reads the lists again with the same filter: no new revision.
+      await store.place(['FLT-2'], 15, { at: 'top' });
+      expect(store.shownRevision()).toBe(1);
+      await store.filter(NO_FILTERS);
+      expect(store.shownRevision()).toBe(2);
+    });
+
+    it('drops the answer of a filter change that another change followed while it was on its way, and keeps refreshing until the last', async () => {
+      const held = gate();
+      const mine = filtered({ assignee: ['me'] });
+      const { store, keys } = setup(
+        {
+          ...FILTERED,
+          'GET /projects/FLT/issues?sprint=backlog&assignee=me': page(list('FLT-3')),
+          'GET /projects/FLT/issues?sprint=14&assignee=me&limit=100': page([]),
+          'GET /projects/FLT/issues?sprint=15&assignee=me&limit=100': page([]),
+        },
+        { [F_BACKLOG]: held.promise },
+      );
+      await store.load('FLT');
+      const first = store.filter(BUGS);
+      await vi.waitFor(() => expect(asked(F_BACKLOG.slice(4))).toBe(1));
+      const second = store.filter(mine);
+      held.open();
+      await first;
+      // The first answer is for a filter no longer asked for: nothing of it is painted.
+      expect(store.refreshing()).toBe(true);
+      expect(store.shown()).toEqual(NO_FILTERS);
+      expect(store.shownRevision()).toBe(0);
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+      await second;
+      expect(store.refreshing()).toBe(false);
+      expect(store.shown()).toEqual(mine);
+      expect(store.shownRevision()).toBe(1);
+      expect(keys('backlog')).toEqual(['FLT-3']);
+    });
+
+    it('never paints the first load’s answer over a filter change that answered before it', async () => {
+      const held = gate();
+      const { store, keys } = setup(FILTERED, { [BACKLOG]: held.promise });
+      const loading = store.load('FLT');
+      const changed = store.filter(BUGS);
+      await changed;
+      expect(store.state()).toBe('ready');
+      held.open();
+      await loading;
+      expect(store.shown()).toEqual({ ...BUGS, status: [], sprint: [] });
+      expect(keys('backlog')).toEqual(['FLT-2']);
+    });
+
+    it('shows the first load’s answer when the filter change asked before it could not be read', async () => {
+      const held = gate();
+      const { store, keys } = setup(
+        { ...FILTERED, [F_BACKLOG]: refused(500, 'internal') },
+        { [BACKLOG]: held.promise },
+      );
+      const loading = store.load('FLT');
+      await store.filter(BUGS);
+      held.open();
+      await loading;
+      expect(store.state()).toBe('ready');
+      expect(keys('backlog')).toEqual(['FLT-1', 'FLT-2', 'FLT-3']);
+      expect(store.updateFailed()).toBe(true);
+    });
+
+    it('reads every list again with the filter shown when a new sprint’s page was asked for before a filter change was painted', async () => {
+      const held = gate();
+      const planned: SprintList = {
+        ...SPRINTS,
+        sprints: [...SPRINTS.sprints, { ...SPRINTS.sprints[1]!, number: 16, name: 'Sprint 16' }],
+      };
+      const SPRINT_16 = 'GET /projects/FLT/issues?sprint=16&limit=100';
+      const F_16 = `GET /projects/FLT/issues?sprint=16&${Q}&limit=100`;
+      const { store, keys } = setup(
+        {
+          ...FILTERED,
+          'POST /projects/FLT/sprints': ok(planned),
+          'GET /projects/FLT/sprints': [ok(SPRINTS), ok(planned)],
+          [SPRINT_16]: page(list('FLT-9')),
+          [F_16]: page(list('FLT-7')),
+        },
+        { [SPRINT_16]: held.promise },
+      );
+      await store.load('FLT');
+      const planning = store.planSprint({ weeks: 2 });
+      await vi.waitFor(() => expect(asked(SPRINT_16.slice(4))).toBe(1));
+      await store.filter(BUGS);
+      held.open();
+      expect(await planning).toEqual({ ok: true });
+      await TestBed.inject(ApplicationRef).whenStable();
+      expect([keys('backlog'), keys(16)]).toEqual([['FLT-2'], ['FLT-7']]);
+      expect(store.shown()).toEqual({ ...BUGS, status: [], sprint: [] });
+    });
+
+    it('keeps every list and the filter shown when a filtered read fails, says so, and reads again with the address’s filter', async () => {
+      const { store, keys, sent } = setup({
+        ...FILTERED,
+        [F_BACKLOG]: [refused(500, 'internal'), page(list('FLT-2'))],
+      });
+      await store.load('FLT');
+      await store.filter(BUGS);
+      expect(store.updateFailed()).toBe(true);
+      expect(store.refreshing()).toBe(false);
+      expect(store.shown()).toEqual(NO_FILTERS);
+      expect([keys('backlog'), keys(14)]).toEqual([
+        ['FLT-1', 'FLT-2', 'FLT-3'],
+        ['FLT-4', 'FLT-5'],
+      ]);
+      expect(store.state()).toBe('ready');
+      await store.again();
+      expect(sent('GET', F_BACKLOG.slice(4))).toHaveLength(2);
+      expect(store.updateFailed()).toBe(false);
+      expect(keys('backlog')).toEqual(['FLT-2']);
+    });
+
+    it('keeps the grouped view when the epics list fails for a filter change, and says the update failed', async () => {
+      const { store, keys } = setup({
+        [EPICS_PAGE_PATH]: ok(EPICS),
+        'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page(inOffline('FLT-1')),
+        'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20': page([]),
+        'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page([]),
+        'GET /projects/FLT/epics?limit=20&epic=FLT-180': refused(500, 'internal'),
+      });
+      await store.load('FLT', { view: 'grouped' });
+      await store.filter(filtered({ epic: ['FLT-180'] }));
+      expect(store.view()).toBe('grouped');
+      expect(store.epicsFailed()).toBe(false);
+      expect(store.updateFailed()).toBe(true);
+      expect(keys('epic:FLT-180')).toEqual(['FLT-1']);
+    });
+
+    it('drops a page of Show more sent before a filter change, and keeps the mark of the one sent after it', async () => {
+      const old = gate();
+      const fresh = gate();
+      const { store, keys, sent } = setup(
+        {
+          [BACKLOG]: page(list('FLT-1'), 'c1'),
+          [`${BACKLOG}&cursor=c1`]: page(list('FLT-9')),
+          ...FILTERED,
+          [F_BACKLOG]: page(list('FLT-2'), 'f1'),
+          [`${F_BACKLOG}&cursor=f1`]: page(list('FLT-3')),
+        },
+        { [`${BACKLOG}&cursor=c1`]: old.promise, [`${F_BACKLOG}&cursor=f1`]: fresh.promise },
+      );
+      await store.load('FLT');
+      const stale = store.more('backlog');
+      await store.filter(BUGS);
+      const next = store.more('backlog');
+      // Its mark is set while it is on its way: a second press asks nothing.
+      expect(await store.more('backlog')).toBeNull();
+      old.open();
+      expect(await stale).toBeNull();
+      expect(keys('backlog')).toEqual(['FLT-2']);
+      expect(store.cursors().get('backlog')).toBe('f1');
+      expect(await store.more('backlog')).toBeNull();
+      fresh.open();
+      expect(await next).toBe(true);
+      expect(keys('backlog')).toEqual(['FLT-2', 'FLT-3']);
+      expect(sent('GET', `${F_BACKLOG.slice(4)}&cursor=f1`)).toHaveLength(1);
+    });
+
+    it('drops a page of Show more sent after a filter change but before its answer, which reads with the filter shown', async () => {
+      const read = gate();
+      const old = gate();
+      const { store, keys } = setup(
+        {
+          [BACKLOG]: page(list('FLT-1'), 'c1'),
+          [`${BACKLOG}&cursor=c1`]: page(list('FLT-9')),
+          ...FILTERED,
+        },
+        { [F_BACKLOG]: read.promise, [`${BACKLOG}&cursor=c1`]: old.promise },
+      );
+      await store.load('FLT');
+      const changed = store.filter(BUGS);
+      const between = store.more('backlog');
+      await vi.waitFor(() => expect(asked(`${BACKLOG.slice(4)}&cursor=c1`)).toBe(1));
+      read.open();
+      await changed;
+      old.open();
+      expect(await between).toBeNull();
+      expect(keys('backlog')).toEqual(['FLT-2']);
+    });
+
+    it('drops a group’s Try again (and so a fold opened) and Show more epics sent before a filter change, and leaves no mark set', async () => {
+      const groupHeld = gate();
+      const epicsHeld = gate();
+      const mine = filtered({ assignee: ['me'] });
+      const RETRY = 'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20';
+      const holds: Record<string, Promise<void>> = {};
+      const { store, keys } = setup(
+        {
+          [EPICS_PAGE_PATH]: ok({ ...EPICS, nextCursor: 'e1' }),
+          'GET /projects/FLT/epics?limit=20&cursor=e1': ok({
+            items: [{ ...EPICS.items[0]!, key: 'FLT-300' }],
+            nextCursor: null,
+          }),
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page(inOffline('FLT-1')),
+          [RETRY]: ['offline', page(list('FLT-8'))],
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-300&limit=20': page(list('FLT-9')),
+          'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page([]),
+          [group('FLT-180', 'assignee=me')]: page([]),
+          [group('FLT-212', 'assignee=me')]: page(list('FLT-3')),
+          [group('FLT-300', 'assignee=me')]: page([]),
+          [group('none', 'assignee=me', 50)]: page([]),
+          'GET /projects/FLT/issues?sprint=14&assignee=me&limit=100': page([]),
+          'GET /projects/FLT/issues?sprint=15&assignee=me&limit=100': page([]),
+        },
+        holds,
+      );
+      await store.load('FLT', { view: 'grouped' });
+      expect([...store.failedGroups()]).toEqual(['epic:FLT-212']);
+      holds[RETRY] = groupHeld.promise;
+      holds['GET /projects/FLT/epics?limit=20&cursor=e1'] = epicsHeld.promise;
+      const retry = store.retry('epic:FLT-212');
+      const moreEpics = store.moreEpics();
+      await store.filter(mine);
+      groupHeld.open();
+      epicsHeld.open();
+      expect(await moreEpics).toBeNull();
+      expect(await retry).toBe(false);
+      expect(store.epics()?.items.map((epic) => epic.key)).toEqual(['FLT-180', 'FLT-212']);
+      expect(store.lists().has('epic:FLT-300')).toBe(false);
+      expect(keys('epic:FLT-212')).toEqual(['FLT-3']);
+      expect([...store.failedGroups()]).toEqual([]);
+      // Show more epics is asked for again, with the filter shown, and its group read with it.
+      expect(await store.moreEpics()).toBe(true);
+      expect(store.lists().has('epic:FLT-300')).toBe(true);
+      expect(asked(group('FLT-300', 'assignee=me').slice(4))).toBe(1);
+    });
+
+    it('drops the read back of a join sent before a filter change', async () => {
+      const held = gate();
+      const readBack = 'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=2';
+      const mine = filtered({ assignee: ['me'] });
+      const { store, keys } = setup(
+        {
+          [EPICS_PAGE_PATH]: ok(EPICS),
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page(
+            inOffline('FLT-1', 'FLT-2'),
+          ),
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20': page(
+            list('FLT-3').map((row) => ({ ...row, parent: HANDOVER })),
+          ),
+          'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page([]),
+          [ORDER]: ok({ issues: [], move: MOVE_ID }),
+          [readBack]: page(list('FLT-1', 'FLT-3')),
+          [group('FLT-180', 'assignee=me')]: page([]),
+          [group('FLT-212', 'assignee=me')]: page([]),
+          [group('none', 'assignee=me', 50)]: page([]),
+          // The filtered read fails: the lists stay, so only the dropped read back keeps the row out.
+          'GET /projects/FLT/issues?sprint=14&assignee=me&limit=100': refused(500, 'internal'),
+          'GET /projects/FLT/issues?sprint=15&assignee=me&limit=100': page([]),
+        },
+        { [readBack]: held.promise },
+      );
+      await store.load('FLT', { view: 'grouped' });
+      const joined = store.place(['FLT-1'], 'epic:FLT-212', {});
+      await vi.waitFor(() => expect(asked(readBack.slice(4))).toBe(1));
+      const changed = store.filter(mine);
+      held.open();
+      await joined;
+      await changed;
+      expect(store.updateFailed()).toBe(true);
+      expect(keys('epic:FLT-212')).toEqual(['FLT-3']);
+    });
+
+    it('sends To the top from the first row shown under a filter, and nothing for it unfiltered', async () => {
+      const { store, sent } = setup({ ...FILTERED, [ORDER]: placed('FLT-2') });
+      await store.load('FLT');
+      await store.place(['FLT-1'], 'backlog', { at: 'top' });
+      expect(sent('POST', '/projects/FLT/order')).toHaveLength(0);
+      await store.filter(BUGS);
+      await store.place(['FLT-2'], 'backlog', { at: 'top' });
+      expect(sent('POST', '/projects/FLT/order').map((call) => call.body)).toEqual([
+        { keys: ['FLT-2'], sprint: null, at: 'top' },
+      ]);
+    });
+
+    it('adds a created issue that matches the filter shown, and says hidden for one that does not', async () => {
+      const created = fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000999', key: 'FLT-7' });
+      const bugs = filtered({ type: ['Bug'] });
+      const tasks = filtered({ type: ['Task'] });
+      const { store, keys } = setup({
+        'GET /projects/FLT/issues?sprint=backlog&type=Bug': page(list('FLT-2')),
+        'GET /projects/FLT/issues?sprint=14&type=Bug&limit=100': page([]),
+        'GET /projects/FLT/issues?sprint=15&type=Bug&limit=100': page([]),
+        'GET /projects/FLT/issues?sprint=backlog&type=Task': page(list('FLT-3')),
+        'GET /projects/FLT/issues?sprint=14&type=Task&limit=100': page([]),
+        'GET /projects/FLT/issues?sprint=15&type=Task&limit=100': page([]),
+        'POST /projects/FLT/issues': { status: 201, body: created },
+      });
+      await store.load('FLT', { filters: bugs });
+      const shown = await store.add({ title: 'Sign-in loop' }, null);
+      expect(shown.ok && 'hidden' in shown).toBe(false);
+      expect(keys('backlog')).toEqual(['FLT-2', 'FLT-7']);
+      await store.filter(tasks);
+      const hidden = await store.add({ title: 'Sign-in loop' }, null);
+      expect(hidden).toMatchObject({ ok: true, hidden: true });
+      expect(keys('backlog')).toEqual(['FLT-3']);
+    });
+
+    it('holds what the filter bar’s menus choose from, read once per project, as the board’s store does', async () => {
+      const person = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
+      const { store, sent } = setup({
+        'GET /projects/FLT/people': ok([person]),
+        'GET /projects/FLT/labels': ok(['depot']),
+        'GET /projects/FLT/epics?limit=100': ok(EPICS),
+        'GET /projects/FLT/epics?text=hand&limit=100': ok({
+          items: [EPICS.items[1]],
+          nextCursor: null,
+        }),
+      });
+      await store.load('FLT');
+      expect([store.people(), store.labels(), store.epicChoices()]).toEqual([null, null, null]);
+      await Promise.all([store.loadPeople(), store.loadLabels(), store.loadEpics()]);
+      await store.loadPeople();
+      expect(store.people()).toEqual([person]);
+      expect(store.labels()).toEqual(['depot']);
+      expect(store.epicChoices()?.map((epic) => epic.key)).toEqual(['FLT-180', 'FLT-212']);
+      expect(store.epicsComplete()).toBe(true);
+      await store.loadEpics('hand');
+      expect(sent('GET', '/projects/FLT/people')).toHaveLength(1);
+      expect(sent('GET', '/projects/FLT/epics?text=hand&limit=100')).toHaveLength(1);
     });
   });
 

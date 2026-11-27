@@ -26,6 +26,7 @@ import {
   matches,
   nameIn,
   NO_FILTERS,
+  NOTHING_MATCHES,
   oneEpic,
   parseFilters,
   summary,
@@ -58,7 +59,6 @@ import {
 
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 const UPDATE_FAILED = $localize`The issues could not be updated. Try again.`;
-const NOTHING = $localize`Nothing matches these filters.`;
 
 /** Whether the address holds exactly the canonical filters, compared as values (an encoding difference is no difference), unknown keys included. */
 const canonical = (params: ParamMap, filters: Filters): boolean =>
@@ -159,12 +159,12 @@ export class IssueListPage {
     return only === null ? null : (this.store.epics()?.find((epic) => epic.key === only) ?? null);
   });
   /** An emptied list is said to be empty, while the line keeps saying what was asked for (filters frame 08). */
-  protected readonly spoken = computed(() => (this.matchedNothing() ? NOTHING : null));
+  protected readonly spoken = computed(() => (this.matchedNothing() ? NOTHING_MATCHES : null));
   /** The rows on screen are a filtered list with nothing in it. */
   protected readonly matchedNothing = computed(
     () => hasFilters(this.store.shown()) && this.store.items().length === 0,
   );
-  protected readonly nothing = NOTHING;
+  protected readonly nothing = NOTHING_MATCHES;
   private readonly bar = viewChild(FilterBar);
   /** The last filter change could not be loaded: the address holds filters the rows do not, and the summary line offers Try again until a refresh answers. */
   protected readonly updateFailed = signal(false);

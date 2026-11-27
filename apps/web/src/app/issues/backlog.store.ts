@@ -21,6 +21,16 @@ import {
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { newId } from '../api/new-id';
+import { FilterChoices } from './filter-choices';
+import {
+  filterPairs,
+  filtersKey,
+  folded,
+  hasFilters,
+  matches,
+  NO_FILTERS,
+  type Filters,
+} from './filters';
 import { listItemOf } from './issue-list.store';
 import {
   applyPlace,
@@ -63,10 +73,11 @@ interface Backlog {
   failed: Set<GroupId>;
 }
 
-/** Everything one load reads. */
+/** Everything one load reads, and the filter it read with. */
 interface Loaded extends Backlog {
   project: ProjectDetail;
   sprints: SprintList;
+  filters: Filters;
 }
 
 /** A move shown before its answer: `epoch` is the refusal count when it was made; `parent`, the epic the rows join (null: none) when it changes theirs; `keep`, a join that keeps the rows' place, so they show only once the group is read again. */
@@ -100,6 +111,11 @@ const READ_BACK_MAX = 100;
 const COUNTED = { todo: 'todo', in_progress: 'inProgress', done: 'done' } as const;
 const sameEpic = (a: EpicRef | null | undefined, b: EpicRef | null): boolean =>
   (a?.key ?? null) === (b?.key ?? null);
+/** The backlog's filter: the board's keys, never a status or a sprint (filters design, "The filters, and their order"). */
+const backlogFilters = (filters: Filters): Filters => ({ ...filters, status: [], sprint: [] });
+/** Filter pairs as more of a query that already has a key. */
+const andPairs = (pairs: readonly [string, string][]): string =>
+  pairs.map(([name, value]) => `&${name}=${encodeURIComponent(value)}`).join('');
 
 /** One project's backlog page (plan decision 27): the project, its open sprints, and the lists of the page (the backlog and each open sprint's issues) in the one order, with the next page of each. Provided by the page; it shows no toast and navigates nowhere (design system 7.2): every command answers an outcome. Moves show at once and are sent one after another; the lists on screen are always the server's last answer with the moves still on their way applied on top, so no answer (a reload, a page, an early end) wipes a move from the screen. A refused move takes itself and the moves still waiting behind it off the screen and reads the lists again. Requests run as pending tasks, so `whenStable()` waits for them. */
 @Injectable()
@@ -139,6 +155,31 @@ export class BacklogStore {
   readonly epicsFailed = this.epicsFailedValue.asReadonly();
   /** The groups whose rows did not load ("This group did not load."). */
   readonly failedGroups = this.failedValue.asReadonly();
+  /** What the filter bar's menus choose from, as the board's store holds it. */
+  private readonly choices = new FilterChoices();
+  readonly people = this.choices.people.asReadonly();
+  readonly labels = this.choices.labels.asReadonly();
+  /** The filter menu's epics (`epics` is the grouped backlog's). */
+  readonly epicChoices = this.choices.epics;
+  readonly epicsComplete = this.choices.epicsComplete.asReadonly();
+  /** The filter of the lists shown (filters design, "Which filter a read carries"): the last full read's that was painted. Every read of one list and `add` carry it; the address's (`asked`) is carried by the full reads, which make it this when they answer. */
+  private readonly shownValue = signal<Filters>(NO_FILTERS);
+  readonly shown = this.shownValue.asReadonly();
+  /** Changes when lists read with another filter are painted (the page's Undo is forgotten then). */
+  private readonly shownRevisionValue = signal(0);
+  readonly shownRevision = this.shownRevisionValue.asReadonly();
+  /** A filter change is on its way: the lists shown are the last answer's until it comes. */
+  private readonly refreshingValue = signal(false);
+  readonly refreshing = this.refreshingValue.asReadonly();
+  /** The last filter change could not be read: the lists and `shown` are the last answer's. */
+  private readonly updateFailedValue = signal(false);
+  readonly updateFailed = this.updateFailedValue.asReadonly();
+  /** The address's filter: what every full read carries. */
+  private asked: Filters = NO_FILTERS;
+  /** Counts filter changes and answers painted with another filter: a read of one list sent before either is for lists no longer shown, and is dropped (never `run`, which would drop the moves waiting). */
+  private generation = 0;
+  /** The project's epic-level types by their folded names: a Type filter of only these has no group rows. */
+  private epicTypes: ReadonlySet<string> = new Set();
   private key = '';
   /** The view asked for, and the groups whose folds are closed: they send nothing until opened. */
   private wanted: BacklogView = 'one';
@@ -160,14 +201,18 @@ export class BacklogStore {
   /** The last create that failed: the same title sends the same id again (spec section 6). */
   private failed: { id: string; title: string } | null = null;
 
-  /** `view`: One list (today's backlog, the default) or grouped by epic, with `closed` the folds that send nothing. */
+  /** `view`: One list (today's backlog, the default) or grouped by epic, with `closed` the folds that send nothing; `filters`, the address's. */
   load(
     key: string,
-    options: { view?: BacklogView; closed?: readonly GroupId[] } = {},
+    options: { view?: BacklogView; closed?: readonly GroupId[]; filters?: Filters } = {},
   ): Promise<void> {
     const run = ++this.run;
     if (key !== this.key) this.epicTypeValue.set(null);
     this.key = key;
+    this.choices.use(key);
+    this.asked = backlogFilters(options.filters ?? NO_FILTERS);
+    this.refreshingValue.set(false);
+    this.updateFailedValue.set(false);
     this.wanted = options.view ?? 'one';
     this.closed = new Set(options.closed);
     this.loadingEpics = false;
@@ -180,7 +225,8 @@ export class BacklogStore {
     this.stateValue.set('loading');
     return trackPending(this.tasks, async () => {
       const loaded = await this.read(key, run);
-      if (loaded === null) return;
+      // A filter change asked meanwhile read the page after this load began, and answered first: its lists stay.
+      if (loaded === null || this.stateValue() === 'ready') return;
       if (typeof loaded === 'string') this.stateValue.set(loaded);
       else this.show(loaded);
     });
@@ -190,15 +236,15 @@ export class BacklogStore {
   more(id: ListId): Promise<boolean | null> {
     const cursor = this.cursorsValue().get(id) ?? null;
     if (cursor === null || this.loadingMore.has(id)) return Promise.resolve(null);
-    const { key, run } = this;
+    const { key, run, generation } = this;
     this.loadingMore.add(id);
     return trackPending(this.tasks, async () => {
       try {
         const page = await this.api.get(
-          `${this.listPath(key, id, GROUP_MORE)}&cursor=${encodeURIComponent(cursor)}`,
+          `${this.listPath(key, id, this.shownValue(), GROUP_MORE)}&cursor=${encodeURIComponent(cursor)}`,
           issueListSchema,
         );
-        if (this.run !== run) return null;
+        if (this.run !== run || this.generation !== generation) return null;
         if (!page.ok) return false;
         // A row any list already shows is not repeated: one moved meanwhile, or a page that overlaps the last.
         const ids = new Set([...this.base.values()].flat().map((item) => item.id));
@@ -207,7 +253,7 @@ export class BacklogStore {
         this.paint(new Map(this.base).set(id, [...(this.base.get(id) ?? []), ...fresh]));
         return true;
       } finally {
-        if (this.run === run) this.loadingMore.delete(id);
+        if (this.run === run && this.generation === generation) this.loadingMore.delete(id);
       }
     });
   }
@@ -217,7 +263,8 @@ export class BacklogStore {
     const target = this.listsValue().get(to) ?? [];
     // The last loaded row of a list with more pages is not its bottom.
     const paged = place.at === 'bottom' && (this.cursorsValue().get(to) ?? null) !== null;
-    if (!paged && samePlace(target, keys, place)) return Promise.resolve({ ok: true });
+    if (!paged && samePlace(target, keys, place, hasFilters(this.shownValue())))
+      return Promise.resolve({ ok: true });
     const { key, epoch } = this;
     const lists = [...this.listsValue()];
     const rows = keys.map((each) =>
@@ -360,8 +407,11 @@ export class BacklogStore {
     return trackPending(this.tasks, () => done);
   }
 
-  /** Adds an issue by its title (it goes to the end of the order, so to the bottom of the backlog: plan decision 9), shown only while the same project is and the backlog's last page is loaded; the same title after a failure sends the same id again. */
-  add(body: CreateIssue): Promise<ApiResult<IssueListItem>> {
+  /** Adds an issue by its title (it goes to the end of the order, so to the bottom of the backlog: plan decision 9), shown only while the same project is, the filter shown takes it (`me`, the person's id, for an assignee filter of `me`; else `hidden`) and the backlog's last page is loaded; the same title after a failure sends the same id again. */
+  add(
+    body: CreateIssue,
+    me: string | null = null,
+  ): Promise<ApiResult<IssueListItem> & { hidden?: true }> {
     const { key, run } = this;
     const { title } = body;
     const id = body.id ?? (this.failed?.title === title ? this.failed.id : newId());
@@ -384,8 +434,10 @@ export class BacklogStore {
       const answer = { ok: true, status: result.status, data: item } as const;
       // One list's backlog, or the group of the issue's epic ("No epic" for most).
       const list: ListId = this.viewValue() === 'grouped' ? groupOf(item.parent) : 'backlog';
-      if (this.run !== run || !this.base.has(list) || this.cursorsValue().get(list) !== null)
-        return answer;
+      if (this.run !== run) return answer;
+      // Not in a list it does not match (filters design, "Rows that stop matching").
+      if (!matches(item, this.shownValue(), me)) return { ...answer, hidden: true as const };
+      if (!this.base.has(list) || this.cursorsValue().get(list) !== null) return answer;
       const shown = this.base.get(list) ?? [];
       // A repeated create answers with the issue it made first.
       if (!shown.some((existing) => existing.id === item.id))
@@ -403,6 +455,42 @@ export class BacklogStore {
   /** Reads everything again without the loading state (after the New issue dialog placed an issue in a sprint). */
   refresh(): Promise<void> {
     return trackPending(this.tasks, () => this.reload(this.run));
+  }
+
+  /** The address's filter changed (filters design, "Which filter a read carries"): every list is read again with it after the moves already on their way (the move queue, never `load`, which would drop them); the lists shown stay until the answer, which makes it `shown`. A read of one list sent before is dropped. */
+  filter(next: Filters): Promise<void> {
+    this.asked = backlogFilters(next);
+    this.stale();
+    this.refreshingValue.set(true);
+    const { run } = this;
+    const done = this.queue.then(() => this.reload(run));
+    this.queue = done;
+    return trackPending(this.tasks, () => done);
+  }
+
+  /** The Showing line's Try again: the address's filter read again. */
+  again(): Promise<void> {
+    return this.filter(this.asked);
+  }
+
+  loadPeople(): Promise<void> {
+    return this.choices.loadPeople();
+  }
+
+  loadLabels(): Promise<void> {
+    return this.choices.loadLabels();
+  }
+
+  /** The filter menu's epics: the first page, or those found by `text`. */
+  loadEpics(text?: string): Promise<void> {
+    return text ? this.choices.searchEpics(text) : this.choices.loadEpics();
+  }
+
+  /** Reads of one list sent before now are for lists no longer shown: their answers are dropped, and their "loading more" marks with them. */
+  private stale(): void {
+    ++this.generation;
+    this.loadingMore = new Set();
+    this.loadingEpics = false;
   }
 
   /** Plans a sprint (plan decision 13); a second press while one is on its way plans nothing. */
@@ -484,51 +572,66 @@ export class BacklogStore {
 
   /** The project, its sprints and every list's first page; a string for a missing or failed page, null when a newer load took over. */
   private async read(key: string, run: number): Promise<Loaded | 'missing' | 'failed' | null> {
+    // With the address's filter; a change of it that cannot be read in the view shown is a failed update, not another view.
+    const filters = this.asked;
+    const strict =
+      this.stateValue() === 'ready' && filtersKey(filters) !== filtersKey(this.shownValue());
     const answer = this.api.get(`/projects/${encodeURIComponent(key)}`, projectDetailSchema);
     const asked = this.api.get(`/projects/${encodeURIComponent(key)}/sprints`, sprintListSchema);
     // One list needs no types: its backlog is read beside the project. Grouped waits for the project's types, so a project with no epic-level type reads no epics and no groups (epics design: One list there).
-    const one = this.wanted === 'one' ? this.readBacklog(key) : null;
+    const one = this.wanted === 'one' ? this.readBacklog(key, filters, strict) : null;
     const project = await answer;
     if (this.run !== run) return null;
     const epicType = project.ok && project.data.types.some((type) => type.level === 'epic');
     if (project.ok) {
       this.epicTypeValue.set(epicType);
+      this.epicTypes = new Set(
+        project.data.types.filter((type) => type.level === 'epic').map((type) => folded(type.name)),
+      );
       if (!epicType) this.wanted = 'one';
     }
-    const [sprints, backlog] = await Promise.all([asked, one ?? this.readBacklog(key)]);
+    const [sprints, backlog] = await Promise.all([
+      asked,
+      one ?? this.readBacklog(key, filters, strict),
+    ]);
     if (this.run !== run) return null;
     if (!project.ok || !sprints.ok || !backlog.ok) {
       return [project, sprints, backlog].some((answer) => answer.status === 404)
         ? 'missing'
         : 'failed';
     }
-    const pages = await this.sprintPages(key, sprints.data);
+    const pages = await this.sprintPages(key, sprints.data, filters);
     if (this.run !== run) return null;
     if (pages === null) return 'failed';
     return {
       project: project.data,
       sprints: sprints.data,
+      filters,
       ...this.listsOf(backlog.data, sprints.data, pages),
     };
   }
 
-  /** The issues not in a sprint: grouped, the epics (as many as are shown, 20 at least) and then each open group's first page, "No epic" last; One list's backlog when that is asked for or the epics did not load. */
+  /** The issues not in a sprint, with `filters`: grouped, the epics (as many as are shown, 20 at least; under an Epic filter only its epics, one page) and then each open group's first page, "No epic" last (under an Epic filter only with `none`); One list's backlog when that is asked for or the epics did not load (`strict`: that is a failure). */
   private async readBacklog(
     key: string,
+    filters: Filters,
+    strict = false,
   ): Promise<{ ok: true; status: number; data: Backlog } | { ok: false; status: number }> {
     if (this.wanted === 'grouped') {
       const shown = this.epicsValue()?.items.length ?? 0;
-      const limit = Math.min(READ_BACK_MAX, Math.max(EPICS_PAGE, shown));
-      const epics = await this.api.get(
-        `/projects/${encodeURIComponent(key)}/epics?limit=${limit}`,
-        epicListSchema,
-      );
+      const limit = filters.epic.length
+        ? EPICS_PAGE
+        : Math.min(READ_BACK_MAX, Math.max(EPICS_PAGE, shown));
+      const epics = await this.api.get(this.epicsPath(key, limit, filters), epicListSchema);
       if (epics.ok) {
-        const groups = await this.readGroups(key, [...epics.data.items.map(groupOf), NO_EPIC]);
+        const ids = epics.data.items.map(groupOf);
+        if (!filters.epic.length || filters.epic.includes('none')) ids.push(NO_EPIC);
+        const groups = await this.readGroups(key, ids, filters);
         return { ok: true, status: epics.status, data: { ...groups, epics: epics.data } };
       }
+      if (strict) return epics;
     }
-    const backlog = await this.api.get(this.listPath(key, 'backlog'), issueListSchema);
+    const backlog = await this.api.get(this.listPath(key, 'backlog', filters), issueListSchema);
     if (!backlog.ok) return backlog;
     return {
       ok: true,
@@ -542,14 +645,21 @@ export class BacklogStore {
     };
   }
 
-  /** The first page of each group whose fold is open, together; a group that does not load is `failed`, and the others show. */
+  /** The first page of each group whose fold is open, together, with `filters`; a group that does not load is `failed`, and the others show. With only epic-level types in Type nothing is read: epics head the groups and are never their rows (filters design), so each shows none. */
   private async readGroups(
     key: string,
     ids: readonly GroupId[],
+    filters: Filters,
   ): Promise<Pick<Backlog, 'lists' | 'cursors' | 'failed'>> {
     const open = ids.filter((id) => !this.closed.has(id));
+    const rowless =
+      filters.type.length > 0 && filters.type.every((type) => this.epicTypes.has(folded(type)));
     const pages = await Promise.all(
-      open.map((id) => this.api.get(this.listPath(key, id), issueListSchema)),
+      open.map((id) =>
+        rowless
+          ? Promise.resolve({ ok: true as const, data: FOLDED })
+          : this.api.get(this.listPath(key, id, filters), issueListSchema),
+      ),
     );
     const lists = new Map<ListId, IssueListItem[]>();
     const cursors = new Map<ListId, string | null>();
@@ -564,12 +674,16 @@ export class BacklogStore {
   }
 
   /** The first page of each sprint's list; the active sprint's is not read (the backlog folds it: its rows are on the board, plan P2B decision 33), so it is an empty list with nothing more to load. */
-  private async sprintPages(key: string, list: SprintList): Promise<IssueList[] | null> {
+  private async sprintPages(
+    key: string,
+    list: SprintList,
+    filters: Filters,
+  ): Promise<IssueList[] | null> {
     const answers = await Promise.all(
       list.sprints.map((sprint) =>
         sprint.state === 'active'
           ? Promise.resolve({ ok: true as const, data: FOLDED })
-          : this.api.get(this.listPath(key, sprint.number), issueListSchema),
+          : this.api.get(this.listPath(key, sprint.number, filters), issueListSchema),
       ),
     );
     return answers.every((answer) => answer.ok) ? answers.map((answer) => answer.data) : null;
@@ -589,6 +703,11 @@ export class BacklogStore {
   private show(loaded: Loaded): void {
     this.projectValue.set(loaded.project);
     this.sprintsValue.set(loaded.sprints);
+    if (filtersKey(loaded.filters) !== filtersKey(this.shownValue())) {
+      this.shownValue.set(loaded.filters);
+      this.shownRevisionValue.update((revision) => revision + 1);
+      this.stale();
+    }
     this.showBacklog(loaded);
     this.stateValue.set('ready');
   }
@@ -652,33 +771,51 @@ export class BacklogStore {
   /** Reads everything again without the loading state, so the page keeps its lists and its focus meanwhile; a page that can no longer be read says missing, one that could not be read keeps what it shows. */
   private async reload(run: number): Promise<void> {
     const mine = ++this.reloads;
+    const filters = this.asked;
     const loaded = await this.read(this.key, run);
     if (loaded === null || this.run !== run || this.reloads !== mine) return;
+    // Another filter was asked for meanwhile: its read is queued after this one, and only its answer is painted.
+    if (filtersKey(filters) !== filtersKey(this.asked)) return;
+    this.refreshingValue.set(false);
     if (loaded === 'missing') this.stateValue.set('missing');
-    else if (loaded !== 'failed') this.show(loaded);
+    else if (loaded === 'failed') {
+      // The lists and their filter stay; a filter that did not come is said (filters design, "A filter change failed").
+      if (filtersKey(this.asked) !== filtersKey(this.shownValue()))
+        this.updateFailedValue.set(true);
+    } else {
+      this.updateFailedValue.set(false);
+      this.show(loaded);
+    }
   }
 
   /** Every list's first page again, for the sprints given (after an early end moved issues). */
   private async readLists(key: string, list: SprintList, run: number): Promise<void> {
+    const { generation } = this;
     const [backlog, pages] = await Promise.all([
-      this.readBacklog(key),
-      this.sprintPages(key, list),
+      this.readBacklog(key, this.shownValue()),
+      this.sprintPages(key, list, this.shownValue()),
     ]);
-    if (this.run !== run || !backlog.ok || pages === null) return;
+    if (this.run !== run) return;
+    // Lists with another filter were painted meanwhile: these pages are not theirs, so everything is read again.
+    if (this.generation !== generation) return this.reload(run);
+    if (!backlog.ok || pages === null) return;
     this.showBacklog(this.listsOf(backlog.data, list, pages));
   }
 
   /** The lists for the sprints given: those already shown kept, a new sprint's first page read, an ended sprint's dropped. */
   private async syncLists(key: string, list: SprintList, run: number): Promise<void> {
+    const { generation } = this;
     const fresh = list.sprints.filter((sprint) => !this.base.has(sprint.number));
     const pages = await Promise.all(
       fresh.map((sprint) =>
         sprint.state === 'active'
           ? Promise.resolve({ ok: true as const, data: FOLDED })
-          : this.api.get(this.listPath(key, sprint.number), issueListSchema),
+          : this.api.get(this.listPath(key, sprint.number, this.shownValue()), issueListSchema),
       ),
     );
     if (this.run !== run) return;
+    // A new sprint's page read with a filter no longer shown: everything is read again, so the sprint has its list.
+    if (this.generation !== generation) return this.reload(run);
     const now = this.base;
     const cursors = this.cursorsValue();
     // The backlog's lists as they are (One list's, or the groups).
@@ -719,29 +856,39 @@ export class BacklogStore {
     if (this.run === run && project.ok) this.projectValue.set(project.data);
   }
 
-  /** The backlog in its own page size (the API's default), a sprint's list in one page of a hundred, a group by its epic (or `none`) 20 at a time, "No epic" 50, or `limit`. */
-  private listPath(key: string, id: ListId, limit?: number): string {
+  /** The backlog in its own page size (the API's default), a sprint's list in one page of a hundred, a group by its epic (or `none`) 20 at a time, "No epic" 50, or `limit`; each with `filters` in the address's key order (filters design, "What the API answers"), a group with its own epic and never the filter's (repeated epics are OR on the server). */
+  private listPath(key: string, id: ListId, filters: Filters, limit?: number): string {
     const base = `/projects/${encodeURIComponent(key)}/issues`;
-    if (id === 'backlog') return `${base}?sprint=backlog`;
-    if (typeof id === 'number') return `${base}?sprint=${id}&limit=${SPRINT_PAGE}`;
+    if (id === 'backlog') return `${base}?sprint=backlog${andPairs(filterPairs(filters))}`;
+    if (typeof id === 'number')
+      return `${base}?sprint=${id}${andPairs(filterPairs(filters))}&limit=${SPRINT_PAGE}`;
     const epic = id === NO_EPIC ? 'none' : id.slice('epic:'.length);
     const size = limit ?? (id === NO_EPIC ? GROUP_MORE : GROUP_PAGE);
-    return `${base}?sprint=backlog&epic=${encodeURIComponent(epic)}&limit=${size}`;
+    const rest = andPairs(filterPairs({ ...filters, epic: [] }));
+    return `${base}?sprint=backlog&epic=${encodeURIComponent(epic)}${rest}&limit=${size}`;
+  }
+
+  /** The epics list, with the Epic filter's keys: only those epics answer (filters design, "One change to the epics list"); never the other keys, so the text never matches an epic's own name. */
+  private epicsPath(key: string, limit: number, filters: Filters, cursor?: string): string {
+    const epics = andPairs(filters.epic.map((epic): [string, string] => ['epic', epic]));
+    const after = cursor === undefined ? '' : `&cursor=${encodeURIComponent(cursor)}`;
+    return `/projects/${encodeURIComponent(key)}/epics?limit=${limit}${epics}${after}`;
   }
 
   /** The next twenty epics and their open groups' first pages ("Show more epics"): true when they came, false when they could not be loaded, null when nothing was asked. */
   moreEpics(): Promise<boolean | null> {
     const cursor = this.epicsValue()?.nextCursor ?? null;
     if (cursor === null || this.loadingEpics) return Promise.resolve(null);
-    const { key, run } = this;
+    const { key, run, generation } = this;
+    const filters = this.shownValue();
     this.loadingEpics = true;
     return trackPending(this.tasks, async () => {
       try {
         const page = await this.api.get(
-          `/projects/${encodeURIComponent(key)}/epics?limit=${EPICS_PAGE}&cursor=${encodeURIComponent(cursor)}`,
+          this.epicsPath(key, EPICS_PAGE, filters, cursor),
           epicListSchema,
         );
-        if (this.run !== run) return null;
+        if (this.run !== run || this.generation !== generation) return null;
         if (!page.ok) return false;
         const known = new Set(this.epicsValue()?.items.map((epic) => epic.key));
         const fresh = page.data.items.filter((epic) => !known.has(epic.key));
@@ -749,12 +896,12 @@ export class BacklogStore {
           items: [...(epics?.items ?? []), ...fresh],
           nextCursor: page.data.nextCursor,
         }));
-        const groups = await this.readGroups(key, fresh.map(groupOf));
-        if (this.run !== run) return null;
+        const groups = await this.readGroups(key, fresh.map(groupOf), filters);
+        if (this.run !== run || this.generation !== generation) return null;
         this.merge(groups);
         return true;
       } finally {
-        if (this.run === run) this.loadingEpics = false;
+        if (this.run === run && this.generation === generation) this.loadingEpics = false;
       }
     });
   }
@@ -772,10 +919,10 @@ export class BacklogStore {
 
   /** A group's first page again ("This group did not load." and Try again): true when it came. */
   retry(id: GroupId): Promise<boolean> {
-    const { key, run } = this;
+    const { key, run, generation } = this;
     return trackPending(this.tasks, async () => {
-      const groups = await this.readGroups(key, [id]);
-      if (this.run !== run) return false;
+      const groups = await this.readGroups(key, [id], this.shownValue());
+      if (this.run !== run || this.generation !== generation) return false;
       this.merge(groups);
       return !groups.failed.has(id);
     });
@@ -810,8 +957,12 @@ export class BacklogStore {
     const shown = this.base.get(to)?.length ?? 0;
     const complete = (this.cursorsValue().get(to) ?? null) === null;
     const limit = Math.min(READ_BACK_MAX, Math.max(1, shown + (complete ? joined : 0)));
-    const page = await this.api.get(this.listPath(this.key, to, limit), issueListSchema);
-    if (this.run !== run || !page.ok) return;
+    const { generation } = this;
+    const page = await this.api.get(
+      this.listPath(this.key, to, this.shownValue(), limit),
+      issueListSchema,
+    );
+    if (this.run !== run || this.generation !== generation || !page.ok) return;
     const show = () =>
       this.merge({
         lists: new Map([[to, page.data.items]]),

@@ -4,6 +4,7 @@ import { announcePolitely } from '../ui/atoms/announce';
 import { LinkDirective } from '../ui/atoms/link';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { BacklogHandle, ROW_SHORTCUTS, type LabelledMove } from './backlog-handle';
+import { edgeSentence, topLabel } from './backlog-messages';
 import { IssueRow } from './issue-row';
 import { sprintPlace } from './property-options';
 import {
@@ -225,19 +226,7 @@ export class BacklogList {
       this.moved.emit({ keys: [key], from: this.id(), to: this.id(), place, how: 'step' });
       return;
     }
-    const name = this.groupName();
-    announcePolitely(
-      this.injector,
-      name === null
-        ? up
-          ? $localize`${key}:key: is already at the top.`
-          : $localize`${key}:key: is already at the bottom.`
-        : up
-          ? $localize`${key}:key: is already at the top of ${name}:group:. Move to sends it to another epic.`
-          : this.hasMore()
-            ? $localize`${key}:key: is the last row shown of ${name}:group:. Show more shows the rows after it.`
-            : $localize`${key}:key: is already at the bottom of ${name}:group:. Move to sends it to another epic.`,
-    );
+    announcePolitely(this.injector, edgeSentence(key, up, this.groupName(), this.hasMore()));
   }
 
   /** Into a group: its epic's tag and key; in the grouped backlog, the words over the sprints and the epics. */
@@ -265,7 +254,7 @@ export class BacklogList {
       case 'down':
         return $localize`Move down`;
       case 'top':
-        return $localize`To the top`;
+        return topLabel(move.place);
       case 'bottom':
         return $localize`To the bottom`;
       case 'list': {

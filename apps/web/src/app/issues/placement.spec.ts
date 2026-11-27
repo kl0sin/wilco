@@ -280,6 +280,79 @@ describe('samePlace', () => {
   });
 });
 
+describe('under a filter', () => {
+  const sprints = [{ number: 14 }, { number: 15 }];
+  const groups = ['epic:FLT-180', 'epic:FLT-212', 'epic:none'] as const;
+  const offline = (...keys: string[]) => keys.map((key) => backlogItem(key, { parent: OFFLINE }));
+  const kinds = (moves: readonly { kind: string }[]) => moves.map((move) => move.kind);
+
+  it('offers To the top and To the bottom in One list and a sprint for every open row, the first and the last shown too', () => {
+    const items = list('FLT-1', 'FLT-2', 'FLT-3');
+    expect(menuMoves('backlog', items, 'FLT-1', [], undefined, true)).toEqual([
+      { kind: 'down', to: 'backlog', place: { after: 'FLT-2' } },
+      { kind: 'top', to: 'backlog', place: { at: 'top' } },
+      { kind: 'bottom', to: 'backlog', place: { at: 'bottom' } },
+    ]);
+    expect(kinds(menuMoves('backlog', items, 'FLT-3', [], undefined, true))).toEqual([
+      'up',
+      'top',
+      'bottom',
+    ]);
+    expect(kinds(menuMoves(14, list('FLT-4'), 'FLT-4', sprints, undefined, true))).toEqual([
+      'top',
+      'bottom',
+      'list',
+      'list',
+    ]);
+    // A done row still has no move.
+    expect(
+      menuMoves(14, [backlogItem('FLT-6', { done: true })], 'FLT-6', sprints, undefined, true),
+    ).toEqual([]);
+  });
+
+  it('offers a group’s first-row item only from the third row shown, before the first shown row', () => {
+    const rows = offline('FLT-1', 'FLT-2', 'FLT-3');
+    const tops = (key: string) =>
+      menuMoves('epic:FLT-180', rows, key, sprints, groups, true).filter(
+        (move) => move.kind === 'top',
+      );
+    expect(tops('FLT-1')).toEqual([]);
+    expect(tops('FLT-2')).toEqual([]);
+    expect(tops('FLT-3')).toEqual([
+      { kind: 'top', to: 'epic:FLT-180', place: { before: 'FLT-1' } },
+    ]);
+    // No bottom of a group, filtered or not, and the other lists as unfiltered.
+    expect(menuMoves('epic:FLT-180', rows, 'FLT-2', sprints, groups, true)).toEqual([
+      { kind: 'up', to: 'epic:FLT-180', place: { before: 'FLT-1' } },
+      { kind: 'down', to: 'epic:FLT-180', place: { after: 'FLT-3' } },
+      { kind: 'list', to: 14, place: { at: 'bottom' } },
+      { kind: 'list', to: 15, place: { at: 'bottom' } },
+      { kind: 'list', to: 'epic:FLT-212', place: {} },
+      { kind: 'list', to: 'epic:none', place: {} },
+    ]);
+  });
+
+  it('never takes To the top or To the bottom for a place the block already holds, and still knows a shown neighbour', () => {
+    const items = list('FLT-1', 'FLT-2', 'FLT-3');
+    expect(samePlace(items, ['FLT-1'], { at: 'top' }, true)).toBe(false);
+    expect(samePlace(items, ['FLT-3'], { at: 'bottom' }, true)).toBe(false);
+    expect(samePlace(items, ['FLT-2'], { after: 'FLT-1' }, true)).toBe(true);
+    expect(samePlace(items, ['FLT-2'], { before: 'FLT-3' }, true)).toBe(true);
+    expect(samePlace(items, ['FLT-2'], {}, true)).toBe(true);
+  });
+
+  it('drops into a list showing no open row at the end Move to uses: a sprint’s bottom, the backlog’s top, a group keeping its place', () => {
+    expect(placeForDrop([], 0, true, 15)).toEqual({ at: 'bottom' });
+    expect(placeForDrop([], 0, true, 'backlog')).toEqual({ at: 'top' });
+    expect(placeForDrop([], 0, true, 'epic:FLT-180')).toEqual({});
+    // Unfiltered, the top as today; between rows, the same anchors either way.
+    expect(placeForDrop([], 0, false, 15)).toEqual({ at: 'top' });
+    const rest = list('FLT-1', 'FLT-2');
+    expect(placeForDrop(rest, 1, true, 15)).toEqual({ after: 'FLT-1' });
+    expect(placeForDrop(rest, 0, true, 15)).toEqual({ before: 'FLT-1' });
+  });
+});
+
 describe('orderRefusal', () => {
   const refused = (status: number, code = 'x') => orderRefusal({ status, error: { code } });
 

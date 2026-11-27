@@ -42,6 +42,9 @@ export const NO_FILTERS: Filters = {
   sprint: [],
 };
 
+/** What a list says when the filters leave it empty: the issue list's sentence, the same string in the backlog's lists, groups and sprints (filters design, call 8). */
+export const NOTHING_MATCHES = $localize`Nothing matches these filters.`;
+
 const LEVEL: Readonly<Record<string, number>> = Object.fromEntries(
   prioritySchema.options.map((priority, index) => [priority, index]),
 );
