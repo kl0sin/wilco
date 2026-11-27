@@ -38,7 +38,7 @@ Why build it:
 - A model running on the server, a chat panel, automatic summaries.
 - Formal compliance features (signed exports, retention policies, access-review reports). They are deferred. The history they would rest on is in the model from the start.
 - A hosted multi-tenant service. One install serves one organisation.
-- Roadmaps, Gantt charts, dashboards and time tracking.
+- Roadmaps, Gantt charts, dashboards and time tracking. A horizon of ideas (now, next, later) shown as groups of a list is not a roadmap chart and is in scope (Ideas design, 2026-11-27).
 - A rule builder for automation. Single built-in rules arrive with the features that need them.
 - Mobile apps.
 
@@ -515,8 +515,11 @@ The first adopter moves from Jira Cloud. Jira's history was not read while this 
 | 1. Foundation | Repository and CI, sign-in, roles, projects with configuration, issues with history, tokens and MCP, trial import | Work on issues from the browser and from an assistant |
 | 2. Team work | Backlog, sprints, Scrum and Kanban boards, epics, releases, links, comments, attachments, rich editor, search, realtime, in-app notifications, history strip and export, saved templates, deleting and restoring issues | Run sprints for one project as a pilot |
 | 3. Cut-over | Full import with key aliases, Git hosting integration (GitHub first) with its built-in rules, notifications by chat and email, groups, Auditor role, generic single sign-on if needed, backup guide, published image | Move its software projects over and make Jira read-only |
-| 4. Service desk | Public form, request kinds, incoming and outgoing email, two timers, queue | Handle customer requests |
-| 5. Finish | Ideas views, OAuth for cloud connectors | Retire Jira |
+| 4. Ideas views | The Ideas board: ideas as issues of one Ideas project, status updates, delivery attached from the delivery projects with its share, per-person and default views | Let the business put ideas in and follow them to delivery |
+| 5. Service desk | Public form, request kinds, incoming and outgoing email, two timers, queue | Handle customer requests |
+| 6. Finish | OAuth for cloud connectors | Retire Jira |
+
+The owner decided on 2026-11-27 to build the Ideas views before the service desk, as a view for the business side first ("it gives us a bigger wow effect on the business"); the phases after 3 were renumbered, so where this document says phase 4 for the service desk read phase 5, and where it says phase 5 for OAuth or the Ideas views read phase 6 and phase 4.
 
 Two items in `docs/ideas.md` are not placed yet: "revert my last changes" and team conventions as an MCP resource. They are placed when phase 2 is designed. Phase 2 part B built the Scrum and Kanban boards, the history strip on cards, "since your last visit" and the start action (`get_board`, `start_issue`, the `start` prompt and the brief resource); both items are still unplaced (team conventions fits beside the brief resource and is placed with links and comments), and realtime and TanStack Query are still to come.
 
