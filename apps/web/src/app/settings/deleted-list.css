@@ -26,7 +26,7 @@
     [end-end] var(--deleted-edge);
   column-gap: var(--space-20);
 }
-/* While a row leaves or returns, the card's picture stretches to its new height under the sliding rows (motion.css, wl-card), so its edge moves with them. */
+/* While a row leaves or returns, the card's picture stretches to its new height under the sliding rows (reorder-card.css, wl-card), so its edge moves with them. */
 .card {
   view-transition-class: wl-card;
 }

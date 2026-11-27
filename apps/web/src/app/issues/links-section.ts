@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import type { IssueLink, IssueListItem, LinkAs, ProjectListItem } from '@wilco/contracts';
 import type { RecentIssue } from '../commands/recent-issues';
+import { ReorderCard } from '../ui/atoms/reorder-card';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { mayWork } from '../session/project-role';
 import { ButtonDirective } from '../ui/atoms/button';
@@ -34,10 +35,11 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
     '[class.gone]': '!shown()',
     '(keydown.escape)': 'escape($event)',
   },
-  imports: [ButtonDirective, Icon, KeyCap, LinkPicker, LinkRow],
+  imports: [ButtonDirective, Icon, KeyCap, LinkPicker, LinkRow, ReorderCard],
   template: `
     @if (shown()) {
-      <div class="head">
+      <!-- Links the card's reorder rules (reorder-card.css) with the section. -->
+      <div class="head" appReorderCard>
         <h2 i18n>Linked issues</h2>
         @if (canLink()) {
           <button
@@ -175,7 +177,7 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
       column-gap: var(--space-10);
       margin-block-start: var(--space-12);
       padding: 0 var(--space-12) var(--space-6) var(--entries-inset);
-      /* While a row leaves or returns, its picture stretches to its new height under the sliding rows (motion.css, wl-card). */
+      /* While a row leaves or returns, its picture stretches to its new height under the sliding rows (reorder-card.css, wl-card). */
       view-transition-class: wl-card;
     }
     .links.under-lead {

@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { announcerId } from '../atoms/announce';
 import { ButtonDirective } from '../atoms/button';
 
-/** What to ask: the question as the heading, what happens as the body, the verb of the action ("Revoke token"), and whether that action destroys something (`danger`). `cancel` words the safe answer when "Cancel" would not fit ("Stay", leaving a page with unsaved changes). `run`, when given, is what the action does: the dialog stays open with the action busy (`busyLabel` said politely), Cancel unavailable and Escape and the backdrop held until it settles (sprint frame 15), and only then answers. */
+/** What to ask: the question as the heading, what happens as the body, the verb of the action ("Revoke token"), and whether that action destroys something (`danger`). `cancel` words the safe answer when "Cancel" would not fit ("Stay", leaving a page with unsaved changes). `returnTo` is where focus goes back when the element that had it will be gone by then (a menu's item: its "⋯"). `run`, when given, is what the action does: the dialog stays open with the action busy (`busyLabel` said politely), Cancel unavailable and Escape and the backdrop held until it settles (sprint frame 15), and only then answers. */
 export interface ConfirmRequest {
   heading: string;
   body: string;
@@ -14,6 +14,7 @@ export interface ConfirmRequest {
   cancel?: string;
   run?: () => Promise<unknown>;
   busyLabel?: string;
+  returnTo?: HTMLElement | undefined;
 }
 
 /** The ids `openDialogCard` gives a dialog's heading and body, in its data: the dialog is labelled and described by them. */
@@ -95,11 +96,12 @@ export class DialogCard {
   protected readonly announcer = announcerId(inject(Injector));
 }
 
-/** Opens `component` (whose template is an `app-dialog-card`) as a modal dialog with `data` and the card's ids: focus starts on the element marked `data-autofocus` (the safe answer, whatever comes first), Escape and the backdrop close it unless the component sets `disableClose` meanwhile, and focus returns to the element that had it. */
+/** Opens `component` (whose template is an `app-dialog-card`) as a modal dialog with `data` and the card's ids: focus starts on the element marked `data-autofocus` (the safe answer, whatever comes first), Escape and the backdrop close it unless the component sets `disableClose` meanwhile, and focus returns to the element that had it, or to `returnTo` as it closes. */
 export function openDialogCard<R, D extends object, C>(
   dialog: Dialog,
   component: ComponentType<C>,
   data: D,
+  returnTo?: HTMLElement,
 ): DialogRef<R, C> {
   const id = `wl-dialog-${++dialogs}`;
   const ids: DialogIds = { headingId: `${id}-heading`, bodyId: `${id}-body` };
@@ -110,7 +112,7 @@ export function openDialogCard<R, D extends object, C>(
     ariaLabelledBy: ids.headingId,
     ariaDescribedBy: ids.bodyId,
     autoFocus: '[data-autofocus]',
-    restoreFocus: true,
+    restoreFocus: returnTo ?? true,
     hasBackdrop: true,
     backdropClass: 'wl-veil',
     panelClass: 'wl-dialog-pane',
@@ -189,6 +191,7 @@ export class ConfirmDialog {
         this.dialog,
         ConfirmDialogCard,
         { request },
+        request.returnTo,
       );
       return (await firstValueFrom(ref.closed)) === true;
     } finally {

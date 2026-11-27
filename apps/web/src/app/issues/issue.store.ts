@@ -307,14 +307,16 @@ export class IssueStore {
     this.state.set('missing');
   }
 
-  /** Restores the deleted issue shown (its banner's Restore): restored, the live page is read in its place, the deleted one shown until then. Refused for the role or an archive, the project is read again, so the banner loses Restore; for a retired status or type the banner says it cannot be restored. Never rejects. */
-  restore(): Promise<DeletedOutcome> {
+  /** Restores the deleted issue shown (its banner's Restore): restored, the live page is read in its place, the deleted one shown until then. Refused for the role or an archive, the project is read again, so the banner loses Restore; for a retired status or type the banner says it cannot be restored. `restored` runs once the restore answered, before that read. Never rejects. */
+  restore(restored?: () => void): Promise<DeletedOutcome> {
     const { run, key } = this;
     return trackPending(this.tasks, async () => {
       const outcome = await this.deletedIssues.restore(key);
       if (this.run !== run) return outcome;
-      if (outcome.ok) await this.load(key, true);
-      else if (outcome.reason === 'forbidden' || outcome.reason === 'archived')
+      if (outcome.ok) {
+        restored?.();
+        await this.load(key, true);
+      } else if (outcome.reason === 'forbidden' || outcome.reason === 'archived')
         await this.reloadProject(run);
       else if (outcome.reason === 'retired')
         this.deletion.update((shown) => shown && { ...shown, restorable: false });

@@ -17,6 +17,7 @@ import { ToastService } from '../toasts/toast.service';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { refocusAfterRender } from '../ui/atoms/refocus';
+import { ReorderCard } from '../ui/atoms/reorder-card';
 import { reducedMotion, reordering, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { Retry } from '../ui/atoms/retry';
 import { NOW } from '../ui/format/now';
@@ -33,9 +34,9 @@ const LIST = 'deleted-issues';
 /** A project's Settings, Deleted issues (deleted issues design, "The web: Settings, Deleted issues"), for its Admins: every deleted issue newest first in one card of the issue list's rows (`DeletedRow`), "Show more" in its foot with no number; Restore from a row, the row leaving inside the reorder motion (its picture fades, the rows under it slide up, the card's edge with them), focus to the next Restore, and the toast with Undo, which deletes it again with no confirm and puts the row back where it was, inert until the answer. Loading shows four skeleton rows; a failed first page the framed failure with Try again; nothing deleted the app's empty state, no card. Anyone else sees the heading and one line, and nothing is asked for them. An Admin who stops being one while it is open (a 403 on a restore, a 404 on a page) reads the project again: the one line, the refusal, focus on the heading. */
 @Component({
   selector: 'app-deleted-section',
-  imports: [DeletedRow, EmptyState, Icon, LinkDirective, PageState],
+  imports: [DeletedRow, EmptyState, Icon, LinkDirective, PageState, ReorderCard],
   template: `
-    <section aria-labelledby="settings-deleted-heading">
+    <section appReorderCard aria-labelledby="settings-deleted-heading">
       <h2 id="settings-deleted-heading" class="wl-heading-section" tabindex="-1" i18n>
         Deleted issues
       </h2>

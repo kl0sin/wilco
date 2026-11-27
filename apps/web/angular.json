@@ -27,7 +27,12 @@
             ],
             "styles": [
               "src/styles.css",
-              { "input": "src/styles/editor.css", "bundleName": "editor", "inject": false }
+              { "input": "src/styles/editor.css", "bundleName": "editor", "inject": false },
+              {
+                "input": "src/styles/reorder-card.css",
+                "bundleName": "reorder-card",
+                "inject": false
+              }
             ],
             "polyfills": ["@angular/localize/init"]
           },

@@ -180,21 +180,6 @@
     z-index: var(--z-content);
   }
 
-  /* A card whose rows leave or return (Settings, Deleted issues; Linked issues; class wl-card): its picture, the card with its named rows taken out, stretches to the card's height of the moment, so its edge moves with the sliding rows and never cuts or strands one (deleted issues design). */
-  html:active-view-transition-type(reorder)::view-transition-old(.wl-card),
-  html:active-view-transition-type(reorder)::view-transition-new(.wl-card) {
-    block-size: 100%;
-  }
-
-  /* A row that returns (an Undo) has only a new picture, which the transition stacks above every picture it held before: it would fade in over the rows sliding down from it. It goes under them, and the card under it. */
-  html:active-view-transition-type(reorder)::view-transition-group(.wl-card) {
-    z-index: calc(-2 * var(--z-content));
-  }
-
-  html:active-view-transition-type(reorder)::view-transition-group(.wl-arriving) {
-    z-index: calc(-1 * var(--z-content));
-  }
-
   /* The toast stays over every sliding picture, still. */
   html:active-view-transition-type(reorder) app-toasts .toast {
     view-transition-name: wl-toast;

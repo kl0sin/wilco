@@ -355,9 +355,14 @@ export class IssueHeader {
     this.title().focusField();
   }
 
+  /** "More for DSP-221", where the confirm it opened hands focus back as it closes; undefined when it is not drawn. */
+  moreElement(): HTMLElement | undefined {
+    return this.more()?.nativeElement;
+  }
+
   /** Focus on "More for DSP-221" (after the confirm closed without a delete); false when it is not drawn. */
   focusMore(): boolean {
-    const more = this.more()?.nativeElement;
+    const more = this.moreElement();
     more?.focus();
     return !!more;
   }

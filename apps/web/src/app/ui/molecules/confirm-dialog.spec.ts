@@ -98,6 +98,22 @@ describe('ConfirmDialog', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('returns focus to `returnTo` as it closes when the element that had focus is gone (a menu item)', async () => {
+    const { open, settle } = await render();
+    const item = document.createElement('button');
+    const more = document.createElement('button');
+    document.body.append(item, more);
+    item.focus();
+    const { answer } = await open({ returnTo: more });
+    item.remove();
+    button('Cancel')?.click();
+    expect(await answer).toBe(false);
+    expect(document.activeElement).toBe(more);
+    await settle();
+    expect(document.activeElement).toBe(more);
+    more.remove();
+  });
+
   it('is a modal dialog named by its heading and described by its body', async () => {
     const { open } = await render();
     await open();

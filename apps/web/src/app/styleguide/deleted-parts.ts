@@ -4,6 +4,7 @@ import { DeletedRow } from '../settings/deleted-row';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
+import { ReorderCard } from '../ui/atoms/reorder-card';
 import { reducedMotion, reordering, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { NOW } from '../ui/format/now';
 import { Banner } from '../ui/molecules/banner';
@@ -23,7 +24,16 @@ const LIST = 'deleted-sample';
 /** Settings, Deleted issues (deleted issues plan task 2.7) in its states, drawn from the product's own parts (`DeletedRow`, deleted-list.css, `ui/`) with invented Dispatch issues, so the measured spec reads the same markup the section produces: the card with a restorable bug, an epic and one that cannot be restored, "Show more" in its foot; empty; loading (the failed state is the page state's own, sampled with the page states: a second alert on the styleguide page would be one too many); a row busy "Restoring…"; a row inert after an Undo; the deleted page's banner with Restore, under the archived banner without it, and not restorable; and a list whose Restore takes the row out through the reorder motion, as the section does. */
 @Component({
   selector: 'app-deleted-parts',
-  imports: [Banner, ButtonDirective, DeletedRow, EmptyState, Icon, LinkDirective, PageState],
+  imports: [
+    Banner,
+    ButtonDirective,
+    DeletedRow,
+    EmptyState,
+    Icon,
+    LinkDirective,
+    PageState,
+    ReorderCard,
+  ],
   template: `
     <h3 i18n>The card: restorable, an epic, cannot be restored; Show more in its foot</h3>
     <div class="wl-card card rows">
@@ -117,6 +127,7 @@ const LIST = 'deleted-sample';
     </h3>
     <div
       class="wl-card card motion"
+      appReorderCard
       [style.view-transition-name]="sliding() ? 'deleted-sample-card' : null"
     >
       <ul class="wl-list deleted-grid" role="list" aria-label="Deleted issues" i18n-aria-label>

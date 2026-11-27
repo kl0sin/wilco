@@ -15,6 +15,7 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
+import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { readRecentIssues, rememberIssue } from '../commands/recent-issues';
 import { rank } from '../shell/command-rank';
 import { rootRows } from '../shell/command-rows';
@@ -1028,6 +1029,28 @@ describe('IssuePage, its commands for the command menu', () => {
       await vi.waitFor(() => expect(dialog()).toBeNull());
       await fixture.whenStable();
       await vi.waitFor(() => expect(document.activeElement).toBe(more(el)));
+    });
+
+    it('hands focus straight to the "⋯" as the confirm closes with Cancel or Escape, never to the body for a frame', async () => {
+      const { el, fixture } = await render();
+      document.body.append(el);
+      const confirm = TestBed.inject(ConfirmDialog);
+      const ask_ = confirm.confirm.bind(confirm);
+      const seen: (Element | null)[] = [];
+      // Where focus is the moment the dialog has answered: before any render the page asks for after it.
+      vi.spyOn(confirm, 'confirm').mockImplementation(async (request) => {
+        const answer = await ask_(request);
+        seen.push(document.activeElement);
+        return answer;
+      });
+      await ask(el);
+      dialogButton('Cancel')!.click();
+      await vi.waitFor(() => expect(seen).toHaveLength(1));
+      await fixture.whenStable();
+      await ask(el);
+      press(document.activeElement!, 'Escape', 27);
+      await vi.waitFor(() => expect(seen).toHaveLength(2));
+      expect(seen).toEqual([more(el), more(el)]);
     });
 
     it.each([

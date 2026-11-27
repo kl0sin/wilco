@@ -563,6 +563,8 @@ export class IssuePage {
       action: $localize`Delete issue`,
       tone: 'danger',
       busyLabel: $localize`Deleting the issue…`,
+      // The menu's item that opened it is gone by then: the confirm hands focus straight back to the "⋯".
+      returnTo: from === 'menu' ? this.header()?.moreElement() : undefined,
       run: async () => {
         outcome = await this.store.deleteIssue();
       },
@@ -602,14 +604,14 @@ export class IssuePage {
     const key = this.store.issue()?.key;
     if (!key || this.restoring()) return;
     this.restoring.set(true);
-    const outcome = await this.store.restore();
+    // On the h1 (the same one on the live page) before the live page's read takes the banner and its Restore away, so focus never falls to the body.
+    const outcome = await this.store.restore(() => focusHeading(this.host));
     this.restoring.set(false);
     if (outcome.ok) {
       this.toasts.show($localize`${key}:key: restored.`, 'done', undefined, {
         label: UNDO,
         run: () => void this.undoRestore(key),
       });
-      afterNextRender(() => focusHeading(this.host), { injector: this.injector });
       return;
     }
     this.toasts.show(this.deletedIssues.refusalText(key, outcome.reason, 'restore'));

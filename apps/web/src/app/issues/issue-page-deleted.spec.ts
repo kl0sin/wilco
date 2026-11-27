@@ -87,7 +87,8 @@ async function render(
   const banner = () => el.querySelector('app-banner.deleted');
   const sent = () => server.calls.map((call) => `${call.method} ${call.path}`);
   const restore = () => banner()?.querySelector<HTMLButtonElement>('button[data-restore]') ?? null;
-  return { fixture, el, server, settle, banner, sent, restore };
+  const hold = (key: string, until: Promise<void>) => holding.set(key, until);
+  return { fixture, el, server, settle, banner, sent, restore, hold };
 }
 
 describe('IssuePage, a deleted issue', () => {
@@ -261,6 +262,27 @@ describe('IssuePage, a deleted issue', () => {
       'Undo',
     ]);
     expect(sent()).toContain('POST /issues/FLT-221/restore');
+  });
+
+  it('moves focus from Restore to the h1 as soon as the restore answers, before the live page is read, so it never falls to the body', async () => {
+    let open: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (open = resolve));
+    const { el, banner, restore, settle, hold } = await render({
+      'GET /issues/FLT-221': [NOT_FOUND, ok(LIVE)],
+      'POST /issues/FLT-221/restore': ok(LIVE),
+    });
+    hold('GET /issues/FLT-221', held);
+    const h1 = el.querySelector('h1');
+    restore()?.focus();
+    restore()?.click();
+    // The live page's read is held: the banner and its Restore are still drawn, focus is already on the same h1.
+    await vi.waitFor(() => expect(document.activeElement).toBe(h1));
+    expect(banner()).not.toBeNull();
+    open();
+    await vi.waitFor(() => expect(banner()).toBeNull());
+    await settle();
+    expect(el.querySelector('h1')).toBe(h1);
+    expect(document.activeElement).toBe(h1);
   });
 
   it('Undo of the banner’s restore deletes it again, takes it out of Recent and shows the deleted page with “deleted.”', async () => {
