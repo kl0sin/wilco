@@ -1,4 +1,4 @@
-import { issueListSchema, issueSchema } from '@wilco/contracts';
+import { type IssueListItem, issueListSchema, issueSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { one, rows } from './support/db.js';
 import { createIssue, day, type Fleet, pastSprint, place, startFleet } from './support/fleet.js';
@@ -176,5 +176,128 @@ describe('a sprint whose last day passed before anyone read it', () => {
     );
     expect(page.items.map((item) => item.key)).toEqual(['FLT-1']);
     expect(await endedAt()).not.toBeNull();
+  });
+});
+
+// Backlog filters design, "What the API answers"; plan task 1.3. The backlog's lists are the issue list's reads with `sprint`, so each filter key must page the backlog and a sprint exactly: the matching rows in the one order, once each. The expected rows are the unfiltered list's, filtered here by their own fields.
+describe('the backlog and a sprint, filtered', () => {
+  let f: Fleet;
+  const walk = async (query: string) => {
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page = issueListSchema.parse(
+        (
+          await client(f.app, f.anna)
+            .get(
+              `/projects/FLT/issues?${query}&limit=2${cursor === null ? '' : `&cursor=${cursor}`}`,
+            )
+            .expect(200)
+        ).body,
+      );
+      expect(page.items.length).toBeLessThanOrEqual(2);
+      seen.push(...page.items.map((item) => item.key));
+      cursor = page.nextCursor;
+    } while (cursor !== null);
+    return seen;
+  };
+  const all = async (list: string) =>
+    issueListSchema.parse(
+      (await client(f.app, f.anna).get(`/projects/FLT/issues?sprint=${list}&limit=100`).expect(200))
+        .body,
+    ).items;
+  type Row = IssueListItem;
+  // Each filter key as the list applies it (IssueService.search): OR within a key, AND across keys.
+  const text = (word: string) => (row: Row) =>
+    row.title.toLowerCase().includes(word) || row.key.startsWith(word.toUpperCase());
+  const type = (name: string) => (row: Row) => row.type.name === name;
+  const assignee = (id: string | null) => (row: Row) => (row.assignee?.id ?? null) === id;
+  const priority = (value: string) => (row: Row) => row.priority === value;
+  const label = (name: string) => (row: Row) => row.labels.some((l) => l.toLowerCase() === name);
+  const epic = (key: string | null) => (row: Row) =>
+    key === null ? row.parent === null && row.type.level === 'standard' : row.parent?.key === key;
+  const cases = (): [string, (row: Row) => boolean][] => [
+    ['text=offline', text('offline')],
+    ['type=Bug', type('Bug')],
+    ['assignee=me', assignee(f.anna.userId)],
+    [`assignee=${f.piotr.userId}`, assignee(f.piotr.userId)],
+    ['assignee=none', assignee(null)],
+    ['priority=high', priority('high')],
+    ['label=depot', label('depot')],
+    ['epic=FLT-1', epic('FLT-1')],
+    ['epic=none', epic(null)],
+    ['epic=FLT-2&epic=none', (row) => epic('FLT-2')(row) || epic(null)(row)],
+    [
+      'text=stop&priority=medium&label=web',
+      (row) => text('stop')(row) && priority('medium')(row) && label('web')(row),
+    ],
+    [
+      'type=Task&assignee=me&epic=FLT-2',
+      (row) => type('Task')(row) && assignee(f.anna.userId)(row) && epic('FLT-2')(row),
+    ],
+  ];
+
+  beforeAll(async () => {
+    f = await startFleet();
+    const driver = await createIssue(f, {
+      title: 'Driver app works offline',
+      typeId: f.type('Epic').id,
+    });
+    const billing = await createIssue(f, { title: 'Billing export', typeId: f.type('Epic').id });
+    // FLT-3 to FLT-26: every key's values spread over the rows, in no pattern the order follows.
+    for (let i = 0; i < 24; i += 1)
+      await createIssue(f, {
+        title: i % 3 === 0 ? `Offline queue ${i}` : `Stop sheet ${i}`,
+        typeId: f.type(i % 4 === 1 ? 'Bug' : 'Task').id,
+        assigneeId: [f.anna.userId, f.piotr.userId, null][(i >> 1) % 3],
+        priority: i % 5 < 2 ? 'high' : 'medium',
+        labels: [['depot'], ['Depot', 'web'], [], ['web']][i % 4],
+        ...(i % 5 < 2 ? { parentId: driver.id } : i % 5 === 2 ? { parentId: billing.id } : {}),
+      });
+    await client(f.app, f.anna)
+      .post('/projects/FLT/sprints', { startDate: await day(7) })
+      .expect(201);
+    await place(f, {
+      keys: ['FLT-4', 'FLT-7', 'FLT-10', 'FLT-12', 'FLT-13', 'FLT-16', 'FLT-19', 'FLT-22'],
+      sprint: 1,
+    });
+    // The one order is not the keys': some rows to the top, one to the sprint's top.
+    await place(f, { keys: ['FLT-20', 'FLT-9'], sprint: null, at: 'top' });
+    await place(f, { keys: ['FLT-22'], sprint: 1, at: 'top' });
+    // A done row of the sprint goes to its foot.
+    const { version } = issueSchema.parse(
+      (await client(f.app, f.anna).get('/issues/FLT-7').expect(200)).body,
+    );
+    await client(f.app, f.anna)
+      .post('/issues/FLT-7/transition', { version, toStatusId: f.status('Done').id })
+      .expect(200);
+  });
+  afterAll(() => f?.app.close());
+
+  it.each(['backlog', '1'])(
+    'pages %s with each key alone and together, giving exactly its matching rows',
+    async (list) => {
+      const rows = await all(list);
+      expect(rows.slice(0, 3).map((row) => row.key)).toEqual(
+        list === 'backlog' ? ['FLT-20', 'FLT-9', 'FLT-1'] : ['FLT-22', 'FLT-4', 'FLT-10'],
+      );
+      for (const [query, match] of cases()) {
+        const expected = rows.filter(match).map((row) => row.key);
+        const seen = await walk(`sprint=${list}&${query}`);
+        expect(seen, query).toEqual(expected);
+        expect(new Set(seen).size, query).toBe(seen.length);
+      }
+    },
+  );
+
+  it('has a match and a miss for each key in both lists, so every case above proves something', async () => {
+    for (const list of ['backlog', '1']) {
+      const rows = await all(list);
+      for (const [query, match] of cases()) {
+        const n = rows.filter(match).length;
+        expect(n, `${list} ${query}`).toBeGreaterThan(0);
+        expect(n, `${list} ${query}`).toBeLessThan(rows.length);
+      }
+    }
   });
 });

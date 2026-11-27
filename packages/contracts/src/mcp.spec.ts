@@ -98,6 +98,31 @@ describe('epicListQuery', () => {
   ])('refuses %s', (_name, query) => {
     expect(z.safeParse(epicListQuery, query).success).toBe(false);
   });
+  // Backlog filters design, "One change to the epics list": the rows' `epic` key, word for word.
+  it('takes the epic key as the rows do: absent, one key as a string, none, up to twenty in order', () => {
+    expect(z.parse(epicListQuery, { limit: '20' })).toEqual({ limit: 20 });
+    expect(z.parse(epicListQuery, { epic: 'dsp-180' })).toEqual({ epic: ['DSP-180'], limit: 100 });
+    expect(z.parse(epicListQuery, { epic: 'none' }).epic).toEqual(['none']);
+    expect(z.parse(epicListQuery, { epic: [' DSP-193', 'none', 'dpf-12'] }).epic).toEqual([
+      'DSP-193',
+      'none',
+      'DPF-12',
+    ]);
+    expect(z.parse(epicListQuery, { epic: keys(20).reverse() }).epic).toEqual(keys(20).reverse());
+    expect(
+      z.parse(epicListQuery, { epic: ['DSP-180', 'DSP-193'], text: 'offline', limit: '1' }),
+    ).toEqual({ epic: ['DSP-180', 'DSP-193'], text: 'offline', limit: 1 });
+  });
+  it.each([
+    ['21 values', { epic: keys(21) }],
+    ['an empty list', { epic: [] }],
+    ['a malformed key', { epic: 'dsp-180x' }],
+    ['None in capitals', { epic: 'NONE' }],
+    ['an unknown key beside it', { epic: 'DSP-180', parent: 'DSP-180' }],
+  ])('refuses %s, as the rows refuse it', (_name, query) => {
+    expect(z.safeParse(epicListQuery, query).success).toBe(false);
+    expect(z.safeParse(issueListQuery, query).success).toBe(false);
+  });
 });
 
 describe('the epic tools', () => {

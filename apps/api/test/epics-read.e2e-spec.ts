@@ -591,3 +591,143 @@ describe('GET /projects/:key/epics', () => {
     expect(await read.epics('', f.piotr, 'HRB')).toEqual({ items: [], nextCursor: null });
   });
 });
+
+// Backlog filters design, "One change to the epics list"; plan task 1.2. The grouped backlog asks for the epics its Epic filter names: only those, by the list's own rules, never a refusal for a key that is no live epic of the project.
+describe('the epic key', () => {
+  let f: Fleet;
+  let read: ReturnType<typeof reader>;
+  const keysOf = async (query: string) => (await read.epics(query)).items.map((item) => item.key);
+  let deleted: Issue, standard: Issue, doneEmpty: Issue, doneOpen: Issue, otherEpic: string;
+  beforeAll(async () => {
+    f = await startFleet();
+    read = reader(f);
+    // FLT-1 to FLT-25: 25 open epics, FLT-2 "Driver app…", FLT-3 "Billing export".
+    for (let n = 1; n <= 25; n += 1) {
+      const title = n === 2 ? DRIVER : n === 3 ? 'Billing export' : `Epic ${n}`;
+      await createIssue(f, { title, typeId: f.type('Epic').id });
+    }
+    const driver = await read.issue('FLT-2');
+    // FLT-26 to FLT-28: FLT-2's children, one of each category.
+    for (const category of ['todo', 'in_progress', 'done'] as const)
+      await setCategory((await child(f, `Driver work ${category}`, driver)).id, category);
+    standard = await child(f, 'A task with no epic'); // FLT-29
+    deleted = await createIssue(f, { title: 'Withdrawn plan', typeId: f.type('Epic').id }); // FLT-30
+    await client(f.app, f.anna).delete(`/issues/${deleted.key}`).expect(204);
+    doneEmpty = await createIssue(f, { title: 'Closed plan', typeId: f.type('Epic').id }); // FLT-31
+    await setCategory((await child(f, 'Closed work', doneEmpty)).id, 'done');
+    await setCategory(doneEmpty.id, 'done');
+    doneOpen = await createIssue(f, { title: 'Closed too soon', typeId: f.type('Epic').id }); // FLT-33
+    await child(f, 'Still open', doneOpen);
+    await setCategory(doneOpen.id, 'done');
+    // The order is not the keys': FLT-12 heads it.
+    await place(f, { keys: ['FLT-12'], sprint: null, at: 'top' });
+    // Another project's live epic with the same number as one of FLT's.
+    const anna = client(f.app, f.anna);
+    await anna
+      .post('/projects', { key: 'DPF', name: 'Depot floor', template: 'software' })
+      .expect(201);
+    const dpf = (await anna.get('/projects/DPF').expect(200)).body as {
+      types: { id: string; level: string }[];
+    };
+    otherEpic = (
+      (
+        await anna
+          .post('/projects/DPF/issues', {
+            title: 'Forklift checks',
+            typeId: dpf.types.find((type) => type.level === 'epic')?.id,
+          })
+          .expect(201)
+      ).body as { key: string }
+    ).key;
+    expect(otherEpic).toBe('DPF-1');
+  });
+  afterAll(() => f?.app.close());
+
+  it('answers only the named epics, in the one order, each with the counts the unfiltered list gives', async () => {
+    const all = await read.epics('limit=100');
+    const answer = await read.epics('epic=FLT-2&epic=FLT-12');
+    expect(answer.nextCursor).toBeNull();
+    expect(answer.items.map((item) => item.key)).toEqual(['FLT-12', 'FLT-2']);
+    expect(answer.items).toEqual(
+      all.items.filter((item) => ['FLT-2', 'FLT-12'].includes(item.key)),
+    );
+    // The counts are a direct count of the live standard children.
+    expect(answer.items[1]?.children).toEqual({ todo: 1, inProgress: 1, done: 1 });
+    expect(answer.items[0]?.children).toEqual({ todo: 0, inProgress: 0, done: 0 });
+    expect(await keysOf('epic=flt-2')).toEqual(['FLT-2']);
+  });
+
+  it('answers an epic beyond the first page of the unfiltered list at once', async () => {
+    expect(await keysOf('limit=20')).not.toContain('FLT-23');
+    expect(await read.epics('epic=FLT-23&limit=20')).toEqual({
+      items: [expect.objectContaining({ key: 'FLT-23' })],
+      nextCursor: null,
+    });
+  });
+
+  it('matches nothing for a key that is no live epic of the project, never refusing it', async () => {
+    for (const key of [
+      'none',
+      'FLT-99999',
+      'FLT-99999999999', // beyond any issue number
+      deleted.key,
+      standard.key,
+      otherEpic,
+    ])
+      expect(await read.epics(`epic=${key}`), key).toEqual({ items: [], nextCursor: null });
+    // Beside a live epic, each is just no match.
+    expect(
+      await keysOf(
+        `epic=none&epic=${deleted.key}&epic=${otherEpic}&epic=${standard.key}&epic=FLT-3`,
+      ),
+    ).toEqual(['FLT-3']);
+  });
+
+  it('answers a done epic only while it has an open child, as the unfiltered list', async () => {
+    expect(await keysOf(`epic=${doneEmpty.key}`)).toEqual([]);
+    expect(await keysOf(`epic=${doneOpen.key}`)).toEqual([doneOpen.key]);
+    const all = await keysOf('limit=100');
+    expect(all).not.toContain(doneEmpty.key);
+    expect(all).toContain(doneOpen.key);
+  });
+
+  it('refuses more than twenty values, or a value that is no key, naming the field as the rows do', async () => {
+    const many = Array.from({ length: 21 }, (_, i) => `epic=FLT-${i + 1}`).join('&');
+    const refusal = async (path: string, query: string) =>
+      (await client(f.app, f.anna).get(`/projects/FLT/${path}?${query}`).expect(400)).body;
+    expect(await refusal('epics', many)).toEqual({
+      statusCode: 400,
+      code: 'invalid_request',
+      message: 'Invalid epic.',
+    });
+    // A value that fails is named by its place, the rows' answer word for word.
+    for (const query of [many, 'epic=flt-2x', 'epic=NONE', 'epic=FLT-2&epic=flt-2x'])
+      expect(await refusal('epics', query)).toEqual(await refusal('issues', query));
+    expect((await refusal('epics', 'epic=flt-2x')).message).toBe('Invalid epic.0.');
+    const twenty = Array.from({ length: 20 }, (_, i) => `epic=FLT-${i + 1}`).join('&');
+    expect(await keysOf(twenty)).toHaveLength(20);
+  });
+
+  it('applies text beside it', async () => {
+    expect(await keysOf('epic=FLT-2&epic=FLT-3&text=billing')).toEqual(['FLT-3']);
+    // The start of a key: FLT-1 and FLT-12 begin with it, FLT-2 does not.
+    expect(await keysOf('epic=FLT-12&epic=FLT-2&epic=FLT-1&text=flt-1')).toEqual([
+      'FLT-12',
+      'FLT-1',
+    ]);
+  });
+
+  it('pages through the named epics only, each once', async () => {
+    const seen: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const page = await read.epics(
+        `epic=FLT-23&epic=FLT-2&epic=FLT-12&limit=1${cursor === null ? '' : `&cursor=${cursor}`}`,
+      );
+      expect(page.items).toHaveLength(1);
+      seen.push(...page.items.map((item) => item.key));
+      cursor = page.nextCursor;
+    } while (cursor !== null);
+    expect(seen).toEqual(['FLT-12', 'FLT-2', 'FLT-23']);
+  });
+});

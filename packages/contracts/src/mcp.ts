@@ -209,6 +209,8 @@ export const setParentOutput = placedIssuesSchema;
 // `GET /api/v1/projects/:key/epics`: the epics by part of the title or the start of a key, as the issue list's `text`, paged over the one order.
 export const epicListQuery = z.strictObject({
   text: z.optional(textInput),
+  // The backlog's Epic filter (backlog filters design, "One change to the epics list"): only the named epics; a key that is no live epic of the project matches nothing.
+  epic: repeated(FILTER_VALUE.epic),
   cursor: z.optional(cursorInput),
   limit: z._default(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(100)), 100),
 });

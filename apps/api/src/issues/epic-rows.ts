@@ -12,6 +12,7 @@ import * as z from 'zod';
 import { containsPattern, prefixPattern } from '../db/like.js';
 import type { DB } from '../db/db.types.js';
 import { decodeCursor, encodeCursor } from '../http/cursor.js';
+import { parseIssueKey } from './issue-key.js';
 
 // The reads only an epic has (epics design, "Shares" and "GET /projects/:key/epics"). The writers of parents and colours live elsewhere in src/issues.
 
@@ -53,13 +54,17 @@ export async function childCounts(
 // `[rank]` of the last epic sent. No NUL: PostgreSQL refuses it in text.
 const epicCursor = z.tuple([z.string().regex(/^[^\0]+$/)]);
 
-// The project's live epics that are not done, and done ones that still have an open live child of standard level, in the one order (rank alone, so the walk is `unique (project_id, rank)`), `text` as the issue list's. The caller has checked the project is readable.
+// The project's live epics that are not done, and done ones that still have an open live child of standard level, in the one order (rank alone, so the walk is `unique (project_id, rank)`), `text` as the issue list's, `epic` only the named ones (a key of another project, `none` or one that cannot exist matches nothing). The caller has checked the project is readable.
 export async function epicList(
   db: Kysely<DB>,
   project: { id: string; key: string },
-  { text, cursor, limit }: EpicListQuery,
+  { text, epic, cursor, limit }: EpicListQuery,
 ): Promise<EpicList> {
   const after = cursor === undefined ? undefined : decodeCursor(cursor, epicCursor);
+  const numbers = (epic ?? []).flatMap((key) => {
+    const parsed = parseIssueKey(key);
+    return parsed?.projectKey === project.key ? [parsed.number] : [];
+  });
   const found = await db
     .selectFrom('issue')
     .innerJoin('status', 'status.id', 'issue.status_id')
@@ -98,6 +103,9 @@ export async function epicList(
           ),
         ]),
       ),
+    )
+    .$if(epic !== undefined, (query) =>
+      query.where(sql<SqlBool>`issue.number = any(${numbers}::int[])`),
     )
     .$if(after !== undefined, (query) => query.where('issue.rank', '>', after?.[0] ?? ''))
     .orderBy('issue.rank')
