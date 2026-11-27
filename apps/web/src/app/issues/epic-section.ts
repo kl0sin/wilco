@@ -15,7 +15,6 @@ import {
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import {
-  ISSUE_KEY,
   issueListSchema,
   issueSchema,
   orderPlacedSchema,
@@ -103,7 +102,7 @@ let sections = 0;
   host: { class: 'wl-epic-section', '(mousedown)': 'press($event)', '(click)': 'press($event)' },
   imports: [IssueRow, IssueKey, KeyCap, Icon, LinkDirective, RouterLink, StatusGlyph, TypeIcon],
   template: `
-    <div class="head"><h2 [id]="uid" i18n>Issues in this epic</h2></div>
+    <div class="head"><h2 [id]="uid" tabindex="-1" i18n>Issues in this epic</h2></div>
     <div
       class="wl-card kids"
       role="group"
@@ -326,9 +325,6 @@ export class EpicSection {
   private draft = newId();
   private timer: ReturnType<typeof setTimeout> | undefined;
   private searchRun = 0;
-  /** Settles when the last search answered or was replaced: a typed key's Enter waits for it. */
-  private searched: Promise<void> = Promise.resolve();
-  private settle: (() => void) | undefined;
 
   /** The found issues that may join (standard, not in this epic already), then "Create “…” in this epic" while something is typed. */
   protected readonly options = computed<Option[]>(() => {
@@ -355,8 +351,10 @@ export class EpicSection {
     });
   }
 
+  /** Try again goes with the failed state: focus goes to the section's heading. */
   protected retry(): void {
     void this.load(this.key(), false);
+    refocusAfterRender(this.injector, this.host, () => this.host.querySelector('h2'));
   }
 
   /** Reads the sprints and the epic's issues: the cursor followed to the first done row (or the end, or 500 open), so every section is complete when it shows. Quietly (after an add, a create or an Undo) the rows shown stay until the answer, and a failure keeps them. */
@@ -479,7 +477,7 @@ export class EpicSection {
     if (event.type === 'click') void this.enter(Number(option.dataset['option']));
   }
 
-  /** Enter: a chosen issue joins; the chosen "Create…" creates; with nothing chosen, a typed key of an issue found (after its search answers) joins, and any other text creates an issue with it as its title. */
+  /** Enter: a chosen issue joins; the chosen "Create…", or nothing chosen, creates an issue with the typed text as its title (a typed key too: the design's rule). */
   private async enter(index: number): Promise<void> {
     if (this.busy) return;
     const title = this.text().trim();
@@ -488,12 +486,6 @@ export class EpicSection {
     try {
       const chosen = this.options()[index];
       if (chosen?.item) return await this.add(chosen.item);
-      if (!chosen && ISSUE_KEY.test(title.toUpperCase())) {
-        await this.searched;
-        const key = title.toUpperCase();
-        const match = this.options().find((option) => option.key === key)?.item;
-        if (match) return await this.add(match);
-      }
       await this.create(title);
     } finally {
       this.busy = false;
@@ -598,26 +590,20 @@ export class EpicSection {
       this.found.set([]);
       return;
     }
-    this.searched = new Promise<void>((settle) => {
-      this.settle = settle;
-      this.timer = setTimeout(async () => {
-        const answer = await trackPending(this.tasks, () =>
-          this.api.get(
-            `/projects/${encodeURIComponent(this.projectKey())}/issues?text=${encodeURIComponent(text)}&limit=${SEARCH_PAGE}`,
-            issueListSchema,
-          ),
-        );
-        if (run === this.searchRun && answer.ok) this.found.set(answer.data.items);
-        settle();
-      }, SEARCH_DEBOUNCE_MS);
-    });
+    this.timer = setTimeout(async () => {
+      const answer = await trackPending(this.tasks, () =>
+        this.api.get(
+          `/projects/${encodeURIComponent(this.projectKey())}/issues?text=${encodeURIComponent(text)}&limit=${SEARCH_PAGE}`,
+          issueListSchema,
+        ),
+      );
+      if (run === this.searchRun && answer.ok) this.found.set(answer.data.items);
+    }, SEARCH_DEBOUNCE_MS);
   }
 
   private stopSearch(): void {
     clearTimeout(this.timer);
     this.searchRun++;
-    this.settle?.();
-    this.settle = undefined;
   }
 
   private clearField(): void {

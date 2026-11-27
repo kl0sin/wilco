@@ -225,6 +225,29 @@ describe('EpicSection: Issues in this epic', () => {
     await vi.waitFor(() => expect(sections()).toHaveLength(3));
     expect(el.querySelector('.failed')).toBeNull();
   });
+
+  it('Try again takes its button away and puts focus on the section’s heading, whether the read then succeeds or fails again', async () => {
+    const { el, fixture, sections } = await render({
+      [`GET ${LIST}`]: [{ status: 500 }, { status: 500 }, page(OPEN)],
+    });
+    document.body.append(el);
+    const heading = el.querySelector<HTMLElement>('h2')!;
+    const again = () => {
+      const button = el.querySelector<HTMLButtonElement>('.failed button')!;
+      button.focus();
+      button.click();
+    };
+    again();
+    await fixture.whenStable();
+    // It failed again: focus stays on the failed state, never on the body.
+    expect(el.querySelector('.failed')).not.toBeNull();
+    expect([heading, el.querySelector('.failed button')]).toContain(document.activeElement);
+    again();
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(sections()).toHaveLength(3));
+    expect(document.activeElement).toBe(heading);
+    el.remove();
+  });
 });
 
 describe('EpicSection: the adder', () => {
@@ -340,6 +363,8 @@ describe('EpicSection: the adder', () => {
     expect(counted).toEqual([{ category: 'todo', by: 1 }]);
     await tick(0);
     expect([input.value, document.activeElement]).toEqual(['', input]);
+    // The toast's Undo button had focus, and goes with the toast.
+    input.blur();
     toasts.current()?.action?.run();
     await vi.waitFor(() => expect(toasts.message()).toBe('FLT-283 has no epic now.'));
     expect(server.calls.find((call) => call.path === '/projects/FLT/undo')).toMatchObject({
@@ -354,25 +379,25 @@ describe('EpicSection: the adder', () => {
     ]);
   });
 
-  it('Enter on a typed key waits for the search and adds that issue, never a new one named by the key', async () => {
+  it('Enter on a typed key with nothing chosen creates an issue with that title, as any typed text', async () => {
     const found = backlogItem('FLT-283', { title: 'Route cache keeps stale stops' });
-    const { el, server, toasts } = await render({
+    const made = fleetIssue({ key: 'FLT-500', title: 'flt-283', parent: OFFLINE });
+    const { el, fixture, server, toasts } = await render({
       [`GET ${SEARCH('flt-283')}`]: page([found]),
-      'POST /projects/FLT/order': ok({
-        issues: [{ key: 'FLT-283', sprint: null, parent: OFFLINE }],
-        move: null,
-      }),
+      'POST /projects/FLT/issues': { status: 201, body: made },
     });
+    const tick = fakeClock(fixture);
     const input = field(el);
     input.focus();
     type_(input, 'flt-283');
+    await tick(SEARCH_DEBOUNCE_MS);
+    await tick(0);
+    expect(el.querySelector('[role="option"][data-key="FLT-283"]')).not.toBeNull();
     press(input, 'Enter');
-    await vi.waitFor(() => expect(toasts.message()).toBe('FLT-283 is now in this epic.'));
-    expect(server.calls.filter((call) => call.method === 'POST').map((call) => call.path)).toEqual([
-      '/projects/FLT/order',
-    ]);
-    // Nothing was written to put back: no Undo.
-    expect(toasts.current()?.action).toBeUndefined();
+    await vi.waitFor(() => expect(toasts.message()).toBe('FLT-500 created in this epic.'));
+    const posts = server.calls.filter((call) => call.method === 'POST');
+    expect(posts.map((call) => call.path)).toEqual(['/projects/FLT/issues']);
+    expect(posts[0]?.body).toMatchObject({ title: 'flt-283', parentId: EPIC.id });
   });
 
   it('says why under the field when an add or a create is refused, and keeps the text', async () => {
@@ -388,16 +413,20 @@ describe('EpicSection: the adder', () => {
         body: { statusCode: 409, code: 'project_archived', message: 'Archived' },
       },
     });
+    const tick = fakeClock(fixture);
     const input = field(el);
     input.focus();
     type_(input, 'FLT-283');
+    await tick(SEARCH_DEBOUNCE_MS);
+    await tick(0);
+    press(input, 'ArrowDown');
     press(input, 'Enter');
     const note = () => el.querySelector('.adder-note')?.textContent?.trim();
     await vi.waitFor(() => expect(note()).toBe('You can no longer change issues in this project.'));
     expect(input.value).toBe('FLT-283');
     type_(input, 'A'.repeat(256));
     press(input, 'Enter');
-    await fixture.whenStable();
+    await tick(0);
     expect(note()).toBe('A title has at most 255 characters.');
     expect(server.calls.filter((call) => call.path === '/projects/FLT/issues')).toHaveLength(0);
     type_(input, 'Retry photos');
