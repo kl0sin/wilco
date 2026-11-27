@@ -33,7 +33,7 @@ describe('deleting and restoring issues', () => {
     jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
     await as(f.anna).put(`/projects/FLT/members/${jan.userId}`, { role: 'Admin' }).expect(200);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('deletes softly with one history row, and the issue answers 404 everywhere', async () => {
     const issue = await createIssue(f, { title: 'Dock door sensor reports twice' });
@@ -270,7 +270,7 @@ describe('deleting in a private project', () => {
     await as(f.anna).put(`/projects/DPF/members/${f.piotr.userId}`, { role: 'Viewer' }).expect(200);
     await as(f.anna).post('/projects/DPF/issues', { title: 'Cold room door alarm' }).expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('refuses a Viewer 403 and records it', async () => {
     const before = (await auditRows()).length;

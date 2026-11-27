@@ -28,7 +28,7 @@ describe('project settings: read, general, visibility, archive', () => {
     f = await startFleet();
     tom = await signInAs(f.app, 'tom@example.com', 'Tom R.');
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('reads the settings for any reader: no fields yet, nothing in use', async () => {
     const read = await f.settings(f.piotr);

@@ -258,7 +258,7 @@ describe('the link permissions matrix, on both ends', () => {
     const seconds = ((performance.now() - started) / 1000).toFixed(1);
     if (process.env.LINKS_COST === '1')
       process.stdout.write(`\nlinks matrix: ${calls} service calls in ${seconds} s\n`);
-    await app.close();
+    await app?.close();
   });
 
   describe('placeRow, the other end’s row', () => {

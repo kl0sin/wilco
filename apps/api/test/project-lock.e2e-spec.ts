@@ -31,7 +31,7 @@ describe('the project lock between settings and issue commands', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('makes an edit wait for a settings command that holds the project, and see what it committed', async () => {
     const issue = await createIssue(f, { title: 'Sync stalls when the clock changes' });

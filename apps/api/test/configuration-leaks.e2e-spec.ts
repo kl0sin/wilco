@@ -31,7 +31,7 @@ describe('project configuration does not leak', () => {
     secType = sec.project.types[0]?.id ?? '';
     secStatus = sec.project.statuses[0]?.id ?? '';
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('answers exactly like a missing key', async () => {
     const id = await uuidv7();

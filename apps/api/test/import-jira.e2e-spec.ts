@@ -37,8 +37,8 @@ describe('import:jira against the fake Jira', () => {
     out = await mkdtemp(join(tmpdir(), 'wilco-import-'));
   });
   afterAll(async () => {
-    await jira.close();
-    await f.app.close();
+    await jira?.close();
+    await f?.app.close();
     await rm(out, { recursive: true, force: true });
   });
   const ENV = {

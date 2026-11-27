@@ -26,8 +26,8 @@ async function start(env: NodeJS.ProcessEnv): Promise<{ code: number | null; std
     });
     let stderr = '';
     child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
-    // A process that starts listening would never exit on its own. Shorter than the test timeout, so the test fails on its assertions instead of timing out.
-    const timer = setTimeout(() => child.kill(), 15_000);
+    // A process that starts listening would never exit on its own. The test waits for the exit; this is only its ceiling, sized for a busy machine (quiet, the process exits in under a second; under load it took over 15 s). Shorter than the 60 s test timeout, so the test fails on its assertions instead of timing out.
+    const timer = setTimeout(() => child.kill(), 45_000);
     child.on('error', reject);
     child.on('close', (code) => {
       clearTimeout(timer);

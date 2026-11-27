@@ -67,7 +67,7 @@ describe('the /mcp endpoint over HTTP', () => {
     f = await startFleet();
     good = await tokenFor(f.app, f.anna, { scope: 'issues:write' });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('answers only /mcp itself', async () => {
     for (const path of ['/mcp/', '/mcp/x', '/mcp//', '/MCP', '/mcp/x.js']) {

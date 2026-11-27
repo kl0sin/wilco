@@ -93,7 +93,7 @@ describe('custom values on issues', () => {
     for (const field of [due, reviewer, needsDesign, platforms, estimate]) await switchOn(field);
     await switchOn(releaseNote, { typeIds: [f.type('Task').id] });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('sets values, one history row per field in the organisation order, with frozen labels', async () => {
     const issue = await createIssue(f, { title: 'Sync stalls', typeId: f.type('Bug').id });

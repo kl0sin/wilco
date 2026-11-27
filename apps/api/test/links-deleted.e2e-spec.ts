@@ -55,8 +55,8 @@ describe('links to a deleted issue', () => {
     );
   });
   afterAll(async () => {
-    await piotr.close();
-    await f.app.close();
+    await piotr?.close();
+    await f?.app.close();
   });
 
   it('hides the link from every read of the other issue while its end is deleted, and a restore brings it back unchanged', async () => {

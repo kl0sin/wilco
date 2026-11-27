@@ -37,7 +37,7 @@ describe("a board card's blockers", () => {
     ])
       await as(f.anna).post('/projects', { key, name, template: 'simple', visibility }).expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('lists the open blockers the reader can see, oldest link first, drawn as list rows', async () => {
     const card = await issue('DSP', 'Route sheet prints twice');

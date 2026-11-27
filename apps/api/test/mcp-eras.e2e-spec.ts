@@ -37,7 +37,7 @@ describe('MCP end to end', () => {
     f = await startFleet();
     await createIssue(f, { title: 'Sign-in loop' });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it.each(ERAS)(
     'lists nine tools to a read token and eighteen to a write token (%s)',

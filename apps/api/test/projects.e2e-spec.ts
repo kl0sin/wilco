@@ -62,7 +62,7 @@ describe('projects', () => {
     anna = await signInAs(app, 'anna@example.com', 'Anna K.');
     piotr = await signInAs(app, 'piotr@example.com', 'Piotr');
   });
-  afterAll(() => app.close());
+  afterAll(() => app?.close());
   it('creates Fleet from the software template and logs it', async () => {
     const response = await create(anna, {
       key: 'FLT',

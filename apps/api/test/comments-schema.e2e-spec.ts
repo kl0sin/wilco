@@ -13,7 +13,7 @@ describe('migration 0012_issue_comments', () => {
     first = await createIssue(f, { title: 'Scanner drops reads on the depot floor' });
     second = await createIssue(f, { title: 'Dispatch board loses its filter' });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   // A comment row written with the owner role, which may also insert it already deleted.
   const insertComment = async (

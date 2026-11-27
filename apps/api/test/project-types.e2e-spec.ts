@@ -36,7 +36,7 @@ describe('issue types in project settings', () => {
     simTask = sim.project.types[0]?.id ?? '';
     current = await f.settings();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('adds a type at the end and records it', async () => {
     parsed(

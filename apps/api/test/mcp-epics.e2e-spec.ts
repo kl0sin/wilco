@@ -53,9 +53,9 @@ describe('epics over MCP', () => {
     reader = await mcpClient(f.app, (await tokenFor(f.app, f.piotr)).secret, 'modern');
   });
   afterAll(async () => {
-    await mcp.close();
-    await reader.close();
-    await f.app.close();
+    await mcp?.close();
+    await reader?.close();
+    await f?.app.close();
   });
 
   it('offers set_parent to a write token only', async () => {

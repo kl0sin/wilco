@@ -15,7 +15,7 @@ describe('rate limits on /mcp', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('answers 429 past 30 bad bearers from one address, and still takes a good token', async () => {
     await freshWindow(FAILURES_PER_ADDRESS.windowMs, 15_000);

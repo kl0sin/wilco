@@ -40,7 +40,7 @@ describe('link races and repeats', () => {
       .post('/projects', { key: 'DSP', name: 'Dispatch', template: 'simple' })
       .expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it.each(['relates', 'blocks'] as const)(
     'makes one link of two identical %s links at once: one 201, one 200 with the same link',

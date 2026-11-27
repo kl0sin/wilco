@@ -21,7 +21,7 @@ describe('editing issues', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
   it('writes one history row per changed field, all under one request', async () => {
     const issue = await createIssue(f, {
       title: 'Sign-in loop',

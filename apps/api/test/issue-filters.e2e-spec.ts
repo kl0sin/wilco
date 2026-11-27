@@ -45,7 +45,7 @@ describe('filters on the issue list', () => {
       .post('/issues/FLT-6/transition', { version: 1, toStatusId: f.status('In progress').id })
       .expect(200);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('keeps the list order with or without filters: open by rank, then done', async () => {
     expect(await keys('')).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-4', 'FLT-6', 'FLT-5']);

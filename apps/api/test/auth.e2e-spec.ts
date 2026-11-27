@@ -39,7 +39,7 @@ describe('Google sign-in', () => {
     await freshDatabase();
     app = await startApp();
   });
-  afterAll(() => app.close());
+  afterAll(() => app?.close());
   it('lets in an account from an allowed hosted domain', async () => {
     const response = await googleSignIn(app, JAN, {
       'X-Forwarded-For': '198.51.100.7',
@@ -164,7 +164,7 @@ describe('the Better Auth surface', () => {
     app = await startApp();
     cookie = cookieOf(await googleSignIn(app, JAN));
   });
-  afterAll(() => app.close());
+  afterAll(() => app?.close());
   it('answers only the allowed routes, whatever an upgrade adds', async () => {
     const open = new Set([
       'POST /sign-in/social',
@@ -266,7 +266,7 @@ describe('the size of a body sent to the Better Auth routes', () => {
     app = await startApp();
     cookie = cookieOf(await googleSignIn(app, JAN));
   });
-  afterAll(() => app.close());
+  afterAll(() => app?.close());
   it('refuses a body larger than 16 kB before Better Auth reads it', async () => {
     const sessions = await rows(sql`select * from session`);
     const response = await post('/api/auth/sign-out', padding(1024));

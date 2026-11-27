@@ -31,7 +31,7 @@ describe('moving issues', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
   it('moves to a status, with a note, and writes it to history', async () => {
     const issue = await createIssue(f, { title: 'Sync stalls when the clock changes' });
     const response = await move(issue.key, {

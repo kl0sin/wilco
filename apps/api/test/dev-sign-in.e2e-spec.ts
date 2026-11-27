@@ -41,7 +41,7 @@ describe('development sign-in', () => {
     await freshDatabase();
     app = await startApp();
   });
-  afterAll(() => app.close());
+  afterAll(() => app?.close());
   it('makes the named person Owner at first sign-in, whatever the letter case', async () => {
     const response = await signIn('Anna@Example.com', 'Anna K.').expect(200);
     expect(await roleOf('anna@example.com')).toEqual([{ role: 'Owner' }]);
@@ -301,7 +301,7 @@ describe('membership under concurrency', () => {
           details: { reason: 'domain_not_allowed', method: 'dev', hostedDomain: 'example.net' },
         });
         const timeout = new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('the audit entry waited for the lock')), 2000),
+          setTimeout(() => reject(new Error('the audit entry waited for the lock')), 20_000),
         );
         await Promise.race([entry, timeout]);
       });

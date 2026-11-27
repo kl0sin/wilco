@@ -48,7 +48,7 @@ describe('a sprint whose last day has passed', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('moves unfinished issues to the next sprint and leaves done ones', async () => {
     const first = await pastSprint(f, { number: 1, start: await day(-20), end: await day(-7) });
@@ -123,7 +123,7 @@ describe('a sprint that ends with no sprint after it', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('moves them to the backlog when no sprint follows', async () => {
     const only = await pastSprint(f, { number: 1, start: await day(-14), end: await day(-1) });
@@ -141,7 +141,7 @@ describe('several sprints that ended between two reads', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('writes one row per issue however many sprints ended meanwhile', async () => {
     const one1 = await pastSprint(f, { number: 1, start: await day(-40), end: await day(-28) });
@@ -190,7 +190,7 @@ describe('a sprint due while a planning command runs', () => {
     open = await createIssue(f, { title: 'Sync stalls' });
     await putInto(due.id, [open]);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('settles inside a planning command, and a refusal rolls the settle back with it', async () => {
     const before = await counts();
@@ -216,7 +216,7 @@ describe('planning a sprint while one is overdue', () => {
     f = await startFleet();
     open = await createIssue(f, { title: 'Sync stalls' });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('settles before it plans: a first day is asked again once the overdue sprint has ended', async () => {
     const overdue = await pastSprint(f, { number: 1, start: await day(-14), end: await day(-1) });
@@ -275,7 +275,7 @@ describe('ending a sprint early', () => {
     await place(f, { keys: [open.key, done.key], sprint: 1 });
     await close(f, done);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('refuses to end a planned or an ended sprint', async () => {
     await pastSprint(f, { number: 9, start: await day(-30), end: await day(-20), ended: true });
@@ -363,7 +363,7 @@ describe('ending the last sprint early', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('ends early with no next sprint, and its issues go to the backlog', async () => {
     const only = await pastSprint(f, { number: 1, start: await day(-3), end: await day(10) });

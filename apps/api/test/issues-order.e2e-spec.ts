@@ -90,7 +90,7 @@ describe('placing issues', () => {
     for (const title of ['Berth plan', 'Tide table'])
       await client(f.app, f.anna).post('/projects/HRB/issues', { title }).expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('places issues right before and right after an anchor, in the order sent', async () => {
     expect(await order()).toEqual(['FLT-1', 'FLT-2', 'FLT-3', 'FLT-4', 'FLT-5']);
@@ -369,7 +369,7 @@ describe('placing issues in a gap that has grown long', () => {
     for (const title of ['Sync stalls', 'Crew switcher', 'Read-only tokens'])
       await createIssue(f, { title });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('rebalances long keys and keeps the order', async () => {
     // Two valid keys that share 68 characters: any key between them is longer than 64.

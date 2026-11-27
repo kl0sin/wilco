@@ -26,7 +26,7 @@ describe('creating and reading issues', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
   it('fills in the defaults and writes one history row', async () => {
     const response = await post({ title: '  Sign-in loop with single sign-on ' }).expect(201);
     const issue = issueSchema.parse(response.body);

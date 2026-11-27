@@ -69,8 +69,8 @@ describe('planning in a project the caller cannot see', () => {
     );
   });
   afterAll(async () => {
-    await piotrMcp.close();
-    await f.app.close();
+    await piotrMcp?.close();
+    await f?.app.close();
   });
 
   it('answers every planning route for a hidden project exactly like a missing one, and settles nothing', async () => {

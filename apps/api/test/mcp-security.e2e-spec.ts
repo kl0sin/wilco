@@ -22,7 +22,7 @@ describe('MCP security', () => {
     f = await startFleet();
     await createIssue(f, { title: 'Sign-in loop' });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('never writes a secret into a log line or an error body', async () => {
     const logged: unknown[] = [];

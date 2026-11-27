@@ -30,8 +30,8 @@ describe.each(ERAS)('the read tools (%s)', (era) => {
     mcp = await mcpClient(f.app, (await tokenFor(f.app, f.piotr)).secret, era);
   });
   afterAll(async () => {
-    await mcp.close();
-    await f.app.close();
+    await mcp?.close();
+    await f?.app.close();
   });
 
   it('lists the projects the token can see, with their keys', async () => {

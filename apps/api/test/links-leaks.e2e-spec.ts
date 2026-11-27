@@ -56,7 +56,7 @@ describe('link leaks', () => {
     await as(f.anna).put(`/projects/HRB/members/${jan.userId}`, { role: 'Member' }).expect(200);
     await as(f.piotr).get('/projects/HRB').expect(404);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('shows an outsider nothing of a link to a hidden issue: no row, no history, no Activity, no blocker, no changed mark', async () => {
     const visible = await issue('DSP', 'Route sheet prints twice');

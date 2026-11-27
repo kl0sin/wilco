@@ -28,7 +28,7 @@ describe('organisation settings', () => {
       sql`update role_binding set role = 'Admin' where principal_id = ${jan.userId} and scope_type = 'organisation'`,
     );
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('lets every role read the name and the zone in use, UTC until one is set', async () => {
     for (const who of [f.anna, jan, f.piotr])

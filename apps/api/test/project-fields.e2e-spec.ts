@@ -51,7 +51,7 @@ describe("a project's field switches", () => {
     releaseNote = await define({ name: 'Release note', type: 'text' });
     current = await f.settings();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('lists every organisation field as off before a project switches it on', () => {
     expect(current.fields.map((s) => [s.field.name, s.enabled, s.required, s.typeIds])).toEqual([

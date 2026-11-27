@@ -80,7 +80,7 @@ describe('AuditLogService', () => {
       credential: { kind: 'session', id: '019aa0c0-0000-7000-8000-0000000000b0' },
     };
   });
-  afterAll(() => db.destroy());
+  afterAll(() => db?.destroy());
   it('writes who, how, from where and what', async () => {
     await audit.record({
       ...byCaller(caller),

@@ -53,7 +53,7 @@ describe('reading the board', () => {
     ])
       issues.push(await createIssue(f, { title }));
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('shows every open issue on the Kanban view when no sprint runs, and says so', async () => {
     const answer = await board(f);
@@ -284,7 +284,7 @@ describe('reading the board before a sprint begins', () => {
     f = await startFleet();
     await createIssue(f, { title: 'Crew switcher in the header' });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('says which sprint begins next when none runs', async () => {
     // Two planned: the next one is the one that starts first.
@@ -329,7 +329,7 @@ describe('reading a board of more than one page', () => {
       from generate_series(206, 236) as n`);
     await rows(sql`update project set next_issue_number = 237 where id = ${f.fleet.id}::uuid`);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('pages the cards in the one order with one cursor', async () => {
     const first = await board(f);
@@ -358,7 +358,7 @@ describe('reading the board while an issue is closed', () => {
     await createIssue(f, { title: 'Sync stalls when the device clock changes' });
     await createIssue(f, { title: 'Crew switcher in the header' });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('reads the cards and the panel from one snapshot, so a card is in exactly one of them', async () => {
     const service = f.app.get(IssueService);
@@ -430,7 +430,7 @@ describe('labels on the cards', () => {
       .post('/projects/HRB/issues', { title: 'Key rotation', labels: ['harbour-only'] })
       .expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('carries the labels the issue reports, in its order, on the cards and in the panel, and none as an empty list', async () => {
     const answer = await board(f, '', f.piotr);

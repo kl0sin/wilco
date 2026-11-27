@@ -44,7 +44,7 @@ describe('visibleProjectIds', () => {
         (values ('FLT', 'Fleet', 'organisation'), ('OPS', 'Operations', 'organisation'), ('SEC', 'Secret', 'private')) as p (key, name, visibility)`);
     db = createDb<DB>(TEST_APP_URL);
   });
-  afterAll(() => db.destroy());
+  afterAll(() => db?.destroy());
   it.each<[who: string, bindings: CallerBinding[], expected: string[]]>([
     ['an Owner', [org('Owner')], ['FLT', 'OPS', 'SEC']],
     ['an Admin', [org('Admin')], ['FLT', 'OPS', 'SEC']], // project Admin everywhere (decision 3)

@@ -37,7 +37,7 @@ describe('personal tokens', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('shows the secret once, never stores or lists it', async () => {
     const response = await create().expect(201);

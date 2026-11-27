@@ -16,8 +16,8 @@ describe.each(ERAS)('the write tools (%s)', (era) => {
     mcp = await mcpClient(f.app, token.secret, era, 'Claude Code');
   });
   afterAll(async () => {
-    await mcp.close();
-    await f.app.close();
+    await mcp?.close();
+    await f?.app.close();
   });
   const issueOf = (result: { structured?: Record<string, unknown> | undefined }) =>
     (result.structured as { issue: Issue }).issue;

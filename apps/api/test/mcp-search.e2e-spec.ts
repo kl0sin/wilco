@@ -34,8 +34,8 @@ describe.each(ERAS)('searching and reading issues (%s)', (era) => {
     mcp = await mcpClient(f.app, (await tokenFor(f.app, f.piotr)).secret, era);
   });
   afterAll(async () => {
-    await mcp.close();
-    await f.app.close();
+    await mcp?.close();
+    await f?.app.close();
   });
 
   it('pages through every issue once, newest change first', async () => {

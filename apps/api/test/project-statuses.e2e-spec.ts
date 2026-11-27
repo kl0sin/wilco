@@ -44,7 +44,7 @@ describe('statuses and resolutions in project settings', () => {
     simTodo = sim.project.statuses[0]?.id ?? '';
     current = await f.settings();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('adds a status at the end, reachable from any status', async () => {
     expect(

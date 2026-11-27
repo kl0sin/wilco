@@ -72,8 +72,8 @@ describe('comments over MCP', () => {
     );
   });
   afterAll(async () => {
-    for (const mcp of [piotr, anna, reader]) await mcp.close();
-    await f.app.close();
+    for (const mcp of [piotr, anna, reader]) await mcp?.close();
+    await f?.app.close();
   });
 
   it("gives Piotr's session over /api/v1 and his token over MCP the same outcomes and events", async () => {

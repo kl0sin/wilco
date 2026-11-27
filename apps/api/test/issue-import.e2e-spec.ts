@@ -25,8 +25,8 @@ describe('the import writer', () => {
     writer = new IssueImport(db, new AuditLogService(db));
   });
   afterAll(async () => {
-    await db.destroy();
-    await f.app.close();
+    await db?.destroy();
+    await f?.app.close();
   });
   const issue = (number: number, extra: Partial<ImportedIssue> = {}): ImportedIssue => ({
     externalId: String(10000 + number),

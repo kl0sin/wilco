@@ -57,7 +57,7 @@ describe('link events in history and Activity', () => {
     ])
       await as(f.anna).post('/projects', { key, name, template: 'simple', visibility }).expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('words every kind from both ends, linked and removed, newest first, in history and Activity', async () => {
     const [a, b, c, d, e, g] = [

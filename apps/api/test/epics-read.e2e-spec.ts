@@ -84,7 +84,7 @@ describe("an issue's epic on every read", () => {
       .post('/projects/FLT/sprints', { startDate: await day(0) })
       .expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('answers a child its epic, an epic its colour and counts, and a standard issue nothing new', async () => {
     const ref = { key: 'FLT-1', title: DRIVER, color: 'indigo' };
@@ -255,7 +255,7 @@ describe("an epic's group of the backlog, paged", () => {
     await place(f, { keys: ['FLT-5'], sprint: 1 });
     await setCategory((await read.issue('FLT-7')).id, 'done');
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it("walks to the end giving exactly the epic's backlog children in the one order, once each, with moves between reads", async () => {
     const expected = (
@@ -303,7 +303,7 @@ describe("the group's query on a large project", () => {
     await rows(sql`update project set next_issue_number = 5041 where id = ${project}::uuid`);
     await rows(sql`analyze issue`);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it("walks issue_parent_list for a group's first page, with no sequential scan of issue", async () => {
     const service = f.app.get(IssueService);
@@ -420,7 +420,7 @@ describe('GET /projects/:key/epics', () => {
     await setCategory((await child(f, 'Invoice lines as CSV', billing)).id, 'done');
     await setCategory(billing.id, 'done');
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('lists the open epics and the done ones with an open child, in the one order, each with its counts', async () => {
     const answer = await read.epics();

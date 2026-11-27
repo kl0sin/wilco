@@ -48,7 +48,7 @@ describe('reading issues and their history', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
   it('lists open issues first, each group by rank, a page at a time', async () => {
     for (const title of ['One', 'Two', 'Three', 'Four', 'Five']) await createIssue(f, { title });
     for (const key of ['FLT-2', 'FLT-4'])
@@ -473,7 +473,7 @@ describe('the history of a parent and a colour', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('answers the ids and the keys of a parent change, and each epic as it is now while it is a live one', async () => {
     const epic = (title: string) => createIssue(f, { title, typeId: f.type('Epic').id });

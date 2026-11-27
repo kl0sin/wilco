@@ -64,7 +64,7 @@ describe('card signals', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('names who did what last, leaving reorders out', async () => {
     const first = await createIssue(f, { title: 'Sync stalls when the device clock changes' });
@@ -200,7 +200,7 @@ describe('the history strip on the Scrum view', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it("ticks the days from the sprint's first day, not the Kanban window", async () => {
     const issue = await createIssue(f, { title: 'Photo upload from the job sheet' });
@@ -225,7 +225,7 @@ describe('stuck longer than usual', () => {
     await waiting(f, 'Crew switcher in the header', 'In QA', 5);
     await waiting(f, 'Read-only tokens for assistants', 'To do', 30);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('says a card is stuck only past twice the usual stay with ten stays of history', async () => {
     const { cards } = await board(f);
@@ -244,7 +244,7 @@ describe('stuck with too little history', () => {
     await stays(f, 9, 'Code review', 30);
     await waiting(f, 'Sync stalls when the device clock changes', 'Code review', 5);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('says nothing with nine stays', async () => {
     const card = (await board(f)).cards.find(
@@ -262,7 +262,7 @@ describe('stays that count for nothing', () => {
     f = await startFleet();
     await waiting(f, title, 'Code review', 5);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('counts no stay ended by a retired status, and none of a deleted issue', async () => {
     // M7's bulk retire writes transitioned rows with meta.reason status_retired (IssueService.moveAllToStatus): the same shape, written here by hand.
@@ -281,7 +281,7 @@ describe('a parent change and a colour change on a card', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('words them as the last change, ticks their day and marks them for others', async () => {
     const epic = await createIssue(f, { title: 'Depot handover', typeId: f.type('Epic').id });

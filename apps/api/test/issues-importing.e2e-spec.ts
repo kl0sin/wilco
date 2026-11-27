@@ -16,7 +16,7 @@ describe('a project being imported', () => {
     f = await startFleet();
     await createIssue(f, { title: 'Berth list' }); // FLT-1, made before the import started
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('lets the application role set the lock by a column grant of its own', async () => {
     expect(

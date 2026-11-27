@@ -64,7 +64,7 @@ describe('the start action', () => {
     writeSecret = (await tokenFor(f.app, f.piotr, { scope: 'issues:write' })).secret;
     readSecret = (await tokenFor(f.app, f.piotr, { scope: 'issues:read' })).secret;
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it.each(ERAS)(
     'assigns the issue to the token owner, moves it to the first in-progress status, and answers the brief (%s)',
@@ -509,7 +509,7 @@ describe('the start action after a sprint ended', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('settles a sprint that ended before it starts the issue', async () => {
     const issue = await createIssue(f, { title: 'Sync stalls when the device clock changes' });

@@ -69,7 +69,7 @@ describe('links between issues', () => {
     ])
       await as(f.anna).post('/projects', { key, name, template: 'simple' }).expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   describe('each wording', () => {
     // The design's table under "Data": the wording said from the request's issue, the row stored one way.

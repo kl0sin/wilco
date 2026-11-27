@@ -78,7 +78,7 @@ describe('the project list', () => {
       await client(f.app, f.anna).post('/projects', { key, name, template: 'simple' }).expect(201);
     for (const key of ['FLT', 'OPS', 'LAB']) await issues(key, 1, 'To do', null);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('shows nothing to do and no history for a project without issues', async () => {
     expect(await item(f.piotr, 'DSK')).toMatchObject({

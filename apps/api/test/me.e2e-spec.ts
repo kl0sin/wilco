@@ -21,7 +21,7 @@ describe('who am I', () => {
     await freshDatabase();
     app = await startApp();
   });
-  afterAll(() => app.close());
+  afterAll(() => app?.close());
   it('tells anyone which sign-in methods are on', async () => {
     await request(app.getHttpServer())
       .get('/api/v1/auth/methods')

@@ -30,7 +30,7 @@ describe('the import command refuses and keeps secrets', () => {
     f = await startFleet();
   });
   afterAll(async () => {
-    await f.app.close();
+    await f?.app.close();
     await rm(out, { recursive: true, force: true });
   });
   const ENV = {

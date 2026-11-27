@@ -31,8 +31,8 @@ describe('matching Jira people', () => {
     db = createDb<DB>(TEST_APP_URL);
   });
   afterAll(async () => {
-    await db.destroy();
-    await f.app.close();
+    await db?.destroy();
+    await f?.app.close();
   });
   const accounts = (...entries: [string, string, boolean?][]) =>
     new Map(entries.map(([id, name, app]) => [id, { name, app: app ?? false }]));

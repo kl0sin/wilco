@@ -269,7 +269,7 @@ describe('the comment permissions matrix', () => {
       .add(await accessFor(member, 'ORG'), 'ORG-1', { body: 'Sanity' });
     expect(sane.created).toBe(true);
   }, 60_000);
-  afterAll(() => app.close());
+  afterAll(() => app?.close());
 
   it.each(MATRIX.map((r) => [rowName(r), r] as const))('%s', async (_name, r) => {
     check(await run(r, r.visibility === 'organisation' ? 'ORG' : 'SEC'), expected(r));

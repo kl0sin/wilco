@@ -71,7 +71,7 @@ describe('board moves under concurrent writes', () => {
       .post('/issues/FLT-5/transition', { version: 1, toStatusId: id('Code review') })
       .expect(200);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('lets one of two moves of one card from one status through', async () => {
     const lock = hold(projectRow('FLT'));

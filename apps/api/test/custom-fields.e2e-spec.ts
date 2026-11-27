@@ -21,7 +21,7 @@ describe('custom field definitions', () => {
       sql`update role_binding set role = 'Admin' where principal_id = ${jan.userId} and scope_type = 'organisation'`,
     );
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('lets an Admin create a select field, with server-made option ids, and records its type only', async () => {
     customer = field(

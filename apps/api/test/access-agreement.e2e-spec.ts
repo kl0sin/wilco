@@ -58,7 +58,7 @@ describe('visibleProjectIds and readersOf agree with the ability matrix', () => 
       select o.id, 'user', ${gone}::uuid, 'organisation', o.id, 'Owner' from organisation o`);
     db = createDb<DB>(TEST_APP_URL);
   });
-  afterAll(() => db.destroy());
+  afterAll(() => db?.destroy());
 
   it.each(MATRIX.map((r) => [rowName(r), r] as const))(
     'visibleProjectIds: %s',

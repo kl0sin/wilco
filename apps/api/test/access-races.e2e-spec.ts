@@ -46,7 +46,7 @@ describe('bindings change under a write', () => {
       await client(f.app, f.anna).post('/projects/SEC/issues', { title }).expect(201);
     await createIssue(f, { title: 'In Fleet' });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   // Holds `change` uncommitted, starts `write`, waits until the write is blocked on it, commits, and answers what the write answered.
   async function underChange<T>(
@@ -170,7 +170,7 @@ describe('configuration changes under an issue command', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('retires a status while a move into it waits, and the move is refused', async () => {
     const issue = await createIssue(f, { title: 'Late move' });

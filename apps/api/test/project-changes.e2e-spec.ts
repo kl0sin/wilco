@@ -34,7 +34,7 @@ describe("the changes list of a project's settings", () => {
     f = await startFleet();
     current = await f.settings();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it("lists the project's configuration changes newest first, with names looked up now", async () => {
     // Anna renames Bug to Defect, retires In QA into Done, switches Customer on; Piotr's refused rename is not listed.

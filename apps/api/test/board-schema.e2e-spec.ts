@@ -7,7 +7,7 @@ describe('migration 0010_board_visits', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   const stamp = (who: string) =>
     rows(

@@ -88,7 +88,7 @@ describe('epics: the rule in every writer', () => {
         .expect(201)
     ).body as Issue;
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   describe('POST /projects/:key/order with a parent', () => {
     it('puts an issue in an epic with one parent row, keeping its place, version and updated_at', async () => {
@@ -636,7 +636,7 @@ describe('epics: every writer answers what every reader then shows', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('a create, an /order and its Undo answer the epic the issue, the list, the board and the epics list show', async () => {
     const anna = client(f.app, f.anna);

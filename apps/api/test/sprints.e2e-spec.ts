@@ -33,7 +33,7 @@ describe('sprints', () => {
       .expect(201);
     harbourId = (await one(sql<{ id: string }>`select id from project where key = 'HRB'`)).id;
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('plans the first sprint from a day and a length, named after its number', async () => {
     const today = await day(0);

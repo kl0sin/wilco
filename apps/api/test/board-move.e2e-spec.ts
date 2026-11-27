@@ -62,7 +62,7 @@ describe('moving cards on the board', () => {
         .post(`/issues/${key}/transition`, { version: 1, toStatusId: id('Code review') })
         .expect(200);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('moves a card along the workflow and writes the transition and its place in one request', async () => {
     const { body } = await moveCard(f, {
@@ -510,7 +510,7 @@ describe('a board move after a sprint ended', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('settles a sprint that ended before it moves a card', async () => {
     const issue = await createIssue(f, { title: 'Sync stalls when the device clock changes' });
@@ -554,7 +554,7 @@ describe('a board move that rebalances', () => {
         .post(`/issues/${key}/transition`, { version: 1, toStatusId: f.status('Code review').id })
         .expect(200);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('rebalances a long key on a board move', async () => {
     // Two valid keys that share 68 characters: any key between them is longer than 64.
@@ -591,7 +591,7 @@ describe("a drop's Undo, guarded by the version the drop gave", () => {
     f = await startFleet();
     await createIssue(f, { title: 'Depot gate scanner' });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('puts the card back while nothing changed since, and refuses it after a move away and back by somebody else', async () => {
     const id = (name: string) => f.status(name).id;

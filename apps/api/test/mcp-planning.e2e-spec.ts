@@ -44,8 +44,8 @@ describe.each(ERAS)('planning over MCP (%s)', (era) => {
     );
   });
   afterAll(async () => {
-    await mcp.close();
-    await f.app.close();
+    await mcp?.close();
+    await f?.app.close();
   });
 
   it('moves issues into the current sprint by its word in any case, and answers one line per issue', async () => {

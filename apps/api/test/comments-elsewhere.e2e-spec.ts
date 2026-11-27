@@ -134,7 +134,7 @@ describe('comment events outside the issue page', () => {
   });
   afterAll(async () => {
     await mcp?.close();
-    await f.app.close();
+    await f?.app.close();
   });
 
   it("keeps the card's last change", async () => {

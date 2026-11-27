@@ -74,7 +74,7 @@ describe('planning under concurrent writes', () => {
     for (const title of ['Berth plan', 'Tide table'])
       await client(f.app, f.anna).post('/projects/HRB/issues', { title }).expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('serialises two moves and a create in one project into one order', async () => {
     const lock = hold(projectRow('FLT'));
@@ -337,7 +337,7 @@ describe('moving an issue closed while the move waited', () => {
       .post('/projects/FLT/order', { keys: ['FLT-1'], sprint: 1 })
       .expect(200);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   // Decision 38: the move reads the issue under its row lock, so it sees the close it waited for.
   it.each([null, 2])(

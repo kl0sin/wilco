@@ -18,7 +18,7 @@ describe('migration 0013_issue_links', () => {
     b = await createIssue(f, { title: 'Depot printer drops the second page' });
     c = await createIssue(f, { title: 'Dispatch board loses its filter' });
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   // A link row written with the owner role (or `url`), which may also insert it already removed. Answers its id.
   const insertLink = async (

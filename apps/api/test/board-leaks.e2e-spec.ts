@@ -59,7 +59,7 @@ describe('a hidden project on the board', () => {
       await tokenFor(f.app, f.anna, { scope: 'issues:write', projectIds: [f.fleet.id] })
     ).secret;
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('answers every board route for a hidden project exactly like a missing one, and settles and stamps nothing', async () => {
     const { readAt } = await board(f, '', f.piotr);

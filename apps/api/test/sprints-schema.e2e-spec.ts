@@ -31,7 +31,7 @@ describe('migration 0009_order_and_sprints', () => {
       .expect(201);
     harbourId = (await one(sql<{ id: string }>`select id from project where key = 'HRB'`)).id;
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('lets the application role plan a sprint and change what a person chooses, and nothing more', async () => {
     const { id } = await insertSprint(fleetId, 1, '2026-11-16', '2026-11-29', TEST_APP_URL);

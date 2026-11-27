@@ -47,7 +47,7 @@ describe('get_board', () => {
       .expect(200);
     read = (await tokenFor(f.app, f.piotr)).secret;
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it.each(ERAS)(
     'answers the board by columns, in the one order, in both eras (%s)',
@@ -192,7 +192,7 @@ describe('get_board on a long board', () => {
     await rows(sql`update project set next_issue_number = 206 where id = ${f.fleet.id}::uuid`);
     read = (await tokenFor(f.app, f.piotr)).secret;
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('pages with the cursor and says how to read on', async () => {
     const mcp = await mcpClient(f.app, read, 'modern');

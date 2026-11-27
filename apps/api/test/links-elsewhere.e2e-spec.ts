@@ -112,7 +112,7 @@ describe('link events outside the issue page', () => {
       ),
     ).toHaveLength(4);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it("keeps the card's last change", async () => {
     expect((await card()).lastChange).toEqual(before.card.lastChange);

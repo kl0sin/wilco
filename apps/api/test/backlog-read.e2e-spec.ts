@@ -30,7 +30,7 @@ describe("the backlog and a sprint's list", () => {
       .post('/projects/FLT/sprints', { startDate: await day(0) })
       .expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('lists the backlog as the open issues in no running or planned sprint, in the one order', async () => {
     await place(f, { keys: ['FLT-1', 'FLT-2'], sprint: 1 });
@@ -155,7 +155,7 @@ describe('a sprint whose last day passed before anyone read it', () => {
       sql`update issue set sprint_id = ${due.id}::uuid where project_id = ${f.fleet.id}::uuid`,
     );
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   const endedAt = async () =>
     (

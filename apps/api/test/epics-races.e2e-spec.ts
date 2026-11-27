@@ -64,7 +64,7 @@ describe('epics under concurrent writes', () => {
   beforeAll(async () => {
     f = await startFleet();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('an epic turning standard first: the join is refused as not an epic', async () => {
     const route = await epic('Route stability');

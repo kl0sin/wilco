@@ -34,7 +34,7 @@ describe('a private project leaks nowhere', () => {
       .expect(201);
     await as(f.anna).put(`/projects/SEC/members/${f.piotr.userId}`, { role: 'Viewer' }).expect(200);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it.each([
     ['GET', '/projects/SEC', '/projects/NOPE', undefined],

@@ -7,7 +7,7 @@ describe('liveness', () => {
   beforeAll(async () => {
     app = await startApp();
   });
-  afterAll(() => app.close());
+  afterAll(() => app?.close());
 
   it('GET /healthz answers ok', async () => {
     await request(app.getHttpServer()).get('/healthz').expect(200, { status: 'ok' });

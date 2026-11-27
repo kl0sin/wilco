@@ -42,7 +42,7 @@ describe('finding a live token', () => {
     f = await startFleet();
     tokens = f.app.get(TokenService);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('finds only a live token of an active person', async () => {
     const live = await plant(f.anna.userId, { projects: ['019aa0c0-0000-7000-8000-0000000000f1'] });

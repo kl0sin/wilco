@@ -80,7 +80,7 @@ function undoFleet() {
   beforeAll(async () => {
     t.f = await startFleet();
   });
-  afterAll(() => t.f.app.close());
+  afterAll(() => t.f?.app.close());
   t.id = (name) => t.f.status(name).id;
   t.numberOf = (key) => Number(key.split('-')[1]);
   t.issue = (title) => createIssue(t.f, { title });

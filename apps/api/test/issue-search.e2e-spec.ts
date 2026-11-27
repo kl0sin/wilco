@@ -49,7 +49,7 @@ describe('searching issues across projects', () => {
     for (const title of ['Reroute the forklift', 'Forklift battery swap'])
       await as(f.anna).post('/projects/DPF/issues', { title }).expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('answers the row a result needs, newest change first, in the projects the person reads', async () => {
     const found = await search(f.piotr, 'text=reroute');

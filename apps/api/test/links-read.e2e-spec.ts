@@ -33,7 +33,7 @@ describe('reading the links of an issue', () => {
     ])
       await as(f.anna).post('/projects', { key, name, template: 'simple', visibility }).expect(201);
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('reads every wording from both ends, with the other end drawn as a list row', async () => {
     const [a, b, c, d, e, g] = [

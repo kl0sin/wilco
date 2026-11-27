@@ -36,7 +36,7 @@ describe("a project's workflow", () => {
     other = sim.project.statuses[0]?.id ?? '';
     current = await f.settings();
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('narrows one target to explicit sources, and issues follow it', async () => {
     const targets = every().map((t) =>

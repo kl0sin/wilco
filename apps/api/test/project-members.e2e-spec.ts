@@ -41,7 +41,7 @@ describe('project members', () => {
         .expect(201)
     ).body.id;
   });
-  afterAll(() => f.app.close());
+  afterAll(() => f?.app.close());
 
   it('starts with the creator as the explicit Admin', async () => {
     expect(await members(f.anna)).toEqual([['Anna K.', 'Admin']]);
