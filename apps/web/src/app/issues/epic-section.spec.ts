@@ -140,6 +140,20 @@ describe('EpicSection: Issues in this epic', () => {
     expect(text(el)).not.toMatch(/\b[0-9]+ (issues?|open|done)\b/);
   });
 
+  it('draws no priority in its rows, a High one included, and leaves it out of what the row says', async () => {
+    const { el } = await render({
+      [`GET ${LIST}`]: page([child('FLT-240', { priority: 'high', size: 'M' })]),
+    });
+    const row = el.querySelector('ul > li.wl-row app-issue-row')!;
+    expect(row.querySelector('app-size-chip')).not.toBeNull();
+    expect(row.querySelector('.priority, app-priority-glyph')).toBeNull();
+    const said = (row.querySelector('a')?.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent?.replace(/\s+/g, ' ').trim());
+    expect(said.join(' ')).not.toMatch(/priority/i);
+    expect(said.every((words) => words !== undefined)).toBe(true);
+  });
+
   it('follows the cursor until the first done row before it shows a row, so no sprint section is incomplete', async () => {
     let release!: () => void;
     const gate = new Promise<void>((done) => (release = done));

@@ -96,9 +96,12 @@ let rows = 0;
         ><app-status-label [status]="item.status" /></span
       >&ngsp;
     }
-    <span class="priority" [class.kept]="!!ownEpic()" [id]="ids.priority"
-      ><app-priority-glyph [priority]="item.priority" [always]="!compact()" named
-    /></span>
+    @if (!statusLead()) {
+      <!-- The epic page's rows draw no priority (epics design: status glyph, type glyph, key, title, size, face); its column stays, so size and face keep their places. -->
+      <span class="priority" [class.kept]="!!ownEpic()" [id]="ids.priority"
+        ><app-priority-glyph [priority]="item.priority" [always]="!compact()" named
+      /></span>
+    }
     @if (item.size; as size) {
       <span class="size" [id]="ids.size"><app-size-chip [size]="size" /></span>&ngsp;
     }
@@ -297,6 +300,7 @@ export class IssueRow {
   protected readonly labelWords = computed(() => labelSentence(this.item().labels));
   protected readonly keyShortcuts = computed(() => (isDone(this.item()) ? null : this.shortcuts()));
   /** Every row leads with its status glyph (the epic page's rows, epics design "The web: the epic page"), not only a done one. */
+  /** The epic page's rows: every row leads with its status glyph, and draws no priority. */
   readonly statusLead = input(false, { transform: booleanAttribute });
   /** A done row of the compact lists, which show no status, or any row with `statusLead`: its glyph goes in the lead cell. */
   protected readonly doneLead = computed(
@@ -325,7 +329,7 @@ export class IssueRow {
     const details = [
       this.epic() && this.item().parent ? ids.epic : null,
       this.showStatus() || this.doneLead() ? ids.status : null,
-      ids.priority,
+      this.statusLead() ? null : ids.priority,
       this.item().size ? ids.size : null,
       ids.face,
       this.labelled() ? ids.labels : null,
