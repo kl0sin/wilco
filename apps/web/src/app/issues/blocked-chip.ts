@@ -80,6 +80,7 @@ export const blockedSentence = (blockers: readonly Blocker[]): string =>
       flex: none;
     }
     button {
+      position: relative;
       display: flex;
       margin: 0;
       padding: 0;
@@ -89,6 +90,20 @@ export const blockedSentence = (blockers: readonly Blocker[]): string =>
       font: inherit;
       color: inherit;
       cursor: pointer;
+    }
+    /* Open, the chip keeps its hover look, as the labels' "+N" does. */
+    @media (hover: hover) {
+      button[aria-expanded='true'] app-chip {
+        filter: var(--chip-danger-hover);
+      }
+    }
+    /* A finger's chip reaches into the gaps round it, as the label chips beside it do (their --label-reach), so a tap just under it does not open the issue. */
+    @media (pointer: coarse) {
+      button::after {
+        content: '';
+        position: absolute;
+        inset: calc(var(--space-2) * -1);
+      }
     }
     svg {
       --glyph: 12px;

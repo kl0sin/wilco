@@ -103,7 +103,7 @@ for (const width of [1280, 390]) {
         );
       });
 
-      // The card blocked alone (DSP-246) is compared with the same card carrying one label: unblocked and without labels it has no chip line at all, so it gains that line, as a card does with its first label. Whether that is accepted is the owner's call (the design says no card grows), open in the delivery's report.
+      // The card blocked alone (DSP-246) is compared with the same card carrying one label: unblocked and without labels it has no chip line at all, so it gains that line, as a card does with its first label: exactly one chip line, which the owner accepted. Every card that already has a chip line keeps its height.
       test('a blocked card is as tall as its twin: the same card unblocked, or for the card blocked alone the same card with one label', async ({
         page,
       }) => {
@@ -184,6 +184,47 @@ for (const width of [1280, 390]) {
     });
   }
 }
+
+test('open, the blocked chip keeps its hover look with the pointer gone, as the labels’ "+N" does', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/styleguide');
+  const button = chip(page, 'DSP-214').locator('button');
+  const look = () => button.locator('app-chip').evaluate((node) => getComputedStyle(node).filter);
+  await button.scrollIntoViewIfNeeded();
+  expect(await look()).toBe('none');
+  await button.click();
+  await expect(page.locator('.wl-blocked-pop')).toBeVisible();
+  await page.mouse.move(0, 0);
+  expect(await look()).not.toBe('none');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.wl-blocked-pop')).toHaveCount(0);
+  expect(await look()).toBe('none');
+});
+
+test('at 390 px with touch a tap just under the blocked chip opens its blockers, not the issue, as a tap under a label chip does', async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    baseURL: 'http://localhost:4300',
+  });
+  try {
+    const page = await context.newPage();
+    await page.goto('/styleguide');
+    const button = chip(page, 'DSP-214').locator('button');
+    await button.scrollIntoViewIfNeeded();
+    const box = (await button.boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height + 1);
+    await expect(page.locator('.wl-blocked-pop')).toBeVisible();
+    await expect(page).toHaveURL(/\/styleguide$/);
+  } finally {
+    await context.close();
+  }
+});
 
 test('on a short window the popover of many blockers stays inside it, its heading and note in reach', async ({
   page,
