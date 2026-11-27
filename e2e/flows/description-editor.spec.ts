@@ -164,7 +164,8 @@ test('the description editor on the issue page keeps every line it was not asked
     )
     .toContain('ask QA on Android 15');
   await page.reload();
-  await expect(page.getByText('Restored what you were writing.')).toBeVisible();
+  // The editor's foot, in the main region: the announcer outside it may already have said the same sentence.
+  await expect(page.getByRole('main').getByText('Restored what you were writing.')).toBeVisible();
   await expect(editor(page)).toContainText('ask QA on Android 15');
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(toolbar(page)).toHaveCount(0);
