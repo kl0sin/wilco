@@ -421,6 +421,8 @@ export class PlanningParts {
     card.classList.add('wl-lit');
     picked.classList.add('wl-ghost');
     picked.dataset['ghost'] = $localize`FLT-541 was here. Escape puts it back.`;
+    // Inert for the drag's length, as pointer-drag.ts makes it: an inactive part, which WCAG 1.4.3 exempts from contrast.
+    picked.inert = true;
   }
 
   protected moved(move: Moved): void {
