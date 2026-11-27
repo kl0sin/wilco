@@ -74,6 +74,10 @@ for (const width of [1280, 390] as const)
       // A first filter on its way: the word once the wait lasted, and no Clear filters until the lists shown are filtered, as the board's line.
       await expect(lines.nth(3).locator('app-result-summary')).toHaveText('Updating…');
       await expect(lines.nth(3).getByRole('button', { name: 'Clear filters' })).toHaveCount(0);
+      // Without Clear filters the line is as tall as with it: it does not grow when the answer brings the link.
+      const height = (line: Locator) =>
+        line.locator('p.summary').evaluate((node) => node.getBoundingClientRect().height);
+      expect(await height(lines.nth(3))).toBe(await height(lines.nth(0)));
       // Failed: the sentence in --danger-text, then Try again.
       const alert = lines.nth(4).getByRole('alert');
       await expect(alert).toHaveText('The backlog could not be updated.');

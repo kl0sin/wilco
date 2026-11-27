@@ -43,6 +43,8 @@ const UPDATE_FAILED = $localize`The backlog could not be updated.`;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-4) var(--space-16);
+      /* As tall as Clear filters (the link's 24 px, link.css) from the start: the line does not grow when it comes with the answer. */
+      min-block-size: var(--space-24);
       margin: 0 0 var(--space-16);
       font-size: var(--fs-small);
       line-height: var(--lh-small);
