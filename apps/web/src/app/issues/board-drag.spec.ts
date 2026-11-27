@@ -822,6 +822,26 @@ describe('the board drag', () => {
       }
     });
 
+    it('fades the line’s "Lands here" while the copy stands over any of it, and shows it whole once clear', () => {
+      const { item, lanes, under, drag } = backlog({ narrow: '.nowhere' });
+      current = drag;
+      item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+      window.dispatchEvent(pointer('pointermove', 400, 50));
+      under.el = lanes.progress.querySelector('ol');
+      window.dispatchEvent(pointer('pointermove', 400, 60));
+      const mark = lanes.progress.querySelector('li.wl-line') as HTMLElement;
+      (mark.querySelector('.wl-lands') as HTMLElement).getBoundingClientRect = () =>
+        box(50, 500, 20, 70);
+      const copy = document.querySelector('.wl-lifted') as HTMLElement;
+      // Its right edge over the words' first pixels.
+      copy.getBoundingClientRect = () => box(40, 201, 80, 300);
+      window.dispatchEvent(pointer('pointermove', 401, 60));
+      expect(mark.classList.contains('wl-under')).toBe(true);
+      copy.getBoundingClientRect = () => box(40, 100, 80, 300);
+      window.dispatchEvent(pointer('pointermove', 402, 60));
+      expect(mark.classList.contains('wl-under')).toBe(false);
+    });
+
     it('keeps the copy and its words inside the window, at 8 px from each edge', () => {
       expect(keptIn(1020, 760, 100, 20, 300, 50, 32)).toEqual({
         left: innerWidth - 300 - 8,
@@ -837,7 +857,7 @@ describe('the board drag', () => {
       expect(copy.style.left).toBe(`${innerWidth - 300 - 8}px`);
     });
 
-    it('narrows over the part’s column to a copy of the key and title, held nearer its start, and widens back', () => {
+    it('narrows over the part’s column to a copy of the key and title, held by its start, and widens back', () => {
       const { item, drag } = backlog();
       current = drag;
       item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
@@ -851,7 +871,8 @@ describe('the board drag', () => {
       expect(wide?.classList.contains('wl-narrowed')).toBe(true);
       expect(thin?.classList.contains('wl-narrowed')).toBe(true);
       expect(thin?.querySelector('.wl-says')).not.toBeNull();
-      expect(thin?.style.left).toBe('320px');
+      // 16 px of it left of the pointer, as the prototype holds it.
+      expect(thin?.style.left).toBe('404px');
       window.dispatchEvent(pointer('pointermove', 200, 70));
       expect(thin?.classList.contains('wl-narrowed')).toBe(false);
       expect(wide?.querySelector('.wl-says')).not.toBeNull();

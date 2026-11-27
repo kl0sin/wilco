@@ -61,9 +61,9 @@ export interface DragHooks<T extends Draggable, Z> {
   carrier?: string;
 }
 
-/** The narrowed copy's width (epics design: the ghost narrows to the row's key and title over the sprints pane), and the most of it left of the pointer, so the pointer stays on it. */
+/** The narrowed copy's width (epics design: the ghost narrows to the row's key and title over the sprints pane), and the most of it left of the pointer: the prototype's 16 px, so the narrow copy and its words stand over the sprint it is about to join, the pointer on its start. */
 export const DRAG_NARROW = 340;
-const NARROW_GRIP = DRAG_NARROW - 24;
+const NARROW_GRIP = 16;
 /** The copy (and its words under it) keeps this far inside the window's edges. */
 const KEEP_IN = 8;
 /** The room the words take under the copy: their 6 px gap and 26 px pill. */
@@ -546,7 +546,7 @@ export class PointerDrag<T extends Draggable, Z> {
     this.target(x, y);
   }
 
-  /** Puts the copy under the pointer, kept inside the window; over the part that narrows it (`narrow`), the narrow copy shows instead, held nearer its start. Turning narrow or wide, each copy glides from where the shown one stood to its own place (transform only) while one fades into the other; at once under reduced motion. */
+  /** Puts the copy under the pointer, kept inside the window; over the part that narrows it (`narrow`), the narrow copy shows instead, held by its start. Turning narrow or wide, each copy glides from where the shown one stood to its own place (transform only) while one fades into the other; at once under reduced motion. */
   private stand(s: Drag<T>): void {
     // Anywhere over the part's column, so the copy does not turn wide in a gap between its cards.
     const part = s.thin && this.hooks.narrow ? this.root.querySelector(this.hooks.narrow) : null;
@@ -653,6 +653,18 @@ export class PointerDrag<T extends Draggable, Z> {
       this.place(zone, sorts ? this.slot(zone, y) : this.itemsIn(zone, s.item).length);
     }
     this.say(status);
+    if (this.hooks.line) this.uncover(s);
+  }
+
+  /** The line's "Lands here" fades while the copy or its words stand over any of it, so it shows whole or not at all, never a sliver past the copy's edge. */
+  private uncover(s: Drag<T>): void {
+    const tag = s.preview?.isConnected ? s.preview.querySelector('.wl-lands') : null;
+    if (!tag || !s.preview) return;
+    const at = tag.getBoundingClientRect();
+    const over = (r: DOMRect | undefined) =>
+      !!r?.width && r.left < at.right && r.right > at.left && r.top < at.bottom && r.bottom > at.top;
+    const copy = (s.narrowed && s.thin ? s.thin : s.clone).getBoundingClientRect();
+    s.preview.classList.toggle('wl-under', over(copy) || over(s.says?.getBoundingClientRect()));
   }
 
   /** The words under the copy for where it would land now: a slot by its neighbours, a whole part, or nothing. */

@@ -47,6 +47,15 @@ li.wl-preview.wl-line {
   pointer-events: none;
 }
 
+/* "Lands here" shows whole or not at all: it fades while the lifted copy stands over it (pointer-drag's `wl-under`). */
+li.wl-line > .wl-lands {
+  transition: opacity var(--dur-fast) var(--curve-out);
+}
+
+li.wl-line.wl-under > .wl-lands {
+  opacity: 0;
+}
+
 /* Over the sprints the narrow copy (key and title) and the wide one cross-fade. */
 li.wl-lifted.wl-narrowed:not(.wl-thin),
 li.wl-lifted.wl-thin:not(.wl-narrowed) {
