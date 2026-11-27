@@ -91,10 +91,10 @@ export const blockedSentence = (blockers: readonly Blocker[]): string =>
       color: inherit;
       cursor: pointer;
     }
-    /* Open, the chip keeps its hover look, as the labels' "+N" does. */
+    /* Open, the chip takes its open look (a step past hover in light, the hover look in dark), so open reads apart from closed as the labels' "+N" does. */
     @media (hover: hover) {
       button[aria-expanded='true'] app-chip {
-        filter: var(--chip-danger-hover);
+        filter: var(--chip-danger-open);
       }
     }
     /* A finger's chip reaches into the gaps round it, as the label chips beside it do (their --label-reach), so a tap just under it does not open the issue. */

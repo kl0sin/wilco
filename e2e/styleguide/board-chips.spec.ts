@@ -185,7 +185,27 @@ for (const width of [1280, 390]) {
   }
 }
 
-test('open, the blocked chip keeps its hover look with the pointer gone, as the labels’ "+N" does', async ({
+/** The chip's fill as drawn, filter and all: the commonest pixel of a screenshot of it, as `rgb()` (a computed background does not change under a filter). */
+async function drawnFill(page: Page, target: Locator): Promise<string> {
+  const png = (await target.screenshot({ animations: 'disabled' })).toString('base64');
+  return page.evaluate(async (data) => {
+    const bitmap = await createImageBitmap(
+      await (await fetch(`data:image/png;base64,${data}`)).blob(),
+    );
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext('2d')!;
+    context.drawImage(bitmap, 0, 0);
+    const pixels = context.getImageData(0, 0, bitmap.width, bitmap.height).data;
+    const seen = new Map<string, number>();
+    for (let i = 0; i < pixels.length; i += 4) {
+      const one = `rgb(${pixels[i]}, ${pixels[i + 1]}, ${pixels[i + 2]})`;
+      seen.set(one, (seen.get(one) ?? 0) + 1);
+    }
+    return [...seen].sort((a, b) => b[1] - a[1])[0]![0];
+  }, png);
+}
+
+test('open, the blocked chip takes its open look with the pointer gone, drawn apart from closed as the labels’ "+N" is', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -194,10 +214,15 @@ test('open, the blocked chip keeps its hover look with the pointer gone, as the 
   const look = () => button.locator('app-chip').evaluate((node) => getComputedStyle(node).filter);
   await button.scrollIntoViewIfNeeded();
   expect(await look()).toBe('none');
+  const closed = await drawnFill(page, button.locator('app-chip'));
   await button.click();
   await expect(page.locator('.wl-blocked-pop')).toBeVisible();
   await page.mouse.move(0, 0);
   expect(await look()).not.toBe('none');
+  // Measured in light: the hover step alone (brightness 0.97) drew a contrast of 1.06 to closed, which reads the same; the open step draws 1.17.
+  expect(
+    contrast(await drawnFill(page, button.locator('app-chip')), closed),
+  ).toBeGreaterThanOrEqual(1.1);
   await page.keyboard.press('Escape');
   await expect(page.locator('.wl-blocked-pop')).toHaveCount(0);
   expect(await look()).toBe('none');
