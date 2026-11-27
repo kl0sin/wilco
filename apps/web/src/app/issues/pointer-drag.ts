@@ -49,8 +49,40 @@ export interface DragHooks<T extends Draggable, Z> {
   handle?: string;
   /** What the drop would do, said under the lifted copy ("Joins Depot handover, above DSP-256"); null says nothing. Absent, the copy carries no words. */
   says?(card: T, to: Z, at: DropAt): string | null;
-  /** Whether the items left in the lane a dropped item came from slide up into its place (FLIP) instead of jumping; absent, they move at once, as they always did. */
-  slideLeft?(): boolean;
+  /** The slot drawn as a line that takes no room (epics design, the insertion line) instead of a live preview that makes room: the item's place stays as its ghost and nothing under the pointer moves during the flight; on the drop the rows slide to their places. Absent, the live preview, as the board has it. */
+  line?: boolean;
+  /** Over the column of the part matching this selector (the backlog's sprints pane) the copy narrows to its key and title, `DRAG_NARROW` px, cross-fading into a narrow copy and gliding to its grip; absent, it never narrows. */
+  narrow?: string;
+  /** The copy and its words never pass the window's edges (`keptIn`); absent, the copy follows the pointer wherever it goes, as the board's does. */
+  kept?: boolean;
+  /** The ms the pointer rests in an edge band before it scrolls (`DRAG_MOTION.rest` when absent; the backlog's 0 starts at once, as its design asks). */
+  rest?: number;
+}
+
+/** The narrowed copy's width (epics design: the ghost narrows to the row's key and title over the sprints pane), and the most of it left of the pointer, so the pointer stays on it. */
+export const DRAG_NARROW = 340;
+const NARROW_GRIP = DRAG_NARROW - 24;
+/** The copy (and its words under it) keeps this far inside the window's edges. */
+const KEEP_IN = 8;
+/** The room the words take under the copy: their 6 px gap and 26 px pill. */
+export const SAYS_ROOM = 32;
+
+/** Where the copy of a `width` x `height` item stands with the pointer at (x, y) holding it at (gx, gy): there, but never past the window's edges (the words under it included). */
+export function keptIn(
+  x: number,
+  y: number,
+  gx: number,
+  gy: number,
+  width: number,
+  height: number,
+  below = 0,
+): { left: number; top: number } {
+  const within = (at: number, size: number, room: number) =>
+    Math.max(KEEP_IN, Math.min(at, room - size - KEEP_IN));
+  return {
+    left: within(x - gx, width, innerWidth),
+    top: within(y - gy, height + below, innerHeight),
+  };
 }
 
 /** The README's motion table (d-beacon-signal): one place for every number the drag uses. */
@@ -66,7 +98,8 @@ export const DRAG_MOTION = {
   back: 220, // the flight back to the ghost
   ring: 700, // the landed ring fading
   edge: 64, // px band at a scroller's edges (the strip, the done panel, the page) where it scrolls
-  rest: 240, // ms the pointer rests in that band before it scrolls
+  rest: 240, // ms the pointer rests in that band before it scrolls (the board's; the backlog starts at once)
+  glide: 120, // the copy gliding to its grip as it narrows or widens (--dur-fast)
   scroll: 840, // px a second at the very edge, less the farther from it
   scrollReduced: 240, // the same under reduced motion: a slow, readable pace
   ease: 'cubic-bezier(.2,0,0,1)',
@@ -160,7 +193,7 @@ interface Drag<T> {
   from: HTMLElement;
   originIndex: number;
   clone: HTMLElement;
-  previews: Map<'card' | 'row', HTMLElement>;
+  previews: Map<'card' | 'row' | 'line', HTMLElement>;
   preview: HTMLElement | null;
   zone: HTMLElement | null;
   index: number;
@@ -182,6 +215,13 @@ interface Drag<T> {
   whole: HTMLElement | null;
   /** The words under the copy (`says`). */
   says: HTMLElement | null;
+  width: number;
+  height: number;
+  /** The narrow copy (`narrow`), stacked with the copy and faded in over the part that narrows it, and whether it shows. */
+  thin: HTMLElement | null;
+  narrowed: boolean;
+  left: number;
+  top: number;
 }
 
 /** Strips what makes a copy findable as a card or a duplicate: ids, keys, focus stops; it is hidden from assistive technology and takes no input. */
@@ -423,6 +463,7 @@ export class PointerDrag<T extends Draggable, Z> {
       height: `${r.height}px`,
       transformOrigin: `${offX}px ${offY}px`,
     });
+    const thin = this.hooks.narrow ? this.thinOf(item, clone, offX, offY) : null;
     let says: HTMLElement | null = null;
     if (this.hooks.says) {
       says = document.createElement('span');
@@ -432,6 +473,7 @@ export class PointerDrag<T extends Draggable, Z> {
       clone.append(says);
     }
     document.body.appendChild(clone);
+    if (thin) document.body.appendChild(thin);
     item.classList.add('wl-ghost');
     item.dataset['ghost'] = wasHere(card.key);
     const focus =
@@ -464,13 +506,19 @@ export class PointerDrag<T extends Draggable, Z> {
       raf: 0,
       whole: null,
       says,
+      width: r.width,
+      height: r.height,
+      thin,
+      narrowed: false,
+      left: r.left,
+      top: r.top,
     };
     this.phase = 'lifted';
     document.documentElement.classList.add('wl-dragging');
     // The lane it came from, for a page that lights its own lane otherwise than the others.
     from.closest('[data-lane]')?.classList.add('wl-from');
-    if (this.hooks.reduced()) clone.classList.add('up');
-    else requestAnimationFrame(() => clone.classList.add('up'));
+    if (this.hooks.reduced()) [clone, thin].forEach((each) => each?.classList.add('up'));
+    else requestAnimationFrame(() => [clone, thin].forEach((each) => each?.classList.add('up')));
     this.hooks.lifted(card);
     this.drag.raf = requestAnimationFrame((t) => this.autoscroll(t));
   }
@@ -480,20 +528,102 @@ export class PointerDrag<T extends Draggable, Z> {
     if (!s) return;
     s.x = x;
     s.y = y;
-    s.clone.style.left = `${x - s.offX}px`;
-    s.clone.style.top = `${y - s.offY}px`;
+    this.stand(s);
     if (!this.hooks.reduced()) {
       const rest = this.hooks.tilt ?? DRAG_MOTION.tilt;
       s.vt = travelTilt(s.vt, x - s.px, rest);
       s.px = x;
-      s.clone.style.setProperty('--wl-tilt', `${(-rest + s.vt).toFixed(2)}deg`);
+      for (const copy of [s.clone, s.thin])
+        copy?.style.setProperty('--wl-tilt', `${(-rest + s.vt).toFixed(2)}deg`);
       clearTimeout(s.idle);
       s.idle = setTimeout(() => {
         s.vt = 0;
-        s.clone.style.removeProperty('--wl-tilt');
+        for (const copy of [s.clone, s.thin]) copy?.style.removeProperty('--wl-tilt');
       }, DRAG_MOTION.settleTilt);
     }
     this.target(x, y);
+  }
+
+  /** Puts the copy under the pointer, kept inside the window; over the part that narrows it (`narrow`), the narrow copy shows instead, held nearer its start. Turning narrow or wide, each copy glides from where the shown one stood to its own place (transform only) while one fades into the other; at once under reduced motion. */
+  private stand(s: Drag<T>): void {
+    // Anywhere over the part's column, so the copy does not turn wide in a gap between its cards.
+    const part = s.thin && this.hooks.narrow ? this.root.querySelector(this.hooks.narrow) : null;
+    const narrowed = !!part && s.x >= part.getBoundingClientRect().left;
+    const below = s.says ? SAYS_ROOM : 0;
+    const wide = this.hooks.kept
+      ? keptIn(s.x, s.y, s.offX, s.offY, s.width, s.height, below)
+      : { left: s.x - s.offX, top: s.y - s.offY };
+    const thin = keptIn(
+      s.x,
+      s.y,
+      Math.min(s.offX, NARROW_GRIP),
+      s.offY,
+      DRAG_NARROW,
+      s.height,
+      below,
+    );
+    const places: [HTMLElement, { left: number; top: number }][] = [[s.clone, wide]];
+    if (s.thin) places.push([s.thin, thin]);
+    const shown = narrowed ? thin : wide;
+    if (narrowed !== s.narrowed) {
+      s.narrowed = narrowed;
+      if (s.says) (narrowed ? s.thin : s.clone)?.append(s.says);
+      for (const [copy, at] of places) {
+        copy.classList.toggle('wl-narrowed', narrowed);
+        if (!this.hooks.reduced())
+          copy.animate?.(
+            [{ translate: `${s.left - at.left}px ${s.top - at.top}px` }, { translate: '0 0' }],
+            { duration: DRAG_MOTION.glide, easing: DRAG_MOTION.ease },
+          );
+      }
+    }
+    [s.left, s.top] = [shown.left, shown.top];
+    for (const [copy, at] of places) {
+      copy.style.left = `${at.left}px`;
+      copy.style.top = `${at.top}px`;
+    }
+  }
+
+  /** The narrow copy: the item's key and title, `DRAG_NARROW` px wide; what stands past the title (its labels and tags, priority, size, face) is not drawn. */
+  private thinOf(item: HTMLElement, clone: HTMLElement, offX: number, offY: number): HTMLElement {
+    const thin = clone.cloneNode(true) as HTMLElement;
+    thin.classList.add('wl-thin');
+    // The list's columns with their names: the first four (lead, type, key, title) and the edge stay, the title taking what is left; the ones past it close up into one line.
+    const tokens = clone.style.gridTemplateColumns.match(/\[[^\]]*\]|[^\s[\]]+/g) ?? [];
+    const sizes = tokens.filter((token) => !token.startsWith('['));
+    if (sizes.length > 4) {
+      const kept: string[] = [];
+      let names: string[] = [];
+      let n = 0;
+      for (const token of tokens) {
+        if (token.startsWith('[')) {
+          names.push(token.slice(1, -1));
+          continue;
+        }
+        if (++n > 4 && n < sizes.length) continue;
+        if (names.length) kept.push(`[${names.join(' ')}]`);
+        names = [];
+        kept.push(n === 4 ? 'minmax(0, 1fr)' : token);
+      }
+      if (names.length) kept.push(`[${names.join(' ')}]`);
+      thin.style.gridTemplateColumns = kept.join(' ');
+    }
+    const start = item.getBoundingClientRect().left;
+    const end =
+      sizes.slice(0, 4).reduce((sum, size) => sum + (parseFloat(size) || 0), 0) +
+      3 * (parseFloat(getComputedStyle(item).columnGap) || 0);
+    const parts = item.querySelectorAll('*');
+    thin.querySelectorAll<HTMLElement>('*').forEach((each, i) => {
+      const part = parts[i];
+      if (part && part.getBoundingClientRect().left - start >= end - 1) each.style.display = 'none';
+    });
+    for (const each of thin.querySelectorAll<HTMLElement>('.title ~ *'))
+      each.style.display = 'none';
+    Object.assign(thin.style, {
+      width: `${DRAG_NARROW}px`,
+      transformOrigin: `${Math.min(offX, NARROW_GRIP)}px ${offY}px`,
+    });
+    return thin;
   }
 
   /** The lane under the pointer: lit in its colour and given the preview at its slot, or (refused, or no lane) nothing. */
@@ -561,8 +691,10 @@ export class PointerDrag<T extends Draggable, Z> {
     const s = this.drag as Drag<T>;
     const list = this.itemsIn(zone, s.item);
     const top = zone.getBoundingClientRect().top;
-    const holeEl =
-      s.preview?.parentElement === zone
+    // With the line nothing moves while it is held: the items stand where they are drawn, with no hole to measure past.
+    const holeEl = this.hooks.line
+      ? null
+      : s.preview?.parentElement === zone
         ? s.preview
         : s.item.parentElement === zone && !s.item.hidden
           ? s.item
@@ -585,11 +717,15 @@ export class PointerDrag<T extends Draggable, Z> {
     s.zone = zone;
     s.index = index;
     const preview = home || !zone ? null : this.previewFor(zone);
-    this.flip(lanes, () => {
+    if (this.hooks.line) {
       for (const each of s.previews.values()) each.remove();
-      s.item.hidden = !home && zone === s.from;
-      if (preview && zone) zone.insertBefore(preview, this.itemsIn(zone, s.item)[index] ?? null);
-    });
+      if (preview && zone) this.line(preview, zone, index);
+    } else
+      this.flip(lanes, () => {
+        for (const each of s.previews.values()) each.remove();
+        s.item.hidden = !home && zone === s.from;
+        if (preview && zone) zone.insertBefore(preview, this.itemsIn(zone, s.item)[index] ?? null);
+      });
     s.preview = preview;
     if (preview && !was && !this.hooks.reduced())
       preview.animate?.(
@@ -602,14 +738,34 @@ export class PointerDrag<T extends Draggable, Z> {
     if (home && zone) s.index = s.originIndex;
   }
 
-  /** The live preview for a lane: the card itself drawn at the slot; in a done section, whose rows are compact, a row with the card's key and title. */
+  /** The line at slot `index` of `zone`: before the item there (it takes no room, so it is placed on that item's top), or under the last one. */
+  private line(mark: HTMLElement, zone: HTMLElement, index: number): void {
+    const s = this.drag as Drag<T>;
+    const items = this.itemsIn(zone, s.item);
+    const next = items[index];
+    const last = items[index - 1];
+    zone.insertBefore(mark, next ?? last?.nextElementSibling ?? null);
+    mark.style.top = `${next ? next.offsetTop : last ? last.offsetTop + last.offsetHeight : 0}px`;
+  }
+
+  /** The live preview for a lane: the card itself drawn at the slot; in a done section, whose rows are compact, a row with the card's key and title; the line (`line`), an empty item with its words. */
   private previewFor(zone: HTMLElement): HTMLElement {
     const s = this.drag as Drag<T>;
-    const kind =
-      zone.dataset['sorting'] === 'off' && !s.item.classList.contains('row') ? 'row' : 'card';
+    const kind = this.hooks.line
+      ? 'line'
+      : zone.dataset['sorting'] === 'off' && !s.item.classList.contains('row')
+        ? 'row'
+        : 'card';
     let preview = s.previews.get(kind);
     if (!preview) {
-      if (kind === 'card') preview = quiet(s.item.cloneNode(true) as HTMLElement);
+      if (kind === 'line') {
+        preview = quiet(document.createElement('li'));
+        preview.classList.add('wl-line');
+        for (const attr of s.item
+          .getAttributeNames()
+          .filter((name) => name.startsWith('_ngcontent')))
+          preview.setAttribute(attr, '');
+      } else if (kind === 'card') preview = quiet(s.item.cloneNode(true) as HTMLElement);
       else {
         preview = quiet(document.createElement('li'));
         const key = document.createElement('span');
@@ -641,12 +797,12 @@ export class PointerDrag<T extends Draggable, Z> {
   }
 
   /** FLIP: measures the cards of `lanes`, changes the DOM, and slides each from where it was to where it is now. */
-  private flip(lanes: ReadonlySet<HTMLElement>, mutate: () => void): void {
+  private flip(lanes: ReadonlySet<HTMLElement>, mutate: () => void, except?: Element): void {
     if (this.hooks.reduced()) {
       mutate();
       return;
     }
-    const items = [...lanes].flatMap((zone) => this.itemsIn(zone));
+    const items = [...lanes].flatMap((zone) => this.itemsIn(zone, except));
     const before = new Map(items.map((each) => [each, each.getBoundingClientRect()]));
     mutate();
     // Every write first, then every read, then the animations: one layout for the lanes, not one per card (a long backlog froze for seconds at a time).
@@ -723,7 +879,7 @@ export class PointerDrag<T extends Draggable, Z> {
     s.last = now;
     if (!go.x && !go.y) s.edgeSince = 0;
     else if (!s.edgeSince) s.edgeSince = now;
-    if ((go.x || go.y) && now - s.edgeSince > DRAG_MOTION.rest) {
+    if ((go.x || go.y) && now - s.edgeSince >= (this.hooks.rest ?? DRAG_MOTION.rest)) {
       let moved = false;
       for (const [axis, prop] of [
         ['x', 'scrollLeft'],
@@ -745,6 +901,8 @@ export class PointerDrag<T extends Draggable, Z> {
       }
       if (moved) this.target(s.x, s.y);
     } else s.carry = { x: 0, y: 0 };
+    // With the line nothing the drag does moves the lists, but what lies under a still pointer can still change (rows arriving, a group read back): the slot, the light and the words follow every frame.
+    if (this.hooks.line && this.drag === s && this.phase === 'lifted') this.target(s.x, s.y);
     s.raf = requestAnimationFrame((t) => this.autoscroll(t));
   }
 
@@ -801,6 +959,12 @@ export class PointerDrag<T extends Draggable, Z> {
   private stop(s: Drag<T>): void {
     cancelAnimationFrame(s.raf);
     clearTimeout(s.idle);
+    // The copy shown flies; the other goes.
+    if (s.thin) {
+      if (s.narrowed) [s.clone, s.thin] = [s.thin, s.clone];
+      s.thin.remove();
+      s.thin = null;
+    }
     for (const each of this.root.querySelectorAll('[data-lane]'))
       each.classList.remove('wl-lit', 'wl-over', 'wl-from');
     document.documentElement.classList.remove('wl-dragging', 'wl-nope');
@@ -829,24 +993,28 @@ export class PointerDrag<T extends Draggable, Z> {
     const items = this.itemsIn(zone, s.item);
     const above = items[s.index - 1]?.dataset['key'];
     const below = items[s.index]?.dataset['key'];
-    const to = preview.getBoundingClientRect();
+    const to = this.hooks.line ? this.slotBox(s, zone, preview) : preview.getBoundingClientRect();
     const finish = () => {
       if (this.drag !== s) return;
-      // Out of another lane, its ghost goes: the items under it there slide up instead of jumping.
-      this.flip(new Set(zone === s.from || !this.hooks.slideLeft?.() ? [] : [s.from]), () => {
-        this.restore(s);
-        this.hooks.dropped({
-          card: s.card,
-          to: status,
-          index: s.index,
-          within: zone === s.from,
-          previousIndex: s.originIndex,
-          outside: false,
-          above,
-          below,
-        });
-        this.hooks.render();
-      });
+      // With the line, the rows make room only now: those under the slot slide down and those under the ghost up, instead of jumping.
+      this.flip(
+        new Set(this.hooks.line ? [zone, s.from] : []),
+        () => {
+          this.restore(s);
+          this.hooks.dropped({
+            card: s.card,
+            to: status,
+            index: s.index,
+            within: zone === s.from,
+            previousIndex: s.originIndex,
+            outside: false,
+            above,
+            below,
+          });
+          this.hooks.render();
+        },
+        s.item,
+      );
       s.clone.remove();
       this.drag = null;
       this.phase = 'idle';
@@ -855,6 +1023,14 @@ export class PointerDrag<T extends Draggable, Z> {
       this.refocus(s.card.key, s.focus, zone);
     };
     this.fly(s, to, DRAG_MOTION.settle, DRAG_MOTION.spring, finish);
+  }
+
+  /** Where the item will stand once dropped at the line: on it, as tall as it is, or a row higher in its own list when its ghost above the line goes. */
+  private slotBox(s: Drag<T>, zone: HTMLElement, mark: HTMLElement) {
+    const at = mark.getBoundingClientRect();
+    const height = s.item.offsetHeight || s.height;
+    const up = zone === s.from && s.item.offsetTop < mark.offsetTop ? height : 0;
+    return { left: at.left, width: at.width, top: at.top - up, height };
   }
 
   /** A drop on a part with no slot: the copy shrinks into the start of that part as it fades (the item shows where the page puts it, or not yet), and the page hears it with `whole`. */
@@ -868,7 +1044,7 @@ export class PointerDrag<T extends Draggable, Z> {
     const to = { left: part.left, top: part.top, width: part.width / 3, height: part.height };
     this.fly(s, to, DRAG_MOTION.settle, DRAG_MOTION.ease, () => {
       if (this.drag !== s) return;
-      this.flip(new Set(this.hooks.slideLeft?.() ? [s.from] : []), () => {
+      this.flip(new Set(this.hooks.line ? [s.from] : []), () => {
         this.restore(s);
         this.hooks.dropped({
           card: s.card,

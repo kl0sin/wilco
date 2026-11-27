@@ -1,4 +1,4 @@
-/* An epic's group dragged by its grip (epic-drag.ts; epics design, "Moves, one rule"): the copy of its head on the body (in this style scope through its attributes, out of the host, so its sizes are its own) with the words under it, the line between two groups where it would land, and the group it came from, quiet meanwhile. */
+/* An epic's group dragged by its grip (epic-drag.ts; epics design, "Moves, one rule"): the copy of its head on the body (in this style scope through its attributes, out of the host, so its sizes are its own), on a pop's hairline and shadow with the lifted row's lean, with the words under it, the line between two groups where it would land (the rows' insertion line), and the group it came from, quiet meanwhile. */
 :host(.wl-epic-moving) {
   opacity: 0.45;
 }
@@ -9,9 +9,8 @@
   pointer-events: none;
   border-radius: var(--radius-lane);
   background: var(--card);
-  box-shadow:
-    0 0 0 var(--space-2) var(--accent),
-    var(--drag-shadow);
+  box-shadow: var(--menu-shadow);
+  transform: rotate(-0.6deg);
 }
 
 .wl-epic-ghost .grip {
@@ -45,6 +44,12 @@
   z-index: var(--z-toast);
   block-size: var(--epic-line);
   border-radius: var(--epic-line);
-  background: var(--accent);
+  background: var(--text);
   pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wl-epic-ghost {
+    transform: none;
+  }
 }

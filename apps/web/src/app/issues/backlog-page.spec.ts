@@ -13,7 +13,7 @@ import type { Moved } from './backlog-list';
 import { BacklogPage } from './backlog-page';
 import { BacklogStore } from './backlog.store';
 import { NO_EPIC, type ListId } from './placement';
-import type { DragDrop } from './pointer-drag';
+import type { DragDrop, DropAt } from './pointer-drag';
 import {
   backlogItem,
   createInDialog,
@@ -707,6 +707,20 @@ describe('BacklogPage', () => {
       delete (document as { startViewTransition?: unknown }).startViewTransition;
       vi.unstubAllGlobals();
     }
+  });
+
+  it('says under a row lifted in One list what its drop does, as the grouped view does', async () => {
+    const { fixture, el } = await render();
+    const says = (to: ListId, at: DropAt) =>
+      (
+        fixture.componentInstance as unknown as {
+          dragSays(card: IssueListItem, to: ListId, at: DropAt): string | null;
+        }
+      ).dragSays(backlogItem('FLT-529'), to, at);
+    expect(el.querySelector('app-backlog-group')).toBeNull();
+    expect(says(15, { whole: false })).toBe('Into this sprint');
+    expect(says('backlog', { whole: false, above: 'FLT-530' })).toBe('After FLT-530');
+    expect(says('backlog', { whole: false, below: 'FLT-530' })).toBe('Before FLT-530');
   });
 
   describe('Undo after a drag', () => {

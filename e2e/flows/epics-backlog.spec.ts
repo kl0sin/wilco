@@ -122,8 +122,23 @@ const folds = (page: Page) =>
 const words = (page: Page) => page.locator('li.wl-lifted .wl-says');
 const toast = (page: Page) => page.locator('app-toasts');
 
-/** Picks the row `key` up by its body and holds it over (x, y), moving there in steps; the caller lets go or presses Escape. */
+/** Picks the row `key` up by its body and brings it over (x, y) in one approach, as a hand does, holding it there; the caller reads the words under it, then lets go or presses Escape. Nothing the row passes makes room (the slot is a line that takes none), so the target stays where it was aimed at: no second approach. */
 async function lift(page: Page, key: string, to: () => Promise<{ x: number; y: number }>) {
+  // What the last step slid (an Undo's rows, a group read back) stands still before it is aimed at; loops (the logo's beacon) never end and are left out.
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          document
+            .getAnimations()
+            .filter(
+              (animation) =>
+                animation.playState === 'running' &&
+                animation.effect?.getComputedTiming().iterations !== Infinity,
+            ).length,
+      ),
+    )
+    .toBe(0);
   const from = await page.locator(`li[data-key="${key}"]`).boundingBox();
   expect(from).toBeTruthy();
   const x = from!.x + from!.width * 0.5;
@@ -133,16 +148,9 @@ async function lift(page: Page, key: string, to: () => Promise<{ x: number; y: n
   await page.mouse.move(x, y + 8, { steps: 2 });
   await expect(page.locator('li.wl-ghost')).toHaveCount(1);
   const point = await to();
-  await page.mouse.move(point.x, point.y + 8, { steps: 20 });
-  // The live preview makes room in each list it passes, which moves what lies below it: aim again where the target is now, as a hand does, until it holds still under the pointer.
-  let aim = await to();
-  await expect(async () => {
-    await page.mouse.move(aim.x, aim.y, { steps: 4 });
-    const now = await to();
-    const still = Math.abs(now.x - aim.x) < 1 && Math.abs(now.y - aim.y) < 1;
-    aim = now;
-    expect(still).toBe(true);
-  }).toPass();
+  await page.mouse.move(point.x, point.y, { steps: 20 });
+  // Held still: the target has not moved from under the pointer.
+  await expect.poll(to).toEqual(point);
 }
 /** Move to's search field: focused as the menu opens, except on a touch screen (it would raise the keyboard), where the keyboard's Tab user goes to it. */
 async function find(page: Page, wide: boolean): Promise<void> {
@@ -446,6 +454,7 @@ async function pointer(page: Page, s: Seeded, [d1, d4, d5, d6, d7]: string[]): P
   // Into the empty epic: its share replaces "No issues yet" without a reload.
   move = answered(page, s.key, 'order');
   await lift(page, d6!, onHead(page, STOP));
+  await expect(words(page)).toHaveText(`Joins ${STOP}, keeps its place`);
   await page.mouse.up();
   expect((await move).request().postDataJSON()).toEqual({
     keys: [d6],

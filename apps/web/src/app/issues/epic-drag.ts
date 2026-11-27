@@ -1,4 +1,4 @@
-import { edgeScroll, isDrag } from './pointer-drag';
+import { SAYS_ROOM, edgeScroll, isDrag, keptIn } from './pointer-drag';
 
 /** Where an epic's group is let go: before or after another epic. */
 export type EpicPlace = { before: string } | { after: string };
@@ -16,7 +16,7 @@ export interface EpicDragHooks {
 /** How far into a group's top a pointer still means "before it": half the group, at most this. */
 const BEFORE_BAND = 40;
 
-/** The drag of an epic's group by its grip between the other epics' heads (epics design, "Moves, one rule"; the prototype's epic drag): written apart from `PointerDrag`, whose items are rows with a live preview, because a group is as tall as its rows. A press on a grip (`.grip` in `app-backlog-group`, shown on hover from 900 px) past the drag threshold lifts a copy of the group's head, at most 480 px wide, 16 px right of and below the pointer so the line above the target stays in view; the group under the pointer takes a line above or below it and the copy says "Before …" or "After …". Near the window's top or bottom the page scrolls, as a row's drag does. A release on a line tells the page; Escape, a release elsewhere, a pointer cancel or the window losing focus put it back and tell nothing. "No epic" is never a target and never moves. */
+/** The drag of an epic's group by its grip between the other epics' heads (epics design, "Moves, one rule"; the prototype's epic drag): written apart from `PointerDrag`, whose items are rows with a live preview, because a group is as tall as its rows. A press on a grip (`.grip` in `app-backlog-group`, shown on hover from 900 px) past the drag threshold lifts a copy of the group's head, at most 480 px wide, 16 px right of and below the pointer so the line above the target stays in view, and never past the window's edges; the group under the pointer takes a line above or below it and the copy says "Before …" or "After …". Near the window's top or bottom the page scrolls, as a row's drag does. A release on a line tells the page; Escape, a release elsewhere, a pointer cancel or the window losing focus put it back and tell nothing. "No epic" is never a target and never moves. */
 export class EpicDrag {
   private press: { group: HTMLElement; key: string; x: number; y: number } | null = null;
   private drag: {
@@ -154,8 +154,10 @@ export class EpicDrag {
   private target(): void {
     const d = this.drag;
     if (!d) return;
-    d.ghost.style.left = `${d.x + 16}px`;
-    d.ghost.style.top = `${d.y + 16}px`;
+    // 16 px right of and below the pointer, never past the window's edges (its words under it included).
+    const at = keptIn(d.x, d.y, -16, -16, d.ghost.offsetWidth, d.ghost.offsetHeight, SAYS_ROOM);
+    d.ghost.style.left = `${at.left}px`;
+    d.ghost.style.top = `${at.top}px`;
     const under = document.elementFromPoint?.(d.x, d.y)?.closest<HTMLElement>('app-backlog-group');
     const key = under?.dataset['group']?.slice('epic:'.length);
     if (!under || !key || key === 'none' || under === d.group || !this.root.contains(under)) {

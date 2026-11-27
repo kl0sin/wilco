@@ -1,6 +1,13 @@
 import type { BoardCard, Status } from '@wilco/contracts';
-import { BoardDrag, isDrag, slotAt, travelTilt, type BoardDrop } from './board-drag';
-import { edgeScroll, edgeSpeed } from './pointer-drag';
+import {
+  BoardDrag,
+  isDrag,
+  slotAt,
+  travelTilt,
+  type BoardDrop,
+  type BoardDragHooks,
+} from './board-drag';
+import { DRAG_NARROW, edgeScroll, edgeSpeed, keptIn } from './pointer-drag';
 import { BOARD, status } from './testing';
 
 /** A pointer event as the browser sends it; jsdom has no PointerEvent, so a MouseEvent carries the pointer's type. */
@@ -58,7 +65,10 @@ function board() {
   // Each card's top follows its place among the visible items of its list.
   const place = (li: HTMLElement) => {
     const list = li.parentElement as HTMLElement;
-    const visible = [...list.children].filter((each) => !(each as HTMLElement).hidden);
+    // The backlog's line (pointer-drag's `line`) takes no room.
+    const visible = [...list.children].filter(
+      (each) => !(each as HTMLElement).hidden && !each.classList.contains('wl-line'),
+    );
     const left = list.closest('.progress') ? 320 : 0;
     return box(40 + visible.indexOf(li) * 90, left);
   };
@@ -722,5 +732,108 @@ describe('the board drag', () => {
     made.drag.destroy();
     expect(document.querySelector('.wl-lifted, .wl-ghost')).toBeNull();
     expect(document.documentElement.classList.contains('wl-dragging')).toBe(false);
+  });
+
+  describe('the backlog’s lifted row (its options: the line, the narrow copy; kept in the window)', () => {
+    /** The board's two lanes with the backlog's options: the line, the words, narrowing over In progress's column. The line takes no room, so the items' boxes leave it out. */
+    function backlog(extra: Partial<BoardDragHooks> = {}) {
+      made = board();
+      made.drag.destroy();
+      const drag = new BoardDrag(made.root, {
+        ...made.hooks,
+        says: () => 'Lands somewhere',
+        line: true,
+        kept: true,
+        narrow: '.progress',
+        rest: 0,
+        ...extra,
+      });
+      return { ...made, drag };
+    }
+    let current: BoardDrag | null = null;
+    afterEach(() => current?.destroy());
+
+    it('draws the slot as a line that takes no room: the ghost stays where it was, and the drop names the line’s neighbours', () => {
+      const { item, lanes, under, seen, progress, drag } = backlog();
+      current = drag;
+      item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+      window.dispatchEvent(pointer('pointermove', 400, 50));
+      under.el = lanes.progress.querySelector('ol');
+      window.dispatchEvent(pointer('pointermove', 400, 60));
+      const mark = lanes.progress.querySelector('li.wl-preview') as HTMLElement;
+      expect(mark.classList.contains('wl-line')).toBe(true);
+      // No copy of the row: only its words.
+      expect([...mark.children].map((each) => each.className)).toEqual(['wl-lands']);
+      expect(mark.nextElementSibling).toBe(item('FLT-509'));
+      expect(mark.style.top).toBe('0px');
+      // The row's own place keeps its ghost, in its own list too.
+      expect(item('FLT-527').hidden).toBe(false);
+      under.el = lanes.todo.querySelector('ol');
+      window.dispatchEvent(pointer('pointermove', 100, 240));
+      expect(item('FLT-527').hidden).toBe(false);
+      expect(lanes.todo.querySelector('li.wl-line')?.previousElementSibling).toBe(item('FLT-501'));
+      under.el = lanes.progress.querySelector('ol');
+      window.dispatchEvent(pointer('pointermove', 400, 60));
+      window.dispatchEvent(pointer('pointerup', 400, 60));
+      expect(seen.dropped).toEqual([
+        expect.objectContaining({ to: progress, index: 0, within: false, below: 'FLT-509' }),
+      ]);
+      expect(document.querySelector('.wl-lifted, .wl-preview, .wl-ghost')).toBeNull();
+    });
+
+    it('keeps the copy and its words inside the window, at 8 px from each edge', () => {
+      expect(keptIn(1020, 760, 100, 20, 300, 50, 32)).toEqual({
+        left: innerWidth - 300 - 8,
+        top: innerHeight - 50 - 32 - 8,
+      });
+      expect(keptIn(2, 2, 100, 20, 300, 50, 32)).toEqual({ left: 8, top: 8 });
+      expect(keptIn(400, 300, 100, 20, 300, 50, 32)).toEqual({ left: 300, top: 280 });
+      const { item, drag } = backlog({ narrow: '.nowhere' });
+      current = drag;
+      item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+      window.dispatchEvent(pointer('pointermove', innerWidth - 2, 70));
+      const copy = document.querySelector('.wl-lifted') as HTMLElement;
+      expect(copy.style.left).toBe(`${innerWidth - 300 - 8}px`);
+    });
+
+    it('narrows over the part’s column to a copy of the key and title, held nearer its start, and widens back', () => {
+      const { item, drag } = backlog();
+      current = drag;
+      item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+      window.dispatchEvent(pointer('pointermove', 110, 70));
+      const [wide, thin] = [...document.querySelectorAll<HTMLElement>('.wl-lifted')];
+      expect(thin?.classList.contains('wl-thin')).toBe(true);
+      expect(thin?.style.width).toBe(`${DRAG_NARROW}px`);
+      expect(wide?.querySelector('.wl-says')).not.toBeNull();
+      // Past In progress's left edge (320): narrowed, the words go with the narrow copy.
+      window.dispatchEvent(pointer('pointermove', 420, 70));
+      expect(wide?.classList.contains('wl-narrowed')).toBe(true);
+      expect(thin?.classList.contains('wl-narrowed')).toBe(true);
+      expect(thin?.querySelector('.wl-says')).not.toBeNull();
+      expect(thin?.style.left).toBe('320px');
+      window.dispatchEvent(pointer('pointermove', 200, 70));
+      expect(thin?.classList.contains('wl-narrowed')).toBe(false);
+      expect(wide?.querySelector('.wl-says')).not.toBeNull();
+      expect(wide?.style.left).toBe('100px');
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(document.querySelectorAll('.wl-lifted')).toHaveLength(0);
+    });
+
+    it('finds the slot, the light and the words again every frame, under a pointer that does not move', async () => {
+      vi.useFakeTimers({ shouldClearNativeTimers: true });
+      const { item, lanes, under, drag } = backlog();
+      current = drag;
+      item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+      window.dispatchEvent(pointer('pointermove', 400, 50));
+      under.el = lanes.progress.querySelector('ol');
+      window.dispatchEvent(pointer('pointermove', 400, 60));
+      expect(lanes.progress.classList.contains('wl-lit')).toBe(true);
+      // What lies under the still pointer changed (a group read back, rows arriving).
+      under.el = lanes.todo.querySelector('ol');
+      await vi.advanceTimersByTimeAsync(50);
+      expect(lanes.progress.classList.contains('wl-lit')).toBe(false);
+      expect(lanes.todo.classList.contains('wl-lit')).toBe(true);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
   });
 });

@@ -33,3 +33,32 @@ li.wl-lifted .wl-says:empty {
   border: 0;
   text-align: start;
 }
+
+/* The slot between rows (pointer-drag's line): the design's 2 px insertion line drawn on the list, taking no room, so nothing under the pointer moves; "Lands here" on it. */
+li.wl-preview.wl-line {
+  position: absolute;
+  inset-inline: var(--space-10);
+  z-index: var(--z-content);
+  block-size: var(--space-2);
+  margin-block-start: calc(var(--space-2) / -2);
+  border-radius: var(--space-2);
+  background: var(--text);
+  box-shadow: none;
+  pointer-events: none;
+}
+
+/* Over the sprints the narrow copy (key and title) and the wide one cross-fade. */
+li.wl-lifted.wl-narrowed:not(.wl-thin),
+li.wl-lifted.wl-thin:not(.wl-narrowed) {
+  opacity: 0;
+}
+
+/* While a row is lifted the list does not clip, so "Lands here" on a line at its top or foot shows whole. */
+:host-context(.wl-dragging) .rows {
+  overflow: visible;
+}
+
+/* The folded active sprint shows no rows: its line is the card's foot, so its words stand above it. */
+.rows.folded > li.wl-line > .wl-lands {
+  inset-block: auto var(--space-4);
+}

@@ -59,9 +59,8 @@ li.movable {
   cursor: grabbing;
 }
 
-/* The lifted row: scaled, a little tilted (leaning with the pointer's speed), on the orange rim and the lifted shadow. */
+/* The lifted row: a little tilted (leaning with the pointer's speed), on the hairline and shadow of a pop (the prototype's ghost); orange is the target's, not the row's. */
 li.wl-lifted {
-  --wl-scale: 1;
   --wl-rest-tilt: 0deg;
   position: fixed;
   z-index: var(--z-toast);
@@ -72,16 +71,15 @@ li.wl-lifted {
   /* Off its list's grid, the copy keeps the list's columns (set by the drag) and their gap. */
   column-gap: var(--space-12);
   background: var(--card);
-  transform: rotate(var(--wl-tilt, var(--wl-rest-tilt))) scale(var(--wl-scale));
-  transition: transform var(--dur-fast) var(--curve-out);
+  transform: rotate(var(--wl-tilt, var(--wl-rest-tilt)));
+  transition:
+    transform var(--dur-fast) var(--curve-out),
+    opacity var(--dur-fast) var(--curve-out);
 }
 
 li.wl-lifted.up {
-  --wl-scale: 1.02;
-  --wl-rest-tilt: -0.5deg;
-  box-shadow:
-    0 0 0 var(--space-2) var(--accent),
-    var(--drag-shadow);
+  --wl-rest-tilt: -0.6deg;
+  box-shadow: var(--menu-shadow);
 }
 
 li.wl-lifted.flying {
@@ -179,7 +177,6 @@ li.wl-landed {
     transition: none;
   }
   li.wl-lifted.up {
-    --wl-scale: 1;
     --wl-rest-tilt: 0deg;
   }
   li.wl-landed {

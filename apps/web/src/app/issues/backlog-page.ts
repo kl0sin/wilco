@@ -499,9 +499,8 @@ export class BacklogPage {
     );
   }
 
-  /** What the lifted row says under it in the grouped view (epics design, the gesture table); One list's drag says what it said ("Lands here" at its slot). */
+  /** What the lifted row says under it (epics design, the gesture table), in both views: "Before DSP-233", "Joins …", "Leaves its epic", "Into this sprint". */
   private dragSays(card: IssueListItem, to: ListId, at: DropAt): string | null {
-    if (!this.grouped()) return null;
     const from = this.listOf(card.key);
     if (!inBacklog(to)) return from === to ? null : dragWords(null, at, true);
     const join = this.joinOf(card.key, to);
@@ -671,11 +670,14 @@ export class BacklogPage {
       dropped: (drop: DragDrop<IssueListItem, ListId>) => this.dropped(drop),
       landed: () => undefined,
       render: () => this.appRef.tick(),
-      tilt: 0.5,
+      // The prototype's lifted row (epics design): a slight lean, the line between rows, narrow over the sprints, scrolling at once at an edge; in both views alike.
+      tilt: 0.6,
       handle: 'app-backlog-handle',
       says: (card: IssueListItem, to: ListId, at: DropAt) => this.dragSays(card, to, at),
-      // In the grouped view the rows left in a group slide up (One list's drag is unchanged).
-      slideLeft: () => this.grouped(),
+      line: true,
+      kept: true,
+      narrow: 'section[aria-labelledby="wl-sprints-pane"]',
+      rest: 0,
     };
   }
 
