@@ -676,6 +676,7 @@ export class BacklogPage {
       says: (card: IssueListItem, to: ListId, at: DropAt) => this.dragSays(card, to, at),
       line: true,
       kept: true,
+      carrier: 'app-backlog-group',
       narrow: 'section[aria-labelledby="wl-sprints-pane"]',
       rest: 0,
     };

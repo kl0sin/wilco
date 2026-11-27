@@ -57,6 +57,8 @@ export interface DragHooks<T extends Draggable, Z> {
   kept?: boolean;
   /** The ms the pointer rests in an edge band before it scrolls (`DRAG_MOTION.rest` when absent; the backlog's 0 starts at once, as its design asks). */
   rest?: number;
+  /** An element (matching this selector) that slides itself when what stands above it changes height (the backlog's groups, `BacklogGroup`, for `DRAG_MOTION.room` on `--curve-move`): the drop's rows inside one slide only by what changed within it, measured from it and on its curve, so its own slide and theirs neither add up nor pull apart. */
+  carrier?: string;
 }
 
 /** The narrowed copy's width (epics design: the ghost narrows to the row's key and title over the sprints pane), and the most of it left of the pointer, so the pointer stays on it. */
@@ -803,21 +805,34 @@ export class PointerDrag<T extends Draggable, Z> {
       return;
     }
     const items = [...lanes].flatMap((zone) => this.itemsIn(zone, except));
-    const before = new Map(items.map((each) => [each, each.getBoundingClientRect()]));
+    const carrier = (each: HTMLElement) =>
+      this.hooks.carrier ? each.closest(this.hooks.carrier) : null;
+    // A row's box, less where its carrier stands: the carrier's own slide moves it the rest of the way.
+    const box = (each: HTMLElement) => {
+      const at = each.getBoundingClientRect();
+      const from = carrier(each)?.getBoundingClientRect();
+      return from ? new DOMRect(at.left - from.left, at.top - from.top, at.width, at.height) : at;
+    };
+    const before = new Map(items.map((each) => [each, box(each)]));
     mutate();
     // Every write first, then every read, then the animations: one layout for the lanes, not one per card (a long backlog froze for seconds at a time).
     const shown = [...before].filter(([each]) => each.isConnected && !each.hidden);
     for (const [each] of shown) this.rooms.get(each)?.cancel();
-    for (const [each, was, now] of shown.map(
-      ([each, was]) => [each, was, each.getBoundingClientRect()] as const,
-    )) {
+    for (const [each, was, now] of shown.map(([each, was]) => [each, was, box(each)] as const)) {
       const dx = was.left - now.left;
       const dy = was.top - now.top;
       if ((Math.abs(dx) < 1 && Math.abs(dy) < 1) || !was.width || !now.width) continue;
+      // A carried row eases as its carrier slides (`--curve-move`) and from the same moment, so the two never pull apart mid-way.
+      const held = carrier(each);
+      const easing = held
+        ? getComputedStyle(held).getPropertyValue('--curve-move').trim() || DRAG_MOTION.ease
+        : DRAG_MOTION.ease;
       const room = each.animate?.(
         [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
-        { duration: DRAG_MOTION.room, easing: DRAG_MOTION.ease },
+        { duration: DRAG_MOTION.room, easing },
       );
+      // Started now, as the carrier's slide is (`BacklogGroup`): a pending start would begin a frame after it.
+      if (room && held) room.startTime = document.timeline.currentTime;
       if (room) this.rooms.set(each, room);
     }
   }

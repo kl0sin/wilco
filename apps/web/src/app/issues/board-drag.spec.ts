@@ -781,6 +781,47 @@ describe('the board drag', () => {
       expect(document.querySelector('.wl-lifted, .wl-preview, .wl-ghost')).toBeNull();
     });
 
+    it('measures the drop’s rows from their carrier, which slides itself: a row that moved only with it does not slide again', () => {
+      const flight = {} as Animation;
+      const slid = new Map<string, Keyframe[]>();
+      const was = Object.getOwnPropertyDescriptor(Element.prototype, 'animate');
+      Object.defineProperty(Element.prototype, 'animate', {
+        configurable: true,
+        value(this: HTMLElement, frames: Keyframe[]) {
+          if (this.classList.contains('wl-lifted')) return flight;
+          if (this.dataset['key']) slid.set(this.dataset['key'], frames);
+          return { cancel: () => undefined } as unknown as Animation;
+        },
+      });
+      try {
+        const { item, lanes, under, drag } = backlog({
+          reduced: () => false,
+          carrier: '.progress',
+          // The row joins In progress, and In progress (its carrier) stands 90 px lower, as a group under one that grew does.
+          dropped: () => {
+            lanes.progress.querySelector('ol')?.prepend(item('FLT-527'));
+            lanes.progress.getBoundingClientRect = () => box(90, 320, 600);
+          },
+        });
+        current = drag;
+        item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+        under.el = lanes.progress.querySelector('ol');
+        window.dispatchEvent(pointer('pointermove', 400, 50));
+        window.dispatchEvent(pointer('pointerup', 400, 50));
+        flight.onfinish?.call(flight, {} as AnimationPlaybackEvent);
+        // FLT-509 went 90 px down, all of it with its carrier: no slide of its own.
+        expect(slid.has('FLT-509')).toBe(false);
+        // FLT-501 has no carrier: it slides up from where it stood.
+        expect(slid.get('FLT-501')).toEqual([
+          { transform: 'translate(0px, 90px)' },
+          { transform: 'none' },
+        ]);
+      } finally {
+        if (was) Object.defineProperty(Element.prototype, 'animate', was);
+        else delete (Element.prototype as { animate?: unknown }).animate;
+      }
+    });
+
     it('keeps the copy and its words inside the window, at 8 px from each edge', () => {
       expect(keptIn(1020, 760, 100, 20, 300, 50, 32)).toEqual({
         left: innerWidth - 300 - 8,
