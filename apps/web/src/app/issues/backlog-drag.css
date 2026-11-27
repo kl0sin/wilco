@@ -1,12 +1,9 @@
-/* The rows' side of the backlog page's drag (pointer-drag.ts; d-beacon-signal backlog-new-issue, in the board's language: board-drag.css, board-drag-copy.css): the lit card, the lifted row, its ghost and its live preview, the landed ring, and an empty sprint's drop area. The lifted row is on the body and keeps this style scope through its attributes. */
+/* The rows' side of the backlog page's drag (pointer-drag.ts; d-beacon-signal backlog-new-issue, in the board's language: board-drag.css, board-drag-copy.css): the lit card, the lifted row, its dimmed place and its live preview, the landed ring, and an empty sprint's drop area. The lifted row is on the body and keeps this style scope through its attributes. */
 :host {
   --wl-ring: 1.5px;
-  --wl-glow: 4px;
   --wl-tag-h: 18px;
-  --wl-hatch: 6px;
-  --wl-hatch-line: 7px;
-  /* A lane of the backlog has no status: it lights in a neutral ink, where the board's lights in the status colour. */
-  --st: var(--text2);
+  /* The lifted row's place while it is away: the row itself, dimmed (the prototype's). */
+  --wl-away: 0.4;
 }
 
 /* An empty sprint: the drop sentence in the board's "No cards." area, aligned with the card's head. */
@@ -21,12 +18,13 @@
   color: var(--text3);
 }
 
-/* The card under a lifted row lights; its rows stay clear on it. An empty one shows the row previewed in it over what it says. */
+/* The card under a lifted row lights in the signal's soft fill, where the row is about to land, with no ring: One list's backlog, a group (the one the row came from too) and a sprint alike. In dark the fill is weaker, as it washes a whole group. An empty card shows the row previewed in it over what it says. */
 .card.wl-lit {
-  background: color-mix(in srgb, var(--st) 4%, var(--card));
-  box-shadow:
-    inset 0 0 0 var(--wl-ring) color-mix(in srgb, var(--st) 55%, transparent),
-    0 0 0 var(--wl-glow) color-mix(in srgb, var(--st) 10%, transparent);
+  background: light-dark(
+    var(--signal-soft),
+    color-mix(in srgb, var(--signal-soft) 55%, var(--card))
+  );
+  box-shadow: none;
 }
 
 :host-context(.wl-dragging) li.wl-row:not(.wl-ghost, .wl-preview):hover {
@@ -38,11 +36,9 @@
   visibility: hidden;
 }
 
-/* The drag's rows draw no hairline, nor does the row under the ghost or the preview. */
-li.wl-ghost::before,
+/* The drag's copy and preview draw no hairline, nor does the row under the preview. */
 li.wl-preview::before,
 li.wl-lifted::before,
-li.wl-ghost + li::before,
 li.wl-preview + li::before {
   opacity: 0;
 }
@@ -90,29 +86,9 @@ li.wl-lifted .lead {
   opacity: 1;
 }
 
-/* Its place while it is away: hatched and dashed, saying how to put it back. */
+/* Its place while it is away: the row itself, dimmed, as tall as it was, so nothing moves (Escape is said by the drag's announcement). */
 li.wl-ghost {
-  outline: var(--wl-ring) dashed var(--control-ring);
-  outline-offset: calc(-1 * var(--wl-ring));
-  background: repeating-linear-gradient(
-    135deg,
-    transparent 0 var(--wl-hatch),
-    var(--hover) var(--wl-hatch) var(--wl-hatch-line)
-  );
-}
-
-li.wl-ghost > * {
-  visibility: hidden;
-}
-
-li.wl-ghost::after {
-  content: attr(data-ghost);
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  font-size: var(--fs-small);
-  color: var(--text3);
+  opacity: var(--wl-away);
 }
 
 /* The live preview at the slot, with "Lands here" clear of the size and the face. No margin: the drag places its slots from the rows' boxes. */

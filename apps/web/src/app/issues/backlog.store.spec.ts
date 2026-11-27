@@ -989,6 +989,44 @@ describe('BacklogStore', () => {
       expect(counts(store)).toEqual(before);
     });
 
+    it('puts a row dropped on a closed group back at its place on Undo, with its epic and both counts, before any read', async () => {
+      const held = gate();
+      const { store, keys, server } = setup(
+        {
+          ...GROUPED,
+          [ORDER]: ok({ issues: [], move: MOVE_ID }),
+          [UNDO]: ok({
+            key: 'FLT-2',
+            status: FLEET.statuses[0],
+            resolution: null,
+            sprint: null,
+            parent: OFFLINE,
+            lastChange: null,
+            version: 2,
+          }),
+        },
+        { [UNDO]: held.promise },
+      );
+      await store.load('FLT', { view: 'grouped', closed: ['epic:FLT-212'] });
+      const before = counts(store);
+      const drag = store.place(['FLT-2'], 'epic:FLT-212', {});
+      await drag;
+      expect(keys('epic:FLT-180')).toEqual(['FLT-1']);
+      const lists = () =>
+        server.calls.filter((call) => call.method === 'GET' && call.path.includes('/issues'));
+      const reads = lists().length;
+      const undone = store.undo('FLT-2', 'epic:FLT-180', { after: 'FLT-1' }, drag);
+      // At once, as the drag left it but with the epic it had.
+      expect(keys('epic:FLT-180')).toEqual(['FLT-1', 'FLT-2']);
+      expect(store.lists().get('epic:FLT-180')?.[1]?.parent).toEqual(OFFLINE);
+      held.open();
+      expect(await undone).toEqual({ ok: true });
+      expect(keys('epic:FLT-180')).toEqual(['FLT-1', 'FLT-2']);
+      expect(counts(store)).toEqual(before);
+      // No list is read again for it (only the sprints' tallies, as after every Undo).
+      expect(lists()).toHaveLength(reads);
+    });
+
     it('passes on the sentence of an Undo refused because the epic is gone', async () => {
       const { store } = setup({
         ...GROUPED,

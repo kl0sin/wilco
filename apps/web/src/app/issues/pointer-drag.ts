@@ -51,7 +51,7 @@ export interface DragHooks<T extends Draggable, Z> {
   says?(card: T, to: Z, at: DropAt): string | null;
   /** The slot drawn as a line that takes no room (epics design, the insertion line) instead of a live preview that makes room: the item's place stays as its ghost and nothing under the pointer moves during the flight; on the drop the rows slide to their places. Absent, the live preview, as the board has it. */
   line?: boolean;
-  /** Over the column of the part matching this selector (the backlog's sprints pane) the copy narrows to its key and title, `DRAG_NARROW` px, cross-fading into a narrow copy and gliding to its grip; absent, it never narrows. */
+  /** Over the column of the part matching this selector (the backlog's sprints pane) the copy narrows to its key and title, `DRAG_NARROW` px, cross-fading into a narrow copy held by its start; absent, it never narrows. */
   narrow?: string;
   /** The copy and its words never pass the window's edges (`keptIn`); absent, the copy follows the pointer wherever it goes, as the board's does. */
   kept?: boolean;
@@ -101,7 +101,6 @@ export const DRAG_MOTION = {
   ring: 700, // the landed ring fading
   edge: 64, // px band at a scroller's edges (the strip, the done panel, the page) where it scrolls
   rest: 240, // ms the pointer rests in that band before it scrolls (the board's; the backlog starts at once)
-  glide: 120, // the copy gliding to its grip as it narrows or widens (--dur-fast)
   scroll: 840, // px a second at the very edge, less the farther from it
   scrollReduced: 240, // the same under reduced motion: a slow, readable pace
   ease: 'cubic-bezier(.2,0,0,1)',
@@ -222,8 +221,6 @@ interface Drag<T> {
   /** The narrow copy (`narrow`), stacked with the copy and faded in over the part that narrows it, and whether it shows. */
   thin: HTMLElement | null;
   narrowed: boolean;
-  left: number;
-  top: number;
 }
 
 /** Strips what makes a copy findable as a card or a duplicate: ids, keys, focus stops; it is hidden from assistive technology and takes no input. */
@@ -512,8 +509,6 @@ export class PointerDrag<T extends Draggable, Z> {
       height: r.height,
       thin,
       narrowed: false,
-      left: r.left,
-      top: r.top,
     };
     this.phase = 'lifted';
     document.documentElement.classList.add('wl-dragging');
@@ -546,7 +541,7 @@ export class PointerDrag<T extends Draggable, Z> {
     this.target(x, y);
   }
 
-  /** Puts the copy under the pointer, kept inside the window; over the part that narrows it (`narrow`), the narrow copy shows instead, held by its start. Turning narrow or wide, each copy glides from where the shown one stood to its own place (transform only) while one fades into the other; at once under reduced motion. */
+  /** Puts the copy under the pointer, kept inside the window; over the part that narrows it (`narrow`), the narrow copy shows instead, held by its start. Turning narrow or wide, each copy stands at its own place at once (neither glides, so the one shown never runs against the pointer) and only their opacity cross-fades (the page's CSS); the words go to the incoming copy at once. */
   private stand(s: Drag<T>): void {
     // Anywhere over the part's column, so the copy does not turn wide in a gap between its cards.
     const part = s.thin && this.hooks.narrow ? this.root.querySelector(this.hooks.narrow) : null;
@@ -566,20 +561,11 @@ export class PointerDrag<T extends Draggable, Z> {
     );
     const places: [HTMLElement, { left: number; top: number }][] = [[s.clone, wide]];
     if (s.thin) places.push([s.thin, thin]);
-    const shown = narrowed ? thin : wide;
     if (narrowed !== s.narrowed) {
       s.narrowed = narrowed;
       if (s.says) (narrowed ? s.thin : s.clone)?.append(s.says);
-      for (const [copy, at] of places) {
-        copy.classList.toggle('wl-narrowed', narrowed);
-        if (!this.hooks.reduced())
-          copy.animate?.(
-            [{ translate: `${s.left - at.left}px ${s.top - at.top}px` }, { translate: '0 0' }],
-            { duration: DRAG_MOTION.glide, easing: DRAG_MOTION.ease },
-          );
-      }
+      for (const [copy] of places) copy.classList.toggle('wl-narrowed', narrowed);
     }
-    [s.left, s.top] = [shown.left, shown.top];
     for (const [copy, at] of places) {
       copy.style.left = `${at.left}px`;
       copy.style.top = `${at.top}px`;

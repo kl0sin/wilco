@@ -31,6 +31,8 @@ export interface MoveItem {
 }
 
 let menus = 0;
+/** The least room between the menu and the window's edges. */
+const KEEP_IN = 8;
 
 /** The Move to menu of a handle (backlog-c frames 15 to 18, board-c-moves frames 07 and 08): the "Move to" heading that names the menu, then the items, each with its glyph or icon, a separator between groups. As wide as the select's panel, so a long name wraps inside it; 44 px rows below the split, where the handle is the way to move. One part for the backlog row's handle and the board's; it emits the index of the item picked. Rendered inside the handle's menu template. */
 @Component({
@@ -93,7 +95,7 @@ let menus = 0;
               } @else if (item.icon; as icon) {
                 <app-icon [name]="icon" />
               }
-              <span class="label">{{ item.label }}</span>
+              <span class="label" [class.clamped]="item.epic">{{ item.label }}</span>
               @if (item.meta; as meta) {
                 &ngsp;<span class="meta">{{ meta }}</span>
               }
@@ -164,6 +166,19 @@ let menus = 0;
     .label {
       flex: 1;
     }
+    /* An epic's name on two lines at most; the item's name keeps it whole. */
+    .label.clamped {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+    }
+    /* Kept inside the window (keepIn): the items scroll between the field and the sentence. */
+    .moves.kept .items {
+      flex: 1 1 auto;
+      min-block-size: 0;
+      overflow-y: auto;
+    }
     .meta {
       flex: none;
       font-family: var(--font-mono);
@@ -221,11 +236,27 @@ export class MoveMenu {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
   constructor() {
+    // After the overlay has placed the menu (its own afterNextRender, in an earlier phase).
+    afterNextRender({ read: () => this.keepIn() });
     // Found by typing: the field takes focus once the menu is open, as a searchable select's does; not on a touch screen, where it would raise the keyboard over the items.
     afterNextRender(() => {
       if (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) return;
       setTimeout(() => this.host.querySelector<HTMLInputElement>('.find input')?.focus());
     });
+  }
+
+  /** Keeps the menu 8 px inside the window, as the drag keeps its copy (`keptIn`): one taller than the room on its side of the handle keeps the edge it was placed by and scrolls its items. Not in a sheet, which places itself. */
+  private keepIn(): void {
+    const pane = this.host.closest<HTMLElement>('.cdk-overlay-pane');
+    const panel = this.host.querySelector<HTMLElement>('.moves');
+    if (!pane || !panel || panel.classList.contains('sheet')) return;
+    const at = pane.getBoundingClientRect();
+    const top = Math.max(at.top, KEEP_IN);
+    const bottom = Math.min(at.bottom, innerHeight - KEEP_IN);
+    if (top === at.top && bottom === at.bottom) return;
+    panel.classList.add('kept');
+    panel.style.marginBlockStart = `${top - at.top}px`;
+    panel.style.maxBlockSize = `${bottom - top}px`;
   }
 
   /** Arrow Down goes on into the items (the first shown); Escape clears what was typed, then closes. */

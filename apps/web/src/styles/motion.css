@@ -159,6 +159,37 @@
     animation-timing-function: var(--curve-move);
   }
 
+  /* A backlog row's picture (backlog-list.css, class wl-row) is drawn on its card's surface, so its words never cross a gap or another card bare; between lists of other widths (a group and a sprint) it slides and cross-fades at its own size, never stretched. */
+  html:active-view-transition-type(reorder)::view-transition-old(.wl-row),
+  html:active-view-transition-type(reorder)::view-transition-new(.wl-row) {
+    block-size: 100%;
+    border-radius: var(--radius-nav);
+    background: var(--card);
+    object-fit: none;
+    object-position: left center;
+  }
+
+  /* A backlog group's picture (backlog-group-drag.css, class wl-group) on its card's surface too; the epic that moves (wl-moving) passes over the others. */
+  html:active-view-transition-type(reorder)::view-transition-old(.wl-group),
+  html:active-view-transition-type(reorder)::view-transition-new(.wl-group) {
+    border-radius: var(--radius-lane);
+    background: var(--card);
+  }
+
+  html:active-view-transition-type(reorder)::view-transition-group(.wl-moving) {
+    z-index: var(--z-content);
+  }
+
+  /* The toast stays over every sliding picture, still. */
+  html:active-view-transition-type(reorder) app-toasts .toast {
+    view-transition-name: wl-toast;
+  }
+
+  html:active-view-transition-type(reorder)::view-transition-group(wl-toast) {
+    z-index: var(--z-toast);
+    animation: none;
+  }
+
   /* The sidebar keeps the browser's own cross-fade for what changes in it (the project's views appear), on the motion tokens, while the page under it changes. */
   ::view-transition-group(sidebar),
   ::view-transition-old(sidebar),

@@ -516,9 +516,13 @@ export class BacklogPage {
   /** An epic's head dragged between heads, or moved with Alt+Arrow on its fold (epics design): said politely, the groups slide, focus stays on its fold; a refusal is a toast and the page read again. Never an Undo (the gesture table: announced). */
   async moveEpic(key: string, place: EpicPlace): Promise<void> {
     this.undoable = null;
-    this.toasts.withdraw();
+    // Said, not toasted: a toast still showing is about an earlier move.
+    this.toasts.dismiss();
     announcePolitely(this.injector, moveSentence(key, true, place, null));
     let outcome: Promise<PlanOutcome> = Promise.resolve({ ok: true });
+    // The group that moves slides over the others (motion.css).
+    const group = this.host.querySelector(`app-backlog-group[data-group="${groupOf({ key })}"]`);
+    group?.setAttribute('data-moving', '');
     await withReorderMotion(
       () => {
         outcome = this.store.moveEpic(key, place);
@@ -528,6 +532,7 @@ export class BacklogPage {
       reducedMotion(),
       [EPICS_MOTION],
     );
+    group?.removeAttribute('data-moving');
     const done = await outcome;
     if (!done.ok && done.reason !== 'dropped' && !this.left) {
       this.toasts.show(PLAN_MESSAGES[done.reason]);
@@ -666,7 +671,12 @@ export class BacklogPage {
       accepts: () => true,
       enabled: () => this.mayPlan() && !this.narrow(),
       reduced: reducedMotion,
-      lifted: () => undefined,
+      // Its place shows the row dimmed and says nothing: how to put it back is said here.
+      lifted: (card: IssueListItem) =>
+        announcePolitely(
+          this.injector,
+          $localize`${card.key}:key: picked up. Escape puts it back.`,
+        ),
       dropped: (drop: DragDrop<IssueListItem, ListId>) => this.dropped(drop),
       landed: () => undefined,
       render: () => this.appRef.tick(),

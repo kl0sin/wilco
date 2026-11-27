@@ -881,6 +881,52 @@ describe('the board drag', () => {
       expect(document.querySelectorAll('.wl-lifted')).toHaveLength(0);
     });
 
+    it('never moves the copy shown against the pointer as it crosses into the narrowing part and back: no glide, each copy at its own place', () => {
+      const glides: Keyframe[][] = [];
+      const was = Object.getOwnPropertyDescriptor(Element.prototype, 'animate');
+      Object.defineProperty(Element.prototype, 'animate', {
+        configurable: true,
+        value(this: HTMLElement, frames: Keyframe[]) {
+          if (this.classList.contains('wl-lifted')) glides.push(frames);
+          return { cancel: () => undefined } as unknown as Animation;
+        },
+      });
+      try {
+        const { item, drag } = backlog({ reduced: () => false });
+        current = drag;
+        item('FLT-527').dispatchEvent(pointer('pointerdown', 100, 60));
+        window.dispatchEvent(pointer('pointermove', 110, 70));
+        const [wide, thin] = [...document.querySelectorAll<HTMLElement>('.wl-lifted')];
+        const shown = () =>
+          parseFloat(
+            ((thin?.classList.contains('wl-narrowed') ? thin : wide) as HTMLElement).style.left,
+          );
+        // In past In progress's left edge (320), then out again, 5 px a move.
+        const lefts = (from: number, to: number) => {
+          const seen: number[] = [];
+          for (let x = from; from < to ? x <= to : x >= to; x += from < to ? 5 : -5) {
+            window.dispatchEvent(pointer('pointermove', x, 70));
+            seen.push(shown());
+          }
+          return seen;
+        };
+        const inward = lefts(290, 350);
+        expect(thin?.classList.contains('wl-narrowed')).toBe(true);
+        expect(inward.every((left, i) => i === 0 || left >= (inward[i - 1] as number))).toBe(true);
+        const outward = lefts(350, 290);
+        expect(thin?.classList.contains('wl-narrowed')).toBe(false);
+        expect(outward.every((left, i) => i === 0 || left <= (outward[i - 1] as number))).toBe(
+          true,
+        );
+        // Neither copy is slid from the other's place: only their opacity changes (the page's CSS).
+        expect(glides.filter((frames) => frames.some((frame) => 'translate' in frame))).toEqual([]);
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      } finally {
+        if (was) Object.defineProperty(Element.prototype, 'animate', was);
+        else delete (Element.prototype as { animate?: unknown }).animate;
+      }
+    });
+
     it('finds the slot, the light and the words again every frame, under a pointer that does not move', async () => {
       vi.useFakeTimers({ shouldClearNativeTimers: true });
       const { item, lanes, under, drag } = backlog();

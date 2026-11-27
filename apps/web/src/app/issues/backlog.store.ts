@@ -77,6 +77,8 @@ interface Move {
   epoch: number;
   parent?: EpicRef | null;
   keep?: boolean;
+  /** Rows no list holds any more (an Undo of a move into a closed group): put in place as given. */
+  rows?: readonly IssueListItem[];
 }
 
 const DROPPED = { ok: false, reason: 'dropped' } as const;
@@ -111,6 +113,8 @@ export class BacklogStore {
   private base: Lists = new Map();
   /** The moves shown but not answered yet, in the order they were made. */
   private pending: Move[] = [];
+  /** Rows an answered move took off the screen (into a group the page does not hold), as the move left them, with the epic they had: their Undo puts them back from here. */
+  private away = new Map<string, { row: IssueListItem; had: EpicRef | null }>();
   private readonly cursorsValue = signal<ReadonlyMap<ListId, string | null>>(new Map());
   private readonly stateValue = signal<State>('loading');
   private readonly viewValue = signal<BacklogView>('one');
@@ -172,6 +176,7 @@ export class BacklogStore {
     this.planning = false;
     this.loadingMore = new Set();
     this.pending = [];
+    this.away.clear();
     this.stateValue.set('loading');
     return trackPending(this.tasks, async () => {
       const loaded = await this.read(key, run);
@@ -265,9 +270,21 @@ export class BacklogStore {
   ): Promise<PlanUndoOutcome> {
     const { epoch } = this;
     const path = `/projects/${encodeURIComponent(this.key)}/undo`;
-    const parent = isGroup(to) ? this.epicOf(to) : undefined;
+    // A row the drag took into a closed group is in no list: it comes back as the drag left it, with the epic it had.
+    const shown = [...this.listsValue().values()].some((items) =>
+      items.some((item) => item.key === key),
+    );
+    const gone = shown ? undefined : this.away.get(key);
+    const parent = isGroup(to) ? this.epicOf(to) : gone?.had;
     return this.enqueue(
-      { keys: [key], to, place, epoch, ...(parent !== undefined ? { parent } : {}) },
+      {
+        keys: [key],
+        to,
+        place,
+        epoch,
+        ...(parent !== undefined ? { parent } : {}),
+        ...(gone ? { rows: [gone.row] } : {}),
+      },
       true,
       async () => {
         const { move } = await drag;
@@ -306,8 +323,18 @@ export class BacklogStore {
       if (result.ok) {
         // The server agreed: the move is part of what it holds now.
         this.pending = this.pending.filter((each) => each !== move);
-        const was = [...this.base.values()].flat().filter((item) => move.keys.includes(item.key));
-        this.paint(this.applied(this.base, move));
+        const held = [...this.base.values()].flat().filter((item) => move.keys.includes(item.key));
+        const was = held.length ? held : (move.rows ?? []);
+        const next = this.applied(this.base, move);
+        this.paint(next);
+        const now = new Set([...next.values()].flat().map((item) => item.key));
+        for (const row of was)
+          if (now.has(row.key)) this.away.delete(row.key);
+          else
+            this.away.set(row.key, {
+              row: move.parent !== undefined ? { ...row, parent: move.parent } : row,
+              had: row.parent,
+            });
         if (move.parent !== undefined) this.recount(was, move.parent);
         // An issue changed its sprint: the sprints' tallies count it now.
         if (crosses) void this.readSprints(run);
@@ -588,7 +615,7 @@ export class BacklogStore {
     if (isGroup(move.to) && !lists.has(move.to))
       return applyPlace(lists, move.keys, move.to, {}, false, move.parent);
     const complete = !move.keep && (this.cursorsValue().get(move.to) ?? null) === null;
-    return applyPlace(lists, move.keys, move.to, move.place, complete, move.parent);
+    return applyPlace(lists, move.keys, move.to, move.place, complete, move.parent, move.rows);
   }
 
   /** Moves an epic among the epics (its group's head dragged between heads, or Alt+Arrow on its fold): the groups at once, then `POST /order` with the epic's key and its place only, after the moves before it. No sprint is sent: an epic planned into a sprint stays there (epics design, question 5). A refusal reads the page again. */

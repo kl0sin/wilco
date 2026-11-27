@@ -46,6 +46,8 @@
 li.wl-row {
   border-radius: var(--radius-nav);
   box-shadow: none;
+  /* Its picture in a reorder's slide is drawn on the card's surface (motion.css). */
+  view-transition-class: wl-row;
 }
 
 li.wl-row:not(.wl-ghost, .wl-preview):hover {

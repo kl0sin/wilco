@@ -395,6 +395,18 @@ async function pointer(page: Page, s: Seeded, [d1, d4, d5, d6, d7]: string[]): P
   await lift(page, n1, above(page, h2));
   await expect(words(page)).toHaveText(`Joins ${HANDOVER}, above ${h2}`);
   await expect(group(page, HANDOVER).locator('.card.wl-lit')).toHaveCount(1);
+  // The slot is the line on the top of the row below it; its "Lands here" shows whole once the copy stands clear of it (toBeVisible ignores opacity).
+  const line = group(page, HANDOVER).locator('li.wl-line');
+  const lands = line.locator('.wl-lands');
+  const below = (await page.locator(`li[data-key="${h2}"]`).boundingBox())!;
+  const mark = (await line.boundingBox())!;
+  expect(Math.abs(mark.y + mark.height / 2 - below.y)).toBeLessThanOrEqual(2);
+  await page.mouse.move(below.x + 90, below.y + below.height / 4, { steps: 4 });
+  await expect(words(page)).toHaveText(`Joins ${HANDOVER}, above ${h2}`);
+  await expect.poll(() => lands.evaluate((tag) => getComputedStyle(tag).opacity)).toBe('1');
+  const copy = (await page.locator('li.wl-lifted:not(.wl-thin)').boundingBox())!;
+  const tag = (await lands.boundingBox())!;
+  expect(copy.x + copy.width <= tag.x || copy.y >= tag.y + tag.height).toBe(true);
   await checkAccessibility(page, 'a row lifted over another epic’s group');
   await page.mouse.up();
   expect((await move).request().postDataJSON()).toEqual({
@@ -450,6 +462,36 @@ async function pointer(page: Page, s: Seeded, [d1, d4, d5, d6, d7]: string[]): P
   expect((await undo).ok()).toBe(true);
   await expect.poll(() => keysOf(group(page, HANDOVER))).toEqual(s.h);
   await expect(group(page, DRIVER).locator(`li[data-key="${d6}"]`)).toHaveCount(1);
+
+  // On a closed head, then Undo while it is still closed: the row is back at its place and both shares are as they were at once, with no list read again.
+  const shares = async () => [
+    await fold(page, DRIVER).getAttribute('aria-label'),
+    await fold(page, HANDOVER).getAttribute('aria-label'),
+  ];
+  await fold(page, HANDOVER).click();
+  await expect(fold(page, HANDOVER)).toHaveAttribute('aria-expanded', 'false');
+  const was = { keys: await keysOf(group(page, DRIVER)), shares: await shares() };
+  move = answered(page, s.key, 'order');
+  await lift(page, d6!, onHead(page, HANDOVER));
+  await page.mouse.up();
+  expect((await move).ok()).toBe(true);
+  await expect(group(page, DRIVER).locator(`li[data-key="${d6}"]`)).toHaveCount(0);
+  const reads: string[] = [];
+  const read = (request: { method(): string; url(): string }) => {
+    if (request.method() === 'GET' && request.url().includes('/issues?')) reads.push(request.url());
+  };
+  page.on('request', read);
+  undo = answered(page, s.key, 'undo');
+  await toast(page).getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(() => keysOf(group(page, DRIVER))).toEqual(was.keys);
+  expect(await shares()).toEqual(was.shares);
+  expect((await undo).ok()).toBe(true);
+  await expect.poll(() => keysOf(group(page, DRIVER))).toEqual(was.keys);
+  expect(await shares()).toEqual(was.shares);
+  page.off('request', read);
+  expect(reads).toEqual([]);
+  await fold(page, HANDOVER).click();
+  await expect.poll(() => keysOf(group(page, HANDOVER))).toEqual(s.h);
 
   // Into the empty epic: its share replaces "No issues yet" without a reload.
   move = answered(page, s.key, 'order');

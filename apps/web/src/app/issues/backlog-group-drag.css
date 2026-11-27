@@ -3,6 +3,15 @@
   opacity: 0.45;
 }
 
+/* Its picture in a reorder's slide is drawn on its card's surface; the epic that moves passes over the others (motion.css). */
+:host {
+  view-transition-class: wl-group;
+}
+
+:host([data-moving]) {
+  view-transition-class: wl-group wl-moving;
+}
+
 .wl-epic-ghost {
   position: fixed;
   z-index: var(--z-toast);

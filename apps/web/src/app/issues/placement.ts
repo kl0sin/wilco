@@ -92,7 +92,7 @@ export function placeForStep(
   return step === -1 ? { before: neighbour.key } : { after: neighbour.key };
 }
 
-/** The lists after a move as the server will order them: the optimistic picture (plan decision 27). The block keeps the order of `keys`, and done rows stay at the list's foot. `complete` is false for a target with pages not loaded yet: a place past its loaded rows (the bottom, or an anchor it does not show) is not known, so the block leaves its list and shows when its page comes, as a new issue does. `parent`, given for a group, is the epic the moving rows now have (null for "No epic"). */
+/** The lists after a move as the server will order them: the optimistic picture (plan decision 27). The block keeps the order of `keys`, and done rows stay at the list's foot. `complete` is false for a target with pages not loaded yet: a place past its loaded rows (the bottom, or an anchor it does not show) is not known, so the block leaves its list and shows when its page comes, as a new issue does. `parent`, given for a group, is the epic the moving rows now have (null for "No epic"). `rows`: rows of `keys` no list holds (one a move took into a closed group), placed as the others are. */
 export function applyPlace(
   lists: Lists,
   keys: readonly string[],
@@ -100,6 +100,7 @@ export function applyPlace(
   place: Place,
   complete = true,
   parent?: EpicRef | null,
+  rows: readonly IssueListItem[] = [],
 ): Map<ListId, IssueListItem[]> {
   const moving: IssueListItem[] = [];
   const next = new Map<ListId, IssueListItem[]>();
@@ -112,6 +113,8 @@ export function applyPlace(
         return false;
       }),
     );
+  for (const row of rows)
+    if (keys.includes(row.key) && !moving.some((item) => item.key === row.key)) moving.push(row);
   moving.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
   if (parent !== undefined) moving.forEach((item, i) => (moving[i] = { ...item, parent }));
   const target = next.get(to) ?? [];
