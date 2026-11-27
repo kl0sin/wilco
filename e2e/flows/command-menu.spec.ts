@@ -457,6 +457,8 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await page.keyboard.press('Enter');
   await expect(menu(page)).toBeHidden();
   await expect(page.locator('#status-button')).toContainText('Closed');
+  // The pill shows the move at once; the sentence is said only once the server has saved it.
+  await expect(said).toHaveText(`Moved ${routeKey} to Closed, Won't do.`);
   expect(await issueNow(routeKey)).toMatchObject({
     status: { name: 'Closed' },
     resolution: "Won't do",
