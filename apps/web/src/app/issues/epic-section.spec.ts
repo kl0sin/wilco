@@ -154,22 +154,41 @@ describe('EpicSection: Issues in this epic', () => {
     expect(said.every((words) => words !== undefined)).toBe(true);
   });
 
-  it('holds a skeleton row for each open issue the epic counts, under a sub-head’s room, while its rows are read', async () => {
+  it('holds a skeleton row for each open issue the epic counts, under a sub-head’s room, and the room of “Show what is done” when it counts done ones, while its rows are read', async () => {
     let release!: () => void;
     const gate = new Promise<void>((done) => (release = done));
     const { el, fixture, asked } = await render({}, { held: { [`GET ${LIST}`]: gate } });
     await vi.waitFor(() => expect(asked).toContain(`GET ${LIST}`));
     fixture.detectChanges();
-    // EPIC counts 3 to do and 1 in progress.
+    // EPIC counts 3 to do, 1 in progress and 2 done.
     expect(el.querySelectorAll('.kids[aria-busy="true"] .list-row')).toHaveLength(4);
     expect(el.querySelector('.kids[aria-busy="true"] .sk-head')).not.toBeNull();
+    expect(el.querySelector('.kids[aria-busy="true"] .sk-fold')).not.toBeNull();
+    // Only done issues: the fold is all the card will hold, so no row's room.
     fixture.componentRef.setInput('epic', {
       ...EPIC,
       children: { todo: 0, inProgress: 0, done: 2 },
     });
     fixture.detectChanges();
-    expect(el.querySelectorAll('.kids[aria-busy="true"] .list-row')).toHaveLength(1);
+    expect(el.querySelectorAll('.kids[aria-busy="true"] .list-row')).toHaveLength(0);
     expect(el.querySelector('.kids[aria-busy="true"] .sk-head')).toBeNull();
+    expect(el.querySelector('.kids[aria-busy="true"] .sk-fold')).not.toBeNull();
+    // Nothing done: no fold's room; an empty epic keeps one row's.
+    fixture.componentRef.setInput('epic', {
+      ...EPIC,
+      children: { todo: 0, inProgress: 0, done: 0 },
+    });
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.kids[aria-busy="true"] .list-row')).toHaveLength(1);
+    expect(el.querySelector('.kids[aria-busy="true"] .sk-fold')).toBeNull();
+    // Past the cap the card says so instead of the fold.
+    fixture.componentRef.setInput('epic', {
+      ...EPIC,
+      children: { todo: 500, inProgress: 0, done: 2 },
+    });
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.kids[aria-busy="true"] .list-row')).toHaveLength(10);
+    expect(el.querySelector('.kids[aria-busy="true"] .sk-fold')).toBeNull();
     release();
     await fixture.whenStable();
   });

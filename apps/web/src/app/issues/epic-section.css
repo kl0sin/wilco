@@ -3,6 +3,9 @@
   --kids-inset: var(--space-20);
   /* The lead column 34: its glyph, at the column's end, stands on the 20 px inset the sub-heads, the fold and the adder share. */
   --issue-list-lead: 34px;
+  /* The adder's first column, from the inset to the rows' lead end: its plus and the options' glyphs in it, so the field's text, the options' types and "Create" stand on the rows' type column, and the options' keys and titles on theirs. */
+  --adder-lead: calc(var(--issue-list-lead) - var(--kids-inset));
+  --fold-skeleton: 112px;
   display: block;
   min-inline-size: 0;
 }
@@ -33,6 +36,17 @@ h3,
 }
 .sk-head {
   block-size: calc(var(--space-14) + var(--lh-caption) + var(--space-2));
+}
+/* The room of "Show what is done", when the epic counts done issues: the fold's height under its hairline. */
+.sk-fold {
+  display: flex;
+  align-items: center;
+  block-size: var(--control-xl);
+  padding: 0 var(--kids-inset);
+  box-shadow: var(--divider);
+}
+.sk-fold .wl-skeleton {
+  inline-size: var(--fold-skeleton);
 }
 .cap,
 .empty,
@@ -102,14 +116,14 @@ h3,
   box-shadow: var(--divider);
 }
 .find {
-  display: flex;
+  display: grid;
+  grid-template-columns: var(--adder-lead) minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-10);
+  column-gap: var(--space-12);
   block-size: var(--control-xl);
   color: var(--text3);
 }
 input {
-  flex: 1;
   align-self: stretch;
   min-inline-size: 0;
   padding: 0;
@@ -129,11 +143,12 @@ input::placeholder {
   padding: 0;
   list-style: none;
 }
+/* An option on the rows' columns: glyph, type, key (as wide as the rows' key column), title. */
 .options li {
   display: grid;
-  grid-template-columns: var(--space-14) var(--space-14) auto minmax(0, 1fr);
+  grid-template-columns: var(--adder-lead) var(--issue-list-type) auto minmax(0, 1fr);
   align-items: center;
-  gap: var(--space-10);
+  gap: var(--space-12);
   min-block-size: var(--control-lg);
   padding: var(--space-4) var(--space-8);
   border-radius: var(--radius-md);
@@ -145,8 +160,15 @@ input::placeholder {
 .options li[aria-selected='true'] {
   background: var(--press);
 }
+.sizer,
+.options .key {
+  grid-area: 1 / 3;
+}
+.sizer {
+  visibility: hidden;
+}
 .make {
-  grid-column: 1 / 3;
+  grid-column: 1;
   color: var(--text3);
 }
 .title {
@@ -158,7 +180,7 @@ input::placeholder {
   font-weight: var(--fw-medium);
 }
 .make + .title {
-  grid-column: 3 / -1;
+  grid-column: 2 / -1;
   color: var(--text2);
 }
 .adder-note {
@@ -184,6 +206,12 @@ input::placeholder {
 @media (width < 640px) {
   :host {
     --kids-inset: var(--space-16);
+    /* The rows' two-line lead (44): the options' types and keys stand on the rows' first line, the field's text and "Create" on their title line. */
+    --adder-lead: calc(var(--issue-list-lead-narrow) - var(--kids-inset));
+  }
+  /* A skeleton row as tall as a real one with a one-line title. */
+  .sk-row {
+    min-block-size: var(--list-row-two-line);
   }
   .enter {
     display: none;

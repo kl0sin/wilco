@@ -39,13 +39,11 @@ import { refocusAfterRender } from '../ui/atoms/refocus';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { undoMessage, undoNotSaved } from './backlog-messages';
-import { openChildren, parentSaid, skeletonRows } from './epic-words';
+import { OPEN_CAP, doneFold, openChildren, parentSaid, skeletonRows } from './epic-words';
 import { IssueRow } from './issue-row';
 import { isDone, undoReason } from './placement';
 import { SAVE_MESSAGES } from './save-messages';
 
-/** The most open issues the section reads (epics design): beyond them the card sends the person to the issue list. */
-export const OPEN_CAP = 500;
 const FIRST_PAGE = 100;
 const DONE_PAGE = 50;
 const SEARCH_PAGE = 7;
@@ -117,7 +115,7 @@ let sections = 0;
           }
           <div class="wl-list list-grid compact" aria-hidden="true">
             @for (width of placeholders(); track $index) {
-              <div class="wl-row list-row">
+              <div class="wl-row list-row sk-row">
                 <span class="wl-skeleton sk-type"></span>
                 <span class="wl-skeleton sk-key"></span>
                 <span class="wl-skeleton sk-title" [style.--w]="width"></span>
@@ -125,6 +123,9 @@ let sections = 0;
               </div>
             }
           </div>
+          @if (skeletonFold()) {
+            <div class="sk-fold" aria-hidden="true"><span class="wl-skeleton"></span></div>
+          }
         }
         @case ('failed') {
           <div class="failed">
@@ -240,7 +241,9 @@ let sections = 0;
                 @if (option.item; as item) {
                   <app-status-glyph [color]="item.status.color" />
                   <app-type-icon [icon]="item.type.icon" [name]="item.type.name" />
-                  <app-issue-key size="sm" [key]="item.key" />
+                  <!-- Out of sight in the key column, as the rows have it: the key column as wide as the rows' (the project key and four digits), so the titles stand on the rows' titles. -->
+                  <app-issue-key class="sizer" size="sm" aria-hidden="true" [key]="sizerKey()" />
+                  <app-issue-key class="key" size="sm" [key]="item.key" />
                   <span class="title"
                     >{{ item.title }}<span class="tw:sr-only">, {{ item.status.name }}</span></span
                   >
@@ -280,6 +283,7 @@ export class EpicSection {
     Array.from({ length: skeletonRows(this.epic().children) }, (_, i) => WIDTHS[i % WIDTHS.length]),
   );
   protected readonly skeletonHead = computed(() => openChildren(this.epic().children) > 0);
+  protected readonly skeletonFold = computed(() => doneFold(this.epic().children));
   protected readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
   private readonly sprints = signal<readonly Sprint[]>([]);
   private readonly open = signal<readonly IssueListItem[]>([]);
@@ -289,6 +293,7 @@ export class EpicSection {
   protected readonly moreBusy = signal(false);
   protected readonly capped = signal(false);
   private readonly key = computed(() => this.epic().key);
+  protected readonly sizerKey = computed(() => `${this.projectKey()}-0000`);
   private readonly projectKey = computed(() => this.epic().projectKey);
   private run = 0;
 

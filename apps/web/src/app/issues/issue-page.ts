@@ -53,7 +53,7 @@ import {
   type StreamItem,
 } from './issue.store';
 import { undoMessage, undoNotSaved } from './backlog-messages';
-import { openChildren, parentSaid, skeletonRows } from './epic-words';
+import { doneFold, openChildren, parentSaid, skeletonRows } from './epic-words';
 import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
@@ -205,26 +205,30 @@ const SCROLL_WAIT_MS = 1000;
       gap: var(--space-28);
       min-inline-size: 0;
     }
-    /* Holds the epic section's room while its chunk arrives, as tall as the section's skeleton: its heading, a sub-head's room when the epic has open issues, a row for each (\`skeletonRows\`) and the adder, so what is under it does not move when the chunk comes. */
+    /* Holds the epic section's room while its chunk arrives, as tall as the section's skeleton: its heading, a sub-head's room when the epic has open issues, a row for each (\`skeletonRows\`), "Show what is done" when the epic counts done issues (\`doneFold\`) and the adder, so what is under it does not move when the chunk comes. */
     .epic-room {
       --epic-head: 0px;
+      --epic-fold: 0px;
       --epic-adder: 0px;
       --epic-row: var(--control-xxl);
       min-block-size: calc(
         var(--control-sm) + var(--space-12) + var(--epic-head) + var(--epic-row) *
-          var(--epic-rows) + var(--epic-adder)
+          var(--epic-rows) + var(--epic-fold) + var(--epic-adder)
       );
     }
     .epic-room.headed {
       --epic-head: calc(var(--space-14) + var(--lh-caption) + var(--space-2));
     }
+    .epic-room.folded {
+      --epic-fold: var(--control-xl);
+    }
     .epic-room.adding {
       --epic-adder: var(--control-xl);
     }
-    /* The skeleton's two-line rows under 640: a face on the first line, a title's line under it. */
+    /* The skeleton's two-line rows under 640, as tall as a real row with a one-line title. */
     @media (width < 640px) {
       .epic-room {
-        --epic-row: calc(var(--space-10) + 22px + var(--space-4) + 10px + var(--space-12));
+        --epic-row: var(--list-row-two-line);
       }
     }
     /* Activity sits 36 under the description (28 and 8). */
@@ -263,6 +267,7 @@ export class IssuePage {
   protected readonly canUpdate = computed(() => mayWork(this.store.project()));
   protected readonly openChildren = openChildren;
   protected readonly skeletonRows = skeletonRows;
+  protected readonly doneFold = doneFold;
   private readonly location = inject(Location);
   /** The address's fragment: a link to one comment lands on it (comments design "A link to one comment"). */
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });

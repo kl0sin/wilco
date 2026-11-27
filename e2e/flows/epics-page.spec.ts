@@ -215,6 +215,9 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await page.keyboard.press('Enter');
   await expect(toast.filter({ hasText: `${keys.stale} is now in this epic.` })).toBeVisible();
   await expect(list('Backlog, not planned yet').getByText(keys.stale)).toBeVisible();
+  // The add leaves focus in the field and the field in sight, at 390 with touch too.
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport();
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(toast.filter({ hasText: `${keys.stale} has no epic now.` })).toBeVisible();
   await expect(section.getByText(keys.stale)).toHaveCount(0);

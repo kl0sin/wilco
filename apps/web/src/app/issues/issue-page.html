@@ -164,6 +164,7 @@
                 <div
                   class="epic-room"
                   [class.headed]="openChildren(issue.children) > 0"
+                  [class.folded]="doneFold(issue.children)"
                   [class.adding]="canUpdate()"
                   [style.--epic-rows]="skeletonRows(issue.children)"
                 ></div>

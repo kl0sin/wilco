@@ -386,6 +386,7 @@
   --control-lg: 36px; /* Gen 2 buttons, search and quick-add field */
   --control-xl: 40px; /* text field, full-width submit, toast */
   --control-xxl: 44px; /* provider button, backlog row */
+  --list-row-two-line: 68px; /* a list row under 640 with a one-line title (10, the 22 px face's line, 4, a 20 px title line, 12): the epic section's skeleton rows and the issue page's room for them */
   --control-chip: 22px; /* a chip; also the row a custom multi-select lines its chips up with (m7 fix: promoted from app-chip's own --chip-height) */
   --control-tag: 20px; /* an epic's tag (epics design, "The web: the tag") */
   --handle: 24px; /* the Move to handle of a backlog row, a board card and a done panel row (P2B fix: promoted from the two handles' own tokens) */
