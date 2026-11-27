@@ -228,6 +228,12 @@
 .picked .epic-key {
   margin-inline-end: var(--space-6);
 }
+/* The epic's mark before its key: the tag's glyph alone on its tint, as the command menu's rows and the Epic filter draw it. */
+.picked app-epic-tag {
+  flex: none;
+  align-self: center;
+  margin-inline-end: var(--space-6);
+}
 .epic-name {
   min-inline-size: 0;
   overflow: hidden;

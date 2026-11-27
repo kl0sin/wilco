@@ -270,20 +270,29 @@ describe('NewIssueButton and its dialog', () => {
       [...(panel?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])][1]?.click();
       await fixture.whenStable();
       const pill = pills(dialog).find((each) => named(each).startsWith('Parent:'));
-      // Drawn as the Sprint pill: the word, the key and the name as text, no tag inside the pill.
+      // Drawn as the Sprint pill, the epic's mark before its key: the word, the tag's glyph alone (its name hidden, as the command menu's rows draw it), then the key and the name as text; never the whole tag, a pill inside the pill.
+      const tag = pill?.querySelector('app-epic-tag');
       const said = [
         named(pill),
         pill?.querySelector('.quiet')?.textContent?.trim(),
+        [tag?.getAttribute('data-name'), tag?.getAttribute('data-color'), tag?.textContent?.trim()],
+        tag?.nextElementSibling?.className,
         pill?.querySelector('.epic-key')?.textContent,
         pill?.querySelector('.epic-name')?.textContent,
-        pill?.querySelector('app-epic-tag'),
       ];
       createInDialog(dialog, 'Retry the queue after a tunnel');
       await dialogClosed();
       expect([offered, hint, said, host.sent[0]?.parentId]).toEqual([
         ['No epic', `FLT-180, ${OFFLINE.title}`, 'FLT-212, Depot handover'],
         'Only epics of Fleet can be parents.',
-        [`Parent: FLT-180, ${OFFLINE.title}`, 'Parent', 'FLT-180', OFFLINE.title, null],
+        [
+          `Parent: FLT-180, ${OFFLINE.title}`,
+          'Parent',
+          ['hidden', OFFLINE.color, ''],
+          'epic-key',
+          'FLT-180',
+          OFFLINE.title,
+        ],
         '019aa0c0-0000-7000-8000-000000000180',
       ]);
     });
