@@ -55,7 +55,7 @@ describe('loops of blockers', () => {
   });
   afterAll(async () => {
     if (process.env.LINKS_COST === '1') process.stdout.write(`\n${times.join('\n')}\n`);
-    await f.app.close();
+    await f?.app.close();
   });
 
   it('answers the direct loop as already linked', async () => {
@@ -289,6 +289,31 @@ describe('loops of blockers', () => {
       await blocks(c, a).expect(422, UNCHECKED);
       expect(await liveBetween(a.id, c.id)).toEqual([]);
       expect(await events()).toHaveLength(before);
+    });
+
+    it('reads the answer outside the walk’s 2 s limit', async () => {
+      const [a, b] = [
+        await issue('DSP', 'Gate barrier sensor'),
+        await issue('DSP', 'Barrier sensor spares'),
+      ];
+      // The real read runs after the check, called with its own `this`.
+      // oxlint-disable-next-line typescript/unbound-method
+      const draw = LinkService.prototype.drawLink;
+      const limits: string[] = [];
+      vi.spyOn(LinkService.prototype, 'drawLink').mockImplementation(async function (
+        this: LinkService,
+        trx,
+        ...rest
+      ) {
+        limits.push(
+          (await sql<{ statement_timeout: string }>`show statement_timeout`.execute(trx)).rows[0]!
+            .statement_timeout,
+        );
+        return draw.call(this, trx, ...rest);
+      });
+      await blocks(a, b).expect(201);
+      expect(limits).toHaveLength(1);
+      expect(limits[0]).not.toBe('2s');
     });
 
     it('answers a cancellation after the walk with a 500, with nothing written', async () => {

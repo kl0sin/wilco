@@ -135,7 +135,7 @@ export class LinkService {
             await LOOP_LOCK.execute(trx);
             const twin = await settled();
             if (twin) return twin;
-            // For the rest of the transaction, which after the walk is only the insert and two events.
+            // For the walk only: the reach and the loop's path. Reset where the walk ends, so the insert, the two events and the answer's read run under the usual limit.
             await sql`set local statement_timeout = '2s'`.execute(trx);
             walking = true;
             const reached = await this.reach(trx, access, from.id, to.id);
@@ -144,6 +144,7 @@ export class LinkService {
             if (reached.includes(from.id))
               throw linkLoop(await this.loopPath(trx, reached, from.id, to.id));
             walking = false;
+            await sql`set local statement_timeout to default`.execute(trx);
           }
           const { rows: inserted } = await sql<{ id: string }>`
             insert into issue_link (kind, from_issue_id, to_issue_id, created_by)
