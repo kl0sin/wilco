@@ -159,6 +159,60 @@ describe('BacklogGroup', () => {
     expect(host.retries).toBe(1);
   });
 
+  it('slides what follows the group for --dur-base written in seconds, as the production build writes it', async () => {
+    let resized: () => void = () => undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+        observe(): void {}
+        disconnect(): void {}
+      },
+    );
+    const real = window.getComputedStyle.bind(window);
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((node, pseudo) => {
+      const style = real(node, pseudo);
+      const read = style.getPropertyValue.bind(style);
+      style.getPropertyValue = (name: string) => (name === '--dur-base' ? '.18s' : read(name));
+      return style;
+    });
+    const slides: [Keyframe[], KeyframeAnimationOptions][] = [];
+    const animate = (keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+      slides.push([keyframes, options]);
+      return { startTime: 0 } as unknown as Animation;
+    };
+    let height = 140;
+    const kept = [
+      [Element.prototype, 'animate', { value: animate }],
+      [document, 'timeline', { value: { currentTime: 0 } }],
+      [HTMLElement.prototype, 'offsetHeight', { get: () => height }],
+    ] as const;
+    const was = kept.map(([on, name]) => Object.getOwnPropertyDescriptor(on, name));
+    for (const [on, name, value] of kept)
+      Object.defineProperty(on, name, { ...value, configurable: true });
+    try {
+      const { el } = await render();
+      el.querySelector('app-backlog-group')?.after(document.createElement('div'));
+      height = 96;
+      resized();
+      expect(slides).toEqual([
+        [
+          [{ transform: 'translateY(44px)' }, { transform: 'none' }],
+          expect.objectContaining({ duration: 180, composite: 'add' }),
+        ],
+      ]);
+    } finally {
+      kept.forEach(([on, name], i) => {
+        const before = was[i];
+        if (before) Object.defineProperty(on, name, before);
+        else delete (on as unknown as Record<string, unknown>)[name];
+      });
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('draws "No epic" with its fold only: no grip, tag, key, share or link, and its own empty sentence', async () => {
     const { el, text, fold } = await render((host) => {
       host.id.set('epic:none');
