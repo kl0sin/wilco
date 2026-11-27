@@ -351,21 +351,25 @@ async function walk(page: Page, s: Seeded, width: number): Promise<void> {
   await view.getByRole('button', { name: 'Grouped by epic' }).click();
 
   if (wide) {
-    // 9. A drag between two shown rows with a hidden row between them lands directly after the named row; Undo puts it back exactly.
-    await page.goto(`/projects/${s.key}/backlog?assignee=me&type=Bug`);
-    await expect.poll(() => keysOf(group(page, DRIVER))).toEqual([d1, d6]);
+    // 9. A drag between two shown rows with hidden rows between them lands directly after the named row; Undo puts it back exactly. Steps 6 and 7 left Driver app as d5, d3, d1, d2, d4, d6: "assigned to you" shows d5, d3, d1, d6, and nobody's d2 and d4 lie hidden between d1 and d6.
+    await page.goto(`/projects/${s.key}/backlog?assignee=me`);
+    await expect.poll(() => keysOf(group(page, DRIVER))).toEqual([d5, d3, d1, d6]);
     const before = await order(page, s.key, `sprint=backlog&epic=${s.driver}`);
-    await lift(page, d6, async () => {
-      const box = (await page.locator(`li[data-key="${d1}"]`).boundingBox())!;
-      return { x: box.x + 120, y: box.y + box.height / 4 };
-    });
-    await expect(words(page)).toHaveText(`Before ${d1}`);
+    expect(before).toEqual([d5, d3, d1, d2, d4, d6]);
+    await lift(page, d5, below(page, d1));
+    await expect(words(page)).toHaveText(`After ${d1}`);
     move = answered(page, s.key, 'order');
     await page.mouse.up();
-    expect((await move).request().postDataJSON()).toEqual({ keys: [d6], sprint: null, before: d1 });
-    await expect(toast(page)).toContainText(`Moved ${d6} above ${d1}.`);
-    const after = await order(page, s.key, `sprint=backlog&epic=${s.driver}`);
-    expect(after.indexOf(d6)).toBe(after.indexOf(d1) - 1);
+    expect((await move).request().postDataJSON()).toEqual({ keys: [d5], sprint: null, after: d1 });
+    await expect(toast(page)).toContainText(`Moved ${d5} below ${d1}.`);
+    expect(await order(page, s.key, `sprint=backlog&epic=${s.driver}`)).toEqual([
+      d3,
+      d1,
+      d5,
+      d2,
+      d4,
+      d6,
+    ]);
     const undo = answered(page, s.key, 'undo');
     await toast(page).getByRole('button', { name: 'Undo' }).click();
     expect((await undo).ok()).toBe(true);

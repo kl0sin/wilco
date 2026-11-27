@@ -1504,6 +1504,38 @@ describe('BacklogStore', () => {
       expect(asked(group('FLT-300', 'assignee=me').slice(4))).toBe(1);
     });
 
+    it('drops the groups of Show more epics whose epics answered before a filter change and their rows after it', async () => {
+      const held = gate();
+      const MORE = 'GET /projects/FLT/issues?sprint=backlog&epic=FLT-300&limit=20';
+      const mine = filtered({ assignee: ['me'] });
+      const { store } = setup(
+        {
+          [EPICS_PAGE_PATH]: ok({ ...EPICS, nextCursor: 'e1' }),
+          'GET /projects/FLT/epics?limit=20&cursor=e1': ok({
+            items: [{ ...EPICS.items[0]!, key: 'FLT-300' }],
+            nextCursor: null,
+          }),
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-180&limit=20': page([]),
+          'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=20': page([]),
+          [MORE]: page(list('FLT-9')),
+          'GET /projects/FLT/issues?sprint=backlog&epic=none&limit=50': page([]),
+          [group('FLT-180', 'assignee=me')]: page([]),
+          [group('FLT-212', 'assignee=me')]: page([]),
+          [group('none', 'assignee=me', 50)]: page([]),
+          'GET /projects/FLT/issues?sprint=14&assignee=me&limit=100': page([]),
+          'GET /projects/FLT/issues?sprint=15&assignee=me&limit=100': page([]),
+        },
+        { [MORE]: held.promise },
+      );
+      await store.load('FLT', { view: 'grouped' });
+      const moreEpics = store.moreEpics();
+      await vi.waitFor(() => expect(asked(MORE.slice(4))).toBe(1));
+      await store.filter(mine);
+      held.open();
+      expect(await moreEpics).toBeNull();
+      expect(store.lists().has('epic:FLT-300')).toBe(false);
+    });
+
     it('drops the read back of a join sent before a filter change', async () => {
       const held = gate();
       const readBack = 'GET /projects/FLT/issues?sprint=backlog&epic=FLT-212&limit=2';

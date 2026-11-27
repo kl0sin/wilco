@@ -2406,6 +2406,20 @@ describe('BacklogPage, under a filter (filters design)', () => {
       expect(toast()?.text).toBe('Moved FLT-529 to Sprint 15, at its bottom.');
     });
 
+    it('a drag onto the folded active sprint goes to its bottom and says what it says today', async () => {
+      one();
+      const { drop, server } = await render(
+        { ...FILTERED, 'POST /projects/FLT/order': NAMED },
+        { url: '/?assignee=me' },
+      );
+      await drop('FLT-529', 14, 0, 0, false, { whole: false });
+      expect(orders(server)).toEqual([{ keys: ['FLT-529'], sprint: 14, at: 'bottom' }]);
+      expect(toast()).toMatchObject({
+        text: 'Moved FLT-529 to Sprint 14.',
+        action: { label: 'Undo' },
+      });
+    });
+
     it('a sprint’s row into One list: anchored and named; into One list showing no open row, at its top', async () => {
       one();
       const back = await render(
@@ -2520,6 +2534,51 @@ describe('BacklogPage, under a filter (filters design)', () => {
       await vi.waitFor(() => expect(toast()?.action).toBeUndefined());
       expect(toast()?.text).toBe('Moved FLT-531 above FLT-529.');
       expect(toast()?.text).not.toContain('changed meanwhile');
+    });
+
+    it('lists of another filter take an answered move’s standing Undo back without a word, whether they show its row or hide it', async () => {
+      // The toast still stands here (no navigation dismissed it): only the answer of another filter takes its Undo.
+      for (const backlog of [
+        [backlogItem('FLT-531'), backlogItem('FLT-529')],
+        [backlogItem('FLT-531')],
+      ]) {
+        one();
+        const { fixture } = await render(
+          {
+            ...FILTERED,
+            'GET /projects/FLT/issues?sprint=backlog&type=Bug': page(backlog),
+            'GET /projects/FLT/issues?sprint=15&type=Bug&limit=100': page([]),
+            'POST /projects/FLT/order': NAMED,
+          },
+          { url: '/?assignee=me' },
+        );
+        const view = fixture.componentInstance as unknown as {
+          dropped(drop: DragDrop<IssueListItem, ListId>): void;
+        };
+        view.dropped({
+          card: backlogItem('FLT-529'),
+          to: 'backlog',
+          index: 1,
+          within: true,
+          previousIndex: 0,
+          outside: false,
+          whole: false,
+          above: 'FLT-531',
+        });
+        await fixture.whenStable();
+        expect(toast()).toMatchObject({
+          text: 'Moved FLT-529 below FLT-531.',
+          action: { label: 'Undo' },
+        });
+        await fixture.debugElement.injector
+          .get(BacklogStore)
+          .filter({ ...NO_FILTERS, type: ['Bug'] });
+        await fixture.whenStable();
+        expect(toast()?.action).toBeUndefined();
+        expect(toast()?.text).toBe('Moved FLT-529 below FLT-531.');
+        vi.restoreAllMocks();
+        TestBed.resetTestingModule();
+      }
     });
 
     it('says under the lifted row the anchor its drop uses: into a planned sprint by name, within it, and back to the backlog', async () => {
@@ -2701,6 +2760,43 @@ describe('BacklogPage, under a filter (filters design)', () => {
         link: ['/issues', 'FLT-284'],
       });
       expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-531']);
+    });
+
+    it('a created issue placed into the folded active sprint is hidden only when the filter hides it, never because the sprint shows no row', async () => {
+      one();
+      const mine = fleetIssue({
+        id: '019aa0c0-0000-7000-8000-000000000998',
+        key: 'FLT-291',
+        title: 'Route stability probe',
+        assignee: { id: ANNA.user.id, name: 'Anna K.', image: null },
+      });
+      const { fixture } = await render(
+        { ...FILTERED, 'POST /projects/FLT/issues': { status: 201, body: mine } },
+        { url: '/?assignee=me' },
+      );
+      const page = fixture.componentInstance as unknown as {
+        submit(body: { title: string }): Promise<unknown>;
+        created(outcome: {
+          key: string;
+          sprint: number | null;
+          sprintFailed: string | null;
+        }): Promise<void>;
+      };
+      // The dialog creates, places the issue into the sprint, then tells the page.
+      await page.submit({ title: 'Route stability probe' });
+      await page.created({ key: 'FLT-291', sprint: 14, sprintFailed: null });
+      expect(toast()?.text).toBe('Created FLT-291.');
+      vi.restoreAllMocks();
+      TestBed.resetTestingModule();
+      const theirs = fleetIssue({ key: 'FLT-292', title: 'Route stability probe' });
+      const hides = await render(
+        { ...FILTERED, 'POST /projects/FLT/issues': { status: 201, body: theirs } },
+        { url: '/?assignee=me' },
+      );
+      const other = hides.fixture.componentInstance as unknown as typeof page;
+      await other.submit({ title: 'Route stability probe' });
+      await other.created({ key: 'FLT-292', sprint: 14, sprintFailed: null });
+      expect(toast()?.text).toBe('Created FLT-292. It is hidden by your filters.');
     });
   });
 });

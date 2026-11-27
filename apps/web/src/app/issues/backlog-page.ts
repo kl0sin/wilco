@@ -461,8 +461,8 @@ export class BacklogPage {
     const sprint = this.store.sprints()?.sprints.find((each) => each.number === to);
     // A move that changes the row's epic says which, and offers Undo however it was made (epics design, "Moves, one rule").
     const join = keys.length === 1 ? this.joinOf(key, to) : null;
-    // A drag under a filter names its anchor (the gesture table); Alt+Arrow and Move to say what they say today.
-    const named = how === 'drag' && this.filtered();
+    // A drag under a filter names its anchor (the gesture table); Alt+Arrow and Move to say what they say today, and so does a drop on the folded active sprint, which shows no row to anchor to.
+    const named = how === 'drag' && this.filtered() && !this.folded(to);
     const sentence = join
       ? joinSentence(key, join.epic, place, named)
       : moveSentence(key, from === to, place, sprint?.name ?? null, named);
@@ -1102,16 +1102,17 @@ export class BacklogPage {
     return done.ok;
   }
 
-  /** A created issue is named in a toast with its link (it may sit on a page of the backlog not loaded: plan decision 34); one the filter hides says so, in the issue list's words (filters design). Placed in a sprint, the lists are read again quietly so it shows there, and whether the filter hides it is known from that answer. */
+  /** A created issue is named in a toast with its link (it may sit on a page of the backlog not loaded: plan decision 34); one the filter hides says so, in the issue list's words (filters design). Placed in a sprint, the lists are read again quietly so it shows there, and whether the filter hides it is known from that answer; the folded active sprint is never read, so there it is the create's own answer. */
   protected async created({ key, sprint, sprintFailed }: NewIssueCreated): Promise<void> {
     let hidden = this.hidden === key;
     this.hidden = null;
     if (sprint !== null) {
       await this.store.refresh();
       if (this.left) return;
-      hidden =
-        this.filtered() &&
-        ![...this.store.lists().values()].some((items) => items.some((item) => item.key === key));
+      if (!this.folded(sprint))
+        hidden =
+          this.filtered() &&
+          ![...this.store.lists().values()].some((items) => items.some((item) => item.key === key));
     }
     this.toasts.show(
       sprintFailed ??
