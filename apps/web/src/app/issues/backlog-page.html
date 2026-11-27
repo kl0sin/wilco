@@ -83,6 +83,7 @@
         [revision]="store.shownRevision()"
         [epic]="epicShown()"
         [failed]="store.updateFailed()"
+        [clearable]="filtered()"
         (clear)="clear()"
         (again)="againUpdate()"
       />

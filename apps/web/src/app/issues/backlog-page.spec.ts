@@ -2104,8 +2104,13 @@ describe('BacklogPage, under a filter (filters design)', () => {
       fixture.detectChanges();
       expect(keys('Backlog')).toEqual(['FLT-529', 'FLT-530']);
       expect(el.querySelector('app-page-state')).toBeNull();
-      // The Showing line comes with the answer, in the frame the rows change (filters design, "Anti-goals").
-      expect(line(el)).toBeNull();
+      // The Showing line comes at once, as the board's: the last answer's sentence, no Clear filters yet, then "Updating…" once the wait lasts.
+      expect(words(line(el)?.querySelector('app-result-summary'))).toBe('Showing all issues.');
+      expect(button(line(el) as Element, 'Clear filters')).toBeUndefined();
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(words(line(el)?.querySelector('app-result-summary'))).toBe('Updating…');
+      });
       answer.open();
       await going;
       await fixture.whenStable();

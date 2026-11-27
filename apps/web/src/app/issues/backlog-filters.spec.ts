@@ -15,6 +15,7 @@ import { OFFLINE } from './testing';
     [revision]="revision()"
     [epic]="epic()"
     [failed]="failed()"
+    [clearable]="clearable()"
     (clear)="clears = clears + 1"
     (again)="agains = agains + 1"
   />`,
@@ -25,6 +26,7 @@ class Host {
   readonly revision = signal(1);
   readonly epic = signal<EpicRef | null>(null);
   readonly failed = signal(false);
+  readonly clearable = signal(true);
   clears = 0;
   agains = 0;
 }
@@ -44,6 +46,15 @@ async function render(change: (host: Host) => void = () => undefined) {
 }
 
 describe('BacklogFilters (the backlog’s Showing line)', () => {
+  it('offers no Clear filters while the lists shown are not filtered (a first filter on its way), as the board', async () => {
+    const { el, text, button } = await render((host) => {
+      host.text.set('Showing all issues.');
+      host.clearable.set(false);
+    });
+    expect(text(el.querySelector('p.summary'))).toBe('Showing all issues.');
+    expect(button('Clear filters')).toBeUndefined();
+  });
+
   it('says the sentence through the summary, with Clear filters after it, in one paragraph as the board’s line', async () => {
     const { el, text, button, host, fixture } = await render();
     const line = el.querySelector('p.summary');

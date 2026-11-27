@@ -204,9 +204,11 @@ export class BacklogPage {
   protected readonly filtered = computed(() => hasFilters(this.store.shown()));
   protected readonly nothing = NOTHING_MATCHES;
   protected readonly epicsHead = EPICS_HEAD;
-  /** The Showing line (filters design, "Anti-goals"): it comes with the first filtered answer and goes with the answer of Clear filters, in the frame the rows change, so the panes shift by its one line then and at no other time; and after a change that failed. */
+  /** The Showing line, as the board's: it comes as soon as the address is filtered (the last answer's sentence, "Updating…" once the wait lasts) and goes with the answer of Clear filters, so the panes shift by its one line then and at no other time; and after a change that failed. */
   protected readonly showing = computed(
-    () => this.store.state() === 'ready' && (this.filtered() || this.store.updateFailed()),
+    () =>
+      this.store.state() === 'ready' &&
+      (hasFilters(this.filters()) || this.filtered() || this.store.updateFailed()),
   );
   /** What the lists shown show, never how many (`summary`). */
   protected readonly summaryText = computed(() =>

@@ -1,7 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
 
-// The backlog's Showing line (filters design, "The web: the page"; plan Task 3.2): the board's line and rules, measured where jsdom cannot. The samples sit in the Planning section, filtered, one epic, updating and failed.
+// The backlog's Showing line (filters design, "The web: the page"; plan Task 3.2): the board's line and rules, measured where jsdom cannot. The samples sit in the Planning section, filtered, one epic, updating, a first filter on its way and failed.
 const samples = (page: Page) =>
   page.locator('section[aria-labelledby="styleguide-planning"] .showing app-backlog-filters');
 const style = (locator: Locator, property: string) =>
@@ -29,13 +29,13 @@ for (const width of [1280, 390] as const)
       await page.emulateMedia({ colorScheme });
       await page.goto('/styleguide');
       const lines = samples(page);
-      await expect(lines).toHaveCount(3);
+      await expect(lines).toHaveCount(4);
       // The failed line is an alert: the styleguide shows it on demand.
       await page
         .locator('section[aria-labelledby="styleguide-planning"]')
         .getByRole('button', { name: 'Show the failed update' })
         .click();
-      await expect(lines).toHaveCount(4);
+      await expect(lines).toHaveCount(5);
       const small = await token(page, 'font-size', 'var(--fs-small)');
       const text2 = await token(page, 'color', 'var(--text2)');
       const danger = await token(page, 'color', 'var(--danger-text)');
@@ -71,11 +71,14 @@ for (const width of [1280, 390] as const)
       await expect(lines.nth(1).getByRole('link', { name: 'Open the epic' })).toBeVisible();
       // Updating: the spinner and the word once the wait lasted.
       await expect(lines.nth(2).locator('app-result-summary')).toHaveText('Updating…');
+      // A first filter on its way: the word once the wait lasted, and no Clear filters until the lists shown are filtered, as the board's line.
+      await expect(lines.nth(3).locator('app-result-summary')).toHaveText('Updating…');
+      await expect(lines.nth(3).getByRole('button', { name: 'Clear filters' })).toHaveCount(0);
       // Failed: the sentence in --danger-text, then Try again.
-      const alert = lines.nth(3).getByRole('alert');
+      const alert = lines.nth(4).getByRole('alert');
       await expect(alert).toHaveText('The backlog could not be updated.');
       expect(await style(alert, 'color')).toBe(danger);
-      await expect(lines.nth(3).getByRole('button', { name: 'Try again' })).toBeVisible();
+      await expect(lines.nth(4).getByRole('button', { name: 'Try again' })).toBeVisible();
       // No horizontal scroll.
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),

@@ -160,13 +160,23 @@ const END_HOLD_MS = 10_000;
       </app-backlog-list>
     </div>
 
-    <!-- The backlog's Showing line (filters design), as the page draws it under its header: filtered, one epic alone, a change on its way, a change that failed. -->
+    <!-- The backlog's Showing line (filters design), as the page draws it under its header: filtered, one epic alone, a change on its way, a first filter on its way (no Clear filters yet), a change that failed. -->
     <!-- The failed line is an alert, as the page's is: shown on demand, so the page's other alerts are found alone. -->
-    <h3 i18n>Backlog Showing line: filtered, one epic, updating, and failed on demand</h3>
+    <h3 i18n>
+      Backlog Showing line: filtered, one epic, updating, a first filter on its way, and failed on
+      demand
+    </h3>
     <div class="showing">
       <app-backlog-filters class="filtered" [text]="showingAnna" [revision]="1" />
       <app-backlog-filters class="one-epic" [text]="showingEpic" [revision]="1" [epic]="offline" />
       <app-backlog-filters class="updating" [text]="showingAnna" [revision]="1" busy />
+      <app-backlog-filters
+        class="first"
+        [text]="showingAll"
+        [revision]="1"
+        busy
+        [clearable]="false"
+      />
       @if (failedShown()) {
         <app-backlog-filters class="failed" [text]="showingAnna" [revision]="1" failed />
       } @else {
@@ -278,6 +288,7 @@ const END_HOLD_MS = 10_000;
 })
 export class PlanningParts {
   protected readonly showingAnna = $localize`Showing issues assigned to Anna K.`;
+  protected readonly showingAll = $localize`Showing all issues.`;
   protected readonly showingEpic = $localize`Showing the issues of ${OFFLINE.title}:name:.`;
   protected readonly offline = OFFLINE;
   protected readonly failedShown = signal(false);

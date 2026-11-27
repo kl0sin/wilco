@@ -31,7 +31,7 @@ const UPDATE_FAILED = $localize`The backlog could not be updated.`;
       @if (shown) {
         <button type="button" appLink (click)="clear.emit()" i18n>Show all</button>
         <a appLink [routerLink]="['/issues', shown.key]" i18n>Open the epic</a>
-      } @else {
+      } @else if (clearable()) {
         <button type="button" appLink (click)="clear.emit()" i18n>Clear filters</button>
       }
     </p>
@@ -64,6 +64,8 @@ export class BacklogFilters {
   readonly epic = input<EpicRef | null>(null);
   /** The last filter change could not be read. */
   readonly failed = input(false, { transform: booleanAttribute });
+  /** The lists shown are filtered: Clear filters is offered (as on the board, not while only a first filter is on its way, nor after it failed). */
+  readonly clearable = input(true, { transform: booleanAttribute });
   readonly clear = output<void>();
   readonly again = output<void>();
   protected readonly failedText = UPDATE_FAILED;
