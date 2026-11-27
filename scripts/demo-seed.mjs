@@ -616,6 +616,32 @@ Part of this:
       labels: [],
       steps: [['Closed', 'anna', { resolution: "Won't do", note: 'No customer still uses fax.' }]],
     },
+    // Two deleted issues for Settings, Deleted issues (deleted issues plan, call 6): deleted through the API by the Admin named, so their history rows are real. The deleted epic is one of its own, with no issues: the four live epics keep theirs.
+    {
+      plan: 'backlog',
+      title: 'Route screen forgets the route after a phone call',
+      type: 'Bug',
+      by: 'jan',
+      assignee: 'piotr',
+      priority: 'high',
+      size: 'S',
+      labels: ['mobile'],
+      description: 'After a phone call the route screen shows the depot instead of the next stop.',
+      deleted: 'anna',
+    },
+    {
+      plan: 'backlog',
+      title: 'Route replay for dispatchers',
+      type: 'Epic',
+      color: 'olive',
+      by: 'piotr',
+      assignee: 'piotr',
+      priority: 'low',
+      size: 'L',
+      labels: [],
+      description: 'Play back a driver’s day on the map. Dropped for now.',
+      deleted: 'piotr',
+    },
   ],
 };
 
@@ -1191,10 +1217,15 @@ async function seedDispatch(people, fields) {
     { title: 'Push notification arrives twice when a route is reassigned to another driver' },
   ]);
   // Read back as they are now, since a sprint move does not answer the issue.
+  // The deleted ones last, as their Admins delete them: they leave the lists and the board.
+  for (const [i, item] of spec.issues.entries())
+    if (item.deleted) await api(people[item.deleted], 'DELETE', `/api/v1/issues/${issues[i].key}`);
   for (const [i, issue] of issues.entries())
-    issues[i] = await api(anna, 'GET', `/api/v1/issues/${issue.key}`);
-  const count = (test) => issues.filter(test).length;
-  return `${issues.length} issues: Sprint 1 ended early with ${keysOf('past').length} (one carried over), Sprint 2 active with ${count((issue) => issue.sprint?.number === 2)}, Sprint 3 planned with ${count((issue) => issue.sprint?.number === 3)}, ${count((issue) => !issue.sprint && !issue.resolvedAt)} in the backlog; 4 epics, ${spec.issues.filter((item) => item.epic).length} issues in them; fields Customer and Due on; 3 cards changed after Anna's last board visit`;
+    if (!spec.issues[i].deleted) issues[i] = await api(anna, 'GET', `/api/v1/issues/${issue.key}`);
+  const count = (test) =>
+    issues.filter((issue, i) => !spec.issues[i].deleted && test(issue)).length;
+  const deleted = spec.issues.filter((item) => item.deleted).length;
+  return `${issues.length - deleted} issues and ${deleted} deleted: Sprint 1 ended early with ${keysOf('past').length} (one carried over), Sprint 2 active with ${count((issue) => issue.sprint?.number === 2)}, Sprint 3 planned with ${count((issue) => issue.sprint?.number === 3)}, ${count((issue) => !issue.sprint && !issue.resolvedAt)} in the backlog; 4 epics, ${spec.issues.filter((item) => item.epic).length} issues in them; fields Customer and Due on; 3 cards changed after Anna's last board visit`;
 }
 
 async function seedDepot(people, fields) {

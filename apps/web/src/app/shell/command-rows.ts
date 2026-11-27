@@ -239,8 +239,8 @@ export function rootRows(sources: RootSources): RootRow[] {
     }
     for (const view of projectPages(key, true))
       pageRow(null, view, 'project', { ofCurrentProject: true });
-    // The settings' sections (command menu design, "Later"), by typing, for everyone who reads the project; General is the Settings row.
-    for (const section of settingsSections(key))
+    // The settings' sections (command menu design, "Later"), by typing, for everyone who reads the project, Deleted issues for its Admins only; General is the Settings row.
+    for (const section of settingsSections(key, item?.role === 'Admin'))
       add(
         `page-project-settings-${section.id}`,
         'project',
@@ -405,8 +405,11 @@ export function rootRows(sources: RootSources): RootRow[] {
   return rows;
 }
 
-/** The project's settings sections after General, with the settings nav's labels (settings-page.ts). */
-function settingsSections(key: string): { id: string; label: string; link: string }[] {
+/** The project's settings sections after General, with the settings nav's labels (settings-page.ts); Deleted issues last, for the project's Admins only (deleted issues design). */
+function settingsSections(
+  key: string,
+  admin: boolean,
+): { id: string; label: string; link: string }[] {
   const base = `/projects/${key}/settings`;
   return [
     { id: 'types', label: $localize`Issue types`, link: `${base}/types` },
@@ -414,6 +417,9 @@ function settingsSections(key: string): { id: string; label: string; link: strin
     { id: 'workflow', label: $localize`Workflow`, link: `${base}/workflow` },
     { id: 'fields', label: $localize`Fields`, link: `${base}/fields` },
     { id: 'changes', label: $localize`Changes`, link: `${base}/changes` },
+    ...(admin
+      ? [{ id: 'deleted', label: $localize`Deleted issues`, link: `${base}/deleted` }]
+      : []),
   ];
 }
 

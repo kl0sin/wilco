@@ -2,6 +2,7 @@ import type {
   ConfigChange,
   ConfigChangePage,
   CustomField,
+  DeletedIssueItem,
   FieldSwitch,
   IssueType,
   ProjectDetail,
@@ -186,4 +187,24 @@ export const FLEET_CHANGES: ConfigChangePage = {
     }),
   ],
   nextCursor: 'page-2',
+};
+
+export const PIOTR_REF = person(2, 'Piotr');
+
+/** One of Fleet's deleted issues as `GET /projects/FLT/deleted-issues` lists it: a bug deleted by Anna K., restorable, unless the rest says otherwise. */
+export const deletedItem = (
+  number: number,
+  title: string,
+  rest: Partial<DeletedIssueItem> & { at?: string; by?: DeletedIssueItem['deleted']['by'] } = {},
+): DeletedIssueItem => {
+  const { at = '2026-11-27T10:00:00.000Z', by = ANNA_REF, ...item } = rest;
+  return {
+    id: id(1000 + number),
+    key: `FLT-${number}`,
+    title,
+    type: BUG,
+    deleted: { at, by },
+    restorable: true,
+    ...item,
+  };
 };

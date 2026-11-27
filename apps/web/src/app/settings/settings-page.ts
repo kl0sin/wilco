@@ -8,13 +8,14 @@ import {
   input,
   untracked,
 } from '@angular/core';
-import { RouterLink, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterOutlet, isActive } from '@angular/router';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { refocusAfterRender } from '../ui/atoms/refocus';
+import { reordering } from '../ui/atoms/reorder-motion';
 import { Retry } from '../ui/atoms/retry';
 import { Page } from '../ui/layout/page';
 import { Split } from '../ui/layout/split';
@@ -24,7 +25,7 @@ import { PageState } from '../ui/molecules/page-state';
 import { SettingsNav } from './settings-nav';
 import { SettingsStore } from './settings.store';
 
-/** A project's settings (settings-general frames 01 and 11 to 17, 22): the header (the project tile, the crumb back to its issues and the h1 "Settings"), the archived banner with Unarchive for an Admin, then the nav column and the section in a split with an aside: beside General the preview of the project as others see it, which General's draft feeds through the store as one types; beside the other sections the "What settings change" note. A container: it provides `SettingsStore` to the sections its outlet shows, loads it when the key changes, and shows loading, failed (Try again) and missing. Members and Viewers read every section; the lead tells them why nothing can be changed (decision 36). */
+/** A project's settings (settings-general frames 01 and 11 to 17, 22): the header (the project tile, the crumb back to its issues and the h1 "Settings"), the archived banner with Unarchive for an Admin, then the nav column and the section in a split with an aside: beside General the preview of the project as others see it, which General's draft feeds through the store as one types; beside the other sections the "What settings change" note. A container: it provides `SettingsStore` to the sections its outlet shows, loads it when the key changes, and shows loading, failed (Try again) and missing. Members and Viewers read every section but Deleted issues, which the nav offers to Admins only; the lead tells them why nothing can be changed (decision 36). */
 @Component({
   selector: 'app-settings-page',
   imports: [
@@ -176,9 +177,10 @@ export class SettingsPage {
   protected readonly readOnlyLead = $localize`Only project Admins can change these settings.`;
   /** The skeleton nav's bars, as wide as the section names roughly are. */
   protected readonly navWait = ['55%', '65%', '50%', '58%', '45%', '62%'];
-  /** The six sections, in the order a person meets them (settings-general frame 01). */
+  /** The sections, in the order a person meets them (settings-general frame 01); Deleted issues last, for the project's Admins only (deleted issues design). */
   protected readonly sections = computed(() => {
     const base = ['/projects', this.key(), 'settings'];
+    const admin = this.store.project()?.role === 'Admin';
     return [
       { label: $localize`General`, link: base },
       { label: $localize`Issue types`, link: [...base, 'types'] },
@@ -186,8 +188,25 @@ export class SettingsPage {
       { label: $localize`Workflow`, link: [...base, 'workflow'] },
       { label: $localize`Fields`, link: [...base, 'fields'] },
       { label: $localize`Changes`, link: [...base, 'changes'] },
+      ...(admin ? [{ label: $localize`Deleted issues`, link: [...base, 'deleted'] }] : []),
     ];
   });
+  private readonly router = inject(Router);
+  /** Deleted issues is the section shown: the aside says what a deleted issue keeps, since a restore is in the issue's history, not in Changes. The router's `isActive` signal, as the nav's. */
+  private readonly deletedShown = computed(() =>
+    isActive(
+      this.router.createUrlTree(['/projects', this.key(), 'settings', 'deleted']),
+      this.router,
+      {
+        paths: 'exact',
+        queryParams: 'ignored',
+        fragment: 'ignored',
+        matrixParams: 'ignored',
+      },
+    ),
+  );
+  protected readonly onDeleted = computed(() => this.deletedShown()());
+  protected readonly asideSliding = computed(() => reordering().has('deleted-issues'));
 
   constructor() {
     effect(() => {

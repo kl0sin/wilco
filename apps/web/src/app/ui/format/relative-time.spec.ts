@@ -1,7 +1,7 @@
 import { LOCALE_ID } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { NOW } from './now';
-import { RelativeTimePipe, relativeTime } from './relative-time';
+import { RelativeTimePipe, relativeTime, sentenceTime } from './relative-time';
 
 const NOW_ISO = '2026-11-20T14:35:00Z';
 
@@ -46,5 +46,23 @@ describe('RelativeTimePipe', () => {
       '3 godziny temu',
     );
     expect(TestBed.inject(LOCALE_ID)).toBe('en-US');
+  });
+});
+
+describe('sentenceTime', () => {
+  // Local times: the day a time falls on is the viewer's.
+  const now = new Date(2026, 10, 27, 14, 0);
+  it.each([
+    [new Date(2026, 10, 27, 13, 59, 40), 'just now', false],
+    [new Date(2026, 10, 27, 12, 0), '2 hours ago', false],
+    [new Date(2026, 10, 26, 9, 0), 'yesterday', false],
+    // More than a day back and still yesterday on the calendar: relativeTime's own word.
+    [new Date(2026, 10, 26, 8, 0), 'yesterday', false],
+    // Two or more calendar days back: lastChange's day, said with "on", whatever the hours.
+    [new Date(2026, 10, 25, 23, 0), 'Wed 25 Nov', true],
+    [new Date(2026, 10, 3, 9, 0), '3 Nov', true],
+  ])('words %s as %s, after "on" %s', (at, words, on) => {
+    expect(sentenceTime(at, now)).toEqual({ words, on });
+    expect(relativeTime(at, now)).toBe(words);
   });
 });

@@ -9,6 +9,7 @@ import { fakeServer, type Call, type Reply } from '../api/testing';
 import { ToastService } from '../toasts/toast.service';
 import { Toasts } from '../toasts/toasts';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
+import { reordering } from '../ui/atoms/reorder-motion';
 import { fakeClock } from '../ui/atoms/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -3831,6 +3832,46 @@ describe('IssuePage, linked issues', () => {
       [],
       'What this issue waits for, blocks or repeats.',
     ]);
+  });
+
+  it('takes a removed link out, and puts it back on Undo, inside the reorder motion of the links, focus never on the body in between (deleted issues design, open question 9)', async () => {
+    const seen: string[][] = [];
+    const focused: (Element | null)[] = [];
+    vi.stubGlobal('ViewTransition', { prototype: { types: null } });
+    Object.assign(document, {
+      startViewTransition: ({ update, types }: { update: () => void; types: string[] }) => {
+        seen.push([...types, ...reordering()]);
+        update();
+        focused.push(document.activeElement);
+        return { finished: Promise.resolve() };
+      },
+    });
+    try {
+      const wait = gate();
+      const p = await page(
+        [BLOCKER, BLOCKS],
+        { [del(BLOCKER)]: { status: 204 }, [POST]: { status: 201, body: AGAIN } },
+        { held: { [POST]: wait.promise } },
+      );
+      p.remove('FLT-212')?.focus();
+      p.remove('FLT-212')?.click();
+      await vi.waitFor(() => expect(p.keys()).toEqual(['FLT-230']));
+      expect(focused).toEqual([p.remove('FLT-230')]);
+      // Undo pressed in the toast: its button goes with the press, and focus with it.
+      (document.activeElement as HTMLElement | null)?.blur();
+      toasts().current()?.action?.run();
+      await vi.waitFor(() => expect(p.keys()).toEqual(['FLT-212', 'FLT-230']));
+      expect(focused.at(-1)).toBe(p.remove('FLT-212'));
+      wait.open();
+      await p.fixture.whenStable();
+      expect(seen).toEqual([
+        ['reorder', 'links'],
+        ['reorder', 'links'],
+      ]);
+    } finally {
+      delete (document as { startViewTransition?: unknown }).startViewTransition;
+      vi.unstubAllGlobals();
+    }
   });
 
   it('ignores a second press on Remove while the first is on its way', async () => {

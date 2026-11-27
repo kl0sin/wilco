@@ -71,6 +71,8 @@ let rows = 0;
       /* The card grid carries the inset as its padding (padding on a subgrid would shift only its edge cells, not its tracks): the row reaches back over it, so its hover, divider and ring span the card, and its cells stay on the card's tracks. */
       margin-inline: calc(-1 * var(--entries-inset)) calc(-1 * var(--space-12));
       padding-inline: var(--entries-inset) var(--space-12);
+      /* Its picture while it leaves or returns is drawn on the card's surface (motion.css). */
+      view-transition-class: wl-row;
     }
     .glyph {
       grid-column: 1;

@@ -799,6 +799,8 @@ test('every variant shows its spinner once the wait has lasted, the ghost too', 
     'Saving a line',
     'Saving a ghost',
     'Revoking',
+    // Settings, Deleted issues: a row busy restoring (deleted issues plan task 2.7).
+    'Restore',
     // The composer sending (comments plan Task 3.9): Comment with its key cap, whose keys differ by platform.
     expect.stringMatching(/^Comment/),
   ]);

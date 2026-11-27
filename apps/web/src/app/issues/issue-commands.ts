@@ -23,7 +23,7 @@ import { sprintPlace } from './property-options';
 export interface IssueCommandSources {
   /** The key in the address. */
   key: string;
-  state: 'loading' | 'ready' | 'missing' | 'failed';
+  state: 'loading' | 'ready' | 'missing' | 'failed' | 'deleted';
   issue: Issue | null;
   project: ProjectDetail | null;
   people: readonly PersonRef[];

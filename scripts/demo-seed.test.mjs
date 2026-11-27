@@ -65,7 +65,7 @@ test('DSP: the active sprint shows every status of the workflow', () => {
 });
 
 test('DSP: four epics with the prototype’s colours, about twenty issues in them, and an empty one', () => {
-  const epics = DISPATCH.issues.filter((issue) => issue.type === 'Epic');
+  const epics = DISPATCH.issues.filter((issue) => issue.type === 'Epic' && !issue.deleted);
   assert.deepEqual(
     epics.map((epic) => [epic.title, epic.color]),
     [
@@ -92,4 +92,19 @@ test('DSP: four epics with the prototype’s colours, about twenty issues in the
       children.some((child) => child.plan === plan),
       `an issue with an epic in ${plan}`,
     );
+});
+
+test('DSP: two deleted issues, a bug deleted by Anna and an epic with no issues deleted by Piotr, both by an Admin', () => {
+  const deleted = DISPATCH.issues.filter((issue) => issue.deleted);
+  assert.deepEqual(
+    deleted.map((issue) => [issue.title, issue.type, issue.deleted]),
+    [
+      ['Route screen forgets the route after a phone call', 'Bug', 'anna'],
+      ['Route replay for dispatchers', 'Epic', 'piotr'],
+    ],
+  );
+  // Anna owns the organisation; Piotr administers Dispatch.
+  assert.equal(DISPATCH.members.piotr, 'Admin');
+  const titles = new Set(deleted.map((issue) => issue.title));
+  assert.ok(!DISPATCH.issues.some((issue) => titles.has(issue.epic)), 'no issue in a deleted epic');
 });

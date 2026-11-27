@@ -11,6 +11,7 @@ import {
 } from '@angular/core';
 import type { IssueLink, IssueListItem, LinkAs, ProjectListItem } from '@wilco/contracts';
 import type { RecentIssue } from '../commands/recent-issues';
+import { reordering } from '../ui/atoms/reorder-motion';
 import { mayWork } from '../session/project-role';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
@@ -62,11 +63,18 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
       @if (links().length || picking()) {
         <div
           class="wl-card links"
+          [style.view-transition-name]="sliding() ? 'links-card' : null"
           [class.under-lead]="!links().length"
           [style.--links-remove]="removable() ? null : '0px'"
         >
           @for (group of groups(); track group.as; let last = $last) {
-            <h3 [id]="uid + '-' + group.as" [class.blocked]="group.blocked">{{ group.label }}</h3>
+            <h3
+              [id]="uid + '-' + group.as"
+              [class.blocked]="group.blocked"
+              [style.view-transition-name]="sliding() ? 'links-' + group.as : null"
+            >
+              {{ group.label }}
+            </h3>
             <ul
               class="wl-list"
               [class.last]="last && !picking()"
@@ -79,8 +87,11 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
                   [link]="link"
                   [canRemove]="mayRemove(link)"
                   [pending]="pending().has(link.id)"
-                  [animate.enter]="entering()"
-                  animate.leave="wl-fade-out"
+                  [animate.enter]="sliding() ? [] : entering()"
+                  [style.view-transition-name]="sliding() ? 'row-' + link.issue.id : null"
+                  [style.view-transition-class]="
+                    sliding() && pending().has(link.id) ? 'wl-row wl-arriving' : null
+                  "
                   (remove)="remove.emit($event)"
                 ></li>
               }
@@ -89,6 +100,7 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
           @if (picking()) {
             <app-link-picker
               [id]="uid + '-picker'"
+              [style.view-transition-name]="sliding() ? 'links-picker' : null"
               [class.under]="links().length > 0"
               [issue]="issue()"
               [links]="links()"
@@ -163,6 +175,8 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
       column-gap: var(--space-10);
       margin-block-start: var(--space-12);
       padding: 0 var(--space-12) var(--space-6) var(--entries-inset);
+      /* While a row leaves or returns, its picture stretches to its new height under the sliding rows (motion.css, wl-card). */
+      view-transition-class: wl-card;
     }
     .links.under-lead {
       margin-block-start: var(--space-16);
@@ -175,6 +189,8 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
       line-height: var(--lh-caption);
       font-weight: var(--fw-semibold);
       color: var(--text3);
+      /* Its picture, as a row's, is drawn on the card's surface while it slides, so it covers a row fading under it. */
+      view-transition-class: wl-row;
     }
     h3.blocked {
       color: var(--chip-danger-text);
@@ -257,6 +273,8 @@ export class LinksSection {
     }).filter((group) => group.links.length > 0),
   );
   protected readonly removable = computed(() => this.links().some((link) => this.mayRemove(link)));
+  /** A row leaves or returns (a remove, its Undo): the rows, the group heads, the picker and the card take names and slide in the page's reorder motion; a row that returns takes the transition's fade, not its own enter. */
+  protected readonly sliding = computed(() => reordering().has('links'));
 
   constructor() {
     afterNextRender(() => this.entering.set(['wl-enter']));

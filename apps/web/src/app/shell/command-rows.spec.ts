@@ -334,6 +334,35 @@ describe('rootRows', () => {
     expect(rank('workflow', rows)[0]?.rows[0]?.row.id).toBe('page-project-settings-workflow');
   });
 
+  it('offers Deleted issues in Settings, last, to the project’s Admins only (deleted issues design)', () => {
+    const admin = rootRows(
+      sources('/projects/DSP/settings/deleted', { projects: [{ ...DISPATCH, role: 'Admin' }] }),
+    ).filter((row) => row.id.startsWith('page-project-settings-'));
+    expect(admin.at(-1)).toMatchObject({
+      id: 'page-project-settings-deleted',
+      typedOnly: true,
+      view: { label: 'Deleted issues', sub: 'in Settings', current: true },
+      run: { kind: 'close' },
+    });
+    const shown = (role: 'Member' | 'Viewer' | 'Admin', projects = true) =>
+      rootRows(
+        sources('/projects/DSP', {
+          projects: projects ? [{ ...DISPATCH, role }] : null,
+        }),
+      ).some((row) => row.id === 'page-project-settings-deleted');
+    expect([shown('Admin'), shown('Member'), shown('Viewer'), shown('Admin', false)]).toEqual([
+      true,
+      false,
+      false,
+      false,
+    ]);
+    // Typed: “deleted” finds it first for an Admin.
+    const typed = rootRows(
+      sources('/projects/DSP', { projects: [{ ...DISPATCH, role: 'Admin' }] }),
+    );
+    expect(rank('deleted', typed)[0]?.rows[0]?.row.id).toBe('page-project-settings-deleted');
+  });
+
   it('offers Issues assigned to… in the current project by typing, as a step', () => {
     const rows = rootRows(sources('/projects/DSP/board'));
     const assigned = rows.find((row) => row.id === 'assigned-to');

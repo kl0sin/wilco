@@ -3,6 +3,7 @@ import { Dialog } from '@angular/cdk/dialog';
 import {
   ApplicationRef,
   Component,
+  LOCALE_ID,
   DestroyRef,
   ElementRef,
   Injector,
@@ -26,7 +27,11 @@ import type {
   Status,
   UpdateIssue,
 } from '@wilco/contracts';
+import { DeletedIssues } from '../api/deleted-issues';
+import { ButtonDirective } from '../ui/atoms/button';
 import { LinkDirective } from '../ui/atoms/link';
+import { NOW } from '../ui/format/now';
+import { sentenceTime } from '../ui/format/relative-time';
 import { Icon } from '../ui/atoms/icon';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { waitSeen } from '../ui/atoms/wait-seen';
@@ -50,6 +55,7 @@ import {
   IssueStore,
   type CommentOutcome,
   type ParentOutcome,
+  type Slide,
   type StreamItem,
 } from './issue.store';
 import { undoMessage, undoNotSaved } from './backlog-messages';
@@ -62,7 +68,7 @@ import { forgetIssue, readRecentIssues, rememberIssue } from '../commands/recent
 import { copyLine } from './board-words';
 import { issueCommands } from './issue-commands';
 import { orderTargets } from './move-order';
-import { reducedMotion } from '../ui/atoms/reorder-motion';
+import { reducedMotion, reordering, withReorderMotion } from '../ui/atoms/reorder-motion';
 import { readShow, rememberShow } from './activity-show';
 import { SAVE_MESSAGES, isSaveMessage } from './save-messages';
 import { announcePolitely } from '../ui/atoms/announce';
@@ -126,6 +132,7 @@ const SCROLL_WAIT_MS = 1000;
   selector: 'app-issue-page',
   imports: [
     RouterLink,
+    ButtonDirective,
     LinkDirective,
     Icon,
     ProjectTile,
@@ -187,7 +194,8 @@ const SCROLL_WAIT_MS = 1000;
     }
     /* issue-c frame 20: the conflict 20 above the key line; the archived banner too (settings-issue-fields frame 08). */
     app-conflict-banner,
-    .archived {
+    .archived,
+    .deleted {
       margin-block-end: var(--space-20);
     }
     /* The issue arrives as the project list's rows do after a skeleton: a fade, opacity only, and only when the skeleton came into sight, so a quick load does not stack a second movement on the page enter (4.2). */
@@ -264,7 +272,40 @@ export class IssuePage {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly session = inject(SessionStore);
   /** From the caller's role in the project (decision 6), never the session's rules: a Viewer changes nothing, a Member of a private project may. */
-  protected readonly canUpdate = computed(() => mayWork(this.store.project()));
+  protected readonly canUpdate = computed(
+    () => this.store.state() === 'ready' && mayWork(this.store.project()),
+  );
+  private readonly deletedIssues = inject(DeletedIssues);
+  private readonly now = inject(NOW);
+  private readonly locale = inject(LOCALE_ID);
+  /** The banner's Restore is on its way. */
+  protected readonly restoring = signal(false);
+  /** A restore's Undo is on its way: a second press sends nothing. */
+  private undoingRestore = false;
+  /** The deleted page's banner (deleted issues design): who deleted it and when ("When, in a sentence"), that only Admins see it, and why it cannot be restored when it cannot. */
+  protected readonly deletedWords = computed(() => {
+    const deletion = this.store.deletion();
+    const key = this.store.issue()?.key ?? this.key();
+    if (!deletion) return '';
+    const name = deletion.deleted.by.name;
+    const { words, on } = sentenceTime(new Date(deletion.deleted.at), this.now(), this.locale);
+    const said = on
+      ? $localize`${key}:key: was deleted by ${name}:name: on ${words}:date:.`
+      : $localize`${key}:key: was deleted by ${name}:name: ${words}:when:.`;
+    const only = $localize`Only Admins see this page.`;
+    return deletion.restorable
+      ? `${said} ${only}`
+      : `${said} ${only} ${$localize`It cannot be restored: its status or type was retired after it was deleted.`}`;
+  });
+  /** Restore in the banner: for the project's Admins, in a project that is not archived, when its status and type are still there. */
+  protected readonly mayRestore = computed(() => {
+    const project = this.store.project();
+    return (
+      !!this.store.deletion()?.restorable &&
+      project?.role === 'Admin' &&
+      project.archivedAt === null
+    );
+  });
   protected readonly openChildren = openChildren;
   protected readonly skeletonRows = skeletonRows;
   protected readonly doneFold = doneFold;
@@ -385,6 +426,21 @@ export class IssuePage {
   private undoOffer: IssueLink | null = null;
   /** Rows whose remove is on its way (by the other end's id): a second press does nothing. */
   private readonly unlinking = new Set<string>();
+  /** Where focus goes when a change of the links list took the focused control away: set before each change. */
+  private linkFocus: () => HTMLElement | null = () => null;
+  /** A change of the links list inside the reorder motion (design system 4.2; deleted issues design, open question 9): the leaving row's picture fades while the rows under it, the card's edge and Activity slide, the returning row's fades in; focus, when the change took it away, goes to `linkFocus` as soon as the change has rendered, never resting on the body. */
+  private readonly slideLinks: Slide = (change) =>
+    withReorderMotion(
+      () => {
+        change();
+        refocusAfterRender(this.injector, this.host, () => this.linkFocus());
+      },
+      this.app,
+      reducedMotion(),
+      ['links'],
+    );
+  /** Activity, under the links, slides with them while a link row leaves or returns. */
+  protected readonly linksSliding = computed(() => reordering().has('links'));
   /** What the command menu offers on this page (design 2026-11-24): the issue's verbs, built from what the page shows, each ending in the page's own handler. A commit that saved puts focus on the heading when the change took the focused control away (the status pill with no move left). */
   private readonly commands = computed(() =>
     issueCommands(
@@ -490,7 +546,7 @@ export class IssuePage {
   private async removeIssue(): Promise<void> {
     const issue = this.store.issue();
     const project = this.store.project();
-    if (!issue || !project) return;
+    if (!issue || !project || this.store.state() !== 'ready') return;
     const key = issue.key;
     let outcome: CommentOutcome = { ok: false, reason: 'dropped' };
     const done = await this.confirm.confirm({
@@ -517,6 +573,38 @@ export class IssuePage {
       else if (outcome.reason !== 'dropped')
         this.toasts.show($localize`${key}:key: was not deleted. Try again.`);
     }
+    refocusAfterRender(this.injector, this.host);
+  }
+
+  /** The deleted page's Restore (deleted issues design): the live page read in its place, focus on its h1, and the toast with Undo. Refused, the banner stays and the toast says why; focus goes to the h1 when Restore went with the reread project. */
+  protected async restore(): Promise<void> {
+    const key = this.store.issue()?.key;
+    if (!key || this.restoring()) return;
+    this.restoring.set(true);
+    const outcome = await this.store.restore();
+    this.restoring.set(false);
+    if (outcome.ok) {
+      this.toasts.show($localize`${key}:key: restored.`, 'done', undefined, {
+        label: UNDO,
+        run: () => void this.undoRestore(key),
+      });
+      afterNextRender(() => focusHeading(this.host), { injector: this.injector });
+      return;
+    }
+    this.toasts.show(this.deletedIssues.refusalText(key, outcome.reason, 'restore'));
+    refocusAfterRender(this.injector, this.host);
+  }
+
+  /** The Undo of the banner's restore: deleted again with no confirm, out of Recent (the live page had put it back), and the deleted page again with "deleted." and no Undo. */
+  private async undoRestore(key: string): Promise<void> {
+    if (this.undoingRestore) return;
+    this.undoingRestore = true;
+    const outcome = await this.store.deleteAgain();
+    this.undoingRestore = false;
+    if (outcome.ok) {
+      forgetIssue(this.session.person()?.id, key);
+      this.toasts.show($localize`${key}:key: deleted.`, 'done');
+    } else this.toasts.show(this.deletedIssues.refusalText(key, outcome.reason, 'delete'));
     refocusAfterRender(this.injector, this.host);
   }
 
@@ -1219,7 +1307,12 @@ export class IssuePage {
     );
     const around = [buttons[at + 1], buttons[at - 1]];
     const key = link.issue.key;
-    const outcome = await this.store.removeLink(link).finally(() => this.unlinking.delete(other));
+    this.linkFocus = () =>
+      around.find((button) => button?.isConnected) ??
+      this.host.querySelector<HTMLElement>('app-links-section .head button');
+    const outcome = await this.store
+      .removeLink(link, this.slideLinks)
+      .finally(() => this.unlinking.delete(other));
     const moveOn = () =>
       this.soon(() => {
         const next = around.find(
@@ -1254,9 +1347,19 @@ export class IssuePage {
     if (this.undoOffer !== link) return;
     this.undoOffer = null;
     const key = link.issue.key;
-    // Said at once, as the row shows back at once, the board's Undo pattern ("Moved DSP-6 back to To do."); the toast's status region says it, and a refusal replaces it.
-    this.toasts.show(putBack(key), 'done');
-    const undoing = this.store.undoRemove(link);
+    this.linkFocus = () =>
+      this.host.querySelector<HTMLElement>(
+        `app-links-section button.remove[aria-label="${removeName(key)}"]`,
+      );
+    // Said as the row shows back, the board's Undo pattern ("Moved DSP-6 back to To do."): in the same change, so the toast's Undo (with focus on it) goes in the render that brings the row and its Remove, and focus never rests on the body. The toast's status region says it, and a refusal replaces it.
+    let said = false;
+    const undoing = this.store.undoRemove(link, (change) =>
+      this.slideLinks(() => {
+        if (!said) this.toasts.show(putBack(key), 'done');
+        said = true;
+        change();
+      }),
+    );
     this.soon(() => this.linksSection()?.focusRemove(link.id));
     const outcome = await undoing;
     if (outcome.ok || outcome.reason === 'dropped') return;

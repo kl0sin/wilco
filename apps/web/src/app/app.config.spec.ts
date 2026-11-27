@@ -111,6 +111,8 @@ describe('appConfig', () => {
       ['workflow', true, 1],
       ['fields', true, 0],
       ['changes', true, 0],
+      // Deleted issues (deleted issues design): its own chunk, for the project's Admins.
+      ['deleted', true, 0],
     ]);
   });
   it('loads the organisation’s settings lazily with General and Custom fields as sections, General asking before a draft is left, Custom fields titled as before', () => {

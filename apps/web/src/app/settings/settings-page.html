@@ -78,7 +78,8 @@
         <app-settings-nav label="Project settings" i18n-label [items]="sections()" />
         <app-split>
           <div main><router-outlet /></div>
-          <aside aside>
+          <!-- Under 900 the aside stands under the section: it slides with a Deleted issues row that leaves or returns. -->
+          <aside aside [style.view-transition-name]="asideSliding() ? 'settings-aside' : null">
             <!-- Beside General: the project as others would see it, following the draft (d-beacon-signal settings.html, its preview card; the mockup's panel around it is left out, so the card is the one box). -->
             @if (store.preview(); as preview) {
               <h2 class="wl-heading-small" i18n>How others see it</h2>
@@ -108,7 +109,14 @@
               }
             } @else {
               <h2 class="wl-heading-small" i18n>What settings change</h2>
-              <p i18n>Changes apply to this project only. Every change is kept in Changes.</p>
+              @if (onDeleted()) {
+                <p i18n>
+                  A deleted issue keeps its history, comments and links. Restored, it goes back to
+                  its place in your order.
+                </p>
+              } @else {
+                <p i18n>Changes apply to this project only. Every change is kept in Changes.</p>
+              }
             }
           </aside>
         </app-split>

@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -13,6 +14,10 @@ import { TypesSection } from './types-section';
 import { FLEET_SETTINGS, answered, refused, settingsAs } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
+
+/** A section that draws nothing: the aside's sentence follows the address, not the section. */
+@Component({ template: '' })
+class Blank {}
 const ARCHIVED = '2026-11-13T09:00:00.000Z';
 
 async function render(
@@ -67,10 +72,29 @@ describe('SettingsPage', () => {
       '/projects/FLT/settings/workflow',
       '/projects/FLT/settings/fields',
       '/projects/FLT/settings/changes',
+      // An Admin's seventh section, last (deleted issues design).
+      '/projects/FLT/settings/deleted',
     ]);
+    expect(nav?.querySelector('li:last-child a')?.textContent?.trim()).toBe('Deleted issues');
     // The nav comes before the content in the reading order, the note after it.
     expect(el.querySelector('aside')?.textContent).toContain('What settings change');
   });
+
+  it.each(['Member', 'Viewer'] as const)(
+    'shows a %s no Deleted issues in the nav',
+    async (role) => {
+      const { el } = await render({ 'GET /projects/FLT/settings': ok(settingsAs(role)) });
+      const links = [...el.querySelectorAll('nav[aria-label="Project settings"] a')];
+      expect(links.map((link) => link.textContent?.trim())).toEqual([
+        'General',
+        'Issue types',
+        'Statuses',
+        'Workflow',
+        'Fields',
+        'Changes',
+      ]);
+    },
+  );
 
   it('shows loading, failed with Try again, and missing states', async () => {
     let release: () => void = () => undefined;
@@ -196,6 +220,7 @@ describe('SettingsPage', () => {
                 children: [
                   { path: '', component: GeneralSection },
                   { path: 'types', component: TypesSection },
+                  { path: 'deleted', component: Blank },
                 ],
               },
             ],
@@ -275,6 +300,24 @@ describe('SettingsPage', () => {
       await TestBed.inject(Router).navigateByUrl('/projects/FLT/settings/types');
       await settle();
       expect(aside()?.querySelector('h2')?.textContent?.trim()).toBe('What settings change');
+      el.remove();
+    });
+
+    it('keeps the aside’s heading beside Deleted issues and says what a deleted issue keeps there, and the usual note again after it', async () => {
+      const { el, settle } = await routed(
+        { 'GET /projects/FLT/settings': ok(FLEET_SETTINGS) },
+        '/projects/FLT/settings/deleted',
+      );
+      expect(blocks(el.querySelector('aside'))).toEqual([
+        'What settings change',
+        'A deleted issue keeps its history, comments and links. Restored, it goes back to its place in your order.',
+      ]);
+      await TestBed.inject(Router).navigateByUrl('/projects/FLT/settings/types');
+      await settle();
+      expect(blocks(el.querySelector('aside'))).toEqual([
+        'What settings change',
+        'Changes apply to this project only. Every change is kept in Changes.',
+      ]);
       el.remove();
     });
 

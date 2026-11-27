@@ -2,6 +2,7 @@ import { Injectable, PendingTasks, inject, signal } from '@angular/core';
 import {
   activityPageSchema,
   commentSchema,
+  deletedIssueSchema,
   issueLinkSchema,
   issueLinksSchema,
   issueSchema,
@@ -18,6 +19,7 @@ import {
   type ActivityShow,
   type ChildCounts,
   type Comment,
+  type Deletion,
   type EpicRef,
   type Issue,
   type IssueLink,
@@ -29,6 +31,7 @@ import {
   type UpdateIssue,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult, type Parser } from '../api/api-client';
+import { DeletedIssues, type DeletedOutcome } from '../api/deleted-issues';
 import { trackPending } from '../api/pending';
 import { FilterChoices } from './filter-choices';
 import { LINK_ORDER } from './link-order';
@@ -36,7 +39,8 @@ import { orderRefusal, undoReason, type UndoReason } from './placement';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
 
-type State = 'loading' | 'ready' | 'missing' | 'failed';
+/** `deleted`: the issue was deleted and the person is an Admin of its project, who reads it read-only (deleted issues design); never `ready`, so nothing keyed on `ready` (Recent, the command menu's verbs, the L key, a comment's landing, the editors) runs on it. */
+type State = 'loading' | 'ready' | 'missing' | 'failed' | 'deleted';
 
 /** Why a save was refused. `forbidden`: the caller's role in the project no longer lets them change issues (the project was read again). `archived`: the project was archived meanwhile, so it is read-only (the project was read again, plan M7 decision 17). `dropped`: never sent (queued behind a failure) or answered for an issue no longer shown; it has no sentence. */
 export type SaveReason = 'conflict' | 'gone' | 'forbidden' | 'archived' | 'not_saved' | 'dropped';
@@ -94,6 +98,12 @@ export type UnlinkOutcome =
   | { ok: false; reason: 'link_not_found' | 'forbidden' | 'archived' | 'failed' | 'dropped' };
 
 const LINK_DROPPED = { ok: false, reason: 'dropped' } as const;
+/** Runs a change of the links list: at once, or inside the page's reorder motion, so a row that leaves or returns does it as a restored deleted issue's row does (deleted issues design, open question 9). */
+export type Slide = (change: () => void) => Promise<void>;
+const AT_ONCE: Slide = (change) => {
+  change();
+  return Promise.resolve();
+};
 /** A key's project part: "DSP" of "DSP-212". */
 const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
 /** Where a link stands in the page's order: its group, then open before done (links design, "The groups"). */
@@ -174,6 +184,9 @@ export class IssueStore {
   /** The project's epics, for the Parent row and the command menu's Parent… (epics design): read after the page, as the sprints are, for a person who may change a standard issue of a project with an epic-level type; empty for everyone else. */
   readonly epicChoices = new FilterChoices();
   readonly state = signal<State>('loading');
+  /** Who deleted the issue shown and when, and whether it can be restored now: set only in the `deleted` state. */
+  readonly deletion = signal<{ deleted: Deletion; restorable: boolean } | null>(null);
+  private readonly deletedIssues = inject(DeletedIssues);
   private key = '';
   /** Counts loads: an answer that arrives after the next load began is for an issue no longer shown. */
   private run = 0;
@@ -198,7 +211,8 @@ export class IssueStore {
   /** The ids of rows an Undo showed back, inert until its answer. */
   readonly pending = signal<ReadonlySet<string>>(new Set());
 
-  load(key: string): Promise<void> {
+  /** `quiet`: the page shown stays until the answers are in (a restore, and its Undo, turn a deleted page into the live one and back), instead of the skeleton. */
+  load(key: string, quiet = false): Promise<void> {
     const run = ++this.run;
     this.key = key;
     this.loadingMore.set(false);
@@ -206,18 +220,21 @@ export class IssueStore {
     this.queue = Promise.resolve();
     this.waiting = 0;
     this.confirmed = null;
-    this.issue.set(null);
-    this.project.set(null);
-    this.activity.set([]);
-    this.activityCursor.set(null);
     this.activityLoads++;
-    this.people.set([]);
-    this.sprints.set(null);
-    this.links.set([]);
-    this.projects.set(null);
     this.pending.set(new Set());
+    if (!quiet) {
+      this.issue.set(null);
+      this.project.set(null);
+      this.deletion.set(null);
+      this.activity.set([]);
+      this.activityCursor.set(null);
+      this.people.set([]);
+      this.sprints.set(null);
+      this.links.set([]);
+      this.projects.set(null);
+    }
     this.held = null;
-    this.state.set('loading');
+    if (!quiet) this.state.set('loading');
     return trackPending(this.tasks, async () => {
       const path = `/issues/${encodeURIComponent(key)}`;
       const issue = await this.api.get(path, issueSchema);
@@ -225,9 +242,13 @@ export class IssueStore {
       if (!issue.ok) {
         if (issue.status === 404) await this.findProjectOf(key, run);
         if (this.run !== run) return;
-        this.state.set(issue.status === 404 ? 'missing' : 'failed');
+        if (issue.status !== 404) this.state.set('failed');
+        // Only an Admin of the project asks whether the issue was deleted; everyone else's page and requests are those of a key never used.
+        else if (this.project()?.role === 'Admin') await this.readDeleted(path, run);
+        else this.show404();
         return;
       }
+      this.deletion.set(null);
       const projectPath = `/projects/${encodeURIComponent(issue.data.projectKey)}`;
       const show = this.show();
       const [project, activity, people, links] = await Promise.all([
@@ -262,6 +283,56 @@ export class IssueStore {
         project.data.types.some((type) => type.level === 'epic');
       if (epics) this.epicChoices.use(project.data.key);
       await Promise.all([this.readSprints(run), epics ? this.epicChoices.loadEpics() : null]);
+    });
+  }
+
+  /** The deleted issue, for an Admin (`GET /issues/:key/deleted`): its page read-only; a 404 is the missing page, any other failure the failed one (Try again reads both again). */
+  private async readDeleted(path: string, run: number): Promise<void> {
+    const deleted = await this.api.get(`${path}/deleted`, deletedIssueSchema);
+    if (this.run !== run) return;
+    if (!deleted.ok) {
+      if (deleted.status === 404) this.show404();
+      else this.state.set('failed');
+      return;
+    }
+    const { deleted: deletion, restorable, ...issue } = deleted.data;
+    this.issue.set(issue);
+    this.deletion.set({ deleted: deletion, restorable });
+    this.state.set('deleted');
+  }
+
+  private show404(): void {
+    this.issue.set(null);
+    this.deletion.set(null);
+    this.state.set('missing');
+  }
+
+  /** Restores the deleted issue shown (its banner's Restore): restored, the live page is read in its place, the deleted one shown until then. Refused for the role or an archive, the project is read again, so the banner loses Restore; for a retired status or type the banner says it cannot be restored. Never rejects. */
+  restore(): Promise<DeletedOutcome> {
+    const { run, key } = this;
+    return trackPending(this.tasks, async () => {
+      const outcome = await this.deletedIssues.restore(key);
+      if (this.run !== run) return outcome;
+      if (outcome.ok) await this.load(key, true);
+      else if (outcome.reason === 'forbidden' || outcome.reason === 'archived')
+        await this.reloadProject(run);
+      else if (outcome.reason === 'retired')
+        this.deletion.update((shown) => shown && { ...shown, restorable: false });
+      else if (outcome.reason === 'gone') await this.load(key, true);
+      return outcome;
+    });
+  }
+
+  /** The Undo of a restore: the issue deleted again with no confirm, and its deleted page read in place of the live one. Never rejects. */
+  deleteAgain(): Promise<DeletedOutcome> {
+    const { run, key } = this;
+    return trackPending(this.tasks, async () => {
+      const outcome = await this.deletedIssues.deleteAgain(key);
+      if (this.run !== run) return outcome;
+      if (outcome.ok) await this.load(key, true);
+      else if (outcome.reason === 'forbidden' || outcome.reason === 'archived')
+        await this.reloadProject(run);
+      return outcome;
     });
   }
 
@@ -342,7 +413,7 @@ export class IssueStore {
   }
 
   /** Removes a link by its id. On success the row leaves and Activity is read again; `link_replaced` puts the live link in place of the row; `link_not_found` drops the row; this issue gone (404 `issue_not_found`) reads the page again, which then shows it missing, and answers `dropped`. Never rejects. */
-  removeLink(link: IssueLink): Promise<UnlinkOutcome> {
+  removeLink(link: IssueLink, slide: Slide = AT_ONCE): Promise<UnlinkOutcome> {
     const { run } = this;
     return trackPending(this.tasks, async (): Promise<UnlinkOutcome> => {
       const result = await this.api.delete(
@@ -350,7 +421,9 @@ export class IssueStore {
       );
       if (this.run !== run) return LINK_DROPPED;
       if (result.ok) {
-        this.links.update((links) => links.filter((each) => each.id !== link.id));
+        await slide(() =>
+          this.links.update((links) => links.filter((each) => each.id !== link.id)),
+        );
         await this.reloadActivity(run);
         return { ok: true };
       }
@@ -363,7 +436,9 @@ export class IssueStore {
           return { ok: false, reason: 'link_replaced', link: live.data };
         }
         case 'link_not_found':
-          this.links.update((links) => links.filter((each) => each.id !== link.id));
+          await slide(() =>
+            this.links.update((links) => links.filter((each) => each.id !== link.id)),
+          );
           return { ok: false, reason: 'link_not_found' };
         case 'issue_not_found':
           await this.load(this.key);
@@ -380,14 +455,18 @@ export class IssueStore {
   }
 
   /** The toast's Undo of a remove: `link` (as removed, its old id) is shown back at once where a new link goes, inert in `pending`, then linked again with its wording. The answer's link takes its place; on any refusal, `failed` included, the row leaves (the page offers the same Undo again when it was not saved). Never rejects. */
-  async undoRemove(link: IssueLink): Promise<LinkOutcome> {
+  async undoRemove(link: IssueLink, slide: Slide = AT_ONCE): Promise<LinkOutcome> {
     const { run } = this;
-    this.links.update((links) => placed(links, link));
-    this.pending.update((ids) => new Set([...ids, link.id]));
+    // The row is back before the request goes, so its answer always lands on it.
+    await slide(() => {
+      this.links.update((links) => placed(links, link));
+      this.pending.update((ids) => new Set([...ids, link.id]));
+    });
     const outcome = await this.addLink(link.as, link.issue.key);
     if (this.run !== run) return outcome;
     this.pending.update((ids) => new Set([...ids].filter((id) => id !== link.id)));
-    if (!outcome.ok) this.links.update((links) => links.filter((each) => each.id !== link.id));
+    if (!outcome.ok)
+      await slide(() => this.links.update((links) => links.filter((each) => each.id !== link.id)));
     return outcome;
   }
 
@@ -405,7 +484,8 @@ export class IssueStore {
       `/projects/${encodeURIComponent(key.slice(0, dash))}`,
       projectDetailSchema,
     );
-    if (this.run === run && project.ok) this.project.set(project.data);
+    // A refusal clears what a quiet load kept: the project it read before (the person may since have lost it) must not decide the next read.
+    if (this.run === run) this.project.set(project.ok ? project.data : null);
   }
 
   /** The stream's address (plan decision 21): `show` only when it is not Everything, then `cursor` or `through`, always in that order. */

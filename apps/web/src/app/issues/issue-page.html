@@ -41,7 +41,9 @@
         (retry)="tryAgain()"
       />
     }
-    @case ('ready') {
+    @default {
+      <!-- Ready, or deleted (an Admin's read-only page of a deleted issue, deleted issues design): the same page with the person's rights off, under the banner, without the epic's section, Links and Activity, whose routes stay closed for a deleted issue. -->
+      @let deletion = store.deletion();
       @if (store.issue(); as issue) {
         <div class="layout" [class.arrived]="waited()">
           <div class="head">
@@ -85,6 +87,27 @@
                       }
                     </app-banner>
                   }
+                }
+                @if (deletion) {
+                  <app-banner class="deleted" [icon]="'close'">
+                    {{ deletedWords() }}
+                    @if (mayRestore()) {
+                      <!-- The one banner action that runs a command, as Settings' Unarchive. -->
+                      <button
+                        action
+                        type="button"
+                        appButton="ink"
+                        data-restore
+                        [busy]="restoring()"
+                        busyLabel="Restoring…"
+                        i18n-busyLabel
+                        (click)="restore()"
+                        i18n
+                      >
+                        Restore
+                      </button>
+                    }
+                  </app-banner>
                 }
                 @if (conflict(); as shown) {
                   <app-conflict-banner
@@ -152,7 +175,7 @@
               (save)="saveDescription()"
               (closeEditor)="closeDescription()"
             />
-            @if (issue.type.level === 'epic') {
+            @if (issue.type.level === 'epic' && !deletion) {
               <!-- An epic's own part (epics design, "The web: the epic page"): its own chunk, asked for only here, never on a standard issue's page. -->
               @defer (on immediate) {
                 <app-epic-section
@@ -170,48 +193,51 @@
                 ></div>
               }
             }
-            <app-links-section
-              [issue]="issue"
-              [links]="store.links()"
-              [canLink]="canUpdate()"
-              [projects]="store.projects()"
-              [recent]="recent()"
-              [results]="search.results()"
-              [searching]="search.searching()"
-              [open]="linking()"
-              [busy]="linkBusy()"
-              [note]="linkNote()"
-              [pending]="store.pending()"
-              (toggled)="toggleLinking()"
-              (query)="queryLinks($event)"
-              (link)="addLink($event)"
-              (remove)="removeLink($event)"
-            />
-            <app-activity-section
-              [items]="store.activity()"
-              [show]="store.show()"
-              [statuses]="store.project()?.statuses ?? []"
-              [fields]="store.project()?.fields ?? []"
-              [hasMore]="!!store.activityCursor()"
-              [loading]="store.loadingMore() || reading()"
-              [switching]="switching()"
-              [link]="linkTo"
-              (more)="more()"
-              (showChange)="showChange($event)"
-              [composer]="composer()"
-              [writing]="writing()"
-              (copied)="copied($event)"
-              (follow)="follow($event)"
-              (compose)="openComposer()"
-              (composeTyped)="editor.typeComment($event)"
-              (composeSend)="sendComment()"
-              (composeCancel)="closeComposer()"
-              (edit)="editComment($event)"
-              (remove)="removeComment($event)"
-              (editTyped)="editor.typeEdit($event)"
-              (editSave)="saveComment()"
-              (editCancel)="closeEdit()"
-            />
+            @if (!deletion) {
+              <app-links-section
+                [issue]="issue"
+                [links]="store.links()"
+                [canLink]="canUpdate()"
+                [projects]="store.projects()"
+                [recent]="recent()"
+                [results]="search.results()"
+                [searching]="search.searching()"
+                [open]="linking()"
+                [busy]="linkBusy()"
+                [note]="linkNote()"
+                [pending]="store.pending()"
+                (toggled)="toggleLinking()"
+                (query)="queryLinks($event)"
+                (link)="addLink($event)"
+                (remove)="removeLink($event)"
+              />
+              <app-activity-section
+                [style.view-transition-name]="linksSliding() ? 'links-after' : null"
+                [items]="store.activity()"
+                [show]="store.show()"
+                [statuses]="store.project()?.statuses ?? []"
+                [fields]="store.project()?.fields ?? []"
+                [hasMore]="!!store.activityCursor()"
+                [loading]="store.loadingMore() || reading()"
+                [switching]="switching()"
+                [link]="linkTo"
+                (more)="more()"
+                (showChange)="showChange($event)"
+                [composer]="composer()"
+                [writing]="writing()"
+                (copied)="copied($event)"
+                (follow)="follow($event)"
+                (compose)="openComposer()"
+                (composeTyped)="editor.typeComment($event)"
+                (composeSend)="sendComment()"
+                (composeCancel)="closeComposer()"
+                (edit)="editComment($event)"
+                (remove)="removeComment($event)"
+                (editTyped)="editor.typeEdit($event)"
+                (editSave)="saveComment()"
+                (editCancel)="closeEdit()"
+              />
+            }
           </div>
         </div>
       }

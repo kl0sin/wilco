@@ -94,6 +94,10 @@ export const routes: Routes = [
         path: 'changes',
         loadComponent: () => import('./settings/changes-section').then((m) => m.ChangesSection),
       },
+      {
+        path: 'deleted',
+        loadComponent: () => import('./settings/deleted-section').then((m) => m.DeletedSection),
+      },
     ],
     canActivate: [signedIn],
     title: settingsTitle,

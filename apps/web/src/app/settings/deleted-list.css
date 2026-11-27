@@ -1,0 +1,103 @@
+/* Settings, Deleted issues' list (deleted issues design, "The card"): one grid for the whole list, each row (`DeletedRow`) its subgrid, so the keys, the names and the times line up; on the issue list's measures (a 24 inset: an empty track at each end and the 20 gap; rows 44 tall). One sheet for the section and the styleguide's samples, so both draw the same list. */
+:host {
+  --deleted-type: 14px;
+  --deleted-edge: 4px;
+  --deleted-line: 10px;
+  --deleted-face: 20px;
+  /* The deleter's and the time's columns keep one width, so a row that leaves or returns never moves the cells of the others (a widest name or time leaving would). */
+  --deleted-who: 112px;
+  --deleted-time: 92px;
+  --deleted-end: 116px;
+  --deleted-key-wait: 48px;
+  --deleted-who-wait: 64px;
+  --deleted-time-wait: 56px;
+  display: block;
+}
+.deleted-grid {
+  display: grid;
+  grid-template-columns:
+    var(--deleted-edge)
+    [type-start] var(--deleted-type)
+    [type-end key-start] max-content
+    [key-end title-start] minmax(0, 1fr)
+    [title-end who-start] var(--deleted-who)
+    [who-end time-start] var(--deleted-time)
+    [time-end end-start] var(--deleted-end)
+    [end-end] var(--deleted-edge);
+  column-gap: var(--space-20);
+}
+/* While a row leaves or returns, the card's picture stretches to its new height under the sliding rows (motion.css, wl-card), so its edge moves with them. */
+.card {
+  view-transition-class: wl-card;
+}
+/* "Show more" in the card's foot, as the issue list's. */
+.foot {
+  padding: var(--space-8) var(--space-12);
+  box-shadow: var(--divider);
+}
+.foot button {
+  --link-pad: var(--space-6) var(--space-8);
+}
+/* A page that Show more brought fades in from its own first row (4.2), opacity only. */
+.arrived {
+  animation: wl-fade-in var(--dur-slow) var(--curve-out) both;
+  animation-delay: calc(min(var(--i, 0), var(--stagger-max)) * var(--dur-stagger));
+}
+/* The skeleton rows, on the same grid. */
+.wait {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  min-block-size: var(--control-xxl);
+}
+.wait .wl-skeleton {
+  block-size: var(--deleted-line);
+}
+.wait .sk-type {
+  grid-column: type;
+  inline-size: var(--deleted-type);
+  block-size: var(--deleted-type);
+  border-radius: var(--radius-xs);
+}
+.wait .sk-key {
+  grid-column: key;
+  inline-size: var(--deleted-key-wait);
+}
+.wait .sk-title {
+  grid-column: title;
+  inline-size: var(--w);
+}
+.wait .sk-who {
+  grid-column: who;
+  inline-size: var(--deleted-who-wait);
+}
+.wait .sk-time {
+  grid-column: time;
+  inline-size: var(--deleted-time-wait);
+}
+@media (width < 640px) {
+  .deleted-grid {
+    display: block;
+  }
+  .wait {
+    grid-template-columns: var(--deleted-type) max-content minmax(0, 1fr);
+    gap: var(--space-4) var(--space-12);
+    padding: var(--space-10) var(--space-16) var(--space-12);
+  }
+  .wait .sk-type {
+    grid-area: 1 / 1;
+  }
+  .wait .sk-key {
+    grid-area: 1 / 2;
+  }
+  .wait .sk-title {
+    grid-area: 1 / 3;
+  }
+  .wait .sk-who {
+    grid-area: 2 / 2 / 3 / 4;
+  }
+  .wait .sk-time {
+    display: none;
+  }
+}

@@ -22,6 +22,18 @@ export function relativeTime(at: Date, now: Date, locale = 'en-US'): string {
   return say.format(Math.ceil(span / DAY), 'day');
 }
 
+/** A past time inside a sentence (deleted issues design, "When, in a sentence"): `relativeTime`'s words, and whether they are a day that takes "on" ("deleted on 3 Nov."), which is exactly when `relativeTime` hands the time to `lastChange` (two or more calendar days back), never a count of hours, so a cell and a sentence never disagree about the day. */
+export function sentenceTime(
+  at: Date,
+  now: Date,
+  locale = 'en-US',
+): { words: string; on: boolean } {
+  return {
+    words: relativeTime(at, now, locale),
+    on: at.getTime() - now.getTime() <= -DAY && calendarDays(at, now) >= 2,
+  };
+}
+
 /** `relativeTime` for an ISO time, against `now` or the time `NOW` gives. Pure: the words are taken when the value changes, not every minute. Callers put it inside `<time [attr.datetime]>`. */
 @Pipe({ name: 'relativeTime' })
 export class RelativeTimePipe implements PipeTransform {
