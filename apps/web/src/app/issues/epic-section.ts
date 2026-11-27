@@ -39,7 +39,7 @@ import { refocusAfterRender } from '../ui/atoms/refocus';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { TypeIcon } from '../ui/atoms/type-icon';
 import { undoMessage, undoNotSaved } from './backlog-messages';
-import { parentSaid } from './epic-words';
+import { openChildren, parentSaid, skeletonRows } from './epic-words';
 import { IssueRow } from './issue-row';
 import { isDone, undoReason } from './placement';
 import { SAVE_MESSAGES } from './save-messages';
@@ -49,6 +49,7 @@ export const OPEN_CAP = 500;
 const FIRST_PAGE = 100;
 const DONE_PAGE = 50;
 const SEARCH_PAGE = 7;
+const WIDTHS = ['46%', '38%', '52%'];
 /** The most the search takes, as the command menu and the link picker cut it. */
 const TEXT_MAX = 100;
 const TITLE_MAX = 255;
@@ -111,8 +112,11 @@ let sections = 0;
     >
       @switch (state()) {
         @case ('loading') {
+          @if (skeletonHead()) {
+            <div class="sk-head" aria-hidden="true"></div>
+          }
           <div class="wl-list list-grid compact" aria-hidden="true">
-            @for (width of placeholders; track $index) {
+            @for (width of placeholders(); track $index) {
               <div class="wl-row list-row">
                 <span class="wl-skeleton sk-type"></span>
                 <span class="wl-skeleton sk-key"></span>
@@ -271,7 +275,11 @@ export class EpicSection {
   protected readonly uid = `wl-epic-section-${++sections}`;
   protected readonly addWords = ADD_WORDS;
   protected readonly doneName = $localize`Done`;
-  protected readonly placeholders = ['46%', '38%', '52%'];
+  /** A skeleton row for each open issue the epic counts (`skeletonRows`), so the card arrives near its height. */
+  protected readonly placeholders = computed(() =>
+    Array.from({ length: skeletonRows(this.epic().children) }, (_, i) => WIDTHS[i % WIDTHS.length]),
+  );
+  protected readonly skeletonHead = computed(() => openChildren(this.epic().children) > 0);
   protected readonly state = signal<'loading' | 'ready' | 'failed'>('loading');
   private readonly sprints = signal<readonly Sprint[]>([]);
   private readonly open = signal<readonly IssueListItem[]>([]);

@@ -53,7 +53,7 @@ import {
   type StreamItem,
 } from './issue.store';
 import { undoMessage, undoNotSaved } from './backlog-messages';
-import { parentSaid } from './epic-words';
+import { openChildren, parentSaid, skeletonRows } from './epic-words';
 import { MovePanel } from './move-panel';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
@@ -205,9 +205,27 @@ const SCROLL_WAIT_MS = 1000;
       gap: var(--space-28);
       min-inline-size: 0;
     }
-    /* Holds the epic section's room while its chunk arrives: its heading and an empty card's height, so what is under it does not jump twice. */
+    /* Holds the epic section's room while its chunk arrives, as tall as the section's skeleton: its heading, a sub-head's room when the epic has open issues, a row for each (\`skeletonRows\`) and the adder, so what is under it does not move when the chunk comes. */
     .epic-room {
-      min-block-size: calc(var(--control-sm) + var(--space-12) + var(--control-xl) * 3);
+      --epic-head: 0px;
+      --epic-adder: 0px;
+      --epic-row: var(--control-xxl);
+      min-block-size: calc(
+        var(--control-sm) + var(--space-12) + var(--epic-head) + var(--epic-row) *
+          var(--epic-rows) + var(--epic-adder)
+      );
+    }
+    .epic-room.headed {
+      --epic-head: calc(var(--space-14) + var(--lh-caption) + var(--space-2));
+    }
+    .epic-room.adding {
+      --epic-adder: var(--control-xl);
+    }
+    /* The skeleton's two-line rows under 640: a face on the first line, a title's line under it. */
+    @media (width < 640px) {
+      .epic-room {
+        --epic-row: calc(var(--space-10) + 22px + var(--space-4) + 10px + var(--space-12));
+      }
     }
     /* Activity sits 36 under the description (28 and 8). */
     app-activity-section {
@@ -243,6 +261,8 @@ export class IssuePage {
   private readonly session = inject(SessionStore);
   /** From the caller's role in the project (decision 6), never the session's rules: a Viewer changes nothing, a Member of a private project may. */
   protected readonly canUpdate = computed(() => mayWork(this.store.project()));
+  protected readonly openChildren = openChildren;
+  protected readonly skeletonRows = skeletonRows;
   private readonly location = inject(Location);
   /** The address's fragment: a link to one comment lands on it (comments design "A link to one comment"). */
   private readonly fragment = toSignal(inject(ActivatedRoute).fragment, { initialValue: null });

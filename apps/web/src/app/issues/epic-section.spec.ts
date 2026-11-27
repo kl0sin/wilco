@@ -154,6 +154,26 @@ describe('EpicSection: Issues in this epic', () => {
     expect(said.every((words) => words !== undefined)).toBe(true);
   });
 
+  it('holds a skeleton row for each open issue the epic counts, under a sub-head’s room, while its rows are read', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((done) => (release = done));
+    const { el, fixture, asked } = await render({}, { held: { [`GET ${LIST}`]: gate } });
+    await vi.waitFor(() => expect(asked).toContain(`GET ${LIST}`));
+    fixture.detectChanges();
+    // EPIC counts 3 to do and 1 in progress.
+    expect(el.querySelectorAll('.kids[aria-busy="true"] .list-row')).toHaveLength(4);
+    expect(el.querySelector('.kids[aria-busy="true"] .sk-head')).not.toBeNull();
+    fixture.componentRef.setInput('epic', {
+      ...EPIC,
+      children: { todo: 0, inProgress: 0, done: 2 },
+    });
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.kids[aria-busy="true"] .list-row')).toHaveLength(1);
+    expect(el.querySelector('.kids[aria-busy="true"] .sk-head')).toBeNull();
+    release();
+    await fixture.whenStable();
+  });
+
   it('follows the cursor until the first done row before it shows a row, so no sprint section is incomplete', async () => {
     let release!: () => void;
     const gate = new Promise<void>((done) => (release = done));

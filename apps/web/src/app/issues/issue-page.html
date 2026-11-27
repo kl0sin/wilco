@@ -161,7 +161,12 @@
                   (counted)="store.countChild($event.category, $event.by)"
                 />
               } @placeholder {
-                <div class="epic-room"></div>
+                <div
+                  class="epic-room"
+                  [class.headed]="openChildren(issue.children) > 0"
+                  [class.adding]="canUpdate()"
+                  [style.--epic-rows]="skeletonRows(issue.children)"
+                ></div>
               }
             }
             <app-links-section

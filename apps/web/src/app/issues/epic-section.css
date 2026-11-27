@@ -21,14 +21,18 @@ h2 {
   margin-block-start: var(--space-12);
   overflow: hidden;
 }
-/* A sprint's sub-head, as Linked issues heads its groups. */
-h3 {
+/* A sprint's sub-head, as Linked issues heads its groups; the skeleton keeps one sub-head's room. */
+h3,
+.sk-head {
   margin: 0;
   padding: var(--space-14) var(--kids-inset) var(--space-2);
   font-size: var(--fs-caption);
   line-height: var(--lh-caption);
   font-weight: var(--fw-semibold);
   color: var(--text3);
+}
+.sk-head {
+  block-size: calc(var(--space-14) + var(--lh-caption) + var(--space-2));
 }
 .cap,
 .empty,
