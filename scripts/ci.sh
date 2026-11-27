@@ -20,9 +20,6 @@ pnpm install --frozen-lockfile
 step 'start db'
 docker compose up -d --wait db
 
-step 'format check'
-pnpm run format:check
-
 step 'build'
 pnpm run build
 
@@ -37,14 +34,30 @@ fi
 step 'no MCP schemas, zod or description editor in the initial bundle'
 node scripts/initial-bundle.mjs apps/web/dist/web/browser
 
-step 'lint'
-pnpm run lint
-
-step 'typecheck'
-pnpm run typecheck
-
-step 'token test'
-pnpm run test:tokens
+# Four checks that only read the tree, side by side while nothing heavy runs. Each one's output is held and printed whole under its own step, in this order, once all have ended; the step fails if any of them failed.
+logs=$(mktemp -d)
+parts=()
+pids=()
+side() {
+  parts+=("$1")
+  "${@:2}" >"$logs/${#parts[@]}" 2>&1 &
+  pids+=($!)
+}
+side 'format check' pnpm run format:check
+side 'lint' pnpm run lint
+side 'typecheck' pnpm run typecheck
+side 'token test' pnpm run test:tokens
+failed=()
+for i in "${!parts[@]}"; do
+  step "${parts[$i]}"
+  wait "${pids[$i]}" || failed+=("${parts[$i]}")
+  cat "$logs/$((i + 1))"
+done
+rm -rf "$logs"
+if ((${#failed[@]})); then
+  printf '\nfailed: %s\n' "$(IFS=,; echo "${failed[*]}")" >&2
+  exit 1
+fi
 
 step 'migrate wilco_test and verify generated types'
 test_migration_url=postgres://wilco_migrator:wilco_migrator@127.0.0.1:54320/wilco_test
@@ -62,6 +75,13 @@ step 'build the image'
 docker build -t wilco:ci .
 
 step 'end-to-end flow'
-scripts/e2e.sh
+# One retry here only (e2e/playwright.config.ts); the next step names every test that needed it.
+rm -f e2e/test-results/report.json
+flow=0
+WILCO_E2E_RETRIES=1 scripts/e2e.sh || flow=$?
+
+step 'flaky: tests that passed only on a retry'
+node scripts/flaky-flows.mjs e2e/test-results/report.json
+((flow == 0)) || exit "$flow"
 
 step 'ci ok'
