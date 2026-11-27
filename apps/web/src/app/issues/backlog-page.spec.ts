@@ -1961,6 +1961,24 @@ describe('BacklogPage, grouped by epic', () => {
       await vi.waitFor(() => expect(document.activeElement).toBe(fold(el, 1)));
     });
 
+    it('puts focus on the first row a group\'s last "Show more" brought, its button gone', async () => {
+      const { fixture, el, text } = await render({
+        ...GROUPED,
+        [group('FLT-180')]: page(inEpic(OFFLINE, 'FLT-1', 'FLT-2'), 'g1'),
+        [`${group('FLT-180', 50)}&cursor=g1`]: page(inEpic(OFFLINE, 'FLT-4', 'FLT-5')),
+      });
+      const more = [...el.querySelectorAll<HTMLButtonElement>('app-backlog-group button')].find(
+        (button) => text(button) === 'Show more',
+      );
+      more?.focus();
+      more?.click();
+      await fixture.whenStable();
+      expect(more?.isConnected).toBe(false);
+      await vi.waitFor(() =>
+        expect(document.activeElement).toBe(el.querySelector('li[data-key="FLT-4"] a')),
+      );
+    });
+
     it('puts focus on the first epic "Show more epics" brought', async () => {
       const third = { ...EPICS.items[0]!, key: 'FLT-240', title: 'Stop sheet redesign' };
       const { fixture, el, text } = await render({

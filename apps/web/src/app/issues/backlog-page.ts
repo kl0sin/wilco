@@ -961,10 +961,21 @@ export class BacklogPage {
     this.toasts.show(message);
   };
 
+  /** "Show more" of a list or a group. When it brought the last page its button is gone and focus with it: focus goes to the first row it brought. */
   protected async more(list: ListId): Promise<void> {
+    const shown = this.store.lists().get(list)?.length ?? 0;
     const loaded = await this.store.more(list);
     if (loaded === false) this.toasts.show(MORE_FAILED);
     else if (loaded && this.toasts.message() === MORE_FAILED) this.toasts.dismiss();
+    const first = loaded ? this.store.lists().get(list)?.[shown] : undefined;
+    if (first)
+      afterNextRender(
+        () => {
+          const lost = document.activeElement;
+          if (!lost || lost === document.body || !lost.isConnected) this.focusRow(first.key, 'link');
+        },
+        { injector: this.injector },
+      );
   }
 
   /** The view switch: remembered in this browser, then shown without the loading state. */
