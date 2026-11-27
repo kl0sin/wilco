@@ -134,12 +134,15 @@ async function lift(page: Page, key: string, to: () => Promise<{ x: number; y: n
   await expect(page.locator('li.wl-ghost')).toHaveCount(1);
   const point = await to();
   await page.mouse.move(point.x, point.y + 8, { steps: 20 });
-  // The live preview makes room in each list it passes, which moves what lies below it: aim again where the target is now, as a hand does.
-  for (let i = 0; i < 3; i++) {
+  // The live preview makes room in each list it passes, which moves what lies below it: aim again where the target is now, as a hand does, until it holds still under the pointer.
+  let aim = await to();
+  await expect(async () => {
+    await page.mouse.move(aim.x, aim.y, { steps: 4 });
     const now = await to();
-    await page.mouse.move(now.x, now.y, { steps: 4 });
-    await page.waitForTimeout(100);
-  }
+    const still = Math.abs(now.x - aim.x) < 1 && Math.abs(now.y - aim.y) < 1;
+    aim = now;
+    expect(still).toBe(true);
+  }).toPass();
 }
 /** Move to's search field: focused as the menu opens, except on a touch screen (it would raise the keyboard), where the keyboard's Tab user goes to it. */
 async function find(page: Page, wide: boolean): Promise<void> {
