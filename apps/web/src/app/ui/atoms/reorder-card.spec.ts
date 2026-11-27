@@ -13,6 +13,8 @@ const links = () =>
   document.head.querySelectorAll('link[rel="stylesheet"][href="reorder-card.css"]');
 
 describe('ReorderCard', () => {
+  // Spec files share the document (the builder's isolate is false), and a part that used the rules earlier in this worker left its link, as the product does.
+  beforeEach(() => links().forEach((link) => link.remove()));
   afterEach(() => links().forEach((link) => link.remove()));
 
   it('links the card’s reorder rules (reorder-card.css) once, with the first part that uses them, and keeps them', async () => {
