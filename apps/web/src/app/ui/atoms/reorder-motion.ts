@@ -18,9 +18,7 @@ function count(lists: readonly string[], by: 1 | -1): void {
   });
 }
 
-/** Whether the person asked for reduced motion; false where the browser cannot say (tests). The `reduced` argument of `withReorderMotion`, for the lists that run it, and of the page transition's skip (`app.config.ts`). */
-export const reducedMotion = (): boolean =>
-  typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+export { reducedMotion } from './reduced-motion';
 
 /** True where view transitions take types (the options form of `startViewTransition`). Safari 18.0 and 18.1 take the update callback only and throw on the options; without the type motion.css could not keep the page fade off a reorder either, so there is no slide there. */
 const typedTransitions = (): boolean =>

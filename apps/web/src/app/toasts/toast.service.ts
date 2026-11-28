@@ -1,5 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
 import { SessionStore } from '../session/session.store';
 
@@ -32,11 +31,11 @@ export class ToastService {
   readonly message = computed(() => this.current()?.text ?? null);
 
   constructor() {
-    inject(Router)
-      .events.pipe(takeUntilDestroyed())
-      .subscribe((event) => {
-        if (event instanceof NavigationEnd) this.dismiss();
-      });
+    // Ended with DestroyRef, not takeUntilDestroyed, which would bring rxjs-interop into the initial bundle (App's note).
+    const navigated = inject(Router).events.subscribe((event) => {
+      if (event instanceof NavigationEnd) this.dismiss();
+    });
+    inject(DestroyRef).onDestroy(() => navigated.unsubscribe());
   }
 
   /** Every caller so far reports a failure, so that is the default. */

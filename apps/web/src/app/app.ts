@@ -1,10 +1,9 @@
-import { ApplicationRef, Component, ElementRef, computed, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ApplicationRef, Component, DestroyRef, ElementRef, computed, inject } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { Toasts } from './toasts/toasts';
 import { Sidebar } from './shell/sidebar';
 import { SessionStore } from './session/session.store';
-import { focusHeading } from './ui/atoms/retry';
+import { focusHeading } from './ui/atoms/focus-heading';
 
 @Component({
   imports: [RouterOutlet, Sidebar, Toasts],
@@ -52,23 +51,23 @@ export class App {
     let path: string | null = null;
     let navigations = 0;
     // Screen readers do not announce a new page in a single-page app: after each move to another page (not the first load, not a change of the query alone) focus goes to the page's heading once it has loaded, or to the main landmark when it has none.
-    inject(Router)
-      .events.pipe(takeUntilDestroyed())
-      .subscribe(async (event) => {
-        if (!(event instanceof NavigationEnd)) return;
-        const next = event.urlAfterRedirects.split(/[?#]/)[0] ?? '';
-        const first = path === null;
-        const same = next === path;
-        path = next;
-        if (first || same) return;
-        const n = ++navigations;
-        const before = document.activeElement;
-        await app.whenStable();
-        const now = document.activeElement;
-        // A later navigation took over, or the person (or the page) put focus somewhere meanwhile.
-        if (n !== navigations || (now !== before && now !== document.body && now !== null)) return;
-        const main = host.querySelector('main');
-        if (main) focusHeading(main);
-      });
+    // A plain subscription ended with DestroyRef, not takeUntilDestroyed: the eager files import nothing of rxjs-interop, which would otherwise ride in the initial bundle.
+    const navigated = inject(Router).events.subscribe(async (event) => {
+      if (!(event instanceof NavigationEnd)) return;
+      const next = event.urlAfterRedirects.split(/[?#]/)[0] ?? '';
+      const first = path === null;
+      const same = next === path;
+      path = next;
+      if (first || same) return;
+      const n = ++navigations;
+      const before = document.activeElement;
+      await app.whenStable();
+      const now = document.activeElement;
+      // A later navigation took over, or the person (or the page) put focus somewhere meanwhile.
+      if (n !== navigations || (now !== before && now !== document.body && now !== null)) return;
+      const main = host.querySelector('main');
+      if (main) focusHeading(main);
+    });
+    inject(DestroyRef).onDestroy(() => navigated.unsubscribe());
   }
 }

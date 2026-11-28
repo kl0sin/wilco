@@ -11,7 +11,8 @@ import { Icon, type IconName } from '../ui/atoms/icon';
 import { MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { Face } from '../ui/atoms/face';
 import { SessionStore } from '../session/session.store';
-import { ThemeService, themeOptions, type ThemeChoice } from '../theme/theme.service';
+import { themeOptions } from '../theme/theme-options';
+import { ThemeService, type ThemeChoice } from '../theme/theme.service';
 
 /** Upward from the account row, so it never covers the page (overlays mockup); under it when there is no room above. */
 const POSITIONS: ConnectedPosition[] = [

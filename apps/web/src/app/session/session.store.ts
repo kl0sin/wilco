@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import type { Me } from '@wilco/contracts';
-import { keepOnlyDraftsOf } from './drafts';
+import { keepOnlyDraftsOf } from './drafts-sweep';
 import { SessionClient } from './session.client';
 
 export type SessionStatus = 'loading' | 'signedOut' | 'ready' | 'error';

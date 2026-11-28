@@ -1,7 +1,5 @@
-import { inject, type Signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { DestroyRef, inject, signal, type Signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { filter, map } from 'rxjs';
 
 /** The project key of a project or issue page address. */
 export function projectKeyOf(url: string): string | null {
@@ -11,14 +9,13 @@ export function projectKeyOf(url: string): string | null {
   );
 }
 
-/** The address the router last arrived at, as a signal. In its own file, so the eager top bar can read it without pulling in the deferred switcher. Call it in an injection context. */
+/** The address the router last arrived at, as a signal. In its own file, so the eager top bar can read it without pulling in the deferred switcher. Call it in an injection context. A plain subscription, not toSignal: the eager files import nothing of rxjs-interop (App's note). */
 export function currentUrl(): Signal<string> {
   const router = inject(Router);
-  return toSignal(
-    router.events.pipe(
-      filter((event) => event instanceof NavigationEnd),
-      map((event) => event.urlAfterRedirects),
-    ),
-    { initialValue: router.url },
-  );
+  const url = signal(router.url);
+  const arrived = router.events.subscribe((event) => {
+    if (event instanceof NavigationEnd) url.set(event.urlAfterRedirects);
+  });
+  inject(DestroyRef).onDestroy(() => arrived.unsubscribe());
+  return url.asReadonly();
 }

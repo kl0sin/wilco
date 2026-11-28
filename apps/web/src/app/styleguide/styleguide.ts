@@ -1,7 +1,8 @@
 import { Component, Injectable, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import type { Priority, Size } from '@wilco/contracts';
-import { ThemeService, themeOptions } from '../theme/theme.service';
+import { themeOptions } from '../theme/theme-options';
+import { ThemeService } from '../theme/theme.service';
 import { ToastService, type ToastAction, type ToastTone } from '../toasts/toast.service';
 import { Toasts } from '../toasts/toasts';
 import { ButtonDirective, type ButtonSize, type ButtonVariant } from '../ui/atoms/button';

@@ -9,7 +9,7 @@ import { routes } from './app.routes';
 import { SessionStore } from './session/session.store';
 import { shouldSkipTransition } from './shell/view-transition';
 import { ThemeService } from './theme/theme.service';
-import { reducedMotion } from './ui/atoms/reorder-motion';
+import { reducedMotion } from './ui/atoms/reduced-motion';
 
 /** The kill switch for page transitions, should a browser's view-transition bug show up. */
 export const VIEW_TRANSITIONS = true;

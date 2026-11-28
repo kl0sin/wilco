@@ -7,16 +7,9 @@ import {
   inject,
   signal,
 } from '@angular/core';
+import { focusHeading } from './focus-heading';
 
-/** Puts focus on the first h1 inside `root` (made focusable from script only), or, for a section inside a page (the settings' sections), on its page's h1, or on `root` itself when there is none: where a screen reader should start after the page changed under it. RouteFocus uses it after a navigation, `Retry` after a Try again. */
-export function focusHeading(root: HTMLElement): void {
-  const target =
-    root.querySelector<HTMLElement>('h1') ??
-    root.closest('app-page')?.querySelector<HTMLElement>('h1') ??
-    root;
-  if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
-  target.focus();
-}
+export { focusHeading };
 
 /**
  * A page's Try again (docs/design/design-system.md 5.2 Page state). `again(load)` runs one load at a time and is `busy` until its answer has rendered, so the page keeps its failed state on screen with a busy Try again (which keeps focus and swallows clicks) instead of the loading state, and the page state sees every try begin and end, however quick the answer. Then: when it failed again, focus is still on Try again and the page state says the failure again; otherwise Try again left with the failed state and focus goes to the page's h1, unless the person put it somewhere else meanwhile. `forget()` drops a try whose answer no longer matters (the page moved to another key, or is gone). A try is a pending task, so `whenStable()` waits for all of it. Create it in the page's injection context.

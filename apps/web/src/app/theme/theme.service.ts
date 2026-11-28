@@ -3,17 +3,7 @@ import { DOCUMENT, DestroyRef, Injectable, computed, inject, signal } from '@ang
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
 const STORAGE_KEY = 'wilco.theme';
-const CHOICES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
-
-/** The choices with their labels, in the order every theme control lists them: Light, Dark, Auto. The stored value of Auto stays `system`, as before the shell redesign. */
-export function themeOptions(): readonly { value: ThemeChoice; label: string }[] {
-  const labels: Record<ThemeChoice, string> = {
-    light: $localize`Light`,
-    dark: $localize`Dark`,
-    system: $localize`Auto`,
-  };
-  return CHOICES.map((value) => ({ value, label: labels[value] }));
-}
+export const CHOICES: readonly ThemeChoice[] = ['light', 'dark', 'system'];
 
 /** The circle of light (d-beacon-signal README, Theme): its length and curve; JavaScript runs it, so it reads no CSS token. */
 const REVEAL = { duration: 560, easing: 'cubic-bezier(0.4, 0, 0.2, 1)' };
