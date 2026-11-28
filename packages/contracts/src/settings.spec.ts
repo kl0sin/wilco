@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   changeFieldSchema,
+  configChangeSchema,
   customValuesPatchSchema,
   reorderSchema,
   retireSchema,
@@ -157,5 +158,32 @@ describe('settings contracts', () => {
     expect(
       codes(updateOrganisationSchema.safeParse({ version: 1, settings: { timeZone: 'UTC' } })),
     ).toEqual([['', 'unrecognized_keys']]);
+  });
+});
+
+describe('the changes list', () => {
+  const entry = {
+    id: '41',
+    occurredAt: '2026-11-27T10:00:00.000Z',
+    actor: { id: ID, name: 'Anna K.', image: null },
+    subject: null,
+    movedTo: null,
+    fields: [],
+    from: null,
+    to: null,
+    enabled: null,
+  };
+  it('carries the view a board’s default was made from, its fields by name', () => {
+    const view = {
+      columns: ['health', `field:${ID}`],
+      group: `field:${ID}`,
+      sort: `field:${ID}:reverse`,
+      fields: { [ID]: { name: 'Effort', type: 'select', scale: true } },
+    };
+    const made = { ...entry, action: 'board_view_default_changed', view };
+    expect(configChangeSchema.parse(made)).toEqual(made);
+    expect(
+      configChangeSchema.parse({ ...entry, action: 'workflow_changed', view: null }).view,
+    ).toBe(null);
   });
 });

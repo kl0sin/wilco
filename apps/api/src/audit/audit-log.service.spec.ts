@@ -66,6 +66,7 @@ describe('audit details', () => {
       custom_field_changed: ['fields', 'optionIds'],
       custom_field_retired: [],
       custom_field_restored: [],
+      board_view_default_changed: ['columns', 'group', 'sort'],
       organisation_updated: ['fields'],
       sprint_created: ['projectId', 'number'],
       sprint_changed: ['projectId', 'number', 'fields', 'shifted'],

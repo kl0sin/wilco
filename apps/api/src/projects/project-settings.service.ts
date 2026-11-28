@@ -4,6 +4,7 @@ import {
   type ConfigAction,
   type ConfigChange,
   type ConfigChangePage,
+  type CustomFieldType,
   type ProjectSettings,
   type SetProjectField,
   type UpdateProject,
@@ -133,9 +134,10 @@ export class ProjectSettingsService {
         ...ids((row) => row.details.fieldId),
       ]),
     ]);
+    const viewFields = await viewFieldsOf(this.db, project.id, page);
     const last = page.at(-1);
     return {
-      items: page.map((row) => toChange(row, { statuses, types, fields })),
+      items: page.map((row) => toChange(row, { statuses, types, fields }, viewFields)),
       nextCursor: rows.length > CHANGES_PAGE && last ? encodeCursor([last.id]) : null,
     };
   }
@@ -261,6 +263,10 @@ type Details = {
   from?: Visibility;
   to?: Visibility;
   enabled?: boolean;
+  // board_view_default_changed: the view as stored, ids only.
+  columns?: string[];
+  group?: string;
+  sort?: string;
 };
 type ChangeRow = {
   id: string;
@@ -277,7 +283,11 @@ const nameIn = (names: ReadonlyMap<string, string>, id: unknown): string | null 
   typeof id === 'string' ? (names.get(id) ?? null) : null;
 
 // One entry of the changes list: its subject and movedTo by the names looked up now; from, to and enabled only on the actions that hold them.
-function toChange(row: ChangeRow, { statuses, types, fields }: Names): ConfigChange {
+function toChange(
+  row: ChangeRow,
+  { statuses, types, fields }: Names,
+  viewFields: ViewFields,
+): ConfigChange {
   const { action, details } = row;
   return {
     id: row.id,
@@ -304,7 +314,55 @@ function toChange(row: ChangeRow, { statuses, types, fields }: Names): ConfigCha
       action === 'project_field_changed' && typeof details.enabled === 'boolean'
         ? details.enabled
         : null,
+    view:
+      action === 'board_view_default_changed'
+        ? {
+            columns: details.columns ?? [],
+            group: details.group ?? '',
+            sort: details.sort ?? '',
+            fields: Object.fromEntries(
+              viewFieldIds(row).flatMap((id) => {
+                const field = viewFields.get(id);
+                return field ? [[id, field]] : [];
+              }),
+            ),
+          }
+        : null,
   };
+}
+
+type ViewFields = ReadonlyMap<string, { name: string; type: CustomFieldType; scale: boolean }>;
+// The field ids a default view names, in its columns, group and sort (`field:<uuid>`, a sort with `:reverse`).
+const viewFieldIds = (row: ChangeRow): string[] =>
+  row.action !== 'board_view_default_changed'
+    ? []
+    : [...(row.details.columns ?? []), row.details.group ?? '', row.details.sort ?? ''].flatMap(
+        (id) => /^field:([0-9a-f-]{36})/.exec(id)?.[1] ?? [],
+      );
+
+// The fields the page's default views name, as named now, with their kind and whether this project draws them as a scale, for the Changes sentence's words (Ideas design, "API"). Fields are never deleted, so every id the service kept reads a name.
+async function viewFieldsOf(
+  db: Kysely<DB>,
+  projectId: string,
+  page: readonly ChangeRow[],
+): Promise<ViewFields> {
+  const ids = [...new Set(page.flatMap(viewFieldIds))];
+  if (ids.length === 0) return new Map();
+  const found = await db
+    .selectFrom('custom_field as f')
+    .leftJoin('custom_field_project as s', (join) =>
+      join.onRef('s.field_id', '=', 'f.id').on('s.project_id', '=', projectId),
+    )
+    .select(['f.id', 'f.name', 'f.type', 's.look'])
+    .where('f.org_id', '=', await organisationId(db))
+    .where(sql<SqlBool>`f.id = any(${ids}::uuid[])`)
+    .execute();
+  return new Map(
+    found.map((f) => [
+      f.id,
+      { name: f.name, type: f.type as CustomFieldType, scale: f.look === 'scale' },
+    ]),
+  );
 }
 
 // The names of rows by id, retired ones included, of one project or of the organisation: an id of anything else reads no name. The ids are one array, so an empty list matches nothing.

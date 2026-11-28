@@ -189,6 +189,7 @@ export const CONFIG_ACTIONS = [
   'statuses_reordered',
   'workflow_changed',
   'project_field_changed',
+  'board_view_default_changed',
 ] as const;
 export const configActionSchema = z.enum(CONFIG_ACTIONS);
 export type ConfigAction = z.infer<typeof configActionSchema>;
@@ -203,6 +204,18 @@ export const configChangeSchema = z.object({
   from: z.nullable(visibilitySchema),
   to: z.nullable(visibilitySchema),
   enabled: z.nullable(z.boolean()),
+  // The view made the Ideas board's default: column, group and sort ids as stored, and the fields they name, as named now (Ideas design, "API"). Null on every other action.
+  view: z.nullable(
+    z.object({
+      columns: z.array(z.string()),
+      group: z.string(),
+      sort: z.string(),
+      fields: z.record(
+        z.string(),
+        z.object({ name: z.string(), type: customFieldTypeSchema, scale: z.boolean() }),
+      ),
+    }),
+  ),
 });
 export type ConfigChange = z.infer<typeof configChangeSchema>;
 export const configChangePageSchema = z.object({

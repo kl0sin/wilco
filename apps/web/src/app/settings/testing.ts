@@ -162,6 +162,7 @@ export const changeEntry = (n: number, rest: Partial<ConfigChange> = {}): Config
   from: null,
   to: null,
   enabled: null,
+  view: null,
   ...rest,
 });
 

@@ -75,5 +75,71 @@ export function changeSentence(change: ConfigChange, projectName: string, locale
       return change.enabled
         ? $localize`showed ${theField(change)}:field:`
         : $localize`hid ${theField(change)}:field:`;
+    case 'board_view_default_changed':
+      return $localize`made their view the board’s default: ${viewWords(change, locale)}:view:`;
   }
+}
+
+/** The list's own words for its built-in columns (Ideas design, "Data"). */
+const COLUMNS: Readonly<Record<string, () => string>> = {
+  health: () => $localize`Health`,
+  update: () => $localize`Latest update`,
+  delivery: () => $localize`Delivery`,
+  owner: () => $localize`Owner`,
+  stage: () => $localize`Stage`,
+  raised: () => $localize`Raised by`,
+  comment: () => $localize`Last comment`,
+  updated: () => $localize`Updated`,
+};
+const GROUPS: Readonly<Record<string, () => string>> = {
+  stage: () => $localize`grouped by stage`,
+  owner: () => $localize`grouped by owner`,
+  health: () => $localize`grouped by health`,
+  none: () => $localize`not grouped`,
+};
+const SORTS: Readonly<Record<string, () => string>> = {
+  health: () => $localize`health, worst first`,
+  delivery: () => $localize`delivery, furthest first`,
+  update: () => $localize`latest update, newest first`,
+  title: () => $localize`title`,
+  updated: () => $localize`updated, newest first`,
+};
+
+/** "Health, Latest update, Delivery, Impact, Effort, Owner; grouped by Horizon; our order" (Ideas design, "API"): the columns named and never counted, the one that is the groups left out as the list leaves it out (never the health), a field by its name now. */
+function viewWords(change: ConfigChange, locale: string): string {
+  const view = change.view ?? { columns: [], group: 'stage', sort: 'rank', fields: {} };
+  const field = (id: string) => view.fields[id.slice(6, 42)];
+  const named = (id: string) => field(id)?.name ?? $localize`a field that no longer exists`;
+  const columns = view.columns
+    .filter((id) => id === 'health' || id !== view.group) // the health is the state zone's, drawn whatever the groups
+    .map((id) => (id.startsWith('field:') ? named(id) : (COLUMNS[id]?.() ?? id)));
+  const group = view.group.startsWith('field:')
+    ? $localize`grouped by ${named(view.group)}:field:`
+    : (GROUPS[view.group]?.() ?? view.group);
+  return [
+    columns.length
+      ? new Intl.ListFormat(locale, { type: 'unit', style: 'short' }).format(columns)
+      : $localize`no columns`,
+    group,
+    view.sort === 'rank'
+      ? $localize`our order`
+      : $localize`sorted by ${sortWords(view.sort, field, named)}:sort:`,
+  ].join('; ');
+}
+
+/** A sort as the Sort menu says it: a built-in with its direction, a field by its name, and a field's other direction by its kind ("Effort, lowest first"). */
+function sortWords(
+  sort: string,
+  field: (id: string) => NonNullable<ConfigChange['view']>['fields'][string] | undefined,
+  named: (id: string) => string,
+): string {
+  if (!sort.startsWith('field:')) return SORTS[sort]?.() ?? sort;
+  const name = named(sort);
+  if (!sort.endsWith(':reverse')) return name;
+  const kind = field(sort);
+  if (kind?.scale || kind?.type === 'number') return $localize`${name}:field:, lowest first`;
+  if (kind?.type === 'date') return $localize`${name}:field:, latest first`;
+  if (kind?.type === 'select' || kind?.type === 'multi_select')
+    return $localize`${name}:field:, last option first`;
+  return $localize`${name}:field:, Z to A`;
 }

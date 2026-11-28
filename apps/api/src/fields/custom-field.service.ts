@@ -1,6 +1,13 @@
 import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
-import type { ChangeField, CreateField, CustomField, FieldOption } from '@wilco/contracts';
+import type {
+  BoardField,
+  ChangeField,
+  CreateBoardField,
+  CreateField,
+  CustomField,
+  FieldOption,
+} from '@wilco/contracts';
 import { type Kysely, type Selectable, type SqlBool, type Transaction, sql } from 'kysely';
 import { allowed, defineAbilityFor, highestRole } from '../access/ability.js';
 import type { Access } from '../access/access.js';
@@ -11,6 +18,9 @@ import type { DB } from '../db/db.types.js';
 import { organisationId } from '../db/organisation.js';
 import { isUniqueViolation } from '../db/unique-violation.js';
 import { apiError, validationFailed } from '../http/api-error.js';
+import { addToOwnView } from '../ideas/board-views.js';
+import { boardFieldsOf } from '../ideas/ideas-rows.js';
+import { lockBoardFor } from '../projects/ideas-board.js';
 import { fieldNotFound, toCustomField } from './custom-values.js';
 
 const FIELD_COLUMNS = ['id', 'name', 'type', 'options', 'version', 'retired_at'] as const;
@@ -22,6 +32,15 @@ type FieldWork = (
   orgId: string,
   field: FieldRow | undefined,
 ) => Promise<Done>;
+// Who runs a field command: the organisation's Owners and Admins (`defineFields`), or, from the Ideas board, anyone on it (`plan` on its project), for the board's own fields only (Ideas design, "Fields and options").
+type Scope = 'organisation' | 'board';
+
+const fieldShared = () =>
+  apiError(
+    409,
+    'field_shared',
+    'This field is shown in another project: an Admin changes it in the organisation’s settings.',
+  );
 
 const SELECTS: ReadonlySet<string> = new Set(['select', 'multi_select']);
 
@@ -49,89 +68,173 @@ export class CustomFieldService {
   }
 
   create(access: Access, body: CreateField): Promise<CustomField> {
-    const change: AuditChange = { action: 'custom_field_created', details: { type: body.type } };
-    return this.command(access, null, null, change, async (trx, orgId) => {
-      const options = body.options ?? [];
-      if (options.length > 0 && !SELECTS.has(body.type))
-        throw validationFailed({ options: 'invalid_value' });
-      await nameFree(trx, orgId, body.name, null);
-      await checkLabels(trx, options);
-      return { field: await insertField(trx, orgId, body, access.caller.userId), change };
-    });
+    return this.command(
+      access,
+      null,
+      null,
+      { action: 'custom_field_created', details: { type: body.type } },
+      creating(body, access.caller.userId),
+    );
+  }
+
+  /** POST /ideas/fields: anyone on the board adds a field (Ideas design, "Fields and options"), made as `create` makes one, then switched on in Ideas for its default type (the type an idea is put in with), recorded as the switch Settings › Changes reads, and added as the last column of its adder's view. */
+  createOnBoard(access: Access, body: CreateBoardField): Promise<BoardField> {
+    const make = creating(body, access.caller.userId);
+    return this.command(
+      access,
+      null,
+      null,
+      { action: 'custom_field_created', details: { type: body.type } },
+      async (trx, orgId, field, board) => {
+        const done = await make(trx, orgId, field);
+        if (!board) return done; // never: the board scope always has its board
+        // The field's entry first, then the switch's: the order they happened in.
+        await this.audit.record(
+          {
+            action: 'custom_field_created',
+            outcome: 'success',
+            ...byCaller(access.caller),
+            target: { type: 'custom_field', id: done.field.id },
+            details: { type: body.type },
+          },
+          trx,
+        );
+        const type = await trx
+          .selectFrom('issue_type')
+          .select('id')
+          .where('project_id', '=', board.id)
+          .where('level', '=', 'standard')
+          .where('retired_at', 'is', null)
+          .orderBy('position')
+          .limit(1)
+          .executeTakeFirst();
+        const typeIds = type ? [type.id] : null;
+        await trx
+          .insertInto('custom_field_project')
+          .values({
+            project_id: board.id,
+            field_id: done.field.id,
+            enabled: true,
+            required: false,
+            type_ids: typeIds,
+          })
+          .execute();
+        // A change of the board's settings, as a switch in Settings is: an Admin's page loaded before it must not overwrite it.
+        await trx
+          .updateTable('project')
+          .set((eb) => ({ config_version: eb('config_version', '+', 1) }))
+          .where('id', '=', board.id)
+          .execute();
+        await this.audit.record(
+          {
+            action: 'project_field_changed',
+            outcome: 'success',
+            ...byCaller(access.caller),
+            target: { type: 'project', id: board.id },
+            details: { fieldId: done.field.id, enabled: true, required: false, typeIds },
+          },
+          trx,
+        );
+        await addToOwnView(trx, board.id, access.caller.userId, `field:${done.field.id}`);
+        return { field: done.field, change: null };
+      },
+      'board',
+    );
   }
 
   change(access: Access, fieldId: string, body: ChangeField): Promise<CustomField> {
+    return this.changing(access, fieldId, body, 'organisation');
+  }
+
+  /** PATCH /ideas/fields/:fieldId: anyone on the board renames a board field and edits its options, as `change` does; a field not shown in Ideas is 404, one shown in another project too is an Admin's (409 `field_shared`). */
+  changeOnBoard(access: Access, fieldId: string, body: ChangeField): Promise<BoardField> {
+    return this.changing(access, fieldId, body, 'board');
+  }
+
+  private changing<S extends Scope>(
+    access: Access,
+    fieldId: string,
+    body: ChangeField,
+    scope: S,
+  ): Promise<S extends 'board' ? BoardField : CustomField> {
     const refused: AuditChange = { action: 'custom_field_changed', details: {} };
-    return this.command(access, fieldId, body.version, refused, async (trx, orgId, field) => {
-      if (!field) throw fieldNotFound();
-      const fields: ('name' | 'options')[] = [];
-      if (body.name !== undefined && body.name !== field.name) {
-        // Its own name in another case passes: the check leaves the field itself out, and compares as the index does (PostgreSQL's lower(), not JavaScript's). A retired field holds no name.
-        if (field.retired_at === null) await nameFree(trx, orgId, body.name, field.id);
-        fields.push('name');
-      }
-      let options = field.options as FieldOption[]; // written only here, in this shape
-      let optionIds: string[] = [];
-      if (body.options !== undefined) {
-        if (!SELECTS.has(field.type)) throw validationFailed({ options: 'invalid_value' });
-        // Every stored option exactly once (decision 19): never deleted, only retired.
-        const sent = body.options.flatMap((o) => (o.id === undefined ? [] : [o.id]));
-        if (
-          new Set(sent).size !== sent.length ||
-          sent.length !== options.length ||
-          !options.every((o) => sent.includes(o.id))
-        )
-          throw validationFailed({ options: 'invalid_value' });
-        // A retired option may share its label with an active one.
-        await checkLabels(
-          trx,
-          body.options.filter((o) => !o.retired),
-        );
-        // Compared option by option: jsonb does not keep key order, so the stored objects never stringify like the sent ones (decision 3: the same options again write nothing).
-        const same = body.options.every((o, index) => {
-          const stored = options[index];
-          return (
-            stored !== undefined &&
-            o.id === stored.id &&
-            o.label === stored.label &&
-            o.color === stored.color &&
-            o.retired === stored.retired
-          );
-        });
-        if (!same) {
-          const before = new Map(options.map((o) => [o.id, o.retired]));
-          const ids = await newIds(trx, body.options.length - sent.length);
-          let made = 0;
-          options = body.options.map((o) => ({
-            id: o.id ?? ids[made++] ?? '',
-            label: o.label,
-            color: o.color,
-            retired: o.retired,
-          }));
-          // Ids only (decision 26): the options added, retired or restored; a rename or a recolour is in `fields` alone.
-          optionIds = options.filter((o) => before.get(o.id) !== o.retired).map((o) => o.id);
-          fields.push('options');
+    return this.command(
+      access,
+      fieldId,
+      body.version,
+      refused,
+      async (trx, orgId, field) => {
+        if (!field) throw fieldNotFound();
+        const fields: ('name' | 'options')[] = [];
+        if (body.name !== undefined && body.name !== field.name) {
+          // Its own name in another case passes: the check leaves the field itself out, and compares as the index does (PostgreSQL's lower(), not JavaScript's). A retired field holds no name.
+          if (field.retired_at === null) await nameFree(trx, orgId, body.name, field.id);
+          fields.push('name');
         }
-      }
-      if (fields.length === 0) return { field, change: null };
-      const changed = await trx
-        .updateTable('custom_field')
-        .set((eb) => ({
-          ...(fields.includes('name') ? { name: body.name } : {}),
-          ...(fields.includes('options') ? { options: JSON.stringify(options) } : {}),
-          version: eb('version', '+', 1),
-        }))
-        .where('id', '=', field.id)
-        .returning(FIELD_COLUMNS)
-        .executeTakeFirstOrThrow();
-      return {
-        field: changed,
-        change: {
-          action: 'custom_field_changed',
-          details: { fields, ...(fields.includes('options') ? { optionIds } : {}) },
-        },
-      };
-    });
+        let options = field.options as FieldOption[]; // written only here, in this shape
+        let optionIds: string[] = [];
+        if (body.options !== undefined) {
+          if (!SELECTS.has(field.type)) throw validationFailed({ options: 'invalid_value' });
+          // Every stored option exactly once (decision 19): never deleted, only retired.
+          const sent = body.options.flatMap((o) => (o.id === undefined ? [] : [o.id]));
+          if (
+            new Set(sent).size !== sent.length ||
+            sent.length !== options.length ||
+            !options.every((o) => sent.includes(o.id))
+          )
+            throw validationFailed({ options: 'invalid_value' });
+          // A retired option may share its label with an active one.
+          await checkLabels(
+            trx,
+            body.options.filter((o) => !o.retired),
+          );
+          // Compared option by option: jsonb does not keep key order, so the stored objects never stringify like the sent ones (decision 3: the same options again write nothing).
+          const same = body.options.every((o, index) => {
+            const stored = options[index];
+            return (
+              stored !== undefined &&
+              o.id === stored.id &&
+              o.label === stored.label &&
+              o.color === stored.color &&
+              o.retired === stored.retired
+            );
+          });
+          if (!same) {
+            const before = new Map(options.map((o) => [o.id, o.retired]));
+            const ids = await newIds(trx, body.options.length - sent.length);
+            let made = 0;
+            options = body.options.map((o) => ({
+              id: o.id ?? ids[made++] ?? '',
+              label: o.label,
+              color: o.color,
+              retired: o.retired,
+            }));
+            // Ids only (decision 26): the options added, retired or restored; a rename or a recolour is in `fields` alone.
+            optionIds = options.filter((o) => before.get(o.id) !== o.retired).map((o) => o.id);
+            fields.push('options');
+          }
+        }
+        if (fields.length === 0) return { field, change: null };
+        const changed = await trx
+          .updateTable('custom_field')
+          .set((eb) => ({
+            ...(fields.includes('name') ? { name: body.name } : {}),
+            ...(fields.includes('options') ? { options: JSON.stringify(options) } : {}),
+            version: eb('version', '+', 1),
+          }))
+          .where('id', '=', field.id)
+          .returning(FIELD_COLUMNS)
+          .executeTakeFirstOrThrow();
+        return {
+          field: changed,
+          change: {
+            action: 'custom_field_changed',
+            details: { fields, ...(fields.includes('options') ? { optionIds } : {}) },
+          },
+        };
+      },
+      scope,
+    );
   }
 
   retire(access: Access, fieldId: string, version: number): Promise<CustomField> {
@@ -169,13 +272,20 @@ export class CustomFieldService {
   }
 
   // One field command (decision 18, the lock order of Global Constraints): the organisation row for share, the caller's live bindings and an ability from them, defineFields or a recorded 403, then the field row FOR UPDATE and its version, then the work and its entry in the same transaction.
-  private command(
+  // From the board (`scope` 'board'): the board row FOR UPDATE and `plan` on it in place of `defineFields` (a recorded 403 names the board), 409 on an archived board; the field must be shown in Ideas (else 404) and in no other project (else 409 `field_shared`); the answer is the field as the board reads it.
+  private command<S extends Scope = 'organisation'>(
     access: Access,
     fieldId: string | null,
     version: number | null,
     refused: AuditChange,
-    work: FieldWork,
-  ): Promise<CustomField> {
+    work: (
+      trx: Transaction<DB>,
+      orgId: string,
+      field: FieldRow | undefined,
+      board: { id: string } | null,
+    ) => Promise<Done>,
+    scope?: S,
+  ): Promise<S extends 'board' ? BoardField : CustomField> {
     return this.audit
       .refusals(() =>
         this.db.transaction().execute(async (trx) => {
@@ -185,9 +295,16 @@ export class CustomFieldService {
             .select('id')
             .forShare()
             .executeTakeFirstOrThrow();
-          const live = await liveBindings(trx, access.caller.userId);
-          const ability = defineAbilityFor(access.caller, live);
-          if (!allowed(ability, 'defineFields', subject('Organisation', { id: org.id }))) {
+          const board =
+            scope === 'board' ? await lockBoardFor(trx, access, 'update', refused) : null;
+          if (
+            !board &&
+            !allowed(
+              defineAbilityFor(access.caller, await liveBindings(trx, access.caller.userId)),
+              'defineFields',
+              subject('Organisation', { id: org.id }),
+            )
+          ) {
             // A target names a row: an id that names no field of the organisation is recorded without one (a plain read, no lock; the answer is the same 403).
             const target =
               fieldId !== null &&
@@ -217,11 +334,28 @@ export class CustomFieldService {
                   .forUpdate()
                   .executeTakeFirst();
           if (fieldId !== null && !field) throw fieldNotFound();
+          if (board && field) {
+            const shown = await trx
+              .selectFrom('custom_field_project as s')
+              .select(
+                sql<boolean>`exists (select from custom_field_project o
+                  where o.field_id = s.field_id and o.project_id <> s.project_id and o.enabled)`.as(
+                  'shared',
+                ),
+              )
+              .where('s.project_id', '=', board.id)
+              .where('s.field_id', '=', field.id)
+              .where('s.enabled', '=', true)
+              .executeTakeFirst();
+            if (!shown || field.retired_at !== null) throw fieldNotFound();
+            // ponytail: an Admin switching the field on elsewhere at this moment locks that project, not this field, so the two can both commit; lock the field in setField if that ever matters.
+            if (shown.shared) throw fieldShared();
+          }
           if (field && version !== null && version !== field.version)
             throw apiError(409, 'version_conflict', 'This field has changed since you loaded it.', {
               version: field.version,
             });
-          const done = await work(trx, org.id, field);
+          const done = await work(trx, org.id, field, board);
           if (done.change !== null)
             await this.audit.record(
               {
@@ -232,7 +366,11 @@ export class CustomFieldService {
               },
               trx,
             );
-          return toCustomField(done.field);
+          if (!board)
+            return toCustomField(done.field) as S extends 'board' ? BoardField : CustomField;
+          const answer = (await boardFieldsOf(trx, board.id)).find((f) => f.id === done.field.id);
+          if (!answer) throw fieldNotFound(); // never: the field was just shown in Ideas
+          return answer as S extends 'board' ? BoardField : CustomField;
         }),
       )
       .catch((error: unknown) => {
@@ -242,6 +380,21 @@ export class CustomFieldService {
         throw error;
       });
   }
+}
+
+// The work of a create, from Organisation settings or from the board: the field's rules, then the insert.
+function creating(body: CreateField, userId: string): FieldWork {
+  return async (trx, orgId) => {
+    const options = body.options ?? [];
+    if (options.length > 0 && !SELECTS.has(body.type))
+      throw validationFailed({ options: 'invalid_value' });
+    await nameFree(trx, orgId, body.name, null);
+    await checkLabels(trx, options);
+    return {
+      field: await insertField(trx, orgId, body, userId),
+      change: { action: 'custom_field_created', details: { type: body.type } },
+    };
+  };
 }
 
 // The one insert of a field, last in the organisation's order, its option ids made by the database: `create` above after its checks, and the Ideas template in its project's transaction (Ideas design, "Names": it picks a free name first).

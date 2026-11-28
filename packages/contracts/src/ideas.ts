@@ -109,6 +109,21 @@ export const boardViewSchema = z.object({
   sort: z.string(), // 'rank' | 'health' | 'delivery' | 'update' | 'title' | 'updated' | 'field:<uuid>' with an optional ':reverse'
 });
 export type BoardView = z.infer<typeof boardViewSchema>;
+// PUT /ideas/view and /ideas/view/default: a malformed id is refused (422); the service drops ids of fields not shown in Ideas (Ideas design, "Data").
+const fieldRef = z.templateLiteral(['field:', z.uuid()]);
+export const putBoardViewSchema = z.strictObject({
+  columns: boardViewSchema.shape.columns,
+  group: z.union([z.enum(['stage', 'owner', 'health', 'none']), fieldRef]),
+  sort: z.union([
+    z.enum(['rank', 'health', 'delivery', 'update', 'title', 'updated']),
+    fieldRef,
+    z.templateLiteral(['field:', z.uuid(), ':reverse']),
+  ]),
+});
+export type PutBoardView = z.infer<typeof putBoardViewSchema>;
+// The view the list draws for a person, and whether it is their own row.
+export const shownViewSchema = z.extend(boardViewSchema, { mine: z.boolean() });
+export type ShownView = z.infer<typeof shownViewSchema>;
 export const boardFieldSchema = z.extend(customFieldSchema, {
   look: z.nullable(z.literal('scale')),
   role: z.nullable(fieldRoleSchema), // the eleven roles of the template, null for a field added from the board
@@ -121,7 +136,7 @@ export const ideasBoardSchema = z.object({
   you: z.object({ onBoard: z.boolean(), admin: z.boolean() }),
   statuses: z.array(statusSchema),
   fields: z.array(boardFieldSchema),
-  view: z.extend(boardViewSchema, { mine: z.boolean() }),
+  view: shownViewSchema,
   boardView: boardViewSchema,
   items: z.array(ideaRowSchema), // in the one order (rank): "Our order" is the answer's order
   truncated: z.boolean(),

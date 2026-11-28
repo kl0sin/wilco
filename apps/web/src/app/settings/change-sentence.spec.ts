@@ -12,6 +12,7 @@ const change = (rest: Partial<ConfigChange>): ConfigChange => ({
   from: null,
   to: null,
   enabled: null,
+  view: null,
   ...rest,
 });
 const say = (rest: Partial<ConfigChange>) => changeSentence(change(rest), 'Fleet', 'en-US');
@@ -112,6 +113,95 @@ describe('changeSentence', () => {
   it('names a part it does not know by its own word', () => {
     expect(say({ action: 'status_changed', subject: 'Done', fields: ['shape'] })).toBe(
       'changed the shape of the status Done',
+    );
+  });
+});
+
+describe('the sentence for the Ideas board’s default view', () => {
+  const EFFORT = '019aa0c0-0000-7000-8000-0000000000e1';
+  const IMPACT = '019aa0c0-0000-7000-8000-0000000000e2';
+  const HORIZON = '019aa0c0-0000-7000-8000-0000000000e3';
+  const AREA = '019aa0c0-0000-7000-8000-0000000000e4';
+  const START = '019aa0c0-0000-7000-8000-0000000000e5';
+  const REGION = '019aa0c0-0000-7000-8000-0000000000e6';
+  const fields = {
+    [EFFORT]: { name: 'Effort', type: 'select', scale: true },
+    [IMPACT]: { name: 'Impact', type: 'select', scale: true },
+    [HORIZON]: { name: 'Horizon', type: 'select', scale: false },
+    [AREA]: { name: 'Area', type: 'select', scale: false },
+    [START]: { name: 'Start', type: 'date', scale: false },
+    [REGION]: { name: 'Region', type: 'text', scale: false },
+  } as const;
+  const made = (view: Partial<NonNullable<ConfigChange['view']>>) =>
+    say({
+      action: 'board_view_default_changed',
+      view: {
+        columns: [],
+        group: 'stage',
+        sort: 'rank',
+        fields: { ...fields },
+        ...view,
+      },
+    });
+
+  it('names the columns, leaving out the one that is the groups, then the group and the sort', () => {
+    expect(
+      made({
+        columns: [
+          'health',
+          'update',
+          'delivery',
+          `field:${IMPACT}`,
+          `field:${EFFORT}`,
+          `field:${HORIZON}`,
+          'owner',
+        ],
+        group: `field:${HORIZON}`,
+      }),
+    ).toBe(
+      'made their view the board’s default: Health, Latest update, Delivery, Impact, Effort, Owner; grouped by Horizon; our order',
+    );
+  });
+
+  it('names every built-in column in the list’s words', () => {
+    expect(
+      made({ columns: ['stage', 'raised', 'comment', 'updated'], group: 'none', sort: 'title' }),
+    ).toBe(
+      'made their view the board’s default: Stage, Raised by, Last comment, Updated; not grouped; sorted by title',
+    );
+  });
+
+  it.each<[string, string, string]>([
+    ['owner', 'health', 'grouped by owner; sorted by health, worst first'],
+    ['health', 'delivery', 'grouped by health; sorted by delivery, furthest first'],
+    ['stage', 'update', 'grouped by stage; sorted by latest update, newest first'],
+    ['stage', 'updated', 'grouped by stage; sorted by updated, newest first'],
+    ['stage', `field:${EFFORT}`, 'grouped by stage; sorted by Effort'],
+    ['stage', `field:${EFFORT}:reverse`, 'grouped by stage; sorted by Effort, lowest first'],
+    ['stage', `field:${START}:reverse`, 'grouped by stage; sorted by Start, latest first'],
+    ['stage', `field:${REGION}:reverse`, 'grouped by stage; sorted by Region, Z to A'],
+    [
+      `field:${AREA}`,
+      `field:${AREA}:reverse`,
+      'grouped by Area; sorted by Area, last option first',
+    ],
+  ])('words a group %s and a sort %s', (group, sort, words) => {
+    expect(made({ columns: ['health'], group, sort })).toBe(
+      `made their view the board’s default: Health; ${words}`,
+    );
+  });
+
+  it('says so when no column is shown, and never counts them', () => {
+    expect(made({ columns: [] })).toBe(
+      'made their view the board’s default: no columns; grouped by stage; our order',
+    );
+    expect(made({ columns: ['health', 'owner'] })).not.toMatch(/\d/);
+  });
+
+  it('names a field it cannot name as one that no longer exists', () => {
+    const gone = '019aa0c0-0000-7000-8000-0000000000ef';
+    expect(made({ columns: [`field:${gone}`], group: 'stage', sort: `field:${gone}` })).toBe(
+      'made their view the board’s default: a field that no longer exists; grouped by stage; sorted by a field that no longer exists',
     );
   });
 });

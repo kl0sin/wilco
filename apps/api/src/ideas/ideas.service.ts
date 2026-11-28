@@ -4,6 +4,8 @@ import {
   type BoardView,
   type IdeasBoard,
   type IdeaState,
+  type PutBoardView,
+  type ShownView,
   type Status,
   type StatusCategory,
   viewFallback,
@@ -15,9 +17,11 @@ import type { Access } from '../access/access.js';
 import { drifted, visibleProjectIds } from '../access/visible-projects.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
-import { apiError } from '../http/api-error.js';
+import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
+import { validationFailed } from '../http/api-error.js';
 import { issueNotFound } from '../issues/issue.service.js';
-import { onTheBoard } from '../projects/ideas-board.js';
+import { ideasBoardNotFound, lockBoardFor, onTheBoard } from '../projects/ideas-board.js';
+import { boardDefaultOf, deleteOwnView, NO_VIEW, putView } from './board-views.js';
 import { parseIssueKey } from '../issues/issue-key.js';
 import {
   boardFieldsOf,
@@ -30,10 +34,7 @@ import {
   visibleDelivery,
 } from './ideas-rows.js';
 
-export const ideasBoardNotFound = () =>
-  apiError(404, 'ideas_board_not_found', 'Ideas board not found');
-// A board with no default row reads as stage groups in our order; the template always writes one.
-const NO_VIEW: BoardView = { columns: [], group: 'stage', sort: 'rank' };
+const GROUPABLE: ReadonlySet<string> = new Set(['select', 'user']);
 
 // One read transaction, as the board's: every statement sees the same snapshot, so an item is never both visible and hidden, and a share never mixes two moments.
 const snapshot = <T>(db: Kysely<DB>, read: (trx: Transaction<DB>) => Promise<T>) =>
@@ -42,7 +43,10 @@ const snapshot = <T>(db: Kysely<DB>, read: (trx: Transaction<DB>) => Promise<T>)
 // The Ideas board's reads (Ideas design, "API"): GET /ideas and GET /ideas/:key, and MCP's list_ideas and get_issue on an idea. The shares and the hidden epics' titles are the transparency exception; every other read keeps the visibility filter and `allowed(read)`.
 @Injectable()
 export class IdeasService {
-  constructor(@Inject(KYSELY) private readonly db: Kysely<DB>) {}
+  constructor(
+    @Inject(KYSELY) private readonly db: Kysely<DB>,
+    private readonly audit: AuditLogService,
+  ) {}
 
   /** The board the caller reads, with every open idea (at most 1,000 by rank) and the done ones of the last 90 days, each with its state and share, and the caller's view or the board's. Six statements whatever the board's size. */
   board(access: Access): Promise<IdeasBoard> {
@@ -162,4 +166,83 @@ export class IdeasService {
       };
     });
   }
+
+  /** PUT /ideas/view: the caller's own view, whether or not they are on the board (a reader's view is theirs too), answered as kept. */
+  saveView(access: Access, view: PutBoardView): Promise<ShownView> {
+    return this.db.transaction().execute(async (trx) => {
+      const board = await readBoard(trx, access);
+      const kept = await keptView(trx, board.id, view);
+      await putView(trx, board.id, access.caller.userId, kept, access.caller.userId);
+      return { ...kept, mine: true };
+    });
+  }
+
+  /** DELETE /ideas/view: back to the board's view; with no own view, the same answer. */
+  resetView(access: Access): Promise<ShownView> {
+    return this.db.transaction().execute(async (trx) => {
+      const board = await readBoard(trx, access);
+      await deleteOwnView(trx, board.id, access.caller.userId);
+      return { ...(await boardDefaultOf(trx, board.id)), mine: false };
+    });
+  }
+
+  /** PUT /ideas/view/default: anyone on the board makes the view sent the board's (`plan`; Ideas design, "The owner's decisions" 6), recorded with its column, group and sort ids. The last write wins and nobody's own row changes. */
+  makeDefault(access: Access, view: PutBoardView): Promise<BoardView> {
+    return this.audit.refusals(() =>
+      this.db.transaction().execute(async (trx) => {
+        await trx.selectFrom('organisation').select('id').forShare().executeTakeFirstOrThrow();
+        const board = await lockBoardFor(trx, access, 'key share', {
+          action: 'board_view_default_changed',
+          details: {},
+        });
+        const kept = await keptView(trx, board.id, view);
+        await putView(trx, board.id, null, kept, access.caller.userId);
+        await this.audit.record(
+          {
+            action: 'board_view_default_changed',
+            outcome: 'success',
+            ...byCaller(access.caller),
+            target: { type: 'project', id: board.id },
+            details: { columns: [...kept.columns], group: kept.group, sort: kept.sort },
+          },
+          trx,
+        );
+        return kept;
+      }),
+    );
+  }
+}
+
+/** The Ideas board the caller reads, else 404 `ideas_board_not_found`. */
+async function readBoard(db: Kysely<DB>, access: Access): Promise<{ id: string }> {
+  const board = await db
+    .selectFrom('project')
+    .select(['id', 'visibility'])
+    .where('kind', '=', 'ideas')
+    .where('id', 'in', visibleProjectIds(db, access))
+    .executeTakeFirst();
+  if (
+    !board ||
+    !allowed(
+      access.ability,
+      'read',
+      subject('Project', { id: board.id, visibility: board.visibility as Visibility }),
+    )
+  )
+    throw ideasBoardNotFound();
+  return board;
+}
+
+/** A view as it is kept (Ideas design, "A stored view never breaks the list"): a group on a shown field that cannot group (several of a list, text, number, date, a checkbox) is refused, 422; ids of fields not shown in Ideas are dropped (a column skipped, a group fallen back to the board's, a sort to our order), so a page loaded before a field was retired still saves; a column sent twice is kept once. */
+async function keptView(db: Kysely<DB>, projectId: string, view: PutBoardView): Promise<BoardView> {
+  const fields = await boardFieldsOf(db, projectId);
+  const grouping = view.group.startsWith('field:')
+    ? fields.find((f) => f.id === view.group.slice(6))
+    : undefined;
+  if (grouping && !GROUPABLE.has(grouping.type)) throw validationFailed({ group: 'not_groupable' });
+  return viewFallback(
+    { ...view, columns: [...new Set(view.columns)] },
+    fields,
+    await boardDefaultOf(db, projectId),
+  );
 }

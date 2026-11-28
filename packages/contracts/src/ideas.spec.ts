@@ -22,6 +22,8 @@ import {
   postStatusUpdateInput,
   postStatusUpdateOutput,
   postUpdateSchema,
+  putBoardViewSchema,
+  shownViewSchema,
   statusUpdateSchema,
   statusUpdatesQuery,
   statusUpdatesSchema,
@@ -218,6 +220,36 @@ describe('the view of a board', () => {
         .success,
     ).toBe(false);
     expect(z.safeParse(boardViewSchema, { ...view, columns: ['nope'] }).success).toBe(false);
+  });
+});
+
+describe('a view as a person sends it', () => {
+  const view = { columns: ['health', `field:${FIELD}`], group: 'stage', sort: 'rank' };
+  it('takes the built-in groups and sorts, a field, and a field the other way', () => {
+    for (const group of ['stage', 'owner', 'health', 'none', `field:${FIELD}`])
+      expect(z.safeParse(putBoardViewSchema, { ...view, group }).success, group).toBe(true);
+    for (const sort of [
+      'rank',
+      'health',
+      'delivery',
+      'update',
+      'title',
+      'updated',
+      `field:${FIELD}`,
+      `field:${FIELD}:reverse`,
+    ])
+      expect(z.safeParse(putBoardViewSchema, { ...view, sort }).success, sort).toBe(true);
+  });
+  it('refuses a malformed group, sort or column, and any other key', () => {
+    for (const group of ['', 'Stage', 'horizon', 'field:', 'field:area', `field:${FIELD}:reverse`])
+      expect(z.safeParse(putBoardViewSchema, { ...view, group }).success, group).toBe(false);
+    for (const sort of ['', 'our order', 'rank:reverse', 'health:reverse', 'field:x:reverse'])
+      expect(z.safeParse(putBoardViewSchema, { ...view, sort }).success, sort).toBe(false);
+    expect(z.safeParse(putBoardViewSchema, { ...view, columns: ['title'] }).success).toBe(false);
+    expect(z.safeParse(putBoardViewSchema, { ...view, mine: true }).success).toBe(false);
+  });
+  it('answers a person’s view with whether it is their own', () => {
+    expect(z.parse(shownViewSchema, { ...view, mine: false })).toEqual({ ...view, mine: false });
   });
 });
 
