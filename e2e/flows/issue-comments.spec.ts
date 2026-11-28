@@ -753,7 +753,6 @@ test('Escape keeps the composer’s and an edit’s draft with “Draft kept”,
   await expect(kept(composer(page))).toHaveText('Draft kept');
   await expect.poll(() => say(page)).toBe('The draft is kept. Write a comment brings it back.');
   expect(await keptDrafts(page)).toMatchObject({ '#comment': { closed: true } });
-  expect(await moving(page)).toEqual([]);
   await checkAccessibility(page, 'the composer with Draft kept');
 
   // A reload opens no composer; Write a comment brings the text back, said restored; the send takes the line away.

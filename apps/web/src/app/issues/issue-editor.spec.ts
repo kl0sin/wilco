@@ -664,6 +664,30 @@ describe('IssueEditor', () => {
       expect([editor.composerOpen(), editor.editing()]).toEqual([false, null]);
     });
 
+    it('drops a draft Escape kept while its send or save was on its way, once that send or save worked', async () => {
+      const { editor } = await withComment({
+        'POST /issues/FLT-449/comments': ok(ADDED),
+        [`PATCH ${ONE}`]: ok({ ...COMMENT, body: 'Mine', version: 4 }),
+      });
+      editor.openComposer();
+      editor.typeComment('Mine');
+      const sending = editor.sendComment();
+      editor.keepComposer();
+      expect(editor.composerKept()).toBe(true);
+      expect((await sending).ok).toBe(true);
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Mine');
+      const saving = editor.saveEdit();
+      editor.keepEdit();
+      expect((await saving).ok).toBe(true);
+      expect([composer(), edit(), editor.composerKept(), editor.editKept()]).toEqual([
+        null,
+        null,
+        false,
+        null,
+      ]);
+    });
+
     it('reopens a kept composer draft with its id, so a send after a lost answer repeats it', async () => {
       const id = '019aa0c0-0000-7000-8000-000000000999';
       keepDraft(ANNA.user.id, 'FLT-449#comment', JSON.stringify({ markdown: 'Kept', id }));

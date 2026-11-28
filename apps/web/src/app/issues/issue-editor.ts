@@ -405,7 +405,8 @@ export class IssueEditor {
         // The issue was read again: the draft now stands against what is there, and the next Save is the person's choice.
         const issue = this.store.issue();
         if (issue) this.descriptionBase = { baseline: issue.description, version: issue.version };
-        this.storeDescription();
+        // Escape may have closed it while the save was on its way: it stays closed.
+        this.storeDescription(this.descriptionKept());
       }
       return outcome;
     } finally {
@@ -505,8 +506,11 @@ export class IssueEditor {
         this.store.addComment(clean(this.composerDraft()), this.composerId),
         visit,
       );
-      // Cancelled meanwhile: its draft is already gone, and a composer opened since is not this one.
-      if (turn !== this.composerTurn) return outcome;
+      // Cancelled meanwhile: its draft is already gone, and a composer opened since is not this one. Kept by Escape meanwhile and sent: it is no draft any more.
+      if (turn !== this.composerTurn) {
+        if (outcome.ok && this.composerKept()) this.closeComposer();
+        return outcome;
+      }
       if (outcome.ok) this.closeComposer();
       else if (outcome.reason === 'id_conflict') {
         this.composerId = newId();
@@ -571,8 +575,11 @@ export class IssueEditor {
         this.store.editComment(editing.id, body, version),
         visit,
       );
-      // Closed meanwhile: its draft is already gone, and an edit opened since is not this one.
-      if (turn !== this.editTurn) return outcome;
+      // Closed meanwhile: its draft is already gone, and an edit opened since is not this one. Kept by Escape meanwhile and saved: it is no draft any more.
+      if (turn !== this.editTurn) {
+        if (outcome.ok && this.editKept() === editing.id) this.closeEdit();
+        return outcome;
+      }
       if (outcome.ok) this.closeEdit();
       else if (outcome.reason === 'conflict') {
         const read = await this.readBack(editing.id, visit, turn);
