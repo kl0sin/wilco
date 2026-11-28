@@ -138,6 +138,9 @@ function valueWords(
     }
     .title {
       justify-self: start;
+      /* A 24 px target on a 22 px line: the pixel above and below is the link's, and the margin gives it back, so the row keeps the prototype's rhythm. */
+      padding-block: calc(var(--space-2) / 2);
+      margin-block: calc(var(--space-2) / -2);
       border-radius: var(--radius-xs);
       font-size: var(--fs-emphasis);
       line-height: var(--lh-long);
