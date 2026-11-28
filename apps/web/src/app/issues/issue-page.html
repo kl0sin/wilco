@@ -89,7 +89,7 @@
                   }
                 }
                 @if (deletion) {
-                  <app-banner class="deleted" [icon]="'close'">
+                  <app-banner class="deleted" [icon]="'archive'">
                     {{ deletedWords() }}
                     @if (mayRestore()) {
                       <!-- The one banner action that runs a command, as Settings' Unarchive. -->
@@ -131,6 +131,7 @@
                   [next]="next()"
                   (send)="send($event)"
                   [canDelete]="canDelete()"
+                  [deleting]="removing()"
                   (remove)="removeIssue('menu')"
                 />
               </div>

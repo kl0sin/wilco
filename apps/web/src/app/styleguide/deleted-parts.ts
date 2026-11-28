@@ -92,7 +92,7 @@ const LIST = 'deleted-sample';
     </app-page-state>
 
     <h3 i18n>The deleted page's banner: with Restore, the Unarchive button's look</h3>
-    <app-banner class="deleted with-restore" [icon]="'close'">
+    <app-banner class="deleted with-restore" [icon]="'archive'">
       <ng-container i18n
         >DSP-221 was deleted by Anna K. 2 hours ago. Only Admins see this page.</ng-container
       >
@@ -107,14 +107,14 @@ const LIST = 'deleted-sample';
     <app-banner class="archived-above" [icon]="'archive'">
       <ng-container i18n>Dispatch is archived. It is read-only.</ng-container>
     </app-banner>
-    <app-banner class="deleted" [icon]="'close'">
+    <app-banner class="deleted" [icon]="'archive'">
       <ng-container i18n
         >DSP-221 was deleted by Anna K. on 3 Nov. Only Admins see this page.</ng-container
       >
     </app-banner>
 
     <h3 i18n>Not restorable</h3>
-    <app-banner class="deleted not-restorable" [icon]="'close'">
+    <app-banner class="deleted not-restorable" [icon]="'archive'">
       <ng-container i18n
         >DSP-97 was deleted by Anna K. on 3 Nov. Only Admins see this page. It cannot be restored:
         its status or type was retired after it was deleted.</ng-container
