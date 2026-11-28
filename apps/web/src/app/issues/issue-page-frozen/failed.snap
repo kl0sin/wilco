@@ -1,0 +1,14 @@
+<app-page data-width="reading" width="reading">
+  <app-page-state class="framed" kind="failed" look="framed" message="The issue could not be loaded.">
+    <h1 class="tw:sr-only wl-page-title">
+      "FLT-449"
+    <div class="failed frame">
+      <app-mark aria-hidden="true" class="quiet" tone="quiet">
+        <svg fill="none" height="40" stroke-linecap="round" stroke-width="2" viewBox="0 0 24 24" width="40">
+          <rect height="24" rx="6" width="24">
+          <circle cx="12" cy="12" r="2.3">
+          <path d="M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8M6 6a8.5 8.5 0 0 0 0 12M18 6a8.5 8.5 0 0 1 0 12">
+      <p role="alert">
+        "The issue could not be loaded."
+      <button appbutton="" busylabel="Trying again…" class="wl-btn wl-btn--line" type="button">
+        "Try again"

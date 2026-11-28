@@ -1,0 +1,10 @@
+<app-page data-width="reading" width="reading">
+  <app-page-state heading="Issue not found" kind="missing" message="There is no issue with this key, or you cannot see it.">
+    <h1 class="wl-page-title">
+      "Issue not found"
+    <div>
+      <p class="wl-lead">
+        "There is no issue with this key, or you cannot see it."
+      <div class="action">
+        <a action="" applink="" class="wl-link" href="/" routerlink="/">
+          "All projects"

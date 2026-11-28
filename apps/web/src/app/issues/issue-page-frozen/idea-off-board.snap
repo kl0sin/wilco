@@ -1,0 +1,302 @@
+<app-page data-width="reading" width="reading">
+  <div class="idea-shown layout">
+    <div class="head">
+      <app-page-header>
+        <div class="crumb">
+          <nav aria-label="Breadcrumb" class="idea-crumbs wl-crumbs" crumb="">
+            <a applink="" class="wl-link wl-link--crumb wl-link--quiet" href="/ideas" routerlink="/ideas" tone="crumb">
+              "Ideas"
+            <app-icon aria-hidden="true" class="crumb-sep" name="chevron-right">
+              <svg fill="none" height="12" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" stroke="currentColor" viewBox="0 0 10 10" width="12">
+                <path d="M3.5 2 6.5 5 3.5 8">
+            <span aria-current="page" class="epic-crumb">
+              <span class="cut">
+                "Drivers can work a whole shift without signal"
+        <div class="row">
+          <div class="text">
+            <div class="heading" heading="">
+              <app-issue-header>
+                <div class="keyline">
+                  <span class="stage">
+                    <app-status-control>
+                      <span class="read-only">
+                        <app-status-label>
+                          <app-status-glyph>
+                            <svg aria-hidden="true" data-glyph="st-progress" data-step="0" fill="none" height="14" viewBox="0 0 14 14" width="14">
+                              <circle cx="7" cy="7" r="5.4" stroke-width="1.5" style="stroke: var(--st-progress);">
+                              <path d="M7 7V3.4A3.6 3.6 0 0 1 10.60 7.00Z" style="fill: var(--st-progress);">
+                          <span>
+                            "Being built"
+                  <span aria-hidden="true" class="dot">
+                    "·"
+                  <span class="in">
+                    "Driver app"
+                <app-issue-title class="idea">
+                  <h1 class="title">
+                    "Drivers can work a whole shift without signal"
+                <app-idea-head class="shown wl-idea-sections">
+                  <p class="pitch">
+                    "The driver app keeps the day’s stops, photos and signatures, and sends them the moment signal is back."
+                  <div class="share-block">
+                    <span aria-label="37% done, 20% in progress" class="share" role="img">
+                      <span aria-hidden="true" class="bar" style="--done: 0.37; --moving: 0.2;">
+                        <i class="done">
+                        <i class="moving">
+                      <span aria-hidden="true" class="percent">
+                        "37% done"
+                    <p class="share-line">
+                      <span>
+                        "20% in progress"
+                      <span aria-hidden="true">
+                        "·"
+                      <span title="Of the work attached today, 27% was done a week ago.">
+                        "from 27% a week ago"
+                      <span aria-hidden="true">
+                        "·"
+                      <span>
+                        "by the end of January, in two months"
+                  <div class="now">
+                    <app-health data-health="on_track">
+                      <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
+                        <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
+                        <circle class="fill" cx="7" cy="7" r="2.6">
+                      <span>
+                        "On track"
+                    <span class="signature">
+                      <app-face aria-hidden="true" decorative="">
+                        <svg aria-hidden="true" data-face="1" data-tone="3" height="16" viewBox="0 0 24 24" width="16">
+                          <path class="shade" d="M0 12.6V0H24V12.6C18.6 12.6 13.4 10 10.8 6.4 9 9.6 5 12.4 0 12.6Z">
+                          <circle class="ink" cx="8.3" cy="14.6" r="1.9">
+                          <circle class="ink" cx="15.7" cy="14.6" r="1.9">
+                          <path class="ink-line" d="M9.2 18.2q2.8 2.2 5.6 0" fill="none" stroke-linecap="round" stroke-width="2">
+                      <span class="who">
+                        "Jan S."
+                      <span class="day">
+                        "Tue 24 Nov"
+                    <p class="say">
+                      "Tunnel test passed at the Northgate depot; car parks are next week."
+                  <p class="reader">
+                    "You can read everything here; anyone on the board can add you to change it."
+            <div class="context wl-lead">
+          <div class="actions">
+        <div class="filters">
+    <app-details-rail>
+      <aside aria-labelledby="details-heading" class="rail with-fields wl-card">
+        <h2 id="details-heading">
+          "Details"
+        <dl class="idea">
+          <div>
+            <dt>
+              "Health"
+            <dd>
+              <span class="value">
+                <span health="">
+                  <app-idea-health>
+                    <app-health data-health="on_track">
+                      <svg aria-hidden="true" data-dial="on" height="14" viewBox="0 0 14 14" width="14">
+                        <circle class="ring" cx="7" cy="7" r="5.4" stroke-width="1.5">
+                        <circle class="fill" cx="7" cy="7" r="2.6">
+                      <span>
+                        "On track"
+          <div>
+            <dt>
+              "Stage"
+            <dd>
+              <span class="value">
+                <app-status-label>
+                  <app-status-glyph>
+                    <svg aria-hidden="true" data-glyph="st-progress" data-step="0" fill="none" height="14" viewBox="0 0 14 14" width="14">
+                      <circle cx="7" cy="7" r="5.4" stroke-width="1.5" style="stroke: var(--st-progress);">
+                      <path d="M7 7V3.4A3.6 3.6 0 0 1 10.60 7.00Z" style="fill: var(--st-progress);">
+                  <span>
+                    "Being built"
+          <div>
+            <dt title="Horizon">
+              <span class="term">
+                "Horizon"
+            <dd>
+              <app-custom-field-property class="quiet-empty" quietempty="">
+                <span class="read value">
+                  <span>
+                    "Now"
+          <div>
+            <dt>
+              "Owner"
+            <dd>
+              <span class="value">
+                <app-person-label>
+                  <app-face aria-hidden="true">
+                    <svg aria-hidden="true" data-face="1" data-tone="3" height="20" viewBox="0 0 24 24" width="20">
+                      <path class="shade" d="M0 12.6V0H24V12.6C18.6 12.6 13.4 10 10.8 6.4 9 9.6 5 12.4 0 12.6Z">
+                      <circle class="ink" cx="8.3" cy="14.6" r="1.9">
+                      <circle class="ink" cx="15.7" cy="14.6" r="1.9">
+                      <path class="ink-line" d="M9.2 18.2q2.8 2.2 5.6 0" fill="none" stroke-linecap="round" stroke-width="2">
+                  <span class="name">
+                    "Jan S."
+          <div>
+            <dt>
+              "Raised by"
+            <dd>
+              <span class="value">
+                <app-person-label>
+                  <app-face aria-hidden="true">
+                    <svg aria-hidden="true" data-face="4" data-tone="2" height="20" viewBox="0 0 24 24" width="20">
+                      <path class="shade" d="M12 0H0V24H12Z">
+                      <circle class="base" cx="7.4" cy="11.4" r="2.1">
+                      <circle class="ink" cx="16.6" cy="11.4" r="2.1">
+                      <path class="ink-line" d="M12 17.6h4.6" fill="none" stroke-linecap="round" stroke-width="2.2">
+                      <path class="base-line" d="M7.4 17.6H12" fill="none" stroke-linecap="round" stroke-width="2.2">
+                  <span class="name">
+                    "Olek B."
+          <div class="group">
+            <dt title="Impact">
+              <span class="term">
+                "Impact"
+            <dd>
+              <app-custom-field-property class="quiet-empty" quietempty="">
+                <span class="read value">
+                  <span>
+                    "very high"
+          <div>
+            <dt title="Effort">
+              <span class="term">
+                "Effort"
+            <dd>
+              <app-custom-field-property class="quiet-empty" quietempty="">
+                <span class="read value">
+                  <span>
+                    "high"
+          <div>
+            <dt title="Category">
+              <span class="term">
+                "Category"
+            <dd>
+              <app-custom-field-property class="quiet-empty" quietempty="">
+                <span class="read value">
+                  <span>
+                    "Large bet"
+          <div>
+            <dt title="Confidence">
+              <span class="term">
+                "Confidence"
+            <dd>
+              <app-custom-field-property class="quiet-empty" quietempty="">
+                <span class="read value">
+                  <span>
+                    "High"
+          <div class="group">
+            <dt title="Goal">
+              <span class="term">
+                "Goal"
+            <dd>
+              <app-custom-field-property class="quiet-empty" quietempty="">
+                <span class="read value">
+                  <span class="text" title="Fewer failed deliveries">
+                    "Fewer failed deliveries"
+          <div>
+            <dt title="Area">
+              <span class="term">
+                "Area"
+            <dd>
+              <app-custom-field-property class="quiet-empty" quietempty="">
+                <span class="read value">
+                  <span>
+                    "Driver app"
+          <div>
+            <dt title="Customer segments">
+              <span class="term">
+                "Customer segments"
+            <dd>
+              <app-custom-field-property class="quiet-empty" quietempty="">
+                <span class="read value">
+                  <span class="text" title="Parcel carriers, Grocery">
+                    "Parcel carriers, Grocery"
+          <div>
+            <dt title="Customers">
+              <span class="term">
+                "Customers"
+            <dd>
+              <app-custom-field-property class="quiet-empty" quietempty="">
+                <span class="read value">
+                  <span class="text" title="Alder Parcel, Brackwater Foods">
+                    "Alder Parcel, Brackwater Foods"
+          <div class="group">
+            <dt title="Start">
+              <span class="term">
+                "Start"
+            <dd>
+              <app-custom-field-property class="quiet-empty" quietempty="">
+                <span class="read value">
+                  <span>
+                    "26 Oct 2026"
+          <div>
+            <dt title="Target">
+              <span class="term">
+                "Target"
+            <dd>
+              <app-custom-field-property class="quiet-empty" quietempty="">
+                <span class="read value">
+                  <span>
+                    "29 Jan 2027"
+          <div class="group">
+            <dt>
+              "Key"
+            <dd>
+              <span class="key value">
+                "IDEA-3"
+    <div class="body">
+      <app-description-card>
+        <section class="wl-card">
+          <div class="head">
+            <h2>
+              "Why it matters, and for whom"
+          <app-markdown>
+            <div class="prose">
+              <p>
+                "Drivers lose signal in tunnels, underground car parks and the basement of two depots. Today the app stops, the driver writes the stop on paper, and the office types it in at night. Failed and late scans are our largest source of customer complaints after missed windows."
+              <p>
+                "For whom: every driver on parcel and grocery rounds, and the office staff who retype the paper notes. Alder Parcel has named it in their contract review."
+      <app-idea-body>
+        <section aria-labelledby="idea-updates-heading">
+          <div class="head">
+            <h2 id="idea-updates-heading">
+              "Status updates"
+          <p class="lead">
+            "Anyone on the board posts one: the health now, and a sentence or two if there is something to say. The newest is what the list shows."
+          <div class="card wl-card">
+            <app-update-stream tabindex="-1">
+              <ol aria-label="Status updates" class="ups">
+                <li class="none">
+                  "Nobody has posted an update."
+        <app-delivered-by>
+          <section aria-labelledby="idea-delivery-heading">
+            <div class="head">
+              <h2 id="idea-delivery-heading" tabindex="-1">
+                "Delivered by"
+            <p class="lead">
+              "The share at the top counts every issue under these epics and every issue attached on its own, once each, in whichever project; an issue counts as done when it is in a done status."
+              <span class="tip" title="An issue counts in this share once. If its epic delivers another idea too, it counts there as well.">
+                "It is rounded down, so 100% means everything is done."
+            <div class="card wl-card">
+              <p class="empty">
+                "Nothing attached yet."
+      <app-links-section class="gone wl-links-section">
+      <app-activity-section>
+        <div class="head">
+          <h2>
+            "Comments"
+        <div class="box wl-card">
+          <app-comment-composer>
+            <span class="lock">
+              <app-icon aria-hidden="true" name="lock">
+                <svg fill="none" height="16" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" stroke="currentColor" viewBox="0 0 14 14" width="16">
+                  <rect height="6" rx="1.6" width="9" x="2.5" y="6.2">
+                  <path d="M4.6 6.2V4.6a2.4 2.4 0 0 1 4.8 0v1.6">
+            <p class="read-only span">
+              "You can read Ideas. Members can comment."
+          <div class="rows">
+            <app-activity-list>
+              <ol aria-label="Activity" class="wl-entries">
+            <app-entries-foot class="wl-entries-foot">
+              <button applink="" class="wl-link" type="button">
+                "Show the history"
