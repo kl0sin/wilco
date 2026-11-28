@@ -1,18 +1,14 @@
 import {
   Component,
-  Injectable,
   LOCALE_ID,
-  PendingTasks,
   computed,
   effect,
   inject,
   input,
   output,
-  signal,
   untracked,
 } from '@angular/core';
 import {
-  ideaStateSchema,
   type BoardField,
   type CustomValue,
   type FieldRole,
@@ -20,13 +16,14 @@ import {
   type Issue,
 } from '@wilco/contracts';
 import { Lexer, type Token } from 'marked';
-import { ApiClient } from '../api/api-client';
-import { trackPending } from '../api/pending';
 import { Face } from '../ui/atoms/face';
 import { Health, type HealthMark } from '../ui/atoms/health';
 import { NOW } from '../ui/format/now';
 import { dayWords } from './idea-words';
-import { IdeasStore } from './ideas.store';
+import { DeliveredBy } from './delivered-by';
+import { IdeaPageState } from './idea-page-state';
+
+export { IdeaPageState };
 import { HEALTH_WORDS, UpdateStream } from './update-stream';
 
 /** One row of an idea's Details, in the design's order by role (ideas design, "The web: the idea's page", Details). The issue page's rail draws them; a field row names a field the project shows. */
@@ -115,35 +112,6 @@ const IN_MONTHS = [
   () => $localize`in five months`,
   () => $localize`in six months`,
 ];
-
-/** An idea's page state (`GET /ideas/:key`, with the transparency exception) and the board's fields and statuses (`GET /ideas`, which the list keeps too), read once per visit of the page. Requests run as pending tasks. */
-@Injectable({ providedIn: 'root' })
-export class IdeaPageState {
-  private readonly api = inject(ApiClient);
-  private readonly tasks = inject(PendingTasks);
-  private readonly ideas = inject(IdeasStore);
-  private readonly answer = signal<{ key: string; state: IdeaState | null } | null>(null);
-  readonly board = this.ideas.board;
-  private run = 0;
-
-  open(key: string): Promise<void> {
-    return trackPending(this.tasks, async () => {
-      const run = ++this.run;
-      this.answer.set(null);
-      const [result] = await Promise.all([
-        this.api.get(`/ideas/${encodeURIComponent(key)}`, ideaStateSchema),
-        this.ideas.state() === 'ready' ? null : this.ideas.load(),
-      ]);
-      if (run === this.run) this.answer.set({ key, state: result.ok ? result.data : null });
-    });
-  }
-
-  /** The idea's state once read (null when the read failed), undefined while it is on its way. */
-  stateOf(key: string): IdeaState | null | undefined {
-    const answer = this.answer();
-    return answer?.key === key ? answer.state : undefined;
-  }
-}
 
 /** The share's words on the page (ideas design, "The share"). */
 function shareWords(share: IdeaState['delivery']): string {
@@ -544,7 +512,7 @@ export class IdeaHealth {
 /** The idea's sections in the page's body (ideas design, "The web: the idea's page"): Status updates, its heading, its lead and one card whose body is the seam `app-update-stream` (task 4.3 fills it with the composer and the stream). Delivered by (task 4.4) comes after it here. */
 @Component({
   selector: 'app-idea-body',
-  imports: [UpdateStream],
+  imports: [UpdateStream, DeliveredBy],
   template: `
     <section aria-labelledby="idea-updates-heading">
       <div class="head"><h2 id="idea-updates-heading" i18n>Status updates</h2></div>
@@ -560,11 +528,14 @@ export class IdeaHealth {
         />
       </div>
     </section>
+    <app-delivered-by [issue]="issue()" [onBoard]="onBoard()" />
   `,
   styles: `
-    /* As Linked issues and Activity head their sections: the h2, the lead under it, the card 16 under the lead. */
+    /* As Linked issues and Activity head their sections: the h2, the lead under it, the card 16 under the lead; Delivered by under Status updates at the body column’s gap (28). */
     :host {
-      display: block;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-28);
       min-inline-size: 0;
     }
     .head {

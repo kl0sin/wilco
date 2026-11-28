@@ -15,6 +15,10 @@ import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
 
 /** What a change came to (decision 40): `forbidden` the caller may no longer administer it, `unknown` the person cannot be added (disabled meanwhile), `missing` the project is gone or hidden now. */
+/** Who adds people to a project: its Admins; on the Ideas board, everyone on it (ideas design, "Permissions and visibility": a Member adds Members, the role choice stays an Admin's). */
+export const mayAddTo = (project: Pick<ProjectDetail, 'role' | 'kind'> | null): boolean =>
+  project?.role === 'Admin' || (project?.kind === 'ideas' && project.role === 'Member');
+
 export type MemberOutcome =
   { ok: true } | { ok: false; reason: 'forbidden' | 'unknown' | 'missing' | 'failed' };
 
@@ -74,7 +78,7 @@ export class MembersStore {
       }
       this.answer.set({ project: project.data, members: members.data });
       this.status.set('ready');
-      if (project.data.role === 'Admin') await this.loadPeople();
+      if (mayAddTo(project.data)) await this.loadPeople();
     });
   }
 

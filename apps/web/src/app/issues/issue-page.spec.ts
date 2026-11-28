@@ -4058,6 +4058,70 @@ describe('IssuePage, a delivery project’s issue (unchanged by the idea’s pag
       tags: [...new Set(tags)],
     }).toEqual(FROZEN_DELIVERY_PAGE);
   });
+
+  // Ideas plan task 4.5: the way back is the one thing a delivery issue's page gains.
+  it('gains only the one line under the title when its own link delivers an idea, the link itself in no section', async () => {
+    const idea = { key: 'IDEA-3', title: 'Drivers can work a whole shift without signal' };
+    const delivery = fleetIssue({
+      description: 'Drivers lose the route after a call.\n\nSeen on two tablets.',
+      assignee: PIOTR_REF,
+      labels: ['driver-app'],
+      size: 'M',
+      parent: OFFLINE,
+      customValues: { [CUSTOMER.id]: CUSTOMER.options[0]!.id },
+      delivers: idea,
+    });
+    const { el, text } = await render({
+      'GET /issues/FLT-449': ok(delivery),
+      'GET /projects/FLT': ok({ ...FLEET, fields: [CUSTOMER, DUE] }),
+      'GET /issues/FLT-449/links': ok({
+        items: [
+          {
+            id: '019aa0c0-0000-7000-8000-000000007001',
+            as: 'delivers',
+            issue: {
+              id: '019aa0c0-0000-7000-8000-000000007002',
+              key: idea.key,
+              title: idea.title,
+              type: {
+                id: '019aa0c0-0000-7000-8000-000000007003',
+                name: 'Idea',
+                icon: 'idea',
+                level: 'standard',
+              },
+              status: {
+                id: '019aa0c0-0000-7000-8000-000000007004',
+                name: 'Being built',
+                category: 'in_progress',
+                color: 'st-progress',
+                resolutions: [],
+              },
+              assignee: null,
+            },
+          },
+        ],
+      }),
+    });
+    const line = el.querySelectorAll('app-issue-header .delivers');
+    expect(line).toHaveLength(1);
+    expect(el.querySelector('app-issue-title')?.nextElementSibling).toBe(line[0]);
+    expect(text(line[0])).toBe('Delivers the idea Drivers can work a whole shift without signal');
+    const tags = [...el.querySelectorAll('.layout *')]
+      .filter((node) => !line[0]!.contains(node))
+      .map((node) => node.tagName.toLowerCase())
+      .filter((tag) => tag.startsWith('app-'));
+    const all = (selector: string) => [...el.querySelectorAll(selector)].map((node) => text(node));
+    expect({
+      crumbs: all('nav[aria-label="Breadcrumb"] a, nav[aria-label="Breadcrumb"] [aria-current]'),
+      keyline: text(el.querySelector('app-issue-header .keyline')),
+      title: text(el.querySelector('h1')),
+      row: text(el.querySelector('app-issue-header .row')),
+      terms: all('app-details-rail dt'),
+      headings: all('.body h2'),
+      tags: [...new Set(tags)],
+    }).toEqual(FROZEN_DELIVERY_PAGE);
+    expect(el.querySelector('app-links-section')?.textContent).not.toContain(idea.title);
+  });
 });
 const FROZEN_DELIVERY_PAGE = {
   crumbs: ['Fleet', 'Issues', 'Driver app works offline in tunnels and car parks', 'FLT-449'],

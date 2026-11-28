@@ -476,6 +476,14 @@ export class IssuePage {
     computation: () => null,
   });
   protected readonly ideaWaiting = computed(() => this.isIdea() && !this.idea()?.ready);
+  /** An idea's move to a done status asks its own question (ideas design, "Stages and their plain names"): Shipped, the first done status, "What changed for customers?", optional; any other done one (Not doing) "Why not? …", required. Null for every other move. */
+  protected readonly ideaNote = (target: Status): { label: string; required: boolean } | null => {
+    if (!this.isIdea() || target.category !== 'done') return null;
+    const first = this.store.project()?.statuses.find((status) => status.category === 'done');
+    return first?.id === target.id
+      ? { label: $localize`What changed for customers?`, required: false }
+      : { label: $localize`Why not? Everyone on the board reads this.`, required: true };
+  };
   protected readonly whyHeading = $localize`Why it matters, and for whom`;
   protected readonly whyHint = $localize`The first paragraph is the pitch on the list.`;
   /** What the command menu offers on this page (design 2026-11-24): the issue's verbs, built from what the page shows, each ending in the page's own handler. A commit that saved puts focus on the heading when the change took the focused control away (the status pill with no move left). */
@@ -498,7 +506,9 @@ export class IssuePage {
         idea: this.isIdea(),
       },
       {
-        move: (target, extra) => this.refocused(this.move(target, extra)),
+        // Every stage change of an idea goes through the move panel (ideas design), so the menu opens it there and moves nothing itself.
+        move: (target, extra) =>
+          this.isIdea() ? this.openMove(target) : this.refocused(this.move(target, extra)),
         pick: (change) => this.refocused(this.pick(change)),
         plan: (sprint) => this.refocused(this.plan(sprint)),
         parent: (key) => this.refocused(this.setParent(key)),
@@ -563,6 +573,12 @@ export class IssuePage {
         untracked(() => this.toasts.show(EDIT_GONE));
       }
     });
+  }
+
+  /** The move panel for `target`, its note's field focused (the panel takes focus as it opens); answers false, since nothing moved yet. */
+  private openMove(target: Status): Promise<boolean> {
+    this.editor.startMove(target);
+    return Promise.resolve(false);
   }
 
   private async refocused(saving: Promise<boolean>): Promise<boolean> {

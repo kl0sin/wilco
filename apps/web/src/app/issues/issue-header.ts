@@ -15,6 +15,7 @@ import { CodeBlock } from '../ui/atoms/code-block';
 import { CopyButton } from '../ui/atoms/copy-button';
 import { EpicTag } from '../ui/atoms/epic-tag';
 import { Icon } from '../ui/atoms/icon';
+import { LinkDirective } from '../ui/atoms/link';
 import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
@@ -44,6 +45,7 @@ import { StatusControl } from './status-control';
     CdkMenuItem,
     CdkMenuTrigger,
     Icon,
+    LinkDirective,
     MenuPanel,
     MenuItem,
     MenuHeld,
@@ -120,6 +122,15 @@ import { StatusControl } from './status-control';
       (save)="saveTitle.emit($event)"
       (closeEditor)="closeTitle.emit($event)"
     />
+    @if (!idea() && issue().delivers; as delivers) {
+      <!-- The way back (ideas design, "A delivery issue's page"): one line under the title naming the idea this issue's own link builds; none on a child of an attached epic, whose epic's page says it. -->
+      <p class="delivers">
+        <app-icon name="idea" [size]="14" /><span class="words" i18n>Delivers the idea</span
+        >&ngsp;<a appLink [routerLink]="['/issues', delivers.key]" [title]="delivers.title"
+          ><span class="cut">{{ delivers.title }}</span></a
+        >
+      </p>
+    }
     <!-- An idea's own header (its pitch, share and latest update) is the deferred idea part the page puts here. -->
     <ng-content />
     @if (!idea()) {
@@ -263,6 +274,30 @@ import { StatusControl } from './status-control';
     .moving {
       background: var(--st-progress);
       transform: translateX(calc(var(--done) * 100%)) scaleX(var(--moving));
+    }
+    /* The prototype's .delivers, 12 under the title: the idea glyph, the words, the idea's title as a link cut with an ellipsis at the column's width. */
+    .delivers {
+      display: flex;
+      align-items: center;
+      gap: var(--space-8);
+      min-inline-size: 0;
+      margin: var(--space-12) 0 0;
+      font-size: calc((var(--fs-small) + var(--fs-body)) / 2);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
+    .delivers app-icon,
+    .delivers .words {
+      flex: none;
+    }
+    /* The app's link (13 px 600, the hairline underline), cut with an ellipsis where the column ends. */
+    .delivers a {
+      min-inline-size: 0;
+    }
+    .cut {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .row {
       display: flex;

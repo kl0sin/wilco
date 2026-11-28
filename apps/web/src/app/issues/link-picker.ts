@@ -49,21 +49,23 @@ let pickers = 0;
   host: { '(mousedown)': 'press($event)', '(click)': 'press($event)' },
   imports: [Icon, IssueKey, KeyCap, StatusGlyph],
   template: `
-    <fieldset class="wl-choice wording">
-      <legend i18n>This issue</legend>
-      @for (choice of order; track choice) {
-        <label class="wl-btn wl-btn--ghost wl-btn--sm"
-          ><input
-            class="tw:sr-only"
-            type="radio"
-            [name]="uid + '-as'"
-            [value]="choice"
-            [checked]="wording() === choice"
-            (change)="wording.set(choice)"
-          />{{ words[choice] }}</label
-        >
-      }
-    </fieldset>
+    @if (pills()) {
+      <fieldset class="wl-choice wording">
+        <legend i18n>This issue</legend>
+        @for (choice of order; track choice) {
+          <label class="wl-btn wl-btn--ghost wl-btn--sm"
+            ><input
+              class="tw:sr-only"
+              type="radio"
+              [name]="uid + '-as'"
+              [value]="choice"
+              [checked]="wording() === choice"
+              (change)="wording.set(choice)"
+            />{{ words[choice] }}</label
+          >
+        }
+      </fieldset>
+    }
     <div class="find">
       <app-icon name="search" />
       <input
@@ -73,10 +75,8 @@ let pickers = 0;
         autocomplete="off"
         spellcheck="false"
         [attr.aria-autocomplete]="'list'"
-        aria-label="Find an issue to link"
-        i18n-aria-label
-        placeholder="Find an issue by key or title"
-        i18n-placeholder
+        [attr.aria-label]="label()"
+        [placeholder]="placeholder()"
         [attr.aria-controls]="uid + '-list'"
         [attr.aria-expanded]="options().length > 0"
         [attr.aria-activedescendant]="options().length ? uid + '-' + active() : null"
@@ -126,7 +126,7 @@ let pickers = 0;
         ></span
       >
       <span class="hint"
-        ><app-key-cap [key]="'↵'" /><span i18n="key hint in the link picker">link</span></span
+        ><app-key-cap [key]="'↵'" /><span>{{ verb() }}</span></span
       >
       <span class="hint"
         ><app-key-cap [key]="'Esc'" /><span i18n="key hint in the link picker">close</span></span
@@ -290,7 +290,8 @@ let pickers = 0;
 })
 export class LinkPicker {
   readonly issue = input.required<{ id: string; key: string }>();
-  readonly links = input.required<readonly IssueLink[]>();
+  /** The links this issue has: a result already linked is refused with its wording. */
+  readonly links = input.required<readonly Pick<IssueLink, 'as' | 'issue'>[]>();
   /** IssueStore.projects(), null until it answers (decision 12). */
   readonly projects = input.required<readonly ProjectListItem[] | null>();
   /** readRecentIssues(person), the first RECENT_SHOWN, given by the page. */
@@ -303,6 +304,12 @@ export class LinkPicker {
   /** A refusal of the last Enter, worded by the page, for the note line. Typing hides it, so the page sets it to null on every `query` and before each link, and a repeated refusal shows again. */
   readonly note = input<string | null>(null);
   readonly wording = model<LinkAs>('blocked_by');
+  /** The wording pills; without them every pick is `wording` (Delivered by attaches as `delivered_by`). */
+  readonly pills = input(true);
+  /** The find field's name and placeholder, and the word of the Enter hint. */
+  readonly label = input($localize`Find an issue to link`);
+  readonly placeholder = input($localize`Find an issue by key or title`);
+  readonly verb = input($localize`:key hint in the link picker:link`);
   readonly query = output<string>();
   readonly pick = output<{ as: LinkAs; key: string }>();
   /** Escape on an empty field ("close" is a DOM event's name, which outputs may not take). */

@@ -165,6 +165,8 @@
             @for (target of editor.panels(); track target.id) {
               <app-move-panel
                 [status]="target"
+                [noteLabel]="ideaNote(target)?.label ?? null"
+                [noteRequired]="ideaNote(target)?.required ?? false"
                 (confirmed)="move(target, $event)"
                 (cancelled)="closeMove()"
               />

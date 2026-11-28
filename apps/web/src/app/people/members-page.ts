@@ -23,7 +23,7 @@ import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { Select, type SelectOption } from '../ui/molecules/select';
 import { MemberRow } from './member-row';
-import { MembersStore, type MemberOutcome } from './members.store';
+import { MembersStore, mayAddTo, type MemberOutcome } from './members.store';
 import { refocusAfterRender } from '../ui/atoms/refocus';
 import { ROLE_NAMES } from './role-names';
 
@@ -122,6 +122,8 @@ export class MembersPage {
 
   protected readonly me = this.session.person;
   protected readonly administers = computed(() => this.store.project()?.role === 'Admin');
+  /** Adds people: the project's Admins, and on the Ideas board everyone on it (a Member), who adds Members only (ideas design, "Permissions and visibility"). */
+  protected readonly mayAdd = computed(() => mayAddTo(this.store.project()));
   protected readonly roleOptions: readonly SelectOption<ProjectRole>[] = ROLES.map((value) => ({
     value,
     label: ROLE_NAMES[value],
@@ -150,6 +152,9 @@ export class MembersPage {
   });
   protected readonly candidate = signal<string | null>(null);
   protected readonly giveRole = signal<ProjectRole>('Viewer');
+  /** The role an add starts at: Member on the Ideas board, where everyone already reads, else Viewer. */
+  private readonly firstRole = (): ProjectRole =>
+    this.store.project()?.kind === 'ideas' ? 'Member' : 'Viewer';
   protected readonly adding = signal(false);
   /** What the picker says while it offers nobody: the people may still be on their way, or could not be read. */
   protected readonly nobodyToAdd = computed(() => {
@@ -171,7 +176,7 @@ export class MembersPage {
         // A person chosen for another project is not this one's to add.
         this.candidate.set(null);
         this.giveRole.set('Viewer');
-        void this.store.load(key);
+        void this.store.load(key).then(() => this.giveRole.set(this.firstRole()));
       });
     });
   }
@@ -194,14 +199,14 @@ export class MembersPage {
     if (id === null || !project || this.adding()) return;
     const person = this.store.people().find((each) => each.id === id);
     const name = person?.name ?? '';
-    const role = this.giveRole();
+    const role = this.administers() ? this.giveRole() : 'Member';
     this.adding.set(true);
     const outcome = await this.store.put(id, role);
     this.adding.set(false);
     if (outcome.ok) {
       this.toasts.show(NOW_A[role](name, project.name), 'done');
       this.candidate.set(null);
-      this.giveRole.set('Viewer');
+      this.giveRole.set(this.firstRole());
       // Add is disabled again while it has the focus: the picker, empty again, takes it for the next person.
       this.personSelect()?.focus();
       return;

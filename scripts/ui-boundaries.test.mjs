@@ -94,7 +94,12 @@ function importsOf(path, source) {
 }
 
 /** The imports from one feature into another that the design asks for by name, each with its reason. */
-const FEATURE_DOORS = [{ from: 'issues/issue-page.ts', to: 'ideas/idea-sections.ts' }];
+const FEATURE_DOORS = [
+  { from: 'issues/issue-page.ts', to: 'ideas/idea-sections.ts' },
+  // Delivered by attaches with the links' picker and its search, in the card (ideas design, "The web: the idea's page").
+  { from: 'ideas/delivered-by.ts', to: 'issues/link-picker.ts' },
+  { from: 'ideas/delivered-by.ts', to: 'issues/link-search.ts' },
+];
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages; `fromPath` finds a feature door. */
 function refusal(from, to, toPath, fromPath) {
   if (from === '') return null;
@@ -193,8 +198,10 @@ test('allows what the table of section 6.4 allows', () => {
       // The styleguide shows the feature-local parts it cannot rebuild (the issue parts), never a page or a store.
       'styleguide/issue-parts.ts':
         "import { R } from '../issues/issue-row';\nimport { D } from '../issues/details-rail';\nimport { F } from '../issues/testing';",
-      // The one feature door: the issue page defers an idea's sections.
+      // The feature doors: the issue page defers an idea's sections; Delivered by attaches with the links' picker and search.
       'issues/issue-page.ts': "import { H } from '../ideas/idea-sections';",
+      'ideas/delivered-by.ts':
+        "import { P } from '../issues/link-picker';\nimport { L } from '../issues/link-search';",
     }),
     [],
   );
@@ -252,6 +259,14 @@ test('refuses each import the table forbids', () => {
     ],
     'issues/issue-page.ts': [
       "import { S } from '../ideas/ideas.store';",
+      'a feature never imports another feature',
+    ],
+    'ideas/idea-sections.ts': [
+      "import { P } from '../issues/link-picker';",
+      'a feature never imports another feature',
+    ],
+    'ideas/delivered-by.ts': [
+      "import { S } from '../issues/issue.store';",
       'a feature never imports another feature',
     ],
     'parts/l.ts': ["import { K } from '../ui/atoms/key';", 'parts is not in the table'],

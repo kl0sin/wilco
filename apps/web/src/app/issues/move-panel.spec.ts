@@ -112,3 +112,62 @@ describe('MovePanel', () => {
     ]).toEqual([true, true]);
   });
 });
+
+// Ideas plan task 4.5: an idea's Not doing and Shipped (ideas design, "Stages and their plain names").
+describe('MovePanel, with a required note', () => {
+  async function renderNote(required: boolean, label: string) {
+    const fixture = TestBed.createComponent(MovePanel);
+    fixture.componentRef.setInput('status', status('Done'));
+    fixture.componentRef.setInput('noteRequired', required);
+    fixture.componentRef.setInput('noteLabel', label);
+    const confirmed = vi.fn();
+    fixture.componentInstance.confirmed.subscribe(confirmed);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const move = [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Move')!;
+    const note = el.querySelector('textarea')!;
+    return { fixture, el, confirmed, move, note };
+  }
+  const WHY = 'Why not? Everyone on the board reads this.';
+
+  it('labels the note with the idea’s question, without "(optional)" while it is required', async () => {
+    const { el, note } = await renderNote(true, WHY);
+    expect(el.querySelector('label')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(WHY);
+    expect(note.required).toBe(true);
+    expect(note.getAttribute('placeholder')).toBeNull();
+  });
+
+  it('keeps Move unavailable while the note is blank, says "Write why first" once if it is tried, and moves once there is a note', async () => {
+    const { fixture, el, confirmed, move, note } = await renderNote(true, WHY);
+    expect(move.getAttribute('aria-disabled')).toBe('true');
+    note.value = '   ';
+    note.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    move.click();
+    await fixture.whenStable();
+    expect(confirmed).not.toHaveBeenCalled();
+    expect(el.querySelector('.wl-error')?.textContent?.trim()).toBe('Write why first');
+    expect(document.activeElement).toBe(note);
+    move.click();
+    await fixture.whenStable();
+    expect(el.querySelectorAll('.wl-error')).toHaveLength(1);
+    note.value = 'Every customer we asked takes the digital note.';
+    note.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    expect(move.getAttribute('aria-disabled')).toBeNull();
+    expect(el.querySelector('.wl-error')).toBeNull();
+    move.click();
+    expect(confirmed).toHaveBeenCalledWith({
+      note: 'Every customer we asked takes the digital note.',
+    });
+  });
+
+  it('keeps an optional note optional under its own label (Shipped)', async () => {
+    const { el, confirmed, move } = await renderNote(false, 'What changed for customers?');
+    expect(el.querySelector('label')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'What changed for customers? (optional)',
+    );
+    move.click();
+    expect(confirmed).toHaveBeenCalledWith({});
+  });
+});

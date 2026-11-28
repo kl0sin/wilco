@@ -25,18 +25,32 @@
       }
     </app-radio-tiles>
   }
-  <app-form-field label="Note" i18n-label optional>
+  <app-form-field
+    [label]="noteLabel() ?? noteWord"
+    [optional]="!noteRequired()"
+    [error]="noteError()"
+  >
     <textarea
       appInput
       rows="3"
       maxlength="2000"
-      placeholder="What changed, for whoever reads the history"
-      i18n-placeholder
-      (input)="note.set($any($event.target).value)"
+      [required]="noteRequired()"
+      [attr.placeholder]="noteLabel() ? null : notePlaceholder"
+      (input)="typeNote($any($event.target).value)"
     ></textarea>
   </app-form-field>
   <div class="actions">
-    <button type="button" appButton="ink" size="md" (click)="move()" i18n>Move</button>
+    <button
+      type="button"
+      appButton="ink"
+      size="md"
+      data-move
+      [unavailable]="noteRequired() && !note().trim()"
+      (click)="move()"
+      i18n
+    >
+      Move
+    </button>
     <button type="button" appButton="line" size="md" (click)="cancelled.emit()" i18n>Cancel</button>
   </div>
 </section>

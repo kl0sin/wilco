@@ -47,9 +47,14 @@
         }
       </ul>
     }
-    @if (project && store.state() !== 'failed' && administers()) {
+    @if (project && store.state() !== 'failed' && mayAdd()) {
       <form class="add" aria-labelledby="members-add" novalidate (submit)="add($event)">
-        <b id="members-add" i18n>Add person</b>
+        @if (project.kind === 'ideas') {
+          <!-- Anyone on the Ideas board adds people to it (ideas design, "Permissions and visibility"). -->
+          <b id="members-add" i18n>Add people</b>
+        } @else {
+          <b id="members-add" i18n>Add person</b>
+        }
         <div class="controls">
           <app-select
             #person
@@ -65,13 +70,15 @@
             placeholder="Choose a person"
             i18n-placeholder
           />
-          <app-select
-            class="give"
-            [options]="roleOptions"
-            [(value)]="giveRole"
-            label="Role to give"
-            i18n-label
-          />
+          @if (administers()) {
+            <app-select
+              class="give"
+              [options]="roleOptions"
+              [(value)]="giveRole"
+              label="Role to give"
+              i18n-label
+            />
+          }
           <button
             type="submit"
             appButton="ink"

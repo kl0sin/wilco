@@ -348,3 +348,44 @@ describe('IssueHeader, on an idea', () => {
     expect(el.querySelector('app-issue-title')?.classList).toContain('idea');
   });
 });
+
+// Ideas plan task 4.5: the way back (ideas design, "The web: where Ideas sits", a delivery issue's page).
+describe('IssueHeader, on work that delivers an idea', () => {
+  const IDEA = { key: 'IDEA-3', title: 'Drivers can work a whole shift without signal' };
+
+  it('draws one line under the title: the idea glyph, "Delivers the idea" and the title as a link to the idea', async () => {
+    const { el, text } = await render(fleetIssue({ delivers: IDEA }));
+    const line = el.querySelector('app-issue-title + .delivers');
+    expect(line).not.toBeNull();
+    expect(line?.querySelector('app-icon')?.getAttribute('name')).toBe('idea');
+    expect(text(line)).toBe('Delivers the idea Drivers can work a whole shift without signal');
+    const link = line?.querySelector('a');
+    expect([link?.getAttribute('href'), link?.getAttribute('title'), text(link)]).toEqual([
+      '/issues/IDEA-3',
+      IDEA.title,
+      IDEA.title,
+    ]);
+  });
+
+  it('draws nothing for an issue with no counting link of its own (a child of an attached epic), and nothing else changes', async () => {
+    const plain = await render(fleetIssue());
+    const before = [...plain.el.querySelectorAll('*')].map((node) => node.tagName).join(' ');
+    expect(plain.el.querySelector('.delivers')).toBeNull();
+    TestBed.resetTestingModule();
+    const delivering = await render(fleetIssue({ delivers: IDEA }));
+    const line = delivering.el.querySelector('.delivers')!;
+    const after = [...delivering.el.querySelectorAll('*')]
+      .filter((node) => !line.contains(node))
+      .map((node) => node.tagName)
+      .join(' ');
+    // The one line is all a delivery issue's header gains.
+    expect(after).toBe(before);
+  });
+
+  it('draws no such line on an idea', async () => {
+    const { el, fixture } = await render(fleetIssue({ delivers: IDEA, projectKind: 'ideas' }));
+    fixture.componentRef.setInput('idea', true);
+    await fixture.whenStable();
+    expect(el.querySelector('.delivers')).toBeNull();
+  });
+});

@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Me, ProjectDetail } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
+import { CommandRegistry } from '../commands/command-registry';
 import { IssuePage } from '../issues/issue-page';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
@@ -281,6 +282,49 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
         'Customers',
         'Key',
       ]);
+    });
+  });
+  describe('task 4.5: the stage moves only through the move panel, its note the idea’s', () => {
+    const label = (el: HTMLElement) =>
+      tidy(el.querySelector('app-move-panel app-form-field label')?.textContent);
+    async function moveTo(
+      el: HTMLElement,
+      fixture: { whenStable(): Promise<unknown> },
+      name: string,
+    ) {
+      el.querySelector<HTMLButtonElement>('#status-button')!.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => tidy(item.textContent).includes(name))!
+        .click();
+      await fixture.whenStable();
+    }
+
+    it('asks why for Not doing, the note required, and what changed for customers for Shipped, optional', async () => {
+      const { el, fixture } = await render(21);
+      await moveTo(el, fixture, 'Not doing');
+      expect(label(el)).toBe('Why not? Everyone on the board reads this.');
+      expect(el.querySelector('app-move-panel textarea')?.hasAttribute('required')).toBe(true);
+      el.querySelector<HTMLButtonElement>('app-move-panel button[appButton="line"]')!.click();
+      await fixture.whenStable();
+      await moveTo(el, fixture, 'Shipped');
+      expect(label(el)).toBe('What changed for customers? (optional)');
+    });
+
+    it('opens the move panel from the command menu’s Move too, never moving an idea without it', async () => {
+      const { el, fixture, server } = await render(21);
+      const registry = TestBed.inject(CommandRegistry);
+      const move = registry
+        .page()?.()
+        ?.verbs.find((verb) => verb.id === 'move');
+      const step = move?.step?.();
+      const notDoing = step?.groups
+        .flatMap((group) => group.options)
+        .find((option) => option.label === 'Not doing');
+      expect(await notDoing?.commit?.()).toBe(false);
+      await fixture.whenStable();
+      expect(label(el)).toBe('Why not? Everyone on the board reads this.');
+      expect(server.calls.some((call) => call.method === 'POST')).toBe(false);
     });
   });
 });

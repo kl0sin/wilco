@@ -487,4 +487,55 @@ describe('MembersPage', () => {
     await settle();
     expect(selectNamed('Person to add')?.textContent?.trim()).toBe('Choose a person');
   });
+  // Ideas plan task 4.5 (ideas design, "Permissions and visibility"): anyone on the board adds people to it; the role choice is its Admins'.
+  describe('of the Ideas board', () => {
+    const IDEAS = {
+      ...SECRET,
+      key: 'IDEA',
+      name: 'Ideas',
+      visibility: 'organisation_read',
+      kind: 'ideas',
+    } as const;
+    const ideas = (role: 'Admin' | 'Member' | 'Viewer', routes: Record<string, Reply> = {}) => ({
+      'GET /projects/IDEA': ok({ ...IDEAS, role }),
+      'GET /projects/IDEA/members': ok(MEMBERS),
+      'GET /users': ok(PEOPLE),
+      ...routes,
+    });
+
+    it('offers "Add people" to a Member of the board, with no role choice, adding as a Member', async () => {
+      const { el, server, pick, button, settle, toast, selectNamed } = await render(
+        ideas('Member', {
+          [`PUT /projects/IDEA/members/${JAN_ROW.id}`]: ok(member(JAN_ROW, 'Member')),
+        }),
+        { me: PIOTR, key: 'IDEA' },
+      );
+      expect(el.textContent).toContain('Add people');
+      expect(el.textContent).not.toContain('Add person');
+      expect(selectNamed('Role to give')).toBeUndefined();
+      // The rows stay badges: changing a role is an Admin's.
+      expect(selectNamed('Role of Tom R. in Ideas')).toBeUndefined();
+      await pick('Person to add', 'Jan S.');
+      button('Add')?.click();
+      await settle();
+      expect(server.calls.at(-1)).toEqual({
+        method: 'PUT',
+        path: `/projects/IDEA/members/${JAN_ROW.id}`,
+        body: { role: 'Member' },
+      });
+      expect(toast()).toContain('Jan S. is now a Member of Ideas.');
+    });
+
+    it('gives its Admins the role choice, a Member to start with', async () => {
+      const { el, selectNamed } = await render(ideas('Admin'), { key: 'IDEA' });
+      expect(el.textContent).toContain('Add people');
+      expect(selectNamed('Role to give')?.textContent?.trim()).toBe('Member');
+    });
+
+    it('offers nothing to add to a reader not on the board', async () => {
+      const { el, server } = await render(ideas('Viewer'), { me: PIOTR, key: 'IDEA' });
+      expect(el.textContent).not.toContain('Add people');
+      expect(server.calls.some((call) => call.path === '/users')).toBe(false);
+    });
+  });
 });
