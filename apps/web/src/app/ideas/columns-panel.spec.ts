@@ -8,6 +8,7 @@ import {
   type IdeasBoard,
 } from '@wilco/contracts';
 import { ColumnsPanel, type FieldResult, type OptionsBody } from './columns-panel';
+import { fakeClock } from '../ui/atoms/testing';
 import { DEFAULT_VIEW, IDEA_FIELDS, ideasBoard } from './testing';
 
 const F = IDEA_FIELDS;
@@ -176,6 +177,26 @@ describe('ColumnsPanel', () => {
     ]);
   });
 
+  it('keeps focus on a column’s checkbox when it is unticked and moves to the hidden list, past the shown row’s leave', async () => {
+    const { el, box, fixture } = await render();
+    const step = fakeClock(fixture);
+    // In a browser the reorder list keeps the leaving row, faded with wl-fade-out, while the hidden list already holds the column; jsdom runs no leave, so the spec keeps a copy of the row as the browser does.
+    const shownRow = box('Latest update').closest('li')!;
+    const leaving = shownRow.cloneNode(true) as HTMLElement;
+    leaving.classList.add('wl-fade-out');
+    box('Latest update').focus();
+    box('Latest update').click();
+    shownRow.after(leaving);
+    await step(0);
+    await step(200);
+    leaving.remove();
+    const hidden = el.querySelector<HTMLInputElement>(
+      'ul.list li[data-col="update"] input[type="checkbox"]',
+    );
+    expect(hidden).not.toBeNull();
+    expect(document.activeElement).toBe(hidden);
+  });
+
   it('moves a shown column with Alt+↑ and Alt+↓ on its checkbox, focus kept on it, and says where it went', async () => {
     const { box, host, settle, names } = await render();
     box('Owner').focus();
@@ -207,6 +228,17 @@ describe('ColumnsPanel', () => {
     row('Health').querySelector<HTMLButtonElement>('[data-move="down"]')!.click();
     await settle();
     expect(host.sent.at(-1)?.slice(0, 2)).toEqual(['update', 'health']);
+  });
+
+  it('settles a move by its Move button and says where the column went, the reorder list’s busy handshake run', async () => {
+    const { row, fixture } = await render();
+    const step = fakeClock(fixture);
+    row('Health').querySelector<HTMLButtonElement>('[data-move="down"]')!.click();
+    await step(0);
+    await step(200);
+    expect(document.getElementById('wl-announcer')?.textContent).toBe(
+      'Health moved to position 2.',
+    );
   });
 
   it('adds a field: a name, one of six kinds, options one per line; Create sends it and the field is said back', async () => {
@@ -289,6 +321,9 @@ describe('ColumnsPanel', () => {
     await settle();
     const label = el.querySelector<HTMLInputElement>('app-field-form input[name="option"]')!;
     expect(label.value).toBe('Now');
+    // The form embedded in the panel: plain rows, the field named in the panel's head.
+    expect(el.querySelector('app-field-form form')?.classList.contains('embedded')).toBe(true);
+    expect(words(el.querySelector('.head .title'))).toBe('Horizon');
     el.querySelector<HTMLFormElement>('app-field-form form')!.requestSubmit();
     await vi.waitFor(() => expect(host.saves.length).toBe(1));
     expect(host.saves[0]!.field.id).toBe(F.horizon.id);

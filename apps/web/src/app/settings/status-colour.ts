@@ -12,6 +12,9 @@ import {
   viewChild,
 } from '@angular/core';
 import { STATUS_COLOURS_BY_CATEGORY, type Status, type StatusColour } from '@wilco/contracts';
+
+/** What the button colours: a status (its category's colours only), or anything named with a colour, such as a field's option (all eight). */
+export type Coloured = Pick<Status, 'name' | 'color'> & { category?: Status['category'] };
 import { ButtonDirective } from '../ui/atoms/button';
 import { MENU_POSITIONS_START } from '../ui/atoms/menu';
 import { STATUS_LOOK_NAMES, StatusGlyph } from '../ui/atoms/status-glyph';
@@ -43,6 +46,8 @@ import { SwatchGroup, colourOptions } from '../ui/molecules/swatch-group';
       [cdkConnectedOverlayOrigin]="origin"
       [cdkConnectedOverlayOpen]="open()"
       [cdkConnectedOverlayPositions]="positions"
+      [cdkConnectedOverlayPush]="true"
+      [cdkConnectedOverlayViewportMargin]="16"
       (overlayOutsideClick)="close(false)"
       (detach)="close(true)"
       (attach)="enter()"
@@ -84,7 +89,7 @@ import { SwatchGroup, colourOptions } from '../ui/molecules/swatch-group';
   `,
 })
 export class StatusColourButton {
-  readonly status = input.required<Status>();
+  readonly status = input.required<Coloured>();
   /** Another command of the section is on its way: the button does nothing (deviation 12 of part 1). */
   readonly held = input(false);
   readonly chosen = output<StatusColour>();
@@ -102,10 +107,11 @@ export class StatusColourButton {
     const look = STATUS_LOOK_NAMES[this.colour()] ?? this.status().color;
     return $localize`Colour of ${this.status().name}:name:: ${look}:look:`;
   });
-  /** Only the colours whose glyph fits the category (decision 14). */
-  protected readonly options = computed(() =>
-    colourOptions(STATUS_COLOURS_BY_CATEGORY[this.status().category]),
-  );
+  /** Only the colours whose glyph fits the category (decision 14); all of them without one. */
+  protected readonly options = computed(() => {
+    const category = this.status().category;
+    return colourOptions(category ? STATUS_COLOURS_BY_CATEGORY[category] : undefined);
+  });
 
   protected toggle(): void {
     if (this.held()) return;

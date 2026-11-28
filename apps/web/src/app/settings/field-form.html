@@ -1,12 +1,13 @@
 <form
   class="form"
   [class.wl-card]="framed()"
+  [class.embedded]="embedded()"
   novalidate
   [attr.aria-labelledby]="id"
   (submit)="$event.preventDefault(); submit()"
   (keydown.escape)="cancel()"
 >
-  <h2 class="wl-heading-small" [id]="id">{{ heading() }}</h2>
+  <h2 class="wl-heading-small" [class.tw:sr-only]="embedded()" [id]="id">{{ heading() }}</h2>
   <div class="head">
     <app-form-field #nameField class="name" label="Name" i18n-label [error]="nameError()">
       <input
@@ -19,11 +20,13 @@
       />
     </app-form-field>
     @if (editing()) {
-      <div class="type">
-        <p class="wl-label" i18n>Type</p>
-        <p class="type-value">{{ typeWords() }}</p>
-        <p class="wl-hint" i18n>The type cannot change after the field is created.</p>
-      </div>
+      @if (!embedded()) {
+        <div class="type">
+          <p class="wl-label" i18n>Type</p>
+          <p class="type-value">{{ typeWords() }}</p>
+          <p class="wl-hint" i18n>The type cannot change after the field is created.</p>
+        </div>
+      }
     } @else {
       <app-form-field
         class="type"
@@ -38,10 +41,12 @@
   </div>
   @if (withOptions()) {
     <app-field-group class="options" legend="Options" i18n-legend [error]="optionsError()">
-      <p class="wl-hint" i18n>
-        Each option has a colour, named by its look. Retired options stay on the issues that have
-        them.
-      </p>
+      @if (!embedded()) {
+        <p class="wl-hint" i18n>
+          Each option has a colour, named by its look. Retired options stay on the issues that have
+          them.
+        </p>
+      }
       <ol class="rows">
         @for (row of active(); track row.key; let index = $index, first = $first, last = $last) {
           <li class="option" [attr.data-key]="row.key">
@@ -61,15 +66,24 @@
                 (input)="edit(row.key, { label: $any($event.target).value })"
               />
             </app-form-field>
-            <app-swatch-group
-              class="colour"
-              compact
-              [glyph]="'status'"
-              [legend]="colourLegend(row, index)"
-              [options]="colours"
-              [value]="row.color"
-              (chosen)="edit(row.key, { color: $event })"
-            />
+            @if (embedded()) {
+              <app-status-colour
+                class="swatch"
+                [status]="{ name: words(row, index), color: row.color }"
+                [held]="busy()"
+                (chosen)="edit(row.key, { color: $event })"
+              />
+            } @else {
+              <app-swatch-group
+                class="colour"
+                compact
+                [glyph]="'status'"
+                [legend]="colourLegend(row, index)"
+                [options]="colours"
+                [value]="row.color"
+                (chosen)="edit(row.key, { color: $event })"
+              />
+            }
             <span class="moves">
               @if (first) {
                 <span class="slot"></span>
@@ -107,7 +121,8 @@
             <button
               type="button"
               class="end"
-              appButton
+              [appButton]="embedded() ? 'ghost' : 'line'"
+              [size]="embedded() ? 'sm' : 'lg'"
               [attr.aria-label]="row.id ? retireLabel(row, index) : removeLabel(row, index)"
               [unavailable]="busy()"
               (click)="retireOrRemove(row, index)"
@@ -145,7 +160,8 @@
       <button
         type="button"
         class="add"
-        appButton
+        [appButton]="embedded() ? 'ghost' : 'line'"
+        [size]="embedded() ? 'sm' : 'lg'"
         data-add
         [unavailable]="busy() || full()"
         [describedBy]="full() ? id + '-full' : null"
@@ -162,6 +178,7 @@
     <button
       type="submit"
       appButton="ink"
+      [size]="embedded() ? 'sm' : 'lg'"
       [busy]="busy()"
       [busyLabel]="editing() ? savingLabel : creatingLabel"
     >
@@ -171,6 +188,15 @@
         <ng-container i18n>Create field</ng-container>
       }
     </button>
-    <button type="button" appButton [unavailable]="busy()" (click)="cancel()" i18n>Cancel</button>
+    <button
+      type="button"
+      appButton
+      [size]="embedded() ? 'sm' : 'lg'"
+      [unavailable]="busy()"
+      (click)="cancel()"
+      i18n
+    >
+      Cancel
+    </button>
   </div>
 </form>

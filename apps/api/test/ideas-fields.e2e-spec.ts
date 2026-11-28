@@ -363,6 +363,42 @@ describe('the fields of the Ideas board', () => {
       .expect(200);
   });
 
+  it('keeps a field shared once it has a row in another project, switched off there or not', async () => {
+    const zone = boardFieldSchema.parse(
+      (
+        await as(jan)
+          .post('/ideas/fields', {
+            name: 'Depot zone',
+            type: 'select',
+            options: [{ label: 'Inner', color: 'st-review' }],
+          })
+          .expect(201)
+      ).body,
+    );
+    for (const enabled of [true, false]) {
+      const dsp = (await as(f.anna).get('/projects/DSP/settings').expect(200)).body.project
+        .configVersion as number;
+      await as(f.anna)
+        .put(`/projects/DSP/fields/${zone.id}`, {
+          version: dsp,
+          enabled,
+          required: false,
+          typeIds: null,
+        })
+        .expect(200);
+    }
+    const now = (await boardOf()).fields.find((x) => x.id === zone.id)!;
+    expect(now.shared).toBe(true);
+    for (const change of [
+      { name: 'Zone' },
+      { options: [{ ...sentBack(now.options)[0]!, label: 'Outer' }] },
+    ])
+      await as(jan)
+        .patch(`/ideas/fields/${zone.id}`, { version: now.version, ...change })
+        .expect(409)
+        .expect((res) => expect(res.body.code).toBe('field_shared'));
+  });
+
   it('keeps retiring, restoring and switching a field an Admin’s', async () => {
     const category = await fieldOf('category');
     await as(jan).post(`/fields/${category.id}/retire`, { version: category.version }).expect(403);

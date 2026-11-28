@@ -69,7 +69,7 @@ interface Column {
 }
 
 /**
- * What "Columns" opens on the Ideas list (ideas design, "Columns"; the prototype's `.cols` panel): the title first and fixed ("always first"), then the view's shown columns in its order on the app's reorder list (the grip, Move up and Move down, and Alt+↑ and Alt+↓ on a column's checkbox, focus kept on it), then every other column unticked; a checkbox per column shows or hides it, a column shown goes last. Beside a column: Health's "names fixed", "Shown as the groups" on the grouping, "Options" on the board's list fields for people on the board, and on a field shared with another project the sentence that an Admin changes its options there. At its foot, "Add a field" for people on the board: a name, one of six kinds, and for a list its options one per line. "Options" opens the settings' field form, loaded when first opened, the same form as Organisation settings, without its card. Presentational: it emits the columns and runs the page's field commands, said back beside the form when refused.
+ * What "Columns" opens on the Ideas list (ideas design, "Columns"; the prototype's `.cols` panel): the title first and fixed ("always first"), then the view's shown columns in its order on the app's reorder list (the grip, Move up and Move down, and Alt+↑ and Alt+↓ on a column's checkbox, focus kept on it), then every other column unticked; a checkbox per column shows or hides it, a column shown goes last. Beside a column: Health's "names fixed", "Shown as the groups" on the grouping, "Options" on the board's list fields for people on the board, and on a field shared with another project the sentence that an Admin changes its options there. At its foot, "Add a field" for people on the board: a name, one of six kinds, and for a list its options one per line. "Options" opens the settings' field form, loaded when first opened, the same form as Organisation settings in its embedded mode (no card, plain option rows, the field named in the panel's head). Presentational: it emits the columns and runs the page's field commands, said back beside the form when refused.
  */
 @Component({
   selector: 'app-columns-panel',
@@ -93,6 +93,7 @@ interface Column {
         <button type="button" appButton="ghost" size="sm" class="back" (click)="back(open.id)">
           <app-icon name="chevron-left" [size]="10" /><ng-container i18n>Columns</ng-container>
         </button>
+        <span class="title" aria-hidden="true">{{ open.name }}</span>
       </div>
       @if (optionsSay(); as say) {
         <p class="say" role="alert">{{ say }}</p>
@@ -100,6 +101,7 @@ interface Column {
       @defer (on immediate) {
         <app-field-form
           [framed]="false"
+          [embedded]="true"
           [field]="open"
           [busy]="busy()"
           [errors]="optionErrors()"
@@ -107,6 +109,9 @@ interface Column {
           (cancelled)="back(open.id)"
         />
       }
+      <p class="note options-note" i18n>
+        For everyone on the board, at once. The order is the order of the groups and the menus.
+      </p>
     } @else if (adding()) {
       <form
         class="add"
@@ -377,6 +382,9 @@ interface Column {
     .say {
       margin: 0;
     }
+    .options-note {
+      padding: 0 var(--space-8) var(--space-4);
+    }
     .add-field {
       gap: var(--space-6);
     }
@@ -526,19 +534,19 @@ export class ColumnsPanel {
     this.columns.emit(columns);
   }
 
-  /** Focus back on a column's control once it is drawn where it went. */
+  /** Focus back on a column's control once it is drawn where it went, never in the row the reorder list is still fading out (`wl-fade-out`) after an untick. */
   private refocus(selector: string, id: string): void {
     afterNextRender(
       () =>
-        this.host.querySelector<HTMLElement>(`[data-col="${CSS.escape(id)}"] ${selector}`)?.focus(),
+        [...this.host.querySelectorAll<HTMLElement>(`[data-col="${CSS.escape(id)}"] ${selector}`)]
+          .find((each) => !each.closest('.wl-fade-out'))
+          ?.focus(),
       { injector: this.injector },
     );
   }
 
   // Options: the settings' field form for one board field.
   protected readonly optionsOf = signal<BoardField | null>(null);
-  /** The field form is open: the panel takes the form's room. */
-  readonly wide = computed(() => this.optionsOf() !== null);
   protected readonly optionsSay = signal<string | null>(null);
   protected readonly optionErrors = signal<Readonly<Record<string, string>>>({});
 

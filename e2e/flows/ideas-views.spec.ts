@@ -265,6 +265,17 @@ for (const width of [1440, 390] as const)
         await checkAccessibility(page, `the Ideas Columns panel at ${width}`);
         await panel.getByRole('checkbox', { name: impact.name, exact: true }).uncheck();
         await expect.poll(() => shownInPanel(page)).not.toContain(column(impact));
+        // Unticked, it waits in the hidden list with the focus kept on its box, past the shown row's fade.
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () =>
+                document.activeElement
+                  ?.closest('app-columns-panel ul.list li[data-col]')
+                  ?.getAttribute('data-col') ?? null,
+            ),
+          )
+          .toBe(column(impact));
         const owner = panel.getByRole('checkbox', { name: 'Owner', exact: true });
         await owner.focus();
         for (let at = (await shownInPanel(page)).indexOf('owner'); at > 0; at -= 1) {

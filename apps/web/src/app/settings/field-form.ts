@@ -31,6 +31,7 @@ import { FieldGroup } from '../ui/molecules/field-group';
 import { FormField } from '../ui/molecules/form-field';
 import { Select } from '../ui/molecules/select';
 import { SwatchGroup, colourOptions } from '../ui/molecules/swatch-group';
+import { StatusColourButton } from './status-colour';
 import { FIELD_KINDS, FIELD_KIND_OPTIONS, hasOptions } from './field-kinds';
 import { moveLabel, moved, movedSentence } from './row-moves';
 
@@ -59,6 +60,7 @@ interface Row {
     Icon,
     InputDirective,
     Select,
+    StatusColourButton,
     StatusGlyph,
     SwatchGroup,
   ],
@@ -71,6 +73,8 @@ export class FieldForm {
   readonly busy = input(false);
   /** False inside a panel that is the box already (the Ideas list's Columns): no card of its own. */
   readonly framed = input(true);
+  /** Inside a menu panel (the Ideas list's Columns › Options): the panel names the field, so the heading is for screen readers only, the type and the colours' explanation are left out, options are plain rows, each colour one swatch button opening the colours, and Retire a quiet text button. */
+  readonly embedded = input(false);
   /** The server's refusal of the last submit, by body field (`name`, `options`). */
   readonly errors = input<Readonly<Record<string, string>>>({});
   readonly submitted = output<CreateField | Omit<ChangeField, 'version'>>();

@@ -12,6 +12,7 @@ type Sent = CreateField | Omit<ChangeField, 'version'>;
     [field]="field()"
     [busy]="busy()"
     [errors]="errors()"
+    [embedded]="embedded()"
     (submitted)="sent.push($event)"
     (cancelled)="cancelled = cancelled + 1"
   />`,
@@ -19,6 +20,7 @@ type Sent = CreateField | Omit<ChangeField, 'version'>;
 class Host {
   readonly field = signal<CustomField | null>(null);
   readonly busy = signal(false);
+  readonly embedded = signal(false);
   readonly errors = signal<Readonly<Record<string, string>>>({});
   readonly sent: Sent[] = [];
   cancelled = 0;
@@ -28,9 +30,10 @@ const text = (node: Element | null | undefined) => node?.textContent?.replace(/\
 const options = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
 const announced = () => document.getElementById('wl-announcer')?.textContent ?? '';
 
-async function render(field: CustomField | null = null) {
+async function render(field: CustomField | null = null, embedded = false) {
   const fixture = TestBed.createComponent(Host);
   fixture.componentInstance.field.set(field);
+  fixture.componentInstance.embedded.set(embedded);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const host = fixture.componentInstance;
@@ -166,6 +169,32 @@ describe('FieldForm', () => {
         ],
       },
     ]);
+  });
+
+  it('embedded in a menu panel, draws plain option rows: no type, no colours’ explanation, the heading for screen readers, one colour button per option and a quiet Retire', async () => {
+    const { el, host, button, submit, settle } = await render(customer, true);
+    expect(el.querySelector('.type')).toBeNull();
+    expect(el.textContent).not.toContain('Each option has a colour');
+    expect(el.querySelector('h2')?.classList.contains('tw:sr-only')).toBe(true);
+    expect(el.querySelector('app-swatch-group')).toBeNull();
+    const rows = [...el.querySelectorAll<HTMLElement>('.option:not(.retired)')];
+    expect(rows.map((row) => row.querySelectorAll('app-status-colour button').length)).toEqual([
+      1, 1,
+    ]);
+    expect(button('Retire Northwind')?.classList.contains('wl-btn--ghost')).toBe(true);
+    // The colour: the button names the option and its look, and opens all eight colours.
+    const colour = rows[1]!.querySelector<HTMLButtonElement>('app-status-colour button')!;
+    expect(colour.getAttribute('aria-label')).toMatch(/^Colour of Contoso Ltd: /);
+    colour.click();
+    await settle();
+    const radios = [
+      ...document.querySelectorAll<HTMLInputElement>('.cdk-overlay-pane input[type="radio"]'),
+    ];
+    expect(radios.length).toBe(8);
+    radios.find((radio) => radio.value === 'st-readyqa')!.click();
+    await settle();
+    await submit();
+    expect((host.sent[0] as { options: { color: string }[] }).options[1]!.color).toBe('st-readyqa');
   });
 
   it('never removes a stored option: Retire for one with an id, Remove for a new one', async () => {

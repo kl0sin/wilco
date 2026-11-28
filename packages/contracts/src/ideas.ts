@@ -128,7 +128,7 @@ export const boardFieldSchema = z.extend(customFieldSchema, {
   look: z.nullable(z.literal('scale')),
   role: z.nullable(fieldRoleSchema), // the eleven roles of the template, null for a field added from the board
   optionRoles: z.record(z.string(), horizonRoleSchema), // {} unless the horizon field
-  shared: z.boolean(), // switched on in another project: its options are an Admin's
+  shared: z.boolean(), // set up in another project (a custom_field_project row there, switched on or off): its name and options are an Admin's
 });
 export type BoardField = z.infer<typeof boardFieldSchema>;
 export const ideasBoardSchema = z.object({

@@ -297,7 +297,7 @@ export async function boardFieldsOf(db: Kysely<DB>, projectId: string): Promise<
       's.role',
       's.option_roles',
       sql<boolean>`exists (select from custom_field_project o
-        where o.field_id = f.id and o.project_id <> s.project_id and o.enabled)`.as('shared'),
+        where o.field_id = f.id and o.project_id <> s.project_id)`.as('shared'),
     ])
     .where('s.project_id', '=', projectId)
     .where('s.enabled', '=', true)

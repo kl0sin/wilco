@@ -200,7 +200,7 @@ function valueWords(
             }
           }
           @for (field of empty(); track field.id) {
-            @if (edits()) {
+            @if (edits() && editable(field)) {
               <span
                 class="fact empty"
                 [class.kept]="
@@ -235,7 +235,9 @@ function valueWords(
                 </app-select>
               </span>
             } @else {
-              <small class="empty">{{ field.name }}</small>
+              <small class="empty" [class.kept]="acts?.fresh() === field.id">{{
+                field.name
+              }}</small>
             }
           }
         </div>
@@ -522,7 +524,15 @@ export class IdeaRow {
     const name = field.role === 'horizon' ? null : field.name;
     const list: FieldChoice[] = field.options
       .filter((option) => !option.retired)
-      .map((option) => ({ value: option.id, label: option.label, look, name, levels }));
+      .map((option) => ({
+        value: option.id,
+        label: option.label,
+        // The trigger is named by what it shows: "Impact very high", "Region North".
+        ...(name === null ? {} : { shownAs: `${name} ${option.label}` }),
+        look,
+        name,
+        levels,
+      }));
     return this.valueOf(field) === null
       ? list
       : [
@@ -545,11 +555,14 @@ export class IdeaRow {
         levels,
       };
     const held = field.options.find((option) => option.id === value);
+    const label = held?.label ?? $localize`Unknown option`;
+    const name = field.role === 'horizon' ? null : field.name;
     return {
       value,
-      label: held?.label ?? $localize`Unknown option`,
+      label,
+      ...(name === null ? {} : { shownAs: `${name} ${label}` }),
       look: field.look === 'scale' ? 'scale' : 'value',
-      name: field.role === 'horizon' ? null : field.name,
+      name,
       levels,
     };
   }
@@ -634,7 +647,7 @@ export class IdeaRow {
     });
   });
   /** A field the person changes on the row: a list field (a scale too), Horizon not on a done idea. Other kinds are read here and changed on the idea's page. */
-  private editable(field: BoardField): boolean {
+  protected editable(field: BoardField): boolean {
     return field.type === 'select' && !(field.role === 'horizon' && this.done());
   }
   /** The shown fields with no value one may fill, named at the end of the line on hover and focus: for people on the board, the list fields they change here (the empty scales wait in their own slots). */
@@ -644,7 +657,9 @@ export class IdeaRow {
     return this.shownFields().filter(
       (field) =>
         !drawn.has(field.id) &&
-        (this.acts ? this.editable(field) : field.type !== 'user' && field.type !== 'checkbox'),
+        // A field just added from the board is named on every row for that visit, whatever its kind.
+        (this.acts?.fresh() === field.id ||
+          (this.acts ? this.editable(field) : field.type !== 'user' && field.type !== 'checkbox')),
     );
   });
   /** The stage as a quiet word while nobody has posted an update and the stage is not a shown column. */

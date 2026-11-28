@@ -383,4 +383,32 @@ describe('the views of the Ideas board', () => {
       await rows(sql`update project set visibility = 'organisation_read' where key = 'IDEA'`);
     }
   });
+
+  it('keeps the role matrix: a Viewer binding keeps a view only, an Admin binding does all, signed out none', async () => {
+    const tom = await signInAs(f.app, 'tom@example.com', 'Tom R.');
+    const maja = await signInAs(f.app, 'maja@example.com', 'Maja W.');
+    await as(f.anna).put(`/projects/IDEA/members/${tom.userId}`, { role: 'Viewer' }).expect(200);
+    await as(f.anna).put(`/projects/IDEA/members/${maja.userId}`, { role: 'Admin' }).expect(200);
+    const board = await boardOf(f.anna);
+    const { columns, group, sort } = board.boardView;
+    const view = { columns, group, sort };
+    const field = board.fields.find((x) => x.role === 'category')!;
+    const routes = (who: Person) => [
+      () => as(who).put('/ideas/view', view),
+      () => as(who).put('/ideas/view/default', view),
+      () => as(who).post('/ideas/fields', { name: `Lane ${who.userId}`, type: 'text' }),
+      () => as(who).patch(`/ideas/fields/${field.id}`, { version: field.version, name: 'Kind' }),
+      () => as(who).delete('/ideas/view'),
+    ];
+    const [put, makeDefault, add, patch, reset] = routes(tom);
+    await put!().expect(200);
+    await makeDefault!().expect(403);
+    await add!().expect(403);
+    await patch!().expect(403);
+    await reset!().expect(200);
+    const [, majaDefault, majaAdd] = routes(maja);
+    await majaDefault!().expect(200);
+    await majaAdd!().expect(201);
+    for (const send of routes({ cookie: '', userId: 'nobody' })) await send().expect(401);
+  });
 });

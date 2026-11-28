@@ -339,9 +339,7 @@ export class CustomFieldService {
               .selectFrom('custom_field_project as s')
               .select(
                 sql<boolean>`exists (select from custom_field_project o
-                  where o.field_id = s.field_id and o.project_id <> s.project_id and o.enabled)`.as(
-                  'shared',
-                ),
+                  where o.field_id = s.field_id and o.project_id <> s.project_id)`.as('shared'),
               )
               .where('s.project_id', '=', board.id)
               .where('s.field_id', '=', field.id)

@@ -97,6 +97,36 @@
   padding-block-start: var(--space-20);
   box-shadow: var(--divider);
 }
+/* Embedded in a menu panel: plain option rows, no frame, the panel's tighter rhythm. */
+.embedded {
+  gap: var(--space-12);
+}
+.embedded .head {
+  grid-template-columns: minmax(0, 1fr);
+}
+.embedded .rows {
+  gap: var(--space-4);
+}
+.embedded .option {
+  align-items: center;
+  gap: var(--space-4) var(--space-6);
+  padding: 0;
+  box-shadow: none;
+}
+.swatch {
+  flex: none;
+  margin-inline: var(--space-4);
+}
+/* Retire and Remove take one width, so the labels before them line up. */
+.embedded .end {
+  --field-form-end: 80px;
+  min-inline-size: var(--field-form-end);
+}
+.embedded .actions {
+  justify-content: flex-end;
+  gap: var(--space-6);
+  padding-block-start: var(--space-12);
+}
 @media (width < 640px) {
   :host {
     --option-button: var(--control-xxl);

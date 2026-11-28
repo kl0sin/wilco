@@ -138,7 +138,7 @@ describe('the Ideas board reads', () => {
       expect(board.truncated).toBe(false);
     });
 
-    it('answers a field switched on in another project as shared, and not once it is switched off there', async () => {
+    it('answers a field set up in another project as shared, and still once it is switched off there', async () => {
       const board = await boardOf();
       const area = board.fields.find((x) => x.role === 'area');
       const fleet = await f.settings();
@@ -159,7 +159,8 @@ describe('the Ideas board reads', () => {
           typeIds: null,
         })
         .expect(200);
-      expect((await boardOf(jan)).fields.find((x) => x.role === 'area')?.shared).toBe(false);
+      // Its issues there still hold its options (Ideas design, "Fields and options": any row in another project).
+      expect((await boardOf(jan)).fields.find((x) => x.role === 'area')?.shared).toBe(true);
     });
 
     it('answers each idea with its pitch, owner, who raised it, its fields, version and no share', async () => {

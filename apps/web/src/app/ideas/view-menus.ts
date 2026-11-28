@@ -9,7 +9,6 @@ import {
 import { CdkConnectedOverlay } from '@angular/cdk/overlay';
 import {
   Component,
-  DestroyRef,
   ElementRef,
   Injector,
   afterNextRender,
@@ -68,7 +67,6 @@ function sortWords(field: BoardField, reverse: boolean): string {
  */
 @Component({
   selector: 'app-idea-view-menus',
-  host: { '[class.compact]': 'compact()' },
   imports: [
     ButtonDirective,
     CdkConnectedOverlay,
@@ -232,7 +230,6 @@ function sortWords(field: BoardField, reverse: boolean): string {
     >
       <div
         class="wl-menu-panel columns"
-        [class.roomy]="panel()?.wide()"
         role="dialog"
         aria-label="Columns"
         i18n-aria-label
@@ -332,15 +329,6 @@ function sortWords(field: BoardField, reverse: boolean): string {
       overflow-y: auto;
       padding: var(--space-8) var(--space-6) var(--space-6);
     }
-    .columns.roomy {
-      --columns-width: 520px;
-    }
-    :host(.compact) .wide {
-      display: none;
-    }
-    :host(.compact) .view {
-      display: inline-flex;
-    }
     @media (width < 640px) {
       .wide {
         display: none;
@@ -362,35 +350,12 @@ export class ViewMenus {
   readonly added = output<BoardField>();
 
   protected readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  /** The three do not fit on the filter bar's line beside its pills (filters in use, a narrower window): they become the one View menu there, so the line never wraps under the page when a filter is picked. */
-  protected readonly compact = signal(false);
-  /** The three's width when last drawn. */
-  private wide = 0;
   private readonly injector = inject(Injector);
-  private readonly destroy = inject(DestroyRef);
   private readonly panel = viewChild(ColumnsPanel);
+  private readonly overlay = viewChild(CdkConnectedOverlay);
   protected readonly positions = MENU_POSITIONS;
   protected readonly columnsOpen = signal(false);
   protected readonly anchor = signal<HTMLElement | null>(null);
-
-  constructor() {
-    afterNextRender(() => {
-      const line = this.host.parentElement;
-      const bar = this.host.previousElementSibling;
-      if (!line || !bar || typeof ResizeObserver === 'undefined') return;
-      const fit = () => {
-        const three = this.host.querySelector<HTMLElement>('.wide');
-        if (three && three.offsetWidth > 0) this.wide = three.offsetWidth;
-        const gap = parseFloat(getComputedStyle(line).columnGap) || 0;
-        const room = line.clientWidth - (bar as HTMLElement).offsetWidth - gap;
-        this.compact.set(this.wide > 0 && room < this.wide);
-      };
-      const watch = new ResizeObserver(fit);
-      watch.observe(line);
-      watch.observe(bar);
-      this.destroy.onDestroy(() => watch.disconnect());
-    });
-  }
 
   private readonly fieldOf = (id: string) =>
     this.board().fields.find((field) => `field:${field.id}` === id);
@@ -471,9 +436,22 @@ export class ViewMenus {
     this.columnsOpen.set(true);
   }
 
+  /** The panel's size while open: Options and Add a field are not as tall as the columns, so it is placed again whenever it changes, pushed back inside the window's margins. */
+  private sizes: ResizeObserver | null = null;
+
   /** Into the panel, on its first checkbox. */
   protected enterColumns(): void {
-    afterNextRender(() => this.panel()?.focus(), { injector: this.injector });
+    afterNextRender(
+      () => {
+        this.panel()?.focus();
+        const overlay = this.overlay()?.overlayRef;
+        const pane = overlay?.overlayElement.firstElementChild;
+        if (!overlay || !pane || typeof ResizeObserver === 'undefined') return;
+        this.sizes = new ResizeObserver(() => overlay.updatePosition());
+        this.sizes.observe(pane);
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Escape outside a form closes the panel, focus back on what opened it; a form's own Escape goes back to the columns. */
@@ -486,6 +464,8 @@ export class ViewMenus {
   /** `refocus` puts focus back on the button that opened it; a click outside leaves it where the person clicked. */
   closeColumns(refocus: boolean): void {
     if (!this.columnsOpen()) return;
+    this.sizes?.disconnect();
+    this.sizes = null;
     this.columnsOpen.set(false);
     const anchor = this.anchor();
     if (refocus && anchor) {
