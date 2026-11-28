@@ -13,7 +13,7 @@ import { ThemeService } from '../theme/theme.service';
 import { ToastService } from '../toasts/toast.service';
 import { ANNOUNCE_DELAY_MS } from '../ui/atoms/announce';
 import { refocusAfterRender } from '../ui/atoms/refocus';
-import { fakeClock } from '../ui/atoms/testing';
+import { fakeClock, runningTransition } from '../ui/atoms/testing';
 import { SAY_OPENED_MS, open, placeholderName, type CommandMenuHandle } from './command-menu';
 import { DEPOT, DISPATCH } from './testing';
 
@@ -202,6 +202,21 @@ describe('CommandMenu', () => {
       document.querySelector('app-command-menu')?.getAttribute('aria-owns'),
       document.querySelector('.cdk-overlay-pane')?.classList.contains('wl-command-pane'),
     ]).toEqual(['true', 'Search or jump to', true, true, 'wl-announcer', true]);
+  });
+
+  it('ends a page’s view transition still running as it opens (openDialog)', async () => {
+    const { handle, reopen, settle } = await at('/projects/DSP/board');
+    handle().close();
+    await handle().closed;
+    await settle();
+    const transition = runningTransition();
+    try {
+      await reopen();
+      expect(dialog()).not.toBeNull();
+      expect(transition.skipTransition).toHaveBeenCalledTimes(1);
+    } finally {
+      transition.end();
+    }
   });
 
   it('lists the board’s empty list, row 1 selected, the page shown marked Current', async () => {

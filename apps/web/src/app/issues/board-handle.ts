@@ -15,6 +15,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon, type IconName } from '../ui/atoms/icon';
 import { MENU_POSITIONS, MenuHeld } from '../ui/atoms/menu';
+import { openDialog } from '../ui/molecules/confirm-dialog';
 import type { CardMove } from './board';
 import { MoveMenu, type MoveItem } from './move-menu';
 
@@ -184,7 +185,7 @@ export class BoardHandle {
   /** The sheet: a modal dialog over the veil at the window's foot, focus on its first move; Cancel, Escape or the veil close it and focus comes back to the handle. */
   protected openSheet(): void {
     if (this.sheetRef) return;
-    this.sheetRef = this.dialog.open(this.sheetMenu(), {
+    this.sheetRef = openDialog(this.dialog, this.sheetMenu(), {
       positionStrategy: createGlobalPositionStrategy(this.injector).bottom('0').left('0'),
       width: '100%',
       hasBackdrop: true,

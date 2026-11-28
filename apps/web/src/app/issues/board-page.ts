@@ -52,6 +52,7 @@ import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { waitSeen } from '../ui/atoms/wait-seen';
 import { Page } from '../ui/layout/page';
 import { Banner } from '../ui/molecules/banner';
+import { openDialog } from '../ui/molecules/confirm-dialog';
 import { FilterPill } from '../ui/molecules/filter-pill';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { FormField } from '../ui/molecules/form-field';
@@ -1116,7 +1117,7 @@ export class BoardPage {
         const anchor = this.laneHeading(to, true)?.closest<HTMLElement>(
           'app-board-column, section, app-board-done-rail',
         );
-        const ref = this.dialog.open(this.movePanel(), {
+        const ref = openDialog(this.dialog, this.movePanel(), {
           positionStrategy: sheet
             ? createGlobalPositionStrategy(this.injector).bottom('0').left('0')
             : createFlexibleConnectedPositionStrategy(this.injector, anchor ?? this.host)

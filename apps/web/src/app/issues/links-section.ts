@@ -177,8 +177,9 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
       column-gap: var(--space-10);
       margin-block-start: var(--space-12);
       padding: 0 var(--space-12) var(--space-6) var(--entries-inset);
-      /* While a row leaves or returns, its picture stretches to its new height under the sliding rows (reorder-card.css, wl-card). */
+      /* While a row leaves or returns, its picture stretches to its new height under the sliding rows, which slide inside it, clipped to its corners (reorder-card.css, wl-card). */
       view-transition-class: wl-card;
+      view-transition-group: contain;
     }
     .links.under-lead {
       margin-block-start: var(--space-16);

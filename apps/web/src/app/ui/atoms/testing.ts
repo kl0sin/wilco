@@ -29,3 +29,16 @@ export function fakeClock(fixture: { detectChanges(): void }): (ms: number) => P
     fixture.detectChanges();
   };
 }
+
+/** For specs only: a page's view transition still running (`document.activeViewTransition`), so a spec can see a dialog's open end it (`openDialog`). Call `end` in a `finally`. */
+export function runningTransition(): { skipTransition: ReturnType<typeof vi.fn>; end: () => void } {
+  const skipTransition = vi.fn();
+  Object.defineProperty(document, 'activeViewTransition', {
+    configurable: true,
+    get: () => ({ skipTransition }),
+  });
+  return {
+    skipTransition,
+    end: () => delete (document as { activeViewTransition?: unknown }).activeViewTransition,
+  };
+}

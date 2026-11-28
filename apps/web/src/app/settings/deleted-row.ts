@@ -97,9 +97,11 @@ let rows = 0;
       line-height: var(--lh-small);
       color: var(--text2);
     }
+    /* The face alone keeps no room for a name after it: under 640 the meta gap is the only room between the face and the time. */
     .who {
       grid-column: who;
       min-inline-size: 0;
+      --value-label-gap: 0;
     }
     /* "2 hours ago" alone in its cell starts with a capital; the sentence keeps its lower case. */
     .time {

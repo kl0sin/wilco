@@ -29,6 +29,7 @@ import { ToastService } from '../toasts/toast.service';
 import { announcePolitely, announcerId } from '../ui/atoms/announce';
 import { BUSY_DELAY_MS } from '../ui/atoms/button';
 import type { IconName } from '../ui/atoms/icon';
+import { openDialog } from '../ui/molecules/confirm-dialog';
 import {
   CommandPanel,
   type CommandGlyph,
@@ -1148,7 +1149,7 @@ export function open(injector: Injector, returnTo: HTMLElement | null): CommandM
     folded: doc.getElementById('wl-sidebar')?.classList.contains('wl-collapsed') ?? false,
     narrow: doc.defaultView?.matchMedia?.('(width < 640px)').matches ?? false,
   };
-  const ref = injector.get(Dialog).open<unknown, MenuData, CommandMenu>(CommandMenu, {
+  const ref = openDialog<unknown, MenuData, CommandMenu>(injector.get(Dialog), CommandMenu, {
     data,
     role: 'dialog',
     ariaModal: true,

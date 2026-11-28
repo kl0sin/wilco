@@ -2,7 +2,7 @@ import { Dialog } from '@angular/cdk/dialog';
 import { ApplicationRef, Component, Injector, inject } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ANNOUNCE_DELAY_MS, announcePolitely } from '../atoms/announce';
-import { declared } from '../atoms/testing';
+import { declared, runningTransition } from '../atoms/testing';
 import { ConfirmDialog, DialogCard, openDialogCard, type ConfirmRequest } from './confirm-dialog';
 
 /** A card with fields and no body sentence (the sprint dialog). */
@@ -198,17 +198,13 @@ describe('ConfirmDialog', () => {
   });
 
   it('ends a page’s view transition still running before it opens, so the dialog is drawn on the page itself', async () => {
-    const skipTransition = vi.fn();
-    Object.defineProperty(document, 'activeViewTransition', {
-      configurable: true,
-      get: () => ({ skipTransition }),
-    });
+    const transition = runningTransition();
     try {
       const card = openDialogCard(TestBed.inject(Dialog), Bare, {});
-      expect(skipTransition).toHaveBeenCalledTimes(1);
+      expect(transition.skipTransition).toHaveBeenCalledTimes(1);
       card.close();
     } finally {
-      delete (document as { activeViewTransition?: unknown }).activeViewTransition;
+      transition.end();
     }
   });
 

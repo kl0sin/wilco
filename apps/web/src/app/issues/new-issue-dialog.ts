@@ -42,7 +42,7 @@ import { SizeLabel } from '../ui/atoms/size-label';
 import { ON_MAC, shortcutAria, shortcutCaps } from '../ui/atoms/shortcut';
 import { Switch } from '../ui/atoms/switch';
 import { TypeLabel } from '../ui/atoms/type-label';
-import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
+import { ConfirmDialog, openDialog } from '../ui/molecules/confirm-dialog';
 import { FormField } from '../ui/molecules/form-field';
 import { Select, SelectOptionTemplate, type SelectOption } from '../ui/molecules/select';
 import { DescriptionField } from './description-field';
@@ -75,7 +75,7 @@ export function openNewIssue(
   returnTo: HTMLElement,
   data: NewIssueData,
 ): DialogRef<void, NewIssueDialog> {
-  return dialog.open<void, NewIssueData, NewIssueDialog>(NewIssueDialog, {
+  return openDialog<void, NewIssueData, NewIssueDialog>(dialog, NewIssueDialog, {
     data,
     role: 'dialog',
     ariaModal: true,

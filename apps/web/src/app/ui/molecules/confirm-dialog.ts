@@ -1,6 +1,14 @@
-import { DIALOG_DATA, Dialog, DialogRef } from '@angular/cdk/dialog';
+import { DIALOG_DATA, Dialog, type DialogConfig, DialogRef } from '@angular/cdk/dialog';
 import type { ComponentType } from '@angular/cdk/portal';
-import { Component, Injectable, Injector, inject, input, signal } from '@angular/core';
+import {
+  Component,
+  Injectable,
+  Injector,
+  type TemplateRef,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { announcerId } from '../atoms/announce';
 import { ButtonDirective } from '../atoms/button';
@@ -96,6 +104,16 @@ export class DialogCard {
   protected readonly announcer = announcerId(inject(Injector));
 }
 
+/** Every dialog of the app opens through here (`openDialogCard`, New issue, the board's move panel and sheet, the command menu): a page's view transition still running ends first, so the dialog is drawn on the page itself. Chrome 158's renderer crashed when a dialog took the command menu's place on a scrolling page (both block the root's scroll) during a route's transition; what in the browser crashed is not known. */
+export function openDialog<R, D, C>(
+  dialog: Dialog,
+  content: ComponentType<C> | TemplateRef<C>,
+  config: DialogConfig<D, DialogRef<R, C>>,
+): DialogRef<R, C> {
+  document.activeViewTransition?.skipTransition();
+  return dialog.open<R, D, C>(content, config);
+}
+
 /** Opens `component` (whose template is an `app-dialog-card`) as a modal dialog with `data` and the card's ids: focus starts on the element marked `data-autofocus` (the safe answer, whatever comes first), Escape and the backdrop close it unless the component sets `disableClose` meanwhile, and focus returns to the element that had it, or to `returnTo` as it closes. */
 export function openDialogCard<R, D extends object, C>(
   dialog: Dialog,
@@ -105,9 +123,7 @@ export function openDialogCard<R, D extends object, C>(
 ): DialogRef<R, C> {
   const id = `wl-dialog-${++dialogs}`;
   const ids: DialogIds = { headingId: `${id}-heading`, bodyId: `${id}-body` };
-  // A page's view transition still running ends here, so the dialog is drawn on the page itself: Chrome 158's renderer crashed when a dialog took the command menu's place on a scrolling page (both block the root's scroll) during a route's transition.
-  document.activeViewTransition?.skipTransition();
-  return dialog.open<R, D & DialogIds, C>(component, {
+  return openDialog<R, D & DialogIds, C>(dialog, component, {
     data: { ...data, ...ids },
     role: 'dialog',
     ariaModal: true,

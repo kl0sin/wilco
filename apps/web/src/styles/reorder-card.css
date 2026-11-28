@@ -6,8 +6,22 @@
     block-size: 100%;
   }
 
-  /* A row that returns (an Undo) has only a new picture, which the transition stacks above every picture it held before: it would fade in over the rows sliding down from it. It goes under them, and the card under it. */
+  /* The card's rows slide inside its group (view-transition-group: contain on the card), which is drawn as the card, its surface, corners and edge, and clips them to it: a row's picture, on the card's surface with smaller corners, would otherwise cover the card's corners and edge where it meets them, and the card's bottom would turn flat for a few frames. */
   html:active-view-transition-type(reorder)::view-transition-group(.wl-card) {
+    z-index: calc(-2 * var(--z-content));
+    overflow: clip;
+    border-radius: var(--radius-card);
+    background: var(--card);
+    box-shadow: var(--card-shadow);
+  }
+
+  /* A card with the panel's corners (the settings' cards, `.card`), as the card it draws. */
+  html:active-view-transition-type(reorder)::view-transition-group(.wl-card.wl-panel) {
+    border-radius: var(--radius-panel);
+  }
+
+  /* A row that returns (an Undo) has only a new picture, which the transition stacks above every picture it held before: it would fade in over the rows sliding down from it. It goes under them, and the card's own pictures under it. */
+  html:active-view-transition-type(reorder)::view-transition-image-pair(.wl-card) {
     z-index: calc(-2 * var(--z-content));
   }
 

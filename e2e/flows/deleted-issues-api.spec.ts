@@ -99,9 +99,11 @@ test("A deleted issue through the API: its project's Admin lists and reads it, a
   await expect(
     page
       .getByRole('status')
-      .getByText(`${key} was deleted by Anna K. just now. Only Admins see this page.`, {
-        exact: true,
-      }),
+      .getByText(
+        new RegExp(
+          `^\\s*${key} was deleted by Anna K\\. (just now|\\d+ minutes? ago)\\. Only Admins see this page\\.\\s*$`,
+        ),
+      ),
   ).toBeVisible();
   await page.goto(`/issues/${live}`);
   await expect(

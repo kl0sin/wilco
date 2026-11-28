@@ -24,9 +24,10 @@
     [end-end] var(--deleted-edge);
   column-gap: var(--space-20);
 }
-/* While a row leaves or returns, the card's picture stretches to its new height under the sliding rows (reorder-card.css, wl-card), so its edge moves with them. */
+/* While a row leaves or returns, the card's picture stretches to its new height under the sliding rows (reorder-card.css, wl-card), so its edge moves with them; the rows slide inside it, clipped to its corners, which are the settings cards' (`.card`, the panel's radius: wl-panel). */
 .card {
-  view-transition-class: wl-card;
+  view-transition-class: wl-card wl-panel;
+  view-transition-group: contain;
 }
 /* "Show more" in the card's foot, as the issue list's. */
 .foot {
@@ -80,8 +81,10 @@
   .deleted-grid {
     display: block;
   }
+  /* The row's three lines at their heights (deleted-row.ts): the glyph and the key beside Restore, the title, the face and the time; so the card keeps its height when the rows arrive. The face spills from the glyph's column into the gap, as the row's, and the time starts the meta gap after it. */
   .wait {
     grid-template-columns: var(--deleted-type) max-content minmax(0, 1fr);
+    grid-template-rows: var(--control-md) var(--lh-body) var(--deleted-face);
     gap: var(--space-4) var(--space-12);
     padding: var(--space-10) var(--space-16) var(--space-12);
   }
@@ -92,12 +95,12 @@
     grid-area: 1 / 2;
   }
   .wait .sk-title {
-    grid-area: 1 / 3;
+    grid-area: 2 / 1 / 3 / -1;
   }
   .wait .sk-who {
-    grid-area: 2 / 2;
+    grid-area: 3 / 1;
   }
   .wait .sk-time {
-    display: none;
+    grid-area: 3 / 2;
   }
 }

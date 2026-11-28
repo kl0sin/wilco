@@ -12,6 +12,7 @@ import { setMenuLoading } from '../commands/menu-loading';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
+import { runningTransition } from '../ui/atoms/testing';
 import {
   NewIssueButton,
   opensOnKey,
@@ -188,6 +189,17 @@ describe('NewIssueButton and its dialog', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     document.querySelectorAll('.cdk-overlay-container').forEach((each) => each.replaceChildren());
+  });
+
+  it('ends a page’s view transition still running as it opens (openDialog)', async () => {
+    const { open } = await render();
+    const transition = runningTransition();
+    try {
+      await open();
+      expect(transition.skipTransition).toHaveBeenCalledTimes(1);
+    } finally {
+      transition.end();
+    }
   });
 
   it('opens with focus in Title, the project as a chip and the properties as a row of pills, and creates with every field', async () => {

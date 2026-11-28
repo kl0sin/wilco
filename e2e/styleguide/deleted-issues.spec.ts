@@ -62,6 +62,19 @@ for (const width of [1440, 390]) {
           expect(title.y).toBeGreaterThan(key.y + key.height - 1);
           expect(time.y).toBeGreaterThan(title.y + title.height - 1);
           expect(Math.abs(face.y + face.height / 2 - (time.y + time.height / 2))).toBeLessThan(1);
+          // The meta gap alone between the face and the time: the face keeps no room for a name.
+          expect(Math.round(time.x - (face.x + face.width))).toBe(6);
+          // The skeleton is the row's shape: a waiting row is as tall as a row with a one-line title, so nothing jumps when the list arrives.
+          const lineHeight = await rows
+            .nth(0)
+            .locator('.title')
+            .evaluate((node) => parseFloat(getComputedStyle(node).lineHeight));
+          const waiting = await box(
+            parts(page).locator('app-page-state.loading .wl-row.wait').first(),
+          );
+          expect(waiting.height).toBe(
+            (await box(rows.nth(0))).height - (title.height - lineHeight),
+          );
           const cells = await rows.evaluateAll((nodes) =>
             nodes.map((node) => {
               const keyBox = node.querySelector('app-issue-key.key')!.getBoundingClientRect();

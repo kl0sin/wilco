@@ -2,7 +2,7 @@ import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { BoardCard, Blocker, EpicRef } from '@wilco/contracts';
-import { declared } from '../ui/atoms/testing';
+import { declared, runningTransition } from '../ui/atoms/testing';
 import { NOW } from '../ui/format/now';
 import { windowDays, type CardMove } from './board';
 import { BoardCardView, stuckForm } from './board-card';
@@ -362,6 +362,21 @@ describe('BoardCardView', () => {
     const { host } = await render(BOARD.cards[3]!, true);
     expect(words(host)).not.toMatch(/\bStart\b/);
     expect(words(host)).not.toMatch(/\b(web|API|over MCP)\b/);
+  });
+
+  it('ends a page’s view transition still running as Move to opens as a sheet (openDialog)', async () => {
+    const { handle, fixture } = await render(BOARD.cards[1]!, true);
+    fixture.componentInstance.sheet.set(true);
+    await fixture.whenStable();
+    const transition = runningTransition();
+    try {
+      handle()?.click();
+      await fixture.whenStable();
+      expect(document.querySelector('.cdk-overlay-container [role="dialog"]')).not.toBeNull();
+      expect(transition.skipTransition).toHaveBeenCalledTimes(1);
+    } finally {
+      transition.end();
+    }
   });
 
   it('opens Move to as a sheet at the window’s foot below 640 px, named for the card, with Cancel (board-c-moves frame 30)', async () => {

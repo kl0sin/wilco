@@ -6,6 +6,7 @@ import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
+import { runningTransition } from '../ui/atoms/testing';
 import { ToastService } from '../toasts/toast.service';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { NOW } from '../ui/format/now';
@@ -1048,6 +1049,18 @@ describe('BoardPage', () => {
         toStatusId: status('Reopened').id,
       });
       expect(columnOf('FLT-517')).toBe('Reopened');
+    });
+
+    it('ends a page’s view transition still running as the move panel opens (openDialog)', async () => {
+      const { press, panel } = await board();
+      const transition = runningTransition();
+      try {
+        await press('FLT-503', 'ArrowRight');
+        expect(panel()).not.toBeNull();
+        expect(transition.skipTransition).toHaveBeenCalledTimes(1);
+      } finally {
+        transition.end();
+      }
     });
 
     it('opens the move panel for a status with resolutions, and for every status from the menu', async () => {
