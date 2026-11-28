@@ -43,6 +43,18 @@
               <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
             /></ng-container>
           }
+          @case ('delivers') {
+            <ng-container i18n
+              >linked this issue: delivers the idea
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+          @case ('delivered_by') {
+            <ng-container i18n
+              >linked this issue: is delivered by
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
         }
       }
     }
@@ -76,6 +88,18 @@
           @case ('relates') {
             <ng-container i18n
               >removed a link: relates to
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+          @case ('delivers') {
+            <ng-container i18n
+              >removed a link: delivers the idea
+              <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
+            /></ng-container>
+          }
+          @case ('delivered_by') {
+            <ng-container i18n
+              >removed a link: is delivered by
               <ng-container *ngTemplateOutlet="linkedKey; context: { $implicit: link.issue }"
             /></ng-container>
           }

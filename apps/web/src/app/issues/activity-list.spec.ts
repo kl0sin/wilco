@@ -804,6 +804,11 @@ describe('ActivityList', () => {
       [linked('link_removed', 'duplicates'), 'removed a link: duplicates DPF-41'],
       [linked('link_removed', 'duplicated_by'), 'removed a link: is duplicated by DPF-41'],
       [linked('link_removed', 'relates'), 'removed a link: relates to DPF-41'],
+      // The Ideas board's wordings (Ideas design, "The delivers link"), as MCP's history says them.
+      [linked('link_added', 'delivers'), 'linked this issue: delivers the idea DPF-41'],
+      [linked('link_added', 'delivered_by'), 'linked this issue: is delivered by DPF-41'],
+      [linked('link_removed', 'delivers'), 'removed a link: delivers the idea DPF-41'],
+      [linked('link_removed', 'delivered_by'), 'removed a link: is delivered by DPF-41'],
     ])('says %j as %j', async (one, line) => {
       expect((await render([entry([one])])).text('.line')).toEqual([line]);
     });
