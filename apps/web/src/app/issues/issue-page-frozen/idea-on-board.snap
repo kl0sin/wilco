@@ -19,7 +19,7 @@
                 <div class="keyline">
                   <span class="stage">
                     <app-status-control>
-                      <button appbutton="line" aria-expanded="false" aria-haspopup="menu" class="cdk-menu-trigger pill wl-btn wl-btn--line wl-btn--md" data-cdk-menu-stack-id="cdk-menu-stack-a8" id="status-button" role="button" size="md" type="button">
+                      <button appbutton="line" aria-expanded="false" aria-haspopup="menu" class="cdk-menu-trigger pill wl-btn wl-btn--line wl-btn--md" data-cdk-menu-stack-id="cdk-menu-stack-a1" id="status-button" role="button" size="md" type="button">
                         <app-status-glyph>
                           <svg aria-hidden="true" data-glyph="st-progress" data-step="0" fill="none" height="14" viewBox="0 0 14 14" width="14">
                             <circle cx="7" cy="7" r="5.4" stroke-width="1.5" style="stroke: var(--st-progress);">
@@ -300,7 +300,7 @@
                 <app-form-field class="picker" errorsign="" hidelabel="">
                   <label class="tw:sr-only wl-label" for="id23" id="id22">
                     "Customer segments:"
-                  <button appproperty="" aria-expanded="false" aria-haspopup="menu" aria-label="Customer segments: Parcel carriers, Grocery" class="cdk-menu-trigger multi wl-prop" data-cdk-menu-stack-id="cdk-menu-stack-a9" id="id23" role="button" type="button">
+                  <button appproperty="" aria-expanded="false" aria-haspopup="menu" aria-label="Customer segments: Parcel carriers, Grocery" class="cdk-menu-trigger multi wl-prop" data-cdk-menu-stack-id="cdk-menu-stack-a2" id="id23" role="button" type="button">
                     <span aria-hidden="true" class="joined">
                       <span class="text" title="Parcel carriers, Grocery">
                         "Parcel carriers, Grocery"
@@ -317,7 +317,7 @@
                 <app-form-field class="picker" errorsign="" hidelabel="">
                   <label class="tw:sr-only wl-label" for="id25" id="id24">
                     "Customers:"
-                  <button appproperty="" aria-expanded="false" aria-haspopup="menu" aria-label="Customers: Alder Parcel, Brackwater Foods" class="cdk-menu-trigger multi wl-prop" data-cdk-menu-stack-id="cdk-menu-stack-a10" id="id25" role="button" type="button">
+                  <button appproperty="" aria-expanded="false" aria-haspopup="menu" aria-label="Customers: Alder Parcel, Brackwater Foods" class="cdk-menu-trigger multi wl-prop" data-cdk-menu-stack-id="cdk-menu-stack-a3" id="id25" role="button" type="button">
                     <span aria-hidden="true" class="joined">
                       <span class="text" title="Alder Parcel, Brackwater Foods">
                         "Alder Parcel, Brackwater Foods"

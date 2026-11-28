@@ -15,7 +15,7 @@ import { FLEET, SPRINTS, fleetIssue, issueLink } from './testing';
 /**
  * The issue page, frozen (issue preview plan, call 3 and task 1b.1): the page's DOM in every state, as a person's browser gets it (tags, every attribute but Angular's own, classes in order of name, text), against a file snapshot taken before the page's container was split out. A change to the page on purpose regenerates the snapshot in the same diff and says why.
  *
- * Two things are not the page's look and are left out: Angular's generated attributes and comment nodes, and the host of the page's container (`app-issue-work`, drawn with `display: contents`), whose children are read in its place. Ids made by a counter (menus, fields, the overlay) are numbered in the order they appear, and every attribute naming them follows, so the snapshot does not depend on which specs ran before; the page's own fixed ids and a comment's id stay as they are.
+ * Two things are not the page's look and are left out: Angular's generated attributes and comment nodes, and the host of the page's container (`app-issue-work`, drawn with `display: contents`), whose children are read in its place. Ids made by a counter (menus, fields, the overlay) are numbered in the order they appear, and every attribute naming them follows, as are the counters at the end of a radio group's name and a menu trigger's stack, so the snapshot does not depend on which specs ran before; the page's own fixed ids and a comment's id stay as they are.
  */
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -50,6 +50,8 @@ const ID_REFS = new Set([
   'list',
 ]);
 const TRANSPARENT = new Set(['app-issue-work']);
+/** Attributes whose value ends in a counter. */
+const COUNTED = new Set(['name', 'data-cdk-menu-stack-id']);
 
 /** The page's DOM as text, one element a line, indented by depth. */
 function serialise(root: Element): string {
@@ -59,6 +61,15 @@ function serialise(root: Element): string {
     if (!ids.has(value)) ids.set(value, `id${ids.size + 1}`);
     return ids.get(value)!;
   };
+  // A radio group's name and a menu trigger's stack end in a counter too: renumbered from 1, per attribute, in the order they appear.
+  const counters = new Map<string, Map<string, number>>();
+  const counted = (attribute: string, value: string) =>
+    value.replace(/\d+$/, (n) => {
+      const seen = counters.get(attribute) ?? new Map<string, number>();
+      counters.set(attribute, seen);
+      if (!seen.has(n)) seen.set(n, seen.size + 1);
+      return String(seen.get(n));
+    });
   // Numbered in document order, ids first, so a reference before its target reads the same.
   for (const element of root.querySelectorAll('[id]')) idOf(element.id);
   const lines: string[] = [];
@@ -86,6 +97,7 @@ function serialise(root: Element): string {
       .map(({ name, value }) => {
         if (name === 'class') value = value.split(/\s+/).filter(Boolean).sort().join(' ');
         else if (name === 'id') value = idOf(value);
+        else if (COUNTED.has(name)) value = counted(name, value);
         else if (ID_REFS.has(name)) value = value.split(/\s+/).filter(Boolean).map(idOf).join(' ');
         return `${name}="${value}"`;
       })
