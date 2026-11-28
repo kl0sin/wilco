@@ -1022,7 +1022,7 @@ test('the empty, failed and missing states arrive without moving under reduced m
   // Each state's enter is caught as it starts, with the page (the listener goes in before the page's scripts), and read on its own clock: a busy machine cannot hurry past it.
   const state = 'app-empty-state, app-page-state';
   await page.addInitScript(catchMotion, {
-    target: '.wl-enter',
+    target: 'app-empty-state .wl-enter, app-page-state .wl-enter',
     name: 'wl-enter',
     within: state,
   });

@@ -376,6 +376,10 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
       );
       expect(frames[open]!.row).toBeCloseTo(after, 0);
       expect(frames[open]?.fill).toBe(0);
+      // And they stay there: no frame after the open one shows the rows anywhere else.
+      expect(frames.slice(open).map((frame) => Math.round(frame.row - after))).toEqual(
+        frames.slice(open).map(() => 0),
+      );
     } else {
       // Led: they start where they stood, are part of the way down at the middle of the lead, and land where they now stand.
       await expect.poll(() => caught(page)).not.toBeNull();

@@ -34,7 +34,7 @@ export type MotionSpec = {
 };
 
 /**
- * Catches the next transition or CSS animation `spec.name` on an element matching `spec.target` the moment it starts (`transitionrun`, `animationstart`: a pending motion has not begun its clock yet, however late the machine's frame), pauses it, sets its own clock to its start, its middle and its end and reads the element there, then finishes it so the product's own end handlers run. The result is `window.caught`. A busy machine delivers fewer frames, never another reading. Self-contained, for `page.evaluate` before a press or `page.addInitScript` before a `goto`.
+ * Catches the next transition or CSS animation `spec.name` on an element matching `spec.target` the moment it starts (`transitionrun`, `animationstart`: a pending motion has not begun its clock yet; the one limit is a frame gap longer than the whole motion, when a CSS transition can end before its start is told and the catch stays null, which fails the test rather than passing it), pauses it, sets its own clock to its start, its middle and its end and reads the element there, then finishes it so the product's own end handlers run. The result is `window.caught`.. Self-contained, for `page.evaluate` before a press or `page.addInitScript` before a `goto`.
  */
 export function catchMotion(spec: MotionSpec): void {
   const state = window as unknown as {
