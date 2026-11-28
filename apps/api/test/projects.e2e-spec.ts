@@ -70,10 +70,11 @@ describe('projects', () => {
       template: 'software',
     }).expect(201);
     const fleet = projectSchema.parse(response.body);
-    expect([fleet.key, fleet.name, fleet.description, fleet.id[14]]).toEqual([
+    expect([fleet.key, fleet.name, fleet.description, fleet.kind, fleet.id[14]]).toEqual([
       'FLT',
       'Fleet',
       null,
+      'delivery',
       '7',
     ]);
     expect(shape(await detail(piotr, 'FLT'))).toEqual({

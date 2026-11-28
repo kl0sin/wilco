@@ -75,6 +75,16 @@ export interface AuditLog {
   via: string;
 }
 
+export interface BoardView {
+  columns: string[];
+  group_by: string;
+  project_id: string;
+  sort_by: string;
+  updated_at: Generated<Timestamp>;
+  updated_by: string;
+  user_id: string | null;
+}
+
 export interface BoardVisit {
   project_id: string;
   seen_at: Generated<Timestamp>;
@@ -97,8 +107,11 @@ export interface CustomField {
 export interface CustomFieldProject {
   enabled: boolean;
   field_id: string;
+  look: string | null;
+  option_roles: Json | null;
   project_id: string;
   required: Generated<boolean>;
+  role: string | null;
   type_ids: string[] | null;
 }
 
@@ -138,6 +151,7 @@ export interface IssueComment {
   deleted_at: Timestamp | null;
   deleted_by: string | null;
   edited_at: Timestamp | null;
+  health: string | null;
   id: Generated<string>;
   issue_id: string;
   project_id: string;
@@ -209,6 +223,7 @@ export interface Project {
   id: Generated<string>;
   importing_since: Timestamp | null;
   key: string;
+  kind: Generated<string>;
   name: string;
   next_issue_number: Generated<number>;
   org_id: string;
@@ -297,6 +312,7 @@ export interface DB {
   account: Account;
   api_token: ApiToken;
   audit_log: AuditLog;
+  board_view: BoardView;
   board_visit: BoardVisit;
   custom_field: CustomField;
   custom_field_project: CustomFieldProject;

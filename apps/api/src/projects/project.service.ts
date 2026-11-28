@@ -7,6 +7,7 @@ import {
   type PersonRef,
   type Project,
   type ProjectDetail,
+  type ProjectKind,
   type ProjectListItem,
   type Visibility,
 } from '@wilco/contracts';
@@ -25,15 +26,20 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { containsPattern } from '../db/like.js';
 import { organisationId } from '../db/organisation.js';
+import { isUniqueViolation } from '../db/unique-violation.js';
+import { freeFieldName, insertField } from '../fields/custom-field.service.js';
 import { apiError, forbidden } from '../http/api-error.js';
+import { writeBoardDefault } from '../ideas/board-views.js';
 import { httpsImage } from '../people/https-image.js';
 import { detailOf, readRole, snapshot } from './project-detail.js';
-import { TEMPLATES } from './templates/index.js';
+import { IDEA_FIELDS, ideasDefaultView, TEMPLATES } from './templates/index.js';
 
 const refuse = {
   forbidden,
   keyTaken: () =>
     apiError(409, 'project_key_taken', 'This key is already used by another project.'),
+  boardExists: () =>
+    apiError(409, 'ideas_board_exists', 'This organisation already has an Ideas board.'),
 };
 
 @Injectable()
@@ -43,10 +49,12 @@ export class ProjectService {
     private readonly audit: AuditLogService,
   ) {}
 
-  // Creates the project, its creator's explicit Admin binding (decision 9) and its template's rows in one transaction. The ability is checked before the key, so a Member learns nothing about which keys exist.
+  // Creates the project, its creator's explicit Admin binding (decision 9) and its template's rows in one transaction. The ability is checked before the key, so a Member learns nothing about which keys exist. The Ideas template makes the organisation's one Ideas board (Ideas design, "What an idea is"): read by everyone and changed by its members unless a visibility is given, its eleven fields and its default view.
   async create(access: Access, input: CreateProject): Promise<Project> {
     const { caller } = access;
-    const visibility = input.visibility ?? 'organisation';
+    const kind: ProjectKind = input.template === 'ideas' ? 'ideas' : 'delivery';
+    const visibility =
+      input.visibility ?? (kind === 'ideas' ? 'organisation_read' : 'organisation');
     if (!allowed(access.ability, 'create', subject('Project', { id: 'new', visibility }))) {
       await this.audit.record({
         action: 'project_created',
@@ -57,82 +65,163 @@ export class ProjectService {
       throw refuse.forbidden();
     }
     const template = TEMPLATES[input.template];
-    return this.db.transaction().execute(async (trx) => {
-      await stillActive(trx, access);
+    return this.db
+      .transaction()
+      .execute(async (trx) => {
+        // The Ideas board under the organisation row, taken first as every role change takes it (MembershipService), before stillActive reads the caller's bindings for share: two boards asked for at once are made one after the other and the second sees the first; the unique index is the backstop (below).
+        if (kind === 'ideas')
+          await trx
+            .selectFrom('organisation')
+            .select('id')
+            .forNoKeyUpdate()
+            .executeTakeFirstOrThrow();
+        await stillActive(trx, access);
 
-      const orgId = await organisationId(trx);
-      const inserted = await trx
-        .insertInto('project')
-        .values({
-          org_id: orgId,
-          key: input.key,
-          name: input.name,
-          description: input.description || null,
-          visibility,
-          created_by: caller.userId,
-        })
-        .onConflict((conflict) => conflict.columns(['org_id', 'key']).doNothing())
-        .returning(['id', 'key', 'name', 'description'])
-        .executeTakeFirst();
-      if (!inserted) throw refuse.keyTaken();
-      const project = { ...inserted, visibility, archivedAt: null };
-      await trx
-        .insertInto('role_binding')
-        .values({
-          org_id: orgId,
-          principal_type: 'user',
-          principal_id: caller.userId,
-          scope_type: 'project',
-          scope_id: project.id,
-          role: 'Admin',
-          created_by: caller.userId,
-        })
-        .execute();
+        const orgId = await organisationId(trx);
+        if (kind === 'ideas') {
+          // An archived board counts: it is unarchived, never replaced.
+          const board = await trx
+            .selectFrom('project')
+            .select('id')
+            .where('org_id', '=', orgId)
+            .where('kind', '=', 'ideas')
+            .executeTakeFirst();
+          if (board) throw refuse.boardExists();
+        }
+        const inserted = await trx
+          .insertInto('project')
+          .values({
+            org_id: orgId,
+            key: input.key,
+            name: input.name,
+            description: input.description || null,
+            visibility,
+            kind,
+            created_by: caller.userId,
+          })
+          .onConflict((conflict) => conflict.columns(['org_id', 'key']).doNothing())
+          .returning(['id', 'key', 'name', 'description'])
+          .executeTakeFirst();
+        if (!inserted) throw refuse.keyTaken();
+        const project = { ...inserted, visibility, kind, archivedAt: null };
+        await trx
+          .insertInto('role_binding')
+          .values({
+            org_id: orgId,
+            principal_type: 'user',
+            principal_id: caller.userId,
+            scope_type: 'project',
+            scope_id: project.id,
+            role: 'Admin',
+            created_by: caller.userId,
+          })
+          .execute();
 
+        const types = await trx
+          .insertInto('issue_type')
+          .values(
+            template.types.map((type, position) => ({ ...type, project_id: project.id, position })),
+          )
+          .returning('id')
+          .execute();
+        const statuses = await trx
+          .insertInto('status')
+          .values(
+            template.statuses.map((status, position) => ({
+              project_id: project.id,
+              name: status.name,
+              category: status.category,
+              color: status.color,
+              resolutions: [...(status.resolutions ?? [])],
+              position,
+            })),
+          )
+          .returning(['id', 'name'])
+          .execute();
+        // 'any': one transition per status, from any status.
+        await trx
+          .insertInto('workflow_transition')
+          .values(
+            statuses.map((status) => ({
+              project_id: project.id,
+              from_status_id: null,
+              to_status_id: status.id,
+              name: status.name,
+            })),
+          )
+          .execute();
+        await this.audit.record(
+          {
+            action: 'project_created',
+            outcome: 'success',
+            ...byCaller(caller),
+            target: { type: 'project', id: project.id },
+            details: { key: input.key, template: input.template, visibility },
+          },
+          trx,
+        );
+        if (kind === 'ideas') await this.ideasFields(trx, access, orgId, project.id, types[0]!.id);
+        return project;
+      })
+      .catch((error: unknown) => {
+        if (isUniqueViolation(error, 'project_one_ideas')) throw refuse.boardExists();
+        throw error;
+      });
+  }
+
+  // The Ideas template's eleven fields, made as the organisation's fields and switched on in Ideas alone for its one type, each with its role, look and option roles; then the board's default view (Ideas design, "The idea's own fields", "Data"). Each field is named freely ("Names") and recorded as a field made by the creator.
+  private async ideasFields(
+    trx: Kysely<DB>,
+    access: Access,
+    orgId: string,
+    projectId: string,
+    typeId: string,
+  ): Promise<void> {
+    const ids = new Map<string, string>();
+    for (const field of IDEA_FIELDS) {
+      const options = field.options ?? [];
+      const made = await insertField(
+        trx,
+        orgId,
+        {
+          name: await freeFieldName(trx, orgId, field.name),
+          type: field.type,
+          options: options.map(({ label, color }) => ({ label, color })),
+        },
+        access.caller.userId,
+      );
+      // The options' ids are the database's: Horizon's roles are read back by position.
+      const madeOptions = made.options as { id: string }[];
+      const roles = options.some((o) => o.role)
+        ? Object.fromEntries(options.map((o, i) => [madeOptions[i]!.id, o.role]))
+        : null;
       await trx
-        .insertInto('issue_type')
-        .values(
-          template.types.map((type, position) => ({ ...type, project_id: project.id, position })),
-        )
-        .execute();
-      const statuses = await trx
-        .insertInto('status')
-        .values(
-          template.statuses.map((status, position) => ({
-            project_id: project.id,
-            name: status.name,
-            category: status.category,
-            color: status.color,
-            resolutions: [...(status.resolutions ?? [])],
-            position,
-          })),
-        )
-        .returning(['id', 'name'])
-        .execute();
-      // 'any': one transition per status, from any status.
-      await trx
-        .insertInto('workflow_transition')
-        .values(
-          statuses.map((status) => ({
-            project_id: project.id,
-            from_status_id: null,
-            to_status_id: status.id,
-            name: status.name,
-          })),
-        )
+        .insertInto('custom_field_project')
+        .values({
+          project_id: projectId,
+          field_id: made.id,
+          enabled: true,
+          required: false,
+          type_ids: [typeId],
+          look: field.look ?? null,
+          role: field.role,
+          option_roles: roles === null ? null : JSON.stringify(roles),
+        })
         .execute();
       await this.audit.record(
         {
-          action: 'project_created',
+          action: 'custom_field_created',
           outcome: 'success',
-          ...byCaller(caller),
-          target: { type: 'project', id: project.id },
-          details: { key: input.key, template: input.template, visibility },
+          ...byCaller(access.caller),
+          target: { type: 'custom_field', id: made.id },
+          details: { type: field.type },
         },
         trx,
       );
-      return project;
-    });
+      ids.set(field.role, made.id);
+    }
+    const view = ideasDefaultView((role) => ids.get(role)!);
+    await writeBoardDefault(trx, projectId, view, access.caller.userId);
   }
 
   // The projects the caller can see, the most recently changed first, then by name. One query whatever the number of projects, issues or history rows: every figure below reads one project's range of an index (see migration 0004), and none counts all of a project's issues or history. History of a deleted issue counts nowhere, as no read shows a deleted issue.
@@ -153,6 +242,7 @@ export class ProjectService {
       name: string;
       description: string | null;
       visibility: Visibility;
+      kind: ProjectKind;
       archived_at: Date | null;
       assignedToMe: number;
       activity: number[];
@@ -160,7 +250,7 @@ export class ProjectService {
       recentActors: PersonRef[] | null;
     }>`
       with today as (select (now() at time zone 'UTC')::date as day)
-      select p.id, p.key, p.name, p.description, p.visibility, p.archived_at,
+      select p.id, p.key, p.name, p.description, p.visibility, p.kind, p.archived_at,
         (select count(*)::int from (
           select 1 from issue i join status s on s.id = i.status_id
           where i.assignee_id = ${access.caller.userId} and i.project_id = p.id
@@ -194,6 +284,7 @@ export class ProjectService {
       name: row.name,
       description: row.description,
       visibility: row.visibility,
+      kind: row.kind,
       archivedAt: row.archived_at?.toISOString() ?? null,
       role: readRole(access, { id: row.id, visibility: row.visibility }),
       assignedToMe: row.assignedToMe,

@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  TYPE_ICONS,
   createProjectSchema,
   getProjectSchemaOutput,
   projectDetailSchema,
   projectListItemSchema,
+  projectSchema,
+  templateNameSchema,
+  visibilitySchema,
 } from './index.js';
 
 const FLT = { key: 'FLT', name: 'Fleet', template: 'simple' } as const;
@@ -17,6 +21,7 @@ const ITEM = {
   lastChangeAt: '2026-11-20T14:35:00.000Z',
   recentActors: [{ id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null }],
   visibility: 'organisation',
+  kind: 'delivery',
   archivedAt: null,
   role: 'Member',
 };
@@ -26,6 +31,7 @@ const DETAIL = {
   name: 'Fleet',
   description: null,
   visibility: 'private',
+  kind: 'delivery',
   archivedAt: null,
   role: 'Viewer',
   types: [],
@@ -68,6 +74,8 @@ describe('projects', () => {
       { role: 'Owner' },
       { visibility: undefined },
       { role: undefined },
+      { kind: undefined },
+      { kind: 'service' },
     ])
       expect(
         projectListItemSchema.safeParse({ ...ITEM, ...wrong }).success,
@@ -88,6 +96,30 @@ describe('projects', () => {
     expect(
       createProjectSchema.safeParse({ ...FLT, visibility: 'secret' }).error?.issues[0]?.code,
     ).toBe('invalid_value');
+  });
+  it('knows three visibilities, the third for a board everyone reads and its members change', () => {
+    expect(visibilitySchema.options).toEqual(['organisation', 'organisation_read', 'private']);
+    expect(createProjectSchema.parse({ ...FLT, visibility: 'organisation_read' }).visibility).toBe(
+      'organisation_read',
+    );
+  });
+  it('knows the Ideas template and the idea glyph', () => {
+    expect(templateNameSchema.options).toEqual(['software', 'simple', 'ideas']);
+    expect(createProjectSchema.parse({ ...FLT, template: 'ideas' }).template).toBe('ideas');
+    expect(TYPE_ICONS).toEqual(['task', 'bug', 'epic', 'idea']);
+  });
+  it('says what a project is for: delivery, or the Ideas board', () => {
+    const {
+      assignedToMe: _a,
+      activity: _b,
+      lastChangeAt: _c,
+      recentActors: _d,
+      role: _e,
+      ...project
+    } = ITEM;
+    expect(projectSchema.parse({ ...project, kind: 'ideas' }).kind).toBe('ideas');
+    expect(projectSchema.safeParse({ ...project, kind: undefined }).success).toBe(false);
+    expect(projectDetailSchema.parse({ ...DETAIL, kind: 'ideas' }).kind).toBe('ideas');
   });
   it("reads a project's detail with the caller's role and the visibility", () => {
     expect(projectDetailSchema.parse(DETAIL)).toEqual(DETAIL);

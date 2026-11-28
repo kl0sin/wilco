@@ -36,6 +36,8 @@ export const meSchema = z.object({
   user: personSchema,
   organisationRole: organisationRoleSchema,
   rules: z.array(abilityRuleSchema),
+  // The organisation's Ideas board when the caller reads it (a token limited away from it does not), so the shell finds it without another read.
+  ideasBoard: z.nullable(z.object({ key: z.string() })),
 });
 export type Me = z.infer<typeof meSchema>;
 

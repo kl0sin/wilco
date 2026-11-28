@@ -39,10 +39,18 @@ const DSP_212 = {
   status: IN_PROGRESS,
   assignee: ANNA,
 };
-const WORDINGS = ['blocked_by', 'blocks', 'duplicates', 'duplicated_by', 'relates'] as const;
+const WORDINGS = [
+  'blocked_by',
+  'blocks',
+  'duplicates',
+  'duplicated_by',
+  'relates',
+  'delivers',
+  'delivered_by',
+] as const;
 
 describe('linkAsSchema', () => {
-  it('is the same schema from issues.ts and links.ts, with the five wordings', () => {
+  it('is the same schema from issues.ts and links.ts, with the seven wordings, delivers and delivered_by among them', () => {
     expect(linkAsOfLinks).toBe(linkAsOfIssues);
     expect(linkAsSchema).toBe(linkAsOfIssues);
     for (const as of WORDINGS) expect(z.parse(linkAsSchema, as)).toBe(as);
@@ -174,6 +182,8 @@ describe('the link tools', () => {
     resolvedAt: null,
     transitions: [],
     customValues: {},
+    projectKind: 'delivery',
+    delivers: null,
   };
   const link = { id: '019aa0c0-0000-7000-8000-0000000000f1', as: 'blocks', issue: DSP_212 };
   it('get_issue answers the links with the issue', () => {

@@ -24,6 +24,7 @@ import {
   type TransitionIssue,
   type IssueType,
   type Priority,
+  type ProjectKind,
   type Size,
   type StatusCategory,
   type UpdateIssue,
@@ -1548,6 +1549,7 @@ export class IssueService {
         'issue.custom_values',
         'project.key as project_key',
         'project.visibility',
+        'project.kind as project_kind',
         'type.id as type_id',
         'type.name as type_name',
         'type.icon as type_icon',
@@ -1672,6 +1674,9 @@ export class IssueService {
           toStatusId: transition.to_status_id,
         })),
         customValues,
+        projectKind: row.project_kind as ProjectKind,
+        // Stub until the delivers link is built (Ideas plan, task 1.5): no delivers link can be made yet, so none is read.
+        delivers: null,
       },
       ...(deleted &&
       row.deleted_at &&

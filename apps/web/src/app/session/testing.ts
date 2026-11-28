@@ -15,6 +15,7 @@ export const ANNA: Me = {
     { action: ['read', 'create'], subject: 'Project' },
     { action: ['read', 'create', 'update', 'transition'], subject: 'Issue' },
   ],
+  ideasBoard: null,
 };
 
 /** A Member. */
@@ -30,11 +31,22 @@ export const PIOTR: Me = {
   rules: [
     { action: 'read', subject: 'Organisation' },
     { action: 'read', subject: 'User' },
-    { action: 'read', subject: 'Project', conditions: { visibility: 'organisation' } },
     {
-      action: ['read', 'create', 'update', 'transition'],
+      action: 'read',
+      subject: 'Project',
+      conditions: { visibility: { $in: ['organisation', 'organisation_read'] } },
+    },
+    {
+      action: 'read',
+      subject: 'Issue',
+      conditions: { projectVisibility: { $in: ['organisation', 'organisation_read'] } },
+    },
+    { action: 'plan', subject: 'Project', conditions: { visibility: 'organisation' } },
+    {
+      action: ['create', 'update', 'transition'],
       subject: 'Issue',
       conditions: { projectVisibility: 'organisation' },
     },
   ],
+  ideasBoard: null,
 };

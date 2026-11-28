@@ -17,6 +17,7 @@ const FLT = {
   lastChangeAt: '2026-11-20T14:35:00.000Z',
   recentActors: [],
   visibility: 'organisation',
+  kind: 'delivery',
   archivedAt: null,
   role: 'Admin',
 };

@@ -29,7 +29,7 @@ import { validationFailed } from '../http/api-error.js';
 import { httpsImage } from '../people/https-image.js';
 import { TokenService } from '../tokens/token.service.js';
 
-type LockedProject = { id: string; key: string; visibility: Visibility };
+type LockedProject = { id: string; key: string; visibility: Visibility; kind: string };
 
 // The explicit project bindings and their rows, with only the columns the contract lists.
 const members = (db: Kysely<DB>, projectId: string) =>
@@ -89,57 +89,67 @@ export class ProjectMembersService {
             action: 'project_member_role_changed',
             details: { projectId: project.id, from, to: role },
           };
-    return this.command(access, key, userId, change, async (trx, project, from, live) => {
-      const person = await trx
-        .selectFrom('user')
-        .innerJoin('role_binding as org', (join) =>
-          join
-            .onRef('org.principal_id', '=', 'user.id')
-            .on('org.principal_type', '=', 'user')
-            .on('org.scope_type', '=', 'organisation'),
-        )
-        .select('user.id')
-        .where('user.id', '=', userId)
-        .where('user.kind', '=', 'internal')
-        .where('user.disabled_at', 'is', null)
-        .executeTakeFirst();
-      if (!person) throw validationFailed({ userId: 'unknown' });
-      if (from !== role) {
-        if (from === null)
-          await trx
-            .insertInto('role_binding')
-            .values({
-              org_id: await organisationId(trx),
-              principal_type: 'user',
-              principal_id: userId,
-              scope_type: 'project',
-              scope_id: project.id,
-              role,
-              created_by: access.caller.userId,
-            })
-            .execute();
-        else
-          await trx
-            .updateTable('role_binding')
-            .set({ role })
-            .where(bindingOf(userId, project.id))
-            .execute();
-        await this.audit.record(
-          {
-            ...change(from, project),
-            outcome: 'success',
-            ...byCaller(access.caller),
-            target: { type: 'user', id: userId },
-          },
-          trx,
-        );
-      }
-      const row = await members(trx, project.id)
-        .where('user.id', '=', userId)
-        .executeTakeFirstOrThrow();
-      // By the caller's bindings as they are now: one demoted while this waited no longer sees emails.
-      return toMember(row, administersAll(live));
-    });
+    // On the Ideas board, anyone on it adds a Member (or keeps one); every other role stays an Admin's.
+    const memberOnly = (from: ProjectRole | null) =>
+      role === 'Member' && (from === null || from === 'Member');
+    return this.command(
+      access,
+      key,
+      userId,
+      change,
+      memberOnly,
+      async (trx, project, from, live) => {
+        const person = await trx
+          .selectFrom('user')
+          .innerJoin('role_binding as org', (join) =>
+            join
+              .onRef('org.principal_id', '=', 'user.id')
+              .on('org.principal_type', '=', 'user')
+              .on('org.scope_type', '=', 'organisation'),
+          )
+          .select('user.id')
+          .where('user.id', '=', userId)
+          .where('user.kind', '=', 'internal')
+          .where('user.disabled_at', 'is', null)
+          .executeTakeFirst();
+        if (!person) throw validationFailed({ userId: 'unknown' });
+        if (from !== role) {
+          if (from === null)
+            await trx
+              .insertInto('role_binding')
+              .values({
+                org_id: await organisationId(trx),
+                principal_type: 'user',
+                principal_id: userId,
+                scope_type: 'project',
+                scope_id: project.id,
+                role,
+                created_by: access.caller.userId,
+              })
+              .execute();
+          else
+            await trx
+              .updateTable('role_binding')
+              .set({ role })
+              .where(bindingOf(userId, project.id))
+              .execute();
+          await this.audit.record(
+            {
+              ...change(from, project),
+              outcome: 'success',
+              ...byCaller(access.caller),
+              target: { type: 'user', id: userId },
+            },
+            trx,
+          );
+        }
+        const row = await members(trx, project.id)
+          .where('user.id', '=', userId)
+          .executeTakeFirstOrThrow();
+        // By the caller's bindings as they are now: one demoted while this waited no longer sees emails.
+        return toMember(row, administersAll(live));
+      },
+    );
   }
 
   // Removes the person's binding; nothing to remove is still 204 and records nothing. When that ends their read access (an organisation Member, a private project), their live tokens limited to this project are revoked in the same transaction (decision 32).
@@ -152,6 +162,8 @@ export class ProjectMembersService {
         action: 'project_member_removed',
         details: { projectId: project.id, role: from },
       }),
+      // On the Ideas board, anyone on it removes a Member binding (nothing to remove is harmless); any other role stays an Admin's.
+      (from) => from === null || from === 'Member',
       async (trx, project, from) => {
         if (from === null) return;
         // The person's user row first, for share, disabled or not: a token create of theirs in flight holds it for no key update, so it commits before the revocation below reads their tokens and its token is revoked too; a create that starts later reads the binding gone and is refused.
@@ -190,12 +202,13 @@ export class ProjectMembersService {
     );
   }
 
-  // Runs one member command as `MembershipService.change` runs a role change (decision 22): after the organisation row `for share` (so it never reads an organisation role a change in flight is replacing), it locks the project row, so two commands on one project run one after the other; reads the caller's bindings in this project as they are now, `for share`, and builds the ability from them, never the guard's, so an Admin removed while waiting is refused (`work` gets them too); then the target's current role. A caller who can no longer read the project gets 404; one who reads it without `administer` a 403 whose entry `refusals` writes after the rollback.
+  // Runs one member command as `MembershipService.change` runs a role change (decision 22), allowed by `administer`, or on the Ideas board by `plan` when `memberOnly` says the change touches a Member binding alone: after the organisation row `for share` (so it never reads an organisation role a change in flight is replacing), it locks the project row, so two commands on one project run one after the other; reads the caller's bindings in this project as they are now, `for share`, and builds the ability from them, never the guard's, so an Admin removed while waiting is refused (`work` gets them too); then the target's current role. A caller who can no longer read the project gets 404; one who reads it without `administer` a 403 whose entry `refusals` writes after the rollback.
   private command<T>(
     access: Access,
     key: string,
     userId: string,
     refused: (from: ProjectRole | null, project: LockedProject) => AuditChange,
+    memberOnly: (from: ProjectRole | null) => boolean,
     work: (
       trx: Transaction<DB>,
       project: LockedProject,
@@ -210,7 +223,12 @@ export class ProjectMembersService {
         await trx.selectFrom('organisation').select('id').forShare().executeTakeFirstOrThrow();
         const row = await lockVisibleProject(trx, access, key, 'no key update');
         if (!row) throw projectNotFound();
-        const project: LockedProject = { id: row.id, key: row.key, visibility: row.visibility };
+        const project: LockedProject = {
+          id: row.id,
+          key: row.key,
+          visibility: row.visibility,
+          kind: row.kind,
+        };
         const live = await liveBindings(trx, access.caller.userId, project.id);
         const ability = defineAbilityFor(access.caller, live);
         const tagged = () => subject('Project', { id: project.id, visibility: project.visibility });
@@ -221,7 +239,10 @@ export class ProjectMembersService {
           .where(bindingOf(userId, project.id))
           .executeTakeFirst();
         const from = current ? projectRoleSchema.parse(current.role) : null;
-        if (!allowed(ability, 'administer', tagged()))
+        // The Ideas board's members rule (Ideas design, "Permissions and visibility"): `plan` there, which only people on the board hold, adds and removes a Member binding.
+        const boardMember =
+          project.kind === 'ideas' && memberOnly(from) && allowed(ability, 'plan', tagged());
+        if (!boardMember && !allowed(ability, 'administer', tagged()))
           throw new Denied({
             ...refused(from, project),
             outcome: 'denied',

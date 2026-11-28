@@ -93,14 +93,23 @@ function boundAtLeast(bindings: readonly CallerBinding[], level: ProjectRole): s
   );
 }
 
-// The caller's one effective role in a project: the highest of what the organisation role gives and the explicit binding (spec section 9, decision 3), or null when they cannot read it. `defineAbilityFor` says the same in rules and `visibleProjectIds` in SQL: change all three together.
+// What an organisation Member is in a project without a binding: Member where the organisation works in it, Viewer where it only reads it (the Ideas board's `organisation_read`), nothing in a private one.
+const OPEN_ROLE: Readonly<Record<Visibility, ProjectRole | null>> = {
+  organisation: 'Member',
+  organisation_read: 'Viewer',
+  private: null,
+};
+// The visibilities every organisation Member reads.
+export const READ_BY_ALL: readonly Visibility[] = ['organisation', 'organisation_read'];
+
+// The caller's one effective role in a project: the highest of what the organisation role gives and the explicit binding (spec section 9, decision 3), or null when they cannot read it. `defineAbilityFor` says the same in rules, `visibleProjectIds` and `readersOf` in SQL: change all four together.
 export function projectRoleOf(
   bindings: readonly CallerBinding[],
   project: ProjectSubject,
 ): ProjectRole | null {
   if (!highestRole(bindings)) return null;
   if (administersAll(bindings)) return 'Admin';
-  let best: ProjectRole | null = project.visibility === 'organisation' ? 'Member' : null;
+  let best: ProjectRole | null = OPEN_ROLE[project.visibility];
   for (const b of bindings)
     if (
       b.scopeType === 'project' &&
@@ -144,13 +153,12 @@ export function defineAbilityFor(caller: Caller, bindings: readonly CallerBindin
   } else if (role === 'Member') {
     can('read', 'Organisation');
     can('read', 'User');
-    // `visibleProjectIds` in visible-projects.ts says the same in SQL: change both together.
-    can('read', 'Project', { visibility: 'organisation' });
+    // `visibleProjectIds` in visible-projects.ts says the same in SQL: change both together. An organisation_read project is read by every Member and changed only through a binding below.
+    can('read', 'Project', { visibility: { $in: [...READ_BY_ALL] } });
+    can('read', 'Issue', { projectVisibility: { $in: [...READ_BY_ALL] } });
     // Planning goes with issue work (decision 20): wherever the project's issues may be updated.
     can('plan', 'Project', { visibility: 'organisation' });
-    can(['read', 'create', 'update', 'transition'], 'Issue', {
-      projectVisibility: 'organisation',
-    });
+    can(['create', 'update', 'transition'], 'Issue', { projectVisibility: 'organisation' });
     const viewer = boundAtLeast(bindings, 'Viewer');
     const member = boundAtLeast(bindings, 'Member');
     const admin = boundAtLeast(bindings, 'Admin');

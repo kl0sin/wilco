@@ -203,10 +203,11 @@ describe('the link permissions matrix, on both ends', () => {
     app = await startApp();
     anna = await signInAs(app, 'anna@example.com', 'Anna K.');
     org = (await one(sql<{ id: string }>`select id from organisation`)).id;
-    // ORG and SEC hold this end; MEM, VWR, PRV and ARC are the other end's places.
+    // ORG, RDO and SEC hold this end (one per visibility); MEM, VWR, PRV and ARC are the other end's places.
     for (const [key, name, visibility] of [
       ['ORG', 'Dispatch', 'organisation'],
       ['SEC', 'Depot floor', 'private'],
+      ['RDO', 'Ideas', 'organisation_read'],
       ['MEM', 'Operations', 'organisation'],
       ['VWR', 'Workshop', 'private'],
       ['PRV', 'Harbour', 'private'],
@@ -226,7 +227,7 @@ describe('the link permissions matrix, on both ends', () => {
           await rows(sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role)
             values (${org}::uuid, 'user', ${id}::uuid, 'organisation', ${org}::uuid, ${o})`);
         if (b !== 'none')
-          for (const key of ['ORG', 'SEC'])
+          for (const key of ['ORG', 'SEC', 'RDO'])
             await rows(sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role)
               values (${org}::uuid, 'user', ${id}::uuid, 'project', ${projects[key]}::uuid, ${b})`);
         for (const [key, role] of Object.entries(PLACE_BINDING))
@@ -318,7 +319,9 @@ describe('the link permissions matrix, on both ends', () => {
   );
 
   it.each(cases)('%s', { timeout: 30_000 }, async (_name, r, place) => {
-    const here = r.visibility === 'organisation' ? 'ORG' : 'SEC';
+    const here = ({ organisation: 'ORG', organisation_read: 'RDO', private: 'SEC' } as const)[
+      r.visibility
+    ];
     const there = place === 'same' ? here : PLACE_PROJECT[place];
     const want = expected(r, placeRow(r, place), place);
     const service = app.get(LinkService);

@@ -5,6 +5,7 @@ import type {
   IssueType,
   ProjectDetail,
   ProjectField,
+  ProjectKind,
   ProjectRole,
   ProjectSettings,
   StatusCategory,
@@ -71,7 +72,16 @@ export async function detailOf(
 ): Promise<ProjectDetail> {
   const project = await db
     .selectFrom('project')
-    .select(['id', 'key', 'name', 'description', 'visibility', 'archived_at', 'config_version'])
+    .select([
+      'id',
+      'key',
+      'name',
+      'description',
+      'visibility',
+      'kind',
+      'archived_at',
+      'config_version',
+    ])
     .where('id', '=', projectId)
     .executeTakeFirstOrThrow();
   const visibility = project.visibility as Visibility;
@@ -109,6 +119,7 @@ export async function detailOf(
     name: project.name,
     description: project.description,
     visibility,
+    kind: project.kind as ProjectKind,
     archivedAt: project.archived_at?.toISOString() ?? null,
     configVersion: project.config_version,
     role: readRole(access, { id: project.id, visibility }),

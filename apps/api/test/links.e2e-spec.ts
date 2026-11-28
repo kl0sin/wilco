@@ -193,6 +193,21 @@ describe('links between issues', () => {
     }
   });
 
+  // Until the delivers rules are built (Ideas plan, task 1.5, which replaces this case): no caller makes a delivers link.
+  it('makes no delivers link yet, from either end: 422, nothing written', async () => {
+    const a = await issue('DSP', 'Driver app works offline in tunnels');
+    const b = await issue('DSP', 'Stop sheet keeps the last signal');
+    for (const as of ['delivers', 'delivered_by'])
+      await link(f.anna, a.key, { as, other: b.key })
+        .expect(422)
+        .expect({
+          statusCode: 422,
+          code: 'validation_failed',
+          message: 'Some fields are not valid.',
+          fields: { as: 'invalid_value' },
+        });
+    expect(await live(a.id, b.id)).toEqual([]);
+  });
   it('removes a link, whoever made it: two link_removed events, the row stamped, a repeat 204 with nothing written', async () => {
     const a = await issue('DSP', 'Tyre check log');
     const b = await issue('DPF', 'Tyre supplier call');

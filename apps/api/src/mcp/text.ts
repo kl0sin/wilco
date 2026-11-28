@@ -281,6 +281,8 @@ const LINK_GROUP: Record<LinkAs, string> = {
   duplicates: 'Duplicates',
   duplicated_by: 'Duplicated by',
   relates: 'Relates to',
+  delivers: 'Delivers the idea',
+  delivered_by: 'Delivered by',
 };
 const LINK_VERB: Record<LinkAs, string> = {
   blocked_by: 'is blocked by',
@@ -288,6 +290,8 @@ const LINK_VERB: Record<LinkAs, string> = {
   duplicates: 'duplicates',
   duplicated_by: 'is duplicated by',
   relates: 'relates to',
+  delivers: 'delivers the idea',
+  delivered_by: 'is delivered by',
 };
 
 // `DSP-214 is blocked by DPF-41`, or with `now` or `no longer` before the verb: `DSP-214 is now blocked by DPF-41`, `DSP-214 no longer blocks DPF-41`.

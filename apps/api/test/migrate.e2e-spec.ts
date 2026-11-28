@@ -11,8 +11,8 @@ describe('migrations', () => {
     expect(applied[0]).toBe('0001_baseline');
   });
 
-  it('ends with the deleted issues index (0015)', () => {
-    expect(migrationNames().at(-1)).toBe('0015_deleted_issues');
+  it('ends with the Ideas board (0016)', () => {
+    expect(migrationNames().at(-1)).toBe('0016_ideas');
   });
 
   it('applies nothing the second time', async () => {

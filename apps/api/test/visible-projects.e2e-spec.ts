@@ -125,4 +125,52 @@ describe('visibleProjectIds', () => {
       .execute();
     expect(visible.map((project) => project.key)).toEqual(['FLT', 'OPS', 'SEC']);
   });
+  // Last: it adds IDEA, a project everyone reads and only its members change (Ideas design, "Permissions and visibility").
+  it('gives every role an organisation_read project, as the ability does, and a limited token only inside its limit', async () => {
+    const { id: ideaId } = await one(
+      sql<{ id: string }>`insert into project (org_id, key, name, visibility, created_by)
+        select o.id, 'IDEA', 'Ideas', 'organisation_read', p.created_by from organisation o, project p where p.key = 'FLT'
+        returning id`,
+    );
+    const keys = async (access: Parameters<typeof visibleProjectIds>[1]) =>
+      (
+        await db
+          .selectFrom('project')
+          .select('key')
+          .where('id', 'in', visibleProjectIds(db, access))
+          .orderBy('key')
+          .execute()
+      ).map((p) => p.key);
+    for (const [bindings, expected] of [
+      [[org('Owner')], ['FLT', 'IDEA', 'OPS', 'SEC']],
+      [[org('Admin')], ['FLT', 'IDEA', 'OPS', 'SEC']],
+      [[org('Member')], ['FLT', 'IDEA', 'OPS']],
+      [[], []],
+    ] as const) {
+      expect(await keys({ caller, bindings: [...bindings] })).toEqual(expected);
+      const ability = defineAbilityFor(caller, [...bindings]);
+      expect(
+        ability.can(
+          'read',
+          subject('Project', { id: ideaId, visibility: 'organisation_read' as const }),
+        ),
+      ).toBe(expected.includes('IDEA' as never));
+    }
+    const token = (projectIds: string[]) => ({
+      caller: {
+        ...caller,
+        via: 'mcp' as const,
+        credential: {
+          kind: 'token' as const,
+          id: caller.credential.id,
+          scope: 'issues:read' as const,
+          projectIds,
+        },
+      },
+      bindings: [org('Member')],
+    });
+    expect(await keys(token([ideaId]))).toEqual(['IDEA']);
+    const { id: fltId } = await one(sql<{ id: string }>`select id from project where key = 'FLT'`);
+    expect(await keys(token([fltId]))).toEqual(['FLT']); // the board is hidden from a token limited away from it
+  });
 });

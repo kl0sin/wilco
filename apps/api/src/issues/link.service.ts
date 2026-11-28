@@ -45,7 +45,15 @@ export const LOOP_REACH = 10_000;
 const LOOP_LOCK = sql`select pg_advisory_xact_lock(hashtextextended('wilco.issue_link.blocks', 0))`;
 
 // The page's order of groups (design "The page", "The groups").
-const ORDER: readonly LinkAs[] = ['blocked_by', 'blocks', 'duplicates', 'duplicated_by', 'relates'];
+const ORDER: readonly LinkAs[] = [
+  'blocked_by',
+  'blocks',
+  'duplicates',
+  'duplicated_by',
+  'relates',
+  'delivers',
+  'delivered_by',
+];
 // What a wording stores (design "Data"): the kind, and whether the request's issue is the `from` end.
 const STORED: Record<LinkAs, { kind: LinkKind; fromHere: boolean }> = {
   blocks: { kind: 'blocks', fromHere: true },
@@ -53,6 +61,8 @@ const STORED: Record<LinkAs, { kind: LinkKind; fromHere: boolean }> = {
   duplicates: { kind: 'duplicates', fromHere: true },
   duplicated_by: { kind: 'duplicates', fromHere: false },
   relates: { kind: 'relates', fromHere: true },
+  delivers: { kind: 'delivers', fromHere: true },
+  delivered_by: { kind: 'delivers', fromHere: false },
 };
 
 type Key = { projectKey: string; number: number };
@@ -89,6 +99,8 @@ export class LinkService {
     const there = parseIssueKey(input.other);
     if (!here || !there) throw issueNotFound();
     const { kind, fromHere } = STORED[input.as];
+    // Stub until task 1.5 of the Ideas plan builds the delivers rules (1 to 5 of "The delivers link"): until then no delivers link is made, by any caller.
+    if (kind === 'delivers') throw validationFailed({ as: 'invalid_value' });
     // Set only while the walk runs: a statement cancelled then is the walk's timeout (plan decision 11). A local, never a field: commands run at once.
     let walking = false;
     return this.audit.refusals(async () => {

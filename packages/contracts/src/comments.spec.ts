@@ -26,6 +26,7 @@ const comment = {
   version: 2,
   editedAt: '2026-11-24T10:20:00.000000Z',
   deleted: null,
+  health: null,
 } as const;
 const change = {
   requestId: '019aa0c0-0000-7000-8000-0000000000e1',
@@ -113,6 +114,17 @@ describe('activityItemSchema', () => {
       },
     ];
     for (const item of items) expect(activityItemSchema.parse(item)).toEqual(item);
+  });
+
+  it('round-trips a status update as a comment item with its health, deleted ones keeping theirs', () => {
+    const update = { type: 'comment', ...comment, body: '', health: 'at_risk' };
+    expect(activityItemSchema.parse(update)).toEqual(update);
+    const gone = {
+      ...update,
+      deleted: { at: '2026-11-24T11:02:00.000000Z', by: PIOTR, via: 'web', clientName: null },
+    };
+    expect(activityItemSchema.parse(gone)).toEqual(gone);
+    expect(activityItemSchema.safeParse({ ...update, health: 'green' }).success).toBe(false);
   });
 
   it('refuses a comment without its type', () => {

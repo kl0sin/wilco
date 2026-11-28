@@ -11,6 +11,7 @@ export const FLT: ProjectListItem = {
   name: 'Fleet',
   description: null,
   visibility: 'organisation',
+  kind: 'delivery',
   archivedAt: null,
   role: 'Admin',
   assignedToMe: 0,

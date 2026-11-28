@@ -56,33 +56,7 @@ export class CustomFieldService {
         throw validationFailed({ options: 'invalid_value' });
       await nameFree(trx, orgId, body.name, null);
       await checkLabels(trx, options);
-      // Two creates racing may read the same max: harmless, the order is (position, id).
-      const { next } = await trx
-        .selectFrom('custom_field')
-        .select(sql<number>`coalesce(max(position), -1) + 1`.as('next'))
-        .where('org_id', '=', orgId)
-        .executeTakeFirstOrThrow();
-      const ids = await newIds(trx, options.length);
-      const made = await trx
-        .insertInto('custom_field')
-        .values({
-          org_id: orgId,
-          name: body.name,
-          type: body.type,
-          options: JSON.stringify(
-            options.map((o, index): FieldOption => ({
-              id: ids[index] ?? '',
-              label: o.label,
-              color: o.color,
-              retired: false,
-            })),
-          ),
-          position: next,
-          created_by: access.caller.userId,
-        })
-        .returning(FIELD_COLUMNS)
-        .executeTakeFirstOrThrow();
-      return { field: made, change };
+      return { field: await insertField(trx, orgId, body, access.caller.userId), change };
     });
   }
 
@@ -267,6 +241,57 @@ export class CustomFieldService {
           throw validationFailed({ name: 'taken' });
         throw error;
       });
+  }
+}
+
+// The one insert of a field, last in the organisation's order, its option ids made by the database: `create` above after its checks, and the Ideas template in its project's transaction (Ideas design, "Names": it picks a free name first).
+export async function insertField(
+  trx: Kysely<DB>,
+  orgId: string,
+  body: CreateField,
+  createdBy: string,
+): Promise<FieldRow> {
+  const options = body.options ?? [];
+  // Two creates racing may read the same max: harmless, the order is (position, id).
+  const { next } = await trx
+    .selectFrom('custom_field')
+    .select(sql<number>`coalesce(max(position), -1) + 1`.as('next'))
+    .where('org_id', '=', orgId)
+    .executeTakeFirstOrThrow();
+  const ids = await newIds(trx, options.length);
+  return trx
+    .insertInto('custom_field')
+    .values({
+      org_id: orgId,
+      name: body.name,
+      type: body.type,
+      options: JSON.stringify(
+        options.map((o, index): FieldOption => ({
+          id: ids[index] ?? '',
+          label: o.label,
+          color: o.color,
+          retired: false,
+        })),
+      ),
+      position: next,
+      created_by: createdBy,
+    })
+    .returning(FIELD_COLUMNS)
+    .executeTakeFirstOrThrow();
+}
+
+// A name no active field of the organisation has, for a field the Ideas template makes: the name itself, else "<name> (Ideas)", then "<name> (Ideas 2)" on (Ideas design, "Names"). Compared as the unique index compares.
+export async function freeFieldName(trx: Kysely<DB>, orgId: string, name: string): Promise<string> {
+  for (let n = 0; ; n += 1) {
+    const candidate = n === 0 ? name : n === 1 ? `${name} (Ideas)` : `${name} (Ideas ${n})`;
+    const clash = await trx
+      .selectFrom('custom_field')
+      .select('id')
+      .where('org_id', '=', orgId)
+      .where('retired_at', 'is', null)
+      .where(sql<SqlBool>`lower(name) = lower(${candidate})`)
+      .executeTakeFirst();
+    if (!clash) return candidate;
   }
 }
 

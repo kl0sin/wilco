@@ -35,6 +35,7 @@ const comment = (n: number, occurredAt: string, extra: Partial<Comment> = {}): A
   version: 1,
   editedAt: null,
   deleted: null,
+  health: null,
   ...extra,
 });
 

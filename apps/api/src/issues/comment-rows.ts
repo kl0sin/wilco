@@ -1,4 +1,4 @@
-import type { Comment, Via } from '@wilco/contracts';
+import type { Comment, IdeaHealth, Via } from '@wilco/contracts';
 import { type Kysely, type SqlBool, sql } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
@@ -24,7 +24,7 @@ export async function readComments(
       .execute(),
     db
       .selectFrom('issue_comment')
-      .select(['id', 'author_id', 'body', 'version', 'edited_at', 'deleted_at'])
+      .select(['id', 'author_id', 'body', 'version', 'edited_at', 'deleted_at', 'health'])
       .where(sql<SqlBool>`id = any(${ids}::uuid[])`)
       .execute(),
   ]);
@@ -65,6 +65,7 @@ export async function readComments(
             via: removed.via as Via,
             clientName: removed.client_name,
           },
+          health: row.health as IdeaHealth | null, // a status update's, kept when it is deleted
         },
       ];
     }),

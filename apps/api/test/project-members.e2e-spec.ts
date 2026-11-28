@@ -333,3 +333,121 @@ describe('project members', () => {
     }
   });
 });
+
+// The Ideas board's own rule (Ideas design, "Permissions and visibility"): anyone on the board (`plan` on it) adds and removes a Member binding; anything that makes, changes or removes another role stays `administer`, as everywhere. Only on a project of kind ideas.
+describe('members of the Ideas board', () => {
+  let f: Fleet;
+  let tom: Person; // an organisation Member, not on the board
+  let maja: Person; // an organisation Member, not on the board
+  let board: string;
+  const as = (who: Person) => client(f.app, who);
+  const roleOf = async (who: Person) =>
+    (
+      await rows(
+        sql<{
+          role: string;
+        }>`select role from role_binding where principal_id = ${who.userId} and scope_id = ${board}::uuid`,
+      )
+    )[0]?.role ?? null;
+
+  beforeAll(async () => {
+    f = await startFleet();
+    tom = await signInAs(f.app, 'tom@example.com', 'Tom R.');
+    maja = await signInAs(f.app, 'maja@example.com', 'Maja W.');
+    board = (
+      await as(f.anna)
+        .post('/projects', {
+          key: 'IDEA',
+          name: 'Ideas',
+          template: 'simple',
+          visibility: 'organisation_read',
+        })
+        .expect(201)
+    ).body.id;
+    // The kind is the template's to set (task 1.4); written here so this rule is tested on its own.
+    await rows(sql`update project set kind = 'ideas' where id = ${board}::uuid`);
+    // Piotr, an organisation Member, is on the board.
+    await as(f.anna)
+      .put(`/projects/IDEA/members/${f.piotr.userId}`, { role: 'Member' })
+      .expect(200);
+  });
+  afterAll(() => f?.app.close());
+
+  it('lets someone on the board add a person as a Member and remove them, each recorded as theirs', async () => {
+    const before = (await auditRows()).length;
+    const added = await as(f.piotr)
+      .put(`/projects/IDEA/members/${tom.userId}`, { role: 'Member' })
+      .expect(200);
+    expect(projectMemberSchema.parse(added.body)).toMatchObject({
+      person: { name: 'Tom R.' },
+      role: 'Member',
+    });
+    expect(await roleOf(tom)).toBe('Member');
+    await as(f.piotr).delete(`/projects/IDEA/members/${tom.userId}`).expect(204);
+    expect(await roleOf(tom)).toBeNull();
+    const entries = (await auditRows()).slice(before);
+    expect(entries.map((e) => [e.action, e.outcome, e.actor_id, e.target_id])).toEqual([
+      ['project_member_added', 'success', f.piotr.userId, tom.userId],
+      ['project_member_removed', 'success', f.piotr.userId, tom.userId],
+    ]);
+  });
+  it.each([
+    ['make an Admin', 'Admin', null],
+    ['make a Viewer', 'Viewer', null],
+    ['raise a Member to Admin', 'Admin', 'Member'],
+  ] as const)(
+    'refuses someone on the board who tries to %s: 403, one entry, nothing changed',
+    async (_name, role, from) => {
+      if (from)
+        await as(f.anna).put(`/projects/IDEA/members/${maja.userId}`, { role: from }).expect(200);
+      const before = (await auditRows()).length;
+      const refused = await as(f.piotr)
+        .put(`/projects/IDEA/members/${maja.userId}`, { role })
+        .expect(403);
+      expect(refused.body.code).toBe('forbidden');
+      const entries = (await auditRows()).slice(before);
+      expect(entries.map((e) => [e.action, e.outcome, e.actor_id])).toEqual([
+        [from ? 'project_member_role_changed' : 'project_member_added', 'denied', f.piotr.userId],
+      ]);
+      expect(await roleOf(maja)).toBe(from);
+      if (from) await as(f.anna).delete(`/projects/IDEA/members/${maja.userId}`).expect(204);
+    },
+  );
+  it("refuses someone on the board who removes an Admin's binding", async () => {
+    const before = (await auditRows()).length;
+    await as(f.piotr).delete(`/projects/IDEA/members/${f.anna.userId}`).expect(403);
+    expect((await auditRows()).slice(before).map((e) => [e.action, e.outcome])).toEqual([
+      ['project_member_removed', 'denied'],
+    ]);
+    expect(await roleOf(f.anna)).toBe('Admin');
+  });
+  it('refuses a reader who is not on the board: 403, one entry; they still read the members', async () => {
+    const before = (await auditRows()).length;
+    await as(tom).put(`/projects/IDEA/members/${tom.userId}`, { role: 'Member' }).expect(403);
+    await as(tom).delete(`/projects/IDEA/members/${f.piotr.userId}`).expect(403);
+    expect((await auditRows()).slice(before).map((e) => [e.action, e.outcome, e.actor_id])).toEqual(
+      [
+        ['project_member_added', 'denied', tom.userId],
+        ['project_member_removed', 'denied', tom.userId],
+      ],
+    );
+    expect(await roleOf(tom)).toBeNull();
+    await as(tom).get('/projects/IDEA/members').expect(200);
+  });
+  it('keeps administer for every member change of a delivery project, whoever plans there', async () => {
+    // Piotr plans in FLT (an organisation project), yet adds nobody there.
+    await as(f.piotr).put(`/projects/FLT/members/${tom.userId}`, { role: 'Member' }).expect(403);
+  });
+  it('hides the board from someone who cannot read it: 404, nothing recorded', async () => {
+    await rows(sql`update project set visibility = 'private' where id = ${board}::uuid`);
+    try {
+      const before = (await auditRows()).length;
+      await as(tom).put(`/projects/IDEA/members/${tom.userId}`, { role: 'Member' }).expect(404);
+      expect((await auditRows()).length).toBe(before);
+    } finally {
+      await rows(
+        sql`update project set visibility = 'organisation_read' where id = ${board}::uuid`,
+      );
+    }
+  });
+});

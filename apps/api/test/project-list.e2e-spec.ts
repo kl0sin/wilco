@@ -90,6 +90,7 @@ describe('the project list', () => {
       lastChangeAt: null,
       recentActors: [],
       visibility: 'organisation',
+      kind: 'delivery',
       role: 'Member',
     });
     expect(await item(f.anna, 'DSK')).toMatchObject({
@@ -107,6 +108,7 @@ describe('the project list', () => {
       'description',
       'id',
       'key',
+      'kind',
       'lastChangeAt',
       'name',
       'recentActors',

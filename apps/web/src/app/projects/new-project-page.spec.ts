@@ -17,6 +17,7 @@ async function render(
       name: 'Fleet',
       description: null,
       visibility: 'organisation',
+      kind: 'delivery',
       archivedAt: null,
     },
   },
@@ -182,6 +183,7 @@ describe('NewProjectPage', () => {
     ).toEqual([
       ['software', true],
       ['simple', false],
+      ['ideas', false],
       ['organisation', true],
       ['private', false],
     ]);
@@ -380,6 +382,7 @@ describe('NewProjectPage, sending and saying', () => {
           name: 'Fleet',
           description: null,
           visibility: 'organisation',
+          kind: 'delivery',
           archivedAt: null,
         },
       },

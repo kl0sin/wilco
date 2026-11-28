@@ -29,6 +29,7 @@ describe('mayWork', () => {
       name: 'Dispatch',
       description: null,
       visibility: 'organisation',
+      kind: 'delivery',
       archivedAt: null,
       role: 'Member',
       assignedToMe: 0,

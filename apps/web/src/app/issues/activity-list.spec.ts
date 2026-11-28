@@ -681,6 +681,7 @@ describe('ActivityList', () => {
       version: 1,
       editedAt: null,
       deleted: null,
+      health: null,
       ...extra,
     });
 

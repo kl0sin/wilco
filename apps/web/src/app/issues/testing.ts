@@ -45,6 +45,7 @@ export const FLEET: ProjectDetail = {
   name: 'Fleet',
   description: null,
   visibility: 'organisation',
+  kind: 'delivery',
   archivedAt: null,
   configVersion: 1,
   role: 'Admin',
@@ -109,6 +110,8 @@ export function fleetIssue(overrides: Partial<Issue> = {}): Issue {
     transitions: FLEET.transitions.filter((transition) => transition.toStatusId !== current.id),
     customValues: {},
     sprint: null,
+    projectKind: 'delivery',
+    delivers: null,
     ...overrides,
   };
 }
@@ -170,6 +173,7 @@ export function listedProject(
     name,
     description: null,
     visibility: 'organisation',
+    kind: 'delivery',
     archivedAt: null,
     assignedToMe: 0,
     activity: Array.from({ length: 14 }, () => 0),

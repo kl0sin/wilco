@@ -3,13 +3,20 @@ import { readersOf, projectIdIs, visibleProjectIds } from '../src/access/visible
 import { createDb } from '../src/db/create-db.js';
 import type { DB } from '../src/db/db.types.js';
 import { TEST_APP_URL, freshDatabase, one, rows } from './support/db.js';
-import { accessOf, type Bound, MATRIX, type OrgRole, rowName } from './support/access-matrix.js';
+import {
+  accessOf,
+  type Bound,
+  MATRIX,
+  type OrgRole,
+  type Row,
+  rowName,
+} from './support/access-matrix.js';
 
 // Decision 48: the SQL says what the rules say, row for row. ability-matrix.spec.ts checks CASL against the same table.
 describe('visibleProjectIds and readersOf agree with the ability matrix', () => {
   let db: Kysely<DB>;
   const ids: Record<string, string> = {};
-  // One person per organisation role and binding, bound the same way in FLT (organisation) and SEC (private).
+  // One person per organisation role and binding, bound the same way in FLT (organisation), IDEA (organisation_read) and SEC (private).
   const people = new Map<string, string>();
   const personKey = (org: OrgRole, bound: Bound) => `${org}/${bound}`;
 
@@ -23,6 +30,7 @@ describe('visibleProjectIds and readersOf agree with the ability matrix', () => 
     for (const [key, visibility] of [
       ['FLT', 'organisation'],
       ['SEC', 'private'],
+      ['IDEA', 'organisation_read'],
       ['OPS', 'organisation'],
     ] as const)
       ids[key] = (
@@ -43,7 +51,7 @@ describe('visibleProjectIds and readersOf agree with the ability matrix', () => 
           await rows(sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role)
             select o.id, 'user', ${id}::uuid, 'organisation', o.id, ${org} from organisation o`);
         if (bound !== 'none')
-          for (const project of [ids.FLT, ids.SEC])
+          for (const project of [ids.FLT, ids.SEC, ids.IDEA])
             await rows(sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role)
               select o.id, 'user', ${id}::uuid, 'project', ${project}::uuid, ${bound} from organisation o`);
       }
@@ -60,10 +68,12 @@ describe('visibleProjectIds and readersOf agree with the ability matrix', () => 
   });
   afterAll(() => db?.destroy());
 
+  const projectOf = (visibility: Row['visibility']) =>
+    ({ organisation: ids.FLT!, organisation_read: ids.IDEA!, private: ids.SEC! })[visibility];
   it.each(MATRIX.map((r) => [rowName(r), r] as const))(
     'visibleProjectIds: %s',
     async (_name, r) => {
-      const project = r.visibility === 'organisation' ? ids.FLT! : ids.SEC!;
+      const project = projectOf(r.visibility);
       const access = accessOf(r, project, ids.OPS!);
       const visible = await db
         .selectFrom('project')
@@ -74,10 +84,10 @@ describe('visibleProjectIds and readersOf agree with the ability matrix', () => 
       expect(visible.length === 1).toBe(r.allowed['project read']);
     },
   );
-  it.each(['organisation', 'private'] as const)(
+  it.each(['organisation', 'organisation_read', 'private'] as const)(
     'readersOf a %s project is everyone the matrix lets read it with a session, and nobody disabled',
     async (visibility) => {
-      const project = visibility === 'organisation' ? ids.FLT! : ids.SEC!;
+      const project = projectOf(visibility);
       const readers = new Set(
         (await readersOf(db, projectIdIs(db, project)).execute()).map((row) => row.id),
       );
@@ -96,7 +106,10 @@ describe('visibleProjectIds and readersOf agree with the ability matrix', () => 
     const union = await readersOf(db, db.selectFrom('project').select('project.id')).execute();
     const flt = await readersOf(db, projectIdIs(db, ids.FLT!)).execute();
     const sec = await readersOf(db, projectIdIs(db, ids.SEC!)).execute();
-    expect(new Set(union.map((r) => r.id))).toEqual(new Set([...flt, ...sec].map((r) => r.id)));
+    const idea = await readersOf(db, projectIdIs(db, ids.IDEA!)).execute();
+    expect(new Set(union.map((r) => r.id))).toEqual(
+      new Set([...flt, ...sec, ...idea].map((r) => r.id)),
+    );
     const none = await readersOf(
       db,
       db

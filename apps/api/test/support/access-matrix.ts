@@ -4,7 +4,8 @@ import type { Caller } from '../../src/access/caller.js';
 // The ability matrix of decision 48: every organisation role × project visibility × explicit project binding × credential, with what each may do, written as the spec states it, not as ability.ts computes it. `ability.spec.ts` checks CASL against it and `access-agreement.e2e-spec.ts` checks the SQL (`visibleProjectIds`, `readersOf`). A combination worth pinning is a line added here.
 
 export type OrgRole = 'Owner' | 'Admin' | 'Member' | 'none';
-export type Visibility = 'organisation' | 'private';
+// `organisation_read`: every organisation Member reads it as a Viewer, and only a binding lets them change it (Ideas design, "Permissions and visibility").
+export type Visibility = 'organisation' | 'organisation_read' | 'private';
 export type Bound = 'none' | 'Viewer' | 'Member' | 'Admin';
 // A session, or a token of either scope that is unlimited, limited to this project, to another one, or to none at all (a list emptied by hand, decision 27).
 export type Credential =
@@ -41,11 +42,12 @@ export const CHECKS: readonly Check[] = [
 const LEVEL = { none: 0, Viewer: 1, Member: 2, Admin: 3 } as const;
 const ROLE = [null, 'Viewer', 'Member', 'Admin'] as const;
 
-// Highest wins: an Owner or Admin is project Admin everywhere; a Member is project Member in an organisation project, and their binding counts where it is higher; no organisation role, nothing.
+// Highest wins: an Owner or Admin is project Admin everywhere; a Member is project Member in an organisation project, Viewer in an organisation_read one, and their binding counts where it is higher; no organisation role, nothing.
 function level(org: OrgRole, visibility: Visibility, bound: Bound): 0 | 1 | 2 | 3 {
   if (org === 'none') return 0;
   if (org === 'Owner' || org === 'Admin') return 3;
-  return Math.max(visibility === 'organisation' ? 2 : 0, LEVEL[bound]) as 0 | 1 | 2 | 3;
+  const open = { organisation: 2, organisation_read: 1, private: 0 }[visibility];
+  return Math.max(open, LEVEL[bound]) as 0 | 1 | 2 | 3;
 }
 
 function row(org: OrgRole, visibility: Visibility, bound: Bound, credential: Credential): Row {
@@ -77,7 +79,7 @@ function row(org: OrgRole, visibility: Visibility, bound: Bound, credential: Cre
 }
 
 const ORGS: readonly OrgRole[] = ['Owner', 'Admin', 'Member', 'none'];
-const VISIBILITIES: readonly Visibility[] = ['organisation', 'private'];
+const VISIBILITIES: readonly Visibility[] = ['organisation', 'organisation_read', 'private'];
 const BOUNDS: readonly Bound[] = ['none', 'Viewer', 'Member', 'Admin'];
 const CREDENTIALS: readonly Credential[] = [
   'session',

@@ -372,6 +372,7 @@ describe('IssueEditor', () => {
       version: 3,
       editedAt: null,
       deleted: null,
+      health: null,
     };
     const ONE = `/comments/${COMMENT.id}`;
     const stream = ok({ items: [{ ...COMMENT, type: 'comment' }], nextCursor: null });

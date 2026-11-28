@@ -3,6 +3,13 @@ import { personRefSchema } from './access.js';
 import { historyEntrySchema, versionSchema, viaSchema } from './issues.js';
 import { storable } from './projects.js';
 
+// An idea's health, said by a status update (Ideas design, "Status updates"). Not health.ts, which is the readiness probe's.
+export const ideaHealthSchema = z.enum(['on_track', 'at_risk', 'off_track']);
+export type IdeaHealth = z.infer<typeof ideaHealthSchema>;
+// A status update's sentence: plain text, trimmed, '' for a health alone; the post's rule and the edit's.
+export const UPDATE_MAX = 2000;
+export const updateBodySchema = z.string().check(z.trim(), z.maxLength(UPDATE_MAX), storable());
+
 export const COMMENT_MAX = 50_000;
 // The Markdown as sent: never trimmed or normalised. Blank is the contract's rule alone; the table only refuses ''.
 export const commentBodySchema = z.string().check(
@@ -32,6 +39,7 @@ export const commentSchema = z.object({
   version: z.int(),
   editedAt: z.nullable(z.iso.datetime()),
   deleted: z.nullable(z.object({ at: z.iso.datetime(), by: personRefSchema, ...channel })), // the comment_deleted event
+  health: z.nullable(ideaHealthSchema), // set: a status update on an idea; a deleted one keeps it
 });
 export type Comment = z.infer<typeof commentSchema>;
 

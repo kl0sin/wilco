@@ -122,6 +122,34 @@ describe('project settings: read, general, visibility, archive', () => {
       { from: 'private', to: 'organisation' },
     ]);
   });
+  it('makes the project read by everyone and changed by its members, and back: Tom reads it, as a Viewer, and changes nothing', async () => {
+    const version = await f.version();
+    const before = (await auditRows('project_visibility_changed')).length;
+    await as(f.anna)
+      .patch('/projects/FLT', { version, visibility: 'organisation_read' })
+      .expect(200);
+    try {
+      expect((await as(tom).get('/projects/FLT').expect(200)).body).toMatchObject({
+        visibility: 'organisation_read',
+        role: 'Viewer',
+      });
+      const before403 = (await auditRows()).length;
+      await as(tom).post('/projects/FLT/issues', { title: 'Mine now' }).expect(403);
+      expect((await auditRows()).slice(before403).map((e) => [e.outcome, e.actor_id])).toEqual([
+        ['denied', tom.userId],
+      ]);
+    } finally {
+      await as(f.anna)
+        .patch('/projects/FLT', { version: version + 1, visibility: 'organisation' })
+        .expect(200);
+    }
+    expect(
+      (await auditRows('project_visibility_changed')).slice(before).map((e) => e.details),
+    ).toEqual([
+      { from: 'organisation', to: 'organisation_read' },
+      { from: 'organisation_read', to: 'organisation' },
+    ]);
+  });
   it('archives: read-only for settings and issues, readable, then unarchives', async () => {
     let version = await f.version();
     const archived = projectSettingsSchema.parse(

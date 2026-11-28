@@ -15,6 +15,7 @@ const { TEMPLATES, TEMPLATE_NAMES } = await import(pathToFileURL(copy).href);
 const api = {
   software: (await import('../apps/api/src/projects/templates/software.ts')).software,
   simple: (await import('../apps/api/src/projects/templates/simple.ts')).simple,
+  ideas: (await import('../apps/api/src/projects/templates/ideas.ts')).ideas,
 };
 
 /** Statuses the page leaves out on purpose: Reopened is a side state, and the new-project mockup draws the flow without it. */
@@ -40,4 +41,22 @@ test('each template on the page shows the API template’s statuses and types, i
       `${name} types`,
     );
   }
+});
+
+test('the Ideas template names its five stages and the idea glyph on the page as the API makes them', () => {
+  assert.deepEqual(
+    TEMPLATES.ideas.statuses.map(({ name, color }) => ({ name, color })),
+    [
+      { name: 'New, waiting to be looked at', color: 'st-todo' },
+      { name: 'Being worked out', color: 'st-review' },
+      { name: 'Being built', color: 'st-progress' },
+      { name: 'Shipped', color: 'st-done' },
+      { name: 'Not doing', color: 'st-closed' },
+    ],
+  );
+  assert.deepEqual(TEMPLATES.ideas.types, [{ name: 'Idea', icon: 'idea' }]);
+  assert.deepEqual(
+    api.ideas.statuses.map(({ category }) => category),
+    ['todo', 'todo', 'in_progress', 'done', 'done'],
+  );
 });

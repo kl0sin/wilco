@@ -8,6 +8,7 @@ export function projectItem(overrides: Partial<ProjectListItem> = {}): ProjectLi
     name: 'Dispatch',
     description: null,
     visibility: 'organisation',
+    kind: 'delivery',
     archivedAt: null,
     role: 'Member',
     assignedToMe: 0,

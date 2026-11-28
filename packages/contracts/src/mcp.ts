@@ -1,7 +1,12 @@
 import * as z from 'zod/mini';
 import { personRefSchema } from './access.js';
 import { boardScopeSchema, boardSprintSchema } from './boards.js';
-import { commentBodySchema, commentSchema } from './comments.js';
+import {
+  commentBodySchema,
+  commentSchema,
+  ideaHealthSchema,
+  updateBodySchema,
+} from './comments.js';
 import {
   descriptionSchema,
   historyEntrySchema,
@@ -326,3 +331,25 @@ export const linkIssuesInput = z.strictObject({
 export const unlinkIssuesInput = z.strictObject({ key: issueKeyInput, other: issueKeyInput });
 export const linkIssuesOutput = z.object({ link: issueLinkSchema, created: z.boolean() });
 export const unlinkIssuesOutput = z.object({ removed: z.boolean() });
+
+// The board's two everyday acts over MCP (Ideas design, "MCP"). `text` is the update's sentence, by the post's rule.
+export const postStatusUpdateInput = z.strictObject({
+  key: issueKeyInput,
+  health: ideaHealthSchema,
+  text: z.optional(updateBodySchema),
+  id: z.optional(z.uuidv7().check(z.toLowerCase())),
+});
+// Filters by name, as people say them; a group or sort by a field's name or a built-in word. No limit and no count: the board is one read.
+export const listIdeasInput = z.strictObject({
+  text: z.optional(textInput),
+  health: z.optional(
+    z.array(z.union([ideaHealthSchema, z.literal('none')])).check(z.maxLength(FILTER_VALUES_CAP)),
+  ),
+  owner: z.optional(
+    z.array(z.union([personInput, z.literal('none')])).check(z.maxLength(FILTER_VALUES_CAP)),
+  ),
+  stage: z.optional(z.array(nameInput).check(z.maxLength(FILTER_VALUES_CAP))),
+  fields: z.optional(z.record(nameInput, z.array(nameInput).check(z.maxLength(FILTER_VALUES_CAP)))),
+  group: z.optional(nameInput), // a field's name, or "stage", "owner", "health", "none"
+  sort: z.optional(nameInput), // "our order", "health", "delivery", "latest update", "title", or a field's name
+});

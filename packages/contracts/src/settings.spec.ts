@@ -33,6 +33,13 @@ describe('settings contracts', () => {
       ['', 'unrecognized_keys'],
     ]);
   });
+  it('changes a project to any of the three visibilities, and a change says it from and to', () => {
+    for (const visibility of ['organisation', 'organisation_read', 'private'])
+      expect(updateProjectSchema.parse({ version: 3, visibility }).visibility).toBe(visibility);
+    expect(codes(updateProjectSchema.safeParse({ version: 3, visibility: 'public' }))).toEqual([
+      ['visibility', 'invalid_value'],
+    ]);
+  });
   it('lower-cases ids', () => {
     expect(reorderSchema.parse({ version: 1, ids: [ID.toUpperCase()] }).ids).toEqual([ID]);
   });

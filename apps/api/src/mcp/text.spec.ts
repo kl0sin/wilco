@@ -42,6 +42,7 @@ const comment = (n: number, body: string, more: Partial<Comment> = {}): Comment 
   version: 1,
   editedAt: null,
   deleted: null,
+  health: null,
   ...more,
 });
 
@@ -203,6 +204,7 @@ describe('the lines a read tool answers', () => {
     name: 'Fleet',
     description: null,
     visibility: 'organisation',
+    kind: 'delivery',
     archivedAt: null,
     fields: [],
     types: [{ id: id(8), name: 'Task', icon: 'task', level: 'standard' }],
@@ -462,6 +464,8 @@ describe('text a person wrote, on one line', () => {
     resolvedAt: null,
     transitions: [{ id: id(5), name: 'Done', fromStatusId: null, toStatusId: id(6) }],
     customValues: {},
+    projectKind: 'delivery',
+    delivers: null,
   };
 
   it('prints an issue with its fields, a dash for each empty one, and its description as written', () => {
@@ -941,6 +945,7 @@ describe('boardOutput', () => {
     name: 'Fleet',
     description: null,
     visibility: 'organisation' as const,
+    kind: 'delivery' as const,
     archivedAt: null,
     configVersion: 1,
     types: [],
@@ -1113,6 +1118,7 @@ describe('custom fields in the text', () => {
     name: 'Fleet',
     description: null,
     visibility: 'organisation',
+    kind: 'delivery',
     archivedAt: null,
     fields,
     types: [
@@ -1181,6 +1187,8 @@ describe('custom fields in the text', () => {
       [id(30)]: [id(31), id(32)],
       [id(44)]: 6.5,
     },
+    projectKind: 'delivery',
+    delivers: null,
   };
 
   it("prints each custom value of an issue by its field's name, a retired option as its label with (retired)", () => {

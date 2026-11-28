@@ -23,6 +23,7 @@ const JAN_ME: Me = {
   user: { id: JAN_ROW.id, name: 'Jan S.', email: 'jan@example.com', image: null, avatar: null },
   organisationRole: 'Admin',
   rules: [{ action: ['read', 'updateRole', 'disable'], subject: 'User' }],
+  ideasBoard: null,
 };
 const TWO_OWNERS: readonly UserListItem[] = PEOPLE.map((person) =>
   person.id === JAN_ROW.id ? { ...person, organisationRole: 'Owner' } : person,

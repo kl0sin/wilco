@@ -41,6 +41,7 @@ const said = (minutes: number): ActivityItem => {
     version: 1,
     editedAt: null,
     deleted: null,
+    health: null,
   };
   return { type: 'comment', ...comment };
 };

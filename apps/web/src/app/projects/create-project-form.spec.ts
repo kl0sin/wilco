@@ -104,6 +104,7 @@ describe('CreateProjectForm', () => {
     expect(radios()).toEqual([
       ['software', true],
       ['simple', false],
+      ['ideas', false],
       ['organisation', true],
       ['private', false],
     ]);
@@ -114,6 +115,7 @@ describe('CreateProjectForm', () => {
       [
         ['software', true],
         ['simple', false],
+        ['ideas', false],
         ['organisation', false],
         ['private', true],
       ],

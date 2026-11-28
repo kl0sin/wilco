@@ -220,13 +220,15 @@ describe('the comment permissions matrix', () => {
     app = await startApp();
     anna = await signInAs(app, 'anna@example.com', 'Anna K.');
     org = (await one(sql<{ id: string }>`select id from organisation`)).id;
-    // ORG and SEC for the matrix, OPS the other project of a token limited elsewhere, ARO and ARS to archive.
+    // ORG, RDO and SEC for the matrix (one per visibility), OPS the other project of a token limited elsewhere, ARO, ARR and ARS to archive.
     for (const [key, name, visibility] of [
       ['ORG', 'Dispatch', 'organisation'],
       ['SEC', 'Depot floor', 'private'],
+      ['RDO', 'Ideas', 'organisation_read'],
       ['OPS', 'Operations', 'organisation'],
       ['ARO', 'Dispatch archive', 'organisation'],
       ['ARS', 'Depot floor archive', 'private'],
+      ['ARR', 'Ideas archive', 'organisation_read'],
     ] as const) {
       const project = await client(app, anna)
         .post('/projects', { key, name, template: 'simple', visibility })
@@ -247,11 +249,11 @@ describe('the comment permissions matrix', () => {
           await rows(sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role)
             values (${org}::uuid, 'user', ${id}::uuid, 'organisation', ${org}::uuid, ${o})`);
         if (b !== 'none')
-          for (const key of ['ORG', 'SEC', 'ARO', 'ARS'])
+          for (const key of ['ORG', 'SEC', 'RDO', 'ARO', 'ARS', 'ARR'])
             await rows(sql`insert into role_binding (org_id, principal_type, principal_id, scope_type, scope_id, role)
               values (${org}::uuid, 'user', ${id}::uuid, 'project', ${projects[key]}::uuid, ${b})`);
       }
-    for (const key of ['ARO', 'ARS']) {
+    for (const key of ['ARO', 'ARS', 'ARR']) {
       const version = (await client(app, anna).get(`/projects/${key}/settings`).expect(200)).body
         .project.configVersion as number;
       await client(app, anna).post(`/projects/${key}/archive`, { version }).expect(200);
@@ -270,9 +272,12 @@ describe('the comment permissions matrix', () => {
     expect(sane.created).toBe(true);
   }, 60_000);
   afterAll(() => app?.close());
+  // The project of each visibility, live and archived.
+  const LIVE = { organisation: 'ORG', organisation_read: 'RDO', private: 'SEC' } as const;
+  const ARCHIVED = { organisation: 'ARO', organisation_read: 'ARR', private: 'ARS' } as const;
 
   it.each(MATRIX.map((r) => [rowName(r), r] as const))('%s', async (_name, r) => {
-    check(await run(r, r.visibility === 'organisation' ? 'ORG' : 'SEC'), expected(r));
+    check(await run(r, LIVE[r.visibility]), expected(r));
   });
 
   it.each(
@@ -282,7 +287,7 @@ describe('the comment permissions matrix', () => {
         r.allowed['project read'],
     ).map((r) => [rowName(r), r] as const),
   )('archived: %s', async (_name, r) => {
-    check(await run(r, r.visibility === 'organisation' ? 'ARO' : 'ARS'), expectedArchived(r));
+    check(await run(r, ARCHIVED[r.visibility]), expectedArchived(r));
   });
 
   it('refuses an author made a Viewer the edit and the delete of their own comment, and lets an Admin delete it', async () => {

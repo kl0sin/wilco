@@ -7,17 +7,19 @@ import { drifted, visibleProjectIds } from '../access/visible-projects.js';
 import type { DB } from '../db/db.types.js';
 import { listRows, toListItem } from './list-rows.js';
 
-export type LinkKind = 'blocks' | 'duplicates' | 'relates';
+export type LinkKind = 'blocks' | 'duplicates' | 'relates' | 'delivers';
 
 const FROM_END: Record<LinkKind, LinkAs> = {
   blocks: 'blocks',
   duplicates: 'duplicates',
   relates: 'relates',
+  delivers: 'delivers',
 };
 const TO_END: Record<LinkKind, LinkAs> = {
   blocks: 'blocked_by',
   duplicates: 'duplicated_by',
   relates: 'relates',
+  delivers: 'delivered_by',
 };
 
 /** The wording read from one end of a stored row (links design, "Data"): never stored, always derived. */

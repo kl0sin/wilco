@@ -5,7 +5,7 @@ export interface TemplateSummary {
   heading: string;
   description: string;
   statuses: readonly { name: string; color: string }[];
-  types: readonly { name: string; icon: 'task' | 'bug' | 'epic' }[];
+  types: readonly { name: string; icon: 'task' | 'bug' | 'epic' | 'idea' }[];
 }
 
 const TODO = { name: $localize`To do`, color: 'st-todo' };
@@ -34,7 +34,19 @@ export const TEMPLATES: Record<TemplateName, TemplateSummary> = {
     statuses: [TODO, PROGRESS, DONE],
     types: [TASK],
   },
+  ideas: {
+    heading: $localize`Ideas`,
+    description: $localize`The business puts ideas in and follows them to delivery.`,
+    statuses: [
+      { name: $localize`New, waiting to be looked at`, color: 'st-todo' },
+      { name: $localize`Being worked out`, color: 'st-review' },
+      { name: $localize`Being built`, color: 'st-progress' },
+      { name: $localize`Shipped`, color: 'st-done' },
+      { name: $localize`Not doing`, color: 'st-closed' },
+    ],
+    types: [{ name: $localize`Idea`, icon: 'idea' }],
+  },
 };
 
 /** In the order the page offers them. */
-export const TEMPLATE_NAMES: readonly TemplateName[] = ['software', 'simple'];
+export const TEMPLATE_NAMES: readonly TemplateName[] = ['software', 'simple', 'ideas'];

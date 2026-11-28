@@ -571,6 +571,7 @@ function activityStream(sample: number): ActivityItem[] {
     version: 1,
     editedAt: null,
     deleted: null,
+    health: null,
     ...extra,
   });
   const change = (

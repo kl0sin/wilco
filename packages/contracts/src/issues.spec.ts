@@ -60,6 +60,8 @@ const ISSUE = {
   resolvedAt: null,
   transitions: [],
   customValues: {},
+  projectKind: 'delivery',
+  delivers: null,
 };
 
 describe('the epic colours', () => {
@@ -115,6 +117,30 @@ describe('an issue and its epic', () => {
     expect(z.parse(issueListItemSchema, row)).toEqual(row);
     expect(z.safeParse(issueListItemSchema, { ...row, parent: undefined }).success).toBe(false);
     expect(z.safeParse(issueListItemSchema, { ...row, epicColor: undefined }).success).toBe(false);
+  });
+});
+
+describe('an issue and the idea it delivers', () => {
+  it('names the kind of its project and the idea its own link builds, or null', () => {
+    const delivering = { ...ISSUE, parent: null, epicColor: null, children: null };
+    expect(z.parse(issueSchema, delivering)).toEqual(delivering);
+    const epic = {
+      ...delivering,
+      delivers: { key: 'IDEA-3', title: 'Drivers can work a whole shift without signal' },
+    };
+    expect(z.parse(issueSchema, epic)).toEqual(epic);
+    const idea = { ...delivering, key: 'IDEA-3', projectKey: 'IDEA', projectKind: 'ideas' };
+    expect(z.parse(issueSchema, idea)).toEqual(idea);
+    for (const wrong of [
+      { projectKind: undefined },
+      { projectKind: 'service' },
+      { delivers: undefined },
+      { delivers: { key: 'idea-3', title: 'x' } },
+    ])
+      expect(
+        z.safeParse(issueSchema, { ...delivering, ...wrong }).success,
+        JSON.stringify(wrong),
+      ).toBe(false);
   });
 });
 

@@ -11,6 +11,8 @@ export const LINK_GROUPS: Readonly<Record<LinkAs, string>> = {
   duplicates: $localize`Duplicates`,
   duplicated_by: $localize`Duplicated by`,
   relates: $localize`Relates to`,
+  delivers: $localize`Delivers the idea`,
+  delivered_by: $localize`Delivered by`,
 };
 
 /** The picker's pills, after the legend "This issue", in the prototype's order ("The picker", 1). */
@@ -27,6 +29,8 @@ export const PILL_WORDS: Readonly<Record<LinkAs, string>> = {
   relates: $localize`relates to`,
   duplicates: $localize`duplicates`,
   duplicated_by: $localize`is duplicated by`,
+  delivers: $localize`delivers the idea`,
+  delivered_by: $localize`is delivered by`,
 };
 
 /** Why a result cannot be linked, in the assignee's track ("The picker", 3). A wording is never lower-cased in code: each sentence that names one is its own message (plan decision 15). */
@@ -45,6 +49,10 @@ export function reasonLinked(as: LinkAs): string {
       return $localize`Already linked: duplicated by`;
     case 'relates':
       return $localize`Already linked: relates to`;
+    case 'delivers':
+      return $localize`Already linked: delivers the idea`;
+    case 'delivered_by':
+      return $localize`Already linked: delivered by`;
   }
 }
 
@@ -72,6 +80,10 @@ export function reasonNote(key: string, reason: PickReason): string {
           return $localize`${key}:key:: already linked: duplicated by.`;
         case 'relates':
           return $localize`${key}:key:: already linked: relates to.`;
+        case 'delivers':
+          return $localize`${key}:key:: already linked: delivers the idea.`;
+        case 'delivered_by':
+          return $localize`${key}:key:: already linked: delivered by.`;
       }
   }
 }
@@ -91,6 +103,10 @@ export function linked(as: LinkAs, key: string): string {
       return $localize`Linked: this issue is duplicated by ${key}:key:.`;
     case 'relates':
       return $localize`Linked: this issue relates to ${key}:key:.`;
+    case 'delivers':
+      return $localize`Linked: this issue delivers the idea ${key}:key:.`;
+    case 'delivered_by':
+      return $localize`Linked: this idea is delivered by ${key}:key:.`;
   }
 }
 
@@ -106,6 +122,10 @@ function alreadyLinked(key: string, as: LinkAs): string {
       return $localize`${key}:key: is already linked: duplicated by.`;
     case 'relates':
       return $localize`${key}:key: is already linked: relates to.`;
+    case 'delivers':
+      return $localize`${key}:key: is already linked: delivers the idea.`;
+    case 'delivered_by':
+      return $localize`${key}:key: is already linked: delivered by.`;
   }
 }
 

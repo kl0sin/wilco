@@ -3,7 +3,7 @@ import { PROJECT_KEY, type Visibility } from '@wilco/contracts';
 import { sql, type Kysely, type SelectQueryBuilder, type SqlBool } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { apiError } from '../http/api-error.js';
-import { allowed, highestRole } from './ability.js';
+import { allowed, highestRole, READ_BY_ALL } from './ability.js';
 import type { Access } from './access.js';
 
 // A subquery of project ids, for `where('…project_id', 'in', ids)`.
@@ -26,7 +26,7 @@ export function visibleProjectIds(
     const bound = access.bindings.flatMap((b) => (b.scopeType === 'project' ? [b.scopeId] : []));
     return query.where((eb) =>
       eb.or([
-        eb('project.visibility', '=', 'organisation'),
+        eb('project.visibility', 'in', [...READ_BY_ALL]),
         sql<SqlBool>`project.id = any(${bound}::uuid[])`,
       ]),
     );
@@ -53,7 +53,7 @@ export function lockVisibleProject(
 ) {
   const query = db
     .selectFrom('project')
-    .select(['id', 'key', 'visibility', 'archived_at', 'importing_since', 'config_version'])
+    .select(['id', 'key', 'visibility', 'kind', 'archived_at', 'importing_since', 'config_version'])
     .where('key', '=', key)
     .where('id', 'in', visibleProjectIds(db, access));
   const locked =
@@ -93,7 +93,7 @@ export async function readableProject(
   return { ...project, visibility };
 }
 
-// The active internal people with an organisation role who can read at least one of `projects` (decision 19): Owners and Admins; Members when one of them is organisation-visible; anyone with a binding in one. The same rule as `projectRoleOf`, in SQL. Serves the assignee check, a project's people and `find_users`. Callers add their own filter, order and limit.
+// The active internal people with an organisation role who can read at least one of `projects` (decision 19): Owners and Admins; Members when one of them is read by the whole organisation (`organisation` or `organisation_read`); anyone with a binding in one. The same rule as `projectRoleOf`, in SQL. Serves the assignee check, a project's people and `find_users`. Callers add their own filter, order and limit.
 export function readersOf(db: Kysely<DB>, projects: ProjectIds) {
   return db
     .selectFrom('user')
@@ -119,7 +119,7 @@ export function readersOf(db: Kysely<DB>, projects: ProjectIds) {
           eb
             .selectFrom('project as open')
             .select('open.id')
-            .where('open.visibility', '=', 'organisation')
+            .where('open.visibility', 'in', [...READ_BY_ALL])
             .where('open.id', 'in', projects),
         ),
         eb.exists(

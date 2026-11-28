@@ -741,6 +741,7 @@ describe('IssueStore', () => {
       version: 1,
       editedAt: null,
       deleted: null,
+      health: null,
     });
     const page = (items: ActivityItem[], nextCursor: string | null = null) =>
       ok({ items, nextCursor });
@@ -1148,6 +1149,7 @@ describe('IssueStore', () => {
         version: 1,
         editedAt: null,
         deleted: null,
+        health: null,
         ...extra,
       });
       const item = (each: Comment): ActivityItem => ({ ...each, type: 'comment' });
@@ -1446,6 +1448,7 @@ describe('IssueStore links', () => {
     name,
     description: null,
     visibility: 'organisation',
+    kind: 'delivery',
     archivedAt: null,
     assignedToMe: 0,
     activity: Array.from({ length: 14 }, () => 0),

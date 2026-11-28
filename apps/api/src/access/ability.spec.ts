@@ -3,6 +3,7 @@ import type { OrganisationRole } from '@wilco/contracts';
 import {
   allowed,
   defineAbilityFor,
+  projectRoleOf,
   type AppAbility,
   type CallerBinding,
   type IssueSubject,
@@ -383,6 +384,118 @@ describe('project bindings (milestone 6)', () => {
   it('never gives a token administer, even of a project its owner administers', () => {
     const secret = subject('Project', { id: 'p-a', visibility: 'private' as const });
     expect(defineAbilityFor(token(['p-a']), [org('Owner')]).can('administer', secret)).toBe(false);
+  });
+});
+
+// The third visibility (Ideas design, "Permissions and visibility"): everyone in the organisation reads it as a Viewer; only a binding lets a Member change it.
+describe('a project everyone reads and only its members change (organisation_read)', () => {
+  const board = () =>
+    subject('Project', { id: 'p-idea', visibility: 'organisation_read' as const });
+  const idea = () =>
+    subject('Issue', {
+      id: 'i-idea',
+      projectId: 'p-idea',
+      projectVisibility: 'organisation_read' as const,
+    });
+  const onBoard = (role: 'Viewer' | 'Member' | 'Admin'): CallerBinding => ({
+    scopeType: 'project',
+    scopeId: 'p-idea',
+    role,
+  });
+  const writes = (a: AppAbility) => [
+    a.can('create', idea()),
+    a.can('update', idea()),
+    a.can('transition', idea()),
+    a.can('plan', board()),
+  ];
+  it('lets an organisation Member read it and its issues, as a Viewer', () => {
+    const member = defineAbilityFor(caller, [org('Member')]);
+    expect([member.can('read', board()), member.can('read', idea())]).toEqual([true, true]);
+    expect(projectRoleOf([org('Member')], { id: 'p-idea', visibility: 'organisation_read' })).toBe(
+      'Viewer',
+    );
+  });
+  it('refuses that Member every write: create, update (a comment is one), transition, plan, administer', () => {
+    const member = defineAbilityFor(caller, [org('Member')]);
+    expect([...writes(member), member.can('administer', board())]).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    // A Viewer binding changes nothing.
+    expect(writes(defineAbilityFor(caller, [org('Member'), onBoard('Viewer')]))).toEqual([
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+  it('lets a Member with a Member binding write and plan, and only an Admin binding administer', () => {
+    const bound = defineAbilityFor(caller, [org('Member'), onBoard('Member')]);
+    expect([...writes(bound), bound.can('administer', board())]).toEqual([
+      true,
+      true,
+      true,
+      true,
+      false,
+    ]);
+    expect(
+      projectRoleOf([org('Member'), onBoard('Member')], {
+        id: 'p-idea',
+        visibility: 'organisation_read',
+      }),
+    ).toBe('Member');
+    expect(
+      defineAbilityFor(caller, [org('Member'), onBoard('Admin')]).can('administer', board()),
+    ).toBe(true);
+  });
+  it('makes an organisation Owner or Admin project Admin there, as everywhere', () => {
+    for (const role of ['Owner', 'Admin'] as const) {
+      const ability = defineAbilityFor(caller, [org(role)]);
+      expect([...writes(ability), ability.can('administer', board())]).toEqual([
+        true,
+        true,
+        true,
+        true,
+        true,
+      ]);
+    }
+  });
+  it('gives nobody without an organisation role anything, a binding included', () => {
+    expect(defineAbilityFor(caller, [onBoard('Admin')]).can('read', board())).toBe(false);
+    expect(
+      projectRoleOf([onBoard('Admin')], { id: 'p-idea', visibility: 'organisation_read' }),
+    ).toBeNull();
+  });
+  it('keeps a token inside its limit there: a read token reads, a write token writes only with a binding, and never plans', () => {
+    const tokenOf = (scope: TokenScope, projectIds: string[] | null): Caller => ({
+      ...caller,
+      via: 'mcp',
+      credential: { kind: 'token', id: 't', scope, projectIds },
+    });
+    const reader = defineAbilityFor(tokenOf('issues:read', null), [org('Member')]);
+    expect([
+      reader.can('read', board()),
+      reader.can('read', idea()),
+      reader.can('update', idea()),
+    ]).toEqual([true, true, false]);
+    const limited = defineAbilityFor(tokenOf('issues:read', ['p-other']), [org('Member')]);
+    expect([limited.can('read', board()), limited.can('read', idea())]).toEqual([false, false]);
+    const writer = defineAbilityFor(tokenOf('issues:write', ['p-idea']), [org('Member')]);
+    expect([writer.can('read', idea()), ...writes(writer)]).toEqual([
+      true,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    const boundWriter = defineAbilityFor(tokenOf('issues:write', ['p-idea']), [
+      org('Member'),
+      onBoard('Member'),
+    ]);
+    expect(writes(boundWriter)).toEqual([true, true, true, false]);
   });
 });
 

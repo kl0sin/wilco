@@ -26,6 +26,7 @@ const fleet = {
   name: 'Fleet',
   description: null,
   visibility: 'organisation',
+  kind: 'delivery',
   archivedAt: null,
 };
 

@@ -2,6 +2,7 @@ import * as z from 'zod/mini';
 import {
   issueTypeSchema,
   projectKeySchema,
+  projectKindSchema,
   statusSchema,
   storable,
   transitionSchema,
@@ -122,6 +123,9 @@ export const issueSchema = z.object({
   resolvedAt: z.nullable(z.iso.datetime()),
   transitions: z.array(transitionSchema), // the moves allowed from the current status, by the position of their target
   customValues: z.record(z.uuid(), customValueSchema), // the values of the fields shown for this issue (decision 24)
+  projectKind: projectKindSchema, // so the issue page knows an idea without another read (Ideas design, "Changed contracts")
+  // The idea this issue's own counting delivers link builds (Ideas design, "The delivers link", rule 4); null on a child of an attached epic, and for a reader who may not read the board.
+  delivers: z.nullable(z.object({ key: z.string().check(z.regex(ISSUE_KEY)), title: z.string() })),
 });
 export type Issue = z.infer<typeof issueSchema>;
 
@@ -177,6 +181,9 @@ export const linkAsSchema = z.enum([
   'duplicates',
   'duplicated_by',
   'relates',
+  // A delivery issue builds an idea; the idea reads it as delivered by (Ideas design, "The delivers link").
+  'delivers',
+  'delivered_by',
 ]);
 export type LinkAs = z.infer<typeof linkAsSchema>;
 

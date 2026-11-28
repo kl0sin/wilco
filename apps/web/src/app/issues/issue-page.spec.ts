@@ -2365,6 +2365,7 @@ describe('IssuePage: the stream of comments and changes', () => {
     version: 1,
     editedAt: null,
     deleted: null,
+    health: null,
     ...extra,
   });
   const first = note(COMMENT_ID, '2026-11-13T09:00:00.000Z');
@@ -2632,6 +2633,7 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
     version: 2,
     editedAt: null,
     deleted: null,
+    health: null,
     ...extra,
   });
   const mine = note(MINE_ID);

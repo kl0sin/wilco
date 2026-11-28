@@ -99,6 +99,7 @@ export const FLEET_DETAIL: ProjectDetail = {
   name: 'Fleet',
   description: 'Driver app and offline sync for depots',
   visibility: 'organisation',
+  kind: 'delivery',
   archivedAt: null,
   types: [TASK, BUG, EPIC],
   statuses: STATUSES,

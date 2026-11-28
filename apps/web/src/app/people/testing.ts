@@ -59,6 +59,7 @@ export const SECRET: ProjectDetail = {
   name: 'Secret',
   description: null,
   visibility: 'private',
+  kind: 'delivery',
   archivedAt: null,
   role: 'Admin',
   types: [],
@@ -73,6 +74,7 @@ export const FLEET_PROJECT: ProjectDetail = {
   key: 'FLT',
   name: 'Fleet',
   visibility: 'organisation',
+  kind: 'delivery',
 };
 
 const ref = ({ id, name, image }: UserListItem) => ({ id, name, image });

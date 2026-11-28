@@ -8,13 +8,17 @@ export const projectKeySchema = z.string().check(z.regex(PROJECT_KEY));
 // PostgreSQL stores neither U+0000 nor a lone UTF-16 surrogate (`String.prototype.isWellFormed` false), so free text that carries either is refused here, as `invalid_format`, not by the database.
 export const storable = () => z.regex(/^[^\u0000\p{Cs}]*$/u);
 
-export const templateNameSchema = z.enum(['software', 'simple']);
+export const templateNameSchema = z.enum(['software', 'simple', 'ideas']);
 export type TemplateName = z.infer<typeof templateNameSchema>;
 
 export const projectRoleSchema = z.enum(['Viewer', 'Member', 'Admin']);
 export type ProjectRole = z.infer<typeof projectRoleSchema>;
-export const visibilitySchema = z.enum(['organisation', 'private']);
+// `organisation_read`: everyone in the organisation reads it; only the people bound to it change it (the Ideas board's, offered for any project).
+export const visibilitySchema = z.enum(['organisation', 'organisation_read', 'private']);
 export type Visibility = z.infer<typeof visibilitySchema>;
+// What a project is for: delivery, as every project before the Ideas board, or the organisation's one Ideas board.
+export const projectKindSchema = z.enum(['delivery', 'ideas']);
+export type ProjectKind = z.infer<typeof projectKindSchema>;
 
 export const statusCategorySchema = z.enum(['todo', 'in_progress', 'done']);
 export type StatusCategory = z.infer<typeof statusCategorySchema>;
@@ -41,6 +45,7 @@ export const projectSchema = z.object({
   name: z.string(),
   description: z.nullable(z.string()),
   visibility: visibilitySchema,
+  kind: projectKindSchema,
   archivedAt: z.nullable(z.iso.datetime()),
 });
 export type Project = z.infer<typeof projectSchema>;
@@ -110,7 +115,7 @@ export const STATUS_COLOURS_BY_CATEGORY = {
   done: ['st-done', 'st-closed'],
 } as const satisfies Record<StatusCategory, readonly StatusColour[]>;
 // The icons the interface draws.
-export const TYPE_ICONS = ['task', 'bug', 'epic'] as const;
+export const TYPE_ICONS = ['task', 'bug', 'epic', 'idea'] as const;
 export const typeIconSchema = z.enum(TYPE_ICONS);
 export type TypeIcon = z.infer<typeof typeIconSchema>;
 export const typeLevelSchema = z.enum(['epic', 'standard']);

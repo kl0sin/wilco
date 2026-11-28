@@ -43,7 +43,7 @@ describe('the ability matrix (decision 48)', () => {
     if (r.credential === 'session')
       expect(projectRoleOf(bindings, { id: PROJECT, visibility: r.visibility })).toBe(r.role);
   });
-  it('holds every combination: 4 roles × 2 visibilities × 4 bindings × 9 credentials', () => {
-    expect(MATRIX).toHaveLength(288);
+  it('holds every combination: 4 roles × 3 visibilities × 4 bindings × 9 credentials', () => {
+    expect(MATRIX).toHaveLength(432);
   });
 });

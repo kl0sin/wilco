@@ -171,3 +171,37 @@ describe('the visit write path', () => {
     expect(writing.sort()).toEqual(['issues/board.service.ts']);
   });
 });
+
+// The shape of WRITES above, for board_view (Ideas design, "Data"): a person's view of a board and the board's default are written by src/ideas alone, the template's default included (`writeBoardDefault`, which ProjectService.create calls).
+const VIEW_WRITES = writesTo('board_view');
+
+describe('the board view write path', () => {
+  it('recognises a write to board_view and not a read', () => {
+    expect(
+      [
+        "trx.insertInto('board_view')",
+        'db.updateTable("board_view")',
+        "deleteFrom('board_view')",
+        'insert into board_view (project_id) values',
+        'delete from board_view where user_id = 1',
+      ].filter((t) => !VIEW_WRITES.test(t)),
+    ).toEqual([]);
+    expect(
+      [
+        "selectFrom('board_view')",
+        'select columns from board_view',
+        'update board_views set',
+      ].filter((t) => VIEW_WRITES.test(t)),
+    ).toEqual([]);
+  });
+  it('writes board_view only under src/ideas', () => {
+    const writing = files.filter(
+      (file) =>
+        !file.startsWith('db/migrations/') &&
+        file !== 'db/db.types.ts' &&
+        VIEW_WRITES.test(withoutComments(readFileSync(join(SRC, file), 'utf8'))),
+    );
+    expect(writing.length).toBeGreaterThan(0); // the scan sees the real write
+    expect(writing.filter((file) => !file.startsWith('ideas/'))).toEqual([]);
+  });
+});

@@ -23,6 +23,7 @@ const comment = (extra: Partial<Comment> = {}): Comment => ({
   version: 1,
   editedAt: null,
   deleted: null,
+  health: null,
   ...extra,
 });
 const LINK = `https://wilco.example/issues/DSP-14#comment-${ID}`;
