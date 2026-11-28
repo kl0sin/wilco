@@ -1,3 +1,4 @@
+import type { Client } from '@modelcontextprotocol/client';
 import { type Issue, issueLinkSchema, issueLinksSchema, issueSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { signInAs } from './support/auth.js';
@@ -5,12 +6,21 @@ import { auditRows, rows } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
 import { deliveryIssue, putIdea, startBoard, startDelivery } from './support/ideas.js';
+import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
 // The delivers link (Ideas design, "The delivers link", rules 1 to 5; plan task 1.5) through the routes. Anna K. is the Owner; Piotr an organisation Member put on the board; Jan S. an organisation Member off the board, who changes every issue of Dispatch (DSP) and Depot floor (DPF). Yard (YRD) is read by everyone and changed by nobody but Anna; Harbour (HRB) is private to Anna.
 describe('the delivers link', () => {
   let f: Fleet;
   let jan: Person;
+  const mcps: Client[] = [];
   const as = (who: Person) => client(f.app, who);
+  const connect = async (who: Person, scope: 'issues:read' | 'issues:write' = 'issues:write') => {
+    const mcp = await mcpClient(f.app, (await tokenFor(f.app, who, { scope })).secret, 'modern');
+    mcps.push(mcp);
+    return mcp;
+  };
+  const errorCode = (answer: { structured: Record<string, unknown> | undefined }) =>
+    (answer.structured?.['error'] as { code?: string } | undefined)?.code;
   const link = (who: Person, key: string, body: object) =>
     as(who).post(`/issues/${key}/links`, body);
   const issueOf = async (key: string, who: Person = f.anna): Promise<Issue> =>
@@ -45,7 +55,10 @@ describe('the delivers link', () => {
     await startDelivery(f, 'YRD', 'Yard', 'organisation_read');
     await startDelivery(f, 'HRB', 'Harbour', 'private');
   });
-  afterAll(() => f?.app.close());
+  afterAll(async () => {
+    for (const mcp of mcps) await mcp.close();
+    await f?.app.close();
+  });
 
   it('stores both wordings as one delivers row from the work to the idea, read back from either end, and answers a repeat from either end', async () => {
     const idea = await putIdea(f, 'Drivers can work a whole shift without signal');
@@ -220,6 +233,24 @@ describe('the delivers link', () => {
       });
       // Jan reads both and may change neither: refused, recorded.
       await as(jan).delete(`/issues/${idea.key}/links/${made.id}`).expect(403);
+      // From the idea's side only: named from Yard's issue, the link is the links' rule's, both ends changed (Piotr may not change Yard's issue) and neither archived, over REST and MCP alike.
+      await as(f.piotr).delete(`/issues/${kept.key}/links/${made.id}`).expect(403);
+      await as(f.anna).delete(`/issues/${kept.key}/links/${made.id}`).expect(409).expect({
+        statusCode: 409,
+        code: 'project_archived',
+        message: 'This project is archived.',
+      });
+      for (const [who, code] of [
+        [f.piotr, 'forbidden'],
+        [f.anna, 'project_archived'],
+      ] as const) {
+        const answer = await callTool(await connect(who), 'unlink_issues', {
+          key: kept.key,
+          other: idea.key,
+        });
+        expect([answer.isError, errorCode(answer)]).toEqual([true, code]);
+      }
+      expect(await liveDelivers(kept.id)).toEqual([{ to_issue_id: idea.id }]);
       // Piotr may change the idea and not Yard's issue.
       await as(f.piotr).delete(`/issues/${idea.key}/links/${made.id}`).expect(204);
       expect(await liveDelivers(kept.id)).toEqual([]);
@@ -237,6 +268,57 @@ describe('the delivers link', () => {
         .post('/projects/YRD/unarchive', { version: await configVersion('YRD') })
         .expect(200);
     }
+  });
+
+  it('lists an inert link nowhere: not in either end’s links, not in MCP get_issue, until the newer link goes (rule 4)', async () => {
+    const first = await putIdea(f, 'Drivers see the next stop’s gate code');
+    const second = await putIdea(f, 'Gate codes kept by the depot');
+    const epic = await deliveryIssue(f, 'DSP', 'Gate codes on the stop card', { epic: true });
+    const older = issueLinkSchema.parse(
+      (await link(f.anna, first.key, { as: 'delivered_by', other: epic.key }).expect(201)).body,
+    );
+    // The first idea deleted, the epic attached to the second, the first restored: its link is live and inert.
+    await as(f.anna).delete(`/issues/${first.key}`).expect(204);
+    const newer = issueLinkSchema.parse(
+      (await link(f.anna, second.key, { as: 'delivered_by', other: epic.key }).expect(201)).body,
+    );
+    await as(f.anna).post(`/issues/${first.key}/restore`, {}).expect(200);
+    expect((await liveDelivers(epic.id)).map((l) => l.to_issue_id)).toEqual([first.id, second.id]);
+    const linksOf = async (key: string) =>
+      issueLinksSchema
+        .parse((await as(f.piotr).get(`/issues/${key}/links`).expect(200)).body)
+        .items.map((l) => [l.id, l.as, l.issue.key]);
+    const mcpLinksOf = async (key: string) => {
+      const answer = await callTool(await connect(f.piotr, 'issues:read'), 'get_issue', { key });
+      expect(answer.isError).toBe(false);
+      return issueLinksSchema.parse({ items: answer.structured?.['links'] }).items.map((l) => l.id);
+    };
+    expect(await linksOf(epic.key)).toEqual([[newer.id, 'delivers', second.key]]);
+    expect(await linksOf(first.key)).toEqual([]);
+    expect(await linksOf(second.key)).toEqual([[newer.id, 'delivered_by', epic.key]]);
+    expect(await mcpLinksOf(epic.key)).toEqual([newer.id]);
+    expect(await mcpLinksOf(first.key)).toEqual([]);
+    expect(await deliversOf(epic.key)).toEqual({ key: second.key, title: second.title });
+    // The pair's link is still the pair's: a repeat attach answers rule 2, and the inert link is removed by the pair as before.
+    await link(f.anna, first.key, { as: 'delivered_by', other: epic.key })
+      .expect(409)
+      .expect((answer) => expect(answer.body.code).toBe('delivers_another'));
+    // The newer link removed: the older counts again and is listed again.
+    await as(f.anna).delete(`/issues/${second.key}/links/${newer.id}`).expect(204);
+    expect(await linksOf(epic.key)).toEqual([[older.id, 'delivers', first.key]]);
+    expect(await linksOf(first.key)).toEqual([[older.id, 'delivered_by', epic.key]]);
+    expect(await mcpLinksOf(first.key)).toEqual([older.id]);
+    // Made inert again, and removed by the pair over MCP, as an inert link always could be.
+    await as(f.anna).delete(`/issues/${first.key}`).expect(204);
+    await link(f.anna, second.key, { as: 'delivered_by', other: epic.key }).expect(201);
+    await as(f.anna).post(`/issues/${first.key}/restore`, {}).expect(200);
+    expect(await linksOf(first.key)).toEqual([]);
+    const unlinked = await callTool(await connect(f.anna), 'unlink_issues', {
+      key: first.key,
+      other: epic.key,
+    });
+    expect([unlinked.isError, unlinked.structured?.['removed']]).toEqual([false, true]);
+    expect((await liveDelivers(epic.id)).map((l) => l.to_issue_id)).toEqual([second.id]);
   });
 
   it('refuses every link change on the ideas of an archived board', async () => {

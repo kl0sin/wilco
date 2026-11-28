@@ -20,7 +20,7 @@ import type { DB } from '../db/db.types.js';
 import { UUID } from '../fields/custom-values.js';
 import { apiError, validationFailed } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
-import { checkDelivers } from './delivers.js';
+import { checkDelivers, countingLink } from './delivers.js';
 import { actorColumns } from './history-rows.js';
 import { IssueService, issueNotFound } from './issue.service.js';
 import { parseIssueKey } from './issue-key.js';
@@ -82,7 +82,7 @@ export class LinkService {
     private readonly issues: IssueService,
   ) {}
 
-  /** The live links whose other end the reader may see and is not deleted, in the page's order. `db` may be a read transaction. */
+  /** The live links whose other end the reader may see and is not deleted, in the page's order, an inert delivers link left out (Ideas design, rule 4). `db` may be a read transaction. */
   async list(access: Access, issueKey: string, db: Kysely<DB> = this.db): Promise<IssueLink[]> {
     const issue = await this.issues.get(access, issueKey, db);
     const drawn = await this.draw(db, access, issue.id);
@@ -303,15 +303,15 @@ export class LinkService {
       .forNoKeyUpdate()
       .executeTakeFirst();
     if (!current) throw linkNotFound();
-    // Rule 5 of "The delivers link": when only the work's project is archived, the idea's people detach it with update on the idea alone.
-    const idea =
-      current.kind === 'delivers' ? (current.to_issue_id === own.id ? own : other) : null;
-    const work = idea === own ? other : own;
+    // Rule 5 of "The delivers link": when only the work's project is archived, the idea's people detach it from the idea's side (the request names the idea) with update on the idea alone. Named from the work's side it is the links' rule: update on both ends, neither archived.
     const fromIdeaAlone =
-      idea !== null && work.project.archived_at !== null && idea.project.archived_at === null;
+      current.kind === 'delivers' &&
+      current.to_issue_id === own.id &&
+      other.project.archived_at !== null &&
+      own.project.archived_at === null;
     if (
       fromIdeaAlone
-        ? !this.mayUpdate(access, idea)
+        ? !this.mayUpdate(access, own)
         : !this.mayUpdate(access, own) || !this.mayUpdate(access, other)
     )
       throw this.denied(
@@ -518,7 +518,11 @@ export class LinkService {
       ])
       .where(sql<SqlBool>`(l.from_issue_id = ${issueId}::uuid or l.to_issue_id = ${issueId}::uuid)`)
       .where('l.removed_at', 'is', null)
+      // One link by id (an answer, `was`, `link_replaced`) is drawn whatever it counts; the list leaves out a delivers link that is not its work's counting link (Ideas design, rule 4: "listed on neither page").
       .$if(linkId !== undefined, (query) => query.where('l.id', '=', linkId ?? ''))
+      .$if(linkId === undefined, (query) =>
+        query.where(sql<SqlBool>`(l.kind <> 'delivers' or ${countingLink})`),
+      )
       .where('issue.deleted_at', 'is', null)
       .where('issue.project_id', 'in', visibleProjectIds(db, access))
       .orderBy(sql`issue.resolved_at is not null`)
