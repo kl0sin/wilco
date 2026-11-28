@@ -292,7 +292,7 @@ export class IdeasFilterParts {
 /** Never answers in the styleguide: its forms stay as a test leaves them. */
 const NO_ANSWER = (): Promise<FieldResult> => new Promise<FieldResult>(() => undefined);
 
-/** How the Ideas list is drawn (ideas plan, task 5.4), the product's own parts: Group, Sort and Columns beside the filter bar on one line (one "View" menu below 640 px, or when filters in use leave the line no room), the view's line on the Showing line, and the Columns panel as it opens, on the app's menu panel, with a field shared with another project; a test opens its Add a field. Invented data only. */
+/** How the Ideas list is drawn (ideas plan, task 5.4), the product's own parts: Group, Sort and Columns beside the filter bar on one line (one "View" menu below 640 px only; from 640 px, when filters in use leave the line no room, the three keep their values on their own right-aligned line under the pills), the view's line on the Showing line, and the Columns panel as it opens, on the app's menu panel, with a field shared with another project; a test opens its Add a field. Invented data only. */
 @Component({
   selector: 'app-ideas-view-parts',
   imports: [ColumnsPanel, IdeasFilterBar, IdeasShowing, ViewMenus],
@@ -350,7 +350,7 @@ export class IdeasViewParts {
   });
   protected readonly people = Object.values(IDEA_PEOPLE);
   protected readonly showing = $localize`Showing all ideas.`;
-  /** Two filters in use: the line has no room for the three, which become the one View menu. */
+  /** Two filters in use: the line has no room for the three, which take their own right-aligned line under the pills, values kept. */
   protected readonly filtered: IdeaFilters = {
     health: ['at_risk'],
     fields: { [IDEA_FIELDS.area.id]: [pickOf(IDEA_FIELDS.area, 'Billing')] },

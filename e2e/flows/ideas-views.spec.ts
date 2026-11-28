@@ -117,7 +117,7 @@ async function noSideScroll(page: Page): Promise<void> {
   ).toBeLessThanOrEqual(0);
 }
 
-/** Group, Sort and Columns stand on the filter bar's line while it has room; below 640 px, or when filters crowd the line, the one View menu holds all three. Whichever is drawn is used. */
+/** From 640 px Group, Sort and Columns are always drawn with their values (on the filter bar's line, or on their own line under the pills when filters crowd it); below 640 px the one View menu holds all three. Whichever is drawn is used. */
 async function menuOf(page: Page, name: 'Group' | 'Sort'): Promise<void> {
   const own = page.getByRole('button', { name: new RegExp(`^${name}:`) });
   if (await own.isVisible()) await own.click();
@@ -317,6 +317,13 @@ for (const width of [1440, 390] as const)
         await expect(
           page.getByText('Everyone who has not changed their own view now opens on this one.'),
         ).toBeVisible();
+        // Her view is the board's now: the line leaves, with Reset and Make default.
+        await expect(page.getByText('Your view.', { exact: true })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Reset to the board’s' })).toHaveCount(0);
+        await expect(
+          page.getByRole('button', { name: 'Make this the board’s default' }),
+        ).toHaveCount(0);
+        expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false);
 
         // Piotr has no view of his own: his list opens on Anna's, with no "Your view." line.
         const his = await piotr.newPage();

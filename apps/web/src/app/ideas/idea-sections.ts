@@ -1,6 +1,9 @@
 import {
   Component,
+  ElementRef,
+  Injector,
   LOCALE_ID,
+  afterNextRender,
   computed,
   effect,
   inject,
@@ -20,7 +23,9 @@ import { Lexer, type Token } from 'marked';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
 import { Health, type HealthMark } from '../ui/atoms/health';
+import { Retry, focusHeading } from '../ui/atoms/retry';
 import { NOW } from '../ui/format/now';
+import { PageState } from '../ui/molecules/page-state';
 import { dayWords } from './idea-words';
 import { DeliveredBy } from './delivered-by';
 import { IdeaPageState } from './idea-page-state';
@@ -30,7 +35,12 @@ import { HEALTH_WORDS, UpdateStream } from './update-stream';
 
 /** One row of an idea's Details, in the design's order by role (ideas design, "The web: the idea's page", Details). The issue page's rail draws them; a field row names a field the project shows. */
 export type IdeaRailRow =
-  'health' | 'stage' | 'owner' | 'raised' | 'key' | { field: string; readOnly: boolean };
+  | 'health'
+  | 'stage'
+  | 'owner'
+  | 'raised'
+  | 'key'
+  | { field: string; readOnly: boolean; scale?: boolean };
 
 /** What the idea's part tells the issue page once it is read: the kicker after the stage, the description after its pitch ("Why it matters, and for whom"), Details' rows in their groups. Until `ready` the page keeps the body and the rail out of sight, so nothing moves when they come. */
 export interface IdeaParts {
@@ -131,7 +141,7 @@ function shareWords(share: IdeaState['delivery']): string {
  */
 @Component({
   selector: 'app-idea-head',
-  imports: [ButtonDirective, Face, Health],
+  imports: [ButtonDirective, Face, Health, PageState],
   host: { class: 'wl-idea-sections', '[class.shown]': 'ready()' },
   template: `
     @if (ready()) {
@@ -140,6 +150,17 @@ function shareWords(share: IdeaState['delivery']): string {
       }
       @if (raised(); as line) {
         <p class="raised">{{ line }}</p>
+      }
+      @if (unread()) {
+        <!-- A move saved and its state not read again: the page's ordinary failed state for the idea's part, never the old stage's form. -->
+        <app-page-state
+          class="unread"
+          kind="failed"
+          message="The idea could not be read."
+          i18n-message
+          [busy]="retry.busy()"
+          (retry)="tryAgain()"
+        />
       }
       @if (share(); as shown) {
         <div class="share-block">
@@ -255,6 +276,13 @@ function shareWords(share: IdeaState['delivery']): string {
       margin-block-start: var(--space-10);
       font-size: var(--quiet-size);
       color: var(--text3);
+    }
+    /* The failed state takes the share's place, at its distance under the pitch and over the same hairline. */
+    .unread {
+      display: block;
+      margin-block-start: calc(var(--space-20) + var(--space-2));
+      padding-block-start: var(--space-18);
+      box-shadow: var(--divider);
     }
     .share-block {
       margin-block-start: calc(var(--space-20) + var(--space-2));
@@ -396,6 +424,16 @@ export class IdeaHead {
     return byRole;
   });
   protected readonly ready = computed(() => this.state() !== undefined);
+  /** The state was not read again after a move saved on this page (`IdeaPageState.refresh`). */
+  protected readonly unread = computed(
+    () => this.state() === null && this.page.stageOf(this.key()) !== undefined,
+  );
+  protected readonly retry = new Retry();
+  protected tryAgain(): void {
+    void this.retry.again(() => this.page.refresh(this.key()));
+  }
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly injector = inject(Injector);
   protected readonly split = computed(() => splitPitch(this.issue().description));
   /** The stage the state was read with (`IdeaPageState.stageOf`). */
   private readonly stage = computed(() => this.page.stageOf(this.key()) ?? this.issue().status);
@@ -491,6 +529,19 @@ export class IdeaHead {
   });
 
   constructor() {
+    // Read at last (Try again, or the window focused again while Try again held focus): the failed state leaves with its button, so focus goes to the page's title, never the body.
+    let unread = false;
+    effect(() => {
+      const now = this.unread();
+      if (unread && !now)
+        afterNextRender(
+          () => {
+            if (document.activeElement === document.body) focusHeading(this.host);
+          },
+          { injector: this.injector },
+        );
+      unread = now;
+    });
     effect(() => {
       const key = this.key();
       untracked(() => void this.page.open(key, this.issue().status));
@@ -536,11 +587,14 @@ export class IdeaHead {
   /** Details' rows (ideas design, "Details"): the role groups in their order, a role field left out when the project does not show it, any further board field after them in the board's view's order, Key last; for a reader, and for a row nobody may change (Horizon on a done idea), no empty field. Without the board's roles, the project's fields in its order. */
   private rail(): IdeaRailRow[][] {
     const issue = this.issue();
+    const board = this.page.board();
+    // A scale (Impact, Effort) is drawn as its ticks with the word, as the list's rows draw it.
+    const scale = (id: string) =>
+      board?.fields.some((field) => field.id === id && field.look === 'scale') === true;
     const shown = (id: string, readOnly = false) =>
       (this.onBoard() && !readOnly) || !empty(issue.customValues[id])
-        ? [{ field: id, readOnly }]
+        ? [{ field: id, readOnly, ...(scale(id) ? { scale: true } : {}) }]
         : [];
-    const board = this.page.board();
     if (!board) return [['health', 'stage', 'owner', 'raised'], ['key']];
     const used = new Set<string>();
     const groups = ROLE_GROUPS.map((group) =>

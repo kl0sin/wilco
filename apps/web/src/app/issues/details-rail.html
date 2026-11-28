@@ -330,6 +330,7 @@
                     [error]="fieldErrors()[field.id] ?? null"
                     quietEmpty
                     [glyphs]="false"
+                    [scale]="scaleOf(row)"
                     (changed)="pickValue(field.id, $event)"
                   />
                 </dd>

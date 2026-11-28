@@ -84,6 +84,7 @@ export class IdeaActs {
   private readonly toasts = inject(ToastService);
   private readonly injector = inject(Injector);
   private askedPeople = false;
+  private peopleRead: Promise<void> = Promise.resolve();
   /** The key of the row whose composer is open. */
   readonly composing = signal<string | null>(null);
   /** The key of the row whose post is on its way. */
@@ -149,19 +150,19 @@ export class IdeaActs {
     );
   }
 
-  /** Reads the board's people once (the owner's menu); a failure lets the next ask try again. */
-  wantPeople(): void {
-    if (this.askedPeople) return;
+  /** Reads the board's people once (the owner's and a person field's menus); a failure lets the next ask try again. Resolves when the read is in. */
+  wantPeople(): Promise<void> {
+    if (this.askedPeople) return this.peopleRead;
     this.askedPeople = true;
     const key = this.store.board()?.project.key ?? 'IDEA';
-    void trackPending(this.tasks, async () => {
+    return (this.peopleRead = trackPending(this.tasks, async () => {
       const result = await this.api.get(
         `/projects/${encodeURIComponent(key)}/people`,
         projectPeopleSchema,
       );
       if (result.ok) this.people.set(result.data);
       else this.askedPeople = false;
-    });
+    }));
   }
 
   /** Update, the health or U: opens the row's composer (closing any other), or closes it when it is the open one. */

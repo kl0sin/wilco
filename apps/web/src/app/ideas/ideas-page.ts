@@ -39,7 +39,7 @@ import { IdeaOpen } from './idea-open';
 import { IdeasFilterBar, type IdeaFilterChange } from './ideas-filter-bar';
 import { IdeasShowing } from './ideas-showing';
 import { IdeasStore } from './ideas.store';
-import { IdeaViews } from './idea-views';
+import { IdeaViews, sameView } from './idea-views';
 import { ViewMenus } from './view-menus';
 
 /** What a refused start says. */
@@ -122,11 +122,16 @@ function addRefusal(error: Refusal): string {
             ><app-key-cap bare [key]="'C'" />
           </button>
         }
-        @if (admin() && form !== 'none') {
-          <a actions appButton="ghost" [routerLink]="settings()" i18n>Settings</a>
-        }
-        @if (mayAdd()) {
-          <a actions appButton="ghost" [routerLink]="members()" i18n>Members</a>
+        @if ((admin() && form !== 'none') || mayAdd()) {
+          <!-- Settings and Members, one group: below 640 px it takes its own line, the first word on the page's gutter, as the backlog's controls wrap. -->
+          <span actions class="links">
+            @if (admin() && form !== 'none') {
+              <a appButton="ghost" size="md" [routerLink]="settings()" i18n>Settings</a>
+            }
+            @if (mayAdd()) {
+              <a appButton="ghost" size="md" [routerLink]="members()" i18n>Members</a>
+            }
+          </span>
         }
         @if (form === 'list') {
           <app-ideas-filter-bar
@@ -188,7 +193,7 @@ function addRefusal(error: Refusal): string {
           [revision]="filterKey()"
           [clearable]="filtered() && !noMatch()"
           [reader]="reader()"
-          [mine]="!brief() && board?.view?.mine === true"
+          [mine]="!brief() && ownView()"
           [onBoard]="board?.you?.onBoard === true"
           (clear)="clear()"
           (resetView)="views.reset()"
@@ -357,7 +362,18 @@ function addRefusal(error: Refusal): string {
       display: block;
       margin-block-start: var(--space-24);
     }
+    .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-8);
+    }
     @media (width < 640px) {
+      /* Its own line, the ghost's padding pulled back so "Settings" starts on the gutter as the controls above it do. */
+      .links {
+        flex-basis: 100%;
+        gap: 0;
+        margin-inline-start: calc(-1 * var(--space-14));
+      }
       .list {
         margin-inline: calc(-1 * var(--gutter-narrow));
         border-radius: 0;
@@ -389,6 +405,11 @@ export class IdeasPage {
       ...board,
       items: board.items.filter((row) => ideaMatches(row, filters, board.fields)),
     };
+  });
+  /** The view's line follows what is true: the person has a view of their own and it is not the board's default, so Reset and Make default would each change something. */
+  protected readonly ownView = computed(() => {
+    const board = this.store.board();
+    return !!board?.view.mine && !sameView(board.view, board.boardView);
   });
   /** Filters let no idea of a board that has some through. */
   protected readonly noMatch = computed(() => {
@@ -525,10 +546,11 @@ export class IdeasPage {
     });
   }
 
-  /** A field added from Columns: its empty slot named on every row for this visit, and a list field's menu open on the first row. */
-  protected showField(field: BoardField): void {
+  /** A field added from Columns: its empty slot named on every row for this visit, and a list or person field's menu open on the first row (a person's once the board's people are in, so it never opens empty and then fills). */
+  protected async showField(field: BoardField): Promise<void> {
     this.acts.fresh.set(field.id);
-    if (field.type !== 'select') return;
+    if (field.type !== 'select' && field.type !== 'user') return;
+    if (field.type === 'user') await this.acts.wantPeople();
     afterNextRender(
       () =>
         this.host

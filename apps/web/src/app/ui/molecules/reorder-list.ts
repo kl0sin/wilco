@@ -75,7 +75,7 @@ export class ReorderRowBelow<T> {
 type Direction = 'up' | 'down';
 let lists = 0;
 
-/** A list whose order a person changes (docs/design/design-system.md 5.5 Reorderable list, settings-controls frame 02): rows in a list card, each with a pointer-only drag handle (out of the tab order and hidden from assistive technology), the page's content, Move up and Move down (always in sight: the keyboard and touch path; none on the first row up or the last row down, their slot kept) and the page's end template. A move shows at once and the answer settles it (plan M7 Task 16, "Pending order"): the list draws its pending order inside a view transition (each row named `row-<id>` only while it slides; the page itself stays still), emits `moved`, and the page sends the command with `busy` on. When `busy` goes off, an answer in the same order clears the pending order without a change and says "Bug moved to position 2.", any other answer slides the row back and says "Bug was not moved."; nothing is said at the press. Focus stays on the pressed button, or goes to the row's other Move button when the pressed one is gone. Rows added later enter with `wl-enter`, rows removed fade out. Under reduced motion every move is instant. */
+/** A list whose order a person changes (docs/design/design-system.md 5.5 Reorderable list, settings-controls frame 02): rows in a list card, each with a pointer-only drag handle (out of the tab order and hidden from assistive technology), the page's content, Move up and Move down (the keyboard and touch path: in sight on every row, except in the `dense` mode, where a pointer sees them only on the row it is over or that holds focus, transparent but in their place; none on the first row up or the last row down, their slot kept) and the page's end template. A move shows at once and the answer settles it (plan M7 Task 16, "Pending order"): the list draws its pending order inside a view transition (each row named `row-<id>` only while it slides; the page itself stays still), emits `moved`, and the page sends the command with `busy` on. When `busy` goes off, an answer in the same order clears the pending order without a change and says "Bug moved to position 2.", any other answer slides the row back and says "Bug was not moved."; nothing is said at the press. Focus stays on the pressed button, or goes to the row's other Move button when the pressed one is gone. Rows added later enter with `wl-enter`, rows removed fade out. Under reduced motion every move is instant. */
 @Component({
   selector: 'app-reorder-list',
   host: { '[class.dense]': 'dense()' },
@@ -235,11 +235,17 @@ let lists = 0;
       background: none;
       transition: var(--transition-colors);
     }
+    /* A content of two lines (a long field name) keeps the grip and the Move buttons on its first line: each sits in a box of the row's height at the row's top. */
+    :host(.dense) .row {
+      align-items: start;
+    }
+    :host(.dense) .handle,
+    :host(.dense) .end {
+      align-items: center;
+      min-block-size: max(calc(var(--control-md) + var(--space-2)), var(--reorder-move));
+    }
     :host(.dense) .row:hover {
       background: var(--hover);
-    }
-    :host(.dense) .end {
-      min-block-size: var(--control-sm);
     }
     /* Transparent, not gone: they keep their place in the tab order (a walk meets them after the row's own control) and the row never reflows as they show. */
     @media (hover: hover) {
@@ -283,7 +289,7 @@ export class ReorderList<T> {
   readonly framed = input(true);
   /** The id of a row being edited in place (a rename): its Move buttons give way to the editor's own Save and Cancel. */
   readonly editing = input<string | null>(null);
-  /** Inside a menu panel: compact rows, the Move buttons shown on hover, focus and touch (see the styles). */
+  /** Inside a menu panel: 34 px rows, the Move buttons shown on hover and focus with a pointer, always on touch, and kept in their place when transparent (see the styles). */
   readonly dense = input(false);
   readonly moved = output<{ from: number; to: number }>();
 

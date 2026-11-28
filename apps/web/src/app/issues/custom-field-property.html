@@ -3,7 +3,7 @@
 <ng-template #optionGlyph let-option>
   <app-status-glyph [color]="colourOf(option.value)" />
 </ng-template>
-<!-- A value's option drawn with its glyph, a person with their face, Clear with its cross; "None" in the quiet colour, marked Required when it is (apart from it, so the two stay two words for a voice user). An option's label ends in an ellipsis in the trigger, whole in its title, and wraps in the list. -->
+<!-- A value's option drawn with its glyph, a person with their face, a scale's in the trigger as its ticks with the word, Clear with its cross; "None" in the quiet colour, marked Required when it is (apart from it, so the two stay two words for a voice user). An option's label ends in an ellipsis in the trigger, whole in its title, and wraps in the list. -->
 <ng-template #choice let-option let-inTrigger="inTrigger">
   @if (option.clear) {
     <span class="clear"><app-icon name="close" [size]="10" />{{ option.label }}</span>
@@ -14,6 +14,8 @@
     }
   } @else if (field.type === 'user') {
     <app-person-label [person]="option.face" [size]="20" />
+  } @else if (scale() && inTrigger) {
+    <app-scale-ticks bare [label]="field.name" [levels]="levels()" [level]="option.label" />
   } @else {
     <span class="option" [class.whole]="!inTrigger" [attr.title]="option.label">
       @if (option.color && glyphs()) {
@@ -28,7 +30,9 @@
   <span class="value read">
     @switch (field.type) {
       @case ('select') {
-        @if (glyphs() && fallback().color; as color) {
+        @if (scale() && !empty()) {
+          <app-scale-ticks bare [label]="field.name" [levels]="levels()" [level]="words()" />
+        } @else if (glyphs() && fallback().color; as color) {
           <span class="option" [attr.title]="words()"
             ><app-status-glyph [color]="color" /><span class="option-text">{{
               words()

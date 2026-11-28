@@ -200,7 +200,7 @@ describe('IdeasPage', () => {
 
   it('offers its Admins the board’s Settings, quietly, and nobody else; the organisation’s Owners and Admins from the start', async () => {
     const admin = await render(board({ you: { onBoard: true, admin: true } }));
-    const link = admin.el.querySelector('app-page-header a[actions]');
+    const link = admin.el.querySelector('app-page-header .links a');
     expect([link?.textContent?.trim(), link?.getAttribute('href')]).toEqual([
       'Settings',
       '/projects/IDEA/settings',
@@ -211,7 +211,7 @@ describe('IdeasPage', () => {
       me: () => ({ ...PIOTR, ideasBoard: ON_BOARD.ideasBoard }),
     });
     expect(
-      [...member.el.querySelectorAll('app-page-header a[actions]')].map((each) =>
+      [...member.el.querySelectorAll('app-page-header .links a')].map((each) =>
         each.textContent?.trim(),
       ),
     ).toEqual(['Members']);
@@ -221,7 +221,7 @@ describe('IdeasPage', () => {
     const member = await render(board(), {
       me: () => ({ ...PIOTR, ideasBoard: ON_BOARD.ideasBoard }),
     });
-    const link = [...member.el.querySelectorAll('app-page-header a[actions]')].find(
+    const link = [...member.el.querySelectorAll('app-page-header .links a')].find(
       (each) => each.textContent?.trim() === 'Members',
     );
     expect(link?.getAttribute('href')).toBe('/projects/IDEA/members');
@@ -230,7 +230,7 @@ describe('IdeasPage', () => {
     const reader = await render(board({ you: { onBoard: false, admin: false } }), {
       me: () => ({ ...PIOTR, ideasBoard: { key: 'IDEA', onBoard: false, archived: false } }),
     });
-    expect(reader.el.querySelector('app-page-header a[actions]')).toBeNull();
+    expect(reader.el.querySelector('app-page-header .links a')).toBeNull();
   });
 
   it('with no board, offers an Owner “Start the Ideas board”, which makes it from the template and opens it, focus on the page’s heading', async () => {

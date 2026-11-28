@@ -666,6 +666,10 @@ for (const width of [1440, 390] as const)
         });
         await expect(said).toBeVisible();
         await expect(page.locator('app-activity-section button.more')).toHaveCount(0);
+        // The Comments row says the board's words, as the list's reader line does.
+        await expect(page.locator('app-comment-composer .read-only')).toHaveText(
+          /You can read .+\. Anyone on the board can add you to comment\./,
+        );
         await expect(page.getByRole('button', { name: 'Attach an epic or issue' })).toHaveCount(0);
         await page.keyboard.press('a');
         await expect(

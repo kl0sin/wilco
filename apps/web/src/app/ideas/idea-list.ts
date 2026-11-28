@@ -1,5 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
-import type { BoardField, ColumnId, IdeaRow as Row, Status } from '@wilco/contracts';
+import type { BoardField, ColumnId, IdeaRow as Row, PersonRef, Status } from '@wilco/contracts';
 import { reordering } from '../ui/atoms/reorder-motion';
 import { IdeaRow } from './idea-row';
 import { IDEAS_LIST } from './idea-words';
@@ -21,6 +21,7 @@ import { IDEAS_LIST } from './idea-words';
               [idea]="row"
               [columns]="columns()"
               [fields]="fields()"
+              [people]="people()"
               [statuses]="statuses()"
               [onBoard]="onBoard()"
               [now]="now()"
@@ -196,6 +197,8 @@ export class IdeaList {
   readonly rows = input.required<readonly Row[] | null>();
   readonly columns = input<readonly ColumnId[]>([]);
   readonly fields = input<readonly BoardField[]>([]);
+  /** The people the board's answer names for its person fields. */
+  readonly people = input<readonly PersonRef[]>([]);
   readonly statuses = input<readonly Status[]>([]);
   readonly onBoard = input(false);
   readonly now = input<Date>(new Date(0));

@@ -90,7 +90,7 @@ export class IdeasShowing {
   readonly revision = input<unknown>(undefined);
   readonly clearable = input(false);
   readonly reader = input(false);
-  /** The person has a view of their own: the view's line, with the way back and, for people on the board, the way to share it. */
+  /** The person has a view of their own that is not the board's default: the view's line, with the way back and, for people on the board, the way to share it. */
   readonly mine = input(false);
   readonly onBoard = input(false);
   readonly clear = output<void>();

@@ -340,23 +340,32 @@ describe('the views of the Ideas board', () => {
     ).not.toContainEqual(expect.objectContaining({ view: expect.anything() }));
   });
 
-  it('refuses the default on an archived board with 409, and still keeps a person’s own view', async () => {
+  it('changes no view on an archived board: the default, an own view and its reset answer 409, and the stored rows stay', async () => {
+    await as(ewa)
+      .put('/ideas/view', { columns: ['owner'], group: 'owner', sort: 'title' })
+      .expect(200);
+    const before = await viewRows();
     await as(f.anna)
       .post('/projects/IDEA/archive', { version: await configVersion() })
       .expect(200);
     try {
-      const view = { columns: ['health'], group: 'stage', sort: 'rank' };
-      await as(jan).put('/ideas/view/default', view).expect(409).expect({
+      const archived = {
         statusCode: 409,
         code: 'project_archived',
         message: 'This project is archived.',
-      });
-      await as(jan).put('/ideas/view', view).expect(200);
-      await as(jan).delete('/ideas/view').expect(200);
+      };
+      const view = { columns: ['health'], group: 'stage', sort: 'rank' };
+      await as(jan).put('/ideas/view/default', view).expect(409).expect(archived);
+      for (const who of [jan, ewa]) {
+        await as(who).put('/ideas/view', view).expect(409).expect(archived);
+        await as(who).delete('/ideas/view').expect(409).expect(archived);
+      }
+      expect(await viewRows()).toEqual(before);
     } finally {
       await as(f.anna)
         .post('/projects/IDEA/unarchive', { version: await configVersion() })
         .expect(200);
+      await as(ewa).delete('/ideas/view').expect(200);
     }
   });
 

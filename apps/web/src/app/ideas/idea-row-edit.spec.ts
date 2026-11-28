@@ -1,4 +1,4 @@
-import type { IdeasBoard, Issue } from '@wilco/contracts';
+import type { BoardField, IdeasBoard, Issue, PersonRef } from '@wilco/contracts';
 import { fleetIssue } from '../issues/testing';
 import { option, renderRows } from './row-testing';
 import { DEFAULT_VIEW, IDEA_FIELDS, IDEA_PEOPLE, ideaNumbered, ideasBoard } from './testing';
@@ -279,5 +279,124 @@ describe('IdeaRow editing in place', () => {
       2,
       trigger(row('IDEA-38'), area.id),
     ]);
+  });
+});
+
+describe('IdeaRow person and several-of-a-list fields', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.body.replaceChildren();
+  });
+
+  const SPONSOR: BoardField = {
+    ...IDEA_FIELDS.goal,
+    id: '019aa0c0-0000-7000-8000-000000000781',
+    name: 'Sponsor',
+    type: 'user',
+    role: null,
+    options: [],
+  };
+  const DEPOTS: BoardField = {
+    ...IDEA_FIELDS.goal,
+    id: '019aa0c0-0000-7000-8000-000000000782',
+    name: 'Depots',
+    type: 'multi_select',
+    role: null,
+    options: [
+      {
+        id: '019aa0c0-0000-7000-8000-000000000783',
+        label: 'Northgate',
+        color: 'st-todo',
+        retired: false,
+      },
+      {
+        id: '019aa0c0-0000-7000-8000-000000000784',
+        label: 'Riverside',
+        color: 'st-todo',
+        retired: false,
+      },
+    ],
+  };
+  /** IDEA-3 sponsored by `who`, in two depots; both fields shown on the rows, grouped by stage. */
+  const board = (who: string | null, people: PersonRef[], onBoard = true): IdeasBoard => {
+    const base = ideasBoard({ you: { onBoard, admin: false } });
+    return {
+      ...base,
+      fields: [...base.fields, SPONSOR, DEPOTS],
+      people,
+      view: {
+        ...base.view,
+        columns: [...DEFAULT_VIEW.columns, `field:${SPONSOR.id}`, `field:${DEPOTS.id}`],
+        group: 'stage',
+      },
+      items: base.items.map((item) =>
+        item.key === 'IDEA-3'
+          ? {
+              ...item,
+              customValues: {
+                ...item.customValues,
+                ...(who ? { [SPONSOR.id]: who } : {}),
+                [DEPOTS.id]: DEPOTS.options.map((each) => each.id),
+              },
+            }
+          : item,
+      ),
+    };
+  };
+
+  it('draws a person field’s value as the owner is drawn, by the name the board’s answer carries', async () => {
+    const { row } = await renderRows({}, board(IDEA_PEOPLE.piotr.id, [IDEA_PEOPLE.piotr], false));
+    const slot = row('IDEA-3').querySelector(`[data-slot="${SPONSOR.id}"]`)!;
+    expect(slot.querySelector('app-person-label')).not.toBeNull();
+    expect(slot.textContent?.replace(/\s+/g, ' ').trim()).toBe('Sponsor Piotr');
+  });
+
+  it('says “Someone” for a person the answer does not name, as the rail does', async () => {
+    const { row } = await renderRows({}, board(IDEA_PEOPLE.olek.id, [], false));
+    expect(row('IDEA-3').querySelector(`[data-slot="${SPONSOR.id}"]`)?.textContent).toContain(
+      'Someone',
+    );
+  });
+
+  it('changes a person field in place with the owner’s select, from the board’s people, and Clear while it holds someone', async () => {
+    const { row, writes, settle, fixture } = await renderRows(
+      {
+        'GET /projects/IDEA/people': PEOPLE,
+        'PATCH /issues/IDEA-3': answer({
+          customValues: { ...IDEA_3.customValues, [SPONSOR.id]: IDEA_PEOPLE.maja.id },
+        }),
+      },
+      board(IDEA_PEOPLE.piotr.id, [IDEA_PEOPLE.piotr]),
+    );
+    const sponsor = trigger(row('IDEA-3'), SPONSOR.id);
+    expect(named(sponsor)).toBe(`Sponsor Piotr for ${IDEA_3.title}`);
+    sponsor.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    sponsor.click();
+    await settle();
+    expect(document.querySelector('[role="searchbox"], input[type="search"]')).not.toBeNull();
+    expect(option('Clear')).toBeDefined();
+    option('Maja W.')!.click();
+    await settle();
+    expect(writes()).toEqual([
+      [
+        'PATCH',
+        '/issues/IDEA-3',
+        { version: 1, customValues: { [SPONSOR.id]: IDEA_PEOPLE.maja.id } },
+      ],
+    ]);
+    expect(row('IDEA-3').querySelector(`[data-slot="${SPONSOR.id}"]`)?.textContent).toContain(
+      'Maja W.',
+    );
+    void fixture;
+  });
+
+  it('reads a several-of-a-list value as words on one line with the whole of it in its title, changed on the idea’s page', async () => {
+    const { row } = await renderRows({}, board(null, []));
+    const slot = row('IDEA-3').querySelector<HTMLElement>(`[data-slot="${DEPOTS.id}"]`)!;
+    expect(slot.querySelector('app-select')).toBeNull();
+    const value = slot.querySelector<HTMLElement>('.value')!;
+    expect(value.textContent?.trim()).toBe('Northgate, Riverside');
+    expect(value.title).toBe('Northgate, Riverside');
+    expect(value.classList).toContain('several');
   });
 });

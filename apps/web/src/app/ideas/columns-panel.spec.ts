@@ -89,6 +89,29 @@ describe('ColumnsPanel', () => {
     document.querySelectorAll('app-columns-panel').forEach((each) => each.parentElement?.remove()),
   );
 
+  it('cuts a long field name at two lines with an ellipsis and keeps the whole name in its title', async () => {
+    const long = 'Customer segments that asked for it in the last two tenders and the one after';
+    const board = ideasBoard();
+    const { box } = await render({
+      ...board,
+      fields: board.fields.map((f) => (f.id === F.segments.id ? { ...f, name: long } : f)),
+    });
+    const name = box(long).parentElement!.querySelector<HTMLElement>('.name')!;
+    expect(name.title).toBe(long);
+    const style = getComputedStyle(name);
+    // The test DOM computes no line clamp: the rule that draws the name says it.
+    const rules = [...document.styleSheets].flatMap((sheet) => [...sheet.cssRules]);
+    expect(
+      rules.some(
+        (rule) =>
+          rule instanceof CSSStyleRule &&
+          name.matches(rule.selectorText) &&
+          /line-clamp:\s*2/.test(rule.cssText),
+      ),
+    ).toBe(true);
+    expect(style.overflow).toBe('hidden');
+  });
+
   it('lists the title first and fixed, then the shown columns in the view’s order in the app’s reorder list, then the rest unticked', async () => {
     const { el, names, box } = await render();
     const fixed = el.querySelector('.fixed');
@@ -148,6 +171,23 @@ describe('ColumnsPanel', () => {
     expect(words(row('Area'))).toContain(
       'Shared with another project: an Admin changes its options.',
     );
+  });
+
+  it('names the projects a shared field is set up in when the answer gives them', async () => {
+    const board = ideasBoard({
+      fields: Object.values(F).map((field) =>
+        field.id === F.area.id
+          ? { ...field, shared: true, sharedWith: ['Depot floor', 'Dispatch'] }
+          : field.id === F.category.id
+            ? { ...field, shared: true, sharedWith: ['Dispatch'] }
+            : field,
+      ),
+    });
+    const { row } = await render(board);
+    expect(words(row('Area'))).toContain(
+      'Shared with Depot floor and Dispatch: an Admin changes its options.',
+    );
+    expect(words(row('Category'))).toContain('Shared with Dispatch: an Admin changes its options.');
   });
 
   it('gives a reader no Options and no Add a field, and keeps their own columns', async () => {

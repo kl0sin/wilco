@@ -27,6 +27,7 @@ const PIOTR: PersonRef = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Pi
     [error]="error()"
     [glyphs]="glyphs()"
     [quietEmpty]="quiet()"
+    [scale]="scale()"
     (changed)="sent.push($event)"
   />`,
 })
@@ -37,6 +38,7 @@ class Host {
   readonly error = signal<string | null>(null);
   readonly glyphs = signal(true);
   readonly quiet = signal(false);
+  readonly scale = signal(false);
   readonly people = [JAN, PIOTR];
   readonly sent: (CustomValue | null)[] = [];
 }
@@ -74,7 +76,7 @@ async function render(
   field: ProjectField,
   value: CustomValue | null | undefined,
   canEdit = true,
-  look: { glyphs?: boolean; quiet?: boolean } = {},
+  look: { glyphs?: boolean; quiet?: boolean; scale?: boolean } = {},
 ) {
   TestBed.configureTestingModule({
     providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } }],
@@ -86,6 +88,7 @@ async function render(
   host.canEdit.set(canEdit);
   host.glyphs.set(look.glyphs ?? true);
   host.quiet.set(look.quiet ?? false);
+  host.scale.set(look.scale ?? false);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const settle = () => fixture.whenStable();
@@ -445,6 +448,37 @@ describe('CustomFieldProperty', () => {
       expect([text(label), label?.closest('.option')?.getAttribute('title')]).toEqual([word, word]);
       TestBed.resetTestingModule();
     }
+  });
+
+  // Ideas polish 10: an idea's scale fields (Impact, Effort) draw the scale's ticks with the word, as the list's rows do; the select's behaviour and name stay.
+  it('draws a scale field’s value as its ticks with the word, in the trigger and read-only, when told to', async () => {
+    const levels = CUSTOMER.options.filter((option) => !option.retired).map((o) => o.label);
+    const pick = await render(CUSTOMER, CUSTOMER.options[1]?.id, true, {
+      glyphs: false,
+      scale: true,
+    });
+    const ticks = pick.control()?.querySelectorAll('app-scale-ticks i');
+    expect([
+      ticks?.length,
+      pick.control()?.querySelectorAll('app-scale-ticks i.on').length,
+    ]).toEqual([levels.length, 2]);
+    expect(text(pick.control()?.querySelector('app-scale-ticks .word.shown'))).toBe('contoso ltd');
+    expect(nameOf(pick.control())).toBe('Customer: Contoso Ltd');
+    pick.control()?.click();
+    await pick.settle();
+    expect(options()).toEqual(['Northwind', 'Contoso Ltd', 'Tailspin', 'Clear']);
+    TestBed.resetTestingModule();
+    const read = await render(CUSTOMER, CUSTOMER.options[2]?.id, false, {
+      glyphs: false,
+      scale: true,
+    });
+    expect(read.el.querySelectorAll('app-scale-ticks i.on').length).toBe(3);
+    TestBed.resetTestingModule();
+    const empty = await render(CUSTOMER, null, true, { glyphs: false, scale: true });
+    expect(empty.el.querySelector('app-scale-ticks')).toBeNull();
+    TestBed.resetTestingModule();
+    const plain = await render(CUSTOMER, CUSTOMER.options[1]?.id, true, { glyphs: false });
+    expect(plain.el.querySelector('app-scale-ticks')).toBeNull();
   });
 
   // Ideas review 4: an idea's Details draw an option as its word alone, a multi-select as its words joined (ideas design, the template's fields: "the word", "the words joined").

@@ -273,6 +273,24 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       expect(row('Stage').querySelector('button, app-select')).toBeNull();
     });
 
+    it('draws Impact and Effort as the scale’s ticks with the word, as the list’s rows do, and the other lists as words', async () => {
+      const { el } = await render(3);
+      const rows = [...el.querySelectorAll('app-details-rail dl > div')];
+      const row = (term: string) =>
+        rows.find((each) => tidy(each.querySelector('dt')?.textContent) === term)!;
+      for (const [term, word] of [
+        ['Impact', 'very high'],
+        ['Effort', 'high'],
+      ] as const) {
+        expect(row(term).querySelector('app-select app-scale-ticks')).not.toBeNull();
+        expect(tidy(row(term).querySelector('app-scale-ticks .word.shown')?.textContent)).toBe(
+          word,
+        );
+      }
+      for (const term of ['Horizon', 'Category', 'Confidence'])
+        expect(row(term).querySelector('app-scale-ticks')).toBeNull();
+    });
+
     it('draws an empty field with nothing at rest and “Set” for hover and focus, for people on the board', async () => {
       const { el } = await render(21);
       const rows = [...el.querySelectorAll('app-details-rail dl > div')];
@@ -488,6 +506,72 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       expect(order.lastIndexOf('GET /ideas/IDEA-21')).toBeGreaterThan(
         order.indexOf('POST /issues/IDEA-21/transition'),
       );
+    });
+
+    // Polish 11: a move saved, the idea's state not read (offline at that second): never the open form under the done pill.
+    describe('when the state is not read again after a saved move', () => {
+      const notDoing = STAGES.closed;
+      const reason = 'Drivers already scan returns at the depot.';
+      const after = async () => {
+        const page = await render(21, {
+          routes: {
+            'POST /issues/IDEA-21/transition': ok({
+              ...ideaIssue(21),
+              status: notDoing,
+              version: 3,
+              transitions: [],
+            }),
+            'GET /ideas/IDEA-21': [
+              ok(ideaState(21)),
+              'offline',
+              ok(
+                ideaState(21, {
+                  doneWords: { note: reason, by: IDEA_PEOPLE.olek, at: '2026-11-27T09:30:00.000Z' },
+                }),
+              ),
+            ],
+          },
+        });
+        await moveTo(page.el, page.fixture, 'Not doing');
+        const note = page.el.querySelector<HTMLTextAreaElement>('app-move-panel textarea')!;
+        note.value = reason;
+        note.dispatchEvent(new Event('input'));
+        await page.fixture.whenStable();
+        page.el.querySelector<HTMLButtonElement>('app-move-panel [data-move]')!.click();
+        await vi.waitFor(() =>
+          expect(page.text('app-idea-head [role="alert"]')).toBe('The idea could not be read.'),
+        );
+        return page;
+      };
+
+      it('says the idea could not be read, with Try again, in place of the open form', async () => {
+        const { el, text } = await after();
+        expect(text('app-issue-header .keyline')).toContain('Not doing');
+        expect(el.querySelector('app-idea-head .now')).toBeNull();
+        expect(el.querySelector('app-idea-head button.post')).toBeNull();
+        expect(el.querySelector('app-update-composer')).toBeNull();
+        expect(text('app-idea-head app-page-state button')).toBe('Try again');
+      });
+
+      it('reads it once more when the page is next focused', async () => {
+        const { el, text, server } = await after();
+        el.querySelector<HTMLButtonElement>('app-idea-head app-page-state button')!.focus();
+        window.dispatchEvent(new Event('focus'));
+        await vi.waitFor(() => expect(text('app-idea-head .reason')).toContain(reason));
+        expect(el.querySelector('app-idea-head app-page-state')).toBeNull();
+        await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+        // Once: the open, the read that failed, the read on focus.
+        expect(server.calls.filter((call) => call.path === '/ideas/IDEA-21')).toHaveLength(3);
+      });
+
+      it('reads it again on Try again', async () => {
+        const { el, text, fixture } = await after();
+        el.querySelector<HTMLButtonElement>('app-idea-head app-page-state button')!.click();
+        await fixture.whenStable();
+        await vi.waitFor(() => expect(text('app-idea-head .reason')).toContain(reason));
+        expect(el.querySelector('app-idea-head app-page-state')).toBeNull();
+        await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
+      });
     });
 
     it('opens the move panel from the command menu’s Move too, never moving an idea without it', async () => {

@@ -22,6 +22,7 @@ import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { PropertyDirective } from '../ui/atoms/property';
+import { ScaleTicks } from '../ui/atoms/scale-ticks';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { Switch } from '../ui/atoms/switch';
 import { FilterMenu, type FilterOption } from '../ui/molecules/filter-menu';
@@ -54,6 +55,7 @@ const CLEAR = '';
     PropertyDirective,
     Select,
     SelectOptionTemplate,
+    ScaleTicks,
     StatusGlyph,
     Switch,
   ],
@@ -71,6 +73,10 @@ export class CustomFieldProperty {
   readonly error = input<string | null>(null);
   /** An idea's Details (ideas design, "Details"): an empty value reads nothing at rest and "Set" on hover or focus, in place of "None". */
   readonly quietEmpty = input(false, { transform: (value: boolean | '') => value !== false });
+  /** A select drawn as a scale (an idea's Impact and Effort, ideas design, "The idea's own fields"): its value as the scale's ticks with the word, as the Ideas list's rows draw it, in the trigger and read-only; the options stay words. */
+  readonly scale = input(false);
+  /** The scale's levels: the active options' words, lowest first. */
+  protected readonly levels = computed(() => this.activeOptions().map((option) => option.label));
   /** Options drawn with their glyphs, a multi-select's as chips; false on an idea's Details, where an option is its word and a multi-select its words joined (ideas design, the template's fields). */
   readonly glyphs = input(true);
   readonly changed = output<CustomValue | null>();

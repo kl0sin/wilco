@@ -114,6 +114,33 @@ describe('the transparency exception', () => {
     const hiddenLinks = [await attach(epic), await attach(task)];
     visibleLinkId = await attach(visibleEpic);
 
+    // Two board fields set up elsewhere: Dock zone in Depot floor only, Route band in Dispatch and Depot floor. A reader without Dispatch may learn Depot floor's name for the first, and no name for the second.
+    for (const [name, keys] of [
+      ['Dock zone', ['DPF']],
+      ['Route band', ['DSP', 'DPF']],
+    ] as const) {
+      const field = (
+        await as(f.anna)
+          .post('/ideas/fields', {
+            name,
+            type: 'select',
+            options: [{ label: 'One', color: 'st-todo' }],
+          })
+          .expect(201)
+      ).body as { id: string };
+      for (const key of keys) {
+        const settings = (await as(f.anna).get(`/projects/${key}/settings`).expect(200)).body;
+        await as(f.anna)
+          .put(`/projects/${key}/fields/${field.id}`, {
+            version: settings.project.configVersion as number,
+            enabled: true,
+            required: false,
+            typeIds: null,
+          })
+          .expect(200);
+      }
+    }
+
     // Everything of Dispatch a reader must not learn: its key and name, its statuses, every hidden issue's key, title and id, its assignee, the hidden links and the project's id.
     const ids = await rows(
       sql<{ id: string }>`
@@ -193,6 +220,57 @@ describe('the transparency exception', () => {
       expect(leaksIn(state, [HIDDEN_EPIC], [])).toEqual(['$.items[1].title holds ' + HIDDEN_EPIC]);
     });
   }
+
+  it('names the projects a shared field is set up in only to a reader who reads every one of them', async () => {
+    const sharedOf = async (who: Person) =>
+      Object.fromEntries(
+        (
+          (await as(who).get('/ideas').expect(200)).body as {
+            fields: { name: string; shared: boolean; sharedWith: string[] }[];
+          }
+        ).fields
+          .filter((field) => field.shared)
+          .map((field) => [field.name, field.sharedWith]),
+      );
+    for (const who of [f.piotr, jan]) {
+      const shared = await sharedOf(who);
+      expect(shared).toEqual({ 'Dock zone': ['Depot floor'], 'Route band': [] });
+      expectNoLeak(shared);
+    }
+    expect(await sharedOf(tom)).toEqual({
+      'Dock zone': ['Depot floor'],
+      'Route band': ['Depot floor', 'Dispatch'],
+    });
+  });
+
+  it('names on the board only the people its rows’ person fields hold who read the board, never its whole people', async () => {
+    // Sponsor, a person field added from the board: the idea's is Piotr; another idea's is Olek B., disabled since, who reads nothing now.
+    const sponsor = (
+      (await as(f.anna).post('/ideas/fields', { name: 'Sponsor', type: 'user' }).expect(201))
+        .body as { id: string }
+    ).id;
+    const olek = await signInAs(f.app, 'olek@example.com', 'Olek B.');
+    const other = await putIdea(f, 'Weekly delivery summary for each customer');
+    for (const [issue, who] of [
+      [idea, f.piotr],
+      [other, olek],
+    ] as const) {
+      const now = issueSchema.parse((await as(f.anna).get(`/issues/${issue.key}`)).body);
+      await as(f.anna)
+        .patch(`/issues/${issue.key}`, {
+          version: now.version,
+          customValues: { [sponsor]: who.userId },
+        })
+        .expect(200);
+    }
+    await rows(sql`update "user" set disabled_at = now() where id = ${olek.userId}::uuid`);
+    for (const who of [f.piotr, jan]) {
+      const board = (await as(who).get('/ideas').expect(200)).body as { people: unknown };
+      expect(board.people).toEqual([{ id: f.piotr.userId, name: 'Piotr', image: null }]);
+      expectNoLeak(board);
+      expect(leaksIn(board, ['Olek B.'], [])).toEqual([]);
+    }
+  });
 
   it('gives Tom R., who reads Dispatch, the hidden epic as a visible row and no other hidden work', async () => {
     const state = (await as(tom).get(`/ideas/${idea.key}`).expect(200)).body as {

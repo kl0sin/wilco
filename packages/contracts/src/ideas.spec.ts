@@ -272,6 +272,7 @@ describe('a field of the board', () => {
     role: 'horizon',
     optionRoles: { '019aa0c0-0000-7000-8000-0000000000f9': 'now' },
     shared: false,
+    sharedWith: [],
   } as const;
   it('names its role, look, option roles and whether it is shared', () => {
     expect(z.parse(boardFieldSchema, horizon)).toEqual(horizon);
@@ -332,6 +333,7 @@ describe('a field of the board', () => {
       boardView: view,
       items: [ROW],
       truncated: false,
+      people: [{ id: '019aa0c0-0000-7000-8000-000000000041', name: 'Piotr', image: null }],
     };
     expect(z.parse(ideasBoardSchema, board)).toEqual(board);
   });

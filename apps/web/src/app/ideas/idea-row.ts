@@ -35,6 +35,14 @@ type Fact =
       label: string | null;
       value: string;
       edit: boolean;
+    }
+  | {
+      kind: 'person';
+      id: string;
+      field: BoardField;
+      label: string;
+      person: PersonRef;
+      edit: boolean;
     };
 
 /** A choice of a fact's property select: an option (drawn as ticks for a scale), Clear, or what the trigger shows for an empty field (its name) or a value the field no longer offers. */
@@ -46,15 +54,15 @@ interface FieldChoice extends SelectOption<string | null> {
 }
 const CLEAR = '';
 
-/** A person to choose as the owner, drawn by its face (the rail's `PersonOption`, `issues/property-options.ts`: a feature never imports another). */
-type PersonOption = SelectOption<string | null> & { face: PersonRef | null };
+/** A person to choose as the owner or a person field's value, drawn by its face (the rail's `PersonOption`, `issues/property-options.ts`: a feature never imports another); `clear` for a person field's Clear. */
+type PersonOption = SelectOption<string | null> & { face: PersonRef | null; clear?: boolean };
 const personOption = (person: PersonRef): PersonOption => ({
   value: person.id,
   label: person.name,
   face: person,
 });
 
-/** The words of a field's value on the row; null when it says nothing. A person field's value is an id the board does not name: drawn from delivery 5, with the views. */
+/** The words of a field's value on the row; null when it says nothing. A person field is drawn by its face and name, not in words. */
 function valueWords(
   field: BoardField,
   value: CustomValue | undefined,
@@ -154,7 +162,21 @@ function valueWords(
             </span>
           }
           @for (fact of facts(); track fact.id) {
-            @if (fact.edit) {
+            @if (fact.kind === 'person') {
+              <span class="fact person" [attr.data-slot]="fact.id">
+                @if (fact.edit) {
+                  <ng-container
+                    [ngTemplateOutlet]="personSelect"
+                    [ngTemplateOutletContext]="{ $implicit: fact.field }"
+                  />
+                } @else {
+                  <small>{{ fact.label }}</small>&ngsp;<app-person-label
+                    [person]="fact.person"
+                    [size]="22"
+                  />
+                }
+              </span>
+            } @else if (fact.edit) {
               <span
                 [class]="fact.kind === 'scale' ? 'slot scale' : 'fact'"
                 [attr.data-slot]="fact.id"
@@ -195,7 +217,12 @@ function valueWords(
                 @if (fact.label) {
                   <small>{{ fact.label }}</small>
                 }
-                <span class="value">{{ fact.value }}</span>
+                <span
+                  class="value"
+                  [class.several]="fact.field.type === 'multi_select'"
+                  [attr.title]="fact.field.type === 'multi_select' ? fact.value : null"
+                  >{{ fact.value }}</span
+                >
               </span>
             }
           }
@@ -208,31 +235,38 @@ function valueWords(
                 "
                 [attr.data-slot]="field.id"
               >
-                <app-select
-                  look="property"
-                  quiet
-                  roving
-                  [options]="choices(field)"
-                  [value]="valueOf(field)"
-                  controlled
-                  [fallback]="shownOf(field)"
-                  [busy]="acts!.isSaving(row.key, field.id)"
-                  [label]="field.name"
-                  [about]="about()"
-                  (picked)="pickField(field, $event)"
-                >
-                  <ng-template
-                    appSelectOption
-                    [appSelectOptionOf]="choices(field)"
-                    let-option
-                    let-inTrigger="inTrigger"
+                @if (field.type === 'user') {
+                  <ng-container
+                    [ngTemplateOutlet]="personSelect"
+                    [ngTemplateOutletContext]="{ $implicit: field }"
+                  />
+                } @else {
+                  <app-select
+                    look="property"
+                    quiet
+                    roving
+                    [options]="choices(field)"
+                    [value]="valueOf(field)"
+                    controlled
+                    [fallback]="shownOf(field)"
+                    [busy]="acts!.isSaving(row.key, field.id)"
+                    [label]="field.name"
+                    [about]="about()"
+                    (picked)="pickField(field, $event)"
                   >
-                    <ng-container
-                      [ngTemplateOutlet]="choice"
-                      [ngTemplateOutletContext]="{ $implicit: option, inTrigger: inTrigger }"
-                    />
-                  </ng-template>
-                </app-select>
+                    <ng-template
+                      appSelectOption
+                      [appSelectOptionOf]="choices(field)"
+                      let-option
+                      let-inTrigger="inTrigger"
+                    >
+                      <ng-container
+                        [ngTemplateOutlet]="choice"
+                        [ngTemplateOutletContext]="{ $implicit: option, inTrigger: inTrigger }"
+                      />
+                    </ng-template>
+                  </app-select>
+                }
               </span>
             } @else {
               <small class="empty" [class.kept]="acts?.fresh() === field.id">{{
@@ -263,6 +297,46 @@ function valueWords(
         (cancelled)="acts?.close(row.key)"
       />
     }
+    <!-- A person field's select: the owner's (the board's people, found by typing), named by the field; the trigger draws the field's name and the face as the row draws them at rest, Clear last while it holds someone, as the rail's person field. -->
+    <ng-template #personSelect let-field>
+      <app-select
+        look="property"
+        quiet
+        roving
+        [class.unset]="valueOf(field) === null"
+        [options]="personChoices(field)"
+        [value]="valueOf(field)"
+        controlled
+        [fallback]="personShown(field)"
+        [busy]="acts!.isSaving(idea().key, field.id)"
+        searchable
+        [searchLabel]="findLabel"
+        [noMatch]="nobody"
+        [label]="field.name"
+        [about]="about()"
+        (pointerdown)="acts!.wantPeople()"
+        (focusin)="acts!.wantPeople()"
+        (picked)="pickField(field, $event)"
+      >
+        <ng-template
+          appSelectOption
+          [appSelectOptionOf]="personChoices(field)"
+          let-option
+          let-inTrigger="inTrigger"
+        >
+          @if (option.clear) {
+            <span class="clear"><app-icon name="close" [size]="10" />{{ option.label }}</span>
+          } @else if (!option.face) {
+            <small>{{ field.name }}</small>
+          } @else {
+            @if (inTrigger) {
+              <small>{{ field.name }}</small>&ngsp;
+            }
+            <app-person-label [person]="option.face" [size]="22" />
+          }
+        </ng-template>
+      </app-select>
+    </ng-template>
     <!-- A fact's value as its select draws it: in the trigger as the row draws it at rest, in the list the option alone. -->
     <ng-template #choice let-option let-inTrigger="inTrigger">
       @switch (option.look) {
@@ -400,7 +474,12 @@ function valueWords(
       font-size: var(--fs-caption);
       color: var(--text3);
     }
+    /* Several of a list, read-only here: on one line, cut with an ellipsis at a filter value's length twice over; the whole of it is its title. */
+    .several {
+      max-inline-size: calc(var(--space-20) * 12);
+    }
     /* A label and its value inside the property select's trigger, spaced as the read-only fact's gap spaces them. */
+    app-select small + app-person-label,
     app-select small + .value {
       margin-inline-start: calc(var(--space-14) / 2);
     }
@@ -473,6 +552,8 @@ export class IdeaRow {
   readonly fields = input.required<readonly BoardField[]>();
   /** The board's stages: a done idea in the first done one is Shipped, in any other Not doing. */
   readonly statuses = input<readonly Status[]>([]);
+  /** The people the board's answer names for its person fields (`IdeasBoard.people`). */
+  readonly people = input<readonly PersonRef[]>([]);
   /** People on the board see the empty fields they may fill named on hover. */
   readonly onBoard = input(false);
   readonly now = input.required<Date>();
@@ -511,6 +592,32 @@ export class IdeaRow {
     const owner = this.idea().owner;
     return owner ? personOption(owner) : undefined;
   });
+
+  /** A person by id: the answer's names, then the board's people once read (a value just picked), else "Someone", as the rail says it. */
+  private readonly named = computed(() => {
+    const names = new Map(this.people().map((person) => [person.id, person]));
+    for (const person of this.acts?.people() ?? []) names.set(person.id, person);
+    return names;
+  });
+  private personOf(id: string): PersonRef {
+    return this.named().get(id) ?? { id, name: $localize`Someone`, image: null };
+  }
+  /** A person field's choices: the board's people (the one it holds until they are read), then Clear while it holds someone. */
+  protected personChoices(field: BoardField): PersonOption[] {
+    const value = this.valueOf(field);
+    const people = this.acts?.people() ?? (value ? [this.personOf(value)] : []);
+    const list = people.map(personOption);
+    return value === null
+      ? list
+      : [...list, { value: CLEAR, label: this.clearWord, face: null, clear: true, divided: true }];
+  }
+  /** What a person field's trigger shows: the person it holds, or its name read as "None". */
+  protected personShown(field: BoardField): PersonOption {
+    const value = this.valueOf(field);
+    return value === null
+      ? { value: null, label: field.name, shownAs: this.noneWord, face: null }
+      : personOption(this.personOf(value));
+  }
 
   protected valueOf(field: BoardField): string | null {
     const value = this.idea().customValues[field.id];
@@ -621,6 +728,12 @@ export class IdeaRow {
         if (level === null && !edit) return [];
         return [{ kind: 'scale', id: field.id, field, label: field.name, levels, level, edit }];
       }
+      if (field.type === 'user') {
+        const id = values[field.id];
+        if (typeof id !== 'string' || id === '') return [];
+        const person = this.personOf(id);
+        return [{ kind: 'person', id: field.id, field, label: field.name, person, edit }];
+      }
       const value = valueWords(field, values[field.id], this.locale);
       if (value === null) return [];
       return [
@@ -635,8 +748,9 @@ export class IdeaRow {
       ];
     });
   });
-  /** A field the person changes on the row: a list field (a scale too), Horizon not on a done idea. Other kinds are read here and changed on the idea's page. */
+  /** A field the person changes on the row: a list field (a scale too), Horizon not on a done idea, and a person field. Other kinds (several of a list, text, number, date) are read here and changed on the idea's page. */
   protected editable(field: BoardField): boolean {
+    if (field.type === 'user') return true;
     return field.type === 'select' && !(field.role === 'horizon' && this.done());
   }
   /** The shown fields with no value one may fill, named at the end of the line on hover and focus: for people on the board, the list fields they change here (the empty scales wait in their own slots). */

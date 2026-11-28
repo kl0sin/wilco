@@ -66,6 +66,7 @@ const field = (
   role,
   optionRoles: {},
   shared: false,
+  sharedWith: [],
   ...extra,
 });
 const LEVELS = ['very low', 'low', 'medium', 'high', 'very high'];
@@ -627,6 +628,7 @@ export function ideasBoard(overrides: Partial<IdeasBoard> = {}): IdeasBoard {
     boardView: DEFAULT_VIEW,
     items: IDEAS,
     truncated: false,
+    people: [],
     ...overrides,
   };
 }

@@ -55,6 +55,7 @@ export const PAGE = 12;
               [rows]="group.rows"
               [columns]="columns()"
               [fields]="board.fields"
+              [people]="board.people"
               [statuses]="board.statuses"
               [onBoard]="board.you.onBoard"
               [now]="now()"

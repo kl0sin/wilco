@@ -20,7 +20,8 @@ import { IdeasStore } from './ideas.store';
 /** How long a change of the view rests before it is sent (ideas design, "Columns"): the last change wins. */
 export const VIEW_DEBOUNCE_MS = 400;
 
-const sameView = (a: BoardView, b: BoardView) =>
+/** Two views draw the same list: the same columns in the same order, grouping and sort. */
+export const sameView = (a: BoardView, b: BoardView) =>
   a.group === b.group && a.sort === b.sort && a.columns.join() === b.columns.join();
 
 /** A person field the view groups or sorts by needs the board's people for its names. */
@@ -38,6 +39,13 @@ function defaultRefusal(error: Refusal): string {
   if (error.code === 'project_archived')
     return $localize`The Ideas board is archived: its default view stays as it was.`;
   return $localize`The board’s default was not changed. Try again.`;
+}
+
+/** What a refused own view or reset says. */
+function viewRefusal(error: Refusal): string {
+  if (error.code === 'project_archived')
+    return $localize`The Ideas board is archived: your view stays as it was.`;
+  return $localize`Your view was not kept. Try again`;
 }
 
 /** What a refused field command says, beside the form; `errors` go to the form's own fields. */
@@ -86,7 +94,7 @@ export class IdeaViews {
     // A view grouped or sorted by a person field names its people.
     effect(() => {
       const board = this.store.board();
-      if (board && namesPeople(board.view, board.fields)) this.acts.wantPeople();
+      if (board && namesPeople(board.view, board.fields)) void this.acts.wantPeople();
     });
   }
 
@@ -128,23 +136,28 @@ export class IdeaViews {
       }
       // The controls go back to the view the server kept.
       if (this.kept) this.store.patchBoard({ view: this.kept });
-      this.toasts.show($localize`Your view was not kept. Try again`, 'failure');
+      this.toasts.show(viewRefusal(result.error), 'failure');
     });
   }
 
-  /** Reset to the board's: the person's own row deleted, then the board read again. Focus goes to Group, since Reset goes with the line. */
+  /** Reset to the board's: the person's own row deleted, then the board read again. Focus goes to Group, since Reset goes with the line; a refused reset leaves the line, and focus on Reset. */
   async reset(): Promise<void> {
     await this.flush();
     this.run++;
-    await trackPending(this.tasks, async () => {
+    const reset = await trackPending(this.tasks, async () => {
       const result = await this.api.delete('/ideas/view');
       if (!result.ok) {
-        this.toasts.show($localize`Your view was not kept. Try again`, 'failure');
-        return;
+        this.toasts.show(viewRefusal(result.error), 'failure');
+        return false;
       }
       await this.store.load();
+      return true;
     });
-    // Group, or the View menu where the three are one (390, or a full filter line): the button that is drawn.
+    if (reset) this.focusControls();
+  }
+
+  /** Group, or the View menu where the three are one (below 640 px): the button that is drawn, where focus goes when the view's line leaves with the button pressed. */
+  private focusControls(): void {
     afterNextRender(
       () => {
         const buttons = [
@@ -173,6 +186,9 @@ export class IdeaViews {
         return;
       }
       this.store.patchBoard({ boardView: result.data });
+      // The view is the board's now: the line leaves with Make default, so focus goes to the controls.
+      const now = this.store.board();
+      if (now && sameView(now.view, now.boardView)) this.focusControls();
       this.toasts.show(
         $localize`Everyone who has not changed their own view now opens on this one.`,
         'done',

@@ -48,9 +48,14 @@ import {
 
 const NARROW = '(width < 640px)';
 
-/** One row of an idea's Details: a built-in row, or a field the project shows (the idea's part says which, by role). */
+/** One row of an idea's Details: a built-in row, or a field the project shows (the idea's part says which, by role, and which are scales). */
 export type IdeaRailRow =
-  'health' | 'stage' | 'owner' | 'raised' | 'key' | { field: string; readOnly: boolean };
+  | 'health'
+  | 'stage'
+  | 'owner'
+  | 'raised'
+  | 'key'
+  | { field: string; readOnly: boolean; scale?: boolean };
 
 /** The issue's Details (issue-c-rail frames 01 to 08, issue-c frames 01, 05 and 09): a card of rows, a 96 px term (112 with the project's custom fields) and its value, 28 high (36 under 640, for touch), grouped by two hairlines into who, what and when. Status and Reporter are read-only (the status's control is the header's pill); Assignee, Type, Priority and Size are property selects that open inside the rail, the people with a search; Labels are chips with Edit labels; a standard issue has its Parent row after Sprint, an epic its Colour row there instead (a select of the five for a project Admin) and Size only when it has one (epics design); the project's custom fields for the issue's type follow in their own group (`app-custom-field-property`). A person who may not change the issue reads the same values without a control. Under 640 the rows fold into a closed Details disclosure that summarises the values. Emits each change only when it differs from the issue's value; the page saves it. The pickers are controlled: they show the issue's value, so a refused choice goes back with the issue the store puts back. */
 @Component({
@@ -232,6 +237,7 @@ export class DetailsRail {
       ? (this.project()?.fields.find((field) => field.id === row.field) ?? null)
       : null;
   protected readonly readOnly = (row: IdeaRailRow) => typeof row === 'object' && row.readOnly;
+  protected readonly scaleOf = (row: IdeaRailRow) => typeof row === 'object' && row.scale === true;
   protected readonly detailsName = $localize`Details`;
   protected readonly priorities = priorityOptions();
   /** The trigger draws the chip alone, so its name holds the chip's letters where the words do not ("Size: XL, Extra large"; the label is in the name, WCAG 2.5.3); "Size: Medium" holds its M already. */

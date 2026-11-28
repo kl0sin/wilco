@@ -4,6 +4,7 @@ import { Face } from '../ui/atoms/face';
 import { Icon } from '../ui/atoms/icon';
 import { CommentForm } from './comment-form';
 import { DESCRIPTION_EDITOR } from './description-field';
+import { IssueStore } from './issue.store';
 
 const LABEL = $localize`Comment`;
 const SEND = $localize`Comment`;
@@ -290,10 +291,15 @@ export class CommentComposer {
     this.form()?.focusEnd();
   }
 
+  /** The page's issue, where a page provides it: on an idea the line says the board's words (ideas design, "On the board"), as the Ideas list's reader line does. */
+  private readonly issueStore = inject(IssueStore, { optional: true });
+
   protected line(): string {
     const project = this.projectName();
-    return this.may() === 'archived'
-      ? $localize`${project}:project: is archived. Its comments can be read, not changed.`
+    if (this.may() === 'archived')
+      return $localize`${project}:project: is archived. Its comments can be read, not changed.`;
+    return this.issueStore?.issue()?.projectKind === 'ideas'
+      ? $localize`You can read ${project}:project:. Anyone on the board can add you to comment.`
       : $localize`You can read ${project}:project:. Members can comment.`;
   }
 

@@ -4,6 +4,7 @@ import {
   type BoardView,
   type IdeasBoard,
   type IdeaState,
+  type PersonRef,
   type PutBoardView,
   type ShownView,
   type Status,
@@ -14,7 +15,8 @@ import {
 import type { Kysely, Transaction } from 'kysely';
 import { allowed, projectRoleOf } from '../access/ability.js';
 import type { Access } from '../access/access.js';
-import { drifted, visibleProjectIds } from '../access/visible-projects.js';
+import { drifted, projectIdIs, readersOf, visibleProjectIds } from '../access/visible-projects.js';
+import { httpsImage } from '../people/https-image.js';
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { AuditLogService, byCaller } from '../audit/audit-log.service.js';
@@ -23,6 +25,7 @@ import { issueNotFound } from '../issues/issue.service.js';
 import { ideasBoardNotFound, lockBoardFor, onTheBoard } from '../projects/ideas-board.js';
 import { boardDefaultOf, deleteOwnView, NO_VIEW, putView } from './board-views.js';
 import { parseIssueKey } from '../issues/issue-key.js';
+import { settingsError } from '../projects/config-command.js';
 import {
   boardFieldsOf,
   hiddenDelivery,
@@ -48,7 +51,7 @@ export class IdeasService {
     private readonly audit: AuditLogService,
   ) {}
 
-  /** The board the caller reads, with every open idea (at most 1,000 by rank) and the done ones of the last 90 days, each with its state and share, and the caller's view or the board's. Six statements whatever the board's size. */
+  /** The board the caller reads, with every open idea (at most 1,000 by rank) and the done ones of the last 90 days, each with its state and share, and the caller's view or the board's. Six statements whatever the board's size, and a seventh for the people when a person field holds a value. */
   board(access: Access): Promise<IdeasBoard> {
     return snapshot(this.db, async (db) => {
       const project = await db
@@ -73,7 +76,7 @@ export class IdeasService {
         .orderBy('position')
         .orderBy('id')
         .execute();
-      const fields = await boardFieldsOf(db, project.id);
+      const fields = await boardFieldsOf(db, project.id, access);
       const views = await db
         .selectFrom('board_view')
         .select(['user_id', 'columns', 'group_by', 'sort_by'])
@@ -101,6 +104,12 @@ export class IdeasService {
       );
       const mine = asView(views.find((v) => v.user_id !== null));
       const shownIds = new Set(fields.map((field) => field.id));
+      const people = await namedPeople(
+        db,
+        project.id,
+        fields.filter((field) => field.type === 'user').map((field) => field.id),
+        rows,
+      );
       return {
         project: { key: project.key, name: project.name, archived: project.archived_at !== null },
         you: { onBoard: onTheBoard(role), admin: role === 'Admin' },
@@ -112,6 +121,7 @@ export class IdeasService {
           toIdeaRow(row, project.key, shownIds, shares.get(row.id) ?? shareFrom(undefined)),
         ),
         truncated: open.length > OPEN_CAP,
+        people,
       };
     });
   }
@@ -167,7 +177,7 @@ export class IdeasService {
     });
   }
 
-  /** PUT /ideas/view: the caller's own view, whether or not they are on the board (a reader's view is theirs too), answered as kept. */
+  /** PUT /ideas/view: the caller's own view, whether or not they are on the board (a reader's view is theirs too), answered as kept; 409 `project_archived` on an archived board. */
   saveView(access: Access, view: PutBoardView): Promise<ShownView> {
     return this.db.transaction().execute(async (trx) => {
       const board = await readBoard(trx, access);
@@ -177,7 +187,7 @@ export class IdeasService {
     });
   }
 
-  /** DELETE /ideas/view: back to the board's view; with no own view, the same answer. */
+  /** DELETE /ideas/view: back to the board's view; with no own view, the same answer; 409 `project_archived` on an archived board. */
   resetView(access: Access): Promise<ShownView> {
     return this.db.transaction().execute(async (trx) => {
       const board = await readBoard(trx, access);
@@ -213,13 +223,38 @@ export class IdeasService {
   }
 }
 
-/** The Ideas board the caller reads, else 404 `ideas_board_not_found`. */
+/** The people the rows' person field values name, among the board's readers (`GET /projects/:key/people`'s people), by name: a statement only when a value names someone. A person who no longer reads the board (disabled) is left out; the row says "Someone", as the rail does. */
+async function namedPeople(
+  db: Kysely<DB>,
+  boardId: string,
+  personFields: readonly string[],
+  rows: readonly { custom_values: unknown }[],
+): Promise<PersonRef[]> {
+  const ids = new Set<string>();
+  for (const row of rows) {
+    const values = (row.custom_values ?? {}) as Record<string, unknown>;
+    for (const field of personFields) {
+      const value = values[field];
+      if (typeof value === 'string' && value !== '') ids.add(value);
+    }
+  }
+  if (ids.size === 0) return [];
+  const found = await readersOf(db, projectIdIs(db, boardId))
+    .where('user.id', 'in', [...ids])
+    .orderBy('user.name')
+    .orderBy('user.id')
+    .execute();
+  return found.map((row) => ({ id: row.id, name: row.name, image: httpsImage(row.image) }));
+}
+
+/** The Ideas board the caller reads, held for key share so an archive waits for the command (or the command for it), else 404 `ideas_board_not_found`; 409 `project_archived` on an archived board, which changes no view (Ideas design, "Permissions and visibility"). */
 async function readBoard(db: Kysely<DB>, access: Access): Promise<{ id: string }> {
   const board = await db
     .selectFrom('project')
-    .select(['id', 'visibility'])
+    .select(['id', 'visibility', 'archived_at'])
     .where('kind', '=', 'ideas')
     .where('id', 'in', visibleProjectIds(db, access))
+    .forKeyShare()
     .executeTakeFirst();
   if (
     !board ||
@@ -230,7 +265,8 @@ async function readBoard(db: Kysely<DB>, access: Access): Promise<{ id: string }
     )
   )
     throw ideasBoardNotFound();
-  return board;
+  if (board.archived_at !== null) throw settingsError.archived();
+  return { id: board.id };
 }
 
 /** A view as it is kept (Ideas design, "A stored view never breaks the list"): a group on a shown field that cannot group (several of a list, text, number, date, a checkbox) is refused, 422; ids of fields not shown in Ideas are dropped (a column skipped, a group fallen back to the board's, a sort to our order), so a page loaded before a field was retired still saves; a column sent twice is kept once. */

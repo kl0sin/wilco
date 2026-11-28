@@ -1,4 +1,4 @@
-import { Injectable, PendingTasks, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, PendingTasks, inject, signal } from '@angular/core';
 import { ideaStateSchema, type IdeaState, type Issue } from '@wilco/contracts';
 import { ApiClient } from '../api/api-client';
 import { trackPending } from '../api/pending';
@@ -18,6 +18,10 @@ export class IdeaPageState {
   readonly board = this.ideas.board;
   private run = 0;
 
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.focusWait?.abort());
+  }
+
   /** `stage`: the idea's stage the read goes with (`stageOf`). */
   open(key: string, stage?: Issue['status']): Promise<void> {
     return trackPending(this.tasks, async () => {
@@ -31,16 +35,35 @@ export class IdeaPageState {
     });
   }
 
-  /** Reads the idea's state again after an attach, a detach or their Undo, keeping the one shown until the answer comes (the header and Delivered by never blank, nothing replays its fade); a failed read keeps it too. `stage`: the new stage after a move answered on the page, which the answer then goes with; without it the stage stays. */
+  /** Reads the idea's state again after an attach, a detach or their Undo, keeping the one shown until the answer comes (the header and Delivered by never blank, nothing replays its fade); a failed read keeps it too. `stage`: the new stage after a move answered on the page, which the answer then goes with; without it the stage stays. A failed read after a saved move does not keep it: the state shown is the old stage's (an open form under a done pill), so the idea's part says it could not be read, with Try again, and the state is read once more when the page is next focused. */
   refresh(key: string, stage?: Issue['status']): Promise<void> {
     return trackPending(this.tasks, async () => {
       const run = ++this.run;
       const result = await this.api.get(`/ideas/${encodeURIComponent(key)}`, ideaStateSchema);
       const kept = this.answer()?.key === key ? this.answer()?.stage : undefined;
-      if (run === this.run && result.ok)
-        this.answer.set({ key, state: result.data, stage: stage ?? kept });
+      if (run !== this.run) return;
+      if (result.ok) this.answer.set({ key, state: result.data, stage: stage ?? kept });
+      else if (stage !== undefined || this.answer()?.state === null) {
+        this.answer.set({ key, state: null, stage: stage ?? kept });
+        this.againOnFocus(key);
+      }
     });
   }
+
+  /** One read more when the window is next focused, while the idea's state is still not read; one such wait at a time, gone with the app. */
+  private againOnFocus(key: string): void {
+    this.focusWait?.abort();
+    const wait = (this.focusWait = new AbortController());
+    window.addEventListener(
+      'focus',
+      () => {
+        const answer = this.answer();
+        if (answer?.key === key && answer.state === null) void this.refresh(key);
+      },
+      { once: true, signal: wait.signal },
+    );
+  }
+  private focusWait: AbortController | null = null;
 
   /** What "Post an update", "Post the first update", Details' Health and the command menu call: the shown Status updates puts the caret in its composer. */
   private composer: (() => void) | null = null;

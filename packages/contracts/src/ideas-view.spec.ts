@@ -46,6 +46,7 @@ const field = (
   role: null,
   optionRoles: {},
   shared: false,
+  sharedWith: [],
   ...extra,
 });
 const NOW = option(1, 'Now');

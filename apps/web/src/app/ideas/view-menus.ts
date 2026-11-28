@@ -62,6 +62,15 @@ function sortWords(field: BoardField, reverse: boolean): string {
   return $localize`${name}:name:, Z to A`;
 }
 
+/** The menus' distance from their button (MENU_POSITIONS) and the window margin the app's overlays keep. */
+const MENU_OFFSET = 8;
+const MENU_MARGIN = 16;
+/** MENU_POSITIONS for a panel that carries the window's margin as its own (`.panel`'s block margin): the CDK menu places its pane inside the window, margin and all, and the panel stands 8 px from its button as every menu does. */
+const MARGINED_POSITIONS = MENU_POSITIONS.map((position) => ({
+  ...position,
+  offsetY: (position.offsetY ?? 0) + (position.originY === 'bottom' ? -MENU_MARGIN : MENU_MARGIN),
+}));
+
 /**
  * How the Ideas list is drawn (ideas design, "The header", "Sort", "Columns"; the prototype's `.vctl`): Group and Sort as quiet text buttons with their value in semibold ("Group: Horizon", "Sort: Our order") opening the app's menus of radio items, then a hairline and Columns, which opens the Columns panel (`app-columns-panel`) as a non-modal dialog on the app's menu panel, focus kept inside it until Escape or a click outside. Group offers the board's list and person fields, owner, stage, health or nothing (never a field an idea holds several values of); Sort offers our order, the built-ins with their directions and each shown field, a scale both ways, and says out of our order how to move ideas by hand. Below 640 px the three are one "View" menu: Group by, Sort, then "Columns…". Presentational: it emits the view the person chose; the page keeps it.
  */
@@ -87,10 +96,12 @@ function sortWords(field: BoardField, reverse: boolean): string {
         type="button"
         appButton="ghost"
         size="md"
+        #groupButton
         class="ctl"
         [title]="groupTitle()"
         [cdkMenuTriggerFor]="groupMenu"
-        [cdkMenuPosition]="positions"
+        [cdkMenuPosition]="menuPositions"
+        (cdkMenuOpened)="measure(groupButton)"
       >
         <span
           ><ng-container i18n>Group:</ng-container>&ngsp;<b>{{ groupName() }}</b></span
@@ -100,10 +111,12 @@ function sortWords(field: BoardField, reverse: boolean): string {
         type="button"
         appButton="ghost"
         size="md"
+        #sortButton
         class="ctl"
         [title]="sortTitle()"
         [cdkMenuTriggerFor]="sortMenu"
-        [cdkMenuPosition]="positions"
+        [cdkMenuPosition]="menuPositions"
+        (cdkMenuOpened)="measure(sortButton)"
       >
         <span
           ><ng-container i18n>Sort:</ng-container>&ngsp;<b>{{ sortName() }}</b></span
@@ -130,13 +143,21 @@ function sortWords(field: BoardField, reverse: boolean): string {
       size="md"
       class="ctl view"
       [cdkMenuTriggerFor]="viewMenu"
-      [cdkMenuPosition]="positions"
+      [cdkMenuPosition]="menuPositions"
+      (cdkMenuOpened)="measure(viewButton)"
     >
       <span i18n>View</span><app-icon name="chevron-down" [size]="10" />
     </button>
 
     <ng-template #groupMenu>
-      <div appMenuPanel class="panel" cdkMenu aria-label="Group by" i18n-aria-label>
+      <div
+        appMenuPanel
+        class="panel"
+        [style.--menu-room.px]="room()"
+        cdkMenu
+        aria-label="Group by"
+        i18n-aria-label
+      >
         <p class="heading" aria-hidden="true" i18n>Group by</p>
         @for (choice of groups(); track choice.value) {
           <button
@@ -152,7 +173,7 @@ function sortWords(field: BoardField, reverse: boolean): string {
       </div>
     </ng-template>
     <ng-template #sortMenu>
-      <div appMenuPanel class="panel">
+      <div appMenuPanel class="panel" [style.--menu-room.px]="room()">
         <div cdkMenu class="items" aria-label="Sort" i18n-aria-label>
           <p class="heading" aria-hidden="true" i18n>Sort</p>
           @for (choice of sorts(); track choice.value) {
@@ -173,7 +194,7 @@ function sortWords(field: BoardField, reverse: boolean): string {
       </div>
     </ng-template>
     <ng-template #viewMenu>
-      <div appMenuPanel class="panel" cdkMenu>
+      <div appMenuPanel class="panel" [style.--menu-room.px]="room()" cdkMenu>
         <div cdkMenuGroup class="items" aria-label="Group by" i18n-aria-label>
           <p class="heading" aria-hidden="true" i18n>Group by</p>
           @for (choice of groups(); track choice.value) {
@@ -294,7 +315,10 @@ function sortWords(field: BoardField, reverse: boolean): string {
       --menu-min-width: 220px;
       max-inline-size: calc(100vw - 2 * var(--space-16));
       --view-menu-tallest: 520px;
-      max-block-size: min(var(--view-menu-tallest), 70dvh);
+      /* Never past the window's 16 px margin on the side it opens to: the margin is the panel's own (MARGINED_POSITIONS), so the menu opens on a side only where panel and margin fit, and its height is capped to the larger side's room (measure()), which holds the panel's padding too. */
+      box-sizing: border-box;
+      margin-block: var(--space-16);
+      max-block-size: min(var(--view-menu-tallest), 70dvh, var(--menu-room, 70dvh));
       overflow-y: auto;
     }
     .items {
@@ -354,8 +378,16 @@ export class ViewMenus {
   private readonly panel = viewChild(ColumnsPanel);
   private readonly overlay = viewChild(CdkConnectedOverlay);
   protected readonly positions = MENU_POSITIONS;
+  protected readonly menuPositions = MARGINED_POSITIONS;
   protected readonly columnsOpen = signal(false);
+  /** The height Group's, Sort's or the View menu's panel may take: the larger room under or over its button, less the menu's 8 px offset and the window's 16 px margin, which other overlays keep with a viewport margin and a CDK menu cannot. Measured as the menu opens, before it is placed, so it opens on the side that holds it and never touches the window's edge. */
+  protected readonly room = signal<number | null>(null);
   protected readonly anchor = signal<HTMLElement | null>(null);
+
+  protected measure(button: HTMLElement): void {
+    const { top, bottom } = button.getBoundingClientRect();
+    this.room.set(Math.max(window.innerHeight - bottom, top) - MENU_OFFSET - MENU_MARGIN);
+  }
 
   private readonly fieldOf = (id: string) =>
     this.board().fields.find((field) => `field:${field.id}` === id);
@@ -474,9 +506,9 @@ export class ViewMenus {
     }
   }
 
-  /** A list field added: the panel closes so its menu can open on the first row; any other stays in the panel, its checkbox focused. */
+  /** A list or person field added: the panel closes so its menu can open on the first row; any other (several of a list too, which the row only reads) stays in the panel, its checkbox focused. */
   protected addedField(field: BoardField): void {
-    if (field.type === 'select') this.closeColumns(false);
+    if (field.type === 'select' || field.type === 'user') this.closeColumns(false);
     this.added.emit(field);
   }
 }

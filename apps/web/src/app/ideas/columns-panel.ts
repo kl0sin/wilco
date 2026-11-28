@@ -3,6 +3,7 @@ import {
   Component,
   ElementRef,
   Injector,
+  LOCALE_ID,
   afterNextRender,
   computed,
   inject,
@@ -226,12 +227,10 @@ interface Column {
             [attr.aria-keyshortcuts]="on ? 'Alt+ArrowUp Alt+ArrowDown' : null"
             (change)="toggle(column.id, on)"
             (keydown)="key($event, column)"
-          />{{ column.name }}</label
+          /><span class="name" [title]="column.name">{{ column.name }}</span></label
         >
         @if (column.field?.shared && isList(column.field)) {
-          <small class="shared" i18n
-            >Shared with another project: an Admin changes its options.</small
-          >
+          <small class="shared">{{ sharedSentence(column.field) }}</small>
         }
         @if (column.id === board().view.group) {
           <small class="grouped under" i18n>Shown as the groups</small>
@@ -262,6 +261,14 @@ interface Column {
     </ng-template>
   `,
   styles: `
+    /* A row's first line: 34 px, or inside the list the Move buttons' height (touch). Declared where it is used, so it reads the list's own --reorder-move. */
+    .named,
+    .line {
+      --columns-line: max(
+        calc(var(--control-md) + var(--space-2)),
+        var(--reorder-move, calc(var(--control-md) + var(--space-2)))
+      );
+    }
     :host {
       display: flex;
       flex-direction: column;
@@ -305,7 +312,7 @@ interface Column {
     .line {
       display: grid;
       grid-template-columns: auto minmax(0, 1fr) auto;
-      align-items: center;
+      align-items: start;
       column-gap: var(--space-8);
       min-block-size: calc(var(--control-md) + var(--space-2));
       padding: 0 var(--space-6) 0 var(--space-4);
@@ -315,11 +322,17 @@ interface Column {
     .line:not(.fixed):hover {
       background: var(--hover);
     }
+    /* The row's controls stay on its first line when a long name takes two: each sits in a box of the row's height at its top. */
     .end {
       display: flex;
       align-items: center;
       gap: var(--space-6);
       justify-self: end;
+      min-block-size: var(--columns-line);
+    }
+    .fixed > .room,
+    .fixed > .kind {
+      align-self: center;
     }
     .room {
       inline-size: var(--space-14);
@@ -335,16 +348,43 @@ interface Column {
       flex-direction: column;
       gap: var(--space-2);
       min-inline-size: 0;
+      /* The name's first line in the middle of the row's first line. */
+      padding-block: calc((var(--columns-line) - var(--space-24)) / 2);
+    }
+    .fixed label {
+      align-self: center;
+      align-items: center;
+    }
+    .fixed label > input {
+      margin-block-start: 0;
     }
     label {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: var(--space-10);
       min-block-size: var(--space-24);
       cursor: pointer;
     }
     .fixed label {
       cursor: default;
+    }
+    /* Centred on the name's first line. */
+    label > input {
+      flex: none;
+      margin-block-start: calc((var(--space-24) - var(--checkbox-size)) / 2);
+    }
+    /* A long name takes two lines at most, then an ellipsis; the whole name is its title. */
+    .name {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      flex: 1 1 0;
+      /* Never narrower than its longest word up to a filter value's length (120 px), where one long word breaks instead. */
+      min-inline-size: min(min-content, calc(var(--space-20) * 6));
+      overflow-wrap: break-word;
+      overflow: hidden;
+      line-height: var(--space-24);
     }
     .kind {
       white-space: nowrap;
@@ -430,6 +470,14 @@ export class ColumnsPanel {
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
+  private readonly projects = new Intl.ListFormat(inject(LOCALE_ID), { type: 'conjunction' });
+  /** Where a shared field's options are changed: the projects it is set up in, named when the answer names them (only to a reader who reads every one), else "another project". */
+  protected sharedSentence(field: BoardField): string {
+    if (field.sharedWith.length === 0)
+      return $localize`Shared with another project: an Admin changes its options.`;
+    const names = this.projects.format(field.sharedWith);
+    return $localize`Shared with ${names}:projects:: an Admin changes its options.`;
+  }
   protected readonly helpId = `wl-columns-help-${Math.random().toString(36).slice(2, 8)}`;
   protected readonly kinds = KINDS;
   protected readonly isList = isList;

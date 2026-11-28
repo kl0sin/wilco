@@ -6,7 +6,10 @@ import { Component, computed, input } from '@angular/core';
   template: `
     <span class="drawn" aria-hidden="true">
       <!-- The space (no room in the flex row) keeps the name and the word two words for whoever reads the drawn text, as WCAG 2.5.3's label-in-name check does. -->
-      <span class="label">{{ label() }}</span>&ngsp;<span class="ticks">
+      @if (!bare()) {
+        <span class="label">{{ label() }}</span>&ngsp;
+      }
+      <span class="ticks">
         @for (tick of ticks(); track $index) {
           <i [class.on]="tick"></i>
         }
@@ -84,6 +87,8 @@ import { Component, computed, input } from '@angular/core';
 export class ScaleTicks {
   /** The field's name. */
   readonly label = input.required<string>();
+  /** No drawn name: where the field is named beside it (an idea's Details term); still read with the level. */
+  readonly bare = input(false, { transform: (value: boolean | '') => value !== false });
   /** The field's active options' words, lowest first. */
   readonly levels = input.required<readonly string[]>();
   /** The chosen option's word; null when none is chosen. */

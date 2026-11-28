@@ -281,8 +281,12 @@ export function toIdeaRow(
   };
 }
 
-/** The fields the board shows (switched on in it, not retired), in the organisation's order, with their look, role and option roles; `shared` when switched on in another project too. */
-export async function boardFieldsOf(db: Kysely<DB>, projectId: string): Promise<BoardField[]> {
+/** The fields the board shows (switched on in it, not retired), in the organisation's order, with their look, role and option roles; `shared` when set up in another project too, and, given the reader's access, `sharedWith` naming those projects when the reader reads every one of them. */
+export async function boardFieldsOf(
+  db: Kysely<DB>,
+  projectId: string,
+  access?: Pick<Access, 'caller' | 'bindings'>,
+): Promise<BoardField[]> {
   const found = await db
     .selectFrom('custom_field_project as s')
     .innerJoin('custom_field as f', 'f.id', 's.field_id')
@@ -298,6 +302,16 @@ export async function boardFieldsOf(db: Kysely<DB>, projectId: string): Promise<
       's.option_roles',
       sql<boolean>`exists (select from custom_field_project o
         where o.field_id = f.id and o.project_id <> s.project_id)`.as('shared'),
+      // The board read names the other projects only when the reader reads every one of them, so no project name reaches a reader who cannot read that project; the field commands' answers name none.
+      (access
+        ? sql<string[]>`case when not exists (select from custom_field_project o
+            where o.field_id = f.id and o.project_id <> s.project_id
+            and o.project_id not in (${visibleProjectIds(db, access)}))
+          then array(select p.name from custom_field_project o join project p on p.id = o.project_id
+            where o.field_id = f.id and o.project_id <> s.project_id order by p.name)
+          else '{}' end`
+        : sql<string[]>`'{}'::text[]`
+      ).as('shared_with'),
     ])
     .where('s.project_id', '=', projectId)
     .where('s.enabled', '=', true)
@@ -316,6 +330,7 @@ export async function boardFieldsOf(db: Kysely<DB>, projectId: string): Promise<
     role: row.role as FieldRole | null,
     optionRoles: (row.option_roles ?? {}) as Record<string, HorizonRole>,
     shared: row.shared,
+    sharedWith: row.shared_with,
   }));
 }
 

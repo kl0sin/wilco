@@ -129,6 +129,8 @@ export const boardFieldSchema = z.extend(customFieldSchema, {
   role: z.nullable(fieldRoleSchema), // the eleven roles of the template, null for a field added from the board
   optionRoles: z.record(z.string(), horizonRoleSchema), // {} unless the horizon field
   shared: z.boolean(), // set up in another project (a custom_field_project row there, switched on or off): its name and options are an Admin's
+  // The names of those other projects, only in the board read and only when the reader may read every one of them; else [] (no project name reaches a reader who cannot read that project), and Columns says "another project".
+  sharedWith: z.array(z.string()),
 });
 export type BoardField = z.infer<typeof boardFieldSchema>;
 export const ideasBoardSchema = z.object({
@@ -140,6 +142,8 @@ export const ideasBoardSchema = z.object({
   boardView: boardViewSchema,
   items: z.array(ideaRowSchema), // in the one order (rank): "Our order" is the answer's order
   truncated: z.boolean(),
+  // The people the rows' person field values name, among the board's readers (its people): a person field holds an id only, and the row draws a name. Never the board's whole people.
+  people: z.array(personRefSchema),
 });
 export type IdeasBoard = z.infer<typeof ideasBoardSchema>;
 
