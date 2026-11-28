@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Fills a running development wilco with two invented demo projects through its public API only: "Dispatch" (DSP, scrum, with an ended, an active and a planned sprint) and "Depot floor" (DPF, kanban, with its own statuses and a narrowed workflow). It signs in as six invented people through the development sign-in, so every issue has a real history written by several people. It refuses an instance without the development sign-in (never on in production) and skips a project whose key already exists, so a second run creates nothing. Run it with `pnpm demo:seed`; `WILCO_URL` names the instance (default http://127.0.0.1:3000).
+// Fills a running development wilco with invented demo data through its public API only: "Dispatch" (DSP, scrum, with an ended, an active and a planned sprint), "Depot floor" (DPF, kanban, with its own statuses and a narrowed workflow) and the Ideas board (IDEA: twenty-one ideas with owners, fields, status updates and the Dispatch and Depot floor work that delivers them). It signs in as seven invented people through the development sign-in, so every issue has a real history written by several people; Ewa N. is in the organisation but not on the board. It refuses an instance without the development sign-in (never on in production) and skips a project whose key already exists and a board that already holds its ideas, so a second run creates nothing. Run it with `pnpm demo:seed`; `WILCO_URL` names the instance (default http://127.0.0.1:3000).
 
 export const PEOPLE = {
   anna: { email: 'anna@example.com', name: 'Anna K.' },
@@ -8,6 +8,8 @@ export const PEOPLE = {
   tom: { email: 'tom@example.com', name: 'Tom R.' },
   maja: { email: 'maja@example.com', name: 'Maja W.' },
   olek: { email: 'olek@example.com', name: 'Olek B.' },
+  // In the organisation, not on the Ideas board: the reader its not-on-board form is checked with.
+  ewa: { email: 'ewa@example.com', name: 'Ewa N.' },
 };
 
 export const CUSTOMERS = [
@@ -958,8 +960,379 @@ Electrician booked for Thursday.`,
         ],
       ],
     },
+    // Depot floor's one epic, with the three network issues in it: one of the two epics that deliver the idea "Drivers can work a whole shift without signal".
+    {
+      title: 'Handhelds sync again the moment a van is back in the yard',
+      type: 'Epic',
+      by: 'maja',
+      assignee: 'jan',
+      priority: 'high',
+      size: 'L',
+      labels: ['network'],
+      children: [
+        'Wireless dead spot behind racking row 12',
+        'Second access point for the loading yard',
+        'Gate 2 scanner drops off the network every hour',
+      ],
+      description: `Proof of delivery collected underground reaches the console at the gate, not when the driver remembers to sync.`,
+    },
   ],
 };
+
+// ----- the Ideas board (Ideas design, "The demo seed"; the prototype's twenty-one ideas) -----
+
+// The board's Members: each of them owns or posts something. Ewa N. stays off the board.
+export const IDEA_MEMBERS = ['olek', 'piotr', 'jan', 'tom', 'maja'];
+
+// The ideas in our order. `stage`: the template's statuses (New, waiting to be looked at; Being worked out; Being built; Shipped; Not doing). `horizon`, `area`: option labels; `impact`, `effort`: 1 to 5 on the scale. `updates`: [who, health, sentence], posted in this order, so the last is the idea's health. `done`: [who moves it, the note]. `delivery`: the work that builds it, by project key and title.
+export const IDEAS = [
+  {
+    title: 'Drivers can work a whole shift without signal',
+    pitch:
+      'The driver app keeps the day’s stops, photos and signatures, and sends them the moment signal is back.',
+    by: 'olek',
+    owner: 'jan',
+    stage: 'Being built',
+    horizon: 'Now',
+    impact: 5,
+    effort: 4,
+    area: 'Driver app',
+    updates: [
+      ['jan', 'on_track', 'The offline queue works on the bench; the tunnel test is next.'],
+      [
+        'jan',
+        'at_risk',
+        'Photos queue up underground, but signatures time out after twenty minutes without signal.',
+      ],
+      ['jan', 'on_track', 'Tunnel test passed at the Northgate depot; car parks are next week.'],
+    ],
+    delivery: [
+      ['DSP', 'Driver app works offline in tunnels and car parks'],
+      ['DPF', 'Handhelds sync again the moment a van is back in the yard'],
+    ],
+  },
+  {
+    title: 'Depot handover on a tablet, no paper',
+    pitch:
+      'Depots sign the day’s parcels over to drivers on a tablet, and the record is there when a customer asks.',
+    by: 'anna',
+    owner: 'piotr',
+    stage: 'Being built',
+    horizon: 'Now',
+    impact: 4,
+    effort: 3,
+    area: 'Depot',
+    updates: [
+      [
+        'piotr',
+        'at_risk',
+        'The signature pad draws off-centre on the small tablets; a fix is in review.',
+      ],
+    ],
+    delivery: [
+      ['DSP', 'Depot handover'],
+      ['DSP', 'Map tiles stay blank after switching depots'],
+    ],
+  },
+  {
+    title: 'Invoices leave the console without an export by hand',
+    pitch:
+      'Finance stops copying the monthly export into the invoicing system; invoices go out in each customer’s time zone.',
+    by: 'maja',
+    owner: 'tom',
+    stage: 'Being built',
+    horizon: 'Now',
+    impact: 4,
+    effort: 4,
+    area: 'Billing',
+    updates: [
+      [
+        'tom',
+        'at_risk',
+        'The time zone is missing on older stops; we are filling it in from the depots’ addresses.',
+      ],
+      [
+        'maja',
+        'off_track',
+        'Finance needs the customer’s time zone on every stop first; we are two weeks behind the date we gave.',
+      ],
+    ],
+    delivery: [['DSP', 'Billing export']],
+  },
+  {
+    title: 'Driver app speaks Polish and Ukrainian',
+    pitch:
+      'Many of our drivers read Polish or Ukrainian first; the app follows the language of the phone.',
+    by: 'olek',
+    owner: 'maja',
+    stage: 'Being built',
+    horizon: 'Now',
+    impact: 3,
+    effort: 1,
+    area: 'Driver app',
+    updates: [
+      [
+        'maja',
+        'on_track',
+        'Polish is with the drivers at two depots; the Ukrainian texts come back from the translator on Monday.',
+      ],
+    ],
+  },
+  {
+    title: 'One stop sheet a driver reads in two seconds',
+    pitch:
+      'One screen per stop: the name, the door, the parcels and what the customer asked for, in type that reads at arm’s length.',
+    by: 'jan',
+    owner: 'anna',
+    stage: 'Being built',
+    horizon: 'Now',
+    impact: 3,
+    effort: 2,
+    area: 'Driver app',
+    updates: [
+      [
+        'anna',
+        'on_track',
+        'Designs agreed with three drivers; building starts when the offline work lands.',
+      ],
+    ],
+    delivery: [['DSP', 'Stop sheet redesign']],
+  },
+  {
+    title: 'Customers see a live arrival window',
+    pitch:
+      'The customer gets a 30-minute window that tightens as the van comes closer, instead of “between 8 and 6”.',
+    by: 'olek',
+    owner: 'olek',
+    stage: 'Being worked out',
+    horizon: 'Now',
+    impact: 5,
+    effort: 5,
+    area: 'Customer portal',
+    updates: [
+      ['olek', 'on_track', 'Two grocery customers will try a 30-minute window with us in January.'],
+    ],
+  },
+  {
+    title: 'One planner for two depots',
+    pitch:
+      'A planner who runs Northgate and Riverside plans both from one screen and moves a van between them.',
+    by: 'anna',
+    owner: 'maja',
+    stage: 'Being worked out',
+    horizon: 'Next',
+    impact: 4,
+    effort: 4,
+    area: 'Planning',
+    updates: [
+      [
+        'maja',
+        'at_risk',
+        'The depots disagree on who owns a shared van; we need that rule before we build.',
+      ],
+    ],
+  },
+  {
+    title: 'Depot floor shows which bay a van is in',
+    pitch:
+      'Loaders see on the floor screen which bay each van stands in, so nobody walks the yard to look.',
+    by: 'piotr',
+    owner: 'piotr',
+    stage: 'Being built',
+    horizon: 'Next',
+    impact: 2,
+    effort: 2,
+    area: 'Depot',
+    updates: [
+      [
+        'piotr',
+        'on_track',
+        'The first floor screen is up at Riverside; bay numbers come from the gate camera next.',
+      ],
+    ],
+    delivery: [['DPF', 'Scanner profiles for the new pallet labels']],
+  },
+  {
+    title: 'Pharma deliveries keep a temperature record',
+    pitch:
+      'Each cool box reports its temperature along the route, and the record goes with the delivery note.',
+    by: 'olek',
+    owner: 'tom',
+    stage: 'Being worked out',
+    horizon: 'Next',
+    impact: 4,
+    effort: 5,
+    area: 'Driver app',
+    updates: [
+      [
+        'tom',
+        'on_track',
+        'The sample sensor boxes arrive on 7 December; we test them on one pharma round.',
+      ],
+    ],
+  },
+  {
+    title: 'Returns booked by the driver at the door',
+    pitch:
+      'The driver takes a return at the door and the label prints at the depot before the van is back.',
+    by: 'olek',
+    owner: 'piotr',
+    stage: 'New, waiting to be looked at',
+    horizon: 'Next',
+    impact: 3,
+    effort: 3,
+    area: 'Driver app',
+  },
+  {
+    title: 'Second delivery day booked by the customer',
+    pitch:
+      'When nobody is home, the customer picks the next day from the card’s link instead of calling us.',
+    by: 'olek',
+    owner: 'olek',
+    stage: 'New, waiting to be looked at',
+    horizon: 'Next',
+    impact: 4,
+    effort: 3,
+    area: 'Customer portal',
+  },
+  {
+    title: 'Customs papers travel with cross-border loads',
+    pitch:
+      'The customs documents are attached to the load in the console and reach the border with the driver.',
+    by: 'maja',
+    owner: 'tom',
+    stage: 'Being worked out',
+    horizon: 'Later',
+    impact: 3,
+    effort: 4,
+    area: 'Planning',
+    updates: [
+      [
+        'tom',
+        'at_risk',
+        'Waiting on the customs broker’s new file format; nothing to build before March.',
+      ],
+    ],
+  },
+  {
+    title: 'Carbon report per customer, every month',
+    pitch:
+      'Each customer gets the emissions of their deliveries for the month, worked out from the routes we drove.',
+    by: 'olek',
+    owner: 'olek',
+    stage: 'Being worked out',
+    horizon: 'Later',
+    impact: 3,
+    effort: 3,
+    area: 'Billing',
+    updates: [
+      [
+        'olek',
+        'on_track',
+        'Two customers asked for it in tenders; we are waiting on the fuel data.',
+      ],
+    ],
+  },
+  {
+    title: 'Fuel cards matched against routes',
+    pitch:
+      'Finance sees which fuel was bought off the route without checking the receipts by hand.',
+    by: 'tom',
+    owner: 'tom',
+    stage: 'New, waiting to be looked at',
+    horizon: 'Later',
+    impact: 3,
+    effort: 2,
+    area: 'Billing',
+  },
+  {
+    title: 'Drivers swap shifts in the app',
+    pitch: 'A driver offers a shift, a colleague takes it, and the planner approves with one tap.',
+    by: 'piotr',
+    owner: 'maja',
+    stage: 'New, waiting to be looked at',
+    horizon: 'Later',
+    impact: 2,
+    effort: 3,
+    area: 'Driver app',
+  },
+  {
+    title: 'Dispatchers see a van’s load before it leaves',
+    pitch:
+      'Dispatch sees how full each van is before it leaves the depot, and moves a stop when one is overloaded.',
+    by: 'tom',
+    owner: 'piotr',
+    stage: 'New, waiting to be looked at',
+    horizon: 'Later',
+    impact: 3,
+    effort: 3,
+    area: 'Planning',
+  },
+  {
+    title: 'A dark screen for the night shift at the depot',
+    pitch:
+      'The floor screens and the scanners switch to a dark screen after eight so loaders are not dazzled.',
+    by: 'piotr',
+    owner: 'anna',
+    stage: 'New, waiting to be looked at',
+    impact: 1,
+    effort: 1,
+    area: 'Depot',
+  },
+  {
+    title: 'Weekly delivery summary for each customer',
+    pitch:
+      'Every Monday each customer gets last week’s deliveries, failures and reasons in one email.',
+    by: 'olek',
+    owner: null,
+    stage: 'New, waiting to be looked at',
+  },
+  {
+    title: 'Routes come in from the planner without a spreadsheet',
+    pitch:
+      'The next day’s routes arrive from the planning system on their own; nobody pastes a spreadsheet at six in the morning.',
+    by: 'anna',
+    owner: 'tom',
+    stage: 'Shipped',
+    horizon: 'Now',
+    impact: 4,
+    effort: 3,
+    area: 'Planning',
+    updates: [['tom', 'on_track', 'Live at two depots; the last three follow on Monday.']],
+    done: ['tom', 'Live at every depot; the spreadsheet is retired.'],
+    delivery: [['DSP', 'Drag stops between two routes in the planner']],
+  },
+  {
+    title: 'Photos of damaged parcels reach the customer by themselves',
+    pitch:
+      'When a driver photographs a damaged parcel, the customer gets the photo with the delivery note.',
+    by: 'olek',
+    owner: 'maja',
+    stage: 'Shipped',
+    horizon: 'Now',
+    impact: 3,
+    effort: 2,
+    area: 'Customer portal',
+    updates: [['maja', 'on_track', 'With the first customers; claims are answered a day sooner.']],
+    done: ['maja', 'Delivered to every customer; claims are answered a day sooner.'],
+  },
+  {
+    title: 'Delivery notes printed at the depot',
+    pitch: 'Each depot prints the delivery notes for the day so drivers carry paper copies.',
+    by: 'piotr',
+    owner: 'anna',
+    stage: 'Not doing',
+    area: 'Depot',
+    done: [
+      'anna',
+      'Every customer we asked takes the digital note; printers at five depots would cost more than they save.',
+    ],
+  },
+];
+// The order the ideas are made in: the third is the first of our order, so it is IDEA-3 on a new board, as in the prototype.
+export const IDEA_CREATION = [1, 2, 0, ...IDEAS.keys()].filter(
+  (index, at, all) => all.indexOf(index) === at,
+);
 
 /** Whether `steps` (from To do) only take moves a workflow allows: `workflow` maps a status to the statuses it may be reached from; a status it does not name is reachable from any. */
 export function followsWorkflow(steps, workflow, from = 'To do') {
@@ -1250,6 +1623,15 @@ async function seedDepot(people, fields) {
       level: 'standard',
     }),
   );
+  // An epic type of its own, for the one epic that groups the yard's network work.
+  settle(
+    await api(maja, 'POST', `${base}/types`, {
+      version: version(),
+      name: 'Epic',
+      icon: 'epic',
+      level: 'epic',
+    }),
+  );
   if (fields.due)
     settle(
       await api(maja, 'PUT', `${base}/fields/${fields.due.id}`, {
@@ -1300,6 +1682,15 @@ async function seedDepot(people, fields) {
     for (const change of item.edits ?? []) await edit(people, issues, i, change);
     await walk(people, issues, i, item.steps, statusId);
   }
+  // The epic's issues go in it through the order, which keeps their places (epics design).
+  for (const [i, item] of spec.issues.entries())
+    if (item.children)
+      await api(maja, 'POST', `${base}/order`, {
+        keys: item.children.map(
+          (title) => issues[spec.issues.findIndex((each) => each.title === title)].key,
+        ),
+        parent: issues[i].key,
+      });
   // The safety issue goes to the top of the queue.
   const top = spec.issues.findIndex((item) => item.top);
   await api(maja, 'POST', `${base}/order`, { keys: [issues[top].key], sprint: null, at: 'top' });
@@ -1308,7 +1699,92 @@ async function seedDepot(people, fields) {
   await edit(people, issues, 0, ['maja', { priority: 'highest', assignee: 'olek' }]);
   await walk(people, issues, 4, [['Doing', 'olek']], statusId);
   const count = (status) => issues.filter((issue) => issue.status.name === status).length;
-  return `${issues.length} issues (${DEPOT_STATUSES.map(({ name }) => `${name} ${count(name)}`).join(', ')}); types Request and Fault; Review and Waiting for parts only from Doing, Done only from Review; 2 cards changed after Anna's last board visit`;
+  return `${issues.length} issues, one an epic of three (${DEPOT_STATUSES.map(({ name }) => `${name} ${count(name)}`).join(', ')}); types Request, Fault and Epic; Review and Waiting for parts only from Doing, Done only from Review; 2 cards changed after Anna's last board visit`;
+}
+
+/** The Ideas board as "The demo seed" writes it: the project from the template (Anna, the organisation's Owner) with its five Members, then the ideas in `IDEA_CREATION`'s order, each by whoever raised it, with its owner and fields; its status updates in order; its stage, a done idea's with the note of whoever moved it; then our order, and the delivers links to Dispatch's and Depot floor's work found by title (a title that is not there is said and skipped). Everything is written now, so no delivery issue was done a week ago and "from … a week ago" never shows on seeded data; the flows that need it set `resolved_at` back in their own fixture. Answers what it made. */
+async function seedIdeas(people, board) {
+  const { anna } = people;
+  if (!board) {
+    await api(anna, 'POST', '/api/v1/projects', { key: 'IDEA', name: 'Ideas', template: 'ideas' });
+    board = await api(anna, 'GET', '/api/v1/ideas');
+  }
+  const key = board.project.key;
+  for (const who of IDEA_MEMBERS)
+    await api(anna, 'PUT', `/api/v1/projects/${key}/members/${people[who].id}`, { role: 'Member' });
+  const field = (role) => board.fields.find((each) => each.role === role);
+  const option = (role, label) => field(role)?.options.find((each) => each.label === label)?.id;
+  const level = (role, at) => field(role)?.options.filter((each) => !each.retired)[at - 1]?.id;
+  const statusId = (name) => board.statuses.find((status) => status.name === name).id;
+
+  const keys = [];
+  for (const index of IDEA_CREATION) {
+    const item = IDEAS[index];
+    let idea = await api(people[item.by], 'POST', `/api/v1/projects/${key}/issues`, {
+      title: item.title,
+      description: item.pitch,
+    });
+    const customValues = {};
+    for (const [role, id] of [
+      ['horizon', item.horizon && option('horizon', item.horizon)],
+      ['area', item.area && option('area', item.area)],
+      ['impact', item.impact && level('impact', item.impact)],
+      ['effort', item.effort && level('effort', item.effort)],
+    ])
+      if (id) customValues[field(role).id] = id;
+    if (item.owner || Object.keys(customValues).length)
+      idea = await api(people[item.by], 'PATCH', `/api/v1/issues/${idea.key}`, {
+        version: idea.version,
+        ...(item.owner ? { assigneeId: people[item.owner].id } : {}),
+        ...(Object.keys(customValues).length ? { customValues } : {}),
+      });
+    for (const [who, health, body] of item.updates ?? [])
+      await api(people[who], 'POST', `/api/v1/issues/${idea.key}/updates`, { health, body });
+    if (item.stage !== board.statuses[0].name) {
+      const [who, note] = item.done ?? [item.owner ?? item.by];
+      // Read again: the updates may have moved its version on.
+      idea = await api(people[who], 'GET', `/api/v1/issues/${idea.key}`);
+      await api(people[who], 'POST', `/api/v1/issues/${idea.key}/transition`, {
+        version: idea.version,
+        toStatusId: statusId(item.stage),
+        ...(note ? { note } : {}),
+      });
+    }
+    keys[index] = idea.key;
+  }
+  await api(anna, 'POST', `/api/v1/projects/${key}/order`, { keys, sprint: null, at: 'bottom' });
+
+  let links = 0;
+  for (const [index, item] of IDEAS.entries())
+    for (const [project, title] of item.delivery ?? []) {
+      const found = await api(
+        anna,
+        'GET',
+        `/api/v1/projects/${project}/issues?text=${encodeURIComponent(title)}`,
+      ).catch(() => null);
+      const work = found?.items?.find((issue) => issue.title === title);
+      if (!work) {
+        console.log(`  "${title}" is not in ${project}: ${keys[index]} is left without it.`);
+        continue;
+      }
+      await api(anna, 'POST', `/api/v1/issues/${keys[index]}/links`, {
+        as: 'delivered_by',
+        other: work.key,
+      });
+      links += 1;
+    }
+  const updates = IDEAS.reduce((sum, item) => sum + (item.updates?.length ?? 0), 0);
+  return `${IDEAS.length} ideas, ${updates} status updates, ${links} delivers links; Members ${IDEA_MEMBERS.map((who) => PEOPLE[who].name).join(', ')}; ${PEOPLE.ewa.name} in the organisation, off the board`;
+}
+
+/** The board as `GET /ideas` answers it to Anna, or null when there is none. */
+async function existingBoard(anna) {
+  try {
+    return await api(anna, 'GET', '/api/v1/ideas');
+  } catch (error) {
+    if (error.code === 'ideas_board_not_found' || error.status === 404) return null;
+    throw error;
+  }
 }
 
 /** The organisation fields the demo uses: found by name when they exist (used as they are), created otherwise. A field of the same name and another type is left alone and not used. */
@@ -1379,17 +1855,29 @@ async function main() {
     if (found) console.log(`  ${spec.key} (${found.name}) already exists: skipped.`);
     else todo.push([spec, seed]);
   }
-  if (!todo.length) {
+  // The board is skipped once it holds the seed's ideas; one made another way (by hand, or by a flow) gets them.
+  const board = await existingBoard(people.anna);
+  const titles = new Set(board?.items.map((item) => item.title));
+  const ideasDone = board !== null && IDEAS.every((item) => titles.has(item.title));
+  if (ideasDone)
+    console.log(`  ${board.project.key} (the Ideas board) already holds its ideas: skipped.`);
+  if (!todo.length && ideasDone) {
     console.log('Nothing to do.');
     return;
   }
-  const fields = await demoFields(
-    people.anna,
-    todo.some(([spec]) => spec === DISPATCH),
-  );
-  for (const [spec, seed] of todo) {
-    const made = await seed(people, fields);
-    console.log(`  Created ${spec.key} (${spec.name}): ${made}.`);
+  if (todo.length) {
+    const fields = await demoFields(
+      people.anna,
+      todo.some(([spec]) => spec === DISPATCH),
+    );
+    for (const [spec, seed] of todo) {
+      const made = await seed(people, fields);
+      console.log(`  Created ${spec.key} (${spec.name}): ${made}.`);
+    }
+  }
+  if (!ideasDone) {
+    const made = await seedIdeas(people, board);
+    console.log(`  ${board ? 'Filled' : 'Created'} the Ideas board: ${made}.`);
   }
   console.log(`Done. Sign in at ${origin} as ${PEOPLE.anna.email}.`);
 }

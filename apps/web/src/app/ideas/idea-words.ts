@@ -1,4 +1,11 @@
-import type { IdeaHealth, IdeaRow, PersonRef } from '@wilco/contracts';
+import type {
+  BoardField,
+  GroupSentence,
+  IdeaGroup,
+  IdeaHealth,
+  IdeaRow,
+  PersonRef,
+} from '@wilco/contracts';
 import type { HealthMark } from '../ui/atoms/health';
 import { calendarDays } from '../ui/format/last-change';
 
@@ -120,4 +127,38 @@ export function titleName(title: string, state: StateView): string {
     ? `${state.signer.person.name}, ${state.signer.day}${state.say ? `: ${state.say.text}` : ''}`
     : state.raised;
   return [title, first, who].filter(Boolean).join('. ') + (state.signer && state.say ? '' : '.');
+}
+
+const GROUP_SENTENCE_WORDS: Record<GroupSentence, () => string> = {
+  now: () => $localize`Being built, or about to be`,
+  next: () => $localize`Agreed, starting after what is now`,
+  later: () => $localize`Worth doing, not planned yet`,
+  not_placed: () => $localize`Waiting for a place on a horizon`,
+  shipped: () => $localize`Delivered lately`,
+  not_doing: () => $localize`Decided against, with the reason`,
+  stage_new: () => $localize`Nobody has placed these yet`,
+  stage_worked_out: () => $localize`Talking to customers before anyone builds`,
+  stage_built: () => $localize`The work is under way in the delivery projects`,
+};
+
+/** A group's head as the list words it (ideas design, "Groups"): an option's, status's or person's own name, else the built-in name in this language; the sentence by role, never by label. No count, ever. */
+export function groupHead(
+  group: IdeaGroup,
+  by: string,
+  fields: readonly BoardField[],
+): { name: string; sentence: string | null } {
+  const sentence = group.sentence ? GROUP_SENTENCE_WORDS[group.sentence]() : null;
+  const field = by.startsWith('field:') ? fields.find((each) => `field:${each.id}` === by) : null;
+  let name = group.name;
+  if (group.key === 'shipped') name = $localize`Shipped`;
+  else if (group.key === 'not_doing') name = $localize`Not doing`;
+  else if (by === 'health')
+    name =
+      group.key === 'none' ? $localize`No update yet` : HEALTH_WORDS[group.key as IdeaHealth]();
+  else if (group.key === 'none' && by === 'owner') name = $localize`Nobody`;
+  else if (group.key === 'none' && field) {
+    const lower = field.name.toLowerCase();
+    name = field.role === 'horizon' ? $localize`Not placed` : $localize`No ${lower}:field:`;
+  }
+  return { name, sentence };
 }

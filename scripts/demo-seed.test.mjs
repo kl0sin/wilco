@@ -6,9 +6,13 @@ import {
   DEPOT_STATUSES,
   DEPOT_WORKFLOW,
   DISPATCH,
+  IDEAS,
+  IDEA_CREATION,
+  IDEA_MEMBERS,
   PEOPLE,
   followsWorkflow,
 } from './demo-seed.mjs';
+import { IDEA_FIELDS, ideas } from '../apps/api/src/projects/templates/ideas.ts';
 
 const SOFTWARE_STATUSES = [
   'To do',
@@ -107,4 +111,124 @@ test('DSP: two deleted issues, a bug deleted by Anna and an epic with no issues 
   assert.equal(DISPATCH.members.piotr, 'Admin');
   const titles = new Set(deleted.map((issue) => issue.title));
   assert.ok(!DISPATCH.issues.some((issue) => titles.has(issue.epic)), 'no issue in a deleted epic');
+});
+
+test('DPF: one epic, of three network issues of Depot floor', () => {
+  const epics = DEPOT.issues.filter((issue) => issue.type === 'Epic');
+  assert.equal(epics.length, 1);
+  const titles = new Set(DEPOT.issues.map((issue) => issue.title));
+  assert.equal(epics[0].children.length, 3);
+  for (const child of epics[0].children) assert.ok(titles.has(child), child);
+});
+
+test('IDEA: the prototype’s twenty-one ideas fit the template and the API, made so the third is IDEA-3', () => {
+  assert.equal(IDEAS.length, 21);
+  const titles = IDEAS.map((idea) => idea.title);
+  assert.equal(new Set(titles).size, titles.length, 'titles are unique');
+  const role = (name) => IDEA_FIELDS.find((field) => field.role === name);
+  const statuses = ideas.statuses.map((status) => status.name);
+  for (const idea of IDEAS) {
+    assert.ok(idea.title.length <= 255 && idea.pitch.length <= 280, idea.title);
+    assert.ok(idea.by in PEOPLE && (idea.owner === null || idea.owner in PEOPLE), idea.title);
+    assert.ok(statuses.includes(idea.stage), `${idea.title}: ${idea.stage}`);
+    if (idea.horizon)
+      assert.ok(role('horizon').options.some((option) => option.label === idea.horizon));
+    if (idea.area) assert.ok(role('area').options.some((option) => option.label === idea.area));
+    for (const scale of ['impact', 'effort'])
+      assert.ok(idea[scale] === undefined || (idea[scale] >= 1 && idea[scale] <= 5));
+    for (const [who, health, body] of idea.updates ?? []) {
+      assert.ok(who in PEOPLE && who !== 'ewa');
+      assert.ok(['on_track', 'at_risk', 'off_track'].includes(health));
+      assert.ok(body.length <= 2000);
+    }
+    // A done idea says why, signed by whoever moved it; an open one has no note.
+    const done = idea.stage === 'Shipped' || idea.stage === 'Not doing';
+    assert.equal(Boolean(idea.done?.[1]), done, idea.title);
+  }
+  assert.equal(IDEAS.filter((idea) => idea.stage === 'Shipped').length, 2);
+  assert.equal(IDEAS.filter((idea) => idea.stage === 'Not doing').length, 1);
+  // Every stage and horizon is there, and an idea with no horizon (Not placed).
+  for (const stage of statuses)
+    assert.ok(
+      IDEAS.some((idea) => idea.stage === stage),
+      stage,
+    );
+  for (const horizon of ['Now', 'Next', 'Later', undefined])
+    assert.ok(
+      IDEAS.some((idea) => idea.horizon === horizon),
+      String(horizon),
+    );
+  assert.equal(IDEAS[IDEA_CREATION[2]].title, 'Drivers can work a whole shift without signal');
+  assert.deepEqual(
+    [...IDEA_CREATION].sort((a, b) => a - b),
+    [...IDEAS.keys()],
+  );
+});
+
+test('IDEA: the board’s Members own or post something; Ewa N. is in the organisation and off the board', () => {
+  assert.ok(!IDEA_MEMBERS.includes('ewa') && 'ewa' in PEOPLE);
+  const acting = new Set(
+    IDEAS.flatMap((idea) => [idea.owner, ...(idea.updates ?? []).map(([who]) => who)]),
+  );
+  for (const who of IDEA_MEMBERS) assert.ok(acting.has(who), who);
+  assert.ok(!acting.has('ewa'));
+});
+
+test('IDEA-3 reads On track › At risk › On track, signed by Jan S.', () => {
+  const idea = IDEAS[IDEA_CREATION[2]];
+  assert.deepEqual(
+    idea.updates.map(([who, health]) => [who, health]),
+    [
+      ['jan', 'on_track'],
+      ['jan', 'at_risk'],
+      ['jan', 'on_track'],
+    ],
+  );
+  assert.equal(idea.owner, 'jan');
+});
+
+test('IDEA: the delivers links name live work of Dispatch and Depot floor, each work for one idea, in the design’s mix', () => {
+  const work = (project, title) =>
+    (project === 'DSP' ? DISPATCH : DEPOT).issues.find(
+      (issue) => issue.title === title && !issue.deleted,
+    );
+  const epicOf = (project, issue) =>
+    project === 'DSP'
+      ? issue.epic
+      : DEPOT.issues.find((each) => each.children?.includes(issue.title))?.title;
+  const delivering = new Map();
+  for (const idea of IDEAS)
+    for (const [project, title] of idea.delivery ?? []) {
+      const issue = work(project, title);
+      assert.ok(issue, `${project}: ${title}`);
+      assert.ok(!delivering.has(title), `${title} delivers one idea`);
+      delivering.set(title, idea.title);
+    }
+  // Rule 2 of "The delivers link": no work under an epic that delivers another idea.
+  for (const idea of IDEAS)
+    for (const [project, title] of idea.delivery ?? []) {
+      const epic = epicOf(project, work(project, title));
+      if (epic && delivering.has(epic)) assert.equal(delivering.get(epic), idea.title, title);
+    }
+  const kinds = (idea) =>
+    (idea.delivery ?? []).map(([project, title]) => {
+      const issue = work(project, title);
+      const empty =
+        issue.type === 'Epic' &&
+        !(project === 'DSP' ? DISPATCH.issues.some((each) => each.epic === title) : issue.children);
+      return `${project} ${issue.type === 'Epic' ? (empty ? 'empty epic' : 'epic') : issue.type}`;
+    });
+  const mixes = IDEAS.map(kinds).map((list) => list.join(' + '));
+  assert.ok(mixes.includes('DSP epic + DPF epic'), 'an epic in each project');
+  assert.ok(mixes.includes('DSP epic + DSP Bug'), 'an epic and a bug');
+  assert.ok(mixes.includes('DPF Request'), 'a single Depot floor issue');
+  assert.ok(mixes.includes('DSP empty epic'), 'an epic with no issues yet');
+  // "Nothing attached yet": an idea being built with no work.
+  assert.ok(IDEAS.some((idea) => idea.stage === 'Being built' && !idea.delivery));
+});
+
+test('IDEA: nothing is dated back, so “from … a week ago” never shows on seeded data (the flows that need it set resolved_at back in their own fixture)', () => {
+  for (const idea of IDEAS)
+    for (const key of Object.keys(idea))
+      assert.ok(!/^(at|date|day)$|At$|Date$|Day$|resolved/.test(key), `${idea.title}: ${key}`);
 });

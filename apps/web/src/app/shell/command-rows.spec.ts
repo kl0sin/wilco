@@ -268,6 +268,30 @@ describe('rootRows', () => {
     expect(rank('ideas', elsewhere)[0]?.rows[0]?.row.id).toBe('page-ideas');
   });
 
+  it('on the Ideas list, offers the page’s “New idea” with its key cap first among the workspace rows, though the list has no project (ideas design, "Command menu")', () => {
+    const verb = {
+      id: 'new-idea' as const,
+      label: 'New idea',
+      synonyms: ['add', 'idea'],
+      icon: 'plus',
+      keys: 'C' as const,
+      open: () => undefined,
+    };
+    const rows = rootRows(
+      sources('/ideas', { projects: [DISPATCH, BOARD, DEPOT], page: { verbs: [verb] } }),
+    );
+    const row = find(rows, 'New idea');
+    expect([row?.id, row?.group, row?.view.keyCap, row?.view.hidden, row?.run]).toEqual([
+      'verb-new-idea',
+      'workspace',
+      'C',
+      '(C on this page)',
+      { kind: 'verb', verb },
+    ]);
+    expect(empty(rows).find(([group]) => group === 'workspace')?.[1]?.[0]).toBe('New idea');
+    expect(rank('new idea', rows)[0]?.rows[0]?.row.id).toBe('verb-new-idea');
+  });
+
   it('offers other projects’ pages by typing, named with their project', () => {
     const rows = rootRows(sources('/projects/DSP/board'));
     const board = rows.find((row) => row.text === 'Board in Depot floor');

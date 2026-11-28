@@ -2,7 +2,7 @@ import { Component, input, output } from '@angular/core';
 import type { BoardField, ColumnId, IdeaRow as Row, Status } from '@wilco/contracts';
 import { IdeaRow } from './idea-row';
 
-/** The rows of the Ideas list inside the list's one card (ideas design, "The web: the list"), each under a hairline, in the order given; or, while the board is on its way (`rows` null), six skeleton rows of the row's height and its two zones' shapes, hidden from screen readers, so nothing moves when the rows arrive. Presentational: the page and the styleguide draw the same markup. The groups and their fold heads (task 2.5) go round these rows. */
+/** The rows of the Ideas list inside the list's one card (ideas design, "The web: the list"), each under a hairline, in the order given (those just come into sight fading in); or, while the board is on its way (`rows` null), six skeleton rows of the row's height and its two zones' shapes, hidden from screen readers, so nothing moves when the rows arrive. Presentational: the page and the styleguide draw the same markup. The groups and their fold heads (task 2.5) go round these rows. */
 @Component({
   selector: 'app-idea-list',
   imports: [IdeaRow],
@@ -10,7 +10,7 @@ import { IdeaRow } from './idea-row';
     @if (rows(); as rows) {
       <ul class="rows">
         @for (row of rows; track row.key) {
-          <li [attr.data-key]="row.key">
+          <li [attr.data-key]="row.key" [class.wl-fade-in]="fresh().has(row.key)">
             <app-idea-row
               [idea]="row"
               [columns]="columns()"
@@ -188,5 +188,7 @@ export class IdeaList {
   readonly statuses = input<readonly Status[]>([]);
   readonly onBoard = input(false);
   readonly now = input<Date>(new Date(0));
+  /** Rows that come into sight by an act (a fold opened, Show more, an idea put in): they fade in, opacity only, at once under reduced motion. */
+  readonly fresh = input<ReadonlySet<string>>(new Set());
   readonly opened = output<string>();
 }

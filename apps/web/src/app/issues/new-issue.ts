@@ -16,10 +16,14 @@ import type { CreateIssue, ProjectDetail } from '@wilco/contracts';
 import type { ApiResult } from '../api/api-client';
 import { newIssueWords, type CommandVerb } from '../commands/command-registry';
 import { menuLoading } from '../commands/menu-loading';
+import { opensOnKey } from '../commands/page-keys';
 import { ToastService } from '../toasts/toast.service';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { KeyCap } from '../ui/atoms/key-cap';
+
+// Where the page shortcut's rule lives, for the pages that already import it from here.
+export { opensOnKey };
 
 /** What the page creates: the dialog sends one id per draft, the same again after a failed try (spec section 6). */
 export type NewIssueSubmit = (
@@ -65,26 +69,6 @@ export function splitLabels(typed: string): string[] {
 export function parseLabels(typed: string): string[] | null {
   const labels = splitLabels(typed);
   return labels.length > 20 || labels.some((label) => label.length > 50) ? null : labels;
-}
-
-/** Whether a key press is a page's single-key shortcut (C opens New issue, E edits the description): the bare letter, outside every field, menu, list and dialog (WCAG 2.2 SC 2.1.4: a single-key shortcut that a field never takes). */
-export function opensOnKey(event: KeyboardEvent, openDialogs: number, letter = 'c'): boolean {
-  const target = event.target as Element | null;
-  return (
-    event.key.toLowerCase() === letter &&
-    !event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.shiftKey &&
-    !event.isComposing &&
-    !event.repeat &&
-    !event.defaultPrevented &&
-    openDialogs === 0 &&
-    !target?.closest?.(
-      // A trigger that opens on a typed letter (the project switcher, a select) keeps its letters.
-      'input, textarea, select, [contenteditable], [aria-haspopup], [role="menu"], [role="listbox"], [role="dialog"], .cdk-overlay-container',
-    )
-  );
 }
 
 /** The command menu's New issue on a page that shows the button (Issues, Backlog, Board), where C works too: it opens this page's dialog with the menu's typed title, its focus to go back to, and the menu's Enter held. */

@@ -82,6 +82,7 @@ export const VERB_ORDER: readonly VerbId[] = [
   'link',
   'delete',
   'new-issue',
+  'new-idea',
   'plan-sprint',
   'end-sprint',
 ];
@@ -306,6 +307,23 @@ export function rootRows(sources: RootSources): RootRow[] {
     key === null ? undefined : (sources.projects ?? []).find((project) => project.key === key);
   if (own) projectRow(own, true, true);
 
+  // The Ideas list has no project: its one verb, New idea (C), leads the workspace rows (ideas design, "Command menu").
+  const idea =
+    key === null ? sources.page?.verbs.find((verb) => verb.id === 'new-idea') : undefined;
+  if (idea)
+    add(
+      'verb-new-idea',
+      'workspace',
+      'action',
+      {
+        kind: 'action',
+        start: { kind: 'icon', name: idea.icon as IconName },
+        label: idea.label,
+        ...(idea.keys ? { keyCap: idea.keys, hidden: onThisPage(idea.keys) } : {}),
+      },
+      { kind: 'verb', verb: idea },
+      { synonyms: idea.synonyms },
+    );
   const workspace = organisationLinks(path, null);
   for (const link of workspace) {
     const connect = link.path === '/connect';

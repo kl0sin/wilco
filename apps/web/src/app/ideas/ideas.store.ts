@@ -1,8 +1,30 @@
 import { Injectable, PendingTasks, computed, inject, signal } from '@angular/core';
-import { ideasBoardSchema, projectSchema, type IdeasBoard, type Project } from '@wilco/contracts';
+import {
+  ideasBoardSchema,
+  issueSchema,
+  projectSchema,
+  type IdeasBoard,
+  type Issue,
+  type Project,
+} from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { SessionStore } from '../session/session.store';
+
+/** The groups folded closed in this browser (ideas design, "Groups"): option ids or built-in keys. */
+export const CLOSED_KEY = 'wilco:ideas:closed';
+/** Shipped and Not doing start closed, until the person opens them. */
+const CLOSED_AT_FIRST: readonly string[] = ['shipped', 'not_doing'];
+
+function readClosed(): ReadonlySet<string> {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(CLOSED_KEY) ?? 'null');
+    if (Array.isArray(stored)) return new Set(stored.filter((key) => typeof key === 'string'));
+  } catch {
+    // Blocked or unreadable storage: the defaults, for this visit.
+  }
+  return new Set(CLOSED_AT_FIRST);
+}
 
 /** Where the board stands: on its way, read, there is none (404 `ideas_board_not_found`), or the read failed. */
 export type BoardState = 'loading' | 'ready' | 'none' | 'failed';
@@ -40,6 +62,11 @@ export class IdeasStore {
     const spot = this.spot();
     return spot && spot.personId === this.personId() ? spot.key : null;
   });
+  private readonly closedKeys = signal(readClosed());
+  /** The groups folded closed, kept per browser. */
+  readonly closed = this.closedKeys.asReadonly();
+  /** How many pages of twelve each group shows beyond its first ("Show more"): kept while Back can come to the list, dropped on any other way in. */
+  readonly pages = signal<Readonly<Record<string, number>>>({});
   /** Only the answer to the latest read is kept. */
   private run = 0;
 
@@ -69,6 +96,29 @@ export class IdeasStore {
         await this.session.refresh();
         await this.load();
       }
+      return result;
+    });
+  }
+
+  /** Opens or closes a group, and keeps it in this browser when it can. */
+  fold(key: string, open: boolean): void {
+    const closed = new Set(this.closedKeys());
+    if (open) closed.delete(key);
+    else closed.add(key);
+    this.closedKeys.set(closed);
+    try {
+      localStorage.setItem(CLOSED_KEY, JSON.stringify([...closed]));
+    } catch {
+      // Not kept: the fold holds for this visit.
+    }
+  }
+
+  /** Puts an idea in (`POST /projects/IDEA/issues`: the board's one type and first stage, no fields), then reads the board again, the rows kept meanwhile, so the new row is the server's. */
+  add(idea: { title: string; description: string }): Promise<ApiResult<Issue>> {
+    return trackPending(this.tasks, async () => {
+      const key = this.board()?.project.key ?? this.session.ideasBoard()?.key ?? 'IDEA';
+      const result = await this.api.post(`/projects/${key}/issues`, idea, issueSchema);
+      if (result.ok) await this.load();
       return result;
     });
   }

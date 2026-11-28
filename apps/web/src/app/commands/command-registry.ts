@@ -24,6 +24,7 @@ export type VerbId =
   | 'link'
   | 'delete'
   | 'new-issue'
+  | 'new-idea'
   | 'plan-sprint'
   | 'end-sprint';
 export interface CommandVerb {
