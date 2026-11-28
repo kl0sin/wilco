@@ -5,6 +5,7 @@ import { moving } from '../motion.js';
 // The flows share one database during a run and nothing deletes a project: the flow makes two projects of its own through the API (Dispatch and Depot floor, keys new on every run), and archives them at the end.
 const stamp = Date.now().toString(36).toUpperCase().slice(-7);
 const DSP = `D${stamp}`;
+const JAN = `Jan S. ${stamp}`;
 const DPF = `P${stamp}`;
 
 async function signIn(page: Page): Promise<void> {
@@ -397,12 +398,12 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
     await expect(field(page)).toBeFocused();
   };
   const said = page.locator('#wl-announcer');
-  // Jan S. signs in once, so there is somebody else to assign.
+  // Jan S. signs in once, so there is somebody else to assign. The name carries the run's stamp: the flows share one database, and a second plain "Jan S." there cannot be told from the seeded one in any menu of people.
   const janContext = await browser.newContext();
   const janPage = await janContext.newPage();
   await janPage.goto('/sign-in');
   await janPage.getByLabel('Email', { exact: true }).fill(`jan.${stamp.toLowerCase()}@example.com`);
-  await janPage.getByLabel('Name', { exact: true }).fill('Jan S.');
+  await janPage.getByLabel('Name', { exact: true }).fill(JAN);
   await janPage.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(janPage.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
   await janContext.close();
@@ -510,12 +511,12 @@ test('the command menu: opened by Mod+K, the sidebar field and the narrow button
   await expect(selected(page)).toContainText(`Assign ${routeKey} to`);
   await page.keyboard.press('Enter');
   await expect(crumbs).toHaveText(`Assign ${routeKey} to`);
-  await page.keyboard.type('jan');
-  await expect(selected(page)).toContainText('Jan S.');
+  await page.keyboard.type(JAN.toLowerCase());
+  await expect(selected(page)).toContainText(JAN);
   await page.keyboard.press('Enter');
   await expect(menu(page)).toBeHidden();
-  await expect(said).toHaveText(`Assigned ${routeKey} to Jan S.`);
-  expect((await issueNow(routeKey)).assignee?.name).toBe('Jan S.');
+  await expect(said).toHaveText(`Assigned ${routeKey} to ${JAN}.`);
+  expect((await issueNow(routeKey)).assignee?.name).toBe(JAN);
 
   // Add to a sprint running today (made through the API), and back to the backlog: nothing is preselected in either step.
   const sprintMade = await page.request.post(`/api/v1/projects/${DSP}/sprints`, {
