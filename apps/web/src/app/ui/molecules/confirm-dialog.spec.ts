@@ -197,6 +197,21 @@ describe('ConfirmDialog', () => {
     bare.close();
   });
 
+  it('ends a page’s view transition still running before it opens, so the dialog is drawn on the page itself', async () => {
+    const skipTransition = vi.fn();
+    Object.defineProperty(document, 'activeViewTransition', {
+      configurable: true,
+      get: () => ({ skipTransition }),
+    });
+    try {
+      const card = openDialogCard(TestBed.inject(Dialog), Bare, {});
+      expect(skipTransition).toHaveBeenCalledTimes(1);
+      card.close();
+    } finally {
+      delete (document as { activeViewTransition?: unknown }).activeViewTransition;
+    }
+  });
+
   it('stays open with the action busy while its run is on its way, then answers true and closes', async () => {
     const { open, settle } = await render();
     let finish = () => undefined as void;

@@ -105,6 +105,8 @@ export function openDialogCard<R, D extends object, C>(
 ): DialogRef<R, C> {
   const id = `wl-dialog-${++dialogs}`;
   const ids: DialogIds = { headingId: `${id}-heading`, bodyId: `${id}-body` };
+  // A page's view transition still running ends here, so the dialog is drawn on the page itself: Chrome 158's renderer crashed when a dialog took the command menu's place on a scrolling page (both block the root's scroll) during a route's transition.
+  document.activeViewTransition?.skipTransition();
   return dialog.open<R, D & DialogIds, C>(component, {
     data: { ...data, ...ids },
     role: 'dialog',
