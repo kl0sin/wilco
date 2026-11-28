@@ -241,10 +241,14 @@ let lists = 0;
     :host(.dense) .end {
       min-block-size: var(--control-sm);
     }
+    /* Transparent, not gone: they keep their place in the tab order (a walk meets them after the row's own control) and the row never reflows as they show. */
     @media (hover: hover) {
-      :host(.dense) .row:not(:hover, :focus-within) .move,
-      :host(.dense) .row:not(:hover, :focus-within) .slot {
-        display: none;
+      /* A pointer's size at every width (the touch size is for fingers), so the row keeps 34 px. */
+      :host(.dense) {
+        --reorder-move: var(--control-sm);
+      }
+      :host(.dense) .row:not(:hover, :focus-within) .move {
+        opacity: 0;
       }
     }
     @media (width < 640px) {

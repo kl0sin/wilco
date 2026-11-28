@@ -6,9 +6,13 @@ import { moving } from '../motion.js';
 
 // Ideas plan task 5.5: views and fields, on the seeded board (the demo seed fills this stack; a second run skips what is there). At 1440 and at 390 × 844 with touch, light and dark: as Anna K., grouped by Area, sorted by Effort lowest first, Impact hidden and Owner moved first in Columns, kept after a reload with "Your view."; made the board's default; as Piotr, the list opens on it, then his own change and Reset bring the default back. Once, at 1440: Piotr adds the field Region (one of a list), sets it on the first row from the menu that opens there and filters by it from More; Anna adds "Urgent" to Horizon in Options and moves it first, and with an idea placed in it Urgent leads the list's groups and Briefing; Anna, an organisation Owner, retires Region while Piotr's page is open, and Piotr's next change is saved (200) with his view falling back. Ewa N., off the board, keeps a view of her own with no Make default, no Add a field and no Options. Every reload waits for the PUT that holds the change, matched by its body (the view is sent once changes rest, so only the last PUT holds them all). Fields and options are never deleted, only retired, so the board is put back by retiring: before and after the run (also when an earlier run stopped half way) any active Region is cleared from its ideas and retired, any active Urgent is taken off its ideas, retired and moved last in Horizon, the three people's own views are reset and the board's default is the template's again, built by field role. Each run leaves one retired Region field and one retired Urgent option behind; Horizon holds at most 50 options, retired ones included, so about 45 runs fit one database. Ideas are found through the board's answer, never by key.
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const REGION = 'Region';
+// The run's stamp on what it makes; putting back finds any run's by the word before it.
+const stamp = Date.now().toString(36).toUpperCase().slice(-6);
+const REGION = `Region ${stamp}`;
 const REGIONS = ['North', 'South', 'East'];
-const URGENT = 'Urgent';
+const URGENT = `Urgent ${stamp}`;
+const anyRegion = (name: string) => name.startsWith('Region ');
+const anyUrgent = (label: string) => label.startsWith('Urgent ');
 
 interface Option {
   id: string;
@@ -63,11 +67,16 @@ async function signIn(page: Page, who: Who): Promise<void> {
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The landing page's heading: the sign-in page's own h1 would let the next step race the session.
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 }
 
 async function call<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
-  const answer = await page.request.fetch(`/api/v1${path}`, { method, data });
+  const answer = await page.request.fetch(`/api/v1${path}`, {
+    method,
+    data,
+    headers: { origin: new URL(page.url()).origin },
+  });
   expect(answer.ok(), `${method} ${path} answered ${answer.status()}`).toBe(true);
   return answer.json() as Promise<T>;
 }
@@ -150,13 +159,15 @@ async function putBack(browser: Browser, baseURL: string): Promise<void> {
   try {
     const page = await ctx.newPage();
     for (const who of ['piotr', 'ewa', 'anna'] as const) {
+      // A signed-in session is sent away from /sign-in, so each person starts from none.
+      await ctx.clearCookies();
       await signIn(page, who);
       await call(page, 'DELETE', '/ideas/view');
     }
     const board = await call<Board>(page, 'GET', '/ideas');
     const horizon = byRole(board, 'horizon');
-    const urgent = horizon.options.filter((option) => option.label === URGENT);
-    const regions = board.fields.filter((field) => field.name === REGION);
+    const urgent = horizon.options.filter((option) => anyUrgent(option.label));
+    const regions = board.fields.filter((field) => anyRegion(field.name));
     const held = (row: Row) =>
       regions.some((field) => row.customValues[field.id] != null) ||
       urgent.some((option) => row.customValues[horizon.id] === option.id);
@@ -171,14 +182,14 @@ async function putBack(browser: Browser, baseURL: string): Promise<void> {
         ]),
       });
     if (urgent.some((option) => !option.retired)) {
-      const others = horizon.options.filter((option) => option.label !== URGENT);
+      const others = horizon.options.filter((option) => !anyUrgent(option.label));
       await call(page, 'PATCH', `/ideas/fields/${horizon.id}`, {
         version: horizon.version,
         options: [...others, ...urgent.map((option) => ({ ...option, retired: true }))],
       });
     }
     const fields = await call<(Field & { retiredAt: string | null })[]>(page, 'GET', '/fields');
-    for (const field of fields.filter((each) => each.name === REGION && each.retiredAt === null))
+    for (const field of fields.filter((each) => anyRegion(each.name) && each.retiredAt === null))
       await call(page, 'POST', `/fields/${field.id}/retire`, { version: field.version });
     const role = (name: string) => column(byRole(board, name));
     await call(page, 'PUT', '/ideas/view/default', {
@@ -309,6 +320,7 @@ for (const width of [1440, 390] as const)
 
         // Piotr has no view of his own: his list opens on Anna's, with no "Your view." line.
         const his = await piotr.newPage();
+        await his.emulateMedia({ reducedMotion: 'reduce' });
         await signIn(his, 'piotr');
         const theirs = await openList(his);
         expect(theirs.view.mine).toBe(false);
@@ -334,8 +346,7 @@ for (const width of [1440, 390] as const)
         expect(await his.evaluate(() => document.activeElement === document.body)).toBe(false);
         await noSideScroll(his);
 
-        // Reduced motion: the Columns panel opens with nothing running.
-        await his.emulateMedia({ reducedMotion: 'reduce' });
+        // Reduced motion: the Columns panel opens with nothing running (asked for from his first page, so no row's hover fade started before it runs on).
         await openColumns(his);
         expect(await moving(his)).toEqual([]);
         await his.keyboard.press('Escape');

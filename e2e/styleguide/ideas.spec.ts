@@ -523,16 +523,18 @@ for (const width of [1440, 390]) {
             await group.locator('b').evaluate((node) => getComputedStyle(node).fontWeight),
           ).toBe('650');
           await expect(line.getByRole('button', { name: 'View' })).toBeHidden();
-          // With filters in use the line has no room for the three: one View menu, on the same line, so nothing under it moves.
+          // With filters in use the three keep their values from 640 px (review 5): when the pills leave no room they take their own line under the pills, right-aligned, never the View menu.
           const filtered = view(page).locator('[data-sample="controls-filtered"]');
-          const compact = filtered.getByRole('button', { name: 'View' });
-          await expect(compact).toBeVisible();
-          await expect(filtered.getByRole('button', { name: /^Group/ })).toBeHidden();
-          const [c, p] = [
-            await box(compact),
-            await box(filtered.locator('app-filter-pill .pill').first()),
+          const crowded = filtered.getByRole('button', { name: /^Group/ });
+          await expect(crowded).toHaveText('Group: Horizon');
+          await expect(filtered.getByRole('button', { name: 'View' })).toBeHidden();
+          const [c, p, l] = [
+            await box(filtered.getByRole('button', { name: 'Columns', exact: true })),
+            await box(filtered.locator('app-filter-pill .pill').last()),
+            await box(filtered),
           ];
-          expect(Math.round(c.y + c.height / 2)).toBe(Math.round(p.y + p.height / 2));
+          expect(c.y).toBeGreaterThanOrEqual(p.y + p.height);
+          expect(Math.round(c.x + c.width)).toBe(Math.round(l.x + l.width));
           await group.click();
           await expect(page.getByRole('menuitemradio', { name: 'Area' })).toBeVisible();
           await checkAccessibility(page, 'the styleguide with the Group menu open');

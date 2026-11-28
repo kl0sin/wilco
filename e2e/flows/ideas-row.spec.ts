@@ -236,7 +236,8 @@ for (const width of [1440, 390] as const)
         const row = page.locator(`li[data-key="${shift.key}"]`);
         const update = row.locator('button.update');
 
-        // By pointer (a tap on a touch screen): the composer opens in the state zone, focus in its field, nothing above it moving.
+        // By pointer (a tap on a touch screen): the composer opens in the state zone, focus in its field, nothing above it moving. The row stands mid-window first, so the opened composer fits and focusing its field has no cause to scroll the window (at 390 the filter bar's View line puts the row low enough for that).
+        await row.evaluate((li) => li.scrollIntoView({ block: 'center', behavior: 'instant' }));
         const resting = await boxes(row);
         // What the opening animates, recorded as it starts: the slide is short, so it is caught at its start, not looked for afterwards.
         await page.evaluate((key) => {
