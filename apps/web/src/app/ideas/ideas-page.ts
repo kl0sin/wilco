@@ -528,8 +528,8 @@ export class IdeasPage {
   }
 
   /** A tab chosen: one history entry, the rest of the address kept; the board is not read again. */
-  protected switchTab(tab: string): void {
-    void this.router.navigate([], {
+  protected switchTab(tab: string): Promise<boolean> {
+    return this.router.navigate([], {
       relativeTo: this.route,
       queryParams: { tab: tab === 'brief' ? 'brief' : null },
       queryParamsHandling: 'merge',
@@ -539,7 +539,7 @@ export class IdeasPage {
   /** "The rest of Later is in the list": the list, that group open, focus on its head. */
   protected async rest(key: string): Promise<void> {
     this.store.fold(key, true);
-    this.switchTab('list');
+    await this.switchTab('list');
     await new Promise<void>((done) => afterNextRender(done, { injector: this.injector }));
     this.host.querySelector<HTMLElement>(`section[data-group="${key}"] .fold`)?.focus();
   }

@@ -95,10 +95,14 @@ export class IdeaActs {
   private sent: { key: string; health: IdeaHealth; body: string; id: string } | null = null;
 
   /**
-   * The composer opening or closing grows or shrinks its row: the rows under it slide to their new place by transform alone (the reorder motion's length and curve), so nothing below jumps; at once under reduced motion. Rows above it do not move.
+   * The composer opening or closing grows or shrinks its row: the rows under it (and the group heads and Show more under it) slide to their new place by transform alone (the reorder motion's length and curve), so nothing below jumps; at once under reduced motion. Rows above it do not move.
    */
   private slide(change: () => void): void {
-    const rows = () => [...document.querySelectorAll<HTMLElement>('app-idea-groups li[data-key]')];
+    const rows = () => [
+      ...document.querySelectorAll<HTMLElement>(
+        'app-idea-groups li[data-key], app-idea-groups .gh, app-idea-groups .lmore',
+      ),
+    ];
     const still =
       typeof matchMedia !== 'function' || matchMedia('(prefers-reduced-motion: reduce)').matches;
     const before = still

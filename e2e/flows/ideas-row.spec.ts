@@ -76,12 +76,14 @@ async function noSideScroll(page: Page): Promise<void> {
 }
 
 /** The boxes of what stands above an opened composer: the title, the health and Update. */
-const boxes = async (row: Locator) =>
-  Promise.all(
-    ['a.title', 'app-idea-state app-health', 'button.update'].map((part) =>
-      row.locator(part).boundingBox(),
-    ),
-  );
+const boxes = (row: Locator) =>
+  row.evaluate((li) => {
+    const top = li.getBoundingClientRect();
+    return ['a.title', 'app-idea-state app-health', 'button.update'].map((part) => {
+      const box = li.querySelector(part)!.getBoundingClientRect();
+      return [box.x - top.x, box.y - top.y, box.width, box.height];
+    });
+  });
 
 /** The keys of a list group or Briefing section of that name, in order. */
 const listKeys = (page: Page, name: string) =>
@@ -127,6 +129,21 @@ for (const width of [1440, 390] as const)
 
         // By pointer (a tap on a touch screen): the composer opens in the state zone, focus in its field, nothing above it moving.
         const resting = await boxes(row);
+        // What the opening animates, recorded as it starts: the slide is short, so it is caught at its start, not looked for afterwards.
+        await page.evaluate(() => {
+          const seen: string[] = [];
+          (window as unknown as { slid: string[] }).slid = seen;
+          const animate = Element.prototype.animate;
+          Element.prototype.animate = function (frames, options) {
+            for (const frame of (Array.isArray(frames) ? frames : [frames]) as Keyframe[])
+              seen.push(
+                ...Object.keys(frame).filter(
+                  (name) => !['offset', 'easing', 'composite'].includes(name),
+                ),
+              );
+            return animate.call(this, frames, options);
+          };
+        });
         if (width < 640) await update.tap();
         else await update.click();
         const composer = row.locator('app-update-composer');
@@ -134,20 +151,8 @@ for (const width of [1440, 390] as const)
         await expect(composer.locator('textarea')).toBeFocused();
         expect(await boxes(row)).toEqual(resting);
         // The rows under it slide to their new place by transform alone; nothing below jumps.
-        const slid = await row.evaluate(
-          (li) =>
-            (li.nextElementSibling as HTMLElement | null)
-              ?.getAnimations()
-              .flatMap((motion) =>
-                (motion.effect as KeyframeEffect)
-                  .getKeyframes()
-                  .flatMap((frame) =>
-                    Object.keys(frame).filter(
-                      (name) => !['offset', 'easing', 'composite', 'computedOffset'].includes(name),
-                    ),
-                  ),
-              ) ?? ['transform'],
-        );
+        const slid = await page.evaluate(() => (window as unknown as { slid: string[] }).slid);
+        expect(slid.length).toBeGreaterThan(0);
         expect(new Set(slid)).toEqual(new Set(['transform']));
         await checkAccessibility(page, `the Ideas list with the composer open at ${width}`);
 
@@ -246,9 +251,9 @@ for (const width of [1440, 390] as const)
         });
         await page.getByRole('tab', { name: 'Briefing' }).click();
         await expect(page).toHaveURL(/[?&]tab=brief/);
-        const section = page.locator('app-briefing section', {
-          has: page.getByRole('heading', { name: 'Now', exact: true }),
-        });
+        const horizon = board.fields.find((field) => field.role === 'horizon')!;
+        const nowId = horizon.options.find((option) => option.label === 'Now')!.id;
+        const section = page.locator(`app-briefing section[data-group="${nowId}"]`);
         await expect(section).toBeVisible();
         expect(
           (
