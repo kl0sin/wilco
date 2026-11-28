@@ -374,7 +374,7 @@ Built in three deliveries on `feat/deleted-issues` (2026-11-27). The differences
 
 **Settings, Deleted issues and the deleted page (delivery 2).**
 - The empty state is one sentence, "Nothing has been deleted in Dispatch.", as Fields' is, without the lead under it: consistency with the neighbouring section.
-- Under 640 px a row is two lines, as the issue list's: the glyph, the key, the deleter's face, the time and the row's end on the first; the title, up to two lines, under it. (Delivery 2 had three lines, with the deleter and the time under the title, 102 px against the issue list's 68; since integration it is 78 px, the Restore button being taller than the issue list's status.)
+- Under 640 px a row is three lines (the glyph, the key and the row's end; the title, up to two lines; the deleter's face and the time), not two: two lines cut titles to about 15 characters, and a first line that also holds the face and the time cuts the time at 390 beside a ten-letter project key or "Cannot be restored" (tried at integration and dropped).
 - The deleter is the face alone, as the issue list's face column, not the face and the name: at 1440 the name's fixed column left the title about 26 characters while the name and time cells stood half empty. The name is in the row's description ("Deleted by Anna K. 2 hours ago.").
 - The banner's glyph is `archive`, not `close`: `close` reads as a dismiss control, and `archive` is the glyph the section's empty state and the archived banner use for kept, not gone.
 - The deleter's, time's and end's columns have fixed widths and the key the issue list's sizer, so a row that leaves moves no other row's cells while the rows slide.

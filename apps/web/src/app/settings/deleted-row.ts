@@ -125,13 +125,13 @@ let rows = 0;
       color: var(--text3);
       white-space: nowrap;
     }
-    /* Under 640, as the issue list's two-line rows: the glyph, the key, then the deleter's face, the time and the row's end on the first line (where the issue list puts the status and the face); the title on its own, up to two lines. */
+    /* Under 640: the glyph, the key and the row's end on the first line; the title on its own, up to two lines; then the deleter's face and the time in --text2. Line one cannot hold the face and the time too: a ten-letter project key, or "Cannot be restored", would cut the time at 390. */
     @media (width < 640px) {
       :host {
         grid-template-columns:
-          [type-start] var(--deleted-type) [type-end key-start] max-content
-          [key-end meta-start] minmax(0, 1fr) [meta-end end-start] auto [end-end];
-        grid-template-rows: auto auto;
+          [type-start] var(--deleted-type) [type-end key-start] minmax(0, 1fr)
+          [key-end end-start] auto [end-end];
+        grid-template-rows: auto auto auto;
         gap: var(--space-4) var(--space-12);
         grid-column: auto;
         padding: var(--space-10) var(--space-16) var(--space-12);
@@ -157,22 +157,12 @@ let rows = 0;
         white-space: normal;
         overflow-wrap: anywhere;
       }
-      /* The key never breaks: on a narrow phone the time gives way first, cut at its end. */
       .meta {
-        grid-area: 1 / meta;
+        grid-area: 3 / type-start / 4 / end-end;
         display: flex;
         align-items: center;
-        justify-content: flex-end;
         gap: var(--space-6);
         min-inline-size: 0;
-      }
-      .who {
-        flex-shrink: 0;
-      }
-      .time {
-        min-inline-size: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
       }
       .end {
         grid-area: 1 / end;

@@ -42,7 +42,7 @@ for (const width of [1440, 390]) {
         await expect(page.getByRole('heading', { level: 2, name: 'Deleted issues' })).toBeVisible();
       });
 
-      test('a row is the issue list’s row: its height at 1440, two lines and no overflow at 390; the cells line up', async ({
+      test('a row is the issue list’s row: its height at 1440; at 390 the title on its own line, the face and the whole time under it, no overflow; the cells line up', async ({
         page,
       }) => {
         const rows = card(page, 'rows').locator('li.wl-row');
@@ -54,31 +54,26 @@ for (const width of [1440, 390]) {
             expect(new Set(await lefts(rows, cell)).size, cell).toBe(1);
           await expect(rows.nth(0).locator('.title')).toHaveCSS('text-overflow', 'ellipsis');
         } else {
-          // Under 640 two lines, as the issue list's: the deleter's face and the time on the key's line, the title on its own line under it, and nothing under the title.
+          // Under 640 the title has its own line under the key; the deleter's face and the time share the line under it. In every row the key keeps one line and the time is whole, "Cannot be restored" beside the key included.
           const key = await box(rows.nth(0).locator('app-issue-key.key'));
           const title = await box(rows.nth(0).locator('.title'));
-          const row = await box(rows.nth(0));
-          for (const cell of ['time', 'app-person-label']) {
-            const each = await box(rows.nth(0).locator(cell));
-            expect(
-              Math.abs(each.y + each.height / 2 - (key.y + key.height / 2)),
-              cell,
-            ).toBeLessThan(1);
-          }
+          const face = await box(rows.nth(0).locator('app-person-label'));
+          const time = await box(rows.nth(0).locator('time'));
           expect(title.y).toBeGreaterThan(key.y + key.height - 1);
-          const below = await rows
-            .nth(0)
-            .evaluate((node) =>
-              [...node.querySelectorAll('*')]
-                .filter(
-                  (each) =>
-                    each.getBoundingClientRect().height > 0 &&
-                    getComputedStyle(each).visibility !== 'hidden',
-                )
-                .map((each) => each.getBoundingClientRect().top),
-            );
-          expect(Math.max(...below)).toBeLessThan(title.y + title.height);
-          expect(row.y + row.height).toBeGreaterThan(title.y + title.height);
+          expect(time.y).toBeGreaterThan(title.y + title.height - 1);
+          expect(Math.abs(face.y + face.height / 2 - (time.y + time.height / 2))).toBeLessThan(1);
+          const cells = await rows.evaluateAll((nodes) =>
+            nodes.map((node) => {
+              const keyBox = node.querySelector('app-issue-key.key')!.getBoundingClientRect();
+              const words = node.querySelector('time')!;
+              return {
+                keyLines: Math.round(keyBox.height),
+                timeCut: words.scrollWidth > words.clientWidth,
+              };
+            }),
+          );
+          for (const each of cells)
+            expect(each).toEqual({ keyLines: Math.round(key.height), timeCut: false });
         }
         const overflow = await card(page, 'rows').evaluate(
           (node) => node.scrollWidth - node.clientWidth,
