@@ -27,7 +27,12 @@ import { CheckboxDirective } from '../ui/atoms/checkbox';
 import { Icon } from '../ui/atoms/icon';
 import { InputDirective } from '../ui/atoms/input';
 import { FormField } from '../ui/molecules/form-field';
-import { ReorderList, ReorderRowEnd, ReorderRowTemplate } from '../ui/molecules/reorder-list';
+import {
+  ReorderList,
+  ReorderRowBelow,
+  ReorderRowEnd,
+  ReorderRowTemplate,
+} from '../ui/molecules/reorder-list';
 import { Select } from '../ui/molecules/select';
 import { FieldForm } from '../settings/field-form';
 
@@ -83,6 +88,7 @@ interface Column {
     Icon,
     InputDirective,
     ReorderList,
+    ReorderRowBelow,
     ReorderRowEnd,
     ReorderRowTemplate,
     Select,
@@ -190,6 +196,9 @@ interface Column {
         <ng-template appReorderRowEnd [appReorderRowEndOf]="shown()" let-column>
           <ng-container *ngTemplateOutlet="end; context: { $implicit: column }" />
         </ng-template>
+        <ng-template appReorderRowBelow [appReorderRowBelowOf]="shown()" let-column>
+          <ng-container *ngTemplateOutlet="shared; context: { $implicit: column }" />
+        </ng-template>
       </app-reorder-list>
       @if (hidden().length) {
         <ul class="list">
@@ -200,6 +209,7 @@ interface Column {
               <span class="end">
                 <ng-container *ngTemplateOutlet="end; context: { $implicit: column }" />
               </span>
+              <ng-container *ngTemplateOutlet="shared; context: { $implicit: column }" />
             </li>
           }
         </ul>
@@ -229,13 +239,16 @@ interface Column {
             (keydown)="key($event, column)"
           /><span class="name" [title]="column.name">{{ column.name }}</span></label
         >
-        @if (column.field?.shared && isList(column.field)) {
-          <small class="shared">{{ sharedSentence(column.field) }}</small>
-        }
         @if (column.id === board().view.group) {
           <small class="grouped under" i18n>Shown as the groups</small>
         }
       </div>
+    </ng-template>
+    <!-- Under the row's first line, across the name's and the end's columns: the row's full width whatever its end holds. -->
+    <ng-template #shared let-column>
+      @if (column.field?.shared && isList(column.field)) {
+        <small class="shared">{{ sharedSentence(column.field) }}</small>
+      }
     </ng-template>
     <ng-template #end let-column>
       @if (column.id === 'health') {
@@ -380,14 +393,27 @@ interface Column {
       -webkit-line-clamp: 2;
       line-clamp: 2;
       flex: 1 1 0;
-      /* Never narrower than its longest word up to a filter value's length (120 px), where one long word breaks instead. */
-      min-inline-size: min(min-content, calc(var(--space-20) * 6));
       overflow-wrap: break-word;
       overflow: hidden;
       line-height: var(--space-24);
     }
     .kind {
       white-space: nowrap;
+    }
+    /* Under the row's first line, the row's full width (the reorder list's below, or the hidden row's columns after the grip's room). */
+    .shared {
+      display: block;
+      padding-block-end: var(--space-6);
+    }
+    .line > .shared {
+      grid-column: 2 / -1;
+    }
+    /* Beside a list field's Options and the transparent Move buttons, a 340 px panel leaves the name no room for "Shown as the groups" on one line (the prototype's "the group" had no Move buttons): two caption lines (32 px) inside the row's 34. */
+    .grouped.beside {
+      max-inline-size: calc(var(--space-20) * 3);
+      white-space: normal;
+      text-wrap: balance;
+      text-align: end;
     }
     /* The grouping is said beside its column, and under its name at 390, where the touch Move buttons take the row's end. */
     .grouped.under {
@@ -401,8 +427,10 @@ interface Column {
         display: none;
       }
     }
+    /* The prototype's 8 px sides (.optsbtn). */
     .options {
       --button-height: var(--control-sm);
+      --button-pad: var(--space-8);
       color: var(--text3);
       font-size: var(--fs-caption);
     }

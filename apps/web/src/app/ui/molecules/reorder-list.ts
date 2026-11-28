@@ -244,6 +244,10 @@ let lists = 0;
       align-items: center;
       min-block-size: max(calc(var(--control-md) + var(--space-2)), var(--reorder-move));
     }
+    /* The Move buttons' own room around their arrows spaces them; in a 340 px panel the name keeps the rest (a ten-letter name such as "Confidence" on one line beside a grouping's words and Options). */
+    :host(.dense) .end {
+      gap: var(--space-2);
+    }
     :host(.dense) .row:hover {
       background: var(--hover);
     }
@@ -266,7 +270,8 @@ let lists = 0;
         padding-block: var(--space-6);
         padding-inline: var(--space-16) var(--space-6);
       }
-      .end {
+      .end,
+      :host(.dense) .end {
         gap: 0;
       }
     }
