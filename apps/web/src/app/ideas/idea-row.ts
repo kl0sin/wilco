@@ -398,6 +398,10 @@ function valueWords(
       font-size: var(--fs-caption);
       color: var(--text3);
     }
+    /* A label and its value inside the property select's trigger, spaced as the read-only fact's gap spaces them. */
+    app-select small + .value {
+      margin-inline-start: calc(var(--space-14) / 2);
+    }
     /* The shown fields one may fill, named at the end of the line on hover and focus, after everything drawn, so nothing moves. */
     .empty {
       display: none;

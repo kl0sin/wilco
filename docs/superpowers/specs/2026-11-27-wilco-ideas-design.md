@@ -699,3 +699,66 @@ Five deliveries, each with one review and one CI run; the plan (`plans/2026-11-2
 - A preview of an idea from the list, through `openIdea`, once the owner picks the shape.
 - More than one Ideas board.
 - A scale look chosen from "Add a field".
+
+## As built (2026-11-28)
+
+What the five deliveries built differently from this document, as their build reports record it, and the measured figures. Where the owner has still to choose, it says so.
+
+**Delivery 1, the model, the reads and MCP.**
+- The pitch is a first-block reader in `ideas-rows.ts`, not "the description's own Markdown parser": the API has no Markdown parser and no dependency was added. It takes the first block when it is a paragraph, drops images to their alt text, links to their text, code spans and emphasis, keeps escaped characters, and cuts at 280 characters with an ellipsis. The idea's page derives its pitch in the browser with `marked`'s lexer and does not cut it.
+- No `ideas.module.ts`: the controller and the service join `AppModule` as every other module's parts do.
+- `groupIdeas` and `sortIdeas` take the people's names as an optional argument, because a person field holds an id only. A group carries a key, a name, a sentence key and whether it is done.
+- `listIdeasInput` takes `health`, `owner` and `stage` as arrays and `fields` as a record of arrays. `list_ideas` refuses an unknown field, option, stage, group or sort name with 422 naming the argument.
+- On the board a Viewer binding stays an Admin's to give or take; a board Member adds and removes Member bindings only.
+- The template's option colours, which this document leaves open: Horizon's Now `st-progress`, Next `st-review`, Later `st-todo`, every other option `st-todo`. The template records each of its eleven fields as `custom_field_created` by the person who made the board.
+- `/me`'s `ideasBoard` names the board while it is archived, so the list can say it is archived.
+- `GET /issues/:key/comments` does not exist: the Activity `comments` view, which MCP's `list_comments` reads, leaves updates out. `GET /issues/:key/updates` on an issue that is not an idea answers an empty page.
+- `attached` counts only counting links whose work is live; `doneWeekAgo` is answered as the plain percentage, and the "from" phrase's rule (above 0, below today's) is applied where it is worded.
+- `get_issue` says the day in the health line in UTC ("Tue 17 Nov"), as this document writes it.
+- For the owner: "Being worked out" is stored with `st-review` as written here, but the status settings refuse `st-review` on a to-do status, so an Admin who renames it without sending a colour has it reset to `st-todo`. Either the colour becomes `st-reopened` or the settings gain an exception. Also open: whether the board should refuse the visibility `organisation` everywhere (the API takes any visibility for it, as written here).
+
+**Delivery 2, the list.**
+- Health weights are this document's 500 and 600, not the prototype's 550, 650 and 700; the signature's name is 600.
+- Row hover is `--hover`, the backlog row's veil: `--surface-hover` does not exist and no colour token was added.
+- The state zone is 420 px down to 900 px and 340 px below it, by the `(width < 900px)` rule (the plan asked for 340 at 1000).
+- "Raised by" uses the idea's day of creation; "Started" and "Delivered" follow the prototype where this document is silent.
+- The list's scroll and focused row are restored for Back inside the Ideas chunk, not by the router's scroll restoration, which would change every page and the initial bundle.
+- No Undo after putting an idea in; a new idea lands at the end of Not placed (the API ranks a new issue last). "Show more" and "Older ideas" are the app's link buttons.
+- The group head copies the backlog fold's markup and tokens (a feature never imports another); the backlog's slide of the groups below a fold is not ported.
+- The adder and New idea show while the board loads; for a reader not on the board they leave once the answer says so and the card moves up once.
+- The demo seed fills a board that exists without its ideas and gives Depot floor an epic. Every seeded day reads "Today", because the seed writes through the public API at the moment it runs; backdating needs database writes, which the owner has still to allow or decline.
+
+**Delivery 3, the row at work, filters and Briefing.**
+- A field changed in place says so in a toast with Undo ("Owner of “…”: Piotr."), which this document's "No toast on a save" does not have. The owner has still to confirm which he wants.
+- The composer fades in by opacity and the rows under it slide to their new place by transform; nothing above it moves.
+- The filter bar wraps at narrow widths as the app's other bars do; it does not scroll inside itself. Its pills are the app's (hairline edge, active ring), labelled with the field's own name ("Customer segments").
+- Which list fields are pills: the shown non-scale list fields in column order, then the Area and Customer segments role fields, three at most. Scales and the rest are under More. More is always drawn.
+- Showing line sentences this document does not quote follow the prototype, or read "Showing ideas with no update yet.", "Showing the ideas nobody owns.", "Showing ideas with no area.". The owner's empty choice is "Unassigned", as the app's assignee menus say it.
+- The people menus, the history rule, the debounce, the move sentence and the board's `.summary` rules are written again in the Ideas chunk in the same words, because a feature never imports another.
+
+**Delivery 4, the idea's page.**
+- The idea's key line is stage control, kicker and "⋯"; the key is in Details. The kicker is the Area-role field's value.
+- Details: Impact and Effort before Category, the board's further fields in a group of their own before Key, empty rows kept with "Set" on hover or focus, no option glyphs and no chevron at rest. Impact and Effort are words there, not ticks.
+- The share is the epic page's part at its size (a 220 px bar, 13 px words). The frame, the rail and the title wrap are the issue page's.
+- Delivered by uses the links picker's rows; the "Delivers the idea" line's words are `--text2` and its link the app's link. Detach and the Undo of an attach say "DPF-41 no longer delivers this idea.".
+- The stream keeps updates on a Not doing idea; "X deleted an update" in every case; Edit is a `textarea` (Enter saves, Shift+Enter breaks a line).
+- The issue page's own chunk grew by 8.15 kB raw for the gates, the crumbs and the header's idea branch; the idea's sections are their own chunk.
+
+**Delivery 5, views and fields.**
+- The Changes sentence says "made their view the board’s default", not "her view": the app has no pronoun for a person. The column that is the grouping is left out of its columns; the health never is.
+- An own view saves on an archived board (no 409 is listed for `PUT` or `DELETE /ideas/view`); the default and both field commands answer 409 `project_archived`.
+- "Shared" means switched on in another project. Columns says "Shared with another project: an Admin changes its options." and does not name it: `boardFieldSchema.shared` is a boolean, and naming the project could tell a reader the name of a project they cannot open.
+- A field added from the board is switched on for the project's default type (the first active standard type), bumps the board's configuration version, and is recorded with the board as target when refused.
+- A known race is marked in the code: an Admin switching a board field on in another project while a board member edits its options can both commit. The upgrade is to lock the field row when switching.
+- A change is drawn at once; the server's answer is then what is drawn, and a failure puts back the last view the server answered with "Your view was not kept. Try again".
+- Columns rows are 34 px (the prototype's), a `dense` mode of `reorder-list`; the settings lists are unchanged. The panel is pushed into the window when it does not fit under its button, so at 390 its foot (Add a field) can be reached.
+- Group, Sort and Columns carry no glyphs, the find field is 196 px and a long value is cut at 120 px, so the controls share the pills' line at 1440. The one View menu takes their place below 640 px and also whenever filters leave no room on the line.
+- Options keeps the settings form's own framed option rows inside the panel (one option editor), without the form's outer card.
+- Only a "One of a list" field gets its empty slot named on every row and its menu opened on the first row after Add a field; the row edits list fields only. Person and the other kinds stay in Columns.
+- A new field becomes a pill of the person's bar when it is among the first three list columns of their view; otherwise it is under More.
+- A label and its value inside a field's menu button on the row are spaced as a read-only fact's are ("Region North").
+
+**Measured.**
+- The board read (`GET /ideas`), 1,000 ideas with 5,000 delivery issues, 1,100 delivers links, 3,000 updates and 1,000 comments, median of seven after a warm run: 35.7 ms as a board Member without one delivery project, 32.7 ms as the Owner; `GET /ideas/IDEA-3` 7.4 ms and 7.1 ms. Per statement as the Member: board 0.013 ms, statuses 0.028 ms, fields 0.121 ms, views 0.007 ms, ideas 16.6 ms, shares 8.2 ms; the idea's lookup 0.022 ms, its row 0.123 ms, its share 0.123 ms, the visible delivery 0.113 ms (it starts from the idea's links and probes `issue_pkey`, down from 5.5 ms), the hidden statement 0.047 ms, child counts 0.033 ms.
+- With stored views (500 other people's views, the default and the reader's own), the views statement is two index probes on `board_view_project_id_user_id_key`, 0.021 ms; the upsert of a view 0.049 ms. The whole read was then 68.2 ms with an own view and 65.2 ms without, on a rebuilt fixture on a busier machine, so not like for like with the 35.7 ms above.
+- The initial bundle: 395.40 kB before the board, 395.93 kB with the shell's share (`main-*.js` 345,905 to 346,428 bytes, +523 B), 395.75 kB after delivery 4's integration (`main-*.js` 346,255 bytes), unchanged by delivery 5 (395.75 kB, `main-*.js` 346,255 bytes). The warning is at 396 kB. The Ideas page chunk is 111,175 bytes after delivery 5 (76,340 before it); the field form is deferred in its own chunk. No component style passes 4 kB.

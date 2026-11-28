@@ -222,6 +222,8 @@ function sortWords(field: BoardField, reverse: boolean): string {
       [cdkConnectedOverlayOrigin]="anchor() ?? host"
       [cdkConnectedOverlayOpen]="columnsOpen()"
       [cdkConnectedOverlayPositions]="positions"
+      [cdkConnectedOverlayPush]="true"
+      [cdkConnectedOverlayViewportMargin]="16"
       [cdkConnectedOverlayDisableClose]="true"
       (overlayOutsideClick)="closeColumns(false)"
       (detach)="closeColumns(true)"
