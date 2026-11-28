@@ -54,12 +54,31 @@ for (const width of [1440, 390]) {
             expect(new Set(await lefts(rows, cell)).size, cell).toBe(1);
           await expect(rows.nth(0).locator('.title')).toHaveCSS('text-overflow', 'ellipsis');
         } else {
-          // Under 640 the title has its own line under the key, the deleter and the time under it.
+          // Under 640 two lines, as the issue list's: the deleter's face and the time on the key's line, the title on its own line under it, and nothing under the title.
           const key = await box(rows.nth(0).locator('app-issue-key.key'));
           const title = await box(rows.nth(0).locator('.title'));
-          const time = await box(rows.nth(0).locator('time'));
+          const row = await box(rows.nth(0));
+          for (const cell of ['time', 'app-person-label']) {
+            const each = await box(rows.nth(0).locator(cell));
+            expect(
+              Math.abs(each.y + each.height / 2 - (key.y + key.height / 2)),
+              cell,
+            ).toBeLessThan(1);
+          }
           expect(title.y).toBeGreaterThan(key.y + key.height - 1);
-          expect(time.y).toBeGreaterThan(title.y + title.height - 1);
+          const below = await rows
+            .nth(0)
+            .evaluate((node) =>
+              [...node.querySelectorAll('*')]
+                .filter(
+                  (each) =>
+                    each.getBoundingClientRect().height > 0 &&
+                    getComputedStyle(each).visibility !== 'hidden',
+                )
+                .map((each) => each.getBoundingClientRect().top),
+            );
+          expect(Math.max(...below)).toBeLessThan(title.y + title.height);
+          expect(row.y + row.height).toBeGreaterThan(title.y + title.height);
         }
         const overflow = await card(page, 'rows').evaluate(
           (node) => node.scrollWidth - node.clientWidth,

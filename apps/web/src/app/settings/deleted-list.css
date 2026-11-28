@@ -4,12 +4,10 @@
   --deleted-edge: 4px;
   --deleted-line: 10px;
   --deleted-face: 20px;
-  /* The deleter's and the time's columns keep one width, so a row that leaves or returns never moves the cells of the others (a widest name or time leaving would). */
-  --deleted-who: 112px;
+  /* The time's column keeps one width, so a row that leaves or returns never moves the cells of the others (a widest time leaving would); the deleter is a face, as the issue list's face column. */
   --deleted-time: 92px;
   --deleted-end: 116px;
   --deleted-key-wait: 48px;
-  --deleted-who-wait: 64px;
   --deleted-time-wait: 56px;
   display: block;
 }
@@ -20,7 +18,7 @@
     [type-start] var(--deleted-type)
     [type-end key-start] max-content
     [key-end title-start] minmax(0, 1fr)
-    [title-end who-start] var(--deleted-who)
+    [title-end who-start] var(--deleted-face)
     [who-end time-start] var(--deleted-time)
     [time-end end-start] var(--deleted-end)
     [end-end] var(--deleted-edge);
@@ -70,7 +68,9 @@
 }
 .wait .sk-who {
   grid-column: who;
-  inline-size: var(--deleted-who-wait);
+  inline-size: var(--deleted-face);
+  block-size: var(--deleted-face);
+  border-radius: var(--radius-round);
 }
 .wait .sk-time {
   grid-column: time;
@@ -81,7 +81,7 @@
     display: block;
   }
   .wait {
-    grid-template-columns: var(--deleted-type) max-content minmax(0, 1fr);
+    grid-template-columns: var(--deleted-type) max-content minmax(0, 1fr) auto;
     gap: var(--space-4) var(--space-12);
     padding: var(--space-10) var(--space-16) var(--space-12);
   }
@@ -92,10 +92,10 @@
     grid-area: 1 / 2;
   }
   .wait .sk-title {
-    grid-area: 1 / 3;
+    grid-area: 2 / 1 / 3 / 5;
   }
   .wait .sk-who {
-    grid-area: 2 / 2 / 3 / 4;
+    grid-area: 1 / 4;
   }
   .wait .sk-time {
     display: none;

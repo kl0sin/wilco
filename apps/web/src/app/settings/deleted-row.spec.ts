@@ -59,7 +59,7 @@ async function render() {
 describe('DeletedRow', () => {
   afterEach(() => document.body.replaceChildren());
 
-  it('is a list row: the type glyph, the key and title in the stretched link, the face and name, the time and Restore', async () => {
+  it('is a list row: the type glyph, the key and title in the stretched link, the deleter’s face (as the issue list’s face column), the time and Restore', async () => {
     const { row, link, described } = await render();
     expect(row().classList).toContain('wl-row');
     expect(row().querySelector('app-type-icon svg')?.getAttribute('aria-label')).toBe('Bug');
@@ -69,7 +69,11 @@ describe('DeletedRow', () => {
     expect(link()?.querySelector('.title')?.getAttribute('title')).toBe(
       'Route screen forgets the route after a phone call',
     );
-    expect(text(row().querySelector('app-person-label'))).toBe('Anna K.');
+    const who = row().querySelector('app-person-label');
+    expect([text(who), who?.querySelector('app-face')?.getAttribute('aria-label')]).toEqual([
+      '',
+      'Anna K.',
+    ]);
     const time = row().querySelector('time');
     expect([text(time), time?.getAttribute('datetime')]).toEqual([
       '2 hours ago',

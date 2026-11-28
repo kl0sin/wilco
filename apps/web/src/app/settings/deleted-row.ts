@@ -29,10 +29,9 @@ let rows = 0;
         >{{ item.title }}</span
       ></a
     >
-    <!-- Said in the link's description; on screen the deleter and the time, which take two cells, or the second line under 640. -->
+    <!-- Said in the link's description; on screen the deleter's face, as the issue list's face column, and the time: two cells, or the first line's end under 640. -->
     <span class="meta" aria-hidden="true">
-      <app-person-label class="who" [person]="item.deleted.by" [size]="20" />
-      <span class="dot">·</span>
+      <app-person-label class="who" [person]="item.deleted.by" [size]="20" faceOnly />
       <time class="time" [attr.datetime]="item.deleted.at">{{ when().words }}</time>
     </span>
     <span class="tw:sr-only" [id]="ids.said">{{ said() }}</span>
@@ -102,9 +101,6 @@ let rows = 0;
       grid-column: who;
       min-inline-size: 0;
     }
-    .dot {
-      display: none;
-    }
     /* "2 hours ago" alone in its cell starts with a capital; the sentence keeps its lower case. */
     .time {
       grid-column: time;
@@ -129,13 +125,13 @@ let rows = 0;
       color: var(--text3);
       white-space: nowrap;
     }
-    /* Under 640, as the issue list's two-line rows: the glyph, the key and the row's end on the first line, the title on its own (up to two lines), then the deleter and the time in --text2. */
+    /* Under 640, as the issue list's two-line rows: the glyph, the key, then the deleter's face, the time and the row's end on the first line (where the issue list puts the status and the face); the title on its own, up to two lines. */
     @media (width < 640px) {
       :host {
         grid-template-columns:
-          [type-start] var(--deleted-type) [type-end key-start] minmax(0, 1fr)
-          [key-end end-start] auto [end-end];
-        grid-template-rows: auto auto auto;
+          [type-start] var(--deleted-type) [type-end key-start] max-content
+          [key-end meta-start] minmax(0, 1fr) [meta-end end-start] auto [end-end];
+        grid-template-rows: auto auto;
         gap: var(--space-4) var(--space-12);
         grid-column: auto;
         padding: var(--space-10) var(--space-16) var(--space-12);
@@ -161,15 +157,22 @@ let rows = 0;
         white-space: normal;
         overflow-wrap: anywhere;
       }
+      /* The key never breaks: on a narrow phone the time gives way first, cut at its end. */
       .meta {
-        grid-area: 3 / type-start / 4 / end-end;
+        grid-area: 1 / meta;
         display: flex;
         align-items: center;
+        justify-content: flex-end;
         gap: var(--space-6);
         min-inline-size: 0;
       }
-      .dot {
-        display: inline;
+      .who {
+        flex-shrink: 0;
+      }
+      .time {
+        min-inline-size: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .end {
         grid-area: 1 / end;
