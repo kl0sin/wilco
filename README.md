@@ -247,6 +247,16 @@ pnpm run e2e
 
 The first run downloads Playwright's Chromium. On Linux, install the browser's system libraries once with `pnpm --filter @wilco/e2e exec playwright install --with-deps --only-shell chromium`. To use an installed Google Chrome instead, which skips the download, set `WILCO_E2E_CHANNEL=chrome`: `WILCO_E2E_CHANNEL=chrome pnpm run e2e`, and the same for `pnpm run ci`.
 
+#### A second stack from a worktree
+
+A flow written in a worktree runs there, beside the first stack, on a slot: `WILCO_E2E_SLOT` set to one letter from `b` to `z` gives the stack its own compose project (`wilco-e2e-b`), image (`wilco:e2e-b`, built from the worktree's code), port (3110 for `b`, 3100 + 10 per letter after `a`) and database (`wilco_e2e_b`) in the shared `db` container, and its cleanup removes only those. `e2e/playwright.config.ts` then refuses any URL but the slot's port, and the script refuses an app that is not on the slot's database. The `db` container must be running already (it is never recreated from a worktree); the development app on port 3000 and the first stack on port 3100 are not touched. Two builders take two letters. For one flow, from the worktree:
+
+```sh
+WILCO_E2E_SLOT=b WILCO_E2E_CHANNEL=chrome pnpm run e2e flows/backlog.spec.ts
+```
+
+The path is relative to `e2e/` and matches as a pattern, so `backlog.spec.ts` alone would also run `epics-backlog.spec.ts`. The slot's results go to `e2e/test-results-b`, and its styleguide server, which Playwright starts for every run, to port 4310. That server compiles against `packages/contracts/dist`, so a worktree whose contracts changed since their last build runs `pnpm --filter @wilco/contracts run build` first. Without the slot, the script runs the first stack (the compose project `wilco`, port 3100, database `wilco_e2e`, image `wilco:e2e`), as `pnpm run ci` does.
+
 The flow needs `anna@example.com` to be an Owner or Admin. That holds on a new database, and on a kept one unless another active Owner demoted her; then that Owner raises her again through the people API (`PATCH /api/v1/users/:id/role`), since there is no people screen yet.
 
 ## Trial import from Jira

@@ -1,0 +1,11 @@
+# scripts/e2e.sh adds this file for a slot (WILCO_E2E_SLOT): the slot runs in a compose project of its own, and reaches the shared `db` container over the network of the project wilco, which it never creates or removes.
+networks:
+  default:
+    name: wilco_default
+    external: true
+
+# The slot never starts a `db` of its own, so it declares no volume, which compose would otherwise create and leave behind.
+services:
+  db:
+    volumes: !reset []
+volumes: !reset {}

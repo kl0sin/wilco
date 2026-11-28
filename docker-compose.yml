@@ -59,14 +59,14 @@ services:
       timeout: 5s
       retries: 30
 
-  # The end-to-end flows run against these two, never against `app`: their own database `wilco_e2e`, which scripts/e2e.sh drops and creates on every run, and their own port. Only `--profile e2e` starts them.
+  # The end-to-end flows run against these two, never against `app`: their own database `wilco_e2e`, which scripts/e2e.sh drops and creates on every run, and their own port. Only `--profile e2e` starts them. scripts/e2e.sh sets the image, database and port per slot (WILCO_E2E_SLOT); the defaults are the first stack's, with an image of its own so its build never retags the development app's wilco:dev.
   migrate-e2e:
     profiles: [e2e]
     build: .
-    image: wilco:dev
+    image: ${WILCO_E2E_IMAGE:-wilco:e2e}
     command: ['node', 'apps/api/dist/migrate-cli.js']
     environment:
-      MIGRATION_DATABASE_URL: postgres://wilco_migrator:wilco_migrator@db:5432/wilco_e2e
+      MIGRATION_DATABASE_URL: postgres://wilco_migrator:wilco_migrator@db:5432/${WILCO_E2E_DB:-wilco_e2e}
     depends_on:
       db:
         condition: service_healthy
@@ -74,17 +74,17 @@ services:
   app-e2e:
     profiles: [e2e]
     build: .
-    image: wilco:dev
+    image: ${WILCO_E2E_IMAGE:-wilco:e2e}
     environment:
-      DATABASE_URL: postgres://wilco_app:wilco_app@db:5432/wilco_e2e
+      DATABASE_URL: postgres://wilco_app:wilco_app@db:5432/${WILCO_E2E_DB:-wilco_e2e}
       NODE_ENV: development
-      WILCO_BASE_URL: http://localhost:3100
+      WILCO_BASE_URL: http://localhost:${WILCO_E2E_PORT:-3100}
       BETTER_AUTH_SECRET: dev-only-secret-change-me-dev-only-secret
       ALLOWED_EMAIL_DOMAINS: example.com
       OWNER_EMAIL: anna@example.com
       DEV_SIGN_IN: 'true'
     ports:
-      - '127.0.0.1:3100:3000'
+      - '127.0.0.1:${WILCO_E2E_PORT:-3100}:3000'
     depends_on:
       migrate-e2e:
         condition: service_completed_successfully

@@ -1,23 +1,37 @@
 #!/usr/bin/env bash
 # Runs the end-to-end flows against their own stack: the compose services `migrate-e2e` and `app-e2e` (profile e2e) on port 3100, with the database `wilco_e2e`, which is dropped and created empty before the run and dropped again after it. The development app on port 3000 and its database `wilco` are never touched. The `db` container keeps running.
 # Set WILCO_E2E_CHANNEL=chrome to run the flow in the installed Google Chrome instead of Playwright's own Chromium, which is then not downloaded.
+# Set WILCO_E2E_SLOT to one letter from b to z to run a second stack beside the first, e.g. from a worktree: slot b is the compose project wilco-e2e-b with the image wilco:e2e-b, port 3110 and the database wilco_e2e_b (3100 + 10 per letter after a), and its cleanup removes only those. It reaches the shared `db` container over the network wilco_default (docker/e2e-slot.yml).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-e2e=(docker compose --profile e2e)
+slot=${WILCO_E2E_SLOT:-}
+# The shared db container belongs to the project wilco, also when this runs from a worktree.
+db=(docker compose -p wilco)
+if [[ -z $slot ]]; then
+  e2e=(docker compose -p wilco --profile e2e)
+  export WILCO_E2E_DB=wilco_e2e WILCO_E2E_PORT=3100 WILCO_E2E_IMAGE=wilco:e2e
+elif [[ $slot =~ ^[b-z]$ ]]; then
+  e2e=(docker compose -p "wilco-e2e-$slot" -f docker-compose.yml -f docker/e2e-slot.yml --profile e2e)
+  export WILCO_E2E_DB=wilco_e2e_$slot WILCO_E2E_IMAGE=wilco:e2e-$slot
+  export WILCO_E2E_PORT=$((3100 + 10 * ($(printf %d "'$slot") - 97)))
+else
+  echo "WILCO_E2E_SLOT is $slot: a slot is one letter from b to z" >&2
+  exit 1
+fi
 
-# Drops wilco_e2e, and with `create` makes it again with the statements of docker/postgres/init.sql. WITH (FORCE) ends the connections a stopped run left open.
+# Drops the run's database, and with `create` makes it again with the statements of docker/postgres/init.sql. WITH (FORCE) ends the connections a stopped run left open.
 database() {
   {
-    echo 'DROP DATABASE IF EXISTS wilco_e2e WITH (FORCE);'
+    echo "DROP DATABASE IF EXISTS $WILCO_E2E_DB WITH (FORCE);"
     if [[ ${1:-} == create ]]; then
-      echo 'CREATE DATABASE wilco_e2e OWNER wilco_migrator;'
-      echo 'REVOKE TEMPORARY ON DATABASE wilco_e2e FROM PUBLIC;'
-      echo '\connect wilco_e2e'
+      echo "CREATE DATABASE $WILCO_E2E_DB OWNER wilco_migrator;"
+      echo "REVOKE TEMPORARY ON DATABASE $WILCO_E2E_DB FROM PUBLIC;"
+      echo "\\connect $WILCO_E2E_DB"
       echo 'REVOKE CREATE ON SCHEMA public FROM PUBLIC;'
       echo 'GRANT USAGE ON SCHEMA public TO wilco_app;'
     fi
-  } | docker compose exec -T db psql -q -v ON_ERROR_STOP=1 -U postgres -d postgres
+  } | "${db[@]}" exec -T db psql -q -v ON_ERROR_STOP=1 -U postgres -d postgres
 }
 
 cleanup() {
@@ -29,14 +43,17 @@ cleanup() {
 }
 trap cleanup EXIT
 
-docker compose up -d --wait db
+# A running db is left as it is: `up` from another checkout would recreate it, since its bind mount's path differs.
+[[ -n $("${db[@]}" ps -q --status running db) ]] || "${db[@]}" up -d --wait db
 "${e2e[@]}" rm -sf app-e2e migrate-e2e
 database create
-# Named, so the profile does not also recreate `app` or migrate `wilco`.
-"${e2e[@]}" up -d --wait --build app-e2e
-# The guard's second half (the first is in e2e/playwright.config.ts): the app the flows will drive must sit on wilco_e2e.
-[[ $("${e2e[@]}" exec -T app-e2e printenv DATABASE_URL) == */wilco_e2e ]] || {
-  echo 'app-e2e is not on the database wilco_e2e: refusing to run the flows' >&2
+# --no-deps, so this run never creates or recreates `db` or `app`.
+"${e2e[@]}" build app-e2e
+"${e2e[@]}" up --no-deps --exit-code-from migrate-e2e migrate-e2e
+"${e2e[@]}" up -d --wait --no-deps app-e2e
+# The guard's second half (the first is in e2e/playwright.config.ts): the app the flows will drive must sit on the run's database.
+[[ $("${e2e[@]}" exec -T app-e2e printenv DATABASE_URL) == */"$WILCO_E2E_DB" ]] || {
+  echo "app-e2e is not on the database $WILCO_E2E_DB: refusing to run the flows" >&2
   exit 1
 }
 if [[ -z ${WILCO_E2E_CHANNEL:-} ]]; then pnpm --filter @wilco/e2e exec playwright install --only-shell chromium; fi
