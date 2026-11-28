@@ -125,7 +125,10 @@ describe('IdeaRow editing in place', () => {
     await fixture.whenStable();
     option('high')!.click();
     await settle();
+    const saidFirst = toasts.current()!.text;
     toasts.current()!.action!.run();
+    // The Undo goes at once, before the server answers, so nothing can press it a second time.
+    expect([toasts.current()?.text, toasts.current()?.action]).toEqual([saidFirst, undefined]);
     await settle();
     await settle();
     expect(writes().at(-1)).toEqual([

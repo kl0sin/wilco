@@ -498,6 +498,29 @@ describe('IdeasPage: filters and the Showing line', () => {
     document.querySelector('.cdk-overlay-container')?.replaceChildren();
   });
 
+  it('sends nothing when a filter is picked in the bar, on the list and in Briefing: the one read is filtered in the browser', async () => {
+    for (const url of ['/', '/?tab=brief']) {
+      const { el, fixture, server } = await render(board(), { url });
+      el.querySelector<HTMLButtonElement>('app-filter-pill[data-filter="health"] button')!.click();
+      await fixture.whenStable();
+      document
+        .querySelectorAll<HTMLElement>('.cdk-overlay-container [role="menuitemcheckbox"]')[1]!
+        .click();
+      await fixture.whenStable();
+      await vi.waitFor(() =>
+        expect(TestBed.inject(Router).url).toBe(
+          url === '/' ? '/?health=at_risk' : '/?tab=brief&health=at_risk',
+        ),
+      );
+      await fixture.whenStable();
+      expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual(['GET /ideas']);
+      document.querySelector('.cdk-overlay-container')?.replaceChildren();
+      fixture.destroy();
+      document.querySelectorAll('app-ideas-page').forEach((page) => page.remove());
+      TestBed.resetTestingModule();
+    }
+  });
+
   it('says when nothing matches, with Clear filters, which takes every filter away and puts focus in the find field', async () => {
     const { el, words, fixture } = await render(board(), {
       url: '/?health=off_track&owner=none',
@@ -722,15 +745,19 @@ describe('IdeasPage: our order and the keyboard', () => {
     ]);
   });
 
-  it('offers no move by hand under another sort, nor to a reader not on the board', async () => {
-    const sorted = await render(board({ view: { ...ideasBoard().view, sort: 'title' } }));
-    const first = sorted.el.querySelector<HTMLElement>('section[data-group] a.title')!;
+  it('offers no move by hand under another sort', async () => {
+    const { el, fixture, server } = await render(
+      board({ view: { ...ideasBoard().view, sort: 'title' } }),
+    );
+    const first = el.querySelector<HTMLElement>('section[data-group] a.title')!;
+    // A move is queued behind the reorder motion: the queue and the motion run out before nothing sent is believed.
+    const pass = fakeClock(fixture);
     press(first, 'ArrowDown', { altKey: true });
-    await sorted.fixture.whenStable();
-    expect(sorted.server.calls.filter((call) => call.method === 'POST')).toEqual([]);
-    sorted.fixture.destroy();
-    document.querySelectorAll('app-ideas-page').forEach((page) => page.remove());
-    TestBed.resetTestingModule();
+    await pass(2000);
+    expect([server.calls.filter((call) => call.method === 'POST'), said()]).toEqual([[], '']);
+  });
+
+  it('offers no move by hand to a reader not on the board', async () => {
     const reader = await render(board({ you: { onBoard: false, admin: false } }), {
       me: () => READER,
     });

@@ -75,13 +75,23 @@ async function noSideScroll(page: Page): Promise<void> {
   ).toBeLessThanOrEqual(0);
 }
 
-/** The boxes of what stands above an opened composer: the title, the health and Update. */
+/** The boxes in the window of what stands above an opened composer: the row or group head just above the row, the row itself, its title, its health and Update. Read in the window, not from the row, so a row that moved whole, or one above it, is seen. */
 const boxes = (row: Locator) =>
   row.evaluate((li) => {
-    const top = li.getBoundingClientRect();
-    return ['a.title', 'app-idea-state app-health', 'button.update'].map((part) => {
-      const box = li.querySelector(part)!.getBoundingClientRect();
-      return [box.x - top.x, box.y - top.y, box.width, box.height];
+    const before = [
+      ...document.querySelectorAll('app-idea-groups li[data-key], app-idea-groups .gh'),
+    ].filter((each) => each.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const above = before.filter((each) => !each.contains(li)).at(-1);
+    return [
+      above,
+      li,
+      ...['a.title', 'app-idea-state app-health', 'button.update'].map((part) =>
+        li.querySelector(part),
+      ),
+    ].map((each) => {
+      const box = each!.getBoundingClientRect();
+      // The row grows under its state zone as the composer opens: its height alone may change.
+      return each === li ? [box.x, box.y, box.width] : [box.x, box.y, box.width, box.height];
     });
   });
 
@@ -130,11 +140,20 @@ for (const width of [1440, 390] as const)
         // By pointer (a tap on a touch screen): the composer opens in the state zone, focus in its field, nothing above it moving.
         const resting = await boxes(row);
         // What the opening animates, recorded as it starts: the slide is short, so it is caught at its start, not looked for afterwards.
-        await page.evaluate(() => {
+        await page.evaluate((key) => {
           const seen: string[] = [];
-          (window as unknown as { slid: string[] }).slid = seen;
+          const above: string[] = [];
+          Object.assign(window, { slid: seen, slidAbove: above });
           const animate = Element.prototype.animate;
           Element.prototype.animate = function (frames, options) {
+            const row = document.querySelector(`li[data-key="${key}"]`);
+            if (
+              row &&
+              (this === row ||
+                (!this.contains(row) &&
+                  this.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING))
+            )
+              above.push(this.outerHTML.slice(0, 80));
             for (const frame of (Array.isArray(frames) ? frames : [frames]) as Keyframe[])
               seen.push(
                 ...Object.keys(frame).filter(
@@ -143,7 +162,7 @@ for (const width of [1440, 390] as const)
               );
             return animate.call(this, frames, options);
           };
-        });
+        }, shift.key);
         if (width < 640) await update.tap();
         else await update.click();
         const composer = row.locator('app-update-composer');
@@ -154,6 +173,9 @@ for (const width of [1440, 390] as const)
         const slid = await page.evaluate(() => (window as unknown as { slid: string[] }).slid);
         expect(slid.length).toBeGreaterThan(0);
         expect(new Set(slid)).toEqual(new Set(['transform']));
+        expect(
+          await page.evaluate(() => (window as unknown as { slidAbove: string[] }).slidAbove),
+        ).toEqual([]);
         await checkAccessibility(page, `the Ideas list with the composer open at ${width}`);
 
         // At risk and a sentence, Enter: the row shows the answer, focus goes back to Update, the toast offers Undo.

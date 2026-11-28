@@ -272,6 +272,46 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
     expect(document.activeElement).toBe(fieldOf(idea()));
   });
 
+  it('slides only what stands under the opened composer: nothing above it moves', async () => {
+    // jsdom has no layout, no motion and no media queries: what stands after the composer is drawn 100 px lower once it is open, motion is allowed, and each animation is recorded with its element.
+    const slid: Element[] = [];
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      value: function (this: Element) {
+        slid.push(this);
+        return {};
+      },
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      const composer = document.querySelector('app-update-composer');
+      const under =
+        !!composer &&
+        !this.contains(composer) &&
+        !!(composer.compareDocumentPosition(this) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return { top: under ? 100 : 0 } as DOMRect;
+    });
+    try {
+      const { row, settle } = await renderRows();
+      updateOf(row('IDEA-7'))!.click();
+      await settle();
+      expect(fieldOf(row('IDEA-7'))).not.toBeNull();
+      expect(slid.length).toBeGreaterThan(0);
+      expect(
+        slid.filter(
+          (each) =>
+            each === row('IDEA-7') ||
+            !!(row('IDEA-7').compareDocumentPosition(each) & Node.DOCUMENT_POSITION_PRECEDING),
+        ),
+      ).toEqual([]);
+    } finally {
+      delete (Element.prototype as { animate?: unknown }).animate;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('keeps one composer open at a time', async () => {
     const { row, settle } = await renderRows();
     updateOf(row('IDEA-3'))!.click();
@@ -352,6 +392,11 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
     key(fieldOf(row('IDEA-3'))!, 'Enter');
     await settle();
     toasts.current()!.action!.run();
+    // The Undo goes at once, before the server answers, so nothing can press it a second time.
+    expect([toasts.current()?.text, toasts.current()?.action]).toEqual([
+      `Set to At risk on “${TITLE}”`,
+      undefined,
+    ]);
     await settle();
     await settle();
     expect(server.calls.slice(-2).map((call) => `${call.method} ${call.path}`)).toEqual([
