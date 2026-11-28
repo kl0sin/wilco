@@ -264,6 +264,7 @@
                 (remove)="removeLink($event)"
               />
               <app-activity-section
+                [idea]="isIdea()"
                 [style.view-transition-name]="linksSliding() ? 'links-after' : null"
                 [items]="store.activity()"
                 [show]="store.show()"

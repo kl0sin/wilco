@@ -122,6 +122,9 @@ function addRefusal(error: Refusal): string {
         @if (admin() && form !== 'none') {
           <a actions appButton="ghost" [routerLink]="settings()" i18n>Settings</a>
         }
+        @if (mayAdd()) {
+          <a actions appButton="ghost" [routerLink]="members()" i18n>Members</a>
+        }
         @if (form === 'list') {
           <app-ideas-filter-bar
             ngProjectAs="[filters]"
@@ -413,6 +416,10 @@ export class IdeasPage {
   protected readonly mayStart = computed(() => this.session.can('create', 'Project'));
   protected readonly settings = computed(
     () => `/projects/${this.store.board()?.project.key ?? 'IDEA'}/settings`,
+  );
+  /** Anyone on the board adds people to it (ideas design, "On the board"), on its Members page. */
+  protected readonly members = computed(
+    () => `/projects/${this.store.board()?.project.key ?? 'IDEA'}/members`,
   );
   protected readonly plainList = computed(
     () => `/projects/${this.store.board()?.project.key ?? 'IDEA'}`,

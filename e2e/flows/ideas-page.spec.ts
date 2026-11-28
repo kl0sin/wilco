@@ -1,0 +1,604 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { expect, test, type Browser, type Page, type Response } from '@playwright/test';
+import { checkAccessibility } from '../accessibility.js';
+import { moving } from '../motion.js';
+
+// Ideas plan task 4.6: the idea's page and the way back, on the seeded board (the demo seed fills this stack; a second run skips what is there). At 1440 and at 390 × 844 with touch, light and dark, as Jan S. on IDEA-3: the header (stage, kicker, title, pitch, share, the latest update with "Post an update"), an update posted from the page, edited in place, deleted (the stream's line), a post taken back by the toast's Undo, and the list's row showing the header's health after Back. Then, once at 1440: an epic of Depot floor (the flow's own, made each run with one child) attached by search and Enter with the share moving, Undo, attached again, detached with Undo, its child moved to done through the API and the share moving on reload, then detached; delivers_another on an epic already attached; DSP-180's page with its "Delivers the idea" line and back, a child of it with no line; an idea of this run moved to Being worked out and then to Not doing through the move panel with the note required, its reason on the list's row; the seeded Shipped and declined ideas' pages; Ewa N. off the board with nothing to post or attach; a reader without Dispatch (the flow makes Dispatch private, then organisation again) seeing a hidden epic's title alone and "and other work you cannot open"; Olek B. adding Ewa N. as a Member from the Members page (taken off again). Every assertion on what an act changed waits for the server's answer first. What the flow changes on seeded ideas it takes back (Undo, a delete, a detach, the visibility and the binding put back), its own ideas and epics carry the run's mark, and nothing asserts what an earlier run left, so it is safe when retried on the same database. Ideas are found by title through the board's answer, never by key.
+const root = fileURLToPath(new URL('../..', import.meta.url));
+const RUN = Date.now().toString(36);
+const SHIFT = 'Drivers can work a whole shift without signal';
+const SHIPPED = 'Routes come in from the planner without a spreadsheet';
+const DECLINED = 'Delivery notes printed at the depot';
+const OFFLINE_EPIC = 'Driver app works offline in tunnels and car parks';
+const SAID = `Car park two has no signal at all; the gate test moves a week (${RUN}).`;
+const EDITED = `Car park two has no signal; the gate test moves to Monday (${RUN}).`;
+
+interface Status {
+  id: string;
+  name: string;
+  category: 'todo' | 'in_progress' | 'done';
+}
+interface Row {
+  key: string;
+  title: string;
+  status: Status;
+  latestUpdate: { health: string } | null;
+}
+interface Board {
+  project: { key: string };
+  statuses: Status[];
+  items: Row[];
+}
+interface Issue {
+  id: string;
+  key: string;
+  version: number;
+  status: Status;
+  transitions: { toStatusId: string }[];
+  type: { id: string; level: string };
+  parentId: string | null;
+}
+interface Project {
+  key: string;
+  statuses: Status[];
+  types: { id: string; name: string; level: string }[];
+}
+
+const HEALTH: Record<string, string> = {
+  on_track: 'On track',
+  at_risk: 'At risk',
+  off_track: 'Off track',
+};
+
+const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
+
+async function signIn(page: Page, email: string, name: string): Promise<void> {
+  await page.goto('/sign-in');
+  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
+  await page.getByLabel('Email', { exact: true }).fill(email);
+  await page.getByLabel('Name', { exact: true }).fill(name);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+}
+
+async function get<T>(page: Page, path: string): Promise<T> {
+  const answer = await page.request.get(`/api/v1${path}`);
+  expect(answer.status(), `${path} answered ${answer.status()}`).toBe(200);
+  return answer.json() as Promise<T>;
+}
+
+async function send<T>(
+  page: Page,
+  method: 'post' | 'patch' | 'put' | 'delete',
+  path: string,
+  data?: object,
+): Promise<T> {
+  const answer = await page.request[method](`/api/v1${path}`, { data, headers: origin(page) });
+  expect(answer.ok(), `${method} ${path} answered ${answer.status()}`).toBe(true);
+  return (answer.status() === 204 ? null : await answer.json()) as T;
+}
+
+/** The answer to the next request of that method whose path matches. */
+const answerTo = (page: Page, method: string, path: RegExp): Promise<Response> =>
+  page.waitForResponse(
+    (response) =>
+      response.request().method() === method && path.test(new URL(response.url()).pathname),
+  );
+
+const ideaOf = (board: Board, title: string) => board.items.find((item) => item.title === title)!;
+
+async function board(page: Page): Promise<Board> {
+  return get<Board>(page, '/ideas');
+}
+
+/** An idea's page, once its state (`GET /ideas/:key`) has drawn the header. */
+async function openIdea(page: Page, key: string): Promise<void> {
+  const state = answerTo(page, 'GET', new RegExp(`^/api/v1/ideas/${key}$`));
+  await page.goto(`/issues/${key}`);
+  expect((await state).ok()).toBe(true);
+  await expect(page.locator('app-idea-head.shown')).toBeVisible();
+}
+
+async function noSideScroll(page: Page): Promise<void> {
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+}
+
+async function context(browser: Browser, width: number, colorScheme: 'light' | 'dark') {
+  return browser.newContext({
+    viewport: { width, height: width < 640 ? 844 : 1000 },
+    hasTouch: width < 640,
+    colorScheme,
+  });
+}
+
+/** Presses or taps, as the context's pointer does. */
+async function press(page: Page, locator: ReturnType<Page['locator']>, touch: boolean) {
+  if (touch) await locator.tap();
+  else await locator.click();
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.beforeAll(async ({}, testInfo) => {
+  testInfo.setTimeout(300_000);
+  execFileSync(process.execPath, ['scripts/demo-seed.mjs'], {
+    cwd: root,
+    env: { ...process.env, WILCO_URL: String(testInfo.project.use.baseURL) },
+    stdio: 'pipe',
+  });
+});
+
+for (const width of [1440, 390] as const)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`Status updates on the idea's page as Jan S., ${colorScheme} at ${width}`, async ({
+      browser,
+    }) => {
+      test.setTimeout(180_000);
+      const touch = width < 640;
+      const ctx = await context(browser, width, colorScheme);
+      const page = await ctx.newPage();
+      try {
+        await signIn(page, 'jan@example.com', 'Jan S.');
+        const shift = ideaOf(await board(page), SHIFT);
+        await openIdea(page, shift.key);
+
+        // The header: the stage and the Area, the display title, the pitch, the share, the latest update with "Post an update".
+        const head = page.locator('app-idea-head');
+        await expect(page.locator('app-issue-header .keyline')).toContainText('Being built');
+        await expect(page.locator('app-issue-header .keyline')).toContainText('Driver app');
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(SHIFT);
+        await expect(head.locator('.pitch')).toContainText('The driver app keeps');
+        await expect(head.locator('.share-block .percent')).toHaveText(
+          /% done|Started|Not started/,
+        );
+        const post = head.locator('.now button.post');
+        await expect(post).toHaveText('Post an update');
+        await noSideScroll(page);
+
+        // "Post an update" puts the caret in the composer at the head of Status updates.
+        const field = page.locator('app-update-stream app-update-composer textarea');
+        await expect(field).not.toBeFocused();
+        await press(page, post, touch);
+        await expect(field).toBeFocused();
+
+        // At risk and a sentence, Enter: the update leads the stream, the header says it, the toast offers Undo.
+        await press(page, page.getByRole('radio', { name: 'At risk' }), touch);
+        await field.fill(SAID);
+        let posted = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/updates$`));
+        await field.press('Enter');
+        const update = (await (await posted).json()) as { id: string };
+        expect((await posted).status()).toBe(201);
+        const lead = page.locator('app-update-stream ol.ups > li').first();
+        await expect(lead.locator('.say')).toHaveText(SAID);
+        await expect(lead.locator('.health')).toContainText('At risk');
+        await expect(head.locator('.now')).toContainText(SAID);
+        await expect(head.locator('.now app-health')).toContainText('At risk');
+        await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
+        await expect(field).toBeFocused();
+        await expect(field).toHaveValue('');
+        await checkAccessibility(page, `the idea's page with an update posted, ${width}`);
+
+        // Edited in place, in the plain field: Enter saves, the row says "edited".
+        const row = page.locator(`[id="update-${update.id}"]`);
+        await row.hover();
+        await press(page, row.locator('button.more'), touch);
+        await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+        const edit = row.locator('textarea.edit');
+        await expect(edit).toBeFocused();
+        await expect(page.locator('app-update-stream app-comment-form')).toHaveCount(0);
+        await edit.fill(EDITED);
+        const patched = answerTo(page, 'PATCH', new RegExp(`/comments/${update.id}$`));
+        await edit.press('Enter');
+        expect((await patched).ok()).toBe(true);
+        await expect(row.locator('.say')).toHaveText(EDITED);
+        await expect(row.locator('.head')).toContainText('edited');
+        await expect(row.locator('button.more')).toBeFocused();
+
+        // Deleted after the app's question: the stream keeps the line, the header falls back.
+        await press(page, row.locator('button.more'), touch);
+        await page.getByRole('menuitem', { name: 'Delete…', exact: true }).click();
+        const deleted = answerTo(page, 'DELETE', new RegExp(`/comments/${update.id}$`));
+        await page.getByRole('dialog').getByRole('button', { name: 'Delete update' }).click();
+        expect((await deleted).ok()).toBe(true);
+        await expect(row).toHaveClass(/gone/);
+        await expect(row).toContainText('Jan S. deleted an update');
+        await expect(head.locator('.now')).not.toContainText(EDITED);
+
+        // A health alone, taken back by the toast's Undo: the line stays, focus back in the composer.
+        await press(page, page.getByRole('radio', { name: 'Off track' }), touch);
+        posted = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/updates$`));
+        await field.press('Enter');
+        const alone = (await (await posted).json()) as { id: string };
+        await expect(head.locator('.now')).toContainText('Set to Off track');
+        const undone = answerTo(page, 'DELETE', new RegExp(`/comments/${alone.id}$`));
+        await page.getByRole('button', { name: 'Undo', exact: true }).click();
+        expect((await undone).ok()).toBe(true);
+        await expect(page.locator(`[id="update-${alone.id}"]`)).toHaveClass(/gone/);
+        await expect(field).toBeFocused();
+        const updates = await get<{ items: { id: string; deleted: unknown }[] }>(
+          page,
+          `/issues/${shift.key}/updates?limit=5`,
+        );
+        expect(updates.items.find((item) => item.id === alone.id)?.deleted).not.toBeNull();
+
+        // Back to the list: the row's health is the header's.
+        const health = (await head.locator('.now app-health').innerText()).trim();
+        const listed = answerTo(page, 'GET', /^\/api\/v1\/ideas$/);
+        await page
+          .getByRole('navigation', { name: 'Breadcrumb' })
+          .getByRole('link', { name: 'Ideas' })
+          .click();
+        await listed.catch(() => undefined);
+        const listRow = page.locator(`li[data-key="${shift.key}"]`);
+        await expect(listRow.locator('app-idea-state app-health').first()).toHaveText(health);
+        const now = ideaOf(await board(page), SHIFT);
+        expect(HEALTH[now.latestUpdate?.health ?? ''] ?? 'No update yet').toBe(health);
+        await noSideScroll(page);
+      } finally {
+        await ctx.close();
+      }
+    });
+
+test('Delivered by: an epic of Depot floor attached, detached and counted, the refusal, and the way back', async ({
+  browser,
+}) => {
+  test.setTimeout(240_000);
+  const ctx = await context(browser, 1440, 'light');
+  const page = await ctx.newPage();
+  try {
+    await signIn(page, 'jan@example.com', 'Jan S.');
+    const ideas = await board(page);
+    const shift = ideaOf(ideas, SHIFT);
+    // This run's own epic in Depot floor, with one child to do.
+    const dpf = await get<Project>(page, '/projects/DPF');
+    const epicType = dpf.types.find((type) => type.level === 'epic')!;
+    const standard = dpf.types.find((type) => type.level === 'standard')!;
+    const epicTitle = `Pallet labels read at the dock (${RUN})`;
+    const epic = await send<Issue>(page, 'post', '/projects/DPF/issues', {
+      title: epicTitle,
+      typeId: epicType.id,
+    });
+    const child = await send<Issue>(page, 'post', '/projects/DPF/issues', {
+      title: `Dock scanner reads the new pallet label (${RUN})`,
+      typeId: standard.id,
+      parentId: epic.id,
+    });
+
+    await openIdea(page, shift.key);
+    const delivered = page.locator('app-delivered-by');
+    const percent = page.locator('app-idea-head .share-block .percent');
+    const before = (await percent.innerText()).trim();
+
+    // Attached by search and Enter: the row, the share moving (one more issue to do), the toast's Undo.
+    const attach = async () => {
+      await page.keyboard.press('a');
+      const find = delivered.getByRole('combobox', { name: 'Find an epic or issue to attach' });
+      await expect(find).toBeFocused();
+      const searched = answerTo(page, 'GET', /^\/api\/v1\/issues$/);
+      await find.fill(RUN);
+      await searched;
+      await expect(
+        delivered.getByRole('option', { name: new RegExp(epicTitle.replace(/[()]/g, '\\$&')) }),
+      ).toBeVisible();
+      await checkAccessibility(page, 'the attach picker open');
+      const linked = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/links$`));
+      await find.press('Enter');
+      expect((await linked).status()).toBe(201);
+      await expect(page.getByText(`${epic.key} now delivers this idea.`)).toBeVisible();
+      await expect(delivered.locator('li', { hasText: epicTitle })).toBeVisible();
+    };
+    await page.locator('body').click({ position: { x: 4, y: 4 } });
+    await attach();
+    await expect(percent).not.toHaveText(before);
+    let removed = answerTo(page, 'DELETE', new RegExp(`/issues/${shift.key}/links/`));
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect((await removed).ok()).toBe(true);
+    await expect(delivered.locator('li', { hasText: epicTitle })).toHaveCount(0);
+    await expect(percent).toHaveText(before);
+
+    // Attached again, then detached from its row's menu; Undo attaches it again.
+    await page.locator('body').click({ position: { x: 4, y: 4 } });
+    await attach();
+    await delivered.getByRole('button', { name: `More for ${epic.key}` }).click();
+    removed = answerTo(page, 'DELETE', new RegExp(`/issues/${shift.key}/links/`));
+    await page.getByRole('menuitem', { name: 'Detach' }).click();
+    expect((await removed).ok()).toBe(true);
+    await expect(page.getByText(`${epic.key} no longer delivers this idea.`)).toBeVisible();
+    const relinked = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/links$`));
+    await page.getByRole('button', { name: 'Undo', exact: true }).click();
+    expect((await relinked).status()).toBe(201);
+    await expect(delivered.locator('li', { hasText: epicTitle })).toBeVisible();
+    const attachedShare = (await percent.innerText()).trim();
+
+    // Its child moved to done through the API: the share moves on reload.
+    let issue = await get<Issue>(page, `/issues/${child.key}`);
+    for (let step = 0; step < 4 && issue.status.category !== 'done'; step++) {
+      const next =
+        dpf.statuses.find(
+          (status) =>
+            status.category === 'done' &&
+            issue.transitions.some((each) => each.toStatusId === status.id),
+        ) ??
+        dpf.statuses.find(
+          (status) =>
+            status.category === 'in_progress' &&
+            status.id !== issue.status.id &&
+            issue.transitions.some((each) => each.toStatusId === status.id),
+        )!;
+      issue = await send<Issue>(page, 'post', `/issues/${child.key}/transition`, {
+        version: issue.version,
+        toStatusId: next.id,
+      });
+    }
+    expect(issue.status.category).toBe('done');
+    await openIdea(page, shift.key);
+    await expect(percent).not.toHaveText(attachedShare);
+    await expect(
+      page.locator('app-delivered-by li', { hasText: epicTitle }).locator('.percent'),
+    ).toHaveText('100% done');
+
+    // This run's epic leaves the idea again.
+    const links = await get<{ items: { id: string; as: string; issue: { key: string } }[] }>(
+      page,
+      `/issues/${shift.key}/links`,
+    );
+    const link = links.items.find((item) => item.issue.key === epic.key);
+    if (link) await send(page, 'delete', `/issues/${shift.key}/links/${link.id}`);
+
+    // An epic that already delivers an idea is refused in the design's words.
+    const other = ideas.items.find(
+      (item) => item.status.category !== 'done' && item.title !== SHIFT,
+    )!;
+    await openIdea(page, other.key);
+    await page.locator('body').click({ position: { x: 4, y: 4 } });
+    await page.keyboard.press('a');
+    const find = page.getByRole('combobox', { name: 'Find an epic or issue to attach' });
+    const searched = answerTo(page, 'GET', /^\/api\/v1\/issues$/);
+    await find.fill('works offline in tunnels');
+    await searched;
+    await expect(page.getByRole('option', { name: new RegExp(OFFLINE_EPIC) })).toBeVisible();
+    const refused = answerTo(page, 'POST', new RegExp(`/issues/${other.key}/links$`));
+    await find.press('Enter');
+    expect((await refused).status()).toBe(409);
+    await expect(page.locator('app-delivered-by')).toContainText(
+      `already delivers “${SHIFT}”. Detach it there first.`,
+    );
+    await expect(find).toHaveValue('works offline in tunnels');
+
+    // DSP-180's page names its idea under the title, and leads back; a child of it has none.
+    await openIdea(page, shift.key);
+    const offline = page.locator('app-delivered-by li', { hasText: OFFLINE_EPIC });
+    const epicPage = answerTo(page, 'GET', /^\/api\/v1\/issues\/DSP-\d+$/);
+    await offline.getByRole('link').first().click();
+    const dsp = (await (await epicPage).json()) as Issue & { key: string };
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(OFFLINE_EPIC);
+    const line = page.locator('app-issue-header .delivers');
+    await expect(line).toContainText('Delivers the idea');
+    await expect(line.getByRole('link', { name: SHIFT })).toBeVisible();
+    await checkAccessibility(page, `${dsp.key} with its line back`);
+    const childLink = page.locator('app-epic-section a[href^="/issues/"]').first();
+    await expect(childLink).toBeVisible();
+    const kid = (await childLink.getAttribute('href'))!.slice('/issues/'.length);
+    const back = answerTo(page, 'GET', new RegExp(`^/api/v1/ideas/${shift.key}$`));
+    await line.getByRole('link', { name: SHIFT }).click();
+    expect((await back).ok()).toBe(true);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SHIFT);
+    const kidPage = answerTo(page, 'GET', new RegExp(`^/api/v1/issues/${kid}$`));
+    await page.goto(`/issues/${kid}`);
+    expect((await kidPage).ok()).toBe(true);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.locator('app-issue-header .delivers')).toHaveCount(0);
+  } finally {
+    await ctx.close();
+  }
+});
+
+test('Not doing through the move panel with the note required, its reason on the list; the done forms', async ({
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const ctx = await context(browser, 1440, 'dark');
+  const page = await ctx.newPage();
+  try {
+    await signIn(page, 'jan@example.com', 'Jan S.');
+    const ideas = await board(page);
+    const worked = ideas.statuses.find((status) => status.name === 'Being worked out')!;
+    const notDoing = ideas.statuses.find((status) => status.name === 'Not doing')!;
+    // This run's own idea, moved to Being worked out through the API.
+    const made = await send<Issue>(page, 'post', `/projects/${ideas.project.key}/issues`, {
+      title: `Night lights at the depot on a timer (${RUN})`,
+      description: 'The yard lights follow the shift plan instead of a switch in the office.',
+    });
+    await send(page, 'post', `/issues/${made.key}/transition`, {
+      version: made.version,
+      toStatusId: worked.id,
+    });
+    await openIdea(page, made.key);
+    await page.locator('#status-button').click();
+    await page.getByRole('menuitem', { name: 'Not doing' }).click();
+    const note = page.getByLabel('Why not? Everyone on the board reads this.');
+    await expect(note).toBeFocused();
+    await checkAccessibility(page, 'the move panel for Not doing');
+    let moved = false;
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith(`/issues/${made.key}/transition`))
+        moved = true;
+    });
+    await page.getByRole('button', { name: 'Move', exact: true }).click();
+    await expect(page.getByText('Write why first')).toBeVisible();
+    await expect(note).toBeFocused();
+    expect(moved).toBe(false);
+    const reason = `The yard has daylight sensors already (${RUN}).`;
+    await note.fill(reason);
+    const transitioned = answerTo(page, 'POST', new RegExp(`/issues/${made.key}/transition$`));
+    await page.getByRole('button', { name: 'Move', exact: true }).click();
+    expect((await transitioned).ok()).toBe(true);
+    await expect(page.locator('app-idea-head .reason')).toContainText(reason);
+    expect((await get<Issue>(page, `/issues/${made.key}`)).status.id).toBe(notDoing.id);
+
+    // Its reason on the list's row, in the Not doing group.
+    const listed = answerTo(page, 'GET', /^\/api\/v1\/ideas$/);
+    await page.goto('/ideas');
+    await listed;
+    const group = page.locator('section.group', {
+      has: page.getByRole('heading', { name: 'Not doing', exact: true }),
+    });
+    const head = group.locator('.gh button').first();
+    if ((await head.getAttribute('aria-expanded')) === 'false') await head.click();
+    await expect(group.locator(`li[data-key="${made.key}"]`)).toContainText(reason);
+
+    // The seeded Shipped idea: its share, the shipping note, Attach, no composer.
+    const shipped = ideaOf(ideas, SHIPPED);
+    await openIdea(page, shipped.key);
+    await expect(page.locator('app-idea-head .share-block')).toBeVisible();
+    await expect(page.locator('app-idea-head .now')).toContainText('Live at every depot');
+    await expect(page.getByRole('button', { name: 'Attach an epic or issue' })).toBeVisible();
+    await expect(page.locator('app-update-composer')).toHaveCount(0);
+    await expect(page.locator('app-idea-head button.post')).toHaveCount(0);
+
+    // The seeded declined idea: its reason, no Attach.
+    const declined = ideaOf(ideas, DECLINED);
+    await openIdea(page, declined.key);
+    await expect(page.locator('app-idea-head .reason')).toContainText('Every customer we asked');
+    await expect(page.getByRole('button', { name: 'Attach an epic or issue' })).toHaveCount(0);
+    await expect(page.locator('app-update-composer')).toHaveCount(0);
+    await checkAccessibility(page, 'a declined idea');
+  } finally {
+    await ctx.close();
+  }
+});
+
+for (const width of [1440, 390] as const)
+  test(`Ewa N., off the board, reads the idea with nothing to post or attach, at ${width}`, async ({
+    browser,
+  }) => {
+    const ctx = await context(browser, width, 'light');
+    const page = await ctx.newPage();
+    try {
+      await signIn(page, 'ewa@example.com', 'Ewa N.');
+      const shift = ideaOf(await board(page), SHIFT);
+      await openIdea(page, shift.key);
+      await expect(page.locator('app-idea-head .reader')).toHaveText(
+        'You can read everything here; anyone on the board can add you to change it.',
+      );
+      await expect(page.locator('app-update-stream ol.ups > li').first()).toBeVisible();
+      await expect(page.locator('app-update-composer')).toHaveCount(0);
+      await expect(page.locator('app-idea-head button.post')).toHaveCount(0);
+      await expect(page.locator('app-idea-health button')).toHaveCount(0);
+      await expect(page.locator('app-update-stream button.more')).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Attach an epic or issue' })).toHaveCount(0);
+      await page.keyboard.press('a');
+      await expect(
+        page.getByRole('combobox', { name: 'Find an epic or issue to attach' }),
+      ).toHaveCount(0);
+      await noSideScroll(page);
+      await checkAccessibility(page, `the idea's page for a reader, ${width}`);
+    } finally {
+      await ctx.close();
+    }
+  });
+
+test('a reader without Dispatch sees a hidden epic’s title alone and that other work exists', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const ctx = await context(browser, 1440, 'light');
+  const anna = await ctx.newPage();
+  const reader = await (await context(browser, 1440, 'light')).newPage();
+  await signIn(anna, 'anna@example.com', 'Anna K.');
+  const settings = await get<{ version: number; visibility: string }>(
+    anna,
+    '/projects/DSP/settings',
+  );
+  const was = settings.visibility;
+  try {
+    await send(anna, 'patch', '/projects/DSP', {
+      version: settings.version,
+      visibility: 'private',
+    });
+    await signIn(reader, 'ewa@example.com', 'Ewa N.');
+    const shift = ideaOf(await board(reader), SHIFT);
+    await openIdea(reader, shift.key);
+    const delivered = reader.locator('app-delivered-by');
+    const hidden = delivered.locator('li.hidden', { hasText: OFFLINE_EPIC });
+    await expect(hidden).toBeVisible();
+    await expect(hidden.locator('a')).toHaveCount(0);
+    await expect(hidden).not.toContainText('DSP-');
+    await expect(hidden).not.toContainText('Dispatch');
+    await expect(hidden).not.toContainText('%');
+    await expect(delivered).not.toContainText('DSP-');
+    await expect(reader.locator('app-idea-head .share-block')).toBeVisible();
+    await checkAccessibility(reader, 'Delivered by for a reader without Dispatch');
+  } finally {
+    const now = await get<{ version: number }>(anna, '/projects/DSP/settings');
+    await send(anna, 'patch', '/projects/DSP', { version: now.version, visibility: was });
+    await reader.context().close();
+    await ctx.close();
+  }
+});
+
+test('Olek B., on the board, adds Ewa N. as a Member from the Members page', async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  const ctx = await context(browser, 1440, 'light');
+  const anna = await ctx.newPage();
+  const olek = await (await context(browser, 1440, 'light')).newPage();
+  await signIn(anna, 'anna@example.com', 'Anna K.');
+  const ideas = await board(anna);
+  const key = ideas.project.key;
+  const users = await get<
+    { id: string; name: string }[] | { items: { id: string; name: string }[] }
+  >(anna, '/users');
+  const ewa = (Array.isArray(users) ? users : users.items).find((user) => user.name === 'Ewa N.')!;
+  const takeOff = async () => {
+    const answer = await anna.request.delete(`/api/v1/projects/${key}/members/${ewa.id}`, {
+      headers: origin(anna),
+    });
+    expect([204, 404]).toContain(answer.status());
+  };
+  // An earlier run that stopped half way may have left her on.
+  await takeOff();
+  try {
+    await signIn(olek, 'olek@example.com', 'Olek B.');
+    const listed = answerTo(olek, 'GET', /^\/api\/v1\/ideas$/);
+    await olek.goto('/ideas');
+    await listed;
+    await olek.getByRole('link', { name: 'Members', exact: true }).click();
+    await expect(olek).toHaveURL(new RegExp(`/projects/${key}/members$`));
+    await expect(olek.getByText('Add people', { exact: true })).toBeVisible();
+    await expect(olek.getByLabel('Role to give')).toHaveCount(0);
+    await olek.getByLabel('Person to add').click();
+    await olek.getByRole('option', { name: 'Ewa N.' }).click();
+    const put = answerTo(olek, 'PUT', new RegExp(`/projects/${key}/members/${ewa.id}$`));
+    await olek.getByRole('button', { name: 'Add', exact: true }).click();
+    expect((await put).ok()).toBe(true);
+    expect((await put).request().postDataJSON()).toEqual({ role: 'Member' });
+    await expect(olek.getByRole('list', { name: 'Members' })).toContainText('Ewa N.');
+    await checkAccessibility(olek, 'the Members page of Ideas for a board Member');
+  } finally {
+    await takeOff();
+    await olek.context().close();
+    await ctx.close();
+  }
+});
+
+test('reduced motion: the idea’s page runs nothing that moves', async ({ browser }) => {
+  const ctx = await context(browser, 1440, 'light');
+  const page = await ctx.newPage();
+  try {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await signIn(page, 'jan@example.com', 'Jan S.');
+    const shift = ideaOf(await board(page), SHIFT);
+    await openIdea(page, shift.key);
+    expect(await moving(page)).toEqual([]);
+    await page.locator('app-idea-head .now button.post').click();
+    await expect(page.locator('app-update-stream app-update-composer textarea')).toBeFocused();
+    expect(await moving(page)).toEqual([]);
+  } finally {
+    await ctx.close();
+  }
+});

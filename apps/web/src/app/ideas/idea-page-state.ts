@@ -35,6 +35,15 @@ export class IdeaPageState {
     });
   }
 
+  /** What "Post an update", "Post the first update", Details' Health and the command menu call: the shown Status updates puts the caret in its composer. */
+  private composer: (() => void) | null = null;
+  composeWith(focus: (() => void) | null): void {
+    this.composer = focus;
+  }
+  focusComposer(): void {
+    this.composer?.();
+  }
+
   /** The idea's state once read (null when the read failed), undefined while it is on its way. */
   stateOf(key: string): IdeaState | null | undefined {
     const answer = this.answer();

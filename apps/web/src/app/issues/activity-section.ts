@@ -86,25 +86,31 @@ function release(card: HTMLElement, shrunk: number): void {
   imports: [ButtonDirective, EntriesFoot, ActivityList, CommentComposer],
   template: `
     <div class="head">
-      <h2 i18n>Activity</h2>
-      <div class="wl-segmented" role="group" aria-label="Show" i18n-aria-label>
-        @for (choice of choices; track choice.show) {
-          <button
-            type="button"
-            appButton="ghost"
-            size="sm"
-            [attr.aria-pressed]="show() === choice.show"
-            (click)="choose(choice.show)"
-          >
-            {{ choice.label }}
-          </button>
-        }
-      </div>
+      @if (idea()) {
+        <h2 i18n>Comments</h2>
+      } @else {
+        <h2 i18n>Activity</h2>
+        <div class="wl-segmented" role="group" aria-label="Show" i18n-aria-label>
+          @for (choice of choices; track choice.show) {
+            <button
+              type="button"
+              appButton="ghost"
+              size="sm"
+              [attr.aria-pressed]="show() === choice.show"
+              (click)="choose(choice.show)"
+            >
+              {{ choice.label }}
+            </button>
+          }
+        </div>
+      }
     </div>
-    <p i18n>Every change is kept with who made it, when and how.</p>
+    @if (!idea()) {
+      <p i18n>Every change is kept with who made it, when and how.</p>
+    }
     <!-- With a composer the card is always drawn: its first row is where one writes, or why one cannot (comments plan Task 3.8). -->
     @let writer = composer();
-    @if (writer || items().length || hasMore()) {
+    @if (writer || items().length || hasMore() || idea()) {
       <div class="wl-card box" [attr.aria-busy]="switching() || null">
         @if (writer) {
           <app-comment-composer
@@ -145,6 +151,14 @@ function release(card: HTMLElement, shrunk: number): void {
               foot().more
             }}</app-entries-foot>
           }
+          @if (idea()) {
+            <app-entries-foot
+              [busy]="switching()"
+              [busyLabel]="foot().busy"
+              (more)="choose(show() === 'comments' ? 'everything' : 'comments')"
+              >{{ show() === 'comments' ? showHistory : hideHistory }}</app-entries-foot
+            >
+          }
         </div>
       </div>
     }
@@ -177,6 +191,10 @@ function release(card: HTMLElement, shrunk: number): void {
     .box {
       overflow: clip;
     }
+    /* An idea's Comments has no lead: the card 16 under the heading, as under a lead. */
+    .head + .box {
+      margin-block-start: var(--space-16);
+    }
     /* The rows carry the card's surface, over the composer's foot as it is uncovered; while they are led the card's bottom edge travels on them (the card's clip cuts its own). */
     .rows {
       --rows-edge: 1px; /* the card's edge, as its shadow draws it */
@@ -201,6 +219,10 @@ export class ActivitySection {
   /** The stream, newest first, under the filter `show`. */
   readonly items = input.required<ActivityItem[]>();
   readonly show = input<ActivityShow>('everything');
+  /** An idea's page (ideas design, "Comments"): headed Comments, no filter, its comments shown and "Show the history" (the Everything view) as the fold at the card's foot. */
+  readonly idea = input(false);
+  protected readonly showHistory = $localize`Show the history`;
+  protected readonly hideHistory = $localize`Hide the history`;
   readonly statuses = input.required<Status[]>();
   /** The project's custom fields, so a date or a text in a change reads as one. */
   readonly fields = input<readonly ProjectField[]>([]);

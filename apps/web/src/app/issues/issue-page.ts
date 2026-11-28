@@ -504,6 +504,7 @@ export class IssuePage {
         commenting: this.editor.composerOpen(),
         linking: this.linking(),
         idea: this.isIdea(),
+        postUpdate: this.idea()?.compose ?? null,
       },
       {
         // Every stage change of an idea goes through the move panel (ideas design), so the menu opens it there and moves nothing itself.
@@ -696,8 +697,11 @@ export class IssuePage {
 
   private async open(key: string): Promise<void> {
     this.settled.set(false);
-    // The filter this person chose last, before the stream is read with the issue.
-    this.store.show.set(readShow(this.session.person()?.id));
+    // The filter this person chose last, before the stream is read with the issue; an idea's opens on its comments (ideas design, "Comments"), known by the board's key before the issue is read.
+    const board = this.session.ideasBoard()?.key;
+    this.store.show.set(
+      board && key.startsWith(`${board}-`) ? 'comments' : readShow(this.session.person()?.id),
+    );
     await this.editor.open(key, () => this.canUpdate());
     if (key !== this.key()) return;
     if (this.store.state() === 'ready') await this.reopenEdit();
@@ -979,7 +983,8 @@ export class IssuePage {
     // A later filter change keeps the list busy until its own page; a link read through ends it.
     if (turn === this.switches) this.switching.set(false);
     if (shown === null) return;
-    if (shown) rememberShow(this.session.person()?.id, show);
+    // An idea's history fold is that page's own: what a delivery page opens on stays.
+    if (shown && !this.isIdea()) rememberShow(this.session.person()?.id, show);
     else this.toasts.show(ACTIVITY_FAILED);
   }
 

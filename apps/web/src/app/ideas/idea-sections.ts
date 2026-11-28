@@ -16,6 +16,7 @@ import {
   type Issue,
 } from '@wilco/contracts';
 import { Lexer, type Token } from 'marked';
+import { ButtonDirective } from '../ui/atoms/button';
 import { Face } from '../ui/atoms/face';
 import { Health, type HealthMark } from '../ui/atoms/health';
 import { NOW } from '../ui/format/now';
@@ -36,6 +37,8 @@ export interface IdeaParts {
   kicker: string | null;
   why: string;
   rail: IdeaRailRow[][];
+  /** "Post an update…" in the command menu: the caret in the composer; null when this person may not post one. */
+  compose: (() => void) | null;
 }
 
 /** The description split at its first top-level block (ideas design, "The idea's own fields"): the pitch, that block's text with its marks dropped when it is a paragraph ('' otherwise), and the Markdown after it. Read with the lexer the description is drawn with. */
@@ -125,7 +128,7 @@ function shareWords(share: IdeaState['delivery']): string {
  */
 @Component({
   selector: 'app-idea-head',
-  imports: [Face, Health],
+  imports: [ButtonDirective, Face, Health],
   host: { class: 'wl-idea-sections', '[class.shown]': 'ready()' },
   template: `
     @if (ready()) {
@@ -179,7 +182,22 @@ function shareWords(share: IdeaState['delivery']): string {
             </span>
           }
           @if (line.say; as say) {
-            <p class="say" [class.bare]="say.bare">{{ say.text }}</p>
+            <p class="say" [class.bare]="say.bare" [class.alone]="!line.signer">{{ say.text }}</p>
+          }
+          @if (mayPost()) {
+            <button
+              type="button"
+              class="post"
+              appButton="ghost"
+              size="sm"
+              (click)="page.focusComposer()"
+            >
+              @if (line.signer) {
+                <ng-container i18n>Post an update</ng-container>
+              } @else {
+                <ng-container i18n>Post the first update</ng-container>
+              }
+            </button>
           }
         </div>
       } @else if (reason(); as line) {
@@ -319,6 +337,27 @@ function shareWords(share: IdeaState['delivery']): string {
     .say.bare {
       color: var(--text3);
     }
+    /* "Post an update" ends the signed line, the sentence under both; "No update yet." stays on the line with "Post the first update". */
+    .now .say {
+      order: 2;
+    }
+    .now .say.alone {
+      flex-basis: auto;
+      order: 0;
+    }
+    /* The prototype's .postlink: 12.5 px at 550 in --text3, 2/6 in, so the line keeps its height. */
+    .post {
+      order: 1;
+      block-size: auto;
+      min-block-size: 0;
+      margin-inline-start: auto;
+      padding: var(--space-2) var(--space-6);
+      border-radius: var(--radius-sm);
+      font-size: var(--sign-size);
+      font-weight: var(--fw-ui);
+      line-height: var(--lh-caption);
+      color: var(--text3);
+    }
     .reader {
       margin-block-start: var(--space-16);
       font-size: var(--fs-small);
@@ -339,7 +378,7 @@ export class IdeaHead {
   /** On the board (the page's `mayWork`): a reader sees the not-on-board line and no empty field. */
   readonly onBoard = input(false);
   readonly parts = output<IdeaParts>();
-  private readonly page = inject(IdeaPageState);
+  protected readonly page = inject(IdeaPageState);
   private readonly now = inject(NOW);
   private readonly locale = inject(LOCALE_ID);
   private readonly key = computed(() => this.issue().key);
@@ -354,6 +393,8 @@ export class IdeaHead {
   protected readonly ready = computed(() => this.state() !== undefined);
   protected readonly split = computed(() => splitPitch(this.issue().description));
   private readonly done = computed(() => this.issue().status.category === 'done');
+  /** On the board, and an idea that takes an update: "Post an update" here, Details' Health and the command menu lead to the composer. */
+  protected readonly mayPost = computed(() => this.onBoard() && !this.done());
   /** A done idea in the board's first done status is Shipped; any other done one is Not doing (as the list says it). */
   private readonly shipped = computed(() => {
     const statuses = this.page.board()?.statuses ?? [];
@@ -450,7 +491,8 @@ export class IdeaHead {
     effect(() => {
       if (!this.ready()) return;
       const kicker = this.words('area')[0] ?? null;
-      this.parts.emit({ ready: true, kicker, why: this.split().why, rail: this.rail() });
+      const compose = this.mayPost() ? () => this.page.focusComposer() : null;
+      this.parts.emit({ ready: true, kicker, why: this.split().why, rail: this.rail(), compose });
     });
   }
 
@@ -490,15 +532,40 @@ const rank = (order: readonly string[], id: string) => {
   return at < 0 ? order.length : at;
 };
 
-/** Details' Health on an idea (ideas design, "Details"): the health part, read-only; a Shipped or Not doing idea shows its end, as the list does. Task 4.3 makes a click open the composer. */
+/** Details' Health on an idea (ideas design, "Details"): the health part, read-only, a click putting the caret in the composer for people on the board; a Shipped or Not doing idea shows its end, as the list does. */
 @Component({
   selector: 'app-idea-health',
   imports: [Health],
-  template: `<app-health [health]="mark()" />`,
+  template: `
+    @if (mayPost()) {
+      <button
+        type="button"
+        class="wl-prop"
+        [attr.aria-label]="name()"
+        (click)="page.focusComposer()"
+      >
+        <app-health [health]="mark()" />
+      </button>
+    } @else {
+      <app-health [health]="mark()" />
+    }
+  `,
 })
 export class IdeaHealth {
   readonly issue = input.required<Issue>();
-  private readonly page = inject(IdeaPageState);
+  protected readonly page = inject(IdeaPageState);
+  /** On the board, and the idea not done: a click opens the composer (ideas design, "Details"). */
+  protected readonly mayPost = computed(
+    () => !!this.page.board()?.you.onBoard && this.issue().status.category !== 'done',
+  );
+  protected readonly name = computed(() => {
+    const health = this.mark();
+    const word =
+      health === 'on_track' || health === 'at_risk' || health === 'off_track'
+        ? HEALTH_WORDS[health]()
+        : $localize`No update yet`;
+    return $localize`Health: ${word}:health:. Post an update`;
+  });
   protected readonly mark = computed<HealthMark>(() => {
     const issue = this.issue();
     if (issue.status.category === 'done') {
@@ -509,7 +576,7 @@ export class IdeaHealth {
   });
 }
 
-/** The idea's sections in the page's body (ideas design, "The web: the idea's page"): Status updates, its heading, its lead and one card whose body is the seam `app-update-stream` (task 4.3 fills it with the composer and the stream). Delivered by (task 4.4) comes after it here. */
+/** The idea's sections in the page's body (ideas design, "The web: the idea's page"): Status updates, its heading, its lead and one card whose body is `app-update-stream` (the composer and the stream). Delivered by (task 4.4) comes after it here. */
 @Component({
   selector: 'app-idea-body',
   imports: [UpdateStream, DeliveredBy],
@@ -523,6 +590,7 @@ export class IdeaHealth {
       <div class="wl-card card">
         <app-update-stream
           [key]="issue().key"
+          [title]="issue().title"
           [latest]="state()?.latestUpdate ?? null"
           [mayPost]="onBoard() && issue().status.category !== 'done'"
         />

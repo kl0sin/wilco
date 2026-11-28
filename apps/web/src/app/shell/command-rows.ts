@@ -69,7 +69,7 @@ export type Lookup =
   | { key: string; state: 'pending' | 'missing' | 'failed' }
   | { key: string; state: 'found'; hit: IssueHit };
 
-/** The verbs in the one fixed order of the design ("What an empty query shows"), whatever order the page gives them in; the first ten belong to the issue on screen (Parent… after Sprint, or Colour… on an epic, epics design; Comment, from the comments design's "Later", after Edit; Link, from the links design's "The command menu", after Comment; Delete last and typed only), the rest to the current project. */
+/** The verbs in the one fixed order of the design ("What an empty query shows"), whatever order the page gives them in; the first ten belong to the issue on screen (Parent… after Sprint, or Colour… on an epic, epics design; Comment, from the comments design's "Later", after Edit; an idea's Post an update… after Comment; Link, from the links design's "The command menu", after Comment; Delete last and typed only), the rest to the current project. */
 export const VERB_ORDER: readonly VerbId[] = [
   'move',
   'assign',
@@ -79,6 +79,7 @@ export const VERB_ORDER: readonly VerbId[] = [
   'copy',
   'edit',
   'comment',
+  'post-update',
   'link',
   'delete',
   'new-issue',
@@ -95,6 +96,7 @@ const SUBJECT_VERBS: readonly VerbId[] = [
   'copy',
   'edit',
   'comment',
+  'post-update',
   'link',
   'delete',
 ];

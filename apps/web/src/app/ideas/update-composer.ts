@@ -73,16 +73,18 @@ export interface UpdateDraft {
       >
         <ng-container i18n>Post</ng-container><app-key-cap bare [key]="'↵'" />
       </button>
-      <button
-        type="button"
-        appButton="ghost"
-        size="sm"
-        class="cancel"
-        [attr.aria-keyshortcuts]="'Escape'"
-        (click)="cancelled.emit()"
-      >
-        <ng-container i18n>Cancel</ng-container><app-key-cap bare [key]="'Esc'" />
-      </button>
+      @if (!standing()) {
+        <button
+          type="button"
+          appButton="ghost"
+          size="sm"
+          class="cancel"
+          [attr.aria-keyshortcuts]="'Escape'"
+          (click)="cancelled.emit()"
+        >
+          <ng-container i18n>Cancel</ng-container><app-key-cap bare [key]="'Esc'" />
+        </button>
+      }
     </div>
   `,
   styles: `
@@ -213,6 +215,8 @@ export interface UpdateDraft {
   `,
 })
 export class UpdateComposer {
+  /** Always open at the head of the idea's page's Status updates: no Cancel, and the caret only where the person asks for it. */
+  readonly standing = input(false);
   /** The idea's title, for the field's name. */
   readonly subject = input.required<string>();
   /** The idea's health now, picked at first; null while it has no update. */
@@ -244,7 +248,7 @@ export class UpdateComposer {
 
   constructor() {
     afterNextRender(() => {
-      if (this.takesFocus()) this.focus();
+      if (this.takesFocus() && !this.standing()) this.focus();
     });
   }
 

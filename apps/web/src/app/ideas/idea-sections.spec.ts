@@ -51,6 +51,8 @@ async function render(
     [`GET /issues/${key}`]: ok(ideaIssue(n)),
     'GET /projects/IDEA': ok(project),
     [`GET /issues/${key}/activity`]: ok({ items: [], nextCursor: null }),
+    [`GET /issues/${key}/activity?show=comments`]: ok({ items: [], nextCursor: null }),
+    [`GET /issues/${key}/updates?limit=20`]: ok({ items: [], nextCursor: null }),
     'GET /projects/IDEA/people': ok({ items: Object.values(IDEA_PEOPLE) }),
     [`GET /issues/${key}/links`]: ok({ items: [] }),
     'GET /ideas': ok(pageBoard({ you: { onBoard: me !== EWA, admin: false } })),
@@ -133,7 +135,7 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
         '20% in progress · from 27% a week ago · by the end of January, in two months',
       );
       expect(text('app-idea-head .now')).toBe(
-        'On track Jan S. Tue 24 Nov Tunnel test passed at the Northgate depot; car parks are next week.',
+        'On track Jan S. Tue 24 Nov Tunnel test passed at the Northgate depot; car parks are next week. Post an update',
       );
     });
 
@@ -143,7 +145,7 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       expect(text('app-idea-head .not-yet')).toBe(
         'Not in delivery yet: someone on the board attaches the work that builds it.',
       );
-      expect(text('app-idea-head .now')).toBe('No update yet.');
+      expect(text('app-idea-head .now')).toBe('No update yet. Post the first update');
     });
 
     it('shows the description after its pitch as “Why it matters, and for whom”', async () => {
@@ -166,14 +168,15 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       expect(text('app-idea-head .raised')).toBe('Raised by Anna K.');
     });
 
-    it('keeps the place of Status updates: its heading, its lead and the latest update read-only', async () => {
+    it('heads Status updates with its lead, then the composer and the stream', async () => {
       const { el, text } = await render(3);
       expect(text('app-idea-body h2')).toBe('Status updates');
       expect(text('app-idea-body .lead')).toBe(
         'Anyone on the board posts one: the health now, and a sentence or two if there is something to say. The newest is what the list shows.',
       );
-      expect(text('app-update-stream')).toBe(
-        'On track Jan S. Tue 24 Nov Tunnel test passed at the Northgate depot; car parks are next week.',
+      expect(el.querySelector('app-update-stream .compose app-update-composer')).not.toBeNull();
+      expect(text('app-update-stream ol.ups')).toBe(
+        'Nobody has posted an update. The first one sets the health the list shows.',
       );
       const sections = [...el.querySelectorAll('.body > *')].map((node) =>
         node.tagName.toLowerCase(),
@@ -184,9 +187,11 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       expect(sections.indexOf('app-idea-body')).toBeLessThan(sections.indexOf('app-links-section'));
     });
 
-    it('says no update yet in the place of Status updates when nobody posted', async () => {
-      const { text } = await render(21);
-      expect(text('app-update-stream')).toBe('No update yet.');
+    it('says to a reader that nobody has posted an update, with no composer', async () => {
+      const { el, text } = await render(21, { me: EWA, project: IDEA_PROJECT_READER });
+      await vi.waitFor(() => expect(text('app-update-stream ol.ups')).not.toBe(''));
+      expect(text('app-update-stream ol.ups')).toBe('Nobody has posted an update.');
+      expect(el.querySelector('app-update-stream app-update-composer')).toBeNull();
     });
   });
 
@@ -221,10 +226,13 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       expect(tidy(spoken(row('Health').querySelector('dd')))).toBe('On track');
       expect(tidy(spoken(row('Stage').querySelector('dd')))).toBe('Being built');
       expect(row('Key').querySelector('.key')?.textContent?.trim()).toBe('IDEA-3');
-      // People on the board change the owner and the fields in place; Health, Stage and Raised by are read.
+      // People on the board change the owner and the fields in place; Stage and Raised by are read; Health leads to the composer.
       expect(row('Owner').querySelector('app-select')).not.toBeNull();
       expect(row('Horizon').querySelector('app-select')).not.toBeNull();
-      expect(row('Health').querySelector('button, app-select')).toBeNull();
+      expect(row('Health').querySelector('app-select')).toBeNull();
+      expect(row('Health').querySelector('button')?.getAttribute('aria-label')).toBe(
+        'Health: On track. Post an update',
+      );
       expect(row('Stage').querySelector('button, app-select')).toBeNull();
     });
 
@@ -284,6 +292,92 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       ]);
     });
   });
+  describe('task 4.3: Status updates, the ways to the composer and Comments', () => {
+    const field = (el: HTMLElement) =>
+      el.querySelector<HTMLTextAreaElement>('app-update-stream app-update-composer textarea');
+    const button = (el: HTMLElement, name: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+        (each) => tidy(each.textContent) === name,
+      );
+
+    it('says "Post an update" under the latest update, which puts the caret in the composer', async () => {
+      const { el, fixture } = await render(3);
+      await vi.waitFor(() => expect(field(el)).not.toBeNull());
+      expect(document.activeElement).not.toBe(field(el));
+      const post = el.querySelector<HTMLButtonElement>('app-idea-head .now button.post')!;
+      expect(tidy(post.textContent)).toBe('Post an update');
+      post.click();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(field(el));
+    });
+
+    it('says "No update yet." with "Post the first update" on an idea with none', async () => {
+      const { el, fixture } = await render(21);
+      await vi.waitFor(() => expect(field(el)).not.toBeNull());
+      expect(tidy(spoken(el.querySelector('app-idea-head .now')))).toBe(
+        'No update yet. Post the first update',
+      );
+      el.querySelector<HTMLButtonElement>('app-idea-head .now button.post')!.click();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(field(el));
+    });
+
+    it('opens the composer from Details’ Health with a click', async () => {
+      const { el, fixture } = await render(3);
+      await vi.waitFor(() => expect(field(el)).not.toBeNull());
+      const health = el.querySelector<HTMLButtonElement>('app-idea-health button')!;
+      expect(health.getAttribute('aria-label')).toBe('Health: On track. Post an update');
+      health.click();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(field(el));
+    });
+
+    it('offers a reader and a done idea no way to post', async () => {
+      const reader = await render(3, { me: EWA, project: IDEA_PROJECT_READER });
+      await vi.waitFor(() => expect(reader.el.querySelector('app-update-stream')).not.toBeNull());
+      expect(reader.el.querySelector('app-idea-head button.post')).toBeNull();
+      expect(reader.el.querySelector('app-idea-health button')).toBeNull();
+      expect(field(reader.el)).toBeNull();
+      TestBed.resetTestingModule();
+      const shipped = await render(5);
+      await vi.waitFor(() => expect(shipped.el.querySelector('app-update-stream')).not.toBeNull());
+      expect(shipped.el.querySelector('app-idea-head button.post')).toBeNull();
+      expect(field(shipped.el)).toBeNull();
+    });
+
+    it('lists "Post an update…" in the command menu after Comment, putting the caret in the composer', async () => {
+      const { el, fixture } = await render(3);
+      await vi.waitFor(() => expect(field(el)).not.toBeNull());
+      const verbs = TestBed.inject(CommandRegistry).page()?.()?.verbs ?? [];
+      const ids = verbs.map((verb) => verb.id);
+      expect(ids.indexOf('post-update')).toBe(ids.indexOf('comment') + 1);
+      const post = verbs.find((verb) => verb.id === 'post-update')!;
+      expect(post.label).toBe('Post an update…');
+      post.open?.({ title: null, returnTo: null });
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(field(el));
+    });
+
+    it('shows Comments by default, with "Show the history" as the fold at its foot', async () => {
+      const { el, fixture, server } = await render(3);
+      await vi.waitFor(() =>
+        expect(
+          server.calls.some((call) => call.path === '/issues/IDEA-3/activity?show=comments'),
+        ).toBe(true),
+      );
+      expect(server.calls.some((call) => call.path === '/issues/IDEA-3/activity')).toBe(false);
+      const section = el.querySelector('app-activity-section')!;
+      expect(tidy(section.querySelector('h2')?.textContent)).toBe('Comments');
+      expect(section.querySelector('.wl-segmented')).toBeNull();
+      button(el, 'Show the history')!.click();
+      await vi.waitFor(() =>
+        expect(server.calls.some((call) => call.path === '/issues/IDEA-3/activity')).toBe(true),
+      );
+      await fixture.whenStable();
+      await vi.waitFor(() => expect(button(el, 'Hide the history')).toBeDefined());
+    });
+  });
+
   describe('task 4.5: the stage moves only through the move panel, its note the idea’s', () => {
     const label = (el: HTMLElement) =>
       tidy(el.querySelector('app-move-panel app-form-field label')?.textContent);

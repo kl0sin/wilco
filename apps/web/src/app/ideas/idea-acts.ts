@@ -27,7 +27,7 @@ import type { UpdateDraft } from './update-composer';
 const UNDO = $localize`Undo`;
 
 /** What a refused post says under the composer's field; its text stays. */
-function postRefusal(error: Refusal): string {
+export function postRefusal(error: Refusal): string {
   if (error.code === 'forbidden')
     return $localize`Only people on the board post updates. Anyone on it can add you.`;
   if (error.code === 'project_archived')

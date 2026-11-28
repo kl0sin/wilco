@@ -210,7 +210,27 @@ describe('IdeasPage', () => {
     const member = await render(board(), {
       me: () => ({ ...PIOTR, ideasBoard: ON_BOARD.ideasBoard }),
     });
-    expect(member.el.querySelector('app-page-header a[actions]')).toBeNull();
+    expect(
+      [...member.el.querySelectorAll('app-page-header a[actions]')].map((each) =>
+        each.textContent?.trim(),
+      ),
+    ).toEqual(['Members']);
+  });
+
+  it('leads everyone on the board to its Members page, where they add people, and nobody off it', async () => {
+    const member = await render(board(), {
+      me: () => ({ ...PIOTR, ideasBoard: ON_BOARD.ideasBoard }),
+    });
+    const link = [...member.el.querySelectorAll('app-page-header a[actions]')].find(
+      (each) => each.textContent?.trim() === 'Members',
+    );
+    expect(link?.getAttribute('href')).toBe('/projects/IDEA/members');
+    TestBed.resetTestingModule();
+    vi.restoreAllMocks();
+    const reader = await render(board({ you: { onBoard: false, admin: false } }), {
+      me: () => ({ ...PIOTR, ideasBoard: { key: 'IDEA', onBoard: false, archived: false } }),
+    });
+    expect(reader.el.querySelector('app-page-header a[actions]')).toBeNull();
   });
 
   it('with no board, offers an Owner “Start the Ideas board”, which makes it from the template and opens it, focus on the page’s heading', async () => {

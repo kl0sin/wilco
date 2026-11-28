@@ -45,6 +45,8 @@ export interface IssueCommandSources {
   linking: boolean;
   /** An idea's page (ideas design, "The issue page's own parts on an idea"): no sprint, no parent and no colour, whatever has been read. */
   idea?: boolean;
+  /** An idea's "Post an update…" (ideas design): the caret in its composer; absent where the person may not post one. */
+  postUpdate?: (() => void) | null;
 }
 
 /** The page's own handlers. Each commit answers whether it saved; refusals are said by the page. */
@@ -167,6 +169,15 @@ export function issueCommands(
       synonyms: words($localize`comment, reply, note, discuss`),
       icon: 'pen',
       open: () => handlers.comment(),
+    });
+  const postUpdate = sources.postUpdate;
+  if (postUpdate)
+    verbs.push({
+      id: 'post-update',
+      label: $localize`Post an update…`,
+      synonyms: words($localize`status, health, on track, at risk, off track`),
+      icon: 'pen',
+      open: () => postUpdate(),
     });
   // As the section's "Link an issue" and L: for a person who may link (who may work), while the picker is closed.
   if (sources.canUpdate && !sources.linking)

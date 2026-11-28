@@ -21,6 +21,7 @@ export type VerbId =
   | 'copy'
   | 'edit'
   | 'comment'
+  | 'post-update'
   | 'link'
   | 'delete'
   | 'new-issue'
