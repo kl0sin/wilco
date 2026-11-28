@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
-import { moving } from '../motion.js';
+import { catchMotion, caught, moving } from '../motion.js';
 import { SAMPLES } from './samples.js';
 
 // The open list or menu of a control: the styleguide's command menu samples draw listboxes and options of their own on the page, so the popups are found in the overlay container.
@@ -1019,16 +1019,58 @@ test('the skeleton waits, then shimmers; under reduced motion it waits and stand
 test('the empty, failed and missing states arrive without moving under reduced motion', async ({
   page,
 }) => {
+  // Each state's enter is caught as it starts, with the page (the listener goes in before the page's scripts), and read on its own clock: a busy machine cannot hurry past it.
+  const state = 'app-empty-state, app-page-state';
+  await page.addInitScript(catchMotion, {
+    target: '.wl-enter',
+    name: 'wl-enter',
+    within: state,
+  });
+  const arrival = async () => {
+    await expect.poll(() => caught(page)).not.toBeNull();
+    await expect.poll(() => moving(page)).toEqual([]);
+    return {
+      ...(await caught(page))!,
+      settled: await page.evaluate(
+        () =>
+          (window as unknown as { caughtTarget: Element }).caughtTarget.getBoundingClientRect().top,
+      ),
+      motions: await page.evaluate(
+        () => (window as unknown as { motions: { name: string; duration: number }[] }).motions,
+      ),
+    };
+  };
   await page.emulateMedia({ reducedMotion: 'reduce' });
   for (const sample of ['empty', 'failed', 'missing']) {
     await page.goto(`/styleguide/pages/${sample}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    expect(await moving(page), sample).toEqual([]);
+    const { at, settled, motions } = await arrival();
+    // Nothing in the state lasts longer than the 0.01 ms the reduced-motion tokens leave, and its box stands where it settles from the first frame drawn.
+    expect(
+      motions.filter((motion) => motion.duration > 1),
+      sample,
+    ).toEqual([]);
+    expect(
+      at.map((point) => [point.y, point.top - settled]),
+      sample,
+    ).toEqual([
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ]);
   }
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/styleguide/pages/empty');
-  // The sample renders after its route resolves and enters for --dur-base (180 ms): sample often until it is caught moving.
-  await expect.poll(() => moving(page), { intervals: [20] }).toContain('wl-enter');
+  // Without the preference it enters: up from 4 px lower, faded in, for --dur-base.
+  const { at, duration, settled } = await arrival();
+  expect(duration).toBe(180);
+  expect(at.map((point) => [point.y, point.top - settled, point.opacity])).toEqual([
+    [4, 4, 0],
+    [expect.any(Number), expect.any(Number), expect.any(Number)],
+    [0, 0, 1],
+  ]);
+  expect(at[1].y).toBeGreaterThan(0);
+  expect(at[1].y).toBeLessThan(4);
 });
 
 test('a template radio is described by its statuses and words, as a screen reader hears it', async ({

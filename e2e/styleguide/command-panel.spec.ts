@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { moving } from '../motion.js';
+import { catchMotion, caught, moving } from '../motion.js';
 
 // The command menu's panel in the styleguide (plan 2026-11-24 part 2, task 2.3): what jsdom cannot judge, layout, media queries and motion. Samples in the section's order: 0 the live issue page, 1 the board, 2 a typed list, 3 Move, 4 resolution, 5 sprint, 6 End sprint, 7 and 8 no match, 9 a missing key, 10 the lookup row.
 
@@ -193,22 +193,33 @@ test.describe('motion', () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await open(page);
     const live = panel(page, 0);
+    // Each slide is caught as it starts and read on its own clock, at its start, its middle and its end: a busy machine cannot hurry past it.
+    const slide = { target: 'app-command-panel .view', name: 'transform' };
+    const sideways = async () => {
+      await expect.poll(() => caught(page)).not.toBeNull();
+      const { at } = (await caught(page))!;
+      return at.map((point) => Math.round(point.x * 10) / 10);
+    };
     await live.getByRole('combobox').focus();
+    await page.evaluate(catchMotion, slide);
     await page.keyboard.press('Enter');
     await expect(live.locator('.view')).toHaveAttribute('data-slide', 'forward');
-    // The panel's own motion: the styleguide's spinners and skeletons elsewhere loop for ever without reduced motion.
-    const sliding = () =>
-      live.evaluate((node) =>
-        node
-          .getAnimations({ subtree: true })
-          .filter((animation) => animation.playState === 'running')
-          .map((animation) => (animation as CSSTransition).transitionProperty ?? 'animation'),
-      );
-    expect(await sliding()).toContain('transform');
-    await expect.poll(sliding).toEqual([]);
+    // Forward: in from the right, part of the way at its middle, home at the end.
+    const forward = await sideways();
+    expect(forward[0]).toBe(8);
+    expect(forward[1]).toBeGreaterThan(0);
+    expect(forward[1]).toBeLessThan(8);
+    expect(forward[2]).toBe(0);
+    await page.evaluate(catchMotion, slide);
     await live.getByRole('button', { name: 'Back' }).click();
     await expect(live.locator('.view')).toHaveAttribute('data-slide', 'back');
     await expect(live.getByRole('combobox')).toHaveAttribute('aria-label', 'Search or jump to');
+    // Back: in from the left, the other way.
+    const back = await sideways();
+    expect(back[0]).toBe(-8);
+    expect(back[1]).toBeLessThan(0);
+    expect(back[1]).toBeGreaterThan(-8);
+    expect(back[2]).toBe(0);
   });
 
   test('under reduced motion nothing translates and the highlight jumps', async ({ page }) => {

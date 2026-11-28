@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { catchMotion, caught } from '../motion.js';
 
 // The shared styles of the issue's Activity and a project's settings Changes (comments plan, Task 2.4): layout is checked here, since jsdom has none. The numbers were measured on the styleguide's history card before entries.css changed (1280 and 390, light and dark), so a change row must draw exactly as it did.
 const style = (locator: Locator, property: string, pseudo?: string) =>
@@ -279,31 +280,44 @@ for (const width of [1280, 390] as const)
       ).toBe(true);
     });
 
-// Opening keeps one surface (comments design, composer variant A): sampled frame by frame, never the button and the text together, the text in the editor's body font from the first frame, and the rows below led down over several frames; under reduced motion all of it in one frame, nothing drawn half-way.
-const OPENING = () =>
-  new Promise<{ button: boolean; text: string | null; row: number; fill: number }[]>((done) => {
-    const section = document.querySelector('app-issue-parts app-activity-section.writing')!;
-    const card = section.querySelector('.box')!;
+// Opening keeps one surface (comments design, composer variant A): every frame until the card is still, never the button and the text together, and the text in the editor's body font from the first frame it shows. The rows below are led down: their lead is caught as it starts and read on its own clock, at its start, its middle and its end, so a busy machine that draws fewer frames reads the same. Under reduced motion nothing on the card moves and all of it lands in the frame that opens, nothing drawn half-way.
+const WRITING = 'app-issue-parts app-activity-section.writing';
+type Frame = { button: boolean; text: string | null; row: number; fill: number };
+const SAMPLE = (section: string) =>
+  new Promise<void>((first) => {
+    const state = window as unknown as { composerFrames: Frame[]; sampling: boolean };
+    state.composerFrames = [];
+    state.sampling = true;
+    const host = document.querySelector(section)!;
+    const card = host.querySelector('.box')!;
     const row = card.querySelector('ol.wl-entries > li')!;
-    const t0 = performance.now();
-    const frames: { button: boolean; text: string | null; row: number; fill: number }[] = [];
     const tick = () => {
-      const text = section.querySelector<HTMLElement>(
+      const text = host.querySelector<HTMLElement>(
         'app-comment-composer textarea, app-comment-composer .ProseMirror',
       );
-      frames.push({
-        button: !!section.querySelector('app-comment-composer button.write'),
+      state.composerFrames.push({
+        button: !!host.querySelector('app-comment-composer button.write'),
         text: text && `${getComputedStyle(text).fontFamily} ${getComputedStyle(text).fontSize}`,
         row: row.getBoundingClientRect().top - card.getBoundingClientRect().top,
-        fill: Number(
-          getComputedStyle(section.querySelector('app-comment-composer .fill')!).opacity,
-        ),
+        fill: Number(getComputedStyle(host.querySelector('app-comment-composer .fill')!).opacity),
       });
-      if (performance.now() - t0 < 600) requestAnimationFrame(tick);
-      else done(frames);
+      first();
+      if (state.sampling) requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
   });
+/** The card's motions still running, loops left out. */
+const running = (section: Locator) => () =>
+  section.evaluate(
+    (node) =>
+      node
+        .getAnimations({ subtree: true })
+        .filter(
+          (animation) =>
+            animation.playState === 'running' &&
+            animation.effect?.getComputedTiming().iterations !== Infinity,
+        ).length,
+  );
 
 for (const reducedMotion of ['no-preference', 'reduce'] as const)
   test(`the composer opens as one surface, the rows led, ${reducedMotion} motion`, async ({
@@ -315,28 +329,64 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
     const section = writing(page);
     const write = section.getByRole('button', { name: 'Write a comment' });
     await write.scrollIntoViewIfNeeded();
-    // Pointing at the field brings the editor's chunk; read sizes only once the list has drawn.
     await write.hover();
     await expect(section.locator('ol.wl-entries > li').first()).toBeVisible();
-    await page.waitForTimeout(1000);
-    const sampling = page.evaluate(OPENING);
+    // The editor's chunk is in (the styleguide's description editors draw with it), so the form opens with the editor; sizes are read once the card is still.
+    await expect(page.locator('app-description-field .ProseMirror').first()).toBeAttached();
+    await expect.poll(running(section)).toBe(0);
+    const offset = () =>
+      section.evaluate(
+        (node) =>
+          node.querySelector('ol.wl-entries > li')!.getBoundingClientRect().top -
+          node.querySelector('.box')!.getBoundingClientRect().top,
+      );
+    const before = await offset();
+    await page.evaluate(catchMotion, {
+      target: `${WRITING} .rows`,
+      name: 'transform',
+      probe: `${WRITING} ol.wl-entries > li`,
+      from: `${WRITING} .box`,
+      within: WRITING,
+    });
+    await page.evaluate(SAMPLE, WRITING);
     await write.click();
-    const frames = await sampling;
+    await expect(section.locator('app-comment-composer button.write')).toHaveCount(0);
+    await expect(section.locator('app-comment-composer .ProseMirror')).toBeAttached();
+    await expect.poll(running(section)).toBe(0);
+    const after = await offset();
+    const frames = await page.evaluate(() => {
+      const state = window as unknown as { composerFrames: Frame[]; sampling: boolean };
+      state.sampling = false;
+      return state.composerFrames;
+    });
     const open = frames.findIndex((frame) => !frame.button);
-    expect(open).toBeGreaterThan(-1);
+    expect(open).toBeGreaterThan(0);
     expect(frames.filter((frame) => frame.button && frame.text)).toEqual([]);
     expect(new Set(frames.map((frame) => frame.text).filter(Boolean)).size).toBe(1);
     expect(frames[open]?.text).toMatch(/Instrument Sans/);
-    const first = frames[0]!.row;
-    const last = frames.at(-1)!.row;
-    const steps = frames.slice(1).map((frame, i) => Math.abs(frame.row - frames[i]!.row));
+    expect(after - before).toBeGreaterThan(100);
     if (reducedMotion === 'reduce') {
-      // One jump, and the fill gone in that same frame.
-      expect(steps.filter((step) => step > 0.5)).toHaveLength(1);
+      // Nothing on the card moves, and the rows stand where they stood until the frame that opens, in their new place in it, with the fill gone.
+      const motions = await page.evaluate(
+        () => (window as unknown as { motions: { name: string; duration: number }[] }).motions,
+      );
+      expect(motions.filter((motion) => motion.duration > 1)).toEqual([]);
+      expect(frames.slice(0, open).map((frame) => Math.round(frame.row - before))).toEqual(
+        frames.slice(0, open).map(() => 0),
+      );
+      expect(frames[open]!.row).toBeCloseTo(after, 0);
       expect(frames[open]?.fill).toBe(0);
     } else {
-      expect(last - first).toBeGreaterThan(100);
-      expect(steps.filter((step) => step > 0.5).length).toBeGreaterThan(5);
-      expect(Math.max(...steps)).toBeLessThan(40);
+      // Led: they start where they stood, are part of the way down at the middle of the lead, and land where they now stand.
+      await expect.poll(() => caught(page)).not.toBeNull();
+      const [start, middle, end] = (await caught(page))!.at.map((point) => point.top) as [
+        number,
+        number,
+        number,
+      ];
+      expect(start).toBeCloseTo(before, 0);
+      expect(end).toBeCloseTo(after, 0);
+      expect(middle).toBeGreaterThan(start + (end - start) * 0.2);
+      expect(middle).toBeLessThan(start + (end - start) * 0.8);
     }
   });
