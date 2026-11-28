@@ -1,5 +1,5 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import type { Comment, Status, UpdateIssue } from '@wilco/contracts';
+import type { Comment, Issue, Status, UpdateIssue } from '@wilco/contracts';
 import { newId } from '../api/new-id';
 import { dropDraft, keepDraft, readDraft } from '../session/drafts';
 import { SessionStore } from '../session/session.store';
@@ -192,16 +192,19 @@ export class IssueEditor {
     this.editingTitle.set(false);
   }
 
-  /** The panel stays open until the move is saved, so a refused move keeps the note and the resolution. */
+  /** The panel stays open until the move is saved, so a refused move keeps the note and the resolution. `settle`: what the page reads again after a saved move before the panel closes (an idea's page: the idea's state, so the panel's close and the done form are one change). */
   async move(
     target: Status,
     extra: { resolution?: string; note?: string },
+    settle?: (issue: Issue) => Promise<void>,
   ): Promise<MoveResult | null> {
     if (this.savingMove === target) return null;
     const visit = this.visit;
     this.savingMove = target;
     try {
       const outcome = await this.settle(this.store.move(target.id, extra), visit);
+      const moved = this.store.issue();
+      if (outcome.ok && moved && settle) await settle(moved);
       // Only this move's own panel closes: one for another status may have opened meanwhile.
       const reachable = this.store
         .issue()

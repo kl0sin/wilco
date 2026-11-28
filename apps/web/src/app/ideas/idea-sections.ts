@@ -5,6 +5,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   output,
   untracked,
 } from '@angular/core';
@@ -39,6 +40,8 @@ export interface IdeaParts {
   rail: IdeaRailRow[][];
   /** "Post an update…" in the command menu: the caret in the composer; null when this person may not post one. */
   compose: (() => void) | null;
+  /** A move saved on the page, before its panel closes: the idea's state read again, so the panel's close and the done form are one change. */
+  settle: (issue: Issue) => Promise<void>;
 }
 
 /** The description split at its first top-level block (ideas design, "The idea's own fields"): the pitch, that block's text with its marks dropped when it is a paragraph ('' otherwise), and the Markdown after it. Read with the lexer the description is drawn with. */
@@ -394,14 +397,16 @@ export class IdeaHead {
   });
   protected readonly ready = computed(() => this.state() !== undefined);
   protected readonly split = computed(() => splitPitch(this.issue().description));
-  private readonly done = computed(() => this.issue().status.category === 'done');
+  /** The stage the state was read with (`IdeaPageState.stageOf`). */
+  private readonly stage = computed(() => this.page.stageOf(this.key()) ?? this.issue().status);
+  private readonly done = computed(() => this.stage().category === 'done');
   /** On the board, and an idea that takes an update: "Post an update" here, Details' Health and the command menu lead to the composer. */
   protected readonly mayPost = computed(() => this.onBoard() && !this.done());
   /** A done idea in the board's first done status is Shipped; any other done one is Not doing (as the list says it). */
   private readonly shipped = computed(() => {
     const statuses = this.page.board()?.statuses ?? [];
     const first = statuses.find((status) => status.category === 'done');
-    return this.done() && (first ? first.id === this.issue().status.id : true);
+    return this.done() && (first ? first.id === this.stage().id : true);
   });
   private readonly words = (role: FieldRole): string[] => {
     const field = this.roles().get(role);
@@ -488,27 +493,45 @@ export class IdeaHead {
   constructor() {
     effect(() => {
       const key = this.key();
-      untracked(() => void this.page.open(key));
+      untracked(() => void this.page.open(key, this.issue().status));
     });
-    // A stage changed on this page (the move panel): what the header says of the end, the reason or the shipping note, is the idea's state's, so it is read again, the header kept meanwhile. Only once the server has answered the move (a new version): the pill shows the new stage before that.
-    let read: { key: string; stage: string; version: number } | null = null;
+    // A stage changed on this page (the move panel): what the header says of the end, the reason or the shipping note, is the idea's state's, so it is read again, the header kept meanwhile. Only once the server has answered the move (a new version): the pill shows the new stage before that. A move saved through the page's move panel is read again by `settle`, which the page waits for before the panel closes; a stage changed otherwise, here.
     effect(() => {
-      const { key, status, version } = this.issue();
-      untracked(() => {
-        if (read?.key !== key) read = { key, stage: status.id, version };
-        else if (version !== read.version) {
-          if (status.id !== read.stage) void this.page.refresh(key);
-          read = { key, stage: status.id, version };
-        }
-      });
+      const issue = this.issue();
+      untracked(() => void this.readAfter(issue));
     });
     effect(() => {
       if (!this.ready()) return;
       const kicker = this.words('area')[0] ?? null;
       const compose = this.mayPost() ? () => this.page.focusComposer() : null;
-      this.parts.emit({ ready: true, kicker, why: this.split().why, rail: this.rail(), compose });
+      this.parts.emit({
+        ready: true,
+        kicker,
+        why: this.split().why,
+        rail: this.rail(),
+        compose,
+        settle: this.settle,
+      });
     });
   }
+
+  /** The idea's stage and version last seen, and the read of its state that a stage change started. */
+  private read: { key: string; stage: string; version: number } | null = null;
+  private reading: Promise<void> = Promise.resolve();
+
+  /** A new version of the idea with another stage: its state read again with that stage. Answers that read (settling whether it succeeds or not), whether this call or an earlier one for the same version started it. */
+  private readAfter({ key, status, version }: Issue): Promise<void> {
+    const read = this.read;
+    if (read?.key !== key) this.read = { key, stage: status.id, version };
+    else if (version !== read.version) {
+      if (status.id !== read.stage) this.reading = this.page.refresh(key, status);
+      this.read = { key, stage: status.id, version };
+    }
+    return this.reading;
+  }
+
+  /** A move saved on this page: the page waits for the idea's state read with the new stage before the move panel closes, so the panel's close and the done form are one change. */
+  private readonly settle = (issue: Issue): Promise<void> => this.readAfter(issue);
 
   /** Details' rows (ideas design, "Details"): the role groups in their order, a role field left out when the project does not show it, any further board field after them in the board's view's order, Key last; for a reader, and for a row nobody may change (Horizon on a done idea), no empty field. Without the board's roles, the project's fields in its order. */
   private rail(): IdeaRailRow[][] {
@@ -564,15 +587,23 @@ const rank = (order: readonly string[], id: string) => {
       <app-health [health]="mark()" />
     }
   `,
+  styles: `
+    /* The rail pads a read-only value 8 (its .value); the button is a property control, padded 8 itself, so it starts 8 out, where the rail's selects start, and its glyph is on the values' line. */
+    .wl-prop {
+      inline-size: auto;
+      margin-inline-start: calc(-1 * var(--space-8));
+    }
+  `,
 })
 export class IdeaHealth {
   readonly issue = input.required<Issue>();
   readonly onBoard = input(false);
   protected readonly page = inject(IdeaPageState);
-  /** On the board, and the idea not done: a click opens the composer (ideas design, "Details"). */
-  protected readonly mayPost = computed(
-    () => this.onBoard() && this.issue().status.category !== 'done',
+  private readonly stage = computed(
+    () => this.page.stageOf(this.issue().key) ?? this.issue().status,
   );
+  /** On the board, and the idea not done: a click opens the composer (ideas design, "Details"). */
+  protected readonly mayPost = computed(() => this.onBoard() && this.stage().category !== 'done');
   protected readonly name = computed(() => {
     const health = this.mark();
     const word =
@@ -582,12 +613,12 @@ export class IdeaHealth {
     return $localize`Health: ${word}:health:. Post an update`;
   });
   protected readonly mark = computed<HealthMark>(() => {
-    const issue = this.issue();
-    if (issue.status.category === 'done') {
+    const stage = this.stage();
+    if (stage.category === 'done') {
       const first = this.page.board()?.statuses.find((status) => status.category === 'done');
-      return !first || first.id === issue.status.id ? 'shipped' : 'not_doing';
+      return !first || first.id === stage.id ? 'shipped' : 'not_doing';
     }
-    return this.page.stateOf(issue.key)?.latestUpdate?.health ?? null;
+    return this.page.stateOf(this.issue().key)?.latestUpdate?.health ?? null;
   });
 }
 
@@ -609,7 +640,7 @@ export class IdeaHealth {
             [title]="issue().title"
             [latest]="state()?.latestUpdate ?? null"
             [onBoard]="onBoard()"
-            [mayPost]="onBoard() && issue().status.category !== 'done'"
+            [mayPost]="onBoard() && stage().category !== 'done'"
           />
         </div>
       </section>
@@ -651,9 +682,24 @@ export class IdeaBody {
   readonly onBoard = input(false);
   private readonly page = inject(IdeaPageState);
   protected readonly state = computed(() => this.page.stateOf(this.issue().key));
-  /** A Shipped or Not doing idea that nobody posted on: no Status updates at all, since no one can post now and the note is signed under the header. Decided from the idea's state, read before the body shows, so nothing under it moves. An idea whose only updates were deleted counts as none; the history keeps the deletes. */
-  protected readonly quiet = computed(() => {
-    const state = this.state();
-    return this.issue().status.category === 'done' && !!state && state.latestUpdate === null;
+  protected readonly stage = computed(
+    () => this.page.stageOf(this.issue().key) ?? this.issue().status,
+  );
+  /** A Shipped or Not doing idea that nobody posted on: no Status updates at all, since no one can post now and the note is signed under the header. Decided on the first state that arrives for its key (read before the body shows), and once shown the section stays for the visit: a move to Not doing or Shipped made on this page keeps its heading and stream, the composer leaving with the rest of the done form at the move's answer, in one frame. A quiet idea moved back to an open stage on the page gets the section, so "Post the first update" has its composer. An idea whose only updates were deleted counts as none; the history keeps the deletes. */
+  protected readonly quiet = linkedSignal<
+    { key: string; state: IdeaState | null | undefined; done: boolean },
+    boolean | undefined
+  >({
+    source: () => ({
+      key: this.issue().key,
+      state: this.state(),
+      done: this.stage().category === 'done',
+    }),
+    computation: (now, before) =>
+      before?.value === false && before.source.key === now.key
+        ? false
+        : now.state === undefined
+          ? undefined
+          : now.done && now.state !== null && now.state.latestUpdate === null,
   });
 }

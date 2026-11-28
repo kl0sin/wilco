@@ -102,6 +102,26 @@ async function openIdea(page: Page, key: string): Promise<void> {
   await expect(page.locator('app-idea-head.shown')).toBeVisible();
 }
 
+/** The page's y (from the document's top) of the idea page's four section headings: Status updates, Delivered by, Linked issues, Comments. */
+const headingsY = (page: Page) =>
+  page.evaluate(() => {
+    const h2s = [...document.querySelectorAll('h2')];
+    return ['Status updates', 'Delivered by', 'Linked issues', 'Comments'].map(
+      (name) =>
+        h2s.find((h2) => h2.textContent?.trim() === name)!.getBoundingClientRect().top + scrollY,
+    );
+  });
+
+/** From the top of the Status updates card to the top of its first row: nothing stands between them. */
+const bandOf = (page: Page) =>
+  page
+    .locator('app-idea-body .card:has(app-update-stream)')
+    .evaluate(
+      (card) =>
+        card.querySelector('app-update-stream li')!.getBoundingClientRect().top -
+        card.getBoundingClientRect().top,
+    );
+
 async function noSideScroll(page: Page): Promise<void> {
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
@@ -160,11 +180,39 @@ for (const width of [1440, 390] as const)
         await expect(post).toHaveText('Post an update');
         await noSideScroll(page);
 
+        // Details (folded at 390, opened for this and folded again): Health's value, a button for a person on the board, starts on the values' line, its glyph where Stage's is.
+        const details = page.getByRole('button', { name: 'Details', exact: true });
+        if (touch) await press(page, details, touch);
+        const healthGlyph = page.locator('app-idea-health button app-health');
+        const stageGlyph = page.locator('app-details-rail dd app-status-label');
+        await expect(healthGlyph).toBeVisible();
+        await expect
+          .poll(
+            async () => (await healthGlyph.boundingBox())!.x - (await stageGlyph.boundingBox())!.x,
+          )
+          .toBeCloseTo(0, 0);
+        // Its word whole, as Stage's is ("On track", never "On tr…").
+        expect(
+          await healthGlyph
+            .locator('span')
+            .last()
+            .evaluate((word) => word.scrollWidth - word.clientWidth),
+        ).toBeLessThanOrEqual(0);
+        if (touch) await press(page, details, touch);
+
         // "Post an update" puts the caret in the composer at the head of Status updates.
         const field = page.locator('app-update-stream app-update-composer textarea');
         await expect(field).not.toBeFocused();
+        // "Post an update" scrolls smoothly to the composer: the next tap would cut that scroll short wherever it is (at 390 once at scrollY 44, where the Ideas crumb peeks 2 px from under the sticky top bar), so the flow waits for its end, as a person's next tap does.
+        await page.evaluate(() => {
+          (window as unknown as { scrolled: Promise<void> }).scrolled = new Promise((done) =>
+            addEventListener('scrollend', () => done(), { once: true }),
+          );
+        });
         await press(page, post, touch);
         await expect(field).toBeFocused();
+        await page.evaluate(() => (window as unknown as { scrolled: Promise<void> }).scrolled);
+        const settled = (await field.boundingBox())!.y;
 
         // At risk and a sentence, Enter: the update leads the stream, the header says it, the toast offers Undo.
         await press(page, page.getByRole('radio', { name: 'At risk' }), touch);
@@ -181,8 +229,8 @@ for (const width of [1440, 390] as const)
         await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
         await expect(field).toBeFocused();
         await expect(field).toHaveValue('');
-        // Checked from the top: wherever focus left the page, at 390 the crumb can sit a few pixels out from under the sticky top bar, and axe measures that sliver as a target too small (seen in a trace at scrollY 40; at 30 and 50 nothing).
-        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+        // The post moves nothing: the composer stays where "Post an update" brought it.
+        expect((await field.boundingBox())!.y).toBe(settled);
         await checkAccessibility(page, `the idea's page with an update posted, ${width}`);
 
         // Edited in place, in the plain field: Enter saves, the row says "edited".
@@ -440,6 +488,8 @@ test('Not doing through the move panel with the note required, its reason on the
       toStatusId: worked.id,
     });
     await openIdea(page, made.key);
+    await expect(page.locator('app-update-stream li.none')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 2, name: 'Comments' })).toBeVisible();
     await page.locator('#status-button').click();
     await page.getByRole('menuitem', { name: 'Not doing' }).click();
     const note = page.getByLabel('Why not? Everyone on the board reads this.');
@@ -457,10 +507,96 @@ test('Not doing through the move panel with the note required, its reason on the
     expect(moved).toBe(false);
     const reason = `The yard has daylight sensors already (${RUN}).`;
     await note.fill(reason);
+    // One change, at the answer: the move's answer held, every frame's headings read from the press until 300 ms of frames after the answer.
+    let release!: () => void;
+    const held = new Promise<void>((done) => (release = done));
+    await page.route(`**/api/v1/issues/${made.key}/transition`, async (route) => {
+      await held;
+      await route.continue();
+    });
+    let reread!: () => void;
+    const reading = new Promise<void>((done) => (reread = done));
+    await page.route(`**/api/v1/ideas/${made.key}`, async (route) => {
+      await reading;
+      await route.continue();
+    });
+    await page.evaluate(() => {
+      const w = window as unknown as { frames: { answered: boolean; ys: number[] }[] };
+      w.frames = [];
+      const names = ['Status updates', 'Delivered by', 'Linked issues', 'Comments'];
+      const read = () => {
+        const h2s = [...document.querySelectorAll('h2')];
+        w.frames.push({
+          answered: !!document.querySelector('app-idea-head .reason'),
+          ys: names.map(
+            (name) =>
+              h2s.find((h2) => h2.textContent?.trim() === name)!.getBoundingClientRect().top +
+              scrollY,
+          ),
+        });
+        if (w.frames.length < 2000) requestAnimationFrame(read);
+      };
+      requestAnimationFrame(read);
+    });
+    // The headings as the press finds them (the move panel open, its note written).
+    const before = await headingsY(page);
     const transitioned = answerTo(page, 'POST', new RegExp(`/issues/${made.key}/transition$`));
     await page.getByRole('button', { name: 'Move', exact: true }).click();
+    // On its way: the pill says Not doing, the header and every heading as they were.
+    await expect(page.locator('app-issue-header .keyline')).toContainText('Not doing');
+    await expect(page.locator('app-update-composer')).toBeVisible();
+    await expect(page.locator('app-idea-head .not-yet')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Attach an epic or issue' })).toBeVisible();
+    expect(await headingsY(page)).toEqual(before);
+    // The move answered, the idea's state read again and held: the panel stays open and nothing moves until that read is in.
+    const rereading = page.waitForRequest(
+      (request) =>
+        request.method() === 'GET' && request.url().endsWith(`/api/v1/ideas/${made.key}`),
+    );
+    release();
     expect((await transitioned).ok()).toBe(true);
+    await rereading;
+    await expect(page.locator('app-move-panel')).toBeVisible();
+    await expect(page.locator('app-update-composer')).toBeVisible();
+    expect(await headingsY(page)).toEqual(before);
+    reread();
     await expect(page.locator('app-idea-head .reason')).toContainText(reason);
+    await expect(page.locator('app-move-panel')).toHaveCount(0);
+    // At the answer: the done form whole, no composer, no Attach on Not doing, the section's heading kept.
+    const answered = await headingsY(page);
+    await expect(page.locator('#idea-updates-heading')).toHaveText('Status updates');
+    await expect(page.locator('app-update-composer')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Attach an epic or issue' })).toHaveCount(0);
+    await page.evaluate(
+      () =>
+        new Promise<void>((done) => {
+          const start = performance.now();
+          const tick = () =>
+            performance.now() - start >= 300 ? done() : requestAnimationFrame(tick);
+          requestAnimationFrame(tick);
+        }),
+    );
+    expect(await headingsY(page)).toEqual(answered);
+    const frames = await page.evaluate(() => {
+      const w = window as unknown as { frames: { answered: boolean; ys: number[] }[] };
+      const taken = w.frames;
+      w.frames = [];
+      return taken;
+    });
+    // Before the answer no heading moved at all; from the press on each moved at most once.
+    expect(frames.at(-1)?.answered).toBe(true);
+    for (const frame of frames.filter((each) => !each.answered)) expect(frame.ys).toEqual(before);
+    for (let at = 0; at < before.length; at++) {
+      const seen = [before[at], ...frames.map((frame) => frame.ys[at]!)];
+      expect(seen.filter((y, i) => i > 0 && y !== seen[i - 1]).length).toBeLessThanOrEqual(1);
+    }
+    await page.unroute(`**/api/v1/issues/${made.key}/transition`);
+    await page.unroute(`**/api/v1/ideas/${made.key}`);
+    // No blank band in the card: the stream is its first child and its first row sits at the card's top, as the first row of the same card does on a done idea opened fresh (the seeded Shipped one, below).
+    expect(
+      await page.locator('app-update-stream').evaluate((el) => el.firstElementChild?.tagName),
+    ).toBe('OL');
+    const band = await bandOf(page);
     expect((await get<Issue>(page, `/issues/${made.key}`)).status.id).toBe(notDoing.id);
 
     // Its reason on the list's row, in the Not doing group.
@@ -482,6 +618,7 @@ test('Not doing through the move panel with the note required, its reason on the
     await expect(page.getByRole('button', { name: 'Attach an epic or issue' })).toBeVisible();
     await expect(page.locator('app-update-composer')).toHaveCount(0);
     await expect(page.locator('app-idea-head button.post')).toHaveCount(0);
+    expect(await bandOf(page)).toBe(band);
 
     // The seeded declined idea: its reason, no Attach.
     const declined = ideaOf(ideas, DECLINED);
@@ -559,15 +696,16 @@ for (const width of [1440, 390] as const)
         '/projects/DSP/settings',
       );
       const was = settings.project.visibility;
-      // A Dispatch task of this pass attached to the idea on its own, so hidden work other than an epic exists.
       const shift = ideaOf(await board(anna), SHIFT);
       const taskTitle = `Signature pad keeps its strokes offline (${RUN} ${width} ${colorScheme})`;
-      const task = await send<Issue>(anna, 'post', '/projects/DSP/issues', { title: taskTitle });
-      await send(anna, 'post', `/issues/${shift.key}/links`, {
-        as: 'delivered_by',
-        other: task.key,
-      });
+      let task: Issue | null = null;
       try {
+        // A Dispatch task of this pass attached to the idea on its own, so hidden work other than an epic exists.
+        task = await send<Issue>(anna, 'post', '/projects/DSP/issues', { title: taskTitle });
+        await send(anna, 'post', `/issues/${shift.key}/links`, {
+          as: 'delivered_by',
+          other: task.key,
+        });
         await send(anna, 'patch', '/projects/DSP', {
           version: settings.project.configVersion,
           visibility: 'private',
@@ -597,14 +735,17 @@ for (const width of [1440, 390] as const)
           version: now.project.configVersion,
           visibility: was,
         });
-        // The pass's task leaves the idea and Dispatch again.
-        const links = await get<{ items: { id: string; issue: { key: string } }[] }>(
-          anna,
-          `/issues/${shift.key}/links`,
-        );
-        const link = links.items.find((item) => item.issue.key === task.key);
-        if (link) await send(anna, 'delete', `/issues/${shift.key}/links/${link.id}`);
-        await send(anna, 'delete', `/issues/${task.key}`);
+        // The pass's task, if it was made, leaves the idea and Dispatch again.
+        if (task) {
+          const made = task;
+          const links = await get<{ items: { id: string; issue: { key: string } }[] }>(
+            anna,
+            `/issues/${shift.key}/links`,
+          );
+          const link = links.items.find((item) => item.issue.key === made.key);
+          if (link) await send(anna, 'delete', `/issues/${shift.key}/links/${link.id}`);
+          await send(anna, 'delete', `/issues/${made.key}`);
+        }
         await reader.context().close();
         await ctx.close();
       }

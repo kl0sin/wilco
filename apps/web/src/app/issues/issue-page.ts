@@ -768,7 +768,7 @@ export class IssuePage {
     target: Status,
     extra: { resolution?: string; note?: string },
   ): Promise<boolean> {
-    const result = await this.editor.move(target, extra);
+    const result = await this.editor.move(target, extra, this.idea()?.settle);
     if (result === null) return false;
     if (result.closed) this.soon(() => this.focusStatus());
     this.settle(result.outcome);

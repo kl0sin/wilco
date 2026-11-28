@@ -466,12 +466,12 @@ export class DeliveredBy {
   protected readonly attached = computed(() => this.state()?.delivery.attached ?? false);
   protected readonly rows = computed(() => this.state()?.items ?? []);
   protected readonly other = computed(() => this.state()?.otherHiddenWork ?? false);
-  /** Not doing: a done idea in another status than the board's first done one (Shipped). */
+  /** Not doing: a done idea in another status than the board's first done one (Shipped). Of the stage the state was read with (`IdeaPageState.stageOf`), as the header's, so a move made on the page changes the foot at its answer, with the header. */
   private readonly notDoing = computed(() => {
-    const issue = this.issue();
-    if (issue.status.category !== 'done') return false;
+    const stage = this.page.stageOf(this.issue().key) ?? this.issue().status;
+    if (stage.category !== 'done') return false;
     const first = this.page.board()?.statuses.find((status) => status.category === 'done');
-    return !!first && first.id !== issue.status.id;
+    return !!first && first.id !== stage.id;
   });
   /** Attach: on the board, on an idea in motion or Shipped (work that shipped it may still be added); never on a Not doing one. */
   protected readonly mayAttach = computed(() => this.onBoard() && !this.notDoing());

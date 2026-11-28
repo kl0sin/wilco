@@ -623,5 +623,153 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
         'Status updates',
       ]);
     });
+
+    // Review of integration 4, point 1, as the owner ruled it: one change, at the answer. While the move is on its way only the pill changes; at the answer the page takes the done form at once, the composer gone with no room kept, the section's heading and stream staying for the visit.
+    for (const [stage, attach] of [
+      ['Not doing', false],
+      ['Shipped', true],
+    ] as const)
+      it(`(f) moves an idea with no updates to ${stage} on its page in one change at the answer: only the pill before it, the done form at it with no room kept for the composer`, async () => {
+        const note = 'Drivers already scan returns at the depot.';
+        const { el, fixture, server, text } = await render(21, {
+          routes: {
+            'POST /issues/IDEA-21/transition': ok({
+              ...ideaIssue(21),
+              status: stage === 'Shipped' ? STAGES.done : STAGES.closed,
+              version: 3,
+              transitions: [],
+            }),
+            'GET /ideas/IDEA-21': [
+              ok(ideaState(21)),
+              ok(
+                ideaState(21, {
+                  doneWords: { note, by: IDEA_PEOPLE.olek, at: '2026-11-27T09:30:00.000Z' },
+                }),
+              ),
+            ],
+          },
+        });
+        await vi.waitFor(() => expect(el.querySelector('app-update-composer')).not.toBeNull());
+        await vi.waitFor(() =>
+          expect(el.querySelector('app-delivered-by .attach-button')).not.toBeNull(),
+        );
+        const parts = () => [
+          el.querySelector('app-idea-head .not-yet'),
+          el.querySelector('app-idea-head .now'),
+          el.querySelector('app-idea-health button'),
+          el.querySelector('app-update-stream .compose'),
+          el.querySelector('app-delivered-by .attach-button'),
+        ];
+        const was = parts();
+        const headWas = text('app-idea-head');
+        el.querySelector<HTMLButtonElement>('#status-button')!.click();
+        await fixture.whenStable();
+        [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+          .find((item) => tidy(item.textContent).includes(stage))!
+          .click();
+        await fixture.whenStable();
+        const field = el.querySelector<HTMLTextAreaElement>('app-move-panel textarea')!;
+        field.value = note;
+        field.dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+        let release!: () => void;
+        const held = new Promise<void>((done) => (release = done));
+        let read!: () => void;
+        const reading = new Promise<void>((done) => (read = done));
+        let reads = 0;
+        vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+          if (String(input).endsWith('/issues/IDEA-21/transition')) await held;
+          if (String(input).endsWith('/ideas/IDEA-21')) {
+            reads++;
+            await reading;
+          }
+          return server.fetch(input, init);
+        });
+        el.querySelector<HTMLButtonElement>('app-move-panel [data-move]')!.click();
+        // On its way: the pill shows the new stage; the header's text, Health's control, the composer and the Attach foot are the very same nodes, unchanged.
+        await vi.waitFor(() => expect(text('app-issue-header .keyline')).toContain(stage));
+        expect(parts()).toEqual(was);
+        expect(was.every((part) => part !== null && part.isConnected)).toBe(true);
+        expect(text('app-idea-head')).toBe(headWas);
+        expect(text('app-idea-head .now')).toContain('No update yet.');
+        // The move answered and the idea's state read again: until that read is in, the panel stays open and the open form stands, so the panel's close and the done form are one change.
+        release();
+        await vi.waitFor(() => expect(reads).toBe(1));
+        expect([parts(), !!el.querySelector('app-move-panel')]).toEqual([was, true]);
+        read();
+        // At the answer, in the same turn: the signed note, no composer and nothing in its place, the Attach foot as the design says for the stage, the section's heading kept.
+        await vi.waitFor(() => expect(text('app-idea-head')).toContain(note));
+        const stream = el.querySelector<HTMLElement>('app-update-stream')!;
+        expect([
+          text(stage === 'Shipped' ? 'app-idea-head .now' : 'app-idea-head .reason'),
+          !!el.querySelector('app-idea-head .not-yet') ||
+            text('app-idea-head').includes('No update yet.'),
+          !!el.querySelector('app-idea-health button'),
+          el.querySelector('app-update-composer, app-update-stream .compose'),
+          stream.firstElementChild?.matches('ol.ups'),
+          text('app-update-stream li.none'),
+          !!el.querySelector('app-delivered-by .attach-button'),
+          text('#idea-updates-heading'),
+          !!el.querySelector('app-move-panel'),
+          reads,
+        ]).toEqual([
+          expect.stringContaining(note),
+          false,
+          false,
+          null,
+          true,
+          'Nobody has posted an update.',
+          attach,
+          'Status updates',
+          false,
+          1,
+        ]);
+      });
+
+    it('(f) gives a Not doing idea nobody posted on its Status updates when it is moved back to an open stage on its page, so "Post the first update" has its composer', async () => {
+      const { el, fixture, server } = await render(11, {
+        routes: {
+          'POST /issues/IDEA-11/transition': ok({
+            ...ideaIssue(11),
+            status: STAGES.discovery,
+            version: 3,
+          }),
+          'GET /ideas/IDEA-11': [ok(ideaState(11)), ok(ideaState(11, { doneWords: null }))],
+        },
+      });
+      await vi.waitFor(() => expect(el.querySelector('app-delivered-by')).not.toBeNull());
+      expect(el.querySelector('#idea-updates-heading')).toBeNull();
+      el.querySelector<HTMLButtonElement>('#status-button')!.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => tidy(item.textContent).includes('Being worked out'))!
+        .click();
+      await fixture.whenStable();
+      let release!: () => void;
+      const held = new Promise<void>((done) => (release = done));
+      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        if (String(input).endsWith('/issues/IDEA-11/transition')) await held;
+        return server.fetch(input, init);
+      });
+      el.querySelector<HTMLButtonElement>('app-move-panel [data-move]')?.click();
+      // On its way: no composer and no Attach foot yet (the done form stands); at the answer both arrive together.
+      await vi.waitFor(() =>
+        expect(el.querySelector('app-issue-header .keyline')?.textContent).toContain(
+          'Being worked out',
+        ),
+      );
+      expect([
+        !!el.querySelector('app-update-composer'),
+        !!el.querySelector('app-delivered-by .attach-button'),
+        !!el.querySelector('app-idea-head .reason'),
+      ]).toEqual([false, false, true]);
+      release();
+      await vi.waitFor(() => expect(el.querySelector('app-update-composer')).not.toBeNull());
+      expect([
+        !!el.querySelector('app-delivered-by .attach-button'),
+        !!el.querySelector('app-idea-head .reason'),
+        !!el.querySelector('#idea-updates-heading'),
+      ]).toEqual([true, false, true]);
+    });
   });
 });
