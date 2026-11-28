@@ -5,9 +5,17 @@ import { defineAbilityFor } from '../src/access/ability.js';
 import type { Caller } from '../src/access/caller.js';
 import { createDb } from '../src/db/create-db.js';
 import type { DB } from '../src/db/db.types.js';
+import { insertField } from '../src/fields/custom-field.service.js';
 import { ideasBoardOf } from '../src/projects/ideas-board.js';
 import { signInAs } from './support/auth.js';
-import { TEST_APP_URL, auditRows, one, rows } from './support/db.js';
+import {
+  TEST_APP_URL,
+  TEST_MIGRATION_URL,
+  auditRows,
+  one,
+  rows,
+  untilWaiting,
+} from './support/db.js';
 import { type Fleet, startFleet, uuidv7 } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
 
@@ -306,5 +314,75 @@ describe('two Ideas boards asked for at once', () => {
     expect(answers.map((a) => a.status).sort((a, b) => a - b)).toEqual([201, 409]);
     expect(answers.find((a) => a.status === 409)?.body.code).toBe('ideas_board_exists');
     expect(await rows(sql`select key from project where kind = 'ideas'`)).toHaveLength(1);
+  });
+});
+
+// The template picks free names and then inserts: an Organisation settings field command of the same name in flight must not meet the unique index there (a 500). Field commands take the organisation row FOR SHARE and the board's create takes it FOR NO KEY UPDATE first, so the two run one after the other and the board's free names are read after the field is in.
+describe('the Ideas template beside a field made at that moment', () => {
+  let f: Fleet;
+  beforeAll(async () => {
+    f = await startFleet();
+  });
+  afterAll(() => f?.app.close());
+  const impactName = async () =>
+    (
+      await one(
+        sql<{
+          name: string;
+        }>`select f.name from custom_field_project s join custom_field f on f.id = s.field_id
+          join project p on p.id = s.project_id where p.kind = 'ideas' and s.role = 'impact'`,
+      )
+    ).name;
+
+  it('waits for a field command in flight and names its field "<name> (Ideas)"', async () => {
+    const db = createDb<DB>(TEST_MIGRATION_URL);
+    const trx = await db.startTransaction().execute();
+    try {
+      const org = await sql<{
+        id: string;
+      }>`select id from organisation for share`.execute(trx);
+      await insertField(trx, org.rows[0]!.id, { name: 'impact', type: 'text' }, f.anna.userId);
+      const answer = Promise.resolve(
+        client(f.app, f.anna).post('/projects', { key: 'IDEA', name: 'Ideas', template: 'ideas' }),
+      );
+      await untilWaiting(1);
+      await trx.commit().execute();
+      expect((await answer).status).toBe(201);
+    } finally {
+      await db.destroy();
+    }
+    expect(await impactName()).toBe('Impact (Ideas)');
+  });
+
+  it('and a field command that comes second waits for the board and is refused 422 taken', async () => {
+    const effort = await one(
+      sql<{
+        name: string;
+      }>`select f.name from custom_field_project s join custom_field f on f.id = s.field_id
+        join project p on p.id = s.project_id where p.kind = 'ideas' and s.role = 'effort'`,
+    );
+    expect(effort.name).toBe('Effort');
+    // The board's create played by hand at its first step, with a field of its own made: the field command waits for it, then reads the name as taken.
+    const db = createDb<DB>(TEST_MIGRATION_URL);
+    const trx = await db.startTransaction().execute();
+    try {
+      const org = await sql<{
+        id: string;
+      }>`select id from organisation for no key update`.execute(trx);
+      await insertField(trx, org.rows[0]!.id, { name: 'Reach', type: 'number' }, f.anna.userId);
+      const answer = Promise.resolve(
+        client(f.app, f.anna).post('/fields', { name: 'reach', type: 'text' }),
+      );
+      await untilWaiting(1);
+      await trx.commit().execute();
+      const refused = await answer;
+      expect([refused.status, refused.body.code, refused.body.fields]).toEqual([
+        422,
+        'validation_failed',
+        { name: 'taken' },
+      ]);
+    } finally {
+      await db.destroy();
+    }
   });
 });
