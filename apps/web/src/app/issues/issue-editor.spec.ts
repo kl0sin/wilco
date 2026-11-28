@@ -486,6 +486,8 @@ describe('IssueEditor', () => {
     const ADDED = { ...COMMENT, id: '019aa0c0-0000-7000-8000-000000000902', body: 'Mine' };
     const composer = () => JSON.parse(readDraft(ANNA.user.id, 'FLT-449#comment') ?? 'null');
     const edit = () => JSON.parse(readDraft(ANNA.user.id, 'FLT-449#comment-edit') ?? 'null');
+    const keptEdits = () => JSON.parse(readDraft(ANNA.user.id, 'FLT-449#comment-kept') ?? 'null');
+    const OTHER = { ...COMMENT, id: '019aa0c0-0000-7000-8000-000000000903', body: 'Another' };
     const comments = (setupWrites: () => { method: string; body: unknown }[]) =>
       setupWrites().map((call) => [call.method, call.body]);
     const withComment = (routes: Record<string, Reply | readonly Reply[]> = {}) =>
@@ -577,6 +579,7 @@ describe('IssueEditor', () => {
       expect([
         composer(),
         edit(),
+        keptEdits(),
         editor.composerOpen(),
         editor.editing(),
         editor.composerKept(),
@@ -584,11 +587,12 @@ describe('IssueEditor', () => {
         holdComment.mock.calls,
       ]).toEqual([
         { markdown: 'Half a comment', id: expect.any(String), closed: true },
-        { id: COMMENT.id, markdown: 'Checked the depot twice.', version: 3, closed: true },
+        null,
+        { [COMMENT.id]: { markdown: 'Checked the depot twice.', version: 3 } },
         false,
         null,
         true,
-        COMMENT.id,
+        [COMMENT.id],
         [[null]],
       ]);
       await editor.open('FLT-449', always);
@@ -597,7 +601,7 @@ describe('IssueEditor', () => {
         editor.editing(),
         editor.composerKept(),
         editor.editKept(),
-      ]).toEqual([false, null, true, COMMENT.id]);
+      ]).toEqual([false, null, true, [COMMENT.id]]);
     });
 
     it('brings a closed composer draft back with its id, and a closed edit draft back on Edit of its comment only', async () => {
@@ -617,19 +621,26 @@ describe('IssueEditor', () => {
       editor.typeEdit('Checked the depot twice.');
       editor.keepEdit();
       editor.openEdit(COMMENT);
-      expect([editor.editDraft(), editor.editRestored(), editor.editKept(), edit()]).toEqual([
+      expect([
+        editor.editDraft(),
+        editor.editRestored(),
+        editor.editKept(),
+        edit(),
+        keptEdits(),
+      ]).toEqual([
         'Checked the depot twice.',
         true,
-        null,
+        [],
         { id: COMMENT.id, markdown: 'Checked the depot twice.', version: 3 },
+        null,
       ]);
       editor.keepEdit();
-      // Another comment's Edit starts from its own text: the one edit draft is that comment's now, and the line goes.
-      editor.openEdit({ ...COMMENT, id: ADDED.id, body: 'Another' });
+      // Another comment's Edit starts from its own text, and the first comment's draft stays kept with its line.
+      editor.openEdit(OTHER);
       expect([editor.editDraft(), editor.editRestored(), editor.editKept()]).toEqual([
         'Another',
         false,
-        null,
+        [COMMENT.id],
       ]);
     });
 
@@ -645,19 +656,21 @@ describe('IssueEditor', () => {
       editor.keepEdit();
       editor.openEdit(COMMENT);
       editor.closeEdit();
-      expect([composer(), edit(), editor.composerKept(), editor.editKept()]).toEqual([
+      expect([composer(), edit(), keptEdits(), editor.composerKept(), editor.editKept()]).toEqual([
+        null,
         null,
         null,
         false,
-        null,
+        [],
       ]);
       editor.openComposer();
       editor.typeComment('  ');
       editor.openEdit(COMMENT);
       editor.typeEdit('Checked the depot.');
-      expect([editor.keepComposer(), editor.keepEdit(), composer(), edit()]).toEqual([
+      expect([editor.keepComposer(), editor.keepEdit(), composer(), edit(), keptEdits()]).toEqual([
         false,
         false,
+        null,
         null,
         null,
       ]);
@@ -680,12 +693,59 @@ describe('IssueEditor', () => {
       const saving = editor.saveEdit();
       editor.keepEdit();
       expect((await saving).ok).toBe(true);
-      expect([composer(), edit(), editor.composerKept(), editor.editKept()]).toEqual([
+      expect([composer(), edit(), keptEdits(), editor.composerKept(), editor.editKept()]).toEqual([
+        null,
         null,
         null,
         false,
-        null,
+        [],
       ]);
+    });
+
+    it("keeps one comment's closed edit draft while another comment's edit opens, is typed in, cancelled and kept itself (review 1, finding 1)", async () => {
+      const { editor } = await withComment();
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Checked the depot twice.');
+      expect(editor.keepEdit()).toBe(true);
+      editor.openEdit(OTHER);
+      editor.typeEdit('Another, changed');
+      expect(editor.editKept()).toEqual([COMMENT.id]);
+      editor.closeEdit();
+      const first = { [COMMENT.id]: { markdown: 'Checked the depot twice.', version: 3 } };
+      expect([keptEdits(), edit(), editor.editKept()]).toEqual([first, null, [COMMENT.id]]);
+      editor.openEdit(OTHER);
+      editor.typeEdit('Another, kept');
+      expect(editor.keepEdit()).toBe(true);
+      const both = { ...first, [OTHER.id]: { markdown: 'Another, kept', version: 3 } };
+      expect([keptEdits(), editor.editKept()]).toEqual([both, [COMMENT.id, OTHER.id]]);
+      await editor.open('FLT-449', always);
+      expect([editor.editing(), editor.editKept()]).toEqual([null, [COMMENT.id, OTHER.id]]);
+      editor.openEdit(COMMENT);
+      expect([editor.editDraft(), editor.editRestored(), editor.editKept()]).toEqual([
+        'Checked the depot twice.',
+        true,
+        [OTHER.id],
+      ]);
+    });
+
+    it("drops only its own draft when a save Escape kept answers while another comment's edit is open", async () => {
+      const { editor } = await withComment({
+        [`PATCH ${ONE}`]: ok({ ...COMMENT, body: 'Mine', version: 4 }),
+      });
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Mine');
+      const saving = editor.saveEdit();
+      editor.keepEdit();
+      editor.openEdit(OTHER);
+      editor.typeEdit('Other');
+      expect((await saving).ok).toBe(true);
+      expect([
+        editor.editing()?.id,
+        editor.editDraft(),
+        edit(),
+        keptEdits(),
+        editor.editKept(),
+      ]).toEqual([OTHER.id, 'Other', { id: OTHER.id, markdown: 'Other', version: 3 }, null, []]);
     });
 
     it('reopens a kept composer draft with its id, so a send after a lost answer repeats it', async () => {

@@ -15,7 +15,7 @@ const EDIT_LABEL = $localize`Edit comment`;
 const SAVE = $localize`Save`;
 const SAVING = $localize`Saving the comment…`;
 
-/** One comment in the issue's stream (comments design "The two kinds of row, side by side" and "The deleted line"; plan Task 2.5): the `li` itself of the one `ol.wl-entries`, so the shared grid holds. The author's face; "Anna K. commented" and the channel, as a change row words them; one third cell holding "⋯", the edited mark and the time as a link to the comment; the body through the description's read view (`app-markdown`, the one Markdown path) under the first line, across the body and time columns. A deleted comment is a quiet line with no body and no "⋯", at the comment's own time; its body is never rendered, whatever the answer held. "⋯" shows on hover, focus within and touch, and holds Edit (the writer), Copy link and Delete… (the writer or an Admin) in the prototype's order. While a draft its edit's Escape closed waits, "Draft kept" stands under the body, as text with the restored line's clock (issue preview design, "Drafts"). While it is being edited the body is replaced in place by `CommentForm` (Escape closes it keeping the draft, Cancel throws it away), "⋯" is hidden, and the face, first line and time stay; the form stays until it is closed, even when the comment was deleted meanwhile or the right to edit is lost, and never mounts the body's Markdown. */
+/** One comment in the issue's stream (comments design "The two kinds of row, side by side" and "The deleted line"; plan Task 2.5): the `li` itself of the one `ol.wl-entries`, so the shared grid holds. The author's face; "Anna K. commented" and the channel, as a change row words them; one third cell holding "⋯", the edited mark and the time as a link to the comment; the body through the description's read view (`app-markdown`, the one Markdown path) under the first line, across the body and time columns. A deleted comment is a quiet line with no body and no "⋯", at the comment's own time; its body is never rendered, whatever the answer held. "⋯" shows on hover, focus within and touch, and holds Edit (the writer), Copy link and Delete… (the writer or an Admin) in the prototype's order. While a draft its edit's Escape closed waits, "Draft kept" stands in the third cell after "⋯" (which holds Edit), before the edited mark and the time, as text with the restored line's clock, taking no height of its own (issue preview design, "Drafts"; review 1 of its delivery 1). While it is being edited the body is replaced in place by `CommentForm` (Escape closes it keeping the draft, Cancel throws it away), "⋯" is hidden, and the face, first line and time stay; the form stays until it is closed, even when the comment was deleted meanwhile or the right to edit is lost, and never mounts the body's Markdown. */
 @Component({
   // An attribute component on the `li`, so the row stays a direct child of `ol.wl-entries` and the shared grid holds (comments plan Task 2.5).
   // eslint-disable-next-line @angular-eslint/component-selector
@@ -99,6 +99,11 @@ const SAVING = $localize`Saving the comment…`;
             <app-icon name="more" />
           </button>
         }
+        @if (editKept() && !editing()) {
+          <span class="kept"
+            ><app-icon name="clock" [size]="12" /><ng-container i18n>Draft kept</ng-container></span
+          >
+        }
         @if (shown.editedAt; as edited) {
           @let editedWords = editedLabel((edited | date: 'EEE d MMM, HH:mm') ?? '');
           <span class="edited" [title]="editedWords"
@@ -134,11 +139,6 @@ const SAVING = $localize`Saving the comment…`;
         />
       } @else {
         <app-markdown class="text" [source]="shown.body" />
-        @if (editKept()) {
-          <p class="kept">
-            <app-icon name="clock" [size]="12" /><ng-container i18n>Draft kept</ng-container>
-          </p>
-        }
       }
     }
 
@@ -247,16 +247,15 @@ const SAVING = $localize`Saving the comment…`;
       min-inline-size: 0;
       margin-block-start: var(--space-6);
     }
-    /* "Draft kept" in the comment's foot, the restored line's look (editor-foot.ts). */
+    /* "Draft kept" in the third cell, the restored line's look (editor-foot.ts) in the time's 16 px line, so the row does not grow. */
     .kept {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: var(--space-6);
-      grid-column: 2 / -1;
-      margin: var(--space-6) 0 0;
       font-size: var(--fs-small);
-      line-height: var(--lh-small);
+      line-height: var(--lh-caption);
       color: var(--text2);
+      white-space: nowrap;
     }
     /* The deleted line is quiet: the sentence in the faint ink, the name a step up, the face at half strength. */
     :host(.deleted) .body {

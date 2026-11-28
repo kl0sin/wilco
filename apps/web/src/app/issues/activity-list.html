@@ -437,7 +437,7 @@
         [editStatus]="open ? (rules?.editStatus ?? null) : null"
         [editReadOnly]="open && !!rules?.editReadOnly"
         [editRestored]="open && !!rules?.editRestored"
-        [editKept]="!open && !!rules?.mayWork && mine && rules?.kept === entry.id"
+        [editKept]="!open && !!rules?.mayWork && mine && !!rules?.kept?.includes(entry.id)"
         (copied)="copied.emit($event)"
         (follow)="follow.emit($event)"
         (edit)="edit.emit($event)"

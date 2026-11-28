@@ -40,8 +40,8 @@ export interface CommentWriting {
   editStatus: string | null;
   editReadOnly: boolean;
   editRestored: boolean;
-  /** The comment whose edit draft Escape closed, waiting for its Edit ("Draft kept"). */
-  kept?: string | null;
+  /** The comments whose edit draft Escape closed, each waiting for its Edit ("Draft kept"). */
+  kept?: readonly string[];
   deleting: string | null;
 }
 

@@ -478,7 +478,7 @@ describe('CommentEntry', () => {
       expect(host.events).toEqual(['escape']);
     });
 
-    it('says "Draft kept" in the comment’s foot, under its body, as plain text with the clock, only while not editing', async () => {
+    it('says "Draft kept" in the third cell after "⋯", as plain text with the clock, only while not editing', async () => {
       const { fixture, row, host, text } = await render(comment());
       host.mayEdit.set(true);
       expect(row.querySelector('.kept')).toBeNull();
@@ -489,8 +489,9 @@ describe('CommentEntry', () => {
         text(kept),
         kept?.tagName,
         kept?.querySelector('app-icon')?.getAttribute('name'),
-        kept?.previousElementSibling?.tagName,
-      ]).toEqual(['Draft kept', 'P', 'clock', 'APP-MARKDOWN']);
+        kept?.parentElement?.className,
+        kept?.previousElementSibling?.classList.contains('more'),
+      ]).toEqual(['Draft kept', 'SPAN', 'clock', 'meta', true]);
       host.editing.set(true);
       await settle(fixture);
       expect(row.querySelector('.kept')).toBeNull();

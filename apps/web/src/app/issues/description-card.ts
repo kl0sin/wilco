@@ -40,9 +40,9 @@ const SAVING = $localize`Saving the description…`;
         }
         @if (canEdit() && !editing()) {
           @if (kept()) {
-            <span class="kept"
-              ><app-icon name="clock" [size]="12" /><ng-container i18n
-                >Draft kept</ng-container
+            <span class="kept" [class.titled]="!!heading()"
+              ><app-icon name="clock" [size]="12" /><span class="kept-words" i18n
+                >Draft kept</span
               ></span
             >
           }
@@ -146,6 +146,10 @@ const SAVING = $localize`Saving the description…`;
     .kept + .edit {
       margin-inline-start: 0;
     }
+    /* An idea's long heading leaves no room beside Edit under 640: the clock stands in E's cap's own box, the cap hidden meanwhile (Edit keeps its shortcut in aria-keyshortcuts), and its words are kept for screen readers only, so the heading, Edit and the card stay exactly where they were (review 1 of the issue preview's delivery 1). */
+    .kept-words {
+      --kept-words: 1px;
+    }
     .none,
     .hint {
       margin: 0;
@@ -161,6 +165,30 @@ const SAVING = $localize`Saving the description…`;
         padding-inline: var(--space-16);
         padding-block-start: var(--space-16);
       }
+      .head:has(.titled) {
+        position: relative;
+      }
+      .titled {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-end: 0;
+        justify-content: center;
+        inline-size: var(--space-18);
+      }
+      .titled + .edit {
+        margin-inline-start: auto;
+      }
+      .titled ~ .edit-key {
+        visibility: hidden;
+      }
+      .titled .kept-words {
+        position: absolute;
+        inline-size: var(--kept-words);
+        block-size: var(--kept-words);
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
     }
     /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
     @container frame (width < 640px) {
@@ -168,6 +196,30 @@ const SAVING = $localize`Saving the description…`;
         --description-pad-end: 18px;
         padding-inline: var(--space-16);
         padding-block-start: var(--space-16);
+      }
+      .head:has(.titled) {
+        position: relative;
+      }
+      .titled {
+        position: absolute;
+        inset-block: 0;
+        inset-inline-end: 0;
+        justify-content: center;
+        inline-size: var(--space-18);
+      }
+      .titled + .edit {
+        margin-inline-start: auto;
+      }
+      .titled ~ .edit-key {
+        visibility: hidden;
+      }
+      .titled .kept-words {
+        position: absolute;
+        inline-size: var(--kept-words);
+        block-size: var(--kept-words);
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
       }
     }
   `,

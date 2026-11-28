@@ -3059,7 +3059,7 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
       ]);
     });
 
-    it('keeps an edit on Escape with "Draft kept" under its comment, focus on its "⋯"; its Edit brings it back, and a reload does not open it', async () => {
+    it('keeps an edit on Escape with "Draft kept" beside its "⋯", focus on its "⋯"; its Edit brings it back, and a reload does not open it', async () => {
       const p = await page();
       await p.edit(MINE_ID, 'Changed my mind.');
       p.area(p.row(MINE_ID)!)!.dispatchEvent(
@@ -3072,11 +3072,13 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
         p.text(row.querySelector('.kept')),
         document.activeElement === row.querySelector('button.more'),
         kept('#comment-edit'),
+        kept('#comment-kept'),
       ]).toEqual([
         null,
         'Draft kept',
         true,
-        { id: MINE_ID, markdown: 'Changed my mind.', version: expect.any(Number), closed: true },
+        null,
+        { [MINE_ID]: { markdown: 'Changed my mind.', version: expect.any(Number) } },
       ]);
       await vi.waitFor(() =>
         expect(document.getElementById('wl-announcer')?.textContent).toBe(

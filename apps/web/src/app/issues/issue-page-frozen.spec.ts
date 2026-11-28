@@ -359,8 +359,8 @@ describe('the issue page, frozen (issue preview plan, task 1b.1)', () => {
     );
     keepDraft(
       ANNA.user.id,
-      'FLT-449#comment-edit',
-      JSON.stringify({ id: MINE_ID, markdown: 'Checked twice.', version: 1, closed: true }),
+      'FLT-449#comment-kept',
+      JSON.stringify({ [MINE_ID]: { markdown: 'Checked twice.', version: 1 } }),
     );
     const dom = await frozen('FLT-449', fleetRoutes(standard), {
       ready: (el) => el.querySelectorAll('.kept').length === 3,

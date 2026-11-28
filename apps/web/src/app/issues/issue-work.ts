@@ -39,7 +39,7 @@ import { NOW } from '../ui/format/now';
 import { sentenceTime } from '../ui/format/relative-time';
 import { waitSeen } from '../ui/atoms/wait-seen';
 import { ToastService } from '../toasts/toast.service';
-import { refocusAfterRender } from '../ui/atoms/refocus';
+import { HOLDER_HEADING, refocusAfterRender } from '../ui/atoms/refocus';
 import { Retry, focusHeading } from '../ui/atoms/retry';
 import { Banner } from '../ui/molecules/banner';
 import { PageHeader } from '../ui/molecules/page-header';
@@ -179,6 +179,7 @@ let frames = 0;
     LinkSearch,
     IdeaPageState,
     { provide: ID_PREFIX, useFactory: () => inject(IssueWork).ids },
+    { provide: HOLDER_HEADING, useFactory: () => inject(IssueWork).heading },
   ],
   host: {
     '(document:keydown)': 'linkKey($event)',
@@ -336,8 +337,8 @@ export class IssueWork {
   private readonly injector = inject(Injector);
   private readonly app = inject(ApplicationRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
-  /** Where focus goes when nothing nearer is left: this container's own heading (the title, or the state's), never the h1 of a page it stands over (issue preview design, call 33). */
-  private readonly heading = () =>
+  /** Where focus goes when nothing nearer is left: this container's own heading (the title, or the state's), never the h1 of a page it stands over (issue preview design, call 33); provided as `HOLDER_HEADING` to the parts' refocus too. */
+  readonly heading = () =>
     this.host.querySelector<HTMLElement>('app-issue-title .title, app-page-state .wl-page-title');
   private readonly session = inject(SessionStore);
   /** From the caller's role in the project (decision 6), never the session's rules: a Viewer changes nothing, a Member of a private project may. */
@@ -746,9 +747,9 @@ export class IssueWork {
 
   /** An edit this person left open on this issue opens again (comments design "Editing in place"): in place when its comment is loaded, else after reading the stream through it; read-only with Close when the comment was deleted or the person may no longer work (plan decision 27); dropped, and said, when it is not there at all. */
   private async reopenEdit(): Promise<void> {
+    // Ones Escape closed are kept apart and wait for their comment's Edit ("Draft kept").
     const kept = this.editor.keptEdit();
-    // One Escape closed waits for the comment's Edit ("Draft kept").
-    if (!kept || kept.closed) return;
+    if (!kept) return;
     if (!this.commentItem(kept.id)) {
       const outcome = await this.store.activityThrough(kept.id);
       if (outcome === 'missing') {
@@ -1262,7 +1263,7 @@ export class IssueWork {
     });
   }
 
-  /** Escape in the open edit: it closes keeping the draft, "Draft kept" under the comment, said once where the person may edit it; focus as after Cancel. */
+  /** Escape in the open edit: it closes keeping the draft, "Draft kept" beside the comment's "⋯", said once where the person may edit it; focus as after Cancel. */
   protected keepEdit(): void {
     const id = this.editor.editing()?.id;
     if (id === undefined) return;
@@ -1271,7 +1272,7 @@ export class IssueWork {
     this.editStatus.set(null);
     this.editStop.set(false);
     if (kept && writes)
-      announcePolitely(this.injector, KEPT_EDIT, () => this.editor.editKept() === id);
+      announcePolitely(this.injector, KEPT_EDIT, () => this.editor.editKept().includes(id));
     this.refocus(() => {
       const row = this.row(id);
       return row?.querySelector<HTMLElement>('button.more') ?? row;
@@ -1546,8 +1547,8 @@ export class IssueWork {
     afterNextRender(focus, { injector: this.injector });
   }
 
-  /** `refocusAfterRender` with this container's own heading as the last resort. */
+  /** `refocusAfterRender`, with this container's own heading as the last resort (`HOLDER_HEADING`, provided above). */
   private refocus(target: () => HTMLElement | null = () => null): void {
-    refocusAfterRender(this.injector, this.host, target, this.heading);
+    refocusAfterRender(this.injector, this.host, target);
   }
 }

@@ -395,7 +395,7 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
     }
   });
 
-// "Draft kept" (issue preview plan, delivery 1a): plain text with the restored line's clock, on Edit's baseline in the description card's head, at the end of the closed "Write a comment" field and under an edited comment's body; no outline, no background, 4.5:1 against what it stands on.
+// "Draft kept" (issue preview plan, delivery 1a): plain text with the restored line's clock, on Edit's baseline in the description card's head, at the end of the closed "Write a comment" field and in an edited comment's third cell after its ⋯; no outline, no background, 4.5:1 against what it stands on.
 /** WCAG's contrast ratio of two computed `rgb()` colours. */
 function contrast(a: string, b: string): number {
   const luminance = (rgb: string) => {
@@ -465,3 +465,41 @@ for (const width of [1280, 390] as const)
         ),
       ).toBe(0);
     });
+
+// Nothing moves when "Draft kept" appears (review 1 of delivery 1): an idea's long heading stays on one line and Edit where it stood, the clock in E's cap's box and its words for screen readers only under 640; an edited comment's line stands in its third cell, so the row is as tall as one without it.
+for (const width of [1280, 390] as const)
+  test(`"Draft kept" takes no height, on an idea's heading and on a comment, at ${width} px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/styleguide');
+    const why = page.locator('app-issue-parts app-description-card.kept-why');
+    await why.scrollIntoViewIfNeeded();
+    const height = (locator: Locator) =>
+      locator.evaluate((node) => node.getBoundingClientRect().height);
+    expect(await height(why.locator('.head h2'))).toBe(20);
+    // Edit stands where it stands on a card with no kept draft; under 640 the clock takes E's cap's box.
+    const edge = (locator: Locator) =>
+      locator.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        const card = node.closest('section')!.getBoundingClientRect();
+        return [box.left - card.left, box.right - card.right, box.top - card.top];
+      });
+    const plain = page.locator('app-issue-parts app-description-card.kept-description');
+    expect(await edge(why.getByRole('button', { name: 'Edit description' }))).toEqual(
+      await edge(plain.getByRole('button', { name: 'Edit description' })),
+    );
+    expect(await height(why.locator('.head'))).toBe(
+      await height(page.locator('app-issue-parts app-description-card.kept-description .head')),
+    );
+    await expect(why.locator('.head .kept')).toHaveText('Draft kept');
+    const rows = page.locator(
+      'app-issue-parts app-activity-section.kept-drafts ol.wl-entries > li',
+    );
+    const kept = rows.filter({ has: page.locator('.kept') }).first();
+    const meta = kept.locator('.meta');
+    expect(await meta.locator('.kept').evaluate((node) => node.parentElement?.className)).toBe(
+      'meta',
+    );
+    expect(await height(meta)).toBe(width < 640 ? 22 : 20);
+  });

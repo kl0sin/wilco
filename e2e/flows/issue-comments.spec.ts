@@ -784,7 +784,7 @@ test('Escape keeps the composer’s and an edit’s draft with “Draft kept”,
   await expect(kept(composer(page))).toHaveCount(0);
   expect(await keptDrafts(page)).toEqual({});
 
-  // An edit: Escape keeps it under the comment, focus on its "⋯"; a reload opens no edit; Edit brings it back and Save takes the line away.
+  // An edit: Escape keeps it beside the comment's ⋯, focus on its "⋯"; a reload opens no edit; Edit brings it back and Save takes the line away.
   await mine.getByRole('button', { name: /^Actions for / }).click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();
   await expect(editorOf(mine)).toBeFocused();

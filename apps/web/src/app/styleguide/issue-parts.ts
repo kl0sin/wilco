@@ -246,13 +246,23 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
       [kept]="true"
     />
 
-    <h3 i18n>Composer: draft kept, and an edit's draft kept under its comment</h3>
+    <h3 i18n>An idea's "Why it matters, and for whom": draft kept</h3>
+    <app-description-card
+      class="activity kept-why"
+      heading="Why it matters, and for whom"
+      i18n-heading
+      [description]="halfDraft"
+      [canEdit]="true"
+      [kept]="true"
+    />
+
+    <h3 i18n>Composer: draft kept, and an edit's draft kept beside its comment's ⋯</h3>
     <app-activity-section
       class="activity kept-drafts"
       [items]="streams.kept"
       [statuses]="statuses"
       [composer]="composer({ kept: true })"
-      [writing]="writer({ kept: keptId })"
+      [writing]="writer({ kept: [keptId] })"
     />
 
     <h3 i18n>The composer sending</h3>

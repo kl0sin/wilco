@@ -11,6 +11,9 @@ import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
 import { NOW } from '../ui/format/now';
+import { keepDraft } from '../session/drafts';
+import { refocusAfterRender } from '../ui/atoms/refocus';
+import { IssueStore } from './issue.store';
 import { IssueWork, type IssueHolder } from './issue-work';
 import { FLEET, fleetIssue } from './testing';
 
@@ -94,6 +97,24 @@ async function render({
   const instances = () => fixture.debugElement.queryAll(By.directive(IssueWork));
   return { fixture, el, page, pane, instances, server };
 }
+
+const OLEK: Me = {
+  ...PIOTR,
+  user: { ...PIOTR.user, id: IDEA_PEOPLE.olek.id, name: 'Olek B.', email: 'olek@example.com' },
+  ideasBoard: { key: 'IDEA', onBoard: true, archived: false },
+};
+const idea = (n: 3 | 21): Record<string, Reply> => ({
+  [`GET /issues/IDEA-${n}`]: ok(ideaIssue(n)),
+  [`GET /issues/IDEA-${n}/activity?show=comments`]: ok({ items: [], nextCursor: null }),
+  [`GET /issues/IDEA-${n}/updates?limit=20`]: ok({ items: [], nextCursor: null }),
+  [`GET /issues/IDEA-${n}/links`]: ok({ items: [] }),
+  [`GET /ideas/IDEA-${n}`]: ok(ideaState(n)),
+});
+const IDEA_BOARD: Record<string, Reply> = {
+  'GET /projects/IDEA': ok(IDEA_PROJECT),
+  'GET /projects/IDEA/people': ok({ items: Object.values(IDEA_PEOPLE) }),
+  'GET /ideas': ok(pageBoard({ you: { onBoard: true, admin: false } })),
+};
 
 const press = (target: Element, letter: string) =>
   target.dispatchEvent(new KeyboardEvent('keydown', { key: letter, bubbles: true }));
@@ -207,29 +228,11 @@ describe('IssueWork, two instances on one screen (issue preview plan, tasks 1b.3
   });
 
   it('gives each instance its own idea’s page state: its own read, its own run, its own composer', async () => {
-    const olek: Me = {
-      ...PIOTR,
-      user: { ...PIOTR.user, id: IDEA_PEOPLE.olek.id, name: 'Olek B.', email: 'olek@example.com' },
-      ideasBoard: { key: 'IDEA', onBoard: true, archived: false },
-    };
-    const idea = (n: 3 | 21): Record<string, Reply> => ({
-      [`GET /issues/IDEA-${n}`]: ok(ideaIssue(n)),
-      [`GET /issues/IDEA-${n}/activity?show=comments`]: ok({ items: [], nextCursor: null }),
-      [`GET /issues/IDEA-${n}/updates?limit=20`]: ok({ items: [], nextCursor: null }),
-      [`GET /issues/IDEA-${n}/links`]: ok({ items: [] }),
-      [`GET /ideas/IDEA-${n}`]: ok(ideaState(n)),
-    });
     const { fixture, instances } = await render({
-      me: olek,
+      me: OLEK,
       first: 'IDEA-3',
       second: 'IDEA-21',
-      routes: {
-        ...idea(3),
-        ...idea(21),
-        'GET /projects/IDEA': ok(IDEA_PROJECT),
-        'GET /projects/IDEA/people': ok({ items: Object.values(IDEA_PEOPLE) }),
-        'GET /ideas': ok(pageBoard({ you: { onBoard: true, admin: false } })),
-      },
+      routes: { ...idea(3), ...idea(21), ...IDEA_BOARD },
     });
     await vi.waitFor(async () => {
       await fixture.whenStable();
@@ -249,5 +252,69 @@ describe('IssueWork, two instances on one screen (issue preview plan, tasks 1b.3
       second?.stateOf('IDEA-21') !== undefined,
       second?.stateOf('IDEA-3'),
     ]).toEqual([false, true, undefined, true, undefined]);
+  });
+  // Review 1 of delivery 1: what no spec pinned before.
+  it('puts focus on the frame’s own heading when a part’s refocus has no target, never the h1 of the page the frame stands in', async () => {
+    const { fixture, pane, instances } = await render();
+    const shell = document.createElement('app-page');
+    shell.innerHTML = '<h1>Issues</h1>';
+    pane().before(shell);
+    shell.append(pane());
+    const part = fixture.debugElement.query(By.css('app-issue-work.second app-description-card'));
+    const heading = pane().querySelector('app-issue-title h2');
+    (document.activeElement as HTMLElement | null)?.blur();
+    refocusAfterRender(part.injector, part.nativeElement as HTMLElement);
+    TestBed.tick();
+    expect(document.activeElement).toBe(heading);
+    (document.activeElement as HTMLElement | null)?.blur();
+    (instances()[1]!.componentInstance as unknown as { refocus(): void }).refocus();
+    TestBed.tick();
+    expect(document.activeElement).toBe(heading);
+  });
+
+  it('shows an idea’s “Why it matters” card with “Draft kept” while a closed draft waits, though nothing follows the pitch', async () => {
+    keepDraft(
+      IDEA_PEOPLE.olek.id,
+      'IDEA-21',
+      JSON.stringify({ markdown: 'Half a why', baseline: '', version: 1, closed: true }),
+    );
+    const { fixture, page } = await render({
+      me: OLEK,
+      first: 'IDEA-21',
+      second: null,
+      routes: { ...idea(21), ...IDEA_BOARD },
+    });
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(page().querySelector('app-idea-body')).not.toBeNull();
+    });
+    const card = page().querySelector('app-description-card');
+    expect([
+      card?.querySelector('h2')?.textContent?.trim(),
+      card?.querySelector('.kept')?.textContent?.trim(),
+    ]).toEqual(['Why it matters, and for whom', 'Draft kept']);
+  });
+
+  it('sends and draws one instance’s queued changes while the other loads its issue', async () => {
+    const { fixture, page, instances, server } = await render({
+      routes: {
+        'PATCH /issues/FLT-449': [
+          ok({ ...PAGE, title: 'Sign in once', version: PAGE.version + 1 }),
+          ok({ ...PAGE, title: 'Sign in once a shift', version: PAGE.version + 2 }),
+        ],
+      },
+    });
+    const [mine, other] = instances().map((each) => each.injector.get(IssueStore));
+    const first = mine!.update({ title: 'Sign in once' });
+    const second = mine!.update({ title: 'Sign in once a shift' });
+    void other!.load('FLT-450');
+    expect([(await first).ok, (await second).ok]).toEqual([true, true]);
+    await fixture.whenStable();
+    expect([
+      server.calls
+        .filter((call) => call.method === 'PATCH')
+        .map((call) => (call.body as { title: string }).title),
+      page().querySelector('h1')?.textContent?.trim(),
+    ]).toEqual([['Sign in once', 'Sign in once a shift'], 'Sign in once a shift']);
   });
 });
