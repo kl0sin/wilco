@@ -99,7 +99,8 @@ const LOAD_FAILED = $localize`The New issue form could not be loaded. Reload the
       [busy]="opening()"
       (click)="open()"
     >
-      <app-icon name="plus" /><ng-container i18n>New issue</ng-container><app-key-cap [key]="'C'" />
+      <app-icon name="plus" /><ng-container i18n>New issue</ng-container
+      ><app-key-cap bare [key]="'C'" />
     </button>
   `,
   styles: `

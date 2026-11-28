@@ -81,7 +81,7 @@ import { UpdateComposer, type UpdateDraft } from './update-composer';
               /></svg
             ><span aria-hidden="true" i18n>Update</span
             ><span class="tw:sr-only">{{ postName() }}</span
-            ><app-key-cap class="u-cap" [key]="'U'" />
+            ><app-key-cap class="u-cap" bare [key]="'U'" />
           </button>
         }
       </div>

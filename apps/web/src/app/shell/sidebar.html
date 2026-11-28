@@ -77,7 +77,7 @@
       (focus)="preload()"
     >
       <app-icon name="search" [size]="14" /><span class="wl-nav-label">{{ searchLabel }}</span
-      ><app-key-cap [key]="searchCap" />
+      ><app-key-cap bare [key]="searchCap" />
     </button>
     @defer (on immediate) {
       <app-project-switcher />

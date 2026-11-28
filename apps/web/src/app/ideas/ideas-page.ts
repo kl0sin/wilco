@@ -116,7 +116,7 @@ function addRefusal(error: Refusal): string {
             (click)="focusAdder()"
           >
             <app-icon name="plus" /><ng-container i18n>New idea</ng-container
-            ><app-key-cap [key]="'C'" />
+            ><app-key-cap bare [key]="'C'" />
           </button>
         }
         @if (admin() && form !== 'none') {

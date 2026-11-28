@@ -123,9 +123,23 @@ const [ONE, CHANGED, STUCK] = [
       </div>
     </div>
 
-    <h3 i18n>Key cap, the changed mark as a legend and in its quiet tone, the toggle pill</h3>
+    <h3 i18n>
+      Key cap beside a control and bare inside one, the changed mark as a legend and in its quiet
+      tone, the toggle pill
+    </h3>
     <ul class="row">
       <li><app-key-cap [key]="'J'" /></li>
+      <!-- The bare form in a button's look, not a button, so the sample takes no tab stop. -->
+      <li>
+        <span class="wl-btn wl-btn--line wl-btn--sm"
+          ><ng-container i18n>Next changed</ng-container><app-key-cap bare [key]="'J'"
+        /></span>
+      </li>
+      <li>
+        <span class="wl-btn wl-btn--accent wl-btn--md"
+          ><ng-container i18n>New issue</ng-container><app-key-cap bare [key]="'C'"
+        /></span>
+      </li>
       <li><app-changed-mark size="line" decorative /></li>
       <li><app-changed-mark size="line" decorative tone="quiet" /></li>
       <li>

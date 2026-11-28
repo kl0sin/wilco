@@ -38,7 +38,7 @@ const RESTORED = $localize`Restored what you were writing.`;
           [attr.aria-keyshortcuts]="keys"
           (click)="act.emit()"
         >
-          {{ action() }}<app-key-cap [key]="cap" />
+          {{ action() }}<app-key-cap bare [key]="cap" />
         </button>
       }
     </div>

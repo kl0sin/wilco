@@ -22,7 +22,7 @@ import { RelativeTimePipe } from '../ui/format/relative-time';
         [attr.aria-keyshortcuts]="key"
         (click)="next.emit()"
       >
-        <span class="words" i18n>Next changed</span><app-key-cap [key]="key" />
+        <span class="words" i18n>Next changed</span><app-key-cap bare [key]="key" />
       </button>
     </p>
   `,

@@ -71,7 +71,7 @@ export interface UpdateDraft {
         [attr.aria-keyshortcuts]="'Enter'"
         (click)="post()"
       >
-        <ng-container i18n>Post</ng-container><app-key-cap [key]="'↵'" />
+        <ng-container i18n>Post</ng-container><app-key-cap bare [key]="'↵'" />
       </button>
       <button
         type="button"
@@ -81,7 +81,7 @@ export interface UpdateDraft {
         [attr.aria-keyshortcuts]="'Escape'"
         (click)="cancelled.emit()"
       >
-        <ng-container i18n>Cancel</ng-container><app-key-cap [key]="'Esc'" />
+        <ng-container i18n>Cancel</ng-container><app-key-cap bare [key]="'Esc'" />
       </button>
     </div>
   `,

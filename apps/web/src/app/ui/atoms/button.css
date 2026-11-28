@@ -58,6 +58,7 @@
   /* The screen's one main action. */
   .wl-btn--accent {
     --button-fg: var(--on-accent);
+    --key-cap-ink: var(--on-accent); /* a bare key cap in its words (key-cap.ts) */
     background-color: var(--accent);
   }
 
