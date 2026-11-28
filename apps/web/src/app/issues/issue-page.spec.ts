@@ -420,7 +420,7 @@ describe('IssuePage', () => {
     const { fixture } = await render(tokenRoutes, {
       held: { 'GET /issues/FLT-450': late.promise },
     });
-    const store = fixture.debugElement.injector.get(IssueStore);
+    const store = fixture.debugElement.query(By.css('app-issue-work')).injector.get(IssueStore);
     fixture.componentRef.setInput('key', 'FLT-450');
     fixture.detectChanges();
     expect([store.issue(), store.project(), store.activity(), store.activityCursor()]).toEqual([
@@ -907,7 +907,7 @@ describe('IssuePage editing', () => {
       late.open();
       await fixture.whenStable();
       expect([
-        fixture.debugElement.injector.get(IssueStore).issue(),
+        fixture.debugElement.query(By.css('app-issue-work')).injector.get(IssueStore).issue(),
         text(el.querySelector('h1')),
         el.querySelector('textarea[aria-label="Title"]'),
         TestBed.inject(ToastService).message(),
@@ -922,7 +922,7 @@ describe('IssuePage editing', () => {
       'PATCH /issues/FLT-449': [conflict, ok({ ...theirs, version: 6, title: 'Mine' })],
       'GET /projects/FLT/people': ok([]),
     });
-    const store = fixture.debugElement.injector.get(IssueStore);
+    const store = fixture.debugElement.query(By.css('app-issue-work')).injector.get(IssueStore);
     (el.querySelector('h1 button') as HTMLButtonElement).click();
     await fixture.whenStable();
     const input = () => el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Title"]');
@@ -982,7 +982,7 @@ describe('IssuePage editing', () => {
       'PATCH /issues/FLT-449': conflict,
       'GET /projects/FLT/people': ok([]),
     });
-    const store = fixture.debugElement.injector.get(IssueStore);
+    const store = fixture.debugElement.query(By.css('app-issue-work')).injector.get(IssueStore);
     const labels = await editLabels(el, fixture);
     labels.value = 'mine, ours';
     labels.dispatchEvent(new Event('input'));
@@ -1787,7 +1787,10 @@ describe('IssuePage, an epic', () => {
     const answeredBefore = server.calls.filter((call) => call.method === 'PATCH').length;
     release();
     await vi.waitFor(() =>
-      expect(fixture.debugElement.injector.get(IssueStore).issue()?.version).toBe(epic.version + 1),
+      expect(
+        fixture.debugElement.query(By.css('app-issue-work')).injector.get(IssueStore).issue()
+          ?.version,
+      ).toBe(epic.version + 1),
     );
     trigger().click();
     await fixture.whenStable();
@@ -3329,9 +3332,12 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
         p.area(p.row(MINE_ID)!)?.value,
         p.readOnly(p.row(MINE_ID)!),
         toasts().message(),
-        JSON.stringify(p.fixture.debugElement.injector.get(IssueStore).activity()).includes(
-          'SECRET-MARKER',
-        ),
+        JSON.stringify(
+          p.fixture.debugElement
+            .query(By.css('app-issue-work'))
+            .injector.get(IssueStore)
+            .activity(),
+        ).includes('SECRET-MARKER'),
         p.el.innerHTML.includes('SECRET-MARKER'),
       ];
       p.button('Close', p.row(MINE_ID)!)!.click();
@@ -3513,9 +3519,12 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
       const body = await p.remove(THEIRS_ID);
       expect([
         body,
-        JSON.stringify(p.fixture.debugElement.injector.get(IssueStore).activity()).includes(
-          'SECRET-MARKER',
-        ),
+        JSON.stringify(
+          p.fixture.debugElement
+            .query(By.css('app-issue-work'))
+            .injector.get(IssueStore)
+            .activity(),
+        ).includes('SECRET-MARKER'),
         p.el.innerHTML.includes('SECRET-MARKER'),
       ]).toEqual([
         "Piotr's comment is removed for everyone and cannot be brought back. The activity keeps a line that you deleted it.",

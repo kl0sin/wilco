@@ -425,6 +425,53 @@ async function shoot(page: Page, testInfo: TestInfo, width: number) {
   }
 }
 
+// Issue preview plan, task 1b.4: in a preview the parts step to their narrow look by the frame's width; on the page, by the window's, as before.
+test.describe('issue parts by their container', () => {
+  /** The title's size, the description card's side padding and whether Details is a closed disclosure, inside `scope`. */
+  const look = (page: Page, scope: string) =>
+    page.locator(scope).evaluate((root) => {
+      const card = root.querySelector('app-description-card section');
+      return {
+        title: getComputedStyle(root.querySelector('app-issue-title .title')!).fontSize,
+        card: card && getComputedStyle(card).paddingInlineStart,
+        closed: root.querySelector('app-details-rail app-disclosure') !== null,
+      };
+    });
+  const box = (width: 'narrow' | 'wide') => `app-issue-parts .container[data-container="${width}"]`;
+
+  for (const colorScheme of SCHEMES)
+    test(`at a 1440 window, the narrow look in a 639 px container and the wide one in 641, Details open in both, ${colorScheme}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await open(page, '/styleguide');
+      expect([
+        await page.locator(box('narrow')).evaluate((node) => node.getBoundingClientRect().width),
+        await page.locator(box('wide')).evaluate((node) => node.getBoundingClientRect().width),
+      ]).toEqual([639, 641]);
+      expect([await look(page, box('narrow')), await look(page, box('wide'))]).toEqual([
+        { title: '28px', card: '16px', closed: false },
+        { title: '44px', card: '24px', closed: false },
+      ]);
+    });
+
+  test('outside a container, a part keeps the window’s step: narrow at a 639 px window, wide at 641', async ({
+    page,
+  }) => {
+    const card = 'app-issue-parts app-description-card.kept-description section';
+    const padding: string[] = [];
+    for (const width of [639, 641]) {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, '/styleguide');
+      padding.push(
+        await page.locator(card).evaluate((node) => getComputedStyle(node).paddingInlineStart),
+      );
+    }
+    expect(padding).toEqual(['16px', '24px']);
+  });
+});
+
 test.describe('screenshots, saved for the report, not compared', () => {
   for (const width of WIDTHS)
     test(`every section and sample at ${width} px, light and dark, motion reduced`, async ({

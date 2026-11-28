@@ -218,6 +218,13 @@ function release(card: HTMLElement, shrunk: number): void {
         align-items: start;
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      .head {
+        flex-direction: column;
+        align-items: start;
+      }
+    }
   `,
 })
 export class ActivitySection {

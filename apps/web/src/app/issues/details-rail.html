@@ -1,7 +1,7 @@
 <aside
   class="wl-card rail"
   [class.with-fields]="fields().length > 0"
-  [attr.aria-labelledby]="narrow() ? null : 'details-heading'"
+  [attr.aria-labelledby]="narrow() ? null : ids() + 'details-heading'"
   [attr.aria-label]="narrow() ? detailsName : null"
 >
   @if (narrow()) {
@@ -21,7 +21,7 @@
       <ng-container [ngTemplateOutlet]="rows" />
     </app-disclosure>
   } @else {
-    <h2 id="details-heading" i18n>Details</h2>
+    <h2 [id]="ids() + 'details-heading'" i18n>Details</h2>
     <ng-container [ngTemplateOutlet]="rows" />
   }
 </aside>

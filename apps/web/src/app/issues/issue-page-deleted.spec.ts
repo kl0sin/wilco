@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import type { DeletedIssue, Me, ProjectDetail } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
@@ -222,7 +223,7 @@ describe('IssuePage, a deleted issue', () => {
 
   it('is never ready: no Recent, no command menu verbs, no L key, and the store says deleted', async () => {
     const { el, fixture, settle } = await render({});
-    const store = fixture.debugElement.injector.get(IssueStore);
+    const store = fixture.debugElement.query(By.css('app-issue-work')).injector.get(IssueStore);
     expect(store.state()).toBe('deleted');
     expect(readRecentIssues(ANNA.user.id)).toEqual([]);
     expect(TestBed.inject(CommandRegistry).page()?.().verbs ?? []).toEqual([]);

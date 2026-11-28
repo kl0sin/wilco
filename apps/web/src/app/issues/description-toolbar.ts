@@ -316,6 +316,16 @@ const ABOVE: ConnectedPosition[] = [
         );
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      :host {
+        mask-image: linear-gradient(
+          to right,
+          var(--text) calc(100% - var(--space-28)),
+          transparent
+        );
+      }
+    }
   `,
 })
 export class DescriptionToolbar {

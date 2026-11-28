@@ -138,6 +138,15 @@ let rows = 0;
         display: none;
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      .remove {
+        opacity: 1;
+      }
+      .who {
+        display: none;
+      }
+    }
   `,
 })
 export class LinkRow {

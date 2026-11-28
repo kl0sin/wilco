@@ -1,3 +1,4 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { IdeaState, Issue, Me, ProjectListItem } from '@wilco/contracts';
@@ -7,6 +8,7 @@ import { SessionStore } from '../session/session.store';
 import { PIOTR } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
 import { NOW } from '../ui/format/now';
+import { ID_PREFIX } from '../issues/id-prefix';
 import { DeliveredBy } from './delivered-by';
 import { IdeaBody, IdeaPageState } from './idea-sections';
 import {
@@ -59,6 +61,8 @@ interface Options {
   projects?: ProjectListItem[];
   routes?: Record<string, Reply | readonly Reply[]>;
   recent?: { key: string; title: string }[];
+  /** The ids' prefix of a preview's instance (issue preview plan, task 1b.3). */
+  ids?: string;
 }
 
 async function render({
@@ -68,6 +72,7 @@ async function render({
   projects = workProjects(),
   routes = {},
   recent = [],
+  ids,
 }: Options = {}) {
   localStorage.setItem(
     `wilco.recent-issues.${OLEK.user.id}`,
@@ -88,9 +93,12 @@ async function render({
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
+      // Provided by the issue's container on the page (issue preview design, call 15).
+      IdeaPageState,
       { provide: SessionClient, useValue: { me: () => Promise.resolve(OLEK) } },
       // Friday 27 November 2026, 10:00 (plan call 8).
       { provide: NOW, useValue: () => new Date('2026-11-27T10:00:00') },
+      ...(ids === undefined ? [] : [{ provide: ID_PREFIX, useValue: signal(ids) }]),
     ],
   });
   await TestBed.inject(SessionStore).load();
@@ -422,6 +430,8 @@ describe('Delivered by (ideas design, "The web: the idea’s page"; plan task 4.
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        // Provided by the issue's container on the page (issue preview design, call 15).
+        IdeaPageState,
         { provide: SessionClient, useValue: { me: () => Promise.resolve(OLEK) } },
         { provide: NOW, useValue: () => new Date('2026-11-27T10:00:00') },
       ],
@@ -436,5 +446,39 @@ describe('Delivered by (ideas design, "The web: the idea’s page"; plan task 4.
       tidy(h.textContent),
     );
     expect(headings).toEqual(['Status updates', 'Delivered by']);
+  });
+});
+
+// Issue preview plan, task 1b.3: the heading's id per instance, and A answering in its own holder only.
+describe('Delivered by, in a preview', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+    document.body.replaceChildren();
+  });
+
+  it('labels its section and list by its heading, the frame’s prefix before the id in a preview', async () => {
+    const ids = async (prefix?: string) => {
+      TestBed.resetTestingModule();
+      const { el } = await render(prefix === undefined ? {} : { ids: prefix });
+      return [
+        el.querySelector('h2')?.id,
+        el.querySelector('section')?.getAttribute('aria-labelledby'),
+        el.querySelector('ul.items')?.getAttribute('aria-labelledby'),
+      ];
+    };
+    expect(await ids()).toEqual(Array(3).fill('idea-delivery-heading'));
+    expect(await ids('p6-')).toEqual(Array(3).fill('p6-idea-delivery-heading'));
+  });
+
+  it('in a frame, opens Attach on A pressed in the frame, not on A pressed on the page under it', async () => {
+    const { fixture, el } = await render();
+    el.setAttribute('data-key-holder', '');
+    key('a');
+    await fixture.whenStable();
+    expect(el.querySelector('app-link-picker')).toBeNull();
+    key('a', el.querySelector('h2')!);
+    await fixture.whenStable();
+    expect(el.querySelector('app-link-picker')).not.toBeNull();
   });
 });

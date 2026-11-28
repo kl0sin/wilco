@@ -1,0 +1,283 @@
+<!-- While Try again runs, the failed state stays (its button busy and focused) instead of the loading state. -->
+@switch (retry.busy() ? 'failed' : store.state()) {
+  @case ('loading') {
+    <app-page-state
+      kind="loading"
+      look="framed"
+      [heading]="key()"
+      [level]="level()"
+      message="Loading the issue…"
+      i18n-message
+    >
+      <div class="layout" (animationstart)="sawSkeleton($event)"><app-issue-skeleton /></div>
+    </app-page-state>
+  }
+  @case ('missing') {
+    <!-- The one missing state of every page: the heading and its lead where the page title stands (design 2026-11-23). -->
+    <app-page-state
+      kind="missing"
+      heading="Issue not found"
+      i18n-heading
+      [level]="level()"
+      message="There is no issue with this key, or you cannot see it."
+      i18n-message
+    >
+      @if (store.project(); as project) {
+        <a action appLink [routerLink]="['/projects', project.key]" i18n
+          >Issues in {{ project.name }}</a
+        >
+      } @else {
+        <a action appLink routerLink="/" i18n>All projects</a>
+      }
+    </app-page-state>
+  }
+  @case ('failed') {
+    <app-page-state
+      kind="failed"
+      look="framed"
+      [heading]="key()"
+      [level]="level()"
+      message="The issue could not be loaded."
+      i18n-message
+      [busy]="retry.busy()"
+      (retry)="tryAgain()"
+    />
+  }
+  @default {
+    <!-- Ready, or deleted (an Admin's read-only page of a deleted issue, deleted issues design): the same page with the person's rights off, under the banner, without the epic's section, Links and Activity, whose routes stay closed for a deleted issue. -->
+    @let deletion = store.deletion();
+    @if (store.issue(); as issue) {
+      <div
+        class="layout"
+        [class.arrived]="waited()"
+        [class.idea-waiting]="ideaWaiting()"
+        [class.idea-shown]="isIdea() && !ideaWaiting()"
+      >
+        <div class="head">
+          <!-- The one page header (design 2026-11-23, rule 4): the crumb strip in its crumb slot; the banners, the key line, the title and the status row as its heading. -->
+          <app-page-header>
+            <!-- The crumbs are the page's (an address's way back), handed in as a template. -->
+            <ng-container
+              ngProjectAs="[crumb]"
+              [ngTemplateOutlet]="crumbs() ?? null"
+              [ngTemplateOutletContext]="crumbContext()"
+            />
+            <div heading class="heading">
+              @if (store.project(); as project) {
+                @if (project.archivedAt) {
+                  <!-- An archived project is read-only (decision 17, settings-issue-fields frame 08): above the key line; an Admin finds Unarchive in its settings. -->
+                  <app-banner class="archived" [icon]="'archive'">
+                    <ng-container i18n
+                      >{{ project.name }} is archived. It is read-only.</ng-container
+                    >
+                    @if (project.role === 'Admin') {
+                      <a action appLink [routerLink]="['/projects', project.key, 'settings']" i18n
+                        >Unarchive in settings</a
+                      >
+                    }
+                  </app-banner>
+                }
+              }
+              @if (deletion) {
+                <app-banner class="deleted" [icon]="'archive'">
+                  {{ deletedWords() }}
+                  @if (mayRestore()) {
+                    <!-- The one banner action that runs a command, as Settings' Unarchive. -->
+                    <button
+                      action
+                      type="button"
+                      appButton="ink"
+                      data-restore
+                      [busy]="restoring()"
+                      busyLabel="Restoring…"
+                      i18n-busyLabel
+                      (click)="restore()"
+                      i18n
+                    >
+                      Restore
+                    </button>
+                  }
+                </app-banner>
+              }
+              @if (conflict(); as shown) {
+                <app-conflict-banner
+                  [message]="shown.message"
+                  [count]="shown.count"
+                  (dismissed)="dismissConflict()"
+                />
+              }
+              <app-issue-header
+                [issue]="issue"
+                [canUpdate]="canUpdate()"
+                [canMove]="canMove()"
+                [canCopy]="canUpdate()"
+                [statuses]="store.project()?.statuses ?? []"
+                [editingTitle]="editor.editingTitle()"
+                [titleDraft]="editor.titleDraft()"
+                (editTitle)="editTitle()"
+                (saveTitle)="saveTitle($event)"
+                (closeTitle)="closeTitle($event)"
+                (startMove)="editor.startMove($event)"
+                [next]="isIdea() ? null : next()"
+                (send)="send($event)"
+                [canDelete]="canDelete()"
+                [deleting]="removing()"
+                (remove)="removeIssue('menu')"
+                [idea]="isIdea()"
+                [kicker]="idea()?.kicker ?? null"
+                [level]="level()"
+              >
+                @if (isIdea()) {
+                  @defer (on immediate) {
+                    <app-idea-head
+                      [issue]="issue"
+                      [onBoard]="canUpdate()"
+                      [reader]="ideaReader()"
+                      (parts)="idea.set($event)"
+                    />
+                  }
+                }
+              </app-issue-header>
+            </div>
+          </app-page-header>
+          @for (target of editor.panels(); track target.id) {
+            <app-move-panel
+              [status]="target"
+              [noteLabel]="ideaNote(target)?.label ?? null"
+              [noteRequired]="ideaNote(target)?.required ?? false"
+              (confirmed)="move(target, $event)"
+              (cancelled)="closeMove()"
+            />
+          }
+        </div>
+        <app-details-rail
+          [issue]="issue"
+          [narrow]="narrow()"
+          [project]="store.project()"
+          [people]="store.people()"
+          [canUpdate]="canUpdate()"
+          [labelsEditing]="editor.editingLabels()"
+          [labelsDraft]="editor.labelsDraft()"
+          [labelsError]="editor.labelsError()"
+          [fieldErrors]="fieldErrors()"
+          [sprints]="store.sprints()"
+          [epics]="store.epicChoices.epics()"
+          [epicsComplete]="store.epicChoices.epicsComplete()"
+          (changed)="pick($event)"
+          (planned)="plan($event)"
+          (parented)="setParent($event)"
+          (epicSearch)="store.epicChoices.searchEpics($event)"
+          (labelsEdit)="editLabels()"
+          (labelsTyped)="editor.typeLabels($event)"
+          (labelsSave)="saveLabels($event)"
+          (labelsCancel)="cancelLabels()"
+          [ideaGroups]="idea()?.rail ?? []"
+        >
+          @if (isIdea()) {
+            <span health>
+              @defer (on immediate) {
+                <app-idea-health [issue]="issue" [onBoard]="canUpdate()" />
+              }
+            </span>
+          }
+        </app-details-rail>
+        <div class="body">
+          <!-- On an idea, "Why it matters, and for whom": the description after its pitch, left out when nothing follows the pitch (ideas design). -->
+          @if (
+            !isIdea() || idea()?.why || editor.editingDescription() || editor.descriptionKept()
+          ) {
+            <app-description-card
+              [description]="issue.description"
+              [canEdit]="canUpdate()"
+              [editing]="editor.editingDescription()"
+              [draft]="editor.descriptionDraft()"
+              [restored]="editor.restoredDescription()"
+              [kept]="editor.descriptionKept()"
+              [saving]="editor.savingDescription()"
+              [heading]="isIdea() ? whyHeading : null"
+              [shown]="isIdea() ? (idea()?.why ?? '') : null"
+              [hint]="isIdea() ? whyHint : null"
+              (edit)="editDescription()"
+              (typed)="editor.typeDescription($event)"
+              (save)="saveDescription()"
+              (closeEditor)="closeDescription()"
+              (escaped)="keepDescription()"
+            />
+          }
+          @if (isIdea() && !deletion) {
+            <!-- The idea's sections (ideas design, "The web: the idea's page"): from the idea's one chunk, never on a delivery project's page. -->
+            @defer (on immediate) {
+              <app-idea-body [issue]="issue" [onBoard]="canUpdate()" />
+            }
+          }
+          @if (issue.type.level === 'epic' && !deletion) {
+            <!-- An epic's own part (epics design, "The web: the epic page"): its own chunk, asked for only here, never on a standard issue's page. -->
+            @defer (on immediate) {
+              <app-epic-section
+                [epic]="issue"
+                [canAdd]="canUpdate()"
+                (counted)="store.countChild($event.category, $event.by)"
+              />
+            } @placeholder {
+              <div
+                class="epic-room"
+                [class.headed]="openChildren(issue.children) > 0"
+                [class.folded]="doneFold(issue.children)"
+                [class.adding]="canUpdate()"
+                [style.--epic-rows]="skeletonRows(issue.children)"
+              ></div>
+            }
+          }
+          @if (!deletion) {
+            <app-links-section
+              [issue]="issue"
+              [links]="store.links()"
+              [canLink]="canUpdate()"
+              [projects]="store.projects()"
+              [recent]="recent()"
+              [results]="search.results()"
+              [searching]="search.searching()"
+              [open]="linking()"
+              [busy]="linkBusy()"
+              [note]="linkNote()"
+              [pending]="store.pending()"
+              (toggled)="toggleLinking()"
+              (query)="queryLinks($event)"
+              (link)="addLink($event)"
+              (remove)="removeLink($event)"
+            />
+            <app-activity-section
+              [idea]="isIdea()"
+              [style.view-transition-name]="linksSliding() ? 'links-after' : null"
+              [items]="store.activity()"
+              [show]="store.show()"
+              [statuses]="store.project()?.statuses ?? []"
+              [fields]="store.project()?.fields ?? []"
+              [hasMore]="!!store.activityCursor()"
+              [loading]="store.loadingMore() || reading()"
+              [switching]="switching()"
+              [link]="linkTo"
+              (more)="more()"
+              (showChange)="showChange($event)"
+              [composer]="composer()"
+              [writing]="writing()"
+              (copied)="copied($event)"
+              (follow)="follow($event)"
+              (compose)="openComposer()"
+              (composeTyped)="editor.typeComment($event)"
+              (composeSend)="sendComment()"
+              (composeCancel)="closeComposer()"
+              (composeEscape)="keepComposer()"
+              (edit)="editComment($event)"
+              (remove)="removeComment($event)"
+              (editTyped)="editor.typeEdit($event)"
+              (editSave)="saveComment()"
+              (editCancel)="closeEdit()"
+              (editEscape)="keepEdit()"
+            />
+          }
+        </div>
+      </div>
+    }
+  }
+}

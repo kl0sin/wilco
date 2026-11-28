@@ -374,6 +374,17 @@ interface Row {
         padding-inline: var(--space-16);
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      .compose {
+        padding: var(--space-12) var(--space-16) var(--space-8);
+      }
+      li {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: var(--space-4);
+        padding-inline: var(--space-16);
+      }
+    }
   `,
 })
 export class UpdateStream {

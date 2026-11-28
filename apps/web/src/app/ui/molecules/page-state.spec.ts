@@ -12,6 +12,7 @@ import { PageState, type PageStateKind } from './page-state';
       [message]="message()"
       [busy]="busy()"
       [look]="look()"
+      [level]="level()"
       (retry)="retried = retried + 1"
     >
       <div class="wl-skeleton" id="rows"></div>
@@ -25,6 +26,7 @@ class Host {
   readonly message = signal('Loading issues…');
   readonly busy = signal(false);
   readonly look = signal<'plain' | 'framed'>('plain');
+  readonly level = signal<1 | 2>(1);
   retried = 0;
 }
 
@@ -169,6 +171,35 @@ describe('PageState', () => {
     expect(shown).toEqual([
       'wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both',
       'wl-fade-in var(--dur-base) var(--curve-out) var(--delay-busy) both',
+    ]);
+  });
+});
+
+// Issue preview plan, task 1b.4: in a preview the state's heading is an h2, the view's h1 staying the one.
+describe('PageState, at level 2', () => {
+  it('draws its heading as an h2 in every kind and look, and an h1 by default', async () => {
+    const seen: string[] = [];
+    for (const [kind, look] of [
+      ['loading', 'plain'],
+      ['failed', 'framed'],
+      ['missing', 'plain'],
+      ['missing', 'framed'],
+    ] as const) {
+      TestBed.resetTestingModule();
+      const { fixture, host, el } = await render(kind, 'Said.', 'DSP-221');
+      host.look.set(look);
+      await fixture.whenStable();
+      const page = [...el.querySelectorAll('h1, h2')].map((h) => h.tagName).join();
+      host.level.set(2);
+      await fixture.whenStable();
+      const frame = [...el.querySelectorAll('h1, h2')].map((h) => h.tagName).join();
+      seen.push(`${kind}/${look}: ${page} → ${frame}`);
+    }
+    expect(seen).toEqual([
+      'loading/plain: H1 → H2',
+      'failed/framed: H1 → H2',
+      'missing/plain: H1 → H2',
+      'missing/framed: H1 → H2',
     ]);
   });
 });

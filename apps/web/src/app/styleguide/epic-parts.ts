@@ -1,6 +1,6 @@
 import { Component } from '@angular/core';
 import type { EpicRef } from '@wilco/contracts';
-import { DetailsRail } from '../issues/details-rail';
+import { DetailsRail, narrowWindow } from '../issues/details-rail';
 import { FLEET, PEOPLE, SPRINTS, fleetIssue } from '../issues/testing';
 import { EpicTag } from '../ui/atoms/epic-tag';
 
@@ -32,6 +32,7 @@ import { EpicTag } from '../ui/atoms/epic-tag';
     </h3>
     <div class="rails">
       <app-details-rail
+        [narrow]="narrow()"
         class="parent-long"
         [issue]="child"
         [project]="project"
@@ -41,6 +42,7 @@ import { EpicTag } from '../ui/atoms/epic-tag';
         [epics]="epics"
       />
       <app-details-rail
+        [narrow]="narrow()"
         class="parent-none"
         [issue]="orphan"
         [project]="project"
@@ -49,7 +51,13 @@ import { EpicTag } from '../ui/atoms/epic-tag';
         [sprints]="sprints"
         [epics]="epics"
       />
-      <app-details-rail class="parent-read" [issue]="child" [project]="project" [people]="people" />
+      <app-details-rail
+        [narrow]="narrow()"
+        class="parent-read"
+        [issue]="child"
+        [project]="project"
+        [people]="people"
+      />
     </div>
 
     <h3 i18n>
@@ -58,6 +66,7 @@ import { EpicTag } from '../ui/atoms/epic-tag';
     </h3>
     <div class="rails">
       <app-details-rail
+        [narrow]="narrow()"
         class="colour-admin"
         [issue]="epic"
         [project]="project"
@@ -66,6 +75,7 @@ import { EpicTag } from '../ui/atoms/epic-tag';
         [sprints]="sprints"
       />
       <app-details-rail
+        [narrow]="narrow()"
         class="colour-read"
         [issue]="epic"
         [project]="memberProject"
@@ -112,6 +122,8 @@ import { EpicTag } from '../ui/atoms/epic-tag';
   `,
 })
 export class EpicParts {
+  /** The rails close under 640 as the issue page's does. */
+  protected readonly narrow = narrowWindow();
   protected readonly long: EpicRef = {
     key: 'DSP-180',
     title: 'Driver app works offline in tunnels and car parks',

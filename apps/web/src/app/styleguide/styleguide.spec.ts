@@ -85,7 +85,8 @@ describe('Styleguide', () => {
       section.querySelector('app-conflict-banner'),
       section.querySelectorAll('ul[aria-label="Issues"] > li').length,
       section.querySelectorAll('app-issue-list .wl-skeleton').length > 0,
-    ]).toEqual([3, 4, null, null, 5, true]);
+      // Two status controls and two rails more in the container sample, at 639 and 641 px (issue preview plan, task 1b.4).
+    ]).toEqual([5, 6, null, null, 5, true]);
     button(section, 'Move to Closed').click();
     await fixture.whenStable();
     expect(section.querySelectorAll('app-move-panel input[type="radio"]').length).toBe(3);

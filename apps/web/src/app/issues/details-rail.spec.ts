@@ -74,6 +74,7 @@ async function render(
     people = [ANNA_REF, PIOTR] as readonly PersonRef[],
     sprints = null as SprintList | null,
     project = FLEET,
+    narrow = false,
   } = {},
 ) {
   TestBed.resetTestingModule();
@@ -87,6 +88,7 @@ async function render(
   fixture.componentRef.setInput('people', people);
   fixture.componentRef.setInput('canUpdate', canUpdate);
   fixture.componentRef.setInput('sprints', sprints);
+  fixture.componentRef.setInput('narrow', narrow);
   const changed = vi.fn();
   fixture.componentInstance.changed.subscribe(changed);
   const planned = vi.fn();
@@ -256,13 +258,9 @@ describe('DetailsRail', () => {
     ]).toEqual([`Assignee: ${LONG.name}`, 'ellipsis', label, label]);
   });
 
-  it('folds into a closed Details disclosure that summarises the values on a narrow window', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(width < 640px)',
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
-    const { el, fixture } = await render();
+  // Its host says when (issue preview plan, task 1b.4): the page under a 640 px window, never a preview.
+  it('folds into a closed Details disclosure that summarises the values when narrow', async () => {
+    const { el, fixture } = await render(issue, { narrow: true });
     const toggle = el.querySelector<HTMLButtonElement>('aside button[aria-expanded]');
     const summary = el.querySelector('.summary');
     const closed = [
@@ -284,19 +282,29 @@ describe('DetailsRail', () => {
 
   // Integration 4, the rebase's conflict in the summary: an epic's Type keeps its colour in the narrow window's summary too.
   it('draws an epic’s Type in its colour in the narrow summary', async () => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === '(width < 640px)',
-      addEventListener: () => undefined,
-      removeEventListener: () => undefined,
-    }));
     const { el } = await render(
       fleetIssue({ type: type('Epic'), epicColor: 'violet', size: null }),
+      { narrow: true },
     );
     expect(
       el
         .querySelector<SVGElement>('.summary app-type-label svg')
         ?.style.getPropertyValue('--type-icon-tone'),
     ).toBe('var(--epic-violet-ink)');
+  });
+
+  it('stays open on a narrow window unless its host says narrow, as in a preview', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width < 640px)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { el } = await render();
+    expect([
+      el.querySelector('app-disclosure'),
+      el.querySelector('aside')?.getAttribute('aria-labelledby'),
+      el.querySelector('aside h2')?.id,
+    ]).toEqual([null, 'details-heading', 'details-heading']);
   });
 
   describe('custom fields', () => {

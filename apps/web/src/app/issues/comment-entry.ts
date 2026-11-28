@@ -296,6 +296,22 @@ const SAVING = $localize`Saving the comment…`;
         padding-inline-end: calc(var(--control-sm) + var(--space-8));
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      .meta {
+        justify-content: start;
+        padding-block-start: var(--space-6);
+      }
+      .more {
+        position: absolute;
+        inset-block-start: var(--space-10);
+        inset-inline-end: var(--entries-inset);
+        margin: 0;
+      }
+      :host(:not(.deleted)) .body {
+        padding-inline-end: calc(var(--control-sm) + var(--space-8));
+      }
+    }
   `,
 })
 export class CommentEntry {

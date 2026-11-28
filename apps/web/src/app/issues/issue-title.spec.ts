@@ -1,9 +1,13 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { IssueTitle } from './issue-title';
+import { ID_PREFIX } from './id-prefix';
 
 const TITLE = 'Sign-in loop with single sign-on';
 
-async function render(inputs: { canEdit?: boolean; editing?: boolean; draft?: string } = {}) {
+async function render(
+  inputs: { canEdit?: boolean; editing?: boolean; draft?: string; level?: 1 | 2 } = {},
+) {
   const fixture = TestBed.createComponent(IssueTitle);
   fixture.componentRef.setInput('title', TITLE);
   for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
@@ -80,5 +84,35 @@ describe('IssueTitle', () => {
       [[{ typed: 'Typed', back: true }], [{ typed: 'Typed', back: false }]],
       [[{ back: true }]],
     ]);
+  });
+});
+
+// Issue preview plan, tasks 1b.3 and 1b.4: the heading's level and the ids per instance.
+describe('IssueTitle, in a preview', () => {
+  it('is an h1 by default and an h2 at level 2, the same button inside', async () => {
+    const page = await render({ canEdit: true });
+    const frame = await render({ canEdit: true, level: 2 });
+    expect([
+      page.el.querySelector('h1.title > button')?.textContent?.trim(),
+      page.el.querySelector('h2'),
+      frame.el.querySelector('h2.title > button')?.textContent?.trim(),
+      frame.el.querySelector('h1'),
+    ]).toEqual([TITLE, null, TITLE, null]);
+  });
+
+  it('puts the frame’s prefix before the button’s and the field’s ids', async () => {
+    TestBed.configureTestingModule({
+      providers: [{ provide: ID_PREFIX, useValue: signal('p3-') }],
+    });
+    const shown = await render({ canEdit: true });
+    expect(shown.el.querySelector('button')?.id).toBe('p3-title-button');
+    shown.fixture.componentRef.setInput('editing', true);
+    await shown.fixture.whenStable();
+    expect(shown.el.querySelector('textarea')?.id).toBe('p3-title-input');
+  });
+
+  it('keeps the page’s ids as they are', async () => {
+    const shown = await render({ canEdit: true });
+    expect(shown.el.querySelector('button')?.id).toBe('title-button');
   });
 });

@@ -3,8 +3,8 @@
 // Eager code loads even @wilco/contracts/access and /health with import() where it parses an answer: a static import puts zod in main (+50 kB, measured in M7 web part 2).
 // The description editor (Tiptap and ProseMirror, about 500 kB) loads only when someone edits a description (design 2026-11-24): its marker is a class name ProseMirror's view sets.
 // The command menu (design 2026-11-24) loads only when someone opens it: the eager launcher imports it with import(), and its marker is the panel's root class.
-// The links section (links design "Architecture in the web app") lives in the issue page's lazy chunk: its marker is the section's host class.
-// The epic section (epics design, "The web: the epic page") loads with @defer on an epic's page only: its marker is its host class, and it must be in neither main nor the issue page's own chunk (the links section's), or a standard issue's page would carry it.
+// The links section (links design "Architecture in the web app") lives in the issue page's lazy chunk, with the page's container (issue-work.ts, which a preview will share): its marker is the section's host class.
+// The epic section (epics design, "The web: the epic page") loads with @defer on an epic's page only: its marker is its host class, and it must be in neither main nor the issue page's own chunk (the links section's, issue-work.ts's), or a standard issue's page would carry it.
 // The Ideas board (ideas design, "Constraints") is its own route chunk: its marker is the page's host class, and only the shell's share (the sidebar's entry, the session's ideasBoard) is eager.
 // An idea's sections (ideas design, "The web: the idea's page") load with @defer on an idea's page only: their marker is the idea head's host class, in neither main nor the issue page's own chunk, so a delivery project's page never carries them.
 // The markers are searchIssuesInput's year-0000 pattern in mcp.ts, zod's own type name, ProseMirror's class, the command panel's class and the links section's class. Each must be in some chunk and main must exist, or the check proves nothing.

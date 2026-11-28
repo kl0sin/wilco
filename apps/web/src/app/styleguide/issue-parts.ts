@@ -18,7 +18,8 @@ import { ButtonDirective } from '../ui/atoms/button';
 import { ConflictBanner } from '../issues/conflict-banner';
 import { DescriptionField } from '../issues/description-field';
 import { DescriptionCard } from '../issues/description-card';
-import { DetailsRail } from '../issues/details-rail';
+import { IssueHeader } from '../issues/issue-header';
+import { DetailsRail, narrowWindow } from '../issues/details-rail';
 import { IssueList } from '../issues/issue-list';
 import { MovePanel } from '../issues/move-panel';
 import { StatusControl } from '../issues/status-control';
@@ -53,6 +54,7 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
     ConflictBanner,
     DescriptionField,
     DescriptionCard,
+    IssueHeader,
     IssueList,
     ActivitySection,
   ],
@@ -90,15 +92,23 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
     </h3>
     <div class="rails">
       <app-details-rail
+        [narrow]="narrow()"
         [issue]="full"
         [project]="project"
         [people]="people"
         [canUpdate]="true"
         [sprints]="sprints"
       />
-      <app-details-rail [issue]="empty" [project]="project" [people]="people" [canUpdate]="true" />
-      <app-details-rail [issue]="full" [project]="project" [people]="people" />
       <app-details-rail
+        [narrow]="narrow()"
+        [issue]="empty"
+        [project]="project"
+        [people]="people"
+        [canUpdate]="true"
+      />
+      <app-details-rail [narrow]="narrow()" [issue]="full" [project]="project" [people]="people" />
+      <app-details-rail
+        [narrow]="narrow()"
         [issue]="full"
         [project]="project"
         [people]="people"
@@ -322,10 +332,46 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
 
     <h3 i18n>Issue rows while loading</h3>
     <app-issue-list [items]="null" />
+
+    <!-- The parts in a preview's frame: their narrow look by the frame's width, whatever the window (issue preview plan, task 1b.4). -->
+    <h3 i18n>Issue parts in a container: 639 and 641 px wide</h3>
+    @for (width of containers; track width) {
+      <div class="container" [attr.data-container]="width">
+        <app-issue-header
+          [issue]="full"
+          [statuses]="project.statuses"
+          [canUpdate]="true"
+          [canMove]="true"
+          [level]="2"
+        />
+        <app-details-rail
+          [narrow]="narrow()"
+          [issue]="full"
+          [project]="project"
+          [people]="people"
+        />
+        <app-description-card [description]="halfDraft" [canEdit]="true" />
+      </div>
+    }
   `,
   styles: `
     :host {
       display: block;
+    }
+    /* A preview's frame declares both names: sheet for the page's grid, frame for the parts' narrow look. */
+    .container {
+      --container-narrow: 639px;
+      --container-wide: 641px;
+      container: sheet frame / inline-size;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-24);
+      inline-size: var(--container-wide);
+      max-inline-size: 100%;
+      margin-block-end: var(--space-24);
+    }
+    .container[data-container='narrow'] {
+      inline-size: var(--container-narrow);
     }
     .activity,
     .comment-conflict {
@@ -366,6 +412,9 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
   `,
 })
 export class IssueParts {
+  /** The rails close under 640 as the issue page's does. */
+  protected readonly narrow = narrowWindow();
+  protected readonly containers = ['narrow', 'wide'] as const;
   private readonly destroyRef = inject(DestroyRef);
   /** The first sample's stream: the filter chooses from it as the server would; Show earlier adds the older part. */
   private readonly stream = activityStream(1);

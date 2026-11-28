@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
   viewChildren,
+  type Signal,
 } from '@angular/core';
 import type {
   CustomValue,
@@ -34,6 +35,7 @@ import { CustomFieldProperty } from './custom-field-property';
 import { fieldsFor } from './custom-value';
 import { LabelsProperty } from './labels-property';
 import { ParentProperty } from './parent-property';
+import { ID_PREFIX } from './id-prefix';
 import {
   assigneeOptions,
   personOption,
@@ -46,7 +48,17 @@ import {
   typeOptions,
 } from './property-options';
 
-const NARROW = '(width < 640px)';
+/** Whether the window is under 640 px, followed as it changes: what a rail's host on the page passes as `narrow`. Call it in an injection context. */
+export function narrowWindow(): Signal<boolean> {
+  const narrow = signal(false);
+  if (typeof matchMedia !== 'function') return narrow;
+  const query = matchMedia('(width < 640px)');
+  narrow.set(query.matches);
+  const follow = (event: MediaQueryListEvent) => narrow.set(event.matches);
+  query.addEventListener('change', follow);
+  inject(DestroyRef).onDestroy(() => query.removeEventListener('change', follow));
+  return narrow.asReadonly();
+}
 
 /** One row of an idea's Details: a built-in row, or a field the project shows (the idea's part says which, by role, and which are scales). */
 export type IdeaRailRow =
@@ -199,9 +211,20 @@ export type IdeaRailRow =
         padding: var(--space-6) var(--space-16) var(--space-10);
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      :host {
+        --rail-row: var(--control-lg);
+      }
+      .rail {
+        padding: var(--space-6) var(--space-16) var(--space-10);
+      }
+    }
   `,
 })
 export class DetailsRail {
+  /** Before each fixed id (`id-prefix.ts`): empty on the page, the frame's own in a preview. */
+  protected readonly ids = inject(ID_PREFIX);
   readonly issue = input.required<Issue>();
   readonly project = input.required<ProjectDetail | null>();
   /** Who the issue can be assigned to. */
@@ -290,20 +313,11 @@ export class DetailsRail {
   private readonly properties = viewChildren(CustomFieldProperty);
   protected readonly nobody = (query: string) =>
     $localize`Nobody matches “${query}:query:”. Check the spelling.`;
-  /** Under 640 the rail is a closed disclosure (owner's default, issue-c frame 09). */
-  protected readonly narrow = signal(false);
+  /** The rail as a closed disclosure (owner's default, issue-c frame 09): its host's call, the window under 640 on the page (`narrowWindow`); a preview's rail is always open (issue preview design, call 25). */
+  readonly narrow = input(false);
   protected readonly open = signal(false);
   private readonly labels = viewChild(LabelsProperty);
   private readonly parentProperty = viewChild(ParentProperty);
-
-  constructor() {
-    if (typeof matchMedia !== 'function') return;
-    const query = matchMedia(NARROW);
-    this.narrow.set(query.matches);
-    const follow = (event: MediaQueryListEvent) => this.narrow.set(event.matches);
-    query.addEventListener('change', follow);
-    inject(DestroyRef).onDestroy(() => query.removeEventListener('change', follow));
-  }
 
   protected pickAssignee(id: string | null): void {
     if (id !== (this.issue().assignee?.id ?? null)) this.changed.emit({ assigneeId: id });

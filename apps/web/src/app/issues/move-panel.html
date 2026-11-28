@@ -1,5 +1,5 @@
-<section class="wl-card wl-enter" aria-labelledby="move-heading">
-  <h2 id="move-heading">
+<section class="wl-card wl-enter" [attr.aria-labelledby]="ids() + 'move-heading'">
+  <h2 [id]="ids() + 'move-heading'">
     @if (key(); as key) {
       <ng-container i18n
         >Move <app-issue-key size="md" [key]="key" /> to

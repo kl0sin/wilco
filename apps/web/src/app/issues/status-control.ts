@@ -1,11 +1,12 @@
 import { CdkMenu, CdkMenuItem, CdkMenuTrigger } from '@angular/cdk/menu';
-import { Component, ElementRef, input, output, viewChild } from '@angular/core';
+import { Component, ElementRef, inject, input, output, viewChild } from '@angular/core';
 import type { Status, Transition } from '@wilco/contracts';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { MENU_POSITIONS_START, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { StatusLabel } from '../ui/atoms/status-label';
+import { ID_PREFIX } from './id-prefix';
 
 let controls = 0;
 
@@ -27,7 +28,7 @@ let controls = 0;
     @if (canMove() && transitions().length) {
       <button
         #pill
-        id="status-button"
+        [id]="ids() + 'status-button'"
         type="button"
         class="pill"
         appButton="line"
@@ -122,6 +123,8 @@ let controls = 0;
   `,
 })
 export class StatusControl {
+  /** Before each fixed id (`id-prefix.ts`): empty on the page, the frame's own in a preview. */
+  protected readonly ids = inject(ID_PREFIX);
   readonly status = input.required<Status>();
   readonly transitions = input.required<readonly Transition[]>();
   /** The project's statuses: where each transition leads. */

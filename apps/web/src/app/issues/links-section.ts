@@ -224,6 +224,16 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
           );
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      .links {
+        --entries-inset: var(--space-16);
+        grid-template-columns: var(--space-14) auto minmax(0, 1fr) 0 var(
+            --links-remove,
+            var(--control-sm)
+          );
+      }
+    }
   `,
 })
 export class LinksSection {

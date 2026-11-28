@@ -96,6 +96,8 @@ async function render({
   TestBed.configureTestingModule({
     providers: [
       provideRouter([]),
+      // Provided by the issue's container on the page (issue preview design, call 15).
+      IdeaPageState,
       { provide: SessionClient, useValue: { me: () => Promise.resolve(meAs(me)) } },
       // Friday 27 November 2026, 10:00 (plan call 8).
       { provide: NOW, useValue: () => new Date('2026-11-27T10:00:00') },
@@ -228,6 +230,8 @@ describe('UpdateStream (ideas plan, task 4.3)', () => {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        // Provided by the issue's container on the page (issue preview design, call 15).
+        IdeaPageState,
         { provide: SessionClient, useValue: { me: () => Promise.resolve(meAs(jan)) } },
         { provide: NOW, useValue: () => new Date('2026-11-27T10:00:00') },
       ],

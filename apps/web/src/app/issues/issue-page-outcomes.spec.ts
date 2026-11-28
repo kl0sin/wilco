@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { provideRouter } from '@angular/router';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
@@ -119,8 +120,8 @@ async function page(routes: Record<string, Reply | readonly Reply[]> = {}) {
   const fixture = TestBed.createComponent(IssuePage);
   fixture.componentRef.setInput('key', 'FLT-449');
   await fixture.whenStable();
-  // The handlers are the template's; the command menu reaches them through the page's commands.
-  const handlers = fixture.componentInstance as unknown as {
+  // The handlers are the template's; the command menu reaches them through the page's commands. They are the issue's container's (issue preview plan, task 1b.2).
+  const handlers = fixture.debugElement.query(By.css('app-issue-work')).componentInstance as {
     move(target: unknown, extra: object): Promise<boolean>;
     pick(change: object): Promise<boolean>;
     plan(sprint: number | null): Promise<boolean>;

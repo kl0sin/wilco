@@ -46,3 +46,18 @@ describe('refocusAfterRender', () => {
     expect(document.activeElement).toBe(el.querySelector('h1'));
   });
 });
+
+// Issue preview plan, task 1b.4: a holder's own heading lookup comes before the page's h1.
+describe('refocusAfterRender, with a holder’s heading', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('goes to what the lookup finds, never the h1 of the page the holder stands over', () => {
+    const { el } = render();
+    const frame = document.createElement('section');
+    frame.innerHTML = '<h2 class="title">Retry queue stalls after 200 photos</h2>';
+    el.append(frame);
+    refocusAfterRender(TestBed.inject(Injector), frame, undefined, () => frame.querySelector('h2'));
+    TestBed.tick();
+    expect(document.activeElement).toBe(frame.querySelector('h2'));
+  });
+});

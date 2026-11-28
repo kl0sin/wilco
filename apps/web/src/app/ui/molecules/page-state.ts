@@ -5,7 +5,7 @@ import { Mark } from '../atoms/mark';
 export type PageStateKind = 'loading' | 'failed' | 'missing';
 export type PageStateLook = 'plain' | 'framed';
 
-/** What a page shows instead of its content (docs/design/design-system.md 5.2): `loading` says `message` in a status and shows the projected placeholder (skeleton rows and the cards around them, hidden from screen readers), which fades in only once the wait has lasted; `failed` says it in an alert with a "Try again" that emits `retry` (while `busy`, the button is busy and the alert stays; when the try ends the alert is rendered anew, so a repeated failure is said again); `missing` shows `heading` and `message` as the page's heading and lead, with the page's way back projected as `[action]` (this part imports nothing from the router). With `heading`, the state renders the page's one h1 (for screen readers only while loading or failed); without it, the page keeps its own header. `look="framed"` (the issue page, issue-c-states frames 01 to 08): the loading sentence is for screen readers only, because the placeholder is the page's own shape; failed and missing stand centred in the quiet ring frame under the quiet mark, the missing heading in the section size. */
+/** What a page shows instead of its content (docs/design/design-system.md 5.2): `loading` says `message` in a status and shows the projected placeholder (skeleton rows and the cards around them, hidden from screen readers), which fades in only once the wait has lasted; `failed` says it in an alert with a "Try again" that emits `retry` (while `busy`, the button is busy and the alert stays; when the try ends the alert is rendered anew, so a repeated failure is said again); `missing` shows `heading` and `message` as the page's heading and lead, with the page's way back projected as `[action]` (this part imports nothing from the router). With `heading`, the state renders the page's one h1 (for screen readers only while loading or failed; an h2 at `level` 2); without it, the page keeps its own header. `look="framed"` (the issue page, issue-c-states frames 01 to 08): the loading sentence is for screen readers only, because the placeholder is the page's own shape; failed and missing stand centred in the quiet ring frame under the quiet mark, the missing heading in the section size. */
 @Component({
   selector: 'app-page-state',
   imports: [ButtonDirective, Mark],
@@ -13,7 +13,11 @@ export type PageStateLook = 'plain' | 'framed';
   template: `
     @if (heading(); as heading) {
       @if (!(framed() && kind() === 'missing')) {
-        <h1 class="wl-page-title" [class.tw:sr-only]="kind() !== 'missing'">{{ heading }}</h1>
+        @if (level() === 1) {
+          <h1 class="wl-page-title" [class.tw:sr-only]="kind() !== 'missing'">{{ heading }}</h1>
+        } @else {
+          <h2 class="wl-page-title" [class.tw:sr-only]="kind() !== 'missing'">{{ heading }}</h2>
+        }
       }
     }
     @switch (kind()) {
@@ -48,7 +52,11 @@ export type PageStateLook = 'plain' | 'framed';
           @if (framed()) {
             <app-mark tone="quiet" [size]="40" />
             @if (heading(); as heading) {
-              <h1 class="wl-page-title">{{ heading }}</h1>
+              @if (level() === 1) {
+                <h1 class="wl-page-title">{{ heading }}</h1>
+              } @else {
+                <h2 class="wl-page-title">{{ heading }}</h2>
+              }
             }
           }
           <p class="wl-lead">{{ message() }}</p>
@@ -128,6 +136,12 @@ export type PageStateLook = 'plain' | 'framed';
         padding: var(--space-36) var(--space-16);
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      .frame {
+        padding: var(--space-36) var(--space-16);
+      }
+    }
   `,
 })
 export class PageState {
@@ -138,6 +152,8 @@ export class PageState {
   readonly busy = input(false);
   readonly retry = output<void>();
   readonly look = input<PageStateLook>('plain');
+  /** The heading's level: 1 for a page, 2 inside a preview of an issue, where the view's h1 stays the document's one (issue preview design, call 31). */
+  readonly level = input<1 | 2>(1);
   protected readonly framed = computed(() => this.look() === 'framed');
   /** Counts the tries that ended; the alert is rendered anew for each. */
   protected readonly attempt = linkedSignal<boolean, number>({

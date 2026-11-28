@@ -7,12 +7,18 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { focusHeading } from './focus-heading';
+import { focusHeading as focusPageHeading } from './focus-heading';
 
-export { focusHeading };
+/** `focusHeading` of `focus-heading.ts` (the first h1 inside `root`, else its page's h1, else `root`), or with `heading`, the holder's own lookup: its answer or else `root`, never another page's h1 (an issue's container in a frame over another page, issue preview design, call 33). Here, not in `focus-heading.ts`, so the eager App's copy stays as it is. */
+export function focusHeading(root: HTMLElement, heading?: () => HTMLElement | null): void {
+  if (!heading) return focusPageHeading(root);
+  const target = heading() ?? root;
+  if (!target.hasAttribute('tabindex')) target.tabIndex = -1;
+  target.focus();
+}
 
 /**
- * A page's Try again (docs/design/design-system.md 5.2 Page state). `again(load)` runs one load at a time and is `busy` until its answer has rendered, so the page keeps its failed state on screen with a busy Try again (which keeps focus and swallows clicks) instead of the loading state, and the page state sees every try begin and end, however quick the answer. Then: when it failed again, focus is still on Try again and the page state says the failure again; otherwise Try again left with the failed state and focus goes to the page's h1, unless the person put it somewhere else meanwhile. `forget()` drops a try whose answer no longer matters (the page moved to another key, or is gone). A try is a pending task, so `whenStable()` waits for all of it. Create it in the page's injection context.
+ * A page's Try again (docs/design/design-system.md 5.2 Page state). `again(load)` runs one load at a time and is `busy` until its answer has rendered, so the page keeps its failed state on screen with a busy Try again (which keeps focus and swallows clicks) instead of the loading state, and the page state sees every try begin and end, however quick the answer. Then: when it failed again, focus is still on Try again and the page state says the failure again; otherwise Try again left with the failed state and focus goes to the page's h1 (or what the holder's `heading` lookup finds), unless the person put it somewhere else meanwhile. `forget()` drops a try whose answer no longer matters (the page moved to another key, or is gone). A try is a pending task, so `whenStable()` waits for all of it. Create it in the page's injection context.
  */
 export class Retry {
   readonly busy = signal(false);
@@ -22,7 +28,11 @@ export class Retry {
   private readonly page = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private run = 0;
 
-  constructor() {
+  /** The holder's own heading lookup, as `focusHeading` takes it. */
+  private readonly heading: (() => HTMLElement | null) | undefined;
+
+  constructor(heading?: () => HTMLElement | null) {
+    this.heading = heading;
     inject(DestroyRef).onDestroy(() => this.forget());
   }
 
@@ -42,7 +52,7 @@ export class Retry {
       const now = document.activeElement;
       // Focus is still on Try again (it failed again), or the person moved it: either way it stays.
       if (run !== this.run || (now !== null && now !== document.body)) return;
-      focusHeading(this.page);
+      focusHeading(this.page, this.heading);
     })();
     this.tasks.run(() => done);
     return done;

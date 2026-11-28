@@ -1,19 +1,26 @@
-import { Component, ElementRef, input, output, viewChild } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, ElementRef, inject, input, output, viewChild } from '@angular/core';
 import { InputDirective } from '../ui/atoms/input';
+import { ID_PREFIX } from './id-prefix';
 
-/** The issue's h1 (issue-c frames 01, 06 and 08): the title as a button that opens a field in its place for a person who may edit it, text otherwise. Enter saves with focus back on the title (`back`), leaving the field saves without, Escape closes. The field is a text area that wraps like the heading (frames 15 and 23) and holds one line of text. Sends nothing itself. */
+/** The issue's h1 (issue-c frames 01, 06 and 08), an h2 at `level` 2 (a preview, where the view's h1 stays the document's one): the title as a button that opens a field in its place for a person who may edit it, text otherwise. Enter saves with focus back on the title (`back`), leaving the field saves without, Escape closes. The field is a text area that wraps like the heading (frames 15 and 23) and holds one line of text. Sends nothing itself. */
 @Component({
   selector: 'app-issue-title',
-  imports: [InputDirective],
+  imports: [InputDirective, NgTemplateOutlet],
   template: `
-    <h1 class="title">
+    @if (level() === 1) {
+      <h1 class="title"><ng-container [ngTemplateOutlet]="content" /></h1>
+    } @else {
+      <h2 class="title"><ng-container [ngTemplateOutlet]="content" /></h2>
+    }
+    <ng-template #content>
       @if (!canEdit()) {
         {{ title() }}
       } @else if (editing()) {
         <!-- A text area in the heading's type and place that wraps as the heading does (issue-c frames 15 and 23), so the page below stays still and the whole title stays in sight; it is still one line of text: Enter saves, a line break typed or pasted becomes a space. -->
         <textarea
           #field
-          id="title-input"
+          [id]="ids() + 'title-input'"
           class="title-input"
           appInput
           rows="1"
@@ -28,11 +35,17 @@ import { InputDirective } from '../ui/atoms/input';
           (blur)="save.emit({ typed: field.value, back: false })"
         ></textarea>
       } @else {
-        <button #button id="title-button" type="button" class="title-button" (click)="edit.emit()">
+        <button
+          #button
+          [id]="ids() + 'title-button'"
+          type="button"
+          class="title-button"
+          (click)="edit.emit()"
+        >
           <span class="title-text">{{ title() }}</span>
         </button>
       }
-    </h1>
+    </ng-template>
   `,
   styles: `
     :host {
@@ -99,10 +112,24 @@ import { InputDirective } from '../ui/atoms/input';
           var(--font-display);
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      .title {
+        font-size: var(--fs-display-section);
+        line-height: var(--lh-display-section);
+      }
+      .title-input {
+        --input-font: var(--fw-display) var(--fs-display-section) / var(--lh-display-section)
+          var(--font-display);
+      }
+    }
   `,
 })
 export class IssueTitle {
   readonly title = input.required<string>();
+  /** The heading's level: 1 on the page, 2 in a preview (issue preview design, call 31). */
+  readonly level = input<1 | 2>(1);
+  protected readonly ids = inject(ID_PREFIX);
   readonly canEdit = input(false);
   readonly editing = input(false);
   readonly draft = input('');

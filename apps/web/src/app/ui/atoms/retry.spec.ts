@@ -139,3 +139,19 @@ describe('focusHeading', () => {
     page.remove();
   });
 });
+
+// Issue preview plan, task 1b.4: a holder inside another page focuses its own heading.
+describe('focusHeading, with a holder’s lookup', () => {
+  it('focuses what the lookup finds, else the root, never the h1 of the page around it', () => {
+    const page = document.createElement('app-page');
+    page.innerHTML =
+      '<h1>Issues</h1><section class="frame"><h2 class="title">Retry queue stalls</h2></section>';
+    document.body.append(page);
+    const frame = page.querySelector<HTMLElement>('.frame')!;
+    focusHeading(frame, () => frame.querySelector('h2'));
+    expect(document.activeElement).toBe(frame.querySelector('h2'));
+    focusHeading(frame, () => null);
+    expect(document.activeElement).toBe(frame);
+    page.remove();
+  });
+});

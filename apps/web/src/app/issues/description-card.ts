@@ -17,6 +17,7 @@ import { KeyCap } from '../ui/atoms/key-cap';
 import { DescriptionField } from './description-field';
 import { EditorFoot } from './editor-foot';
 import { MarkdownView } from './markdown-view';
+import { ID_PREFIX } from './id-prefix';
 import { opensOnKey } from './new-issue';
 
 const RESTORED = $localize`Restored what you were writing.`;
@@ -47,7 +48,7 @@ const SAVING = $localize`Saving the description…`;
           }
           <button
             #editButton
-            id="description-edit"
+            [id]="ids() + 'description-edit'"
             type="button"
             class="edit"
             appButton="ghost"
@@ -161,9 +162,19 @@ const SAVING = $localize`Saving the description…`;
         padding-block-start: var(--space-16);
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      section {
+        --description-pad-end: 18px;
+        padding-inline: var(--space-16);
+        padding-block-start: var(--space-16);
+      }
+    }
   `,
 })
 export class DescriptionCard {
+  /** Before each fixed id (`id-prefix.ts`): empty on the page, the frame's own in a preview. */
+  protected readonly ids = inject(ID_PREFIX);
   readonly description = input.required<string>();
   readonly canEdit = input(false);
   /** An idea's page (ideas design, "Why it matters, and for whom"): the card's heading, the Markdown it shows (the description after its pitch) and the line over the editor, which edits the whole description. Null for an issue's Description. */
@@ -188,6 +199,7 @@ export class DescriptionCard {
   protected readonly saveText = SAVE;
   protected readonly savingText = SAVING;
   private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly field = viewChild<DescriptionField>('field');
   private readonly dialogs = inject(Dialog);
   private readonly injector = inject(Injector);
@@ -235,7 +247,7 @@ export class DescriptionCard {
     if (
       !this.canEdit() ||
       this.editing() ||
-      !opensOnKey(event, this.dialogs.openDialogs.length, 'e')
+      !opensOnKey(event, this.dialogs.openDialogs.length, 'e', this.host)
     )
       return;
     event.preventDefault();

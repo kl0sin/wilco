@@ -235,6 +235,46 @@ import { Component } from '@angular/core';
         margin-inline-start: 0;
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      .status,
+      .text,
+      .summary {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: var(--space-8);
+      }
+      .assignee {
+        margin-block: var(--space-4);
+      }
+      .rail {
+        padding: var(--space-6) var(--space-16) var(--space-10);
+      }
+      .rail-heading {
+        margin-block: var(--space-10) var(--space-8);
+        margin-inline: var(--space-6) 0;
+      }
+      .row {
+        display: none;
+      }
+      .summary {
+        display: flex;
+        gap: var(--space-6);
+        padding: var(--space-4) 0 var(--space-4) var(--space-20);
+      }
+      .summary > * {
+        margin-block: var(--space-4);
+      }
+      .description {
+        padding: var(--space-16);
+      }
+      .entry {
+        padding-inline: var(--space-16);
+      }
+      .time {
+        margin-inline-start: 0;
+      }
+    }
   `,
 })
 export class IssueSkeleton {

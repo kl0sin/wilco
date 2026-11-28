@@ -1,6 +1,8 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Status } from '@wilco/contracts';
 import { MovePanel } from './move-panel';
+import { ID_PREFIX } from './id-prefix';
 import { status } from './testing';
 
 async function render(target: Status) {
@@ -181,5 +183,25 @@ describe('MovePanel, with a required note', () => {
     );
     move.click();
     expect(confirmed).toHaveBeenCalledWith({});
+  });
+});
+
+// Issue preview plan, task 1b.3: the heading's id per instance, and the board's dialog keeps its own.
+describe('MovePanel, ids', () => {
+  it('labels itself by move-heading outside a preview, and by the frame’s prefixed id inside one', async () => {
+    const plain = await render(status('Done'));
+    expect([
+      plain.el.querySelector('section')?.getAttribute('aria-labelledby'),
+      plain.el.querySelector('h2')?.id,
+    ]).toEqual(['move-heading', 'move-heading']);
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: ID_PREFIX, useValue: signal('p2-') }],
+    });
+    const framed = await render(status('Done'));
+    expect([
+      framed.el.querySelector('section')?.getAttribute('aria-labelledby'),
+      framed.el.querySelector('h2')?.id,
+    ]).toEqual(['p2-move-heading', 'p2-move-heading']);
   });
 });

@@ -26,6 +26,7 @@ import {
 import { ApiClient, type Refusal } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { opensOnKey } from '../commands/page-keys';
+import { ID_PREFIX } from '../issues/id-prefix';
 import { readRecentIssues } from '../commands/recent-issues';
 import { mayWork } from '../session/project-role';
 import { SessionStore } from '../session/session.store';
@@ -94,9 +95,9 @@ function refusedWords(key: string, error: Refusal): string | null {
   providers: [LinkSearch],
   host: { '(document:keydown)': 'shortcut($event)' },
   template: `
-    <section aria-labelledby="idea-delivery-heading">
+    <section [attr.aria-labelledby]="ids() + 'idea-delivery-heading'">
       <div class="head">
-        <h2 id="idea-delivery-heading" tabindex="-1" i18n>Delivered by</h2>
+        <h2 [id]="ids() + 'idea-delivery-heading'" tabindex="-1" i18n>Delivered by</h2>
       </div>
       @if (attached()) {
         <p class="lead">
@@ -117,7 +118,7 @@ function refusedWords(key: string, error: Refusal): string | null {
       }
       <div class="wl-card card">
         @if (rows().length || other()) {
-          <ul class="wl-list items" aria-labelledby="idea-delivery-heading">
+          <ul class="wl-list items" [attr.aria-labelledby]="ids() + 'idea-delivery-heading'">
             @for (row of rows(); track trackOf(row, $index)) {
               @if (row.visible) {
                 <li class="wl-row item" [class.menu]="mayChange()" [animate.enter]="entering()">
@@ -431,9 +432,34 @@ function refusedWords(key: string, error: Refusal): string | null {
         grid-column: 2;
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      :host {
+        --inset: var(--space-16);
+      }
+      .item,
+      .item.menu {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: var(--space-6);
+        padding-block: var(--space-10);
+      }
+      .item.menu {
+        grid-template-columns: minmax(0, 1fr) var(--control-sm);
+      }
+      .end {
+        grid-row: 2;
+        grid-column: 1;
+      }
+      .more {
+        grid-row: 1 / span 2;
+        grid-column: 2;
+      }
+    }
   `,
 })
 export class DeliveredBy {
+  /** Before each fixed id (`issues/id-prefix.ts`): empty on the page, the frame's own in a preview. */
+  protected readonly ids = inject(ID_PREFIX);
   readonly issue = input.required<Issue>();
   /** On the board (the page's `mayWork` of Ideas): Attach, and Detach where the delivery end allows it. */
   readonly onBoard = input(false);
@@ -522,7 +548,8 @@ export class DeliveredBy {
 
   /** A, outside every field, menu and dialog (as L opens Linked issues' picker). */
   protected shortcut(event: KeyboardEvent): void {
-    if (!this.mayAttach() || !opensOnKey(event, this.dialogs.openDialogs.length, 'a')) return;
+    if (!this.mayAttach() || !opensOnKey(event, this.dialogs.openDialogs.length, 'a', this.host))
+      return;
     event.preventDefault();
     this.open();
   }

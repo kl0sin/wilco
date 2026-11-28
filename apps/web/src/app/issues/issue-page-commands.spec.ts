@@ -1,5 +1,6 @@
 import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import type { Issue, ProjectDetail } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
@@ -220,7 +221,10 @@ describe('IssuePage, its commands for the command menu', () => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
     const { fixture, verb } = await render();
-    fixture.debugElement.injector.get(IssueEditor).startMove(status('Done'));
+    fixture.debugElement
+      .query(By.css('app-issue-work'))
+      .injector.get(IssueEditor)
+      .startMove(status('Done'));
     await fixture.whenStable();
     expect(verb('move')).toBeUndefined();
   });
@@ -253,7 +257,12 @@ describe('IssuePage, its commands for the command menu', () => {
       fixture.nativeElement.querySelector('app-description-card textarea'),
     );
     await fixture.whenStable();
-    expect(fixture.debugElement.injector.get(IssueEditor).editingDescription()).toBe(true);
+    expect(
+      fixture.debugElement
+        .query(By.css('app-issue-work'))
+        .injector.get(IssueEditor)
+        .editingDescription(),
+    ).toBe(true);
     expect(verb('edit')).toBeUndefined();
   });
 
@@ -617,8 +626,9 @@ describe('IssuePage, its commands for the command menu', () => {
     it('is taken away when the issue becomes an epic, its epics still read', async () => {
       const { fixture, verb } = await render();
       const before = verb('parent')?.label;
-      fixture.debugElement.injector
-        .get(IssueStore)
+      fixture.debugElement
+        .query(By.css('app-issue-work'))
+        .injector.get(IssueStore)
         .issue.update((issue) => issue && { ...issue, type: type('Epic') });
       await fixture.whenStable();
       expect([before, verb('parent')]).toEqual(['Parent…', undefined]);
@@ -684,7 +694,10 @@ describe('IssuePage, its commands for the command menu', () => {
       });
       const moss = option(step('colour'), 'Moss');
       const saving = moss.commit?.();
-      const shown = fixture.debugElement.injector.get(IssueStore).issue()?.epicColor;
+      const shown = fixture.debugElement
+        .query(By.css('app-issue-work'))
+        .injector.get(IssueStore)
+        .issue()?.epicColor;
       expect([await saving, shown, moss.said]).toEqual([
         true,
         'moss',
@@ -723,7 +736,7 @@ describe('IssuePage, its commands for the command menu', () => {
     );
     await fixture.whenStable();
     expect([
-      fixture.debugElement.injector.get(IssueEditor).composerOpen(),
+      fixture.debugElement.query(By.css('app-issue-work')).injector.get(IssueEditor).composerOpen(),
       verb('comment'),
     ]).toEqual([true, undefined]);
   });

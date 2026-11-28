@@ -15,6 +15,7 @@ import { IssueKey } from '../ui/atoms/issue-key';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import { FormField } from '../ui/molecules/form-field';
 import { RadioTile, RadioTiles } from '../ui/molecules/radio-tiles';
+import { ID_PREFIX } from './id-prefix';
 
 const CHOOSE = $localize`Choose a resolution.`;
 const WRITE_WHY = $localize`Write why first`;
@@ -79,9 +80,17 @@ const WRITE_WHY = $localize`Write why first`;
         padding: var(--space-18) var(--space-16) var(--space-20);
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      section {
+        padding: var(--space-18) var(--space-16) var(--space-20);
+      }
+    }
   `,
 })
 export class MovePanel {
+  /** Before each fixed id (`id-prefix.ts`): empty on the page, the frame's own in a preview. */
+  protected readonly ids = inject(ID_PREFIX);
   readonly status = input.required<Status>();
   /** The issue moved, named in the heading where the panel stands apart from it (the board's: "Move FLT-449 to Closed", board-c-moves frame 04); none on the issue page. */
   readonly key = input<string | null>(null);

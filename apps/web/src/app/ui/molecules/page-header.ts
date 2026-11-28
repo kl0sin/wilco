@@ -116,6 +116,25 @@ import { Component, ElementRef, type AfterViewInit, inject, input, isDevMode } f
         margin-inline-start: 0;
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      /* The title has its own line here: no minimum, so a reading title (28/32) starts at the row's top with or without a context, as every other title does. */
+      .row {
+        gap: var(--space-16);
+        min-block-size: 0;
+      }
+      .text {
+        flex-basis: 100%;
+      }
+      .context {
+        flex-basis: 100%;
+      }
+      .actions {
+        flex-grow: 1;
+        flex-shrink: 1;
+        margin-inline-start: 0;
+      }
+    }
   `,
 })
 export class PageHeader implements AfterViewInit {

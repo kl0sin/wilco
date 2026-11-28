@@ -118,6 +118,7 @@ import { StatusControl } from './status-control';
       [canEdit]="canUpdate()"
       [editing]="editingTitle()"
       [draft]="titleDraft()"
+      [level]="level()"
       (edit)="editTitle.emit()"
       (save)="saveTitle.emit($event)"
       (closeEditor)="closeTitle.emit($event)"
@@ -375,6 +376,23 @@ import { StatusControl } from './status-control';
         inline-size: var(--share-bar-narrow);
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      .assigned {
+        flex-basis: 100%;
+      }
+      /* The quiet copy line takes its own line too, pulled back by the ghost button's inline padding (md: 14) so its icon stands on the edge the pill and "Assigned to" stand on, not 14 in. */
+      app-copy-button {
+        flex-basis: 100%;
+        margin-inline-start: calc(-1 * var(--space-14));
+      }
+      .who {
+        --value-label-white-space: normal;
+      }
+      .bar {
+        inline-size: var(--share-bar-narrow);
+      }
+    }
   `,
 })
 export class IssueHeader {
@@ -397,6 +415,8 @@ export class IssueHeader {
   readonly remove = output();
   /** An idea's header (ideas design, "The issue page's own parts on an idea"): the stage and the kicker on the key line, the title in the display face, the idea's own part under it, and no status row (no "Send to", no copy line, no "Assigned to": the owner is Details'). */
   readonly idea = input(false);
+  /** The title's heading level, passed to `app-issue-title`: 1 on the page, 2 in a preview. */
+  readonly level = input<1 | 2>(1);
   /** The value after the stage on an idea's key line (its Area), from the idea's part. */
   readonly kicker = input<string | null>(null);
   protected readonly positions = MENU_POSITIONS;

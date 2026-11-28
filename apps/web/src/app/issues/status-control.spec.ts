@@ -1,6 +1,8 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { Status, Transition } from '@wilco/contracts';
 import { StatusControl } from './status-control';
+import { ID_PREFIX } from './id-prefix';
 import { FLEET, status } from './testing';
 
 /** The name a screen reader says: the text outside aria-hidden parts, or aria-label. */
@@ -113,5 +115,19 @@ describe('StatusControl', () => {
       null,
       pill(),
     ]);
+  });
+});
+
+// Issue preview plan, task 1b.3: two instances on one screen repeat no id.
+describe('StatusControl, ids', () => {
+  it('names its pill status-button on the page, and with the frame’s prefix in a preview', async () => {
+    const page = await render();
+    expect(page.pill()?.id).toBe('status-button');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: ID_PREFIX, useValue: signal('p7-') }],
+    });
+    const frame = await render();
+    expect(frame.pill()?.id).toBe('p7-status-button');
   });
 });

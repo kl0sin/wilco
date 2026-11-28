@@ -4,8 +4,8 @@ import { ApiClient } from '../api/api-client';
 import { trackPending } from '../api/pending';
 import { IdeasStore } from './ideas.store';
 
-/** An idea's page state (`GET /ideas/:key`, with the transparency exception) and the board's fields and statuses (`GET /ideas`, which the list keeps too), read once per visit of the page. Requests run as pending tasks. */
-@Injectable({ providedIn: 'root' })
+/** An idea's page state (`GET /ideas/:key`, with the transparency exception) and the board's fields and statuses (`GET /ideas`, which the list keeps too), read once per visit of the page. Requests run as pending tasks. Provided by each `app-issue-work` (issue preview design, call 15), so an idea's page and a preview over it each have their own read, their own `run` and their own composer. */
+@Injectable()
 export class IdeaPageState {
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);

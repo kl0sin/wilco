@@ -27,6 +27,7 @@ import { Retry, focusHeading } from '../ui/atoms/retry';
 import { NOW } from '../ui/format/now';
 import { PageState } from '../ui/molecules/page-state';
 import { dayWords } from './idea-words';
+import { ID_PREFIX } from '../issues/id-prefix';
 import { DeliveredBy } from './delivered-by';
 import { IdeaPageState } from './idea-page-state';
 
@@ -402,6 +403,14 @@ function shareWords(share: IdeaState['delivery']): string {
         --share-bar: var(--share-bar-narrow);
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      :host {
+        --pitch-size: var(--fs-lead);
+        --pitch-line: calc(var(--lh-lead) + 1px);
+        --share-bar: var(--share-bar-narrow);
+      }
+    }
   `,
 })
 export class IdeaHead {
@@ -682,8 +691,8 @@ export class IdeaHealth {
   imports: [UpdateStream, DeliveredBy],
   template: `
     @if (!quiet()) {
-      <section aria-labelledby="idea-updates-heading">
-        <div class="head"><h2 id="idea-updates-heading" i18n>Status updates</h2></div>
+      <section [attr.aria-labelledby]="ids() + 'idea-updates-heading'">
+        <div class="head"><h2 [id]="ids() + 'idea-updates-heading'" i18n>Status updates</h2></div>
         <p class="lead" i18n>
           Anyone on the board posts one: the health now, and a sentence or two if there is something
           to say. The newest is what the list shows.
@@ -732,6 +741,8 @@ export class IdeaHealth {
   `,
 })
 export class IdeaBody {
+  /** Before each fixed id (`issues/id-prefix.ts`): empty on the page, the frame's own in a preview. */
+  protected readonly ids = inject(ID_PREFIX);
   readonly issue = input.required<Issue>();
   readonly onBoard = input(false);
   private readonly page = inject(IdeaPageState);

@@ -1069,6 +1069,11 @@ describe('BoardPage', () => {
       // Alt+ArrowRight on a Done row reaches Closed, which asks for a resolution.
       await press('FLT-503', 'ArrowRight');
       expect(words(panel()?.querySelector('h2'))).toBe('Move FLT-503 to Closed');
+      // The board's own dialog keeps the panel's plain id, outside every issue's container (issue preview plan, task 1b.3).
+      expect([
+        panel()?.querySelector('h2')?.id,
+        panel()?.closest('[role="dialog"]')?.getAttribute('aria-labelledby'),
+      ]).toEqual(['move-heading', 'move-heading']);
       expect(panel()?.contains(document.activeElement)).toBe(true);
       // The card waits in Closed, hidden from screen readers until it is settled (moves frame 04).
       expect(columnOf('FLT-503')).toBe('Closed');

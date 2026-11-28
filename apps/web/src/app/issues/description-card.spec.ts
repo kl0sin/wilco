@@ -1,5 +1,7 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { DescriptionCard } from './description-card';
+import { ID_PREFIX } from './id-prefix';
 
 const SOURCE = '# Steps\n\nSign in on a tablet.';
 
@@ -234,5 +236,38 @@ describe('DescriptionCard', () => {
       button('Save')?.getAttribute('aria-disabled'),
       save.mock.calls.length,
     ]).toEqual([true, 'true', 0]);
+  });
+});
+
+// Issue preview plan, task 1b.3: Edit's id per instance, and E answering in its own holder only.
+describe('DescriptionCard, in a preview', () => {
+  const press = (target: EventTarget) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true }));
+
+  it('names Edit description-edit on the page, and with the frame’s prefix in a preview', async () => {
+    const page = await render({ canEdit: true });
+    expect(page.button('Edit')?.id).toBe('description-edit');
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [{ provide: ID_PREFIX, useValue: signal('p4-') }],
+    });
+    const frame = await render({ canEdit: true });
+    expect(frame.button('Edit')?.id).toBe('p4-description-edit');
+  });
+
+  it('answers E pressed on the page while it is on the page', async () => {
+    const { edit } = await render({ canEdit: true });
+    press(document.body);
+    expect(edit).toHaveBeenCalledTimes(1);
+  });
+
+  it('in a frame, answers E pressed in that frame and stays silent for one pressed on the page under it', async () => {
+    const { el, button, edit } = await render({ canEdit: true });
+    el.setAttribute('data-key-holder', '');
+    press(document.body);
+    expect(edit).not.toHaveBeenCalled();
+    const inside = el.querySelector('.prose') ?? button('Edit')!;
+    press(inside);
+    expect(edit).toHaveBeenCalledTimes(1);
   });
 });

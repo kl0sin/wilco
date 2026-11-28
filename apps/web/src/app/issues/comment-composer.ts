@@ -249,6 +249,16 @@ function slide(
         inset-inline: var(--entries-inset, var(--space-16));
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      :host {
+        grid-template-columns: var(--space-24) minmax(0, 1fr);
+        padding-inline: var(--entries-inset, var(--space-16));
+      }
+      :host(.divided)::after {
+        inset-inline: var(--entries-inset, var(--space-16));
+      }
+    }
   `,
 })
 export class CommentComposer {

@@ -286,6 +286,18 @@ let pickers = 0;
         margin-block-start: calc(-1 * var(--space-2));
       }
     }
+    /* The same narrow look in a preview, by its frame's width: the page keeps the window's rule (issue preview plan, task 1b.4). */
+    @container frame (width < 640px) {
+      .text {
+        grid-column: 3;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+      }
+      .reason {
+        margin-block-start: calc(-1 * var(--space-2));
+      }
+    }
   `,
 })
 export class LinkPicker {

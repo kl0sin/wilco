@@ -28,6 +28,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/activity-section.ts',
   'issues/description-field.ts',
   'issues/description-card.ts',
+  'issues/issue-header.ts',
   'issues/issue-list.ts',
   'issues/issue-row.ts',
   'issues/backlog-list.ts',
@@ -98,7 +99,12 @@ function importsOf(path, source) {
 
 /** The imports from one feature into another that the design asks for by name, each with its reason. */
 const FEATURE_DOORS = [
-  { from: 'issues/issue-page.ts', to: 'ideas/idea-sections.ts' },
+  // The issue's container defers an idea's sections, and provides their page state per instance (issue preview design, "One renderer"; call 15).
+  { from: 'issues/issue-work.ts', to: 'ideas/idea-sections.ts' },
+  { from: 'issues/issue-work.ts', to: 'ideas/idea-page-state.ts' },
+  // An idea's two fixed ids take the container's prefix, as the issue's parts do (call 35).
+  { from: 'ideas/delivered-by.ts', to: 'issues/id-prefix.ts' },
+  { from: 'ideas/idea-sections.ts', to: 'issues/id-prefix.ts' },
   // Delivered by attaches with the links' picker and its search, in the card (ideas design, "The web: the idea's page").
   { from: 'ideas/delivered-by.ts', to: 'issues/link-picker.ts' },
   { from: 'ideas/delivered-by.ts', to: 'issues/link-search.ts' },
@@ -133,7 +139,7 @@ function refusal(from, to, toPath, fromPath) {
       return STYLEGUIDE_SHOWS.includes(toPath)
         ? null
         : 'the styleguide imports only the feature parts it shows (6.4)';
-    // The one door between two features: the issue page defers an idea's sections from the idea's own chunk (ideas design, "The web: where Ideas sits": an idea's page is the issue page).
+    // The doors between two features: the issue's container defers an idea's sections from the idea's own chunk (ideas design, "The web: where Ideas sits": an idea's page is the issue page), and the rest of FEATURE_DOORS.
     if (FEATURE_DOORS.some((door) => door.from === fromPath && door.to === toPath)) return null;
     return FEATURES.includes(to)
       ? 'a feature never imports another feature'
@@ -203,11 +209,13 @@ test('allows what the table of section 6.4 allows', () => {
       // The styleguide shows the feature-local parts it cannot rebuild (the issue parts), never a page or a store.
       'styleguide/issue-parts.ts':
         "import { R } from '../issues/issue-row';\nimport { D } from '../issues/details-rail';\nimport { F } from '../issues/testing';",
-      // The feature doors: the issue page defers an idea's sections; Delivered by attaches with the links' picker and search.
-      'issues/issue-page.ts': "import { H } from '../ideas/idea-sections';",
+      // The feature doors: the issue's container defers an idea's sections and provides their state; Delivered by attaches with the links' picker and search; an idea's ids take the container's prefix.
+      'issues/issue-work.ts':
+        "import { H } from '../ideas/idea-sections';\nimport { S } from '../ideas/idea-page-state';",
       'ideas/delivered-by.ts':
-        "import { P } from '../issues/link-picker';\nimport { L } from '../issues/link-search';",
+        "import { P } from '../issues/link-picker';\nimport { L } from '../issues/link-search';\nimport { I } from '../issues/id-prefix';",
       'ideas/columns-panel.ts': "import { F } from '../settings/field-form';",
+      'ideas/idea-sections.ts': "import { I } from '../issues/id-prefix';",
     }),
     [],
   );
@@ -263,8 +271,17 @@ test('refuses each import the table forbids', () => {
       "import { H } from '../ideas/idea-sections';",
       'a feature never imports another feature',
     ],
-    'issues/issue-page.ts': [
+    'issues/issue-work.ts': [
       "import { S } from '../ideas/ideas.store';",
+      'a feature never imports another feature',
+    ],
+    // The page no longer holds the idea's sections: its container does.
+    'issues/issue-page.ts': [
+      "import { H } from '../ideas/idea-sections';",
+      'a feature never imports another feature',
+    ],
+    'ideas/idea-row.ts': [
+      "import { I } from '../issues/id-prefix';",
       'a feature never imports another feature',
     ],
     'ideas/idea-sections.ts': [
