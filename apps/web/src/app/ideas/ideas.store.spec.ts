@@ -5,8 +5,9 @@ import { fakeServer } from '../api/testing';
 import { SessionClient } from '../session/session.client';
 import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
+import { fleetIssue } from '../issues/testing';
 import { IdeasStore } from './ideas.store';
-import { ideasBoard } from './testing';
+import { IDEA_FIELDS, IDEA_PEOPLE, ideaNumbered, ideasBoard } from './testing';
 
 const MISSING = {
   status: 404,
@@ -118,5 +119,194 @@ describe('IdeasStore', () => {
       { key: 'IDEA-24', scrollY: 1840 },
       null,
     ]);
+  });
+
+  describe('the row at work (ideas plan, tasks 3.1 and 3.2)', () => {
+    const IDEA_3 = ideaNumbered(3);
+    const UPDATE_ID = '019aa0c0-0000-7000-8000-000000009001';
+    const posted = (health: string, body: string) => ({
+      id: UPDATE_ID,
+      issueKey: 'IDEA-3',
+      author: IDEA_PEOPLE.jan,
+      occurredAt: '2026-11-27T09:00:00.000Z',
+      via: 'web',
+      clientName: null,
+      body,
+      version: 1,
+      editedAt: null,
+      deleted: null,
+      health,
+    });
+    /** `PATCH /issues/IDEA-3` answers the issue: its owner, values and version, which the row takes. */
+    const patched = (change: Partial<Parameters<typeof fleetIssue>[0]> = {}) =>
+      fleetIssue({
+        key: 'IDEA-3',
+        projectKey: 'IDEA',
+        projectKind: 'ideas',
+        title: IDEA_3.title,
+        assignee: IDEA_3.owner,
+        customValues: IDEA_3.customValues,
+        version: 2,
+        updatedAt: '2026-11-27T09:00:00.000Z',
+        ...change,
+      });
+    const row = (store: IdeasStore, key = 'IDEA-3') =>
+      store.board()?.items.find((item) => item.key === key);
+
+    it('posts an update with its id and draws the row from the answer, nothing before it', async () => {
+      const { store, server } = await start({
+        'GET /ideas': { status: 200, body: ideasBoard() },
+        'POST /issues/IDEA-3/updates': {
+          status: 201,
+          body: posted('at_risk', 'Photos pile up offline.'),
+        },
+      });
+      await store.load();
+      const sending = store.postUpdate('IDEA-3', {
+        id: UPDATE_ID,
+        health: 'at_risk',
+        body: 'Photos pile up offline.',
+      });
+      expect(row(store)?.latestUpdate?.health).toBe('on_track');
+      const result = await sending;
+      expect([result.ok, server.calls.at(-1)?.body, row(store)?.latestUpdate]).toEqual([
+        true,
+        { id: UPDATE_ID, health: 'at_risk', body: 'Photos pile up offline.' },
+        {
+          id: UPDATE_ID,
+          health: 'at_risk',
+          body: 'Photos pile up offline.',
+          author: IDEA_PEOPLE.jan,
+          occurredAt: '2026-11-27T09:00:00.000Z',
+          editedAt: null,
+        },
+      ]);
+    });
+
+    it('keeps the row as it was when the post is refused', async () => {
+      const { store } = await start({
+        'GET /ideas': { status: 200, body: ideasBoard() },
+        'POST /issues/IDEA-3/updates': {
+          status: 403,
+          body: { statusCode: 403, code: 'forbidden', message: 'Forbidden' },
+        },
+      });
+      await store.load();
+      const result = await store.postUpdate('IDEA-3', {
+        id: UPDATE_ID,
+        health: 'off_track',
+        body: '',
+      });
+      expect([result.ok, row(store)?.latestUpdate]).toEqual([false, IDEA_3.latestUpdate]);
+    });
+
+    it('takes an update back by deleting it, then reads the board again for the health before it', async () => {
+      const { store, server } = await start({
+        'GET /ideas': { status: 200, body: ideasBoard() },
+        'DELETE /comments/019aa0c0-0000-7000-8000-000000009001': { status: 204 },
+      });
+      await store.load();
+      const result = await store.takeBack(UPDATE_ID);
+      expect([result.ok, server.calls.map((call) => `${call.method} ${call.path}`)]).toEqual([
+        true,
+        ['GET /ideas', `DELETE /comments/${UPDATE_ID}`, 'GET /ideas'],
+      ]);
+    });
+
+    it('saves an owner or a field by PATCH with the row’s version, and the row takes the answer’s values and version', async () => {
+      const { store, server } = await start({
+        'GET /ideas': { status: 200, body: ideasBoard() },
+        'PATCH /issues/IDEA-3': {
+          status: 200,
+          body: patched({ assignee: IDEA_PEOPLE.piotr, version: 2 }),
+        },
+      });
+      await store.load();
+      const outcome = await store.edit('IDEA-3', { assigneeId: IDEA_PEOPLE.piotr.id });
+      expect([outcome, server.calls.at(-1)?.body, row(store)?.owner, row(store)?.version]).toEqual([
+        { ok: true },
+        { version: 1, assigneeId: IDEA_PEOPLE.piotr.id },
+        IDEA_PEOPLE.piotr,
+        2,
+      ]);
+    });
+
+    it('queues the saves of one row, each sent with the version the one before it answered', async () => {
+      const impact = IDEA_FIELDS.impact;
+      const { store, server } = await start({
+        'GET /ideas': { status: 200, body: ideasBoard() },
+        'PATCH /issues/IDEA-3': [
+          { status: 200, body: patched({ assignee: IDEA_PEOPLE.piotr, version: 2 }) },
+          {
+            status: 200,
+            body: patched({
+              assignee: IDEA_PEOPLE.piotr,
+              customValues: { ...IDEA_3.customValues, [impact.id]: impact.options[1]!.id },
+              version: 3,
+            }),
+          },
+        ],
+      });
+      await store.load();
+      const first = store.edit('IDEA-3', { assigneeId: IDEA_PEOPLE.piotr.id });
+      const second = store.edit('IDEA-3', { customValues: { [impact.id]: impact.options[1]!.id } });
+      expect(await Promise.all([first, second])).toEqual([{ ok: true }, { ok: true }]);
+      expect(
+        server.calls.filter((call) => call.method === 'PATCH').map((call) => call.body),
+      ).toEqual([
+        { version: 1, assigneeId: IDEA_PEOPLE.piotr.id },
+        { version: 2, customValues: { [impact.id]: impact.options[1]!.id } },
+      ]);
+      expect([row(store)?.version, row(store)?.customValues[impact.id]]).toEqual([
+        3,
+        impact.options[1]!.id,
+      ]);
+    });
+
+    it('reads the board again on a 409, so the row shows the other person’s change', async () => {
+      const changed = ideasBoard({
+        items: ideasBoard().items.map((item) =>
+          item.key === 'IDEA-3' ? { ...item, owner: IDEA_PEOPLE.tom, version: 4 } : item,
+        ),
+      });
+      const { store } = await start({
+        'GET /ideas': [
+          { status: 200, body: ideasBoard() },
+          { status: 200, body: changed },
+        ],
+        'PATCH /issues/IDEA-3': {
+          status: 409,
+          body: { statusCode: 409, code: 'version_conflict', message: 'Conflict' },
+        },
+      });
+      await store.load();
+      const outcome = await store.edit('IDEA-3', { assigneeId: IDEA_PEOPLE.piotr.id });
+      expect([outcome, row(store)?.owner, row(store)?.version]).toEqual([
+        { ok: false, reason: 'conflict' },
+        IDEA_PEOPLE.tom,
+        4,
+      ]);
+    });
+
+    it('keeps the row as it was on any other refusal, and drops the saves queued behind it', async () => {
+      const { store, server } = await start({
+        'GET /ideas': { status: 200, body: ideasBoard() },
+        'PATCH /issues/IDEA-3': {
+          status: 403,
+          body: { statusCode: 403, code: 'forbidden', message: 'Forbidden' },
+        },
+      });
+      await store.load();
+      const first = store.edit('IDEA-3', { assigneeId: IDEA_PEOPLE.piotr.id });
+      const second = store.edit('IDEA-3', { assigneeId: IDEA_PEOPLE.tom.id });
+      expect(await Promise.all([first, second])).toEqual([
+        { ok: false, reason: 'forbidden' },
+        { ok: false, reason: 'dropped' },
+      ]);
+      expect([row(store)?.owner, server.calls.filter((c) => c.method === 'PATCH').length]).toEqual([
+        IDEA_3.owner,
+        1,
+      ]);
+    });
   });
 });

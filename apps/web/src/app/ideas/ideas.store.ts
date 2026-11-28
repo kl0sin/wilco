@@ -2,10 +2,16 @@ import { Injectable, PendingTasks, computed, inject, signal } from '@angular/cor
 import {
   ideasBoardSchema,
   issueSchema,
+  orderPlacedSchema,
   projectSchema,
+  statusUpdateSchema,
+  type CustomValue,
+  type IdeaHealth,
+  type IdeaRow,
   type IdeasBoard,
   type Issue,
   type Project,
+  type StatusUpdate,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
@@ -35,6 +41,15 @@ interface Answer {
   board: IdeasBoard | null;
   state: BoardState;
 }
+
+/** A change made in place on a row (ideas design, "Editing in place"): the owner, field values (null clears one). */
+export interface IdeaChange {
+  assigneeId?: string | null;
+  customValues?: Readonly<Record<string, CustomValue | null>>;
+}
+/** A save in place: done, or why not. `conflict`: someone changed the idea meanwhile (the board was read again); `dropped`: queued behind a refusal and never sent; any other refusal by its code. */
+export type EditOutcome = { ok: true } | { ok: false; reason: string };
+const DROPPED: EditOutcome = { ok: false, reason: 'dropped' };
 
 /** A row the list was left from by `openIdea`, and the page's scroll then, for Back. */
 interface Spot {
@@ -69,6 +84,8 @@ export class IdeasStore {
   readonly pages = signal<Readonly<Record<string, number>>>({});
   /** Only the answer to the latest read is kept. */
   private run = 0;
+  /** One chain of saves per row, so each is sent with the version the one before it answered. */
+  private readonly queues = new Map<string, { chain: Promise<unknown>; generation: number }>();
 
   load(): Promise<void> {
     return trackPending(this.tasks, async () => {
@@ -135,5 +152,125 @@ export class IdeasStore {
     return spot && spot.personId === this.personId()
       ? { key: spot.key, scrollY: spot.scrollY }
       : null;
+  }
+
+  /** Posts a status update (`POST /issues/:key/updates`) with the id the composer made, so a retry is the same update; the row then shows the update as the server answered it, never before. */
+  postUpdate(
+    key: string,
+    draft: { id: string; health: IdeaHealth; body: string },
+  ): Promise<ApiResult<StatusUpdate>> {
+    return trackPending(this.tasks, async () => {
+      const result = await this.api.post(
+        `/issues/${encodeURIComponent(key)}/updates`,
+        draft,
+        statusUpdateSchema,
+      );
+      if (result.ok) {
+        const { id, health, body, author, occurredAt, editedAt } = result.data;
+        this.patchRow(key, () => ({
+          latestUpdate: { id, health, body, author, occurredAt, editedAt },
+        }));
+      }
+      return result;
+    });
+  }
+
+  /** The toast's Undo of a post: the update deleted (`DELETE /comments/:id`, so the stream says someone took a word back), then the board read again, whose answer holds the health before it, whatever was posted meanwhile. */
+  takeBack(id: string): Promise<ApiResult<null>> {
+    return trackPending(this.tasks, async () => {
+      const result = await this.api.delete(`/comments/${encodeURIComponent(id)}`);
+      if (result.ok) await this.load();
+      return result;
+    });
+  }
+
+  /** Saves an owner or field values in place (`PATCH /issues/:key` with the row's version), queued behind the row's earlier saves; the row takes the answer's owner, values and version. A 409 reads the board again, so the row shows the other person's change; any other refusal leaves the row as it was and drops the saves queued behind it. */
+  edit(key: string, change: IdeaChange): Promise<EditOutcome> {
+    const queue = this.queues.get(key) ?? { chain: Promise.resolve(), generation: 0 };
+    const { generation } = queue;
+    const step = queue.chain.then(async (): Promise<EditOutcome> => {
+      if (generation !== queue.generation) return DROPPED;
+      const row = this.board()?.items.find((item) => item.key === key);
+      if (!row) return DROPPED;
+      const result = await this.api.patch(
+        `/issues/${encodeURIComponent(key)}`,
+        { version: row.version, ...change },
+        issueSchema,
+      );
+      if (result.ok) {
+        const issue = result.data;
+        this.patchRow(key, () => ({
+          owner: issue.assignee,
+          customValues: issue.customValues,
+          version: issue.version,
+          updatedAt: issue.updatedAt,
+        }));
+        return { ok: true };
+      }
+      queue.generation++;
+      if (result.error.code === 'version_conflict') {
+        await this.load();
+        return { ok: false, reason: 'conflict' };
+      }
+      return { ok: false, reason: result.error.code };
+    });
+    queue.chain = step;
+    this.queues.set(key, queue);
+    return trackPending(this.tasks, () => step);
+  }
+
+  /** The moves in our order, one after the other, so each lands after the one before it. */
+  private moves: Promise<unknown> = Promise.resolve();
+
+  /** Moves an idea in our order (`POST /projects/IDEA/order` with `before` or `after` its neighbour; ideas design, "Sort"): `change` puts the row in its new place on screen at once (the order's answer carries no rank), the caller wrapping it in the reorder motion; then the request, queued after the moves before it. A refusal reads the board again, so the order shown is the server's. Answers the refusal's code, or null. */
+  move(
+    key: string,
+    place: { before: string } | { after: string },
+    change: (apply: () => void) => Promise<void>,
+  ): Promise<string | null> {
+    return trackPending(this.tasks, async () => {
+      await change(() =>
+        this.answer.update((answer) => {
+          if (!answer.board) return answer;
+          const items = answer.board.items.filter((item) => item.key !== key);
+          const moved = answer.board.items.find((item) => item.key === key);
+          const other = 'before' in place ? place.before : place.after;
+          const at = items.findIndex((item) => item.key === other);
+          if (!moved || at < 0) return answer;
+          items.splice('before' in place ? at : at + 1, 0, moved);
+          return { ...answer, board: { ...answer.board, items } };
+        }),
+      );
+      const project = this.board()?.project.key ?? 'IDEA';
+      const step = this.moves.then(() =>
+        this.api.post(
+          `/projects/${encodeURIComponent(project)}/order`,
+          { keys: [key], ...place },
+          orderPlacedSchema,
+        ),
+      );
+      this.moves = step;
+      const result = await step;
+      if (result.ok) return null;
+      await this.load();
+      return result.error.code;
+    });
+  }
+
+  /** Changes one row of the board in place. */
+  private patchRow(key: string, change: (row: IdeaRow) => Partial<IdeaRow>): void {
+    this.answer.update((answer) =>
+      answer.board
+        ? {
+            ...answer,
+            board: {
+              ...answer.board,
+              items: answer.board.items.map((item) =>
+                item.key === key ? { ...item, ...change(item) } : item,
+              ),
+            },
+          }
+        : answer,
+    );
   }
 }

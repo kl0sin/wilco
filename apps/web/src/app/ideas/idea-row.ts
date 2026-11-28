@@ -1,15 +1,58 @@
-import { formatDate } from '@angular/common';
+import { NgTemplateOutlet, formatDate } from '@angular/common';
 import { Component, LOCALE_ID, computed, inject, input, output } from '@angular/core';
-import type { BoardField, ColumnId, CustomValue, IdeaRow as Row, Status } from '@wilco/contracts';
+import type {
+  BoardField,
+  ColumnId,
+  CustomValue,
+  IdeaRow as Row,
+  PersonRef,
+  Status,
+} from '@wilco/contracts';
+import { Icon } from '../ui/atoms/icon';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { ScaleTicks } from '../ui/atoms/scale-ticks';
+import { Select, SelectOptionTemplate, type SelectOption } from '../ui/molecules/select';
+import { IdeaActs } from './idea-acts';
 import { IdeaState } from './idea-state';
 import { stateView, titleName } from './idea-words';
+import type { UpdateDraft } from './update-composer';
 
-/** One fact of the facts line: a scale in its slot, or a value with its label (Horizon names itself). */
+/** One fact of the facts line: a scale in its slot (empty while it has no level), or a value with its label (Horizon names itself); `edit` when the person changes it here. */
 type Fact =
-  | { kind: 'scale'; id: string; label: string; levels: string[]; level: string | null }
-  | { kind: 'value'; id: string; label: string | null; value: string };
+  | {
+      kind: 'scale';
+      id: string;
+      field: BoardField;
+      label: string;
+      levels: string[];
+      level: string | null;
+      edit: boolean;
+    }
+  | {
+      kind: 'value';
+      id: string;
+      field: BoardField;
+      label: string | null;
+      value: string;
+      edit: boolean;
+    };
+
+/** A choice of a fact's property select: an option (drawn as ticks for a scale), Clear, or what the trigger shows for an empty field (its name) or a value the field no longer offers. */
+interface FieldChoice extends SelectOption<string | null> {
+  look: 'scale' | 'value' | 'clear' | 'empty';
+  /** The field's name drawn before the value in the trigger; null when the value names itself. */
+  name: string | null;
+  levels: readonly string[];
+}
+const CLEAR = '';
+
+/** A person to choose as the owner, drawn by its face (the rail's `PersonOption`, `issues/property-options.ts`: a feature never imports another). */
+type PersonOption = SelectOption<string | null> & { face: PersonRef | null };
+const personOption = (person: PersonRef): PersonOption => ({
+  value: person.id,
+  label: person.name,
+  face: person,
+});
 
 /** The words of a field's value on the row; null when it says nothing. A person field's value is an id the board does not name: drawn from delivery 5, with the views. */
 function valueWords(
@@ -45,8 +88,16 @@ function valueWords(
  */
 @Component({
   selector: 'app-idea-row',
-  host: { '[class.no-state]': '!hasState()' },
-  imports: [PersonLabel, ScaleTicks, IdeaState],
+  host: { '[class.no-state]': '!hasState()', '(keydown)': 'key($event)' },
+  imports: [
+    NgTemplateOutlet,
+    Icon,
+    PersonLabel,
+    ScaleTicks,
+    Select,
+    SelectOptionTemplate,
+    IdeaState,
+  ],
   template: `
     @let row = idea();
     <div class="idea">
@@ -60,18 +111,85 @@ function valueWords(
       @if (row.pitch) {
         <p class="pitch">{{ row.pitch }}</p>
       }
-      @if (showsOwner() || facts().length || empty().length) {
+      @if ((showsOwner() && (row.owner || edits())) || facts().length || empty().length) {
         <div class="facts">
-          @if (showsOwner() && row.owner) {
-            <span class="slot owner"><app-person-label [person]="row.owner" [size]="22" /></span>
+          @if (showsOwner() && (row.owner || edits())) {
+            <span class="slot owner" [attr.data-slot]="'owner'">
+              @if (edits()) {
+                <app-select
+                  look="property"
+                  quiet
+                  roving
+                  [class.unset]="!row.owner"
+                  [options]="owners()"
+                  [value]="row.owner?.id ?? null"
+                  controlled
+                  [fallback]="ownerShown()"
+                  [busy]="acts!.isSaving(row.key, 'owner')"
+                  searchable
+                  [searchLabel]="findLabel"
+                  [noMatch]="nobody"
+                  [label]="nameOf(ownerWord)"
+                  (pointerdown)="acts!.wantPeople()"
+                  (focusin)="acts!.wantPeople()"
+                  (picked)="pickOwner($event)"
+                >
+                  <ng-template
+                    appSelectOption
+                    [appSelectOptionOf]="owners()"
+                    let-option
+                    let-inTrigger="inTrigger"
+                  >
+                    @if (inTrigger && !option.face) {
+                      <small>{{ ownerWord }}</small>
+                    } @else {
+                      <app-person-label [person]="option.face" [size]="22" />
+                    }
+                  </ng-template>
+                </app-select>
+              } @else if (row.owner) {
+                <app-person-label [person]="row.owner" [size]="22" />
+              }
+            </span>
           }
           @for (fact of facts(); track fact.id) {
-            @if (fact.kind === 'scale') {
-              <span class="slot scale"
-                ><app-scale-ticks [label]="fact.label" [levels]="fact.levels" [level]="fact.level"
-              /></span>
+            @if (fact.edit) {
+              <span
+                [class]="fact.kind === 'scale' ? 'slot scale' : 'fact'"
+                [attr.data-slot]="fact.id"
+              >
+                <app-select
+                  look="property"
+                  quiet
+                  roving
+                  [class.unset]="fact.kind === 'scale' && fact.level === null"
+                  [options]="choices(fact.field)"
+                  [value]="valueOf(fact.field)"
+                  controlled
+                  [fallback]="shownOf(fact.field)"
+                  [busy]="acts!.isSaving(row.key, fact.id)"
+                  [label]="nameOf(fact.field.name)"
+                  (picked)="pickField(fact.field, $event)"
+                >
+                  <ng-template
+                    appSelectOption
+                    [appSelectOptionOf]="choices(fact.field)"
+                    let-option
+                    let-inTrigger="inTrigger"
+                  >
+                    <ng-container
+                      [ngTemplateOutlet]="choice"
+                      [ngTemplateOutletContext]="{ $implicit: option, inTrigger: inTrigger }"
+                    />
+                  </ng-template>
+                </app-select>
+              </span>
+            } @else if (fact.kind === 'scale') {
+              <span class="slot scale" [attr.data-slot]="fact.id">
+                <app-scale-ticks [label]="fact.label" [levels]="fact.levels" [level]="fact.level" />
+              </span>
             } @else {
-              <span class="fact">
+              <span class="fact" [attr.data-slot]="fact.id">
                 @if (fact.label) {
                   <small>{{ fact.label }}</small>
                 }
@@ -79,8 +197,41 @@ function valueWords(
               </span>
             }
           }
-          @for (name of empty(); track name) {
-            <small class="empty">{{ name }}</small>
+          @for (field of empty(); track field.id) {
+            @if (edits()) {
+              <span
+                class="fact empty"
+                [class.kept]="acts!.lastSaved() === row.key + ' ' + field.id"
+                [attr.data-slot]="field.id"
+              >
+                <app-select
+                  look="property"
+                  quiet
+                  roving
+                  [options]="choices(field)"
+                  [value]="valueOf(field)"
+                  controlled
+                  [fallback]="shownOf(field)"
+                  [busy]="acts!.isSaving(row.key, field.id)"
+                  [label]="nameOf(field.name)"
+                  (picked)="pickField(field, $event)"
+                >
+                  <ng-template
+                    appSelectOption
+                    [appSelectOptionOf]="choices(field)"
+                    let-option
+                    let-inTrigger="inTrigger"
+                  >
+                    <ng-container
+                      [ngTemplateOutlet]="choice"
+                      [ngTemplateOutletContext]="{ $implicit: option, inTrigger: inTrigger }"
+                    />
+                  </ng-template>
+                </app-select>
+              </span>
+            } @else {
+              <small class="empty">{{ field.name }}</small>
+            }
           }
         </div>
       }
@@ -94,8 +245,45 @@ function valueWords(
         [health]="has('health')"
         [delivery]="has('delivery')"
         [update]="has('update')"
+        [mayPost]="mayPost()"
+        [composing]="acts?.composing() === row.key"
+        [subject]="row.title"
+        [current]="row.latestUpdate?.health ?? null"
+        [busy]="acts?.posting() === row.key"
+        [refusal]="refusal()"
+        (asked)="acts?.open(row.key)"
+        (posted)="post($event)"
+        (cancelled)="acts?.close(row.key)"
       />
     }
+    <!-- A fact's value as its select draws it: in the trigger as the row draws it at rest, in the list the option alone. -->
+    <ng-template #choice let-option let-inTrigger="inTrigger">
+      @switch (option.look) {
+        @case ('scale') {
+          @if (inTrigger) {
+            <app-scale-ticks
+              [label]="option.name"
+              [levels]="option.levels"
+              [level]="option.label"
+            />
+          } @else {
+            <span class="value">{{ option.label }}</span>
+          }
+        }
+        @case ('clear') {
+          <span class="clear"><app-icon name="close" [size]="10" />{{ option.label }}</span>
+        }
+        @case ('empty') {
+          <small>{{ option.name }}</small>
+        }
+        @default {
+          @if (inTrigger && option.name) {
+            <small>{{ option.name }}</small>
+          }
+          <span class="value">{{ option.label }}</span>
+        }
+      }
+    </ng-template>
   `,
   styles: `
     /* The prototype's take 1 (.r1), its numbers as component tokens. */
@@ -205,14 +393,39 @@ function valueWords(
       white-space: nowrap;
     }
     :host(:hover) .empty,
-    :host(:focus-within) .empty {
-      display: inline;
+    :host(:focus-within) .empty,
+    .empty.kept {
+      display: inline-flex;
     }
     .stage {
       margin: 0;
       font-size: var(--quiet-size);
       line-height: var(--lh-body);
       color: var(--text3);
+    }
+    /* A fact one may change: the app's property select without its chevron, pulled back by its padding so its value starts where the drawn one would, and no taller in the line. */
+    .facts app-select {
+      --fact-pull: calc((var(--control-sm) - var(--lh-body)) / -2);
+      inline-size: auto;
+      max-inline-size: calc(100% + 2 * var(--space-8));
+      margin: var(--fact-pull) calc(-1 * var(--space-8));
+      color: var(--text2);
+    }
+    /* The owner's face is 22 high, the line's text 20. */
+    .owner app-select {
+      --fact-pull: calc((var(--control-sm) - var(--lh-body) - var(--space-2)) / -2);
+    }
+    .unset {
+      visibility: hidden;
+    }
+    :host(:hover) .unset,
+    :host(:focus-within) .unset {
+      visibility: visible;
+    }
+    .clear {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-6);
     }
     @media (width < 900px) {
       :host {
@@ -250,12 +463,139 @@ export class IdeaRow {
   readonly opened = output<string>();
 
   private readonly locale = inject(LOCALE_ID);
+  /** What people on the board do on the row; absent where the row is only drawn (the styleguide's samples of the list). */
+  protected readonly acts = inject(IdeaActs, { optional: true });
+  protected readonly ownerWord = $localize`Owner`;
+  protected readonly findLabel = $localize`Find a person`;
+  protected readonly nobody = (query: string) =>
+    $localize`Nobody matches “${query}:query:”. Check the spelling.`;
+  private readonly noneWord = $localize`None`;
+  private readonly clearWord = $localize`Clear`;
+  /** The person changes the row's facts here: on the board, with the page's acts. */
+  protected readonly edits = computed(() => this.onBoard() && this.acts !== null);
+  private readonly done = computed(() => this.idea().status.category === 'done');
+  /** Update and the composer: on the board, on an idea in motion (ideas design, "Open questions" 6). */
+  protected readonly mayPost = computed(() => this.edits() && !this.done());
+  protected readonly refusal = computed(() => {
+    const refused = this.acts?.refused();
+    return refused && refused.key === this.idea().key ? refused.text : null;
+  });
+  protected readonly owners = computed(() => {
+    const owner = this.idea().owner;
+    // Unassigned first, then the people, as the rail's assignee menu.
+    return [
+      { value: null, label: $localize`Unassigned`, face: null, unset: true },
+      ...(this.acts?.people() ?? (owner ? [owner] : [])).map(personOption),
+    ] satisfies PersonOption[];
+  });
+  protected readonly ownerShown = computed(() => {
+    const owner = this.idea().owner;
+    return owner ? personOption(owner) : undefined;
+  });
+
+  /** A select's name before its value: "Impact of “Drivers can work…”:". */
+  protected nameOf(field: string): string {
+    return $localize`${field}:field: of “${this.idea().title}:title:”:`;
+  }
+
+  protected valueOf(field: BoardField): string | null {
+    const value = this.idea().customValues[field.id];
+    return typeof value === 'string' && value !== '' ? value : null;
+  }
+
+  /** The active options of a list field (as ticks for a scale), then Clear while it has a value. */
+  protected choices(field: BoardField): FieldChoice[] {
+    const levels = field.options.filter((option) => !option.retired).map((option) => option.label);
+    const look = field.look === 'scale' ? 'scale' : 'value';
+    const name = field.role === 'horizon' ? null : field.name;
+    const list: FieldChoice[] = field.options
+      .filter((option) => !option.retired)
+      .map((option) => ({ value: option.id, label: option.label, look, name, levels }));
+    return this.valueOf(field) === null
+      ? list
+      : [
+          ...list,
+          { value: CLEAR, label: this.clearWord, look: 'clear', name, levels, divided: true },
+        ];
+  }
+
+  /** What the trigger shows for an empty field (its name, read as "None") or a value the field no longer offers. */
+  protected shownOf(field: BoardField): FieldChoice {
+    const value = this.valueOf(field);
+    const levels = field.options.filter((option) => !option.retired).map((option) => option.label);
+    if (value === null)
+      return {
+        value: null,
+        label: field.name,
+        shownAs: this.noneWord,
+        look: 'empty',
+        name: field.name,
+        levels,
+      };
+    const held = field.options.find((option) => option.id === value);
+    return {
+      value,
+      label: held?.label ?? $localize`Unknown option`,
+      look: field.look === 'scale' ? 'scale' : 'value',
+      name: field.role === 'horizon' ? null : field.name,
+      levels,
+    };
+  }
+
+  protected pickOwner(id: string | null): void {
+    const row = this.idea();
+    const before = row.owner?.id ?? null;
+    if (!this.acts || id === before) return;
+    const who =
+      id === null
+        ? $localize`Unassigned`
+        : (this.acts.people()?.find((person) => person.id === id)?.name ?? '');
+    void this.acts.edit(
+      row,
+      'owner',
+      { assigneeId: id },
+      $localize`${this.ownerWord}:field: of “${row.title}:title:”: ${who}:value:.`,
+      { assigneeId: before },
+    );
+  }
+
+  protected pickField(field: BoardField, value: string | null): void {
+    const row = this.idea();
+    const next = value === CLEAR ? null : value;
+    const before = this.valueOf(field);
+    if (!this.acts || next === before) return;
+    const label =
+      next === null
+        ? this.noneWord
+        : (field.options.find((option) => option.id === next)?.label ?? '');
+    void this.acts.edit(
+      row,
+      field.id,
+      { customValues: { [field.id]: next } },
+      $localize`${field.name}:field: of “${row.title}:title:”: ${label}:value:.`,
+      { customValues: { [field.id]: before } },
+    );
+  }
+
+  protected post(draft: UpdateDraft): void {
+    void this.acts?.post(this.idea(), draft);
+  }
+
+  /** U on the focused row opens its composer; a letter typed in a field stays a letter. */
+  protected key(event: KeyboardEvent): void {
+    if (event.key !== 'u' && event.key !== 'U') return;
+    if (event.ctrlKey || event.metaKey || event.altKey || !this.mayPost()) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('input, textarea, select, [contenteditable]')) return;
+    event.preventDefault();
+    this.acts?.open(this.idea().key);
+  }
 
   protected has(column: ColumnId): boolean {
     return this.columns().includes(column);
   }
   protected readonly hasState = computed(
-    () => this.has('health') || this.has('delivery') || this.has('update'),
+    () => this.has('health') || this.has('delivery') || this.has('update') || this.mayPost(),
   );
   protected readonly showsOwner = computed(() => this.has('owner'));
 
@@ -278,27 +618,44 @@ export class IdeaRow {
   );
   protected readonly facts = computed<Fact[]>(() => {
     const values = this.idea().customValues;
+    const edits = this.edits();
     return this.shownFields().flatMap((field): Fact[] => {
+      const edit = edits && this.editable(field);
       if (field.look === 'scale' && field.type === 'select') {
         const value = values[field.id];
         const level = field.options.find((option) => option.id === value)?.label ?? null;
-        if (level === null) return [];
         const levels = field.options.filter((option) => !option.retired).map((o) => o.label);
-        return [{ kind: 'scale', id: field.id, label: field.name, levels, level }];
+        // For people who fill it here, the slot stays while empty (its select shown on hover and focus), so the ticks after it keep their x; elsewhere an empty scale is named at the end of the line.
+        if (level === null && !edit) return [];
+        return [{ kind: 'scale', id: field.id, field, label: field.name, levels, level, edit }];
       }
       const value = valueWords(field, values[field.id], this.locale);
       if (value === null) return [];
       return [
-        { kind: 'value', id: field.id, label: field.role === 'horizon' ? null : field.name, value },
+        {
+          kind: 'value',
+          id: field.id,
+          field,
+          label: field.role === 'horizon' ? null : field.name,
+          value,
+          edit,
+        },
       ];
     });
   });
+  /** A field the person changes on the row: a list field (a scale too), Horizon not on a done idea. Other kinds are read here and changed on the idea's page. */
+  private editable(field: BoardField): boolean {
+    return field.type === 'select' && !(field.role === 'horizon' && this.done());
+  }
+  /** The shown fields with no value one may fill, named at the end of the line on hover and focus: for people on the board, the list fields they change here (the empty scales wait in their own slots). */
   protected readonly empty = computed(() => {
     if (!this.onBoard()) return [];
     const drawn = new Set(this.facts().map((fact) => fact.id));
-    return this.shownFields()
-      .filter((field) => !drawn.has(field.id) && field.type !== 'user' && field.type !== 'checkbox')
-      .map((field) => field.name);
+    return this.shownFields().filter(
+      (field) =>
+        !drawn.has(field.id) &&
+        (this.acts ? this.editable(field) : field.type !== 'user' && field.type !== 'checkbox'),
+    );
   });
   /** The stage as a quiet word while nobody has posted an update and the stage is not a shown column. */
   protected readonly stage = computed(() => {

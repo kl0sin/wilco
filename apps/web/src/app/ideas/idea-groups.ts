@@ -13,6 +13,7 @@ import { RouterLink } from '@angular/router';
 import { groupIdeas, sortIdeas, type IdeaGroup, type IdeasBoard } from '@wilco/contracts';
 import { Icon } from '../ui/atoms/icon';
 import { LinkDirective } from '../ui/atoms/link';
+import { IdeaActs } from './idea-acts';
 import { IdeaList } from './idea-list';
 import { groupHead } from './idea-words';
 import { IdeasStore } from './ideas.store';
@@ -26,7 +27,6 @@ export const PAGE = 12;
 @Component({
   selector: 'app-idea-groups',
   imports: [RouterLink, Icon, LinkDirective, IdeaList],
-  host: { '(keydown)': 'step($event)' },
   template: `
     @if (board(); as board) {
       @for (group of groups(); track group.key) {
@@ -183,6 +183,7 @@ export class IdeaGroups {
   private readonly store = inject(IdeasStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
+  private readonly acts = inject(IdeaActs, { optional: true });
   /** Rows just come into sight, which fade in. */
   protected readonly fresh = signal<ReadonlySet<string>>(new Set());
 
@@ -260,15 +261,73 @@ export class IdeaGroups {
     );
   }
 
-  /** ↑ and ↓ on a title: the title above or below, across heads (the roving controls of a row come with delivery 3). */
-  protected step(event: KeyboardEvent): void {
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const target = event.target as HTMLElement;
-    if (!target.matches('a.title')) return;
-    const titles = [...this.host.querySelectorAll<HTMLElement>('a.title')];
-    const next = titles[titles.indexOf(target) + (event.key === 'ArrowDown' ? 1 : -1)];
-    event.preventDefault();
-    next?.focus();
+  constructor() {
+    // Captured before a control's own keys: ↑ and ↓ on an owner's or a field's select move between rows, never open it (Enter and Space do).
+    const listener = (event: KeyboardEvent) => this.key(event);
+    this.host.addEventListener('keydown', listener, { capture: true });
   }
+
+  /**
+   * The rows' keyboard (ideas design, "The web: states"): each row is one tab stop, its title; ← and → move between the row's own controls (the title, the owner, each shown field, the health, Update), ↑ and ↓ to the same control of the row above or below, across group heads (the title where that row has no such control); Alt+↑ and Alt+↓ on a title move the idea in our order within its group, for people on the board and only while the sort is our order.
+   */
+  private key(event: KeyboardEvent): void {
+    const target = event.target as HTMLElement;
+    const row = target.closest<HTMLElement>('li[data-key]');
+    if (!row || !target.matches(CONTROLS) || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    const arrows = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+    if (!arrows.includes(event.key)) return;
+    if (event.altKey) {
+      if (event.key === 'ArrowUp' || event.key === 'ArrowDown')
+        this.reorder(event, row.dataset['key']!, event.key === 'ArrowUp');
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      const controls = [...row.querySelectorAll<HTMLElement>(CONTROLS)];
+      controls[controls.indexOf(target) + (event.key === 'ArrowRight' ? 1 : -1)]?.focus();
+      return;
+    }
+    const rows = [...this.host.querySelectorAll<HTMLElement>('li[data-key]')];
+    const next = rows[rows.indexOf(row) + (event.key === 'ArrowDown' ? 1 : -1)];
+    if (!next) return;
+    const column = columnOf(target);
+    const same = [...next.querySelectorAll<HTMLElement>(CONTROLS)].find(
+      (each) => columnOf(each) === column,
+    );
+    (same ?? next.querySelector<HTMLElement>('a.title'))?.focus();
+  }
+
+  private reorder(event: KeyboardEvent, key: string, up: boolean): void {
+    const board = this.board();
+    const acts = this.acts;
+    if (!acts || !board?.you.onBoard || board.view.sort !== 'rank') return;
+    if (!(event.target as HTMLElement).matches('a.title')) return;
+    event.preventDefault();
+    event.stopPropagation();
+    // Read once the moves before it have slid, so a second press moves on from where the first left the row.
+    acts.queue(() => {
+      const group = this.groups().find((each) => each.rows.some((row) => row.key === key));
+      if (!group) return;
+      const at = group.rows.findIndex((row) => row.key === key);
+      const neighbour = group.rows[at + (up ? -1 : 1)];
+      if (!neighbour) {
+        acts.edge(key, up, group.name || null, !up && group.more);
+        return;
+      }
+      return acts.move(key, up ? { before: neighbour.key } : { after: neighbour.key });
+    });
+  }
+}
+
+/** A row's own controls, in their order: the title, the owner's and the fields' selects, the health, Update. */
+const CONTROLS = 'a.title, .facts button[aria-haspopup="listbox"], button.health, button.update';
+
+/** Which control of its row an element is, for ↑ and ↓: the title, the health, Update, or the slot of the owner or a field. */
+function columnOf(control: HTMLElement): string {
+  if (control.matches('a.title')) return 'title';
+  if (control.matches('button.health')) return 'health';
+  if (control.matches('button.update')) return 'update';
+  return control.closest<HTMLElement>('[data-slot]')?.dataset['slot'] ?? 'title';
 }

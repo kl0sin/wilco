@@ -11,7 +11,9 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ideaMatches, type IdeaFilters } from '@wilco/contracts';
 import type { Refusal } from '../api/api-client';
 import { CommandRegistry, type CommandVerb } from '../commands/command-registry';
 import { opensOnKey } from '../commands/page-keys';
@@ -19,15 +21,23 @@ import { SessionStore } from '../session/session.store';
 import { ButtonDirective } from '../ui/atoms/button';
 import { Icon } from '../ui/atoms/icon';
 import { KeyCap } from '../ui/atoms/key-cap';
+import { LinkDirective } from '../ui/atoms/link';
 import { Retry, focusHeading } from '../ui/atoms/retry';
 import { NOW } from '../ui/format/now';
 import { Page } from '../ui/layout/page';
 import { EmptyState } from '../ui/molecules/empty-state';
 import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
+import { Segmented } from '../ui/molecules/segmented';
+import { Briefing } from './briefing';
+import { sectionNameOf } from './briefing-sections';
+import { IdeaActs } from './idea-acts';
 import { IdeaAdder, type JustPut, type NewIdea } from './idea-adder';
+import { filterParams, hasFilters, readFilters, showingSentence } from './idea-filters';
 import { IdeaGroups } from './idea-groups';
 import { IdeaOpen } from './idea-open';
+import { IdeasFilterBar, type IdeaFilterChange } from './ideas-filter-bar';
+import { IdeasShowing } from './ideas-showing';
 import { IdeasStore } from './ideas.store';
 
 /** What a refused start says. */
@@ -51,22 +61,28 @@ function addRefusal(error: Refusal): string {
 }
 
 /**
- * The Ideas board's list (`/ideas`, ideas design, "The web: the list" and "The web: states"), its own route chunk: nothing of Ideas enters the initial bundle beyond the shell's share, and its host class is the chunk's marker for `scripts/initial-bundle.mjs`. One header in every state (its h1 stays the same element); then the board's state: loading (six skeleton rows in the list's card, which the rows then take, so nothing moves), no board (the start for the organisation's Owners and Admins), archived, failed (Try again, focused), empty, or the groups of rows (`app-idea-groups`), with the not-on-board line above the card and the truncated line under it. For people on the board the card's first line is the adder, and New idea (the orange button with C), C on the page and the command menu's New idea put focus in it. The session already says whether there is a board, whether it is archived and whether the person is on it, so the page takes its form at once and the answer changes only the rows: nothing offered to a reader, no card for a person with no board. Back from an idea puts the scroll and the focused row back (`openIdea`).
+ * The Ideas board's list (`/ideas`, ideas design, "The web: the list" and "The web: states"), its own route chunk: nothing of Ideas enters the initial bundle beyond the shell's share, and its host class is the chunk's marker for `scripts/initial-bundle.mjs`. One header in every state (its h1 stays the same element); then the board's state: loading (six skeleton rows in the list's card, which the rows then take, so nothing moves), no board (the start for the organisation's Owners and Admins), archived, failed (Try again, focused), empty, or the groups of rows (`app-idea-groups`), with the truncated line under it. Under the header, the filter bar (`app-ideas-filter-bar`) and the Showing line (`app-ideas-showing`, the not-on-board line on it) come with the page; the filters live in the address and are applied here to the one read (`ideaMatches`), nothing sent, so an emptied group is not drawn and nothing matching says so with Clear filters. For people on the board the card's first line is the adder, and New idea (the orange button with C), C on the page and the command menu's New idea put focus in it. The session already says whether there is a board, whether it is archived and whether the person is on it, so the page takes its form at once and the answer changes only the rows: nothing offered to a reader, no card for a person with no board. Back from an idea puts the scroll and the focused row back (`openIdea`).
  */
 @Component({
   selector: 'app-ideas-page',
   host: { class: 'wl-ideas-page', '(document:keydown)': 'key($event)' },
+  providers: [IdeaActs],
   imports: [
     RouterLink,
     ButtonDirective,
     Icon,
     KeyCap,
+    LinkDirective,
+    IdeasShowing,
     Page,
     PageHeader,
     PageState,
     EmptyState,
     IdeaAdder,
     IdeaGroups,
+    IdeasFilterBar,
+    Segmented,
+    Briefing,
   ],
   template: `
     @let board = store.board();
@@ -79,6 +95,16 @@ function addRefusal(error: Refusal): string {
         lead="What the business asked for, and how far each thing has come."
         i18n-lead
       >
+        @if (form === 'list') {
+          <app-segmented
+            actions
+            label="Read as"
+            i18n-label
+            [options]="tabOptions"
+            [value]="tab()"
+            (valueChange)="switchTab($event)"
+          />
+        }
         @if (mayAdd()) {
           <button
             actions
@@ -95,6 +121,16 @@ function addRefusal(error: Refusal): string {
         }
         @if (admin() && form !== 'none') {
           <a actions appButton="ghost" [routerLink]="settings()" i18n>Settings</a>
+        }
+        @if (form === 'list') {
+          <app-ideas-filter-bar
+            ngProjectAs="[filters]"
+            [filters]="filters()"
+            [board]="board"
+            [people]="acts.people()"
+            (changed)="change($event)"
+            (wanted)="acts.wantPeople()"
+          />
         }
       </app-page-header>
       @if (form === 'none') {
@@ -129,47 +165,125 @@ function addRefusal(error: Refusal): string {
           }
         </app-empty-state>
       } @else {
-        <!-- The Showing line's room (delivery 3), there from the start so the card never moves: for now it holds the line for a reader not on the board. -->
-        <div class="lines">
-          @if (reader()) {
-            <p class="reader" i18n>
-              You can read everything here; anyone on the board can add you to change it.
-            </p>
+        <!-- The Showing line, there with the page so the card never moves; a reader not on the board is told so on it. -->
+        <app-ideas-showing
+          [text]="sentence()"
+          [spoken]="spoken()"
+          [revision]="filterKey()"
+          [clearable]="filtered() && !noMatch()"
+          [reader]="reader()"
+          (clear)="clear()"
+        />
+        <div
+          role="tabpanel"
+          [id]="tabs()?.tabPanelId('list')"
+          [attr.aria-labelledby]="tabs()?.tabId('list')"
+          [hidden]="brief()"
+        >
+          @if (!brief()) {
+            <div class="wl-card list">
+              @if (mayAdd()) {
+                <app-idea-adder [submit]="submit" [just]="just()" (opened)="openJust($event)" />
+              }
+              @if (state === 'failed' && !board) {
+                <app-page-state
+                  kind="failed"
+                  message="The ideas did not load."
+                  i18n-message
+                  [busy]="retry.busy()"
+                  (retry)="tryAgain()"
+                />
+              } @else if (noMatch()) {
+                <p class="none">
+                  <ng-container i18n>No idea matches these filters.</ng-container>&ngsp;<button
+                    type="button"
+                    appLink
+                    (click)="clear()"
+                    i18n
+                  >
+                    Clear filters
+                  </button>
+                </p>
+              } @else if (board && board.items.length === 0) {
+                <p class="none">
+                  <ng-container i18n>No ideas yet.</ng-container>
+                  @if (board.you.onBoard) {
+                    &ngsp;<ng-container i18n
+                      >Put the first one in above: what, then why.</ng-container
+                    >
+                  }
+                </p>
+              } @else {
+                @if (!board) {
+                  <p role="status" class="tw:sr-only" i18n>Loading the ideas…</p>
+                }
+                <app-idea-groups [board]="shownBoard()" [now]="now" (opened)="open($event)" />
+              }
+            </div>
+            @if (board?.truncated) {
+              <!-- Two messages, not one with the link inside: an i18n block holding an element would bring its runtime into the initial bundle. -->
+              <p class="truncated">
+                {{ truncatedLead }}
+                <a [routerLink]="plainList()">{{ truncatedLink }}</a>
+              </p>
+            }
           }
         </div>
-        <div class="wl-card list">
-          @if (mayAdd()) {
-            <app-idea-adder [submit]="submit" [just]="just()" (opened)="openJust($event)" />
-          }
-          @if (state === 'failed' && !board) {
-            <app-page-state
-              kind="failed"
-              message="The ideas did not load."
-              i18n-message
-              [busy]="retry.busy()"
-              (retry)="tryAgain()"
-            />
-          } @else if (board && board.items.length === 0) {
-            <p class="none">
-              <ng-container i18n>No ideas yet.</ng-container>
-              @if (board.you.onBoard) {
-                &ngsp;<ng-container i18n>Put the first one in above: what, then why.</ng-container>
+        <div
+          role="tabpanel"
+          [id]="tabs()?.tabPanelId('brief')"
+          [attr.aria-labelledby]="tabs()?.tabId('brief')"
+          [hidden]="!brief()"
+        >
+          @if (brief()) {
+            @if (state === 'failed' && !board) {
+              <app-page-state
+                class="brief-failed"
+                kind="failed"
+                message="The ideas did not load."
+                i18n-message
+                [busy]="retry.busy()"
+                (retry)="tryAgain()"
+              />
+            } @else if (shownBoard(); as shown) {
+              <!-- Deferred inside the route: Briefing's chunk loads when it is opened. -->
+              @defer (on immediate) {
+                <app-briefing
+                  [board]="shown"
+                  [now]="now"
+                  (opened)="openBriefed($event)"
+                  (rest)="rest($event)"
+                >
+                  @if (noMatch()) {
+                    <p empty class="none">
+                      <ng-container i18n>No idea matches these filters.</ng-container>&ngsp;<button
+                        type="button"
+                        appLink
+                        (click)="clear()"
+                        i18n
+                      >
+                        Clear filters
+                      </button>
+                    </p>
+                  } @else if (shown.items.length === 0) {
+                    <p empty class="none" i18n>No ideas yet.</p>
+                  }
+                  @if (mayAdd()) {
+                    <app-idea-adder
+                      foot
+                      class="boxed"
+                      [submit]="submit"
+                      [just]="just()"
+                      (opened)="openJust($event)"
+                    />
+                  }
+                </app-briefing>
               }
-            </p>
-          } @else {
-            @if (!board) {
+            } @else {
               <p role="status" class="tw:sr-only" i18n>Loading the ideas…</p>
             }
-            <app-idea-groups [board]="board" [now]="now" (opened)="open($event)" />
           }
         </div>
-        @if (board?.truncated) {
-          <!-- Two messages, not one with the link inside: an i18n block holding an element would bring its runtime into the initial bundle. -->
-          <p class="truncated">
-            {{ truncatedLead }}
-            <a [routerLink]="plainList()">{{ truncatedLink }}</a>
-          </p>
-        }
       }
     </app-page>
   `,
@@ -190,21 +304,15 @@ function addRefusal(error: Refusal): string {
     }
     .none,
     .quiet,
-    .reader,
     .truncated {
       color: var(--text3);
     }
-    .reader,
     .truncated,
     .quiet,
     .refusal {
       margin: 0;
       font-size: var(--fs-small);
       line-height: var(--lh-body);
-    }
-    .lines {
-      min-block-size: var(--lh-body);
-      margin-block: calc(-1 * var(--space-12)) var(--space-12);
     }
     .truncated {
       margin-block-start: var(--space-12);
@@ -216,6 +324,15 @@ function addRefusal(error: Refusal): string {
       margin-block-start: var(--space-12);
       color: var(--danger-text);
     }
+    /* In Briefing the quiet lines stand in its column, under its heading. */
+    app-briefing .none {
+      margin-block-start: var(--space-32);
+      padding: 0;
+    }
+    .brief-failed {
+      display: block;
+      margin-block-start: var(--space-24);
+    }
     @media (width < 640px) {
       .list {
         margin-inline: calc(-1 * var(--gutter-narrow));
@@ -226,6 +343,54 @@ function addRefusal(error: Refusal): string {
 })
 export class IdeasPage {
   protected readonly store = inject(IdeasStore);
+  protected readonly acts = inject(IdeaActs);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
+  /** The address's filters, read against the board once it is there (ideas design, "Filters"). */
+  protected readonly filters = computed<IdeaFilters>(
+    () => readFilters(this.params(), this.store.board()),
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  protected readonly filtered = computed(() => hasFilters(this.filters()));
+  /** The filters the line describes: a change of them says the line again even when its words stay ("by your filters"); a row changed in place or moved says nothing. */
+  protected readonly filterKey = computed(() => JSON.stringify(this.filters()));
+  /** The board with the ideas the filters let through, filtered here, nothing sent: the groups, and Briefing, read this one. */
+  protected readonly shownBoard = computed(() => {
+    const board = this.store.board();
+    if (!board || !this.filtered()) return board;
+    const filters = this.filters();
+    return {
+      ...board,
+      items: board.items.filter((row) => ideaMatches(row, filters, board.fields)),
+    };
+  });
+  /** Filters let no idea of a board that has some through. */
+  protected readonly noMatch = computed(() => {
+    const board = this.store.board();
+    return !!board && board.items.length > 0 && this.shownBoard()?.items.length === 0;
+  });
+  /** The Showing line's sentence, never a number. */
+  protected readonly sentence = computed(() => {
+    const names = new Map<string, string>();
+    for (const row of this.store.board()?.items ?? [])
+      if (row.owner) names.set(row.owner.id, row.owner.name);
+    for (const person of this.acts.people() ?? []) names.set(person.id, person.name);
+    return showingSentence(this.filters(), this.store.board(), names);
+  });
+  /** What a change says when nothing matches: the card's sentence. */
+  protected readonly spoken = computed(() =>
+    this.noMatch() ? $localize`No idea matches these filters.` : null,
+  );
+  private readonly bar = viewChild(IdeasFilterBar);
+  /** List | Briefing (ideas design, "The header"): the address's `tab=brief` is Briefing; the same read, the same filters, nothing sent on switching. */
+  protected readonly brief = computed(() => this.params().get('tab') === 'brief');
+  protected readonly tab = computed(() => (this.brief() ? 'brief' : 'list'));
+  protected readonly tabOptions = [
+    { value: 'list', label: $localize`List` },
+    { value: 'brief', label: $localize`Briefing` },
+  ];
+  protected readonly tabs = viewChild(Segmented);
   private readonly session = inject(SessionStore);
   private readonly opener = inject(IdeaOpen);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -287,7 +452,9 @@ export class IdeasPage {
     const key = result.data.key;
     // The groups take the board read again once it is drawn.
     await new Promise<void>((done) => afterNextRender(done, { injector: this.injector }));
-    const group = this.groups()?.reveal(key) ?? '';
+    const shown = this.shownBoard();
+    const group =
+      (this.brief() ? shown && sectionNameOf(shown, key) : this.groups()?.reveal(key)) ?? '';
     this.just.set({ key, title: result.data.title, group });
     return null;
   };
@@ -338,6 +505,47 @@ export class IdeasPage {
     if (!this.mayAdd() || !opensOnKey(event, this.dialogs.openDialogs.length)) return;
     event.preventDefault();
     this.focusAdder();
+  }
+
+  /** The bar's filters into the address, the rest of the query kept; one history entry per gesture. */
+  protected change({ filters, push }: IdeaFilterChange): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: filterParams(filters, this.store.board()),
+      queryParamsHandling: 'merge',
+      replaceUrl: !push,
+    });
+  }
+
+  /** Clear filters, a gesture of its own; focus goes to the find field, which outlives the change. */
+  protected async clear(): Promise<void> {
+    await this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: filterParams({}, this.store.board()),
+      queryParamsHandling: 'merge',
+    });
+    afterNextRender(() => this.bar()?.focusText(), { injector: this.injector });
+  }
+
+  /** A tab chosen: one history entry, the rest of the address kept; the board is not read again. */
+  protected switchTab(tab: string): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: { tab: tab === 'brief' ? 'brief' : null },
+      queryParamsHandling: 'merge',
+    });
+  }
+
+  /** "The rest of Later is in the list": the list, that group open, focus on its head. */
+  protected async rest(key: string): Promise<void> {
+    this.store.fold(key, true);
+    this.switchTab('list');
+    await new Promise<void>((done) => afterNextRender(done, { injector: this.injector }));
+    this.host.querySelector<HTMLElement>(`section[data-group="${key}"] .fold`)?.focus();
+  }
+
+  protected openBriefed(key: string): void {
+    void this.opener.openIdea(key, 'briefing');
   }
 
   protected openJust(key: string): void {

@@ -273,3 +273,193 @@ for (const [width, zone, gutter] of [
     });
   }
 }
+
+// The status update's composer in the row's state zone (ideas plan, task 3.1), measured against the prototype's open composer on IDEA-3 (`row=1`): 8 px under the line holding Update, the healths' line 28 high, the field 36, the actions 28.
+const composer = (page: Page) => page.locator('app-ideas-composer-parts');
+const zone = (page: Page, name: string) => composer(page).locator(`li[data-sample="${name}"]`);
+
+for (const width of [1440, 390]) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test.describe(`the composer at ${width} px, ${colorScheme}`, () => {
+      test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme });
+        await page.goto('/styleguide');
+        await expect(
+          page.getByRole('heading', { level: 2, name: 'Ideas: the composer' }),
+        ).toBeVisible();
+      });
+
+      test('opening it moves nothing above the line holding Update: the health, the signature and Update stand where they stood at rest', async ({
+        page,
+      }) => {
+        const offsets = async (name: string) =>
+          zone(page, name).evaluate((li) => {
+            const top = li.getBoundingClientRect().top;
+            const at = (selector: string) => {
+              const node = li.querySelector(selector);
+              if (!node) return null;
+              const box = node.getBoundingClientRect();
+              return [
+                Math.round(box.left - li.getBoundingClientRect().left),
+                Math.round(box.top - top),
+                Math.round(box.width),
+                Math.round(box.height),
+              ];
+            };
+            return {
+              health: at('app-health'),
+              signature: at('.signature'),
+              update: at('button.update'),
+            };
+          });
+        expect(await offsets('open')).toEqual(await offsets('rest'));
+        const open = zone(page, 'open');
+        const line = await box(open.locator('.signed'));
+        const sheet = await box(open.locator('app-update-composer'));
+        expect(Math.round(sheet.y - (line.y + line.height))).toBe(8);
+        expect(Math.round((await box(open.locator('.healths'))).height)).toBe(28);
+        expect(Math.round((await box(open.locator('textarea'))).height)).toBe(36);
+        expect(Math.round((await box(open.locator('.acts'))).height)).toBe(28);
+      });
+
+      test('the field shows focus with the caret alone: no outline, the same edge as at rest, the caret in the signal colour', async ({
+        page,
+      }) => {
+        const field = zone(page, 'open').locator('textarea');
+        const look = () =>
+          field.evaluate((node) => {
+            const style = getComputedStyle(node);
+            return [style.outlineStyle, style.boxShadow];
+          });
+        await page.mouse.click(1, 1);
+        const rest = await look();
+        await field.focus();
+        expect(await look()).toEqual(rest);
+        expect(rest[0]).toBe('none');
+        expect(await field.evaluate((node) => getComputedStyle(node).caretColor)).toBe(
+          await token(page, '--accent'),
+        );
+      });
+
+      test('Update and the healths are drawn as the prototype’s: Update 28 high in --text2 at the zone’s right edge, with a 44 px hit area at 390', async ({
+        page,
+      }) => {
+        const update = zone(page, 'rest').locator('button.update');
+        const drawn = await box(update);
+        const li = await box(zone(page, 'rest'));
+        expect(Math.round(drawn.height)).toBe(28);
+        expect(Math.round(drawn.x + drawn.width - (li.x + li.width))).toBe(8);
+        expect(await update.evaluate((node) => getComputedStyle(node).color)).toBe(
+          await token(page, '--text2'),
+        );
+        if (width === 390) {
+          const hit = await update.evaluate((node) => {
+            const after = getComputedStyle(node, '::after');
+            const box = node.getBoundingClientRect();
+            return [box.height - 2 * parseFloat(after.top), box.width - 2 * parseFloat(after.left)];
+          });
+          expect(hit[0]).toBeGreaterThanOrEqual(44);
+          expect(hit[1]).toBeGreaterThanOrEqual(44);
+        }
+        await expect(zone(page, 'none').locator('input[type="radio"]:checked')).toHaveCount(0);
+        await expect(zone(page, 'open').locator('[role="radiogroup"]')).toHaveAttribute(
+          'aria-label',
+          'Health',
+        );
+        await expect(zone(page, 'busy').locator('button.post')).toHaveAttribute(
+          'aria-busy',
+          'true',
+        );
+        await expect(zone(page, 'refused').locator('.why')).toHaveText(
+          'The update was not posted. Try again.',
+        );
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          ),
+        ).toBe(0);
+        await checkAccessibility(page, 'the styleguide with the composer open');
+      });
+    });
+    test.describe(`the filters at ${width} px, ${colorScheme}`, () => {
+      const filters = (page: Page) => page.locator('app-ideas-filter-parts');
+      test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme });
+        await page.goto('/styleguide');
+        await expect(page.getByRole('heading', { level: 2, name: 'Ideas: filters' })).toBeVisible();
+      });
+
+      test('the Showing line is the app’s result summary on the board’s .summary rules, in words, never a number', async ({
+        page,
+      }) => {
+        const look = (locator: Locator) =>
+          locator.evaluate((node) => {
+            const style = getComputedStyle(node);
+            return [style.fontSize, style.lineHeight, style.color];
+          });
+        const app = page.locator('app-people-controls app-result-summary').first();
+        const lines = filters(page).locator('app-ideas-showing');
+        expect(await look(lines.first().locator('app-result-summary'))).toEqual(await look(app));
+        const line = await box(lines.first().locator('p.summary'));
+        expect(line.height).toBe(24);
+        expect(
+          await lines
+            .locator('app-result-summary')
+            .evaluateAll((all) => all.map((node) => node.textContent?.trim())),
+        ).toEqual([
+          'Showing all ideas.',
+          'Showing ideas in Billing.',
+          'Showing ideas placed in Now.',
+          'Showing ideas that are at risk.',
+          'Showing the ideas Tom R. owns.',
+          'Showing ideas for Pharma.',
+          'Showing ideas by your filters.',
+        ]);
+        await expect(lines.last().getByRole('button', { name: 'Clear filters' })).toBeVisible();
+        // The filled line is as tall as the empty one: Clear filters does not grow it.
+        expect((await box(lines.last().locator('p.summary'))).height).toBe(24);
+      });
+
+      test('the bar is the app’s pills and menus at the board’s sizes; on one line at 1440 with More, wrapping inside the page at 390', async ({
+        page,
+      }) => {
+        const rest = filters(page).locator('[data-sample="rest"] app-ideas-filter-bar');
+        const boardPill = page.locator('app-board-parts app-filter-pill .pill').first();
+        const pillLook = (locator: Locator) =>
+          locator.evaluate((node) => {
+            const style = getComputedStyle(node);
+            return [
+              Math.round(node.getBoundingClientRect().height),
+              style.fontSize,
+              style.borderRadius,
+            ];
+          });
+        expect(await pillLook(rest.locator('app-filter-pill .pill').first())).toEqual(
+          await pillLook(boardPill),
+        );
+        const middles = await rest.locator('app-search-field, app-filter-pill').evaluateAll((all) =>
+          all.map((node) => {
+            const box = node.getBoundingClientRect();
+            return Math.round(box.top + box.height / 2);
+          }),
+        );
+        if (width === 1440) expect(new Set(middles).size).toBe(1);
+        else expect(Math.max(...middles)).toBeGreaterThan(Math.min(...middles));
+        await expect(rest.locator('app-filter-pill').last()).toHaveText(/More/);
+        const two = filters(page).locator('[data-sample="two"]');
+        await expect(two.getByRole('button', { name: 'Health: At risk' })).toBeVisible();
+        await expect(two.getByRole('button', { name: 'Area: Billing' })).toBeVisible();
+        await rest.getByRole('button', { name: 'More', exact: true }).click();
+        await expect(page.getByRole('menuitemradio', { name: 'Stage' })).toBeVisible();
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          ),
+        ).toBe(0);
+        await checkAccessibility(page, 'the styleguide with the Ideas filters and More open');
+      });
+    });
+  }
+}

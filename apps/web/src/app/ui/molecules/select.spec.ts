@@ -364,6 +364,25 @@ const type = (input: HTMLInputElement | null, text: string) => {
   input.dispatchEvent(new Event('input', { bubbles: true }));
 };
 
+/** A value among others on a list's row (the Ideas row's facts): the property look, quiet. */
+@Component({
+  imports: [Select],
+  template: `<app-select
+    look="property"
+    quiet
+    [options]="sizes"
+    [(value)]="size"
+    [label]="'Size:'"
+  />`,
+})
+class Quiet {
+  readonly size = signal('L');
+  protected readonly sizes: SelectOption<string>[] = [
+    { value: 'M', label: 'Medium' },
+    { value: 'L', label: 'Large' },
+  ];
+}
+
 async function render<T = Host>(host?: new () => T) {
   const fixture = TestBed.createComponent<T>(host ?? (Host as new () => T));
   await fixture.whenStable();
@@ -1124,5 +1143,19 @@ describe('Select', () => {
     fixture.debugElement.query((node) => node.name === 'app-select').componentInstance.focus();
     await settle();
     expect(document.activeElement).toBe(el.querySelector('app-select button'));
+  });
+
+  it('draws the quiet property look without its chevron, its panel opening from the value’s start', async () => {
+    const { fixture, trigger, settle } = await render(Quiet);
+    expect([trigger?.classList.contains('wl-prop'), trigger?.querySelector('app-icon')]).toEqual([
+      true,
+      null,
+    ]);
+    trigger?.click();
+    await settle();
+    const overlay = fixture.debugElement
+      .queryAllNodes(By.directive(CdkConnectedOverlay))[0]
+      ?.injector.get(CdkConnectedOverlay);
+    expect(overlay?.positions[0]).toMatchObject({ originX: 'start', overlayX: 'start' });
   });
 });

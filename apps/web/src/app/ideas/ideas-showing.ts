@@ -1,0 +1,49 @@
+import { Component, input, output } from '@angular/core';
+import { LinkDirective } from '../ui/atoms/link';
+import { ResultSummary } from '../ui/atoms/result-summary';
+
+/** The Ideas list's Showing line (ideas design, "The Showing line"): the backlog's and the board's line, `app-result-summary` with the board's `.summary` rules (`issues/board-page.css`), as tall as Clear filters from the start so it never grows under the page; the sentence in words, never a number; Clear filters while filters are on; and, for a reader not on the board, the prototype's line beside it. Presentational: the page and the styleguide draw the same markup; it emits `clear`. */
+@Component({
+  selector: 'app-ideas-showing',
+  imports: [LinkDirective, ResultSummary],
+  template: `
+    <p class="summary">
+      <app-result-summary [text]="text()" [spoken]="spoken()" [revision]="revision()" />
+      @if (clearable()) {
+        <button type="button" appLink (click)="clear.emit()" i18n>Clear filters</button>
+      }
+      @if (reader()) {
+        <span class="reader" i18n
+          >You can read everything here; anyone on the board can add you to change it.</span
+        >
+      }
+    </p>
+  `,
+  styles: `
+    /* The board's .summary rules (issues/board-page.css), with their tokens. */
+    .summary {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-4) var(--space-16);
+      min-block-size: var(--space-24);
+      margin: 0 0 var(--space-16);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
+    .reader {
+      color: var(--text3);
+    }
+  `,
+})
+export class IdeasShowing {
+  readonly text = input.required<string>();
+  /** What a change says when it is not the line (nothing matches). */
+  readonly spoken = input<string | null>(null);
+  /** The answer the line describes: a new one says the sentence again. */
+  readonly revision = input<unknown>(undefined);
+  readonly clearable = input(false);
+  readonly reader = input(false);
+  readonly clear = output<void>();
+}

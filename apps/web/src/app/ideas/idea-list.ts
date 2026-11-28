@@ -1,6 +1,8 @@
-import { Component, input, output } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
 import type { BoardField, ColumnId, IdeaRow as Row, Status } from '@wilco/contracts';
+import { reordering } from '../ui/atoms/reorder-motion';
 import { IdeaRow } from './idea-row';
+import { IDEAS_LIST } from './idea-words';
 
 /** The rows of the Ideas list inside the list's one card (ideas design, "The web: the list"), each under a hairline, in the order given (those just come into sight fading in); or, while the board is on its way (`rows` null), six skeleton rows of the row's height and its two zones' shapes, hidden from screen readers, so nothing moves when the rows arrive. Presentational: the page and the styleguide draw the same markup. The groups and their fold heads (task 2.5) go round these rows. */
 @Component({
@@ -10,7 +12,11 @@ import { IdeaRow } from './idea-row';
     @if (rows(); as rows) {
       <ul class="rows">
         @for (row of rows; track row.key) {
-          <li [attr.data-key]="row.key" [class.wl-fade-in]="fresh().has(row.key)">
+          <li
+            [attr.data-key]="row.key"
+            [class.wl-fade-in]="fresh().has(row.key)"
+            [style.view-transition-name]="sliding() ? 'row-' + row.key : null"
+          >
             <app-idea-row
               [idea]="row"
               [columns]="columns()"
@@ -73,6 +79,10 @@ import { IdeaRow } from './idea-row';
     }
     li + li {
       box-shadow: var(--row-rule);
+    }
+    /* While a move in our order slides them, each row's picture is drawn on the card's surface (motion.css, class wl-row), so one row passing another never shows both rows' words. */
+    li {
+      view-transition-class: wl-row;
     }
     .sk-row {
       display: grid;
@@ -191,4 +201,6 @@ export class IdeaList {
   /** Rows that come into sight by an act (a fold opened, Show more, an idea put in): they fade in, opacity only, at once under reduced motion. */
   readonly fresh = input<ReadonlySet<string>>(new Set());
   readonly opened = output<string>();
+  /** A move in our order runs: the rows carry their names so the view transition slides them (`withReorderMotion`). */
+  protected readonly sliding = computed(() => reordering().has(IDEAS_LIST));
 }

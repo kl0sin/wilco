@@ -25,7 +25,7 @@ export function dayWords(iso: string, now: Date, locale = 'en-US'): string {
   return at.getFullYear() === now.getFullYear() ? day : `${day} ${at.getFullYear()}`;
 }
 
-const HEALTH_WORDS: Record<IdeaHealth, () => string> = {
+export const HEALTH_WORDS: Record<IdeaHealth, () => string> = {
   on_track: () => $localize`On track`,
   at_risk: () => $localize`At risk`,
   off_track: () => $localize`Off track`,
@@ -162,3 +162,6 @@ export function groupHead(
   }
   return { name, sentence };
 }
+
+/** The list's name for the reorder motion: only its rows take a view-transition name while a move in our order slides them. */
+export const IDEAS_LIST = 'ideas';

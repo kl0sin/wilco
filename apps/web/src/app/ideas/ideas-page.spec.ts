@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import type { IdeasBoard, Me } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { SessionClient } from '../session/session.client';
@@ -7,9 +7,11 @@ import { SessionStore } from '../session/session.store';
 import { ANNA, PIOTR } from '../session/testing';
 import { CommandRegistry } from '../commands/command-registry';
 import { fleetIssue } from '../issues/testing';
+import { ToastService } from '../toasts/toast.service';
+import { fakeClock } from '../ui/atoms/testing';
 import { IdeaOpen } from './idea-open';
 import { IdeasPage } from './ideas-page';
-import { IDEAS, idea, ideasBoard } from './testing';
+import { IDEAS, IDEA_FIELDS, idea, ideasBoard } from './testing';
 
 const MISSING: Reply = {
   status: 404,
@@ -34,7 +36,11 @@ const PROJECT = {
 
 async function render(
   ideas: Reply | readonly Reply[],
-  { me = (): Me => ON_BOARD, more = {} as Record<string, Reply | readonly Reply[]> } = {},
+  {
+    me = (): Me => ON_BOARD,
+    more = {} as Record<string, Reply | readonly Reply[]>,
+    url = '/',
+  } = {},
 ) {
   const server = fakeServer({ 'GET /ideas': ideas, ...more });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
@@ -48,6 +54,7 @@ async function render(
     ],
   });
   await TestBed.inject(SessionStore).load();
+  await TestBed.inject(Router).navigateByUrl(url);
   const fixture = TestBed.createComponent(IdeasPage);
   const el = fixture.nativeElement as HTMLElement;
   document.body.append(el);
@@ -433,5 +440,376 @@ describe('IdeasPage', () => {
       'This list holds the first open ideas in our order. Every idea is in the plain list.',
       '/projects/IDEA',
     ]);
+  });
+});
+
+describe('IdeasPage: filters and the Showing line', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelectorAll('app-ideas-page').forEach((page) => page.remove());
+  });
+  const keys = (el: HTMLElement) =>
+    [...el.querySelectorAll('.list li[data-key]')].map((li) => li.getAttribute('data-key'));
+  const groups = (el: HTMLElement) =>
+    [...el.querySelectorAll('.list section[data-group]')].map((group) =>
+      group.querySelector('.gname')?.textContent?.trim(),
+    );
+
+  it('draws the filter bar under the header and says “Showing all ideas.” with the page, before the board answers', async () => {
+    const { el, words } = await render([]);
+    expect([
+      !!el.querySelector('app-page-header app-ideas-filter-bar'),
+      words('.summary app-result-summary'),
+      el.querySelector('.summary button'),
+    ]).toEqual([true, 'Showing all ideas.', null]);
+  });
+
+  it('filters the ideas of the address in the browser, sending nothing, an empty group not drawn', async () => {
+    const { el, words, server } = await render(board(), { url: '/?health=at_risk' });
+    expect([
+      keys(el),
+      groups(el),
+      words('.summary app-result-summary'),
+      words('.summary button'),
+      server.calls.map((call) => `${call.method} ${call.path}`),
+    ]).toEqual([
+      ['IDEA-7', 'IDEA-18', 'IDEA-30'],
+      ['Now', 'Next', 'Later'],
+      'Showing ideas that are at risk.',
+      'Clear filters',
+      ['GET /ideas'],
+    ]);
+  });
+
+  it('writes a filter picked in the bar to the address, a pick after opening a history entry', async () => {
+    const { el, fixture } = await render(board());
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+    el.querySelector<HTMLButtonElement>('app-filter-pill[data-filter="health"] button')!.click();
+    await fixture.whenStable();
+    document
+      .querySelectorAll<HTMLElement>('.cdk-overlay-container [role="menuitemcheckbox"]')[1]!
+      .click();
+    await fixture.whenStable();
+    expect(navigate.mock.calls[0]![1]).toMatchObject({
+      queryParams: { health: ['at_risk'], owner: null, text: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: false,
+    });
+    document.querySelector('.cdk-overlay-container')?.replaceChildren();
+  });
+
+  it('says when nothing matches, with Clear filters, which takes every filter away and puts focus in the find field', async () => {
+    const { el, words, fixture } = await render(board(), {
+      url: '/?health=off_track&owner=none',
+    });
+    expect([keys(el), words('.list .none')]).toEqual([
+      [],
+      'No idea matches these filters. Clear filters',
+    ]);
+    el.querySelector<HTMLButtonElement>('.list .none button')!.click();
+    await fixture.whenStable();
+    await fixture.whenStable();
+    expect([keys(el).length, words('.summary app-result-summary')]).toEqual([
+      18,
+      'Showing all ideas.',
+    ]);
+    expect(document.activeElement).toBe(el.querySelector('app-ideas-filter-bar input'));
+  });
+});
+
+describe('IdeasPage: Briefing', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelectorAll('app-ideas-page').forEach((page) => page.remove());
+  });
+  const tabs = (el: HTMLElement) =>
+    [...el.querySelectorAll<HTMLButtonElement>('app-page-header [role="tab"]')].map((tab) => [
+      tab.textContent?.trim(),
+      tab.getAttribute('aria-selected'),
+    ]);
+  const briefKeys = (el: HTMLElement) =>
+    [...el.querySelectorAll<HTMLElement>('app-briefing [data-key]')].map(
+      (item) => item.dataset['key'],
+    );
+  /** Briefing is deferred inside the route: its chunk comes in, then it draws. */
+  const briefing = async (fixture: { whenStable(): Promise<unknown> }, el: HTMLElement) =>
+    vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(el.querySelector('app-briefing section')).not.toBeNull();
+    });
+
+  it('puts List | Briefing in the header as tabs, List chosen, the list in its panel', async () => {
+    const { el } = await render(board());
+    expect(tabs(el)).toEqual([
+      ['List', 'true'],
+      ['Briefing', 'false'],
+    ]);
+    const list = el.querySelector<HTMLElement>('[role="tabpanel"]:not([hidden])')!;
+    expect(list.querySelector('.list li[data-key]')).not.toBeNull();
+    expect(el.querySelector('app-briefing')).toBeNull();
+  });
+
+  it('switches to Briefing by its address key, writing tab=brief and sending nothing: the same read', async () => {
+    const { el, fixture, server } = await render(board());
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate');
+    el.querySelectorAll<HTMLButtonElement>('app-page-header [role="tab"]')[1]!.click();
+    await fixture.whenStable();
+    expect(navigate.mock.calls[0]![1]).toMatchObject({
+      queryParams: { tab: 'brief' },
+      queryParamsHandling: 'merge',
+    });
+    await briefing(fixture, el);
+    expect(tabs(el)).toEqual([
+      ['List', 'false'],
+      ['Briefing', 'true'],
+    ]);
+    expect(el.querySelector('.list')).toBeNull();
+    expect(server.calls.map((call) => `${call.method} ${call.path}`)).toEqual(['GET /ideas']);
+  });
+
+  it('reads the same filters as the list: the address’s, through the same read', async () => {
+    const { el, fixture, words } = await render(board(), { url: '/?tab=brief&health=at_risk' });
+    await briefing(fixture, el);
+    expect(briefKeys(el).sort()).toEqual(['IDEA-18', 'IDEA-30', 'IDEA-7']);
+    expect(words('.summary app-result-summary')).toBe('Showing ideas that are at risk.');
+    expect(el.querySelector('app-page-header app-ideas-filter-bar')).not.toBeNull();
+  });
+
+  it('says when nothing matches in Briefing too, with Clear filters', async () => {
+    const { fixture, words } = await render(board(), {
+      url: '/?tab=brief&health=off_track&owner=none',
+    });
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(words('app-briefing .none')).toBe('No idea matches these filters. Clear filters');
+    });
+  });
+
+  it('opens a title through openIdea', async () => {
+    const { el, fixture } = await render(board(), { url: '/?tab=brief' });
+    const open = vi.spyOn(TestBed.inject(IdeaOpen), 'openIdea').mockResolvedValue(true);
+    await briefing(fixture, el);
+    el.querySelector<HTMLAnchorElement>('app-briefing [data-key="IDEA-3"] h4 a')!.click();
+    expect(open).toHaveBeenCalledWith('IDEA-3', 'briefing');
+  });
+
+  it('gives a person on the board the adder at its foot, which New idea focuses', async () => {
+    const { el, fixture } = await render(board(), { url: '/?tab=brief' });
+    await briefing(fixture, el);
+    const field = el.querySelector<HTMLInputElement>('app-briefing app-idea-adder input')!;
+    expect(field).not.toBeNull();
+    el.querySelector<HTMLButtonElement>('button.new')!.click();
+    expect(document.activeElement).toBe(field);
+  });
+
+  it('gives a reader not on the board no adder in Briefing', async () => {
+    const reader = await render(board({ you: { onBoard: false, admin: false } }), {
+      url: '/?tab=brief',
+      me: () => READER,
+    });
+    await briefing(reader.fixture, reader.el);
+    expect(reader.el.querySelector('app-idea-adder')).toBeNull();
+  });
+
+  it('takes “The rest of Later is in the list” back to the list with Later open, focus on its head', async () => {
+    const extra = [50, 51, 52].map((n) =>
+      idea(n, `Later idea ${n}`, 'A pitch.', {
+        stage: 'triage',
+        horizon: 'Later',
+        owner: null,
+        raised: 'olek',
+        created: '01-05',
+      }),
+    );
+    const later = IDEA_FIELDS.horizon.options[2]!.id;
+    localStorage.setItem('wilco:ideas:closed', JSON.stringify([later]));
+    try {
+      const { el, fixture } = await render(board({ items: [...IDEAS, ...extra] }), {
+        url: '/?tab=brief',
+      });
+      await briefing(fixture, el);
+      el.querySelector<HTMLAnchorElement>('app-briefing a.rest')!.click();
+      await vi.waitFor(async () => {
+        await fixture.whenStable();
+        const head = el.querySelector<HTMLButtonElement>(`section[data-group="${later}"] .fold`);
+        expect(head?.getAttribute('aria-expanded')).toBe('true');
+        expect(document.activeElement).toBe(head);
+      });
+      expect(TestBed.inject(Router).url).toBe('/');
+    } finally {
+      localStorage.removeItem('wilco:ideas:closed');
+    }
+  });
+});
+
+describe('IdeasPage: our order and the keyboard', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    document.querySelectorAll('app-ideas-page').forEach((page) => page.remove());
+    document.getElementById('wl-announcer')?.remove();
+  });
+  const ORDERED: Reply = { status: 200, body: { issues: [], move: null } };
+  const title = (el: HTMLElement, key: string) =>
+    el.querySelector<HTMLElement>(`li[data-key="${key}"] a.title`)!;
+  const press = (target: HTMLElement, key: string, init: KeyboardEventInit = {}) =>
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }),
+    );
+  const said = () => document.getElementById('wl-announcer')?.textContent ?? '';
+  const nowKeys = (el: HTMLElement) =>
+    [...el.querySelectorAll('section[data-group] li[data-key]')]
+      .slice(0, 3)
+      .map((li) => li.getAttribute('data-key'));
+
+  it('moves an idea in our order with Alt+↓ on its title, after its neighbour: sent, announced, focus kept on its title', async () => {
+    const { el, fixture, server } = await render(board(), {
+      more: { 'POST /projects/IDEA/order': ORDERED },
+    });
+    title(el, 'IDEA-3').focus();
+    press(title(el, 'IDEA-3'), 'ArrowDown', { altKey: true });
+    await fixture.whenStable();
+    await fixture.whenStable();
+    expect(nowKeys(el)).toEqual(['IDEA-7', 'IDEA-3', 'IDEA-9']);
+    expect(server.calls.filter((call) => call.method === 'POST').map((call) => call.body)).toEqual([
+      { keys: ['IDEA-3'], after: 'IDEA-7' },
+    ]);
+    await vi.waitFor(() => expect(said()).toBe('Moved IDEA-3 below IDEA-7.'));
+    expect(document.activeElement).toBe(title(el, 'IDEA-3'));
+  });
+
+  it('says the move and nothing after it: the Showing line is said again only when the filters change', async () => {
+    const { el, fixture } = await render(board(), {
+      more: { 'POST /projects/IDEA/order': ORDERED },
+    });
+    const pass = fakeClock(fixture);
+    press(title(el, 'IDEA-3'), 'ArrowDown', { altKey: true });
+    await pass(2000);
+    expect(said()).toBe('Moved IDEA-3 below IDEA-7.');
+  });
+
+  it('moves two places for Alt+↓ pressed twice at once, each move from where the one before left the row', async () => {
+    const { el, fixture, server } = await render(board(), {
+      more: { 'POST /projects/IDEA/order': [ORDERED, ORDERED] },
+    });
+    title(el, 'IDEA-3').focus();
+    press(title(el, 'IDEA-3'), 'ArrowDown', { altKey: true });
+    press(document.activeElement as HTMLElement, 'ArrowDown', { altKey: true });
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(
+        server.calls.filter((call) => call.method === 'POST').map((call) => call.body),
+      ).toEqual([
+        { keys: ['IDEA-3'], after: 'IDEA-7' },
+        { keys: ['IDEA-3'], after: 'IDEA-9' },
+      ]);
+    });
+    expect(nowKeys(el)).toEqual(['IDEA-7', 'IDEA-9', 'IDEA-3']);
+    expect(document.activeElement).toBe(title(el, 'IDEA-3'));
+  });
+
+  it('moves up with Alt+↑ before its neighbour; at its group’s top it sends nothing and says so', async () => {
+    const { el, fixture, server } = await render(board(), {
+      more: { 'POST /projects/IDEA/order': ORDERED },
+    });
+    press(title(el, 'IDEA-3'), 'ArrowUp', { altKey: true });
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(said()).toBe('IDEA-3 is already at the top of Now.'));
+    press(title(el, 'IDEA-7'), 'ArrowUp', { altKey: true });
+    await fixture.whenStable();
+    await fixture.whenStable();
+    expect(server.calls.filter((call) => call.method === 'POST').map((call) => call.body)).toEqual([
+      { keys: ['IDEA-7'], before: 'IDEA-3' },
+    ]);
+  });
+
+  it('offers no move by hand under another sort, nor to a reader not on the board', async () => {
+    const sorted = await render(board({ view: { ...ideasBoard().view, sort: 'title' } }));
+    const first = sorted.el.querySelector<HTMLElement>('section[data-group] a.title')!;
+    press(first, 'ArrowDown', { altKey: true });
+    await sorted.fixture.whenStable();
+    expect(sorted.server.calls.filter((call) => call.method === 'POST')).toEqual([]);
+    sorted.fixture.destroy();
+    document.querySelectorAll('app-ideas-page').forEach((page) => page.remove());
+    TestBed.resetTestingModule();
+    const reader = await render(board({ you: { onBoard: false, admin: false } }), {
+      me: () => READER,
+    });
+    press(title(reader.el, 'IDEA-3'), 'ArrowDown', { altKey: true });
+    await reader.fixture.whenStable();
+    expect(reader.server.calls.filter((call) => call.method === 'POST')).toEqual([]);
+  });
+
+  it('puts the row back and says so when the move is refused, focus on its title', async () => {
+    const { el, fixture } = await render(board(), {
+      more: {
+        'POST /projects/IDEA/order': {
+          status: 403,
+          body: { statusCode: 403, code: 'forbidden', message: 'No.' },
+        },
+      },
+    });
+    title(el, 'IDEA-3').focus();
+    press(title(el, 'IDEA-3'), 'ArrowDown', { altKey: true });
+    await fixture.whenStable();
+    await fixture.whenStable();
+    await fixture.whenStable();
+    expect(nowKeys(el)).toEqual(['IDEA-3', 'IDEA-7', 'IDEA-9']);
+    expect(TestBed.inject(ToastService).message()).toBe(
+      'IDEA-3 was not moved: you can no longer change ideas here. The board shows its order now.',
+    );
+    expect(document.activeElement).toBe(title(el, 'IDEA-3'));
+  });
+
+  it('makes each row one tab stop, its title; ← and → walk the row’s controls, ↑ and ↓ the same control across rows and group heads', async () => {
+    const { el } = await render(board());
+    const row = el.querySelector<HTMLElement>('li[data-key="IDEA-3"]')!;
+    const tabbable = [...row.querySelectorAll<HTMLElement>('a, button')].filter(
+      (each) => each.tabIndex >= 0 && !each.closest('app-update-composer'),
+    );
+    expect(tabbable).toEqual([title(el, 'IDEA-3')]);
+    const at = () => {
+      const focused = document.activeElement as HTMLElement;
+      const key = focused.closest('li[data-key]')?.getAttribute('data-key');
+      const what = focused.matches('a.title')
+        ? 'title'
+        : focused.matches('button.update')
+          ? 'update'
+          : focused.matches('button.health')
+            ? 'health'
+            : (focused.closest('[data-slot]')?.getAttribute('data-slot') ?? focused.tagName);
+      return `${key} ${what}`;
+    };
+    title(el, 'IDEA-3').focus();
+    const walk: string[] = [];
+    for (const key of [
+      'ArrowRight',
+      'ArrowRight',
+      'ArrowRight',
+      'ArrowRight',
+      'ArrowRight',
+      'ArrowRight',
+      'ArrowRight',
+    ]) {
+      press(document.activeElement as HTMLElement, key);
+      walk.push(at());
+    }
+    expect(walk).toEqual([
+      'IDEA-3 owner',
+      `IDEA-3 ${IDEA_FIELDS.impact.id}`,
+      `IDEA-3 ${IDEA_FIELDS.effort.id}`,
+      'IDEA-3 health',
+      'IDEA-3 update',
+      'IDEA-3 update',
+      'IDEA-3 update',
+    ]);
+    press(document.activeElement as HTMLElement, 'ArrowDown');
+    expect(at()).toBe('IDEA-7 update');
+    press(document.activeElement as HTMLElement, 'ArrowLeft');
+    expect(at()).toBe('IDEA-7 health');
+    title(el, 'IDEA-15').focus();
+    press(title(el, 'IDEA-15'), 'ArrowDown');
+    expect(at()).toBe('IDEA-18 title');
+    press(document.activeElement as HTMLElement, 'ArrowUp');
+    expect(at()).toBe('IDEA-15 title');
   });
 });

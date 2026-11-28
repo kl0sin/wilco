@@ -1,20 +1,31 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input, output } from '@angular/core';
+import type { IdeaHealth } from '@wilco/contracts';
 import { Face } from '../ui/atoms/face';
 import { Health } from '../ui/atoms/health';
+import { KeyCap } from '../ui/atoms/key-cap';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
 import type { StateView } from './idea-words';
+import { UpdateComposer, type UpdateDraft } from './update-composer';
 
-/** The row's state zone, "Two zones" (ideas design, "The row"): line one, the health at one x down the whole list, then the share at a fixed x (the done-only bar, "37% done", "from 27% a week ago" wrapping under the bar when the zone is narrow); line two, who said the latest word and when, never cut, or "Raised by …" while there is none; line three, the sentence cut at two lines. Read-only: Update and its composer come with delivery 3. Nothing in it is filled but the dial and the thin bar. */
+/** The row's state zone, "Two zones" (ideas design, "The row"): line one, the health at one x down the whole list, then the share at a fixed x (the done-only bar, "37% done", "from 27% a week ago" wrapping under the bar when the zone is narrow); line two, who said the latest word and when, never cut, or "Raised by …" while there is none, and for a person who may post, Update at the zone's right edge (the speech mark and the word, always drawn, a 44 px hit area by padding below 640, its U key cap shown while the row has focus); line three, the sentence cut at two lines, or while `composing` the composer in its place, under the line holding Update, so nothing above it moves. For a person who may post, the health opens the composer too (a pointer's habit: out of the tab order, Update is the one stop). Nothing in it is filled but the dial and the thin bar. */
 @Component({
   selector: 'app-idea-state',
   host: { class: 'state' },
-  imports: [Face, Health, StatusGlyph],
+  imports: [Face, Health, KeyCap, StatusGlyph, UpdateComposer],
   template: `
     @let view = state();
     @if (health() || delivery()) {
       <div class="line">
         @if (health()) {
-          <span class="cell"><app-health [health]="view.mark" /></span>
+          <span class="cell">
+            @if (mayPost()) {
+              <button type="button" class="health" tabindex="-1" (click)="asked.emit()">
+                <app-health [health]="view.mark" />
+              </button>
+            } @else {
+              <app-health [health]="view.mark" />
+            }
+          </span>
         }
         @if (delivery() && view.share; as share) {
           <span class="share">
@@ -39,9 +50,11 @@ import type { StateView } from './idea-words';
         }
       </div>
     }
-    @if (update()) {
+    @if (update() || mayPost()) {
       <div class="line signed">
-        @if (view.signer; as signer) {
+        @if (!update()) {
+          <span></span>
+        } @else if (view.signer; as signer) {
           <span class="signature">
             <app-face [person]="signer.person" [size]="16" decorative />
             <span class="who">{{ signer.person.name }}</span>
@@ -53,8 +66,34 @@ import type { StateView } from './idea-words';
         } @else if (view.raised) {
           <span class="signature raised">{{ view.raised }}</span>
         }
+        @if (mayPost()) {
+          <button
+            type="button"
+            class="update"
+            tabindex="-1"
+            [attr.aria-expanded]="composing()"
+            [attr.aria-label]="postName()"
+            [attr.aria-keyshortcuts]="'U'"
+            (click)="asked.emit()"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path
+                d="M3 4.2A1.7 1.7 0 0 1 4.7 2.5h6.6A1.7 1.7 0 0 1 13 4.2v4.6a1.7 1.7 0 0 1-1.7 1.7H7.4L4.6 13v-2.5A1.7 1.7 0 0 1 3 8.8zM6 6.5h4"
+              /></svg
+            ><span i18n>Update</span><app-key-cap class="u-cap" [key]="'U'" />
+          </button>
+        }
       </div>
-      @if (view.say; as say) {
+      @if (composing()) {
+        <app-update-composer
+          [subject]="subject()"
+          [current]="current()"
+          [busy]="busy()"
+          [refusal]="refusal()"
+          (posted)="posted.emit($event)"
+          (cancelled)="cancelled.emit()"
+        />
+      } @else if (update() && view.say; as say) {
         <p class="say" [class.bare]="say.bare">{{ say.text }}</p>
       }
     }
@@ -165,6 +204,69 @@ import type { StateView } from './idea-words';
     .say.bare {
       color: var(--text3);
     }
+    /* The prototype's .hbtn and .ub: the health a quiet button as wide as its word; Update 28 high, its padding pulled back so its word ends at the zone's edge. */
+    .health,
+    .update {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: var(--state-line);
+      padding: 0 var(--space-6);
+      border: 0;
+      border-radius: var(--radius-md);
+      background: none;
+      color: inherit;
+      font: inherit;
+      cursor: pointer;
+      transition: var(--transition-colors);
+    }
+    .health {
+      max-inline-size: calc(100% + 2 * var(--space-6));
+      margin-inline: calc(-1 * var(--space-6));
+    }
+    .update {
+      position: relative;
+      flex: none;
+      gap: var(--space-6);
+      margin-inline: auto calc(-1 * var(--space-8));
+      padding-inline: var(--space-8);
+      font-size: var(--quiet-size);
+      font-weight: calc((var(--fw-medium) + var(--fw-semibold)) / 2);
+      color: var(--text2);
+      white-space: nowrap;
+    }
+    .update svg {
+      inline-size: var(--space-14);
+      block-size: var(--space-14);
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .health:hover,
+    .update:hover,
+    .update[aria-expanded='true'] {
+      background: var(--hover);
+      color: var(--text);
+    }
+    .u-cap {
+      visibility: hidden;
+    }
+    :host-context(app-idea-row:focus-within) .u-cap {
+      visibility: visible;
+    }
+    @media (width < 640px), (hover: none) {
+      .u-cap {
+        display: none;
+      }
+    }
+    @media (width < 640px) {
+      .update::after {
+        content: '';
+        position: absolute;
+        inset: calc(-1 * var(--space-8)) calc(-1 * var(--space-4));
+      }
+    }
   `,
 })
 export class IdeaState {
@@ -173,4 +275,20 @@ export class IdeaState {
   readonly health = input(true);
   readonly delivery = input(true);
   readonly update = input(true);
+  /** The person may post an update here: Update and the health open the composer. */
+  readonly mayPost = input(false);
+  readonly composing = input(false);
+  /** The idea's title, for Update's and the field's names. */
+  readonly subject = input('');
+  /** The idea's health now, picked when the composer opens. */
+  readonly current = input<IdeaHealth | null>(null);
+  readonly busy = input(false);
+  readonly refusal = input<string | null>(null);
+  /** Update or the health: open (or close) the composer. */
+  readonly asked = output<void>();
+  readonly posted = output<UpdateDraft>();
+  readonly cancelled = output<void>();
+  protected readonly postName = computed(
+    () => $localize`Post an update on ${this.subject()}:title:`,
+  );
 }

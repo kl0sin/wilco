@@ -195,6 +195,25 @@ let adders = 0;
       outline: var(--focus-ring);
       outline-offset: var(--focus-offset);
     }
+    /* At Briefing's foot (the prototype's .badd): its own card, 44 px under the last section, the lines under it on the page. */
+    :host(.boxed) {
+      --adder-pad: var(--space-18);
+      --adder-in: 52px;
+      --boxed-gap: 44px;
+      margin-block-start: var(--boxed-gap);
+    }
+    :host(.boxed) .adder {
+      border-radius: var(--radius-lane);
+      background: var(--card);
+      box-shadow: var(--card-shadow);
+    }
+    :host(.boxed) .room {
+      box-shadow: none;
+    }
+    :host(.boxed) .preview {
+      background: none;
+      margin-block-start: var(--space-8);
+    }
     @media (width < 640px) {
       :host {
         --adder-pad: var(--space-16);
@@ -227,8 +246,12 @@ export class IdeaAdder {
   /** One sentence for translators, split around the title, which is a link. */
   protected readonly justWords = computed(() => {
     const group = this.just()?.group ?? '';
-    const [before = '', after = ''] =
-      $localize`Just put in: ${'\u0000'}:title:, under ${group}:group:.`.split('\u0000');
+    // Hidden by the list's filters, the idea has no group to name: the sentence says why it is not in sight.
+    const [before = '', after = ''] = (
+      group
+        ? $localize`Just put in: ${'\u0000'}:title:, under ${group}:group:.`
+        : $localize`Just put in: ${'\u0000'}:title:. Your filters hide it on the list.`
+    ).split('\u0000');
     return { before, after };
   });
 

@@ -122,6 +122,7 @@ export type SelectLook = 'field' | 'property' | 'pill';
       [attr.aria-describedby]="describedBy()"
       [attr.aria-disabled]="disabled() ? 'true' : null"
       [attr.aria-busy]="busy() ? 'true' : null"
+      [attr.tabindex]="roving() ? -1 : null"
       (click)="toggle()"
       (keydown)="key($event)"
     >
@@ -147,7 +148,7 @@ export type SelectLook = 'field' | 'property' | 'pill';
       </span>
       @if (busy()) {
         <span class="wl-spinner" aria-hidden="true"></span>
-      } @else if (look() === 'field' || (look() === 'property' && !disabled())) {
+      } @else if (look() === 'field' || (look() === 'property' && !disabled() && !quiet())) {
         <app-icon name="chevron-down" [size]="10" />
       }
     </button>
@@ -435,6 +436,10 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   readonly label = input<string>();
   /** A change runs: the old value stays, a spinner takes the chevron's place, and it does not open. */
   readonly busy = input(false, { transform: booleanAttribute });
+  /** The property look without its chevron: a value among others on a list's row (the Ideas row's facts), which reads as a control by its hover alone; its panel opens from the value's start, as the pill's does. */
+  readonly quiet = input(false, { transform: booleanAttribute });
+  /** Out of the Tab order: one stop of a list's row whose arrow keys reach it (the Ideas row's roving controls). */
+  readonly roving = input(false, { transform: booleanAttribute });
   /** The trigger's text while no option has the value ("Choose a person"). */
   readonly placeholder = input<string>();
   /** The option drawn in the trigger when the value is none of the options, and not offered in the list: a person no longer in the project who is still the assignee, a type the project no longer has. */
@@ -465,8 +470,10 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   protected readonly listboxId = `${this.base}-listbox`;
   protected readonly pushMargin = PUSH_MARGIN;
   protected readonly reasonId = `${this.base}-reason`;
-  protected readonly placed = computed(
-    () => ({ field: POSITIONS, property: PROPERTY_POSITIONS, pill: PILL_POSITIONS })[this.look()],
+  protected readonly placed = computed(() =>
+    this.quiet()
+      ? PILL_POSITIONS
+      : { field: POSITIONS, property: PROPERTY_POSITIONS, pill: PILL_POSITIONS }[this.look()],
   );
   /** Draws the options and the trigger's value when given; without it they are their labels, as text. */
   protected readonly optionTemplate = contentChild<SelectOptionTemplate<O>>(SelectOptionTemplate);

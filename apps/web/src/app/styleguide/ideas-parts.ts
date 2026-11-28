@@ -1,8 +1,20 @@
 import { Component, signal } from '@angular/core';
-import type { IdeaRow } from '@wilco/contracts';
+import type { IdeaFilters, IdeaRow } from '@wilco/contracts';
 import { IdeaAdder, type JustPut, type NewIdea } from '../ideas/idea-adder';
+import { showingSentence } from '../ideas/idea-filters';
 import { IdeaList } from '../ideas/idea-list';
-import { NO_SHARE, ROW_COLUMNS, ideaNumbered, ideasBoard } from '../ideas/testing';
+import { IdeaState } from '../ideas/idea-state';
+import { stateView } from '../ideas/idea-words';
+import { IdeasFilterBar } from '../ideas/ideas-filter-bar';
+import { IdeasShowing } from '../ideas/ideas-showing';
+import {
+  IDEA_FIELDS,
+  IDEA_PEOPLE,
+  NO_SHARE,
+  ROW_COLUMNS,
+  ideaNumbered,
+  ideasBoard,
+} from '../ideas/testing';
 import { Health, type HealthMark } from '../ui/atoms/health';
 import { ScaleTicks } from '../ui/atoms/scale-ticks';
 
@@ -127,5 +139,140 @@ export class IdeasRowParts {
       pitch:
         'Each cool box reports its temperature along the route, and the record goes with the delivery note; a reading out of range warns the driver and the planner before the parcel is handed over, and the pharmacy can download the whole trace from the tracking page.',
     },
+  ];
+}
+
+/** The status update's composer (ideas plan, task 3.1) in the row's state zone, the product's own `app-idea-state` at the zone's width on the card, beside the same zone at rest: open on IDEA-3 with its health picked, open with none picked on an idea with no update, busy, and refused. Invented data only. */
+@Component({
+  selector: 'app-ideas-composer-parts',
+  imports: [IdeaState],
+  template: `
+    <ul class="wl-card">
+      @for (sample of samples; track sample.name) {
+        <li [attr.data-sample]="sample.name">
+          <app-idea-state
+            [state]="sample.state"
+            [mayPost]="true"
+            [composing]="sample.composing"
+            [subject]="sample.idea.title"
+            [current]="sample.idea.latestUpdate?.health ?? null"
+            [busy]="sample.busy"
+            [refusal]="sample.refusal"
+          />
+        </li>
+      }
+    </ul>
+  `,
+  styles: `
+    /* The state zone's 420 px at 1440 (idea-row.ts), the full width of the card below 640. */
+    :host {
+      --state-zone: calc(var(--space-20) * 21);
+      display: block;
+    }
+    ul {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-24) var(--space-32);
+      margin: 0;
+      padding: var(--space-16) var(--space-20);
+      list-style: none;
+    }
+    li {
+      inline-size: var(--state-zone);
+      max-inline-size: 100%;
+    }
+  `,
+})
+export class IdeasComposerParts {
+  private readonly now = new Date(2026, 10, 27, 10, 0);
+  private readonly sample = (
+    name: string,
+    n: number,
+    composing: boolean,
+    busy = false,
+    refusal: string | null = null,
+  ) => {
+    const idea = ideaNumbered(n);
+    return { name, idea, state: stateView(idea, false, this.now), composing, busy, refusal };
+  };
+  protected readonly samples = [
+    this.sample('rest', 3, false),
+    this.sample('open', 3, true),
+    this.sample('none', 21, true),
+    this.sample('busy', 7, true, true),
+    this.sample('refused', 9, true, false, $localize`The update was not posted. Try again.`),
+  ];
+}
+
+const pickOf = (field: (typeof IDEA_FIELDS)[keyof typeof IDEA_FIELDS], label: string) =>
+  field.options.find((option) => option.label === label)!.id;
+
+/** The Ideas list's filter bar and Showing line (ideas plan, task 3.4), the product's own `app-ideas-filter-bar` and `app-ideas-showing`: the bar at rest and with two filters (its More opened by a test), then the Showing line's sentences as the list words them, the last with Clear filters. Invented data only. */
+@Component({
+  selector: 'app-ideas-filter-parts',
+  imports: [IdeasFilterBar, IdeasShowing],
+  template: `
+    @for (bar of bars; track bar.name) {
+      <div class="bar" [attr.data-sample]="bar.name">
+        <app-ideas-filter-bar [filters]="bar.filters" [board]="board" [people]="people" />
+      </div>
+    }
+    <ul>
+      @for (line of lines; track line.text) {
+        <li><app-ideas-showing [text]="line.text" [clearable]="line.clearable" /></li>
+      }
+    </ul>
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+    .bar {
+      margin-block-end: var(--space-16);
+    }
+    ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+  `,
+})
+export class IdeasFilterParts {
+  protected readonly board = ideasBoard();
+  protected readonly people = Object.values(IDEA_PEOPLE);
+  private readonly names = new Map(this.people.map((person) => [person.id, person.name]));
+  protected readonly bars: { name: string; filters: IdeaFilters }[] = [
+    { name: 'rest', filters: {} },
+    {
+      name: 'two',
+      filters: {
+        health: ['at_risk'],
+        fields: { [IDEA_FIELDS.area.id]: [pickOf(IDEA_FIELDS.area, 'Billing')] },
+      },
+    },
+  ];
+  private readonly said = (filters: IdeaFilters) =>
+    showingSentence(filters, this.board, this.names);
+  protected readonly lines = [
+    { text: this.said({}), clearable: false },
+    {
+      text: this.said({ fields: { [IDEA_FIELDS.area.id]: [pickOf(IDEA_FIELDS.area, 'Billing')] } }),
+      clearable: true,
+    },
+    {
+      text: this.said({
+        fields: { [IDEA_FIELDS.horizon.id]: [pickOf(IDEA_FIELDS.horizon, 'Now')] },
+      }),
+      clearable: true,
+    },
+    { text: this.said({ health: ['at_risk'] }), clearable: true },
+    { text: this.said({ owner: [IDEA_PEOPLE.tom.id] }), clearable: true },
+    {
+      text: this.said({
+        fields: { [IDEA_FIELDS.segments.id]: [pickOf(IDEA_FIELDS.segments, 'Pharma')] },
+      }),
+      clearable: true,
+    },
+    { text: this.said({ health: ['at_risk'], owner: [IDEA_PEOPLE.tom.id] }), clearable: true },
   ];
 }
