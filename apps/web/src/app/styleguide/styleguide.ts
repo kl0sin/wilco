@@ -38,7 +38,7 @@ import { PlanningParts } from './planning-parts';
 import { BoardParts } from './board-parts';
 import { CommandParts } from './command-parts';
 import { EpicParts } from './epic-parts';
-import { IdeasParts } from './ideas-parts';
+import { IdeasParts, IdeasRowParts } from './ideas-parts';
 import { ValueLabels } from './value-labels';
 import { SharedControls } from './shared-controls';
 import { SAMPLE_PAGES } from './styleguide-page';
@@ -97,6 +97,7 @@ class SampleToasts {
     CommandParts,
     EpicParts,
     IdeasParts,
+    IdeasRowParts,
     ValueLabels,
   ],
   providers: [

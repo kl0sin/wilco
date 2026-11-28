@@ -46,6 +46,8 @@ const STYLEGUIDE_SHOWS = [
   'issues/links-section.ts',
   'issues/epic-filter.ts',
   'issues/testing.ts',
+  'ideas/idea-list.ts',
+  'ideas/testing.ts',
   'settings/deleted-row.ts',
   'settings/time-zones.ts',
   'settings/zone-select.ts',

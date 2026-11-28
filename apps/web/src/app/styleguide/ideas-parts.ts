@@ -1,4 +1,7 @@
 import { Component } from '@angular/core';
+import type { IdeaRow } from '@wilco/contracts';
+import { IdeaList } from '../ideas/idea-list';
+import { NO_SHARE, ROW_COLUMNS, ideaNumbered, ideasBoard } from '../ideas/testing';
 import { Health, type HealthMark } from '../ui/atoms/health';
 import { ScaleTicks } from '../ui/atoms/scale-ticks';
 
@@ -62,4 +65,60 @@ export class IdeasParts {
   ];
   protected readonly levels = ['very low', 'low', 'medium', 'high', 'very high'];
   protected readonly reach = ['A few customers', 'Many customers', 'Most customers'];
+}
+
+const health = (n: number, change: Partial<NonNullable<IdeaRow['latestUpdate']>>): IdeaRow => {
+  const idea = ideaNumbered(n);
+  return { ...idea, latestUpdate: { ...idea.latestUpdate!, ...change } };
+};
+
+/** The Ideas list's row, "Two zones" (ideas plan, task 2.3), in the list's own markup and card on Friday 27 November 2026: on track with a share and "from", at risk, off track with a health alone, no update with "Raised by", "Nothing attached yet", Shipped, Not doing, and a 255-character title with a long pitch. Invented data only. */
+@Component({
+  selector: 'app-ideas-row-parts',
+  imports: [IdeaList],
+  template: `
+    <div class="wl-card">
+      <app-idea-list
+        [rows]="rows"
+        [columns]="columns"
+        [fields]="board.fields"
+        [statuses]="board.statuses"
+        [onBoard]="true"
+        [now]="now"
+      />
+    </div>
+  `,
+  styles: `
+    /* As wide as the list's card on a 1440 px screen, so the samples wrap as the list does. */
+    :host {
+      --list-width: 1128px;
+      display: block;
+      max-inline-size: var(--list-width);
+    }
+  `,
+})
+export class IdeasRowParts {
+  protected readonly board = ideasBoard();
+  protected readonly columns = ROW_COLUMNS;
+  protected readonly now = new Date(2026, 10, 27, 10, 0);
+  protected readonly rows: IdeaRow[] = [
+    ideaNumbered(3),
+    ideaNumbered(7),
+    health(9, { body: '' }),
+    ideaNumbered(21),
+    { ...ideaNumbered(24), delivery: NO_SHARE },
+    ideaNumbered(5),
+    ideaNumbered(11),
+    {
+      ...ideaNumbered(22),
+      key: 'IDEA-40',
+      title:
+        'Pharma deliveries keep a temperature record from the depot to the patient’s door, and every reading of every cool box along the route goes with the delivery note, so a pharmacy can show an inspector the whole cold chain without asking us for anything at all'.slice(
+          0,
+          255,
+        ),
+      pitch:
+        'Each cool box reports its temperature along the route, and the record goes with the delivery note; a reading out of range warns the driver and the planner before the parcel is handed over, and the pharmacy can download the whole trace from the tracking page.',
+    },
+  ];
 }
