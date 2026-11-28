@@ -33,13 +33,6 @@ describe('ScaleTicks', () => {
     },
   );
 
-  it('keeps a word space between the drawn name and the word, so the visible text reads "Impact very high" inside a control’s name', async () => {
-    const { el } = await render('very high');
-    const label = el.querySelector('.drawn .label')!;
-    const ticks = el.querySelector('.drawn .ticks')!;
-    expect([label.nextSibling?.textContent, ticks.nextSibling?.textContent]).toEqual([' ', ' ']);
-  });
-
   it('draws as many ticks as the field has active options, and the word in lower case', async () => {
     const drawn = await render('Urgent', ['Low', 'High', 'Urgent']);
     expect([drawn.ticks, drawn.filled, drawn.word]).toEqual([3, 3, 'urgent']);

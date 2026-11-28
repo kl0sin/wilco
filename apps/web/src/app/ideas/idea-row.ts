@@ -524,15 +524,7 @@ export class IdeaRow {
     const name = field.role === 'horizon' ? null : field.name;
     const list: FieldChoice[] = field.options
       .filter((option) => !option.retired)
-      .map((option) => ({
-        value: option.id,
-        label: option.label,
-        // The trigger is named by what it shows: "Impact very high", "Region North".
-        ...(name === null ? {} : { shownAs: `${name} ${option.label}` }),
-        look,
-        name,
-        levels,
-      }));
+      .map((option) => ({ value: option.id, label: option.label, look, name, levels }));
     return this.valueOf(field) === null
       ? list
       : [
@@ -555,14 +547,11 @@ export class IdeaRow {
         levels,
       };
     const held = field.options.find((option) => option.id === value);
-    const label = held?.label ?? $localize`Unknown option`;
-    const name = field.role === 'horizon' ? null : field.name;
     return {
       value,
-      label,
-      ...(name === null ? {} : { shownAs: `${name} ${label}` }),
+      label: held?.label ?? $localize`Unknown option`,
       look: field.look === 'scale' ? 'scale' : 'value',
-      name,
+      name: field.role === 'horizon' ? null : field.name,
       levels,
     };
   }
