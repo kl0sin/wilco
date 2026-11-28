@@ -321,6 +321,10 @@ describe('LinkPicker', () => {
       'duplicates',
       'is duplicated by',
     ]);
+    // Never the delivers wordings: work is attached from the idea's Delivered by (Ideas plan call 5).
+    expect(el.querySelector('fieldset')?.textContent).not.toMatch(
+      /delivers the idea|is delivered by/,
+    );
     expect(radios.every((radio) => radio.type === 'radio')).toBe(true);
     expect(new Set(radios.map((radio) => radio.name)).size).toBe(1);
     expect(radios.map((radio) => radio.checked)).toEqual([false, true, false, false, false]);

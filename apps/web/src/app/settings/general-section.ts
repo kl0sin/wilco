@@ -192,7 +192,7 @@ export class GeneralSection implements HasDraft {
 
   protected edit(field: Field, value: string): void {
     if (field === 'visibility') {
-      if (value !== 'organisation' && value !== 'private') return;
+      if (value !== 'organisation' && value !== 'organisation_read' && value !== 'private') return;
       this.visibility.set(value);
     } else {
       this[field].set(value);
@@ -286,6 +286,13 @@ export class GeneralSection implements HasDraft {
   /** Decision 16: who gains or loses sight of the project, said before it happens. */
   private question(project: ProjectDetail, to: Visibility) {
     const name = project.name;
+    if (to === 'organisation_read')
+      return {
+        heading: $localize`Let only the members of ${name}:name: change it?`,
+        body: $localize`Everyone in the organisation still reads ${name}:name: and its issues. Only its members, and organisation Owners and Admins, change them.`,
+        action: $localize`Save`,
+        tone: 'default' as const,
+      };
     return to === 'private'
       ? {
           heading: $localize`Make ${name}:name: private?`,

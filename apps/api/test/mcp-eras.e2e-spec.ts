@@ -14,6 +14,7 @@ const READ_TOOLS = [
   'get_issue_history',
   'get_project_schema',
   'list_comments',
+  'list_ideas',
   'list_projects',
   'search_issues',
 ];
@@ -24,6 +25,7 @@ const WRITE_TOOLS = [
   'edit_comment',
   'link_issues',
   'move_issues_to_sprint',
+  'post_status_update',
   'set_parent',
   'start_issue',
   'transition_issue',
@@ -40,7 +42,7 @@ describe('MCP end to end', () => {
   afterAll(() => f?.app.close());
 
   it.each(ERAS)(
-    'lists nine tools to a read token and eighteen to a write token (%s)',
+    'lists ten tools to a read token and twenty-two to a write token (%s)',
     async (era) => {
       for (const [scope, expected] of [
         ['issues:read', READ_TOOLS],

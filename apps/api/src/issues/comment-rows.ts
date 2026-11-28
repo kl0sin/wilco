@@ -1,5 +1,5 @@
 import type { Comment, IdeaHealth, Via } from '@wilco/contracts';
-import { type Kysely, type SqlBool, sql } from 'kysely';
+import { type Kysely, type RawBuilder, type SqlBool, sql } from 'kysely';
 import type { DB } from '../db/db.types.js';
 import { httpsImage } from '../people/https-image.js';
 import { apiError } from '../http/api-error.js';
@@ -70,4 +70,27 @@ export async function readComments(
       ];
     }),
   );
+}
+
+/** The newest live status update of the issue `issueId` names (Ideas design, "Status updates"), as a subquery for a lateral join: the one whose `commented` event is newest, by its time then the event's id, never by the comment's own id, which a client may send. Walks `issue_comment_updates`; its columns are the comment's id, body, health, author_id and edited_at and the event's occurred_at. The one definition the board's reads and `newestUpdates` share. */
+export const newestUpdateOf = (issueId: RawBuilder<unknown>) => sql`(
+  select c.id, c.body, c.health, c.author_id, c.edited_at, e.occurred_at
+  from issue_comment c
+  join issue_event e on e.comment_id = c.id and e.kind = 'commented'
+  where c.issue_id = ${issueId} and c.health is not null and c.deleted_at is null
+  order by e.occurred_at desc, e.id desc
+  limit 1
+)`;
+
+/** Each idea's newest live status update by `newestUpdateOf`. Ideas with no live update are absent. */
+export async function newestUpdates(
+  db: Kysely<DB>,
+  ideaIds: readonly string[],
+): Promise<Map<string, string>> {
+  if (ideaIds.length === 0) return new Map();
+  const { rows } = await sql<{ issue_id: string; comment_id: string }>`
+    select i.id as issue_id, u.id as comment_id
+    from unnest(${[...ideaIds]}::uuid[]) as i(id)
+    cross join lateral ${newestUpdateOf(sql.ref('i.id'))} u`.execute(db);
+  return new Map(rows.map((row) => [row.issue_id, row.comment_id]));
 }

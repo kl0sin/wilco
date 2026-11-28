@@ -41,7 +41,9 @@ export function changeSentence(change: ConfigChange, projectName: string, locale
     case 'project_visibility_changed':
       return change.to === 'private'
         ? $localize`made ${projectName}:project: private`
-        : $localize`made ${projectName}:project: visible to everyone in the organisation`;
+        : change.to === 'organisation_read'
+          ? $localize`made ${projectName}:project: read by everyone in the organisation and changed by its members`
+          : $localize`made ${projectName}:project: visible to everyone in the organisation`;
     case 'project_archived':
       return $localize`archived ${projectName}:project:`;
     case 'project_unarchived':

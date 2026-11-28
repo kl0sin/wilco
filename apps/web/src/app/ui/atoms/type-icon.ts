@@ -21,12 +21,15 @@ import { Component, computed, input } from '@angular/core';
     [data-icon='epic'] {
       --type-icon-tone: var(--type-epic);
     }
+    [data-icon='idea'] {
+      --type-icon-tone: var(--text2);
+    }
   `,
 })
 export class TypeIcon {
   readonly icon = input.required<string>();
   readonly name = input.required<string>();
   protected readonly drawn = computed(() =>
-    ['task', 'bug', 'epic'].includes(this.icon()) ? this.icon() : 'task',
+    ['task', 'bug', 'epic', 'idea'].includes(this.icon()) ? this.icon() : 'task',
   );
 }

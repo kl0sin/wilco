@@ -335,6 +335,7 @@ export class Styleguide {
     { icon: 'task', name: $localize`Task` },
     { icon: 'bug', name: $localize`Bug` },
     { icon: 'epic', name: $localize`Epic` },
+    { icon: 'idea', name: $localize`Idea` },
     { icon: 'story', name: $localize`Story` },
   ];
   protected readonly priorities: readonly { value: Priority; name: string }[] = [

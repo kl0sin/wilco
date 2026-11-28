@@ -34,6 +34,11 @@ describe('changeSentence', () => {
       { action: 'project_visibility_changed', from: 'private', to: 'organisation' },
       'made Fleet visible to everyone in the organisation',
     ],
+    [
+      'project_visibility_changed to read by the organisation',
+      { action: 'project_visibility_changed', from: 'organisation', to: 'organisation_read' },
+      'made Fleet read by everyone in the organisation and changed by its members',
+    ],
     ['project_archived', { action: 'project_archived' }, 'archived Fleet'],
     ['project_unarchived', { action: 'project_unarchived' }, 'unarchived Fleet'],
     [

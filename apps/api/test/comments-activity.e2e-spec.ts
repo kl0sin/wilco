@@ -268,6 +268,28 @@ describe('IssueService.activity', () => {
     );
   });
 
+  // A status update is a comment with a health (Ideas design, "Status updates"): Everything carries it with its health, Comments leaves it out, Changes keeps only a deleted one, as a deleted comment.
+  it('carries a status update’s health under Everything, leaves it out of Comments, and keeps only a deleted one under Changes', async () => {
+    const issueId = await seedIssue(40);
+    const plain = await seedComment(issueId, jan.userId, 'Asked the depots.', { at: at(1) });
+    const live = await seedComment(issueId, jan.userId, 'Two depots wait.', { at: at(2) });
+    const gone = await seedComment(issueId, jan.userId, 'Off track.', { at: at(3) });
+    await rows(sql`update issue_comment set health = 'at_risk' where id = ${live}::uuid`);
+    await rows(sql`update issue_comment set health = 'off_track' where id = ${gone}::uuid`);
+    await deleteComment(gone, jan.userId);
+    const healths = async (show: 'everything' | 'comments' | 'changes') =>
+      (await activity('DSP-40', { show, pageSize: 50 })).items.flatMap((item) =>
+        item.type === 'comment' ? [[item.id, item.health]] : [],
+      );
+    expect(await healths('everything')).toEqual([
+      [gone, 'off_track'],
+      [live, 'at_risk'],
+      [plain, null],
+    ]);
+    expect(await healths('comments')).toEqual([[plain, null]]);
+    expect(await healths('changes')).toEqual([[gone, 'off_track']]);
+  });
+
   it('answers a change and a comment of one request and one time as two entries, and the change parses', async () => {
     const issue = await seedIssue(5);
     const request = (await one(sql<{ id: string }>`select uuidv7() as id`)).id;

@@ -10,6 +10,7 @@ import { seedChangeAt } from './support/comments.js';
 import { one, rows } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
+import { deliveryIssue, putIdea, startBoard, startDelivery } from './support/ideas.js';
 import { seedIssue, seedLink, setDeleted } from './support/links.js';
 
 // History and Activity work out a link event's words when they are read, at the reader's visibility, on both issues (links plan, task 1.6; design "History and Activity read links at read time"). Piotr reads Dispatch (DSP) and Depot floor (DPF), and not Harbour (HRB).
@@ -211,6 +212,37 @@ describe('link events in history and Activity', () => {
     // Anna sees both rows in the one entry.
     const [full] = (await history(a.key, f.anna)).items;
     expect(full?.changes.map((change) => change.kind)).toEqual(['field_changed', 'link_added']);
+  });
+
+  // The two wordings of the delivers link (Ideas design, "The delivers link"), attached and detached through the routes: each end's history says it from its side, Harbour's work stays hidden from Piotr.
+  it('words a delivers link from both ends, attached and detached, and leaves a hidden end’s out', async () => {
+    await startBoard(f);
+    await startDelivery(f, 'SHP', 'Shipping');
+    const idea = await putIdea(f, 'Drivers can work a whole shift without signal');
+    const epic = await deliveryIssue(f, 'SHP', 'Driver app works offline', { epic: true });
+    const harbour = await issue('HRB', 'Crane app works offline');
+    const made = (
+      await as(f.anna)
+        .post(`/issues/${idea.key}/links`, { as: 'delivered_by', other: epic.key })
+        .expect(201)
+    ).body as { id: string };
+    await as(f.anna)
+      .post(`/issues/${harbour.key}/links`, { as: 'delivers', other: idea.key })
+      .expect(201);
+    await as(f.anna).delete(`/issues/${epic.key}/links/${made.id}`).expect(204);
+    const words = {
+      [idea.key]: [`link_removed delivered_by ${epic.key}`, `link_added delivered_by ${epic.key}`],
+      [epic.key]: [`link_removed delivers ${idea.key}`, `link_added delivers ${idea.key}`],
+    };
+    for (const [key, expected] of Object.entries(words)) {
+      expect(fromHistory(await history(key)), key).toEqual(expected);
+      expect(fromActivity(await activity(key)), key).toEqual(expected);
+    }
+    expect(fromHistory(await history(idea.key, f.anna))).toEqual([
+      `link_removed delivered_by ${epic.key}`,
+      `link_added delivered_by ${harbour.key}`,
+      `link_added delivered_by ${epic.key}`,
+    ]);
   });
 
   it('answers the issue’s other entries as before: a link adds entries and changes no other one', async () => {

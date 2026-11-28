@@ -193,8 +193,8 @@ describe('links between issues', () => {
     }
   });
 
-  // Until the delivers rules are built (Ideas plan, task 1.5, which replaces this case): no caller makes a delivers link.
-  it('makes no delivers link yet, from either end: 422, nothing written', async () => {
+  // A delivers link needs an idea at one end (Ideas design, "The delivers link", rule 1; its cases are in ideas-delivers.e2e-spec.ts): between two delivery issues it is refused.
+  it('makes no delivers link between two issues of delivery projects, from either end: 422, nothing written', async () => {
     const a = await issue('DSP', 'Driver app works offline in tunnels');
     const b = await issue('DSP', 'Stop sheet keeps the last signal');
     for (const as of ['delivers', 'delivered_by'])
@@ -204,7 +204,7 @@ describe('links between issues', () => {
           statusCode: 422,
           code: 'validation_failed',
           message: 'Some fields are not valid.',
-          fields: { as: 'invalid_value' },
+          fields: { other: 'not_idea' },
         });
     expect(await live(a.id, b.id)).toEqual([]);
   });

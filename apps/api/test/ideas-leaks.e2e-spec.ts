@@ -1,0 +1,245 @@
+import type { Client } from '@modelcontextprotocol/client';
+import {
+  type Issue,
+  issueListItemSchema,
+  issueSchema,
+  projectDetailSchema,
+} from '@wilco/contracts';
+import { sql } from 'kysely';
+import { signInAs } from './support/auth.js';
+import { rows } from './support/db.js';
+import { type Fleet, startFleet } from './support/fleet.js';
+import { client, type Person } from './support/http.js';
+import { deliveryIssue, putIdea, startBoard, startDelivery } from './support/ideas.js';
+import { callTool, mcpClient, tokenFor } from './support/mcp.js';
+
+// The transparency exception, exactly (Ideas design; plan task 1.7, merge bar line 2). Dispatch (DSP) is private to Anna K. and Tom R.; Depot floor (DPF) is read by everyone. IDEA-1 is delivered by a hidden Dispatch epic of 13 issues (7 done), a hidden Dispatch task, and a visible Depot floor epic of 2 issues (1 done). Piotr is on the board, Jan S. is not; neither reads Dispatch. A reader without Dispatch learns the share, the hidden epic's title and that other hidden work exists, nothing more, by REST and by MCP.
+
+/** Every place in `value` (a key or a value, at any depth) that holds one of `strings` or equals one of `numbers`, with its path. */
+export function leaksIn(
+  value: unknown,
+  strings: readonly string[],
+  numbers: readonly number[],
+  path = '$',
+): string[] {
+  if (typeof value === 'string')
+    return strings.filter((s) => value.includes(s)).map((s) => `${path} holds ${s}`);
+  if (typeof value === 'number') return numbers.includes(value) ? [`${path} is ${value}`] : [];
+  if (Array.isArray(value))
+    return value.flatMap((item, i) => leaksIn(item, strings, numbers, `${path}[${i}]`));
+  if (value !== null && typeof value === 'object')
+    return Object.entries(value).flatMap(([key, item]) => [
+      ...strings.filter((s) => key.includes(s)).map((s) => `${path} has the key ${s}`),
+      ...leaksIn(item, strings, numbers, `${path}.${key}`),
+    ]);
+  return [];
+}
+
+describe('the transparency exception', () => {
+  let f: Fleet;
+  let jan: Person;
+  let tom: Person;
+  let idea: Issue;
+  let visibleEpic: Issue;
+  let visibleChildren: Issue[];
+  let visibleLinkId: string;
+  const hidden = { strings: [] as string[], numbers: [6, 7, 8, 13, 14, 15, 16] };
+  const as = (who: Person) => client(f.app, who);
+  const HIDDEN_EPIC = 'Handheld scanners keep scanning without network';
+  const statusId = async (key: string, name: string) => {
+    const project = projectDetailSchema.parse((await as(f.anna).get(`/projects/${key}`)).body);
+    return project.statuses.find((s) => s.name === name)?.id ?? '';
+  };
+  const done = async (issue: Issue, status: string) => {
+    const now = issueSchema.parse((await as(f.anna).get(`/issues/${issue.key}`)).body);
+    await as(f.anna)
+      .post(`/issues/${issue.key}/transition`, {
+        version: now.version,
+        toStatusId: await statusId(issue.projectKey, status),
+      })
+      .expect(200);
+  };
+  const attach = async (work: Issue) =>
+    (
+      (
+        await as(f.anna)
+          .post(`/issues/${idea.key}/links`, { as: 'delivered_by', other: work.key })
+          .expect(201)
+      ).body as { id: string }
+    ).id;
+  const expectNoLeak = (answer: unknown) =>
+    expect(leaksIn(answer, hidden.strings, hidden.numbers)).toEqual([]);
+
+  beforeAll(async () => {
+    f = await startFleet();
+    jan = await signInAs(f.app, 'jan@example.com', 'Jan S.');
+    tom = await signInAs(f.app, 'tom@example.com', 'Tom R.');
+    await startBoard(f);
+    await as(f.anna)
+      .put(`/projects/IDEA/members/${f.piotr.userId}`, { role: 'Member' })
+      .expect(200);
+    await startDelivery(f, 'DSP', 'Dispatch', 'private');
+    await as(f.anna).put(`/projects/DSP/members/${tom.userId}`, { role: 'Member' }).expect(200);
+    await startDelivery(f, 'DPF', 'Depot floor');
+    // Dispatch's statuses get names no other project has, so a status name in an answer can only be Dispatch's.
+    const dsp = projectDetailSchema.parse((await as(f.anna).get('/projects/DSP')).body);
+    let version = dsp.configVersion;
+    for (const [from, to] of [
+      ['To do', 'Waiting at the hub'],
+      ['Done', 'Signed off by dispatch'],
+    ] as const) {
+      const status = dsp.statuses.find((s) => s.name === from);
+      const answer = await as(f.anna)
+        .patch(`/projects/DSP/statuses/${status?.id}`, { version, name: to })
+        .expect(200);
+      version = (answer.body as { project: { configVersion: number } }).project.configVersion;
+    }
+
+    idea = await putIdea(f, 'Drivers can work a whole shift without signal');
+    const epic = await deliveryIssue(f, 'DSP', HIDDEN_EPIC, { epic: true });
+    const children: Issue[] = [];
+    for (let n = 1; n <= 13; n++)
+      children.push(await deliveryIssue(f, 'DSP', `Tunnel sync step ${n}`, { parent: epic.id }));
+    for (const child of children.slice(0, 7)) await done(child, 'Signed off by dispatch');
+    const task = await deliveryIssue(f, 'DSP', 'Driver rota export');
+    await as(f.anna)
+      .patch(`/issues/${task.key}`, { version: task.version, assigneeId: tom.userId })
+      .expect(200);
+    visibleEpic = await deliveryIssue(f, 'DPF', 'Dock doors report their state', { epic: true });
+    visibleChildren = [
+      await deliveryIssue(f, 'DPF', 'Door sensor on dock 4', { parent: visibleEpic.id }),
+      await deliveryIssue(f, 'DPF', 'Door sensor on dock 5', { parent: visibleEpic.id }),
+    ];
+    await done(visibleChildren[0] as Issue, 'Done');
+    const hiddenLinks = [await attach(epic), await attach(task)];
+    visibleLinkId = await attach(visibleEpic);
+
+    // Everything of Dispatch a reader must not learn: its key and name, its statuses, every hidden issue's key, title and id, its assignee, the hidden links and the project's id.
+    const ids = await rows(
+      sql<{ id: string }>`
+        select id from project where key = 'DSP'
+        union all select s.id from status s join project p on p.id = s.project_id where p.key = 'DSP'
+        union all select i.id from issue i join project p on p.id = i.project_id where p.key = 'DSP'`,
+    );
+    hidden.strings = [
+      'DSP',
+      'Dispatch',
+      'Waiting at the hub',
+      'Signed off by dispatch',
+      'Tunnel sync step',
+      'Driver rota export',
+      'Tom R.',
+      tom.userId,
+      ...hiddenLinks,
+      ...ids.map((row) => row.id),
+    ];
+  });
+  afterAll(() => f?.app.close());
+
+  it('the walk finds a planted leak of each kind', () => {
+    const planted = {
+      items: [{ key: 'DSP-3' }, { title: 'Tunnel sync step 2' }, { todo: 13 }],
+      [tom.userId]: true,
+    };
+    expect(leaksIn(planted, hidden.strings, hidden.numbers)).toEqual([
+      '$.items[0].key holds DSP',
+      '$.items[1].title holds Tunnel sync step',
+      '$.items[2].todo is 13',
+      '$ has the key ' + tom.userId,
+    ]);
+  });
+
+  for (const reader of ['piotr', 'jan'] as const) {
+    it(`gives ${reader === 'piotr' ? 'Piotr, on the board,' : 'Jan S., off the board,'} the share over the whole set, the hidden epic's title and that other work exists, and nothing else`, async () => {
+      const who = reader === 'piotr' ? f.piotr : jan;
+      const state = (await as(who).get(`/ideas/${idea.key}`).expect(200)).body;
+      // The whole answer on this fixed fixture: 16 issues, 8 done; the visible epic as the list reads it.
+      const visible = issueListItemSchema.parse(
+        (await as(who).get(`/issues/${visibleEpic.key}`).expect(200)).body,
+      );
+      expect(state).toEqual({
+        latestUpdate: null,
+        doneWords: null,
+        delivery: { attached: true, empty: false, done: 50, inProgress: 0, doneWeekAgo: 0 },
+        items: [
+          {
+            visible: true,
+            level: 'epic',
+            issue: visible,
+            project: { key: 'DPF', name: 'Depot floor' },
+            children: { todo: 1, inProgress: 0, done: 1 },
+            linkId: visibleLinkId,
+          },
+          { visible: false, level: 'epic', title: HIDDEN_EPIC },
+        ],
+        otherHiddenWork: true,
+      });
+      expectNoLeak(state);
+      const board = (await as(who).get('/ideas').expect(200)).body as {
+        items: { key: string }[];
+      };
+      expectNoLeak(board);
+      expect(board.items.find((row) => row.key === idea.key)).toMatchObject({
+        delivery: { attached: true, empty: false, done: 50, inProgress: 0, doneWeekAgo: 0 },
+      });
+      // Nowhere else: the idea's links, its Activity and its own answer keep the links' rule.
+      const links = (await as(who).get(`/issues/${idea.key}/links`).expect(200)).body as {
+        items: { issue: { key: string } }[];
+      };
+      expect(links.items.map((l) => l.issue.key)).toEqual([visibleEpic.key]);
+      expectNoLeak(links);
+      expectNoLeak((await as(who).get(`/issues/${idea.key}/activity`).expect(200)).body);
+      expectNoLeak((await as(who).get(`/issues/${idea.key}`).expect(200)).body);
+      expect(leaksIn(state, [HIDDEN_EPIC], [])).toEqual(['$.items[1].title holds ' + HIDDEN_EPIC]);
+    });
+  }
+
+  it('gives Tom R., who reads Dispatch, the hidden epic as a visible row and no other hidden work', async () => {
+    const state = (await as(tom).get(`/ideas/${idea.key}`).expect(200)).body as {
+      items: { visible: boolean; issue?: { title: string } }[];
+      otherHiddenWork: boolean;
+    };
+    expect(state.items.map((item) => [item.visible, item.issue?.title])).toEqual([
+      [true, HIDDEN_EPIC],
+      [true, 'Driver rota export'],
+      [true, 'Dock doors report their state'],
+    ]);
+    expect(state.otherHiddenWork).toBe(false);
+  });
+
+  describe('over MCP, for a token limited away from Dispatch', () => {
+    let mcp: Client;
+    beforeAll(async () => {
+      const ids = await rows(
+        sql<{ id: string }>`select id from project where key in ('IDEA', 'DPF') order by key`,
+      );
+      const token = await tokenFor(f.app, f.anna, { projectIds: ids.map((row) => row.id) });
+      mcp = await mcpClient(f.app, token.secret, 'modern');
+    });
+    afterAll(() => mcp?.close());
+
+    it('get_issue on the idea says the share, the hidden epic’s title and the other work, and nothing more', async () => {
+      const answer = await callTool(mcp, 'get_issue', { key: idea.key });
+      expect(answer.isError).toBe(false);
+      expect(answer.text).toContain('Delivery: 50% done');
+      expect(answer.text).toContain(`An epic you cannot open: ${HIDDEN_EPIC}`);
+      expect(answer.text).toContain('and other work you cannot open');
+      expect(answer.text).toContain(
+        `${visibleEpic.key} Dock doors report their state (epic, 50% done)`,
+      );
+      expect(leaksIn(answer.text, hidden.strings, [])).toEqual([]);
+      expectNoLeak(answer.structured);
+      expect(answer.structured?.['idea']).toEqual(
+        (await as(f.piotr).get(`/ideas/${idea.key}`)).body,
+      );
+    });
+
+    it('list_ideas says the share and nothing of Dispatch', async () => {
+      const answer = await callTool(mcp, 'list_ideas', {});
+      expect(answer.isError).toBe(false);
+      expect(answer.text).toContain(`${idea.key} ${idea.title}: No update yet, 50% done`);
+      expect(leaksIn(answer.text, hidden.strings, [])).toEqual([]);
+      expectNoLeak(answer.structured);
+    });
+  });
+});

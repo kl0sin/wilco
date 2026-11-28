@@ -310,6 +310,27 @@ describe('comments over /api/v1', () => {
         });
       expect((await eventRows()).length).toBe(before);
     });
+    // The edit's body is checked by the comment's own rule once the comment is read (Ideas design, "The body"): a blank edit of a comment is the same 422 as before, and of a made-up id the made-up id's 404.
+    it('checks an edit’s body after the comment is read: a blank body 422 on a comment, the 404 on a made-up id, nothing written', async () => {
+      const comment = await added(f.piotr, 'DSP-1', { body: 'Gate camera fitted.' });
+      const before = (await eventRows()).length;
+      await as(f.piotr)
+        .patch(`/comments/${comment.id}`, { body: ' \n\t ', version: 1 })
+        .expect(422, {
+          statusCode: 422,
+          code: 'validation_failed',
+          message: 'Some fields are not valid.',
+          fields: { body: 'custom' },
+        });
+      await as(f.piotr)
+        .patch(`/comments/${comment.id}`, { body: 'x'.repeat(50_001), version: 1 })
+        .expect(422);
+      await as(f.piotr)
+        .patch('/comments/019aa0c0-0000-7000-8000-00000000dead', { body: '', version: 1 })
+        .expect(404);
+      expect((await eventRows()).length).toBe(before);
+      expect((await stored(comment.id)).body).toBe('Gate camera fitted.');
+    });
     it('answers 50,000 three-byte characters with the JSON 413 and writes nothing (decision 23)', async () => {
       const before = await one(sql<{ n: number }>`select count(*)::int as n from issue_comment`);
       const response = await request(f.app.getHttpServer())

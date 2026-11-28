@@ -4,6 +4,7 @@ import {
   type ActivityItem,
   type ActivityPage,
   type ActivityShow,
+  type StatusUpdates,
   type CreateIssue,
   type CustomValue,
   type DeletedIssue,
@@ -71,6 +72,7 @@ import { shownFields, toProjectField } from '../projects/project-detail.js';
 import { commentNotFound, readComments } from './comment-rows.js';
 import { actorColumns, json, peopleById } from './history-rows.js';
 import { hasLiveChild, letGoOldChildren, liveParents, lockEpic, nextEpicColor } from './epics.js';
+import { countingIdeas } from './delivers.js';
 import { parseIssueKey } from './issue-key.js';
 import { fillLinks, visibleLinkEvent } from './link-rows.js';
 import { childCounts, epicList, NO_CHILDREN } from './epic-rows.js';
@@ -219,7 +221,7 @@ export class IssueService {
                 .where('kind', '=', 'created')
                 .where('actor_id', '=', caller.userId)
                 .executeTakeFirst());
-            const repeat = mine ? await this.load(trx, idIs(input.id)) : undefined;
+            const repeat = mine ? await this.load(trx, access, idIs(input.id)) : undefined;
             if (!repeat) throw refuse.idConflict();
             return { issue: repeat.issue, created: false };
           }
@@ -330,7 +332,7 @@ export class IssueService {
             kind: 'created',
           })
           .execute();
-        const loaded = await this.load(trx, idIs(issueId));
+        const loaded = await this.load(trx, access, idIs(issueId));
         if (!loaded) throw new Error('The issue just created cannot be read back.');
         return { issue: loaded.issue, created: true };
       }),
@@ -585,7 +587,7 @@ export class IssueService {
         }
         // Live issues still pointing at it from an earlier time as an epic are let go, so none rejoins it unasked.
         if (toEpic) await letGoOldChildren(trx, current.project_id, [current.id], caller);
-        const loaded = await this.load(trx, idIs(current.id));
+        const loaded = await this.load(trx, access, idIs(current.id));
         if (!loaded) throw new Error('The issue just updated cannot be read back.');
         return loaded.issue;
       }),
@@ -707,7 +709,7 @@ export class IssueService {
         if (project.archived_at !== null) throw refuse.archived();
         if (input.version !== current.version) throw refuse.versionConflict(current.version);
         await applyTransition(trx, caller, current, input);
-        const loaded = await this.load(trx, idIs(current.id));
+        const loaded = await this.load(trx, access, idIs(current.id));
         if (!loaded) throw new Error('The issue just moved cannot be read back.');
         return loaded.issue;
       }),
@@ -823,7 +825,7 @@ export class IssueService {
               .execute();
           }
           if (target) await applyTransition(trx, caller, current, { toStatusId: target.id });
-          const loaded = await this.load(trx, idIs(current.id));
+          const loaded = await this.load(trx, access, idIs(current.id));
           if (!loaded) throw new Error('The issue just started cannot be read back.');
           return { issue: loaded.issue, changed: assign || target !== undefined };
         }),
@@ -884,7 +886,7 @@ export class IssueService {
               details: { key },
             });
           const readBack = async () =>
-            restoring ? (await this.load(trx, idIs(current.id)))?.issue : undefined;
+            restoring ? (await this.load(trx, access, idIs(current.id)))?.issue : undefined;
           // Before the archive, as the comment delete: a repeat whose first answer was lost still gets it.
           if ((current.deleted_at === null) === restoring) return readBack();
           if (locked.archived_at !== null) throw refuse.archived();
@@ -929,7 +931,7 @@ export class IssueService {
   async get(access: Access, issueKey: string, db: Kysely<DB> = this.db): Promise<Issue> {
     const parsed = parseIssueKey(issueKey);
     if (!parsed) throw refuse.issueNotFound();
-    const loaded = await this.load(db, (eb) =>
+    const loaded = await this.load(db, access, (eb) =>
       eb.and([
         eb('project.key', '=', parsed.projectKey),
         eb('issue.number', '=', parsed.number),
@@ -953,6 +955,7 @@ export class IssueService {
     if (!administers(access, project)) throw refuse.issueNotFound();
     const loaded = await this.load(
       this.db,
+      access,
       (eb) =>
         eb.and([eb('issue.project_id', '=', project.id), eb('issue.number', '=', parsed.number)]),
       true,
@@ -1314,6 +1317,45 @@ export class IssueService {
       .execute((db) => this.activityIn(db, access, issueKey, { show, through, pageSize }, after));
   }
 
+  // An idea's status updates (Ideas design, "API", `GET /issues/:key/updates`): the stream's ordering query under its own filter, newest first by the commented event, a deleted one as its line; one snapshot. An issue of another kind has none.
+  async updates(
+    access: Access,
+    issueKey: string,
+    { cursor, limit }: { cursor?: string | undefined; limit: number },
+  ): Promise<StatusUpdates> {
+    const after = cursor === undefined ? undefined : decodeHistoryCursor(cursor);
+    return this.db
+      .transaction()
+      .setIsolationLevel('repeatable read')
+      .setAccessMode('read only')
+      .execute(async (db) => {
+        const issue = await this.get(access, issueKey, db);
+        const { rows } = await activityPageQuery(
+          db,
+          access,
+          issue.id,
+          'updates',
+          { after },
+          limit + 1,
+        ).execute(db);
+        const page = rows.slice(0, limit);
+        const found = await readComments(
+          db,
+          page.flatMap((row) => (row.comment_id === null ? [] : [row.comment_id])),
+          issue.key,
+        );
+        const last = page.at(-1);
+        return {
+          items: page.map((row) => {
+            const update = row.comment_id === null ? undefined : found.get(row.comment_id);
+            if (!update?.health) throw new Error(`Update ${row.comment_id} cannot be read.`);
+            return { ...update, health: update.health };
+          }),
+          nextCursor: last && rows.length > limit ? encodeCursor([last.time, last.last_id]) : null,
+        };
+      });
+  }
+
   private async activityIn(
     db: Kysely<DB>,
     access: Access,
@@ -1520,6 +1562,7 @@ export class IssueService {
   // Every issue answer is built here, with the database or a transaction, for the one issue the condition picks: a live one, or with `deleted` (`getDeleted` alone) a deleted one, with its deleter and the restore's own check.
   private async load(
     db: Kysely<DB>,
+    access: Access,
     where: IssueCondition,
     deleted = false,
   ): Promise<Loaded | undefined> {
@@ -1675,8 +1718,7 @@ export class IssueService {
         })),
         customValues,
         projectKind: row.project_kind as ProjectKind,
-        // Stub until the delivers link is built (Ideas plan, task 1.5): no delivers link can be made yet, so none is read.
-        delivers: null,
+        delivers: await deliversFor(db, access, row.id),
       },
       ...(deleted &&
       row.deleted_at &&
@@ -1698,6 +1740,23 @@ export class IssueService {
         : {}),
     };
   }
+}
+
+// The idea the issue's own counting link builds (Ideas design, "The delivers link", rule 4), when the reader may read it: a token limited away from the board gets null, on every answer of an issue.
+async function deliversFor(
+  db: Kysely<DB>,
+  access: Access,
+  issueId: string,
+): Promise<Issue['delivers']> {
+  const idea = (await countingIdeas(db, [issueId], access)).get(issueId);
+  if (!idea?.visible) return null;
+  const readable = subject('Issue', {
+    id: idea.ideaId,
+    projectId: idea.projectId,
+    projectVisibility: idea.visibility,
+  });
+  if (!allowed(access.ability, 'read', readable)) throw drifted('issue', idea.ideaId);
+  return { key: idea.key, title: idea.title };
 }
 
 // The project Admin's right, from the caller's ability in memory: deleting, restoring and the two reads of deleted issues.
@@ -1770,7 +1829,7 @@ export function activityPageQuery(
   db: Kysely<DB>,
   access: Access,
   issueId: string,
-  show: ActivityShow,
+  show: ActivityShow | 'updates',
   {
     after,
     from,
@@ -1782,10 +1841,12 @@ export function activityPageQuery(
 ) {
   const shown =
     show === 'comments'
-      ? sql`and e.kind = 'commented' and c.deleted_at is null`
-      : show === 'changes'
-        ? sql`and (e.kind <> 'commented' or c.deleted_at is not null)`
-        : sql``;
+      ? sql`and e.kind = 'commented' and c.deleted_at is null and c.health is null`
+      : show === 'updates'
+        ? sql`and e.kind = 'commented' and c.health is not null`
+        : show === 'changes'
+          ? sql`and (e.kind <> 'commented' or c.deleted_at is not null)`
+          : sql``;
   const bound = after
     ? sql`having (e.occurred_at, max(e.id)) < (${after[0]}::timestamptz, ${after[1]}::bigint)`
     : from

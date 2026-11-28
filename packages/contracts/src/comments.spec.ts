@@ -9,6 +9,7 @@ import {
   getCommentInput,
   listCommentsOutput,
   updateCommentSchema,
+  editCommentSchema,
 } from './index.js';
 
 const ANNA = { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null };
@@ -98,6 +99,24 @@ describe('createCommentSchema and updateCommentSchema', () => {
     expect(updateCommentSchema.safeParse({ body: 'x', version: 1 }).success).toBe(true);
     expect(updateCommentSchema.safeParse({ body: 'x', version: 0 }).success).toBe(false);
     expect(updateCommentSchema.safeParse({ body: 'x' }).success).toBe(false);
+  });
+});
+
+// What PATCH /comments/:id and edit_comment take before the comment is read: the rule both bodies share; the comment's own rule (a comment's or an update's) is the service's, after the read (Ideas design, "The body").
+describe('editCommentSchema', () => {
+  it("takes '' and blank text, which only an update's rule allows, and 50,000 characters, as sent", () => {
+    for (const body of ['', '   ', ' Tunnel test passed. ', 'x'.repeat(50_000)])
+      expect(editCommentSchema.parse({ body, version: 2 })).toEqual({ body, version: 2 });
+  });
+
+  it('refuses 50,001 characters, text no row can store, a missing version and an unknown key', () => {
+    for (const edit of [
+      { body: 'x'.repeat(50_001), version: 2 },
+      { body: 'nul \u0000 inside', version: 2 },
+      { body: 'x' },
+      { body: 'x', version: 2, health: 'at_risk' },
+    ])
+      expect(editCommentSchema.safeParse(edit).success).toBe(false);
   });
 });
 

@@ -59,14 +59,14 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
           <app-key-cap class="cap" [key]="picking() ? 'Esc' : 'L'" />
         }
       </div>
-      @if (!links().length) {
+      @if (!drawn().length) {
         <p class="lead" i18n>What this issue waits for, blocks or repeats.</p>
       }
-      @if (links().length || picking()) {
+      @if (drawn().length || picking()) {
         <div
           class="wl-card links"
           [style.view-transition-name]="sliding() ? 'links-card' : null"
-          [class.under-lead]="!links().length"
+          [class.under-lead]="!drawn().length"
           [style.--links-remove]="removable() ? null : '0px'"
         >
           @for (group of groups(); track group.as; let last = $last) {
@@ -103,7 +103,7 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
             <app-link-picker
               [id]="uid + '-picker'"
               [style.view-transition-name]="sliding() ? 'links-picker' : null"
-              [class.under]="links().length > 0"
+              [class.under]="drawn().length > 0"
               [issue]="issue()"
               [links]="links()"
               [projects]="projects()"
@@ -261,11 +261,15 @@ export class LinksSection {
   private readonly picker = viewChild(LinkPicker);
   private readonly rows = viewChildren(LinkRow);
 
-  protected readonly shown = computed(() => this.canLink() || this.links().length > 0);
+  /** The links this section draws: the delivers wordings are the idea's page's and the line under the title's (Ideas design, "The delivers link"). */
+  protected readonly drawn = computed(() =>
+    this.links().filter((link) => LINK_ORDER.includes(link.as)),
+  );
+  protected readonly shown = computed(() => this.canLink() || this.drawn().length > 0);
   protected readonly picking = computed(() => this.open() && this.canLink());
   protected readonly groups = computed(() =>
     LINK_ORDER.map((as) => {
-      const of = this.links().filter((link) => link.as === as);
+      const of = this.drawn().filter((link) => link.as === as);
       const open = of.filter((link) => link.issue.status.category !== 'done');
       return {
         as,
@@ -275,7 +279,7 @@ export class LinksSection {
       };
     }).filter((group) => group.links.length > 0),
   );
-  protected readonly removable = computed(() => this.links().some((link) => this.mayRemove(link)));
+  protected readonly removable = computed(() => this.drawn().some((link) => this.mayRemove(link)));
   /** A row leaves or returns (a remove, its Undo): the rows, the group heads, the picker and the card take names and slide in the page's reorder motion; a row that returns takes the transition's fade, not its own enter. */
   protected readonly sliding = computed(() => reordering().has('links'));
 

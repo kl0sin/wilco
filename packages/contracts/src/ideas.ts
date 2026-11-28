@@ -39,6 +39,12 @@ export const statusUpdatesSchema = z.object({
   nextCursor: z.nullable(z.string()),
 });
 export type StatusUpdates = z.infer<typeof statusUpdatesSchema>;
+// GET /issues/:key/updates: newest first, by the update's commented event.
+export const statusUpdatesQuery = z.strictObject({
+  cursor: z.optional(z.string()),
+  limit: z._default(z.coerce.number().check(z.int(), z.minimum(1), z.maximum(50)), 20),
+});
+export type StatusUpdatesQuery = z.infer<typeof statusUpdatesQuery>;
 
 // An idea's delivery as whole percentages, never counts (the transparency exception).
 const percent = z.int().check(z.minimum(0), z.maximum(100));

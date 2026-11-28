@@ -97,6 +97,10 @@
                 <p class="meta">
                   @if (preview.visibility === 'private') {
                     <app-icon name="lock" [size]="14" /><span i18n>Private</span>
+                  } @else if (preview.visibility === 'organisation_read') {
+                    <app-icon name="eye" [size]="14" /><span i18n
+                      >Everyone in the organisation reads it; its members change it</span
+                    >
                   } @else {
                     <app-icon name="eye" [size]="14" /><span i18n
                       >Everyone in the organisation</span

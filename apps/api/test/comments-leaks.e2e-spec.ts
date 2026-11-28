@@ -13,6 +13,7 @@ import { signInAs } from './support/auth.js';
 import { one, rows } from './support/db.js';
 import { type Fleet, ownerAccess, startFleet, uuidv7 } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
+import { putIdea, startBoard } from './support/ideas.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
 // Nobody who cannot read an issue learns that a comment exists, and no body survives anywhere but the comment's row (comments plan, task 1.7, "Leaks", and its MCP and brief cases from task 1.8).
@@ -186,6 +187,64 @@ describe('comment leaks', () => {
       () => comments.remove(limited, hidden),
     ])
       expect(await refusal(work())).toEqual([404, COMMENT_NOT_FOUND]);
+  });
+
+  // Status updates (Ideas plan, task 1.6): a token limited away from the board learns of an update what it learns of a made-up one, on the post, the read, the edit by the update's rule and the delete.
+  it('answers a token limited away from the Ideas board 404 for an idea’s update, its updates and a post, as for made-up ones', async () => {
+    await startBoard(f);
+    const idea = await putIdea(f, 'Drivers can work a whole shift without signal');
+    const update = (
+      await as(f.anna)
+        .post(`/issues/${idea.key}/updates`, { health: 'at_risk', body: 'Photos pile up.' })
+        .expect(201)
+    ).body.id as string;
+    const owner = await ownerAccess(f.anna.userId);
+    const dsp = (await one(sql<{ id: string }>`select id from project where key = 'DSP'`)).id;
+    const caller = {
+      ...owner.caller,
+      via: 'mcp' as const,
+      credential: {
+        kind: 'token' as const,
+        id: await uuidv7(),
+        scope: 'issues:write' as const,
+        projectIds: [dsp],
+      },
+    };
+    const limited: Access = {
+      caller,
+      bindings: owner.bindings,
+      ability: defineAbilityFor(caller, owner.bindings),
+    };
+    const comments = f.app.get(CommentService);
+    const ISSUE_NOT_FOUND = {
+      statusCode: 404,
+      code: 'issue_not_found',
+      message: 'Issue not found',
+    };
+    for (const key of [idea.key, 'IDEA-9999']) {
+      expect(
+        await refusal(comments.postUpdate(limited, key, { health: 'on_track', body: '' })),
+      ).toEqual([404, ISSUE_NOT_FOUND]);
+      expect(await refusal(f.app.get(IssueService).updates(limited, key, { limit: 20 }))).toEqual([
+        404,
+        ISSUE_NOT_FOUND,
+      ]);
+    }
+    for (const id of [update, await uuidv7()])
+      for (const work of [
+        () => comments.get(limited, id),
+        () => comments.edit(limited, id, { body: '', version: 1 }),
+        () => comments.remove(limited, id),
+      ])
+        expect(await refusal(work())).toEqual([404, COMMENT_NOT_FOUND]);
+    expect(
+      await one(
+        sql<{
+          body: string;
+          deleted_at: Date | null;
+        }>`select body, deleted_at from issue_comment where id = ${update}::uuid`,
+      ),
+    ).toEqual({ body: 'Photos pile up.', deleted_at: null });
   });
 
   it("answers an outsider's token and a token limited to another project alike over MCP, for a hidden, made-up, malformed id and a deleted issue's", async () => {

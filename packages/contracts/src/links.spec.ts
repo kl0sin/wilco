@@ -187,9 +187,11 @@ describe('the link tools', () => {
   };
   const link = { id: '019aa0c0-0000-7000-8000-0000000000f1', as: 'blocks', issue: DSP_212 };
   it('get_issue answers the links with the issue', () => {
-    const output = { issue, descriptionNextCursor: null, links: [link] };
+    const output = { issue, descriptionNextCursor: null, links: [link], idea: null };
     expect(z.parse(getIssueOutput, output)).toEqual(output);
-    expect(z.safeParse(getIssueOutput, { issue, descriptionNextCursor: null }).success).toBe(false);
+    expect(
+      z.safeParse(getIssueOutput, { issue, descriptionNextCursor: null, idea: null }).success,
+    ).toBe(false);
   });
   it('link_issues and unlink_issues take keys in any case and answer what they did', () => {
     expect(

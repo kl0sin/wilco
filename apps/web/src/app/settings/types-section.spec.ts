@@ -120,6 +120,35 @@ describe('TypesSection', () => {
     expect(field('type-name')?.value).toBe('');
   });
 
+  it('offers the idea glyph in every project, as the other three (Ideas plan task 1.9)', async () => {
+    const idea: IssueType = {
+      id: '019aa0c0-0000-7000-8000-00000000030a',
+      name: 'Proposal',
+      icon: 'idea',
+      level: 'standard',
+    };
+    const { el, type, button, sent, settle } = await render({
+      ...loaded(),
+      'POST /projects/FLT/types': ok(answered(FLEET_SETTINGS, { types: [TASK, BUG, EPIC, idea] })),
+    });
+    // The icon choices come first, then the levels.
+    const icons = [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')].slice(0, 4);
+    expect(icons.map((radio) => radio.labels?.[0]?.textContent?.trim())).toEqual([
+      'Task',
+      'Bug',
+      'Epic',
+      'Idea',
+    ]);
+    await type('type-name', 'Proposal');
+    icons[3]?.click();
+    await settle();
+    button('Add')?.click();
+    await settle();
+    expect(sent('POST').map((call) => call.body)).toEqual([
+      { name: 'Proposal', icon: 'idea', level: 'standard', version: 7 },
+    ]);
+  });
+
   it('says "A type named Bug exists." for a taken name and keeps what was typed', async () => {
     const { type, button, settle, field, el } = await render({
       ...loaded(),

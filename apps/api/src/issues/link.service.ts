@@ -20,6 +20,7 @@ import type { DB } from '../db/db.types.js';
 import { UUID } from '../fields/custom-values.js';
 import { apiError, validationFailed } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
+import { checkDelivers } from './delivers.js';
 import { actorColumns } from './history-rows.js';
 import { IssueService, issueNotFound } from './issue.service.js';
 import { parseIssueKey } from './issue-key.js';
@@ -99,8 +100,6 @@ export class LinkService {
     const there = parseIssueKey(input.other);
     if (!here || !there) throw issueNotFound();
     const { kind, fromHere } = STORED[input.as];
-    // Stub until task 1.5 of the Ideas plan builds the delivers rules (1 to 5 of "The delivers link"): until then no delivers link is made, by any caller.
-    if (kind === 'delivers') throw validationFailed({ as: 'invalid_value' });
     // Set only while the walk runs: a statement cancelled then is the walk's timeout (plan decision 11). A local, never a field: commands run at once.
     let walking = false;
     return this.audit.refusals(async () => {
@@ -125,6 +124,14 @@ export class LinkService {
               },
               own.id,
             );
+          const from = fromHere ? own : other;
+          const to = fromHere ? other : own;
+          // The delivers link's rules 1 to 3 (Ideas design, "The delivers link"), after the ends' checks and before the pair's link: the idea is the `to` end and the work is not one; then one live idea for the work, and none other through its epic, under the work's lock.
+          if (kind === 'delivers') {
+            if (to.project.kind !== 'ideas') throw validationFailed({ other: 'not_idea' });
+            if (from.project.kind === 'ideas') throw validationFailed({ other: 'is_idea' });
+            await checkDelivers(trx, from.id, to.id);
+          }
           // The pair's live link: the same wording answers it, another is a 409. Before the archive, so a link that committed just before one is answered on its retry.
           const settled = async () => {
             const live = await this.livePair(trx, own.id, other.id);
@@ -140,8 +147,6 @@ export class LinkService {
           if (repeat) return repeat;
           if (own.project.archived_at !== null || other.project.archived_at !== null)
             throw settingsError.archived();
-          const from = fromHere ? own : other;
-          const to = fromHere ? other : own;
           if (kind === 'blocks') {
             // Serialised, then the pair again: a twin or an opposite blocks link committed while this waited is answered as above, never as a loop.
             await LOOP_LOCK.execute(trx);
@@ -292,13 +297,23 @@ export class LinkService {
     // FOR NO KEY UPDATE of the link row only: a link of the same pair waits for it (FOR SHARE), an issue save never does.
     const current = await trx
       .selectFrom('issue_link')
-      .select(['id', 'removed_at'])
+      .select(['id', 'removed_at', 'kind', 'to_issue_id'])
       .where('id', '=', linkId)
       .where(pairOf(own.id, other.id))
       .forNoKeyUpdate()
       .executeTakeFirst();
     if (!current) throw linkNotFound();
-    if (!this.mayUpdate(access, own) || !this.mayUpdate(access, other))
+    // Rule 5 of "The delivers link": when only the work's project is archived, the idea's people detach it with update on the idea alone.
+    const idea =
+      current.kind === 'delivers' ? (current.to_issue_id === own.id ? own : other) : null;
+    const work = idea === own ? other : own;
+    const fromIdeaAlone =
+      idea !== null && work.project.archived_at !== null && idea.project.archived_at === null;
+    if (
+      fromIdeaAlone
+        ? !this.mayUpdate(access, idea)
+        : !this.mayUpdate(access, own) || !this.mayUpdate(access, other)
+    )
       throw this.denied(
         access,
         { action: 'issue_unlinked', details: { key: own.key, linkId: current.id } },
@@ -310,7 +325,7 @@ export class LinkService {
       if (!live) return;
       throw linkReplaced(await this.drawLink(trx, access, own.id, live.id, linkNotFound));
     }
-    if (own.project.archived_at !== null || other.project.archived_at !== null)
+    if (!fromIdeaAlone && (own.project.archived_at !== null || other.project.archived_at !== null))
       throw settingsError.archived();
     await trx
       .updateTable('issue_link')

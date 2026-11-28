@@ -389,7 +389,13 @@ describe('Styleguide', () => {
       [...el.querySelectorAll(`[aria-labelledby="styleguide-glyphs"] ${selector}`)].map((node) =>
         node.getAttribute('aria-label'),
       );
-    expect(named('app-type-icon [role="img"]')).toEqual(['Task', 'Bug', 'Epic', 'Story']);
+    expect(named('app-type-icon [role="img"]')).toEqual(['Task', 'Bug', 'Epic', 'Idea', 'Story']);
+    // The idea's own glyph (Ideas plan task 1.9); a type it does not know is drawn as a task.
+    expect(
+      [...el.querySelectorAll('[aria-labelledby="styleguide-glyphs"] app-type-icon svg')].map(
+        (svg) => svg.getAttribute('data-icon'),
+      ),
+    ).toEqual(['task', 'bug', 'epic', 'idea', 'task']);
     expect(named('app-priority-glyph svg[aria-label]')).toEqual([
       'Highest priority',
       'High priority',

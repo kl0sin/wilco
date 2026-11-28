@@ -10,6 +10,7 @@ type ErrorBody = {
   version?: number;
   as?: string; // already_linked: how the two issues are linked now
   path?: string[]; // link_loop: the chain of blockers the link would close
+  idea?: { key: string; title: string }; // delivers_another, epic_delivers: the idea the work already builds
 };
 
 // What the model is told to do after each coded error (decision 15 of this plan). Errors a tool raises itself carry the whole sentence in their message and have no entry. `read` is the tool that gives the current version: get_issue, or get_comment for the comment tools (comments plan, decision 7).
@@ -33,6 +34,9 @@ const NEXT: Record<string, (body: ErrorBody, read: string) => string> = {
     'The chain of blockers in path already leads back; link the other way or not at all.',
   link_loop_unchecked: () =>
     'The chain of blockers is too long to check; link fewer issues by blocks.',
+  ideas_board_not_found: () => 'The organisation has no Ideas board you can read.',
+  delivers_another: (body) =>
+    `It delivers ${body.idea?.key ?? 'another idea'} now; call unlink_issues on that pair first.`,
 };
 
 // The services name fields by their own keys; the model is told the argument names it sent.
@@ -50,7 +54,7 @@ function codedBody(error: unknown): ErrorBody | null {
   if (!(error instanceof HttpException)) return null;
   const response = error.getResponse() as Record<string, unknown> | string;
   if (typeof response !== 'object' || response === null) return null;
-  const { code, message, fields, version, as, path } = response;
+  const { code, message, fields, version, as, path, idea } = response;
   if (typeof code !== 'string' || typeof message !== 'string') return null;
   const body: ErrorBody = { code, message };
   if (typeof fields === 'object' && fields !== null)
@@ -63,6 +67,7 @@ function codedBody(error: unknown): ErrorBody | null {
   if (typeof version === 'number') body.version = version;
   if (typeof as === 'string') body.as = as;
   if (Array.isArray(path) && path.every((key) => typeof key === 'string')) body.path = path;
+  if (typeof idea === 'object' && idea !== null) body.idea = idea as { key: string; title: string };
   return body;
 }
 

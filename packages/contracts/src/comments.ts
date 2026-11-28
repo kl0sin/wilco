@@ -27,6 +27,11 @@ export const updateCommentSchema = z.strictObject({
   version: versionSchema,
 });
 export type UpdateComment = z.infer<typeof updateCommentSchema>;
+// What an edit takes before the comment is read (PATCH /comments/:id, edit_comment): the rule both bodies share. The service then checks the body by the comment's own rule, commentBodySchema or, for a status update, updateBodySchema (Ideas design, "The body").
+export const editCommentSchema = z.strictObject({
+  body: z.string().check(z.maxLength(COMMENT_MAX), storable()),
+  version: versionSchema,
+});
 
 const channel = { via: viaSchema, clientName: z.nullable(z.string()) };
 export const commentSchema = z.object({

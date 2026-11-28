@@ -13,6 +13,8 @@ import { OrganisationController } from './organisation/organisation.controller.j
 import { OrganisationService } from './organisation/organisation.service.js';
 import type { DB } from './db/db.types.js';
 import { HealthController } from './health/health.controller.js';
+import { IdeasController } from './ideas/ideas.controller.js';
+import { IdeasService } from './ideas/ideas.service.js';
 import { ReadinessService } from './health/readiness.service.js';
 import { McpHandler } from './mcp/mcp.handler.js';
 import { MembershipService } from './people/membership.service.js';
@@ -47,6 +49,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     IssuesController,
     CommentsController,
     LinksController,
+    IdeasController,
     PlanningController,
     BoardController,
     TokensController,
@@ -64,6 +67,7 @@ import { StaticWebModule } from './web/static-web.module.js';
     IssueService,
     CommentService,
     LinkService,
+    IdeasService,
     PlanningService,
     UndoService,
     BoardService,

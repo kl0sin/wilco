@@ -72,6 +72,7 @@ export class TypesSection {
     { value: 'task', label: $localize`Task` },
     { value: 'bug', label: $localize`Bug` },
     { value: 'epic', label: $localize`Epic` },
+    { value: 'idea', label: $localize`Idea` },
   ];
   protected readonly levels: readonly SwatchOption<Level>[] = [
     { value: 'standard', label: LEVEL_NAMES.standard },

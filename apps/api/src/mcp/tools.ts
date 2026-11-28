@@ -26,7 +26,18 @@ import {
   getIssueOutput,
   getProjectSchemaInput,
   getProjectSchemaOutput,
+  GROUP_SENTENCES,
+  groupIdeas,
+  type IdeaFilters,
+  ideaMatches,
+  type IdeasBoard,
+  listIdeasInput,
+  listIdeasOutput,
+  postStatusUpdateInput,
+  postStatusUpdateOutput,
+  sortIdeas,
   type ActivityItem,
+  type IdeaState,
   type Issue,
   type IssueLink,
   issueKeyInput,
@@ -60,6 +71,7 @@ import type { Limiter } from '../http/limiter.js';
 import { assigneeIds, type IssueService, resolveMe, SEARCH_PAGE } from '../issues/issue.service.js';
 import { parseIssueKey } from '../issues/issue-key.js';
 import type { BoardService } from '../issues/board.service.js';
+import type { IdeasService } from '../ideas/ideas.service.js';
 import type { CommentService } from '../issues/comment.service.js';
 import type { LinkService } from '../issues/link.service.js';
 import type { PlanningService } from '../issues/planning.service.js';
@@ -74,7 +86,9 @@ import {
   commentLines,
   type CustomContext,
   cleanClientName,
+  HEALTH,
   historyLines,
+  ideaListLines,
   issueLines,
   issueText,
   linkSentence,
@@ -96,6 +110,7 @@ export type ToolContext = {
   issues: IssueService;
   comments: CommentService;
   links: LinkService;
+  ideas: IdeasService;
   planning: PlanningService;
   board: BoardService;
   people: MembershipService;
@@ -132,6 +147,7 @@ function shown(
   descriptionCursor?: string,
   custom?: CustomContext,
   links?: readonly IssueLink[],
+  idea: IdeaState | null = null,
 ): ToolOutcome {
   const description = sliceText(issue.description, descriptionCursor);
   const structured = {
@@ -139,11 +155,11 @@ function shown(
     descriptionNextCursor: description.next,
   };
   return {
-    text: issueText(issue, description, custom, links),
+    text: issueText(issue, description, custom, links, idea),
     structured:
       links === undefined
         ? z.parse(writeIssueOutput, structured)
-        : z.parse(getIssueOutput, { ...structured, links }),
+        : z.parse(getIssueOutput, { ...structured, links, idea }),
   };
 }
 
@@ -172,7 +188,7 @@ const READ = {
 
 // Registers the read tools for every token and the write tools for issues:write only (decision 31). One registerTool call per tool, so each handler's arguments are typed from its own schema. Each structured result is built from its output contract, never by spreading a service object: the SDK neither strips nor refuses keys beyond the outputSchema.
 export function registerTools(server: McpServer, context: ToolContext): void {
-  const { projects, issues, comments, links, planning, board, people, logger } = context;
+  const { projects, issues, comments, links, ideas, planning, board, people, logger } = context;
 
   server.registerTool(
     'list_projects',
@@ -312,7 +328,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     {
       title: 'Get an issue',
       description:
-        'One issue by key: its fields and custom field values, its version (needed to change it), the statuses it can move to and its links to other issues, then its description. A long description comes in parts: pass descriptionCursor for the next. Comments: list_comments.',
+        'One issue by key: its fields and custom field values, its version (needed to change it), the statuses it can move to and its links to other issues, then its description. On an idea of the Ideas board also its health, its delivery share and the epics and issues that deliver it; on an issue that delivers an idea, that idea. A long description comes in parts: pass descriptionCursor for the next. Comments: list_comments.',
       inputSchema: withJsonSchema(getIssueInput),
       outputSchema: withJsonSchema(getIssueOutput),
       annotations: READ,
@@ -321,12 +337,13 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       runTool(async () => {
         const access = callAccess(context, ctx);
         const issue = await issues.get(access, key);
-        // The links the caller may see, as GET /issues/:key/links answers them.
+        // The links the caller may see, as GET /issues/:key/links answers them; an idea's state as GET /ideas/:key answers it.
         return shown(
           issue,
           descriptionCursor,
           await customOf(context, access, issue),
           await links.list(access, issue.key),
+          issue.projectKind === 'ideas' ? await ideas.idea(access, issue.key) : null,
         );
       }, logger),
   );
@@ -374,6 +391,46 @@ export function registerTools(server: McpServer, context: ToolContext): void {
             }),
             nextCursor: page.nextCursor,
           }),
+        };
+      }, logger),
+  );
+
+  server.registerTool(
+    'list_ideas',
+    {
+      title: 'List the Ideas board',
+      description:
+        'The Ideas board: every open idea and those done in the last 90 days, one line each (key, title, health, delivery share, owner) under its group, grouped and sorted as your view of the board unless you say. Filters (optional): text, health (on_track, at_risk, off_track, none), owner ("me", an id from find_users, or none), stage names, and fields as {"Field name": ["Option", "none"]}; OR within one, AND across. group: a field\'s name, or stage, owner, health, none. sort: our order, health, delivery, latest update, title, or a field\'s name. No counts are given, on purpose: the board is read for what each idea is and how far it has come, and a number of hidden work could be worked out from counts. A share is a whole percentage of the work attached, done.',
+      inputSchema: withJsonSchema(listIdeasInput),
+      outputSchema: withJsonSchema(listIdeasOutput),
+      annotations: READ,
+    },
+    (input, ctx) =>
+      runTool(async () => {
+        const access = callAccess(context, ctx);
+        const read = await ideas.board(access);
+        const people = await issues.peopleNames(personValues(read));
+        const { filters, group, sort } = ideaQuery(read, input, access.caller.userId);
+        const groups = groupIdeas(
+          sortIdeas(
+            read.items.filter((row) => ideaMatches(row, filters, read.fields)),
+            sort,
+            read.fields,
+            people,
+          ),
+          group,
+          read.fields,
+          read.statuses,
+          people,
+        ).map((g) => ({
+          name: g.name,
+          sentence: g.sentence === null ? null : GROUP_SENTENCES[g.sentence],
+          done: g.done,
+          ideas: g.items,
+        }));
+        return {
+          text: ideaListLines(groups, read.truncated),
+          structured: z.parse(listIdeasOutput, { groups, truncated: read.truncated }),
         };
       }, logger),
   );
@@ -696,6 +753,36 @@ export function registerTools(server: McpServer, context: ToolContext): void {
     );
 
     server.registerTool(
+      'post_status_update',
+      {
+        title: 'Post a status update on an idea',
+        description:
+          "Post a status update on an idea of the Ideas board, as you: its health now (on_track, at_risk or off_track) and, if there is something to say, a sentence or two as plain text (at most 2,000 characters). The newest update is the idea's health everywhere. Pass a new UUIDv7 as id to make a retry safe: the same id, health and text answer the update the first call posted.",
+        inputSchema: withJsonSchema(postStatusUpdateInput),
+        outputSchema: withJsonSchema(postStatusUpdateOutput),
+        annotations: { ...WRITE, idempotentHint: true },
+      },
+      ({ key, health, text, id }, ctx) =>
+        runTool(
+          async () => {
+            const { update, created } = await comments.postUpdate(callAccess(context, ctx), key, {
+              health,
+              body: text ?? '',
+              ...(id === undefined ? {} : { id }),
+            });
+            return {
+              text: created
+                ? `Posted on ${update.issueKey}: ${HEALTH[update.health]}.`
+                : `Update ${update.id} on ${update.issueKey} already exists: your earlier call with this id posted it.`,
+              structured: z.parse(postStatusUpdateOutput, { update }),
+            };
+          },
+          logger,
+          'get_comment',
+        ),
+    );
+
+    server.registerTool(
       'edit_comment',
       {
         title: 'Edit a comment',
@@ -752,7 +839,7 @@ export function registerTools(server: McpServer, context: ToolContext): void {
       {
         title: 'Link two issues',
         description:
-          "Link an issue to another, said from key's side: as is blocked_by (key waits for other), blocks (other waits for key), duplicates (key repeats other), duplicated_by (other repeats key) or relates. For example key DSP-214, as blocked_by, other DPF-41: DSP-214 is blocked by DPF-41. Two issues have at most one link; repeating the same link changes nothing. Both issues must be ones you may change.",
+          "Link an issue to another, said from key's side: as is blocked_by (key waits for other), blocks (other waits for key), duplicates (key repeats other), duplicated_by (other repeats key), relates, delivers (key is work that builds the idea other) or delivered_by (key is the idea, other the work). For example key DSP-214, as blocked_by, other DPF-41: DSP-214 is blocked by DPF-41. A piece of work delivers at most one idea. Two issues have at most one link; repeating the same link changes nothing. Both issues must be ones you may change.",
         inputSchema: withJsonSchema(linkIssuesInput),
         outputSchema: withJsonSchema(linkIssuesOutput),
         annotations: { ...WRITE, idempotentHint: true },
@@ -947,4 +1034,85 @@ async function moveTarget(
       `${target} takes these resolutions: ${names(offered)}.`,
     );
   return { toStatusId: move.toStatusId, resolution: match.name };
+}
+
+// The people a person field of the board holds, so its groups and sort read names.
+function personValues(read: IdeasBoard): string[] {
+  const fields = read.fields.filter((field) => field.type === 'user').map((field) => field.id);
+  return [
+    ...new Set(
+      read.items.flatMap((row) =>
+        fields.flatMap((id) => {
+          const value = row.customValues[id];
+          return typeof value === 'string' ? [value] : [];
+        }),
+      ),
+    ),
+  ];
+}
+
+const SORT_WORDS: Readonly<Record<string, string>> = {
+  'our order': 'rank',
+  health: 'health',
+  delivery: 'delivery',
+  'latest update': 'update',
+  title: 'title',
+};
+const GROUP_WORDS: ReadonlySet<string> = new Set(['stage', 'owner', 'health', 'none']);
+
+// list_ideas' arguments as the web's module takes them: names to ids, "me" to the caller; a name the board does not have is refused, naming the argument (422). Without group or sort, the caller's view of the board.
+function ideaQuery(
+  read: IdeasBoard,
+  input: z.infer<typeof listIdeasInput>,
+  me: string,
+): { filters: IdeaFilters; group: string; sort: string } {
+  const same = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' }) === 0;
+  const fieldNamed = (name: string) => read.fields.find((field) => same(field.name, name));
+  const fields: Record<string, string[]> = {};
+  for (const [name, values] of Object.entries(input.fields ?? {})) {
+    const field = fieldNamed(name);
+    if (!field) throw validationFailed({ fields: 'unknown' });
+    fields[field.id] = values.map((value) => {
+      if (same(value, 'none')) return 'none';
+      if (field.type === 'user') return same(value, 'me') ? me : value.toLowerCase();
+      const option = field.options.find((o) => same(o.label, value));
+      if (!option || (field.type !== 'select' && field.type !== 'multi_select'))
+        throw validationFailed({ fields: 'unknown' });
+      return option.id;
+    });
+  }
+  const stage = input.stage?.map((name) => {
+    const status = read.statuses.find((s) => same(s.name, name));
+    if (!status) throw validationFailed({ stage: 'unknown' });
+    return status.name;
+  });
+  const byField = (name: string, what: 'group' | 'sort') => {
+    const field = fieldNamed(name);
+    const groupable = field && (field.type === 'select' || field.type === 'user');
+    if (!field || (what === 'group' && !groupable)) throw validationFailed({ [what]: 'unknown' });
+    return `field:${field.id}`;
+  };
+  const group =
+    input.group === undefined
+      ? read.view.group
+      : GROUP_WORDS.has(input.group.toLowerCase())
+        ? input.group.toLowerCase()
+        : byField(input.group, 'group');
+  const sort =
+    input.sort === undefined
+      ? read.view.sort
+      : (SORT_WORDS[input.sort.toLowerCase()] ?? byField(input.sort, 'sort'));
+  return {
+    filters: {
+      ...(input.text === undefined ? {} : { text: input.text }),
+      ...(input.health === undefined ? {} : { health: input.health }),
+      ...(input.owner === undefined
+        ? {}
+        : { owner: input.owner.map((owner) => (owner === 'me' ? me : owner)) }),
+      ...(stage === undefined ? {} : { stage }),
+      fields,
+    },
+    group,
+    sort,
+  };
 }

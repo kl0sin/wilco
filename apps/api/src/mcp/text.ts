@@ -7,6 +7,10 @@ import {
   type getProjectSchemaOutput,
   type HistoryChange,
   type HistoryPage,
+  type IdeaHealth,
+  type IdeaRow,
+  type IdeaShare,
+  type IdeaState,
   type Issue,
   type IssueLink,
   type IssueList,
@@ -15,6 +19,7 @@ import {
   type PlacedIssues,
   prioritySchema,
   type ProjectDetail,
+  shareOf,
   sizeSchema,
   type Status,
   type Via,
@@ -225,8 +230,106 @@ export function issueText(
   description: { text: string; next: string | null },
   custom: CustomContext = NO_CUSTOM,
   links?: readonly IssueLink[],
+  idea: IdeaState | null = null,
 ): string {
-  return issueBlock(issue, description, custom, links === undefined ? [] : linkLines(links));
+  return issueBlock(issue, description, custom, [
+    ...(idea === null ? [] : ideaStateLines(idea)),
+    ...deliversLines(issue),
+    ...(links === undefined ? [] : linkLines(links)),
+  ]);
+}
+
+// The health's names, fixed (Ideas design, "Calls made while writing" 4).
+export const HEALTH: Readonly<Record<IdeaHealth, string>> = {
+  on_track: 'On track',
+  at_risk: 'At risk',
+  off_track: 'Off track',
+};
+
+// A day as the board says it: `Tue 17 Nov`, in UTC.
+const day = (at: string) =>
+  new Date(at).toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
+
+/** An idea's share in the board's words (Ideas design, "The share"), or null with nothing attached: "Not started", "Started", "37% done" with "from 27% a week ago" only above 0 and below today's, "Delivered". */
+export function deliveryWords(share: IdeaShare): string | null {
+  if (!share.attached) return null;
+  if (share.done === 100) return 'Delivered';
+  if (share.done > 0)
+    return `${share.done}% done${share.doneWeekAgo > 0 && share.doneWeekAgo < share.done ? `, from ${share.doneWeekAgo}% a week ago` : ''}`;
+  return share.inProgress > 0 ? 'Started' : 'Not started';
+}
+
+// An idea's latest update in one line: `At risk, Jan S. on Tue 17 Nov: Photos pile up…`, or the health alone.
+const updateWords = (update: NonNullable<IdeaRow['latestUpdate']>) =>
+  `${HEALTH[update.health]}, ${oneLine(update.author.name)} on ${day(update.occurredAt)}${update.body === '' ? '.' : `: ${oneLine(update.body)}`}`;
+
+/** What get_issue adds on an idea (Ideas design, "MCP"): its health, its share, and what delivers it with the transparency exception: a hidden epic by its title alone, hidden issues as one line with no number. */
+export function ideaStateLines(state: IdeaState): string[] {
+  const share = deliveryWords(state.delivery);
+  const items = state.items.map((item) => {
+    if (!item.visible) return `An epic you cannot open: ${oneLine(item.title)}`;
+    const { issue } = item;
+    const what =
+      item.level === 'epic'
+        ? `epic, ${(() => {
+            const of = item.children && shareOf(item.children);
+            return of ? `${of.done}% done` : 'no issues yet';
+          })()}`
+        : oneLine(issue.status.name);
+    return `${issue.key} ${oneLine(issue.title)} (${what})`;
+  });
+  return [
+    state.latestUpdate === null
+      ? 'Health: no update yet.'
+      : `Health: ${updateWords(state.latestUpdate)}`,
+    share === null ? 'Delivery: Nothing attached yet.' : `Delivery: ${share}`,
+    ...(items.length === 0 && !state.otherHiddenWork
+      ? []
+      : [
+          'Delivered by:',
+          ...items,
+          ...(state.otherHiddenWork ? ['and other work you cannot open'] : []),
+        ]),
+  ];
+}
+
+// The idea a delivery issue's own counting link builds, when the reader reads the board.
+const deliversLines = (issue: Issue) =>
+  issue.delivers === null
+    ? []
+    : [`Delivers the idea ${issue.delivers.key} ${oneLine(issue.delivers.title)}`];
+
+/** list_ideas: one block per group, its name then one line per idea, `IDEA-3 Drivers can work a whole shift without signal: On track, 37% done, Jan S.`; no count anywhere. */
+export function ideaListLines(
+  groups: readonly { name: string; ideas: readonly IdeaRow[] }[],
+  truncated: boolean,
+): string {
+  if (groups.length === 0) return 'No idea matches.';
+  return [
+    ...groups.flatMap((group, i) => [
+      ...(i === 0 ? [] : ['']),
+      group.name === '' ? 'Ideas' : oneLine(group.name),
+      ...group.ideas.map((idea) => {
+        const state = [
+          idea.latestUpdate === null ? 'No update yet' : HEALTH[idea.latestUpdate.health],
+          deliveryWords(idea.delivery),
+          idea.owner === null ? null : oneLine(idea.owner.name),
+        ].filter((part) => part !== null);
+        return `${idea.key} ${oneLine(idea.title)}: ${state.join(', ')}`;
+      }),
+    ]),
+    ...(truncated
+      ? [
+          '',
+          'The board has more open ideas than this list shows; the plain list of the Ideas project has them all.',
+        ]
+      : []),
+  ].join('\n');
 }
 
 function issueBlock(
@@ -317,7 +420,10 @@ function briefLinkLines(links: readonly IssueLink[]): string[] {
   const open = (link: IssueLink) =>
     link.as === 'blocked_by' && link.issue.status.category !== 'done';
   const blockers = links.filter(open);
-  const others = links.filter((link) => !open(link));
+  // The delivers wordings are said by their own line (Ideas design, "MCP").
+  const others = links.filter(
+    (link) => !open(link) && link.as !== 'delivers' && link.as !== 'delivered_by',
+  );
   return [
     ...(blockers.length === 0
       ? []
@@ -352,6 +458,12 @@ function changeWords(change: HistoryChange): string {
   if (change.kind === 'transitioned') return `moved this from ${from} to ${to}`;
   // The wording and the other end's key, read at the reader's visibility (links design, "History and Activity").
   if (change.kind === 'link_added' || change.kind === 'link_removed') {
+    // The delivers link is attached and detached (Ideas design, "MCP").
+    const verb = change.kind === 'link_added' ? 'attached' : 'detached';
+    if (change.link?.as === 'delivers')
+      return `${verb} this ${verb === 'attached' ? 'to' : 'from'} the idea ${change.link.issue.key}`;
+    if (change.link?.as === 'delivered_by')
+      return `${verb} ${change.link.issue.key} ${verb === 'attached' ? 'to' : 'from'} this idea`;
     const said = change.link
       ? `${change.link.as === 'blocked_by' ? 'blocked by' : LINK_VERB[change.link.as]} ${change.link.issue.key}`
       : 'another issue';
@@ -416,7 +528,10 @@ export function briefText(
   links: readonly IssueLink[] = [],
 ): string {
   return [
-    issueBlock(issue, sliceText(issue.description), NO_CUSTOM, briefLinkLines(links)),
+    issueBlock(issue, sliceText(issue.description), NO_CUSTOM, [
+      ...deliversLines(issue),
+      ...briefLinkLines(links),
+    ]),
     '',
     'Recent changes:',
     historyLines({ items: history.items.slice(0, 5), nextCursor: null }),

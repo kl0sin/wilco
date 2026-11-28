@@ -6,6 +6,7 @@ import { seedComment } from './support/comments.js';
 import { auditRows, rows } from './support/db.js';
 import { type Fleet, startFleet, uuidv7 } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
+import { putIdea, startBoard } from './support/ideas.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
 // The comment tools over MCP (comments plan, task 1.8): parity with /api/v1, what a token may do, the cut rules, the body cursor, the hints and the brief.
@@ -388,5 +389,51 @@ describe('comments over MCP', () => {
     expect((await callTool(reader, 'list_comments', { key: 'DSP-4' })).text).toContain(
       'Jan S.  Forged, web',
     );
+  });
+  // An update's edit over MCP checks its text by the update's rule once it is read, as PATCH /comments/:id does (Ideas design, "The body"); a comment's edit keeps its own.
+  it('edits a status update by the update’s rule and a comment by its own, as REST does', async () => {
+    await startBoard(f);
+    const idea = await putIdea(f, 'Drivers can work a whole shift without signal');
+    const update = (
+      await as(f.anna)
+        .post(`/issues/${idea.key}/updates`, { health: 'at_risk', body: 'Photos pile up.' })
+        .expect(201)
+    ).body as { id: string };
+    const cleared = await callTool(anna, 'edit_comment', { id: update.id, body: '', version: 1 });
+    expect([
+      cleared.isError,
+      (cleared.structured as { comment: { body: string; health: string } }).comment,
+    ]).toMatchObject([false, { body: '', health: 'at_risk' }]);
+    const long = await callTool(anna, 'edit_comment', {
+      id: update.id,
+      body: 'x'.repeat(2001),
+      version: 2,
+    });
+    const rest = await as(f.anna).patch(`/comments/${update.id}`, {
+      body: 'x'.repeat(2001),
+      version: 2,
+    });
+    expect(long.structured).toEqual({
+      error: {
+        code: 'validation_failed',
+        message: 'Some fields are not valid.',
+        fields: { body: 'too_big' },
+      },
+    });
+    expect([rest.status, rest.body.fields]).toEqual([422, { body: 'too_big' }]);
+    const comment = (
+      await as(f.anna)
+        .post(`/issues/${idea.key}/comments`, { body: 'Asked the depots.' })
+        .expect(201)
+    ).body as { id: string };
+    expect(
+      (await callTool(anna, 'edit_comment', { id: comment.id, body: ' ', version: 1 })).structured,
+    ).toEqual({
+      error: {
+        code: 'validation_failed',
+        message: 'Some fields are not valid.',
+        fields: { body: 'custom' },
+      },
+    });
   });
 });

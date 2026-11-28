@@ -10,16 +10,20 @@ import {
   createBoardFieldSchema,
   deliveryItemSchema,
   fieldRoleSchema,
+  getIssueOutput,
   ideaHealthSchema,
   ideaRowSchema,
   ideaShareSchema,
   ideaStateSchema,
   ideasBoardSchema,
   listIdeasInput,
+  listIdeasOutput,
   meSchema,
   postStatusUpdateInput,
+  postStatusUpdateOutput,
   postUpdateSchema,
   statusUpdateSchema,
+  statusUpdatesQuery,
   statusUpdatesSchema,
   updateBodySchema,
 } from './index.js';
@@ -124,6 +128,9 @@ describe('a status update', () => {
       body: 'Scanners lose their pairing.',
     });
     expect(z.safeParse(postUpdateSchema, { body: 'No health' }).success).toBe(false);
+    expect(
+      z.safeParse(postUpdateSchema, { health: 'at_risk', body: 'x'.repeat(2001) }).success,
+    ).toBe(false);
     expect(z.safeParse(postUpdateSchema, { health: 'at_risk', version: 1 }).success).toBe(false);
     // A v4 id is not one the server could order by.
     expect(
@@ -132,6 +139,18 @@ describe('a status update', () => {
         health: 'at_risk',
       }).success,
     ).toBe(false);
+  });
+});
+
+describe('a page of status updates', () => {
+  it('is asked for 20 at a time by default, 1 to 50, with a cursor', () => {
+    expect(z.parse(statusUpdatesQuery, {})).toEqual({ limit: 20 });
+    expect(z.parse(statusUpdatesQuery, { limit: '5', cursor: 'abc' })).toEqual({
+      limit: 5,
+      cursor: 'abc',
+    });
+    for (const query of [{ limit: '0' }, { limit: '51' }, { limit: '2.5' }, { show: 'comments' }])
+      expect(z.safeParse(statusUpdatesQuery, query).success).toBe(false);
   });
 });
 
@@ -407,5 +426,34 @@ describe('the MCP tools of the board', () => {
     expect(z.parse(listIdeasInput, input)).toEqual(input);
     expect(z.safeParse(listIdeasInput, { health: ['green'] }).success).toBe(false);
     expect(z.safeParse(listIdeasInput, { limit: 5 }).success).toBe(false);
+  });
+  it('post_status_update answers the update, as REST does', () => {
+    expect(z.parse(postStatusUpdateOutput, { update: UPDATE })).toEqual({ update: UPDATE });
+    expect(
+      z.safeParse(postStatusUpdateOutput, { update: { ...UPDATE, health: null } }).success,
+    ).toBe(false);
+  });
+  it('list_ideas answers groups of ideas with their state and share, and keeps no count or tally', () => {
+    const group = { name: 'Now', sentence: 'Being built, or about to be', done: false };
+    const answer = {
+      groups: [{ ...group, ideas: [{ ...ROW, count: 3 }] }],
+      truncated: false,
+      total: 12,
+    };
+    const parsed = z.parse(listIdeasOutput, answer);
+    expect(parsed).toEqual({ groups: [{ ...group, ideas: [ROW] }], truncated: false });
+    expect(JSON.stringify(parsed)).not.toMatch(/count|total|tally|length/i);
+  });
+  it('get_issue answers the idea’s state, or null on any other issue', () => {
+    const state = {
+      latestUpdate: ROW.latestUpdate,
+      doneWords: null,
+      delivery: SHARE,
+      items: [{ visible: false, level: 'epic', title: 'Handheld scanners keep scanning' }],
+      otherHiddenWork: true,
+    };
+    const idea = getIssueOutput.shape.idea;
+    expect(z.parse(idea, state)).toEqual(state);
+    expect(z.parse(idea, null)).toBeNull();
   });
 });

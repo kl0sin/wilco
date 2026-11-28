@@ -58,6 +58,7 @@ export {
   ideaHealthSchema,
   updateBodySchema,
   updateCommentSchema,
+  editCommentSchema,
   type IdeaHealth,
   type ActivityItem,
   type ActivityPage,
@@ -242,7 +243,9 @@ export {
   linkIssuesOutput,
   listCommentsInput,
   listIdeasInput,
+  listIdeasOutput,
   postStatusUpdateInput,
+  postStatusUpdateOutput,
   listCommentsOutput,
   listProjectsInput,
   listProjectsOutput,
@@ -363,6 +366,7 @@ export {
   ideasBoardSchema,
   postUpdateSchema,
   statusUpdateSchema,
+  statusUpdatesQuery,
   statusUpdatesSchema,
   type BoardField,
   type BoardView,
@@ -378,6 +382,7 @@ export {
   type PostUpdate,
   type StatusUpdate,
   type StatusUpdates,
+  type StatusUpdatesQuery,
 } from './ideas.js';
 export {
   GROUP_SENTENCES,

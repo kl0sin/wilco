@@ -76,6 +76,19 @@ describe('LinksSection', () => {
     expect(el.querySelectorAll('ul.wl-list').length).toBe(5);
   });
 
+  it('leaves the delivers wordings out, which the idea’s page and the line under the title draw (Ideas plan call 5)', async () => {
+    const { groups, el } = await render([
+      issueLink('FLT-301', 'relates'),
+      issueLink('IDEA-3', 'delivers'),
+      issueLink('FLT-302', 'delivered_by'),
+    ]);
+    expect(groups()).toEqual([['Relates to', ['FLT-301']]]);
+    expect(el.textContent).not.toContain('IDEA-3');
+    TestBed.resetTestingModule();
+    const only = await render([issueLink('IDEA-3', 'delivers')], { canLink: false });
+    expect([only.el.children.length, only.el.classList.contains('gone')]).toEqual([0, true]);
+  });
+
   it('puts the open issues of a group before the done ones, each part in the order given', async () => {
     const { groups } = await render([
       issueLink('FLT-198', 'blocked_by', { done: true }),

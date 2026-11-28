@@ -1,6 +1,15 @@
 import { subject } from '@casl/ability';
 import { Inject, Injectable } from '@nestjs/common';
-import type { Comment, CreateComment, UpdateComment } from '@wilco/contracts';
+import {
+  type Comment,
+  type CreateComment,
+  commentBodySchema,
+  type IdeaHealth,
+  type PostUpdate,
+  type StatusUpdate,
+  type UpdateComment,
+  updateBodySchema,
+} from '@wilco/contracts';
 import { type Kysely, type Transaction, sql } from 'kysely';
 import { allowed } from '../access/ability.js';
 import type { Access } from '../access/access.js';
@@ -17,7 +26,8 @@ import {
 import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { UUID } from '../fields/custom-values.js';
-import { apiError } from '../http/api-error.js';
+import * as z from 'zod';
+import { apiError, validationFailed } from '../http/api-error.js';
 import { settingsError } from '../projects/config-command.js';
 import { commentNotFound, readComments } from './comment-rows.js';
 import { actorColumns } from './history-rows.js';
@@ -38,10 +48,28 @@ export class CommentService {
   ) {}
 
   /** 201 with the new comment, or `created: false` with the stored one when the same id, author, issue and body come again. */
-  async add(
+  add(
     access: Access,
     issueKey: string,
     input: CreateComment,
+  ): Promise<{ comment: Comment; created: boolean }> {
+    return this.post(access, issueKey, { ...input, health: null });
+  }
+
+  /** A status update (Ideas design, "Status updates"): a comment with a health, on an idea only (422 `{ key: 'not_idea' }` after the read and the ability). `created: false` with the stored one when the same id comes again for a live update of this idea by the caller with the same health and body; any other use of the id, a deleted update included, 409 `id_conflict`. */
+  async postUpdate(
+    access: Access,
+    issueKey: string,
+    input: PostUpdate,
+  ): Promise<{ update: StatusUpdate; created: boolean }> {
+    const { comment, created } = await this.post(access, issueKey, input);
+    return { update: { ...comment, health: input.health }, created };
+  }
+
+  private async post(
+    access: Access,
+    issueKey: string,
+    input: { id?: string | undefined; body: string; health: IdeaHealth | null },
   ): Promise<{ comment: Comment; created: boolean }> {
     const { caller } = access;
     const parsed = parseIssueKey(issueKey);
@@ -74,19 +102,23 @@ export class CommentService {
           )
         )
           throw this.denied(access, { action: 'comment_added', details: { key } }, issue.id);
+        if (input.health !== null && project.kind !== 'ideas')
+          throw validationFailed({ key: 'not_idea' });
 
         // The same create again: the stored comment, nothing written. Read in any project, not through visibleProjectIds: an id used anywhere, by a comment or an issue, is a clash, and the 409 says nothing about where.
         const repeat = async (id: string) => {
           const used = await trx
             .selectFrom('issue_comment')
-            .select(['issue_id', 'author_id', 'body'])
+            .select(['issue_id', 'author_id', 'body', 'health', 'deleted_at'])
             .where('id', '=', id)
             .executeTakeFirst();
           if (!used) return undefined;
-          // A deleted comment's body is '', never a body sent, so a repeat after a delete is a clash too.
+          // A repeat only of a live one: a health alone has the body '' a deleted comment has, so the body cannot tell. A comment and an update never answer each other.
           if (
+            used.deleted_at !== null ||
             used.issue_id !== issue.id ||
             used.author_id !== caller.userId ||
+            used.health !== input.health ||
             used.body !== input.body
           )
             throw idConflict();
@@ -113,6 +145,7 @@ export class CommentService {
             project_id: project.id,
             author_id: caller.userId,
             body: input.body,
+            ...(input.health === null ? {} : { health: input.health }),
           })
           .onConflict((conflict) => conflict.column('id').doNothing())
           .returning('id')
@@ -175,17 +208,27 @@ export class CommentService {
     return this.readOne(this.db, row.id, `${row.key}-${row.number}`);
   }
 
-  /** The stored comment unchanged (no event, no new version) when the body is the stored one. */
-  async edit(access: Access, id: string, input: UpdateComment): Promise<Comment> {
+  /** The stored comment unchanged (no event, no new version) when the body is the stored one. The body is checked once the comment is read, by its own rule: a status update's (plain, trimmed, '' allowed, 2,000) or a comment's (Ideas design, "The body"); the health never changes. */
+  async edit(
+    access: Access,
+    id: string,
+    input: Pick<UpdateComment, 'version'> & { body: string },
+  ): Promise<Comment> {
     return this.command(access, id, 'comment_edited', async (trx, current, project, key) => {
+      const checked = z.safeParse(
+        current.health === null ? commentBodySchema : updateBodySchema,
+        input.body,
+      );
+      if (!checked.success) throw validationFailed({ body: checked.error.issues[0]?.code ?? '_' });
+      const body = checked.data;
       if (project.archived_at !== null) throw settingsError.archived();
       if (current.deleted_at !== null) throw commentDeleted();
       if (input.version !== current.version) throw versionConflict(current.version);
-      if (input.body !== current.body) {
+      if (body !== current.body) {
         await trx
           .updateTable('issue_comment')
           .set((eb) => ({
-            body: input.body,
+            body,
             version: eb('version', '+', 1),
             edited_at: sql`now()`,
           }))
@@ -251,6 +294,7 @@ export class CommentService {
             'issue_comment.body',
             'issue_comment.version',
             'issue_comment.deleted_at',
+            'issue_comment.health',
             'issue.number',
           ])
           .where('issue_comment.id', '=', commentId)
@@ -332,5 +376,6 @@ type Current = {
   body: string;
   version: number;
   deleted_at: Date | null;
+  health: string | null;
   number: number;
 };

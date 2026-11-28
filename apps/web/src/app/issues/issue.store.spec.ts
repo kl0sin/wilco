@@ -1468,6 +1468,41 @@ describe('IssueStore links', () => {
     server.calls.filter((call) => call.method === 'GET' && call.path === path).length;
   const ACTIVITY = '/issues/FLT-449/activity';
 
+  it('parses a delivery issue that delivers an idea, a delivers link and a status update in Activity (Ideas plan call 4)', async () => {
+    const update = {
+      type: 'comment',
+      id: '019aa0c0-0000-7000-8000-0000000009a1',
+      issueKey: 'FLT-449',
+      author: { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },
+      occurredAt: '2026-11-19T10:00:00.000Z',
+      via: 'web',
+      clientName: null,
+      body: '',
+      version: 1,
+      editedAt: null,
+      deleted: null,
+      health: 'at_risk',
+    };
+    const { store } = await setup({
+      'GET /issues/FLT-449': ok(
+        fleetIssue({
+          delivers: { key: 'IDEA-3', title: 'Drivers can work a whole shift without signal' },
+        }),
+      ),
+      [LINKS]: ok({ items: [blocker, issueLink('IDEA-3', 'delivers')] }),
+      'GET /issues/FLT-449/activity': ok({ items: [update], nextCursor: null }),
+    });
+    expect([store.state(), store.issue()?.delivers, store.issue()?.projectKind]).toEqual([
+      'ready',
+      { key: 'IDEA-3', title: 'Drivers can work a whole shift without signal' },
+      'delivery',
+    ]);
+    expect(keys(store)).toEqual(['blocked_by FLT-1', 'delivers IDEA-3']);
+    expect(store.activity().map((item) => item.type === 'comment' && item.health)).toEqual([
+      'at_risk',
+    ]);
+  });
+
   it('reads the links with the page', async () => {
     const { store, server } = await setup({ [LINKS]: ok({ items: [blocker, blocks] }) });
     expect([store.state(), keys(store), count(server, '/issues/FLT-449/links')]).toEqual([

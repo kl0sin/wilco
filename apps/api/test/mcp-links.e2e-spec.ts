@@ -5,6 +5,7 @@ import { signInAs } from './support/auth.js';
 import { rows } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
+import { putIdea, startBoard } from './support/ideas.js';
 import { seedIssue, seedLink, setDone } from './support/links.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
@@ -407,6 +408,97 @@ describe('links over MCP', () => {
       `${a.key} and ${b.key} are not linked.`,
       { removed: false },
     ]);
+  });
+
+  // The delivers link over MCP (Ideas design, "MCP"; plan task 1.5): link_issues takes the two wordings, refuses as REST refuses with the same idea, and get_issue names a work's idea only to a reader of the board.
+  describe('the delivers link', () => {
+    let ideas: { first: { key: string; title: string }; second: { key: string; title: string } };
+    beforeAll(async () => {
+      await startBoard(f);
+      const named = async (title: string) => {
+        const { key } = await putIdea(f, title);
+        return { key, title };
+      };
+      ideas = {
+        first: await named('Customers see a live arrival window'),
+        second: await named('Drivers get the next stop by voice'),
+      };
+    });
+
+    it('links both wordings with their sentences, and answers rule 1 and rule 2 as REST does, the idea included', async () => {
+      const work = await issue('DSP', 'Arrival window service');
+      const made = await callTool(anna, 'link_issues', {
+        key: work.key,
+        as: 'delivers',
+        other: ideas.first.key,
+      });
+      expect([made.isError, made.text]).toEqual([
+        false,
+        `${work.key} now delivers the idea ${ideas.first.key}.`,
+      ]);
+      const again = await callTool(anna, 'link_issues', {
+        key: ideas.first.key,
+        as: 'delivered_by',
+        other: work.key,
+      });
+      expect(again.text).toBe(`Already linked: ${ideas.first.key} is delivered by ${work.key}.`);
+      const refusals = [
+        { key: work.key, as: 'delivers', other: ideas.second.key },
+        { key: work.key, as: 'delivered_by', other: ideas.second.key },
+      ];
+      for (const args of refusals) {
+        const rest = await as(f.anna).post(`/issues/${args.key}/links`, {
+          as: args.as,
+          other: args.other,
+        });
+        const tool = await callTool(anna, 'link_issues', args);
+        const { statusCode: _, ...body } = rest.body as Record<string, unknown>;
+        expect(tool.isError).toBe(true);
+        expect(tool.structured).toEqual({ error: body });
+      }
+      const another = await callTool(anna, 'link_issues', refusals[0]);
+      expect(another.text).toBe(
+        `This work already delivers another idea. It delivers ${ideas.first.key} now; call unlink_issues on that pair first.`,
+      );
+      expect(another.structured).toEqual({
+        error: {
+          code: 'delivers_another',
+          message: 'This work already delivers another idea.',
+          idea: ideas.first,
+        },
+      });
+      const unlinked = await callTool(anna, 'unlink_issues', {
+        key: work.key,
+        other: ideas.first.key,
+      });
+      expect(unlinked.text).toBe(`${work.key} no longer delivers the idea ${ideas.first.key}.`);
+    });
+
+    it('names the idea in get_issue for a reader of the board, and to a token limited away from it nothing, also in the answer of an edit', async () => {
+      const work = await issue('DSP', 'Next stop read aloud');
+      await as(f.anna)
+        .post(`/issues/${ideas.second.key}/links`, { as: 'delivered_by', other: work.key })
+        .expect(201);
+      const delivers = async (mcp: Client) =>
+        (
+          (await callTool(mcp, 'get_issue', { key: work.key })).structured as {
+            issue: { delivers: unknown };
+          }
+        ).issue.delivers;
+      expect(await delivers(anna)).toEqual(ideas.second);
+      expect(await delivers(piotr)).toEqual(ideas.second);
+      expect(await delivers(annaInDsp)).toBeNull();
+      const { version } = (await as(f.anna).get(`/issues/${work.key}`).expect(200)).body as {
+        version: number;
+      };
+      const edited = await callTool(annaInDsp, 'update_issue', {
+        key: work.key,
+        version,
+        title: 'Next stop read aloud in the cab',
+      });
+      expect((edited.structured as { issue: { delivers: unknown } }).issue.delivers).toBeNull();
+      expect(JSON.stringify(edited.structured)).not.toContain(ideas.second.key);
+    });
   });
 
   it('offers a read token neither tool, and refuses its owner nothing it reads', async () => {

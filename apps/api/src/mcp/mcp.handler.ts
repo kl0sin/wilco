@@ -26,6 +26,7 @@ import { bearerToken } from '../tokens/token-secret.js';
 import { TokenService } from '../tokens/token.service.js';
 import { cleanClientName } from './text.js';
 import { registerTools } from './tools.js';
+import { IdeasService } from '../ideas/ideas.service.js';
 
 // What the middleware reads. Express always sets method, url and originalUrl; under exactOptionalPropertyTypes the SDK's NodeIncomingMessageLike wants them as plain strings, which IncomingMessage's optional ones are not (checked: TS2379 without this type).
 export type McpRequest = IncomingMessage & {
@@ -74,6 +75,7 @@ export class McpHandler implements OnApplicationShutdown {
     private readonly issues: IssueService,
     private readonly comments: CommentService,
     private readonly links: LinkService,
+    private readonly ideas: IdeasService,
     private readonly planning: PlanningService,
     private readonly board: BoardService,
     private readonly people: MembershipService,
@@ -197,6 +199,7 @@ export class McpHandler implements OnApplicationShutdown {
       issues: this.issues,
       comments: this.comments,
       links: this.links,
+      ideas: this.ideas,
       planning: this.planning,
       board: this.board,
       people: this.people,

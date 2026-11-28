@@ -364,7 +364,36 @@
 
 <ol class="wl-entries" aria-label="Activity" i18n-aria-label>
   @for (entry of shown(); track key(entry)) {
-    @if (entry.type === 'comment') {
+    @if (entry.type === 'comment' && entry.health) {
+      <!-- A status update (Ideas plan call 5): one change line with its health; its sentence is the idea's stream's, and a deleted one says who took it back. -->
+      @let by = entry.deleted?.by ?? entry.author;
+      <li tabindex="-1">
+        <span class="face"><app-face [person]="by" [size]="24" decorative /></span>
+        <div class="body">
+          <p class="first">
+            <b class="who">{{ by.name }}</b>&ngsp;
+            @if (entry.deleted) {
+              <span class="line" i18n>deleted a status update</span>
+            } @else {
+              <span class="line" i18n
+                >posted a status update:
+                <span class="value">{{ healthName[entry.health] }}</span></span
+              >
+            }
+            @if (entry.clientName; as name) {
+              <span class="via" i18n
+                >&nbsp;{{ via[entry.via] }} · <span class="client">{{ name }}</span></span
+              >
+            } @else {
+              <span class="via">&nbsp;{{ via[entry.via] }}</span>
+            }
+          </p>
+        </div>
+        <time [attr.datetime]="entry.occurredAt">{{
+          entry.occurredAt | date: 'EEE d MMM, HH:mm'
+        }}</time>
+      </li>
+    } @else if (entry.type === 'comment') {
       <!-- Edit and Delete… by plan decision 27's rules; the one open edit in its own row. -->
       @let rules = writing();
       @let mine = !!rules && entry.author.id === rules.me;

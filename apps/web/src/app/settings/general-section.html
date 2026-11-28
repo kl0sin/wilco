@@ -52,6 +52,13 @@
           <app-radio-tile value="organisation" heading="Everyone in the organisation" i18n-heading>
             <span i18n>Everyone who signs in can see it and add issues.</span>
           </app-radio-tile>
+          <app-radio-tile
+            value="organisation_read"
+            heading="Everyone in the organisation reads it; its members change it"
+            i18n-heading
+          >
+            <span i18n>Add people as members to let them change it.</span>
+          </app-radio-tile>
           <app-radio-tile value="private" heading="Private" i18n-heading>
             <span i18n>Visible to its members and to organisation Owners and Admins.</span>
           </app-radio-tile>
@@ -109,6 +116,10 @@
         <dd>
           @if (project.visibility === 'private') {
             <ng-container i18n>Private</ng-container>
+          } @else if (project.visibility === 'organisation_read') {
+            <ng-container i18n
+              >Everyone in the organisation reads it; its members change it</ng-container
+            >
           } @else {
             <ng-container i18n>Everyone in the organisation</ng-container>
           }

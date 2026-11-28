@@ -5,6 +5,7 @@ import type {
   ActivityItem,
   HistoryChange,
   HistoryEntry,
+  IdeaHealth,
   PersonRef,
   ProjectField,
   Size,
@@ -216,6 +217,12 @@ export class ActivityList {
   /** What an entry without a person is called: wilco wrote it (a sprint that ended, plan decision 34). */
   protected readonly system = $localize`wilco`;
   protected readonly via = VIA;
+  /** The three healths' names (Ideas design, "Status updates"), fixed. */
+  protected readonly healthName: Readonly<Record<IdeaHealth, string>> = {
+    on_track: $localize`On track`,
+    at_risk: $localize`At risk`,
+    off_track: $localize`Off track`,
+  };
   /** The entries as shown: order moves folded (plan decision 40), and the place of a board move that also changed the status left out, since "moved this from Reopened to Code review" says it (P2B plan decision 12). */
   protected readonly shown = computed(() =>
     foldOrderMoves(this.items()).map((entry) =>

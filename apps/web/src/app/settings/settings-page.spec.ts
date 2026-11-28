@@ -284,8 +284,19 @@ describe('SettingsPage', () => {
       };
       await type('input[name="name"]', 'Depot floor');
       await type('textarea[name="description"]', '   ');
-      // The second tile: Private.
-      el.querySelectorAll<HTMLInputElement>('input[type="radio"]')[1]?.click();
+      const tile = (value: string) =>
+        el.querySelector<HTMLInputElement>(`input[type="radio"][value="${value}"]`);
+      // The third visibility (Ideas plan task 1.9), then Private.
+      tile('organisation_read')?.click();
+      await settle();
+      expect(words()).toEqual([
+        'How others see it',
+        'Depot floor',
+        'FLT',
+        'Everyone in the organisation reads it; its members change it',
+        'The preview updates as you type.',
+      ]);
+      tile('private')?.click();
       await settle();
       expect(words()).toEqual([
         'How others see it',

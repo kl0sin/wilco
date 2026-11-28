@@ -1,10 +1,11 @@
 import type { Client } from '@modelcontextprotocol/client';
-import { boardSchema, issueLinkSchema, issueLinksSchema } from '@wilco/contracts';
+import { boardSchema, issueLinkSchema, issueLinksSchema, issueSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import { LinkService } from '../src/issues/link.service.js';
 import { rows } from './support/db.js';
 import { type Fleet, startFleet } from './support/fleet.js';
 import { client, type Person } from './support/http.js';
+import { deliveryIssue, putIdea, startBoard, startDelivery } from './support/ideas.js';
 import { seedIssue } from './support/links.js';
 import { callTool, mcpClient, tokenFor } from './support/mcp.js';
 
@@ -154,6 +155,74 @@ describe('links to a deleted issue', () => {
     expect(
       [a.key, b.key, c.key].map((key) => cards.find((card) => card.key === key)?.blockedBy.length),
     ).toEqual([1, 1, 1]);
+  });
+
+  // The delivers link across a deleted and restored idea (Ideas design, "The delivers link", rules 2 and 4), through DELETE /issues/:key and /restore.
+  describe('a deleted idea', () => {
+    const deliversOf = async (key: string) =>
+      issueSchema.parse((await as(f.anna).get(`/issues/${key}`).expect(200)).body).delivers;
+
+    beforeAll(async () => {
+      await startBoard(f);
+      await startDelivery(f, 'SHP', 'Shipping');
+    });
+
+    it('frees its work for another idea, is restored without a refusal, and then the newest link counts until it is removed', async () => {
+      const first = await putIdea(f, 'Customers see a live arrival window');
+      const second = await putIdea(f, 'Drivers get the next stop by voice');
+      const epic = await deliveryIssue(f, 'SHP', 'Arrival window service', { epic: true });
+      const child = await deliveryIssue(f, 'SHP', 'Window shown in the text message', {
+        parent: epic.id,
+      });
+      const old = issueLinkSchema.parse(
+        (
+          await as(f.anna)
+            .post(`/issues/${epic.key}/links`, { as: 'delivers', other: first.key })
+            .expect(201)
+        ).body,
+      );
+      await as(f.anna).delete(`/issues/${first.key}`).expect(204);
+      expect(await deliversOf(epic.key)).toBeNull();
+      // Neither rule names the deleted idea: the epic and its child may go elsewhere.
+      await as(f.anna)
+        .post(`/issues/${child.key}/links`, { as: 'delivers', other: second.key })
+        .expect(201);
+      const [childLink] = issueLinksSchema.parse(
+        (await as(f.anna).get(`/issues/${child.key}/links`).expect(200)).body,
+      ).items;
+      await as(f.anna).delete(`/issues/${child.key}/links/${childLink?.id}`).expect(204);
+      const newer = issueLinkSchema.parse(
+        (
+          await as(f.anna)
+            .post(`/issues/${epic.key}/links`, { as: 'delivers', other: second.key })
+            .expect(201)
+        ).body,
+      );
+      expect(await deliversOf(epic.key)).toEqual({ key: second.key, title: second.title });
+      // The link to the deleted idea cannot be removed meanwhile.
+      await as(f.anna).delete(`/issues/${epic.key}/links/${old.id}`).expect(404);
+      await as(f.anna).post(`/issues/${first.key}/restore`).expect(200);
+      expect(await linkRow(old.id)).toEqual([{ removed_at: null, events: '2' }]);
+      // Two live links to live ideas: the newest counts, in delivers and in rule 2.
+      expect(await deliversOf(epic.key)).toEqual({ key: second.key, title: second.title });
+      await as(f.anna)
+        .post(`/issues/${epic.key}/links`, { as: 'delivers', other: first.key })
+        .expect(409)
+        .expect({
+          statusCode: 409,
+          code: 'delivers_another',
+          message: 'This work already delivers another idea.',
+          idea: { key: second.key, title: second.title },
+        });
+      await as(f.anna)
+        .post(`/issues/${child.key}/links`, { as: 'delivers', other: first.key })
+        .expect(422);
+      await as(f.anna).delete(`/issues/${epic.key}/links/${newer.id}`).expect(204);
+      expect(await deliversOf(epic.key)).toEqual({ key: first.key, title: first.title });
+      await as(f.anna)
+        .post(`/issues/${epic.key}/links`, { as: 'delivers', other: first.key })
+        .expect(200);
+    });
   });
 
   // A delete takes the project and the issue FOR NO KEY UPDATE and a link only FOR KEY SHARE, so neither waits for the other (a link never makes an issue save wait). A delete that commits while a link or an unlink is under way is answered as if it had come first: the other end's 404, nothing written.

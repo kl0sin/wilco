@@ -4,6 +4,9 @@ import type {
   Comment,
   getProjectSchemaOutput,
   HistoryChange,
+  IdeaRow,
+  IdeaShare,
+  IdeaState,
   Issue,
   IssueLink,
   ProjectField,
@@ -15,7 +18,10 @@ import {
   briefText,
   cleanClientName,
   commentLines,
+  deliveryWords,
   historyLines,
+  ideaListLines,
+  ideaStateLines,
   issueLines,
   issueText,
   linkSentence,
@@ -733,6 +739,46 @@ describe('text a person wrote, on one line', () => {
       ]);
     });
 
+    it('words the delivers link as attached and detached, from the work and from the idea (Ideas design, "MCP")', () => {
+      const linked = (
+        kind: 'link_added' | 'link_removed',
+        as: 'delivers' | 'delivered_by',
+        key: string,
+      ): HistoryChange => ({
+        kind,
+        field: null,
+        oldId: null,
+        newId: null,
+        oldDisplay: null,
+        newDisplay: null,
+        link: { as, issue: { key, title: 'Drivers can work a whole shift without signal' } },
+      });
+      const lines = historyLines({
+        items: [
+          {
+            requestId: id(8),
+            occurredAt: '2026-11-20T10:00:00.000Z',
+            actor: anna,
+            via: 'web',
+            clientName: null,
+            changes: [
+              linked('link_added', 'delivers', 'IDEA-3'),
+              linked('link_added', 'delivered_by', 'DSP-180'),
+              linked('link_removed', 'delivers', 'IDEA-3'),
+              linked('link_removed', 'delivered_by', 'DSP-180'),
+            ],
+          },
+        ],
+        nextCursor: null,
+      }).split('\n');
+      expect(lines.map((line) => line.split(': ').slice(1).join(': '))).toEqual([
+        'attached this to the idea IDEA-3',
+        'attached DSP-180 to this idea',
+        'detached this from the idea IDEA-3',
+        'detached DSP-180 from this idea',
+      ]);
+    });
+
     it('says a link from the first key, now or no longer', () => {
       expect([
         linkSentence('DSP-214', 'blocked_by', 'DPF-41', 'now'),
@@ -1252,5 +1298,228 @@ describe('custom fields in the text', () => {
     const retired = lines({ ...base, customValues: { [id(20)]: id(23) } });
     expect(retired).toContain('Customer Status: Done: Fab Status: Done (retired)');
     expect(retired.filter((line) => line.startsWith('Status: '))).toEqual(['Status: To do']);
+  });
+});
+
+// The Ideas board in MCP's text (Ideas design, "MCP"; plan task 1.8).
+describe('ideas in the text', () => {
+  const uuid = (n: number) => `00000000-0000-7000-8000-0000000000${String(n).padStart(2, '0')}`;
+  const JAN = { id: uuid(4), name: 'Jan S.', image: null };
+  const share = (more: Partial<IdeaShare> = {}): IdeaShare => ({
+    attached: true,
+    empty: false,
+    done: 0,
+    inProgress: 0,
+    doneWeekAgo: 0,
+    ...more,
+  });
+  const update = {
+    id: uuid(9),
+    health: 'at_risk' as const,
+    body: 'Photos pile up\nin the car park.',
+    author: JAN,
+    occurredAt: '2026-11-17T10:00:00.000Z',
+    editedAt: null,
+  };
+
+  it('words a share as the board does, the week-ago figure only above 0 and below today’s', () => {
+    expect(deliveryWords(share({ attached: false }))).toBeNull();
+    expect(deliveryWords(share({ empty: true }))).toBe('Not started');
+    expect(deliveryWords(share())).toBe('Not started');
+    expect(deliveryWords(share({ inProgress: 40 }))).toBe('Started');
+    expect(deliveryWords(share({ done: 37, doneWeekAgo: 27 }))).toBe(
+      '37% done, from 27% a week ago',
+    );
+    expect(deliveryWords(share({ done: 37, doneWeekAgo: 0 }))).toBe('37% done');
+    expect(deliveryWords(share({ done: 37, doneWeekAgo: 37 }))).toBe('37% done');
+    expect(deliveryWords(share({ done: 100, doneWeekAgo: 50 }))).toBe('Delivered');
+  });
+
+  it('says an idea’s health, share and delivery, a hidden epic by its title and other hidden work without a number', () => {
+    const state: IdeaState = {
+      latestUpdate: update,
+      doneWords: null,
+      delivery: share({ done: 37, doneWeekAgo: 27 }),
+      items: [
+        {
+          visible: true,
+          level: 'epic',
+          issue: {
+            id: uuid(10),
+            key: 'DSP-180',
+            title: 'Driver app works offline\nin tunnels and car parks',
+            type: { id: uuid(11), name: 'Epic', icon: 'epic', level: 'epic' },
+            status: {
+              id: uuid(12),
+              name: 'In progress',
+              category: 'in_progress',
+              color: 'st-progress',
+              resolutions: [],
+            },
+            assignee: null,
+            priority: 'medium',
+            labels: [],
+            size: null,
+            updatedAt: '2026-11-20T09:00:00.000Z',
+            parent: null,
+            epicColor: 'indigo',
+            sprint: null,
+          },
+          project: { key: 'DSP', name: 'Dispatch' },
+          children: { todo: 3, inProgress: 0, done: 2 },
+          linkId: uuid(13),
+        },
+        { visible: false, level: 'epic', title: 'Handheld scanners keep scanning without network' },
+      ],
+      otherHiddenWork: true,
+    };
+    expect(ideaStateLines(state)).toEqual([
+      'Health: At risk, Jan S. on Tue 17 Nov: Photos pile up in the car park.',
+      'Delivery: 37% done, from 27% a week ago',
+      'Delivered by:',
+      'DSP-180 Driver app works offline in tunnels and car parks (epic, 40% done)',
+      'An epic you cannot open: Handheld scanners keep scanning without network',
+      'and other work you cannot open',
+    ]);
+    expect(
+      ideaStateLines({
+        latestUpdate: { ...update, body: '' },
+        doneWords: null,
+        delivery: share({ attached: false }),
+        items: [],
+        otherHiddenWork: false,
+      }),
+    ).toEqual(['Health: At risk, Jan S. on Tue 17 Nov.', 'Delivery: Nothing attached yet.']);
+    expect(
+      ideaStateLines({
+        latestUpdate: null,
+        doneWords: null,
+        delivery: share({ empty: true }),
+        items: [],
+        otherHiddenWork: true,
+      }),
+    ).toEqual([
+      'Health: no update yet.',
+      'Delivery: Not started',
+      'Delivered by:',
+      'and other work you cannot open',
+    ]);
+  });
+
+  it('lists ideas under their groups, one line each, with no count', () => {
+    const row = (key: string, title: string, more: Partial<IdeaRow> = {}): IdeaRow => ({
+      key,
+      title,
+      pitch: '',
+      status: {
+        id: uuid(20),
+        name: 'Being built',
+        category: 'in_progress',
+        color: 'st-progress',
+        resolutions: [],
+      },
+      owner: null,
+      raisedBy: JAN,
+      customValues: {},
+      latestUpdate: null,
+      doneWords: null,
+      delivery: share({ attached: false }),
+      lastCommentAt: null,
+      updatedAt: '2026-11-20T09:00:00.000Z',
+      createdAt: '2026-11-20T09:00:00.000Z',
+      version: 1,
+      ...more,
+    });
+    const text = ideaListLines(
+      [
+        {
+          name: 'Now',
+          ideas: [
+            row('IDEA-3', 'Drivers can work a whole shift\nwithout signal', {
+              latestUpdate: { ...update, health: 'on_track' },
+              delivery: share({ done: 37 }),
+              owner: JAN,
+            }),
+          ],
+        },
+        { name: 'Not placed', ideas: [row('IDEA-9', 'Weekly delivery summary')] },
+      ],
+      true,
+    );
+    expect(text.split('\n')).toEqual([
+      'Now',
+      'IDEA-3 Drivers can work a whole shift without signal: On track, 37% done, Jan S.',
+      '',
+      'Not placed',
+      'IDEA-9 Weekly delivery summary: No update yet',
+      '',
+      'The board has more open ideas than this list shows; the plain list of the Ideas project has them all.',
+    ]);
+    expect(ideaListLines([], false)).toBe('No idea matches.');
+  });
+
+  it('names the idea a delivery issue builds on get_issue and in the brief, whose other links leave both wordings out', () => {
+    const issue: Issue = {
+      id: uuid(30),
+      key: 'DSP-180',
+      projectKey: 'DSP',
+      title: 'Driver app works offline',
+      description: '',
+      type: { id: uuid(31), name: 'Epic', icon: 'epic', level: 'epic' },
+      status: {
+        id: uuid(32),
+        name: 'In progress',
+        category: 'in_progress',
+        color: 'st-progress',
+        resolutions: [],
+      },
+      resolution: null,
+      assignee: null,
+      reporter: JAN,
+      priority: 'medium',
+      labels: [],
+      size: null,
+      parentId: null,
+      parent: null,
+      epicColor: 'indigo',
+      children: null,
+      version: 1,
+      createdVia: 'web',
+      createdAt: '2026-11-20T08:00:00.000Z',
+      updatedAt: '2026-11-20T09:00:00.000Z',
+      resolvedAt: null,
+      transitions: [],
+      customValues: {},
+      projectKind: 'delivery',
+      delivers: { key: 'IDEA-3', title: 'Drivers can work a whole shift\nwithout signal' },
+    };
+    const link: IssueLink = {
+      id: uuid(33),
+      as: 'delivers',
+      issue: {
+        id: uuid(34),
+        key: 'IDEA-3',
+        title: 'Drivers can work a whole shift without signal',
+        type: { id: uuid(35), name: 'Idea', icon: 'idea', level: 'standard' },
+        status: {
+          id: uuid(36),
+          name: 'Being built',
+          category: 'in_progress',
+          color: 'st-progress',
+          resolutions: [],
+        },
+        assignee: null,
+      },
+    };
+    const line = 'Delivers the idea IDEA-3 Drivers can work a whole shift without signal';
+    expect(issueText(issue, { text: '', next: null }, undefined, [link]).split('\n')).toContain(
+      line,
+    );
+    const brief = briefText(issue, { items: [], nextCursor: null }, [], [link]).split('\n');
+    expect(brief).toContain(line);
+    expect(brief).not.toContain('Other links:');
+    expect(issueText({ ...issue, delivers: null }, { text: '', next: null })).not.toContain(
+      'Delivers the idea',
+    );
   });
 });

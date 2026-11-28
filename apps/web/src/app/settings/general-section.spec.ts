@@ -327,6 +327,44 @@ describe('GeneralSection', () => {
     ]);
   });
 
+  it('offers the organisation reading it while only its members change it, and asks first', async () => {
+    const { radio, button, asked, patches, settle, fixture } = await render({
+      ...loaded(),
+      'PATCH /projects/FLT': ok(answered(FLEET_SETTINGS, { visibility: 'organisation_read' })),
+    });
+    const tiles = [...fixture.nativeElement.querySelectorAll('input[type="radio"]')].map(
+      (input) => (input as HTMLInputElement).value,
+    );
+    expect(tiles).toEqual(['organisation', 'organisation_read', 'private']);
+    radio('Everyone in the organisation reads it; its members change it')?.click();
+    await fixture.whenStable();
+    button('Save')?.click();
+    await settle();
+    expect(asked.map((request) => [request.heading, request.body, request.action])).toEqual([
+      [
+        'Let only the members of Fleet change it?',
+        'Everyone in the organisation still reads Fleet and its issues. Only its members, and organisation Owners and Admins, change them.',
+        'Save',
+      ],
+    ]);
+    expect(patches().map((call) => call.body)).toEqual([
+      { visibility: 'organisation_read', version: 7 },
+    ]);
+  });
+
+  it('says the third visibility when read only', async () => {
+    const member = await render(
+      loaded(answered(settingsAs('Member'), { visibility: 'organisation_read' })),
+      { me: PIOTR },
+    );
+    const dd = [...member.el.querySelectorAll('dt')].find((term) =>
+      term.textContent?.includes('Who sees it'),
+    )?.nextElementSibling;
+    expect(dd?.textContent?.trim()).toBe(
+      'Everyone in the organisation reads it; its members change it',
+    );
+  });
+
   it('disables Archive while there are unsaved changes, with its reason', async () => {
     const { type, button, describedBy, asked } = await render(loaded());
     expect(button('Archive project')?.getAttribute('aria-disabled')).toBeNull();

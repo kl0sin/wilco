@@ -3,6 +3,7 @@ import { personRefSchema } from './access.js';
 import { boardScopeSchema, boardSprintSchema } from './boards.js';
 import {
   commentBodySchema,
+  editCommentSchema,
   commentSchema,
   ideaHealthSchema,
   updateBodySchema,
@@ -20,6 +21,7 @@ import {
   titleSchema,
   versionSchema,
 } from './issues.js';
+import { ideaRowSchema, ideaStateSchema, statusUpdateSchema } from './ideas.js';
 import { blockerSchema, issueLinkSchema } from './links.js';
 import { PROJECT_KEY, projectDetailSchema, statusCategorySchema, storable } from './projects.js';
 import {
@@ -246,6 +248,7 @@ export const getIssueOutput = z.object({
   issue: issueSchema,
   descriptionNextCursor: z.nullable(z.string()),
   links: z.array(issueLinkSchema),
+  idea: z.nullable(ideaStateSchema), // an idea's state, with the transparency exception; null on any other issue
 });
 export const getIssueHistoryOutput = z.object({
   items: z.array(historyEntrySchema),
@@ -305,9 +308,10 @@ export const addCommentInput = z.strictObject({
   body: commentBodySchema,
   id: z.optional(z.uuidv7().check(z.toLowerCase())),
 });
+// The body is checked by the comment's own rule once it is read, as PATCH /comments/:id checks it.
 export const editCommentInput = z.strictObject({
   id: commentIdInput,
-  body: commentBodySchema,
+  body: editCommentSchema.shape.body,
   version: versionSchema,
 });
 export const deleteCommentInput = z.strictObject({ id: commentIdInput });
@@ -352,4 +356,17 @@ export const listIdeasInput = z.strictObject({
   fields: z.optional(z.record(nameInput, z.array(nameInput).check(z.maxLength(FILTER_VALUES_CAP)))),
   group: z.optional(nameInput), // a field's name, or "stage", "owner", "health", "none"
   sort: z.optional(nameInput), // "our order", "health", "delivery", "latest update", "title", or a field's name
+});
+export const postStatusUpdateOutput = z.object({ update: statusUpdateSchema });
+// The board's groups in the list's order, each idea as a board row; no count anywhere (Ideas design, anti-goals).
+export const listIdeasOutput = z.object({
+  groups: z.array(
+    z.object({
+      name: z.string(),
+      sentence: z.nullable(z.string()),
+      done: z.boolean(),
+      ideas: z.array(ideaRowSchema),
+    }),
+  ),
+  truncated: z.boolean(),
 });

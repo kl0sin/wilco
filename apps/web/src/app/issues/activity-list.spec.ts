@@ -685,6 +685,45 @@ describe('ActivityList', () => {
       ...extra,
     });
 
+    it('draws a status update as one change line with its health, never as a comment, and a deleted one as its line (Ideas plan call 5)', async () => {
+      const PIOTR_REF = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Piotr', image: null };
+      const { el, text } = await render([
+        comment(1, '2026-11-19T11:00:00.000Z', { health: 'at_risk', body: 'Photos pile up.' }),
+        comment(2, '2026-11-19T10:30:00.000Z', {
+          health: 'on_track',
+          body: '',
+          via: 'mcp',
+          clientName: 'Shift helper',
+        }),
+        comment(3, '2026-11-19T10:00:00.000Z', {
+          health: 'off_track',
+          body: '',
+          deleted: { at: '2026-11-19T10:10:00.000Z', by: PIOTR_REF, via: 'web', clientName: null },
+        }),
+        comment(4, '2026-11-19T09:00:00.000Z'),
+      ]);
+      const rows = [...el.querySelectorAll('ol.wl-entries > li')];
+      expect(rows.map((row) => row.hasAttribute('appCommentEntry'))).toEqual([
+        false,
+        false,
+        false,
+        true,
+      ]);
+      expect(text('ol.wl-entries > li:not([appCommentEntry]) .first')).toEqual([
+        'Anna K. posted a status update: At risk web',
+        'Anna K. posted a status update: On track over MCP · Shift helper',
+        'Piotr deleted a status update web',
+      ]);
+      expect(text('.first .line .value')).toEqual(['At risk', 'On track']);
+      // The sentence of an update is the stream's, never Activity's.
+      expect(el.textContent).not.toContain('Photos pile up.');
+      expect(rows.slice(0, 3).map((row) => row.getAttribute('tabindex'))).toEqual([
+        '-1',
+        '-1',
+        '-1',
+      ]);
+    });
+
     it('draws comment rows and change rows as rows of the one list, in the stream’s order', async () => {
       const { el } = await render([
         comment(1, '2026-11-19T11:00:00.000Z'),
