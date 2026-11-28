@@ -345,6 +345,33 @@ describe('Delivered by (ideas design, "The web: the idea’s page"; plan task 4.
     await fixture.whenStable();
   });
 
+  // Integration 4, point (b): from the idea's side an archived work project is no reason (rule 5), so a 409 project_archived means the board itself was archived; it is said so, as the attach's refusals say theirs, never as a lack of rights.
+  it.each([
+    ['project_archived', 409, 'DSP-180 was not detached: this board is archived.'],
+    ['forbidden', 403, 'You cannot change both of these issues.'],
+    ['server_error', 500, 'DSP-180 was not detached. Try again.'],
+  ])(
+    'says a detach refused with %s in its own words, the row staying',
+    async (code, status, words) => {
+      const { fixture, el, toasts } = await render({
+        routes: {
+          'DELETE /issues/IDEA-3/links/019aa0c0-0000-7000-8000-000000001301': {
+            status,
+            body: { statusCode: status, code, message: code },
+          },
+        },
+        states: [ideaState(3, { items: IDEA3_DELIVERY })],
+      });
+      el.querySelector<HTMLButtonElement>('ul.items > li button.more')!.click();
+      await fixture.whenStable();
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((item) => tidy(item.textContent) === 'Detach')!
+        .click();
+      await vi.waitFor(() => expect(toasts.current()?.text).toBe(words));
+      expect(el.querySelectorAll('ul.items > li')).toHaveLength(2);
+    },
+  );
+
   it('offers Detach only where the person may change both ends, or the idea alone when the row’s project is archived', async () => {
     const { el } = await render({
       projects: workProjects({

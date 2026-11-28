@@ -4,7 +4,7 @@ import { expect, test, type Browser, type Page, type Response } from '@playwrigh
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 
-// Ideas plan task 4.6: the idea's page and the way back, on the seeded board (the demo seed fills this stack; a second run skips what is there). At 1440 and at 390 × 844 with touch, light and dark, as Jan S. on IDEA-3: the header (stage, kicker, title, pitch, share, the latest update with "Post an update"), an update posted from the page, edited in place, deleted (the stream's line), a post taken back by the toast's Undo, and the list's row showing the header's health after Back. Then, once at 1440: an epic of Depot floor (the flow's own, made each run with one child) attached by search and Enter with the share moving, Undo, attached again, detached with Undo, its child moved to done through the API and the share moving on reload, then detached; delivers_another on an epic already attached; DSP-180's page with its "Delivers the idea" line and back, a child of it with no line; an idea of this run moved to Being worked out and then to Not doing through the move panel with the note required, its reason on the list's row; the seeded Shipped and declined ideas' pages; Ewa N. off the board with nothing to post or attach; a reader without Dispatch (the flow makes Dispatch private, then organisation again) seeing a hidden epic's title alone and "and other work you cannot open"; Olek B. adding Ewa N. as a Member from the Members page (taken off again). Every assertion on what an act changed waits for the server's answer first. What the flow changes on seeded ideas it takes back (Undo, a delete, a detach, the visibility and the binding put back), its own ideas and epics carry the run's mark, and nothing asserts what an earlier run left, so it is safe when retried on the same database. Ideas are found by title through the board's answer, never by key.
+// Ideas plan task 4.6: the idea's page and the way back, on the seeded board (the demo seed fills this stack; a second run skips what is there). At 1440 and at 390 × 844 with touch, light and dark, as Jan S. on IDEA-3: the header (stage, kicker, title, pitch, share, the latest update with "Post an update"), an update posted from the page, edited in place, deleted (the stream's line), a post taken back by the toast's Undo, and the list's row showing the header's health after Back. Then at 1440 and 390 with touch, light and dark: an epic of Depot floor (the flow's own, made each pass with one child) attached by search and Enter with the share moving, Undo, attached again, detached with Undo, its child moved to done through the API and the share moving on reload, then detached; delivers_another on an epic already attached; DSP-180's page with its "Delivers the idea" line and back, a child of it with no line. Once, at 1440 dark: an idea of this run moved to Being worked out and then to Not doing through the move panel with the note required, its reason on the list's row; the seeded Shipped and declined ideas' pages. At both widths and in both themes: Ewa N. off the board with nothing to post or attach and no menu on the updates or the comments; a reader without Dispatch (the flow attaches a Dispatch task of its own, makes Dispatch private, then puts both back) seeing a hidden epic's title alone and "and other work you cannot open". Once: Olek B. adding Ewa N. as a Member from the Members page (taken off again). Every assertion on what an act changed waits for the server's answer first. What the flow changes on seeded ideas it takes back (Undo, a delete, a detach, the visibility and the binding put back), its own ideas and epics carry the run's mark, and nothing asserts what an earlier run left, so it is safe when retried on the same database. Ideas are found by title through the board's answer, never by key.
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const RUN = Date.now().toString(36);
 const SHIFT = 'Drivers can work a whole shift without signal';
@@ -18,6 +18,7 @@ interface Status {
   id: string;
   name: string;
   category: 'todo' | 'in_progress' | 'done';
+  resolutions?: string[];
 }
 interface Row {
   key: string;
@@ -59,7 +60,8 @@ async function signIn(page: Page, email: string, name: string): Promise<void> {
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The landing page's heading: the sign-in page's own h1 would let the next step race the session.
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 }
 
 async function get<T>(page: Page, path: string): Promise<T> {
@@ -179,6 +181,8 @@ for (const width of [1440, 390] as const)
         await expect(page.getByRole('button', { name: 'Undo', exact: true })).toBeVisible();
         await expect(field).toBeFocused();
         await expect(field).toHaveValue('');
+        // Checked from the top: wherever focus left the page, at 390 the crumb can sit a few pixels out from under the sticky top bar, and axe measures that sliver as a target too small (seen in a trace at scrollY 40; at 30 and 50 nothing).
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
         await checkAccessibility(page, `the idea's page with an update posted, ${width}`);
 
         // Edited in place, in the plain field: Enter saves, the row says "edited".
@@ -242,159 +246,178 @@ for (const width of [1440, 390] as const)
       }
     });
 
-test('Delivered by: an epic of Depot floor attached, detached and counted, the refusal, and the way back', async ({
-  browser,
-}) => {
-  test.setTimeout(240_000);
-  const ctx = await context(browser, 1440, 'light');
-  const page = await ctx.newPage();
-  try {
-    await signIn(page, 'jan@example.com', 'Jan S.');
-    const ideas = await board(page);
-    const shift = ideaOf(ideas, SHIFT);
-    // This run's own epic in Depot floor, with one child to do.
-    const dpf = await get<Project>(page, '/projects/DPF');
-    const epicType = dpf.types.find((type) => type.level === 'epic')!;
-    const standard = dpf.types.find((type) => type.level === 'standard')!;
-    const epicTitle = `Pallet labels read at the dock (${RUN})`;
-    const epic = await send<Issue>(page, 'post', '/projects/DPF/issues', {
-      title: epicTitle,
-      typeId: epicType.id,
-    });
-    const child = await send<Issue>(page, 'post', '/projects/DPF/issues', {
-      title: `Dock scanner reads the new pallet label (${RUN})`,
-      typeId: standard.id,
-      parentId: epic.id,
-    });
+for (const width of [1440, 390] as const)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`Delivered by: an epic of Depot floor attached, detached and counted, the refusal, and the way back, ${colorScheme} at ${width}`, async ({
+      browser,
+    }) => {
+      test.setTimeout(240_000);
+      const touch = width < 640;
+      // Each pass makes its own epic: the run's mark and the pass.
+      const mark = `${RUN} ${width} ${colorScheme}`;
+      const ctx = await context(browser, width, colorScheme);
+      const page = await ctx.newPage();
+      try {
+        await signIn(page, 'jan@example.com', 'Jan S.');
+        const ideas = await board(page);
+        const shift = ideaOf(ideas, SHIFT);
+        // This run's own epic in Depot floor, with one child to do.
+        const dpf = await get<Project>(page, '/projects/DPF');
+        const epicType = dpf.types.find((type) => type.level === 'epic')!;
+        const standard = dpf.types.find((type) => type.level === 'standard')!;
+        const epicTitle = `Pallet labels read at the dock (${mark})`;
+        const epic = await send<Issue>(page, 'post', '/projects/DPF/issues', {
+          title: epicTitle,
+          typeId: epicType.id,
+        });
+        const child = await send<Issue>(page, 'post', '/projects/DPF/issues', {
+          title: `Dock scanner reads the new pallet label (${mark})`,
+          typeId: standard.id,
+          parentId: epic.id,
+        });
 
-    await openIdea(page, shift.key);
-    const delivered = page.locator('app-delivered-by');
-    const percent = page.locator('app-idea-head .share-block .percent');
-    const before = (await percent.innerText()).trim();
+        await openIdea(page, shift.key);
+        const delivered = page.locator('app-delivered-by');
+        // The share as a screen reader hears it: done and in progress, both of which an attach can move ("Started" stays while nothing is done).
+        const share = page.locator('app-idea-head .share-block .share');
+        const before = (await share.getAttribute('aria-label'))!;
 
-    // Attached by search and Enter: the row, the share moving (one more issue to do), the toast's Undo.
-    const attach = async () => {
-      await page.keyboard.press('a');
-      const find = delivered.getByRole('combobox', { name: 'Find an epic or issue to attach' });
-      await expect(find).toBeFocused();
-      const searched = answerTo(page, 'GET', /^\/api\/v1\/issues$/);
-      await find.fill(RUN);
-      await searched;
-      await expect(
-        delivered.getByRole('option', { name: new RegExp(epicTitle.replace(/[()]/g, '\\$&')) }),
-      ).toBeVisible();
-      await checkAccessibility(page, 'the attach picker open');
-      const linked = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/links$`));
-      await find.press('Enter');
-      expect((await linked).status()).toBe(201);
-      await expect(page.getByText(`${epic.key} now delivers this idea.`)).toBeVisible();
-      await expect(delivered.locator('li', { hasText: epicTitle })).toBeVisible();
-    };
-    await page.locator('body').click({ position: { x: 4, y: 4 } });
-    await attach();
-    await expect(percent).not.toHaveText(before);
-    let removed = answerTo(page, 'DELETE', new RegExp(`/issues/${shift.key}/links/`));
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    expect((await removed).ok()).toBe(true);
-    await expect(delivered.locator('li', { hasText: epicTitle })).toHaveCount(0);
-    await expect(percent).toHaveText(before);
+        // Attached by search and Enter: the row, the share moving (one more issue to do), the toast's Undo.
+        const attach = async () => {
+          // A on a keyboard; a tap on "Attach an epic or issue" on a touch screen.
+          if (touch) await delivered.getByRole('button', { name: 'Attach an epic or issue' }).tap();
+          else {
+            await page.locator('body').click({ position: { x: 4, y: 4 } });
+            await page.keyboard.press('a');
+          }
+          const find = delivered.getByRole('combobox', { name: 'Find an epic or issue to attach' });
+          await expect(find).toBeFocused();
+          const searched = answerTo(page, 'GET', /^\/api\/v1\/issues$/);
+          // By its key: the run's mark would find its child too, and Enter takes the first option.
+          await find.fill(epic.key);
+          await searched;
+          await expect(
+            delivered.getByRole('option', { name: new RegExp(epicTitle.replace(/[()]/g, '\\$&')) }),
+          ).toBeVisible();
+          await checkAccessibility(page, 'the attach picker open');
+          const linked = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/links$`));
+          await find.press('Enter');
+          expect((await linked).status()).toBe(201);
+          await expect(page.getByText(`${epic.key} now delivers this idea.`)).toBeVisible();
+          await expect(delivered.locator('li', { hasText: epicTitle })).toBeVisible();
+        };
+        await attach();
+        await expect(share).not.toHaveAttribute('aria-label', before);
+        let removed = answerTo(page, 'DELETE', new RegExp(`/issues/${shift.key}/links/`));
+        await page.getByRole('button', { name: 'Undo', exact: true }).click();
+        expect((await removed).ok()).toBe(true);
+        await expect(delivered.locator('li', { hasText: epicTitle })).toHaveCount(0);
+        await expect(share).toHaveAttribute('aria-label', before);
 
-    // Attached again, then detached from its row's menu; Undo attaches it again.
-    await page.locator('body').click({ position: { x: 4, y: 4 } });
-    await attach();
-    await delivered.getByRole('button', { name: `More for ${epic.key}` }).click();
-    removed = answerTo(page, 'DELETE', new RegExp(`/issues/${shift.key}/links/`));
-    await page.getByRole('menuitem', { name: 'Detach' }).click();
-    expect((await removed).ok()).toBe(true);
-    await expect(page.getByText(`${epic.key} no longer delivers this idea.`)).toBeVisible();
-    const relinked = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/links$`));
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    expect((await relinked).status()).toBe(201);
-    await expect(delivered.locator('li', { hasText: epicTitle })).toBeVisible();
-    const attachedShare = (await percent.innerText()).trim();
+        // Attached again, then detached from its row's menu; Undo attaches it again.
+        await attach();
+        await press(page, delivered.getByRole('button', { name: `More for ${epic.key}` }), touch);
+        removed = answerTo(page, 'DELETE', new RegExp(`/issues/${shift.key}/links/`));
+        await page.getByRole('menuitem', { name: 'Detach' }).click();
+        expect((await removed).ok()).toBe(true);
+        await expect(page.getByText(`${epic.key} no longer delivers this idea.`)).toBeVisible();
+        const relinked = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/links$`));
+        await page.getByRole('button', { name: 'Undo', exact: true }).click();
+        expect((await relinked).status()).toBe(201);
+        await expect(delivered.locator('li', { hasText: epicTitle })).toBeVisible();
+        const attachedShare = (await share.getAttribute('aria-label'))!;
 
-    // Its child moved to done through the API: the share moves on reload.
-    let issue = await get<Issue>(page, `/issues/${child.key}`);
-    for (let step = 0; step < 4 && issue.status.category !== 'done'; step++) {
-      const next =
-        dpf.statuses.find(
-          (status) =>
-            status.category === 'done' &&
-            issue.transitions.some((each) => each.toStatusId === status.id),
-        ) ??
-        dpf.statuses.find(
-          (status) =>
-            status.category === 'in_progress' &&
-            status.id !== issue.status.id &&
-            issue.transitions.some((each) => each.toStatusId === status.id),
+        // Its child moved to done through the API: the share moves on reload.
+        let issue = await get<Issue>(page, `/issues/${child.key}`);
+        for (let step = 0; step < 4 && issue.status.category !== 'done'; step++) {
+          const next =
+            dpf.statuses.find(
+              (status) =>
+                status.category === 'done' &&
+                issue.transitions.some((each) => each.toStatusId === status.id),
+            ) ??
+            dpf.statuses.find(
+              (status) =>
+                status.category === 'in_progress' &&
+                status.id !== issue.status.id &&
+                issue.transitions.some((each) => each.toStatusId === status.id),
+            )!;
+          issue = await send<Issue>(page, 'post', `/issues/${child.key}/transition`, {
+            version: issue.version,
+            toStatusId: next.id,
+            // Depot floor's done statuses ask for a resolution.
+            ...(next.resolutions?.length ? { resolution: next.resolutions[0] } : {}),
+          });
+        }
+        expect(issue.status.category).toBe('done');
+        await openIdea(page, shift.key);
+        await expect(share).not.toHaveAttribute('aria-label', attachedShare);
+        await expect(
+          page.locator('app-delivered-by li', { hasText: epicTitle }).locator('.percent'),
+        ).toHaveText('100% done');
+
+        // This run's epic leaves the idea again.
+        const links = await get<{ items: { id: string; as: string; issue: { key: string } }[] }>(
+          page,
+          `/issues/${shift.key}/links`,
+        );
+        const link = links.items.find((item) => item.issue.key === epic.key);
+        if (link) await send(page, 'delete', `/issues/${shift.key}/links/${link.id}`);
+
+        // An epic that already delivers an idea is refused in the design's words.
+        const other = ideas.items.find(
+          (item) => item.status.category !== 'done' && item.title !== SHIFT,
         )!;
-      issue = await send<Issue>(page, 'post', `/issues/${child.key}/transition`, {
-        version: issue.version,
-        toStatusId: next.id,
-      });
-    }
-    expect(issue.status.category).toBe('done');
-    await openIdea(page, shift.key);
-    await expect(percent).not.toHaveText(attachedShare);
-    await expect(
-      page.locator('app-delivered-by li', { hasText: epicTitle }).locator('.percent'),
-    ).toHaveText('100% done');
+        await openIdea(page, other.key);
+        if (touch)
+          await page
+            .locator('app-delivered-by')
+            .getByRole('button', { name: 'Attach an epic or issue' })
+            .tap();
+        else {
+          await page.locator('body').click({ position: { x: 4, y: 4 } });
+          await page.keyboard.press('a');
+        }
+        const find = page.getByRole('combobox', { name: 'Find an epic or issue to attach' });
+        const searched = answerTo(page, 'GET', /^\/api\/v1\/issues$/);
+        await find.fill('works offline in tunnels');
+        await searched;
+        await expect(page.getByRole('option', { name: new RegExp(OFFLINE_EPIC) })).toBeVisible();
+        const refused = answerTo(page, 'POST', new RegExp(`/issues/${other.key}/links$`));
+        await find.press('Enter');
+        expect((await refused).status()).toBe(409);
+        await expect(page.locator('app-delivered-by')).toContainText(
+          `already delivers “${SHIFT}”. Detach it there first.`,
+        );
+        await expect(find).toHaveValue('works offline in tunnels');
 
-    // This run's epic leaves the idea again.
-    const links = await get<{ items: { id: string; as: string; issue: { key: string } }[] }>(
-      page,
-      `/issues/${shift.key}/links`,
-    );
-    const link = links.items.find((item) => item.issue.key === epic.key);
-    if (link) await send(page, 'delete', `/issues/${shift.key}/links/${link.id}`);
-
-    // An epic that already delivers an idea is refused in the design's words.
-    const other = ideas.items.find(
-      (item) => item.status.category !== 'done' && item.title !== SHIFT,
-    )!;
-    await openIdea(page, other.key);
-    await page.locator('body').click({ position: { x: 4, y: 4 } });
-    await page.keyboard.press('a');
-    const find = page.getByRole('combobox', { name: 'Find an epic or issue to attach' });
-    const searched = answerTo(page, 'GET', /^\/api\/v1\/issues$/);
-    await find.fill('works offline in tunnels');
-    await searched;
-    await expect(page.getByRole('option', { name: new RegExp(OFFLINE_EPIC) })).toBeVisible();
-    const refused = answerTo(page, 'POST', new RegExp(`/issues/${other.key}/links$`));
-    await find.press('Enter');
-    expect((await refused).status()).toBe(409);
-    await expect(page.locator('app-delivered-by')).toContainText(
-      `already delivers “${SHIFT}”. Detach it there first.`,
-    );
-    await expect(find).toHaveValue('works offline in tunnels');
-
-    // DSP-180's page names its idea under the title, and leads back; a child of it has none.
-    await openIdea(page, shift.key);
-    const offline = page.locator('app-delivered-by li', { hasText: OFFLINE_EPIC });
-    const epicPage = answerTo(page, 'GET', /^\/api\/v1\/issues\/DSP-\d+$/);
-    await offline.getByRole('link').first().click();
-    const dsp = (await (await epicPage).json()) as Issue & { key: string };
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(OFFLINE_EPIC);
-    const line = page.locator('app-issue-header .delivers');
-    await expect(line).toContainText('Delivers the idea');
-    await expect(line.getByRole('link', { name: SHIFT })).toBeVisible();
-    await checkAccessibility(page, `${dsp.key} with its line back`);
-    const childLink = page.locator('app-epic-section a[href^="/issues/"]').first();
-    await expect(childLink).toBeVisible();
-    const kid = (await childLink.getAttribute('href'))!.slice('/issues/'.length);
-    const back = answerTo(page, 'GET', new RegExp(`^/api/v1/ideas/${shift.key}$`));
-    await line.getByRole('link', { name: SHIFT }).click();
-    expect((await back).ok()).toBe(true);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(SHIFT);
-    const kidPage = answerTo(page, 'GET', new RegExp(`^/api/v1/issues/${kid}$`));
-    await page.goto(`/issues/${kid}`);
-    expect((await kidPage).ok()).toBe(true);
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.locator('app-issue-header .delivers')).toHaveCount(0);
-  } finally {
-    await ctx.close();
-  }
-});
+        // DSP-180's page names its idea under the title, and leads back; a child of it has none.
+        await openIdea(page, shift.key);
+        const offline = page.locator('app-delivered-by li', { hasText: OFFLINE_EPIC });
+        const epicPage = answerTo(page, 'GET', /^\/api\/v1\/issues\/DSP-\d+$/);
+        await press(page, offline.getByRole('link').first(), touch);
+        const dsp = (await (await epicPage).json()) as Issue & { key: string };
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(OFFLINE_EPIC);
+        const line = page.locator('app-issue-header .delivers');
+        await expect(line).toContainText('Delivers the idea');
+        await expect(line.getByRole('link', { name: SHIFT })).toBeVisible();
+        await checkAccessibility(page, `${dsp.key} with its line back`);
+        const childLink = page.locator('app-epic-section a[href^="/issues/"]').first();
+        await expect(childLink).toBeVisible();
+        const kid = (await childLink.getAttribute('href'))!.slice('/issues/'.length);
+        const back = answerTo(page, 'GET', new RegExp(`^/api/v1/ideas/${shift.key}$`));
+        await press(page, line.getByRole('link', { name: SHIFT }), touch);
+        expect((await back).ok()).toBe(true);
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(SHIFT);
+        const kidPage = answerTo(page, 'GET', new RegExp(`^/api/v1/issues/${kid}$`));
+        await page.goto(`/issues/${kid}`);
+        expect((await kidPage).ok()).toBe(true);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        await expect(page.locator('app-issue-header .delivers')).toHaveCount(0);
+      } finally {
+        await ctx.close();
+      }
+    });
 
 test('Not doing through the move panel with the note required, its reason on the list; the done forms', async ({
   browser,
@@ -427,7 +450,8 @@ test('Not doing through the move panel with the note required, its reason on the
       if (request.method() === 'POST' && request.url().endsWith(`/issues/${made.key}/transition`))
         moved = true;
     });
-    await page.getByRole('button', { name: 'Move', exact: true }).click();
+    // Move is unavailable (aria-disabled, never disabled) while the note is blank, and a press on it says why: a real click, past Playwright's wait for an enabled control.
+    await page.getByRole('button', { name: 'Move', exact: true }).click({ force: true });
     await expect(page.getByText('Write why first')).toBeVisible();
     await expect(note).toBeFocused();
     expect(moved).toBe(false);
@@ -472,73 +496,119 @@ test('Not doing through the move panel with the note required, its reason on the
 });
 
 for (const width of [1440, 390] as const)
-  test(`Ewa N., off the board, reads the idea with nothing to post or attach, at ${width}`, async ({
-    browser,
-  }) => {
-    const ctx = await context(browser, width, 'light');
-    const page = await ctx.newPage();
-    try {
-      await signIn(page, 'ewa@example.com', 'Ewa N.');
-      const shift = ideaOf(await board(page), SHIFT);
-      await openIdea(page, shift.key);
-      await expect(page.locator('app-idea-head .reader')).toHaveText(
-        'You can read everything here; anyone on the board can add you to change it.',
-      );
-      await expect(page.locator('app-update-stream ol.ups > li').first()).toBeVisible();
-      await expect(page.locator('app-update-composer')).toHaveCount(0);
-      await expect(page.locator('app-idea-head button.post')).toHaveCount(0);
-      await expect(page.locator('app-idea-health button')).toHaveCount(0);
-      await expect(page.locator('app-update-stream button.more')).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Attach an epic or issue' })).toHaveCount(0);
-      await page.keyboard.press('a');
-      await expect(
-        page.getByRole('combobox', { name: 'Find an epic or issue to attach' }),
-      ).toHaveCount(0);
-      await noSideScroll(page);
-      await checkAccessibility(page, `the idea's page for a reader, ${width}`);
-    } finally {
-      await ctx.close();
-    }
-  });
-
-test('a reader without Dispatch sees a hidden epic’s title alone and that other work exists', async ({
-  browser,
-}) => {
-  test.setTimeout(120_000);
-  const ctx = await context(browser, 1440, 'light');
-  const anna = await ctx.newPage();
-  const reader = await (await context(browser, 1440, 'light')).newPage();
-  await signIn(anna, 'anna@example.com', 'Anna K.');
-  const settings = await get<{ version: number; visibility: string }>(
-    anna,
-    '/projects/DSP/settings',
-  );
-  const was = settings.visibility;
-  try {
-    await send(anna, 'patch', '/projects/DSP', {
-      version: settings.version,
-      visibility: 'private',
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`Ewa N., off the board, reads the idea with nothing to post or attach, and no menus, ${colorScheme} at ${width}`, async ({
+      browser,
+    }) => {
+      const ctx = await context(browser, width, colorScheme);
+      const page = await ctx.newPage();
+      // Jan S. in a context of his own: a context is one session.
+      const janCtx = await context(browser, 1440, 'light');
+      const jan = await janCtx.newPage();
+      let comment: { id: string } | null = null;
+      try {
+        // A comment of this pass for Ewa to read, signed by Jan S.
+        await signIn(jan, 'jan@example.com', 'Jan S.');
+        const shift = ideaOf(await board(jan), SHIFT);
+        comment = await send<{ id: string }>(jan, 'post', `/issues/${shift.key}/comments`, {
+          body: `The gate test is booked for Monday (${RUN} ${width} ${colorScheme}).`,
+        });
+        await signIn(page, 'ewa@example.com', 'Ewa N.');
+        await openIdea(page, shift.key);
+        await expect(page.locator('app-idea-head .reader')).toHaveText(
+          'You can read everything here; anyone on the board can add you to change it.',
+        );
+        await expect(page.locator('app-update-stream ol.ups > li').first()).toBeVisible();
+        await expect(page.locator('app-update-composer')).toHaveCount(0);
+        await expect(page.locator('app-idea-head button.post')).toHaveCount(0);
+        await expect(page.locator('app-idea-health button')).toHaveCount(0);
+        await expect(page.locator('app-update-stream button.more')).toHaveCount(0);
+        // No menus on the idea's page for a person off the board (ideas design, "Not on the board"): not on the updates, not on the comments.
+        const said = page.locator('app-activity-section li', {
+          hasText: `(${RUN} ${width} ${colorScheme})`,
+        });
+        await expect(said).toBeVisible();
+        await expect(page.locator('app-activity-section button.more')).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Attach an epic or issue' })).toHaveCount(0);
+        await page.keyboard.press('a');
+        await expect(
+          page.getByRole('combobox', { name: 'Find an epic or issue to attach' }),
+        ).toHaveCount(0);
+        await noSideScroll(page);
+        await checkAccessibility(page, `the idea's page for a reader, ${width}`);
+      } finally {
+        if (comment) await send(jan, 'delete', `/comments/${comment.id}`);
+        await janCtx.close();
+        await ctx.close();
+      }
     });
-    await signIn(reader, 'ewa@example.com', 'Ewa N.');
-    const shift = ideaOf(await board(reader), SHIFT);
-    await openIdea(reader, shift.key);
-    const delivered = reader.locator('app-delivered-by');
-    const hidden = delivered.locator('li.hidden', { hasText: OFFLINE_EPIC });
-    await expect(hidden).toBeVisible();
-    await expect(hidden.locator('a')).toHaveCount(0);
-    await expect(hidden).not.toContainText('DSP-');
-    await expect(hidden).not.toContainText('Dispatch');
-    await expect(hidden).not.toContainText('%');
-    await expect(delivered).not.toContainText('DSP-');
-    await expect(reader.locator('app-idea-head .share-block')).toBeVisible();
-    await checkAccessibility(reader, 'Delivered by for a reader without Dispatch');
-  } finally {
-    const now = await get<{ version: number }>(anna, '/projects/DSP/settings');
-    await send(anna, 'patch', '/projects/DSP', { version: now.version, visibility: was });
-    await reader.context().close();
-    await ctx.close();
-  }
-});
+
+for (const width of [1440, 390] as const)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`a reader without Dispatch sees a hidden epic’s title alone and that other work exists, ${colorScheme} at ${width}`, async ({
+      browser,
+    }) => {
+      test.setTimeout(120_000);
+      const ctx = await context(browser, 1440, 'light');
+      const anna = await ctx.newPage();
+      const reader = await (await context(browser, width, colorScheme)).newPage();
+      await signIn(anna, 'anna@example.com', 'Anna K.');
+      // The settings answer the project with its configuration version, which a change names.
+      const settings = await get<{ project: { configVersion: number; visibility: string } }>(
+        anna,
+        '/projects/DSP/settings',
+      );
+      const was = settings.project.visibility;
+      // A Dispatch task of this pass attached to the idea on its own, so hidden work other than an epic exists.
+      const shift = ideaOf(await board(anna), SHIFT);
+      const taskTitle = `Signature pad keeps its strokes offline (${RUN} ${width} ${colorScheme})`;
+      const task = await send<Issue>(anna, 'post', '/projects/DSP/issues', { title: taskTitle });
+      await send(anna, 'post', `/issues/${shift.key}/links`, {
+        as: 'delivered_by',
+        other: task.key,
+      });
+      try {
+        await send(anna, 'patch', '/projects/DSP', {
+          version: settings.project.configVersion,
+          visibility: 'private',
+        });
+        await signIn(reader, 'ewa@example.com', 'Ewa N.');
+        await openIdea(reader, shift.key);
+        const delivered = reader.locator('app-delivered-by');
+        const hidden = delivered.locator('li.hidden', { hasText: OFFLINE_EPIC });
+        await expect(hidden).toBeVisible();
+        await expect(hidden.locator('a')).toHaveCount(0);
+        await expect(hidden).not.toContainText('DSP-');
+        await expect(hidden).not.toContainText('Dispatch');
+        await expect(hidden).not.toContainText('%');
+        await expect(delivered).not.toContainText('DSP-');
+        // The hidden task is the last row's words alone: no key, no title.
+        await expect(delivered.locator('li.other')).toHaveText('and other work you cannot open');
+        await expect(delivered).not.toContainText(taskTitle);
+        await expect(reader.locator('app-idea-head .share-block')).toBeVisible();
+        await noSideScroll(reader);
+        await checkAccessibility(reader, `Delivered by for a reader without Dispatch, ${width}`);
+      } finally {
+        const now = await get<{ project: { configVersion: number } }>(
+          anna,
+          '/projects/DSP/settings',
+        );
+        await send(anna, 'patch', '/projects/DSP', {
+          version: now.project.configVersion,
+          visibility: was,
+        });
+        // The pass's task leaves the idea and Dispatch again.
+        const links = await get<{ items: { id: string; issue: { key: string } }[] }>(
+          anna,
+          `/issues/${shift.key}/links`,
+        );
+        const link = links.items.find((item) => item.issue.key === task.key);
+        if (link) await send(anna, 'delete', `/issues/${shift.key}/links/${link.id}`);
+        await send(anna, 'delete', `/issues/${task.key}`);
+        await reader.context().close();
+        await ctx.close();
+      }
+    });
 
 test('Olek B., on the board, adds Ewa N. as a Member from the Members page', async ({
   browser,

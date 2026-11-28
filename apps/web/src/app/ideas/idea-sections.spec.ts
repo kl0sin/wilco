@@ -1,7 +1,7 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { IdeaState, Me, ProjectDetail } from '@wilco/contracts';
+import type { ActivityItem, IdeaState, Me, ProjectDetail, StatusUpdate } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { CommandRegistry } from '../commands/command-registry';
 import { IssuePage } from '../issues/issue-page';
@@ -16,6 +16,7 @@ import {
   ideaIssue,
   ideaState,
   pageBoard,
+  STAGES,
 } from './page-testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -48,19 +49,40 @@ async function render(
     me = OLEK,
     project = IDEA_PROJECT,
     state = ideaState(n),
-  }: { me?: Me; project?: ProjectDetail; state?: IdeaState } = {},
+    comments = [],
+    updates = [],
+    deleted = false,
+    routes = {},
+  }: {
+    me?: Me;
+    project?: ProjectDetail;
+    state?: IdeaState;
+    comments?: ActivityItem[];
+    updates?: StatusUpdate[];
+    /** The idea was deleted: the Admin's read-only page of it (deleted issues design). */
+    deleted?: boolean;
+    routes?: Record<string, Reply | readonly Reply[]>;
+  } = {},
 ) {
   const key = `IDEA-${n}`;
   const server = fakeServer({
-    [`GET /issues/${key}`]: ok(ideaIssue(n)),
+    [`GET /issues/${key}`]: deleted
+      ? { status: 404, body: { statusCode: 404, code: 'issue_not_found', message: '' } }
+      : ok(ideaIssue(n)),
+    [`GET /issues/${key}/deleted`]: ok({
+      ...ideaIssue(n),
+      deleted: { at: '2026-11-26T09:00:00.000Z', by: IDEA_PEOPLE.anna },
+      restorable: true,
+    }),
     'GET /projects/IDEA': ok(project),
-    [`GET /issues/${key}/activity`]: ok({ items: [], nextCursor: null }),
-    [`GET /issues/${key}/activity?show=comments`]: ok({ items: [], nextCursor: null }),
-    [`GET /issues/${key}/updates?limit=20`]: ok({ items: [], nextCursor: null }),
+    [`GET /issues/${key}/activity`]: ok({ items: comments, nextCursor: null }),
+    [`GET /issues/${key}/activity?show=comments`]: ok({ items: comments, nextCursor: null }),
+    [`GET /issues/${key}/updates?limit=20`]: ok({ items: updates, nextCursor: null }),
     'GET /projects/IDEA/people': ok({ items: Object.values(IDEA_PEOPLE) }),
     [`GET /issues/${key}/links`]: ok({ items: [] }),
     'GET /ideas': ok(pageBoard({ you: { onBoard: me !== EWA, admin: false } })),
     [`GET /ideas/${key}`]: ok(state),
+    ...routes,
   });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   TestBed.configureTestingModule({
@@ -420,6 +442,54 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       expect(label(el)).toBe('What changed for customers? (optional)');
     });
 
+    // Integration 4: the flow found the header blank after the move; the reason is the idea's state's, read again when the stage changes.
+    it('signs the reason under the header once the move to Not doing is answered', async () => {
+      const notDoing = STAGES.closed;
+      const reason = 'Drivers already scan returns at the depot.';
+      const { el, fixture, server, text } = await render(21, {
+        routes: {
+          'POST /issues/IDEA-21/transition': ok({
+            ...ideaIssue(21),
+            status: notDoing,
+            version: 3,
+            transitions: [],
+          }),
+          'GET /ideas/IDEA-21': [
+            ok(ideaState(21)),
+            ok(
+              ideaState(21, {
+                doneWords: { note: reason, by: IDEA_PEOPLE.olek, at: '2026-11-27T09:30:00.000Z' },
+              }),
+            ),
+          ],
+        },
+      });
+      await moveTo(el, fixture, 'Not doing');
+      const note = el.querySelector<HTMLTextAreaElement>('app-move-panel textarea')!;
+      note.value = reason;
+      note.dispatchEvent(new Event('input'));
+      await fixture.whenStable();
+      // The move's answer held: the pill shows Not doing at once, and nothing reads the idea's state before the answer.
+      let release!: () => void;
+      const held = new Promise<void>((done) => (release = done));
+      vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+        if (String(input).endsWith('/issues/IDEA-21/transition')) await held;
+        return server.fetch(input, init);
+      });
+      el.querySelector<HTMLButtonElement>('app-move-panel [data-move]')!.click();
+      await vi.waitFor(() => expect(text('app-issue-header .keyline')).toContain('Not doing'));
+      const early = server.calls.filter((call) => call.path === '/ideas/IDEA-21').length;
+      release();
+      await vi.waitFor(() => expect(text('app-idea-head .reason')).toContain(reason));
+      expect(early).toBe(1);
+      // Read again after the move's answer, never while the pill already shows Not doing and the move is on its way.
+      const order = server.calls.map((call) => `${call.method} ${call.path}`);
+      expect(order.filter((call) => call === 'GET /ideas/IDEA-21')).toHaveLength(2);
+      expect(order.lastIndexOf('GET /ideas/IDEA-21')).toBeGreaterThan(
+        order.indexOf('POST /issues/IDEA-21/transition'),
+      );
+    });
+
     it('opens the move panel from the command menu’s Move too, never moving an idea without it', async () => {
       const { el, fixture, server } = await render(21);
       const registry = TestBed.inject(CommandRegistry);
@@ -434,6 +504,124 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       await fixture.whenStable();
       expect(label(el)).toBe('Why not? Everyone on the board reads this.');
       expect(server.calls.some((call) => call.method === 'POST')).toBe(false);
+    });
+  });
+
+  // Integration 4: the review's points (a), (c) and (f), on the whole page.
+  describe('one answer to "on the board", and nothing to act on where nothing can change', () => {
+    const update = (by = IDEA_PEOPLE.olek): StatusUpdate => ({
+      id: '019aa0c0-0000-7000-8000-000000007001',
+      issueKey: 'IDEA-3',
+      author: by,
+      occurredAt: '2026-11-24T09:00:00.000Z',
+      via: 'web',
+      clientName: null,
+      body: 'Tunnel test passed at the Northgate depot.',
+      version: 1,
+      editedAt: null,
+      deleted: null,
+      health: 'on_track',
+    });
+    const comment = (by = IDEA_PEOPLE.olek): ActivityItem => ({
+      type: 'comment',
+      id: '019aa0c0-0000-7000-8000-000000007101',
+      issueKey: 'IDEA-3',
+      author: by,
+      occurredAt: '2026-11-25T09:00:00.000Z',
+      via: 'web',
+      clientName: null,
+      body: 'Brackwater asked whether the car parks are in by January.',
+      version: 1,
+      editedAt: null,
+      deleted: null,
+      health: null,
+    });
+    const settled = async (el: HTMLElement) => {
+      await vi.waitFor(() =>
+        expect(el.querySelector('app-update-stream ol.ups > li')).not.toBeNull(),
+      );
+      await vi.waitFor(() =>
+        expect(el.querySelector('app-activity-section li[id^="comment-"]')).not.toBeNull(),
+      );
+    };
+
+    it('(a) gives a person off the board no menu on the comments, as on the updates', async () => {
+      const { el } = await render(3, {
+        me: EWA,
+        project: IDEA_PROJECT_READER,
+        updates: [update()],
+        comments: [comment()],
+      });
+      await settled(el);
+      expect([
+        el.querySelectorAll('app-update-stream button.more').length,
+        el.querySelectorAll('app-activity-section button.more').length,
+      ]).toEqual([0, 0]);
+    });
+
+    it('(a) keeps the comments’ menu for a person on the board', async () => {
+      const { el } = await render(3, { updates: [update()], comments: [comment()] });
+      await settled(el);
+      expect([
+        el.querySelectorAll('app-update-stream button.more').length,
+        el.querySelectorAll('app-activity-section button.more').length,
+      ]).toEqual([1, 1]);
+    });
+
+    it('(c) on an archived board a member reads the archived banner, not the not-on-board line, and the page offers nothing to change', async () => {
+      const { el, text } = await render(3, {
+        project: { ...IDEA_PROJECT, archivedAt: '2026-11-26T09:00:00.000Z' },
+        updates: [update()],
+        comments: [comment()],
+      });
+      await settled(el);
+      expect([
+        text('app-banner.archived'),
+        el.querySelector('app-idea-head .reader'),
+        el.querySelector('app-idea-head button.post'),
+        el.querySelector('app-idea-health button'),
+        el.querySelector('app-update-composer'),
+        el.querySelectorAll('app-update-stream button.more').length,
+        el.querySelectorAll('app-activity-section button.more').length,
+      ]).toEqual(['Ideas is archived. It is read-only.', null, null, null, null, 0, 0]);
+    });
+
+    it('(c) a deleted idea read by an Admin is read-only under its banner, with no not-on-board line', async () => {
+      const { el, text } = await render(3, {
+        project: { ...IDEA_PROJECT, role: 'Admin' },
+        deleted: true,
+      });
+      await vi.waitFor(() => expect(el.querySelector('app-idea-head.shown')).not.toBeNull());
+      expect([
+        text('app-banner.deleted').startsWith('IDEA-3 was deleted by Anna K.'),
+        el.querySelector('app-idea-head .reader'),
+        el.querySelector('app-idea-head button.post'),
+        el.querySelector('app-idea-health button'),
+        el.querySelector('app-idea-body'),
+      ]).toEqual([true, null, null, null, null]);
+    });
+
+    it('(f) leaves Status updates out on a Not doing idea nobody posted on; Delivered by stays', async () => {
+      const { el } = await render(11);
+      await vi.waitFor(() => expect(el.querySelector('app-delivered-by')).not.toBeNull());
+      expect([
+        el.querySelector('#idea-updates-heading'),
+        el.querySelector('app-update-stream'),
+        !!el.querySelector('app-idea-head .reason'),
+      ]).toEqual([null, null, true]);
+    });
+
+    it('(f) keeps Status updates on a done idea with updates, and on an open idea with none', async () => {
+      const shipped = await render(5);
+      await vi.waitFor(() => expect(shipped.el.querySelector('app-delivered-by')).not.toBeNull());
+      const shippedHeading = shipped.text('#idea-updates-heading');
+      TestBed.resetTestingModule();
+      const open = await render(21);
+      await vi.waitFor(() => expect(open.el.querySelector('app-delivered-by')).not.toBeNull());
+      expect([shippedHeading, open.text('#idea-updates-heading')]).toEqual([
+        'Status updates',
+        'Status updates',
+      ]);
     });
   });
 });

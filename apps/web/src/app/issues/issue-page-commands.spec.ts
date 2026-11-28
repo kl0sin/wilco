@@ -1185,4 +1185,37 @@ describe('IssuePage commands, on an idea', () => {
     expect(ids).not.toContain('parent');
     expect(ids).toEqual(expect.arrayContaining(['move', 'assign', 'edit', 'comment', 'link']));
   });
+
+  // The idea's header has no "Copy line for assistant": that line starts a card (start_issue and its brief), and an idea is not started from one (ideas design, MCP). The menu agrees with the header; a delivery issue keeps both (the next test).
+  it('offers no "Copy the line for your assistant" on an idea, as its header draws none', async () => {
+    const { commands, el } = await render(
+      { ...REVIEW, projectKind: 'ideas' },
+      {
+        routes: {
+          'GET /ideas': {
+            status: 404,
+            body: { statusCode: 404, code: 'ideas_board_not_found', message: '' },
+          },
+          'GET /ideas/FLT-449': {
+            status: 404,
+            body: { statusCode: 404, code: 'issue_not_found', message: '' },
+          },
+        },
+      },
+    );
+    const ids = commands()?.verbs.map((each) => each.id) ?? [];
+    expect([ids.includes('copy'), el.querySelector('app-issue-header app-copy-button')]).toEqual([
+      false,
+      null,
+    ]);
+  });
+
+  it('keeps "Copy the line for your assistant" and the header’s button on the same open issue of a delivery project', async () => {
+    const { commands, el } = await render(REVIEW);
+    const ids = commands()?.verbs.map((each) => each.id) ?? [];
+    expect([ids.includes('copy'), !!el.querySelector('app-issue-header app-copy-button')]).toEqual([
+      true,
+      true,
+    ]);
+  });
 });

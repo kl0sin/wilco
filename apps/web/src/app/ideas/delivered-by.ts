@@ -586,11 +586,11 @@ export class DeliveredBy {
 
   /** The toast's Undo of an attach: the link removed and the state read again; focus, which the toast's Undo held, on Attach. */
   private async undoAttach(idea: string, key: string, linkId: string): Promise<void> {
-    const result = await this.remove(idea, linkId);
-    if (result) {
+    const result = await this.remove(idea, key, linkId);
+    if (result === true) {
       await this.page.refresh(idea);
       this.toasts.show(gone(key), 'done');
-    } else this.toasts.show($localize`${key}:key: was not detached. Try again.`);
+    } else this.toasts.show(result);
     this.refocus(() => this.attachButton()?.nativeElement ?? null);
   }
 
@@ -599,13 +599,9 @@ export class DeliveredBy {
     const idea = this.issue().key;
     const key = row.issue.key;
     const at = this.rows().indexOf(row);
-    const removed = await this.remove(idea, row.linkId);
-    if (!removed) {
-      this.toasts.show(
-        removed === null
-          ? $localize`You cannot change both of these issues.`
-          : $localize`${key}:key: was not detached. Try again.`,
-      );
+    const removed = await this.remove(idea, key, row.linkId);
+    if (removed !== true) {
+      this.toasts.show(removed);
       return;
     }
     await this.page.refresh(idea);
@@ -660,15 +656,20 @@ export class DeliveredBy {
     );
   }
 
-  /** `DELETE /issues/IDEA-n/links/:id`: true when it is gone (a link already gone counts), null when refused for the role or an archive, false on any other failure. */
-  private async remove(idea: string, linkId: string): Promise<boolean | null> {
+  /** `DELETE /issues/IDEA-n/links/:id`: true when it is gone (a link already gone counts), else why not, in words. From the idea's side an archived delivery project is no reason (rule 5), so `project_archived` means the board itself was archived. */
+  private async remove(idea: string, key: string, linkId: string): Promise<true | string> {
     const result = await trackPending(this.tasks, () =>
       this.api.delete(`/issues/${encodeURIComponent(idea)}/links/${encodeURIComponent(linkId)}`),
     );
     if (result.ok || result.error.code === 'link_not_found') return true;
-    return result.error.code === 'forbidden' || result.error.code === 'project_archived'
-      ? null
-      : false;
+    switch (result.error.code) {
+      case 'forbidden':
+        return $localize`You cannot change both of these issues.`;
+      case 'project_archived':
+        return $localize`${key}:key: was not detached: this board is archived.`;
+      default:
+        return $localize`${key}:key: was not detached. Try again.`;
+    }
   }
 
   private focusAttach(): void {

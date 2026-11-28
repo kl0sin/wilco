@@ -355,6 +355,7 @@ import { StatusControl } from './status-control';
       --lh-display-issue: calc(var(--lh-display-reading) + var(--space-2));
       --fs-display-section: calc(var(--fs-display-workspace) - var(--space-2));
       --lh-display-section: calc(var(--lh-display-workspace) - var(--space-2));
+      --title-wrap: balance;
       margin-block-start: var(--space-12);
     }
     /* Under 640 "Assigned to" has its own line, and a long name wraps there instead of ending in an ellipsis (design system 9). */

@@ -120,7 +120,7 @@ interface Row {
                 @if (update.editedAt) {
                   <span class="edited" i18n>edited</span>
                 }
-                @if (you()?.onBoard && editing() !== update.id) {
+                @if (onBoard() && editing() !== update.id) {
                   <button
                     type="button"
                     class="more"
@@ -381,6 +381,8 @@ export class UpdateStream {
   readonly title = input('');
   readonly latest = input.required<IdeaRow['latestUpdate']>();
   readonly mayPost = input(false);
+  /** On the board (the page's `canUpdate()`): the rows' "⋯"; none off the board, on an archived board or a deleted idea. A Shipped idea keeps them with no composer. */
+  readonly onBoard = input(false);
 
   private readonly api = inject(ApiClient);
   private readonly tasks = inject(PendingTasks);

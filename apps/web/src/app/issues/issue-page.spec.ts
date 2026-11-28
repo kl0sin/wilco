@@ -4054,6 +4054,8 @@ describe('IssuePage, a delivery project’s issue (unchanged by the idea’s pag
       title: text(el.querySelector('h1')),
       row: text(el.querySelector('app-issue-header .row')),
       terms: all('app-details-rail dt'),
+      // The rail's list as it was: an idea's long terms wrap (its own class); a delivery issue's keep their one line.
+      lists: [...el.querySelectorAll('app-details-rail dl')].map((list) => list.className),
       headings: all('.body h2'),
       tags: [...new Set(tags)],
     }).toEqual(FROZEN_DELIVERY_PAGE);
@@ -4117,6 +4119,8 @@ describe('IssuePage, a delivery project’s issue (unchanged by the idea’s pag
       title: text(el.querySelector('h1')),
       row: text(el.querySelector('app-issue-header .row')),
       terms: all('app-details-rail dt'),
+      // The rail's list as it was: an idea's long terms wrap (its own class); a delivery issue's keep their one line.
+      lists: [...el.querySelectorAll('app-details-rail dl')].map((list) => list.className),
       headings: all('.body h2'),
       tags: [...new Set(tags)],
     }).toEqual(FROZEN_DELIVERY_PAGE);
@@ -4142,6 +4146,7 @@ const FROZEN_DELIVERY_PAGE = {
     'Due',
     'Created',
   ],
+  lists: [''],
   headings: ['Description', 'Linked issues', 'Activity'],
   tags: [
     'app-page-header',

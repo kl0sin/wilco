@@ -281,7 +281,7 @@
 
 <!-- An idea's Details (ideas design, "The web: the idea's page", Details): the rows its part gives, in the design's order by role, each group behind the rail's hairline; Health from the idea's part, Stage read-only (the stage changes by the header's control), Owner the Assignee's control, Raised by, the fields as the rail draws them (empty ones read nothing at rest and "Set" on hover or focus), Key in mono. -->
 <ng-template #ideaRows>
-  <dl>
+  <dl class="idea">
     @for (group of ideaGroups(); track $index; let firstGroup = $first) {
       @for (row of group; track $index; let first = $first) {
         <div [class.group]="first && !firstGroup">

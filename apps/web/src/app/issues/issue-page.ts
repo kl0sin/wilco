@@ -408,6 +408,8 @@ export class IssuePage {
     return {
       me,
       mayWork: this.canUpdate(),
+      // An idea's page draws no menus for a person who may not change it (ideas design, "Not on the board"), as its Status updates draw none; elsewhere a Viewer keeps Copy link.
+      menus: !this.isIdea() || this.canUpdate(),
       admin: this.store.project()?.role === 'Admin',
       editing,
       editText: this.editor.editDraft(),
@@ -476,6 +478,10 @@ export class IssuePage {
     computation: () => null,
   });
   protected readonly ideaWaiting = computed(() => this.isIdea() && !this.idea()?.ready);
+  /** The not-on-board line on an idea's page: only for a person who reads a live idea on a live board and may not change it. On the board, every part of the idea's page takes `canUpdate()` alone; an archived board and a deleted idea say why in their own banners. */
+  protected readonly ideaReader = computed(
+    () => this.store.state() === 'ready' && !this.canUpdate() && !this.store.project()?.archivedAt,
+  );
   /** An idea's move to a done status asks its own question (ideas design, "Stages and their plain names"): Shipped, the first done status, "What changed for customers?", optional; any other done one (Not doing) "Why not? …", required. Null for every other move. */
   protected readonly ideaNote = (target: Status): { label: string; required: boolean } | null => {
     if (!this.isIdea() || target.category !== 'done') return null;

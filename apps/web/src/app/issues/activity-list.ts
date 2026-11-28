@@ -31,6 +31,8 @@ export { VIA } from './via';
 export interface CommentWriting {
   me: string | null;
   mayWork: boolean;
+  /** A comment's "⋯" is drawn (its Copy link even for a Viewer); false on an idea's page for a person who may not change it. Drawn when absent. */
+  menus?: boolean;
   admin: boolean;
   editing: string | null;
   editText: string;

@@ -70,6 +70,8 @@ interface Options {
   me?: PersonRef;
   admin?: boolean;
   onBoard?: boolean;
+  /** What the board's read says of the person (`you.onBoard`); the page's word (`onBoard`) by default. */
+  boardSays?: boolean;
   mayPost?: boolean;
   pages?: Reply[];
   routes?: Record<string, Reply | readonly Reply[]>;
@@ -79,6 +81,7 @@ async function render({
   me = jan,
   admin = false,
   onBoard = true,
+  boardSays = onBoard,
   mayPost = onBoard,
   pages = [ok({ items: STREAM, nextCursor: null })],
   routes = {},
@@ -86,7 +89,7 @@ async function render({
   const server = fakeServer({
     'GET /issues/IDEA-3/updates?limit=20': pages,
     'GET /ideas/IDEA-3': ok(ideaState(3)),
-    'GET /ideas': ok(pageBoard({ you: { onBoard, admin } })),
+    'GET /ideas': ok(pageBoard({ you: { onBoard: boardSays, admin } })),
     ...routes,
   });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
@@ -105,6 +108,7 @@ async function render({
   fixture.componentRef.setInput('title', TITLE);
   fixture.componentRef.setInput('latest', ideaState(3).latestUpdate);
   fixture.componentRef.setInput('mayPost', mayPost);
+  fixture.componentRef.setInput('onBoard', onBoard);
   document.body.append(fixture.nativeElement);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
@@ -193,6 +197,15 @@ describe('UpdateStream (ideas plan, task 4.3)', () => {
     expect(done.el.querySelector('app-update-composer')).toBeNull();
     // The writer still has the row's menu on an idea that takes no new update.
     expect(done.el.querySelector('ol.ups > li button.more')).not.toBeNull();
+  });
+
+  // Integration 4, point (c): "on the board" has one source, the page's (its canUpdate()); the board's read still says on the board on an archived board or for an Admin reading a deleted idea, and must not bring the menus back.
+  it('takes "on the board" from the page alone: no menu where the page says not, whatever the board’s read says', async () => {
+    const { el } = await render({ onBoard: false, boardSays: true });
+    expect([el.querySelector('app-update-composer'), el.querySelector('button.more')]).toEqual([
+      null,
+      null,
+    ]);
   });
 
   // Ideas review 4: the empty line is an answer, so it waits for the updates to come.

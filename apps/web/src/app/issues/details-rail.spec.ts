@@ -147,6 +147,22 @@ describe('DetailsRail', () => {
     ]);
   });
 
+  // Integration 4: the trigger draws the size's chip alone, so where its letters are not in the words the name holds them too (the label in the name, WCAG 2.5.3; axe's label-content-name-mismatch on a seeded XL epic). The others keep "Size: Medium" as before.
+  it('names the Size trigger with the chip’s letters where the words lack them', async () => {
+    const names: string[] = [];
+    for (const size of ['XS', 'S', 'M', 'L', 'XL'] as const) {
+      const { el } = await render({ ...issue, size });
+      names.push(nameOf([...el.querySelectorAll('aside button')][3]!));
+    }
+    expect(names).toEqual([
+      'Size: XS, Extra small',
+      'Size: Small',
+      'Size: Medium',
+      'Size: Large',
+      'Size: XL, Extra large',
+    ]);
+  });
+
   it('emits changed only for a different value', async () => {
     const { open, changed, fixture } = await render();
     await open('Priority');
@@ -264,6 +280,23 @@ describe('DetailsRail', () => {
       el.querySelector('dl')?.closest('[hidden]'),
       el.querySelector('.summary'),
     ]).toEqual(['Details', 'Details', 'false', 'true', 'To do Piotr Bug High M', true, null, null]);
+  });
+
+  // Integration 4, the rebase's conflict in the summary: an epic's Type keeps its colour in the narrow window's summary too.
+  it('draws an epic’s Type in its colour in the narrow summary', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width < 640px)',
+      addEventListener: () => undefined,
+      removeEventListener: () => undefined,
+    }));
+    const { el } = await render(
+      fleetIssue({ type: type('Epic'), epicColor: 'violet', size: null }),
+    );
+    expect(
+      el
+        .querySelector<SVGElement>('.summary app-type-label svg')
+        ?.style.getPropertyValue('--type-icon-tone'),
+    ).toBe('var(--epic-violet-ink)');
   });
 
   describe('custom fields', () => {
@@ -666,6 +699,8 @@ describe('DetailsRail, on an idea', () => {
     ]);
     const grouped = [...el.querySelectorAll('dl > div.group dt')].map((dt) => tidy(seen(dt)));
     expect(grouped).toEqual(['Customer', 'Key']);
+    // Integration 4, point (e): an idea's list is its own, so its long terms wrap ("Customer segments"); a delivery issue's rail has none (the frozen-page spec).
+    expect([...el.querySelectorAll('aside dl')].map((list) => list.className)).toEqual(['idea']);
     expect(el.querySelector('.key')?.textContent?.trim()).toBe(issue.key);
   });
 

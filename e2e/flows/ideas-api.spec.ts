@@ -3,8 +3,9 @@ import { expect, test, type Page } from '@playwright/test';
 // Ideas plan task 1.10: delivery 1 gives the API and MCP the Ideas board, and the web only parses its answers. Anna makes the board (or finds it: one per organisation, and the flows share one database during a run), puts an idea in, posts a status update and attaches an epic of her own Dispatch project (a key new on every run) through the routes; the idea's page, the epic's page, the backlog and the board still load, and the idea's Activity says the update in one line. Dispatch is archived at the end, as the other flows do; the board stays for the flows after it.
 const stamp = Date.now().toString(36).toUpperCase().slice(-7);
 const DSP = `I${stamp}`;
-const IDEA = 'Drivers can work a whole shift without signal';
-const EPIC = 'Driver app works offline in tunnels and car parks';
+// With the run's stamp: the seed has an idea and an epic of these words, and the flows after this one find theirs by title.
+const IDEA = `Drivers can work a whole shift without signal (${stamp})`;
+const EPIC = `Driver app works offline in tunnels and car parks (${stamp})`;
 
 async function signIn(page: Page): Promise<void> {
   await page.goto('/sign-in');
@@ -93,9 +94,17 @@ test('The Ideas board through the API: an update and an attached epic, and every
     title: IDEA,
   });
 
-  // The idea's page is the issue page, and its Activity says the update in one line.
+  // The idea's page is the issue page, and its history says the update in one line: the section shows comments first, the history behind "Show the history" (ideas design, "Comments").
   await page.goto(`/issues/${ideaKey}`);
   await expect(page.getByRole('heading', { level: 1, name: IDEA })).toBeVisible();
+  const history = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'GET' &&
+      new URL(response.url()).pathname === `/api/v1/issues/${ideaKey}/activity` &&
+      !new URL(response.url()).searchParams.has('show'),
+  );
+  await page.getByRole('button', { name: 'Show the history' }).click();
+  expect((await history).ok()).toBe(true);
   const activity = page.getByRole('list', { name: 'Activity' });
   await expect(activity.getByText('posted a status update: On track')).toBeVisible();
   await expect(activity).not.toContainText('Tunnel test passed at the Northgate depot.');

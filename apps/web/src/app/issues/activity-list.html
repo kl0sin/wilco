@@ -426,6 +426,7 @@
         appCommentEntry
         [comment]="entry"
         [link]="link()(entry.id)"
+        [hasMenu]="rules?.menus !== false"
         [mayEdit]="!!rules?.mayWork && mine"
         [mayDelete]="!!rules?.mayWork && (mine || !!rules?.admin)"
         [editLocked]="!!rules?.editing && !open"

@@ -143,8 +143,8 @@ export function issueCommands(
       value: { kind: 'epic', epic: colourSwatch(key, color) },
       step: () => colourStep(issue, color, handlers),
     });
-  // As the header's copy button: for an open issue.
-  if (sources.canUpdate && issue.status.category !== 'done')
+  // As the header's copy button: for an open issue. Not on an idea, whose header has no such button: the line starts the issue as a card (start_issue and its brief), and an idea is not started from a card (ideas design, MCP).
+  if (sources.canUpdate && !sources.idea && issue.status.category !== 'done')
     verbs.push({
       id: 'copy',
       label: $localize`Copy the line for your assistant`,

@@ -92,6 +92,15 @@ export type IdeaRailRow =
       white-space: nowrap;
       text-overflow: ellipsis;
     }
+    /* An idea's terms run long ("Customer segments", as the prototype wraps it): a term takes a second line, its first line where a one-line term sits, beside the value. A delivery issue's terms are short and keep the ellipsis. */
+    .idea dt {
+      box-sizing: border-box;
+      align-items: flex-start;
+      padding-block: calc((var(--rail-row) - var(--lh-small)) / 2);
+    }
+    .idea .term {
+      white-space: normal;
+    }
     /* The page card (.wl-card) with the rail's own padding and type. */
     .rail {
       padding: var(--space-16) var(--space-16) var(--space-14);
@@ -225,7 +234,12 @@ export class DetailsRail {
   protected readonly readOnly = (row: IdeaRailRow) => typeof row === 'object' && row.readOnly;
   protected readonly detailsName = $localize`Details`;
   protected readonly priorities = priorityOptions();
-  protected readonly sizes = sizeOptions();
+  /** The trigger draws the chip alone, so its name holds the chip's letters where the words do not ("Size: XL, Extra large"; the label is in the name, WCAG 2.5.3); "Size: Medium" holds its M already. */
+  protected readonly sizes = sizeOptions().map((option) =>
+    option.size && !option.label.toUpperCase().includes(option.size)
+      ? { ...option, shownAs: `${option.size}, ${option.label}` }
+      : option,
+  );
   protected readonly assignees = computed(() => assigneeOptions(this.people()));
   protected readonly types = computed(() => typeOptions(this.project()?.types ?? []));
   /** The assignee and the type as the trigger shows them when the pickers no longer offer them (a person who left, a type the project dropped). */

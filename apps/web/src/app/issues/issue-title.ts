@@ -47,7 +47,8 @@ import { InputDirective } from '../ui/atoms/input';
       line-height: var(--lh-display-issue);
       font-weight: var(--fw-display);
       letter-spacing: var(--tracking-display);
-      text-wrap: pretty;
+      /* Public --title-wrap: an idea's title balances its lines, as the prototype's .ititle does. */
+      text-wrap: var(--title-wrap, pretty);
       overflow-wrap: anywhere;
     }
     /* The button is the focus target (the global ring); the veil is painted on the text inside it, because a button is always an inline block: on an inline span box-decoration-break gives each wrapped line its own rounded veil under the pointer (frame 06). */

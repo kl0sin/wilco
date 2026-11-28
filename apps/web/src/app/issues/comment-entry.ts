@@ -83,7 +83,7 @@ const SAVING = $localize`Saving the comment…`;
         </p>
       </div>
       <span class="meta">
-        @if (!editing()) {
+        @if (hasMenu() && !editing()) {
           <button
             #more
             type="button"
@@ -290,6 +290,8 @@ export class CommentEntry {
   /** A plain left click on the time link, its default prevented (plan decision 25): the page sets the address and lands, so a second click lands again. */
   readonly follow = output<string>();
   /** The menu's items, by the page's rules (plan decision 27): Edit for the writer who may work, Delete… for the writer or a project Admin who may work. */
+  /** The "⋯" with its actions is drawn; false where the page draws no menus for this person (an idea's page off the board). */
+  readonly hasMenu = input(true);
   readonly mayEdit = input(false);
   readonly mayDelete = input(false);
   /** Another comment is being edited: Edit is shown, unavailable (one edit at a time). */

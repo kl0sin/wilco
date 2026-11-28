@@ -212,7 +212,7 @@ function shareWords(share: IdeaState['delivery']): string {
           }
         </div>
       }
-      @if (!onBoard()) {
+      @if (reader()) {
         <p class="reader" i18n>
           You can read everything here; anyone on the board can add you to change it.
         </p>
@@ -375,8 +375,10 @@ function shareWords(share: IdeaState['delivery']): string {
 })
 export class IdeaHead {
   readonly issue = input.required<Issue>();
-  /** On the board (the page's `mayWork`): a reader sees the not-on-board line and no empty field. */
+  /** On the board (the page's `canUpdate()`, the one source for every part of the idea's page): no empty field, nothing to post, otherwise. */
   readonly onBoard = input(false);
+  /** The not-on-board line: a person who may not change a live idea on a live board (an archived board and a deleted idea say so in the page's banners). */
+  readonly reader = input(false);
   readonly parts = output<IdeaParts>();
   protected readonly page = inject(IdeaPageState);
   private readonly now = inject(NOW);
@@ -488,6 +490,18 @@ export class IdeaHead {
       const key = this.key();
       untracked(() => void this.page.open(key));
     });
+    // A stage changed on this page (the move panel): what the header says of the end, the reason or the shipping note, is the idea's state's, so it is read again, the header kept meanwhile. Only once the server has answered the move (a new version): the pill shows the new stage before that.
+    let read: { key: string; stage: string; version: number } | null = null;
+    effect(() => {
+      const { key, status, version } = this.issue();
+      untracked(() => {
+        if (read?.key !== key) read = { key, stage: status.id, version };
+        else if (version !== read.version) {
+          if (status.id !== read.stage) void this.page.refresh(key);
+          read = { key, stage: status.id, version };
+        }
+      });
+    });
     effect(() => {
       if (!this.ready()) return;
       const kicker = this.words('area')[0] ?? null;
@@ -532,7 +546,7 @@ const rank = (order: readonly string[], id: string) => {
   return at < 0 ? order.length : at;
 };
 
-/** Details' Health on an idea (ideas design, "Details"): the health part, read-only, a click putting the caret in the composer for people on the board; a Shipped or Not doing idea shows its end, as the list does. */
+/** Details' Health on an idea (ideas design, "Details"): the health part, read-only, a click putting the caret in the composer for people on the board (`onBoard`, the page's `canUpdate()`); a Shipped or Not doing idea shows its end, as the list does. */
 @Component({
   selector: 'app-idea-health',
   imports: [Health],
@@ -553,10 +567,11 @@ const rank = (order: readonly string[], id: string) => {
 })
 export class IdeaHealth {
   readonly issue = input.required<Issue>();
+  readonly onBoard = input(false);
   protected readonly page = inject(IdeaPageState);
   /** On the board, and the idea not done: a click opens the composer (ideas design, "Details"). */
   protected readonly mayPost = computed(
-    () => !!this.page.board()?.you.onBoard && this.issue().status.category !== 'done',
+    () => this.onBoard() && this.issue().status.category !== 'done',
   );
   protected readonly name = computed(() => {
     const health = this.mark();
@@ -576,26 +591,29 @@ export class IdeaHealth {
   });
 }
 
-/** The idea's sections in the page's body (ideas design, "The web: the idea's page"): Status updates, its heading, its lead and one card whose body is `app-update-stream` (the composer and the stream). Delivered by (task 4.4) comes after it here. */
+/** The idea's sections in the page's body (ideas design, "The web: the idea's page"): Status updates, its heading, its lead and one card whose body is `app-update-stream` (the composer and the stream), left out on a done idea nobody posted on; then Delivered by (task 4.4). */
 @Component({
   selector: 'app-idea-body',
   imports: [UpdateStream, DeliveredBy],
   template: `
-    <section aria-labelledby="idea-updates-heading">
-      <div class="head"><h2 id="idea-updates-heading" i18n>Status updates</h2></div>
-      <p class="lead" i18n>
-        Anyone on the board posts one: the health now, and a sentence or two if there is something
-        to say. The newest is what the list shows.
-      </p>
-      <div class="wl-card card">
-        <app-update-stream
-          [key]="issue().key"
-          [title]="issue().title"
-          [latest]="state()?.latestUpdate ?? null"
-          [mayPost]="onBoard() && issue().status.category !== 'done'"
-        />
-      </div>
-    </section>
+    @if (!quiet()) {
+      <section aria-labelledby="idea-updates-heading">
+        <div class="head"><h2 id="idea-updates-heading" i18n>Status updates</h2></div>
+        <p class="lead" i18n>
+          Anyone on the board posts one: the health now, and a sentence or two if there is something
+          to say. The newest is what the list shows.
+        </p>
+        <div class="wl-card card">
+          <app-update-stream
+            [key]="issue().key"
+            [title]="issue().title"
+            [latest]="state()?.latestUpdate ?? null"
+            [onBoard]="onBoard()"
+            [mayPost]="onBoard() && issue().status.category !== 'done'"
+          />
+        </div>
+      </section>
+    }
     <app-delivered-by [issue]="issue()" [onBoard]="onBoard()" />
   `,
   styles: `
@@ -633,4 +651,9 @@ export class IdeaBody {
   readonly onBoard = input(false);
   private readonly page = inject(IdeaPageState);
   protected readonly state = computed(() => this.page.stateOf(this.issue().key));
+  /** A Shipped or Not doing idea that nobody posted on: no Status updates at all, since no one can post now and the note is signed under the header. Decided from the idea's state, read before the body shows, so nothing under it moves. An idea whose only updates were deleted counts as none; the history keeps the deletes. */
+  protected readonly quiet = computed(() => {
+    const state = this.state();
+    return this.issue().status.category === 'done' && !!state && state.latestUpdate === null;
+  });
 }

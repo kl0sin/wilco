@@ -155,6 +155,7 @@
                       <app-idea-head
                         [issue]="issue"
                         [onBoard]="canUpdate()"
+                        [reader]="ideaReader()"
                         (parts)="idea.set($event)"
                       />
                     }
@@ -197,7 +198,7 @@
             @if (isIdea()) {
               <span health>
                 @defer (on immediate) {
-                  <app-idea-health [issue]="issue" />
+                  <app-idea-health [issue]="issue" [onBoard]="canUpdate()" />
                 }
               </span>
             }
