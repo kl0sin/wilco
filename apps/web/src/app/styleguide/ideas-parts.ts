@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import type { IdeaRow } from '@wilco/contracts';
+import { IdeaAdder, type JustPut, type NewIdea } from '../ideas/idea-adder';
 import { IdeaList } from '../ideas/idea-list';
 import { NO_SHARE, ROW_COLUMNS, ideaNumbered, ideasBoard } from '../ideas/testing';
 import { Health, type HealthMark } from '../ui/atoms/health';
@@ -72,12 +73,13 @@ const health = (n: number, change: Partial<NonNullable<IdeaRow['latestUpdate']>>
   return { ...idea, latestUpdate: { ...idea.latestUpdate!, ...change } };
 };
 
-/** The Ideas list's row, "Two zones" (ideas plan, task 2.3), in the list's own markup and card on Friday 27 November 2026: on track with a share and "from", at risk, off track with a health alone, no update with "Raised by", "Nothing attached yet", Shipped, Not doing, and a 255-character title with a long pitch. Invented data only. */
+/** The Ideas list's row, "Two zones" (ideas plan, task 2.3), in the list's own markup and card on Friday 27 November 2026, under the adder as the list draws it for people on the board (an idea put in here is said under it and goes nowhere): on track with a share and "from", at risk, off track with a health alone, no update with "Raised by", "Nothing attached yet", Shipped, Not doing, and a 255-character title with a long pitch. Invented data only. */
 @Component({
   selector: 'app-ideas-row-parts',
-  imports: [IdeaList],
+  imports: [IdeaAdder, IdeaList],
   template: `
     <div class="wl-card">
+      <app-idea-adder [submit]="submit" [just]="just()" />
       <app-idea-list
         [rows]="rows"
         [columns]="columns"
@@ -101,6 +103,11 @@ export class IdeasRowParts {
   protected readonly board = ideasBoard();
   protected readonly columns = ROW_COLUMNS;
   protected readonly now = new Date(2026, 10, 27, 10, 0);
+  protected readonly just = signal<JustPut | null>(null);
+  protected readonly submit = (idea: NewIdea): Promise<string | null> => {
+    this.just.set({ key: 'IDEA-50', title: idea.title, group: 'Not placed' });
+    return Promise.resolve(null);
+  };
   protected readonly rows: IdeaRow[] = [
     ideaNumbered(3),
     ideaNumbered(7),

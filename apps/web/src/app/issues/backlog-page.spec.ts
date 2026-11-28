@@ -2817,7 +2817,13 @@ describe('BacklogPage, on the Ideas board', () => {
         provideRouter([{ path: '**', children: [] }]),
         {
           provide: SessionClient,
-          useValue: { me: () => Promise.resolve({ ...ANNA, ideasBoard: { key: 'IDEA' } }) },
+          useValue: {
+            me: () =>
+              Promise.resolve({
+                ...ANNA,
+                ideasBoard: { key: 'IDEA', onBoard: true, archived: false },
+              }),
+          },
         },
       ],
     });

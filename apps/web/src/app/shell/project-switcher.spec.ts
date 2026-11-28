@@ -194,7 +194,7 @@ describe('ProjectSwitcher', () => {
       visibility: 'organisation_read',
     };
     const list = { status: 200, body: [...body, board] };
-    const reader = { ...ANNA, ideasBoard: { key: 'IDEA' } };
+    const reader = { ...ANNA, ideasBoard: { key: 'IDEA', onBoard: true, archived: false } };
     for (const url of ['/issues/IDEA-3', '/projects/IDEA/settings']) {
       TestBed.resetTestingModule();
       localStorage.clear();

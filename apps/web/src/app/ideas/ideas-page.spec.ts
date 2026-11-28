@@ -19,6 +19,9 @@ const board = (overrides: Partial<IdeasBoard> = {}): Reply => ({
   status: 200,
   body: ideasBoard(overrides),
 });
+/** The session names the board and whether the person is on it, so the page knows before the read answers. */
+const ON_BOARD: Me = { ...ANNA, ideasBoard: { key: 'IDEA', onBoard: true, archived: false } };
+const READER: Me = { ...PIOTR, ideasBoard: { key: 'IDEA', onBoard: false, archived: false } };
 const PROJECT = {
   id: '019aa0c0-0000-7000-8000-000000000120',
   key: 'IDEA',
@@ -31,7 +34,7 @@ const PROJECT = {
 
 async function render(
   ideas: Reply | readonly Reply[],
-  { me = (): Me => ANNA, more = {} as Record<string, Reply | readonly Reply[]> } = {},
+  { me = (): Me => ON_BOARD, more = {} as Record<string, Reply | readonly Reply[]> } = {},
 ) {
   const server = fakeServer({ 'GET /ideas': ideas, ...more });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
@@ -69,30 +72,104 @@ describe('IdeasPage', () => {
     ]).toEqual([true, 'Ideas', 'What the business asked for, and how far each thing has come.']);
   });
 
-  it('draws the header and six skeleton rows in the list’s card at once, hidden from screen readers, and says it is loading; the rows take the same card', async () => {
+  /** The page while `GET /ideas` is on its way, for the person the session names; `answer` lets the read through. */
+  async function held(me: Me) {
     let answer: (response: Response) => void = () => undefined;
     vi.spyOn(globalThis, 'fetch').mockImplementation(
       () => new Promise<Response>((resolve) => (answer = resolve)),
     );
-    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        {
+          provide: SessionClient,
+          useValue: { me: () => Promise.resolve(me), signOut: () => Promise.resolve(true) },
+        },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
     const fixture = TestBed.createComponent(IdeasPage);
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
+    return {
+      fixture,
+      el,
+      answer: (body: unknown, status = 200) =>
+        answer(new Response(JSON.stringify(body), { status })),
+    };
+  }
+
+  it('draws the header, the adder and six skeleton rows in the list’s card at once for a person on the board, hidden from screen readers, and says it is loading; the rows take the same card', async () => {
+    const { el, fixture, answer } = await held(ON_BOARD);
     const skeleton = el.querySelector('.list app-idea-list .skeleton');
     expect([
       el.querySelector('h1')?.textContent?.trim(),
+      el.querySelector('.list')?.firstElementChild?.tagName.toLowerCase(),
+      el.querySelector('app-page-header button[actions]') !== null,
       skeleton?.getAttribute('aria-hidden'),
       skeleton?.querySelectorAll('li').length,
       el.querySelector('[role="status"]')?.textContent?.trim(),
-    ]).toEqual(['Ideas', 'true', 6, 'Loading the ideas…']);
+    ]).toEqual(['Ideas', 'app-idea-adder', true, 'true', 6, 'Loading the ideas…']);
     const card = el.querySelector('.list');
-    answer(new Response(JSON.stringify(ideasBoard()), { status: 200 }));
+    answer(ideasBoard());
     await fixture.whenStable();
     // Shipped and Not doing start closed (task 2.5): the eighteen open ideas.
     expect([el.querySelector('.list'), el.querySelectorAll('.list li[data-key]').length]).toEqual([
       card,
       18,
     ]);
+  });
+
+  it('offers a reader the session says is not on the board nothing to add while the read is on its way: no adder, no New idea, no verb, C left alone, and the reader’s line already there', async () => {
+    const { el, fixture, answer } = await held(READER);
+    const press = new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(press);
+    const drawn = () => [
+      el.querySelector('app-idea-adder'),
+      el.querySelector('app-page-header button[actions]'),
+      TestBed.inject(CommandRegistry).page()?.().verbs,
+      el.querySelector('.reader')?.textContent?.trim(),
+      el.querySelector('.list app-idea-list .skeleton') !== null,
+    ];
+    expect([...drawn(), press.defaultPrevented]).toEqual([
+      null,
+      null,
+      [],
+      'You can read everything here; anyone on the board can add you to change it.',
+      true,
+      false,
+    ]);
+    answer(ideasBoard({ you: { onBoard: false, admin: false } }));
+    await fixture.whenStable();
+    expect(drawn()).toEqual([
+      null,
+      null,
+      [],
+      'You can read everything here; anyone on the board can add you to change it.',
+      false,
+    ]);
+  });
+
+  it('draws “No Ideas board yet” at once, with no skeleton, when the session names no board', async () => {
+    const { el } = await held(PIOTR);
+    expect([
+      el.querySelector('app-empty-state h2')?.textContent?.trim(),
+      el.querySelector('.list'),
+      el.querySelector('app-page-header button[actions]'),
+    ]).toEqual(['No Ideas board yet', null, null]);
+  });
+
+  it('draws the archived board at once, with no skeleton and nothing to add, when the session says it is archived', async () => {
+    const { el } = await held({
+      ...PIOTR,
+      ideasBoard: { key: 'IDEA', onBoard: true, archived: true },
+    });
+    expect([
+      el.querySelector('app-empty-state h2')?.textContent?.trim(),
+      el.querySelector('.list'),
+      el.querySelector('app-page-header button[actions]'),
+      TestBed.inject(CommandRegistry).page()?.().verbs,
+    ]).toEqual(['The Ideas board is archived.', null, null, []]);
   });
 
   it('lists the board’s ideas in its one card, in the answer’s order, with no line for a person on the board', async () => {
@@ -107,7 +184,7 @@ describe('IdeasPage', () => {
 
   it('tells a reader not on the board that anyone on it can add them', async () => {
     const { words } = await render(board({ you: { onBoard: false, admin: false } }), {
-      me: () => PIOTR,
+      me: () => READER,
     });
     expect(words('.reader')).toBe(
       'You can read everything here; anyone on the board can add you to change it.',
@@ -123,7 +200,9 @@ describe('IdeasPage', () => {
     ]);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
-    const member = await render(board(), { me: () => PIOTR });
+    const member = await render(board(), {
+      me: () => ({ ...PIOTR, ideasBoard: ON_BOARD.ideasBoard }),
+    });
     expect(member.el.querySelector('app-page-header a[actions]')).toBeNull();
   });
 
@@ -143,7 +222,7 @@ describe('IdeasPage', () => {
       'It is where the business puts ideas and follows them to delivery.',
       'Start the Ideas board',
     ]);
-    me = { ...ANNA, ideasBoard: { key: 'IDEA' } };
+    me = ON_BOARD;
     empty?.querySelector('button')?.click();
     await fixture.whenStable();
     await vi.waitFor(() => expect(document.activeElement).toBe(el.querySelector('h1')));
@@ -160,6 +239,7 @@ describe('IdeasPage', () => {
 
   it('keeps the start offered and says why when the server refuses it', async () => {
     const { el, fixture } = await render(MISSING, {
+      me: () => ANNA,
       more: {
         'POST /projects': {
           status: 409,
@@ -204,7 +284,9 @@ describe('IdeasPage', () => {
     ]);
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
-    const member = await render(board({ project: archived }), { me: () => PIOTR });
+    const member = await render(board({ project: archived }), {
+      me: () => ({ ...PIOTR, ideasBoard: { key: 'IDEA', onBoard: true, archived: true } }),
+    });
     expect(member.el.querySelector('app-empty-state .action')?.textContent?.trim()).toBe(
       'An Admin of Ideas can unarchive it.',
     );
@@ -216,7 +298,7 @@ describe('IdeasPage', () => {
     TestBed.resetTestingModule();
     vi.restoreAllMocks();
     const reader = await render(board({ items: [], you: { onBoard: false, admin: false } }), {
-      me: () => PIOTR,
+      me: () => READER,
     });
     expect(reader.words('.list .none')).toBe('No ideas yet.');
   });
@@ -247,14 +329,16 @@ describe('IdeasPage', () => {
 
   it('gives a reader not on the board no adder, no New idea and no C', async () => {
     const { el } = await render(board({ you: { onBoard: false, admin: false } }), {
-      me: () => PIOTR,
+      me: () => READER,
     });
-    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }));
+    const press = new KeyboardEvent('keydown', { key: 'c', bubbles: true, cancelable: true });
+    document.body.dispatchEvent(press);
     expect([
       el.querySelector('app-idea-adder'),
       el.querySelector('app-page-header button[actions]'),
       TestBed.inject(CommandRegistry).page()?.().verbs,
-    ]).toEqual([null, null, []]);
+      press.defaultPrevented,
+    ]).toEqual([null, null, [], false]);
   });
 
   it('puts an idea in with two sentences and Enter: sent to the board, then read back; the new row in Not placed and “Just put in” linking to it through openIdea', async () => {

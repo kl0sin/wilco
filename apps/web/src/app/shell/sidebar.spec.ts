@@ -89,7 +89,11 @@ describe('Sidebar', () => {
   });
 
   it('puts Ideas first, with the board’s glyph, for everyone whether or not the board exists; current on the list, and above an idea’s page and the board’s own pages', async () => {
-    const { el } = await render(ANNA.user, '/ideas', false, { key: 'IDEA' });
+    const { el } = await render(ANNA.user, '/ideas', false, {
+      key: 'IDEA',
+      onBoard: true,
+      archived: false,
+    });
     const ideas = el.querySelector('nav[aria-label="Workspace"] a');
     expect([
       words(ideas),
@@ -109,6 +113,20 @@ describe('Sidebar', () => {
       ideasMark('/issues/IDEA-3', null),
       ideasMark('/ideas', null),
     ]).toEqual(['page', 'true', 'true', 'true', null, null, null, 'page']);
+  });
+
+  it('marks Ideas above an idea’s page by the board the session names', async () => {
+    const board = { key: 'IDEA', onBoard: false, archived: false };
+    const current = async (url: string, ideasBoard: Me['ideasBoard']) => {
+      TestBed.resetTestingModule();
+      const { el } = await render(ANNA.user, url, false, ideasBoard);
+      return el.querySelector('nav[aria-label="Workspace"] a')?.getAttribute('aria-current');
+    };
+    expect([
+      await current('/issues/IDEA-3', board),
+      await current('/issues/IDEA-3', null),
+      await current('/issues/DSP-3', board),
+    ]).toEqual(['true', null, null]);
   });
 
   it('folds to icons on demand and remembers it in this browser; blocked storage keeps it open', async () => {

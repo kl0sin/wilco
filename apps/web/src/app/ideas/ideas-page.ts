@@ -51,7 +51,7 @@ function addRefusal(error: Refusal): string {
 }
 
 /**
- * The Ideas board's list (`/ideas`, ideas design, "The web: the list" and "The web: states"), its own route chunk: nothing of Ideas enters the initial bundle beyond the shell's share, and its host class is the chunk's marker for `scripts/initial-bundle.mjs`. One header in every state (its h1 stays the same element); then the board's state: loading (six skeleton rows in the list's card, which the rows then take, so nothing moves), no board (the start for the organisation's Owners and Admins), archived, failed (Try again, focused), empty, or the groups of rows (`app-idea-groups`), with the not-on-board line above the card and the truncated line under it. For people on the board the card's first line is the adder, and New idea (the orange button with C), C on the page and the command menu's New idea put focus in it; until the answer says who is on the board they are drawn, as the design's loading state draws them. Back from an idea puts the scroll and the focused row back (`openIdea`).
+ * The Ideas board's list (`/ideas`, ideas design, "The web: the list" and "The web: states"), its own route chunk: nothing of Ideas enters the initial bundle beyond the shell's share, and its host class is the chunk's marker for `scripts/initial-bundle.mjs`. One header in every state (its h1 stays the same element); then the board's state: loading (six skeleton rows in the list's card, which the rows then take, so nothing moves), no board (the start for the organisation's Owners and Admins), archived, failed (Try again, focused), empty, or the groups of rows (`app-idea-groups`), with the not-on-board line above the card and the truncated line under it. For people on the board the card's first line is the adder, and New idea (the orange button with C), C on the page and the command menu's New idea put focus in it. The session already says whether there is a board, whether it is archived and whether the person is on it, so the page takes its form at once and the answer changes only the rows: nothing offered to a reader, no card for a person with no board. Back from an idea puts the scroll and the focused row back (`openIdea`).
  */
 @Component({
   selector: 'app-ideas-page',
@@ -71,6 +71,7 @@ function addRefusal(error: Refusal): string {
   template: `
     @let board = store.board();
     @let state = store.state();
+    @let form = shown();
     <app-page>
       <app-page-header
         heading="Ideas"
@@ -92,11 +93,11 @@ function addRefusal(error: Refusal): string {
             ><app-key-cap [key]="'C'" />
           </button>
         }
-        @if (admin() && state !== 'none') {
+        @if (admin() && form !== 'none') {
           <a actions appButton="ghost" [routerLink]="settings()" i18n>Settings</a>
         }
       </app-page-header>
-      @if (state === 'none') {
+      @if (form === 'none') {
         <app-empty-state
           heading="No Ideas board yet"
           i18n-heading
@@ -114,7 +115,7 @@ function addRefusal(error: Refusal): string {
             <p class="quiet" i18n>An Admin of the organisation starts it.</p>
           }
         </app-empty-state>
-      } @else if (board?.project?.archived) {
+      } @else if (form === 'archived') {
         <app-empty-state
           heading="The Ideas board is archived."
           i18n-heading
@@ -130,7 +131,7 @@ function addRefusal(error: Refusal): string {
       } @else {
         <!-- The Showing line's room (delivery 3), there from the start so the card never moves: for now it holds the line for a reader not on the board. -->
         <div class="lines">
-          @if (board && !board.you.onBoard) {
+          @if (reader()) {
             <p class="reader" i18n>
               You can read everything here; anyone on the board can add you to change it.
             </p>
@@ -251,12 +252,29 @@ export class IdeasPage {
   protected readonly plainList = computed(
     () => `/projects/${this.store.board()?.project.key ?? 'IDEA'}`,
   );
-  /** People on the board put ideas in; until the answer says who is, the loading state draws the adder (ideas design, "The web: states"). */
-  protected readonly mayAdd = computed(() => {
+  /** The board as far as it is known: the answer, else what the session says of it. */
+  private readonly known = computed(() => {
     const board = this.store.board();
-    if (board) return board.you.onBoard && !board.project.archived;
-    return this.store.state() === 'loading';
+    if (board) return { onBoard: board.you.onBoard, archived: board.project.archived };
+    return this.session.ideasBoard();
   });
+  /** The page's form: no board, archived, or the list's card. While the read is on its way the session decides, so the answer never swaps the form under the page. */
+  protected readonly shown = computed<'none' | 'archived' | 'list'>(() => {
+    const state = this.store.state();
+    if (state === 'none') return 'none';
+    const known = this.known();
+    if (!this.store.board() && state === 'loading' && known === null) return 'none';
+    return known?.archived ? 'archived' : 'list';
+  });
+  /** People on the board put ideas in; while the read is on its way, those the session says are (ideas design, "The web: states"). Never in a failed read's card. */
+  protected readonly mayAdd = computed(
+    () =>
+      this.shown() === 'list' &&
+      (this.store.board() !== null || this.store.state() === 'loading') &&
+      this.known()?.onBoard === true,
+  );
+  /** A reader not on the board is told so above the card, from the start. */
+  protected readonly reader = computed(() => this.known()?.onBoard === false);
   /** The idea just put in, said under the adder. */
   protected readonly just = signal<JustPut | null>(null);
   private readonly adder = viewChild(IdeaAdder);

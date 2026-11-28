@@ -1,4 +1,4 @@
-import { meSchema, projectDetailSchema, projectSchema } from '@wilco/contracts';
+import { ideasBoardSchema, meSchema, projectDetailSchema, projectSchema } from '@wilco/contracts';
 import { sql } from 'kysely';
 import type { CallerBinding } from '../src/access/ability.js';
 import { defineAbilityFor } from '../src/access/ability.js';
@@ -244,10 +244,18 @@ describe('the Ideas template', () => {
     });
   });
 
-  it('names the board in the session of everyone who reads it', async () => {
-    expect((await me(f.anna)).ideasBoard).toEqual({ key: 'IDEA' });
-    expect((await me(f.piotr)).ideasBoard).toEqual({ key: 'IDEA' });
-    expect((await me(jan)).ideasBoard).toEqual({ key: 'IDEA' });
+  it('names the board in the session of everyone who reads it, and whether they are on it, as the board read says', async () => {
+    expect((await me(f.anna)).ideasBoard).toEqual({ key: 'IDEA', onBoard: true, archived: false });
+    expect((await me(f.piotr)).ideasBoard).toEqual({
+      key: 'IDEA',
+      onBoard: false,
+      archived: false,
+    });
+    expect((await me(jan)).ideasBoard).toEqual({ key: 'IDEA', onBoard: true, archived: false });
+    for (const who of [f.anna, f.piotr, jan])
+      expect((await me(who)).ideasBoard?.onBoard).toBe(
+        ideasBoardSchema.parse((await as(who).get('/ideas').expect(200)).body).you.onBoard,
+      );
   });
 
   it('names no board to a token limited away from it, and the board to one limited to it', async () => {
@@ -270,7 +278,11 @@ describe('the Ideas template', () => {
         return { caller, bindings, ability: defineAbilityFor(caller, bindings) };
       };
       expect(await ideasBoardOf(db, await tokenLimitedTo([f.fleet.id]))).toBeNull();
-      expect(await ideasBoardOf(db, await tokenLimitedTo([board.id]))).toEqual({ key: 'IDEA' });
+      expect(await ideasBoardOf(db, await tokenLimitedTo([board.id]))).toEqual({
+        key: 'IDEA',
+        onBoard: false,
+        archived: false,
+      });
     } finally {
       await db.destroy();
     }
@@ -293,8 +305,8 @@ describe('the Ideas template', () => {
     );
     await as(f.anna).post('/projects/IDEA/archive', { version }).expect(200);
     await createBoard(f.anna, 'IDEAS').expect(409);
-    // The session still names it: the list says it is archived (delivery 2).
-    expect((await me(f.piotr)).ideasBoard).toEqual({ key: 'IDEA' });
+    // The session still names it, archived, so the list says so at once (delivery 2).
+    expect((await me(f.piotr)).ideasBoard).toEqual({ key: 'IDEA', onBoard: false, archived: true });
   });
 });
 

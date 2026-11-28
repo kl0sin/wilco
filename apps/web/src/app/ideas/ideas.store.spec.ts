@@ -79,7 +79,7 @@ describe('IdeasStore', () => {
       () => me,
     );
     await store.load();
-    me = { ...ANNA, ideasBoard: { key: 'IDEA' } };
+    me = { ...ANNA, ideasBoard: { key: 'IDEA', onBoard: true, archived: false } };
     const result = await store.start();
     expect([
       result.ok,
@@ -91,7 +91,7 @@ describe('IdeasStore', () => {
       true,
       ['GET /ideas', 'POST /projects', 'GET /ideas'],
       { key: 'IDEA', name: 'Ideas', template: 'ideas' },
-      { key: 'IDEA' },
+      { key: 'IDEA', onBoard: true, archived: false },
       'ready',
     ]);
   });

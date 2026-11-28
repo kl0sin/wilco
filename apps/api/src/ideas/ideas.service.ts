@@ -17,6 +17,7 @@ import { KYSELY } from '../db/db.module.js';
 import type { DB } from '../db/db.types.js';
 import { apiError } from '../http/api-error.js';
 import { issueNotFound } from '../issues/issue.service.js';
+import { onTheBoard } from '../projects/ideas-board.js';
 import { parseIssueKey } from '../issues/issue-key.js';
 import {
   boardFieldsOf,
@@ -98,7 +99,7 @@ export class IdeasService {
       const shownIds = new Set(fields.map((field) => field.id));
       return {
         project: { key: project.key, name: project.name, archived: project.archived_at !== null },
-        you: { onBoard: role === 'Member' || role === 'Admin', admin: role === 'Admin' },
+        you: { onBoard: onTheBoard(role), admin: role === 'Admin' },
         statuses: statuses.map((s): Status => ({ ...s, category: s.category as StatusCategory })),
         fields,
         view: { ...viewFallback(mine ?? boardView, fields, boardView), mine: mine !== undefined },

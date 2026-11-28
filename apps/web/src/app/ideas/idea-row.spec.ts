@@ -48,7 +48,7 @@ describe('IdeaRow', () => {
       words('.idea .pitch'),
       words('.facts .owner'),
       [...el.querySelectorAll('.facts .scale app-scale-ticks .sr')].map((n) => n.textContent),
-      el.querySelector('.facts .stage'),
+      el.querySelector('.idea .stage'),
     ]).toEqual([
       'Drivers can work a whole shift without signal',
       '/issues/IDEA-3',
@@ -299,6 +299,20 @@ describe('IdeaRow', () => {
       'var(--space-32)',
       'minmax(0px, 1fr)',
     ]);
+  });
+
+  it('draws only the state zone’s shown columns: no health without Health, no share without Delivery', async () => {
+    const without = (column: string) => ROW_COLUMNS.filter((each) => each !== column);
+    const noHealth = await render(ideaNumbered(3), { columns: without('health') });
+    expect([noHealth.el.querySelector('.state app-health'), noHealth.words('.state .pct')]).toEqual(
+      [null, '37% done'],
+    );
+    TestBed.resetTestingModule();
+    const noDelivery = await render(ideaNumbered(3), { columns: without('delivery') });
+    expect([
+      noDelivery.words('.state app-health'),
+      noDelivery.el.querySelector('.state .share'),
+    ]).toEqual(['On track', null]);
   });
 
   it('keeps the stage name of a status the board renamed', async () => {

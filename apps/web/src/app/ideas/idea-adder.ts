@@ -35,7 +35,7 @@ export function splitIdea(text: string): NewIdea {
 let adders = 0;
 
 /**
- * The adder, the list card's first line for people on the board (ideas design, "Putting an idea in"; the prototype's `.adder`): a plus glyph and one writing field, its focus the caret alone, "↵ puts it in" at its end (gone below 640, where the placeholder is shorter). Once there is a second sentence, two quiet lines show the title and why. Enter sends it through `submit`, which answers null when it is in or the refusal's sentence: in, the field clears and keeps focus; refused, the text stays and the reason is said under it. The field is never disabled while sending (focus would drop to the body): it is read-only, and Enter is ignored. The page says "Just put in: …, under …" through `just`, the title a link handed to `openIdea`. No Undo: no create has one in wilco.
+ * The adder, the list card's first line for people on the board (ideas design, "Putting an idea in"; the prototype's `.adder`): a plus glyph and one writing field, its focus the caret alone, "↵ puts it in" at its end (gone below 640, where the placeholder is shorter). Once there is a second sentence, two quiet lines show the title and why; they, a refusal and "Just put in" take turns in one room under the field, the refusal first, so nothing below moves between them. Enter sends it through `submit`, which answers null when it is in or the refusal's sentence: in, the field clears and keeps focus; refused, the text stays and the reason is said under it. The field is never disabled while sending (focus would drop to the body): it is read-only, and Enter is ignored. The page says "Just put in: …, under …" through `just`, the title a link handed to `openIdea`. No Undo: no create has one in wilco.
  */
 @Component({
   selector: 'app-idea-adder',
@@ -57,24 +57,27 @@ let adders = 0;
       />
       <span class="hint"><app-key-cap [key]="'↵'" /><span i18n>puts it in</span></span>
     </div>
-    @if (split().description) {
-      <p class="preview">
-        <b i18n>Title:</b><span>{{ split().title }}</span> <b i18n>Why:</b
-        ><span>{{ split().description }}</span>
-      </p>
-    }
-    @if (refusal(); as refusal) {
-      <p class="said refusal" role="alert">{{ refusal }}</p>
-    } @else if (just(); as just) {
-      <p class="said just">
-        {{ justWords().before
-        }}<a [href]="'/issues/' + just.key" (click)="open($event, just.key)">{{ just.title }}</a
-        >{{ justWords().after }}
-      </p>
+    @if (refusal() || split().description || just()) {
+      <div class="room">
+        @if (refusal(); as refusal) {
+          <p class="said refusal" role="alert">{{ refusal }}</p>
+        } @else if (split().description) {
+          <p class="preview">
+            <b i18n>Title:</b><span>{{ split().title }}</span> <b i18n>Why:</b
+            ><span>{{ split().description }}</span>
+          </p>
+        } @else if (just(); as just) {
+          <p class="said just">
+            {{ justWords().before
+            }}<a [href]="'/issues/' + just.key" (click)="open($event, just.key)">{{ just.title }}</a
+            >{{ justWords().after }}
+          </p>
+        }
+      </div>
     }
   `,
   styles: `
-    /* The prototype's .adder, .preview and .just: 52 px, 20 px in, a 22 px glyph cell, 12 apart; the lines under it start under the field (54 px in), each with the rule under it; the preview covers the adder's own rule, so the field and its two lines read as one. */
+    /* The prototype's .adder, .preview and .just: 52 px, 20 px in, a 22 px glyph cell, 12 apart; the lines under it start under the field (54 px in), the rule under them; the preview covers the adder's own rule, so the field and its two lines read as one. They take turns in one room as tall as the tallest (two lines of "Just put in"), so nothing below moves between typing, a refusal and "Just put in". */
     :host {
       --adder-height: 52px;
       --adder-pad: var(--space-20);
@@ -84,6 +87,7 @@ let adders = 0;
       --adder-field: 50px;
       --said-top: 9px;
       --said-line: 19px;
+      --room: calc(var(--said-top) + 2 * var(--said-line) + var(--space-10));
       --link-under: 3px;
       --adder-rule: inset 0 -1px 0 var(--hairline);
       display: block;
@@ -130,17 +134,23 @@ let adders = 0;
       line-height: var(--lh-body);
       white-space: nowrap;
     }
+    .room {
+      display: grid;
+      grid-template-rows: 1fr;
+      min-block-size: var(--room);
+      box-shadow: var(--adder-rule);
+    }
     .preview,
     .said {
       margin: 0;
       font-size: var(--fs-small);
       color: var(--text3);
-      background: var(--card);
-      box-shadow: var(--adder-rule);
       animation: wl-fade-in var(--dur-base) var(--curve-out) both;
     }
     .preview {
       display: grid;
+      align-self: start;
+      background: var(--card);
       grid-template-columns: auto minmax(0, 1fr);
       column-gap: var(--space-10);
       row-gap: var(--space-2);
@@ -158,9 +168,17 @@ let adders = 0;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    /* A one-line "Just put in" or refusal sits in the middle of the room, not on a blank band. */
     .said {
+      align-self: center;
       padding: var(--said-top) var(--adder-pad) var(--space-10) var(--adder-in);
       line-height: var(--said-line);
+    }
+    .just {
+      display: -webkit-box;
+      overflow: hidden;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
     }
     .refusal {
       color: var(--danger-text);

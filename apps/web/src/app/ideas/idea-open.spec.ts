@@ -33,7 +33,11 @@ async function start() {
       {
         provide: SessionClient,
         useValue: {
-          me: () => Promise.resolve({ ...ANNA, ideasBoard: { key: 'IDEA' } }),
+          me: () =>
+            Promise.resolve({
+              ...ANNA,
+              ideasBoard: { key: 'IDEA', onBoard: true, archived: false },
+            }),
           signOut: () => Promise.resolve(true),
         },
       },

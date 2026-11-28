@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { IdeaAdder, splitIdea, type NewIdea } from './idea-adder';
+import { declared } from '../ui/atoms/testing';
 
 describe('splitIdea', () => {
   it('takes the first sentence as the title, without its full stop, and the rest as why', () => {
@@ -185,6 +186,33 @@ describe('IdeaAdder', () => {
     ]);
     link?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
     expect(opened).toEqual(['IDEA-22']);
+  });
+
+  it('says one thing at a time in one room under the field, the refusal before the preview before “Just put in”, the room as tall as the tallest, so nothing below moves between them', async () => {
+    const { el, fixture, type, enter } = await render(() => Promise.resolve('Not now.'));
+    fixture.componentRef.setInput('just', {
+      key: 'IDEA-22',
+      title: 'Weekly summary',
+      group: 'Next',
+    });
+    await fixture.whenStable();
+    const said = () =>
+      [...el.querySelectorAll('.room > *')].map((node) => node.className.replace(/\s+/g, ' '));
+    const one = said();
+    await type('Returns at the door. Drivers ask.');
+    const two = said();
+    await enter();
+    await vi.waitFor(() => expect(el.querySelector('[role="alert"]')).not.toBeNull());
+    const three = said();
+    await type('Returns at the door');
+    expect([one, two, three, said(), el.querySelectorAll('.preview, .said').length]).toEqual([
+      ['said just'],
+      ['preview'],
+      ['said refusal'],
+      ['said just'],
+      1,
+    ]);
+    expect(declared(el.querySelector('.room')!, 'min-block-size')).toBe('var(--room)');
   });
 
   it('puts focus in its field when asked (C, New idea)', async () => {

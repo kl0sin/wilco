@@ -153,10 +153,13 @@ describe('SessionStore', () => {
     expect(readDraft(PIOTR.user.id, 'FLT-2')).toBeNull();
   });
   it('knows the Ideas board the person reads by its key alone, and none before the answer, for nobody or with no board', async () => {
-    const { client, store } = setup({ ...PIOTR, ideasBoard: { key: 'IDEA' } });
+    const { client, store } = setup({
+      ...PIOTR,
+      ideasBoard: { key: 'IDEA', onBoard: true, archived: false },
+    });
     expect(store.ideasBoard()).toBeNull();
     await store.load();
-    expect(store.ideasBoard()).toEqual({ key: 'IDEA' });
+    expect(store.ideasBoard()).toEqual({ key: 'IDEA', onBoard: true, archived: false });
     client.me.mockResolvedValue(PIOTR);
     await store.refresh();
     expect(store.ideasBoard()).toBeNull();

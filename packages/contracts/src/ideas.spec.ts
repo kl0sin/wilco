@@ -377,16 +377,17 @@ describe('the refusals of a delivers link', () => {
 });
 
 describe('the session', () => {
-  it('names the Ideas board the caller reads, or null', () => {
+  it('names the Ideas board the caller reads, whether they are on it and whether it is archived, or null', () => {
     const me = {
       user: { ...OLEK, email: 'olek@example.com', avatar: null },
       organisationRole: 'Member',
       rules: [],
-      ideasBoard: { key: 'IDEA' },
+      ideasBoard: { key: 'IDEA', onBoard: true, archived: false },
     };
     expect(z.parse(meSchema, me)).toEqual(me);
     expect(z.parse(meSchema, { ...me, ideasBoard: null }).ideasBoard).toBeNull();
     expect(z.safeParse(meSchema, { ...me, ideasBoard: undefined }).success).toBe(false);
+    expect(z.safeParse(meSchema, { ...me, ideasBoard: { key: 'IDEA' } }).success).toBe(false);
   });
 });
 

@@ -166,7 +166,7 @@ for (const [width, zone, gutter] of [
         await expect(rows(page)).toHaveCount(8);
       });
 
-      test('the health at one x down the eight rows, the ticks at one x, the zone’s width and its gutter', async ({
+      test('the health at one x down the eight rows, the share at one x, the ticks at one x, the zone’s width and its gutter', async ({
         page,
       }) => {
         const measured = await rows(page).evaluateAll((nodes) =>
@@ -177,6 +177,7 @@ for (const [width, zone, gutter] of [
             const state = row.querySelector('.state')!.getBoundingClientRect();
             return {
               health: left('app-health'),
+              share: left('.share'),
               ticks: left('.scale .ticks'),
               zone: Math.round(state.width),
               gutter: Math.round(state.left - idea.right),
@@ -185,6 +186,7 @@ for (const [width, zone, gutter] of [
           }),
         );
         expect(new Set(measured.map((each) => each.health)).size).toBe(1);
+        expect(new Set(measured.map((each) => each.share).filter((x) => x >= 0)).size).toBe(1);
         expect(new Set(measured.map((each) => each.ticks).filter((x) => x >= 0)).size).toBe(1);
         if (zone === null) {
           expect(measured.every((each) => each.under)).toBe(true);
@@ -192,6 +194,26 @@ for (const [width, zone, gutter] of [
           expect(new Set(measured.map((each) => each.zone))).toEqual(new Set([zone]));
           expect(new Set(measured.map((each) => each.gutter))).toEqual(new Set([gutter]));
         }
+      });
+
+      test('putting an idea in moves no row: the preview, “Just put in” and the next preview take turns in one room under the field', async ({
+        page,
+      }) => {
+        const field = page.locator('app-ideas-row-parts app-idea-adder input');
+        const first = rows(page).first();
+        await field.fill(
+          'Weekly delivery summary for each customer. Every Monday each customer gets last week’s deliveries.',
+        );
+        await expect(page.locator('app-ideas-row-parts .preview')).toBeVisible();
+        const typed = await box(first);
+        await field.press('Enter');
+        await expect(page.locator('app-ideas-row-parts .just')).toBeVisible();
+        const said = await box(first);
+        await field.fill('Returns at the door. Drivers ask for it.');
+        await expect(page.locator('app-ideas-row-parts .preview')).toBeVisible();
+        const again = await box(first);
+        expect([said.y, again.y]).toEqual([typed.y, typed.y]);
+        await expect(field).toBeFocused();
       });
 
       test('title, pitch and sentence cut at two lines, the signature never cut, and nothing wider than the page', async ({

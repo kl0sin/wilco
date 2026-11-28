@@ -45,7 +45,13 @@ describe('ProjectNav', () => {
         provideRouter([{ path: '**', component: ProjectNav }]),
         {
           provide: SessionClient,
-          useValue: { me: () => Promise.resolve({ ...ANNA, ideasBoard: { key: ideasBoard } }) },
+          useValue: {
+            me: () =>
+              Promise.resolve({
+                ...ANNA,
+                ideasBoard: { key: ideasBoard, onBoard: true, archived: false },
+              }),
+          },
         },
       ],
     });
