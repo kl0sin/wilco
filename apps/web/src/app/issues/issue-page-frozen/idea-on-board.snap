@@ -187,9 +187,27 @@
                     <button aria-expanded="false" aria-haspopup="listbox" aria-labelledby="id7 id9" cdkoverlayorigin="" class="wl-prop" id="id8" type="button">
                       <span class="value" id="id9">
                         <span aria-hidden="true" class="drawn">
-                          <span class="option" title="very high">
-                            <span class="option-text">
-                              "very high"
+                          <app-scale-ticks bare="">
+                            <span aria-hidden="true" class="drawn">
+                              <span class="ticks">
+                                <i class="on">
+                                <i class="on">
+                                <i class="on">
+                                <i class="on">
+                                <i class="on">
+                              <span class="words">
+                                <span class="word">
+                                  "very low"
+                                <span class="word">
+                                  "low"
+                                <span class="word">
+                                  "medium"
+                                <span class="word">
+                                  "high"
+                                <span class="shown word">
+                                  "very high"
+                            <span class="sr">
+                              "Impact: very high"
                         <span class="tw:sr-only">
                           "very high"
                       <app-icon aria-hidden="true" name="chevron-down">
@@ -208,9 +226,27 @@
                     <button aria-expanded="false" aria-haspopup="listbox" aria-labelledby="id10 id12" cdkoverlayorigin="" class="wl-prop" id="id11" type="button">
                       <span class="value" id="id12">
                         <span aria-hidden="true" class="drawn">
-                          <span class="option" title="high">
-                            <span class="option-text">
-                              "high"
+                          <app-scale-ticks bare="">
+                            <span aria-hidden="true" class="drawn">
+                              <span class="ticks">
+                                <i class="on">
+                                <i class="on">
+                                <i class="on">
+                                <i class="on">
+                                <i>
+                              <span class="words">
+                                <span class="word">
+                                  "very low"
+                                <span class="word">
+                                  "low"
+                                <span class="word">
+                                  "medium"
+                                <span class="shown word">
+                                  "high"
+                                <span class="word">
+                                  "very high"
+                            <span class="sr">
+                              "Effort: high"
                         <span class="tw:sr-only">
                           "high"
                       <app-icon aria-hidden="true" name="chevron-down">

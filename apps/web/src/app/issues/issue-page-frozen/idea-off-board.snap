@@ -155,8 +155,27 @@
             <dd>
               <app-custom-field-property class="quiet-empty" quietempty="">
                 <span class="read value">
-                  <span>
-                    "very high"
+                  <app-scale-ticks bare="">
+                    <span aria-hidden="true" class="drawn">
+                      <span class="ticks">
+                        <i class="on">
+                        <i class="on">
+                        <i class="on">
+                        <i class="on">
+                        <i class="on">
+                      <span class="words">
+                        <span class="word">
+                          "very low"
+                        <span class="word">
+                          "low"
+                        <span class="word">
+                          "medium"
+                        <span class="word">
+                          "high"
+                        <span class="shown word">
+                          "very high"
+                    <span class="sr">
+                      "Impact: very high"
           <div>
             <dt title="Effort">
               <span class="term">
@@ -164,8 +183,27 @@
             <dd>
               <app-custom-field-property class="quiet-empty" quietempty="">
                 <span class="read value">
-                  <span>
-                    "high"
+                  <app-scale-ticks bare="">
+                    <span aria-hidden="true" class="drawn">
+                      <span class="ticks">
+                        <i class="on">
+                        <i class="on">
+                        <i class="on">
+                        <i class="on">
+                        <i>
+                      <span class="words">
+                        <span class="word">
+                          "very low"
+                        <span class="word">
+                          "low"
+                        <span class="word">
+                          "medium"
+                        <span class="shown word">
+                          "high"
+                        <span class="word">
+                          "very high"
+                    <span class="sr">
+                      "Effort: high"
           <div>
             <dt title="Category">
               <span class="term">
@@ -293,7 +331,7 @@
                   <rect height="6" rx="1.6" width="9" x="2.5" y="6.2">
                   <path d="M4.6 6.2V4.6a2.4 2.4 0 0 1 4.8 0v1.6">
             <p class="read-only span">
-              "You can read Ideas. Members can comment."
+              "You can read Ideas. Anyone on the board can add you to comment."
           <div class="rows">
             <app-activity-list>
               <ol aria-label="Activity" class="wl-entries">

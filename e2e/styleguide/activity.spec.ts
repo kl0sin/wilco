@@ -450,7 +450,8 @@ for (const width of [1280, 390] as const)
       ];
       for (const [line, surface] of surfaces) {
         expect(await style(line, 'outline-style')).toBe('none');
-        expect(await style(line, 'border-top-style')).toBe('none');
+        // The reset gives every element a solid border of no width, so "no border" is a width of nothing on every side.
+        expect(await style(line, 'border-width')).toBe('0px');
         expect(await style(line, 'box-shadow')).toBe('none');
         expect(await background(line)).toBe('rgba(0, 0, 0, 0)');
         expect(await style(line, 'color')).toBe(await resolved(page, 'var(--text2)'));

@@ -811,6 +811,7 @@ test('Escape keeps the composer’s and an edit’s draft with “Draft kept”,
   // A reload in the middle of an edit, with no Escape, reopens it as before.
   await mine.getByRole('button', { name: /^Actions for / }).click();
   await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await expect(editorOf(mine)).toBeFocused();
   await page.keyboard.type(' Left open.');
   await expect
     .poll(async () => JSON.stringify((await keptDrafts(page))['#comment-edit'] ?? null))
