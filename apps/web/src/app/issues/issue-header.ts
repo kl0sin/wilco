@@ -15,7 +15,7 @@ import { CodeBlock } from '../ui/atoms/code-block';
 import { CopyButton } from '../ui/atoms/copy-button';
 import { EpicTag } from '../ui/atoms/epic-tag';
 import { Icon } from '../ui/atoms/icon';
-import { MENU_POSITIONS, MenuItem, MenuPanel } from '../ui/atoms/menu';
+import { MENU_POSITIONS, MenuHeld, MenuItem, MenuPanel } from '../ui/atoms/menu';
 import { IssueKey } from '../ui/atoms/issue-key';
 import { PersonLabel } from '../ui/atoms/person-label';
 import { StatusGlyph } from '../ui/atoms/status-glyph';
@@ -46,6 +46,7 @@ import { StatusControl } from './status-control';
     Icon,
     MenuPanel,
     MenuItem,
+    MenuHeld,
   ],
   template: `
     <div class="keyline">
@@ -68,6 +69,8 @@ import { StatusControl } from './status-control';
           size="sm"
           [cdkMenuTriggerFor]="menu"
           [cdkMenuPosition]="positions"
+          [appMenuHeld]="deleting()"
+          [unavailable]="deleting()"
           [attr.aria-label]="moreLabel()"
         >
           <app-icon name="more" />
@@ -316,6 +319,8 @@ export class IssueHeader {
   readonly startMove = output<Status>();
   /** "More for DSP-221" is drawn (the page decides: a project Admin, a live issue, a project not archived); `remove` is its Delete issue…. */
   readonly canDelete = input(false);
+  /** The issue's delete is on its way: the "⋯" is held, as a comment's is while its delete runs. */
+  readonly deleting = input(false);
   readonly remove = output();
   protected readonly positions = MENU_POSITIONS;
   protected readonly moreLabel = computed(() => $localize`More for ${this.issue().key}:key:`);

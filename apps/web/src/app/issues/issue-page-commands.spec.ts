@@ -1053,6 +1053,24 @@ describe('IssuePage, its commands for the command menu', () => {
       expect(seen).toEqual([more(el), more(el)]);
     });
 
+    it('holds the "⋯" while the delete is on its way, as a comment’s, and lets it go when the delete is refused', async () => {
+      let answer: (outcome: Awaited<ReturnType<IssueStore['deleteIssue']>>) => void = () =>
+        undefined;
+      vi.spyOn(IssueStore.prototype, 'deleteIssue').mockImplementation(
+        () => new Promise((resolve) => (answer = resolve)),
+      );
+      const { el, fixture } = await render();
+      document.body.append(el);
+      expect(more(el)!.getAttribute('aria-disabled')).toBeNull();
+      await ask(el);
+      dialogButton('Delete issue')!.click();
+      await vi.waitFor(() => expect(more(el)!.getAttribute('aria-disabled')).toBe('true'));
+      answer({ ok: false, reason: 'not_saved' });
+      await vi.waitFor(() => expect(dialog()).toBeNull());
+      await fixture.whenStable();
+      expect(more(el)!.getAttribute('aria-disabled')).toBeNull();
+    });
+
     it('leaves focus where the person put it after a Cancel, before the page rendered again (the menu opened anew)', async () => {
       const { el, fixture } = await render();
       document.body.append(el);

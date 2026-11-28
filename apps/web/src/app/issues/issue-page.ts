@@ -357,6 +357,8 @@ export class IssuePage {
   private readonly editStop = signal(false);
   /** The comment whose delete is on its way. */
   private readonly deleting = signal<string | null>(null);
+  /** The issue's own delete is on its way (the key line's "⋯" is held meanwhile). */
+  protected readonly removing = signal(false);
   /** The kept edit draft has been opened again (or let be): only then does a link land, so the two never read the stream at once. */
   private readonly settled = signal(false);
   /** The composer row (comments plan Task 3.8): the person's face and "Write a comment", the open form, or why this person cannot comment. An open form stays whatever the role becomes, read-only with Close (plan decision 27). */
@@ -566,12 +568,17 @@ export class IssuePage {
       // The menu's item that opened it is gone by then: the confirm hands focus straight back to the "⋯".
       returnTo: from === 'menu' ? this.header()?.moreElement() : undefined,
       run: async () => {
+        this.removing.set(true);
         outcome = await this.store.deleteIssue();
+        // Deleted, it stays held until the page is left, so it never looks ready for a moment.
+        if (!outcome.ok) this.removing.set(false);
       },
     });
     if (done && outcome.ok) {
       forgetIssue(this.session.person()?.id, key);
-      if (await this.router.navigate(['/projects', project.key])) {
+      const left = await this.router.navigate(['/projects', project.key]);
+      this.removing.set(false);
+      if (left) {
         const shownOn = this.router.url;
         const undo = this.deletedIssues;
         this.toasts.show($localize`${key}:key: deleted.`, 'done', undefined, {
