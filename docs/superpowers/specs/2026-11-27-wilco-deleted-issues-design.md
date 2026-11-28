@@ -374,7 +374,9 @@ Built in three deliveries on `feat/deleted-issues` (2026-11-27). The differences
 
 **Settings, Deleted issues and the deleted page (delivery 2).**
 - The empty state is one sentence, "Nothing has been deleted in Dispatch.", as Fields' is, without the lead under it: consistency with the neighbouring section.
-- Under 640 px a row is three lines (the glyph, the key and the row's end; the title, up to two lines; the deleter and the time), not two: two lines cut titles to about 15 characters.
+- Under 640 px a row is two lines, as the issue list's: the glyph, the key, the deleter's face, the time and the row's end on the first; the title, up to two lines, under it. (Delivery 2 had three lines, with the deleter and the time under the title, 102 px against the issue list's 68; since integration it is 78 px, the Restore button being taller than the issue list's status.)
+- The deleter is the face alone, as the issue list's face column, not the face and the name: at 1440 the name's fixed column left the title about 26 characters while the name and time cells stood half empty. The name is in the row's description ("Deleted by Anna K. 2 hours ago.").
+- The banner's glyph is `archive`, not `close`: `close` reads as a dismiss control, and `archive` is the glyph the section's empty state and the archived banner use for kept, not gone.
 - The deleter's, time's and end's columns have fixed widths and the key the issue list's sizer, so a row that leaves moves no other row's cells while the rows slide.
 - The banner's Restore is the Unarchive button exactly (its default size), not `size="md"`.
 - While a row slides, the card, its foot, the aside, and in the links section the group heads, the picker, the card and Activity take view-transition names, so the card's edge and what is under it move with the rows; a returning row fades in under the rows sliding down from it (`wl-arriving`). These are global rules in `motion.css`.
@@ -387,3 +389,5 @@ Built in three deliveries on `feat/deleted-issues` (2026-11-27). The differences
 - In the command menu a query that is the whole of a typed-only row's phrase ("delete issue") now scores above any label match: "Deleted issues in Settings", which Admins see from this design on, starts the same words and outranked "Delete DSP-221…" at the flat 150 of the command menu design. A phrase's start still scores 150.
 - When Undo is pressed, the toast's Undo goes with its action ("Restoring DSP-221…"), so focus goes to the issue list's heading while the restore runs, then to the issue's heading after the issue page opens, as after any navigation. Between the two, while the issue page loads, focus is on the document body for a moment, as after any navigation from a control the old page held; the app's navigation focus then puts it on the h1.
 - The page's specs of the "⋯", the confirm and the Undo are in `issue-page-commands.spec.ts`, beside the command menu's Delete cases, which share their fixture.
+- While the delete runs the key line's "⋯" is held (`appMenuHeld`, `unavailable`), as a comment's "⋯" is while its delete runs, until the page is left.
+- Every modal card (`openDialogCard`) ends a page's view transition still running before it opens: Chrome 158's renderer crashed when the command menu's Delete issue… opened the confirm during a route's transition on a page tall enough to scroll.
