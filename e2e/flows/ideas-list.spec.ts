@@ -30,7 +30,8 @@ async function signIn(page: Page, email: string, name: string): Promise<void> {
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The page after it, not any h1: the sign-in page has one of its own.
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 }
 
 const origin = (page: Page) => ({ origin: new URL(page.url()).origin });
@@ -119,7 +120,7 @@ for (const width of [1440, 390] as const)
           'Shipped',
           'Not doing',
         ]);
-        await expect(page.locator('.gh')).not.toContainText(/\d/);
+        await expect(page.locator('.gh').filter({ hasText: /\d/ })).toHaveCount(0);
         for (const name of ['Shipped', 'Not doing'])
           await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute(
             'aria-expanded',
@@ -195,7 +196,7 @@ for (const width of [1440, 390] as const)
           await expect(options.filter({ hasText: 'Ideas' })).toHaveCount(0);
           await page.keyboard.press('Escape');
         }
-        await page.goto('/projects');
+        await page.goto('/');
         await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
         await expect(page.locator('main').getByText('IDEA', { exact: true })).toHaveCount(0);
         await page.goto(`/projects/${board.project.key}/backlog`);
@@ -224,51 +225,62 @@ for (const width of [1440, 390] as const)
       }
     });
 
+/** Sets when the Dispatch issue of that number was resolved, through the owner role: the one thing the API never writes. */
+function resolvedAt(number: number, when: string): void {
+  execFileSync(
+    'docker',
+    [
+      'compose',
+      'exec',
+      '-T',
+      'db',
+      'psql',
+      '-q',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-U',
+      'wilco_migrator',
+      '-d',
+      'wilco_e2e',
+      '-c',
+      `update issue set resolved_at = ${when} where id = (select i.id from issue i join project p on p.id = i.project_id where p.key = 'DSP' and i.number = ${number})`,
+    ],
+    { cwd: root, stdio: 'pipe' },
+  );
+}
+
 test('“from … a week ago” on IDEA-3 once its fixture dates a done issue back, through the owner role', async ({
   browser,
 }) => {
   const ctx = await context(browser, 1440, 'light');
   const page = await ctx.newPage();
+  let dated: number | undefined;
   try {
     await signIn(page, 'jan@example.com', 'Jan S.');
     // Two issues of the offline epic done now; one of them done eight days ago, through the owner role (the seed never dates back).
-    const { items } = await get<{ items: { key: string; title: string; version: number }[] }>(
-      page,
-      `/projects/DSP/issues?text=${encodeURIComponent('Offline queue for proof of delivery')}`,
-    );
-    const others = await get<{ items: { key: string; title: string; version: number }[] }>(
-      page,
-      `/projects/DSP/issues?text=${encodeURIComponent('Dark map style for night shifts')}`,
-    );
+    const found = async (text: string) =>
+      (
+        await get<{ items: { key: string }[] }>(
+          page,
+          `/projects/DSP/issues?text=${encodeURIComponent(text)}`,
+        )
+      ).items[0]!;
+    const back = await found('Offline queue for proof of delivery');
+    const other = await found('Dark map style for night shifts');
     const done = (
       await get<{ statuses: { id: string; name: string }[] }>(page, '/projects/DSP')
     ).statuses.find((status) => status.name === 'Done')!;
-    const back = items[0]!;
-    for (const issue of [back, others.items[0]!])
-      await send(page, 'POST', `/issues/${issue.key}/transition`, {
-        version: issue.version,
-        toStatusId: done.id,
-      });
-    execFileSync(
-      'docker',
-      [
-        'compose',
-        'exec',
-        '-T',
-        'db',
-        'psql',
-        '-q',
-        '-v',
-        'ON_ERROR_STOP=1',
-        '-U',
-        'wilco_migrator',
-        '-d',
-        'wilco_e2e',
-        '-c',
-        `update issue set resolved_at = now() - interval '8 days' where id = (select i.id from issue i join project p on p.id = i.project_id where p.key = 'DSP' and i.number = ${Number(back.key.split('-')[1])})`,
-      ],
-      { cwd: root, stdio: 'pipe' },
-    );
+    // The list's rows carry no version: each issue's own read does. A second run on the same database finds them done already.
+    for (const { key } of [back, other]) {
+      const issue = await get<{ version: number; status: { id: string } }>(page, `/issues/${key}`);
+      if (issue.status.id !== done.id)
+        await send(page, 'POST', `/issues/${key}/transition`, {
+          version: issue.version,
+          toStatusId: done.id,
+        });
+    }
+    dated = Number(back.key.split('-')[1]);
+    resolvedAt(dated, "now() - interval '8 days'");
     const board = await openList(page);
     const shift = ideaOf(board, SHIFT, 'Jan S.');
     expect(shift.delivery.doneWeekAgo).toBeGreaterThan(0);
@@ -280,6 +292,8 @@ test('“from … a week ago” on IDEA-3 once its fixture dates a done issue ba
       `from ${shift.delivery.doneWeekAgo}% a week ago`,
     );
   } finally {
+    // Done now again, so a second run on this database (the CI retries a failed flow once) reads the seeded list with no "a week ago".
+    if (dated !== undefined) resolvedAt(dated, 'now()');
     await ctx.close();
   }
 });
