@@ -209,6 +209,7 @@ export class DeletedParts {
       key: `DSP-${n}`,
       title,
       type,
+      epicColor: type.level === 'epic' ? 'violet' : null,
       deleted: { at, by },
       restorable: true,
     };

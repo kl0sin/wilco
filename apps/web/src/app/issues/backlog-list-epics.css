@@ -24,7 +24,7 @@ li.wl-lifted .wl-says:empty {
 /* An empty group's sentence: plain text under the head, on the rows' inset, not the empty sprint's dashed area (no box inside the group's card). */
 :host([data-group]) .drop {
   margin: 0;
-  padding: var(--space-4) var(--space-12) var(--space-12) var(--issue-list-lead);
+  padding: var(--space-4) var(--space-12) var(--space-12) var(--row-inset);
   border: 0;
   text-align: start;
 }

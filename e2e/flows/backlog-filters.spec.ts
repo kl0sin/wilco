@@ -204,9 +204,10 @@ const onCard = (page: Page, name: string) => async () => {
   const box = (await sprintCard(page, name).locator('.drop').boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 };
-/** Move to of a row, by its handle: the menu's item named `item`. */
+/** Move to of a row, by its Move to button from the keyboard (from the split a mouse drags, and the button shows only while it holds keyboard focus): the menu's item named `item`. */
 async function moveTo(page: Page, key: string, item: string | RegExp): Promise<void> {
-  await page.getByRole('button', { name: `Move ${key}` }).click();
+  await page.getByRole('button', { name: `Move ${key}` }).focus();
+  await page.keyboard.press('Enter');
   const menu = page.getByRole('menu', { name: 'Move to' });
   await expect(menu).toBeVisible();
   await menu

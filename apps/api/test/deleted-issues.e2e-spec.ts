@@ -159,6 +159,7 @@ describe('GET /projects/:key/deleted-issues', () => {
       key: second.key,
       title: 'Depot floor scanner times out',
       type: second.type,
+      epicColor: null,
       deleted: { at: expect.any(String), by: { id: jan.userId, name: 'Jan S.', image: null } },
       restorable: true,
     });
@@ -434,6 +435,11 @@ describe('GET /issues/:key/deleted', () => {
     await remove(epic.key);
     const gone = await read(epic.key);
     expect(gone).toMatchObject({ children: null, epicColor: epic.epicColor, parent: null });
+    // Its row in the list carries its colour, so its glyph draws in it.
+    const rows = deletedIssueListSchema.parse(
+      (await as(f.anna).get('/projects/FLT/deleted-issues?limit=100').expect(200)).body,
+    );
+    expect(rows.items.find((item) => item.key === epic.key)?.epicColor).toBe(epic.epicColor);
     // Its epic deleted too: the child reads as no epic, as every read says.
     expect((await read(child.key)).parent).toBeNull();
     expect((await read(child.key)).parentId).toBeNull();

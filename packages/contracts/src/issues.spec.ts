@@ -218,18 +218,20 @@ describe('a deleted issue', () => {
       false,
     );
   });
-  it('lists rows with the type glyph, the deletion and no colour', () => {
+  it('lists rows with the type glyph, an epic’s colour and the deletion', () => {
     const item = {
       id: ROW.id,
       key: ROW.key,
       title: ROW.title,
       type: ROW.type,
+      epicColor: 'violet',
       deleted,
       restorable: false,
     };
     const list = { items: [item], nextCursor: 'abc' };
     expect(z.parse(deletedIssueListSchema, list)).toEqual(list);
-    expect(z.parse(deletedIssueItemSchema, { ...item, epicColor: 'violet' })).toEqual(item);
+    const { epicColor: _left, ...uncoloured } = item;
+    expect(z.safeParse(deletedIssueItemSchema, uncoloured).success).toBe(false);
   });
   it.each([
     ['no deleter', { at: deleted.at }],
@@ -241,6 +243,7 @@ describe('a deleted issue', () => {
       key: ROW.key,
       title: ROW.title,
       type: ROW.type,
+      epicColor: null,
       deleted: deletion,
       restorable: true,
     };

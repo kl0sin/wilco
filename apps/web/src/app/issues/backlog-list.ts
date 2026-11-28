@@ -42,7 +42,7 @@ export interface Moved {
 export const motionName = (id: ListId): string =>
   typeof id === 'number' ? `sprint-${id}` : id.replace(':', '-');
 
-/** One list of the backlog page, the backlog or a sprint's (backlog-c frames 01, 08 to 17, 24 to 26; plan Task 13): a page card with the list's head, its rows on the issue list's compact grid (`issue-list.css`, so both lists keep one geometry), "Show more" with no number and the list's foot. A row is wave C's `IssueRow` without a status; an open row of a person who may plan has a handle in its lead cell (drag handle and Move to) and moves with Alt+ArrowUp and Alt+ArrowDown on its link or its handle. A done row (a sprint's foot) has neither and is no drop position (plan decision 38). The card is a lane of the page's drag (`PointerDrag`, its list the zone), so a row is picked up anywhere and drags within it and to the other lists; below the split drag is off and Move to is the way (decision 31). Presentational: it emits `moved` and says only what changes nothing ("FLT-531 is already at the top."); the page moves, announces and puts focus back. */
+/** One list of the backlog page, the backlog or a sprint's (backlog-c frames 01, 08 to 17, 24 to 26; plan Task 13): a page card with the list's head, its rows on the issue list's compact grid (`issue-list.css`, so both lists keep one geometry), "Show more" with no number and the list's foot. A row is wave C's `IssueRow` without a status, with no lead column: its content starts on the edge of the card's head (the type glyph 10 px in, on a group's chevron in a group). An open row of a person who may plan has a Move to button (`BacklogHandle`) at its end: in a column of its own below the split and without hover; from the split with hover, where a mouse drags, out of sight until it holds keyboard focus or its menu is open, then over the face. It moves with Alt+ArrowUp and Alt+ArrowDown on its link or its button. A done row (a sprint's foot) has neither, keeps its type glyph with its title quiet and its status said, and is no drop position (plan decision 38). The card is a lane of the page's drag (`PointerDrag`, its list the zone), so a row is picked up anywhere and drags within it and to the other lists; below the split drag is off and Move to is the way (decision 31). Presentational: it emits `moved` and says only what changes nothing ("FLT-531 is already at the top."); the page moves, announces and puts focus back. */
 @Component({
   selector: 'app-backlog-list',
   host: { '(keydown)': 'keydown($event)', '[attr.data-group]': "isGroup(id()) ? '' : null" },
@@ -88,7 +88,7 @@ export const motionName = (id: ListId): string =>
               />
             </li>
           } @else {
-            <!-- A row with nowhere to go (the only row, no sprint) has no handle, no shortcut and no drag: a menu button would open nothing. -->
+            <!-- A row with nowhere to go (the only row, no sprint) has no Move to button, no shortcut and no drag: a menu button would open nothing. -->
             @let rowMoves = moves().get(item.key) ?? [];
             @let canMove = canPlan() && rowMoves.length > 0;
             <li
@@ -200,7 +200,7 @@ export class BacklogList {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly injector = inject(Injector);
 
-  /** Puts focus on the row `key` of this list, on its link or its handle (its link when it has no handle); false when the list does not hold it. */
+  /** Puts focus on the row `key` of this list, on its link or its Move to button (its link when it has none); false when the list does not hold it. */
   focusRow(key: string, on: 'link' | 'handle'): boolean {
     const row = this.host.querySelector(`li[data-key="${key}"]`);
     const link = row?.querySelector<HTMLElement>('a.wl-row-link') ?? null;

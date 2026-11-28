@@ -19,7 +19,12 @@ let rows = 0;
   imports: [RouterLink, ListRow, IssueKey, TypeIcon, PersonLabel, ButtonDirective],
   template: `
     @let item = this.item();
-    <app-type-icon class="type" [icon]="item.type.icon" [name]="item.type.name" />
+    <app-type-icon
+      class="type"
+      [icon]="item.type.icon"
+      [name]="item.type.name"
+      [color]="item.epicColor"
+    />
     <!-- Out of sight in the key column, as the issue list's: it keeps the column as wide as the project key and four digits, so the titles do not move when the widest key leaves. -->
     <app-issue-key class="key-sizer" size="sm" aria-hidden="true" [key]="sizerKey()" />
     <a class="link" appListRow [details]="details()" [routerLink]="['/issues', item.key]"

@@ -25,6 +25,7 @@ const PAGE = {
         icon: 'bug',
         level: 'standard',
       },
+      epicColor: null,
       deleted: {
         at: '2026-11-27T10:00:00.000Z',
         by: { id: '019aa0c0-0000-7000-8000-000000000001', name: 'Anna K.', image: null },

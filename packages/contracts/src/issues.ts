@@ -157,9 +157,9 @@ export const deletedIssueSchema = z.extend(issueSchema, {
 });
 export type DeletedIssue = z.infer<typeof deletedIssueSchema>;
 
-// A row of a project's deleted issues. It draws the type glyph as the issue list's row does (an epic's own tag leads a row only in the backlog's One list), so no `epicColor`.
+// A row of a project's deleted issues. It draws the type glyph as the issue list's row does, an epic's in its own colour, so it carries `epicColor`.
 export const deletedIssueItemSchema = z.extend(
-  z.pick(issueSchema, { id: true, key: true, title: true, type: true }),
+  z.pick(issueSchema, { id: true, key: true, title: true, type: true, epicColor: true }),
   { deleted: deletionSchema, restorable: z.boolean() },
 );
 export type DeletedIssueItem = z.infer<typeof deletedIssueItemSchema>;

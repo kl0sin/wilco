@@ -35,24 +35,24 @@ let rows = 0;
   template: `
     @let item = this.item();
     @let ids = this.ids();
-    @if (doneLead()) {
-      <!-- A done row of a sprint (backlog-c frame 01, C2), or every row of an epic's page (\`statusLead\`): the status glyph in the lead cell, where an open backlog row has its handle, and the status said, since the row shows no status. -->
+    @if (statusLead()) {
+      <!-- Every row of an epic's page: the status glyph in the lead cell, and the status said, since the row shows no status. -->
       <span class="lead" [id]="ids.status"
         ><app-status-glyph [color]="item.status.color" /><span class="tw:sr-only">{{
           item.status.name
         }}</span></span
       >
+    } @else if (doneLead()) {
+      <!-- A done row of a sprint (the backlog's lists have no lead column): its title quiet and its status said, as the issue list says it; the type glyph keeps its place. -->
+      <span class="tw:sr-only" [id]="ids.status">{{ item.status.name }}</span>
     }
-    @if (ownEpic(); as own) {
-      <!-- An epic's own row in One list (epics design): its tag, name hidden, in place of the type glyph; the type said. -->
-      <span class="type"
-        ><app-epic-tag [epic]="own" name="hidden" /><span class="tw:sr-only">{{
-          item.type.name
-        }}</span></span
-      >
-    } @else {
-      <app-type-icon class="type" [icon]="item.type.icon" [name]="item.type.name" />
-    }
+    <!-- An epic's glyph in its own colour, on the same box as every type (an epic's own row in One list is told by its quiet title, not by a tile). -->
+    <app-type-icon
+      class="type"
+      [icon]="item.type.icon"
+      [name]="item.type.name"
+      [color]="item.epicColor"
+    />
     <!-- Out of sight in the key column: it keeps the column as wide as the project key and four digits, so the titles do not move when Show more brings FLT-100 after FLT-99. -->
     <app-issue-key class="key-sizer" size="sm" aria-hidden="true" [key]="sizerKey()" />
     <a
@@ -89,7 +89,7 @@ let rows = 0;
     @if (labelled()) {
       <span class="tw:sr-only" [id]="ids.labels">{{ labelWords() }}</span>
     }
-    <!-- A part the list puts in the lead cell (the backlog's handle, plan decision 28): after the link, so the tab order is link then handle and it paints over the link's stretched hit area. -->
+    <!-- A part the list puts in the row (the backlog's Move to button, plan decision 28): after the link, so the tab order is link then button and it paints over the link's stretched hit area. -->
     <ng-content select="[issueRowLead]" />&ngsp;
     @if (showStatus()) {
       <span class="status tw:sr-only tw:max-narrow:not-sr-only" [id]="ids.status"
@@ -127,9 +127,17 @@ let rows = 0;
     :host(.compact) {
       --row-epic: 150px;
     }
+    /* Public --issue-row-type-inset: room before the type glyph inside its cell, where a list with no lead column starts its rows' content (the backlog's, on its heads' edge). */
     .type {
       grid-column: type;
       display: flex;
+      padding-inline-start: var(--issue-row-type-inset, 0);
+    }
+    /* The backlog's Move to button, with a pointer that hovers and from the split, stands over the face only while it holds keyboard focus or its menu is open (a mouse moves a row by dragging it), so it needs no column of its own; the face is still said in the link's description. */
+    @media not ((width < 900px) or (hover: none)) {
+      :host-context(li:has(app-backlog-handle :focus-visible, app-backlog-handle.open)) .face {
+        opacity: 0;
+      }
     }
     /* The key and the title on the list's own columns, so the key column is as wide as the widest key. */
     /* On the first row with the sizer under it (a link left to auto-placement would step down past the sizer's cell). */
@@ -207,7 +215,9 @@ let rows = 0;
     .size {
       grid-column: size;
     }
+    /* On the first line by name: the backlog's Move to button may stand in its cell, which would push an auto-placed face to a line of its own. */
     .face {
+      grid-row: 1;
       grid-column: face;
       justify-content: flex-end;
       --value-label-gap: 0;
@@ -279,7 +289,7 @@ export class IssueRow {
   readonly item = input.required<IssueListItem>();
   /** False in the backlog's lists, which show no status (plan decision 28): it leaves the row and its description. */
   readonly showStatus = input(true);
-  /** The backlog's rows (the list's compact density): the priority for High and Highest only (backlog-c frame 01; the issue list draws every level), a done row's glyph in the lead cell, and no priority or size in a narrow card. */
+  /** The backlog's rows (the list's compact density): the priority for High and Highest only (backlog-c frame 01; the issue list draws every level), a done row's title quiet, and no priority or size in a narrow card. */
   readonly compact = input(false, { transform: booleanAttribute });
   /** The keys that move the row (the backlog's Alt+ArrowUp and Alt+ArrowDown, plan decision 30), on its link; a done row has none (decision 38). */
   readonly shortcuts = input<string | null>(null);
@@ -289,7 +299,7 @@ export class IssueRow {
   readonly epic = input<'column' | 'after' | null>(null);
   /** One list's rows (epics design): an epic's own row is drawn quietly there, and only there. */
   readonly quietEpics = input(false, { transform: booleanAttribute });
-  /** An epic's own row in One list: its own tag, name hidden, leads the row. */
+  /** An epic's own row in One list: its title quiet, its priority and face hidden, no Epic column. */
   protected readonly ownEpic = computed((): EpicRef | null => {
     const { key, title, epicColor } = this.item();
     return this.quietEpics() && this.epic() === 'column' && epicColor
@@ -299,10 +309,9 @@ export class IssueRow {
   protected readonly labelled = computed(() => this.withLabels() && this.item().labels.length > 0);
   protected readonly labelWords = computed(() => labelSentence(this.item().labels));
   protected readonly keyShortcuts = computed(() => (isDone(this.item()) ? null : this.shortcuts()));
-  /** Every row leads with its status glyph (the epic page's rows, epics design "The web: the epic page"), not only a done one. */
-  /** The epic page's rows: every row leads with its status glyph, and draws no priority. */
+  /** The epic page's rows: every row leads with its status glyph (epics design "The web: the epic page"), and draws no priority. */
   readonly statusLead = input(false, { transform: booleanAttribute });
-  /** A done row of the compact lists, which show no status, or any row with `statusLead`: its glyph goes in the lead cell. */
+  /** A done row of the compact lists, which show no status (its status is said), or any row with `statusLead` (its glyph goes in the lead cell). */
   protected readonly doneLead = computed(
     () => this.compact() && !this.showStatus() && (this.statusLead() || isDone(this.item())),
   );

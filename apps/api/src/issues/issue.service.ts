@@ -989,6 +989,7 @@ export class IssueService {
           icon: row.type_icon,
           level: row.type_level as IssueType['level'],
         },
+        epicColor: row.epic_color as EpicColor | null,
         deleted: {
           at: row.deleted_at.toISOString(),
           by: { id: row.deleter_id, name: row.deleter_name, image: httpsImage(row.deleter_image) },
@@ -1788,6 +1789,7 @@ export function deletedListQuery(
         'issue.id',
         'issue.number',
         'issue.title',
+        'issue.epic_color',
         'issue.deleted_at',
         utcMicroseconds('issue.deleted_at').as('time'),
         'type.id as type_id',

@@ -50,7 +50,11 @@ import { StatusControl } from './status-control';
   ],
   template: `
     <div class="keyline">
-      <app-type-icon [icon]="issue().type.icon" [name]="issue().type.name" />
+      <app-type-icon
+        [icon]="issue().type.icon"
+        [name]="issue().type.name"
+        [color]="issue().epicColor"
+      />
       <app-issue-key [key]="issue().key" size="sm" />
       @if (issue().parent; as parent) {
         <!-- Its epic (epics design, "Where the tag goes"): "· in" and the tag, a link to the epic's page, named by the words the tag stands for. -->

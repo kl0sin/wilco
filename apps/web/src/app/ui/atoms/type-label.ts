@@ -1,14 +1,17 @@
 import { Component, input } from '@angular/core';
+import type { EpicColor } from '@wilco/contracts';
 import { TypeIcon } from './type-icon';
 
 /** A type as a value: its icon and its name. The icon is hidden from assistive technology, so the type is said once, by the text. */
 @Component({
   selector: 'app-type-label',
   imports: [TypeIcon],
-  template: `<app-type-icon [icon]="type().icon" [name]="type().name" aria-hidden="true" /><span
-      class="name"
-      >{{ type().name }}</span
-    >`,
+  template: `<app-type-icon
+      [icon]="type().icon"
+      [name]="type().name"
+      [color]="color()"
+      aria-hidden="true"
+    /><span class="name">{{ type().name }}</span>`,
   styles: `
     :host {
       display: inline-flex;
@@ -28,4 +31,6 @@ import { TypeIcon } from './type-icon';
 })
 export class TypeLabel {
   readonly type = input.required<{ name: string; icon: string }>();
+  /** Where the label stands for one issue: its `epicColor` (`TypeIcon`'s `color`). */
+  readonly color = input<EpicColor | null | undefined>(undefined);
 }

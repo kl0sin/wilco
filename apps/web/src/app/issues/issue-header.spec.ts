@@ -174,6 +174,16 @@ describe('IssueHeader', () => {
     expect(el.querySelector('.keyline')?.children.length).toBe(2);
   });
 
+  it('draws an epic’s glyph on its key line in the epic’s own colour, as its rows do', async () => {
+    const epic = fleetIssue({ type: FLEET.types[2]!, epicColor: 'violet' });
+    const { el } = await render(epic);
+    expect(
+      el
+        .querySelector<SVGElement>('.keyline app-type-icon svg')
+        ?.style.getPropertyValue('--type-icon-tone'),
+    ).toBe('var(--epic-violet-ink)');
+  });
+
   // Epics plan task 4.1: an epic's share after the status pill, as a bar and words, never a count.
   it('draws an epic’s share after its status: a bar, "40% done", and both shares in words for a screen reader', async () => {
     const epic = fleetIssue({

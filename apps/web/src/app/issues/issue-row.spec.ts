@@ -129,7 +129,7 @@ describe('IssueRow', () => {
     expect(ids.every((id) => document.getElementById(id) !== null)).toBe(true);
   });
 
-  it("marks a done row of the backlog's compact lists by the done glyph in the lead cell, a quiet title and its status said (backlog-c frame 01, C2)", async () => {
+  it("marks a done row of the backlog's compact lists, which have no lead column, by a quiet title and its status said, its type glyph in its place (backlog-c frame 01, C2)", async () => {
     @Component({
       imports: [IssueRow],
       template: `<ul>
@@ -148,14 +148,17 @@ describe('IssueRow', () => {
     const fixture = TestBed.createComponent(Compact);
     await fixture.whenStable();
     const [done, open] = [...(fixture.nativeElement as HTMLElement).querySelectorAll('li')];
-    const lead = done?.querySelector('.lead');
-    expect(lead?.querySelector('app-status-glyph')).not.toBeNull();
-    expect(declared(lead as Element, 'grid-column')).toBe('lead');
-    expect(lead?.textContent?.trim()).toBe('Done');
+    const said = done?.querySelector('.tw\\:sr-only[id]');
+    expect([
+      done?.querySelector('app-type-icon.type svg')?.getAttribute('data-icon'),
+      done?.querySelector('app-status-glyph'),
+      done?.querySelector('.lead'),
+      said?.textContent?.trim(),
+    ]).toEqual(['bug', null, null, 'Done']);
     const ids = done?.querySelector('a')?.getAttribute('aria-describedby')?.split(' ') ?? [];
-    expect(ids).toContain(lead?.id);
+    expect(ids).toContain(said?.id);
     expect(declared(done?.querySelector('.title') as Element, 'color')).toBe('var(--text3)');
-    // An open row keeps its lead cell empty (the handle's, plan Task 13) and its title in --text.
+    // An open row has no lead cell either, and its title in --text.
     expect(open?.querySelector('.lead')).toBeNull();
     expect(declared(open?.querySelector('.title') as Element, 'color')).toBe('');
   });

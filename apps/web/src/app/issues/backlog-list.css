@@ -2,6 +2,73 @@
 
 :host {
   --wl-hair: 1px;
+  /* Where a row's content starts inside the card's 4 px: on the head's and the foot's 14 px from the card's edge (a sprint's name, its tally; the rows' hairlines), on the chevron in a group (its head's 20 px grip slot, 4 px gap and the fold's 4 px). */
+  --row-inset: var(--space-10);
+  /* The Move to button's column where it has one (below the split, without hover). */
+  --row-move: var(--handle);
+}
+
+:host([data-group]) {
+  --row-inset: var(--space-28);
+}
+
+/* Below the split and without hover the group's head has no grip slot: its chevron is 4 px in. */
+@media (width < 900px), (hover: none) {
+  :host([data-group]) {
+    --row-inset: var(--space-4);
+  }
+}
+
+@media (width < 900px) {
+  :host {
+    --row-move: var(--handle-hit);
+  }
+}
+
+/* The backlog's rows have no lead column (the whole row is the drag's surface): the type's cell holds the inset before the glyph, so the hover fill still runs to the card's 4 px. With hover and from the split the Move to button stands over the face when it shows and takes no column; else it has the last one. */
+.rows.list-grid.compact {
+  --issue-row-type-inset: var(--row-inset);
+  --row-tail: [face-end] var(--issue-list-edge);
+  grid-template-columns:
+    [type-start] calc(var(--issue-list-type) + var(--row-inset))
+    [type-end key-start] max-content
+    [key-end title-start] minmax(0, 1fr)
+    [title-end priority-start] var(--issue-list-priority-compact)
+    [priority-end size-start] var(--issue-list-size)
+    [size-end face-start] var(--issue-list-face)
+    var(--row-tail);
+}
+
+@container issue-list (width < 420px) {
+  .rows.list-grid.compact {
+    grid-template-columns:
+      [type-start] calc(var(--issue-list-type) + var(--row-inset))
+      [type-end key-start] max-content
+      [key-end title-start] minmax(0, 1fr)
+      [title-end face-start] var(--issue-list-face)
+      var(--row-tail);
+  }
+}
+
+@media (width < 900px), (hover: none) {
+  .rows.list-grid.compact {
+    --row-tail: [face-end move-start] var(--row-move) [move-end] var(--issue-list-edge);
+  }
+}
+
+/* Two lines (issue-list.css): the row's own grid, its content on the same inset, the Move to button's column at the end on both lines. */
+@media (width < 640px) {
+  .rows.compact > .list-row {
+    --issue-row-type-inset: 0;
+    grid-template-columns:
+      [type-start] var(--issue-list-type)
+      [type-end key-start] minmax(0, 1fr)
+      [key-end status-start] auto
+      [status-end face-start] var(--issue-list-face)
+      [face-end move-start] var(--row-move)
+      [move-end];
+    padding-inline: var(--row-inset) 0;
+  }
 }
 
 /* The head, then the rows (or, under them, what an empty list says), then Show more and the list's foot. The legacy .card's radius loses to this scoped rule. */
@@ -76,38 +143,34 @@ li.wl-row:hover + li::before {
   box-shadow: none;
 }
 
-/* The handle in the lead cell, over the link's stretched hit area (it comes after it), on both lines of a two-line row. Drawn on hover and focus; always where there is no hover, and below the split, where it is the way to move a row (backlog-c frames 08, 24). */
+/* The Move to button (BacklogHandle), after the link so it paints over the link's stretched hit area. With hover and from the split a mouse moves a row by dragging it, so the button is out of sight and takes no press until it holds keyboard focus or its menu is open: then it stands over the face on the first line (the face gives way, issue-row.ts), at once, since a ring on a part still fading in would be drawn faint. */
 .lead {
-  grid-area: 1 / lead-start / -1 / lead-end;
+  grid-area: 1 / face-start / 2 / face-end;
+  justify-self: end;
   position: relative;
+  /* Above the face it covers, which comes later in the row. */
+  z-index: var(--z-content);
   opacity: 0;
-  transition: opacity var(--dur-fast) var(--curve-out);
+  pointer-events: none;
 }
 
-li:hover .lead,
-li:focus-within .lead,
+.lead:has(:focus-visible),
 .lead.open {
   opacity: 1;
+  pointer-events: auto;
 }
 
-/* Keyboard focus shows the handle at once: a ring on a part still fading in would be drawn faint for a moment (and read as no ring by the styleguide's walk). The pointer's hover, and a click that focuses the row's link or handle, keep the fade. */
-li:has(:focus-visible) .lead {
-  transition: none;
-}
-
-@media (hover: none) {
+/* Below the split, where it is the way to move a row (backlog-c frame 24), and where nothing hovers: always drawn, in its own column on every line. */
+@media (width < 900px), (hover: none) {
   .lead {
+    grid-area: 1 / move-start / -1 / move-end;
+    justify-self: center;
     opacity: 1;
+    pointer-events: auto;
   }
 }
 
 /* A done row sits at the sprint's foot, also under a slot CDK puts after every row (decision 38). */
 .done {
   order: 1;
-}
-
-@media (width < 900px) {
-  .lead {
-    opacity: 1;
-  }
 }

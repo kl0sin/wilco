@@ -10,7 +10,7 @@
       <span summary class="summary" aria-hidden="true">
         <app-status-label [status]="issue().status" />
         <app-person-label [person]="issue().assignee" [size]="20" />
-        <app-type-label [type]="issue().type" />
+        <app-type-label [type]="issue().type" [color]="issue().epicColor" />
         <app-priority-label [priority]="issue().priority" />
         @if (issue().size; as size) {
           <app-size-chip [size]="size" />
@@ -85,11 +85,17 @@
             i18n-label
           >
             <ng-template appSelectOption [appSelectOptionOf]="types()" let-option>
-              <app-type-label [type]="option.type" />
+              <!-- The issue's own type stands for it: an epic in its colour; the others are types on their own. -->
+              <app-type-label
+                [type]="option.type"
+                [color]="option.type.id === issue().type.id ? issue().epicColor : undefined"
+              />
             </ng-template>
           </app-select>
         } @else {
-          <span class="value"><app-type-label [type]="issue().type" /></span>
+          <span class="value"
+            ><app-type-label [type]="issue().type" [color]="issue().epicColor"
+          /></span>
         }
       </dd>
     </div>

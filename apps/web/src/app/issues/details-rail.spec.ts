@@ -534,6 +534,31 @@ describe('DetailsRail', () => {
     });
     const terms = (rows: string[][]) => rows.map(([term]) => term);
 
+    it('draws the epic’s Type in its own colour, in the select and as text, and the other types in their tone', async () => {
+      const tone = (root: Element | null | undefined) =>
+        root?.querySelector<SVGElement>('svg')?.style.getPropertyValue('--type-icon-tone');
+      const typeValue = (el: HTMLElement) =>
+        [...el.querySelectorAll('dt')].find((dt) => dt.textContent?.trim() === 'Type')
+          ?.nextElementSibling;
+      const editor = await render(epic);
+      const edited = tone(typeValue(editor.el));
+      await editor.open('Type');
+      const offered = options().map((option) => [
+        option.querySelector('svg')?.getAttribute('data-icon'),
+        tone(option),
+      ]);
+      const reader = await render(epic, { canUpdate: false });
+      expect([edited, tone(typeValue(reader.el)), offered]).toEqual([
+        'var(--epic-violet-ink)',
+        'var(--epic-violet-ink)',
+        [
+          ['task', ''],
+          ['bug', ''],
+          ['epic', 'var(--epic-violet-ink)'],
+        ],
+      ]);
+    });
+
     it('stands in place of Parent on an epic; Sprint always, Size only when the epic has one', async () => {
       const bare = await render(epic);
       const bareTerms = terms(bare.rows());

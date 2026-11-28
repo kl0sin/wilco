@@ -202,13 +202,14 @@ async function walk(page: Page, width: number, touch: boolean): Promise<void> {
   await noSideScroll(page, width);
   await checkAccessibility(page, `the issue list filtered by an epic at ${width}`);
 
-  // 4. The backlog's One list: an epic's own row leads with its tag, quiet; a row with an epic has the tag in its column.
+  // 4. The backlog's One list: an epic's own row leads with its type glyph in its own colour, no tile, quiet; a row with an epic has the tag in its column.
   await page.goto(`/projects/${DSP}/backlog`);
   await expect(page.getByRole('heading', { level: 1, name: 'Backlog' })).toBeVisible();
   const backlogRow = (key: string) => page.locator(`li[data-key="${key}"]`);
-  await expect(backlogRow(keys.billing).locator('app-epic-tag')).toHaveAttribute(
-    'data-name',
-    'hidden',
+  await expect(backlogRow(keys.billing).locator('app-epic-tag')).toHaveCount(0);
+  await expect(backlogRow(keys.billing).locator('.type svg[data-icon="epic"]')).toHaveAttribute(
+    'style',
+    /--type-icon-tone: var\(--epic-[a-z]+-ink\)/,
   );
   await expect(backlogRow(keys.sheet).locator('app-epic-tag')).toHaveCount(0);
   await noSideScroll(page, width);

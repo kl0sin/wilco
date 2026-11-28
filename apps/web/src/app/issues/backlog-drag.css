@@ -82,10 +82,6 @@ li.wl-lifted.flying {
   transition: none;
 }
 
-li.wl-lifted .lead {
-  opacity: 1;
-}
-
 /* Its place while it is away: the row itself, dimmed, as tall as it was, so nothing moves (Escape is said by the drag's announcement). */
 li.wl-ghost {
   opacity: var(--wl-away);

@@ -4,7 +4,7 @@
     <!-- First in what describes the link (epics design); the tag itself is hidden from screen readers. -->
     <span class="tw:sr-only" i18n>Epic: {{ epic.title }}.</span>&ngsp;
   }
-  <app-type-icon [icon]="card.type.icon" [name]="card.type.name" />
+  <app-type-icon [icon]="card.type.icon" [name]="card.type.name" [color]="card.epicColor" />
   <app-issue-key size="sm" [key]="card.key" />
   @if (card.parent; as epic) {
     <app-epic-shortcut [epic]="epic" [issueKey]="card.key" />

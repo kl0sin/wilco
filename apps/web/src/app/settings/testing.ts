@@ -204,6 +204,7 @@ export const deletedItem = (
     key: `FLT-${number}`,
     title,
     type: BUG,
+    epicColor: null,
     deleted: { at, by },
     restorable: true,
     ...item,

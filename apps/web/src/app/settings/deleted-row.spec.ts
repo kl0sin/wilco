@@ -103,6 +103,24 @@ describe('DeletedRow', () => {
     },
   );
 
+  it('draws a deleted epic’s glyph in its own colour, as its rows do, and the default colour when it has none', async () => {
+    const { row, set } = await render();
+    const tone = () =>
+      row()
+        .querySelector<SVGElement>('app-type-icon svg')
+        ?.style.getPropertyValue('--type-icon-tone');
+    await set((host) =>
+      host.item.set(
+        deletedItem(180, 'Driver app works offline', { type: EPIC, epicColor: 'moss' }),
+      ),
+    );
+    const moss = tone();
+    await set((host) =>
+      host.item.set(deletedItem(180, 'Driver app works offline', { type: EPIC, epicColor: null })),
+    );
+    expect([moss, tone()]).toEqual(['var(--epic-moss-ink)', 'var(--epic-indigo-ink)']);
+  });
+
   it('emits restore on Restore, says busy while it runs, and is inert while an Undo waits', async () => {
     const { fixture, row, set } = await render();
     row().querySelector('button')?.click();

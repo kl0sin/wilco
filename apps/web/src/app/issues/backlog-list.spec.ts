@@ -156,6 +156,33 @@ describe('BacklogList', () => {
     expect(rows(1)[0]?.closest('[data-lane]')).not.toBeNull();
   });
 
+  it('draws no grip: the whole row is the drag, its Move to button draws "more" after the link; a done row keeps its type glyph, quiet, its status said', async () => {
+    const { fixture, rows } = await render();
+    const [first] = rows(0);
+    const icons = fixture.debugElement
+      .queryAll(By.css('app-backlog-handle app-icon'))
+      .map((icon) => (icon.componentInstance as { name: () => string }).name());
+    expect([...new Set(icons)]).toEqual(['more']);
+    expect(fixture.debugElement.queryAll(By.css('li.wl-row app-icon')).length).toBe(icons.length);
+    expect([
+      first?.querySelector('a ~ app-backlog-handle') !== null,
+      first?.querySelector('app-type-icon.type') !== null,
+      first?.querySelector('app-status-glyph'),
+    ]).toEqual([true, true, null]);
+    const done = rows(1)[2];
+    const link = done?.querySelector('a');
+    const described = (link?.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent?.trim());
+    expect([
+      done?.querySelector('app-type-icon.type svg')?.getAttribute('data-icon'),
+      done?.querySelector('app-status-glyph'),
+      done?.querySelector('.lead'),
+      done?.querySelector('.title')?.classList.contains('quiet'),
+      described[0],
+    ]).toEqual(['task', null, null, true, 'Done']);
+  });
+
   it('moves a row one place with Alt+ArrowUp and Alt+ArrowDown on its link or its handle, and nothing for a plain arrow', async () => {
     const { host, rows, key } = await render();
     const [, middle] = rows(0);
@@ -350,7 +377,7 @@ describe('BacklogList', () => {
       expect(described(el, first)[0]).toBe(`Epic: ${DRIVER.title}.`);
     });
 
-    it('draws an epic’s own row quietly: its tag, name hidden, in place of the type glyph, the title quiet, priority and face hidden with their columns kept', async () => {
+    it('draws an epic’s own row quietly: its type glyph in its own colour on the type’s box (no tile), the title quiet, priority and face hidden with their columns kept', async () => {
       const { host, fixture, rows } = await render();
       host.epics.set(true);
       host.backlog.set([
@@ -363,18 +390,16 @@ describe('BacklogList', () => {
       ]);
       await fixture.whenStable();
       const [row] = rows(0);
-      const tag = row?.querySelector('.type app-epic-tag');
+      const glyph = row?.querySelector<SVGElement>('app-type-icon.type svg');
       expect([
-        tag?.getAttribute('data-name'),
-        tag?.getAttribute('data-color'),
-        tag?.getAttribute('title'),
-        row?.querySelector('app-type-icon'),
-        row?.querySelector('.type .tw\\:sr-only')?.textContent?.trim(),
+        glyph?.getAttribute('data-icon'),
+        glyph?.style.getPropertyValue('--type-icon-tone'),
+        glyph?.getAttribute('aria-label'),
+        row?.querySelector('app-epic-tag'),
         row?.querySelector('.title')?.classList.contains('quiet'),
         row?.querySelector('.priority')?.classList.contains('kept'),
         row?.querySelector('.face')?.classList.contains('kept'),
-        row?.querySelector('.epic app-epic-tag'),
-      ]).toEqual(['hidden', 'violet', DRIVER.title, null, 'Epic', true, true, true, null]);
+      ]).toEqual(['epic', 'var(--epic-violet-ink)', 'Epic', null, true, true, true]);
     });
 
     it('puts a sprint row’s tag after its title with the name hidden, and gives the sprint no column', async () => {

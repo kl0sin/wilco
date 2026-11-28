@@ -240,7 +240,11 @@ let sections = 0;
               >
                 @if (option.item; as item) {
                   <app-status-glyph [color]="item.status.color" />
-                  <app-type-icon [icon]="item.type.icon" [name]="item.type.name" />
+                  <app-type-icon
+                    [icon]="item.type.icon"
+                    [name]="item.type.name"
+                    [color]="item.epicColor"
+                  />
                   <!-- Out of sight in the key column, as the rows have it: the key column as wide as the rows' (the project key and four digits), so the titles stand on the rows' titles. -->
                   <app-issue-key class="sizer" size="sm" aria-hidden="true" [key]="sizerKey()" />
                   <app-issue-key class="key" size="sm" [key]="item.key" />

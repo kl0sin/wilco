@@ -13,7 +13,7 @@ export interface LabelledMove extends MenuMove, Pick<MoveItem, 'epic' | 'meta' |
 const FIND = $localize`Find a sprint or an epic`;
 const HINT = $localize`Into an epic keeps its place in your order. Alt+Arrow moves it inside its group.`;
 
-/** The shortcut of a backlog row, on its link and its handle (plan decision 30). */
+/** The shortcut of a backlog row, on its link and its Move to button (plan decision 30). */
 export const ROW_SHORTCUTS = 'Alt+ArrowUp Alt+ArrowDown';
 
 const ICONS: Readonly<Record<Exclude<MenuMove['kind'], 'list'>, IconName>> = {
@@ -23,7 +23,7 @@ const ICONS: Readonly<Record<Exclude<MenuMove['kind'], 'list'>, IconName>> = {
   bottom: 'to-bottom',
 };
 
-/** The handle of a backlog row (backlog-c frames 08, 15 to 17 and 26; plan decision 30): the drag handle (the list makes it CDK's) and a menu button named "Move FLT-531" that opens Move to, the way a keyboard, a switch, a voice or a touch reaches every place a drag can. Its items are the moves the list worked out, each only where it moves the row: one place up and down and the ends of the row's list, then, after a separator, every other list. A drag that just ended on it holds it, so the click that ends a drag does not open the menu. It lives in the row's lead cell, after the link, so it paints over the link's stretched hit area and comes after the link in the tab order. */
+/** The Move to button of a backlog row (backlog-c frames 08, 15 to 17 and 26; plan decision 30), drawn as "more": a menu button named "Move FLT-531" that opens Move to, the way a keyboard, a switch, a voice or a touch reaches every place a drag can. It draws no grip: the whole row is the drag's surface (the page's `PointerDrag`), and a press that starts on the button may still lift the row. Its items are the moves the list worked out, each only where it moves the row: one place up and down and the ends of the row's list, then, after a separator, every other list. A drag that just ended on it holds it, so the click that ends a drag does not open the menu. It lives after the row's link, so it paints over the link's stretched hit area and comes after the link in the tab order; the list puts it at the row's end: in a column of its own below the split and without hover, else out of sight until it holds keyboard focus or its menu is open, then over the face. */
 @Component({
   selector: 'app-backlog-handle',
   host: { '[class.open]': 'trigger().isOpen()' },
@@ -38,7 +38,7 @@ const ICONS: Readonly<Record<Exclude<MenuMove['kind'], 'list'>, IconName>> = {
       [cdkMenuPosition]="positions"
       [appMenuHeld]="held()"
     >
-      <app-icon name="grip" />
+      <app-icon name="more" />
     </button>
     <ng-template #menu>
       <app-move-menu
@@ -66,7 +66,7 @@ const ICONS: Readonly<Record<Exclude<MenuMove['kind'], 'list'>, IconName>> = {
       border-radius: var(--radius-md);
       background: none;
       color: var(--text3);
-      cursor: grab;
+      cursor: pointer;
       transition: var(--transition-colors);
     }
     .handle:hover,
@@ -78,18 +78,17 @@ const ICONS: Readonly<Record<Exclude<MenuMove['kind'], 'list'>, IconName>> = {
     .handle[aria-expanded='true'] {
       box-shadow: var(--ring-open);
     }
-    /* Below the split the handle is the way to move a row (drag is off): a 44 px target for touch (backlog-c frame 24, mockups report C2-I1). */
+    /* Below the split the button is the way to move a row (drag is off): a 44 px target for touch (backlog-c frame 24, mockups report C2-I1). */
     @media (width < 900px) {
       .handle {
         inline-size: var(--handle-hit);
         block-size: var(--handle-hit);
-        cursor: pointer;
       }
     }
   `,
 })
 export class BacklogHandle {
-  /** The row's key: the handle is named "Move FLT-531". */
+  /** The row's key: the button is named "Move FLT-531". */
   readonly key = input.required<string>();
   readonly moves = input.required<readonly LabelledMove[]>();
   /** A drag just ended: the click that may follow opens nothing. */
@@ -101,7 +100,7 @@ export class BacklogHandle {
   protected readonly hint = HINT;
   protected readonly shortcuts = ROW_SHORTCUTS;
   protected readonly positions = MENU_POSITIONS_START;
-  /** Open while its menu is: the list keeps the handle drawn then. */
+  /** Open while its menu is: the list keeps the button drawn then. */
   protected readonly trigger = viewChild.required(CdkMenuTrigger);
 
   protected readonly label = computed(() => $localize`Move ${this.key()}:key:`);

@@ -219,7 +219,7 @@ describe('IssueList', () => {
   });
 
   // One list's quiet epic row is One list's alone (epics design): here an epic is a row as any other.
-  it('draws an epic’s own row as any row: its type glyph, its title, its priority and face', async () => {
+  it('draws an epic’s own row as any row: its type glyph in its colour, its title, its priority and face', async () => {
     const epic = fleetIssue({
       key: DRIVER.key,
       title: DRIVER.title,
@@ -230,12 +230,14 @@ describe('IssueList', () => {
     const { el } = await render({ items: [listItem(epic)], epics: true });
     const row = el.querySelector('li.wl-row');
     expect([
-      row?.querySelector('app-type-icon') !== null,
+      row
+        ?.querySelector<SVGElement>('app-type-icon svg')
+        ?.style.getPropertyValue('--type-icon-tone'),
       row?.querySelector('app-epic-tag'),
       row?.querySelector('.title')?.classList.contains('quiet'),
       row?.querySelector('.priority')?.classList.contains('kept'),
       row?.querySelector('.face')?.classList.contains('kept'),
-    ]).toEqual([true, null, false, false, false]);
+    ]).toEqual([`var(--epic-${DRIVER.color}-ink)`, null, false, false, false]);
   });
 
   it('has no Epic column in a project without an epic type', async () => {
