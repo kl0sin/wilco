@@ -148,11 +148,11 @@ for (const width of [1440, 390]) {
   }
 }
 
-// The row, "Two zones" (task 2.3), in the list's own markup: measured against the prototype's take 1 at 1440 (row 125 px, the 64 px gutter, the 420 px zone), between 640 and 900 (32 and 340, the design's step) and at 390 (the zone under the idea). At 1000 the design keeps 420: its narrower step starts below 900.
+// The row, "Two zones" (task 2.3), in the list's own markup: measured against the prototype's take 1 at 1440 (row 125 px, the 64 px gutter, the 420 px zone), between 640 and 900 (32 and 340, the design's step) and at 390 (the zone under the idea). At 1000 the row is narrower than the zone's 420 can leave room beside: the zone takes 42% of the row's width inside its padding, from 340 to 420, and the gutter 6%, from 32 to 64.
 const rows = (page: Page) => page.locator('app-ideas-row-parts app-idea-row');
 for (const [width, zone, gutter] of [
   [1440, 420, 64],
-  [1000, 420, 64],
+  [1000, 'share', 'share'],
   [800, 340, 32],
   [390, null, null],
 ] as const) {
@@ -181,6 +181,9 @@ for (const [width, zone, gutter] of [
               ticks: left('.scale .ticks'),
               zone: Math.round(state.width),
               gutter: Math.round(state.left - idea.right),
+              inside:
+                row.getBoundingClientRect().width -
+                2 * parseFloat(getComputedStyle(row).paddingLeft),
               under: state.top >= idea.bottom,
             };
           }),
@@ -191,8 +194,15 @@ for (const [width, zone, gutter] of [
         if (zone === null) {
           expect(measured.every((each) => each.under)).toBe(true);
         } else {
-          expect(new Set(measured.map((each) => each.zone))).toEqual(new Set([zone]));
-          expect(new Set(measured.map((each) => each.gutter))).toEqual(new Set([gutter]));
+          const inside = measured[0]!.inside;
+          const between = (low: number, share: number, high: number) =>
+            Math.round(Math.min(high, Math.max(low, inside * share)));
+          expect(new Set(measured.map((each) => each.zone))).toEqual(
+            new Set([zone === 'share' ? between(340, 0.42, 420) : zone]),
+          );
+          expect(new Set(measured.map((each) => each.gutter))).toEqual(
+            new Set([gutter === 'share' ? between(32, 0.06, 64) : gutter]),
+          );
         }
       });
 
@@ -373,6 +383,27 @@ for (const width of [1440, 390]) {
         );
         await expect(zone(page, 'refused').locator('.why')).toHaveText(
           'The update was not posted. Try again.',
+        );
+        // Written in: another health picked and a sentence typed, the field grown to hold it, nothing above the line holding Update moved.
+        const typed = zone(page, 'typed');
+        await expect(typed.getByRole('radio', { name: 'At risk' })).toBeChecked();
+        await expect(typed.locator('textarea')).toHaveValue(
+          'Car park test slipped a week: the depot gate needs a new reader.',
+        );
+        const field = await typed
+          .locator('textarea')
+          .evaluate((node) => [
+            node.scrollHeight <= node.clientHeight,
+            node.getBoundingClientRect().height,
+          ]);
+        expect(field[0]).toBe(true);
+        expect(field[1]).toBeGreaterThanOrEqual(36);
+        expect(
+          await typed.locator('.signed').evaluate((node) => node.getBoundingClientRect().height),
+        ).toBe(
+          await zone(page, 'rest')
+            .locator('.signed')
+            .evaluate((node) => node.getBoundingClientRect().height),
         );
         expect(
           await page.evaluate(

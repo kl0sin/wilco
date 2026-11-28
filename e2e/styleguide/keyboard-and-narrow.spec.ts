@@ -106,11 +106,11 @@ const focused = (page: Page) =>
         return at < 0 ? null : String(at);
       })(),
       visible: node.matches(':focus-visible'),
-      // The description editor’s text, the command menu’s field, the link picker’s field and the Ideas adder’s field show focus with their caret in the signal colour alone (the owner’s ruling, command menu design invariant 6; links design "The picker"; ideas design "Putting an idea in"): no ring by design.
+      // The description editor’s text, the command menu’s field, the link picker’s field, the Ideas adder’s field and the update composer’s field show focus with their caret in the signal colour alone (the owner’s ruling, command menu design invariant 6; links design "The picker"; ideas design "Putting an idea in" and "The web: the composer"): no ring by design.
       caret:
         (node.isContentEditable && getComputedStyle(node).caretColor !== 'rgba(0, 0, 0, 0)') ||
         (node.matches(
-          '.wl-command-menu [role="combobox"], app-link-picker [role="combobox"], app-idea-adder input',
+          '.wl-command-menu [role="combobox"], app-link-picker [role="combobox"], app-idea-adder input, app-update-composer textarea',
         ) &&
           getComputedStyle(node).caretColor === resolve('var(--accent)')),
       ring,
@@ -291,7 +291,9 @@ test.describe('keys', () => {
     await open(page, '/styleguide');
     await tabTo(page, 'button', 'Show a failure');
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('alert')).toContainText('Your change was not saved.');
+    await expect(page.locator('app-toasts').getByRole('alert')).toContainText(
+      'Your change was not saved.',
+    );
     await tabTo(page, 'button', 'Dismiss');
     // Read once the toast has entered: while it fades in it is transparent, and a transparent part shows no ring.
     await expect
@@ -301,7 +303,7 @@ test.describe('keys', () => {
       })
       .toBeGreaterThanOrEqual(2);
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.locator('app-toasts').getByRole('alert')).toHaveCount(0);
   });
 
   test('Enter follows a link, and focus lands on the new page’s heading', async ({ page }) => {

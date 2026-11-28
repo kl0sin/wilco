@@ -221,6 +221,10 @@ export class UpdateComposer {
   readonly busy = input(false);
   /** Why the server refused the post, said under the field; the text stays. */
   readonly refusal = input<string | null>(null);
+  /** A draft to start from, its health and its sentence: the styleguide's sample of a composer written in; null starts from the idea's health and an empty field. */
+  readonly draft = input<UpdateDraft | null>(null);
+  /** The caret goes in the field when it is drawn: true when a press opened it; false for a sample drawn with others (the styleguide), which must not take the page's focus. */
+  readonly takesFocus = input(true);
   readonly posted = output<UpdateDraft>();
   readonly cancelled = output<void>();
 
@@ -232,14 +236,16 @@ export class UpdateComposer {
   protected readonly fieldName = computed(
     () => $localize`What changed, for the update on ${this.subject()}:title:`,
   );
-  protected readonly health = linkedSignal(() => this.current());
-  protected readonly text = signal('');
+  protected readonly health = linkedSignal(() => this.draft()?.health ?? this.current());
+  protected readonly text = linkedSignal(() => this.draft()?.body ?? '');
   /** Why Enter did not post, until the next change. */
   private readonly own = signal<string | null>(null);
   protected readonly why = computed(() => this.refusal() ?? this.own());
 
   constructor() {
-    afterNextRender(() => this.focus());
+    afterNextRender(() => {
+      if (this.takesFocus()) this.focus();
+    });
   }
 
   /** The caret in the field. */

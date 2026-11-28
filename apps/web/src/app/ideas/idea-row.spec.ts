@@ -286,6 +286,14 @@ describe('IdeaRow', () => {
     ]).toEqual(['', '', '', '', '', '']);
   });
 
+  it('gives a narrow row’s idea its room: the zone 42% of the row between 340 and 420, the gutter 6% between 32 and 64', async () => {
+    const { el } = await render(ideaNumbered(3));
+    expect([declared(el, '--state-zone'), declared(el, '--zone-gap')]).toEqual([
+      'clamp(calc(var(--space-20) * 17), 42%, calc(var(--space-20) * 21))',
+      'clamp(var(--space-32), 6%, calc(var(--space-32) * 2))',
+    ]);
+  });
+
   it('stacks the state under the idea below 640 px, and narrows its zone to 340 px with a 32 px gutter below 900', async () => {
     const { el } = await render(ideaNumbered(3));
     expect([

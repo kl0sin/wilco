@@ -32,6 +32,8 @@ function postRefusal(error: Refusal): string {
     return $localize`Only people on the board post updates. Anyone on it can add you.`;
   if (error.code === 'project_archived')
     return $localize`The Ideas board is archived: nothing can be posted until it is unarchived.`;
+  if (error.code === 'id_conflict')
+    return $localize`An update from this draft was posted before. Post again to add this one as a new update.`;
   if (error.code === 'offline')
     return $localize`The update was not posted: there is no connection. Try again.`;
   return $localize`The update was not posted. Try again.`;
@@ -55,6 +57,9 @@ function moveRefusal(key: string, code: string): string {
   return $localize`${key}:key: was not moved. The board shows its order now; try again.`;
 }
 
+/** A row, group head or Show more while it slides past an opening or closing composer. */
+const SLIDING = { position: 'relative', 'z-index': '1', background: 'var(--card)' };
+
 /** A row's title, where focus stays through a move. */
 const titleOf = (key: string) =>
   document.querySelector<HTMLElement>(`li[data-key="${CSS.escape(key)}"] a.title`);
@@ -62,14 +67,14 @@ const titleOf = (key: string) =>
 /** The row's Update button, where focus goes back after the composer closes, a post and its Undo. */
 const updateButton = (key: string) =>
   document.querySelector<HTMLElement>(`li[data-key="${CSS.escape(key)}"] button.update`);
-/** A fact's trigger on a row, where focus goes back after an Undo of its save. */
+/** A fact's trigger on a row, where focus stays through its save. */
 const factTrigger = (key: string, slot: string) =>
   document.querySelector<HTMLElement>(
     `li[data-key="${CSS.escape(key)}"] [data-slot="${CSS.escape(slot)}"] button`,
   );
 
 /**
- * What people on the board do on a row of the Ideas list (ideas plan, tasks 3.1 and 3.2), provided by the page so the rows stay drawings of the board: one composer open at a time, in the state zone of its row (Update, a click on the health or U), posting through the store with an id kept while the draft stays the same (a retry is the same update), the row then drawn from the answer, the toast "Posted on “…”" or "Set to Off track on “…”" with Undo, which deletes the update and reads the board again; a refusal kept under the field. Edits in place go through the store's queue for the row, each with the row's version; the select shows the value kept and is busy meanwhile, so nothing wrong is ever drawn; a save says "Owner of “…”: Piotr." with Undo, which saves the value before; a 409 or a refusal is said in a toast. Focus never falls to the body: it goes back to Update, or to the fact whose save was taken back.
+ * What people on the board do on a row of the Ideas list (ideas plan, tasks 3.1 and 3.2), provided by the page so the rows stay drawings of the board: one composer open at a time, in the state zone of its row (Update, a click on the health or U), posting through the store with an id kept while the draft stays the same (a retry is the same update), the row then drawn from the answer, the toast "Posted on “…”" or "Set to Off track on “…”" with Undo, which deletes the update and reads the board again; a refusal kept under the field. Edits in place go through the store's queue for the row, each with the row's version; the select shows the value kept and is busy meanwhile, so nothing wrong is ever drawn; a save says nothing, as the issue rail does; a 409 or a refusal is said in a toast. Focus never falls to the body: it goes back to Update, or stays on the fact being saved.
  */
 @Injectable()
 export class IdeaActs {
@@ -118,10 +123,15 @@ export class IdeaActs {
         for (const row of rows()) {
           const delta = (before.get(row) ?? NaN) - row.getBoundingClientRect().top;
           if (!delta || typeof row.animate !== 'function') continue;
-          row.animate([{ transform: `translateY(${delta}px)` }, { transform: 'none' }], {
-            duration,
-            easing,
-          });
+          const slide = row.animate(
+            [{ transform: `translateY(${delta}px)` }, { transform: 'none' }],
+            { duration, easing },
+          );
+          // While it slides, the row is drawn on the card's surface over the composer: opening, the rows uncover it as they go down; closing, they cover it as it fades, so its edge never crosses a line of it in sight.
+          Object.assign(row.style, SLIDING);
+          slide.onfinish = slide.oncancel = () => {
+            for (const name of Object.keys(SLIDING)) row.style.removeProperty(name);
+          };
         }
       },
       { injector: this.injector },
@@ -172,7 +182,13 @@ export class IdeaActs {
     this.refused.set(null);
     const result = await this.store.postUpdate(key, { id, ...draft });
     this.posting.set(null);
+    if (!result.ok && result.error.code === 'issue_not_found') {
+      await this.gone(key, title);
+      return;
+    }
     if (!result.ok) {
+      // The id holds another update (one taken back meanwhile): the next post is a new one (the issue page's comment does the same).
+      if (result.error.code === 'id_conflict') this.sent = null;
       this.refused.set({ key, text: postRefusal(result.error) });
       return;
     }
@@ -187,6 +203,26 @@ export class IdeaActs {
       label: UNDO,
       run: () => void this.takeBack(key, result.data.id),
     });
+  }
+
+  /** The idea is no longer there (deleted, or hidden from this person meanwhile): said in a toast, as the issue page says it of a comment; the board read again, so its row leaves; focus to the next row's title, or the one before, never the body. */
+  private async gone(key: string, title: string): Promise<void> {
+    this.sent = null;
+    const keys = [...document.querySelectorAll<HTMLElement>('app-idea-groups li[data-key]')].map(
+      (li) => li.dataset['key']!,
+    );
+    const at = keys.indexOf(key);
+    const near = [keys[at + 1], keys[at - 1]].filter((each) => each !== undefined);
+    this.composing.set(null);
+    this.toasts.show(
+      $localize`“${title}:title:” is no longer there, so your update was not posted.`,
+    );
+    await this.store.load();
+    refocusAfterRender(
+      this.injector,
+      document.body,
+      () => near.map(titleOf).find((each) => each !== null) ?? null,
+    );
   }
 
   /** The toast's Undo of a post. */
@@ -205,36 +241,8 @@ export class IdeaActs {
     return this.saving().has(`${key} ${slot}`);
   }
 
-  /**
-   * Saves a change in place. `words` is the toast's sentence ("Owner of “…”: Piotr."); `back` is the change that puts the value before it back, for Undo.
-   */
-  async edit(
-    row: IdeaRow,
-    slot: string,
-    change: IdeaChange,
-    words: string,
-    back: IdeaChange,
-  ): Promise<void> {
-    const outcome = await this.save(row.key, slot, change);
-    if (outcome === null) return;
-    if (!outcome) {
-      this.toasts.show(words, 'done', undefined, {
-        label: UNDO,
-        run: () => void this.undoEdit(row.key, slot, back),
-      });
-    }
-  }
-
-  private async undoEdit(key: string, slot: string, back: IdeaChange): Promise<void> {
-    this.toasts.withdraw();
-    refocusAfterRender(this.injector, document.body, () => factTrigger(key, slot));
-    const refused = await this.save(key, slot, back);
-    if (refused === false) this.toasts.show($localize`Put back.`, 'done');
-    refocusAfterRender(this.injector, document.body, () => factTrigger(key, slot));
-  }
-
-  /** One save through the store; answers false when saved, true when refused (and said), null when dropped. */
-  private async save(key: string, slot: string, change: IdeaChange): Promise<boolean | null> {
+  /** Saves a change in place through the store's queue for the row; nothing is said on a save, as the issue rail says nothing (ideas design, "The row"); a refusal or a 409 is said in a toast, a dropped save says nothing. */
+  async edit({ key }: IdeaRow, slot: string, change: IdeaChange): Promise<void> {
     const busy = `${key} ${slot}`;
     this.saving.update((now) => new Set(now).add(busy));
     const outcome = await this.store.edit(key, change);
@@ -247,12 +255,11 @@ export class IdeaActs {
       this.lastSaved.set(busy);
       // A first value or a Clear draws the field in another place on the row: focus follows it there.
       refocusAfterRender(this.injector, document.body, () => factTrigger(key, slot));
-      return false;
+      return;
     }
-    if (outcome.reason === 'dropped') return null;
+    if (outcome.reason === 'dropped') return;
     this.toasts.show(editRefusal(outcome.reason));
     refocusAfterRender(this.injector, document.body, () => factTrigger(key, slot));
-    return true;
   }
 
   /**

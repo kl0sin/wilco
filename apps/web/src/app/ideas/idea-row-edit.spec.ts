@@ -54,7 +54,7 @@ describe('IdeaRow editing in place', () => {
     document.body.replaceChildren();
   });
 
-  it('draws the owner and each shown list field as the app’s property selects for people on the board, named by the field, the idea and the value', async () => {
+  it('draws the owner and each shown list field as the app’s property selects for people on the board, named as the rail names a property: the field, then the value, the words it shows in that order (WCAG 2.5.3)', async () => {
     const { row } = await renderRows();
     const idea = row('IDEA-3');
     const selects = [...idea.querySelectorAll('.facts app-select')];
@@ -67,11 +67,7 @@ describe('IdeaRow editing in place', () => {
       named(trigger(idea, 'owner')),
       named(trigger(idea, impact.id)),
       named(trigger(idea, IDEA_FIELDS.effort.id)),
-    ]).toEqual([
-      'Owner of “Drivers can work a whole shift without signal”: Jan S.',
-      'Impact of “Drivers can work a whole shift without signal”: very high',
-      'Effort of “Drivers can work a whole shift without signal”: high',
-    ]);
+    ]).toEqual(['Owner Jan S.', 'Impact very high', 'Effort high']);
   });
 
   it('gives a person not on the board none of it: no select, no Update, no button in the row', async () => {
@@ -84,12 +80,13 @@ describe('IdeaRow editing in place', () => {
     ]).toEqual([0, 0, 'Jan S.']);
   });
 
-  it('saves a field at once by PATCH with the row’s version, busy meanwhile, then the row shows the answer and the toast offers Undo', async () => {
+  it('saves a field at once by PATCH with the row’s version, busy meanwhile, then the row shows the answer and says nothing, as the rail does', async () => {
     const { row, writes, settle, toasts, fixture } = await renderRows({
       'PATCH /issues/IDEA-3': answer({
         customValues: { ...IDEA_3.customValues, [impact.id]: impact.options[3]!.id },
       }),
     });
+    trigger(row('IDEA-3'), impact.id).focus();
     trigger(row('IDEA-3'), impact.id).click();
     await fixture.whenStable();
     option('high')!.click();
@@ -104,53 +101,13 @@ describe('IdeaRow editing in place', () => {
     expect([
       trigger(row('IDEA-3'), impact.id).getAttribute('aria-busy'),
       named(trigger(row('IDEA-3'), impact.id)),
-      toasts.current()?.text,
-      toasts.current()?.action?.label,
-    ]).toEqual([
-      null,
-      'Impact of “Drivers can work a whole shift without signal”: high',
-      'Impact of “Drivers can work a whole shift without signal”: high.',
-      'Undo',
-    ]);
-  });
-
-  it('puts the value before back on Undo, through the same queue with the answer’s version, and keeps focus on the field', async () => {
-    const { row, writes, settle, toasts, fixture } = await renderRows({
-      'PATCH /issues/IDEA-3': [
-        answer({ customValues: { ...IDEA_3.customValues, [impact.id]: impact.options[3]!.id } }),
-        answer({ customValues: IDEA_3.customValues, version: 3 }),
-      ],
-    });
-    trigger(row('IDEA-3'), impact.id).click();
-    await fixture.whenStable();
-    option('high')!.click();
-    await settle();
-    const saidFirst = toasts.current()!.text;
-    toasts.current()!.action!.run();
-    // The Undo goes at once, before the server answers, so nothing can press it a second time.
-    expect([toasts.current()?.text, toasts.current()?.action]).toEqual([saidFirst, undefined]);
-    await settle();
-    await settle();
-    expect(writes().at(-1)).toEqual([
-      'PATCH',
-      '/issues/IDEA-3',
-      { version: 2, customValues: { [impact.id]: impact.options[4]!.id } },
-    ]);
-    expect([
-      named(trigger(row('IDEA-3'), impact.id)),
-      toasts.current()?.text,
-      toasts.current()?.action,
+      toasts.current(),
       document.activeElement,
-    ]).toEqual([
-      'Impact of “Drivers can work a whole shift without signal”: very high',
-      'Put back.',
-      undefined,
-      trigger(row('IDEA-3'), impact.id),
-    ]);
+    ]).toEqual([null, 'Impact high', null, trigger(row('IDEA-3'), impact.id)]);
   });
 
   it('changes the owner from the board’s people, found by typing, read once when a menu first opens', async () => {
-    const { row, writes, settle, server, fixture } = await renderRows({
+    const { row, writes, settle, server, toasts, fixture } = await renderRows({
       'GET /projects/IDEA/people': PEOPLE,
       'PATCH /issues/IDEA-3': answer({ assignee: IDEA_PEOPLE.piotr }),
     });
@@ -166,6 +123,7 @@ describe('IdeaRow editing in place', () => {
     ]);
     expect(row('IDEA-3').querySelector('[data-slot="owner"]')?.textContent).toContain('Piotr');
     expect(server.calls.filter((call) => call.path === '/projects/IDEA/people')).toHaveLength(1);
+    expect(toasts.current()).toBeNull();
     void fixture;
   });
 
@@ -197,7 +155,7 @@ describe('IdeaRow editing in place', () => {
     await settle();
     await settle();
     expect([named(trigger(row('IDEA-3'), impact.id)), toasts.current()?.text]).toEqual([
-      'Impact of “Drivers can work a whole shift without signal”: low',
+      'Impact low',
       'Someone changed this idea meanwhile; it shows their change now.',
     ]);
   });
@@ -214,7 +172,7 @@ describe('IdeaRow editing in place', () => {
     option('high')!.click();
     await settle();
     expect([named(trigger(row('IDEA-3'), impact.id)), toasts.current()?.text]).toEqual([
-      'Impact of “Drivers can work a whole shift without signal”: very high',
+      'Impact very high',
       'You can no longer change issues in this project.',
     ]);
   });
@@ -232,12 +190,20 @@ describe('IdeaRow editing in place', () => {
     expect(row('IDEA-3').querySelector(`[data-slot="${horizon.id}"] button`)).not.toBeNull();
   });
 
+  it('draws a labelled value’s name and value as two words in its trigger (label in name, WCAG 2.5.3)', async () => {
+    const { el } = await renderRows({}, withFields(ideasBoard()));
+    // The filled ones: an empty field draws its name alone.
+    const names = [...el.querySelectorAll(`[data-slot="${area.id}"] button .drawn small`)].filter(
+      (name) => name.parentElement?.querySelector('.value'),
+    );
+    expect(names.length).toBeGreaterThan(0);
+    expect(names.map((name) => name.nextSibling?.textContent)).toEqual(names.map(() => ' '));
+  });
+
   it('offers an empty list field, named at the end of the facts line, as a select that fills it', async () => {
     const { row } = await renderRows({}, withFields(ideasBoard()));
     const idea = row('IDEA-38');
-    expect(named(trigger(idea, area.id))).toBe(
-      'Area of “Weekly delivery summary for each customer”: None',
-    );
+    expect(named(trigger(idea, area.id))).toBe('Area None');
     expect(trigger(idea, area.id).closest('.empty')).not.toBeNull();
   });
 
@@ -259,11 +225,7 @@ describe('IdeaRow editing in place', () => {
       busy.getAttribute('aria-busy'),
       named(busy),
       document.querySelector('[role="option"]'),
-    ]).toEqual([
-      'true',
-      'Impact of “Drivers can work a whole shift without signal”: very high',
-      null,
-    ]);
+    ]).toEqual(['true', 'Impact very high', null]);
   });
 
   it('keeps focus on the field when a first value fills it, and when Clear empties it', async () => {

@@ -10,7 +10,7 @@ import type { HealthMark } from '../ui/atoms/health';
 import { calendarDays } from '../ui/format/last-change';
 
 /** A day as the signature says it (ideas design, "The row"): "Today", "Yesterday", else "Tue 24 Nov", with the year when it is not this one. Built from Intl parts, as `lastChange` is, so the order stays whatever the locale names; '' for a time that cannot be read. */
-export function dayWords(iso: string, now: Date, locale = 'en-US'): string {
+export function dayWords(iso: string, now: Date, locale: string): string {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return '';
   const days = calendarDays(at, now);
@@ -73,7 +73,7 @@ function shareView(idea: IdeaRow): ShareView | null {
 }
 
 /** The idea's state on the row. `shipped` says whether a done idea is in the board's first done status (Shipped) or another (Not doing). */
-export function stateView(idea: IdeaRow, shipped: boolean, now: Date, locale = 'en-US'): StateView {
+export function stateView(idea: IdeaRow, shipped: boolean, now: Date, locale: string): StateView {
   if (idea.status.category === 'done') {
     const words = idea.doneWords;
     return {

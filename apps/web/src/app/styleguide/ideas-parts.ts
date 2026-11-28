@@ -1,10 +1,11 @@
-import { Component, signal } from '@angular/core';
+import { Component, LOCALE_ID, inject, signal } from '@angular/core';
 import type { IdeaFilters, IdeaRow } from '@wilco/contracts';
 import { IdeaAdder, type JustPut, type NewIdea } from '../ideas/idea-adder';
 import { showingSentence } from '../ideas/idea-filters';
 import { IdeaList } from '../ideas/idea-list';
 import { IdeaState } from '../ideas/idea-state';
 import { stateView } from '../ideas/idea-words';
+import type { UpdateDraft } from '../ideas/update-composer';
 import { IdeasFilterBar } from '../ideas/ideas-filter-bar';
 import { IdeasShowing } from '../ideas/ideas-showing';
 import {
@@ -142,7 +143,7 @@ export class IdeasRowParts {
   ];
 }
 
-/** The status update's composer (ideas plan, task 3.1) in the row's state zone, the product's own `app-idea-state` at the zone's width on the card, beside the same zone at rest: open on IDEA-3 with its health picked, open with none picked on an idea with no update, busy, and refused. Invented data only. */
+/** The status update's composer (ideas plan, task 3.1) in the row's state zone, the product's own `app-idea-state` at the zone's width on the card, beside the same zone at rest: open on IDEA-3 with its health picked, open with another health picked and a sentence typed, open with none picked on an idea with no update, busy, and refused. Invented data only. */
 @Component({
   selector: 'app-ideas-composer-parts',
   imports: [IdeaState],
@@ -158,6 +159,8 @@ export class IdeasRowParts {
             [current]="sample.idea.latestUpdate?.health ?? null"
             [busy]="sample.busy"
             [refusal]="sample.refusal"
+            [draft]="sample.draft"
+            [takesFocus]="false"
           />
         </li>
       }
@@ -184,6 +187,7 @@ export class IdeasRowParts {
   `,
 })
 export class IdeasComposerParts {
+  private readonly locale = inject(LOCALE_ID);
   private readonly now = new Date(2026, 10, 27, 10, 0);
   private readonly sample = (
     name: string,
@@ -191,13 +195,19 @@ export class IdeasComposerParts {
     composing: boolean,
     busy = false,
     refusal: string | null = null,
+    draft: UpdateDraft | null = null,
   ) => {
     const idea = ideaNumbered(n);
-    return { name, idea, state: stateView(idea, false, this.now), composing, busy, refusal };
+    const state = stateView(idea, false, this.now, this.locale);
+    return { name, idea, state, composing, busy, refusal, draft };
   };
   protected readonly samples = [
     this.sample('rest', 3, false),
     this.sample('open', 3, true),
+    this.sample('typed', 3, true, false, null, {
+      health: 'at_risk',
+      body: 'Car park test slipped a week: the depot gate needs a new reader.',
+    }),
     this.sample('none', 21, true),
     this.sample('busy', 7, true, true),
     this.sample('refused', 9, true, false, $localize`The update was not posted. Try again.`),

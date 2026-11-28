@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, input, output } from '@angular/core';
+import { Component, LOCALE_ID, computed, inject, input, output } from '@angular/core';
 import type { IdeaRow, IdeasBoard } from '@wilco/contracts';
 import { Face } from '../ui/atoms/face';
 import { Health } from '../ui/atoms/health';
@@ -172,6 +172,10 @@ interface Said {
       max-inline-size: var(--brief-width);
       margin-inline: auto;
       padding: var(--brief-pad);
+    }
+    /* Briefing stands on the canvas, where --chip-warn alone is 4.2:1: At risk deepens toward --text, the same amber at 4.5:1 and more. */
+    app-health[data-health='at_risk'] {
+      color: color-mix(in srgb, var(--chip-warn), var(--text) 15%);
     }
     h2 {
       margin: 0;
@@ -357,6 +361,8 @@ export class Briefing {
   readonly opened = output<string>();
   /** "The rest of Later is in the list": the group to open on the list. */
   readonly rest = output<string>();
+  /** The app's locale, as the list's rows take it, for every day said here. */
+  private readonly locale = inject(LOCALE_ID);
   protected readonly sections = computed(() => briefSections(this.board()));
   private readonly shipped = computed(
     () => this.board().statuses.find((status) => status.category === 'done')?.id,
@@ -364,7 +370,7 @@ export class Briefing {
   /** "Friday 27 November. What we are doing now, …". */
   protected readonly lead = computed(() => {
     const now = this.now();
-    const parts = new Intl.DateTimeFormat('en-US', {
+    const parts = new Intl.DateTimeFormat(this.locale, {
       weekday: 'long',
       month: 'long',
     }).formatToParts(now);
@@ -374,12 +380,12 @@ export class Briefing {
   });
 
   protected day(iso: string): string {
-    return dayWords(iso, this.now());
+    return dayWords(iso, this.now(), this.locale);
   }
 
   /** An idea's state and its signed sentence, by the section's form. */
   protected say(row: IdeaRow, form: string): Said {
-    const view = stateView(row, row.status.id === this.shipped(), this.now());
+    const view = stateView(row, row.status.id === this.shipped(), this.now(), this.locale);
     if (form === 'shipped' || form === 'not_doing') {
       const words = row.doneWords;
       return {
@@ -396,7 +402,7 @@ export class Briefing {
           by: `${view.signer.person.name}, ${view.signer.day}`,
         },
       };
-    const raised = $localize`Raised by ${row.raisedBy.name}:name:, ${dayWords(row.createdAt, this.now())}:day:`;
+    const raised = $localize`Raised by ${row.raisedBy.name}:name:, ${dayWords(row.createdAt, this.now(), this.locale)}:day:`;
     return { view, line: { text: row.pitch, quoted: false, by: raised } };
   }
 

@@ -33,7 +33,9 @@ test('the styleguide passes axe in light and dark', async ({ page }) => {
   await page.getByRole('button', { name: 'Make it busy' }).click();
   await page.getByRole('button', { name: 'Show the sample' }).click();
   await page.getByRole('button', { name: 'Show a failure' }).click();
-  await expect(page.getByRole('alert')).toContainText('Your change was not saved.');
+  await expect(page.locator('app-toasts').getByRole('alert')).toContainText(
+    'Your change was not saved.',
+  );
   await page.waitForTimeout(500);
   await checkAccessibility(page, 'the styleguide with a failure toast');
   await page.getByRole('button', { name: 'Show a confirmation' }).click();
@@ -756,7 +758,7 @@ test('nothing moves under reduced motion, and the busy spinner still shows, stil
   expect(await moving(page)).toEqual([]);
   // The final state is the same: the sample, the toast, and after the wait the spinner, frozen as a three-quarter ring.
   await expect(page.getByText('A part that enters and leaves')).toBeVisible();
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.locator('app-toasts').getByRole('alert')).toBeVisible();
   await page.waitForTimeout(400);
   const spinner = await page.getByRole('button', { name: 'Create project' }).evaluate((button) => {
     const style = getComputedStyle(button, '::after');
@@ -803,6 +805,8 @@ test('every variant shows its spinner once the wait has lasted, the ghost too', 
     'Restore',
     // The composer sending (comments plan Task 3.9): Comment with its key cap, whose keys differ by platform.
     expect.stringMatching(/^Comment/),
+    // The Ideas composer posting (ideas plan task 3.1): Post with its ↵ key cap.
+    'Post↵',
   ]);
   for (const button of busy) {
     expect(button, button.name).toMatchObject({ shown: '1', label: 'rgba(0, 0, 0, 0)' });

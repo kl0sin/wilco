@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, effect, input, output, signal } from '@angular/core';
 import type { IdeaHealth } from '@wilco/contracts';
 import { Face } from '../ui/atoms/face';
 import { Health } from '../ui/atoms/health';
@@ -72,7 +72,6 @@ import { UpdateComposer, type UpdateDraft } from './update-composer';
             class="update"
             tabindex="-1"
             [attr.aria-expanded]="composing()"
-            [attr.aria-label]="postName()"
             [attr.aria-keyshortcuts]="'U'"
             (click)="asked.emit()"
           >
@@ -80,22 +79,29 @@ import { UpdateComposer, type UpdateDraft } from './update-composer';
               <path
                 d="M3 4.2A1.7 1.7 0 0 1 4.7 2.5h6.6A1.7 1.7 0 0 1 13 4.2v4.6a1.7 1.7 0 0 1-1.7 1.7H7.4L4.6 13v-2.5A1.7 1.7 0 0 1 3 8.8zM6 6.5h4"
               /></svg
-            ><span i18n>Update</span><app-key-cap class="u-cap" [key]="'U'" />
+            ><span aria-hidden="true" i18n>Update</span
+            ><span class="tw:sr-only">{{ postName() }}</span
+            ><app-key-cap class="u-cap" [key]="'U'" />
           </button>
         }
       </div>
-      @if (composing()) {
-        <app-update-composer
-          [subject]="subject()"
-          [current]="current()"
-          [busy]="busy()"
-          [refusal]="refusal()"
-          (posted)="posted.emit($event)"
-          (cancelled)="cancelled.emit()"
-        />
-      } @else if (update() && view.say; as say) {
-        <p class="say" [class.bare]="say.bare">{{ say.text }}</p>
-      }
+      <div class="tail">
+        @if (composing()) {
+          <app-update-composer
+            animate.leave="leaving"
+            [subject]="subject()"
+            [current]="current()"
+            [busy]="busy()"
+            [refusal]="refusal()"
+            [draft]="draft()"
+            [takesFocus]="takesFocus()"
+            (posted)="posted.emit($event)"
+            (cancelled)="cancelled.emit()"
+          />
+        } @else if (update() && view.say; as say) {
+          <p class="say" [class.bare]="say.bare" [animate.enter]="sayEnter()">{{ say.text }}</p>
+        }
+      </div>
     }
   `,
   styles: `
@@ -201,6 +207,19 @@ import { UpdateComposer, type UpdateDraft } from './update-composer';
       text-wrap: pretty;
       white-space: pre-line;
     }
+    /* The composer closing and the sentence coming back are one movement with the rows' slide: the composer leaves the flow at once, so the rows slide up over it, and fades out where it stood while the sentence fades in under it. */
+    .tail {
+      position: relative;
+    }
+    .leaving {
+      position: absolute;
+      inset: 0 0 auto;
+      pointer-events: none;
+      animation: wl-fade-out var(--dur-fast) var(--curve-out) both;
+    }
+    .say-in {
+      animation: wl-fade-in var(--dur-base) var(--curve-out) both;
+    }
     .say.bare {
       color: var(--text3);
     }
@@ -249,6 +268,10 @@ import { UpdateComposer, type UpdateDraft } from './update-composer';
       background: var(--hover);
       color: var(--text);
     }
+    /* --chip-warn holds 4.5:1 on the card but 4.2:1 on the row's hover: a hovered row deepens At risk toward --text, the same amber. */
+    :host-context(app-idea-row:hover) .cell app-health[data-health='at_risk'] {
+      color: color-mix(in srgb, var(--chip-warn), var(--text) 15%);
+    }
     .u-cap {
       visibility: hidden;
     }
@@ -284,10 +307,23 @@ export class IdeaState {
   readonly current = input<IdeaHealth | null>(null);
   readonly busy = input(false);
   readonly refusal = input<string | null>(null);
+  /** A draft the composer starts from (the styleguide's sample). */
+  readonly draft = input<UpdateDraft | null>(null);
+  /** The composer takes the caret when it opens; false for the styleguide's samples. */
+  readonly takesFocus = input(true);
   /** Update or the health: open (or close) the composer. */
   readonly asked = output<void>();
   readonly posted = output<UpdateDraft>();
   readonly cancelled = output<void>();
+  /** A composer has opened on this row: from then on the sentence fades in when it comes back, never when the list first draws. */
+  private readonly opened = signal(false);
+  protected readonly sayEnter = computed(() => (this.opened() ? 'say-in' : ''));
+
+  constructor() {
+    effect(() => {
+      if (this.composing()) this.opened.set(true);
+    });
+  }
   protected readonly postName = computed(
     () => $localize`Post an update on ${this.subject()}:title:`,
   );

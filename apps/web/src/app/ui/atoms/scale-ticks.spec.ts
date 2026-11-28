@@ -46,6 +46,11 @@ describe('ScaleTicks', () => {
     expect(el.querySelector('.word.shown')?.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 
+  it('keeps the drawn name and word apart by a space, so the shown words read as two (label in name, WCAG 2.5.3)', async () => {
+    const { el } = await render('very high');
+    expect(el.querySelector('.label')?.nextSibling?.textContent).toBe(' ');
+  });
+
   it('holds every level’s word in the word’s place, only its own shown, so the slot is as wide as the widest word whatever the level', async () => {
     const { el } = await render('low');
     const words = [...el.querySelectorAll('.word')];

@@ -5,8 +5,8 @@ import { Component, computed, input } from '@angular/core';
   selector: 'app-scale-ticks',
   template: `
     <span class="drawn" aria-hidden="true">
-      <span class="label">{{ label() }}</span>
-      <span class="ticks">
+      <!-- The space (no room in the flex row) keeps the name and the word two words for whoever reads the drawn text, as WCAG 2.5.3's label-in-name check does. -->
+      <span class="label">{{ label() }}</span>&ngsp;<span class="ticks">
         @for (tick of ticks(); track $index) {
           <i [class.on]="tick"></i>
         }

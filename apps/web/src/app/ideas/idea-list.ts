@@ -62,8 +62,9 @@ import { IDEAS_LIST } from './idea-words';
     /* The prototype's .row: a full-width hairline over every row but the first. The skeleton row repeats the row's grid, padding and line heights (idea-row.ts), so the first row lands where the first skeleton row stood. */
     :host {
       --row-rule: inset 0 1px 0 var(--hairline);
-      --state-zone: calc(var(--space-20) * 21);
-      --zone-gap: calc(var(--space-32) * 2);
+      /* 420 and 64 while the row is wide, as the prototype draws them; on a narrower row (about 1000 to 1200 with the sidebar open) the zone takes 42% down to 340 and the gutter 6% down to 32, so the idea keeps room for its title. Percentages of the row, so every row of the list takes the same and the health keeps one x. */
+      --state-zone: clamp(calc(var(--space-20) * 17), 42%, calc(var(--space-20) * 21));
+      --zone-gap: clamp(var(--space-32), 6%, calc(var(--space-32) * 2));
       --row-pad: var(--space-14) var(--space-20) 15px;
       --sk-bar: var(--space-12);
       --sk-face: 22px;

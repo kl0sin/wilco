@@ -1,9 +1,10 @@
-import { Component, signal } from '@angular/core';
+import { Component, LOCALE_ID, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { groupIdeas, ideaMatches, type IdeaFilters, type IdeasBoard } from '@wilco/contracts';
 import { fakeClock } from '../ui/atoms/testing';
 import { Briefing } from './briefing';
-import { IDEAS, IDEA_FIELDS, STAGES, idea, ideasBoard } from './testing';
+import { dayWords } from './idea-words';
+import { IDEAS, IDEA_FIELDS, STAGES, idea, ideaNumbered, ideasBoard } from './testing';
 
 /** Friday 27 November 2026, 10:00 in the browser's zone (ideas plan, call 8). */
 const CLOCK = new Date(2026, 10, 27, 10, 0);
@@ -115,6 +116,26 @@ describe('Briefing', () => {
     ).toEqual(['On track', '37% done', 'from 27% a week ago', 'Jan S.']);
     expect(words(item.querySelector('p.say'))).toBe(
       '“Tunnel test passed at the Northgate depot; car parks are next week.” Jan S., Tue 24 Nov',
+    );
+  });
+
+  it('words its days in the app’s locale (LOCALE_ID), as the list’s rows do', async () => {
+    TestBed.configureTestingModule({ providers: [{ provide: LOCALE_ID, useValue: 'pl-PL' }] });
+    const { el, words } = await render();
+    const long = (part: 'weekday' | 'month') =>
+      new Intl.DateTimeFormat('pl-PL', { [part]: 'long' })
+        .formatToParts(CLOCK)
+        .find((each) => each.type === part)!.value;
+    const said = ideaNumbered(3).latestUpdate!;
+    expect([
+      words(el.querySelector('header p')).split('.')[0],
+      words(el.querySelector('[data-key="IDEA-3"] p.say .by')),
+    ]).toEqual([
+      `${long('weekday')} 27 ${long('month')}`,
+      `Jan S., ${dayWords(said.occurredAt, CLOCK, 'pl-PL')}`,
+    ]);
+    expect(dayWords(said.occurredAt, CLOCK, 'pl-PL')).not.toBe(
+      dayWords(said.occurredAt, CLOCK, 'en-US'),
     );
   });
 

@@ -129,7 +129,7 @@ function valueWords(
                   searchable
                   [searchLabel]="findLabel"
                   [noMatch]="nobody"
-                  [label]="nameOf(ownerWord)"
+                  [label]="ownerWord"
                   (pointerdown)="acts!.wantPeople()"
                   (focusin)="acts!.wantPeople()"
                   (picked)="pickOwner($event)"
@@ -168,7 +168,7 @@ function valueWords(
                   controlled
                   [fallback]="shownOf(fact.field)"
                   [busy]="acts!.isSaving(row.key, fact.id)"
-                  [label]="nameOf(fact.field.name)"
+                  [label]="fact.field.name"
                   (picked)="pickField(fact.field, $event)"
                 >
                   <ng-template
@@ -213,7 +213,7 @@ function valueWords(
                   controlled
                   [fallback]="shownOf(field)"
                   [busy]="acts!.isSaving(row.key, field.id)"
-                  [label]="nameOf(field.name)"
+                  [label]="field.name"
                   (picked)="pickField(field, $event)"
                 >
                   <ng-template
@@ -277,8 +277,9 @@ function valueWords(
           <small>{{ option.name }}</small>
         }
         @default {
+          <!-- The space (no room in the flex row) keeps the name and the value two words for whoever reads the drawn text (label in name). -->
           @if (inTrigger && option.name) {
-            <small>{{ option.name }}</small>
+            <small>{{ option.name }}</small>&ngsp;
           }
           <span class="value">{{ option.label }}</span>
         }
@@ -290,8 +291,9 @@ function valueWords(
     :host {
       --owner-slot: calc(var(--space-20) * 7);
       --scale-slot: calc(var(--space-10) * 15);
-      --state-zone: calc(var(--space-20) * 21);
-      --zone-gap: calc(var(--space-32) * 2);
+      /* 420 and 64 while the row is wide, as the prototype draws them; on a narrower row (about 1000 to 1200 with the sidebar open) the zone takes 42% down to 340 and the gutter 6% down to 32, so the idea keeps room for its title. Percentages of the row, so every row of the list takes the same and the health keeps one x. */
+      --state-zone: clamp(calc(var(--space-20) * 17), 42%, calc(var(--space-20) * 21));
+      --zone-gap: clamp(var(--space-32), 6%, calc(var(--space-32) * 2));
       --row-pad: var(--space-14) var(--space-20) 15px;
       --idea-gap: 3px;
       --underline-offset: 3px;
@@ -493,11 +495,6 @@ export class IdeaRow {
     return owner ? personOption(owner) : undefined;
   });
 
-  /** A select's name before its value: "Impact of “Drivers can work…”:". */
-  protected nameOf(field: string): string {
-    return $localize`${field}:field: of “${this.idea().title}:title:”:`;
-  }
-
   protected valueOf(field: BoardField): string | null {
     const value = this.idea().customValues[field.id];
     return typeof value === 'string' && value !== '' ? value : null;
@@ -544,37 +541,15 @@ export class IdeaRow {
 
   protected pickOwner(id: string | null): void {
     const row = this.idea();
-    const before = row.owner?.id ?? null;
-    if (!this.acts || id === before) return;
-    const who =
-      id === null
-        ? $localize`Unassigned`
-        : (this.acts.people()?.find((person) => person.id === id)?.name ?? '');
-    void this.acts.edit(
-      row,
-      'owner',
-      { assigneeId: id },
-      $localize`${this.ownerWord}:field: of “${row.title}:title:”: ${who}:value:.`,
-      { assigneeId: before },
-    );
+    if (!this.acts || id === (row.owner?.id ?? null)) return;
+    void this.acts.edit(row, 'owner', { assigneeId: id });
   }
 
   protected pickField(field: BoardField, value: string | null): void {
     const row = this.idea();
     const next = value === CLEAR ? null : value;
-    const before = this.valueOf(field);
-    if (!this.acts || next === before) return;
-    const label =
-      next === null
-        ? this.noneWord
-        : (field.options.find((option) => option.id === next)?.label ?? '');
-    void this.acts.edit(
-      row,
-      field.id,
-      { customValues: { [field.id]: next } },
-      $localize`${field.name}:field: of “${row.title}:title:”: ${label}:value:.`,
-      { customValues: { [field.id]: before } },
-    );
+    if (!this.acts || next === this.valueOf(field)) return;
+    void this.acts.edit(row, field.id, { customValues: { [field.id]: next } });
   }
 
   protected post(draft: UpdateDraft): void {

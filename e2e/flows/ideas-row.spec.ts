@@ -11,7 +11,7 @@ import {
 import { checkAccessibility } from '../accessibility.js';
 import { moving } from '../motion.js';
 
-// Ideas plan task 3.6: the row at work, the filters and Briefing, on the seeded board (the demo seed fills this stack; a second run skips what is there). At 1440 and at 390 × 844 with touch, light and dark, as Jan S. on the board: a status update on IDEA-3 by pointer (a tap at 390), At risk and a sentence, Enter, the row from the answer, the toast and Undo, the deleted update confirmed by GET /issues/:key/updates; by keyboard (the title, → to Update, U), a health alone and its Undo; Esc giving focus back to Update; nothing above the composer moving; the filters by keyboard and in the address; Briefing's Now equal to the list's Now under the same filter. Then, once, at 1440: the owner and Impact changed in place and kept after a reload, a 409 from a second page, Alt+↓ kept after a reload; Ewa N. off the board with nothing to change. Every assertion on what an act changed waits for the server's answer first. Each act is taken back (Undo, the value before, the move back), so the board ends as the seed left it apart from the deleted updates' lines, which history keeps, and the flow is safe to run twice. Ideas are found by title through the board's answer, never by key.
+// Ideas plan task 3.6: the row at work, the filters and Briefing, on the seeded board (the demo seed fills this stack; a second run skips what is there). At 1440 and at 390 × 844 with touch, light and dark, as Jan S. on the board: a status update on IDEA-3 by pointer (a tap at 390), At risk and a sentence, Enter, the row from the answer (marked on its way, so it cannot be the typed words), the toast and Undo, the deleted update confirmed by GET /issues/:key/updates; the roving keyboard (one tab stop per row, ↓ and ↑), by keyboard (the title, → to Update, U), a health alone and its Undo; Esc giving focus back to Update; nothing above the composer moving; the filters by keyboard and in the address; Briefing's Now equal to the list's Now under the same filter. Then, once, at 1440: the owner and Impact changed in place with nothing said, kept after a reload, a 409 from a second page, Alt+↓ kept after a reload; Ewa N. off the board with nothing to change. Every assertion on what an act changed waits for the server's answer first. Each act is taken back (Undo, the value before, the move back), so the board ends as the seed left it apart from the deleted updates' lines, which history keeps, and the flow is safe to run twice. Ideas are found by title through the board's answer, never by key.
 const root = fileURLToPath(new URL('../..', import.meta.url));
 const SHIFT = 'Drivers can work a whole shift without signal';
 const SAID = 'Car park test slipped a week: the depot gate needs a new reader.';
@@ -36,7 +36,8 @@ async function signIn(page: Page, email: string, name: string): Promise<void> {
   await page.getByLabel('Email', { exact: true }).fill(email);
   await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  // The landing page's heading: the sign-in page's own h1 would let the next step race the session.
+  await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
 }
 
 async function get<T>(page: Page, path: string): Promise<T> {
@@ -85,7 +86,7 @@ const boxes = (row: Locator) =>
     return [
       above,
       li,
-      ...['a.title', 'app-idea-state app-health', 'button.update'].map((part) =>
+      ...['a.title', 'app-idea-state .cell app-health', 'button.update'].map((part) =>
         li.querySelector(part),
       ),
     ].map((each) => {
@@ -101,6 +102,87 @@ const listKeys = (page: Page, name: string) =>
     .locator('section.group', { has: page.getByRole('heading', { name, exact: true }) })
     .locator('li[data-key]')
     .evaluateAll((items) => items.map((item) => item.getAttribute('data-key')));
+
+/** Holds every motion that starts in the list from now on at its own start, so a check can step their clocks together: the slides by `Element.animate` paused as they are made, the CSS fades by a sheet that pauses every animation in the list (constructed, so it is CSSOM, not an inline style). `window.held()` lists them; `window.release()` lets them all end, which runs the product's end handlers. */
+const holdMotion = (page: Page) =>
+  page.evaluate(() => {
+    const slides: Animation[] = [];
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (...args: Parameters<typeof animate>) {
+      const motion = animate.apply(this, args);
+      motion.pause();
+      slides.push(motion);
+      return motion;
+    };
+    const paused = new CSSStyleSheet();
+    paused.replaceSync(
+      'app-idea-groups, app-idea-groups * { animation-play-state: paused !important; }',
+    );
+    document.adoptedStyleSheets = [...document.adoptedStyleSheets, paused];
+    const held = () => [
+      ...slides,
+      ...document
+        .getAnimations()
+        .filter(
+          (motion) =>
+            motion instanceof CSSAnimation &&
+            Number.isFinite(motion.effect!.getComputedTiming().endTime) &&
+            (motion.effect as KeyframeEffect).target?.closest('app-idea-groups'),
+        ),
+    ];
+    Object.assign(window, {
+      held,
+      release: () => {
+        Element.prototype.animate = animate;
+        const all = held();
+        document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+          (sheet) => sheet !== paused,
+        );
+        for (const motion of all) motion.finish();
+        slides.length = 0;
+      },
+    });
+  });
+
+/** Sets every held motion's clock to `share` of its length and reads the row's moment: the next row's (or group head's) top in the window and whether it is drawn on the card, the composer's opacity and place in the flow, what is drawn at the centre of Post, and the sentence's opacity. */
+const momentAt = (row: Locator, share: number) =>
+  row.evaluate((li, share) => {
+    for (const motion of (window as unknown as { held?: () => Animation[] }).held?.() ?? []) {
+      const timing = motion.effect!.getComputedTiming();
+      motion.currentTime = Number(timing.delay) + share * Number(timing.activeDuration);
+    }
+    const after = [
+      ...document.querySelectorAll<HTMLElement>(
+        'app-idea-groups li[data-key], app-idea-groups .gh',
+      ),
+    ].find(
+      (each) =>
+        !li.contains(each) && li.compareDocumentPosition(each) & Node.DOCUMENT_POSITION_FOLLOWING,
+    )!;
+    const composer = li.querySelector('app-update-composer');
+    const post = composer?.querySelector('button.post')?.getBoundingClientRect();
+    const hit =
+      post && document.elementFromPoint(post.x + post.width / 2, post.y + post.height / 2);
+    const say = li.querySelector('.say');
+    return {
+      nextTop: after.getBoundingClientRect().top,
+      nextOnCard: getComputedStyle(after).backgroundColor !== 'rgba(0, 0, 0, 0)',
+      composer: composer && {
+        opacity: Number(getComputedStyle(composer).opacity),
+        position: getComputedStyle(composer).position,
+      },
+      post: post && {
+        middle: post.y + post.height / 2,
+        drawn:
+          hit && after.contains(hit)
+            ? 'next'
+            : hit && composer!.contains(hit)
+              ? 'composer'
+              : 'other',
+      },
+      say: say && Number(getComputedStyle(say).opacity),
+    };
+  }, share);
 
 test.describe.configure({ mode: 'serial' });
 
@@ -133,7 +215,13 @@ for (const width of [1440, 390] as const)
         await signIn(page, 'jan@example.com', 'Jan S.');
         const board = await openList(page);
         const shift = ideaOf(board, SHIFT, 'Jan S.');
-        const before = shift.latestUpdate?.health === 'at_risk' ? 'At risk' : 'On track';
+        // The health it starts from, whatever a stopped run left (a retry runs on the same database).
+        const before = {
+          on_track: 'On track',
+          at_risk: 'At risk',
+          off_track: 'Off track',
+          none: 'No update yet',
+        }[shift.latestUpdate?.health ?? 'none']!;
         const row = page.locator(`li[data-key="${shift.key}"]`);
         const update = row.locator('button.update');
 
@@ -178,14 +266,24 @@ for (const width of [1440, 390] as const)
         ).toEqual([]);
         await checkAccessibility(page, `the Ideas list with the composer open at ${width}`);
 
-        // At risk and a sentence, Enter: the row shows the answer, focus goes back to Update, the toast offers Undo.
+        // At risk and a sentence, Enter: the row shows the answer, focus goes back to Update, the toast offers Undo. The answer is passed on with its sentence marked, so the row is seen to draw the server's answer, not what was typed.
         await composer.getByRole('radio', { name: 'At risk' }).check();
         await composer.locator('textarea').fill(SAID);
+        const updates = new RegExp(`/api/v1/issues/${shift.key}/updates$`);
+        await page.route(updates, async (route) => {
+          const answered = await route.fetch();
+          const json = (await answered.json()) as { body: string };
+          await route.fulfill({
+            response: answered,
+            json: { ...json, body: `${json.body} (as kept)` },
+          });
+        });
         const posted = answerTo(page, 'POST', new RegExp(`/issues/${shift.key}/updates$`));
         await composer.locator('textarea').press('Enter');
         expect((await posted).status()).toBe(201);
-        await expect(row.locator('app-idea-state app-health')).toHaveText('At risk');
-        await expect(row.locator('app-idea-state .say')).toHaveText(SAID);
+        await page.unroute(updates);
+        await expect(row.locator('app-idea-state .cell app-health')).toHaveText('At risk');
+        await expect(row.locator('app-idea-state .say')).toHaveText(`${SAID} (as kept)`);
         await expect(update).toBeFocused();
         const toast = page.getByText(`Posted on “${SHIFT}”`);
         await expect(toast).toBeVisible();
@@ -194,12 +292,32 @@ for (const width of [1440, 390] as const)
         const deleted = answerTo(page, 'DELETE', /\/comments\/[^/]+$/);
         await page.getByRole('button', { name: 'Undo', exact: true }).click();
         expect((await deleted).ok()).toBe(true);
-        await expect(row.locator('app-idea-state app-health')).toHaveText(before);
+        await expect(row.locator('app-idea-state .cell app-health')).toHaveText(before);
         const stream = await get<{ items: { body: string; deleted: object | null }[] }>(
           page,
           `/issues/${shift.key}/updates`,
         );
         expect(stream.items[0]?.deleted).not.toBeNull();
+
+        // The roving keyboard: one tab stop per row, its title; ↓ and ↑ go to the title of the row (or head) below and back; Tab leaves the row.
+        const titles = page.locator('app-idea-groups li[data-key] a.title');
+        const at = await titles.evaluateAll(
+          (links, key) =>
+            links.findIndex((link) => link.closest('li')?.getAttribute('data-key') === key),
+          shift.key,
+        );
+        await row.locator('a.title').focus();
+        await page.keyboard.press('ArrowDown');
+        await expect(titles.nth(at + 1)).toBeFocused();
+        await page.keyboard.press('ArrowUp');
+        await expect(row.locator('a.title')).toBeFocused();
+        expect(
+          await row.evaluate((li) =>
+            [...li.querySelectorAll<HTMLElement>('a, button, input, textarea, [tabindex]')]
+              .filter((each) => each.tabIndex >= 0)
+              .map((each) => each.className),
+          ),
+        ).toEqual(['title']);
 
         // By keyboard: the title, → to Update, U; a health alone; then Undo.
         await row.locator('a.title').focus();
@@ -220,10 +338,19 @@ for (const width of [1440, 390] as const)
         const undone = answerTo(page, 'DELETE', /\/comments\/[^/]+$/);
         await page.getByRole('button', { name: 'Undo', exact: true }).click();
         expect((await undone).ok()).toBe(true);
-        await expect(row.locator('app-idea-state app-health')).toHaveText(before);
+        await expect(row.locator('app-idea-state .cell app-health')).toHaveText(before);
 
         // Esc closes the composer and gives focus back to Update; under reduced motion it opens with nothing running.
         await page.emulateMedia({ reducedMotion: 'reduce' });
+        // What began before the switch (the toast's leave, the colours under the pointer) runs on at its old length: let it end first, so the sample below sees only what the opening starts.
+        await page.evaluate(() =>
+          Promise.all(
+            document
+              .getAnimations()
+              .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+              .map((animation) => animation.finished.catch(() => undefined)),
+          ),
+        );
         await row.locator('a.title').focus();
         await page.keyboard.press('u');
         await expect(composer).toBeVisible();
@@ -232,6 +359,63 @@ for (const width of [1440, 390] as const)
         await expect(composer).toHaveCount(0);
         await expect(update).toBeFocused();
         await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+        // Opening and closing read as one movement, the clocks of the slides and the fades stepped together: opening, the rows under it start where they stood and uncover the composer, so a line of it is either uncovered or under the next row drawn on the card, never crossed in sight; closing, the composer leaves the flow at once and fades where it stood while the sentence fades in and the rows slide up over it from where they stood.
+        await page.mouse.move(0, 0);
+        const shares = [0, 0.25, 0.5, 0.75];
+        const nextTop = async () => (await momentAt(row, 0)).nextTop;
+        // The row near the top of the window, so neither the press nor the caret in the field scrolls the page between two readings.
+        await row.evaluate((li) => window.scrollBy(0, li.getBoundingClientRect().top - 80));
+        const standing = await nextTop();
+        await holdMotion(page);
+        await update.click();
+        await expect(composer).toBeVisible();
+        await page.waitForFunction(() => {
+          const held = (window as unknown as { held: () => Animation[] }).held();
+          const on = (selector: string) =>
+            held.some((motion) => (motion.effect as KeyframeEffect).target?.matches(selector));
+          return on('app-update-composer') && on('li[data-key]');
+        });
+        const opening = [];
+        for (const share of shares) opening.push(await momentAt(row, share));
+        await page.evaluate(() => (window as unknown as { release: () => void }).release());
+        expect(opening[0]!.nextTop).toBeCloseTo(standing, 0);
+        for (const moment of opening) {
+          expect(moment.nextOnCard).toBe(true);
+          expect(moment.post!.drawn).toBe(
+            moment.post!.middle >= moment.nextTop ? 'next' : 'composer',
+          );
+        }
+        expect(opening.map((moment) => moment.nextTop)).toEqual(
+          [...opening.map((moment) => moment.nextTop)].sort((a, b) => a - b),
+        );
+        const open = await nextTop();
+        await holdMotion(page);
+        await composer.getByRole('button', { name: /^Cancel/ }).click();
+        await page.waitForFunction(() => {
+          const held = (window as unknown as { held: () => Animation[] }).held();
+          const on = (selector: string) =>
+            held.some((motion) => (motion.effect as KeyframeEffect).target?.matches(selector));
+          return on('app-update-composer') && on('.say') && on('li[data-key]');
+        });
+        const closing = [];
+        for (const share of shares) closing.push(await momentAt(row, share));
+        await page.evaluate(() => (window as unknown as { release: () => void }).release());
+        expect(closing[0]!.nextTop).toBeCloseTo(open, 0);
+        expect(closing[0]!.say).toBeLessThan(0.05);
+        for (const [at, moment] of closing.entries()) {
+          expect(moment.nextOnCard).toBe(true);
+          expect(moment.composer?.position).toBe('absolute');
+          if (at > 0) {
+            expect(moment.composer!.opacity).toBeLessThanOrEqual(
+              closing[at - 1]!.composer!.opacity,
+            );
+            expect(moment.say!).toBeGreaterThanOrEqual(closing[at - 1]!.say!);
+          }
+        }
+        await expect(composer).toHaveCount(0);
+        expect(await nextTop()).toBeCloseTo(standing, 0);
+        await expect(update).toBeFocused();
 
         // Filters: Health At risk by keyboard, in the address and the Showing line; Area from the bar; Stage from More; Clear filters; no match.
         const health = page.locator('app-filter-pill[data-filter="health"] button').first();
@@ -261,7 +445,20 @@ for (const width of [1440, 390] as const)
         await page.keyboard.press('Escape');
         await page.getByRole('button', { name: 'Clear filters' }).first().click();
         await expect(page.locator('.summary app-result-summary')).toHaveText('Showing all ideas.');
-        await page.goto('/ideas?health=off_track&owner=none');
+        // No match: a health and an owner that no idea on the board has together, read from the board's answer.
+        const healths = ['on_track', 'at_risk', 'off_track', 'none'];
+        const owners = [...new Set(board.items.map((item) => item.owner?.id ?? 'none')), 'none'];
+        const lonely = healths
+          .flatMap((h) => owners.map((o) => [h, o] as const))
+          .find(
+            ([h, o]) =>
+              !board.items.some(
+                (item) =>
+                  (item.latestUpdate?.health ?? 'none') === h && (item.owner?.id ?? 'none') === o,
+              ),
+          );
+        expect(lonely, 'the board has a health and an owner no idea has together').toBeDefined();
+        await page.goto(`/ideas?health=${lonely![0]}&owner=${lonely![1]}`);
         await expect(page.getByText('No idea matches these filters.')).toBeVisible();
 
         // Briefing reads the same filter and the same read: its Now holds exactly the list's Now; nothing is sent on switching; a title opens the idea.
@@ -285,7 +482,20 @@ for (const width of [1440, 390] as const)
           ).sort(),
         ).toEqual(now);
         expect(reads).toBe(0);
-        await expect(page.locator('app-briefing')).not.toContainText(/\b\d+ ideas?\b/);
+        // No count anywhere: in Briefing's own words (its heads, leads and meta lines; not people's sentences or the ideas' titles), once the days and the shares are taken out, no digit is left.
+        const briefed = (
+          await page.locator('app-briefing').evaluate((node) => {
+            const own = node.cloneNode(true) as HTMLElement;
+            own.querySelectorAll('.say, a[href^="/issues/"]').forEach((words) => words.remove());
+            return own.textContent ?? '';
+          })
+        )
+          .replace(/\d+%/g, '')
+          .replace(
+            /\b\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*( \d{4})?/g,
+            '',
+          );
+        expect(briefed).not.toMatch(/\d/);
         await noSideScroll(page);
         await checkAccessibility(page, `Briefing at ${width}`);
         await section.getByRole('link', { name: SHIFT }).click();
@@ -319,6 +529,7 @@ test('the owner and Impact in place, a 409 from a second page, our order by Alt+
     expect((await saved).request().postDataJSON()).toMatchObject({ version: shift.version });
     expect((await saved).ok()).toBe(true);
     await expect(row.locator('[data-slot="owner"]')).toContainText('Piotr');
+    await expect(page.locator('app-toasts .toast')).toHaveCount(0);
     await openList(page);
     await expect(row.locator('[data-slot="owner"]')).toContainText('Piotr');
     await row.locator('[data-slot="owner"] button').first().click();
@@ -327,22 +538,15 @@ test('the owner and Impact in place, a 409 from a second page, our order by Alt+
     expect((await saved).ok()).toBe(true);
     await expect(row.locator('[data-slot="owner"]')).toContainText('Jan S.');
 
-    // Impact: medium, kept after a reload; the toast's Undo puts it back.
+    // Impact: medium, saved with nothing said (no toast, as the rail saves a property), kept after a reload.
     const impactSlot = row.locator(`[data-slot="${impact.id}"]`);
     await impactSlot.locator('button').first().click();
     saved = patched();
     await page.getByRole('option', { name: 'medium', exact: true }).click();
     expect((await saved).ok()).toBe(true);
     await expect(impactSlot).toContainText('medium');
+    await expect(page.locator('app-toasts .toast')).toHaveCount(0);
     await openList(page);
-    await expect(impactSlot).toContainText('medium');
-    await impactSlot.locator('button').first().click();
-    saved = patched();
-    await page.getByRole('option', { name: 'low', exact: true }).click();
-    expect((await saved).ok()).toBe(true);
-    saved = patched();
-    await page.getByRole('button', { name: 'Undo', exact: true }).click();
-    expect((await saved).ok()).toBe(true);
     await expect(impactSlot).toContainText('medium');
 
     // A 409: a second page changes Impact first; this page's save is refused, says so, and draws their change.

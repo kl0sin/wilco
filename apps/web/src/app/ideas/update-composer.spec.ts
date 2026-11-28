@@ -12,6 +12,8 @@ async function render({
   current = 'on_track' as IdeaHealth | null,
   busy = false,
   refusal = null as string | null,
+  draft = null as { health: IdeaHealth; body: string } | null,
+  takesFocus = true,
 } = {}) {
   vi.useFakeTimers({ now: CLOCK, toFake: ['Date'] });
   const fixture = TestBed.createComponent(UpdateComposer);
@@ -23,6 +25,8 @@ async function render({
   fixture.componentRef.setInput('current', current);
   fixture.componentRef.setInput('busy', busy);
   fixture.componentRef.setInput('refusal', refusal);
+  fixture.componentRef.setInput('draft', draft);
+  fixture.componentRef.setInput('takesFocus', takesFocus);
   document.body.append(fixture.nativeElement as HTMLElement);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
@@ -82,6 +86,11 @@ describe('UpdateComposer', () => {
     expect(el.querySelectorAll('.acts app-key-cap')).toHaveLength(2);
   });
 
+  it('leaves focus where it is when drawn as a sample (the styleguide), not opened by a press', async () => {
+    const { field } = await render({ takesFocus: false });
+    expect(document.activeElement).not.toBe(field);
+  });
+
   it('puts the caret in the field when it opens, and shows focus there with the caret alone', async () => {
     const { field } = await render();
     expect(document.activeElement).toBe(field);
@@ -99,6 +108,19 @@ describe('UpdateComposer', () => {
     const plain = await press('Enter');
     expect(plain.defaultPrevented).toBe(true);
     expect(posted).toEqual([{ health: 'off_track', body: 'Finance needs the time zone first.' }]);
+  });
+
+  it('starts from a draft when given one (the styleguide’s typed sample): its health picked, its sentence in the field, and Enter posts it', async () => {
+    const { field, radios, press, posted } = await render({
+      current: 'on_track',
+      draft: { health: 'at_risk', body: 'Car parks slip a week.' },
+    });
+    expect([field.value, radios.map((radio) => radio.checked)]).toEqual([
+      'Car parks slip a week.',
+      [false, true, false],
+    ]);
+    await press('Enter');
+    expect(posted).toEqual([{ health: 'at_risk', body: 'Car parks slip a week.' }]);
   });
 
   it('posts a health alone: another health and no sentence', async () => {
@@ -226,13 +248,19 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
   it('draws Update on every row that can take an update, at rest, for people on the board; never on a done idea or for a reader', async () => {
     const { row, store, settle } = await renderRows();
     const update = updateOf(row('IDEA-3'));
+    // Named by its words, so the word it shows is in its name (WCAG 2.5.3) and the U key cap is not.
+    const spoken = update?.cloneNode(true) as HTMLElement;
+    spoken.querySelectorAll('[aria-hidden="true"]').forEach((hidden) => hidden.remove());
+    const shown = update?.cloneNode(true) as HTMLElement;
+    shown.querySelectorAll('.tw\\:sr-only').forEach((hidden) => hidden.remove());
     expect([
-      update?.textContent?.replace(/\s+/g, ' ').trim(),
+      shown.textContent?.replace(/\s+/g, ' ').trim(),
       update?.getAttribute('aria-label'),
+      spoken.textContent?.replace(/\s+/g, ' ').trim(),
       update?.getAttribute('aria-keyshortcuts'),
       update?.getAttribute('aria-expanded'),
       updateOf(row('IDEA-21')) !== null,
-    ]).toEqual(['UpdateU', `Post an update on ${TITLE}`, 'U', 'false', true]);
+    ]).toEqual(['UpdateU', null, `Post an update on ${TITLE}`, 'U', 'false', true]);
     store.fold('shipped', true);
     await settle();
     expect(updateOf(row('IDEA-5'))).toBeNull();
@@ -440,6 +468,76 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
       .filter((call) => call.method === 'POST')
       .map((call) => (call.body as { id: string }).id);
     expect([ids.length, ids[0] === ids[1], fieldOf(row('IDEA-3'))]).toEqual([2, true, null]);
+  });
+
+  it('on id_conflict keeps the text, says the draft was posted before, and the next post goes with a new id', async () => {
+    const { row, settle, server } = await renderRows({
+      'POST /issues/IDEA-3/updates': [
+        { status: 409, body: { statusCode: 409, code: 'id_conflict', message: 'Id used.' } },
+        answer('on_track', 'Car parks next week.'),
+      ],
+    });
+    updateOf(row('IDEA-3'))!.click();
+    await settle();
+    typeIn(fieldOf(row('IDEA-3'))!, 'Car parks next week.');
+    key(fieldOf(row('IDEA-3'))!, 'Enter');
+    await settle();
+    expect([
+      fieldOf(row('IDEA-3'))?.value,
+      row('IDEA-3').querySelector('app-update-composer .why')?.textContent?.trim(),
+    ]).toEqual([
+      'Car parks next week.',
+      'An update from this draft was posted before. Post again to add this one as a new update.',
+    ]);
+    key(fieldOf(row('IDEA-3'))!, 'Enter');
+    await settle();
+    const ids = server.calls
+      .filter((call) => call.method === 'POST')
+      .map((call) => (call.body as { id: string }).id);
+    expect([ids.length, ids[0] === ids[1], ids[1], fieldOf(row('IDEA-3'))]).toEqual([
+      2,
+      false,
+      expect.stringMatching(UUID7),
+      null,
+    ]);
+  });
+
+  it('on a 404 says the idea is no longer there, reads the board again so its row leaves, and puts focus on the next row’s title', async () => {
+    const gone = ideasBoard();
+    const { el, row, settle, server, toasts } = await renderRows({
+      'GET /ideas': [
+        { status: 200, body: gone },
+        {
+          status: 200,
+          body: { ...gone, items: gone.items.filter((item) => item.key !== 'IDEA-3') },
+        },
+      ],
+      'POST /issues/IDEA-3/updates': {
+        status: 404,
+        body: { statusCode: 404, code: 'issue_not_found', message: 'Not found.' },
+      },
+    });
+    const keys = [...el.querySelectorAll('li[data-key]')].map((li) => li.getAttribute('data-key'));
+    const next = keys[keys.indexOf('IDEA-3') + 1]!;
+    updateOf(row('IDEA-3'))!.click();
+    await settle();
+    typeIn(fieldOf(row('IDEA-3'))!, 'Car parks next week.');
+    key(fieldOf(row('IDEA-3'))!, 'Enter');
+    await settle();
+    await settle();
+    expect([
+      server.calls.at(-1)?.method + ' ' + server.calls.at(-1)?.path,
+      row('IDEA-3'),
+      toasts.current()?.text,
+      toasts.current()?.action,
+      document.activeElement,
+    ]).toEqual([
+      'GET /ideas',
+      null,
+      `“${TITLE}” is no longer there, so your update was not posted.`,
+      undefined,
+      row(next).querySelector('a.title'),
+    ]);
   });
 
   it('offers no Update to a person not on the board', async () => {
