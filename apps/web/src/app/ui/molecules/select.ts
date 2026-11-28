@@ -384,6 +384,11 @@ export type SelectLook = 'field' | 'property' | 'pill';
     .wl-prop .value {
       flex: 1;
     }
+    /* Public --prop-mark: the chevron's opacity (1; an idea's empty Details row sets 0 at rest, custom-field-property.css). */
+    .wl-prop > app-icon {
+      opacity: var(--prop-mark, 1);
+      transition: opacity var(--dur-fast) var(--curve-out);
+    }
     /* A drawn value takes the row, so a note it draws last can stand at the end (a custom field's "Required", settings-issue-fields frame 02). */
     .wl-prop .value > .drawn {
       flex: 1;

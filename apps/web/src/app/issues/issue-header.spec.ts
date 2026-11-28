@@ -2,6 +2,7 @@ import { Clipboard } from '@angular/cdk/clipboard';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import type { Issue, Status } from '@wilco/contracts';
+import { declared } from '../ui/atoms/testing';
 import { IssueHeader } from './issue-header';
 import { FLEET, fleetIssue, status } from './testing';
 
@@ -359,6 +360,8 @@ describe('IssueHeader, on work that delivers an idea', () => {
     expect(line).not.toBeNull();
     expect(line?.querySelector('app-icon')?.getAttribute('name')).toBe('idea');
     expect(text(line)).toBe('Delivers the idea Drivers can work a whole shift without signal');
+    // The words in --text2, as the prototype's line (ideas review 4).
+    expect(declared(line!, 'color')).toBe('var(--text2)');
     const link = line?.querySelector('a');
     expect([link?.getAttribute('href'), link?.getAttribute('title'), text(link)]).toEqual([
       '/issues/IDEA-3',
@@ -368,6 +371,17 @@ describe('IssueHeader, on work that delivers an idea', () => {
   });
 
   it('draws nothing for an issue with no counting link of its own (a child of an attached epic), and nothing else changes', async () => {
+    // A child of an attached epic: its parent delivers the idea, it does not (ideas review 4).
+    const child = await render(
+      fleetIssue({
+        parent: { key: 'FLT-400', title: 'Some epic', color: 'violet' },
+        delivers: null,
+      }),
+    );
+    expect([child.el.querySelector('.epic') !== null, child.el.querySelector('.delivers')]).toEqual(
+      [true, null],
+    );
+    TestBed.resetTestingModule();
     const plain = await render(fleetIssue());
     const before = [...plain.el.querySelectorAll('*')].map((node) => node.tagName).join(' ');
     expect(plain.el.querySelector('.delivers')).toBeNull();

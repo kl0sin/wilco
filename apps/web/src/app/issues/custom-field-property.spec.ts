@@ -2,6 +2,7 @@ import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import type { CustomValue, PersonRef, ProjectField } from '@wilco/contracts';
+import { declared } from '../ui/atoms/testing';
 import { CustomFieldProperty } from './custom-field-property';
 import {
   CUSTOMER,
@@ -24,6 +25,8 @@ const PIOTR: PersonRef = { id: '019aa0c0-0000-7000-8000-000000000002', name: 'Pi
     [people]="people"
     [canEdit]="canEdit()"
     [error]="error()"
+    [glyphs]="glyphs()"
+    [quietEmpty]="quiet()"
     (changed)="sent.push($event)"
   />`,
 })
@@ -32,6 +35,8 @@ class Host {
   readonly value = signal<CustomValue | null | undefined>(null);
   readonly canEdit = signal(true);
   readonly error = signal<string | null>(null);
+  readonly glyphs = signal(true);
+  readonly quiet = signal(false);
   readonly people = [JAN, PIOTR];
   readonly sent: (CustomValue | null)[] = [];
 }
@@ -65,7 +70,12 @@ const choose = (words: string) =>
     .find((option) => option.querySelector('.tw\\:sr-only')?.textContent?.trim() === words)
     ?.click();
 
-async function render(field: ProjectField, value: CustomValue | null | undefined, canEdit = true) {
+async function render(
+  field: ProjectField,
+  value: CustomValue | null | undefined,
+  canEdit = true,
+  look: { glyphs?: boolean; quiet?: boolean } = {},
+) {
   TestBed.configureTestingModule({
     providers: [{ provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } }],
   });
@@ -74,6 +84,8 @@ async function render(field: ProjectField, value: CustomValue | null | undefined
   host.field.set(field);
   host.value.set(value);
   host.canEdit.set(canEdit);
+  host.glyphs.set(look.glyphs ?? true);
+  host.quiet.set(look.quiet ?? false);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   const settle = () => fixture.whenStable();
@@ -433,5 +445,55 @@ describe('CustomFieldProperty', () => {
       expect([text(label), label?.closest('.option')?.getAttribute('title')]).toEqual([word, word]);
       TestBed.resetTestingModule();
     }
+  });
+
+  // Ideas review 4: an idea's Details draw an option as its word alone, a multi-select as its words joined (ideas design, the template's fields: "the word", "the words joined").
+  it('draws options without their glyphs, and a multi-select’s options as words joined, when told to', async () => {
+    const pick = await render(CUSTOMER, CUSTOMER.options[0]?.id, true, { glyphs: false });
+    expect(pick.el.querySelector('app-status-glyph')).toBeNull();
+    expect(text(pick.control()?.querySelector('.option'))).toBe('Northwind');
+    pick.control()?.click();
+    await pick.settle();
+    expect(options()).toEqual(['Northwind', 'Contoso Ltd', 'Tailspin', 'Clear']);
+    expect(document.querySelectorAll('[role="listbox"] app-status-glyph').length).toBe(0);
+    TestBed.resetTestingModule();
+    const both = [PLATFORMS.options[0]!.id, PLATFORMS.options[2]!.id];
+    for (const canEdit of [true, false]) {
+      const multi = await render(PLATFORMS, both, canEdit, { glyphs: false });
+      expect(multi.el.querySelector('app-status-glyph, app-chip')).toBeNull();
+      expect(text(multi.el.querySelector('app-custom-field-property .text'))).toBe('iOS, Web');
+      TestBed.resetTestingModule();
+    }
+    const menu = await render(PLATFORMS, both, true, { glyphs: false });
+    menu.control()?.click();
+    await menu.settle();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+    expect(document.querySelectorAll('[role="menu"] app-status-glyph').length).toBe(0);
+    TestBed.resetTestingModule();
+    const read = await render(CUSTOMER, CUSTOMER.options[0]?.id, false, { glyphs: false });
+    expect(read.el.querySelector('app-status-glyph')).toBeNull();
+    expect(text(read.el.querySelector('app-custom-field-property'))).toBe('Northwind');
+  });
+
+  // Ideas review 4: quiet when empty, the row draws no chevron or pen at rest either, only on hover or focus (ideas design, "Details": "Empty ones read nothing at rest").
+  it('hides an empty quiet row’s chevron and pen at rest with "Set", by opacity alone, and keeps a set row’s', async () => {
+    for (const field of [CUSTOMER, PLATFORMS, RELEASE_NOTE, DUE]) {
+      const { el } = await render(field, null, true, { quiet: true });
+      const part = el.querySelector('app-custom-field-property')!;
+      const icon = el.querySelector('app-custom-field-property .wl-prop app-icon')!;
+      expect([field.name, part.classList.contains('empty'), declared(part, '--prop-mark')]).toEqual(
+        [field.name, true, '0'],
+      );
+      expect(declared(icon, 'opacity')).toContain('var(--prop-mark');
+      expect(declared(el.querySelector('app-custom-field-property .none')!, 'opacity')).toContain(
+        'var(--prop-mark',
+      );
+      TestBed.resetTestingModule();
+    }
+    const set = await render(CUSTOMER, CUSTOMER.options[0]?.id, true, { quiet: true });
+    expect(declared(set.el.querySelector('app-custom-field-property')!, '--prop-mark')).toBe('');
+    TestBed.resetTestingModule();
+    const loud = await render(CUSTOMER, null);
+    expect(declared(loud.el.querySelector('app-custom-field-property')!, '--prop-mark')).toBe('');
   });
 });

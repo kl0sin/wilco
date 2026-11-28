@@ -195,6 +195,51 @@ describe('UpdateStream (ideas plan, task 4.3)', () => {
     expect(done.el.querySelector('ol.ups > li button.more')).not.toBeNull();
   });
 
+  // Ideas review 4: the empty line is an answer, so it waits for the updates to come.
+  it('draws nothing in the stream until the updates answer, then says it is empty', async () => {
+    const server = fakeServer({
+      'GET /issues/IDEA-3/updates?limit=20': ok({ items: [], nextCursor: null }),
+      'GET /ideas/IDEA-3': ok(ideaState(3)),
+      'GET /ideas': ok(pageBoard({ you: { onBoard: true, admin: false } })),
+    });
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((done) => (release = done));
+    let asked = false;
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      if (String(input).includes('/updates')) {
+        asked = true;
+        await held;
+      }
+      return server.fetch(input, init);
+    });
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([]),
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(meAs(jan)) } },
+        { provide: NOW, useValue: () => new Date('2026-11-27T10:00:00') },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    await TestBed.inject(IdeaPageState).open('IDEA-3');
+    const fixture = TestBed.createComponent(UpdateStream);
+    fixture.componentRef.setInput('key', 'IDEA-3');
+    fixture.componentRef.setInput('title', TITLE);
+    fixture.componentRef.setInput('latest', null);
+    fixture.componentRef.setInput('mayPost', true);
+    fixture.detectChanges();
+    await vi.waitFor(() => expect(asked).toBe(true));
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('ol.ups > li')).toBeNull();
+    release?.();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(tidy(el.querySelector('ol.ups > li.none')?.textContent)).toContain(
+        'Nobody has posted an update.',
+      );
+    });
+  });
+
   it('says the stream is empty in words', async () => {
     const { rows } = await render({ pages: [ok({ items: [], nextCursor: null })] });
     expect(tidy(rows()[0]!.textContent)).toBe(
@@ -232,6 +277,8 @@ describe('UpdateStream (ideas plan, task 4.3)', () => {
     expect(toasts.current()?.text).toBe(`Posted on “${TITLE}”`);
     expect(toasts.current()?.action?.label).toBe('Undo');
     toasts.current()!.action!.run();
+    // Undo goes as it runs, so it cannot be pressed twice (ideas review 4).
+    expect(toasts.current()?.action).toBeUndefined();
     await vi.waitFor(() =>
       expect(
         server.calls.some(

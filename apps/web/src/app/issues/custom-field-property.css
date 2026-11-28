@@ -90,12 +90,24 @@ app-chip app-status-glyph {
 .picker {
   --form-field-error-indent: var(--space-8);
 }
-/* Quiet when empty (an idea's Details): "Set" shows only while the row is pointed at or holds focus. */
-:host(.quiet-empty) .none {
-  opacity: 0;
-  transition: opacity var(--dur-fast) var(--curve-out);
+/* An idea's multi-select: its words joined take the row, so the chevron stays at its end. */
+.joined {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-inline-size: 0;
 }
-:host(.quiet-empty:hover) .none,
-:host(.quiet-empty:focus-within) .none {
-  opacity: 1;
+/* Quiet when empty (an idea's Details): "Set" and the trigger's chevron or pen show only while the row is pointed at, holds focus or has its menu open; opacity alone, so nothing moves. --prop-mark is read by the select's own chevron. */
+:host(.quiet-empty.empty) {
+  --prop-mark: 0;
+}
+:host(.quiet-empty.empty:hover),
+:host(.quiet-empty.empty:focus-within),
+:host(.quiet-empty.empty:has([aria-expanded='true'])) {
+  --prop-mark: 1;
+}
+:host(.quiet-empty) .none,
+:host(.quiet-empty) .wl-prop > app-icon {
+  opacity: var(--prop-mark, 1);
+  transition: opacity var(--dur-fast) var(--curve-out);
 }

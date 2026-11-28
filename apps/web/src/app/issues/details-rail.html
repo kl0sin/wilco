@@ -329,6 +329,7 @@
                     [canEdit]="canUpdate() && !readOnly(row)"
                     [error]="fieldErrors()[field.id] ?? null"
                     quietEmpty
+                    [glyphs]="false"
                     (changed)="pickValue(field.id, $event)"
                   />
                 </dd>

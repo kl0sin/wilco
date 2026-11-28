@@ -59,7 +59,7 @@ const CLEAR = '';
   ],
   templateUrl: './custom-field-property.html',
   styleUrl: './custom-field-property.css',
-  host: { '[class.quiet-empty]': 'quietEmpty()' },
+  host: { '[class.quiet-empty]': 'quietEmpty()', '[class.empty]': 'empty()' },
 })
 export class CustomFieldProperty {
   readonly field = input.required<ProjectField>();
@@ -71,6 +71,8 @@ export class CustomFieldProperty {
   readonly error = input<string | null>(null);
   /** An idea's Details (ideas design, "Details"): an empty value reads nothing at rest and "Set" on hover or focus, in place of "None". */
   readonly quietEmpty = input(false, { transform: (value: boolean | '') => value !== false });
+  /** Options drawn with their glyphs, a multi-select's as chips; false on an idea's Details, where an option is its word and a multi-select its words joined (ideas design, the template's fields). */
+  readonly glyphs = input(true);
   readonly changed = output<CustomValue | null>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -165,7 +167,7 @@ export class CustomFieldProperty {
     this.activeOptions().map((option) => ({
       value: option.id,
       label: option.label,
-      glyph: this.optionGlyph(),
+      ...(this.glyphs() ? { glyph: this.optionGlyph() } : {}),
     })),
   );
   /** The options a multi-select holds, retired ones too, for its chips. */

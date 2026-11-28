@@ -1,7 +1,7 @@
 import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import type { Me, ProjectDetail } from '@wilco/contracts';
+import type { IdeaState, Me, ProjectDetail } from '@wilco/contracts';
 import { fakeServer, type Reply } from '../api/testing';
 import { CommandRegistry } from '../commands/command-registry';
 import { IssuePage } from '../issues/issue-page';
@@ -44,7 +44,11 @@ const spoken = (node: Node | null | undefined): string =>
 
 async function render(
   n: 3 | 21 | 5 | 11,
-  { me = OLEK, project = IDEA_PROJECT }: { me?: Me; project?: ProjectDetail } = {},
+  {
+    me = OLEK,
+    project = IDEA_PROJECT,
+    state = ideaState(n),
+  }: { me?: Me; project?: ProjectDetail; state?: IdeaState } = {},
 ) {
   const key = `IDEA-${n}`;
   const server = fakeServer({
@@ -56,7 +60,7 @@ async function render(
     'GET /projects/IDEA/people': ok({ items: Object.values(IDEA_PEOPLE) }),
     [`GET /issues/${key}/links`]: ok({ items: [] }),
     'GET /ideas': ok(pageBoard({ you: { onBoard: me !== EWA, admin: false } })),
-    [`GET /ideas/${key}`]: ok(ideaState(n)),
+    [`GET /ideas/${key}`]: ok(state),
   });
   vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
   TestBed.configureTestingModule({
@@ -136,6 +140,17 @@ describe('the idea’s page (ideas design, "The web: the idea’s page")', () =>
       );
       expect(text('app-idea-head .now')).toBe(
         'On track Jan S. Tue 24 Nov Tunnel test passed at the Northgate depot; car parks are next week. Post an update',
+      );
+    });
+
+    // Ideas review 4: "from … a week ago" only when the share grew since (ideas design, the row's "from" rule).
+    it('leaves "from … a week ago" out when the share a week ago is today’s', async () => {
+      const today = ideaState(3);
+      const { el } = await render(3, {
+        state: { ...today, delivery: { ...today.delivery!, doneWeekAgo: today.delivery!.done } },
+      });
+      expect(tidy(el.querySelector('app-idea-head .share-line')?.textContent)).toBe(
+        '20% in progress · by the end of January, in two months',
       );
     });
 

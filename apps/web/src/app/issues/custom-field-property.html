@@ -16,7 +16,7 @@
     <app-person-label [person]="option.face" [size]="20" />
   } @else {
     <span class="option" [class.whole]="!inTrigger" [attr.title]="option.label">
-      @if (option.color) {
+      @if (option.color && glyphs()) {
         <app-status-glyph [color]="option.color" />
       }
       <span class="option-text">{{ option.label }}</span>
@@ -28,7 +28,7 @@
   <span class="value read">
     @switch (field.type) {
       @case ('select') {
-        @if (fallback().color; as color) {
+        @if (glyphs() && fallback().color; as color) {
           <span class="option" [attr.title]="words()"
             ><app-status-glyph [color]="color" /><span class="option-text">{{
               words()
@@ -39,15 +39,19 @@
         }
       }
       @case ('multi_select') {
-        <span class="chips">
-          @for (option of held(); track option.id) {
-            <app-chip tone="label" [title]="option.label"
-              ><app-status-glyph [color]="option.color" />{{ option.label }}</app-chip
-            >&ngsp;
-          } @empty {
-            <span class="none">{{ noneWord }}</span>
-          }
-        </span>
+        @if (!glyphs()) {
+          <ng-container *ngTemplateOutlet="joined" />
+        } @else {
+          <span class="chips">
+            @for (option of held(); track option.id) {
+              <app-chip tone="label" [title]="option.label"
+                ><app-status-glyph [color]="option.color" />{{ option.label }}</app-chip
+              >&ngsp;
+            } @empty {
+              <span class="none">{{ noneWord }}</span>
+            }
+          </span>
+        }
       }
       @case ('user') {
         @if (person(); as who) {
@@ -80,18 +84,27 @@
           (cdkMenuOpened)="openMenu()"
           (cdkMenuClosed)="closeMenu()"
         >
-          <span class="chips" aria-hidden="true">
-            @for (option of held(); track option.id) {
-              <app-chip tone="label" [title]="option.label"
-                ><app-status-glyph [color]="option.color" />{{ option.label }}</app-chip
-              >&ngsp;
-            } @empty {
-              <span class="none">{{ noneWord }}</span>
+          @if (!glyphs()) {
+            <span class="joined" aria-hidden="true"
+              ><ng-container *ngTemplateOutlet="joined" />
               @if (required()) {
                 &ngsp;<app-chip class="required" tone="warn" i18n>Required</app-chip>
               }
-            }
-          </span>
+            </span>
+          } @else {
+            <span class="chips" aria-hidden="true">
+              @for (option of held(); track option.id) {
+                <app-chip tone="label" [title]="option.label"
+                  ><app-status-glyph [color]="option.color" />{{ option.label }}</app-chip
+                >&ngsp;
+              } @empty {
+                <span class="none">{{ noneWord }}</span>
+                @if (required()) {
+                  &ngsp;<app-chip class="required" tone="warn" i18n>Required</app-chip>
+                }
+              }
+            </span>
+          }
           <app-icon name="chevron-down" [size]="10" />
         </button>
       </app-form-field>
@@ -199,4 +212,11 @@
       </ng-template>
     </app-select>
   </app-form-field>
+</ng-template>
+
+<!-- A multi-select's options as their words joined, one line ending in an ellipsis, whole in its title (an idea's Details). -->
+<ng-template #joined>
+  <span class="text" [class.none]="empty()" [attr.title]="empty() ? null : words()">{{
+    words() || noneWord
+  }}</span>
 </ng-template>

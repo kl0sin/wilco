@@ -674,6 +674,12 @@ describe('DetailsRail, on an idea', () => {
     fixture.componentRef.setInput('ideaGroups', groups);
     await fixture.whenStable();
     expect(control('Customer')).toBeFalsy();
+    // Ideas review 4: an idea's option reads as its word, without the status glyph a delivery issue's rail draws.
+    const customer = el.querySelector('app-custom-field-property')!;
+    expect([customer.querySelector('app-status-glyph'), tidy(customer.textContent ?? '')]).toEqual([
+      null,
+      'Northwind',
+    ]);
     const due = [...el.querySelectorAll('app-custom-field-property')][1]!;
     expect(due.classList).toContain('quiet-empty');
     expect(tidy(due.querySelector('.none')?.textContent ?? '')).toBe('Set');

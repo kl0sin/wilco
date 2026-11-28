@@ -162,6 +162,18 @@ describe('MovePanel, with a required note', () => {
     });
   });
 
+  // Ideas review 4: a note of nothing the API can store (U+0000 alone) is blank: Move refuses it, whatever the button shows.
+  it('refuses a required note of U+0000 alone as blank', async () => {
+    const { fixture, el, confirmed, move, note } = await renderNote(true, WHY);
+    note.value = '\u0000';
+    note.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    move.click();
+    await fixture.whenStable();
+    expect(confirmed).not.toHaveBeenCalled();
+    expect(el.querySelector('.wl-error')?.textContent?.trim()).toBe('Write why first');
+  });
+
   it('keeps an optional note optional under its own label (Shipped)', async () => {
     const { el, confirmed, move } = await renderNote(false, 'What changed for customers?');
     expect(el.querySelector('label')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
