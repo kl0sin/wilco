@@ -98,6 +98,8 @@ export class IdeaActs {
   readonly people = signal<readonly PersonRef[] | null>(null);
   /** The id of the draft last sent and not yet in, kept while its row, health and words stay the same. */
   private sent: { key: string; health: IdeaHealth; body: string; id: string } | null = null;
+  /** The slide running on each row, which the next slide on it takes over from. */
+  private readonly slides = new WeakMap<HTMLElement, Animation>();
 
   /**
    * The composer opening or closing grows or shrinks its row: the rows under it (and the group heads and Show more under it) slide to their new place by transform alone (the reorder motion's length and curve), so nothing below jumps; at once under reduced motion. Rows above it do not move.
@@ -120,16 +122,23 @@ export class IdeaActs {
         const style = getComputedStyle(document.documentElement);
         const duration = parseFloat(style.getPropertyValue('--dur-base')) || 0;
         const easing = style.getPropertyValue('--curve-out').trim() || 'ease-out';
-        for (const row of rows()) {
+        const now = rows();
+        // A slide still running (Update, then Escape at once; another row opened while one closes) stops where it stands before the rows are read, so the next one starts from what is drawn.
+        for (const row of now) this.slides.get(row)?.cancel();
+        for (const row of now) {
           const delta = (before.get(row) ?? NaN) - row.getBoundingClientRect().top;
           if (!delta || typeof row.animate !== 'function') continue;
           const slide = row.animate(
             [{ transform: `translateY(${delta}px)` }, { transform: 'none' }],
             { duration, easing },
           );
+          this.slides.set(row, slide);
           // While it slides, the row is drawn on the card's surface over the composer: opening, the rows uncover it as they go down; closing, they cover it as it fades, so its edge never crosses a line of it in sight.
           Object.assign(row.style, SLIDING);
           slide.onfinish = slide.oncancel = () => {
+            // Only the row's own slide ends it: a stopped one's end comes later, while the next one still runs.
+            if (this.slides.get(row) !== slide) return;
+            this.slides.delete(row);
             for (const name of Object.keys(SLIDING)) row.style.removeProperty(name);
           };
         }
@@ -189,6 +198,8 @@ export class IdeaActs {
     if (!result.ok) {
       // The id holds another update (one taken back meanwhile): the next post is a new one (the issue page's comment does the same).
       if (result.error.code === 'id_conflict') this.sent = null;
+      // The toast before it ("Taken back.") would cover the refusal and Cancel on a narrow screen: the refusal is said under the field alone.
+      this.toasts.dismiss();
       this.refused.set({ key, text: postRefusal(result.error) });
       return;
     }

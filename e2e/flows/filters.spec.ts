@@ -121,12 +121,12 @@ test('filters on the issue list live in the URL: pasted, toggled, Back, cleared,
   // A text that matches nothing: the empty result, said and drawn, with its own Clear filters.
   await page.getByRole('searchbox', { name: 'Filter by title or key' }).fill('tachograph');
   await expect(page).toHaveURL(new RegExp(`\\?text=tachograph&label=sso$`));
-  await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Nothing matches these filters.')).toBeVisible();
   await checkAccessibility(page, 'the empty filtered result');
 
   // A reload keeps the filters.
   await page.reload();
-  await expect(page.getByText('Nothing matches these filters.')).toBeVisible();
+  await expect(page.getByRole('main').getByText('Nothing matches these filters.')).toBeVisible();
   await expect(page.getByRole('searchbox', { name: 'Filter by title or key' })).toHaveValue(
     'tachograph',
   );

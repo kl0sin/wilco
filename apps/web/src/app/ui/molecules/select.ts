@@ -105,6 +105,9 @@ export type SelectLook = 'field' | 'property' | 'pill';
       <!-- Names the trigger through aria-labelledby only: hidden itself, so a reader does not say the field once more before the button. -->
       <span class="tw:sr-only" [id]="labelId" aria-hidden="true">{{ label() }}</span>
     }
+    @if (about()) {
+      <span class="tw:sr-only" [id]="aboutId" aria-hidden="true">{{ about() }}</span>
+    }
     <button
       #trigger
       type="button"
@@ -434,6 +437,8 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   readonly searchLabel = input<string>();
   /** Names the trigger when no form field does ("Role of Piotr"); the value shown follows it in the name. */
   readonly label = input<string>();
+  /** Said after the value in the trigger's name, for a select repeated on each row of a list ("for Fleet map": "Impact very high for Fleet map"), so the name says which row it is on; the visible words stay first. */
+  readonly about = input<string>();
   /** A change runs: the old value stays, a spinner takes the chevron's place, and it does not open. */
   readonly busy = input(false, { transform: booleanAttribute });
   /** The property look without its chevron: a value among others on a list's row (the Ideas row's facts), which reads as a control by its hover alone; its panel opens from the value's start, as the pill's does. */
@@ -466,6 +471,7 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   private readonly base = `wl-select-${++selects}`;
   protected readonly triggerId = this.field?.id ?? `${this.base}-trigger`;
   protected readonly labelId = `${this.base}-label`;
+  protected readonly aboutId = `${this.base}-about`;
   protected readonly valueId = `${this.base}-value`;
   protected readonly listboxId = `${this.base}-listbox`;
   protected readonly pushMargin = PUSH_MARGIN;
@@ -516,11 +522,16 @@ export class Select<T, O extends SelectOption<T> = SelectOption<T>> {
   protected readonly selected = computed(() =>
     this.shown().some((option) => option.value === this.value()) ? [this.value()] : [],
   );
-  /** The field's label (or `label`), then the value shown: the visible text is part of the name. */
-  protected readonly labelledBy = computed(() => {
-    if (this.field) return `${this.field.labelId} ${this.valueId}`;
-    return this.label() ? `${this.labelId} ${this.valueId}` : this.valueId;
-  });
+  /** The field's label (or `label`), then the value shown, then `about`: the visible text is part of the name, first. */
+  protected readonly labelledBy = computed(() =>
+    [
+      this.field ? this.field.labelId : this.label() ? this.labelId : null,
+      this.valueId,
+      this.about() ? this.aboutId : null,
+    ]
+      .filter((id) => id !== null)
+      .join(' '),
+  );
   protected readonly noMatchSentence = computed(() => {
     const query = this.query().trim();
     return this.noMatch()?.(query) ?? $localize`No match for “${query}:query:”.`;

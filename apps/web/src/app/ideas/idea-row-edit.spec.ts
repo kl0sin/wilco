@@ -54,7 +54,7 @@ describe('IdeaRow editing in place', () => {
     document.body.replaceChildren();
   });
 
-  it('draws the owner and each shown list field as the app’s property selects for people on the board, named as the rail names a property: the field, then the value, the words it shows in that order (WCAG 2.5.3)', async () => {
+  it('draws the owner and each shown list field as the app’s property selects for people on the board, named as the rail names a property: the field, then the value, the words it shows in that order (WCAG 2.5.3), then the idea it is on, so a row’s control says its row in a list', async () => {
     const { row } = await renderRows();
     const idea = row('IDEA-3');
     const selects = [...idea.querySelectorAll('.facts app-select')];
@@ -67,7 +67,11 @@ describe('IdeaRow editing in place', () => {
       named(trigger(idea, 'owner')),
       named(trigger(idea, impact.id)),
       named(trigger(idea, IDEA_FIELDS.effort.id)),
-    ]).toEqual(['Owner Jan S.', 'Impact very high', 'Effort high']);
+    ]).toEqual([
+      `Owner Jan S. for ${IDEA_3.title}`,
+      `Impact very high for ${IDEA_3.title}`,
+      `Effort high for ${IDEA_3.title}`,
+    ]);
   });
 
   it('gives a person not on the board none of it: no select, no Update, no button in the row', async () => {
@@ -103,7 +107,7 @@ describe('IdeaRow editing in place', () => {
       named(trigger(row('IDEA-3'), impact.id)),
       toasts.current(),
       document.activeElement,
-    ]).toEqual([null, 'Impact high', null, trigger(row('IDEA-3'), impact.id)]);
+    ]).toEqual([null, `Impact high for ${IDEA_3.title}`, null, trigger(row('IDEA-3'), impact.id)]);
   });
 
   it('changes the owner from the board’s people, found by typing, read once when a menu first opens', async () => {
@@ -155,7 +159,7 @@ describe('IdeaRow editing in place', () => {
     await settle();
     await settle();
     expect([named(trigger(row('IDEA-3'), impact.id)), toasts.current()?.text]).toEqual([
-      'Impact low',
+      `Impact low for ${IDEA_3.title}`,
       'Someone changed this idea meanwhile; it shows their change now.',
     ]);
   });
@@ -172,7 +176,7 @@ describe('IdeaRow editing in place', () => {
     option('high')!.click();
     await settle();
     expect([named(trigger(row('IDEA-3'), impact.id)), toasts.current()?.text]).toEqual([
-      'Impact very high',
+      `Impact very high for ${IDEA_3.title}`,
       'You can no longer change issues in this project.',
     ]);
   });
@@ -203,7 +207,7 @@ describe('IdeaRow editing in place', () => {
   it('offers an empty list field, named at the end of the facts line, as a select that fills it', async () => {
     const { row } = await renderRows({}, withFields(ideasBoard()));
     const idea = row('IDEA-38');
-    expect(named(trigger(idea, area.id))).toBe('Area None');
+    expect(named(trigger(idea, area.id))).toBe(`Area None for ${ideaNumbered(38).title}`);
     expect(trigger(idea, area.id).closest('.empty')).not.toBeNull();
   });
 
@@ -225,7 +229,7 @@ describe('IdeaRow editing in place', () => {
       busy.getAttribute('aria-busy'),
       named(busy),
       document.querySelector('[role="option"]'),
-    ]).toEqual(['true', 'Impact very high', null]);
+    ]).toEqual(['true', `Impact very high for ${IDEA_3.title}`, null]);
   });
 
   it('keeps focus on the field when a first value fills it, and when Clear empties it', async () => {

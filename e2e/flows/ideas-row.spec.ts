@@ -103,9 +103,10 @@ const listKeys = (page: Page, name: string) =>
     .locator('li[data-key]')
     .evaluateAll((items) => items.map((item) => item.getAttribute('data-key')));
 
-/** Holds every motion that starts in the list from now on at its own start, so a check can step their clocks together: the slides by `Element.animate` paused as they are made, the CSS fades by a sheet that pauses every animation in the list (constructed, so it is CSSOM, not an inline style). `window.held()` lists them; `window.release()` lets them all end, which runs the product's end handlers. */
+/** Holds every motion that starts in the list from now on at its own start, so a check can step them on one clock: the slides by `Element.animate` paused as they are made, the CSS fades by a sheet that pauses every animation in the list (constructed, so it is CSSOM, not an inline style); what ran before (a fade that ended and holds its last frame) is left alone. `window.held()` lists them; `window.release()` lets them all end, which runs the product's end handlers. */
 const holdMotion = (page: Page) =>
   page.evaluate(() => {
+    const earlier = new Set(document.getAnimations());
     const slides: Animation[] = [];
     const animate = Element.prototype.animate;
     Element.prototype.animate = function (...args: Parameters<typeof animate>) {
@@ -126,6 +127,7 @@ const holdMotion = (page: Page) =>
         .filter(
           (motion) =>
             motion instanceof CSSAnimation &&
+            !earlier.has(motion) &&
             Number.isFinite(motion.effect!.getComputedTiming().endTime) &&
             (motion.effect as KeyframeEffect).target?.closest('app-idea-groups'),
         ),
@@ -144,13 +146,15 @@ const holdMotion = (page: Page) =>
     });
   });
 
-/** Sets every held motion's clock to `share` of its length and reads the row's moment: the next row's (or group head's) top in the window and whether it is drawn on the card, the composer's opacity and place in the flow, what is drawn at the centre of Post, and the sentence's opacity. */
+/** Sets every held motion's clock to `share` of the time until the last of them ends (one clock: a fade that waits for another starts late on it) and reads the row's moment: the next row's (or group head's) top in the window and whether it is drawn on the card, the composer's opacity and place in the flow, how far below the row's bottom edge any of it is drawn (its box less what clips it), what is drawn at the centre of Post, and the sentence's opacity. */
 const momentAt = (row: Locator, share: number) =>
   row.evaluate((li, share) => {
-    for (const motion of (window as unknown as { held?: () => Animation[] }).held?.() ?? []) {
-      const timing = motion.effect!.getComputedTiming();
-      motion.currentTime = Number(timing.delay) + share * Number(timing.activeDuration);
-    }
+    const held = (window as unknown as { held?: () => Animation[] }).held?.() ?? [];
+    const end = Math.max(
+      0,
+      ...held.map((motion) => Number(motion.effect!.getComputedTiming().endTime)),
+    );
+    for (const motion of held) motion.currentTime = share * end;
     const after = [
       ...document.querySelectorAll<HTMLElement>(
         'app-idea-groups li[data-key], app-idea-groups .gh',
@@ -164,6 +168,12 @@ const momentAt = (row: Locator, share: number) =>
     const hit =
       post && document.elementFromPoint(post.x + post.width / 2, post.y + post.height / 2);
     const say = li.querySelector('.say');
+    // The composer's lowest drawn pixel: its own bottom, or the bottom of the nearest box up to the row that clips it.
+    let drawnBottom = composer ? composer.getBoundingClientRect().bottom : -Infinity;
+    for (let box = composer?.parentElement; box && li.contains(box); box = box.parentElement)
+      if (getComputedStyle(box).overflowY !== 'visible')
+        drawnBottom = Math.min(drawnBottom, box.getBoundingClientRect().bottom);
+    const rowBottom = li.querySelector('app-idea-row')!.getBoundingClientRect().bottom;
     return {
       nextTop: after.getBoundingClientRect().top,
       nextOnCard: getComputedStyle(after).backgroundColor !== 'rgba(0, 0, 0, 0)',
@@ -181,6 +191,7 @@ const momentAt = (row: Locator, share: number) =>
               : 'other',
       },
       say: say && Number(getComputedStyle(say).opacity),
+      below: Math.max(0, drawnBottom - rowBottom),
     };
   }, share);
 
@@ -360,7 +371,7 @@ for (const width of [1440, 390] as const)
         await expect(update).toBeFocused();
         await page.emulateMedia({ reducedMotion: 'no-preference' });
 
-        // Opening and closing read as one movement, the clocks of the slides and the fades stepped together: opening, the rows under it start where they stood and uncover the composer, so a line of it is either uncovered or under the next row drawn on the card, never crossed in sight; closing, the composer leaves the flow at once and fades where it stood while the sentence fades in and the rows slide up over it from where they stood.
+        // Opening and closing read as one movement, the clocks of the slides and the fades stepped together: opening, the rows under it start where they stood and uncover the composer, so a line of it is either uncovered or under the next row drawn on the card, never crossed in sight; closing, the composer leaves the flow at once and fades where it stood, clipped at its row's bottom edge, while the rows slide up over it from where they stood, and the sentence fades in once the composer has gone: never two layers of words, never a pixel of the composer under the row.
         await page.mouse.move(0, 0);
         const shares = [0, 0.25, 0.5, 0.75];
         const nextTop = async () => (await momentAt(row, 0)).nextTop;
@@ -403,12 +414,20 @@ for (const width of [1440, 390] as const)
         await page.evaluate(() => (window as unknown as { release: () => void }).release());
         expect(closing[0]!.nextTop).toBeCloseTo(open, 0);
         expect(closing[0]!.say).toBeLessThan(0.05);
+        // A quarter in, the composer still fades where it stood, out of the flow; three quarters in, the sentence is coming back.
+        expect([closing[0]!.composer?.position, closing[1]!.composer?.position]).toEqual([
+          'absolute',
+          'absolute',
+        ]);
+        expect(closing[1]!.composer!.opacity).toBeGreaterThan(0);
+        expect(closing[3]!.say).toBeGreaterThan(0);
         for (const [at, moment] of closing.entries()) {
           expect(moment.nextOnCard).toBe(true);
-          expect(moment.composer?.position).toBe('absolute');
+          expect(Math.min(moment.composer?.opacity ?? 0, moment.say!)).toBe(0);
+          expect(moment.below).toBe(0);
           if (at > 0) {
-            expect(moment.composer!.opacity).toBeLessThanOrEqual(
-              closing[at - 1]!.composer!.opacity,
+            expect(moment.composer?.opacity ?? 0).toBeLessThanOrEqual(
+              closing[at - 1]!.composer?.opacity ?? 0,
             );
             expect(moment.say!).toBeGreaterThanOrEqual(closing[at - 1]!.say!);
           }
@@ -519,13 +538,20 @@ test('the owner and Impact in place, a 409 from a second page, our order by Alt+
     const level = (row: Row) =>
       impact.options.find((option) => option.id === row.customValues[impact.id])?.label;
     const was = level(shift)!;
+    // Levels picked from what the board says now, each unlike the ones before it (no label inside another, as "high" in "very high"), so a run stopped half-way leaves the next one a pick that sends a PATCH.
+    const labels = impact.options.map((option) => option.label);
+    const unlike = (...taken: string[]) =>
+      labels.find((label) => !taken.some((each) => each.includes(label) || label.includes(each)))!;
+    const mine = unlike(was);
+    const second = unlike(was, mine);
+    const refused = unlike(mine, second);
     const row = page.locator(`li[data-key="${shift.key}"]`);
     const patched = () => answerTo(page, 'PATCH', new RegExp(`/issues/${shift.key}$`));
 
     // The owner: Piotr, saved with the row's version, kept after a reload, then Jan S. again.
     await row.locator('[data-slot="owner"] button').first().click();
     let saved = patched();
-    await page.getByRole('option', { name: 'Piotr' }).click();
+    await page.getByRole('option', { name: 'Piotr', exact: true }).click();
     expect((await saved).request().postDataJSON()).toMatchObject({ version: shift.version });
     expect((await saved).ok()).toBe(true);
     await expect(row.locator('[data-slot="owner"]')).toContainText('Piotr');
@@ -534,20 +560,20 @@ test('the owner and Impact in place, a 409 from a second page, our order by Alt+
     await expect(row.locator('[data-slot="owner"]')).toContainText('Piotr');
     await row.locator('[data-slot="owner"] button').first().click();
     saved = patched();
-    await page.getByRole('option', { name: 'Jan S.' }).click();
+    await page.getByRole('option', { name: 'Jan S.', exact: true }).click();
     expect((await saved).ok()).toBe(true);
     await expect(row.locator('[data-slot="owner"]')).toContainText('Jan S.');
 
-    // Impact: medium, saved with nothing said (no toast, as the rail saves a property), kept after a reload.
+    // Impact: another level, saved with nothing said (no toast, as the rail saves a property), kept after a reload.
     const impactSlot = row.locator(`[data-slot="${impact.id}"]`);
     await impactSlot.locator('button').first().click();
     saved = patched();
-    await page.getByRole('option', { name: 'medium', exact: true }).click();
+    await page.getByRole('option', { name: mine, exact: true }).click();
     expect((await saved).ok()).toBe(true);
-    await expect(impactSlot).toContainText('medium');
+    await expect(impactSlot).toContainText(mine);
     await expect(page.locator('app-toasts .toast')).toHaveCount(0);
     await openList(page);
-    await expect(impactSlot).toContainText('medium');
+    await expect(impactSlot).toContainText(mine);
 
     // A 409: a second page changes Impact first; this page's save is refused, says so, and draws their change.
     const other = await ctx.newPage();
@@ -555,17 +581,17 @@ test('the owner and Impact in place, a 409 from a second page, our order by Alt+
     const otherSlot = other.locator(`li[data-key="${shift.key}"] [data-slot="${impact.id}"]`);
     await otherSlot.locator('button').first().click();
     const theirs = answerTo(other, 'PATCH', new RegExp(`/issues/${shift.key}$`));
-    await other.getByRole('option', { name: 'high', exact: true }).click();
+    await other.getByRole('option', { name: second, exact: true }).click();
     expect((await theirs).ok()).toBe(true);
     await other.close();
     await impactSlot.locator('button').first().click();
     saved = patched();
-    await page.getByRole('option', { name: 'low', exact: true }).click();
+    await page.getByRole('option', { name: refused, exact: true }).click();
     expect((await saved).status()).toBe(409);
     await expect(
       page.getByText('Someone changed this idea meanwhile; it shows their change now.'),
     ).toBeVisible();
-    await expect(impactSlot).toContainText('high');
+    await expect(impactSlot).toContainText(second);
     await impactSlot.locator('button').first().click();
     saved = patched();
     await page.getByRole('option', { name: was, exact: true }).click();

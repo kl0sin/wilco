@@ -130,6 +130,7 @@ function valueWords(
                   [searchLabel]="findLabel"
                   [noMatch]="nobody"
                   [label]="ownerWord"
+                  [about]="about()"
                   (pointerdown)="acts!.wantPeople()"
                   (focusin)="acts!.wantPeople()"
                   (picked)="pickOwner($event)"
@@ -169,6 +170,7 @@ function valueWords(
                   [fallback]="shownOf(fact.field)"
                   [busy]="acts!.isSaving(row.key, fact.id)"
                   [label]="fact.field.name"
+                  [about]="about()"
                   (picked)="pickField(fact.field, $event)"
                 >
                   <ng-template
@@ -214,6 +216,7 @@ function valueWords(
                   [fallback]="shownOf(field)"
                   [busy]="acts!.isSaving(row.key, field.id)"
                   [label]="field.name"
+                  [about]="about()"
                   (picked)="pickField(field, $event)"
                 >
                   <ng-template
@@ -307,6 +310,10 @@ function valueWords(
     }
     :host(.no-state) {
       grid-template-columns: minmax(0, 1fr);
+    }
+    /* While its composer fades out of the flow, the row clips it at its own edge: nothing of it shows under the row the rows below slide up to. */
+    :host:has(app-update-composer.leaving) {
+      overflow: clip;
     }
     :host(:hover) {
       background-color: var(--hover);
@@ -468,6 +475,8 @@ export class IdeaRow {
   /** What people on the board do on the row; absent where the row is only drawn (the styleguide's samples of the list). */
   protected readonly acts = inject(IdeaActs, { optional: true });
   protected readonly ownerWord = $localize`Owner`;
+  /** Said after a select's own words, so in a list each one names its idea ("Impact very high for …"). */
+  protected readonly about = computed(() => $localize`for ${this.idea().title}:title:`);
   protected readonly findLabel = $localize`Find a person`;
   protected readonly nobody = (query: string) =>
     $localize`Nobody matches “${query}:query:”. Check the spelling.`;

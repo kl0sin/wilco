@@ -207,7 +207,7 @@ import { UpdateComposer, type UpdateDraft } from './update-composer';
       text-wrap: pretty;
       white-space: pre-line;
     }
-    /* The composer closing and the sentence coming back are one movement with the rows' slide: the composer leaves the flow at once, so the rows slide up over it, and fades out where it stood while the sentence fades in under it. */
+    /* The composer closing and the sentence coming back are one movement with the rows' slide: the composer leaves the flow at once, so the rows slide up over it, and fades out where it stood, clipped at its row's edge (the row's :has rule); the sentence fades in once it has gone, so two lines of words are never drawn on each other. */
     .tail {
       position: relative;
     }
@@ -218,7 +218,7 @@ import { UpdateComposer, type UpdateDraft } from './update-composer';
       animation: wl-fade-out var(--dur-fast) var(--curve-out) both;
     }
     .say-in {
-      animation: wl-fade-in var(--dur-base) var(--curve-out) both;
+      animation: wl-fade-in var(--dur-base) var(--curve-out) var(--dur-fast) both;
     }
     .say.bare {
       color: var(--text3);

@@ -470,6 +470,80 @@ describe('the composer on a row (ideas plan, task 3.1)', () => {
     expect([ids.length, ids[0] === ids[1], fieldOf(row('IDEA-3'))]).toEqual([2, true, null]);
   });
 
+  it('withdraws the toast before it when a post is refused, so nothing covers the refusal and Cancel under the field', async () => {
+    const { row, settle, toasts } = await renderRows({
+      'POST /issues/IDEA-3/updates': {
+        status: 500,
+        body: { statusCode: 500, code: 'internal', message: 'Oops' },
+      },
+    });
+    toasts.show('Taken back.', 'done');
+    updateOf(row('IDEA-3'))!.click();
+    await settle();
+    typeIn(fieldOf(row('IDEA-3'))!, 'Car parks next week.');
+    key(fieldOf(row('IDEA-3'))!, 'Enter');
+    await settle();
+    expect([
+      row('IDEA-3').querySelector('app-update-composer .why')?.textContent?.trim(),
+      toasts.current(),
+    ]).toEqual(['The update was not posted. Try again.', null]);
+  });
+
+  it('lets a second slide on a row take over from the first: the first is stopped, and its late end leaves the row drawn on the card while the second runs', async () => {
+    // jsdom has no layout and no motion: every reading of a row's place differs, so each open and close slides every row; each animation is recorded, its end events fired by hand, late, as the browser fires them.
+    interface Slide {
+      row: HTMLElement;
+      cancel: ReturnType<typeof vi.fn>;
+      onfinish?: () => void;
+      oncancel?: () => void;
+    }
+    const slides: Slide[] = [];
+    let readings = 0;
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    Object.defineProperty(Element.prototype, 'animate', {
+      configurable: true,
+      value: function (this: HTMLElement) {
+        const slide: Slide = { row: this, cancel: vi.fn() };
+        slides.push(slide);
+        return slide;
+      },
+    });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(
+      () => ({ top: ++readings }) as DOMRect,
+    );
+    try {
+      const { row, settle } = await renderRows();
+      updateOf(row('IDEA-7'))!.click();
+      await settle();
+      const under = slides.at(-1)!.row;
+      const first = slides.filter((slide) => slide.row === under);
+      // Update again at once: the composer closes while the opening slide still runs.
+      updateOf(row('IDEA-7'))!.click();
+      await settle();
+      const [opening, closing] = slides.filter((slide) => slide.row === under);
+      expect([
+        first.length,
+        opening!.cancel.mock.calls.length,
+        closing!.cancel.mock.calls.length,
+      ]).toEqual([1, 1, 0]);
+      opening!.oncancel!();
+      expect([under.style.position, under.style.zIndex, under.style.background]).toEqual([
+        'relative',
+        '1',
+        'var(--card)',
+      ]);
+      closing!.onfinish!();
+      expect([under.style.position, under.style.zIndex, under.style.background]).toEqual([
+        '',
+        '',
+        '',
+      ]);
+    } finally {
+      delete (Element.prototype as { animate?: unknown }).animate;
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('on id_conflict keeps the text, says the draft was posted before, and the next post goes with a new id', async () => {
     const { row, settle, server } = await renderRows({
       'POST /issues/IDEA-3/updates': [
