@@ -31,6 +31,7 @@ const EPIC = kind(4, 'Epic');
       [busy]="busy()"
       [disabled]="disabled()"
       [framed]="framed()"
+      [dense]="dense()"
       (moved)="moves.push($event)"
     >
       <ng-template appReorderRow [appReorderRowOf]="items()" let-item let-index="index">
@@ -52,6 +53,7 @@ class Host {
   readonly busy = signal(false);
   readonly disabled = signal(false);
   readonly framed = signal(true);
+  readonly dense = signal(false);
   readonly moves: { from: number; to: number }[] = [];
   readonly nameOf = (item: Kind) => item.name;
   readonly idOf = (item: Kind) => item.id;
@@ -101,6 +103,15 @@ describe('ReorderList', () => {
       (node) => node.getAttribute('aria-label') ?? node.textContent?.trim(),
     );
     expect(order).toEqual(['Move Incident up', 'Move Incident down', 'More for Incident']);
+  });
+
+  it('in a menu panel is dense: 34 px rows with no hairline, the Move buttons kept for the keyboard and touch and shown on hover and focus', async () => {
+    const { el, fixture, button } = await render();
+    expect(el.querySelector('app-reorder-list')?.classList.contains('dense')).toBe(false);
+    fixture.componentInstance.dense.set(true);
+    await fixture.whenStable();
+    expect(el.querySelector('app-reorder-list')?.classList.contains('dense')).toBe(true);
+    expect(button('Move Incident up')).toBeDefined();
   });
 
   it('moves an item up and down with its buttons and emits from and to', async () => {

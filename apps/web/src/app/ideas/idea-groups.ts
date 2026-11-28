@@ -195,8 +195,9 @@ export class IdeaGroups {
   private readonly grouped = computed<IdeaGroup[]>(() => {
     const board = this.board();
     if (!board) return [];
-    const sorted = sortIdeas(board.items, board.view.sort, board.fields);
-    return groupIdeas(sorted, board.view.group, board.fields, board.statuses);
+    const names = new Map((this.acts?.people() ?? []).map((person) => [person.id, person.name]));
+    const sorted = sortIdeas(board.items, board.view.sort, board.fields, names);
+    return groupIdeas(sorted, board.view.group, board.fields, board.statuses, names);
   });
   protected readonly groups = computed(() => {
     const board = this.board();

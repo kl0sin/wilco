@@ -78,6 +78,7 @@ let lists = 0;
 /** A list whose order a person changes (docs/design/design-system.md 5.5 Reorderable list, settings-controls frame 02): rows in a list card, each with a pointer-only drag handle (out of the tab order and hidden from assistive technology), the page's content, Move up and Move down (always in sight: the keyboard and touch path; none on the first row up or the last row down, their slot kept) and the page's end template. A move shows at once and the answer settles it (plan M7 Task 16, "Pending order"): the list draws its pending order inside a view transition (each row named `row-<id>` only while it slides; the page itself stays still), emits `moved`, and the page sends the command with `busy` on. When `busy` goes off, an answer in the same order clears the pending order without a change and says "Bug moved to position 2.", any other answer slides the row back and says "Bug was not moved."; nothing is said at the press. Focus stays on the pressed button, or goes to the row's other Move button when the pressed one is gone. Rows added later enter with `wl-enter`, rows removed fade out. Under reduced motion every move is instant. */
 @Component({
   selector: 'app-reorder-list',
+  host: { '[class.dense]': 'dense()' },
   imports: [NgTemplateOutlet, ButtonDirective, Icon],
   template: `
     <ul class="wl-list" [class.bare]="!framed()" [attr.aria-label]="label()">
@@ -224,6 +225,28 @@ let lists = 0;
       outline-offset: calc(-1 * var(--space-4));
       background: color-mix(in srgb, var(--strip-track) 50%, transparent);
     }
+    /* Dense: a list inside a menu panel (the Ideas list's Columns, as its prototype draws it): 34 px rows with no hairline between them, hover's fill, and Move up and Move down only while the pointer or focus is on the row, always on a touch screen. */
+    :host(.dense) .row {
+      column-gap: var(--space-8);
+      min-block-size: calc(var(--control-md) + var(--space-2));
+      padding: 0 var(--space-6) 0 var(--space-4);
+      border-radius: var(--radius-md);
+      box-shadow: none;
+      background: none;
+      transition: var(--transition-colors);
+    }
+    :host(.dense) .row:hover {
+      background: var(--hover);
+    }
+    :host(.dense) .end {
+      min-block-size: var(--control-sm);
+    }
+    @media (hover: hover) {
+      :host(.dense) .row:not(:hover, :focus-within) .move,
+      :host(.dense) .row:not(:hover, :focus-within) .slot {
+        display: none;
+      }
+    }
     @media (width < 640px) {
       :host {
         --reorder-move: var(--control-xxl);
@@ -256,6 +279,8 @@ export class ReorderList<T> {
   readonly framed = input(true);
   /** The id of a row being edited in place (a rename): its Move buttons give way to the editor's own Save and Cancel. */
   readonly editing = input<string | null>(null);
+  /** Inside a menu panel: compact rows, the Move buttons shown on hover, focus and touch (see the styles). */
+  readonly dense = input(false);
   readonly moved = output<{ from: number; to: number }>();
 
   protected readonly row = contentChild.required<ReorderRowTemplate<T>>(ReorderRowTemplate);

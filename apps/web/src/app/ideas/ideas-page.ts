@@ -13,7 +13,7 @@ import {
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { ideaMatches, type IdeaFilters } from '@wilco/contracts';
+import { ideaMatches, type BoardField, type IdeaFilters } from '@wilco/contracts';
 import type { Refusal } from '../api/api-client';
 import { CommandRegistry, type CommandVerb } from '../commands/command-registry';
 import { opensOnKey } from '../commands/page-keys';
@@ -39,6 +39,8 @@ import { IdeaOpen } from './idea-open';
 import { IdeasFilterBar, type IdeaFilterChange } from './ideas-filter-bar';
 import { IdeasShowing } from './ideas-showing';
 import { IdeasStore } from './ideas.store';
+import { IdeaViews } from './idea-views';
+import { ViewMenus } from './view-menus';
 
 /** What a refused start says. */
 function startRefusal(code: string): string {
@@ -66,7 +68,7 @@ function addRefusal(error: Refusal): string {
 @Component({
   selector: 'app-ideas-page',
   host: { class: 'wl-ideas-page', '(document:keydown)': 'key($event)' },
-  providers: [IdeaActs],
+  providers: [IdeaActs, IdeaViews],
   imports: [
     RouterLink,
     ButtonDirective,
@@ -83,6 +85,7 @@ function addRefusal(error: Refusal): string {
     IdeasFilterBar,
     Segmented,
     Briefing,
+    ViewMenus,
   ],
   template: `
     @let board = store.board();
@@ -135,6 +138,16 @@ function addRefusal(error: Refusal): string {
             (wanted)="acts.wantPeople()"
           />
         }
+        @if (form === 'list' && board && !brief()) {
+          <app-idea-view-menus
+            ngProjectAs="[filters]"
+            [board]="board"
+            [add]="views.add"
+            [saveOptions]="views.saveOptions"
+            (changed)="views.change($event)"
+            (added)="showField($event)"
+          />
+        }
       </app-page-header>
       @if (form === 'none') {
         <app-empty-state
@@ -175,7 +188,11 @@ function addRefusal(error: Refusal): string {
           [revision]="filterKey()"
           [clearable]="filtered() && !noMatch()"
           [reader]="reader()"
+          [mine]="!brief() && board?.view?.mine === true"
+          [onBoard]="board?.you?.onBoard === true"
           (clear)="clear()"
+          (resetView)="views.reset()"
+          (makeDefault)="views.makeDefault()"
         />
         <div
           role="tabpanel"
@@ -299,6 +316,10 @@ function addRefusal(error: Refusal): string {
     .new {
       gap: var(--space-8);
     }
+    /* The prototype's find field (196 px), so the filters and Group, Sort and Columns share one line at 1440. */
+    app-ideas-filter-bar {
+      --filter-text-width: 196px;
+    }
     .list app-page-state,
     .none {
       display: block;
@@ -347,6 +368,7 @@ function addRefusal(error: Refusal): string {
 export class IdeasPage {
   protected readonly store = inject(IdeasStore);
   protected readonly acts = inject(IdeaActs);
+  protected readonly views = inject(IdeaViews);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly params = toSignal(this.route.queryParamMap, { requireSync: true });
@@ -501,6 +523,19 @@ export class IdeasPage {
         { injector: this.injector },
       );
     });
+  }
+
+  /** A field added from Columns: its empty slot named on every row for this visit, and a list field's menu open on the first row. */
+  protected showField(field: BoardField): void {
+    this.acts.fresh.set(field.id);
+    if (field.type !== 'select') return;
+    afterNextRender(
+      () =>
+        this.host
+          .querySelector<HTMLElement>(`li[data-key] [data-slot="${CSS.escape(field.id)}"] button`)
+          ?.click(),
+      { injector: this.injector },
+    );
   }
 
   /** New idea, C and the command menu's New idea: focus in the adder. */

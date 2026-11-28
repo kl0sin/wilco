@@ -492,5 +492,122 @@ for (const width of [1440, 390]) {
         await checkAccessibility(page, 'the styleguide with the Ideas filters and More open');
       });
     });
+
+    test.describe(`the view at ${width} px, ${colorScheme}`, () => {
+      const view = (page: Page) => page.locator('app-ideas-view-parts');
+      test.beforeEach(async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme });
+        await page.goto('/styleguide');
+        await expect(page.getByRole('heading', { level: 2, name: 'Ideas: view' })).toBeVisible();
+      });
+
+      test('Group, Sort and Columns are quiet text buttons on the filter bar’s line, at its pills’ height; one View menu at 390', async ({
+        page,
+      }) => {
+        const line = view(page).locator('[data-sample="controls"]');
+        const group = line.getByRole('button', { name: /^Group/ });
+        const pill = line.locator('app-filter-pill .pill').first();
+        if (width === 1440) {
+          await expect(group).toHaveText('Group: Horizon');
+          await expect(line.getByRole('button', { name: /^Sort/ })).toHaveText('Sort: Our order');
+          const [a, b] = [await box(group), await box(pill)];
+          expect(Math.round(a.y + a.height / 2)).toBe(Math.round(b.y + b.height / 2));
+          expect(Math.round(a.height)).toBe(Math.round(b.height));
+          const rest = await group.evaluate((node) => {
+            const style = getComputedStyle(node);
+            return [style.boxShadow, style.backgroundColor];
+          });
+          expect(rest).toEqual(['none', 'rgba(0, 0, 0, 0)']);
+          expect(
+            await group.locator('b').evaluate((node) => getComputedStyle(node).fontWeight),
+          ).toBe('650');
+          await expect(line.getByRole('button', { name: 'View' })).toBeHidden();
+          // With filters in use the line has no room for the three: one View menu, on the same line, so nothing under it moves.
+          const filtered = view(page).locator('[data-sample="controls-filtered"]');
+          const compact = filtered.getByRole('button', { name: 'View' });
+          await expect(compact).toBeVisible();
+          await expect(filtered.getByRole('button', { name: /^Group/ })).toBeHidden();
+          const [c, p] = [
+            await box(compact),
+            await box(filtered.locator('app-filter-pill .pill').first()),
+          ];
+          expect(Math.round(c.y + c.height / 2)).toBe(Math.round(p.y + p.height / 2));
+          await group.click();
+          await expect(page.getByRole('menuitemradio', { name: 'Area' })).toBeVisible();
+          await checkAccessibility(page, 'the styleguide with the Group menu open');
+          await page.keyboard.press('Escape');
+        } else {
+          await expect(group).toBeHidden();
+          await line.getByRole('button', { name: 'View' }).click();
+          await expect(
+            page
+              .getByRole('group', { name: 'Group by' })
+              .getByRole('menuitemradio', { name: 'Horizon' }),
+          ).toBeVisible();
+          await expect(page.getByRole('menuitem', { name: 'Columns…' })).toBeVisible();
+        }
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          ),
+        ).toBe(0);
+        await checkAccessibility(page, 'the styleguide with the view’s controls');
+      });
+
+      test('the view’s line stands on the Showing line, its words quiet and underlined only on hover or focus', async ({
+        page,
+      }) => {
+        const sample = view(page).locator('[data-sample="view-line"]');
+        const summary = await box(sample.locator('app-result-summary'));
+        const yours = await box(sample.getByText('Your view.'));
+        if (width === 1440) {
+          // At 1440 on the Showing line's own line; at 390 it wraps under the sentence, inside the page.
+          expect(Math.round(yours.y + yours.height / 2)).toBe(
+            Math.round(summary.y + summary.height / 2),
+          );
+          expect((await box(sample.locator('p.summary'))).height).toBe(24);
+        } else expect(yours.x + yours.width).toBeLessThanOrEqual(width);
+        const reset = sample.getByRole('button', { name: 'Reset to the board’s' });
+        expect(await reset.evaluate((node) => getComputedStyle(node).textDecorationLine)).toBe(
+          'none',
+        );
+        await reset.hover();
+        expect(await reset.evaluate((node) => getComputedStyle(node).textDecorationLine)).toBe(
+          'underline',
+        );
+      });
+
+      test('the Columns panel: the reorder list’s rows at the prototype’s 34 px, every checkbox at one x, the shared field said, Add a field opening its form', async ({
+        page,
+      }) => {
+        const panel = view(page).locator('[data-sample="columns"] app-columns-panel');
+        const rows = panel.locator('app-reorder-list li');
+        expect(await rows.count()).toBe(7);
+        // Every row 34 px; at 390 the grouping column says "Shown as the groups" under its name, so that one row is taller.
+        const heights = await rows.evaluateAll((all) =>
+          all
+            .filter((node) => !node.querySelector('.grouped.under') || innerWidth >= 640)
+            .map((node) => Math.round(node.getBoundingClientRect().height)),
+        );
+        expect(heights.length).toBe(width === 1440 ? 7 : 6);
+        for (const height of heights) expect(height).toBe(34);
+        const xs = await panel
+          .locator('input[type="checkbox"]')
+          .evaluateAll((all) => all.map((node) => Math.round(node.getBoundingClientRect().x)));
+        expect(new Set(xs).size).toBe(1);
+        await expect(
+          panel.getByText('Shared with another project: an Admin changes its options.'),
+        ).toBeVisible();
+        await panel.getByRole('button', { name: 'Add a field' }).click();
+        await expect(panel.getByLabel('Name')).toBeFocused();
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+          ),
+        ).toBe(0);
+        await checkAccessibility(page, 'the styleguide with Add a field open');
+      });
+    });
   }
 }

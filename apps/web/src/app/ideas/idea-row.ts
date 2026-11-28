@@ -203,7 +203,9 @@ function valueWords(
             @if (edits()) {
               <span
                 class="fact empty"
-                [class.kept]="acts!.lastSaved() === row.key + ' ' + field.id"
+                [class.kept]="
+                  acts!.lastSaved() === row.key + ' ' + field.id || acts!.fresh() === field.id
+                "
                 [attr.data-slot]="field.id"
               >
                 <app-select

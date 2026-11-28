@@ -1,5 +1,6 @@
 <form
-  class="wl-card form"
+  class="form"
+  [class.wl-card]="framed()"
   novalidate
   [attr.aria-labelledby]="id"
   (submit)="$event.preventDefault(); submit()"

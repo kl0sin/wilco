@@ -1,4 +1,7 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { convertToParamMap } from '@angular/router';
+import { IdeasShowing } from './ideas-showing';
 import { IDEA_FIELDS, IDEA_PEOPLE, STAGES, ideasBoard } from './testing';
 import {
   barFields,
@@ -135,5 +138,60 @@ describe('the Showing line', () => {
       'Showing ideas where category is Quick win.',
       'Showing ideas with no area.',
     ]);
+  });
+});
+
+@Component({
+  imports: [IdeasShowing],
+  template: `
+    <app-ideas-showing
+      [text]="text"
+      [mine]="mine()"
+      [onBoard]="onBoard()"
+      (resetView)="said.push('reset')"
+      (makeDefault)="said.push('default')"
+    />
+  `,
+})
+class Line {
+  readonly text = 'Showing all ideas.';
+  readonly mine = signal(false);
+  readonly onBoard = signal(true);
+  readonly said: string[] = [];
+}
+
+describe('the view’s line on the Showing line', () => {
+  async function line(mine: boolean, onBoard: boolean) {
+    const fixture = TestBed.createComponent(Line);
+    fixture.componentInstance.mine.set(mine);
+    fixture.componentInstance.onBoard.set(onBoard);
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    const button = (name: string) =>
+      [...el.querySelectorAll('button')].find((each) => each.textContent?.trim() === name);
+    return { el, button, said: fixture.componentInstance.said };
+  }
+
+  it('is not drawn while the person has no view of their own, even one equal to the board’s', async () => {
+    const { el } = await line(false, true);
+    expect(el.textContent).not.toContain('Your view.');
+    expect(el.querySelectorAll('button').length).toBe(0);
+  });
+
+  it('says “Your view.” in the line, with Reset to the board’s and Make this the board’s default as quiet words', async () => {
+    const { el, button, said } = await line(true, true);
+    const view = el.querySelector('.summary .view');
+    expect(view?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Your view. Reset to the board’s Make this the board’s default',
+    );
+    button('Reset to the board’s')!.click();
+    button('Make this the board’s default')!.click();
+    expect(said).toEqual(['reset', 'default']);
+  });
+
+  it('gives a reader not on the board their own view back, never the board’s default', async () => {
+    const { button } = await line(true, false);
+    expect(button('Reset to the board’s')).toBeDefined();
+    expect(button('Make this the board’s default')).toBeUndefined();
   });
 });

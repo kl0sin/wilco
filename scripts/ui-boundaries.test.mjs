@@ -54,6 +54,8 @@ const STYLEGUIDE_SHOWS = [
   'ideas/ideas-filter-bar.ts',
   'ideas/ideas-showing.ts',
   'ideas/update-composer.ts',
+  'ideas/view-menus.ts',
+  'ideas/columns-panel.ts',
   'ideas/testing.ts',
   'settings/deleted-row.ts',
   'settings/time-zones.ts',
@@ -99,6 +101,8 @@ const FEATURE_DOORS = [
   // Delivered by attaches with the links' picker and its search, in the card (ideas design, "The web: the idea's page").
   { from: 'ideas/delivered-by.ts', to: 'issues/link-picker.ts' },
   { from: 'ideas/delivered-by.ts', to: 'issues/link-search.ts' },
+  // Columns opens the settings' field form for a board field's options, the same form, loaded when first opened (ideas design, "Columns").
+  { from: 'ideas/columns-panel.ts', to: 'settings/field-form.ts' },
 ];
 /** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages; `fromPath` finds a feature door. */
 function refusal(from, to, toPath, fromPath) {
@@ -202,6 +206,7 @@ test('allows what the table of section 6.4 allows', () => {
       'issues/issue-page.ts': "import { H } from '../ideas/idea-sections';",
       'ideas/delivered-by.ts':
         "import { P } from '../issues/link-picker';\nimport { L } from '../issues/link-search';",
+      'ideas/columns-panel.ts': "import { F } from '../settings/field-form';",
     }),
     [],
   );

@@ -8,6 +8,8 @@ import { stateView } from '../ideas/idea-words';
 import type { UpdateDraft } from '../ideas/update-composer';
 import { IdeasFilterBar } from '../ideas/ideas-filter-bar';
 import { IdeasShowing } from '../ideas/ideas-showing';
+import { ColumnsPanel, type FieldResult } from '../ideas/columns-panel';
+import { ViewMenus } from '../ideas/view-menus';
 import {
   IDEA_FIELDS,
   IDEA_PEOPLE,
@@ -285,4 +287,74 @@ export class IdeasFilterParts {
     },
     { text: this.said({ health: ['at_risk'], owner: [IDEA_PEOPLE.tom.id] }), clearable: true },
   ];
+}
+
+/** Never answers in the styleguide: its forms stay as a test leaves them. */
+const NO_ANSWER = (): Promise<FieldResult> => new Promise<FieldResult>(() => undefined);
+
+/** How the Ideas list is drawn (ideas plan, task 5.4), the product's own parts: Group, Sort and Columns beside the filter bar on one line (one "View" menu below 640 px, or when filters in use leave the line no room), the view's line on the Showing line, and the Columns panel as it opens, on the app's menu panel, with a field shared with another project; a test opens its Add a field. Invented data only. */
+@Component({
+  selector: 'app-ideas-view-parts',
+  imports: [ColumnsPanel, IdeasFilterBar, IdeasShowing, ViewMenus],
+  template: `
+    <div class="line" [attr.data-sample]="'controls'">
+      <app-ideas-filter-bar [filters]="{}" [board]="board" [people]="people" />
+      <app-idea-view-menus [board]="board" [add]="add" [saveOptions]="save" />
+    </div>
+    <div class="line" [attr.data-sample]="'controls-filtered'">
+      <app-ideas-filter-bar [filters]="filtered" [board]="board" [people]="people" />
+      <app-idea-view-menus [board]="board" [add]="add" [saveOptions]="save" />
+    </div>
+    <div [attr.data-sample]="'view-line'">
+      <app-ideas-showing [text]="showing" [mine]="true" [onBoard]="true" />
+    </div>
+    <div class="wl-menu-panel panel" [attr.data-sample]="'columns'">
+      <app-columns-panel [board]="shared" [add]="add" [saveOptions]="save" />
+    </div>
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-16);
+    }
+    /* The page header's filters line (page-header.ts .filters): the bar, then the view's controls at its end. */
+    .line {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-8);
+    }
+    /* As wide as the list's page at 1440 (1128 px between the gutters), so the line holds what the page's line holds. */
+    .line {
+      --list-width: 1128px;
+      max-inline-size: var(--list-width);
+    }
+    .line app-ideas-filter-bar {
+      --filter-text-width: 196px;
+    }
+    .panel {
+      --menu-min-width: 0;
+      --columns-width: 340px;
+      inline-size: min(var(--columns-width), 100%);
+      padding: var(--space-8) var(--space-6) var(--space-6);
+    }
+  `,
+})
+export class IdeasViewParts {
+  protected readonly board = ideasBoard({ view: { ...ideasBoard().view, mine: true } });
+  protected readonly shared = ideasBoard({
+    fields: Object.values(IDEA_FIELDS).map((field) =>
+      field.id === IDEA_FIELDS.area.id ? { ...field, shared: true } : field,
+    ),
+  });
+  protected readonly people = Object.values(IDEA_PEOPLE);
+  protected readonly showing = $localize`Showing all ideas.`;
+  /** Two filters in use: the line has no room for the three, which become the one View menu. */
+  protected readonly filtered: IdeaFilters = {
+    health: ['at_risk'],
+    fields: { [IDEA_FIELDS.area.id]: [pickOf(IDEA_FIELDS.area, 'Billing')] },
+  };
+  protected readonly add = NO_ANSWER;
+  protected readonly save = NO_ANSWER;
 }

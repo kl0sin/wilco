@@ -69,6 +69,8 @@ export class FieldForm {
   /** The field edited, or null to create one. */
   readonly field = input<CustomField | null>(null);
   readonly busy = input(false);
+  /** False inside a panel that is the box already (the Ideas list's Columns): no card of its own. */
+  readonly framed = input(true);
   /** The server's refusal of the last submit, by body field (`name`, `options`). */
   readonly errors = input<Readonly<Record<string, string>>>({});
   readonly submitted = output<CreateField | Omit<ChangeField, 'version'>>();

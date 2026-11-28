@@ -17,6 +17,19 @@ import { ResultSummary } from '../ui/atoms/result-summary';
           >You can read everything here; anyone on the board can add you to change it.</span
         >
       }
+      @if (mine()) {
+        <span class="view">
+          <span class="yours" i18n>Your view.</span>&ngsp;
+          <button type="button" class="quiet" (click)="resetView.emit()" i18n>
+            Reset to the board’s
+          </button>
+          @if (onBoard()) {
+            <button type="button" class="quiet" (click)="makeDefault.emit()" i18n>
+              Make this the board’s default
+            </button>
+          }
+        </span>
+      }
     </p>
   `,
   styles: `
@@ -35,6 +48,38 @@ import { ResultSummary } from '../ui/atoms/result-summary';
     .reader {
       color: var(--text3);
     }
+    /* The view's line (the prototype's .vline): at the line's end, quiet words that underline on hover and focus. */
+    .view {
+      display: inline-flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-4) var(--space-14);
+      margin-inline-start: auto;
+    }
+    .yours {
+      color: var(--text3);
+    }
+    /* Quiet words on a 24 px target, the line's own height. */
+    .quiet {
+      display: inline-flex;
+      align-items: center;
+      min-block-size: var(--space-24);
+      padding: 0;
+      border: 0;
+      border-radius: var(--radius-sm);
+      background: none;
+      font: inherit;
+      font-weight: var(--fw-medium);
+      color: var(--text2);
+      cursor: pointer;
+    }
+    .quiet:is(:hover, :focus-visible) {
+      color: var(--text);
+      text-decoration: underline;
+      text-decoration-color: var(--control-ring);
+      --underline-offset: 3px;
+      text-underline-offset: var(--underline-offset);
+    }
   `,
 })
 export class IdeasShowing {
@@ -45,5 +90,10 @@ export class IdeasShowing {
   readonly revision = input<unknown>(undefined);
   readonly clearable = input(false);
   readonly reader = input(false);
+  /** The person has a view of their own: the view's line, with the way back and, for people on the board, the way to share it. */
+  readonly mine = input(false);
+  readonly onBoard = input(false);
   readonly clear = output<void>();
+  readonly resetView = output<void>();
+  readonly makeDefault = output<void>();
 }

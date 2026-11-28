@@ -12,6 +12,7 @@ import {
   type Issue,
   type Project,
   type StatusUpdate,
+  viewFallback,
 } from '@wilco/contracts';
 import { ApiClient, type ApiResult } from '../api/api-client';
 import { trackPending } from '../api/pending';
@@ -69,7 +70,13 @@ export class IdeasStore {
     const answer = this.answer();
     return answer.personId === this.personId() ? answer : null;
   });
-  readonly board = computed(() => this.mine()?.board ?? null);
+  /** The board, its view as the list can draw it: a stored view never breaks the list (ideas design, "A stored view never breaks the list"). */
+  readonly board = computed(() => {
+    const board = this.mine()?.board ?? null;
+    if (!board) return null;
+    const view = viewFallback(board.view, board.fields, board.boardView);
+    return { ...board, view: { ...view, mine: board.view.mine } };
+  });
   readonly state = computed<BoardState>(() => this.mine()?.state ?? 'loading');
   private readonly spot = signal<(Spot & { personId: string | null }) | null>(null);
   /** The row the list was left from, until Back takes it. */
@@ -255,6 +262,13 @@ export class IdeasStore {
       await this.load();
       return result.error.code;
     });
+  }
+
+  /** The person's view or the board's default as drawn or as a view command answered it (`IdeaViews`). */
+  patchBoard(change: Partial<Pick<IdeasBoard, 'view' | 'boardView'>>): void {
+    this.answer.update((answer) =>
+      answer.board ? { ...answer, board: { ...answer.board, ...change } } : answer,
+    );
   }
 
   /** Changes one row of the board in place. */

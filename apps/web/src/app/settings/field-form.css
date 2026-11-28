@@ -11,6 +11,9 @@
   gap: var(--space-20);
   padding: var(--space-28);
 }
+.form:not(.wl-card) {
+  padding: var(--space-4) var(--space-8);
+}
 .head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--field-form-type);

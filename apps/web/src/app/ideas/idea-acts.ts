@@ -94,6 +94,8 @@ export class IdeaActs {
   readonly saving = signal<ReadonlySet<string>>(new Set());
   /** The fact last saved, as `<key> <slot>`: an empty field just cleared stays shown there, so focus can stay on it. */
   readonly lastSaved = signal<string | null>(null);
+  /** A field added from Columns in this visit: its empty slot named on every row. */
+  readonly fresh = signal<string | null>(null);
   /** The board's people (`GET /projects/IDEA/people`, as the filter bar's people menus read a project's), for the owner's menu: read once, when a menu first may need them; null until then. */
   readonly people = signal<readonly PersonRef[] | null>(null);
   /** The id of the draft last sent and not yet in, kept while its row, health and words stay the same. */
