@@ -394,3 +394,74 @@ for (const reducedMotion of ['no-preference', 'reduce'] as const)
       expect(middle).toBeLessThan(start + (end - start) * 0.8);
     }
   });
+
+// "Draft kept" (issue preview plan, delivery 1a): plain text with the restored line's clock, on Edit's baseline in the description card's head, at the end of the closed "Write a comment" field and under an edited comment's body; no outline, no background, 4.5:1 against what it stands on.
+/** WCAG's contrast ratio of two computed `rgb()` colours. */
+function contrast(a: string, b: string): number {
+  const luminance = (rgb: string) => {
+    const [r = 0, g = 0, bl = 0] = (rgb.match(/[\d.]+/g) ?? []).map(Number).map((c) => {
+      const s = c / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+/** The bottom of the first text a locator holds (where its words sit, for two runs of one size). */
+const textBottom = (locator: Locator) =>
+  locator.evaluate((node) => {
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT, {
+      acceptNode: (text) =>
+        text.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP,
+    });
+    const first = walker.nextNode();
+    if (!first) return Number.NaN;
+    const range = document.createRange();
+    range.selectNodeContents(first);
+    return range.getBoundingClientRect().bottom;
+  });
+const background = (locator: Locator) =>
+  locator.evaluate((node) => getComputedStyle(node).backgroundColor);
+
+for (const width of [1280, 390] as const)
+  for (const colorScheme of ['light', 'dark'] as const)
+    test(`"Draft kept" is quiet text on Edit's baseline, with no outline or background and 4.5:1, ${colorScheme} at ${width} px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme });
+      await page.goto('/styleguide');
+      const card = page.locator('app-issue-parts app-description-card.kept-description');
+      const drafts = page.locator('app-issue-parts app-activity-section.kept-drafts');
+      await card.scrollIntoViewIfNeeded();
+      const description = card.locator('.head .kept');
+      const edit = card.getByRole('button', { name: 'Edit description' });
+      await expect(description).toHaveText('Draft kept');
+      expect(Math.abs((await textBottom(description)) - (await textBottom(edit)))).toBeLessThan(1);
+      const composer = drafts.locator('app-comment-composer .kept');
+      const comment = drafts.locator('ol.wl-entries > li .kept');
+      await expect(composer).toHaveText('Draft kept');
+      await expect(comment).toHaveText('Draft kept');
+      const surfaces: [Locator, Locator][] = [
+        [description, card.locator('section.wl-card')],
+        [composer, drafts.locator('app-comment-composer .fill')],
+        [comment, drafts.locator('.wl-card')],
+      ];
+      for (const [line, surface] of surfaces) {
+        expect(await style(line, 'outline-style')).toBe('none');
+        expect(await style(line, 'border-top-style')).toBe('none');
+        expect(await style(line, 'box-shadow')).toBe('none');
+        expect(await background(line)).toBe('rgba(0, 0, 0, 0)');
+        expect(await style(line, 'color')).toBe(await resolved(page, 'var(--text2)'));
+        await expect(line.locator('app-icon')).toHaveAttribute('name', 'clock');
+        expect(
+          contrast(await style(line, 'color'), await background(surface)),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      ).toBe(0);
+    });

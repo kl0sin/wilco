@@ -455,6 +455,7 @@ describe('ActivitySection, writing (comments plan Task 3.8)', () => {
     section.composeTyped.subscribe((text) => asked.push(`typed ${text}`));
     section.composeSend.subscribe(() => asked.push('send'));
     section.composeCancel.subscribe(() => asked.push('cancel'));
+    section.composeEscape.subscribe(() => asked.push('escape'));
     const area = el.querySelector<HTMLTextAreaElement>('app-comment-composer textarea')!;
     area.value = 'Seen at the depot twice';
     area.dispatchEvent(new Event('input'));
@@ -463,7 +464,7 @@ describe('ActivitySection, writing (comments plan Task 3.8)', () => {
     );
     area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await fixture.whenStable();
-    expect(asked).toEqual(['open', 'typed Seen at the depot twice', 'send', 'cancel']);
+    expect(asked).toEqual(['open', 'typed Seen at the depot twice', 'send', 'escape']);
   });
 
   it.each([
@@ -495,6 +496,7 @@ describe('ActivitySection, writing (comments plan Task 3.8)', () => {
     section.editTyped.subscribe((text) => asked.push(`typed ${text}`));
     section.editSave.subscribe(() => asked.push('save'));
     section.editCancel.subscribe(() => asked.push('cancel'));
+    section.editEscape.subscribe(() => asked.push('escape'));
     const area = el.querySelector<HTMLTextAreaElement>(`#comment-${id} textarea`)!;
     const before = [
       area.value,
@@ -512,7 +514,7 @@ describe('ActivitySection, writing (comments plan Task 3.8)', () => {
     await fixture.whenStable();
     expect([before, asked, section.entry(id) === entry(id)]).toEqual([
       ['Changed at the depot', true, false, true, 'Not saved.'],
-      ['typed Changed at the depot again', 'save', 'cancel'],
+      ['typed Changed at the depot again', 'save', 'escape'],
       true,
     ]);
   });

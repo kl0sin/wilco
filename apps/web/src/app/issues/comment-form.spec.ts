@@ -18,6 +18,7 @@ import { DESCRIPTION_EDITOR } from './description-field';
     [readOnly]="readOnly()"
     (act)="acts = acts + 1"
     (cancelled)="cancels = cancels + 1"
+    (escaped)="escapes = escapes + 1"
   />`,
 })
 class Host {
@@ -29,6 +30,7 @@ class Host {
   readonly form = viewChild.required(CommentForm);
   acts = 0;
   cancels = 0;
+  escapes = 0;
 }
 
 /** The editor's loader never answers: the plain text area takes the typing, as while the chunk loads. */
@@ -137,17 +139,12 @@ describe('CommentForm', () => {
     expect([said.filter(Boolean), host.acts]).toEqual([[], 0]);
   });
 
-  it.each([
-    ['Escape', (key: (init: KeyboardEventInit) => void) => key({ key: 'Escape' })],
-    [
-      'Cancel',
-      (_: unknown, button: (name: string) => HTMLButtonElement | undefined) =>
-        button('Cancel')?.click(),
-    ],
-  ])('%s cancels', async (_, press) => {
+  it('Escape asks to keep the draft and Cancel to throw it away', async () => {
     const { host, key, button } = await render('Half a thought');
-    press(key, button);
-    expect([host.cancels, host.acts]).toEqual([1, 0]);
+    key({ key: 'Escape' });
+    expect([host.escapes, host.cancels, host.acts]).toEqual([1, 0, 0]);
+    button('Cancel')?.click();
+    expect([host.escapes, host.cancels, host.acts]).toEqual([1, 1, 0]);
   });
 
   it('read-only shows Close only and keeps the text there to select', async () => {

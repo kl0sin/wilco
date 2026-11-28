@@ -56,6 +56,7 @@ const ATTACKS = [
       [editStatus]="editStatus()"
       [editReadOnly]="editReadOnly()"
       [editRestored]="editRestored()"
+      [editKept]="editKept()"
       [(editText)]="editText"
       (copied)="copied.push($event)"
       (follow)="followed.push($event)"
@@ -63,6 +64,7 @@ const ATTACKS = [
       (remove)="events.push('remove:' + $event)"
       (editSave)="events.push('save')"
       (editCancel)="events.push('cancel')"
+      (editEscape)="events.push('escape')"
     ></li>
   </ol>`,
 })
@@ -80,6 +82,7 @@ class Host {
   readonly editStatus = signal<string | null>(null);
   readonly editReadOnly = signal(false);
   readonly editRestored = signal(false);
+  readonly editKept = signal(false);
   readonly editText = signal('');
   readonly entry = viewChild.required(CommentEntry);
   readonly events: string[] = [];
@@ -461,6 +464,36 @@ describe('CommentEntry', () => {
       await settle(fixture);
       button('Save')?.click();
       expect([button('Save')?.getAttribute('aria-busy'), host.events.length]).toEqual(['true', 2]);
+    });
+
+    it('passes Escape out as a keep, apart from Cancel', async () => {
+      const { fixture, row, host } = await render(comment());
+      host.mayEdit.set(true);
+      host.editing.set(true);
+      host.editText.set('Found it.');
+      await settle(fixture);
+      row
+        .querySelector('textarea')
+        ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(host.events).toEqual(['escape']);
+    });
+
+    it('says "Draft kept" in the comment’s foot, under its body, as plain text with the clock, only while not editing', async () => {
+      const { fixture, row, host, text } = await render(comment());
+      host.mayEdit.set(true);
+      expect(row.querySelector('.kept')).toBeNull();
+      host.editKept.set(true);
+      await settle(fixture);
+      const kept = row.querySelector('.kept');
+      expect([
+        text(kept),
+        kept?.tagName,
+        kept?.querySelector('app-icon')?.getAttribute('name'),
+        kept?.previousElementSibling?.tagName,
+      ]).toEqual(['Draft kept', 'P', 'clock', 'APP-MARKDOWN']);
+      host.editing.set(true);
+      await settle(fixture);
+      expect(row.querySelector('.kept')).toBeNull();
     });
 
     it('keeps an open edit with its text, read-only with Close only, when the right to edit is lost', async () => {

@@ -30,6 +30,8 @@ export interface ComposerState {
   open: boolean;
   draft: string;
   restored: boolean;
+  /** A draft Escape closed waits for Write a comment ("Draft kept"). */
+  kept?: boolean;
   sending: boolean;
   status: string | null;
   readOnly: boolean;
@@ -120,6 +122,7 @@ function release(card: HTMLElement, shrunk: number): void {
             [open]="writer.open"
             [draft]="writer.draft"
             [restored]="writer.restored"
+            [kept]="!!writer.kept"
             [sending]="writer.sending"
             [status]="writer.status"
             [readOnly]="writer.readOnly"
@@ -128,6 +131,7 @@ function release(card: HTMLElement, shrunk: number): void {
             (typed)="composeTyped.emit($event)"
             (send)="composeSend.emit()"
             (cancelled)="composeCancel.emit()"
+            (escaped)="composeEscape.emit()"
           />
         }
         <!-- The rows and the foot, led as one when the composer opens or closes. -->
@@ -145,6 +149,7 @@ function release(card: HTMLElement, shrunk: number): void {
             (editTyped)="editTyped.emit($event)"
             (editSave)="editSave.emit()"
             (editCancel)="editCancel.emit()"
+            (editEscape)="editEscape.emit()"
           />
           @if (hasMore()) {
             <app-entries-foot [busy]="loading()" [busyLabel]="foot().busy" (more)="more.emit()">{{
@@ -245,11 +250,13 @@ export class ActivitySection {
   readonly composeTyped = output<string>();
   readonly composeSend = output();
   readonly composeCancel = output();
+  readonly composeEscape = output();
   readonly edit = output<string>();
   readonly remove = output<string>();
   readonly editTyped = output<string>();
   readonly editSave = output();
   readonly editCancel = output();
+  readonly editEscape = output();
   private readonly list = viewChild(ActivityList);
   private readonly writer = viewChild(CommentComposer);
   protected readonly choices = CHOICES;

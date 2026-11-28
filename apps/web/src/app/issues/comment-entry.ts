@@ -15,7 +15,7 @@ const EDIT_LABEL = $localize`Edit comment`;
 const SAVE = $localize`Save`;
 const SAVING = $localize`Saving the comment…`;
 
-/** One comment in the issue's stream (comments design "The two kinds of row, side by side" and "The deleted line"; plan Task 2.5): the `li` itself of the one `ol.wl-entries`, so the shared grid holds. The author's face; "Anna K. commented" and the channel, as a change row words them; one third cell holding "⋯", the edited mark and the time as a link to the comment; the body through the description's read view (`app-markdown`, the one Markdown path) under the first line, across the body and time columns. A deleted comment is a quiet line with no body and no "⋯", at the comment's own time; its body is never rendered, whatever the answer held. "⋯" shows on hover, focus within and touch, and holds Edit (the writer), Copy link and Delete… (the writer or an Admin) in the prototype's order. While it is being edited the body is replaced in place by `CommentForm`, "⋯" is hidden, and the face, first line and time stay; the form stays until it is closed, even when the comment was deleted meanwhile or the right to edit is lost, and never mounts the body's Markdown. */
+/** One comment in the issue's stream (comments design "The two kinds of row, side by side" and "The deleted line"; plan Task 2.5): the `li` itself of the one `ol.wl-entries`, so the shared grid holds. The author's face; "Anna K. commented" and the channel, as a change row words them; one third cell holding "⋯", the edited mark and the time as a link to the comment; the body through the description's read view (`app-markdown`, the one Markdown path) under the first line, across the body and time columns. A deleted comment is a quiet line with no body and no "⋯", at the comment's own time; its body is never rendered, whatever the answer held. "⋯" shows on hover, focus within and touch, and holds Edit (the writer), Copy link and Delete… (the writer or an Admin) in the prototype's order. While a draft its edit's Escape closed waits, "Draft kept" stands under the body, as text with the restored line's clock (issue preview design, "Drafts"). While it is being edited the body is replaced in place by `CommentForm` (Escape closes it keeping the draft, Cancel throws it away), "⋯" is hidden, and the face, first line and time stay; the form stays until it is closed, even when the comment was deleted meanwhile or the right to edit is lost, and never mounts the body's Markdown. */
 @Component({
   // An attribute component on the `li`, so the row stays a direct child of `ol.wl-entries` and the shared grid holds (comments plan Task 2.5).
   // eslint-disable-next-line @angular-eslint/component-selector
@@ -130,9 +130,15 @@ const SAVING = $localize`Saving the comment…`;
           [readOnly]="editReadOnly()"
           (act)="editSave.emit()"
           (cancelled)="editCancel.emit()"
+          (escaped)="editEscape.emit()"
         />
       } @else {
         <app-markdown class="text" [source]="shown.body" />
+        @if (editKept()) {
+          <p class="kept">
+            <app-icon name="clock" [size]="12" /><ng-container i18n>Draft kept</ng-container>
+          </p>
+        }
       }
     }
 
@@ -241,6 +247,17 @@ const SAVING = $localize`Saving the comment…`;
       min-inline-size: 0;
       margin-block-start: var(--space-6);
     }
+    /* "Draft kept" in the comment's foot, the restored line's look (editor-foot.ts). */
+    .kept {
+      display: flex;
+      align-items: center;
+      gap: var(--space-6);
+      grid-column: 2 / -1;
+      margin: var(--space-6) 0 0;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+    }
     /* The deleted line is quiet: the sentence in the faint ink, the name a step up, the face at half strength. */
     :host(.deleted) .body {
       color: var(--text3);
@@ -304,14 +321,18 @@ export class CommentEntry {
   readonly editStatus = input<string | null>(null);
   readonly editReadOnly = input(false);
   readonly editRestored = input(false);
+  /** A draft this comment's edit closed with Escape waits for Edit: "Draft kept" under the body. */
+  readonly editKept = input(false);
   /** What is typed in the edit. */
   readonly editText = model('');
   /** Edit or Delete… chosen, with the comment's id. */
   readonly edit = output<string>();
   readonly remove = output<string>();
   readonly editSave = output();
-  /** Cancel, Escape, or Close when read-only. */
+  /** Cancel, or Close when read-only. */
   readonly editCancel = output();
+  /** Escape in the edit: close, keeping the draft. */
+  readonly editEscape = output();
   protected readonly editLabel = EDIT_LABEL;
   protected readonly saveText = SAVE;
   protected readonly savingText = SAVING;

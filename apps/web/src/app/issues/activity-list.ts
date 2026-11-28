@@ -40,6 +40,8 @@ export interface CommentWriting {
   editStatus: string | null;
   editReadOnly: boolean;
   editRestored: boolean;
+  /** The comment whose edit draft Escape closed, waiting for its Edit ("Draft kept"). */
+  kept?: string | null;
   deleting: string | null;
 }
 
@@ -207,10 +209,11 @@ export class ActivityList {
   /** Edit or Delete… chosen on a comment, with its id. */
   readonly edit = output<string>();
   readonly remove = output<string>();
-  /** The open edit: what is typed, Save (or Ctrl/⌘+Enter), Cancel (or Escape, or Close). */
+  /** The open edit: what is typed, Save (or Ctrl/⌘+Enter), Cancel (or Close), Escape. */
   readonly editTyped = output<string>();
   readonly editSave = output();
   readonly editCancel = output();
+  readonly editEscape = output();
   private readonly entries = viewChildren(CommentEntry);
   readonly statuses = input.required<Status[]>();
   /** The project's custom fields, for the type of a value a change names (a date, a text); a field it no longer shows is worded as history froze it. */

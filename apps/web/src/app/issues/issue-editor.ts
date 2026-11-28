@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import type { Comment, Issue, Status, UpdateIssue } from '@wilco/contracts';
 import { newId } from '../api/new-id';
-import { dropDraft, keepDraft, readDraft } from '../session/drafts';
+import { dropDraft, keepDraft, readDraft, wasClosed } from '../session/drafts';
 import { SessionStore } from '../session/session.store';
 import { IssueStore, type CommentOutcome, type SaveOutcome } from './issue.store';
 
@@ -16,12 +16,15 @@ export interface MoveResult {
 const CLOSED: EditResult = { ok: true, closed: true };
 const DROPPED: SaveOutcome = { ok: false, reason: 'dropped' };
 const LABELS_TOO_MANY = $localize`Up to 20 labels, each at most 50 characters.`;
-/** A description draft as it is kept: the Markdown, and the description and version it was written against. */
+/** A description draft as it is kept: the Markdown, and the description and version it was written against. `closed`: Escape closed its editor, so it waits for Edit (issue preview design, "Drafts"). */
 interface DescriptionDraft {
   markdown: string;
   baseline: string;
   version: number;
+  closed?: true;
 }
+/** `closed: true` for a draft Escape closed, nothing for one left open. */
+const closedMark = (closed: boolean) => (closed ? { closed: true as const } : {});
 
 /** A kept draft; one kept by an older version of the page is its plain text, taken as written against the issue as it is. */
 export function parseDraft(kept: string, description: string, version: number): DescriptionDraft {
@@ -44,18 +47,23 @@ export function parseDraft(kept: string, description: string, version: number): 
 interface ComposerDraft {
   markdown: string;
   id: string;
+  closed?: true;
 }
 /** The open edit's kept draft, under `<key>#comment-edit` (one edit at a time): the comment, the Markdown and the version it was written against. */
 export interface EditDraft {
   id: string;
   markdown: string;
   version: number;
+  closed?: true;
 }
 const COMMENT_DROPPED: CommentOutcome = { ok: false, reason: 'dropped' };
 const UNCHANGED: CommentOutcome = { ok: true, comment: null };
 
 /** A kept JSON draft with these fields of these types, or null. */
-function parseKept<T>(kept: string | null, fields: Readonly<Record<keyof T, string>>): T | null {
+function parseKept<T>(
+  kept: string | null,
+  fields: Readonly<Partial<Record<keyof T, string>>>,
+): T | null {
   if (kept === null) return null;
   try {
     const draft = JSON.parse(kept) as Record<string, unknown> | null;
@@ -67,6 +75,8 @@ function parseKept<T>(kept: string | null, fields: Readonly<Record<keyof T, stri
   return null;
 }
 
+/** A comment with something in it. */
+const WRITTEN = /\S/;
 /** PostgreSQL text cannot hold U+0000, and the API refuses it. */
 const clean = (text: string) => text.replaceAll('\u0000', '');
 
@@ -90,6 +100,8 @@ export class IssueEditor {
   private descriptionBase: { baseline: string; version: number } = { baseline: '', version: 0 };
   /** The description editor holds a draft that came back from storage, until it closes or is opened afresh (issue-c frame 16). */
   readonly restoredDescription = signal(false);
+  /** Escape closed the description with a draft, which waits for Edit: "Draft kept" (issue preview design, "Drafts"). */
+  readonly descriptionKept = signal(false);
   /** The description's save is on its way: one at a time, and Save shows it (busy). */
   readonly savingDescription = signal(false);
   /** The status being moved to, while the move panel is open; a list of one, so another status gets a fresh panel. */
@@ -113,6 +125,8 @@ export class IssueEditor {
   readonly composerDraft = signal('');
   readonly composerRestored = signal(false);
   readonly sending = signal(false);
+  /** Escape closed the composer with a draft, which waits for Write a comment. */
+  readonly composerKept = signal(false);
   /** The id the composer's comment is sent with: made when it first opens, kept with the draft. */
   private composerId = '';
   /** Raised by every open and close of the composer and of an edit: an answer to a form that closed meanwhile writes nothing to the one opened since. */
@@ -122,6 +136,8 @@ export class IssueEditor {
   readonly editing = signal<{ id: string; version: number } | null>(null);
   readonly editDraft = signal('');
   readonly editRestored = signal(false);
+  /** The comment whose edit Escape closed with a draft, which waits for its Edit; one edit draft per issue, so another comment's edit takes it. */
+  readonly editKept = signal<string | null>(null);
   /** The edit's save is on its way: one at a time. */
   readonly savingComment = signal(false);
   /** A conflict whose read of the comment failed: the next Save reads first, so it never repeats a known conflict. */
@@ -150,10 +166,16 @@ export class IssueEditor {
     this.editRestored.set(false);
     this.savingComment.set(false);
     this.editNeedsRead.set(false);
+    this.descriptionKept.set(false);
+    this.composerKept.set(false);
+    this.editKept.set(null);
     const visit = this.visit;
     return this.store.load(key).then(() => {
       this.reopenDraft(key, visit, mayUpdate);
       this.reopenComposer(visit);
+      if (visit !== this.visit || this.store.state() !== 'ready') return;
+      const edit = this.keptEdit();
+      this.editKept.set(edit?.closed ? edit.id : null);
     });
   }
 
@@ -304,11 +326,42 @@ export class IssueEditor {
     this.labelsError.set('');
   }
 
+  /** Edit: with the draft Escape closed, said restored and from then on left open, else with the description as it is. */
   editDescription(description: string): void {
-    this.restoredDescription.set(false);
-    this.descriptionBase = { baseline: description, version: this.store.issue()?.version ?? 0 };
-    this.descriptionDraft.set(description);
+    const kept = this.closedDescription();
+    if (kept) {
+      this.descriptionBase = { baseline: kept.baseline, version: kept.version };
+      this.descriptionDraft.set(kept.markdown);
+      this.storeDescription();
+    } else {
+      this.descriptionBase = { baseline: description, version: this.store.issue()?.version ?? 0 };
+      this.descriptionDraft.set(description);
+    }
+    this.restoredDescription.set(kept !== null);
+    this.descriptionKept.set(false);
     this.editingDescription.set(true);
+  }
+
+  /** Escape: the editor closes and what was typed is kept, marked closed, so it waits for Edit and never reopens by itself. True when a draft was kept; nothing is kept when the text is the description as it is, or storage refuses it. */
+  keepDescription(): boolean {
+    if (!this.editingDescription()) return false;
+    const person = this.session.person()?.id;
+    const changed = this.descriptionDraft() !== (this.store.issue()?.description ?? '');
+    const kept = changed && this.storeDescription(true);
+    if (!kept && person) dropDraft(person, this.key);
+    this.editingDescription.set(false);
+    this.restoredDescription.set(false);
+    this.descriptionKept.set(kept);
+    return kept;
+  }
+
+  /** The description draft Escape closed on this issue, or null. */
+  private closedDescription(): DescriptionDraft | null {
+    const person = this.session.person()?.id;
+    const issue = this.store.issue();
+    const kept = person ? readDraft(person, this.key) : null;
+    if (!issue || !kept || !wasClosed(kept)) return null;
+    return parseDraft(kept, issue.description, issue.version);
   }
 
   /** What is typed is also kept for this person and issue, with the description and version it was written against, so it survives an ended session and comes back with the page. */
@@ -316,13 +369,17 @@ export class IssueEditor {
     // The editor writes what it holds once more as it closes (after a save or a cancel): that must not keep the draft again.
     if (!this.editingDescription()) return;
     this.descriptionDraft.set(text);
-    this.keepDescription();
+    this.storeDescription();
   }
 
-  private keepDescription(): void {
+  private storeDescription(closed = false): boolean {
     const person = this.session.person()?.id;
-    const draft: DescriptionDraft = { markdown: this.descriptionDraft(), ...this.descriptionBase };
-    if (person) keepDraft(person, this.key, JSON.stringify(draft));
+    const draft: DescriptionDraft = {
+      markdown: this.descriptionDraft(),
+      ...this.descriptionBase,
+      ...closedMark(closed),
+    };
+    return !!person && keepDraft(person, this.key, JSON.stringify(draft));
   }
 
   /** The editor stays open until the text is saved, so a refused save loses nothing. */
@@ -348,7 +405,7 @@ export class IssueEditor {
         // The issue was read again: the draft now stands against what is there, and the next Save is the person's choice.
         const issue = this.store.issue();
         if (issue) this.descriptionBase = { baseline: issue.description, version: issue.version };
-        this.keepDescription();
+        this.storeDescription();
       }
       return outcome;
     } finally {
@@ -362,6 +419,7 @@ export class IssueEditor {
     if (person) dropDraft(person, this.key);
     this.editingDescription.set(false);
     this.restoredDescription.set(false);
+    this.descriptionKept.set(false);
   }
 
   /** Closes the description without forgetting its kept draft: for a person who may no longer save it. */
@@ -370,15 +428,18 @@ export class IssueEditor {
     this.restoredDescription.set(false);
   }
 
-  /** Opens the editor with a draft this person left on this issue. */
+  /** Opens the editor with a draft this person left open on this issue; one Escape closed only says it is kept. */
   private reopenDraft(key: string, visit: number, mayUpdate: () => boolean): void {
     const person = this.session.person()?.id;
-    if (!person || visit !== this.visit || this.store.state() !== 'ready' || !mayUpdate()) {
-      return;
-    }
+    if (!person || visit !== this.visit || this.store.state() !== 'ready') return;
     const kept = readDraft(person, key);
     const issue = this.store.issue();
     if (kept === null || !issue) return;
+    if (wasClosed(kept)) {
+      this.descriptionKept.set(true);
+      return;
+    }
+    if (!mayUpdate()) return;
     const draft = parseDraft(kept, issue.description, issue.version);
     this.descriptionBase = { baseline: draft.baseline, version: draft.version };
     this.descriptionDraft.set(draft.markdown);
@@ -386,7 +447,7 @@ export class IssueEditor {
     this.restoredDescription.set(true);
   }
 
-  /** Opens the composer: with the draft this person left on this issue (said restored), else empty with a new comment id. */
+  /** Opens the composer: with the draft this person left on this issue (said restored, and from then on left open), else empty with a new comment id. */
   openComposer(): void {
     if (this.composerOpen()) return;
     const kept = this.keptComposer();
@@ -394,7 +455,9 @@ export class IssueEditor {
     this.composerId = kept?.id ?? newId();
     this.composerDraft.set(kept?.markdown ?? '');
     this.composerRestored.set(kept !== null);
+    this.composerKept.set(false);
     this.composerOpen.set(true);
+    if (kept?.closed) this.storeComposer();
   }
 
   /** What is typed is kept with its id, so it survives a reload and an ended session. */
@@ -402,13 +465,29 @@ export class IssueEditor {
     // The editor writes what it holds once more as it closes: that must not keep the draft again.
     if (!this.composerOpen()) return;
     this.composerDraft.set(text);
-    this.keepComposer();
+    this.storeComposer();
   }
 
-  /** Cancel and Escape: the text and its draft go. `keep`: Close for a person who may no longer comment keeps the draft for when the right comes back, as the description's does. */
+  /** Cancel: the text and its draft go. `keep`: Close for a person who may no longer comment keeps the draft for when the right comes back, as the description's does. */
   closeComposer(keep = false): void {
     const person = this.session.person()?.id;
     if (person && !keep) dropDraft(person, this.composerKey());
+    this.shutComposer();
+    this.composerKept.set(false);
+  }
+
+  /** Escape: the composer closes and its draft is kept, marked closed, so it waits for Write a comment. True when a draft was kept; a blank one is dropped. */
+  keepComposer(): boolean {
+    if (!this.composerOpen()) return false;
+    const person = this.session.person()?.id;
+    const kept = WRITTEN.test(this.composerDraft()) && this.storeComposer(true);
+    if (!kept && person) dropDraft(person, this.composerKey());
+    this.shutComposer();
+    this.composerKept.set(kept);
+    return kept;
+  }
+
+  private shutComposer(): void {
     this.composerTurn++;
     this.composerOpen.set(false);
     this.composerDraft.set('');
@@ -431,7 +510,7 @@ export class IssueEditor {
       if (outcome.ok) this.closeComposer();
       else if (outcome.reason === 'id_conflict') {
         this.composerId = newId();
-        this.keepComposer();
+        this.storeComposer();
       }
       return outcome;
     } finally {
@@ -439,21 +518,27 @@ export class IssueEditor {
     }
   }
 
-  /** Opens the in-place edit of a comment, with a draft kept across a reload when there is one (sent with the version it was written against). The store holds the comment's row until the edit closes. */
+  /** Opens the in-place edit of a comment, with a draft kept across a reload when there is one (sent with the version it was written against), or the one Escape closed on this comment (said restored, and from then on left open). The store holds the comment's row until the edit closes. */
   openEdit(comment: Comment, kept?: EditDraft): void {
     if (this.editing()) return;
+    if (!kept) {
+      const closed = this.keptEdit();
+      if (closed?.closed && closed.id === comment.id) kept = closed;
+    }
     this.editTurn++;
     this.editing.set({ id: comment.id, version: kept?.version ?? comment.version });
     this.editDraft.set(kept?.markdown ?? comment.body);
     this.editRestored.set(kept !== undefined);
     this.editNeedsRead.set(false);
+    this.editKept.set(null);
     this.store.holdComment(comment.id);
+    if (kept?.closed) this.storeEdit();
   }
 
   typeEdit(text: string): void {
     if (!this.editing()) return;
     this.editDraft.set(text);
-    this.keepEdit();
+    this.storeEdit();
   }
 
   /** Saves the edit against its version; only a saved edit (or an unchanged text) closes it. After a conflict the comment is read again, so the draft stands against what is there and the next Save is the person's choice. */
@@ -508,14 +593,39 @@ export class IssueEditor {
     if (read === 'gone') return { ok: false, reason: 'gone' };
     if (read.deleted) return { ok: false, reason: 'deleted' };
     this.editing.set({ id, version: read.version });
-    this.keepEdit();
+    this.storeEdit();
     return null;
   }
 
-  /** Save, Cancel, Escape and Close: the edit and its draft go, and the store lets the row go (a deleted or gone comment's row leaves then). `keep`: Close after a lost role keeps the draft for when the right comes back. */
+  /** Save, Cancel and Close: the edit and its draft go, and the store lets the row go (a deleted or gone comment's row leaves then). `keep`: Close after a lost role keeps the draft for when the right comes back. */
   closeEdit(keep = false): void {
     const person = this.session.person()?.id;
     if (person && !keep) dropDraft(person, this.editKey());
+    this.editKept.set(null);
+    this.shutEdit();
+  }
+
+  /** Escape: the edit closes and its draft is kept, marked closed, so it waits for the comment's Edit. True when a draft was kept; one that is the comment's text as it is is dropped. */
+  keepEdit(): boolean {
+    const editing = this.editing();
+    if (!editing) return false;
+    const person = this.session.person()?.id;
+    const stored = this.store
+      .activity()
+      .find((item) => item.type === 'comment' && item.id === editing.id);
+    const unchanged =
+      stored?.type === 'comment' &&
+      !stored.deleted &&
+      !('gone' in stored) &&
+      stored.body === this.editDraft();
+    const kept = !unchanged && this.storeEdit(true);
+    if (!kept && person) dropDraft(person, this.editKey());
+    this.editKept.set(kept ? editing.id : null);
+    this.shutEdit();
+    return kept;
+  }
+
+  private shutEdit(): void {
     this.editTurn++;
     this.editing.set(null);
     this.editDraft.set('');
@@ -544,30 +654,38 @@ export class IssueEditor {
     return `${this.key}#comment-edit`;
   }
 
-  private keepComposer(): void {
+  private storeComposer(closed = false): boolean {
     const person = this.session.person()?.id;
-    const draft: ComposerDraft = { markdown: this.composerDraft(), id: this.composerId };
-    if (person) keepDraft(person, this.composerKey(), JSON.stringify(draft));
+    const draft: ComposerDraft = {
+      markdown: this.composerDraft(),
+      id: this.composerId,
+      ...closedMark(closed),
+    };
+    return !!person && keepDraft(person, this.composerKey(), JSON.stringify(draft));
   }
 
-  private keepEdit(): void {
+  private storeEdit(closed = false): boolean {
     const person = this.session.person()?.id;
     const editing = this.editing();
-    if (!person || !editing) return;
+    if (!person || !editing) return false;
     const draft: EditDraft = {
       id: editing.id,
       markdown: this.editDraft(),
       version: editing.version,
+      ...closedMark(closed),
     };
-    keepDraft(person, this.editKey(), JSON.stringify(draft));
+    return keepDraft(person, this.editKey(), JSON.stringify(draft));
   }
 
-  /** A kept composer draft opens the composer again with the page, whatever the role: the page shows it read-only with Close only when the person may not comment (plan decision 27). */
+  /** A kept composer draft left open opens the composer again with the page, whatever the role: the page shows it read-only with Close only when the person may not comment (plan decision 27). One Escape closed only says it is kept. */
   private reopenComposer(visit: number): void {
     const person = this.session.person()?.id;
     if (!person || visit !== this.visit || this.store.state() !== 'ready') return;
+    const kept = this.keptComposer();
     // A blank draft has nothing to give back, and an open composer loads the editor.
-    if (/\S/.test(this.keptComposer()?.markdown ?? '')) this.openComposer();
+    if (!WRITTEN.test(kept?.markdown ?? '')) return;
+    if (kept?.closed) this.composerKept.set(true);
+    else this.openComposer();
   }
 
   private keptComposer(): ComposerDraft | null {

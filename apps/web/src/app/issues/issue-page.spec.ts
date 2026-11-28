@@ -1178,7 +1178,7 @@ describe('IssuePage editing', () => {
       TestBed.inject(ToastService).message(),
     ]).toEqual([null, 'To do', 'This move is no longer possible. The issue was updated.']);
   });
-  it('cancels the description with Escape', async () => {
+  it('closes the description on Escape keeping nothing when nothing was typed, focus on Edit', async () => {
     const { el, fixture, text } = await render({ 'GET /projects/FLT/people': ok([]) });
     [...el.querySelectorAll('button')].find((button) => text(button) === 'Edit')?.click();
     await fixture.whenStable();
@@ -1186,7 +1186,62 @@ describe('IssuePage editing', () => {
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     );
     await fixture.whenStable();
-    expect([el.querySelector('textarea'), text(document.activeElement)]).toEqual([null, 'Edit']);
+    expect([
+      el.querySelector('textarea'),
+      text(document.activeElement),
+      el.querySelector('app-description-card .kept'),
+      keptText(),
+    ]).toEqual([null, 'Edit', null, null]);
+  });
+  it('keeps the description draft on Escape with "Draft kept" beside Edit, said once; Edit brings it back, Cancel throws it away', async () => {
+    const { el, fixture, text } = await render({ 'GET /projects/FLT/people': ok([]) });
+    const button = (name: string) =>
+      [...el.querySelectorAll('button')].find((each) => text(each) === name);
+    const region = () => document.getElementById('wl-announcer')?.textContent ?? '';
+    button('Edit')?.click();
+    await fixture.whenStable();
+    const area = el.querySelector('textarea') as HTMLTextAreaElement;
+    area.value = 'Half a thought';
+    area.dispatchEvent(new Event('input'));
+    area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    await fixture.whenStable();
+    const head = el.querySelector('app-description-card .head')!;
+    expect([
+      el.querySelector('textarea'),
+      text(document.activeElement),
+      text(head.querySelector('.kept')),
+      head.querySelector('.kept')?.nextElementSibling === button('Edit'),
+      keptText(),
+    ]).toEqual([null, 'Edit', 'Draft kept', true, 'Half a thought']);
+    await vi.waitFor(() => expect(region()).toBe('The draft is kept. Edit brings it back.'));
+    button('Edit')?.click();
+    await fixture.whenStable();
+    expect([
+      el.querySelector('textarea')?.value,
+      text(el.querySelector('app-editor-foot .restored')),
+      el.querySelector('app-description-card .kept'),
+    ]).toEqual(['Half a thought', 'Restored what you were writing.', null]);
+    await vi.waitFor(() => expect(region()).toBe('Restored what you were writing.'));
+    button('Cancel')?.click();
+    await fixture.whenStable();
+    expect([
+      el.querySelector('textarea'),
+      el.querySelector('app-description-card .kept'),
+      keptText(),
+      text(document.activeElement),
+    ]).toEqual([null, null, null, 'Edit']);
+  });
+  it('shows "Draft kept" for a draft Escape closed on the next visit, without opening the editor', async () => {
+    keepDraft(
+      ANNA.user.id,
+      'FLT-449',
+      JSON.stringify({ markdown: 'Half', baseline: '', version: 3, closed: true }),
+    );
+    const { el, text } = await render({ 'GET /projects/FLT/people': ok([]) });
+    expect([
+      el.querySelector('textarea'),
+      text(el.querySelector('app-description-card .kept')),
+    ]).toEqual([null, 'Draft kept']);
   });
   it('keeps the conflict banner while a refused draft is still open', async () => {
     const { el, fixture, text } = await render({
@@ -2963,7 +3018,7 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
       ]).toEqual([null, 'You can read Fleet. Members can comment.', NEW_ID_BODY]);
     });
 
-    it('drops the text on Cancel and on Escape, and gives focus back to “Write a comment”', async () => {
+    it('drops the text on Cancel, keeps it on Escape with "Draft kept" on “Write a comment”, and gives focus back to it', async () => {
       const p = await page();
       await p.write();
       p.button('Cancel', p.composer())!.click();
@@ -2977,11 +3032,69 @@ describe('IssuePage: writing comments (comments plan Task 3.8)', () => {
         new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
       );
       await p.fixture.whenStable();
-      expect([afterCancel, kept('#comment'), p.area(p.composer())]).toEqual([
+      expect([
+        afterCancel,
+        kept('#comment'),
+        p.area(p.composer()),
+        document.activeElement === p.button('Write a comment Draft kept'),
+      ]).toEqual([
         [null, true],
+        { markdown: 'Another thought', id: expect.any(String), closed: true },
         null,
+        true,
+      ]);
+      await vi.waitFor(() =>
+        expect(document.getElementById('wl-announcer')?.textContent).toBe(
+          'The draft is kept. Write a comment brings it back.',
+        ),
+      );
+      p.button('Write a comment Draft kept')!.click();
+      await p.fixture.whenStable();
+      expect([p.area(p.composer())?.value, p.button('Write a comment Draft kept')]).toEqual([
+        'Another thought',
+        undefined,
+      ]);
+    });
+
+    it('keeps an edit on Escape with "Draft kept" under its comment, focus on its "⋯"; its Edit brings it back, and a reload does not open it', async () => {
+      const p = await page();
+      await p.edit(MINE_ID, 'Changed my mind.');
+      p.area(p.row(MINE_ID)!)!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+      await p.fixture.whenStable();
+      const row = p.row(MINE_ID)!;
+      expect([
+        p.area(row),
+        p.text(row.querySelector('.kept')),
+        document.activeElement === row.querySelector('button.more'),
+        kept('#comment-edit'),
+      ]).toEqual([
+        null,
+        'Draft kept',
+        true,
+        { id: MINE_ID, markdown: 'Changed my mind.', version: expect.any(Number), closed: true },
+      ]);
+      await vi.waitFor(() =>
+        expect(document.getElementById('wl-announcer')?.textContent).toBe(
+          'The draft is kept. Edit brings it back.',
+        ),
+      );
+      await p.edit(MINE_ID);
+      expect([p.area(p.row(MINE_ID)!)?.value, p.row(MINE_ID)!.querySelector('.kept')]).toEqual([
+        'Changed my mind.',
         null,
       ]);
+      p.area(p.row(MINE_ID)!)!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+      await p.fixture.whenStable();
+      TestBed.resetTestingModule();
+      const again = await page();
+      expect([
+        again.area(again.row(MINE_ID)!),
+        again.text(again.row(MINE_ID)!.querySelector('.kept')),
+      ]).toEqual([null, 'Draft kept']);
     });
 
     it('opens a kept draft again after a reload, said restored once by the form', async () => {

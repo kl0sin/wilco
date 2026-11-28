@@ -24,7 +24,7 @@ const OVER_LIMIT = $localize`Not saved: a description has at most 50,000 charact
 const SAVE = $localize`Save`;
 const SAVING = $localize`Saving the description…`;
 
-/** The description (issue-c frames 01, 16, 17 and 18): a page card (`.wl-card`) headed "Description" with its Markdown, "No description." when empty, and for a person who may edit it a quiet Edit (or E) that opens the description editor (`DescriptionField`, design 2026-11-24) with Cancel and Save (or Ctrl/⌘+Enter; Escape cancels), and a count in the last tenth before the 50,000-character limit, past which Save is unavailable. A draft that came back from storage says so beside the actions, once aloud. An editor left open for a person who may no longer edit (a 403 for the role) stays read-only with Close only, so what was typed can be copied. Sends nothing itself. */
+/** The description (issue-c frames 01, 16, 17 and 18): a page card (`.wl-card`) headed "Description" with its Markdown, "No description." when empty, and for a person who may edit it a quiet Edit (or E) that opens the description editor (`DescriptionField`, design 2026-11-24) with Cancel and Save (or Ctrl/⌘+Enter). Escape closes the editor and asks the page to keep the draft, Cancel to throw it away (issue preview design, "What changes on the issue page"); while a draft Escape closed waits, "Draft kept" stands beside Edit, as text with the restored line's clock. A count in the last tenth before the 50,000-character limit, past which Save is unavailable. A draft that came back from storage says so beside the actions, once aloud. An editor left open for a person who may no longer edit (a 403 for the role) stays read-only with Close only, so what was typed can be copied. Sends nothing itself. */
 @Component({
   selector: 'app-description-card',
   imports: [ButtonDirective, DescriptionField, EditorFoot, Icon, KeyCap, MarkdownView],
@@ -38,6 +38,13 @@ const SAVING = $localize`Saving the description…`;
           <h2 i18n>Description</h2>
         }
         @if (canEdit() && !editing()) {
+          @if (kept()) {
+            <span class="kept"
+              ><app-icon name="clock" [size]="12" /><ng-container i18n
+                >Draft kept</ng-container
+              ></span
+            >
+          }
           <button
             #editButton
             id="description-edit"
@@ -66,7 +73,7 @@ const SAVING = $localize`Saving the description…`;
           [readOnly]="!canEdit()"
           (valueChange)="typed.emit($event)"
           (commit)="commit()"
-          (escaped)="closeEditor.emit()"
+          (escaped)="escape()"
         />
         <app-editor-foot
           [length]="draft().length"
@@ -124,6 +131,20 @@ const SAVING = $localize`Saving the description…`;
     .edit-key {
       margin-inline-start: calc(-1 * var(--space-6));
     }
+    /* "Draft kept": the restored line's look (editor-foot.ts), plain text beside Edit; Edit's own push to the end moves to it. */
+    .kept {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-6);
+      margin-inline-start: auto;
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+      white-space: nowrap;
+    }
+    .kept + .edit {
+      margin-inline-start: 0;
+    }
     .none,
     .hint {
       margin: 0;
@@ -153,12 +174,17 @@ export class DescriptionCard {
   readonly draft = input('');
   /** The editor holds a draft that came back from storage (frame 16). */
   readonly restored = input(false);
+  /** A draft Escape closed waits for Edit: "Draft kept" beside it. */
+  readonly kept = input(false);
   /** The draft's save is on its way: Save is busy (it keeps focus, swallows presses and says "Saving the description…" once the wait lasts). */
   readonly saving = input(false);
   readonly edit = output();
   readonly typed = output<string>();
   readonly save = output();
+  /** Cancel, or Close when read-only: the page throws the draft away (or keeps it for a person who may no longer save it). */
   readonly closeEditor = output();
+  /** Escape in the editor, what was typed last already written: the page closes it keeping the draft. */
+  readonly escaped = output();
   protected readonly saveText = SAVE;
   protected readonly savingText = SAVING;
   private readonly editButton = viewChild<ElementRef<HTMLButtonElement>>('editButton');
@@ -197,6 +223,11 @@ export class DescriptionCard {
       return;
     }
     this.save.emit();
+  }
+
+  protected escape(): void {
+    this.field()?.flush();
+    this.escaped.emit();
   }
 
   /** E opens the editor, as Edit does, outside every field, menu and dialog. */

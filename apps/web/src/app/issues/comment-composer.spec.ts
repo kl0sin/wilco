@@ -21,10 +21,12 @@ const ANNA: PersonRef = {
     [sending]="sending()"
     [readOnly]="readOnly()"
     [rows]="rows()"
+    [kept]="kept()"
     (opened)="events.push('opened')"
     (typed)="events.push('typed:' + $event)"
     (send)="events.push('send')"
     (cancelled)="events.push('cancelled')"
+    (escaped)="events.push('escaped')"
   />`,
 })
 class Host {
@@ -35,6 +37,7 @@ class Host {
   readonly sending = signal(false);
   readonly readOnly = signal(false);
   readonly rows = signal(true);
+  readonly kept = signal(false);
   readonly composer = viewChild.required(CommentComposer);
   readonly events: string[] = [];
 }
@@ -113,6 +116,30 @@ describe('CommentComposer', () => {
     button('Comment')?.click();
     button('Cancel')?.click();
     expect(host.events).toEqual(['typed:Moved it up: it blocks the rollout.', 'send', 'cancelled']);
+  });
+
+  it('passes Escape out as a keep, apart from Cancel', async () => {
+    const { host, el, settle } = await render();
+    host.open.set(true);
+    host.draft.set('Moved it up');
+    await settle();
+    el.querySelector('textarea')?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    expect(host.events).toEqual(['escaped']);
+  });
+
+  it('says "Draft kept" at the closed field’s end, as plain text with the clock, in the button’s name', async () => {
+    const { host, write, settle, text } = await render();
+    expect(write()?.querySelector('.kept')).toBeNull();
+    host.kept.set(true);
+    await settle();
+    const kept = write()?.querySelector('.kept');
+    expect([
+      text(write()),
+      kept?.querySelector('app-icon')?.getAttribute('name'),
+      kept?.previousElementSibling?.textContent?.trim(),
+    ]).toEqual(['Write a comment Draft kept', 'clock', 'Write a comment']);
   });
 
   it('shows Comment busy while sending', async () => {

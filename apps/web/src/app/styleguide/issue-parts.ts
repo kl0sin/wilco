@@ -17,6 +17,7 @@ import { answerLater } from './pretend-server';
 import { ButtonDirective } from '../ui/atoms/button';
 import { ConflictBanner } from '../issues/conflict-banner';
 import { DescriptionField } from '../issues/description-field';
+import { DescriptionCard } from '../issues/description-card';
 import { DetailsRail } from '../issues/details-rail';
 import { IssueList } from '../issues/issue-list';
 import { MovePanel } from '../issues/move-panel';
@@ -51,6 +52,7 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
     MovePanel,
     ConflictBanner,
     DescriptionField,
+    DescriptionCard,
     IssueList,
     ActivitySection,
   ],
@@ -209,10 +211,12 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
       (composeTyped)="composerText.set($event)"
       (composeSend)="sendSample()"
       (composeCancel)="closeSample()"
+      (composeEscape)="composerOpen.set(false)"
       (edit)="editing.set($event)"
       (editTyped)="editText.set($event)"
       (editSave)="editing.set(null)"
       (editCancel)="editing.set(null)"
+      (editEscape)="editing.set(null)"
     />
 
     <h3 i18n>The composer opened with a restored draft</h3>
@@ -222,6 +226,23 @@ const item = (n: number, overrides: Partial<IssueListItem>): IssueListItem => ({
       [statuses]="statuses"
       [composer]="composer({ open: true, restored: true, draft: halfDraft })"
       [writing]="writer({})"
+    />
+
+    <h3 i18n>Description: draft kept</h3>
+    <app-description-card
+      class="activity kept-description"
+      [description]="halfDraft"
+      [canEdit]="true"
+      [kept]="true"
+    />
+
+    <h3 i18n>Composer: draft kept, and an edit's draft kept under its comment</h3>
+    <app-activity-section
+      class="activity kept-drafts"
+      [items]="streams.kept"
+      [statuses]="statuses"
+      [composer]="composer({ kept: true })"
+      [writing]="writer({ kept: keptId })"
     />
 
     <h3 i18n>The composer sending</h3>
@@ -372,7 +393,9 @@ export class IssueParts {
     viewer: activityStream(9).slice(0, 2),
     archived: activityStream(9).slice(1, 2),
     admin: activityStream(4).slice(1, 3),
+    kept: activityStream(0).slice(0, 3),
   };
+  protected readonly keptId = commentId(this.streams.kept[0]);
   protected readonly conflictId = commentId(this.streams.conflict[0]);
   protected readonly composerOpen = signal(false);
   protected readonly composerText = signal('');
@@ -386,6 +409,8 @@ export class IssueParts {
       open: this.composerOpen(),
       draft: this.composerText(),
       sending: this.sending(),
+      // Escape closes it keeping the text, as on the page; Cancel clears it.
+      kept: !this.composerOpen() && /\S/.test(this.composerText()),
     }),
   );
   protected readonly editingState = computed(() =>

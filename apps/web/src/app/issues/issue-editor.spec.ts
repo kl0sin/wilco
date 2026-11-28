@@ -225,6 +225,113 @@ describe('IssueEditor', () => {
     expect(editor.restoredDescription()).toBe(false);
   });
 
+  describe('Escape keeps the draft (issue preview design, "Drafts")', () => {
+    const kept = () => JSON.parse(readDraft(ANNA.user.id, 'FLT-449') ?? 'null');
+
+    it('closes the editor on Escape and keeps the draft marked closed; a reload leaves the editor shut and says it is kept', async () => {
+      const { editor } = await setup();
+      editor.editDescription('');
+      editor.typeDescription('Half a thought');
+      expect(editor.keepDescription()).toBe(true);
+      // What the closing editor writes once more keeps nothing over it.
+      editor.typeDescription('Half a thought, and more');
+      expect([editor.editingDescription(), editor.descriptionKept(), kept()]).toEqual([
+        false,
+        true,
+        { markdown: 'Half a thought', baseline: '', version: 3, closed: true },
+      ]);
+      await editor.open('FLT-449', always);
+      expect([editor.editingDescription(), editor.descriptionKept()]).toEqual([false, true]);
+    });
+
+    it('brings a closed draft back on Edit, with the version it was written against, said restored once, and no longer closed', async () => {
+      keepDraft(
+        ANNA.user.id,
+        'FLT-449',
+        JSON.stringify({ markdown: 'Mine', baseline: 'As it was', version: 2, closed: true }),
+      );
+      const { editor, writes } = await setup({
+        'PATCH /issues/FLT-449': refused('version_conflict', { version: 3 }),
+      });
+      editor.editDescription('Sign-in loop');
+      expect([
+        editor.editingDescription(),
+        editor.descriptionDraft(),
+        editor.restoredDescription(),
+        editor.descriptionKept(),
+        kept(),
+      ]).toEqual([
+        true,
+        'Mine',
+        true,
+        false,
+        { markdown: 'Mine', baseline: 'As it was', version: 2 },
+      ]);
+      await editor.saveDescription();
+      expect(writes().map((call) => (call.body as { version: number }).version)).toEqual([2]);
+      // Opened, not closed by Escape: a reload reopens it by itself, as a draft left open does.
+      await editor.open('FLT-449', always);
+      expect([editor.editingDescription(), editor.restoredDescription()]).toEqual([true, true]);
+    });
+
+    it('throws the draft away on Cancel after an Escape and an Edit, and on Cancel straight away', async () => {
+      const { editor } = await setup();
+      editor.editDescription('');
+      editor.typeDescription('Half');
+      editor.keepDescription();
+      editor.editDescription('');
+      editor.closeDescription();
+      expect([kept(), editor.descriptionKept()]).toEqual([null, false]);
+      editor.editDescription('');
+      editor.typeDescription('Again');
+      editor.closeDescription();
+      expect([kept(), editor.descriptionKept()]).toEqual([null, false]);
+    });
+
+    it('keeps nothing on Escape when the text is the description as it is', async () => {
+      const { editor } = await setup({}, { issue: fleetIssue({ description: 'As it is' }) });
+      editor.editDescription('As it is');
+      editor.typeDescription('As it is, almost');
+      editor.typeDescription('As it is');
+      expect([editor.keepDescription(), editor.editingDescription(), kept()]).toEqual([
+        false,
+        false,
+        null,
+      ]);
+      expect(editor.descriptionKept()).toBe(false);
+    });
+
+    it('reopens a draft left open, and an older one with no closed mark, by itself as before', async () => {
+      keepDraft(
+        ANNA.user.id,
+        'FLT-449',
+        JSON.stringify({ markdown: 'Left open', baseline: '', version: 3 }),
+      );
+      const { editor } = await setup();
+      expect([
+        editor.editingDescription(),
+        editor.descriptionDraft(),
+        editor.descriptionKept(),
+      ]).toEqual([true, 'Left open', false]);
+    });
+
+    it('keeps nothing and breaks nothing when session storage throws', async () => {
+      const { editor } = await setup();
+      vi.spyOn(window, 'sessionStorage', 'get').mockImplementation(() => {
+        throw new DOMException('Blocked', 'SecurityError');
+      });
+      editor.editDescription('');
+      editor.typeDescription('Half');
+      expect([
+        editor.keepDescription(),
+        editor.editingDescription(),
+        editor.descriptionKept(),
+      ]).toEqual([false, false, false]);
+      editor.editDescription('');
+      expect([editor.descriptionDraft(), editor.restoredDescription()]).toEqual(['', false]);
+    });
+  });
+
   it('moves once for two presses', async () => {
     const closed = status('Closed');
     const { editor, writes } = await setup({
@@ -413,7 +520,7 @@ describe('IssueEditor', () => {
       ]);
     });
 
-    it('keeps nothing the closing editor writes once more, and Cancel or Escape drop the drafts', async () => {
+    it('keeps nothing the closing editor writes once more, and Cancel drops the drafts', async () => {
       const { editor } = await withComment();
       editor.openComposer();
       editor.typeComment('Half');
@@ -455,6 +562,106 @@ describe('IssueEditor', () => {
         null,
         [[null]],
       ]);
+    });
+
+    it('closes the composer and the edit on Escape keeping their drafts marked closed, and a reload opens neither', async () => {
+      const { editor, store } = await withComment();
+      editor.openComposer();
+      editor.typeComment('Half a comment');
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Checked the depot twice.');
+      const holdComment = vi.spyOn(store, 'holdComment');
+      expect([editor.keepComposer(), editor.keepEdit()]).toEqual([true, true]);
+      editor.typeComment('Written as it closed');
+      editor.typeEdit('Written as it closed');
+      expect([
+        composer(),
+        edit(),
+        editor.composerOpen(),
+        editor.editing(),
+        editor.composerKept(),
+        editor.editKept(),
+        holdComment.mock.calls,
+      ]).toEqual([
+        { markdown: 'Half a comment', id: expect.any(String), closed: true },
+        { id: COMMENT.id, markdown: 'Checked the depot twice.', version: 3, closed: true },
+        false,
+        null,
+        true,
+        COMMENT.id,
+        [[null]],
+      ]);
+      await editor.open('FLT-449', always);
+      expect([
+        editor.composerOpen(),
+        editor.editing(),
+        editor.composerKept(),
+        editor.editKept(),
+      ]).toEqual([false, null, true, COMMENT.id]);
+    });
+
+    it('brings a closed composer draft back with its id, and a closed edit draft back on Edit of its comment only', async () => {
+      const { editor } = await withComment();
+      editor.openComposer();
+      editor.typeComment('Half a comment');
+      const id = composer().id;
+      editor.keepComposer();
+      editor.openComposer();
+      expect([
+        editor.composerDraft(),
+        editor.composerRestored(),
+        editor.composerKept(),
+        composer(),
+      ]).toEqual(['Half a comment', true, false, { markdown: 'Half a comment', id }]);
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Checked the depot twice.');
+      editor.keepEdit();
+      editor.openEdit(COMMENT);
+      expect([editor.editDraft(), editor.editRestored(), editor.editKept(), edit()]).toEqual([
+        'Checked the depot twice.',
+        true,
+        null,
+        { id: COMMENT.id, markdown: 'Checked the depot twice.', version: 3 },
+      ]);
+      editor.keepEdit();
+      // Another comment's Edit starts from its own text: the one edit draft is that comment's now, and the line goes.
+      editor.openEdit({ ...COMMENT, id: ADDED.id, body: 'Another' });
+      expect([editor.editDraft(), editor.editRestored(), editor.editKept()]).toEqual([
+        'Another',
+        false,
+        null,
+      ]);
+    });
+
+    it('throws a closed comment draft away on Cancel after it came back, and keeps nothing on Escape for a blank composer or an unchanged edit', async () => {
+      const { editor } = await withComment();
+      editor.openComposer();
+      editor.typeComment('Half');
+      editor.keepComposer();
+      editor.openComposer();
+      editor.closeComposer();
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Changed');
+      editor.keepEdit();
+      editor.openEdit(COMMENT);
+      editor.closeEdit();
+      expect([composer(), edit(), editor.composerKept(), editor.editKept()]).toEqual([
+        null,
+        null,
+        false,
+        null,
+      ]);
+      editor.openComposer();
+      editor.typeComment('  ');
+      editor.openEdit(COMMENT);
+      editor.typeEdit('Checked the depot.');
+      expect([editor.keepComposer(), editor.keepEdit(), composer(), edit()]).toEqual([
+        false,
+        false,
+        null,
+        null,
+      ]);
+      expect([editor.composerOpen(), editor.editing()]).toEqual([false, null]);
     });
 
     it('reopens a kept composer draft with its id, so a send after a lost answer repeats it', async () => {

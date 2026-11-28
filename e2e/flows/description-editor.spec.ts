@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { checkAccessibility } from '../accessibility.js';
+import { moving } from '../motion.js';
 
 // The flows share one database during a run and nothing deletes a project, so every flow makes a project of its own.
 const KEY = `E${Date.now().toString(36).toUpperCase().slice(-7)}`;
@@ -227,6 +228,162 @@ test('the description editor on the issue page keeps every line it was not asked
   await expect(popover.getByRole('button', { name: 'Add' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(popover).toHaveCount(0);
+});
+
+/** What the page said last, politely. */
+const said = (page: Page) =>
+  page.evaluate(() => document.getElementById('wl-announcer')?.textContent ?? '');
+/** The kept description draft of this issue in this tab, as stored (null when none). */
+const keptDraft = (page: Page, issue: string) =>
+  page.evaluate(
+    (key) =>
+      Object.entries(sessionStorage)
+        .filter(([name]) => name.endsWith(`:${key}`))
+        .map(([, value]) => JSON.parse(value) as { markdown: string; closed?: true })[0] ?? null,
+    issue,
+  );
+const draftKept = (page: Page) => page.locator('app-description-card .head .kept');
+/** Edit's box from the card's own corner, and the head's height: what would show a jump in the head. */
+const editInCard = (page: Page) =>
+  page.locator('app-description-card').evaluate((card) => {
+    const corner = card.getBoundingClientRect();
+    const edit = card.querySelector('#description-edit')!.getBoundingClientRect();
+    const head = card.querySelector('.head')!.getBoundingClientRect();
+    return { x: edit.x - corner.x, y: edit.y - corner.y, width: edit.width, head: head.height };
+  });
+const editButton = (page: Page) => page.getByRole('button', { name: 'Edit description' });
+
+test('Escape keeps the description’s draft with “Draft kept” beside Edit: a reload keeps it closed, Edit brings it back, Cancel throws it away', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  const key = `K${KEY.slice(1)}`;
+  const created = await page.request.post('/api/v1/projects', {
+    data: { key, name: `Dispatch ${key}`, template: 'software', visibility: 'organisation' },
+    headers: origin(page),
+  });
+  expect(created.ok()).toBe(true);
+  const ORIGINAL = 'After about 200 queued photos the retry queue stops.\n';
+  const issue = await page.request.post(`/api/v1/projects/${key}/issues`, {
+    data: { title: `Retry queue stalls ${key}`, description: ORIGINAL },
+    headers: origin(page),
+  });
+  expect(issue.ok()).toBe(true);
+  const ISSUE = `${key}-1`;
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`/issues/${ISSUE}`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Retry queue stalls ${key}`);
+  const editBefore = await editInCard(page);
+
+  // E, typing, Escape: the read view, "Draft kept" beside Edit, said once, focus on Edit; nothing saved.
+  await page.getByRole('heading', { level: 2, name: 'Description' }).click();
+  await page.keyboard.press('e');
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.type(' Seen on the night shift.');
+  await page.keyboard.press('Escape');
+  await expect(toolbar(page)).toHaveCount(0);
+  await expect(editButton(page)).toBeFocused();
+  await expect(draftKept(page)).toHaveText('Draft kept');
+  await expect.poll(() => said(page)).toBe('The draft is kept. Edit brings it back.');
+  // Nothing moves when the line appears: Edit stands where it stood before the editor opened.
+  expect(await editInCard(page)).toEqual(editBefore);
+  expect(await moving(page)).toEqual([]);
+  expect(await keptDraft(page, ISSUE)).toMatchObject({ closed: true });
+  expect(await stored(page, ISSUE)).toBe(ORIGINAL);
+  await checkAccessibility(page, 'the description card with Draft kept');
+
+  // A reload: no editor, the line still there.
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Retry queue stalls ${key}`);
+  await expect(draftKept(page)).toHaveText('Draft kept');
+  await expect(toolbar(page)).toHaveCount(0);
+
+  // Edit: the text back, said restored; Ctrl/⌘+Enter saves it and the line goes.
+  await editButton(page).click();
+  await expect(editor(page)).toContainText('Seen on the night shift.');
+  await expect(page.locator('app-editor-foot .restored')).toHaveText(
+    'Restored what you were writing.',
+  );
+  await expect(draftKept(page)).toHaveCount(0);
+  let save = saved(page, ISSUE);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  expect((await save).ok()).toBe(true);
+  await expect(toolbar(page)).toHaveCount(0);
+  await expect(editButton(page)).toBeFocused();
+  await expect(draftKept(page)).toHaveCount(0);
+  expect(await stored(page, ISSUE)).toContain('Seen on the night shift.');
+
+  // By the pointer: Escape again, then Edit and Cancel throw the draft away, also after a reload.
+  await editButton(page).click();
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.type(' Thrown away.');
+  await page.keyboard.press('Escape');
+  await expect(draftKept(page)).toBeVisible();
+  await editButton(page).click();
+  await expect(editor(page)).toContainText('Thrown away.');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(editButton(page)).toBeFocused();
+  await expect(draftKept(page)).toHaveCount(0);
+  expect(await keptDraft(page, ISSUE)).toBeNull();
+  await page.reload();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`Retry queue stalls ${key}`);
+  await expect(draftKept(page)).toHaveCount(0);
+  await expect(toolbar(page)).toHaveCount(0);
+
+  // A reload in the middle of typing, with no Escape, reopens the editor as before.
+  await editButton(page).click();
+  await page.keyboard.type(' Left open.');
+  await expect
+    .poll(async () => (await keptDraft(page, ISSUE))?.markdown ?? '')
+    .toContain('Left open.');
+  await page.reload();
+  await expect(toolbar(page)).toBeVisible();
+  await expect(editor(page)).toContainText('Left open.');
+  await expect(draftKept(page)).toHaveCount(0);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(toolbar(page)).toHaveCount(0);
+
+  // Reduced motion: Escape and the line move nothing.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await editButton(page).click();
+  await expect(editor(page)).toBeFocused();
+  await page.keyboard.type(' Quiet.');
+  await page.keyboard.press('Escape');
+  await expect(draftKept(page)).toBeVisible();
+  expect(await moving(page)).toEqual([]);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // 390 × 844 with touch, in the dark: the line beside Edit, nothing sideways, axe in both schemes.
+  const narrowContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    colorScheme: 'dark',
+    storageState: await page.context().storageState(),
+  });
+  try {
+    const narrow = await narrowContext.newPage();
+    await narrow.goto(`/issues/${ISSUE}`);
+    await expect(narrow.getByRole('heading', { level: 1 })).toHaveText(`Retry queue stalls ${key}`);
+    await editButton(narrow).tap();
+    await expect(toolbar(narrow)).toBeVisible();
+    await editor(narrow).focus();
+    await narrow.keyboard.type(' Typed on a phone.');
+    await narrow.keyboard.press('Escape');
+    await expect(editButton(narrow)).toBeFocused();
+    await expect(draftKept(narrow)).toHaveText('Draft kept');
+    expect(
+      await narrow.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await checkAccessibility(narrow, 'the description card with Draft kept at 390 px');
+    await editButton(narrow).tap();
+    await expect(editor(narrow)).toContainText('Typed on a phone.');
+    await narrow.getByRole('button', { name: 'Cancel', exact: true }).tap();
+    await expect(draftKept(narrow)).toHaveCount(0);
+  } finally {
+    await narrowContext.close();
+  }
 });
 
 test('the New issue dialog writes its description in the same editor, toolbar on top, and creates it formatted', async ({

@@ -14,11 +14,24 @@ export function readDraft(person: string, issue: string): string | null {
   }
 }
 
-export function keepDraft(person: string, issue: string, text: string): void {
+/** True when the draft was kept. */
+export function keepDraft(person: string, issue: string, text: string): boolean {
   try {
     sessionStorage.setItem(keyOf(person, issue), text);
+    return true;
   } catch {
     // Not kept: see above.
+    return false;
+  }
+}
+
+/** A kept draft closed by Escape carries `closed: true` in its JSON: it waits for Edit (or Write a comment) and never reopens its editor by itself. Anything else, a draft kept before this rule or as plain text, reads as left open. */
+export function wasClosed(kept: string | null): boolean {
+  if (kept === null) return false;
+  try {
+    return (JSON.parse(kept) as { closed?: unknown } | null)?.closed === true;
+  } catch {
+    return false;
   }
 }
 

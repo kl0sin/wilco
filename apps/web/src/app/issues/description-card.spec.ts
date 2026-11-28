@@ -10,17 +10,25 @@ async function render(
     editing?: boolean;
     draft?: string;
     restored?: boolean;
+    kept?: boolean;
     saving?: boolean;
   } = {},
 ) {
   const fixture = TestBed.createComponent(DescriptionCard);
   fixture.componentRef.setInput('description', SOURCE);
   for (const [name, value] of Object.entries(inputs)) fixture.componentRef.setInput(name, value);
-  const spies = { edit: vi.fn(), typed: vi.fn(), save: vi.fn(), close: vi.fn() };
+  const spies = {
+    edit: vi.fn(),
+    typed: vi.fn(),
+    save: vi.fn(),
+    close: vi.fn(),
+    escaped: vi.fn(),
+  };
   fixture.componentInstance.edit.subscribe(spies.edit);
   fixture.componentInstance.typed.subscribe(spies.typed);
   fixture.componentInstance.save.subscribe(spies.save);
   fixture.componentInstance.closeEditor.subscribe(spies.close);
+  fixture.componentInstance.escaped.subscribe(spies.escaped);
   await fixture.whenStable();
   const el = fixture.nativeElement as HTMLElement;
   // A key cap beside a button's words is hidden from screen readers (Edit E, Save ⌘↵): left out, as the name leaves it.
@@ -90,12 +98,39 @@ describe('DescriptionCard', () => {
     ]).toEqual([null, undefined, '50000', [['Left here, and more']], 1, 1]);
   });
 
-  it('closes on Escape', async () => {
-    const { el, close } = await render({ canEdit: true, editing: true, draft: 'x' });
+  it('asks to keep the draft on Escape, and to throw it away on Cancel', async () => {
+    const { el, close, escaped, button } = await render({
+      canEdit: true,
+      editing: true,
+      draft: 'x',
+    });
     el.querySelector('textarea')?.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
     );
-    expect(close.mock.calls.length).toBe(1);
+    expect([escaped.mock.calls.length, close.mock.calls.length]).toEqual([1, 0]);
+    button('Cancel')?.click();
+    expect([escaped.mock.calls.length, close.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('says "Draft kept" beside Edit as plain text with the clock, only while a kept draft waits and Edit is there', async () => {
+    const { el, text, fixture } = await render({ canEdit: true, kept: true });
+    const kept = el.querySelector('.head .kept');
+    expect([
+      text(kept),
+      kept?.tagName,
+      kept?.querySelector('app-icon')?.getAttribute('name'),
+      kept?.nextElementSibling?.id,
+      kept?.closest('button'),
+    ]).toEqual(['Draft kept', 'SPAN', 'clock', 'description-edit', null]);
+    fixture.componentRef.setInput('editing', true);
+    await fixture.whenStable();
+    expect(el.querySelector('.kept')).toBeNull();
+    TestBed.resetTestingModule();
+    const read = await render({ kept: true });
+    expect(read.el.querySelector('.kept')).toBeNull();
+    TestBed.resetTestingModule();
+    const none = await render({ canEdit: true });
+    expect(none.el.querySelector('.kept')).toBeNull();
   });
 
   it('says once, beside the actions, that a stored draft came back', async () => {

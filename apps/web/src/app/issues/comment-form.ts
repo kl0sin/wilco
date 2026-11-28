@@ -19,7 +19,7 @@ const PLACEHOLDER = $localize`Write a comment`;
 const LIMIT = 50_000;
 const WRITTEN = /\S/;
 
-/** Where a comment is written (comments design "The composer" and "Editing in place"; plan Task 3.5): the description editor in the `comment` look over the description card's foot, one place for the composer and the in-place edit so the two look and behave alike, and like the description (one look of the editor everywhere: toolbar on top, no frame, the caret alone). Ctrl/⌘+Enter acts as the action does; Escape cancels (the link popover takes its own Escape first); the action is unavailable while the text is blank or past 50,000 characters, and Ctrl/⌘+Enter past the limit says why, once. A restored draft is said once aloud, here, so the page does not say it too. Read-only, the text stays to read and select, with Close only. Sends nothing itself. */
+/** Where a comment is written (comments design "The composer" and "Editing in place"; plan Task 3.5): the description editor in the `comment` look over the description card's foot, one place for the composer and the in-place edit so the two look and behave alike, and like the description (one look of the editor everywhere: toolbar on top, no frame, the caret alone). Ctrl/⌘+Enter acts as the action does; Escape asks to close keeping the draft (`escaped`, what was typed last written first) and Cancel to throw it away (issue preview design, "Drafts"; the link popover takes its own Escape first); the action is unavailable while the text is blank or past 50,000 characters, and Ctrl/⌘+Enter past the limit says why, once. A restored draft is said once aloud, here, so the page does not say it too. Read-only, the text stays to read and select, with Close only. Sends nothing itself. */
 @Component({
   selector: 'app-comment-form',
   imports: [DescriptionField, EditorFoot],
@@ -33,7 +33,7 @@ const WRITTEN = /\S/;
       [locked]="busy()"
       [(value)]="value"
       (commit)="commit()"
-      (escaped)="cancelled.emit()"
+      (escaped)="escape()"
     />
     <app-editor-foot
       [length]="value().length"
@@ -74,8 +74,10 @@ export class CommentForm {
   readonly status = input<string | null>(null);
   readonly readOnly = input(false);
   readonly act = output();
-  /** Cancel, Escape, or Close when read-only (named as the house names it: `cancel` is a DOM event). */
+  /** Cancel, or Close when read-only (named as the house names it: `cancel` is a DOM event). */
   readonly cancelled = output();
+  /** Escape: close, keeping the draft. */
+  readonly escaped = output();
   protected readonly placeholder = PLACEHOLDER;
   protected readonly limit = LIMIT;
   private readonly field = viewChild.required<DescriptionField>('field');
@@ -94,6 +96,11 @@ export class CommentForm {
     const plain = document.activeElement;
     if (plain instanceof HTMLTextAreaElement)
       plain.setSelectionRange(plain.value.length, plain.value.length);
+  }
+
+  protected escape(): void {
+    this.field().flush();
+    this.escaped.emit();
   }
 
   protected blank(): boolean {

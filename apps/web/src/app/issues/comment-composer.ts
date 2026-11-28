@@ -49,7 +49,7 @@ function slide(
   };
   el.addEventListener('transitionend', done);
 }
-/** The first row of the issue's Activity card (comments design "The composer" and "The read-only line"; plan Task 3.6), on the rows' grid and inset so its face and text line up with every row under it, with the rows' hairline below it while the list has a row. Collapsed (variant A, "Quiet field"): the person's face and "Write a comment", a button drawn as a quiet field over the body and time columns; a click, Enter, Space or a printed key opens it; pointing at it or focusing it starts the editor's chunk, and only opening it mounts the editor, so reading an issue never loads it. Opened: `CommentForm` with Comment and its key cap, drawn from the same surface: the Activity card calls `place` before and `settle` after, and leads the rows below. For a person who may not comment, while it is closed: the lock and one quiet line saying why. An open form stays whatever the role turns to (plan decision 27): the page passes `readOnly`, and only Close lets the line show. Sends nothing itself. */
+/** The first row of the issue's Activity card (comments design "The composer" and "The read-only line"; plan Task 3.6), on the rows' grid and inset so its face and text line up with every row under it, with the rows' hairline below it while the list has a row. Collapsed (variant A, "Quiet field"): the person's face and "Write a comment", a button drawn as a quiet field over the body and time columns; a click, Enter, Space or a printed key opens it; pointing at it or focusing it starts the editor's chunk, and only opening it mounts the editor, so reading an issue never loads it. While a draft Escape closed waits, "Draft kept" stands at the closed field's end, as text with the restored line's clock (issue preview design, "Drafts"). Opened: `CommentForm` with Comment and its key cap (Escape closes it keeping the draft, Cancel throws it away), drawn from the same surface: the Activity card calls `place` before and `settle` after, and leads the rows below. For a person who may not comment, while it is closed: the lock and one quiet line saying why. An open form stays whatever the role turns to (plan decision 27): the page passes `readOnly`, and only Close lets the line show. Sends nothing itself. */
 @Component({
   selector: 'app-comment-composer',
   imports: [CommentForm, Face, Icon],
@@ -77,6 +77,7 @@ function slide(
             (valueChange)="typed.emit($event)"
             (act)="send.emit()"
             (cancelled)="cancelled.emit()"
+            (escaped)="escaped.emit()"
           />
         } @else {
           <button
@@ -89,6 +90,13 @@ function slide(
             (keydown)="key($event)"
           >
             <span #words i18n>Write a comment</span>
+            @if (kept()) {
+              &ngsp;<span class="kept"
+                ><app-icon name="clock" [size]="12" /><ng-container i18n
+                  >Draft kept</ng-container
+                ></span
+              >
+            }
           </button>
         }
       </div>
@@ -177,6 +185,18 @@ function slide(
     .write:hover {
       color: var(--text2);
     }
+    /* "Draft kept" at the field's end, the restored line's look (editor-foot.ts). */
+    .kept {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-6);
+      margin-inline-start: auto;
+      padding-inline-start: var(--space-12);
+      font-size: var(--fs-small);
+      line-height: var(--lh-small);
+      color: var(--text2);
+      white-space: nowrap;
+    }
     /* The ring on the field's own edge: at the usual offset it would touch the face. */
     .write:focus-visible {
       outline-offset: 0;
@@ -239,6 +259,8 @@ export class CommentComposer {
   readonly open = input(false);
   readonly draft = input('');
   readonly restored = input(false);
+  /** A draft Escape closed waits for Write a comment: "Draft kept" on the closed field. */
+  readonly kept = input(false);
   readonly sending = input(false);
   readonly status = input<string | null>(null);
   readonly readOnly = input(false);
@@ -247,8 +269,10 @@ export class CommentComposer {
   readonly opened = output();
   readonly typed = output<string>();
   readonly send = output();
-  /** Cancel, Escape, or Close when read-only. */
+  /** Cancel, or Close when read-only. */
   readonly cancelled = output();
+  /** Escape: close, keeping the draft. */
+  readonly escaped = output();
   protected readonly label = LABEL;
   protected readonly sendText = SEND;
   protected readonly sendingText = SENDING;

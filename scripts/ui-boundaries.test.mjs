@@ -27,6 +27,7 @@ const STYLEGUIDE_SHOWS = [
   'issues/conflict-banner.ts',
   'issues/activity-section.ts',
   'issues/description-field.ts',
+  'issues/description-card.ts',
   'issues/issue-list.ts',
   'issues/issue-row.ts',
   'issues/backlog-list.ts',

@@ -698,3 +698,163 @@ test('people write, edit and delete comments on the page, and nothing typed is l
     for (const context of others) await context.close();
   }
 });
+
+test('Escape keeps the composer’s and an edit’s draft with “Draft kept”, Cancel throws it away, and a reload opens neither', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180_000);
+  await signIn(page, 'anna@example.com', 'Anna K.');
+  const key = `D${run.slice(-6).toUpperCase()}`;
+  const issueKey = `${key}-1`;
+  expect(
+    (
+      await page.request.post('/api/v1/projects', {
+        data: { key, name: `Dispatch ${key}`, template: 'software', visibility: 'organisation' },
+        headers: origin(page),
+      })
+    ).ok(),
+  ).toBe(true);
+  expect(
+    (
+      await page.request.post(`/api/v1/projects/${key}/issues`, {
+        data: { title: `Retry queue stalls ${key}` },
+        headers: origin(page),
+      })
+    ).ok(),
+  ).toBe(true);
+  const posted = await page.request.post(`/api/v1/issues/${issueKey}/comments`, {
+    data: { body: `Checked the depot ${key}.` },
+    headers: origin(page),
+  });
+  expect(posted.status()).toBe(201);
+  const { id } = (await posted.json()) as { id: string };
+  const mine = row(page, id);
+  const kept = (scope: ReturnType<Page['locator']>) => scope.locator('.kept');
+  const go = async (target: Page) => {
+    await target.goto(`/issues/${issueKey}`);
+    await expect(target.getByRole('list', { name: 'Activity' })).toBeVisible();
+  };
+  const answered = (method: string, path: string) =>
+    page.waitForResponse(
+      (response) => response.request().method() === method && response.url().endsWith(path),
+    );
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await go(page);
+
+  // The composer by keyboard: Escape keeps what was typed, "Draft kept" on "Write a comment", said once, focus there.
+  await writeButton(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(editorOf(composer(page))).toBeFocused();
+  await page.keyboard.type('Half a comment.');
+  await page.keyboard.press('Escape');
+  await expect(editorOf(composer(page))).toHaveCount(0);
+  await expect(writeButton(page)).toBeFocused();
+  await expect(kept(composer(page))).toHaveText('Draft kept');
+  await expect.poll(() => say(page)).toBe('The draft is kept. Write a comment brings it back.');
+  expect(await keptDrafts(page)).toMatchObject({ '#comment': { closed: true } });
+  expect(await moving(page)).toEqual([]);
+  await checkAccessibility(page, 'the composer with Draft kept');
+
+  // A reload opens no composer; Write a comment brings the text back, said restored; the send takes the line away.
+  await page.reload();
+  await expect(page.getByRole('list', { name: 'Activity' })).toBeVisible();
+  await expect(kept(composer(page))).toHaveText('Draft kept');
+  await expect(editorOf(composer(page))).toHaveCount(0);
+  await writeButton(page).click();
+  await expect(editorOf(composer(page))).toContainText('Half a comment.');
+  await expect(composer(page).locator('app-editor-foot .restored')).toHaveText(
+    'Restored what you were writing.',
+  );
+  const sent = answered('POST', `/issues/${issueKey}/comments`);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  expect((await sent).status()).toBe(201);
+  await expect(rows(page).first()).toContainText('Half a comment.');
+  await expect(kept(composer(page))).toHaveCount(0);
+
+  // By the pointer: Escape, then Write a comment and Cancel throw it away.
+  await writeButton(page).click();
+  await expect(editorOf(composer(page))).toBeFocused();
+  await page.keyboard.type('Thrown away.');
+  await page.keyboard.press('Escape');
+  await expect(kept(composer(page))).toBeVisible();
+  await writeButton(page).click();
+  await expect(editorOf(composer(page))).toContainText('Thrown away.');
+  await composer(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(writeButton(page)).toBeFocused();
+  await expect(kept(composer(page))).toHaveCount(0);
+  expect(await keptDrafts(page)).toEqual({});
+
+  // An edit: Escape keeps it under the comment, focus on its "⋯"; a reload opens no edit; Edit brings it back and Save takes the line away.
+  await mine.getByRole('button', { name: /^Actions for / }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await expect(editorOf(mine)).toBeFocused();
+  await page.keyboard.type(' Twice.');
+  await page.keyboard.press('Escape');
+  await expect(editorOf(mine)).toHaveCount(0);
+  await expect(mine.getByRole('button', { name: /^Actions for / })).toBeFocused();
+  await expect(kept(mine)).toHaveText('Draft kept');
+  await expect.poll(() => say(page)).toBe('The draft is kept. Edit brings it back.');
+  await checkAccessibility(page, 'an edit with Draft kept');
+  await page.reload();
+  await expect(page.getByRole('list', { name: 'Activity' })).toBeVisible();
+  await expect(kept(mine)).toHaveText('Draft kept');
+  await expect(editorOf(mine)).toHaveCount(0);
+  await mine.getByRole('button', { name: /^Actions for / }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await expect(editorOf(mine)).toContainText('Twice.');
+  const edited = answered('PATCH', `/comments/${id}`);
+  await page.keyboard.press('ControlOrMeta+Enter');
+  expect((await edited).ok()).toBe(true);
+  await expect(mine).toContainText('Twice.');
+  await expect(kept(mine)).toHaveCount(0);
+
+  // A reload in the middle of an edit, with no Escape, reopens it as before.
+  await mine.getByRole('button', { name: /^Actions for / }).click();
+  await page.getByRole('menuitem', { name: 'Edit' }).click();
+  await page.keyboard.type(' Left open.');
+  await expect
+    .poll(async () => JSON.stringify((await keptDrafts(page))['#comment-edit'] ?? null))
+    .toContain('Left open.');
+  await page.reload();
+  await expect(editorOf(mine)).toContainText('Left open.');
+  await expect(kept(mine)).toHaveCount(0);
+  await mine.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editorOf(mine)).toHaveCount(0);
+
+  // Reduced motion: Escape moves nothing.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await writeButton(page).click();
+  await expect(editorOf(composer(page))).toBeFocused();
+  await page.keyboard.type('Quiet.');
+  await page.keyboard.press('Escape');
+  await expect(kept(composer(page))).toBeVisible();
+  expect(await moving(page)).toEqual([]);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+  // 390 × 844 with touch, in the dark: the line on the closed field, nothing sideways, axe.
+  const narrowContext = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+    colorScheme: 'dark',
+    storageState: await page.context().storageState(),
+  });
+  try {
+    const narrow = await narrowContext.newPage();
+    await go(narrow);
+    await writeButton(narrow).tap();
+    await expect(editorOf(composer(narrow))).toBeVisible();
+    await editorOf(composer(narrow)).focus();
+    await narrow.keyboard.type('Written on a phone.');
+    await narrow.keyboard.press('Escape');
+    await expect(writeButton(narrow)).toBeFocused();
+    await expect(kept(composer(narrow))).toHaveText('Draft kept');
+    expect(await narrow.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    await checkAccessibility(narrow, 'the composer with Draft kept at 390 px');
+  } finally {
+    await narrowContext.close();
+  }
+});

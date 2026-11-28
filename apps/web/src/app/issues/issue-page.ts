@@ -114,6 +114,9 @@ const NOT_DELETED = $localize`The comment was not deleted. Try again.`;
 const DELETE_GONE = $localize`This comment is no longer there.`;
 const ADDED = $localize`Comment added.`;
 const SAVED = $localize`Comment saved.`;
+/** Escape closed an editor and kept its draft (issue preview design, "What changes on the issue page"). */
+const KEPT_EDIT = $localize`The draft is kept. Edit brings it back.`;
+const KEPT_COMMENT = $localize`The draft is kept. Write a comment brings it back.`;
 const DELETED = $localize`Comment deleted.`;
 const DELETE_HEADING = $localize`Delete this comment?`;
 const DELETE_OWN = $localize`Its text is removed for everyone and cannot be brought back. The activity keeps a line that you deleted it.`;
@@ -395,6 +398,7 @@ export class IssuePage {
       open: this.editor.composerOpen(),
       draft: this.editor.composerDraft(),
       restored: this.editor.composerRestored(),
+      kept: this.editor.composerKept(),
       sending: this.editor.sending(),
       status: this.composerStatus(),
       readOnly: may !== 'write' || this.composerStop() !== null,
@@ -423,6 +427,7 @@ export class IssuePage {
         'gone' in item ||
         item.author.id !== me,
       editRestored: this.editor.editRestored(),
+      kept: this.editor.editKept(),
       deleting: this.deleting(),
     };
   });
@@ -717,7 +722,8 @@ export class IssuePage {
   /** An edit this person left open on this issue opens again (comments design "Editing in place"): in place when its comment is loaded, else after reading the stream through it; read-only with Close when the comment was deleted or the person may no longer work (plan decision 27); dropped, and said, when it is not there at all. */
   private async reopenEdit(): Promise<void> {
     const kept = this.editor.keptEdit();
-    if (!kept) return;
+    // One Escape closed waits for the comment's Edit ("Draft kept").
+    if (!kept || kept.closed) return;
     if (!this.commentItem(kept.id)) {
       const outcome = await this.store.activityThrough(kept.id);
       if (outcome === 'missing') {
@@ -914,6 +920,17 @@ export class IssuePage {
       return;
     }
     this.editor.closeDescription();
+    this.soon(() => this.card()?.focus());
+  }
+
+  /** Escape in the description editor: it closes keeping the draft, "Draft kept" beside Edit, said once; focus on Edit, or the heading when there is none. */
+  protected keepDescription(): void {
+    const kept = this.editor.keepDescription();
+    if (!this.canUpdate()) {
+      refocusAfterRender(this.injector, this.host);
+      return;
+    }
+    if (kept) announcePolitely(this.injector, KEPT_EDIT, () => this.editor.descriptionKept());
     this.soon(() => this.card()?.focus());
   }
 
@@ -1135,7 +1152,7 @@ export class IssuePage {
     refocusAfterRender(this.injector, this.host, () => this.footButton('app-comment-composer'));
   }
 
-  /** Cancel, Escape and Close: the text and its draft go, except after a lost role, when Close keeps the draft for when the right comes back. Focus goes to "Write a comment", or the heading when there is none. */
+  /** Cancel and Close: the text and its draft go, except after a lost role, when Close keeps the draft for when the right comes back. Focus goes to "Write a comment", or the heading when there is none. */
   protected closeComposer(): void {
     this.editor.closeComposer(this.composerStop() === 'role' || !this.canUpdate());
     this.composerStatus.set(null);
@@ -1145,7 +1162,20 @@ export class IssuePage {
     );
   }
 
-  /** Edit: the comment's body gives way to its form, the caret at the end of the text. */
+  /** Escape in the composer: it closes keeping the draft, "Draft kept" on "Write a comment", said once where the person may write; focus on "Write a comment", or the heading when there is none. */
+  protected keepComposer(): void {
+    const writes = this.composer()?.readOnly === false;
+    const kept = this.editor.keepComposer();
+    this.composerStatus.set(null);
+    this.composerStop.set(null);
+    if (kept && writes)
+      announcePolitely(this.injector, KEPT_COMMENT, () => this.editor.composerKept());
+    refocusAfterRender(this.injector, this.host, () =>
+      this.host.querySelector<HTMLElement>('app-comment-composer button.write'),
+    );
+  }
+
+  /** Edit: the comment's body gives way to its form (with the draft its Escape kept, said restored), the caret at the end of the text. */
   protected editComment(id: string): void {
     const item = this.commentItem(id);
     if (!item) return;
@@ -1202,13 +1232,29 @@ export class IssuePage {
     );
   }
 
-  /** Cancel, Escape and Close on the open edit: its draft goes, except after a lost role. Focus goes to the row's "⋯", or the row when it is a deleted line now, or the heading when the row left. */
+  /** Cancel and Close on the open edit: its draft goes, except after a lost role. Focus goes to the row's "⋯", or the row when it is a deleted line now, or the heading when the row left. */
   protected closeEdit(): void {
     const id = this.editor.editing()?.id;
     if (id === undefined) return;
     this.editor.closeEdit(this.editStop() || !this.canUpdate());
     this.editStatus.set(null);
     this.editStop.set(false);
+    refocusAfterRender(this.injector, this.host, () => {
+      const row = this.row(id);
+      return row?.querySelector<HTMLElement>('button.more') ?? row;
+    });
+  }
+
+  /** Escape in the open edit: it closes keeping the draft, "Draft kept" under the comment, said once where the person may edit it; focus as after Cancel. */
+  protected keepEdit(): void {
+    const id = this.editor.editing()?.id;
+    if (id === undefined) return;
+    const writes = !this.writing().editReadOnly;
+    const kept = this.editor.keepEdit();
+    this.editStatus.set(null);
+    this.editStop.set(false);
+    if (kept && writes)
+      announcePolitely(this.injector, KEPT_EDIT, () => this.editor.editKept() === id);
     refocusAfterRender(this.injector, this.host, () => {
       const row = this.row(id);
       return row?.querySelector<HTMLElement>('button.more') ?? row;

@@ -205,13 +205,16 @@
           </app-details-rail>
           <div class="body">
             <!-- On an idea, "Why it matters, and for whom": the description after its pitch, left out when nothing follows the pitch (ideas design). -->
-            @if (!isIdea() || idea()?.why || editor.editingDescription()) {
+            @if (
+              !isIdea() || idea()?.why || editor.editingDescription() || editor.descriptionKept()
+            ) {
               <app-description-card
                 [description]="issue.description"
                 [canEdit]="canUpdate()"
                 [editing]="editor.editingDescription()"
                 [draft]="editor.descriptionDraft()"
                 [restored]="editor.restoredDescription()"
+                [kept]="editor.descriptionKept()"
                 [saving]="editor.savingDescription()"
                 [heading]="isIdea() ? whyHeading : null"
                 [shown]="isIdea() ? (idea()?.why ?? '') : null"
@@ -220,6 +223,7 @@
                 (typed)="editor.typeDescription($event)"
                 (save)="saveDescription()"
                 (closeEditor)="closeDescription()"
+                (escaped)="keepDescription()"
               />
             }
             @if (isIdea() && !deletion) {
@@ -285,11 +289,13 @@
                 (composeTyped)="editor.typeComment($event)"
                 (composeSend)="sendComment()"
                 (composeCancel)="closeComposer()"
+                (composeEscape)="keepComposer()"
                 (edit)="editComment($event)"
                 (remove)="removeComment($event)"
                 (editTyped)="editor.typeEdit($event)"
                 (editSave)="saveComment()"
                 (editCancel)="closeEdit()"
+                (editEscape)="keepEdit()"
               />
             }
           </div>
