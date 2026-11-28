@@ -123,6 +123,68 @@ describe('CreateProjectForm', () => {
       [{ key: 'SCR', name: 'Secret', template: 'software', visibility: 'private' }],
     ]);
   });
+  it('makes an Ideas board read by the organisation and changed by its members, never open to every Member', async () => {
+    const { host, el, type, submit } = await render();
+    const radios = () =>
+      [...el.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((radio) => [
+        radio.value,
+        radio.checked,
+      ]);
+    el.querySelector<HTMLInputElement>('input[value="ideas"]')?.click();
+    await type('name', 'Ideas');
+    await submit();
+    expect([radios(), host.sent]).toEqual([
+      [
+        ['software', false],
+        ['simple', false],
+        ['ideas', true],
+        ['organisation_read', true],
+        ['private', false],
+      ],
+      [{ key: 'IDS', name: 'Ideas', template: 'ideas', visibility: 'organisation_read' }],
+    ]);
+    const label = el.querySelector(
+      `#${el.querySelector('input[value="organisation_read"]')?.getAttribute('aria-labelledby')}`,
+    );
+    expect(label?.textContent?.trim()).toBe(
+      'Everyone in the organisation reads it; its members change it',
+    );
+    // Back to a delivery template: open to the organisation again.
+    el.querySelector<HTMLInputElement>('input[value="simple"]')?.click();
+    await submit();
+    expect([radios().slice(3), host.sent[1]?.visibility]).toEqual([
+      [
+        ['organisation', true],
+        ['private', false],
+      ],
+      'organisation',
+    ]);
+  });
+  it('keeps Private across a change to Ideas, and never sends an open board when the template is set from outside', async () => {
+    const { fixture, host, el, type, submit } = await render();
+    el.querySelector<HTMLInputElement>('input[value="private"]')?.click();
+    el.querySelector<HTMLInputElement>('input[value="ideas"]')?.click();
+    await type('name', 'Ideas');
+    await submit();
+    // Set from outside, past the tiles: the board still goes out read by the organisation, changed by its members.
+    host.visibility.set('organisation');
+    await fixture.whenStable();
+    await submit();
+    expect(host.sent.map((sent) => [sent.template, sent.visibility])).toEqual([
+      ['ideas', 'private'],
+      ['ideas', 'organisation_read'],
+    ]);
+  });
+  it('sends an Ideas board read by the organisation when the template is set from outside', async () => {
+    const { fixture, host, type, submit } = await render();
+    host.template.set('ideas');
+    await fixture.whenStable();
+    await type('name', 'Ideas');
+    await submit();
+    expect(host.sent.map((sent) => [sent.template, sent.visibility])).toEqual([
+      ['ideas', 'organisation_read'],
+    ]);
+  });
   it('explains Private', async () => {
     const { el } = await render();
     const said = (value: string) => {

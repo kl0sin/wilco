@@ -286,6 +286,20 @@ export class GeneralSection implements HasDraft {
   /** Decision 16: who gains or loses sight of the project, said before it happens. */
   private question(project: ProjectDetail, to: Visibility) {
     const name = project.name;
+    if (to === 'organisation_read' && project.visibility === 'private')
+      return {
+        heading: $localize`Let the organisation read ${name}:name:?`,
+        body: $localize`Everyone in the organisation will read ${name}:name: and its issues. Only its members, and organisation Owners and Admins, change them.`,
+        action: $localize`Let it read`,
+        tone: 'default' as const,
+      };
+    if (to === 'organisation' && project.visibility === 'organisation_read')
+      return {
+        heading: $localize`Let everyone in the organisation change ${name}:name:?`,
+        body: $localize`Every member of the organisation will add, change and move the issues of ${name}:name:, not only its members.`,
+        action: $localize`Let everyone change it`,
+        tone: 'default' as const,
+      };
     if (to === 'organisation_read')
       return {
         heading: $localize`Let only the members of ${name}:name: change it?`,

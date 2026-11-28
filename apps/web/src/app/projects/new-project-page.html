@@ -39,6 +39,11 @@
             Visible to its members and to organisation Owners and Admins. You become its first
             member, as its Admin, and add others on its Members page.
           </p>
+        } @else if (visibility() === 'organisation_read') {
+          <p i18n>
+            Everyone in the organisation reads it; only its members change it. You become its first
+            member, as its Admin, and add others on its Members page.
+          </p>
         } @else {
           <p i18n>Everyone who signs in can see it and add issues.</p>
         }

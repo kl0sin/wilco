@@ -129,6 +129,11 @@ describe('NewProjectPage', () => {
     el.querySelector<HTMLInputElement>('input[value="organisation"]')?.click();
     await TestBed.inject(ApplicationRef).whenStable();
     expect(whoSeesIt()).toBe('Everyone who signs in can see it and add issues.');
+    el.querySelector<HTMLInputElement>('input[value="ideas"]')?.click();
+    await TestBed.inject(ApplicationRef).whenStable();
+    expect(whoSeesIt()).toBe(
+      'Everyone in the organisation reads it; only its members change it. You become its first member, as its Admin, and add others on its Members page.',
+    );
   });
   it('shows what the issues will be called once the key is one, in one polite region', async () => {
     const { el, type } = await render();

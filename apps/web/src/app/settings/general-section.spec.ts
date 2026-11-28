@@ -352,6 +352,50 @@ describe('GeneralSection', () => {
     ]);
   });
 
+  it('says that a private project becomes read by the organisation before it does', async () => {
+    const secret = answered(FLEET_SETTINGS, { visibility: 'private' });
+    const { radio, button, asked, patches, settle, fixture } = await render({
+      ...loaded(secret),
+      'PATCH /projects/FLT': ok(answered(secret, { visibility: 'organisation_read' })),
+    });
+    radio('Everyone in the organisation reads it; its members change it')?.click();
+    await fixture.whenStable();
+    button('Save')?.click();
+    await settle();
+    expect(asked.map((request) => [request.heading, request.body, request.action])).toEqual([
+      [
+        'Let the organisation read Fleet?',
+        'Everyone in the organisation will read Fleet and its issues. Only its members, and organisation Owners and Admins, change them.',
+        'Let it read',
+      ],
+    ]);
+    expect(patches().map((call) => call.body)).toEqual([
+      { visibility: 'organisation_read', version: 8 },
+    ]);
+  });
+
+  it('says that every member of the organisation will change the project before it does', async () => {
+    const read = answered(FLEET_SETTINGS, { visibility: 'organisation_read' });
+    const { radio, button, asked, patches, settle, fixture } = await render({
+      ...loaded(read),
+      'PATCH /projects/FLT': ok(answered(read, { visibility: 'organisation' })),
+    });
+    radio('Everyone in the organisation')?.click();
+    await fixture.whenStable();
+    button('Save')?.click();
+    await settle();
+    expect(asked.map((request) => [request.heading, request.body, request.action])).toEqual([
+      [
+        'Let everyone in the organisation change Fleet?',
+        'Every member of the organisation will add, change and move the issues of Fleet, not only its members.',
+        'Let everyone change it',
+      ],
+    ]);
+    expect(patches().map((call) => call.body)).toEqual([
+      { visibility: 'organisation', version: 8 },
+    ]);
+  });
+
   it('says the third visibility when read only', async () => {
     const member = await render(
       loaded(answered(settingsAs('Member'), { visibility: 'organisation_read' })),

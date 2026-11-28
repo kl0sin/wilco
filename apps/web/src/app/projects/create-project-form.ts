@@ -38,6 +38,10 @@ export const KEY_RULE = $localize`This is not a key yet.`;
 export const NAME_RULE = $localize`Give the project a name of up to 100 characters.`;
 export const DESCRIPTION_RULE = $localize`Keep the description to one sentence of plain text, up to 200 characters.`;
 
+/** Who sees a project that is not private: an Ideas board is read by everyone and changed by its members; a delivery project is open to everyone. */
+const openTo = (template: TemplateName): Visibility =>
+  template === 'ideas' ? 'organisation_read' : 'organisation';
+
 /** The new-project form (new-project mockup, new-project-states for the description and the errors, new-project-visibility for who sees it): template, who sees it, name, key with its suggestion and preview, an optional description, Create project and Cancel. It checks the fields with the contract and sends a project only when they fit; what happens then is the page's, which hands back the server's sentences as `errors`. Whenever errors arrive, from the page or its own check, focus moves to the first field they are about. */
 @Component({
   selector: 'app-create-project-form',
@@ -74,9 +78,19 @@ export const DESCRIPTION_RULE = $localize`Keep the description to one sentence o
         [value]="visibility()"
         (valueChange)="pickVisibility($event)"
       >
-        <app-radio-tile value="organisation" heading="Everyone in the organisation" i18n-heading>
-          <span i18n>Everyone who signs in can see it and add issues.</span>
-        </app-radio-tile>
+        @if (template() === 'ideas') {
+          <app-radio-tile
+            value="organisation_read"
+            heading="Everyone in the organisation reads it; its members change it"
+            i18n-heading
+          >
+            <span i18n>Add people as members to let them change it.</span>
+          </app-radio-tile>
+        } @else {
+          <app-radio-tile value="organisation" heading="Everyone in the organisation" i18n-heading>
+            <span i18n>Everyone who signs in can see it and add issues.</span>
+          </app-radio-tile>
+        }
         <app-radio-tile value="private" heading="Private" i18n-heading>
           <span i18n>Visible to its members and to organisation Owners and Admins.</span>
         </app-radio-tile>
@@ -241,11 +255,13 @@ export class CreateProjectForm {
 
   protected pick(value: string): void {
     const name = this.names.find((candidate) => candidate === value);
-    if (name) this.template.set(name);
+    if (!name) return;
+    this.template.set(name);
+    if (this.visibility() !== 'private') this.visibility.set(openTo(name));
   }
 
   protected pickVisibility(value: string): void {
-    if (value === 'organisation' || value === 'private') this.visibility.set(value);
+    if (value === 'private' || value === openTo(this.template())) this.visibility.set(value);
   }
 
   protected typeName(value: string): void {
@@ -282,7 +298,8 @@ export class CreateProjectForm {
       template: this.template(),
       // A blank description is none at all.
       ...(description ? { description } : {}),
-      visibility: this.visibility(),
+      // Whatever the tiles last showed, an Ideas board is never open for every Member to change (decision 5).
+      visibility: this.visibility() === 'private' ? 'private' : openTo(this.template()),
     });
     if (!parsed.success) {
       const fields = new Set(parsed.error.issues.map((issue) => String(issue.path[0])));
