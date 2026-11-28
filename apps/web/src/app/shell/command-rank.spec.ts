@@ -247,6 +247,9 @@ describe('rank', () => {
 
   it('keeps the empty-state order for ties, and puts the workspace pages with the pages while typing', () => {
     expect(ids(rank('pe', board()))).toEqual([['pages', ['people']]]);
+    // Ideas is a workspace page like People: found by typing from a project, with the pages.
+    const ideas = row('ideas', 'page', 'workspace', 'Ideas', { typedOnly: true });
+    expect(ids(rank('ide', [...board(), ideas]))).toEqual([['pages', ['ideas']]]);
     expect(ids(rank('s', board()))[0]).toEqual([
       'project',
       ['dsp-settings', 'new-issue', 'dsp-issues', 'dsp-members'],

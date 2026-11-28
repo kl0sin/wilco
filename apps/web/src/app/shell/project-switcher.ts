@@ -19,7 +19,7 @@ import { SessionStore } from '../session/session.store';
 import { Icon } from '../ui/atoms/icon';
 import { ProjectTile } from '../ui/atoms/project-tile';
 import { currentUrl, projectKeyOf } from './current-url';
-import { projectShown } from './project-nav';
+import { boardFree, projectShown } from './project-nav';
 import { readRecent, rememberRecent, switchTarget, switcherRows } from './recent-projects';
 
 /** Under the trigger, its width or wider; above it when there is no room below. */
@@ -41,10 +41,11 @@ export class ProjectSwitcher {
   private readonly session = inject(SessionStore);
   private readonly person = computed(() => this.session.person()?.id ?? null);
   private readonly url = currentUrl();
-  protected readonly key = computed(() => projectKeyOf(this.url()));
+  protected readonly key = computed(() => boardFree(projectKeyOf(this.url()), this.session));
   private readonly all = computed(() => this.store.projects() ?? []);
+  /** The Ideas board is never a project to switch to: Ideas in the sidebar reaches it. */
   private readonly projects = computed(() =>
-    this.all().filter((project) => project.archivedAt === null),
+    this.all().filter((project) => project.archivedAt === null && project.kind !== 'ideas'),
   );
   /** The project shown, archived or not: one opened by its address is still named on the button. */
   protected readonly current = computed(

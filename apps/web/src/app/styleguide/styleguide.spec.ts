@@ -317,10 +317,10 @@ describe('Styleguide', () => {
     ]).toEqual(['Time zone', 'true', 'UTC, GMT+0, 7:00 AM']);
   });
 
-  it('shows the icons milestone 7 and the organisation’s settings added among the others', async () => {
+  it('shows the icons milestone 7, the organisation’s settings and the Ideas board added among the others', async () => {
     const { el } = await render();
     const drawn = [...el.querySelectorAll('[aria-labelledby="styleguide-project-atoms"] app-icon')];
-    expect(drawn.length).toBe(2 * 19);
+    expect(drawn.length).toBe(2 * 20);
   });
 
   it('has exactly one h1, and the host class the production build is checked for', async () => {

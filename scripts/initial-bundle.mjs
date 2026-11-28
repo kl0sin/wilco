@@ -5,6 +5,7 @@
 // The command menu (design 2026-11-24) loads only when someone opens it: the eager launcher imports it with import(), and its marker is the panel's root class.
 // The links section (links design "Architecture in the web app") lives in the issue page's lazy chunk: its marker is the section's host class.
 // The epic section (epics design, "The web: the epic page") loads with @defer on an epic's page only: its marker is its host class, and it must be in neither main nor the issue page's own chunk (the links section's), or a standard issue's page would carry it.
+// The Ideas board (ideas design, "Constraints") is its own route chunk: its marker is the page's host class, and only the shell's share (the sidebar's entry, the session's ideasBoard) is eager.
 // The markers are searchIssuesInput's year-0000 pattern in mcp.ts, zod's own type name, ProseMirror's class, the command panel's class and the links section's class. Each must be in some chunk and main must exist, or the check proves nothing.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -16,6 +17,7 @@ export const EDITOR_MARKER = 'ProseMirror-hideselection';
 export const COMMAND_MARKER = 'wl-command-menu';
 export const LINKS_MARKER = 'wl-links-section';
 export const EPIC_MARKER = 'wl-epic-section';
+export const IDEAS_MARKER = 'wl-ideas-page';
 
 /** Returns null when the build is fine, otherwise the reason it is not. */
 export function checkInitialBundle(dir) {
@@ -35,6 +37,7 @@ export function checkInitialBundle(dir) {
     COMMAND_MARKER,
     LINKS_MARKER,
     EPIC_MARKER,
+    IDEAS_MARKER,
   ])
     if (!names.some((name) => text(name).includes(marker)))
       return `the marker ${marker} is in no chunk: update this check`;
@@ -50,6 +53,8 @@ export function checkInitialBundle(dir) {
     return 'the links section is in the initial bundle: only the lazy issue page imports it';
   if (main.some((name) => text(name).includes(EPIC_MARKER)))
     return 'the epic section is in the initial bundle: only the issue page loads it, with @defer';
+  if (main.some((name) => text(name).includes(IDEAS_MARKER)))
+    return 'the Ideas page is in the initial bundle: only the router loads it, with import() in app.routes.ts';
   if (names.some((name) => text(name).includes(EPIC_MARKER) && text(name).includes(LINKS_MARKER)))
     return "the epic section is in the issue page's own chunk: the page refers to it outside its @defer block";
   return null;
@@ -62,6 +67,6 @@ if (import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
     process.exit(1);
   }
   console.log(
-    'the MCP schemas, zod, the description editor, the command menu, the links section and the epic section are not in main; the epic section has its own chunk',
+    'the MCP schemas, zod, the description editor, the command menu, the links section, the epic section and the Ideas page are not in main; the epic section has its own chunk',
   );
 }

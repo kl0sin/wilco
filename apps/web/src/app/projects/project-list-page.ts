@@ -43,12 +43,16 @@ export class ProjectListPage {
   protected readonly retry = new Retry();
   /** Rows fade in only when they arrive after the placeholder; a list the store already holds comes with the page (4.2). */
   protected readonly stagger = this.store.projects() === null;
+  /** The delivery projects: the Ideas board is reached from Ideas in the sidebar (ideas design, "Where Ideas sits"). */
+  private readonly projects = computed(
+    () => this.store.projects()?.filter((project) => project.kind !== 'ideas') ?? null,
+  );
   /** The projects that are not archived (null while the list is on its way); the archived ones wait in a closed disclosure after them. */
   protected readonly active = computed(
-    () => this.store.projects()?.filter((project) => project.archivedAt === null) ?? null,
+    () => this.projects()?.filter((project) => project.archivedAt === null) ?? null,
   );
   protected readonly archived = computed(
-    () => this.store.projects()?.filter((project) => project.archivedAt !== null) ?? [],
+    () => this.projects()?.filter((project) => project.archivedAt !== null) ?? [],
   );
   /** None while loading or after a failure: what to say depends on the answer. */
   protected readonly lead = computed(() => {

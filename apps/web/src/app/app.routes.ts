@@ -115,6 +115,12 @@ export const routes: Routes = [
     title: $localize`Connect your assistant – wilco`,
   },
   {
+    path: 'ideas',
+    loadComponent: () => import('./ideas/ideas-page').then((m) => m.IdeasPage),
+    canActivate: [signedIn],
+    title: $localize`Ideas – wilco`,
+  },
+  {
     path: 'people',
     loadComponent: () => import('./people/people-page').then((m) => m.PeoplePage),
     canActivate: [signedIn],

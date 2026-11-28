@@ -8,15 +8,20 @@ import {
   COMMAND_MARKER,
   EDITOR_MARKER,
   EPIC_MARKER,
+  IDEAS_MARKER,
   LINKS_MARKER,
   MARKER,
   ZOD_MARKER,
 } from './initial-bundle.mjs';
 
-// A fake browser output folder: { 'main-X.js': '...', 'chunk-Y.js': '...' }, with the epic section in a chunk of its own unless the files name chunk-E.js.
+// A fake browser output folder: { 'main-X.js': '...', 'chunk-Y.js': '...' }, with the epic section and the Ideas page each in a chunk of its own unless the files name chunk-E.js or chunk-I.js.
 function build(files) {
   const dir = mkdtempSync(join(tmpdir(), 'wilco-bundle-'));
-  for (const [name, text] of Object.entries({ 'chunk-E.js': EPIC_MARKER, ...files }))
+  for (const [name, text] of Object.entries({
+    'chunk-E.js': EPIC_MARKER,
+    'chunk-I.js': IDEAS_MARKER,
+    ...files,
+  }))
     writeFileSync(join(dir, name), text);
   return dir;
 }
@@ -128,4 +133,14 @@ test("fails when the epic section shares the issue page's chunk, so a standard i
 test('fails when the epic section is in no chunk, so its marker cannot pass vacuously', () => {
   const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY, 'chunk-E.js': 'other' });
   assert.match(checkInitialBundle(dir), /wl-epic-section is in no chunk/);
+});
+
+test('fails when the Ideas page is in main, so an eager import of the board cannot bring it there', () => {
+  const dir = build({ 'main-A.js': `shell${IDEAS_MARKER}`, 'chunk-B.js': LAZY });
+  assert.match(checkInitialBundle(dir), /Ideas page is in the initial bundle/);
+});
+
+test('fails when the Ideas page is in no chunk, so its marker cannot pass vacuously', () => {
+  const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY, 'chunk-I.js': 'other' });
+  assert.match(checkInitialBundle(dir), /wl-ideas-page is in no chunk/);
 });

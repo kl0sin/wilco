@@ -31,6 +31,8 @@ export class SessionStore {
   readonly person = computed(() => this.me()?.user ?? null);
   readonly role = computed(() => this.me()?.organisationRole ?? null);
   readonly rules = computed(() => this.me()?.rules ?? []);
+  /** The organisation's Ideas board the person reads, by its key alone (ideas design, "Where Ideas sits"): the shell marks Ideas on its addresses and leaves it out of the project views. */
+  readonly ideasBoard = computed(() => this.me()?.ideasBoard ?? null);
 
   /** Asks once, and resolves once the latest refresh has answered. */
   async load(): Promise<void> {

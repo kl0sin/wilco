@@ -514,6 +514,11 @@ export class BoardPage {
       const key = this.key();
       const query = { scope: this.scopeParam(), filters: this.filters() };
       untracked(() => {
+        // The Ideas board has no board of cards: its list is /ideas (ideas design, "Where Ideas sits").
+        if (key === this.session.ideasBoard()?.key) {
+          void this.router.navigateByUrl('/ideas', { replaceUrl: true });
+          return;
+        }
         this.more.set('idle');
         // Another scope or other filters for the board on screen: read again, the board kept until the answer.
         if (key === shownKey && this.store.state() === 'ready') {

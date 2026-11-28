@@ -2805,3 +2805,28 @@ describe('BacklogPage, under a filter (filters design)', () => {
     });
   });
 });
+
+describe('BacklogPage, on the Ideas board', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('leads to /ideas in place of its own address, before asking for anything', async () => {
+    const server = fakeServer({});
+    vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: '**', children: [] }]),
+        {
+          provide: SessionClient,
+          useValue: { me: () => Promise.resolve({ ...ANNA, ideasBoard: { key: 'IDEA' } }) },
+        },
+      ],
+    });
+    await TestBed.inject(SessionStore).load();
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/projects/IDEA/backlog');
+    const fixture = TestBed.createComponent(BacklogPage);
+    fixture.componentRef.setInput('key', 'IDEA');
+    await fixture.whenStable();
+    expect([router.url, server.calls.map((call) => call.path)]).toEqual(['/ideas', []]);
+  });
+});

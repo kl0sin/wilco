@@ -38,6 +38,7 @@ import { PlanningParts } from './planning-parts';
 import { BoardParts } from './board-parts';
 import { CommandParts } from './command-parts';
 import { EpicParts } from './epic-parts';
+import { IdeasParts } from './ideas-parts';
 import { ValueLabels } from './value-labels';
 import { SharedControls } from './shared-controls';
 import { SAMPLE_PAGES } from './styleguide-page';
@@ -95,6 +96,7 @@ class SampleToasts {
     BoardParts,
     CommandParts,
     EpicParts,
+    IdeasParts,
     ValueLabels,
   ],
   providers: [
@@ -410,6 +412,7 @@ export class Styleguide {
     'archive',
     'fields',
     'organisation',
+    'idea',
   ];
   protected readonly counts = [1, 3, 100];
   /** Two to ten characters; FLEETOPS10 is the longest key the API takes. */

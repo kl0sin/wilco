@@ -431,6 +431,11 @@ export class BacklogPage {
       const key = this.key();
       const filters = this.filters();
       untracked(() => {
+        // The Ideas board has no backlog: its list is /ideas (ideas design, "Where Ideas sits").
+        if (key === this.session.ideasBoard()?.key) {
+          void this.router.navigateByUrl('/ideas', { replaceUrl: true });
+          return;
+        }
         // The same page with another filter: every list read again after the moves on their way, the lists kept until the answer.
         if (key === loaded && this.store.state() === 'ready') {
           // A row that had focus may be hidden now (Back, Forward): focus goes to the heading, never the body, as on the board.

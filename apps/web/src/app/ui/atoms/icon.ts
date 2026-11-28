@@ -46,7 +46,8 @@ export type IconName =
   | 'sign-out'
   | 'menu'
   | 'collapse'
-  | 'tray';
+  | 'tray'
+  | 'idea';
 
 /** The icons drawn on a 10 px grid, and the shell's on 16 px (d-beacon-signal defs); the rest are on 14 px. */
 const SMALL_GRID: readonly IconName[] = ['chevron-down', 'chevron-right', 'chevron-up', 'close'];
@@ -67,6 +68,7 @@ const SHELL_GRID: readonly IconName[] = [
   'menu',
   'collapse',
   'tray',
+  'idea',
 ];
 
 /** The small line icons of the mockups, drawn in the colour around them. Always hidden from screen readers: the control around an icon carries the name. */
@@ -231,6 +233,13 @@ const SHELL_GRID: readonly IconName[] = [
         @case ('organisation') {
           <path
             d="M2.5 13.5V4.2L7 2.5v11M7 5.5h5.2c.7 0 1.3.6 1.3 1.3v6.7M1.5 13.5h13M4.6 5.6v.1M4.6 8.2v.1M4.6 10.8v.1M9.6 8.2h1.4M9.6 10.8h1.4"
+          ></path>
+        }
+        @case ('idea') {
+          <!-- The Ideas board's glyph, the type icon's idea (the prototype's i-idea). -->
+          <circle cx="8" cy="8" r="1.6"></circle>
+          <path
+            d="M5.2 5.2a4 4 0 0 0 0 5.6M10.8 5.2a4 4 0 0 1 0 5.6M3 3a7 7 0 0 0 0 10M13 3a7 7 0 0 1 0 10"
           ></path>
         }
         @case ('beacon') {

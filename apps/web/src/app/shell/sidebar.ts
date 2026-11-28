@@ -25,7 +25,7 @@ import {
   openCommandMenu,
   preloadCommandMenu,
 } from './command-launcher';
-import { currentUrl } from './current-url';
+import { currentUrl, projectKeyOf } from './current-url';
 import { ProjectNav } from './project-nav';
 import { ProjectSwitcher } from './project-switcher';
 import { UserMenu } from './user-menu';
@@ -50,11 +50,13 @@ function storeCollapsed(collapsed: boolean): void {
   }
 }
 
-/** The organisation's pages in the sidebar, each with whether it is the page shown (`page`) or a page under it (`true`: the new project page under Projects, a section of the organisation's settings under Organisation). */
+/** The organisation's pages in the sidebar, each with whether it is the page shown (`page`) or a page under it (`true`: the new project page under Projects, a section of the organisation's settings under Organisation, an idea's page and the board's own project pages under Ideas, `ideasKey` being the board's key). */
 export function organisationLinks(
   path: string,
+  ideasKey: string | null,
 ): { path: string; label: string; icon: IconName; current: 'page' | 'true' | null }[] {
   const links: { path: string; label: string; icon: IconName }[] = [
+    { path: '/ideas', label: $localize`Ideas`, icon: 'idea' },
     { path: '/', label: $localize`Projects`, icon: 'projects' },
     { path: '/people', label: $localize`People`, icon: 'person' },
     { path: '/settings', label: $localize`Organisation`, icon: 'organisation' },
@@ -62,6 +64,7 @@ export function organisationLinks(
   ];
   const under = (link: string) =>
     (link === '/' && path === '/projects/new') ||
+    (link === '/ideas' && ideasKey !== null && projectKeyOf(path) === ideasKey) ||
     (link === '/settings' && path.startsWith('/settings/'));
   return links.map((link) => ({
     ...link,
@@ -86,7 +89,9 @@ export class Sidebar {
   protected readonly person = this.session.person;
   private readonly url = currentUrl();
   private readonly path = computed(() => this.url().split(/[?#]/)[0] ?? '');
-  protected readonly organisation = computed(() => organisationLinks(this.path()));
+  protected readonly organisation = computed(() =>
+    organisationLinks(this.path(), this.session.ideasBoard()?.key ?? null),
+  );
   protected readonly collapsed = signal(readCollapsed());
   /** The slide-over is open (under 900 px only). */
   protected readonly open = signal(false);

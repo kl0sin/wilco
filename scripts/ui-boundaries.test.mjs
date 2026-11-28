@@ -16,6 +16,7 @@ const FEATURES = [
   'not-found',
   'settings',
   'styleguide',
+  'ideas',
 ];
 const DENIED_IN_UI = ['@angular/router', '@angular/common/http'];
 /** The feature files the styleguide may import (6.4): presentational parts and their invented fixtures. */

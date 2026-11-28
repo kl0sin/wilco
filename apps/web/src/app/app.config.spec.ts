@@ -40,6 +40,7 @@ describe('appConfig', () => {
       ['projects/:key/settings', 'resolver', 1, true],
       ['issues/:key', 'resolver', 1, true],
       ['connect', 'Connect your assistant – wilco', 1, true],
+      ['ideas', 'Ideas – wilco', 1, true],
       ['people', 'People – wilco', 1, true],
       // The organisation's settings, General and Custom fields (M7 Task 22) its sections.
       ['settings', 'Organisation settings – wilco', 1, true],

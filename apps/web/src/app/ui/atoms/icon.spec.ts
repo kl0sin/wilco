@@ -62,4 +62,20 @@ describe('Icon', () => {
       '0 0 14 14',
     ]);
   });
+
+  it('draws the Ideas board’s glyph on the shell’s 16 px grid, as the type icon draws it', async () => {
+    const fixture = TestBed.createComponent(Icon);
+    fixture.componentRef.setInput('name', 'idea');
+    await fixture.whenStable();
+    const svg = (fixture.nativeElement as HTMLElement).querySelector('svg');
+    expect([
+      svg?.getAttribute('viewBox'),
+      svg?.querySelector('circle')?.getAttribute('r'),
+      svg?.querySelector('path')?.getAttribute('d'),
+    ]).toEqual([
+      '0 0 16 16',
+      '1.6',
+      'M5.2 5.2a4 4 0 0 0 0 5.6M10.8 5.2a4 4 0 0 1 0 5.6M3 3a7 7 0 0 0 0 10M13 3a7 7 0 0 1 0 10',
+    ]);
+  });
 });

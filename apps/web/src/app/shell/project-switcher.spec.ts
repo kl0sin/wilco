@@ -57,13 +57,13 @@ describe('ProjectSwitcher', () => {
       },
     ],
   };
-  async function at(url: string, replies: Reply | Reply[] = LIST) {
+  async function at(url: string, replies: Reply | Reply[] = LIST, me = ANNA) {
     const server = fakeServer({ 'GET /projects': replies });
     vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: '**', component: ProjectSwitcher }]),
-        { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+        { provide: SessionClient, useValue: { me: () => Promise.resolve(me) } },
       ],
     });
     await TestBed.inject(SessionStore).load();
@@ -182,6 +182,35 @@ describe('ProjectSwitcher', () => {
     trigger?.click();
     await settle();
     expect(options()).toEqual(['Fleet FLT', 'Operations OPS']);
+  });
+  it('leaves the Ideas board out, which the sidebar’s Ideas reaches: never listed or found, and on its addresses the button reads as outside a project', async () => {
+    const body = (LIST as { body: object[] }).body;
+    const board = {
+      ...body[1],
+      id: '019aa0c0-0000-7000-8000-000000000130',
+      key: 'IDEA',
+      name: 'Ideas',
+      kind: 'ideas',
+      visibility: 'organisation_read',
+    };
+    const list = { status: 200, body: [...body, board] };
+    const reader = { ...ANNA, ideasBoard: { key: 'IDEA' } };
+    for (const url of ['/issues/IDEA-3', '/projects/IDEA/settings']) {
+      TestBed.resetTestingModule();
+      localStorage.clear();
+      const { trigger, settle } = await at(url, list, reader);
+      expect(words(trigger)).toBe('Choose a project');
+      expect(readRecent(ME)).toEqual([]);
+      trigger?.click();
+      await settle();
+      expect(options()).toEqual(['Fleet FLT', 'Operations OPS']);
+      await type('idea', settle);
+      expect(options()).toEqual([]);
+      field()?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+      await settle();
+    }
   });
   it('asks again when it is opened after the list could not be loaded', async () => {
     const { trigger, settle } = await at('/projects/FLT', ['offline', LIST]);

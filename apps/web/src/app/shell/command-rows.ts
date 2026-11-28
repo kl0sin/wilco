@@ -124,7 +124,10 @@ export function rootRows(sources: RootSources): RootRow[] {
       view: { id, ...view },
       run: view.current ? { kind: 'close' } : run,
     });
-  const visible = (sources.projects ?? []).filter((project) => project.archivedAt === null);
+  // The Ideas board is reached from Ideas among the workspace pages, never as a project (ideas design, "Where Ideas sits").
+  const visible = (sources.projects ?? []).filter(
+    (project) => project.archivedAt === null && project.kind !== 'ideas',
+  );
   const projectRow = (project: ProjectListItem, own: boolean, typedOnly: boolean) =>
     add(
       `project-${project.key}`,
@@ -303,7 +306,7 @@ export function rootRows(sources: RootSources): RootRow[] {
     key === null ? undefined : (sources.projects ?? []).find((project) => project.key === key);
   if (own) projectRow(own, true, true);
 
-  const workspace = organisationLinks(path);
+  const workspace = organisationLinks(path, null);
   for (const link of workspace) {
     const connect = link.path === '/connect';
     // With a project, the workspace pages are found by typing, and Connect your assistant sits in General.

@@ -10,6 +10,15 @@ import {
 } from './command-rows';
 import { DEPOT, DISPATCH, projectItem } from './testing';
 
+/** The organisation's Ideas board: in the person's project list, never offered as a project. */
+const BOARD = projectItem({
+  id: '019aa0c0-0000-7000-8000-000000000230',
+  key: 'IDEA',
+  name: 'Ideas',
+  kind: 'ideas',
+  visibility: 'organisation_read',
+});
+
 function sources(url: string, more: Partial<RootSources> = {}): RootSources {
   return {
     url,
@@ -72,6 +81,7 @@ describe('rootRows', () => {
         [
           'workspace',
           [
+            page('/ideas', 'Ideas'),
             page('/', 'Projects'),
             page('/people', 'People'),
             page('/settings', 'Organisation'),
@@ -238,6 +248,26 @@ describe('rootRows', () => {
     expect([own?.typedOnly, own?.ownProjectRow, own?.view.checked]).toEqual([true, true, true]);
   });
 
+  it('offers Ideas among the workspace pages, current on the list, and never the Ideas board as a project or its pages', () => {
+    const onList = rootRows(sources('/ideas', { projects: [DISPATCH, BOARD, DEPOT] }));
+    const ideas = find(onList, 'Ideas');
+    expect([ideas?.id, ideas?.group, ideas?.view.current, ideas?.run]).toEqual([
+      'page-ideas',
+      'workspace',
+      true,
+      { kind: 'close' },
+    ]);
+    expect(empty(onList)[0]).toEqual(['projects', ['Dispatch', 'Depot floor']]);
+    const elsewhere = rootRows(
+      sources('/projects/DSP/board', { projects: [DISPATCH, BOARD, DEPOT] }),
+    );
+    expect(find(elsewhere, 'Ideas')?.run).toEqual({ kind: 'navigate', url: '/ideas' });
+    expect(
+      elsewhere.filter((row) => row.id.includes('IDEA') || row.view.sub === 'in Ideas'),
+    ).toEqual([]);
+    expect(rank('ideas', elsewhere)[0]?.rows[0]?.row.id).toBe('page-ideas');
+  });
+
   it('offers other projects’ pages by typing, named with their project', () => {
     const rows = rootRows(sources('/projects/DSP/board'));
     const board = rows.find((row) => row.text === 'Board in Depot floor');
@@ -254,8 +284,9 @@ describe('rootRows', () => {
       rootRows(sources('/projects/DSP/board', more))
         .filter((row) => row.typedOnly && row.group === 'workspace')
         .map((row) => row.view.label);
-    expect(typed({})).toEqual(['Projects', 'People', 'Organisation', 'New project']);
+    expect(typed({})).toEqual(['Ideas', 'Projects', 'People', 'Organisation', 'New project']);
     expect(typed({ can: { defineFields: true, createProject: false } })).toEqual([
+      'Ideas',
       'Projects',
       'People',
       'Organisation',

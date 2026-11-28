@@ -213,4 +213,24 @@ describe('ProjectListPage', () => {
         ?.compareDocumentPosition(el.querySelector('app-disclosure')!),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
+  it('leaves the Ideas board out, archived or not: the sidebar’s Ideas reaches it', async () => {
+    const board = {
+      ...FLT,
+      id: '019aa0c0-0000-7000-8000-000000000130',
+      key: 'IDEA',
+      name: 'Ideas',
+      kind: 'ideas',
+    };
+    const { names, el } = await render(ANNA, { status: 200, body: [FLT, board] });
+    expect([names(), el.querySelector('app-disclosure')]).toEqual([['Fleet'], null]);
+    TestBed.resetTestingModule();
+    const alone = await render(ANNA, {
+      status: 200,
+      body: [{ ...board, archivedAt: '2026-11-13T10:00:00.000Z' }],
+    });
+    expect([alone.text('app-empty-state h2'), alone.el.querySelector('app-disclosure')]).toEqual([
+      ['Start with your first project'],
+      null,
+    ]);
+  });
 });

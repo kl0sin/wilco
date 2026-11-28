@@ -15,7 +15,12 @@ class Blank {}
 @Component({ imports: [Sidebar], template: '<app-sidebar /><main><p i18n>Page</p></main>' })
 class Shell {}
 
-async function render(person: Me['user'] | null, url = '/', definesFields = false) {
+async function render(
+  person: Me['user'] | null,
+  url = '/',
+  definesFields = false,
+  ideasBoard: Me['ideasBoard'] = null,
+) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: '**', component: Blank }]),
@@ -23,6 +28,7 @@ async function render(person: Me['user'] | null, url = '/', definesFields = fals
         provide: SessionStore,
         useValue: {
           person: signal(person),
+          ideasBoard: signal(ideasBoard),
           signOut: () => Promise.resolve(true),
           can: (action: string) => definesFields && action === 'defineFields',
         },
@@ -61,23 +67,48 @@ describe('Sidebar', () => {
         link.getAttribute('aria-current'),
       ]),
     ).toEqual([
+      ['Ideas', '/ideas', null],
       ['Projects', '/', null],
       ['People', '/people', 'page'],
       ['Organisation', '/settings', null],
       ['Connect your assistant', '/connect', null],
     ]);
     const marks = (path: string) =>
-      organisationLinks(path).map((link) => [link.path, link.current]);
+      organisationLinks(path, null).map((link) => [link.path, link.current]);
     expect(marks('/projects/new')).toEqual([
+      ['/ideas', null],
       ['/', 'true'],
       ['/people', null],
       ['/settings', null],
       ['/connect', null],
     ]);
-    expect([marks('/settings')[2], marks('/settings/fields')[2]]).toEqual([
+    expect([marks('/settings')[3], marks('/settings/fields')[3]]).toEqual([
       ['/settings', 'page'],
       ['/settings', 'true'],
     ]);
+  });
+
+  it('puts Ideas first, with the board’s glyph, for everyone whether or not the board exists; current on the list, and above an idea’s page and the board’s own pages', async () => {
+    const { el } = await render(ANNA.user, '/ideas', false, { key: 'IDEA' });
+    const ideas = el.querySelector('nav[aria-label="Workspace"] a');
+    expect([
+      words(ideas),
+      ideas?.getAttribute('href'),
+      ideas?.getAttribute('aria-current'),
+      ideas?.querySelector('app-icon svg [d^="M5.2 5.2"]') ? 'idea glyph' : 'other',
+    ]).toEqual(['Ideas', '/ideas', 'page', 'idea glyph']);
+    const ideasMark = (path: string, key: string | null = 'IDEA') =>
+      organisationLinks(path, key)[0]?.current;
+    expect([
+      ideasMark('/ideas'),
+      ideasMark('/issues/IDEA-3'),
+      ideasMark('/projects/IDEA'),
+      ideasMark('/projects/IDEA/settings/fields'),
+      ideasMark('/issues/DSP-3'),
+      ideasMark('/projects/IDEAS'),
+      ideasMark('/issues/IDEA-3', null),
+      ideasMark('/ideas', null),
+    ]).toEqual(['page', 'true', 'true', 'true', null, null, null, 'page']);
   });
 
   it('folds to icons on demand and remembers it in this browser; blocked storage keeps it open', async () => {
@@ -96,7 +127,7 @@ describe('Sidebar', () => {
     ]);
     expect(readCollapsed()).toBe(true);
     // The organisation's links keep their names when only their icons show.
-    expect(words(el.querySelector('nav[aria-label="Workspace"] a'))).toBe('Projects');
+    expect(words(el.querySelector('nav[aria-label="Workspace"] a'))).toBe('Ideas');
     const original = Storage.prototype.getItem;
     Storage.prototype.getItem = () => {
       throw new Error('blocked');

@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, untracked } from '@angular/core';
 import { Router, RouterLink, isActive } from '@angular/router';
 import { ProjectsStore } from '../projects/projects.store';
+import { SessionStore } from '../session/session.store';
 import { Icon } from '../ui/atoms/icon';
 import { currentUrl, projectKeyOf } from './current-url';
 import { projectViews } from './project-views';
@@ -13,6 +14,11 @@ export function projectShown(
 ): boolean {
   if (key === null) return false;
   return projects === null || failed || projects.some((project) => project.key === key);
+}
+
+/** The project an address names, unless it is the Ideas board: Ideas in the sidebar's Workspace holds the board's addresses (an idea's page, its plain list, its settings), so the shell shows no project views for them (ideas design, "Where Ideas sits"). */
+export function boardFree(key: string | null, session: SessionStore): string | null {
+  return key !== null && key === session.ideasBoard()?.key ? null : key;
 }
 
 /** The open project's views in the sidebar (design 2026-11-23): Issues (the issue list, and the issue pages of the project), Backlog, Board, Members and Settings (its sections too), the current one marked with `aria-current="page"`, in a `nav` named "Project". Shown on the project's pages and on its issues' pages. Deferred with the switcher: it reads the person's project list, which eager code may not load. */
@@ -45,8 +51,9 @@ export function projectShown(
 export class ProjectNav {
   private readonly store = inject(ProjectsStore);
   private readonly router = inject(Router);
+  private readonly session = inject(SessionStore);
   private readonly url = currentUrl();
-  protected readonly key = computed(() => projectKeyOf(this.url()));
+  protected readonly key = computed(() => boardFree(projectKeyOf(this.url()), this.session));
   protected readonly shown = computed(() =>
     projectShown(this.key(), this.store.projects(), this.store.failed()),
   );

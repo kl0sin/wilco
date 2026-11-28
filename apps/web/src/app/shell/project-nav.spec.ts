@@ -2,6 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeServer, type Reply } from '../api/testing';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { ANNA } from '../session/testing';
 import { ProjectNav, projectShown } from './project-nav';
 
 const project = (key: string, archivedAt: string | null = null) => ({
@@ -34,12 +37,19 @@ describe('projectShown', () => {
 });
 
 describe('ProjectNav', () => {
-  async function at(url: string, replies: Reply | Reply[] = LIST) {
+  async function at(url: string, replies: Reply | Reply[] = LIST, ideasBoard = 'IDEA') {
     const server = fakeServer({ 'GET /projects': replies });
     vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
     TestBed.configureTestingModule({
-      providers: [provideRouter([{ path: '**', component: ProjectNav }])],
+      providers: [
+        provideRouter([{ path: '**', component: ProjectNav }]),
+        {
+          provide: SessionClient,
+          useValue: { me: () => Promise.resolve({ ...ANNA, ideasBoard: { key: ideasBoard } }) },
+        },
+      ],
     });
+    await TestBed.inject(SessionStore).load();
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
     await harness.fixture.whenStable();
@@ -119,4 +129,14 @@ describe('ProjectNav', () => {
     const { el } = await at('/projects/FLT', { status: 500, body: '' });
     expect(el.querySelectorAll('nav a').length).toBe(5);
   });
+
+  it.each(['/issues/IDEA-3', '/projects/IDEA', '/projects/IDEA/settings/fields'])(
+    'shows no project nav on the Ideas board’s addresses, which the sidebar’s Ideas holds, and does not ask for the list: %s',
+    async (url) => {
+      const board = { ...project('IDEA'), key: 'IDEA', name: 'Ideas', kind: 'ideas' };
+      const { el, server } = await at(url, { status: 200, body: [project('FLT'), board] });
+      expect(el.querySelector('nav')).toBeNull();
+      expect(server.calls.filter((call) => call.path === '/projects').length).toBe(0);
+    },
+  );
 });
