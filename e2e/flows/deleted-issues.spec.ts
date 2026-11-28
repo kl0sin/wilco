@@ -115,7 +115,7 @@ for (const width of [1440, 390]) {
       // Restore from a row by keyboard: the row leaves, the rows under it slide (transform only), focus on the next Restore, the toast with Undo.
       const restoreRoute = page.getByRole('button', { name: `Restore ${route}` });
       await restoreRoute.focus();
-      // Every frame until the slide ends, in the page: each running animation of a live element, with the properties it changes.
+      // Every frame until the slide ends, in the page: each running animation of a live element, with the properties it changes. Two are no row and are left out by name: the busy Restore's beacon, which pulses in place, and the toast entering in app-toasts.
       await page.evaluate(() => {
         const seen = new Set<string>();
         Object.assign(window, { seen, recording: true });
@@ -123,6 +123,8 @@ for (const width of [1440, 390]) {
           for (const animation of document.getAnimations()) {
             const effect = animation.effect as KeyframeEffect | null;
             if (effect?.pseudoElement?.startsWith('::view-transition')) continue;
+            const target = effect?.target;
+            if (target?.classList.contains('wl-beacon') || target?.closest('app-toasts')) continue;
             const props = (effect?.getKeyframes() ?? []).flatMap((frame) =>
               Object.keys(frame).filter(
                 (key) => !['offset', 'easing', 'composite', 'computedOffset'].includes(key),

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Deleted issues plan task 1.6: delivery 1 gives the API the two reads of deleted issues for a project's Admins, and the web calls neither yet. Anna deletes an issue through the API; her list and her read of it answer it with her name; Piotr, an organisation Member who reads the project, gets the 404 of a missing project and of a missing issue; the issue page, the issue list and the board still load. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do.
+// Deleted issues plan task 1.6: delivery 1 gives the API the two reads of deleted issues for a project's Admins (delivery 2's web then shows the deleted page to Anna and "Issue not found" to Piotr). Anna deletes an issue through the API; her list and her read of it answer it with her name; Piotr, an organisation Member who reads the project, gets the 404 of a missing project and of a missing issue; the issue page, the issue list and the board still load. Its own project (Dispatch, a key new on every run), archived at the end, as the other flows do.
 const run = Date.now().toString(36);
 const DSP = `D${run.slice(-7).toUpperCase()}`;
 const PIOTR = `Piotr ${run}`;
@@ -86,13 +86,23 @@ test("A deleted issue through the API: its project's Admin lists and reads it, a
       `/issues/${DSP}-999/deleted`,
     ])
       expect(await as(path)).toEqual(never);
+    // His page for the deleted key is the plain "Issue not found".
+    await piotr.goto(`/issues/${key}`);
+    await expect(piotr.getByRole('heading', { level: 1, name: 'Issue not found' })).toBeVisible();
   } finally {
     await second.close();
   }
 
-  // The web is unchanged: the deleted key's page is today's "Issue not found", and the issue page, the issue list and the board load.
+  // Delivery 2 gives Anna the deleted issue's own page; the issue page, the issue list and the board load.
   await page.goto(`/issues/${key}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Issue not found' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: TITLE })).toBeVisible();
+  await expect(
+    page
+      .getByRole('status')
+      .getByText(`${key} was deleted by Anna K. just now. Only Admins see this page.`, {
+        exact: true,
+      }),
+  ).toBeVisible();
   await page.goto(`/issues/${live}`);
   await expect(
     page.getByRole('heading', { level: 1, name: 'Depot floor scanner times out' }),
