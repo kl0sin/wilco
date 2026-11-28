@@ -589,14 +589,10 @@ export class IssuePage {
       else if (outcome.reason !== 'dropped')
         this.toasts.show($localize`${key}:key: was not deleted. Try again.`);
     }
-    if (from === 'menu')
-      afterNextRender(
-        () => {
-          if (!this.header()?.focusMore()) focusHeading(this.host);
-        },
-        { injector: this.injector },
-      );
-    else refocusAfterRender(this.injector, this.host);
+    // Only when focus fell to the body (the "⋯" went with a 403 or an archive): after a Cancel it is on the "⋯" already, and a menu opened again since keeps its item.
+    refocusAfterRender(this.injector, this.host, () =>
+      from === 'menu' ? (this.header()?.moreElement() ?? null) : null,
+    );
   }
 
   /** The deleted page's Restore (deleted issues design): the live page read in its place, focus on its h1, and the toast with Undo. Refused, the banner stays and the toast says why; focus goes to the h1 when Restore went with the reread project. */

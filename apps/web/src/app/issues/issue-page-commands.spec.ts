@@ -1053,6 +1053,26 @@ describe('IssuePage, its commands for the command menu', () => {
       expect(seen).toEqual([more(el), more(el)]);
     });
 
+    it('leaves focus where the person put it after a Cancel, before the page rendered again (the menu opened anew)', async () => {
+      const { el, fixture } = await render();
+      document.body.append(el);
+      const confirm = TestBed.inject(ConfirmDialog);
+      const ask_ = confirm.confirm.bind(confirm);
+      const elsewhere = el.querySelector<HTMLElement>('h1')!;
+      elsewhere.tabIndex = -1;
+      vi.spyOn(confirm, 'confirm').mockImplementation(async (request) => {
+        const answer = await ask_(request);
+        elsewhere.focus();
+        return answer;
+      });
+      await ask(el);
+      dialogButton('Cancel')!.click();
+      await vi.waitFor(() => expect(document.activeElement).toBe(elsewhere));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(document.activeElement).toBe(elsewhere);
+    });
+
     it.each([
       [
         'gone (404)',
