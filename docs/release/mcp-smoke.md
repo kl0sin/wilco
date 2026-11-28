@@ -14,7 +14,7 @@ Spec section 10 says each release is smoke-tested against Claude Code and Codex,
 
 ## The script
 
-Run `WILCO_MCP_URL=http://localhost:3000/mcp WILCO_SMOKE_PROJECT=FLT pnpm --filter @wilco/api run smoke:mcp` from the checkout. It must exit 0 and print, for the legacy and the modern era, the protocol it negotiated (`2025-11-25` and `2026-07-28` expected), twenty tools (the nine that read, `list_projects`, `get_project_schema`, `find_users`, `search_issues`, `get_board`, `get_issue`, `get_issue_history`, `list_comments` and `get_comment`, and the eleven that change, `create_issue`, `update_issue`, `transition_issue`, `start_issue`, `move_issues_to_sprint`, `set_parent`, `add_comment`, `edit_comment`, `delete_comment`, `link_issues` and `unlink_issues`), `list_projects`, `get_project_schema FLT` with its statuses, `create_issue` and `transition_issue`. Record both revisions in the results table. Then run it once with `WILCO_TOKEN=$WILCO_READ_TOKEN` and `WILCO_SMOKE_PROJECT` unset: the nine tools that read, exit 0. With `WILCO_SMOKE_PROJECT=FLT` and the read token the create step fails and the script says so and exits 1. The script reads the address and the token from the environment only and prints neither.
+Run `WILCO_MCP_URL=http://localhost:3000/mcp WILCO_SMOKE_PROJECT=FLT pnpm --filter @wilco/api run smoke:mcp` from the checkout. It must exit 0 and print, for the legacy and the modern era, the protocol it negotiated (`2025-11-25` and `2026-07-28` expected), twenty-two tools (the ten that read, `list_projects`, `get_project_schema`, `find_users`, `search_issues`, `get_board`, `get_issue`, `get_issue_history`, `list_comments`, `list_ideas` and `get_comment`, and the twelve that change, `create_issue`, `update_issue`, `transition_issue`, `start_issue`, `move_issues_to_sprint`, `set_parent`, `add_comment`, `post_status_update`, `edit_comment`, `delete_comment`, `link_issues` and `unlink_issues`), `list_projects`, `get_project_schema FLT` with its statuses, `create_issue` and `transition_issue`. Record both revisions in the results table. Then run it once with `WILCO_TOKEN=$WILCO_READ_TOKEN` and `WILCO_SMOKE_PROJECT` unset: the ten tools that read, exit 0. With `WILCO_SMOKE_PROJECT=FLT` and the read token the create step fails and the script says so and exits 1. The script reads the address and the token from the environment only and prints neither.
 
 ## Claude Code
 
@@ -23,7 +23,7 @@ Run `WILCO_MCP_URL=http://localhost:3000/mcp WILCO_SMOKE_PROJECT=FLT pnpm --filt
 3. `claude mcp list` shows `wilco-smoke` connected.
 4. `claude -p "Using the wilco-smoke tools: list projects, get the FLT schema, create an issue in FLT titled 'Smoke from Claude Code', move it to In progress, then show its history." --allowedTools "mcp__wilco-smoke"`. The issue exists, and its activity on the issue page shows Anna K. "over MCP" with Claude Code's client name: record the name.
 5. Ask it to update FLT-1 with a version older than the current one: the answer is a readable conflict that says which version to apply the change to.
-6. Re-add the server with `$WILCO_READ_TOKEN`: only the nine tools that read are listed, a create is impossible or refused, and a search outside FLT returns nothing.
+6. Re-add the server with `$WILCO_READ_TOKEN`: only the ten tools that read are listed, a create is impossible or refused, and a search outside FLT returns nothing.
 7. Revoke "smoke read" on the connect page. The next call fails, and the client shows the 401 message that names the connect page: record how.
 8. `claude mcp remove wilco-smoke`.
 
