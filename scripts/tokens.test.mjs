@@ -460,6 +460,7 @@ const PAIRS = [
   ['--text3', '--canvas', 4.5],
   ['--text3', '--card', 4.5],
   ['--chip-warn', '--card', 4.5],
+  ['--chip-warn', '--canvas', 4.5], // At risk on Briefing's canvas; light 4.98, and 4.56 under two hover veils on a card (2026-11-28)
   ['--text', '--canvas', 3], // the focus ring's colour
   ['--text', '--card', 3],
   ['--on-ink', '--ink', 3], // the focus ring of a control on an ink surface

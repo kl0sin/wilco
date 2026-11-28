@@ -268,10 +268,6 @@ import { UpdateComposer, type UpdateDraft } from './update-composer';
       background: var(--hover);
       color: var(--text);
     }
-    /* --chip-warn holds 4.5:1 on the card but 4.2:1 on the row's hover: a hovered row deepens At risk toward --text, the same amber. */
-    :host-context(app-idea-row:hover) .cell app-health[data-health='at_risk'] {
-      color: color-mix(in srgb, var(--chip-warn), var(--text) 15%);
-    }
     .u-cap {
       visibility: hidden;
     }

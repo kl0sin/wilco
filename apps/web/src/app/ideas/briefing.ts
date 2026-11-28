@@ -173,10 +173,6 @@ interface Said {
       margin-inline: auto;
       padding: var(--brief-pad);
     }
-    /* Briefing stands on the canvas, where --chip-warn alone is 4.2:1: At risk deepens toward --text, the same amber at 4.5:1 and more. */
-    app-health[data-health='at_risk'] {
-      color: color-mix(in srgb, var(--chip-warn), var(--text) 15%);
-    }
     h2 {
       margin: 0;
       font: var(--fw-display) var(--head-size) / var(--head-line) var(--font-display);
