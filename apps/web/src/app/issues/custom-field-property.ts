@@ -59,6 +59,7 @@ const CLEAR = '';
   ],
   templateUrl: './custom-field-property.html',
   styleUrl: './custom-field-property.css',
+  host: { '[class.quiet-empty]': 'quietEmpty()' },
 })
 export class CustomFieldProperty {
   readonly field = input.required<ProjectField>();
@@ -68,6 +69,8 @@ export class CustomFieldProperty {
   readonly canEdit = input(false);
   /** The sentence of a refused save of this field, or null. */
   readonly error = input<string | null>(null);
+  /** An idea's Details (ideas design, "Details"): an empty value reads nothing at rest and "Set" on hover or focus, in place of "None". */
+  readonly quietEmpty = input(false, { transform: (value: boolean | '') => value !== false });
   readonly changed = output<CustomValue | null>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -94,7 +97,11 @@ export class CustomFieldProperty {
     return valueWords(field, value, (id) => this.personName(id)) ?? '';
   });
   protected readonly label = computed(() => $localize`${this.field().name}:field::`);
-  protected readonly noneWord = $localize`None`;
+  private readonly none = $localize`None`;
+  private readonly set = $localize`Set`;
+  protected get noneWord(): string {
+    return this.quietEmpty() ? this.set : this.none;
+  }
   private readonly requiredWord = $localize`Required`;
   /** What the value shows: "None" when empty, a date as "12 Dec 2026" (the same day in every zone), else its words. */
   protected readonly shown = computed(() => {

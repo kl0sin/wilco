@@ -10,10 +10,12 @@
       <span summary class="summary" aria-hidden="true">
         <app-status-label [status]="issue().status" />
         <app-person-label [person]="issue().assignee" [size]="20" />
-        <app-type-label [type]="issue().type" [color]="issue().epicColor" />
-        <app-priority-label [priority]="issue().priority" />
-        @if (issue().size; as size) {
-          <app-size-chip [size]="size" />
+        @if (!idea()) {
+          <app-type-label [type]="issue().type" [color]="issue().epicColor" />
+          <app-priority-label [priority]="issue().priority" />
+          @if (issue().size; as size) {
+            <app-size-chip [size]="size" />
+          }
         }
       </span>
       <ng-container [ngTemplateOutlet]="rows" />
@@ -25,242 +27,316 @@
 </aside>
 
 <ng-template #rows>
-  <dl>
-    <div>
-      <dt i18n>Status</dt>
-      <dd>
-        <span class="value"><app-status-label [status]="issue().status" /></span>
-      </dd>
-    </div>
-    <div>
-      <dt i18n>Assignee</dt>
-      <dd>
-        @if (canUpdate()) {
-          <app-select
-            look="property"
-            [options]="assignees()"
-            [value]="issue().assignee?.id ?? null"
-            controlled
-            (picked)="pickAssignee($event)"
-            [fallback]="assigneeShown()"
-            searchable
-            searchLabel="Find a person"
-            i18n-searchLabel
-            label="Assignee:"
-            i18n-label
-            [noMatch]="nobody"
-          >
-            <ng-template
-              appSelectOption
-              [appSelectOptionOf]="assignees()"
-              let-option
-              let-inTrigger="inTrigger"
-            >
-              <app-person-label [person]="option.face" [size]="inTrigger ? 20 : 22" />
-            </ng-template>
-          </app-select>
-        } @else {
-          <span class="value"><app-person-label [person]="issue().assignee" [size]="20" /></span>
-        }
-      </dd>
-    </div>
-    <div>
-      <dt i18n>Reporter</dt>
-      <dd>
-        <span class="value"><app-person-label [person]="issue().reporter" [size]="20" /></span>
-      </dd>
-    </div>
-    <div class="group">
-      <dt i18n>Type</dt>
-      <dd>
-        @if (canUpdate()) {
-          <app-select
-            look="property"
-            [options]="types()"
-            [value]="issue().type.id"
-            controlled
-            (picked)="pickType($event)"
-            [fallback]="typeShown()"
-            label="Type:"
-            i18n-label
-          >
-            <ng-template appSelectOption [appSelectOptionOf]="types()" let-option>
-              <!-- The issue's own type stands for it: an epic in its colour; the others are types on their own. -->
-              <app-type-label
-                [type]="option.type"
-                [color]="option.type.id === issue().type.id ? issue().epicColor : undefined"
-              />
-            </ng-template>
-          </app-select>
-        } @else {
-          <span class="value"
-            ><app-type-label [type]="issue().type" [color]="issue().epicColor"
-          /></span>
-        }
-      </dd>
-    </div>
-    <div>
-      <dt i18n>Priority</dt>
-      <dd>
-        @if (canUpdate()) {
-          <app-select
-            look="property"
-            [options]="priorities"
-            [value]="issue().priority"
-            controlled
-            (picked)="pickPriority($event)"
-            label="Priority:"
-            i18n-label
-          >
-            <ng-template appSelectOption [appSelectOptionOf]="priorities" let-option>
-              <app-priority-label [priority]="option.value" />
-            </ng-template>
-          </app-select>
-        } @else {
-          <span class="value"><app-priority-label [priority]="issue().priority" /></span>
-        }
-      </dd>
-    </div>
-    <!-- An epic shows Size only when it has one (epics design, "The web: the epic page"). -->
-    @if (issue().type.level !== 'epic' || issue().size) {
+  @if (idea()) {
+    <ng-container [ngTemplateOutlet]="ideaRows" />
+  } @else {
+    <dl>
       <div>
-        <dt i18n>Size</dt>
+        <dt i18n>Status</dt>
+        <dd>
+          <span class="value"><app-status-label [status]="issue().status" /></span>
+        </dd>
+      </div>
+      <div>
+        <dt i18n>Assignee</dt>
+        <dd>
+          <ng-container [ngTemplateOutlet]="assignee" />
+        </dd>
+      </div>
+      <div>
+        <dt i18n>Reporter</dt>
+        <dd>
+          <span class="value"><app-person-label [person]="issue().reporter" [size]="20" /></span>
+        </dd>
+      </div>
+      <div class="group">
+        <dt i18n>Type</dt>
         <dd>
           @if (canUpdate()) {
             <app-select
               look="property"
-              [options]="sizes"
-              [value]="issue().size"
+              [options]="types()"
+              [value]="issue().type.id"
               controlled
-              (picked)="pickSize($event)"
-              label="Size:"
+              (picked)="pickType($event)"
+              [fallback]="typeShown()"
+              label="Type:"
               i18n-label
             >
-              <!-- The trigger shows the chip alone, as the rail draws it; the list adds the name. -->
-              <ng-template
-                appSelectOption
-                [appSelectOptionOf]="sizes"
-                let-option
-                let-inTrigger="inTrigger"
-              >
-                <app-size-label [size]="option.size" [name]="option.label" [chipOnly]="inTrigger" />
+              <ng-template appSelectOption [appSelectOptionOf]="types()" let-option>
+                <!-- The issue's own type stands for it: an epic in its colour; the others are types on their own. -->
+                <app-type-label
+                  [type]="option.type"
+                  [color]="option.type.id === issue().type.id ? issue().epicColor : undefined"
+                />
               </ng-template>
             </app-select>
           } @else {
-            <span class="value"><app-size-label [size]="issue().size" chipOnly /></span>
+            <span class="value"
+              ><app-type-label [type]="issue().type" [color]="issue().epicColor"
+            /></span>
           }
         </dd>
       </div>
-    }
-    <div>
-      <dt i18n>Sprint</dt>
-      <dd>
-        @if (sprintEditable()) {
-          <app-select
-            look="property"
-            [options]="sprintChoices()"
-            [value]="issue().sprint?.number ?? null"
-            controlled
-            (picked)="pickSprint($event)"
-            [fallback]="sprintShown()"
-            label="Sprint:"
-            i18n-label
-          >
-            <!-- One line ending in an ellipsis in the row (the full name is the trigger's name), wrapping in the options (sprint frame 17). -->
-            <ng-template
-              appSelectOption
-              [appSelectOptionOf]="sprintChoices()"
-              let-option
-              let-inTrigger="inTrigger"
+      <div>
+        <dt i18n>Priority</dt>
+        <dd>
+          @if (canUpdate()) {
+            <app-select
+              look="property"
+              [options]="priorities"
+              [value]="issue().priority"
+              controlled
+              (picked)="pickPriority($event)"
+              label="Priority:"
+              i18n-label
             >
-              <span [class.line]="inTrigger"
-                >{{ option.name }}
-                @if (option.active) {
-                  &ngsp;<span class="quiet">{{ activeWord }}</span>
-                }
-              </span>
-            </ng-template>
-          </app-select>
-        } @else {
-          <!-- "None" is quiet, as the rail's other empty values are (sprint frame 17). -->
-          <span class="value" [class.quiet]="!issue().sprint && issue().resolvedAt !== null">{{
-            sprintText()
-          }}</span>
-        }
-      </dd>
-    </div>
-    @if (parentShown()) {
+              <ng-template appSelectOption [appSelectOptionOf]="priorities" let-option>
+                <app-priority-label [priority]="option.value" />
+              </ng-template>
+            </app-select>
+          } @else {
+            <span class="value"><app-priority-label [priority]="issue().priority" /></span>
+          }
+        </dd>
+      </div>
+      <!-- An epic shows Size only when it has one (epics design, "The web: the epic page"). -->
+      @if (issue().type.level !== 'epic' || issue().size) {
+        <div>
+          <dt i18n>Size</dt>
+          <dd>
+            @if (canUpdate()) {
+              <app-select
+                look="property"
+                [options]="sizes"
+                [value]="issue().size"
+                controlled
+                (picked)="pickSize($event)"
+                label="Size:"
+                i18n-label
+              >
+                <!-- The trigger shows the chip alone, as the rail draws it; the list adds the name. -->
+                <ng-template
+                  appSelectOption
+                  [appSelectOptionOf]="sizes"
+                  let-option
+                  let-inTrigger="inTrigger"
+                >
+                  <app-size-label
+                    [size]="option.size"
+                    [name]="option.label"
+                    [chipOnly]="inTrigger"
+                  />
+                </ng-template>
+              </app-select>
+            } @else {
+              <span class="value"><app-size-label [size]="issue().size" chipOnly /></span>
+            }
+          </dd>
+        </div>
+      }
       <div>
-        <dt i18n>Parent</dt>
+        <dt i18n>Sprint</dt>
         <dd>
-          <app-parent-property
-            [parent]="issue().parent"
-            [epics]="epics()"
-            [complete]="epicsComplete()"
-            [project]="project()?.name ?? ''"
-            [canEdit]="canUpdate()"
-            (picked)="parented.emit($event)"
-            (searched)="epicSearch.emit($event)"
-          />
+          @if (sprintEditable()) {
+            <app-select
+              look="property"
+              [options]="sprintChoices()"
+              [value]="issue().sprint?.number ?? null"
+              controlled
+              (picked)="pickSprint($event)"
+              [fallback]="sprintShown()"
+              label="Sprint:"
+              i18n-label
+            >
+              <!-- One line ending in an ellipsis in the row (the full name is the trigger's name), wrapping in the options (sprint frame 17). -->
+              <ng-template
+                appSelectOption
+                [appSelectOptionOf]="sprintChoices()"
+                let-option
+                let-inTrigger="inTrigger"
+              >
+                <span [class.line]="inTrigger"
+                  >{{ option.name }}
+                  @if (option.active) {
+                    &ngsp;<span class="quiet">{{ activeWord }}</span>
+                  }
+                </span>
+              </ng-template>
+            </app-select>
+          } @else {
+            <!-- "None" is quiet, as the rail's other empty values are (sprint frame 17). -->
+            <span class="value" [class.quiet]="!issue().sprint && issue().resolvedAt !== null">{{
+              sprintText()
+            }}</span>
+          }
         </dd>
       </div>
-    }
-    @if (colour(); as color) {
+      @if (parentShown()) {
+        <div>
+          <dt i18n>Parent</dt>
+          <dd>
+            <app-parent-property
+              [parent]="issue().parent"
+              [epics]="epics()"
+              [complete]="epicsComplete()"
+              [project]="project()?.name ?? ''"
+              [canEdit]="canUpdate()"
+              (picked)="parented.emit($event)"
+              (searched)="epicSearch.emit($event)"
+            />
+          </dd>
+        </div>
+      }
+      @if (colour(); as color) {
+        <div>
+          <dt i18n>Colour</dt>
+          <dd>
+            <app-colour-property
+              [epicKey]="issue().key"
+              [color]="color"
+              [canEdit]="canUpdate() && project()?.role === 'Admin'"
+              (picked)="changed.emit({ epicColor: $event })"
+            />
+          </dd>
+        </div>
+      }
       <div>
-        <dt i18n>Colour</dt>
+        <dt i18n>Labels</dt>
         <dd>
-          <app-colour-property
-            [epicKey]="issue().key"
-            [color]="color"
-            [canEdit]="canUpdate() && project()?.role === 'Admin'"
-            (picked)="changed.emit({ epicColor: $event })"
-          />
-        </dd>
-      </div>
-    }
-    <div>
-      <dt i18n>Labels</dt>
-      <dd>
-        <app-labels-property
-          [labels]="issue().labels"
-          [canEdit]="canUpdate()"
-          [editing]="labelsEditing()"
-          [draft]="labelsDraft()"
-          [error]="labelsError()"
-          (edit)="labelsEdit.emit()"
-          (typed)="labelsTyped.emit($event)"
-          (save)="labelsSave.emit($event)"
-          (discard)="labelsCancel.emit()"
-        />
-      </dd>
-    </div>
-    <!-- The project's fields for this issue's type, in the organisation's order, behind one more hairline (settings-issue-fields frame 01). -->
-    @for (field of fields(); track field.id; let first = $first) {
-      <div [class.group]="first">
-        <dt [attr.title]="field.name">
-          <span class="term">{{ field.name }}</span>
-        </dt>
-        <dd>
-          <app-custom-field-property
-            [field]="field"
-            [value]="issue().customValues[field.id]"
-            [people]="people()"
+          <app-labels-property
+            [labels]="issue().labels"
             [canEdit]="canUpdate()"
-            [error]="fieldErrors()[field.id] ?? null"
-            (changed)="pickValue(field.id, $event)"
+            [editing]="labelsEditing()"
+            [draft]="labelsDraft()"
+            [error]="labelsError()"
+            (edit)="labelsEdit.emit()"
+            (typed)="labelsTyped.emit($event)"
+            (save)="labelsSave.emit($event)"
+            (discard)="labelsCancel.emit()"
           />
         </dd>
       </div>
+      <!-- The project's fields for this issue's type, in the organisation's order, behind one more hairline (settings-issue-fields frame 01). -->
+      @for (field of fields(); track field.id; let first = $first) {
+        <div [class.group]="first">
+          <dt [attr.title]="field.name">
+            <span class="term">{{ field.name }}</span>
+          </dt>
+          <dd>
+            <app-custom-field-property
+              [field]="field"
+              [value]="issue().customValues[field.id]"
+              [people]="people()"
+              [canEdit]="canUpdate()"
+              [error]="fieldErrors()[field.id] ?? null"
+              (changed)="pickValue(field.id, $event)"
+            />
+          </dd>
+        </div>
+      }
+      <div class="group">
+        <dt i18n>Created</dt>
+        <dd>
+          <span class="value"
+            ><time class="created" [attr.datetime]="issue().createdAt">{{
+              issue().createdAt | date: 'EEE d MMM'
+            }}</time></span
+          >
+        </dd>
+      </div>
+    </dl>
+  }
+</ng-template>
+
+<ng-template #assignee>
+  @if (canUpdate()) {
+    <app-select
+      look="property"
+      [options]="assignees()"
+      [value]="issue().assignee?.id ?? null"
+      controlled
+      (picked)="pickAssignee($event)"
+      [fallback]="assigneeShown()"
+      searchable
+      searchLabel="Find a person"
+      i18n-searchLabel
+      label="Assignee:"
+      i18n-label
+      [noMatch]="nobody"
+    >
+      <ng-template
+        appSelectOption
+        [appSelectOptionOf]="assignees()"
+        let-option
+        let-inTrigger="inTrigger"
+      >
+        <app-person-label [person]="option.face" [size]="inTrigger ? 20 : 22" />
+      </ng-template>
+    </app-select>
+  } @else {
+    <span class="value"><app-person-label [person]="issue().assignee" [size]="20" /></span>
+  }
+</ng-template>
+
+<!-- An idea's Details (ideas design, "The web: the idea's page", Details): the rows its part gives, in the design's order by role, each group behind the rail's hairline; Health from the idea's part, Stage read-only (the stage changes by the header's control), Owner the Assignee's control, Raised by, the fields as the rail draws them (empty ones read nothing at rest and "Set" on hover or focus), Key in mono. -->
+<ng-template #ideaRows>
+  <dl>
+    @for (group of ideaGroups(); track $index; let firstGroup = $first) {
+      @for (row of group; track $index; let first = $first) {
+        <div [class.group]="first && !firstGroup">
+          @switch (row) {
+            @case ('health') {
+              <dt i18n>Health</dt>
+              <dd>
+                <span class="value"><ng-content select="[health]" /></span>
+              </dd>
+            }
+            @case ('stage') {
+              <dt i18n>Stage</dt>
+              <dd>
+                <span class="value"><app-status-label [status]="issue().status" /></span>
+              </dd>
+            }
+            @case ('owner') {
+              <dt i18n>Owner</dt>
+              <dd><ng-container [ngTemplateOutlet]="assignee" /></dd>
+            }
+            @case ('raised') {
+              <dt i18n>Raised by</dt>
+              <dd>
+                <span class="value"
+                  ><app-person-label [person]="issue().reporter" [size]="20"
+                /></span>
+              </dd>
+            }
+            @case ('key') {
+              <dt i18n>Key</dt>
+              <dd>
+                <span class="value key">{{ issue().key }}</span>
+              </dd>
+            }
+            @default {
+              @if (fieldOf(row); as field) {
+                <dt [attr.title]="field.name">
+                  <span class="term">{{ field.name }}</span>
+                </dt>
+                <dd>
+                  <app-custom-field-property
+                    [field]="field"
+                    [value]="issue().customValues[field.id]"
+                    [people]="people()"
+                    [canEdit]="canUpdate() && !readOnly(row)"
+                    [error]="fieldErrors()[field.id] ?? null"
+                    quietEmpty
+                    (changed)="pickValue(field.id, $event)"
+                  />
+                </dd>
+              }
+            }
+          }
+        </div>
+      }
     }
-    <div class="group">
-      <dt i18n>Created</dt>
-      <dd>
-        <span class="value"
-          ><time class="created" [attr.datetime]="issue().createdAt">{{
-            issue().createdAt | date: 'EEE d MMM'
-          }}</time></span
-        >
-      </dd>
-    </div>
   </dl>
 </ng-template>

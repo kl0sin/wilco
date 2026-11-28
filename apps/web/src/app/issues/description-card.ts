@@ -32,7 +32,11 @@ const SAVING = $localize`Saving the description…`;
   template: `
     <section class="wl-card">
       <div class="head">
-        <h2 i18n>Description</h2>
+        @if (heading(); as words) {
+          <h2>{{ words }}</h2>
+        } @else {
+          <h2 i18n>Description</h2>
+        }
         @if (canEdit() && !editing()) {
           <button
             #editButton
@@ -53,6 +57,9 @@ const SAVING = $localize`Saving the description…`;
         }
       </div>
       @if (editing()) {
+        @if (hint(); as words) {
+          <p class="hint">{{ words }}</p>
+        }
         <app-description-field
           #field
           [value]="draft()"
@@ -71,8 +78,8 @@ const SAVING = $localize`Saving the description…`;
           (act)="commit()"
           (cancelled)="closeEditor.emit()"
         />
-      } @else if (description()) {
-        <app-markdown [source]="description()" />
+      } @else if (shown() ?? description(); as source) {
+        <app-markdown [source]="source" />
       } @else {
         <p class="none" i18n>No description.</p>
       }
@@ -117,9 +124,14 @@ const SAVING = $localize`Saving the description…`;
     .edit-key {
       margin-inline-start: calc(-1 * var(--space-6));
     }
-    .none {
+    .none,
+    .hint {
       margin: 0;
       color: var(--text3);
+    }
+    .hint {
+      margin-block-end: var(--space-8);
+      font-size: var(--fs-small);
     }
     @media (width < 640px) {
       section {
@@ -133,6 +145,10 @@ const SAVING = $localize`Saving the description…`;
 export class DescriptionCard {
   readonly description = input.required<string>();
   readonly canEdit = input(false);
+  /** An idea's page (ideas design, "Why it matters, and for whom"): the card's heading, the Markdown it shows (the description after its pitch) and the line over the editor, which edits the whole description. Null for an issue's Description. */
+  readonly heading = input<string | null>(null);
+  readonly shown = input<string | null>(null);
+  readonly hint = input<string | null>(null);
   readonly editing = input(false);
   readonly draft = input('');
   /** The editor holds a draft that came back from storage (frame 16). */

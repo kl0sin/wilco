@@ -4027,3 +4027,92 @@ describe('IssuePage, linked issues', () => {
     ]);
   });
 });
+
+// Ideas plan task 4.1: a delivery project's page is what it was before the idea's page came (Ideas design, "The issue page's own parts on an idea"): the same parts, in the same order, saying the same words. Written on the tree before delivery 4 and kept as it printed then.
+describe('IssuePage, a delivery project’s issue (unchanged by the idea’s page)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('draws the same parts in the same order with the same words', async () => {
+    const delivery = fleetIssue({
+      description: 'Drivers lose the route after a call.\n\nSeen on two tablets.',
+      assignee: PIOTR_REF,
+      labels: ['driver-app'],
+      size: 'M',
+      parent: OFFLINE,
+      customValues: { [CUSTOMER.id]: CUSTOMER.options[0]!.id },
+    });
+    const { el, text } = await render({
+      'GET /issues/FLT-449': ok(delivery),
+      'GET /projects/FLT': ok({ ...FLEET, fields: [CUSTOMER, DUE] }),
+    });
+    const tags = [...el.querySelectorAll('.layout *')]
+      .map((node) => node.tagName.toLowerCase())
+      .filter((tag) => tag.startsWith('app-'));
+    const all = (selector: string) => [...el.querySelectorAll(selector)].map((node) => text(node));
+    expect({
+      crumbs: all('nav[aria-label="Breadcrumb"] a, nav[aria-label="Breadcrumb"] [aria-current]'),
+      keyline: text(el.querySelector('app-issue-header .keyline')),
+      title: text(el.querySelector('h1')),
+      row: text(el.querySelector('app-issue-header .row')),
+      terms: all('app-details-rail dt'),
+      headings: all('.body h2'),
+      tags: [...new Set(tags)],
+    }).toEqual(FROZEN_DELIVERY_PAGE);
+  });
+});
+const FROZEN_DELIVERY_PAGE = {
+  crumbs: ['Fleet', 'Issues', 'Driver app works offline in tunnels and car parks', 'FLT-449'],
+  keyline: 'FLT-449in',
+  title: 'Sign-in loop with single sign-on',
+  row: 'To do Send to ReopenedCopy line for assistantAssigned to Piotr',
+  terms: [
+    'Status',
+    'Assignee',
+    'Reporter',
+    'Type',
+    'Priority',
+    'Size',
+    'Sprint',
+    'Parent',
+    'Labels',
+    'Customer',
+    'Due',
+    'Created',
+  ],
+  headings: ['Description', 'Linked issues', 'Activity'],
+  tags: [
+    'app-page-header',
+    'app-project-tile',
+    'app-icon',
+    'app-issue-header',
+    'app-type-icon',
+    'app-issue-key',
+    'app-epic-tag',
+    'app-issue-title',
+    'app-status-control',
+    'app-status-glyph',
+    'app-copy-button',
+    'app-person-label',
+    'app-face',
+    'app-details-rail',
+    'app-status-label',
+    'app-select',
+    'app-type-label',
+    'app-priority-label',
+    'app-priority-glyph',
+    'app-size-label',
+    'app-size-chip',
+    'app-parent-property',
+    'app-labels-property',
+    'app-chip',
+    'app-custom-field-property',
+    'app-form-field',
+    'app-description-card',
+    'app-key-cap',
+    'app-markdown',
+    'app-links-section',
+    'app-activity-section',
+    'app-comment-composer',
+    'app-activity-list',
+    'app-entries-foot',
+  ],
+};

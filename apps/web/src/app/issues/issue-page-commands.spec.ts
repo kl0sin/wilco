@@ -1160,3 +1160,29 @@ describe('IssuePage, its commands for the command menu', () => {
     });
   });
 });
+
+// Ideas plan task 4.1: the command menu on an idea is the issue page's minus what the idea's page hides (ideas design, "The issue page's own parts on an idea").
+describe('IssuePage commands, on an idea', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('offers no sprint and no parent, whatever has been read, and keeps the rest', async () => {
+    const { commands } = await render(
+      { ...REVIEW, projectKind: 'ideas' },
+      {
+        routes: {
+          'GET /ideas': {
+            status: 404,
+            body: { statusCode: 404, code: 'ideas_board_not_found', message: '' },
+          },
+          'GET /ideas/FLT-449': {
+            status: 404,
+            body: { statusCode: 404, code: 'issue_not_found', message: '' },
+          },
+        },
+      },
+    );
+    const ids = commands()?.verbs.map((each) => each.id) ?? [];
+    expect(ids).not.toContain('sprint');
+    expect(ids).not.toContain('parent');
+    expect(ids).toEqual(expect.arrayContaining(['move', 'assign', 'edit', 'comment', 'link']));
+  });
+});

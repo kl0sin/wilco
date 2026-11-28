@@ -300,3 +300,51 @@ describe('IssueHeader', () => {
     });
   });
 });
+
+// Ideas plan task 4.1: an idea's header (ideas design, "The issue page's own parts on an idea").
+describe('IssueHeader, on an idea', () => {
+  async function renderIdea(canDelete = false) {
+    const idea = fleetIssue({
+      projectKind: 'ideas',
+      parent: { key: 'FLT-180', title: 'Offline', color: 'violet' },
+    });
+    const result = await render(idea, { canCopy: true, next: status('Done'), canDelete });
+    result.fixture.componentRef.setInput('idea', true);
+    result.fixture.componentRef.setInput('kicker', 'Driver app');
+    await result.fixture.whenStable();
+    return result;
+  }
+
+  it('puts the stage and the kicker on the key line, with no type, key or epic', async () => {
+    const { el, text } = await renderIdea();
+    const keyline = el.querySelector('.keyline');
+    expect([
+      keyline?.querySelector('#status-button') !== null,
+      text(keyline?.querySelector('.in')),
+      keyline?.querySelector('app-type-icon'),
+      keyline?.querySelector('app-issue-key'),
+      keyline?.querySelector('.epic'),
+    ]).toEqual([true, 'Driver app', null, null, null]);
+  });
+
+  it('draws no status row: no Send to, no copy line, no Assigned to', async () => {
+    const { el } = await renderIdea();
+    expect([
+      el.querySelector('.row'),
+      el.querySelector('.send'),
+      el.querySelector('app-copy-button'),
+    ]).toEqual([null, null, null]);
+  });
+
+  it('keeps the “⋯” at the key line’s end for its Admins', async () => {
+    const { el } = await renderIdea(true);
+    expect(el.querySelector('.keyline > .more')?.getAttribute('aria-label')).toBe(
+      'More for FLT-449',
+    );
+  });
+
+  it('takes the title’s display size from the idea’s tokens', async () => {
+    const { el } = await renderIdea();
+    expect(el.querySelector('app-issue-title')?.classList).toContain('idea');
+  });
+});

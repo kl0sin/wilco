@@ -633,3 +633,49 @@ describe('DetailsRail', () => {
     });
   });
 });
+
+// Ideas plan task 4.2: an idea's Details, the rows its part gives (ideas design, "Details").
+describe('DetailsRail, on an idea', () => {
+  const idea = {
+    ...issue,
+    projectKind: 'ideas' as const,
+    customValues: { [CUSTOMER.id]: CUSTOMER.options[0]!.id },
+  };
+  const project = { ...FLEET, fields: [CUSTOMER, DUE] };
+  const groups = [
+    ['health', 'stage', 'owner', 'raised'],
+    [
+      { field: CUSTOMER.id, readOnly: true },
+      { field: DUE.id, readOnly: false },
+    ],
+    ['key'],
+  ] as const;
+
+  it('draws the given rows in their groups, without the issue’s Type, Priority, Size, Sprint, Parent, Labels or Created', async () => {
+    const { fixture, el, rows } = await render(idea, { project });
+    fixture.componentRef.setInput('ideaGroups', groups);
+    await fixture.whenStable();
+    expect(rows().map(([term]) => term)).toEqual([
+      'Health',
+      'Stage',
+      'Owner',
+      'Raised by',
+      'Customer',
+      'Due',
+      'Key',
+    ]);
+    const grouped = [...el.querySelectorAll('dl > div.group dt')].map((dt) => tidy(seen(dt)));
+    expect(grouped).toEqual(['Customer', 'Key']);
+    expect(el.querySelector('.key')?.textContent?.trim()).toBe(issue.key);
+  });
+
+  it('reads a read-only field without a control, and leaves an empty one quiet', async () => {
+    const { fixture, control, el } = await render(idea, { project });
+    fixture.componentRef.setInput('ideaGroups', groups);
+    await fixture.whenStable();
+    expect(control('Customer')).toBeFalsy();
+    const due = [...el.querySelectorAll('app-custom-field-property')][1]!;
+    expect(due.classList).toContain('quiet-empty');
+    expect(tidy(due.querySelector('.none')?.textContent ?? '')).toBe('Set');
+  });
+});

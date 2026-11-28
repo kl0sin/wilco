@@ -93,8 +93,10 @@ function importsOf(path, source) {
   return found;
 }
 
-/** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages. */
-function refusal(from, to, toPath) {
+/** The imports from one feature into another that the design asks for by name, each with its reason. */
+const FEATURE_DOORS = [{ from: 'issues/issue-page.ts', to: 'ideas/idea-sections.ts' }];
+/** Why `from` may not import `to` (both areas), or null when it may. `toPath` tells a feature's store from its pages; `fromPath` finds a feature door. */
+function refusal(from, to, toPath, fromPath) {
   if (from === '') return null;
   // Molecules are made of atoms only: one molecule never builds on another (shared looks go to shared classes).
   if (from === 'ui/molecules' && to === 'ui/molecules') return 'a molecule imports only atoms';
@@ -121,6 +123,8 @@ function refusal(from, to, toPath) {
       return STYLEGUIDE_SHOWS.includes(toPath)
         ? null
         : 'the styleguide imports only the feature parts it shows (6.4)';
+    // The one door between two features: the issue page defers an idea's sections from the idea's own chunk (ideas design, "The web: where Ideas sits": an idea's page is the issue page).
+    if (FEATURE_DOORS.some((door) => door.from === fromPath && door.to === toPath)) return null;
     return FEATURES.includes(to)
       ? 'a feature never imports another feature'
       : `a feature does not import ${to}`;
@@ -149,7 +153,7 @@ export function boundaryViolations(files) {
         continue;
       }
       if (!dynamic) edges.push(target);
-      const why = refusal(from, area(target), target);
+      const why = refusal(from, area(target), target, path);
       if (why !== null) found.push(`${path} imports ${target}: ${why}`);
     }
     graph.set(path, edges);
@@ -189,6 +193,8 @@ test('allows what the table of section 6.4 allows', () => {
       // The styleguide shows the feature-local parts it cannot rebuild (the issue parts), never a page or a store.
       'styleguide/issue-parts.ts':
         "import { R } from '../issues/issue-row';\nimport { D } from '../issues/details-rail';\nimport { F } from '../issues/testing';",
+      // The one feature door: the issue page defers an idea's sections.
+      'issues/issue-page.ts': "import { H } from '../ideas/idea-sections';",
     }),
     [],
   );
@@ -237,6 +243,15 @@ test('refuses each import the table forbids', () => {
     ],
     'issues/s.ts': [
       "import { S } from '../styleguide/issue-parts';",
+      'a feature never imports another feature',
+    ],
+    // The door is one file to one file: another issues file, or another ideas file, stays shut.
+    'issues/issue-header.ts': [
+      "import { H } from '../ideas/idea-sections';",
+      'a feature never imports another feature',
+    ],
+    'issues/issue-page.ts': [
+      "import { S } from '../ideas/ideas.store';",
       'a feature never imports another feature',
     ],
     'parts/l.ts': ["import { K } from '../ui/atoms/key';", 'parts is not in the table'],

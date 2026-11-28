@@ -43,6 +43,8 @@ export interface IssueCommandSources {
   commenting: boolean;
   /** The link picker is open: no Link. */
   linking: boolean;
+  /** An idea's page (ideas design, "The issue page's own parts on an idea"): no sprint, no parent and no colour, whatever has been read. */
+  idea?: boolean;
 }
 
 /** The page's own handlers. Each commit answers whether it saved; refusals are said by the page. */
@@ -102,6 +104,7 @@ export function issueCommands(
   const sprints = sources.sprints;
   if (
     sources.canUpdate &&
+    !sources.idea &&
     sprints &&
     issue.resolvedAt === null &&
     (issue.sprint !== null || sprints.sprints.length > 0)
@@ -116,7 +119,7 @@ export function issueCommands(
     });
   // As the rail's Parent row (epics design): a standard issue, once the epics are read; the page's toast says the change, with its Undo.
   const epics = sources.epics;
-  if (sources.canUpdate && epics && issue.type.level === 'standard')
+  if (sources.canUpdate && !sources.idea && epics && issue.type.level === 'standard')
     verbs.push({
       id: 'parent',
       label: $localize`Parent…`,
@@ -129,7 +132,7 @@ export function issueCommands(
     });
   // As the rail's Colour row (epics design): an epic, for whoever administers the project.
   const color = issue.type.level === 'epic' ? issue.epicColor : null;
-  if (sources.canUpdate && project?.role === 'Admin' && color)
+  if (sources.canUpdate && !sources.idea && project?.role === 'Admin' && color)
     verbs.push({
       id: 'colour',
       label: $localize`Colour…`,

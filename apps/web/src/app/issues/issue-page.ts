@@ -12,6 +12,7 @@ import {
   effect,
   inject,
   input,
+  linkedSignal,
   signal,
   untracked,
   viewChild,
@@ -85,6 +86,7 @@ import {
 } from './link-words';
 import { LinksSection } from './links-section';
 import { EpicSection } from './epic-section';
+import { IdeaBody, IdeaHead, IdeaHealth, type IdeaParts } from '../ideas/idea-sections';
 import { opensOnKey } from './new-issue';
 
 /** A page of the stream that did not arrive, worded by the filter it was asked under (comments design "The foot"). */
@@ -149,6 +151,9 @@ const SCROLL_WAIT_MS = 1000;
     IssueSkeleton,
     Banner,
     PageHeader,
+    IdeaHead,
+    IdeaHealth,
+    IdeaBody,
   ],
   providers: [IssueStore, IssueEditor, LinkSearch],
   host: { '(document:keydown)': 'linkKey($event)' },
@@ -172,6 +177,15 @@ const SCROLL_WAIT_MS = 1000;
     /* The epic's crumb: a long name ends in an ellipsis where the crumb strip runs out. */
     .epic-crumb {
       max-inline-size: 100%;
+    }
+    .idea-crumbs {
+      flex-wrap: nowrap;
+    }
+    .idea-crumbs .epic-crumb {
+      min-inline-size: 0;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
     }
     .epic-crumb .cut {
       min-inline-size: 0;
@@ -205,6 +219,13 @@ const SCROLL_WAIT_MS = 1000;
     app-details-rail {
       grid-area: rail;
       min-inline-size: 0;
+    }
+    /* An idea's body and Details wait out of sight for the idea's part, then fade in together (ideas design: nothing moves when they come). */
+    .idea-waiting :is(.body, app-details-rail) {
+      visibility: hidden;
+    }
+    .idea-shown :is(.body, app-details-rail) {
+      animation: wl-fade-in var(--dur-slow) var(--curve-out) both;
     }
     .body {
       grid-area: body;
@@ -447,6 +468,16 @@ export class IssuePage {
     );
   /** Activity, under the links, slides with them while a link row leaves or returns. */
   protected readonly linksSliding = computed(() => reordering().has('links'));
+  /** An idea's page (ideas design, "The web: the idea's page"): the issue page with the idea's sections, loaded with `@defer` from the idea's one chunk, and the developers' parts hidden. */
+  protected readonly isIdea = computed(() => this.store.issue()?.projectKind === 'ideas');
+  /** What the idea's part says once it has read the idea (the kicker, the description after the pitch, Details' rows), for this key only; the body and the rail stay out of sight until then, so nothing moves when they come. */
+  protected readonly idea = linkedSignal<string, IdeaParts | null>({
+    source: () => this.key(),
+    computation: () => null,
+  });
+  protected readonly ideaWaiting = computed(() => this.isIdea() && !this.idea()?.ready);
+  protected readonly whyHeading = $localize`Why it matters, and for whom`;
+  protected readonly whyHint = $localize`The first paragraph is the pitch on the list.`;
   /** What the command menu offers on this page (design 2026-11-24): the issue's verbs, built from what the page shows, each ending in the page's own handler. A commit that saved puts focus on the heading when the change took the focused control away (the status pill with no move left). */
   private readonly commands = computed(() =>
     issueCommands(
@@ -464,6 +495,7 @@ export class IssuePage {
         moving: this.editor.moving() !== null,
         commenting: this.editor.composerOpen(),
         linking: this.linking(),
+        idea: this.isIdea(),
       },
       {
         move: (target, extra) => this.refocused(this.move(target, extra)),

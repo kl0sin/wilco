@@ -9,6 +9,7 @@ import {
   EDITOR_MARKER,
   EPIC_MARKER,
   IDEAS_MARKER,
+  IDEA_SECTIONS_MARKER,
   LINKS_MARKER,
   MARKER,
   ZOD_MARKER,
@@ -20,6 +21,7 @@ function build(files) {
   for (const [name, text] of Object.entries({
     'chunk-E.js': EPIC_MARKER,
     'chunk-I.js': IDEAS_MARKER,
+    'chunk-S.js': IDEA_SECTIONS_MARKER,
     ...files,
   }))
     writeFileSync(join(dir, name), text);
@@ -143,4 +145,23 @@ test('fails when the Ideas page is in main, so an eager import of the board cann
 test('fails when the Ideas page is in no chunk, so its marker cannot pass vacuously', () => {
   const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY, 'chunk-I.js': 'other' });
   assert.match(checkInitialBundle(dir), /wl-ideas-page is in no chunk/);
+});
+
+test("fails when the idea's sections are in main", () => {
+  const dir = build({ 'main-A.js': `shell${IDEA_SECTIONS_MARKER}`, 'chunk-B.js': LAZY });
+  assert.match(checkInitialBundle(dir), /idea's sections are in the initial bundle/);
+});
+
+test("fails when the idea's sections share the issue page's chunk, so a delivery project's page would carry them", () => {
+  const dir = build({
+    'main-A.js': 'shell',
+    'chunk-B.js': LAZY,
+    'chunk-S.js': `x${IDEA_SECTIONS_MARKER}${LINKS_MARKER}`,
+  });
+  assert.match(checkInitialBundle(dir), /idea's sections are in the issue page's own chunk/);
+});
+
+test("fails when the idea's sections are in no chunk, so their marker cannot pass vacuously", () => {
+  const dir = build({ 'main-A.js': 'shell', 'chunk-B.js': LAZY, 'chunk-S.js': 'nothing' });
+  assert.match(checkInitialBundle(dir), /wl-idea-sections is in no chunk/);
 });

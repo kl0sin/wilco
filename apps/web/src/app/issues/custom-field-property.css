@@ -90,3 +90,12 @@ app-chip app-status-glyph {
 .picker {
   --form-field-error-indent: var(--space-8);
 }
+/* Quiet when empty (an idea's Details): "Set" shows only while the row is pointed at or holds focus. */
+:host(.quiet-empty) .none {
+  opacity: 0;
+  transition: opacity var(--dur-fast) var(--curve-out);
+}
+:host(.quiet-empty:hover) .none,
+:host(.quiet-empty:focus-within) .none {
+  opacity: 1;
+}

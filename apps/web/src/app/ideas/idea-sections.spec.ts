@@ -1,0 +1,286 @@
+import { DATE_PIPE_DEFAULT_OPTIONS } from '@angular/common';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import type { Me, ProjectDetail } from '@wilco/contracts';
+import { fakeServer, type Reply } from '../api/testing';
+import { IssuePage } from '../issues/issue-page';
+import { SessionClient } from '../session/session.client';
+import { SessionStore } from '../session/session.store';
+import { PIOTR } from '../session/testing';
+import { NOW } from '../ui/format/now';
+import {
+  IDEA_PEOPLE,
+  IDEA_PROJECT,
+  IDEA_PROJECT_READER,
+  ideaIssue,
+  ideaState,
+  pageBoard,
+} from './page-testing';
+
+const ok = (body: unknown): Reply => ({ status: 200, body });
+/** Olek B., the business side, on the board (a Member binding of Ideas). */
+const OLEK: Me = {
+  ...PIOTR,
+  user: { ...PIOTR.user, id: IDEA_PEOPLE.olek.id, name: 'Olek B.', email: 'olek@example.com' },
+  ideasBoard: { key: 'IDEA', onBoard: true, archived: false },
+};
+/** Ewa N., an organisation Member off the board: she reads the idea and changes nothing. */
+const EWA: Me = {
+  ...OLEK,
+  user: { ...OLEK.user, id: IDEA_PEOPLE.ewa.id, name: 'Ewa N.', email: 'ewa@example.com' },
+  ideasBoard: { key: 'IDEA', onBoard: false, archived: false },
+};
+const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+/** What a screen reader takes: aria-hidden parts left out. */
+const spoken = (node: Node | null | undefined): string =>
+  !node
+    ? ''
+    : node.nodeType === Node.TEXT_NODE
+      ? (node.textContent ?? '')
+      : (node as Element).getAttribute?.('aria-hidden') === 'true'
+        ? ''
+        : [...node.childNodes].map(spoken).join(' ');
+
+async function render(
+  n: 3 | 21 | 5 | 11,
+  { me = OLEK, project = IDEA_PROJECT }: { me?: Me; project?: ProjectDetail } = {},
+) {
+  const key = `IDEA-${n}`;
+  const server = fakeServer({
+    [`GET /issues/${key}`]: ok(ideaIssue(n)),
+    'GET /projects/IDEA': ok(project),
+    [`GET /issues/${key}/activity`]: ok({ items: [], nextCursor: null }),
+    'GET /projects/IDEA/people': ok({ items: Object.values(IDEA_PEOPLE) }),
+    [`GET /issues/${key}/links`]: ok({ items: [] }),
+    'GET /ideas': ok(pageBoard({ you: { onBoard: me !== EWA, admin: false } })),
+    [`GET /ideas/${key}`]: ok(ideaState(n)),
+  });
+  vi.spyOn(globalThis, 'fetch').mockImplementation(server.fetch);
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([]),
+      { provide: SessionClient, useValue: { me: () => Promise.resolve(me) } },
+      { provide: DATE_PIPE_DEFAULT_OPTIONS, useValue: { timezone: 'UTC' } },
+      // Friday 27 November 2026, 10:00 (plan call 8).
+      { provide: NOW, useValue: () => new Date('2026-11-27T10:00:00') },
+    ],
+  });
+  await TestBed.inject(SessionStore).load();
+  const fixture = TestBed.createComponent(IssuePage);
+  fixture.componentRef.setInput('key', key);
+  await fixture.whenStable();
+  await vi.waitFor(() =>
+    expect(fixture.nativeElement.querySelector('app-idea-head')).not.toBeNull(),
+  );
+  await fixture.whenStable();
+  const el = fixture.nativeElement as HTMLElement;
+  const text = (selector: string) => tidy(spoken(el.querySelector(selector)));
+  const all = (selector: string) =>
+    [...el.querySelectorAll(selector)].map((node) => tidy(spoken(node)));
+  return { fixture, el, server, text, all };
+}
+
+describe('the idea’s page (ideas design, "The web: the idea’s page")', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  describe('task 4.1: the deferred sections and the parts hidden', () => {
+    it('loads the idea’s part, the chunk’s marker on its host', async () => {
+      const { el } = await render(3);
+      expect(el.querySelector('app-idea-head')?.classList).toContain('wl-idea-sections');
+    });
+
+    it('reads its crumbs as Ideas › the title, Ideas leading to the list', async () => {
+      const { el, all } = await render(3);
+      expect(
+        all('nav[aria-label="Breadcrumb"] a, nav[aria-label="Breadcrumb"] [aria-current]'),
+      ).toEqual(['Ideas', 'Drivers can work a whole shift without signal']);
+      expect(el.querySelector('nav[aria-label="Breadcrumb"] a')?.getAttribute('href')).toBe(
+        '/ideas',
+      );
+    });
+
+    it('hides Type, Priority, Labels, Size, Sprint, Parent, the epic on the key line and Send to', async () => {
+      const { el, all } = await render(3);
+      const terms = all('app-details-rail dt');
+      for (const hidden of ['Type', 'Priority', 'Labels', 'Size', 'Sprint', 'Parent', 'Status'])
+        expect(terms).not.toContain(hidden);
+      expect(el.querySelector('app-issue-header app-type-icon')).toBeNull();
+      expect(el.querySelector('app-issue-header .epic')).toBeNull();
+      expect(el.querySelector('app-issue-header .send')).toBeNull();
+      expect(el.querySelector('app-issue-header .row')).toBeNull();
+    });
+
+    it('heads the page with the stage and the Area as kicker, the title, the pitch, the share and the latest update', async () => {
+      const { el, text } = await render(3);
+      expect([
+        text('app-issue-header .keyline .stage'),
+        tidy(el.querySelector('app-issue-header .keyline .dot')?.textContent),
+        text('app-issue-header .keyline .in'),
+      ]).toEqual(['Being built', '·', 'Driver app']);
+      expect(el.querySelector('app-issue-header #status-button')).not.toBeNull();
+      expect(text('h1')).toBe('Drivers can work a whole shift without signal');
+      expect(text('app-idea-head .pitch')).toBe(
+        'The driver app keeps the day’s stops, photos and signatures, and sends them the moment signal is back.',
+      );
+      expect(tidy(el.querySelector('app-idea-head .share-block .percent')?.textContent)).toBe(
+        '37% done',
+      );
+      expect(el.querySelector('app-idea-head .share')?.getAttribute('aria-label')).toBe(
+        '37% done, 20% in progress',
+      );
+      expect(tidy(el.querySelector('app-idea-head .share-line')?.textContent)).toBe(
+        '20% in progress · from 27% a week ago · by the end of January, in two months',
+      );
+      expect(text('app-idea-head .now')).toBe(
+        'On track Jan S. Tue 24 Nov Tunnel test passed at the Northgate depot; car parks are next week.',
+      );
+    });
+
+    it('says the idea is not in delivery yet, and no update yet, when nothing is attached and nobody posted', async () => {
+      const { el, text } = await render(21);
+      expect(el.querySelector('app-idea-head .share-block')).toBeNull();
+      expect(text('app-idea-head .not-yet')).toBe(
+        'Not in delivery yet: someone on the board attaches the work that builds it.',
+      );
+      expect(text('app-idea-head .now')).toBe('No update yet.');
+    });
+
+    it('shows the description after its pitch as “Why it matters, and for whom”', async () => {
+      const { el, text } = await render(3);
+      expect(text('app-description-card h2')).toBe('Why it matters, and for whom');
+      const prose = text('app-description-card .prose');
+      expect(prose.startsWith('Drivers lose signal in tunnels')).toBe(true);
+      expect(prose).not.toContain('The driver app keeps the day’s stops');
+      expect(el.querySelector('app-idea-head .raised')).toBeNull();
+    });
+
+    it('leaves the card out when there is nothing after the pitch, and says who raised it for which segments', async () => {
+      const { el, text } = await render(21);
+      expect(el.querySelector('app-description-card')).toBeNull();
+      expect(text('app-idea-head .raised')).toBe('Raised by Olek B. for retail.');
+    });
+
+    it('ends “Raised by” with one full stop when the name ends with one', async () => {
+      const { text } = await render(5);
+      expect(text('app-idea-head .raised')).toBe('Raised by Anna K.');
+    });
+
+    it('keeps the place of Status updates: its heading, its lead and the latest update read-only', async () => {
+      const { el, text } = await render(3);
+      expect(text('app-idea-body h2')).toBe('Status updates');
+      expect(text('app-idea-body .lead')).toBe(
+        'Anyone on the board posts one: the health now, and a sentence or two if there is something to say. The newest is what the list shows.',
+      );
+      expect(text('app-update-stream')).toBe(
+        'On track Jan S. Tue 24 Nov Tunnel test passed at the Northgate depot; car parks are next week.',
+      );
+      const sections = [...el.querySelectorAll('.body > *')].map((node) =>
+        node.tagName.toLowerCase(),
+      );
+      expect(sections.indexOf('app-description-card')).toBeLessThan(
+        sections.indexOf('app-idea-body'),
+      );
+      expect(sections.indexOf('app-idea-body')).toBeLessThan(sections.indexOf('app-links-section'));
+    });
+
+    it('says no update yet in the place of Status updates when nobody posted', async () => {
+      const { text } = await render(21);
+      expect(text('app-update-stream')).toBe('No update yet.');
+    });
+  });
+
+  describe('task 4.2: Details by role, the done forms and the reader’s', () => {
+    it('lists Details in the design’s order by role, the groups behind hairlines, Key last in mono', async () => {
+      const { el, all } = await render(3);
+      expect(all('app-details-rail dt')).toEqual([
+        'Health',
+        'Stage',
+        'Horizon',
+        'Owner',
+        'Raised by',
+        'Impact',
+        'Effort',
+        'Category',
+        'Confidence',
+        'Goal',
+        'Area',
+        'Customer segments',
+        'Customers',
+        'Start',
+        'Target',
+        'Key',
+      ]);
+      const grouped = [...el.querySelectorAll('app-details-rail dl > div.group dt')].map((term) =>
+        tidy(term.textContent),
+      );
+      expect(grouped).toEqual(['Impact', 'Goal', 'Start', 'Key']);
+      const rows = [...el.querySelectorAll('app-details-rail dl > div')];
+      const row = (term: string) =>
+        rows.find((each) => tidy(each.querySelector('dt')?.textContent) === term)!;
+      expect(tidy(spoken(row('Health').querySelector('dd')))).toBe('On track');
+      expect(tidy(spoken(row('Stage').querySelector('dd')))).toBe('Being built');
+      expect(row('Key').querySelector('.key')?.textContent?.trim()).toBe('IDEA-3');
+      // People on the board change the owner and the fields in place; Health, Stage and Raised by are read.
+      expect(row('Owner').querySelector('app-select')).not.toBeNull();
+      expect(row('Horizon').querySelector('app-select')).not.toBeNull();
+      expect(row('Health').querySelector('button, app-select')).toBeNull();
+      expect(row('Stage').querySelector('button, app-select')).toBeNull();
+    });
+
+    it('draws an empty field with nothing at rest and “Set” for hover and focus, for people on the board', async () => {
+      const { el } = await render(21);
+      const rows = [...el.querySelectorAll('app-details-rail dl > div')];
+      const goal = rows.find((each) => tidy(each.querySelector('dt')?.textContent) === 'Goal')!;
+      const property = goal.querySelector('app-custom-field-property')!;
+      expect(property.classList).toContain('quiet-empty');
+      expect(tidy(property.querySelector('.none')?.textContent)).toBe('Set');
+    });
+
+    it('a Shipped idea keeps its share, signs its shipping note, and reads its Horizon', async () => {
+      const { el, text, all } = await render(5);
+      expect(el.querySelector('app-idea-head .share-block')).not.toBeNull();
+      expect(text('app-idea-head .now')).toBe(
+        'Shipped Tom R. Thu 12 Nov Live at every depot since 12 November; the spreadsheet is retired.',
+      );
+      const rows = [...el.querySelectorAll('app-details-rail dl > div')];
+      const horizon = rows.find(
+        (each) => tidy(each.querySelector('dt')?.textContent) === 'Horizon',
+      )!;
+      expect(horizon.querySelector('app-select')).toBeNull();
+      expect(all('app-details-rail dt')[0]).toBe('Health');
+    });
+
+    it('a Not doing idea draws no share and no state line, the reason signed under the header', async () => {
+      const { el, text } = await render(11);
+      expect(el.querySelector('app-idea-head .share-block')).toBeNull();
+      expect(el.querySelector('app-idea-head .not-yet')).toBeNull();
+      expect(el.querySelector('app-idea-head .now')).toBeNull();
+      expect(text('app-idea-head .reason')).toBe(
+        'Anna K. Tue 10 Nov Every customer we asked takes the digital note; printers at five depots would cost more than they save.',
+      );
+    });
+
+    it('a person not on the board reads the page with the not-on-board line, no control and no empty field', async () => {
+      const { el, text, all } = await render(21, { me: EWA, project: IDEA_PROJECT_READER });
+      expect(text('app-idea-head .reader')).toBe(
+        'You can read everything here; anyone on the board can add you to change it.',
+      );
+      expect(el.querySelector('app-details-rail app-select')).toBeNull();
+      expect(el.querySelector('app-issue-header #status-button')).toBeNull();
+      expect(all('app-details-rail dt')).toEqual([
+        'Health',
+        'Stage',
+        'Horizon',
+        'Owner',
+        'Raised by',
+        'Impact',
+        'Effort',
+        'Category',
+        'Area',
+        'Customer segments',
+        'Customers',
+        'Key',
+      ]);
+    });
+  });
+});

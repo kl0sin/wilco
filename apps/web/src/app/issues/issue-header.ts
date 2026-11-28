@@ -50,13 +50,28 @@ import { StatusControl } from './status-control';
   ],
   template: `
     <div class="keyline">
-      <app-type-icon
-        [icon]="issue().type.icon"
-        [name]="issue().type.name"
-        [color]="issue().epicColor"
-      />
-      <app-issue-key [key]="issue().key" size="sm" />
-      @if (issue().parent; as parent) {
+      @if (idea()) {
+        <!-- An idea's key line (ideas design, "The web: the idea's page"): its stage, the status control for people on the board, and after a middle dot the kicker; the key is Details'. -->
+        <span class="stage"
+          ><app-status-control
+            [status]="issue().status"
+            [transitions]="issue().transitions"
+            [statuses]="statuses()"
+            [canMove]="canMove()"
+            (picked)="startMove.emit($event)"
+        /></span>
+        @if (kicker(); as words) {
+          <span class="dot" aria-hidden="true">·</span><span class="in">{{ words }}</span>
+        }
+      } @else {
+        <app-type-icon
+          [icon]="issue().type.icon"
+          [name]="issue().type.name"
+          [color]="issue().epicColor"
+        />
+        <app-issue-key [key]="issue().key" size="sm" />
+      }
+      @if (!idea() && issue().parent; as parent) {
         <!-- Its epic (epics design, "Where the tag goes"): "· in" and the tag, a link to the epic's page, named by the words the tag stands for. -->
         <span class="dot" aria-hidden="true">·</span><span class="in" i18n>in</span
         ><a class="epic" [routerLink]="['/issues', parent.key]" [attr.aria-label]="epicName()"
@@ -96,6 +111,7 @@ import { StatusControl } from './status-control';
       </div>
     </ng-template>
     <app-issue-title
+      [class.idea]="idea()"
       [title]="issue().title"
       [canEdit]="canUpdate()"
       [editing]="editingTitle()"
@@ -104,55 +120,59 @@ import { StatusControl } from './status-control';
       (save)="saveTitle.emit($event)"
       (closeEditor)="closeTitle.emit($event)"
     />
-    <div class="row">
-      <app-status-control
-        [status]="issue().status"
-        [transitions]="issue().transitions"
-        [statuses]="statuses()"
-        [canMove]="canMove()"
-        (picked)="startMove.emit($event)"
-      />
-      @if (epicShare(); as shown) {
-        <!-- An epic's share (epics design, "The web: the epic page"): a bar and its words, never a count; drawn here from the issue's own counts, so the row does not shift when the page's lazy part arrives. -->
-        @if (shown.share; as share) {
-          <span class="share" role="img" [attr.aria-label]="shareWords(share)">
-            <span
-              class="bar"
-              aria-hidden="true"
-              [style.--done]="share.done / 100"
-              [style.--moving]="share.inProgress / 100"
-              ><i class="done"></i><i class="moving"></i
-            ></span>
-            <span class="percent" aria-hidden="true">{{ doneWords(share) }}</span>
-          </span>
-        } @else {
-          <span class="share none">{{ noIssuesYet }}</span>
-        }
-      }
-      @if (next(); as target) {
-        <button type="button" class="send" appButton="line" size="md" (click)="send.emit(target)">
-          <app-status-glyph [color]="target.color" /><ng-container i18n
-            >Send to {{ target.name }}</ng-container
-          >
-        </button>
-      }
-      @if (copyable()) {
-        <app-copy-button
-          kind="named"
-          size="md"
-          quiet
-          label="Copy line for assistant"
-          i18n-label
-          [text]="line()"
-          (failed)="copyFailures.set(copyFailures() + 1)"
-          (copied)="copyFailures.set(0)"
+    <!-- An idea's own header (its pitch, share and latest update) is the deferred idea part the page puts here. -->
+    <ng-content />
+    @if (!idea()) {
+      <div class="row">
+        <app-status-control
+          [status]="issue().status"
+          [transitions]="issue().transitions"
+          [statuses]="statuses()"
+          [canMove]="canMove()"
+          (picked)="startMove.emit($event)"
         />
-      }
-      <span class="assigned"
-        ><span i18n>Assigned to</span>&ngsp;<span class="who" [class.nobody]="!issue().assignee"
-          ><app-person-label [person]="issue().assignee" [size]="22" /></span
-      ></span>
-    </div>
+        @if (epicShare(); as shown) {
+          <!-- An epic's share (epics design, "The web: the epic page"): a bar and its words, never a count; drawn here from the issue's own counts, so the row does not shift when the page's lazy part arrives. -->
+          @if (shown.share; as share) {
+            <span class="share" role="img" [attr.aria-label]="shareWords(share)">
+              <span
+                class="bar"
+                aria-hidden="true"
+                [style.--done]="share.done / 100"
+                [style.--moving]="share.inProgress / 100"
+                ><i class="done"></i><i class="moving"></i
+              ></span>
+              <span class="percent" aria-hidden="true">{{ doneWords(share) }}</span>
+            </span>
+          } @else {
+            <span class="share none">{{ noIssuesYet }}</span>
+          }
+        }
+        @if (next(); as target) {
+          <button type="button" class="send" appButton="line" size="md" (click)="send.emit(target)">
+            <app-status-glyph [color]="target.color" /><ng-container i18n
+              >Send to {{ target.name }}</ng-container
+            >
+          </button>
+        }
+        @if (copyable()) {
+          <app-copy-button
+            kind="named"
+            size="md"
+            quiet
+            label="Copy line for assistant"
+            i18n-label
+            [text]="line()"
+            (failed)="copyFailures.set(copyFailures() + 1)"
+            (copied)="copyFailures.set(0)"
+          />
+        }
+        <span class="assigned"
+          ><span i18n>Assigned to</span>&ngsp;<span class="who" [class.nobody]="!issue().assignee"
+            ><app-person-label [person]="issue().assignee" [size]="22" /></span
+        ></span>
+      </div>
+    }
     @if (copyable() && copyFailures()) {
       <app-code-block
         class="by-hand"
@@ -289,6 +309,19 @@ import { StatusControl } from './status-control';
     .by-hand {
       margin-block-start: var(--space-12);
     }
+    /* An idea's stage: the 32 px control inside the line's 20, as the "⋯" sits. */
+    .stage {
+      display: inline-flex;
+      margin-block: calc(-1 * var(--space-6));
+    }
+    /* An idea's title in the display face at 46/48 (36/38 under 640), 12 under the key line (ideas design, the prototype's .ititle). */
+    app-issue-title.idea {
+      --fs-display-issue: calc(var(--fs-display-reading) + var(--space-2));
+      --lh-display-issue: calc(var(--lh-display-reading) + var(--space-2));
+      --fs-display-section: calc(var(--fs-display-workspace) - var(--space-2));
+      --lh-display-section: calc(var(--lh-display-workspace) - var(--space-2));
+      margin-block-start: var(--space-12);
+    }
     /* Under 640 "Assigned to" has its own line, and a long name wraps there instead of ending in an ellipsis (design system 9). */
     @media (width < 640px) {
       .assigned {
@@ -326,6 +359,10 @@ export class IssueHeader {
   /** The issue's delete is on its way: the "⋯" is held, as a comment's is while its delete runs. */
   readonly deleting = input(false);
   readonly remove = output();
+  /** An idea's header (ideas design, "The issue page's own parts on an idea"): the stage and the kicker on the key line, the title in the display face, the idea's own part under it, and no status row (no "Send to", no copy line, no "Assigned to": the owner is Details'). */
+  readonly idea = input(false);
+  /** The value after the stage on an idea's key line (its Area), from the idea's part. */
+  readonly kicker = input<string | null>(null);
   protected readonly positions = MENU_POSITIONS;
   protected readonly moreLabel = computed(() => $localize`More for ${this.issue().key}:key:`);
   private readonly more = viewChild<ElementRef<HTMLButtonElement>>('more');
