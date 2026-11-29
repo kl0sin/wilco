@@ -6,7 +6,14 @@ import { Router, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { fakeClock } from '../ui/atoms/testing';
 import { ClickChoice, type ClickChoiceValue } from '../session/click-choice';
-import { PANE_WIDTH, PreviewGesture, fitWidth, storeWidth, storedWidth } from './preview-gesture';
+import {
+  PANE_WIDTH,
+  PreviewGesture,
+  fitWidth,
+  paneTop,
+  storeWidth,
+  storedWidth,
+} from './preview-gesture';
 
 /** A view with two openers, the gesture installed on its root as a view does; `peek` read back from the address. */
 @Component({
@@ -387,5 +394,25 @@ describe('PreviewGesture with an opener that decides (issue preview plan, task 4
       '/projects/DSP?peek=DSP-224',
       ['DSP-221 click', 'DSP-221 alt'],
     ]);
+  });
+});
+
+describe('paneTop', () => {
+  const at = (element: Element, top: number, bottom: number) =>
+    vi.spyOn(element, 'getBoundingClientRect').mockReturnValue({ top, bottom } as DOMRect);
+
+  it('stands under the view’s header and Showing line, and starts on the view’s card when it is the first thing under them (review 5, point 6)', () => {
+    const sheet = document.createElement('main');
+    sheet.innerHTML =
+      '<header class="h"></header><p class="showing"></p><div class="card" data-pane-onto></div><section data-key-holder><div data-pane-onto></div></section>';
+    at(sheet, 8, 900);
+    at(sheet.querySelector('.h')!, 8, 140);
+    at(sheet.querySelector('.showing')!, 148, 168);
+    const card = sheet.querySelector('.card')!;
+    at(card, 180, 900);
+    const onCard = paneTop(sheet, '.h, .showing');
+    card.setAttribute('hidden', '');
+    const hidden = paneTop(sheet, '.h, .showing');
+    expect([onCard, hidden, paneTop(sheet, null)]).toEqual([180, 168, 8]);
   });
 });

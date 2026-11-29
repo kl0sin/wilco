@@ -125,6 +125,10 @@ const docking = (page: Page, key: string) =>
       ...view('app-page-header, app-ideas-showing').map(
         (each) => each.getBoundingClientRect().bottom,
       ),
+      // And on the list's card, the first thing under them (not in Briefing, whose list panel is hidden): one line with it (review 5).
+      ...view('[data-pane-onto]')
+        .filter((each) => !each.closest('[hidden]'))
+        .map((each) => each.getBoundingClientRect().top),
     );
     const opener = document.querySelector(
       `[role="tabpanel"]:not([hidden]) a[data-peek="${CSS.escape(key)}"]`,

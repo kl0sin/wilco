@@ -75,7 +75,7 @@ interface Column {
 }
 
 /**
- * What "Columns" opens on the Ideas list (ideas design, "Columns"; the prototype's `.cols` panel): the title first and fixed ("always first"), then the view's shown columns in its order on the app's reorder list (the grip, Move up and Move down, and Alt+↑ and Alt+↓ on a column's checkbox, focus kept on it), then every other column unticked; a checkbox per column shows or hides it, a column shown goes last. Beside a column: Health's "names fixed", "Shown as the groups" on the grouping, "Options" on the board's list fields for people on the board, and on a field shared with another project the sentence that an Admin changes its options there. At its foot, "Add a field" for people on the board: a name, one of six kinds, and for a list its options one per line. "Options" opens the settings' field form, loaded when first opened, the same form as Organisation settings in its embedded mode (no card, plain option rows, the field named in the panel's head). Presentational: it emits the columns and runs the page's field commands, said back beside the form when refused.
+ * What "Columns" opens on the Ideas list (ideas design, "Columns"; the prototype's `.cols` panel): the title first and fixed ("always first"), then the view's shown columns in its order on the app's reorder list (the grip, Move up and Move down, and Alt+↑ and Alt+↓ on a column's checkbox, focus kept on it), then every other column unticked; a checkbox per column shows or hides it, a column shown goes last. Beside a column: Health's "names fixed", "the group" on the grouping (the prototype's words, one line beside the name; "Shown as the groups" under the name below 640), "Options" on the board's list fields for people on the board, and on a field shared with another project the sentence that an Admin changes its options there. At its foot, "Add a field" for people on the board: a name, one of six kinds, and for a list its options one per line. "Options" opens the settings' field form, loaded when first opened, the same form as Organisation settings in its embedded mode (no card, plain option rows, the field named in the panel's head). Presentational: it emits the columns and runs the page's field commands, said back beside the form when refused.
  */
 @Component({
   selector: 'app-columns-panel',
@@ -255,7 +255,7 @@ interface Column {
         <span class="kind" i18n>names fixed</span>
       }
       @if (column.id === board().view.group) {
-        <span class="kind grouped beside" i18n>Shown as the groups</span>
+        <span class="kind grouped beside" i18n>the group</span>
       }
       @if (board().you.onBoard && isList(column.field) && !column.field?.shared) {
         <button
@@ -407,13 +407,6 @@ interface Column {
     }
     .line > .shared {
       grid-column: 2 / -1;
-    }
-    /* Beside a list field's Options and the transparent Move buttons, a 340 px panel leaves the name no room for "Shown as the groups" on one line (the prototype's "the group" had no Move buttons): two caption lines (32 px) inside the row's 34. */
-    .grouped.beside {
-      max-inline-size: calc(var(--space-20) * 3);
-      white-space: normal;
-      text-wrap: balance;
-      text-align: end;
     }
     /* The grouping is said beside its column, and under its name at 390, where the touch Move buttons take the row's end. */
     .grouped.under {

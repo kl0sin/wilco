@@ -231,6 +231,9 @@ function resolvedAt(number: number, when: string): void {
     'docker',
     [
       'compose',
+      // The shared db container's project, and the run's own database (scripts/e2e.sh names both: wilco_e2e, or wilco_e2e_<slot> on a second stack).
+      '-p',
+      'wilco',
       'exec',
       '-T',
       'db',
@@ -241,7 +244,10 @@ function resolvedAt(number: number, when: string): void {
       '-U',
       'wilco_migrator',
       '-d',
-      'wilco_e2e',
+      process.env['WILCO_E2E_DB'] ??
+        (process.env['WILCO_E2E_SLOT']
+          ? `wilco_e2e_${process.env['WILCO_E2E_SLOT']}`
+          : 'wilco_e2e'),
       '-c',
       `update issue set resolved_at = ${when} where id = (select i.id from issue i join project p on p.id = i.project_id where p.key = 'DSP' and i.number = ${number})`,
     ],

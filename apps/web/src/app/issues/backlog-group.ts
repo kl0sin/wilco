@@ -147,6 +147,7 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
       gap: var(--space-4);
       min-block-size: var(--control-xxl);
       padding-inline-end: var(--space-6);
+      container: group-head / inline-size;
     }
     .grip,
     .spacer {
@@ -299,6 +300,16 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
       .grip,
       .spacer {
         display: none;
+      }
+    }
+    /* A narrow list (the backlog's own pane beside the sprints at a window of about 1000): the narrow look by the head's own width, so the epic's name keeps its room first; the key and the share's words go and the bar is the shorter one (the fold's name still says both). */
+    @container group-head (width < 400px) {
+      .key,
+      .percent {
+        display: none;
+      }
+      .bar {
+        inline-size: var(--share-bar-narrow);
       }
     }
     /* Narrow: the chevron, the tag's glyph, the name and a shorter bar; the key and the percentage go (the fold's name still says both). */

@@ -43,7 +43,7 @@ export function storeWidth(person: string | null | undefined, width: number): vo
   }
 }
 
-/** The pane's top in the window (design, "The pane"): the sheet's top, or the window's where the sheet runs past it, or the bottom of the view's own elements it stands under (`under`, a selector inside the sheet: the header with its filter line, the Showing line), so it covers none of the view's controls. */
+/** The pane's top in the window (design, "The pane"): the sheet's top, or the window's where the sheet runs past it, or the bottom of the view's own elements it stands under (`under`, a selector inside the sheet: the header with its filter line, the Showing line), so it covers none of the view's controls; and the top of the view's card marked `data-pane-onto` when that is lower. */
 export function paneTop(sheet: Element | null | undefined, under: string | null): number {
   if (!sheet) return 0;
   const bottoms = under
@@ -52,7 +52,14 @@ export function paneTop(sheet: Element | null | undefined, under: string | null)
         .filter((each) => !each.closest('[data-key-holder]'))
         .map((each) => each.getBoundingClientRect().bottom)
     : [];
-  return Math.round(Math.max(0, sheet.getBoundingClientRect().top, ...bottoms));
+  // The view's card where it is the first thing under those (`data-pane-onto`: the issue list's, the Ideas list's): the pane starts on its top, so the two start on one line (review 5, point 6).
+  const onto = under
+    ? [...sheet.querySelectorAll('[data-pane-onto]')].find(
+        (each) => !each.closest('[data-key-holder], [hidden]'),
+      )
+    : undefined;
+  const card = onto ? [onto.getBoundingClientRect().top] : [];
+  return Math.round(Math.max(0, sheet.getBoundingClientRect().top, ...bottoms, ...card));
 }
 
 /** The window is under 900 px. */

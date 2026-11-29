@@ -158,6 +158,10 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
     .toggle:focus-visible {
       color: var(--text);
     }
+    /* Its ring inside its own box, as Edit's: the L cap stands at its edge. */
+    .toggle:focus-visible {
+      outline-offset: var(--focus-offset-inset);
+    }
     .cap {
       margin-inline-start: calc(-1 * var(--space-6));
     }

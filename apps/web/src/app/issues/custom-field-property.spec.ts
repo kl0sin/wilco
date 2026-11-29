@@ -462,7 +462,7 @@ describe('CustomFieldProperty', () => {
       ticks?.length,
       pick.control()?.querySelectorAll('app-scale-ticks i.on').length,
     ]).toEqual([levels.length, 2]);
-    expect(text(pick.control()?.querySelector('app-scale-ticks .word.shown'))).toBe('contoso ltd');
+    expect(text(pick.control()?.querySelector('app-scale-ticks .word.shown'))).toBe('Contoso Ltd');
     expect(nameOf(pick.control())).toBe('Customer: Contoso Ltd');
     pick.control()?.click();
     await pick.settle();

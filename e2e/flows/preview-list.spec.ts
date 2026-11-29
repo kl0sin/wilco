@@ -102,7 +102,7 @@ const paneMoving = (page: Page) =>
         .filter((animation) => animation.playState === 'running').length,
   );
 
-/** The pane's box against the sheet's (`main`): flush with its right edge, its top under the view's header and Showing line (or the sheet's or the window's), its bottom the sheet's or the window's. */
+/** The pane's box against the sheet's (`main`): flush with its right edge, its top under the view's header and Showing line (or the sheet's or the window's) on the list's card's top, its bottom the sheet's or the window's. */
 const docking = (page: Page) =>
   page.evaluate(() => {
     const box = document.querySelector('.wl-issue-preview section')!.getBoundingClientRect();
@@ -120,6 +120,10 @@ const docking = (page: Page) =>
             ...[...document.querySelectorAll('app-page-header, .summary')]
               .filter((each) => !each.closest('[data-key-holder]'))
               .map((each) => each.getBoundingClientRect().bottom),
+            // And on the list's card, the first thing under them: the pane and the card start on one line (review 5).
+            ...[...document.querySelectorAll('[data-pane-onto]')]
+              .filter((each) => !each.closest('[data-key-holder], [hidden]'))
+              .map((each) => each.getBoundingClientRect().top),
           ),
       ),
       covered: [

@@ -12,7 +12,7 @@ export const ISSUES_MOTION = 'issues';
   selector: 'app-issue-list',
   imports: [IssueRow, LinkDirective],
   template: `
-    <div class="wl-card">
+    <div class="wl-card" data-pane-onto>
       <ng-content select="[listHead]" />
       @if (items(); as items) {
         @if (items.length === 0) {

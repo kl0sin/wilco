@@ -1,6 +1,6 @@
 import { Component, computed, input } from '@angular/core';
 
-/** A select field drawn as a scale (ideas design, "The idea's own fields": Impact and Effort): the field's name in `--text3`, as many short upright ticks as the field has active options, filled to the chosen option's place among them, then the option's word in lower case. Every level's word is held in the word's place, only the chosen one shown, so the part is as wide as its widest word and the ticks of one field line up down a list. The drawing is hidden from screen readers, which read the field and its level as one phrase ("Impact: very high"). */
+/** A select field drawn as a scale (ideas design, "The idea's own fields": Impact and Effort): the field's name in `--text3`, as many short upright ticks as the field has active options, filled to the chosen option's place among them, then the option's word in lower case (bare, in an idea's Details, as the option is written). Every level's word is held in the word's place, only the chosen one shown, so the part is as wide as its widest word and the ticks of one field line up down a list. The drawing is hidden from screen readers, which read the field and its level as one phrase ("Impact: very high"). */
 @Component({
   selector: 'app-scale-ticks',
   template: `
@@ -94,7 +94,12 @@ export class ScaleTicks {
   /** The chosen option's word; null when none is chosen. */
   readonly level = input.required<string | null>();
 
-  protected readonly shown = computed(() => this.level()?.toLocaleLowerCase() ?? null);
+  /** In a list's row the word in lower case; bare, in an idea's Details beside the other selects' values, as the option is written (review 5, point 8). */
+  private readonly lower = (word: string) => (this.bare() ? word : word.toLocaleLowerCase());
+  protected readonly shown = computed(() => {
+    const level = this.level();
+    return level === null ? null : this.lower(level);
+  });
   private readonly place = computed(() => {
     const level = this.level();
     return level === null ? 0 : this.levels().indexOf(level) + 1;
@@ -102,7 +107,7 @@ export class ScaleTicks {
   protected readonly ticks = computed(() => this.levels().map((_, index) => index < this.place()));
   /** The levels' words, and the chosen one when the field no longer offers it. */
   protected readonly words = computed(() => {
-    const words = this.levels().map((level) => level.toLocaleLowerCase());
+    const words = this.levels().map(this.lower);
     const shown = this.shown();
     return shown === null || words.includes(shown)
       ? [...new Set(words)]

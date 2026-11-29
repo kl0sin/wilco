@@ -38,6 +38,20 @@ describe('ScaleTicks', () => {
     expect([drawn.ticks, drawn.filled, drawn.word]).toEqual([3, 3, 'urgent']);
   });
 
+  it('in an idea’s Details (bare), shows the word as the option is written, as the rail’s other selects do (review 5, point 8)', async () => {
+    const fixture = TestBed.createComponent(ScaleTicks);
+    fixture.componentRef.setInput('label', 'Impact');
+    fixture.componentRef.setInput('bare', true);
+    fixture.componentRef.setInput('levels', ['Low', 'Medium', 'Very high']);
+    fixture.componentRef.setInput('level', 'Very high');
+    await fixture.whenStable();
+    const el = fixture.nativeElement as HTMLElement;
+    expect([
+      el.querySelector('.word.shown')?.textContent?.trim(),
+      el.querySelector('.sr')?.textContent?.trim(),
+    ]).toEqual(['Very high', 'Impact: Very high']);
+  });
+
   it('hides the ticks and the drawn words from screen readers, and reads the field and its level as one phrase', async () => {
     const { el, read } = await render('very high');
     expect(read).toBe('Impact: very high');

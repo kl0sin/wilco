@@ -161,7 +161,10 @@ describe('ColumnsPanel', () => {
     });
     const { row } = await render(board);
     expect(words(row('Health'))).toContain('names fixed');
-    expect(words(row('Horizon'))).toContain('Shown as the groups');
+    expect(row('Horizon').querySelector('.grouped.beside')?.textContent?.trim()).toBe('the group');
+    expect(row('Horizon').querySelector('.grouped.under')?.textContent?.trim()).toBe(
+      'Shown as the groups',
+    );
     expect(row('Horizon').querySelector('button.options')).not.toBeNull();
     expect(row('Impact').querySelector('button.options')).not.toBeNull();
     expect(row('Customer segments').querySelector('button.options')).not.toBeNull();

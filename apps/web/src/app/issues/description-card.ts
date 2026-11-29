@@ -129,6 +129,10 @@ const SAVING = $localize`Saving the description…`;
     .edit:focus-visible {
       color: var(--text);
     }
+    /* Its ring inside its own box: the E cap stands at its edge, where a ring drawn outside would run over it (review 5, point 1). */
+    .edit:focus-visible {
+      outline-offset: var(--focus-offset-inset);
+    }
     .edit-key {
       margin-inline-start: calc(-1 * var(--space-6));
     }
