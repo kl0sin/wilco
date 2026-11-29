@@ -363,7 +363,11 @@
 
 <!-- The other end of a link in a sentence: its current key in the issue key's look, as the order sentence and the section's rows draw a key, a link to its page, its title on hover (links plan decision 15). -->
 <ng-template #linkedKey let-issue>
-  <a class="value key-link" [routerLink]="['/issues', issue.key]" [title]="issue.title"
+  <a
+    class="value key-link"
+    [routerLink]="['/issues', issue.key]"
+    [title]="issue.title"
+    [attr.data-peek]="issue.key"
     ><app-issue-key size="sm" [key]="issue.key"
   /></a>
 </ng-template>

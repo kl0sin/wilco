@@ -657,6 +657,18 @@ export class IssueWork {
     return this.store.drain();
   }
 
+  private readonly ideaPage = inject(IdeaPageState);
+
+  /** A pane over this page changed something (issue preview plan, call 13): once every write here has its answer, the issue, its links and Activity are read again quietly, an epic's issues and an idea's Delivered by with them. */
+  async readAgain(): Promise<void> {
+    const key = this.key();
+    await this.store.drain();
+    if (key !== this.key()) return;
+    await this.store.load(key, true);
+    this.store.readsAgain.update((reads) => reads + 1);
+    if (this.isIdea()) void this.ideaPage.refresh(key);
+  }
+
   constructor() {
     this.store.onConfirmed = (issue) => this.changed.emit(issue);
     effect(() => {
@@ -1511,6 +1523,7 @@ export class IssueWork {
     this.linkBusy.set(true);
     const outcome = await this.store.addLink(as, key).finally(() => this.linkBusy.set(false));
     if (outcome.ok) {
+      this.linkChanged();
       this.linksSection()?.clearPicker();
       this.search.clear();
       // Focus stays in the field, for the next one.
@@ -1561,6 +1574,7 @@ export class IssueWork {
         else this.focusLinkButton();
       });
     if (outcome.ok) {
+      this.linkChanged();
       this.undoOffer = link;
       this.toasts.show(removed(key), 'done', undefined, {
         label: UNDO,
@@ -1601,6 +1615,7 @@ export class IssueWork {
     );
     this.soon(() => this.linksSection()?.focusRemove(link.id));
     const outcome = await undoing;
+    if (outcome.ok) this.linkChanged();
     if (outcome.ok || outcome.reason === 'dropped') return;
     if (outcome.reason === 'failed') {
       this.undoOffer = link;
@@ -1613,6 +1628,12 @@ export class IssueWork {
       if (words) this.toasts.show(words);
     }
     this.soon(() => this.focusLinkButton());
+  }
+
+  /** A link written or removed: the holder hears it as a change (the issue as last confirmed), so a page under a pane reads its own links again (issue preview plan, call 13). */
+  private linkChanged(): void {
+    const issue = this.store.issue();
+    if (issue) this.changed.emit(issue);
   }
 
   /** Takes a standing Undo back, as a later link or remove makes it untrue: the toast keeps its sentence, and focus on its Undo goes to "Link an issue". */

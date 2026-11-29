@@ -296,7 +296,9 @@ test('the backlog: added, reordered with the keyboard, the mouse and Move to, pl
     .filter({ has: page.getByRole('heading', { name: 'Sprint 2', exact: true }) });
   await expect(second.getByText(/^Begins when Sprint 1 ends on /)).toBeVisible();
   await expect(second.getByRole('img', { name: /^Sizes:/ })).toHaveCount(0);
-  await row(page, MAP).click();
+  // Enter on the row's link goes to the page (a plain click previews it: issue preview, delivery 4a).
+  await row(page, MAP).focus();
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { level: 1, name: MAP })).toBeVisible();
   const sized = page.waitForResponse(
     (response) =>

@@ -21,6 +21,7 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import {
   OPEN_SPRINTS_CAP,
   type EpicRef,
+  type Issue,
   type IssueListItem,
   type Place,
   type Sprint,
@@ -40,6 +41,16 @@ import { PageHeader } from '../ui/molecules/page-header';
 import { PageState } from '../ui/molecules/page-state';
 import { ConfirmDialog } from '../ui/molecules/confirm-dialog';
 import { CommandRegistry, type CommandVerb } from '../commands/command-registry';
+import {
+  PANE_WIDTH,
+  PreviewGesture,
+  fitWidth,
+  narrowWindow,
+  storedWidth,
+  walkKey,
+} from '../commands/preview-gesture';
+import { IssuePreview } from './issue-preview';
+import { rowSeed } from './issue-row';
 import {
   NewIssueButton,
   newIssueVerb,
@@ -119,6 +130,8 @@ const NOT_RUNNING = $localize`This sprint is no longer running. The sprints were
 const TEN = $localize`Ten sprints are planned. Plan more when one ends.`;
 const MORE_FAILED = $localize`More issues could not be loaded. Try again.`;
 const UNDO = $localize`Undo`;
+/** The address's key for the issue the preview shows (issue preview design, "The address"). */
+const PEEK = 'peek';
 /** The leads (epics design): today's in a project with no epic-level type; One list's and the grouped view's where there is one; and the grouped view's when the project has no epic yet. */
 const LEAD = $localize`Your order: what is on top is worked on next.`;
 const LEAD_ONE = $localize`Your order: the first issue is worked on next; epics set the order of the groups.`;
@@ -178,8 +191,14 @@ const words = (list: string) =>
     QuietMeter,
     FilterBar,
     BacklogFilters,
+    IssuePreview,
   ],
-  providers: [BacklogStore],
+  providers: [BacklogStore, PreviewGesture],
+  host: {
+    '(document:keydown)': 'previewKeys($event)',
+    '(window:resize)': 'resized()',
+    '[style.--preview-at.px]': 'paneWidth()',
+  },
   templateUrl: './backlog-page.html',
   styleUrl: './backlog-page.css',
 })
@@ -358,6 +377,40 @@ export class BacklogPage {
   /** The header's New issue, shown while the person may add issues; the command menu opens it. */
   private readonly newIssue = viewChild(NewIssueButton);
 
+  private readonly gesture = inject(PreviewGesture);
+  /** The issue the preview shows (`?peek`; issue preview design, "On the backlog"). */
+  protected readonly peek = computed(() => this.params().get(PEEK));
+  /** A pick-up closed the pane (design call 43): its frame leaves at once, before the address follows. */
+  private readonly pickedUp = signal(false);
+  /** The frame's key: none from a pick-up on. */
+  protected readonly paneKey = computed(() => (this.pickedUp() ? null : this.peek()));
+  /** The row focus goes back to: the one that opened the preview, or the one a walk moved to. */
+  protected readonly origin = signal<HTMLElement | null>(null);
+  /** The rows of the list the issue is in, as drawn when it opened: the walk's order (design, "Walking"). */
+  private readonly order = signal<readonly string[]>([]);
+  /** That list: the backlog (across its epic groups) or a sprint, by its number. */
+  private walkList: 'backlog' | number = 'backlog';
+  /** J and K walk: the issue shown is one of the walk's rows. */
+  protected readonly walkable = computed(() => {
+    const peek = this.peek();
+    return peek !== null && this.order().includes(peek);
+  });
+  /** The pane's width, the person's own on this sheet: the waiting pane reads it, the grip moves it. The pane lies over the sprints; the backlog keeps its width. */
+  protected readonly paneWidth = signal<number>(PANE_WIDTH.start);
+  /** The row a gesture or a walk just opened: only then the preview gets its seed (design call 34). */
+  private readonly seeded = signal<string | null>(null);
+  protected readonly seed = computed(() => {
+    const key = this.paneKey();
+    const project = this.store.project();
+    const item =
+      key !== null && key === this.seeded()
+        ? [...this.store.lists().values()].flat().find((each) => each.key === key)
+        : null;
+    return item && project ? rowSeed(item, project) : null;
+  });
+  /** A pick-up's close on its way: a drop's toast waits for it, so the close's own navigation never clears it (design call 44). */
+  private closing: Promise<void> | null = null;
+
   constructor() {
     // The command menu offers what the page shows: New issue and the Plan button exactly while they show, and End the sprint while a sprint runs.
     inject(CommandRegistry).provide(
@@ -386,6 +439,7 @@ export class BacklogPage {
           reduced: reducedMotion,
           says: (place) => this.epicWords(place),
           dropped: (key, place) => void this.moveEpic(key, place),
+          lifted: () => this.pickUp(),
         });
       },
       { injector: this.injector },
@@ -426,6 +480,35 @@ export class BacklogPage {
         ready = now;
       });
     });
+    // The preview (issue preview design, "On the backlog"): below 900 px a link leads to the issue's page with the backlog under it; otherwise the pane takes the person's width and focus goes back to the row.
+    effect(() => {
+      const peek = this.peek();
+      const ready = this.store.state() === 'ready';
+      untracked(() => {
+        if (peek && narrowWindow()) {
+          void this.gesture.narrowed(peek);
+          return;
+        }
+        if (!peek) {
+          this.order.set([]);
+          this.pickedUp.set(false);
+          return;
+        }
+        this.paneWidth.set(fitWidth(storedWidth(this.session.person()?.id), this.sheetWidth()));
+        if (ready) afterNextRender(() => this.findOrigin(peek), { injector: this.injector });
+      });
+    });
+    // The gesture on every row (the backlog, a group, a sprint), taken in the capture phase on the page's own element.
+    const remove = this.gesture.install(
+      this.host,
+      () => this.paneKey(),
+      (link) => {
+        this.origin.set(link);
+        this.seeded.set(link.dataset['peek'] ?? null);
+        this.freeze(link);
+      },
+    );
+    inject(DestroyRef).onDestroy(remove);
     let loaded: string | null = null;
     effect(() => {
       const key = this.key();
@@ -464,6 +547,11 @@ export class BacklogPage {
 
   /** A move asked for on a list (plan decisions 29, 30): a drag says where the row went in a toast with Undo (undo design, the board's pattern), Alt+Arrow and Move to by the announcer, and take back the Undo of the drag before. Alt+Arrow and Move to slide the rows of the lists it touches and keep focus on the moved row (its link after Alt+Arrow, its handle in its new list after Move to, or that list's heading when the row landed past its loaded rows); a drop does neither (the drag flies the row into its slot and focuses it there), except onto the folded active sprint, which shows no row: focus goes to its heading. A refused move is put back and the lists are read again: focus goes to the moved row if a list still shows it, else to the heading of the list it was in (after a drop, only when focus went with the row). Nothing is focused once the page has gone. */
   protected async moved({ keys, from, to, place, how }: Moved): Promise<void> {
+    // Alt+Arrow and Move to pick the row up too: the pane closes first (design call 43); a drag closed it at its lift.
+    if (how !== 'drag') {
+      this.pickUp();
+      if (this.closing) await this.closing;
+    }
     const key = keys[0] ?? '';
     const sprint = this.store.sprints()?.sprints.find((each) => each.number === to);
     // A move that changes the row's epic says which, and offers Undo however it was made (epics design, "Moves, one rule").
@@ -500,12 +588,17 @@ export class BacklogPage {
     } else if (how === 'drag') {
       const back = keys.length === 1 ? this.undoOf(key, from, to, keeps) : null;
       this.undoable = back;
-      this.toasts.show(
-        sentence,
-        'done',
-        undefined,
-        back ? { label: UNDO, run: () => void this.undo(back) } : undefined,
-      );
+      const offer = (undo = true) =>
+        this.toasts.show(
+          sentence,
+          'done',
+          undefined,
+          back && undo ? { label: UNDO, run: () => void this.undo(back) } : undefined,
+        );
+      // A drop within the pick-up's close (a fast one): its toast waits for the close's navigation, which would clear it (design call 44); its Undo only while it still stands.
+      const closing = this.closing;
+      if (closing) void closing.then(() => !this.left && offer(this.undoable === back));
+      else offer();
       outcome = this.move(keys, to, place);
       if (back) back.drag = outcome;
       void outcome.then((done) => {
@@ -825,11 +918,13 @@ export class BacklogPage {
       enabled: () => this.mayPlan() && !this.narrow(),
       reduced: reducedMotion,
       // Its place shows the row dimmed and says nothing: how to put it back is said here.
-      lifted: (card: IssueListItem) =>
+      lifted: (card: IssueListItem) => {
+        this.pickUp();
         announcePolitely(
           this.injector,
           $localize`${card.key}:key: picked up. Escape puts it back.`,
-        ),
+        );
+      },
       dropped: (drop: DragDrop<IssueListItem, ListId>) => this.dropped(drop),
       landed: () => undefined,
       render: () => this.appRef.tick(),
@@ -1206,8 +1301,8 @@ export class BacklogPage {
   private navigate(filters: Filters, push: boolean): Promise<boolean> {
     return this.router.navigate([], {
       relativeTo: this.route,
-      // The backlog's address holds its filter alone: written whole, in the canonical key order, without status and sprint.
-      queryParams: filterParams(filters),
+      // The backlog's address holds its filter alone: written whole, in the canonical key order, without status and sprint; the preview's `peek` carried along (design call 24).
+      queryParams: { ...filterParams(filters), [PEEK]: this.peek() ?? undefined },
       replaceUrl: !push,
     });
   }
@@ -1264,6 +1359,140 @@ export class BacklogPage {
   protected skip(event: Event): void {
     event.preventDefault();
     this.host.querySelector<HTMLElement>('#wl-sprints-pane')?.focus();
+  }
+
+  /** A pick-up of any kind (a row's drag, an epic's group, Alt+Arrow, Move to) closes the pane at once, with no fade, its steps leaving the address (design call 43); once only. */
+  private pickUp(): void {
+    if (!this.paneKey()) return;
+    this.pickedUp.set(true);
+    const closing: Promise<void> = this.gesture.closeNow().finally(() => {
+      if (this.closing === closing) this.closing = null;
+    });
+    this.closing = closing;
+  }
+
+  private sheetWidth(): number {
+    return this.host.closest('main')?.getBoundingClientRect().width ?? 0;
+  }
+
+  /** The row of `key`, when a list draws it. */
+  private row(key: string): HTMLElement | null {
+    return this.host.querySelector<HTMLElement>(`a[data-peek="${CSS.escape(key)}"]`);
+  }
+
+  /** The walk's order: the rows of the opener's list as drawn, the backlog across its epic groups (folded ones draw none) or one sprint. */
+  private freeze(link: HTMLElement): void {
+    const card = link.closest('app-sprint-card');
+    const zone = card?.querySelector('[data-zone]')?.getAttribute('data-zone');
+    this.walkList = zone ? Number(zone) : 'backlog';
+    const list = card ?? link.closest('section[aria-labelledby="wl-backlog-pane"]');
+    this.order.set(
+      [...(list?.querySelectorAll<HTMLElement>('a[data-peek]') ?? [])].map(
+        (each) => each.dataset['peek'] ?? '',
+      ),
+    );
+  }
+
+  /** The open row is where focus goes back to; opened by a reload or a pasted address, focus goes there now and the walk takes its list (design, "The address"). */
+  private findOrigin(key: string): void {
+    const row = this.row(key);
+    if (!row) return;
+    this.origin.set(row);
+    if (this.order().length === 0) this.freeze(row);
+    const at = document.activeElement;
+    if (!at || at === document.body) row.focus();
+  }
+
+  /** J and K walk the list while the preview is open, with focus on a row or in the frame; Escape on a row closes it (design, "Keyboard"). */
+  protected previewKeys(event: KeyboardEvent): void {
+    const peek = this.paneKey();
+    const target = event.target as Element | null;
+    if (
+      !peek ||
+      !target?.closest?.('a[data-peek], app-issue-preview') ||
+      !this.host.contains(target)
+    )
+      return;
+    const step = walkKey(event, this.dialog.openDialogs.length);
+    if (step !== 0) {
+      event.preventDefault();
+      void this.walk(peek, step);
+    } else if (event.key === 'Escape' && target.matches('a[data-peek]')) {
+      event.preventDefault();
+      void this.gesture.close();
+    }
+  }
+
+  /** The next or previous row of the walk's list; at an edge, said by the list's name. */
+  private async walk(from: string, step: 1 | -1): Promise<void> {
+    const at = this.order().indexOf(from);
+    if (at < 0) return;
+    const next = this.order()[at + step];
+    if (next === undefined) {
+      const list = this.walkList;
+      const sprint =
+        list === 'backlog'
+          ? null
+          : (this.store.sprints()?.sprints.find((each) => each.number === list)?.name ?? '');
+      announcePolitely(
+        this.injector,
+        sprint === null
+          ? step === 1
+            ? $localize`${from}:key: is the last issue in the backlog.`
+            : $localize`${from}:key: is the first issue in the backlog.`
+          : step === 1
+            ? $localize`${from}:key: is the last issue in ${sprint}:sprint:.`
+            : $localize`${from}:key: is the first issue in ${sprint}:sprint:.`,
+      );
+      return;
+    }
+    const onRow = !!(document.activeElement as Element | null)?.matches?.('a[data-peek]');
+    this.seeded.set(next);
+    await this.gesture.walk(next);
+    afterNextRender(
+      () => {
+        const row = this.row(next);
+        if (row) this.origin.set(row);
+        if (row && onRow) row.focus();
+      },
+      { injector: this.injector },
+    );
+  }
+
+  /** A change made in the preview, drawn into its row at once (design call 41). */
+  protected patch(issue: Issue): void {
+    this.store.patch(issue);
+  }
+
+  /** The preview closed with every write answered: when anything changed, the lists are read again after the moves on their way, a row whose sprint changed sliding to its list and focus staying on the row (design, "Walking": as the issue list). */
+  protected async closedPane(changed: boolean): Promise<void> {
+    if (!changed || this.left || this.peek() !== null) return;
+    // Focus is settled in the change itself, so a row that left takes it to the heading at once, never leaving it on the body while the rows slide.
+    await this.store.reread((change) =>
+      withReorderMotion(
+        () => {
+          change();
+          refocusAfterRender(this.injector, this.host, () => {
+            const origin = this.origin();
+            return origin?.isConnected ? origin : null;
+          });
+        },
+        this.appRef,
+        reducedMotion(),
+        this.sliding(...this.store.lists().keys()),
+      ),
+    );
+  }
+
+  protected closePane(): void {
+    void this.gesture.close();
+  }
+
+  /** The window narrowed under 900 px with the preview open: it closes by the close rule; the pane's width follows the sheet. */
+  protected resized(): void {
+    if (!this.peek()) return;
+    if (narrowWindow()) void this.gesture.close();
+    else this.paneWidth.set(fitWidth(storedWidth(this.session.person()?.id), this.sheetWidth()));
   }
 
   protected tryAgain(): void {

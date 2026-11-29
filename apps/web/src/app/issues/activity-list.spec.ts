@@ -839,6 +839,13 @@ describe('ActivityList', () => {
       ]);
     });
 
+    // Issue preview plan, task 4a.2: a key in Activity is a reading place of its own, in no list, so it never walks.
+    it('marks the other issue’s key as a reading place, outside any walked list', async () => {
+      const { el } = await render([entry([linked('link_added', 'blocks')])]);
+      const link = el.querySelector<HTMLAnchorElement>('.line a')!;
+      expect([link.dataset['peek'], link.closest('[data-peek-list]')]).toEqual(['DPF-41', null]);
+    });
+
     it('draws the key in the issue key look at the sentence size, as the order sentence does, not as a text link', async () => {
       const { el } = await render([entry([linked('link_added', 'blocks')])]);
       const link = el.querySelector<HTMLAnchorElement>('.line a') as HTMLAnchorElement;

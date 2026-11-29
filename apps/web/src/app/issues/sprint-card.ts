@@ -44,6 +44,8 @@ export const DROP_TEXT = $localize`Drop issues here, or use Move to on an issue.
       [groups]="groups()"
       [filtered]="filtered()"
       [emptyText]="active() ? null : filtered() ? nothing : canPlan() ? dropText : null"
+      [peek]="peek()"
+      [previewed]="previewed()"
       (moved)="moved.emit($event)"
       (more)="more.emit()"
     >
@@ -277,6 +279,9 @@ export class SprintCard {
   /** A filter narrows the lists (filters design): an empty planned sprint says so, to everyone. */
   readonly filtered = input(false);
   /** The board's keys of the backlog's filter: "Open board" opens the board showing the same issues. */
+  /** The rows open the issue preview; `previewed` is the row it shows (issue preview design, "On the backlog"). */
+  readonly peek = input(false);
+  readonly previewed = input<string | null>(null);
   readonly boardQuery = input<Readonly<Record<string, string | string[] | null>>>({});
   readonly moved = output<Moved>();
   readonly more = output<void>();

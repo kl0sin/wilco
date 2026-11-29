@@ -13,6 +13,7 @@ import {
   type EpicRef,
   type IssueList,
   type CreateIssue,
+  type Issue,
   type IssueListItem,
   type Place,
   type ProjectDetail,
@@ -452,6 +453,19 @@ export class BacklogStore {
     return this.refresh();
   }
 
+  /** The row of `issue`, as the server answered it, patched in place in whichever list shows it (issue preview design, call 41): a change made in the preview. A row no list shows is left out; one whose sprint changed shows in its new list once the page reads again, when the pane closes. */
+  patch(issue: Issue): void {
+    const row = listItemOf(issue);
+    this.paint(
+      new Map(
+        [...this.base].map(([id, items]) => [
+          id,
+          items.map((each) => (each.id === row.id ? row : each)),
+        ]),
+      ),
+    );
+  }
+
   /** Reads everything again without the loading state (after the New issue dialog placed an issue in a sprint). */
   refresh(): Promise<void> {
     return trackPending(this.tasks, () => this.reload(this.run));
@@ -464,6 +478,14 @@ export class BacklogStore {
     this.refreshingValue.set(true);
     const { run } = this;
     const done = this.queue.then(() => this.reload(run));
+    this.queue = done;
+    return trackPending(this.tasks, () => done);
+  }
+
+  /** A change made in the preview (issue preview design, "Walking"): every list read again quietly after the moves on their way, its answer drawn through `draw` (the page's reorder motion). */
+  reread(draw: (change: () => void) => Promise<void>): Promise<void> {
+    const { run } = this;
+    const done = this.queue.then(() => this.reload(run, draw));
     this.queue = done;
     return trackPending(this.tasks, () => done);
   }
@@ -769,7 +791,7 @@ export class BacklogStore {
   }
 
   /** Reads everything again without the loading state, so the page keeps its lists and its focus meanwhile; a page that can no longer be read says missing, one that could not be read keeps what it shows. */
-  private async reload(run: number): Promise<void> {
+  private async reload(run: number, draw?: (change: () => void) => Promise<void>): Promise<void> {
     const mine = ++this.reloads;
     const filters = this.asked;
     const loaded = await this.read(this.key, run);
@@ -784,7 +806,8 @@ export class BacklogStore {
         this.updateFailedValue.set(true);
     } else {
       this.updateFailedValue.set(false);
-      this.show(loaded);
+      if (draw) await draw(() => this.show(loaded));
+      else this.show(loaded);
     }
   }
 

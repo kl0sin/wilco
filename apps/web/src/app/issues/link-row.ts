@@ -30,6 +30,7 @@ let rows = 0;
       appListRow
       [details]="ids.status + ' ' + ids.who"
       [routerLink]="['/issues', issue.key]"
+      [attr.data-peek]="issue.key"
       ><app-issue-key class="key" size="sm" [key]="issue.key" />&ngsp;<span
         class="title"
         [class.quiet]="done()"

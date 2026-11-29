@@ -74,6 +74,7 @@ export const motionName = (id: ListId): string =>
           @if (isDone(item)) {
             <li
               class="wl-row list-row done"
+              [class.open]="item.key === previewed()"
               data-still
               [attr.data-key]="item.key"
               [style.view-transition-name]="sliding() ? 'row-' + item.id : null"
@@ -85,6 +86,8 @@ export const motionName = (id: ListId): string =>
                 withLabels
                 [epic]="epicPlace()"
                 quietEpics
+                [peek]="peek()"
+                [open]="item.key === previewed()"
               />
             </li>
           } @else {
@@ -93,6 +96,7 @@ export const motionName = (id: ListId): string =>
             @let canMove = canPlan() && rowMoves.length > 0;
             <li
               class="wl-row list-row"
+              [class.open]="item.key === previewed()"
               [class.movable]="canMove && !dragOff()"
               [attr.data-still]="canMove && !dragOff() ? null : ''"
               [attr.data-key]="item.key"
@@ -106,6 +110,8 @@ export const motionName = (id: ListId): string =>
                 [epic]="epicPlace()"
                 quietEpics
                 [shortcuts]="canMove ? shortcuts : null"
+                [peek]="peek()"
+                [open]="item.key === previewed()"
               >
                 @if (canMove) {
                   <app-backlog-handle
@@ -163,6 +169,9 @@ export class BacklogList {
   readonly wholeDrop = input(false);
   /** A filter hides rows (filters design, "Moves under a filter"): the ends are always offered, a group's first-row item names its row, and the edge sentences say what the filters show. */
   readonly filtered = input(false);
+  /** The rows open the issue preview (issue preview design, "On the backlog"); `previewed` is the row it shows. */
+  readonly peek = input(false);
+  readonly previewed = input<string | null>(null);
   readonly moved = output<Moved>();
   readonly more = output<void>();
   protected readonly isDone = isDone;

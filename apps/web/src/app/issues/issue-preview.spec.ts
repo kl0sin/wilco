@@ -47,6 +47,7 @@ const routesOf = (key: string, body: unknown): Record<string, Reply> => ({
         [seed]="seed()"
         [origin]="origin"
         [waited]="waited"
+        [hostKey]="hostKey()"
         (changed)="changed.push($event.title)"
         (resized)="widths.push($event)"
         (closed)="closed.push($event)"
@@ -63,6 +64,7 @@ class View {
   readonly closed: boolean[] = [];
   readonly widths: number[] = [];
   readonly seed = signal<IssueSeed | null>(null);
+  readonly hostKey = signal<string | null>(null);
 }
 
 async function render(
@@ -83,6 +85,7 @@ async function render(
     toPage: vi.fn(() => Promise.resolve(true)),
     follow: vi.fn(() => Promise.resolve(true)),
     takeGestured: () => gestured,
+    takeAbrupt: vi.fn(() => false),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -755,5 +758,36 @@ describe('IssuePreview, the board’s modal (issue preview, review 3)', () => {
     window.dispatchEvent(new Event('resize'));
     await tick(50);
     expect([before === '468px', panel.style.height]).toEqual([false, '468px']);
+  });
+});
+
+describe('IssuePreview, the backlog’s pick-up and a pane over an issue page (issue preview plan, tasks 4a.1 and 4a.2)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('closes at once, with no fade, when the close is a pick-up’s (design call 43); an ordinary close still fades', async () => {
+    const { fixture, pane, gesture, tick } = await render();
+    gesture.takeAbrupt.mockReturnValueOnce(true);
+    fixture.componentInstance.key.set(null);
+    await tick(0);
+    const abrupt = [pane().classList.contains('out'), pane().classList.contains('still')];
+    fixture.componentInstance.key.set('FLT-450');
+    await tick(0);
+    fixture.componentInstance.key.set(null);
+    await tick(0);
+    expect([abrupt, pane().classList.contains('still')]).toEqual([[true, true], false]);
+  });
+
+  it('sends a link to the issue page it lies over to that page, never into the frame (design call 40)', async () => {
+    const { fixture, pane, gesture, tick } = await render();
+    fixture.componentInstance.hostKey.set('FLT-300');
+    await tick(0);
+    const link = document.createElement('a');
+    link.href = '/issues/FLT-300';
+    pane().querySelector('.body')!.append(link);
+    link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    expect([gesture.follow.mock.calls, gesture.toPage.mock.calls]).toEqual([
+      [],
+      [['FLT-300', undefined]],
+    ]);
   });
 });

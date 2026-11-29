@@ -9,6 +9,7 @@ import { ANNA } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
 import { fakeClock } from '../ui/atoms/testing';
 import { EpicSection } from './epic-section';
+import { IssueStore } from './issue.store';
 import { OFFLINE, SPRINTS, backlogItem, fleetIssue, status, type } from './testing';
 
 const ok = (body: unknown): Reply => ({ status: 200, body });
@@ -66,6 +67,8 @@ async function render(
     providers: [
       provideRouter([]),
       { provide: SessionClient, useValue: { me: () => Promise.resolve(ANNA) } },
+      // The page's store: it asks its parts to read again after a change made in a pane over the page.
+      IssueStore,
     ],
   });
   await TestBed.inject(SessionStore).load();
@@ -113,6 +116,36 @@ describe('EpicSection: Issues in this epic', () => {
       { head: 'Sprint 14, running', keys: ['FLT-214', 'FLT-219'] },
       { head: 'Sprint 15, next', keys: ['FLT-221'] },
       { head: 'Backlog, not planned yet', keys: ['FLT-230'] },
+    ]);
+  });
+
+  // Issue preview plan, task 4a.2: an epic's issues are a reading place, walked as drawn.
+  it('marks each row’s link as a reading place, the section its walked list', async () => {
+    const { el } = await render();
+    expect([
+      el.hasAttribute('data-peek-list'),
+      [...el.querySelectorAll<HTMLElement>('ul > li.wl-row a[data-peek]')].map(
+        (link) => link.dataset['peek'],
+      ),
+    ]).toEqual([true, ['FLT-214', 'FLT-219', 'FLT-221', 'FLT-230']]);
+  });
+
+  // Issue preview plan, call 13: a change made in a pane over the epic's page reads its rows again, quietly, the rows staying while they are read.
+  it('reads its rows again, quietly, when the page reads again for a change made in a pane over it', async () => {
+    const { fixture, el, server, sections } = await render({
+      [`GET ${LIST}`]: [page([...OPEN, ...DONE]), page([OPEN[0]!, OPEN[2]!, ...DONE])],
+    });
+    const reads = () => server.calls.filter((call) => call.path === LIST).length;
+    const before = [reads(), sections()[0]?.keys.length];
+    TestBed.inject(IssueStore).readsAgain.update((count) => count + 1);
+    fixture.detectChanges();
+    const busy = el.querySelector('[aria-busy="true"]');
+    await fixture.whenStable();
+    expect([before, busy, reads(), sections().flatMap((section) => section.keys)]).toEqual([
+      [1, before[1]],
+      null,
+      2,
+      ['FLT-221', 'FLT-230'],
     ]);
   });
 

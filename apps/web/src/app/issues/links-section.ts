@@ -63,8 +63,10 @@ const projectOf = (key: string) => key.slice(0, key.lastIndexOf('-'));
         <p class="lead" i18n>What this issue waits for, blocks or repeats.</p>
       }
       @if (drawn().length || picking()) {
+        <!-- A reading place (issue preview plan, call 5): Space or Alt-click on a row previews it, J and K walk the rows as drawn. -->
         <div
           class="wl-card links"
+          data-peek-list
           [style.view-transition-name]="sliding() ? 'links-card' : null"
           [class.under-lead]="!drawn().length"
           [style.--links-remove]="removable() ? null : '0px'"

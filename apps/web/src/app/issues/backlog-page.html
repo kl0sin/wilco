@@ -109,6 +109,32 @@
       }
     }
   }
+  <!-- The issue preview's pane over the sprints (issue preview design, "On the backlog"): its chunk asked for once the page is idle, drawn when an issue is previewed and kept, so it runs its own close. -->
+  @defer (when peek(); prefetch on idle) {
+    <app-issue-preview
+      [key]="paneKey()"
+      [frame]="'pane'"
+      [seed]="seed()"
+      [walk]="walkable()"
+      [origin]="origin()"
+      (changed)="patch($event)"
+      (closed)="closedPane($event)"
+      (resized)="paneWidth.set($event)"
+    />
+  } @loading (minimum 0) {
+    <div class="pane-waiting">
+      <button
+        type="button"
+        appButton="ghost"
+        size="md"
+        aria-label="Close the preview"
+        i18n-aria-label
+        (click)="closePane()"
+      >
+        <app-icon name="close" [size]="16" />
+      </button>
+    </div>
+  }
 </app-page>
 
 <!-- The two panes (backlog-c frame 01; plan decisions 31, 32): the backlog, then the sprints, side by side from 900 px, one under the other below. Null while loading: skeleton rows in both panes, the sprint cards shapes until their names are known (frame 05). -->
@@ -167,6 +193,8 @@
               [filtered]="filtered()"
               [quiet]="epicsOnly()"
               [revision]="store.shownRevision()"
+              [peek]="true"
+              [previewed]="paneKey()"
               (fold)="toggleFold(each.id)"
               (step)="stepEpic(each.id, $event)"
               (retry)="retryGroup(each.id)"
@@ -193,6 +221,8 @@
           [epics]="epics()"
           [filtered]="filtered()"
           [emptyText]="filtered() ? nothing : null"
+          [peek]="true"
+          [previewed]="paneKey()"
           (moved)="moved($event)"
           (more)="more('backlog')"
         >
@@ -241,6 +271,8 @@
             [groups]="groupChoices()"
             [filtered]="filtered()"
             [boardQuery]="boardQuery()"
+            [peek]="true"
+            [previewed]="paneKey()"
             (moved)="moved($event)"
             (more)="more(each.sprint.number)"
             (edit)="editSprint(each.sprint)"

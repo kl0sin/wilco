@@ -18,10 +18,17 @@ import { PANE_WIDTH, PreviewGesture, fitWidth, storeWidth, storedWidth } from '.
       >DSP-224</a
     >
     <a href="/issues/DSP-9" class="plain" (click)="followed.push('DSP-9')" i18n>DSP-9</a>
+    <div data-key-holder>
+      <a [attr.data-peek]="'DSP-230'" href="/issues/DSP-230" (click)="followed.push('DSP-230')" i18n
+        >DSP-230</a
+      >
+    </div>
   </div>`,
   providers: [PreviewGesture],
 })
 class View implements AfterViewInit {
+  /** A reading place's install (issue preview plan, call 5): Space and Alt-click only. */
+  static plain = true;
   readonly gesture = inject(PreviewGesture);
   private readonly router = inject(Router);
   readonly root = viewChild.required<ElementRef<HTMLElement>>('root');
@@ -36,6 +43,7 @@ class View implements AfterViewInit {
       this.root().nativeElement,
       () => this.peek(),
       (link) => this.origins.push(link.dataset['peek'] ?? ''),
+      View.plain,
     );
   }
 }
@@ -85,7 +93,7 @@ async function setup(url = '/projects/DSP', choice: ClickChoiceValue = 'preview'
   const steps: number[] = [];
   vi.spyOn(location, 'historyGo').mockImplementation((n = 0) => {
     steps.push(n);
-    void router.navigateByUrl(router.url.replace(/[?&]peek=[^&]*/, ''));
+    void router.navigateByUrl(router.url.replace(/[?&]peek=[^&#]*/, ''));
   });
   return { harness, tick, view, router, link, click, space, depth, writes, steps };
 }
@@ -209,6 +217,17 @@ describe('PreviewGesture (issue preview plan, task 2a.4)', () => {
     expect([steps, router.url]).toEqual([[-1, -2], '/projects/DSP']);
   });
 
+  // Review of 4a: Escape on a marked link inside the pane is answered by the pane and by its view; the second close is the first one, never a second step back.
+  it('takes a close asked again while one is on its way as that same close: one step back', async () => {
+    const { tick, view, router, link, click, steps } = await setup();
+    await click(link('DSP-221'));
+    await tick(600);
+    const first = view().gesture.close();
+    const again = view().gesture.close();
+    await Promise.all([first, again]);
+    expect([again === first, steps, router.url]).toEqual([true, [-1], '/projects/DSP']);
+  });
+
   it('closes by replacing the address when it has no depth: a pasted address, or a filter changed since', async () => {
     const { tick, view, router, link, click, steps, writes } = await setup(
       '/projects/DSP?peek=DSP-221',
@@ -289,5 +308,55 @@ describe('The pane’s width (issue preview plan, task 2b.3)', () => {
     expect(() => storeWidth('p-1', 600)).not.toThrow();
     expect([...kept, storedWidth('p-1')]).toEqual([560, 420, 420, 420, PANE_WIDTH.start]);
     vi.restoreAllMocks();
+  });
+});
+
+describe('PreviewGesture, the backlog and the reading places (issue preview plan, tasks 4a.1 and 4a.2)', () => {
+  afterEach(() => (View.plain = true));
+
+  it('a reading place: a plain click stays a link; Alt-click and Space open the frame', async () => {
+    View.plain = false;
+    const { view, router, link, click, space } = await setup();
+    const plain = await click(link('DSP-221'));
+    expect([plain.defaultPrevented, router.url, view().followed]).toEqual([
+      false,
+      '/projects/DSP',
+      ['DSP-221'],
+    ]);
+    expect((await click(link('DSP-221'), { altKey: true })).defaultPrevented).toBe(true);
+    expect(router.url).toBe('/projects/DSP?peek=DSP-221');
+    await space(link('DSP-224'));
+    expect(router.url).toBe('/projects/DSP?peek=DSP-224');
+  });
+
+  it('never takes a marked link inside a frame (its own follow rule answers it): a click, Alt-click and Space are left alone', async () => {
+    const { router, harness, click, space } = await setup();
+    const inFrame = harness.routeNativeElement!.querySelector<HTMLAnchorElement>(
+      '[data-key-holder] a[data-peek]',
+    )!;
+    const taken = [
+      (await click(inFrame)).defaultPrevented,
+      (await click(inFrame, { altKey: true })).defaultPrevented,
+      (await space(inFrame)).defaultPrevented,
+    ];
+    expect([taken, router.url]).toEqual([[false, false, false], '/projects/DSP']);
+  });
+
+  it('closes at once on a pick-up (closeNow): the frame is told once that this close has no fade', async () => {
+    const { tick, view, router, link, click, steps } = await setup();
+    await click(link('DSP-221'));
+    await tick(600);
+    const closing = view().gesture.closeNow();
+    expect([view().gesture.takeAbrupt(), view().gesture.takeAbrupt()]).toEqual([true, false]);
+    await closing;
+    expect([steps, router.url]).toEqual([[-1], '/projects/DSP']);
+  });
+
+  it('keeps the address’s fragment (a comment’s link on the issue page) when it opens and closes', async () => {
+    const { view, router, link, click } = await setup('/projects/DSP#comment-1');
+    await click(link('DSP-221'));
+    expect(router.url).toBe('/projects/DSP?peek=DSP-221#comment-1');
+    await view().gesture.close();
+    expect(router.url).toBe('/projects/DSP#comment-1');
   });
 });

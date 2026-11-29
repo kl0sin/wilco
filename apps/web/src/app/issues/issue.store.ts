@@ -168,6 +168,8 @@ export class IssueStore {
   private readonly session = inject(SessionStore);
   readonly issue = signal<Issue | null>(null);
   readonly project = signal<ProjectDetail | null>(null);
+  /** Counts the quiet reads its holder asked for after a change made elsewhere (a pane over the page, issue preview plan call 13): the parts that read for themselves, an epic's issues, read again with it. */
+  readonly readsAgain = signal(0);
   /** The stream, newest first, under the filter `listShow` (comments and changes; plan Task 2.2). */
   readonly activity = signal<StreamItem[]>([]);
   readonly activityCursor = signal<string | null>(null);

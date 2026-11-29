@@ -4335,3 +4335,96 @@ const FROZEN_DELIVERY_PAGE = {
     'app-entries-foot',
   ],
 };
+
+// Issue preview plan, task 4a.2: on the page's reading places Space and Alt-click open the pane over the page; a plain click stays a link.
+describe('IssuePage, the reading places and the pane over the page', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const LINKS = {
+    'GET /issues/FLT-449/links': ok({
+      items: [issueLink('FLT-212', 'blocked_by'), issueLink('FLT-230', 'blocks')],
+    }),
+  };
+  const url = () => TestBed.inject(Router).url;
+  const link = (el: HTMLElement, key: string) =>
+    el.querySelector<HTMLAnchorElement>(`app-links-section a[data-peek="${key}"]`)!;
+  const click = (target: Element, init: MouseEventInit = {}) => {
+    const event = new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, ...init });
+    target.dispatchEvent(event);
+    return event;
+  };
+  const press = (target: HTMLElement, key: string) => {
+    target.focus();
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    target.dispatchEvent(event);
+    return event;
+  };
+  const said = () => document.querySelector('[aria-live="polite"]')?.textContent ?? '';
+
+  it('marks Linked issues as a reading place; a plain click stays the link, Alt-click and Space open the pane', async () => {
+    const { fixture, el } = await render(LINKS);
+    const marks = [...el.querySelectorAll<HTMLElement>('app-links-section a[data-peek]')].map(
+      (each) => [each.dataset['peek'], !!each.closest('[data-peek-list]')],
+    );
+    const router = TestBed.inject(Router);
+    const followed = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    const plain = click(link(el, 'FLT-212'));
+    // The link's own navigation (RouterLink takes the click itself); no preview.
+    const plainly = [plain.defaultPrevented, followed.mock.calls.length, url()];
+    followed.mockRestore();
+    const alt = click(link(el, 'FLT-212'), { altKey: true });
+    await fixture.whenStable();
+    const altly = [alt.defaultPrevented, url()];
+    press(link(el, 'FLT-230'), ' ');
+    await fixture.whenStable();
+    expect([marks, plainly, altly, url()]).toEqual([
+      [
+        ['FLT-212', true],
+        ['FLT-230', true],
+      ],
+      [true, 1, '/'],
+      [true, '/?peek=FLT-212'],
+      '/?peek=FLT-230',
+    ]);
+  });
+
+  it('walks Linked issues with J and K as drawn, and says the edge', async () => {
+    const { fixture, el } = await render(LINKS);
+    const tick = fakeClock(fixture);
+    const drawn = [...el.querySelectorAll<HTMLElement>('app-links-section a[data-peek]')].map(
+      (each) => each.dataset['peek'],
+    );
+    click(link(el, drawn[0]!), { altKey: true });
+    await tick(0);
+    press(link(el, drawn[0]!), 'j');
+    await tick(0);
+    const walked = url();
+    press(link(el, drawn[1]!), 'j');
+    await tick(ANNOUNCE_DELAY_MS + 100);
+    expect([walked, said()]).toEqual([`/?peek=${drawn[1]}`, `${drawn[1]} is the last issue here.`]);
+  });
+
+  it('never holds its own issue in the pane: an address that previews the page’s own key drops it', async () => {
+    const { fixture } = await render(LINKS);
+    await TestBed.inject(Router).navigateByUrl('/?peek=FLT-449');
+    await fixture.whenStable();
+    expect(url()).toBe('/');
+  });
+
+  it('reads its issue and its links again, quietly, when the pane says it changed something (plan call 13)', async () => {
+    const { fixture, el, server } = await render(LINKS);
+    const reads = () =>
+      server.calls.filter(
+        (call) =>
+          call.method === 'GET' &&
+          (call.path === '/issues/FLT-449' || call.path === '/issues/FLT-449/links'),
+      ).length;
+    const before = reads();
+    const page = fixture.componentInstance as unknown as { paneChanged(): Promise<void> };
+    const reading = page.paneChanged();
+    fixture.detectChanges();
+    const skeleton = !!el.querySelector('app-issue-skeleton');
+    await reading;
+    await fixture.whenStable();
+    expect([skeleton, reads() - before, !!el.querySelector('h1')]).toEqual([false, 2, true]);
+  });
+});

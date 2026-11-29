@@ -59,6 +59,8 @@ const ALL_HAVE_EPICS = $localize`Every issue here has an epic.`;
       [filtered]="filtered()"
       [wholeDrop]="!open() || !rows?.length"
       [emptyText]="open() && rows?.length === 0 ? emptyText() : null"
+      [peek]="peek()"
+      [previewed]="previewed()"
       (moved)="moved.emit($event)"
       (more)="more.emit()"
     >
@@ -331,6 +333,9 @@ export class BacklogGroup {
   readonly quiet = input(false);
   /** The answer the rows are of: a new one (another filter) swaps them without motion. */
   readonly revision = input<unknown>(undefined);
+  /** The rows open the issue preview; `previewed` is the row it shows (issue preview design, "On the backlog"). */
+  readonly peek = input(false);
+  readonly previewed = input<string | null>(null);
   readonly fold = output<void>();
   /** Alt+ArrowUp (-1) or Alt+ArrowDown (1) on an epic's fold: the epic moves among the epics. */
   readonly step = output<-1 | 1>();

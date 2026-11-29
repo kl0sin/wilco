@@ -11,6 +11,8 @@ export interface EpicDragHooks {
   /** The words under the lifted head for a place ("Before Driver app works offline…"). */
   says(place: EpicPlace): string;
   dropped(key: string, place: EpicPlace): void;
+  /** A group was picked up (it lifted past the threshold): the backlog closes the issue preview (issue preview design call 43). */
+  lifted?(): void;
 }
 
 /** How far into a group's top a pointer still means "before it": half the group, at most this. */
@@ -148,6 +150,7 @@ export class EpicDrag {
       carry: 0,
     };
     this.target();
+    this.hooks.lifted?.();
   }
 
   /** The copy follows the pointer; the epic group under it takes the line and names the place. */

@@ -303,7 +303,7 @@
           <app-key-cap aria-hidden="true" class="cap">
             <kbd>
               "L"
-        <div class="links wl-card">
+        <div class="links wl-card" data-peek-list="">
           <h3 id="id19">
             "Blocks"
           <ul aria-labelledby="id19" class="wl-list">
@@ -314,7 +314,7 @@
                     <circle cx="7" cy="7" r="5.4" stroke-dasharray="2.3 1.9" stroke-width="1.5" style="stroke: var(--st-todo);">
                 <span class="tw:sr-only">
                   "To do"
-              <a applistrow="" aria-describedby="id20 id21" class="link wl-row-link" href="/issues/FLT-451">
+              <a applistrow="" aria-describedby="id20 id21" class="link wl-row-link" data-peek="FLT-451" href="/issues/FLT-451">
                 <app-issue-key class="key" data-size="sm" size="sm">
                   <span class="prefix">
                     <span>
@@ -348,7 +348,7 @@
                     <path class="mark" d="M4.4 7.1 6.2 8.9 9.6 5.3" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.6">
                 <span class="tw:sr-only">
                   "Done"
-              <a applistrow="" aria-describedby="id23 id24" class="link wl-row-link" href="/issues/FLT-452">
+              <a applistrow="" aria-describedby="id23 id24" class="link wl-row-link" data-peek="FLT-452" href="/issues/FLT-452">
                 <app-issue-key class="key" data-size="sm" size="sm">
                   <span class="prefix">
                     <span>

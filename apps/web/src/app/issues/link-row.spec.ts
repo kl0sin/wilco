@@ -123,4 +123,10 @@ describe('LinkRow', () => {
     row.focusRemove();
     expect(document.activeElement).toBe(remove());
   });
+
+  // Issue preview plan, task 4a.2: a Linked issues row is a reading place.
+  it('marks its link as a reading place with the other end’s key', async () => {
+    const { a } = await render(issueLink('FLT-212', 'blocked_by'));
+    expect(a.dataset['peek']).toBe('FLT-212');
+  });
 });

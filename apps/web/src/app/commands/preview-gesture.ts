@@ -71,6 +71,10 @@ export class PreviewGesture {
   private gestured = false;
   /** An opening's navigation on its way: a double click's way to the page waits for it, so it replaces the frame's step, never the view's. */
   private opening: Promise<boolean> | null = null;
+  /** The next close is a pick-up's on the backlog: the frame leaves at once, with no fade (design call 43). */
+  private abrupt = false;
+  /** A close on its way. */
+  private closing: Promise<void> | null = null;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.disarm?.());
@@ -105,8 +109,13 @@ export class PreviewGesture {
     return this.write(key, false, depth > 0 ? depth + 1 : 0);
   }
 
-  /** Closes the frame by the close rule, resolving once the address no longer names it, so a toast shown after it is not cleared by the close's own navigation. */
-  async close(): Promise<void> {
+  /** Closes the frame by the close rule, resolving once the address no longer names it, so a toast shown after it is not cleared by the close's own navigation. A close asked again while one is on its way (a key the pane and its view both answer) is that same close, never a second step back. */
+  close(): Promise<void> {
+    this.closing ??= this.leave().finally(() => (this.closing = null));
+    return this.closing;
+  }
+
+  private async leave(): Promise<void> {
     const depth = this.depth();
     if (depth === 0) {
       await this.write(null, true, 0);
@@ -121,6 +130,19 @@ export class PreviewGesture {
     });
     this.location.historyGo(-depth);
     await ended;
+  }
+
+  /** A pick-up's close on the backlog (design call 43): as `close`, and the frame is told it leaves at once, with no fade. */
+  closeNow(): Promise<void> {
+    this.abrupt = true;
+    return this.close();
+  }
+
+  /** Whether the frame now closing leaves at once; asked once by the frame. */
+  takeAbrupt(): boolean {
+    const was = this.abrupt;
+    this.abrupt = false;
+    return was;
   }
 
   /** To the issue's page (Open, Enter on the frame, a double click, a link to the frame's own issue such as a comment's): the frame's step replaced, so Back returns to the view (design call 16). */
@@ -146,10 +168,13 @@ export class PreviewGesture {
     root: HTMLElement,
     shown: () => string | null,
     opened: (link: HTMLElement) => void = () => undefined,
+    /** False on a reading place (plan call 5): Space and Alt-click only. */
+    plain = true,
   ): () => void {
+    // A marked link inside a frame is the frame's (its follow rule), never an opener of the view's.
     const openerOf = (event: Event): HTMLElement | null => {
       const link = (event.target as Element | null)?.closest?.<HTMLElement>('a[data-peek]');
-      return link && root.contains(link) ? link : null;
+      return link && root.contains(link) && !link.closest('[data-key-holder]') ? link : null;
     };
     const take = (link: HTMLElement, closeOnOpen: boolean): boolean => {
       const key = link.dataset['peek'];
@@ -169,7 +194,8 @@ export class PreviewGesture {
       if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
       if (event.detail === 0 && !event.altKey) return;
       // "Opens the page" (design, "The click setting"): a plain click is the link's, also on another row while a frame is open; Alt-click and Space still preview.
-      if (!event.altKey && this.choice.value() === 'page') return;
+      // A reading place (`plain` false, plan call 5): a plain click stays a link, whatever the setting.
+      if (!event.altKey && (!plain || this.choice.value() === 'page')) return;
       const opening = shown() === null;
       event.preventDefault();
       event.stopPropagation();
@@ -228,6 +254,8 @@ export class PreviewGesture {
       queryParams: { peek },
       queryParamsHandling: 'merge',
       replaceUrl,
+      // A comment's link on the issue page stays in the address under a pane, so closing never lands on it again.
+      preserveFragment: true,
       ...(depth > 0 ? { state: { peekDepth: depth } } : {}),
     });
   }

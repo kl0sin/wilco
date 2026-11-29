@@ -489,3 +489,73 @@ describe('IssueWork, the seed (issue preview plan, task 2b.1)', () => {
     expect(seeded).toBe(pane().querySelector('.send')?.textContent?.replace(/\s+/g, ' ').trim());
   });
 });
+
+// Issue preview plan, task 4a.2 and call 13: the page under a pane reads again, quietly, when the pane changed something.
+describe('IssueWork, the quiet read for a pane over the page (issue preview plan, task 4a.2)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('reads the issue and its links again after the writes on their way, with no loading state, and tells its parts', async () => {
+    const saved = { ...PAGE, version: PAGE.version + 1, title: 'Sign-in loop on tablets' };
+    const { fixture, instances, page, server } = await render({
+      second: null,
+      routes: { 'PATCH /issues/FLT-449': ok(saved) },
+    });
+    let release = () => undefined as void;
+    const gate = new Promise<void>((done) => (release = done));
+    vi.mocked(globalThis.fetch).mockImplementation(async (input, init) => {
+      if (init?.method === 'PATCH') await gate;
+      return server.fetch(input, init);
+    });
+    const work = instances()[0]!;
+    const store = work.injector.get(IssueStore);
+    const reads = () =>
+      server.calls.filter(
+        (call) =>
+          call.method === 'GET' &&
+          (call.path === '/issues/FLT-449' || call.path === '/issues/FLT-449/links'),
+      ).length;
+    const before = reads();
+    const saving = store.update({ title: saved.title });
+    const reading = (work.componentInstance as IssueWork).readAgain();
+    await new Promise((done) => setTimeout(done));
+    const waited = reads() - before;
+    release();
+    await saving;
+    await reading;
+    fixture.detectChanges();
+    expect([
+      waited,
+      reads() - before,
+      store.state(),
+      store.readsAgain(),
+      !!page().querySelector('app-issue-skeleton'),
+    ]).toEqual([0, 2, 'ready', 1, false]);
+  });
+
+  it('says changed when a link is added or removed in a frame, so the page under it reads its links again', async () => {
+    const LINK = {
+      id: '019aa0c0-0000-7000-8001-000000000212',
+      as: 'blocks',
+      issue: {
+        id: '019aa0c0-0000-7000-8002-000000000212',
+        key: 'FLT-212',
+        title: 'Keep the arrival window',
+        type: PANE.type,
+        status: PANE.status,
+        assignee: null,
+      },
+    };
+    const { fixture, instances } = await render({
+      routes: {
+        'GET /issues/FLT-450/links': ok({ items: [LINK] }),
+        'DELETE /issues/FLT-450/links/019aa0c0-0000-7000-8001-000000000212': { status: 204 },
+      },
+    });
+    const pane = instances()[1]!.componentInstance as unknown as {
+      removeLink(link: unknown): Promise<void>;
+    };
+    await pane.removeLink(LINK);
+    await fixture.whenStable();
+    expect(fixture.componentInstance.changed).toEqual([`FLT-450 ${PANE.title}`]);
+  });
+});

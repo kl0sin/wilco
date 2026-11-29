@@ -195,6 +195,20 @@ describe('Delivered by (ideas design, "The web: the idea’s page"; plan task 4.
     expect(tidy(row.querySelector('.end')?.textContent)).toBe('In progress');
   });
 
+  // Issue preview plan, task 4a.2: Delivered by is a reading place, walked as drawn; a hidden item has no link, so nothing opens it.
+  it('marks each visible row’s link as a reading place, the card’s list its walked list', async () => {
+    const { el } = await render({
+      states: [ideaState(3, { items: [...IDEA3_DELIVERY, delivered(WORK.dsp214, null, 3)] })],
+    });
+    const list = el.querySelector('ul.items')!;
+    const links = [...list.querySelectorAll<HTMLAnchorElement>('li a[href^="/issues/"]')];
+    expect([
+      list.hasAttribute('data-peek-list'),
+      links.map((link) => link.dataset['peek']),
+    ]).toEqual([true, links.map((link) => link.getAttribute('href')!.slice('/issues/'.length))]);
+    expect(list.querySelector<HTMLAnchorElement>('a.title')?.dataset['peek']).toBe('DSP-214');
+  });
+
   it('draws a hidden epic as its glyph and title alone, then "and other work you cannot open"', async () => {
     const { el, rows } = await render({
       states: [ideaState(3, { items: IDEA3_DELIVERY_HIDDEN, otherHiddenWork: true })],

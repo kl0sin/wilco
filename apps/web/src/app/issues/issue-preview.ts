@@ -220,6 +220,10 @@ function scrollBody(event: KeyboardEvent, body: HTMLElement | null | undefined):
         transform var(--dur-fast) var(--curve-in),
         visibility var(--dur-fast) step-end;
     }
+    /* A pick-up's close on the backlog (design call 43): at once, no fade. */
+    .pane.out.still {
+      transition: none;
+    }
     /* The grip (the prototype's .grip): 10 wide on the left edge under the head, its 4 × 36 handle shown on hover, keyboard focus and while dragged; the width changes at once, never animated. */
     .grip {
       position: absolute;
@@ -328,6 +332,8 @@ export class IssuePreview {
   readonly walk = input(false);
   /** Where focus goes back to: the row that opened the frame, or the one a walk moved to. */
   readonly origin = input<HTMLElement | null>(null);
+  /** The issue page the frame lies over (a reading place): a link to it goes to that page (design call 40). */
+  readonly hostKey = input<string | null>(null);
   readonly changed = output<Issue>();
   /** The frame has closed and every write on its issue has its answer; true when anything changed meanwhile. */
   readonly closed = output<boolean>();
@@ -434,6 +440,7 @@ export class IssuePreview {
     if (this.frame() === 'modal') return this.leaveModal();
     const key = this.shownKey();
     if (key === null) return;
+    this.still.set(this.gesture.takeAbrupt());
     this.sheetWatch?.disconnect();
     const pane = this.pane()?.nativeElement;
     const at = document.activeElement;
@@ -529,7 +536,7 @@ export class IssuePreview {
     event.preventDefault();
     event.stopPropagation();
     const target = decodeURIComponent(key);
-    if (target === shown || link.hasAttribute('data-to-page'))
+    if (target === shown || target === this.hostKey() || link.hasAttribute('data-to-page'))
       void this.gesture.toPage(target, url.hash.slice(1) || undefined);
     else void this.gesture.follow(target);
   }

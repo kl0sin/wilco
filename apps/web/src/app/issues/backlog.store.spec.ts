@@ -1638,3 +1638,27 @@ describe('BacklogStore', () => {
     expect(store).toBeInstanceOf(BacklogStore);
   });
 });
+
+// Issue preview plan, task 4a.1: a change made in the pane, drawn into its row.
+describe('BacklogStore, a patch from the preview', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('patches the row of an issue the preview’s save answered, in whichever list shows it, and leaves the rest alone', async () => {
+    const { store, keys } = setup();
+    await store.load('FLT');
+    const row = store.lists().get(14)![1]!;
+    store.patch(fleetIssue({ id: row.id, key: row.key, title: 'Retry queue stalls' }));
+    store.patch(fleetIssue({ id: '019aa0c0-0000-7000-8000-000000000999', key: 'FLT-99' }));
+    expect([
+      store.lists().get(14)![1]!.title,
+      keys('backlog'),
+      keys(14),
+      store.lists().get('backlog')![0]!.title,
+    ]).toEqual([
+      'Retry queue stalls',
+      ['FLT-1', 'FLT-2', 'FLT-3'],
+      ['FLT-4', 'FLT-5'],
+      'Issue FLT-1',
+    ]);
+  });
+});

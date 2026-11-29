@@ -8,7 +8,7 @@ import { SessionStore } from '../session/session.store';
 import { ANNA } from '../session/testing';
 import { ToastService } from '../toasts/toast.service';
 import { reordering } from '../ui/atoms/reorder-motion';
-import { declared } from '../ui/atoms/testing';
+import { declared, fakeClock } from '../ui/atoms/testing';
 import type { Moved } from './backlog-list';
 import { BacklogPage } from './backlog-page';
 import { BacklogStore } from './backlog.store';
@@ -2803,6 +2803,195 @@ describe('BacklogPage, under a filter (filters design)', () => {
       await other.created({ key: 'FLT-292', sprint: 14, sprintFailed: null });
       expect(toast()?.text).toBe('Created FLT-292. It is hidden by your filters.');
     });
+  });
+});
+
+// Issue preview plan, task 4a.1: the backlog opens the pane, and any pick-up closes it.
+describe('BacklogPage with the issue preview', () => {
+  beforeEach(() => localStorage.setItem('wilco:backlog:view', 'one'));
+  afterEach(() => {
+    vi.restoreAllMocks();
+    localStorage.clear();
+  });
+  const SPRINT_15 = {
+    'GET /projects/FLT/issues?sprint=15&limit=100': page([
+      backlogItem('FLT-540'),
+      backlogItem('FLT-541'),
+    ]),
+    'POST /projects/FLT/order': PLACED,
+  };
+  const toast = () => TestBed.inject(ToastService).current();
+  const MOVE = '019a0000-0000-7000-8000-00000000b001';
+  const link = (el: HTMLElement, key: string) =>
+    el.querySelector<HTMLAnchorElement>(`a[data-peek="${key}"]`)!;
+  const click = (target: Element) =>
+    target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+  const key = (target: Element, letter: string) =>
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key: letter, bubbles: true, cancelable: true }),
+    );
+  interface Previewing {
+    paneKey(): string | null;
+    dragHooks(): { lifted(card: IssueListItem): void };
+    dropped(drop: DragDrop<IssueListItem, ListId>): void;
+    patch(issue: unknown): void;
+    closedPane(changed: boolean): Promise<void>;
+    change(change: { filters: unknown; push: boolean }): void;
+  }
+
+  it('opens the pane on a plain click on a row of the backlog or a sprint, marks the previewed row, and keeps peek in a filter change', async () => {
+    const { fixture, el, router, row } = await render(SPRINT_15);
+    click(link(el, 'FLT-529'));
+    await fixture.whenStable();
+    const opened = router.url;
+    click(link(el, 'FLT-540'));
+    await fixture.whenStable();
+    const walked = [
+      router.url,
+      row('FLT-540')?.classList.contains('open'),
+      link(el, 'FLT-540').getAttribute('aria-current'),
+      row('FLT-529')?.classList.contains('open'),
+    ];
+    (fixture.componentInstance as unknown as Previewing).change({
+      filters: { ...NO_FILTERS, assignee: ['me'] },
+      push: true,
+    });
+    await fixture.whenStable();
+    expect([opened, walked, router.url]).toEqual([
+      '/?peek=FLT-529',
+      ['/?peek=FLT-540', true, 'true', false],
+      '/?assignee=me&peek=FLT-540',
+    ]);
+  });
+
+  it('walks with J and K within the list the issue is in, and says the edge by the list’s name', async () => {
+    const { fixture, el, router } = await render(SPRINT_15, { url: '/?peek=FLT-529' });
+    const tick = fakeClock(fixture);
+    link(el, 'FLT-529').focus();
+    key(link(el, 'FLT-529'), 'j');
+    await tick(0);
+    const walked = [router.url, document.activeElement === link(el, 'FLT-530')];
+    key(link(el, 'FLT-530'), 'j');
+    await tick(100);
+    expect([walked, announced()]).toEqual([
+      ['/?peek=FLT-530', true],
+      'FLT-530 is the last issue in the backlog.',
+    ]);
+  });
+
+  it('says the edge of a sprint by its name', async () => {
+    const { fixture, el, router } = await render(SPRINT_15, { url: '/?peek=FLT-541' });
+    const tick = fakeClock(fixture);
+    link(el, 'FLT-541').focus();
+    key(link(el, 'FLT-541'), 'k');
+    await tick(0);
+    const walked = router.url;
+    key(link(el, 'FLT-540'), 'k');
+    await tick(100);
+    expect([walked, announced()]).toEqual([
+      '/?peek=FLT-540',
+      'FLT-540 is the first issue in Sprint 15.',
+    ]);
+  });
+
+  it('closes the pane at once on a row’s pick-up, and the drop’s toast with Undo waits for the close’s navigation (design calls 43, 44)', async () => {
+    const { fixture, router } = await render(
+      { ...SPRINT_15, 'POST /projects/FLT/order': ok({ issues: [], move: MOVE }) },
+      { url: '/?peek=FLT-529' },
+    );
+    const view = fixture.componentInstance as unknown as Previewing;
+    view.dragHooks().lifted(backlogItem('FLT-529'));
+    const lifted = [view.paneKey(), router.url];
+    view.dropped({
+      card: backlogItem('FLT-529'),
+      to: 15,
+      index: 0,
+      within: false,
+      previousIndex: 0,
+      outside: false,
+    });
+    const beforeClose = toast();
+    await fixture.whenStable();
+    expect([lifted, beforeClose, router.url, toast()?.text, toast()?.action?.label]).toEqual([
+      [null, '/?peek=FLT-529'],
+      null,
+      '/',
+      'Moved FLT-529 to Sprint 15.',
+      'Undo',
+    ]);
+  });
+
+  it('closes the pane before a keyboard move (Alt+Arrow), which then moves as before', async () => {
+    const { router, press, posts } = await render(SPRINT_15, { url: '/?peek=FLT-529' });
+    await press('FLT-530', 'ArrowUp');
+    expect([router.url, posts().map((call) => call.path)]).toEqual(['/', ['/projects/FLT/order']]);
+  });
+
+  it('patches a row from the pane’s change, and reads the lists again when a pane that changed something closes', async () => {
+    const { fixture, server, row, text, router } = await render(SPRINT_15, {
+      url: '/?peek=FLT-529',
+    });
+    const view = fixture.componentInstance as unknown as Previewing;
+    view.patch(
+      fleetIssue({
+        id: backlogItem('FLT-529').id,
+        key: 'FLT-529',
+        title: 'Sync stalls after a clock change',
+      }),
+    );
+    fixture.detectChanges();
+    const patched = text(row('FLT-529'));
+    const reads = () => server.calls.filter((call) => call.path === BACKLOG.slice(4)).length;
+    const before = reads();
+    await view.closedPane(false);
+    // A pane opened again meanwhile reads when it closes, not now.
+    await view.closedPane(true);
+    const unchanged = reads();
+    await router.navigateByUrl('/');
+    await view.closedPane(true);
+    await fixture.whenStable();
+    expect([patched?.includes('Sync stalls after a clock change'), unchanged, reads()]).toEqual([
+      true,
+      before,
+      before + 1,
+    ]);
+  });
+
+  // Review of 4a: as on the issue list, the read after a close keeps focus on the row, or takes it to the heading when the row went to another list; never the body.
+  it('keeps focus on the origin row through the read after a close, and takes it to the heading when the row went to another sprint', async () => {
+    const { fixture, el, router, keys } = await render(
+      {
+        ...SPRINT_15,
+        [BACKLOG]: [
+          page([backlogItem('FLT-529'), backlogItem('FLT-530')]),
+          page([backlogItem('FLT-529'), backlogItem('FLT-530')]),
+          page([backlogItem('FLT-530')]),
+        ],
+        'GET /projects/FLT/issues?sprint=15&limit=100': [
+          page([backlogItem('FLT-540'), backlogItem('FLT-541')]),
+          page([backlogItem('FLT-540'), backlogItem('FLT-541')]),
+          page([backlogItem('FLT-529'), backlogItem('FLT-540'), backlogItem('FLT-541')]),
+        ],
+      },
+      { url: '/?peek=FLT-529' },
+    );
+    const view = fixture.componentInstance as unknown as Previewing;
+    await router.navigateByUrl('/');
+    (document.activeElement as HTMLElement | null)?.blur();
+    await view.closedPane(true);
+    await fixture.whenStable();
+    const kept = document.activeElement === link(el, 'FLT-529');
+    await router.navigateByUrl('/?peek=FLT-529');
+    await fixture.whenStable();
+    await router.navigateByUrl('/');
+    (document.activeElement as HTMLElement | null)?.blur();
+    await view.closedPane(true);
+    await fixture.whenStable();
+    expect([kept, keys('Sprint 15'), document.activeElement?.tagName]).toEqual([
+      true,
+      ['FLT-529', 'FLT-540', 'FLT-541'],
+      'H1',
+    ]);
   });
 });
 

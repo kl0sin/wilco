@@ -43,6 +43,7 @@ import { OPEN_CAP, doneFold, openChildren, parentSaid, skeletonRows } from './ep
 import { IssueRow } from './issue-row';
 import { isDone, undoReason } from './placement';
 import { SAVE_MESSAGES } from './save-messages';
+import { IssueStore } from './issue.store';
 
 const FIRST_PAGE = 100;
 const DONE_PAGE = 50;
@@ -98,7 +99,13 @@ let sections = 0;
 @Component({
   selector: 'app-epic-section',
   // A press on an option, delegated: the options are not focusable (the field keeps focus through aria-activedescendant), so a press never takes focus from it.
-  host: { class: 'wl-epic-section', '(mousedown)': 'press($event)', '(click)': 'press($event)' },
+  host: {
+    class: 'wl-epic-section',
+    // A reading place (issue preview plan, call 5): Space or Alt-click on a row previews it, J and K walk its rows as drawn.
+    'data-peek-list': '',
+    '(mousedown)': 'press($event)',
+    '(click)': 'press($event)',
+  },
   imports: [IssueRow, IssueKey, KeyCap, Icon, LinkDirective, RouterLink, StatusGlyph, TypeIcon],
   template: `
     <div class="head"><h2 [id]="uid" tabindex="-1" i18n>Issues in this epic</h2></div>
@@ -139,7 +146,7 @@ let sections = 0;
             <ul class="wl-list list-grid compact" role="list" [attr.aria-labelledby]="section.id">
               @for (item of section.rows; track item.id) {
                 <li class="wl-row list-row">
-                  <app-issue-row [item]="item" [showStatus]="false" compact statusLead />
+                  <app-issue-row [item]="item" [showStatus]="false" compact statusLead peek />
                 </li>
               }
             </ul>
@@ -178,7 +185,7 @@ let sections = 0;
               >
                 @for (item of done(); track item.id) {
                   <li class="wl-row list-row">
-                    <app-issue-row [item]="item" [showStatus]="false" compact statusLead />
+                    <app-issue-row [item]="item" [showStatus]="false" compact statusLead peek />
                   </li>
                 }
               </ul>
@@ -361,6 +368,11 @@ export class EpicSection {
         this.clearField();
         void this.load(key, false);
       });
+    });
+    // The page read its epic again for a change made in a pane over it (issue preview plan, call 13): the rows too, quietly.
+    const page = inject(IssueStore, { optional: true });
+    effect(() => {
+      if (page?.readsAgain()) untracked(() => void this.load(this.key(), true));
     });
     inject(DestroyRef).onDestroy(() => {
       this.run++;

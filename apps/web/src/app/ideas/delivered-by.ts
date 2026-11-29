@@ -118,7 +118,12 @@ function refusedWords(key: string, error: Refusal): string | null {
       }
       <div class="wl-card card">
         @if (rows().length || other()) {
-          <ul class="wl-list items" [attr.aria-labelledby]="ids() + 'idea-delivery-heading'">
+          <!-- A reading place (issue preview plan, call 5): Space or Alt-click on a row previews it, J and K walk the rows as drawn. -->
+          <ul
+            class="wl-list items"
+            data-peek-list
+            [attr.aria-labelledby]="ids() + 'idea-delivery-heading'"
+          >
             @for (row of rows(); track trackOf(row, $index)) {
               @if (row.visible) {
                 <li class="wl-row item" [class.menu]="mayChange()" [animate.enter]="entering()">
@@ -128,6 +133,7 @@ function refusedWords(key: string, error: Refusal): string | null {
                         appListRow
                         class="epic"
                         [routerLink]="['/issues', row.issue.key]"
+                        [attr.data-peek]="row.issue.key"
                         [attr.aria-label]="epicName(row)"
                         ><app-epic-tag [epic]="epicOf(row)" name="shown"
                       /></a>
@@ -135,9 +141,13 @@ function refusedWords(key: string, error: Refusal): string | null {
                       <app-status-glyph [color]="row.issue.status.color" />
                       <app-type-icon [icon]="row.issue.type.icon" [name]="row.issue.type.name" />
                       <app-issue-key size="sm" [key]="row.issue.key" />
-                      <a appListRow class="title" [routerLink]="['/issues', row.issue.key]">{{
-                        row.issue.title
-                      }}</a>
+                      <a
+                        appListRow
+                        class="title"
+                        [routerLink]="['/issues', row.issue.key]"
+                        [attr.data-peek]="row.issue.key"
+                        >{{ row.issue.title }}</a
+                      >
                     }
                     <span class="project">{{ row.project.name }}</span>
                   </span>
